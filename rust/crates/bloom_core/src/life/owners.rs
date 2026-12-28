@@ -185,7 +185,7 @@ impl Society {
         let l = match w.aim {
             Aim::Mend => self.bench_to_mend(w.whom, w.seat, w.coins),
             Aim::Curb | Aim::Ease => self.bench_for(w.whom, w.coins),
-            Aim::Copy(_) => self.house_in(town, true),
+            Aim::Copy(_) => self.where_they_copy(town),
             Aim::Trade | Aim::Fetch => self.house_in(town, false),
             // (a house that can afford it has what goes with the rest, and if there is none it is made)
             Aim::Fill if self.p(w.whom).class() >= 3 && self.house_in(town, true).is_some_and(|l| self.bench_of(l).is_some()) => self.house_in(town, true),

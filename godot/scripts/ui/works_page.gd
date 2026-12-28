@@ -1,4 +1,3 @@
-class_name WorksPage
 extends DroidPage
 ## What the pages of a scrap works have in common: the house they stand in, whoever is on them behind glass, one's eyes on the machine while the page lies beside it,
 ## one line at the foot that says what came of it, and a way through all of it for whoever has neither a mouse nor a keyboard in their hands.
@@ -6,7 +5,8 @@ extends DroidPage
 ## Nothing is decided on any of them. What can be had there, what it costs and why not is worked out in the library (`life/mill/lever.rs`, `desk.rs`, `shop.rs`,
 ## `wall.rs`), and whatever comes back as words is a whole sentence: no words, and it has been done.
 
-const PAPER_INK := Color("22306e")  # the pen that is on a chain
+const Iron := preload("res://scripts/ui/works_iron.gd")
+const PEN := Color("22306e")  # the one that is on a chain
 
 var lot := Vector2i.ZERO
 var house := 0  # 0 the municipal one, 1 the black one
@@ -49,7 +49,7 @@ func _came(word: String, noise: String, well := "") -> bool:
 
 
 func _iron() -> Dictionary:
-	return WorksIron.of(house)
+	return Iron.of(house)
 
 
 ## The one line at the foot, as long as it takes to read it and then somewhat paler.

@@ -200,6 +200,9 @@ impl Sim {
         let ride = st.ridden();
         let heads = (st.doings(), st.seated_heads(), st.how_they_stand());
         let mills = crate::works_trial::looks(st);
+        // (a works to try things in has people of its own, whom nobody in the books knows)
+        let mut v = v;
+        crate::works_trial::folk(&mut v, &mut looks);
         let ms = t0.elapsed().as_secs_f32() * 1e3;
         let mut o = self.out.lock();
         o.wheels.extend(wheels);

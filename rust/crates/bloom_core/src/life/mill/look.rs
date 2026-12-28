@@ -30,7 +30,8 @@ impl Seen {
     pub fn of(it: &It) -> Seen {
         match it {
             It::Frame => Seen::Empty,
-            It::Soul(id) => Seen::Soul(*id),
+            // (of two who are only to be had together one sees whoever was there first)
+            It::Soul(id) | It::Pair(id, _) => Seen::Soul(*id),
             It::Part(l) => Seen::Part(*l),
             It::Block(v) => Seen::Block(v.as_slice().into()),
             It::Load(l) => Seen::Load { of: l.of, kg: l.grams as f32 / 1000.0, hot: l.hot },

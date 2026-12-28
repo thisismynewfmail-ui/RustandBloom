@@ -2,8 +2,8 @@
 //! from which somebody looks down who knows how many are in every pot, and says so to nobody. (-47, on a bridge of its own under the roof; runs it: staff, the Kettleman, in the cab: careful
 //! to the point of fear.)
 //!
-//! Its origin is on the floor where it is filled: under the beak of the furnace, that is where it hangs when it has nothing to do, its rim at 2.05. `Spec::long`: how far apart the two
-//! rails are, that the house lays along z at a height of [`rails`], this far to the left and right of there. `Job::at`: what it goes to: the rim of a mould, the cup of the book, the edge
+//! Its origin is on the floor where it is filled: under the end of the furnace's runner (`out.0` there). That is where it hangs when it has nothing to do, its rim at 2.05. The house lays two
+//! rails along z at a height of [`rails`]: one at x = [`RAIL`], to its right, the other `Spec::long` to the left of that (sockets `rail.l`, `rail.r`). `Job::at`: what it goes to: the rim of a mould, the cup of the book, the edge
 //! of the pit, the end of the Line. `Now::state`: how full it is.
 //!
 //! `in`: where it is filled; `out.0`: `cast`; `out.1`: `book`; `out.2`: the pit.
@@ -73,9 +73,11 @@ pub const LINES: &[Line] = &[
 ];
 
 /// How high the rails lie on which its bridge runs.
-pub fn rails(s: &Spec) -> f32 {
-    if s.house == 1 { 8.7 } else { 13.9 }
+pub fn rails(_: &Spec) -> f32 {
+    13.9
 }
+/// Where they lie: so far to its right hand (-x), for the furnace stands at one side of the hall; and `Spec::long` from there to its left.
+pub const RAIL: f32 = -2.1;
 /// How high the top of the wishbone rests, and how far below that the pot has its hips.
 const REST: f32 = 3.30;
 const HIPS: f32 = 1.95;
@@ -96,7 +98,7 @@ fn build(k: &mut Bench, s: &Spec) {
     let long = s.long.max(9.0);
     let high = rails(s);
     // ------------------------------------------------------------------ what it runs on, and the cab: a helmet of plate with one window, a sheet of copper under it, a bell
-    let (crab, hoist) = crane(k, s, high, long, REST, 0.95, |k| {
+    let (crab, hoist) = crane(k, s, high, long, RAIL + long * 0.5, REST, 0.95, |k| {
         // (it hangs out over the front of the bridge on two arms, so that one sees straight down)
         k.both(|k| { k.gut(&[(v(0.60, 1.20, -0.90), 0.10), (v(0.66, 1.46, -1.55), 0.095), (v(0.62, 1.10, -2.10), 0.085), (v(0.50, 0.58, -2.24), 0.07)], 7, bone); });
         k.loft(&[([0.0, 0.62, -2.20], [0.70, 0.70], 2.8), ([0.0, 0.36, -2.22], [1.22, 1.12], 2.9), ([0.0, -0.45, -2.26], [1.34, 1.24], 3.2), ([0.0, -0.98, -2.24], [1.18, 1.06], 3.2), ([0.0, -1.16, -2.22], [0.70, 0.64], 2.8)], [0.0, 1.0, 0.0], 12, S::PLATE_DARK);
@@ -160,7 +162,7 @@ fn build(k: &mut Bench, s: &Spec) {
     k.chain("tail", (crab, [0.0, DRUM - 0.05, 0.72]), (pot, [0.0, FOOT - 0.05, 0.80]), (high + DRUM - REST + HIPS) * 0.92, 0.10, S::IRON);
     taut(k);
     let bridge = k.bones.iter().position(|b| b.name == "bridge").unwrap_or(0) as Id;
-    slack(k, "feed", (bridge, [-long * 0.5 + 0.5, 0.72, 1.32], [0.6, -0.8, 0.0]), (crab, [-0.70, 1.20, 1.10], [-0.6, -0.5, 0.2]), long * 0.72, 0.055, 26, S::HOSE);
+    slack(k, "feed", (bridge, [RAIL + long - 0.5, 0.72, 1.32], [-0.6, -0.8, 0.0]), (crab, [0.70, 1.20, 1.10], [0.6, -0.5, 0.2]), long * 0.80, 0.055, 26, S::HOSE);
     // ------------------------------------------------------------------ what runs out of it: over the lip, and through the hole in its foot; a drop, and the star it leaves
     k.on(pot, |k| { stream(k, "run", [0.0, LIP[1] + 0.03, LIP[2] - 0.08], [0.0, 0.10, -1.0], [0.0, 0.4, -2.2], RUN, 0.078, S::MOLTEN); });
     k.on(pot, |k| { stream(k, "flood", [0.0, LIP[1] - 0.02, LIP[2] + 0.10], [0.0, 0.05, -1.0], [0.0, -2.4, -2.2], FLOOD, 0.19, S::MOLTEN); });
@@ -297,8 +299,9 @@ impl Parts {
     }
 }
 /// What it goes to, if whoever asks has said; and never nearer than it can swing.
-fn goal(j: &Job, else_: P3) -> Vec3 {
-    if j.at.length() > 0.3 { j.at } else { else_.into() }
+fn goal(j: &Job, sp: &Spec, else_: P3) -> Vec3 {
+    let v = if j.at.length() > 0.3 { j.at } else { else_.into() };
+    Vec3::new(v.x.clamp(RAIL + 1.0, RAIL + sp.long.max(9.0) - 1.0), v.y, v.z)
 }
 
 fn score(rig: &Rig, sp: &Spec, j: &Job) -> Score {
@@ -367,7 +370,7 @@ fn comes_home(s: &mut Score, sp: &Spec, q: &Parts, t: f32) -> f32 {
 
 /// Up, across, and twelve times over the wheel, on the beat.
 fn pour(s: &mut Score, sp: &Spec, q: &Parts, j: &Job) {
-    let to = goal(j, [3.0, 0.9, -2.2]);
+    let to = goal(j, sp, [3.0, 0.9, -2.2]);
     let mut kicks = vec![];
     // how high it is poured from: near and careful, or from as high as a man, so that it can be seen
     let high = s.dice.range(0.55, 0.95) + 0.9 * j.cruel;
@@ -417,7 +420,7 @@ fn pour(s: &mut Score, sp: &Spec, q: &Parts, j: &Job) {
 
 /// A thread as thick as a finger, out of the hole in its foot, into a cup no wider than two hands. It hangs over it like somebody threading a needle.
 fn likeness(s: &mut Score, sp: &Spec, q: &Parts, j: &Job) {
-    let to = goal(j, [2.6, 1.6, -1.8]);
+    let to = goal(j, sp, [2.6, 1.6, -1.8]);
     let mut kicks = vec![];
     let high = s.dice.range(0.35, 0.7) + 0.5 * j.cruel;
     let hips = (to.y + high - FOOT + 0.08).min(lifts(sp)[1]);
@@ -472,7 +475,7 @@ fn likeness(s: &mut Score, sp: &Spec, q: &Parts, j: &Job) {
 
 /// What is left, all at once, down into the pit under the netting; and the roof can be seen, and who hangs under it.
 fn dump(s: &mut Score, sp: &Spec, q: &Parts, j: &Job) {
-    let to = goal(j, [2.4, 0.4, -2.6]);
+    let to = goal(j, sp, [2.4, 0.4, -2.6]);
     let mut kicks = vec![];
     let most = lifts(sp);
     let hips = (to.y + 3.4).clamp(2.6, most[1]);
@@ -534,7 +537,7 @@ fn dump(s: &mut Score, sp: &Spec, q: &Parts, j: &Job) {
 
 /// Past the end of the Line, where they hang: slowly, tipped by two degrees, so near that it is warm on one side of the face, and then on the other. Nothing happens. It goes by.
 fn over(s: &mut Score, sp: &Spec, q: &Parts, j: &Job) {
-    let to = goal(j, [2.2, 2.4, -2.4]);
+    let to = goal(j, sp, [2.2, 2.4, -2.4]);
     let mut kicks = vec![];
     // (their faces, and the rim of the pot not quite so high)
     let hips = (to.y - 0.85).clamp(REST - HIPS + 0.3, lifts(sp)[1]);

@@ -214,6 +214,14 @@ pub fn what_comes_out(c: &Crush) -> (How, Vec3, f32) {
         (How::Cube, room, 0.0)
     }
 }
+/// The box that a block fills as it lies there, from its middle, for whatever walks into it or comes to stand on it: as high as it goes, and to either side as far as it
+/// does on the whole, however it is turned.
+pub fn box_of(size: Vec3, turn: Quat, mid: Vec3) -> [f32; 6] {
+    let on = [Vec3::X, Vec3::Y, Vec3::Z].map(|a| turn * a);
+    let up: f32 = (0..3).map(|i| (on[i].y * size[i]).abs() * 0.5).sum();
+    let [x, z] = [Vec3::X, Vec3::Z].map(|d| (0..3).map(|i| on[i].dot(d).powi(2) * size[i] * 0.5).sum::<f32>());
+    [mid.x - x, mid.y - up, mid.z - z, mid.x + x, mid.y + up, mid.z + z]
+}
 /// How whoever is in a press will lie in there and break, out of the number of the job and their own: the same for whoever presses them and for whoever draws it.
 pub fn seed_of(job: u64, id: Id) -> u32 {
     hash(job, &[id as i64, 0x9E55]) as u32
@@ -834,7 +842,7 @@ mod tests {
     fn span<'a>(p: impl Iterator<Item = &'a [f32; 3]>) -> (Vec3, Vec3) {
         p.fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(Vec3::from(*p)), b.max(Vec3::from(*p))))
     }
-    /// How much of the front of a block is a hole in the painting, with the face behind it.
+    /// How much of a face is behind a hole in the painting of the front of its block, of all there is of it. (Some of them have hardly more than a slit to see through.)
     fn seen(p: &PersonMesh) -> f32 {
         // (the front is the first picture on the sheet)
         let front: Vec<Vec2> = (0..p.body.pos.len()).filter(|i| p.body.nrm[*i][2] < -0.8).map(|i| Vec2::from(p.body.uv[i]) * Vec2::new(p.atlas.w as f32, p.atlas.h as f32)).collect();
@@ -846,7 +854,10 @@ mod tests {
                 gone += (p.atlas.px[(y * p.atlas.w + x) as usize][3] < 128) as i32;
             }
         }
-        gone as f32 / all.max(1) as f32
+        let (a, b) = span(p.body.pos.iter());
+        let front = gone as f32 / all.max(1) as f32 * (b.x - a.x) * (b.y - a.y);
+        let whole: f32 = p.face.idx.chunks_exact(3).map(|t| { let v = [0, 1, 2].map(|k| Vec3::from(p.face.pos[t[k] as usize]).truncate()); ((v[1] - v[0]).perp_dot(v[2] - v[0]) * 0.5).abs() }).sum();
+        front / whole.max(1e-5)
     }
 
     /// Every model of every class goes into the mould that is made for its weight and fills it: nothing stands out of it, it stands on the ground, and whoever it is looks
@@ -870,7 +881,7 @@ mod tests {
                 assert!(a.y > 0.0 && b.y < side && (a.z + b.z) * 0.5 < -side * 0.25, "{name}: its face is at {a} .. {b}");
                 let s = seen(&p);
                 if s < least.0 { least = (s, name.clone()); }
-                assert!(s > 0.035, "{name}: one sees {:.1} % of its face", s * 100.0);
+                assert!(s > 0.30, "{name}: one sees {:.1} % of its face", s * 100.0);
                 assert!(p.body.idx.len() / 3 <= 5200 && p.atlas.w * p.atlas.h <= 420 * 280, "{name}: {} triangles, {} x {}", p.body.idx.len() / 3, p.atlas.w, p.atlas.h);
                 assert!((p.shape.h / PX - side).abs() < 1e-3 && p.shape.block.is_some());
             }
@@ -889,7 +900,7 @@ mod tests {
             let p = drawn(&d);
             let (lo, hi) = span(p.body.pos.iter());
             assert!((lo - Vec3::new(-0.375, 0.0, -0.375)).abs().max_element() < 0.03 && (hi - Vec3::new(0.375, 0.375, 0.375)).abs().max_element() < 0.03, "{lo} .. {hi}");
-            assert!(seen(&p) > 0.03, "{}: {:.3}", c.name(), seen(&p));
+            assert!(seen(&p) > 0.30, "{}: {:.3}", c.name(), seen(&p));
         }
     }
 

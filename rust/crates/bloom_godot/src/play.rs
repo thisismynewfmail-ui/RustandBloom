@@ -905,6 +905,7 @@ impl BloomWorld {
         // ---- parts of buildings that move: whoever stands on one goes along, and one that comes up under the feet lifts them
         let mut swing = 0.0;
         let mut gears = vec![];
+        let blocks = self.cast.as_ref().map_or_else(Vec::new, |c| c.blocks(q.pos));
         if let Some((by, round)) = q.footing.take().filter(|_| !q.flies).and_then(|f| self.movers.carried(&f)).filter(|c| c.0.length() < 1.5) {
             q.sol.gather(&mut r, spans.as_ref(), q.pos - Vec3::ONE, q.pos + Vec3::ONE * 1.5 + Vec3::Y * h);
             let up = q.pos + Vec3::Y * by.y;
@@ -969,7 +970,7 @@ impl BloomWorld {
             let mut touch = Touch::default();
             for _ in 0..n {
                 gather(&mut q.sol, &mut r, q.pos, q.vel, h);
-                q.sol.b.extend(gears.iter().map(|g| g.1));
+                q.sol.b.extend(gears.iter().map(|g| g.1).chain(blocks.iter().copied()));
                 let step = if q.touch.water > 0.45 { 0.8 } else if q.touch.ground { 0.62 } else { 0.3 };
                 touch = space::slide(&mut q.sol, &mut r, &mut q.pos, &mut q.vel, Bulk { r: 0.27, h }, dt / n as f32, step);
                 fell = fell.max(touch.fell);

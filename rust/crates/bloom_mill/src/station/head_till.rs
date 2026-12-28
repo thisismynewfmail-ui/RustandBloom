@@ -6,7 +6,7 @@
 //! pays stands, or the door that a thief makes for. Serve(0) is the second at which it is said, paid, refused; Serve(1): it has hold of them.
 //! `Now::state`: 0 open, about .25 somebody near has something in their hand (the figures begin to creep), 1 the shop is shut.
 
-use super::throat::{self, with_shared, Limb, Manner, Mood, Throat, OWN};
+use super::throat::{self, with_shared, Limb, Manner, Mood, Throat};
 use super::*;
 use crate::body::J;
 use crate::dice::stir;
@@ -283,12 +283,14 @@ fn build(k: &mut Bench, s: &Spec) {
     for (i, n) in DRUMS.into_iter().enumerate() {
         k.part(n, [NECK[0] + 0.124 - i as f32 * 0.062, 0.978, -0.268], |k| if i == 4 { figures(k, 0.060, 0.054, S::ENAMEL_RED.weave(Weave::Cast).rust(0.0, 4.0).grain(0.35).edge(0.0).run(0.0), [226, 218, 196, 255]) } else { figures(k, 0.060, 0.054, d.card, d.ink) });
     }
-    k.tube([NECK[0] - 0.175, 0.978, -0.268], [NECK[0] + 0.175, 0.978, -0.268], 0.014, 6, S::STEEL);
-    for a in [122.0f32, 166.0] { let (sn, c) = a.to_radians().sin_cos(); k.tube([NECK[0] - 0.170, 0.978 + sn * 0.069, -0.268 + c * 0.069], [NECK[0] + 0.170, 0.978 + sn * 0.069, -0.268 + c * 0.069], 0.0035, 4, d.trim); }
-    k.moved([NECK[0], 0.0, 0.0], |k| k.both(|k| {
-        k.gut(&[(Vec3::new(0.172, TOP - 0.005, -0.256), 0.022), (Vec3::new(0.168, 0.950, -0.265), 0.013), (Vec3::new(0.170, 0.978, -0.268), 0.022)], 6, d.trim);
-        k.gut(&[(Vec3::new(0.170, 0.984, -0.278), 0.007), (Vec3::new(0.170, 1.014, -0.313), 0.006), (Vec3::new(0.170, 1.039, -0.304), 0.005)], 4, d.trim);
-    }));
+    k.part("tip.yoke", [0.0; 3], |k| {
+        k.tube([NECK[0] - 0.175, 0.978, -0.268], [NECK[0] + 0.175, 0.978, -0.268], 0.014, 6, S::STEEL);
+        for a in [122.0f32, 166.0] { let (sn, c) = a.to_radians().sin_cos(); k.tube([NECK[0] - 0.170, 0.978 + sn * 0.069, -0.268 + c * 0.069], [NECK[0] + 0.170, 0.978 + sn * 0.069, -0.268 + c * 0.069], 0.0035, 4, d.trim); }
+        k.moved([NECK[0], 0.0, 0.0], |k| k.both(|k| {
+            k.gut(&[(Vec3::new(0.172, TOP - 0.005, -0.256), 0.022), (Vec3::new(0.168, 0.950, -0.265), 0.013), (Vec3::new(0.170, 0.978, -0.268), 0.022)], 6, d.trim);
+            k.gut(&[(Vec3::new(0.170, 0.984, -0.278), 0.007), (Vec3::new(0.170, 1.014, -0.313), 0.006), (Vec3::new(0.170, 1.039, -0.304), 0.005)], 4, d.trim);
+        }));
+    });
     // ---- what the coins go down: rings like those of a windpipe, on straws of glass
     k.moved([NEST[0], TOP, NEST[2]], |k| {
         k.lathe([0.0; 3], [0.0, 1.0, 0.0], &[[0.050, -0.004], [0.046, 0.010], [0.036, 0.014]], 8, d.trim);
@@ -363,25 +365,29 @@ fn fingers(rig: &Rig) -> [Id; 8] {
 
 /// What the arm has to be told so that the hand lies as it is wanted: where the grip goes, which way the arm points there, and how far it is rolled about that.
 #[derive(Clone, Copy, Debug)]
-struct Aim { tip: Vec3, way: Vec3, roll: f32 }
+pub(super) struct Aim { pub tip: Vec3, pub way: Vec3, pub roll: f32 }
 /// The hand's own directions when its fingers point along `f` and its back looks to `b`.
 fn axes(f: Vec3, b: Vec3) -> Mat3 {
     let f = f.normalize_or(Vec3::NEG_Z);
     let b = (b - f * b.dot(f)).normalize_or(Vec3::Y);
     Mat3::from_cols(f.cross(b), -f, -b)
 }
-/// A place of the hand (`what`, in its own measure) comes to lie at `at`.
-fn aim(at: Vec3, what: Vec3, f: Vec3, b: Vec3) -> Aim {
+/// For an arm that stands upright at `root` and is told where the end of its tool goes, `long` from its wrist: what is on the tool (turned by `lies` there) comes to have its place `what` at `at`.
+pub(super) fn aims(root: Vec3, lies: Quat, long: f32, at: Vec3, what: Vec3, f: Vec3, b: Vec3) -> Aim {
     let m = axes(f, b);
-    let tool = m * Mat3::from_quat(crate::kit::turn([BACK, 0.0, ASIDE])).transpose();
+    let tool = m * Mat3::from_quat(lies).transpose();
     let way = tool * Vec3::NEG_Y;
     let wrist = at - m * what;
     // (by itself it stands as the arm does; what is wanting is rolled. A wrist goes round from flat to open by the thumb, and never the other way)
-    let arm = Vec3::new(wrist.x - ROOT[0], 0.0, wrist.z - ROOT[2]).normalize_or(Vec3::NEG_Z);
+    let arm = Vec3::new(wrist.x - root.x, 0.0, wrist.z - root.z).normalize_or(Vec3::NEG_Z);
     let own = (arm - way * arm.dot(way)).normalize_or(crate::kit::across(way).1);
     let want = tool * Vec3::NEG_Z;
     let roll = own.cross(want).dot(way).atan2(own.dot(want)).to_degrees();
-    Aim { tip: wrist + way * GRIP, way, roll: if roll < -110.0 { roll + 360.0 } else { roll } }
+    Aim { tip: wrist + way * long, way, roll: if roll < -110.0 { roll + 360.0 } else { roll } }
+}
+/// The same for the hand.
+fn aim(at: Vec3, what: Vec3, f: Vec3, b: Vec3) -> Aim {
+    aims(ROOT.into(), crate::kit::turn([BACK, 0.0, ASIDE]), GRIP, at, what, f, b)
 }
 /// How the hand is, all of it.
 #[derive(Clone, Copy, Debug)]
@@ -512,18 +518,18 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
 
 /// The hand while a score is written: the time it has got to, and where it is.
 #[derive(Clone, Copy, Debug)]
-struct Palm { h: Hand }
+pub(super) struct Palm { pub h: Hand }
 impl Palm {
-    fn goes(&mut self, s: &mut Score, a: Aim, secs: f32, e: Ease, arc: P3) {
+    pub(super) fn goes(&mut self, s: &mut Score, a: Aim, secs: f32, e: Ease, arc: P3) {
         self.goes_to(s, Spot::At(a.tip), a, secs, e, arc);
     }
     /// The same for a place that moves by itself, which the grip goes to; `a` says how the hand lies there, as nearly as one knows.
-    fn goes_to(&mut self, s: &mut Score, at: Spot, a: Aim, secs: f32, e: Ease, arc: P3) {
+    pub(super) fn goes_to(&mut self, s: &mut Score, at: Spot, a: Aim, secs: f32, e: Ease, arc: P3) {
         s.point(&self.h, Way::Dir(a.way), secs * 0.94);
         s.roll(&self.h, a.roll, secs, Ease::Soft);
         s.over(&mut self.h, at, secs, e, arc);
     }
-    fn waits(&mut self, s: &mut Score, secs: f32) {
+    pub(super) fn waits(&mut self, s: &mut Score, secs: f32) {
         s.wait(&mut self.h, secs);
     }
 }
@@ -567,6 +573,7 @@ impl<'a> Work<'a> {
     fn takes_the_hand(&self, s: &mut Score) -> Palm {
         let r = waits().aim;
         s.rests(self.arm, Spot::On(self.lap, Vec3::ZERO), Way::With(self.lap, r.way));
+        s.leaves(self.arm, 0.16);
         let p = Palm { h: s.hand(self.arm) };
         let first = self.home();
         s.roll(&p.h, first.aim.roll, 0.0, Ease::Line);
@@ -828,6 +835,7 @@ impl Limb for Grip {
         let r = waits().aim;
         if t <= 0.0 && long <= 0.0 {
             s.rests(w.arm, Spot::On(w.lap, Vec3::ZERO), Way::With(w.lap, r.way));
+            s.leaves(w.arm, 0.10);
             for b in w.loose.into_iter().chain([w.coin]) { s.mine(b); s.set(b, Dof::Size, -1.0); }
             s.mine(w.lap);
             w.holds(s, &to.shape);
@@ -951,9 +959,22 @@ fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
     let mut s = Score::new(rig, j.seed);
     let what = MAKE.options.get(j.option as usize).map_or("", |o| o.id);
     if throat::shared(&mut s, rig, spec, j, &Grip { off: matches!(what, "dark" | "wake") || matches!(what, "mend" | "wiped") && !throat::awake(j) }) {
+        if what == "torn" {
+            // her chin takes the figures along. They run, and come up again by themselves
+            let mut d = s.dice.fork("figures");
+            for (i, n) in DRUMS.into_iter().enumerate() {
+                let (b, t) = (rig.bone(n), 0.07 + 0.004 * i as f32);
+                s.go(b, Dof::Y, t, 0.045, -0.105, Ease::Hit);
+                s.go(b, Dof::RX, t, d.range(0.5, 0.9), 360.0 * d.sign() * d.int(1, 3) as f32, Ease::Out);
+                s.go(b, Dof::Y, t + 0.80, 0.35, 0.0, Ease::Soft);
+            }
+            let yoke = rig.bone("tip.yoke");
+            s.go(yoke, Dof::Y, 0.07, 0.045, -0.105, Ease::Hit);
+            s.go(yoke, Dof::Y, 0.88, 0.35, 0.0, Ease::Soft);
+            s.sound(0.10, "arm.mill.head.drum", Spot::On(rig.bone(DRUMS[2]), Vec3::ZERO), 0.9, 0.7);
+        }
         return s.done();
     }
-    let _ = OWN;
     let k = s.dice.range(0.86, 1.18);
     let w = Work::of(rig, j, k);
     if what == "empty" {
@@ -1042,7 +1063,7 @@ fn price(s: &mut Score, w: &Work, p: &mut Palm) {
     let t = (said - w.secs(0.85)).max(0.05);
     w.runs(s, t, w.secs(0.85), j.much);
     s.deed(said, Deed::Serve(0));
-    if w.q.n == 0 && throat::awake(j) { s.say(said, Voice::Head, "till.price"); }
+    if w.q.n == 0 && throat::awake(j) { s.say(said, Voice::Head, "price"); }
     if !w.m.omits() { w.sees(s, said - 0.05, face); }
     w.leans(s, said, w.secs(0.5), 0.0, if w.m.kind() { 4.0 } else { 0.0 }, 0.0, Ease::Soft);
     // ---- and then: the counter is knocked on, or the thing is patted, or the hand only goes
@@ -1093,7 +1114,7 @@ fn naught(s: &mut Score, w: &Work, p: &mut Palm) {
         p.waits(s, 0.19);
     }
     s.deed(said, Deed::Serve(0));
-    if throat::awake(w.j) { s.say(said, Voice::Head, "till.naught"); }
+    if throat::awake(w.j) { s.say(said, Voice::Head, "naught"); }
     w.sees(s, said, w.user(J::Face, [0.0; 3]));
     // the drums go once all round, and come to nothing
     for (i, d) in w.drums.into_iter().enumerate() {
@@ -1318,7 +1339,7 @@ fn short(s: &mut Score, w: &Work, p: &mut Palm) {
     let said = p.h.t + w.secs(0.15);
     if total > 0.0 { w.runs(s, said - 0.25, w.secs(0.5), total); }
     s.deed(said, Deed::Serve(0));
-    if throat::awake(j) { s.say(said, Voice::Head, "till.short"); }
+    if throat::awake(j) { s.say(said, Voice::Head, "short"); }
     if !w.m.omits() { w.sees(s, said, w.user(J::Face, [0.0; 3])); }
     w.leans(s, said, w.secs(0.4), 0.015, 2.0, 0.0, Ease::Soft);
     let look = w.secs(s.dice.range(0.35, 0.8)) * if w.m.is(Mood::Afraid) { 0.4 } else { 1.0 };
@@ -1375,7 +1396,7 @@ fn refuse(s: &mut Score, w: &Work, p: &mut Palm) {
         s.sound(u + 0.35, "arm.mill.head.knuckle", Spot::On(f, Vec3::ZERO), 0.4, 1.3);
         w.sees(s, 0.1, w.user(J::Face, [0.0; 3]));
         s.deed(said, Deed::Serve(0));
-        if throat::awake(j) { s.say(said, Voice::Head, "till.refuse"); }
+        if throat::awake(j) { s.say(said, Voice::Head, "refuse"); }
         let away = s.dice.sign() * 14.0;
         s.go(w.q.seat, Dof::RY, said, 0.5, away, Ease::Soft);
         s.go(w.q.seat, Dof::RY, u + 0.9, 0.7, 0.0, Ease::Soft);
@@ -1395,7 +1416,7 @@ fn refuse(s: &mut Score, w: &Work, p: &mut Palm) {
     if !slow { s.cue(p.h.t, What::Jolt(0.02)); }
     said = p.h.t + w.secs(0.35);
     s.deed(said, Deed::Serve(0));
-    if throat::awake(j) { s.say(said, Voice::Head, "till.refuse"); }
+    if throat::awake(j) { s.say(said, Voice::Head, "refuse"); }
     // ---- drawn back
     p.waits(s, w.secs(s.dice.clone().range(0.10, 0.45)));
     let back = w.secs(s.dice.range(0.35, 0.7));
@@ -1438,6 +1459,7 @@ fn thief(s: &mut Score, w: &Work, p: &mut Palm) {
     let theirs = w.user(J::HandR, [0.0; 3]);
     let to = if j.at.length() > 0.5 { j.at } else { Vec3::new(0.4, 1.0, -4.0) };
     // ---- .3 s: no more than that
+    s.leaves(w.arm, 0.07);
     w.shapes(s, p, &TRAP, 0.12, Ease::Out);
     s.go(w.fingers[0], Dof::RX, 0.0, 0.05, 30.0, Ease::Out);
     let f = Vec3::new(-0.45, -0.42, -0.80);
@@ -1459,7 +1481,7 @@ fn thief(s: &mut Score, w: &Work, p: &mut Palm) {
     let t = p.h.t;
     s.deed(t, Deed::Serve(0));
     s.sound(t, "arm.mill.head.knuckle", Spot::At(at), 1.0, 0.62);
-    if throat::awake(j) { s.say(t + 0.1, Voice::Head, "till.thief"); }
+    if throat::awake(j) { s.say(t + 0.1, Voice::Head, "thief"); }
     w.sees(s, 0.0, theirs);
     w.leans(s, 0.02, 0.22, 0.055, 8.0, 0.0, Ease::Snap);
     for e in 0..2 { s.lid(0, e, 0.0, 0.05, Some(1.2)); s.lid(0, e, t + 1.6, 0.4, Some(1.0)); s.lid(0, e, t + 2.1, 0.02, None); }
@@ -1616,8 +1638,8 @@ fn count(s: &mut Score, w: &Work, p: &mut Palm) {
         s.sound(t + 1.08, "arm.mill.head.drawer", Spot::On(w.drawer, Vec3::NEG_Z * 0.3), 0.8, 0.9);
         s.cue(t + 1.08, What::Hurt(0.10));
         p.waits(s, 0.9);
-        if throat::awake(j) { s.say(t + 0.2, Voice::Head, "till.wrong"); }
-    } else if throat::awake(j) { s.say(t, Voice::Head, "till.right"); }
+        if throat::awake(j) { s.say(t + 0.2, Voice::Head, "wrong"); }
+    } else if throat::awake(j) { s.say(t, Voice::Head, "right"); }
     // the keeper lets go of it: it is she who draws it in
     let t = p.h.t.max(t + 0.2);
     let e = s.go(w.drawer, Dof::Z, t, 0.45, 0.0, Ease::Hit);
@@ -1661,3 +1683,63 @@ fn empty(s: &mut Score, w: &Work) {
     if s.dice.chance(0.35) { s.go(w.drawer, Dof::Z, t, 0.3, -0.34 * far * 0.5, Ease::Notch(2)); s.go(w.drawer, Dof::Z, t + 0.45, 0.2, 0.0, Ease::Hit); s.sound(t + 0.62, "arm.mill.head.drawer", Spot::On(w.drawer, Vec3::NEG_Z * 0.3), 0.6, 0.85); s.end(t + 0.8); }
     else { let e = s.go(w.drawer, Dof::Z, t, 0.34, 0.0, Ease::Hit); s.sound(e - 0.05, "arm.mill.head.drawer", Spot::On(w.drawer, Vec3::NEG_Z * 0.3), 0.6, 0.85); s.end(e + 0.25); }
 }
+
+/// What comes to whoever is in it, where what is said is not a matter of what is so.
+pub const LINES: &[Line] = &[
+    Line { who: Voice::Head, about: "price", temper: Temper::Any, text: "That much. I only say what stands on the drums." },
+    Line { who: Voice::Head, about: "price", temper: Temper::Any, text: "It was less yesterday. Everything was." },
+    Line { who: Voice::Head, about: "price", temper: Temper::Fond, text: "It's a good one. You will be glad of it." },
+    Line { who: Voice::Head, about: "price", temper: Temper::Talks, text: "I have turned over four hundred of these. This one has a chip in it." },
+    Line { who: Voice::Head, about: "price", temper: Temper::Pleads, text: "Please take it. They count what is left on the counter." },
+    Line { who: Voice::Head, about: "price", temper: Temper::Fights, text: "That is what it costs. You needn't look at me. I never had one." },
+    Line { who: Voice::Head, about: "price", temper: Temper::Numb, text: "As it stands." },
+    Line { who: Voice::Head, about: "naught", temper: Temper::Any, text: "There is nothing in it." },
+    Line { who: Voice::Head, about: "naught", temper: Temper::Any, text: "You have to put something down first." },
+    Line { who: Voice::Head, about: "naught", temper: Temper::Fond, text: "It's all right. People do that. I like to have it open." },
+    Line { who: Voice::Head, about: "naught", temper: Temper::Talks, text: "An empty hand. I know what that is. I have only the one, and it is never empty for long." },
+    Line { who: Voice::Head, about: "naught", temper: Temper::Pleads, text: "Is it for me? No. No, of course." },
+    Line { who: Voice::Head, about: "naught", temper: Temper::Fights, text: "I can see that it's empty. I can see that from here." },
+    Line { who: Voice::Head, about: "naught", temper: Temper::Numb, text: "Nothing." },
+    Line { who: Voice::Head, about: "short", temper: Temper::Any, text: "It is not enough. I have counted it twice." },
+    Line { who: Voice::Head, about: "short", temper: Temper::Any, text: "There is one wanting. I'm sorry. It won't open for less." },
+    Line { who: Voice::Head, about: "short", temper: Temper::Fond, text: "Put it away again, quickly. I haven't seen it." },
+    Line { who: Voice::Head, about: "short", temper: Temper::Talks, text: "I would say that it was enough. The drums would not." },
+    Line { who: Voice::Head, about: "short", temper: Temper::Pleads, text: "Haven't you got one more? Look in the other pocket. Please look." },
+    Line { who: Voice::Head, about: "short", temper: Temper::Fights, text: "Don't try it. It goes through me, not through you." },
+    Line { who: Voice::Head, about: "short", temper: Temper::Numb, text: "Short." },
+    Line { who: Voice::Head, about: "refuse", temper: Temper::Any, text: "I may not. I have been told so." },
+    Line { who: Voice::Head, about: "refuse", temper: Temper::Any, text: "Not to you. It isn't I who says it." },
+    Line { who: Voice::Head, about: "refuse", temper: Temper::Fond, text: "I would give it to you. You do know that." },
+    Line { who: Voice::Head, about: "refuse", temper: Temper::Talks, text: "If I let go of it, it opens, and you know where that goes." },
+    Line { who: Voice::Head, about: "refuse", temper: Temper::Pleads, text: "Please don't pull. It is the only one I have." },
+    Line { who: Voice::Head, about: "refuse", temper: Temper::Fights, text: "Take your hand away from mine." },
+    Line { who: Voice::Head, about: "refuse", temper: Temper::Numb, text: "No." },
+    Line { who: Voice::Head, about: "shut", temper: Temper::Any, text: "We are shut. I am not. We are." },
+    Line { who: Voice::Head, about: "shut", temper: Temper::Any, text: "Come back when it is light. I shall be here." },
+    Line { who: Voice::Head, about: "shut", temper: Temper::Fond, text: "Go home. It's late. Somebody will be waiting." },
+    Line { who: Voice::Head, about: "shut", temper: Temper::Talks, text: "They strap it down at night. It goes on counting." },
+    Line { who: Voice::Head, about: "shut", temper: Temper::Pleads, text: "Is it you? Is it morning?" },
+    Line { who: Voice::Head, about: "shut", temper: Temper::Fights, text: "It's shut. Can't you see that it is tied down?" },
+    Line { who: Voice::Head, about: "shut", temper: Temper::Numb, text: "Shut." },
+    Line { who: Voice::Head, about: "thief", temper: Temper::Any, text: "Put that back!" },
+    Line { who: Voice::Head, about: "thief", temper: Temper::Any, text: "That has not been paid for! I know what has been paid for!" },
+    Line { who: Voice::Head, about: "thief", temper: Temper::Fond, text: "Oh, don't. Please don't. They take it out of me." },
+    Line { who: Voice::Head, about: "thief", temper: Temper::Talks, text: "That one! In the coat! There, there, there!" },
+    Line { who: Voice::Head, about: "thief", temper: Temper::Pleads, text: "Somebody! I can't go after them! Somebody!" },
+    Line { who: Voice::Head, about: "thief", temper: Temper::Fights, text: "I'll know you! I have all day to know you!" },
+    Line { who: Voice::Head, about: "thief", temper: Temper::Numb, text: "There goes one." },
+    Line { who: Voice::Head, about: "right", temper: Temper::Any, text: "It is right, to the coin." },
+    Line { who: Voice::Head, about: "right", temper: Temper::Any, text: "Nothing over, and nothing missing. That was today." },
+    Line { who: Voice::Head, about: "right", temper: Temper::Fond, text: "It's right. I was so hoping that it would be." },
+    Line { who: Voice::Head, about: "right", temper: Temper::Talks, text: "Four rolls, and seven. I could tell you who gave me every one of them." },
+    Line { who: Voice::Head, about: "right", temper: Temper::Pleads, text: "It's right. You may let it in again now. Please." },
+    Line { who: Voice::Head, about: "right", temper: Temper::Fights, text: "It is right. It was right yesterday. Let go of my drawer." },
+    Line { who: Voice::Head, about: "right", temper: Temper::Numb, text: "Right." },
+    Line { who: Voice::Head, about: "wrong", temper: Temper::Any, text: "There is one missing. I have nowhere to put one." },
+    Line { who: Voice::Head, about: "wrong", temper: Temper::Any, text: "It is short. It was short when it came to me." },
+    Line { who: Voice::Head, about: "wrong", temper: Temper::Fond, text: "Count it again, my dear. You are tired." },
+    Line { who: Voice::Head, about: "wrong", temper: Temper::Talks, text: "It's one. It's only the one. It rolled. It must have rolled." },
+    Line { who: Voice::Head, about: "wrong", temper: Temper::Pleads, text: "Count it again. Please. Before you tell them." },
+    Line { who: Voice::Head, about: "wrong", temper: Temper::Fights, text: "It wasn't I. It wasn't this hand. Look at it!" },
+    Line { who: Voice::Head, about: "wrong", temper: Temper::Numb, text: "Short again." },
+];

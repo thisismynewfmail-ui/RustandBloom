@@ -150,7 +150,7 @@ static func _twins(st: Node3D, a: Dictionary) -> void:
 		r.build_droid(o)
 		var at := Vector3((0.5 - i) * gap, 0, 0)
 		if i == 0:
-			r.puppet(1.0 / 30.0, {"gaze": Vector3(0, 0.3, -30.0)})
+			for _i in 20: r.puppet(1.0 / 30.0, {"gaze": Vector3(0, 0.3, -30.0)})
 			o["how"] = how
 			o["k"] = "1"
 			var w: Dictionary = r.press_show(o)
@@ -159,8 +159,10 @@ static func _twins(st: Node3D, a: Dictionary) -> void:
 			var turned := Basis(Vector3.UP, deg_to_rad(float(a.get("view", "24"))))
 			r.transform = Transform3D(turned, at + turned * Vector3(0, minf(now.y, float(a.get("low", "9"))) - mid.y, 0))
 		else:
-			r.lay(Transform3D(Basis(Vector3.UP, deg_to_rad(float(a.get("view", "24")))), at))
-			r.puppet(1.0 / 30.0, {"gaze": Vector3(0, 0.3, -30.0)})
+			# (and looks the same way, seen from itself)
+			var turned := Basis(Vector3.UP, deg_to_rad(float(a.get("view", "24"))))
+			r.lay(Transform3D(turned, at))
+			for _i in 20: r.puppet(1.0 / 30.0, {"gaze": at + turned * Vector3(0, 0.3, -30.0)})
 	_from(st, a, gap * 2.0, float(a.get("high", "0.25")), 0.0)
 	for _i in 6: await st.get_tree().process_frame
 	await RenderingServer.frame_post_draw

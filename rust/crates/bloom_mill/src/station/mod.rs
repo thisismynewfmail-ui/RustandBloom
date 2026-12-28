@@ -34,6 +34,9 @@ pub mod head_niche;
 pub mod head_post;
 pub mod head_frame;
 pub mod head_rack;
+pub mod head_bell;
+pub mod head_fortune;
+pub mod head_terminal;
 pub mod headline;
 pub mod hopper;
 pub mod interview;
@@ -287,9 +290,16 @@ pub const ALL: &[Make] = &[
     rebuild::MAKE, scullery::MAKE, hopper::MAKE, jaws::MAKE, shredder::MAKE, mangle::MAKE, stacker::MAKE, magnet::MAKE,
     furnace::MAKE, ladle::MAKE, cast::MAKE, book::MAKE, forge::MAKE,
     head_till::MAKE, head_heap::MAKE, head_niche::MAKE, head_post::MAKE, head_frame::MAKE, head_rack::MAKE,
+    head_bell::MAKE,
+    head_fortune::MAKE,
+    head_terminal::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
+    ("till", head_till::LINES),
+    ("terminal", head_terminal::LINES),
+    ("fortune", head_fortune::LINES),
+    ("bell", head_bell::LINES),
     ("signal", head_signal::LINES),
     ("lamp", head_lamp::LINES),
     ("weigh", weigh::LINES),

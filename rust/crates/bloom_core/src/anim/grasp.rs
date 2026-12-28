@@ -194,6 +194,31 @@ mod tests {
         assert!((b.pos(J::Neck).y - 1.1 - 0.436 * m.tall / 1.65).abs() < 0.01, "{}", b.pos(J::Neck));
     }
 
+    /// Folded up they take no more room than the machine that folds them has reckoned with, and look the same way out of it: whatever presses them goes by that.
+    #[test]
+    fn folded_no_larger_than_the_press_takes_them_for() {
+        let room = Affine3A::from_translation(Vec3::new(3.0, 60.0, 1.0));
+        for class in [Class::Nandroid, Class::Fembot, Class::Basic] {
+            let (mut a, make, m, _) = somebody(class, 0, &[]);
+            let mut b = Build::of(m.tall);
+            for j in J::ALL {
+                let (on, off) = place(&a, *j, &m);
+                b.at[*j as usize] = (a.rest.at(on) + off) / 32.0;
+            }
+            let seat = Affine3A::from_translation(Vec3::new(0.3, 0.9, 0.1));
+            let is = hang(&mut a, &make, &m, &Held { seat, fight: 0.6, fold: 1.0, ..Default::default() }, &room, 1.0);
+            let want = bloom_mill::squash::folded(&b, 63, seat);
+            let size = |b: &Body| J::ALL.iter().fold((Vec3::MAX, Vec3::MIN), |v, j| (v.0.min(b.pos(*j)), v.1.max(b.pos(*j))));
+            let ((lo, hi), (least, most)) = (size(&is), size(&want));
+            assert!((lo - least).min_element() > -0.07 && (hi - most).max_element() < 0.07, "{class:?}: {lo:.2} .. {hi:.2} and not {least:.2} .. {most:.2}");
+            for j in J::ALL {
+                assert!((is.pos(*j) - want.pos(*j)).length() < 0.16, "{class:?}: {j:?} is at {:.2} and not at {:.2}", is.pos(*j), want.pos(*j));
+            }
+            let looks = |b: &Body| (b.pos(J::Face) - b.pos(J::Head)).normalize();
+            assert!(looks(&is).dot(looks(&want)) > 0.97, "{class:?}");
+        }
+    }
+
     /// Whoever is stood on a floor stands on it with flat soles, whatever their legs are like.
     #[test]
     fn whoever_stands_stands_on_their_soles() {

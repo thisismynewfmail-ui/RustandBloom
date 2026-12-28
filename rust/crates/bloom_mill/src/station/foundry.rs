@@ -208,14 +208,14 @@ impl Crane {
 }
 /// How high over the rails of a bridge its ropes come off the drum.
 pub const DRUM: f32 = 1.20;
-/// The bridge and the crab of a crane whose rails lie at `high`: two lattice girders so long, a carriage at either end, an engine, a drum with a rope on it. What hangs is made by
+/// The bridge and the crab of a crane whose rails lie at `high`: two lattice girders so long, their middle at x = `mid`, a carriage at either end, an engine, a drum with a rope on it. What hangs is made by
 /// `load` on the part `hoist`, whose joint rests `rest` above the floor; `cab` is made on the crab. Says which parts the ropes go between: the crab (from [`DRUM`]) and the hoist.
 #[allow(clippy::too_many_arguments)]
-pub fn crane(k: &mut Bench, s: &Spec, high: f32, long: f32, rest: f32, wide: f32, cab: impl FnOnce(&mut Bench), load: impl FnOnce(&mut Bench)) -> (Id, Id) {
+pub fn crane(k: &mut Bench, s: &Spec, high: f32, long: f32, mid: f32, rest: f32, wide: f32, cab: impl FnOnce(&mut Bench), load: impl FnOnce(&mut Bench)) -> (Id, Id) {
     let bone = if s.house == 1 { S::BLACK_IRON } else { S::BONE };
     let plate = if s.house == 1 { S::PLATE_DARK } else { S::PLATE_RUST };
     let bridge = k.bone("bridge", [0.0, high, 0.0]);
-    let crab = k.on(bridge, |k| {
+    k.on(bridge, |k| k.moved([mid, 0.0, 0.0], |k| {
         let h = long * 0.5;
         for z in [-wide, wide] {
             k.girder([-h, 0.55, z], [h, 0.55, z], 0.62, 0.085, S::BLACK_IRON);
@@ -234,8 +234,8 @@ pub fn crane(k: &mut Bench, s: &Spec, high: f32, long: f32, rest: f32, wide: f32
         k.railing([-h + 0.3, 0.92, wide + 0.64], [h - 0.3, 0.92, wide + 0.64], 0.95, S::IRON);
         k.socket("rail.l", [-h + 0.02, -0.02, 0.0], [-1.0, 0.0, 0.0]);
         k.socket("rail.r", [h - 0.02, -0.02, 0.0], [1.0, 0.0, 0.0]);
-        k.bone("crab", [0.0; 3])
-    });
+    }));
+    let crab = k.on(bridge, |k| k.bone("crab", [0.0; 3]));
     k.on(crab, |k| {
         // ---- four wheels on the bridge, a frame, a drum
         for (x, z) in [(-0.62, -wide), (0.62, -wide), (-0.62, wide), (0.62, wide)] { k.tube([x, 1.08, z - 0.07], [x, 1.08, z + 0.07], 0.155, 9, S::STEEL); }

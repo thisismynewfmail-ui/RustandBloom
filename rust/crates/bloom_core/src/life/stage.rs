@@ -3094,6 +3094,9 @@ impl Stage {
         let mut r = Reader::new(&store);
         self.sol.over = a.over >= self.time;
         self.sol.gather(&mut r, spans.as_ref().filter(|_| a.over < self.time), lo, hi);
+        // (and whoever has been pressed lies there as hard as a crate: `droid::pressed`)
+        let hard = self.blocks(a.pos, 0.9, None);
+        self.sol.b.extend(hard);
         // a swimmer finds the shallows with their knees
         let step = if wet { 0.8 } else if a.touch.ground || a.stance == Stance::Climb { 0.62 } else { 0.35 };
         let mut t = Touch::default();

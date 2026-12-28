@@ -294,6 +294,14 @@ impl Cast {
         }
         v
     }
+    /// Whoever has been pressed lies there as hard as a crate: as boxes, for whoever walks there. (Not whoever is being carried, or is in the teeth of something.)
+    pub fn blocks(&self, at: Vec3) -> Vec<[f32; 6]> {
+        self.dolls.iter().filter(|(id, d)| (d.pos - at).length_squared() < 9.0 && !self.borne.contains_key(*id) && !self.milled.contains_key(*id) && self.palmed.is_none_or(|p| p.0 != **id)).filter_map(|(_, d)| {
+            let size = d.rig.bind().figure()?.pressed.as_ref()?.size();
+            let (_, turn, at) = d.now.lie?.to_scale_rotation_translation();
+            Some(bloom_core::droid::pressed::box_of(size, turn, at + turn * Vec3::Y * size.y * 0.5))
+        }).collect()
+    }
     pub fn len(&self) -> usize {
         self.dolls.len()
     }
@@ -421,6 +429,24 @@ impl Cast {
     /// What somebody is put together from, as they are drawn just now.
     pub fn figure(&self, id: Id) -> Option<bloom_core::droid::form::Figure> {
         self.dolls.get(&id)?.rig.bind().figure().cloned()
+    }
+    /// Another body like theirs, as they stand at this moment, with nobody in it: for whoever casts them in iron.
+    pub fn likeness(&self, id: Id, on: &mut Gd<Node3D>) -> Option<(Gd<NpcRig>, Make)> {
+        let d = self.dolls.get(&id)?;
+        let q = d.rig.bind();
+        let a = q.anim.clone()?;
+        let mut t = NpcRig::new_alloc();
+        on.add_child(&t);
+        {
+            let mut b = t.bind_mut();
+            b.twin(&q);
+            b.anim = Some(a);
+        }
+        Some((t, d.now.make?))
+    }
+    /// Which parts there are of them as they are drawn just now, a bit for each (`droid::Seat`).
+    pub fn has(&self, id: Id) -> u8 {
+        self.dolls.get(&id).map_or(0, |d| d.rig.bind().has())
     }
     /// Has a machine that part of them in its grips, cut out of the body they are drawn with (`milled.rs`)?
     pub fn has_piece(&self, id: Id, part: bloom_mill::body::Part) -> bool {

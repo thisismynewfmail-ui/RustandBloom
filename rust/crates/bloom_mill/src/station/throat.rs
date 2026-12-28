@@ -458,6 +458,7 @@ pub fn face(make: &str, spec: &Spec, now: &Now, n: usize) -> crate::body::Mask {
     let _ = (spec, n);
     match make {
         "lamp" => head_lamp::face(now),
+        "bell" => head_bell::face(now),
         _ => Default::default(),
     }
 }

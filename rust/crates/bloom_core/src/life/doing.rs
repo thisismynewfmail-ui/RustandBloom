@@ -29,7 +29,7 @@ use crate::world::props::{p, Prop};
 use bloom_mill::body::{Body, Part, J, NJ};
 use bloom_mill::rig::Rig;
 use bloom_mill::score::{self, Score, Voice as Mouth, What};
-use bloom_mill::station::{self, Job, Make, Mind, Now, Spec};
+use bloom_mill::station::{self, head_bell, Job, Make, Mind, Now, Spec};
 use glam::{Affine3A, Quat, Vec3};
 use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
@@ -249,6 +249,9 @@ pub struct Busy {
     asked: FxHashMap<(u32, Id), (&'static str, u8, f32)>,
     /// whom somebody has tried to wake today, and which day that was
     woken: FxHashMap<Id, i64>,
+    /// how far round a glass has turned to the door that somebody went out by, in degrees, and until when it stays like that; and the day on which one was last wound
+    towards: FxHashMap<u32, (f32, f64)>,
+    wound: FxHashMap<u32, i64>,
     /// until when a lamp has looked after whoever that was, and when it is next looked round in all this
     minded: FxHashMap<(Id, Id), f32>,
     round: f32,
@@ -266,7 +269,7 @@ impl Stage {
     /// How each of these things stands, for whoever draws it: one number, and what it means is its own affair. A signal: 0 the road is anybody's, 1 those on
     /// foot may go, 2 they wait. A lamp: does it burn. A till: 0 it is open, a quarter if somebody before it has something in their hand, 1 the shop is shut. A terminal: 1 there is somebody at work round it. A box by the door: how many are in,
     /// and -1 if it has been told that there is nobody. A rack: 0, or which place has come forward (the first is 1). A waking frame: how often each of the three has been
-    /// begun again, the first place in the ones, the second in the tens, the third in the hundreds.
+    /// begun again, the first place in the ones, the second in the tens, the third in the hundreds. A glass: how far it has turned to a door, in degrees, or that it has run down.
     pub fn how_they_stand(&self) -> Vec<(u32, f32)> {
         let mut v: Vec<(u32, f32)> = vec![];
         for a in self.live.iter().flatten().filter(|a| a.lay.is_some()) {
@@ -283,11 +286,28 @@ impl Stage {
                 p::HEAD_CRADLE => (open() && l.is_some_and(|l| self.soc.lots.get(&l).is_some_and(|f| f.staff.iter().any(|i| self.at.contains_key(i))))) as u8 as f32,
                 p::DOOR_NICHE => if self.soc.told_to_lie(a.id).is_some() { -1.0 } else { l.or_else(|| q.home.map(|h| (h.town, h.lot))).map_or(0.0, |l| self.soc.present(l).filter(|i| !self.soc.p(*i).prone() && *i != PLAYER).take(4).count() as f32) },
                 p::HEAD_SHELF => self.heads.busy.forward.get(&prop).copied().unwrap_or(0.0),
+                p::HEAD_BELL => self.how_the_glass_stands(prop),
                 p::WAKING_FRAME => self.whoever_is_in(prop).iter().map(|v| 10u32.pow(v.0.min(2) as u32) * self.heads.busy.begun.get(&v.1).copied().unwrap_or(0).min(9)).sum::<u32>() as f32,
                 _ => continue,
             }));
         }
         v
+    }
+    /// How a glass stands ([`bloom_mill::station::head_bell`]): it has been wound within two days, or it has run down; and for an hour after it has seen something it is turned to the door.
+    fn how_the_glass_stands(&self, prop: u32) -> f32 {
+        let day = (self.soc.clock.t / crate::time::DAY).floor() as i64;
+        // (of those that nobody has wound since the world was opened every fourth stands still)
+        if self.heads.busy.wound.get(&prop).map_or(prop % 4 == 3, |d| day - d >= 2) { return head_bell::RUN_DOWN }
+        self.heads.busy.towards.get(&prop).filter(|t| self.soc.clock.t < t.1).map_or(0.0, |t| t.0)
+    }
+    /// Something that a glass was about is over: it stays as it has turned, or it goes again.
+    fn the_glass_has(&mut self, d: &Doing) {
+        match d.what {
+            "witness" => { self.heads.busy.towards.insert(d.prop, (head_bell::bearing(d.job.at), self.soc.clock.t + 3600.0)); }
+            "wind" => { self.heads.busy.wound.insert(d.prop, (self.soc.clock.t / crate::time::DAY).floor() as i64); }
+            "in" | "out" | "torn" => { self.heads.busy.towards.remove(&d.prop); }
+            _ => {}
+        }
     }
     fn how_they_feel(&self, a: &Live) -> Mind {
         let mute = self.soc.p(a.id).perch.as_ref().map_or(0.0, |k| k.mute);
@@ -355,7 +375,7 @@ impl Stage {
             at: room.inverse().transform_point3(if w.at == Vec3::ZERO { if w.by == 0 { room.transform_point3(Vec3::new(0.0, 1.5, -2.0)) } else { from + Vec3::Y * 1.5 } } else { w.at }),
             mind,
             // (on a rack it makes a difference whether that place stands forward already)
-            kind: if make == "rack" { (self.heads.busy.forward.get(&q.id) == Some(&(w.place as f32 + 1.0))) as u8 } else { w.kind },
+            kind: if make == "bell" { head_bell::stood(self.how_the_glass_stands(q.id)) } else if make == "rack" { (self.heads.busy.forward.get(&q.id) == Some(&(w.place as f32 + 1.0))) as u8 } else { w.kind },
             ..Default::default()
         };
         let (long, serves) = nominal(make, w.what);
@@ -480,8 +500,10 @@ impl Stage {
         }
         // ---- what is over, and who has waited for it
         let mut over = vec![];
-        now.retain_mut(|u| { let end = u.doing.t >= u.doing.long; if end { over.append(&mut u.moved) } !end });
+        let mut glass = vec![];
+        now.retain_mut(|u| { let end = u.doing.t >= u.doing.long; if end { over.append(&mut u.moved); if u.doing.kind == p::HEAD_BELL { glass.push(u.doing) } } !end });
         self.heads.busy.now = now;
+        for d in glass { self.the_glass_has(&d) }
         self.sits_again(&over);
         for (id, at) in stirs.into_iter().filter(|s| !over.contains(&s.0)) {
             if let Some(a) = self.get_mut(id) {
@@ -994,7 +1016,7 @@ impl Stage {
                 let l = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32);
                 let lives = |i: Id| self.soc.p(i).home.map(|h| (h.town, h.lot)) == l && l.is_some();
                 let guest = grown && lives(a.id) && self.near(q.pos.into(), 6.0).any(|s| s.kind == Being::Person && !s.head && s.id != a.id && !lives(s.id) && self.soc.p(s.id).adult(&self.soc.clock));
-                if guest && k == 0 { "guest" } else if grown && lives(a.id) && a.rng.chance(0.3) { "wind" } else if !grown || a.rng.chance(0.75) { "look" } else { "tap" }
+                if guest && k == 0 { "guest" } else if grown && lives(a.id) && (self.how_the_glass_stands(q.id) >= head_bell::RUN_DOWN || a.rng.chance(0.3)) { "wind" } else if !grown || a.rng.chance(0.75) { "look" } else { "tap" }
             }
             p::DOOR_NICHE => "answer",
             p::FORTUNE_BOX => if grown { "tell" } else { "small" },
@@ -1131,7 +1153,9 @@ impl Stage {
         let mut long = long;
         if further.is_none() {
             let Some(q) = self.the_thing(prop, at) else { return true };
-            let enough = self.soc.p(a.id).coins >= price;
+            // (whoever has been sent has somebody else's money with them)
+            let sent = self.soc.p(a.id).droid.as_ref().is_some_and(|d| d.owner != 0 || d.firm.is_some());
+            let enough = sent || self.soc.p(a.id).coins >= price;
             let odd = hash01(self.soc.seed, &[a.id as i64, prop as i64, self.soc.clock.t as i64, 0x7A]);
             let what = if !enough || odd < 0.05 { "short" } else { "sale" };
             let Some(secs) = self.asks_for(a.id, &q, what, price, None) else { return true };
@@ -1983,6 +2007,38 @@ mod tests {
         // ---- nobody goes over to a till that has nobody in it
         st.lift(PLAYER, id).expect("out");
         assert!(st.steps_to_the_till(Vec3::from(q.pos) + Vec3::Z, 3.0).is_empty());
+    }
+
+    /// Whoever is under a glass can only turn: it stays turned to where somebody went, for an hour, whoever looks at it meanwhile. And when nobody has wound it for two days there is no
+    /// breath in it.
+    #[test]
+    fn a_glass_stays_turned_to_the_door_and_has_to_be_wound() {
+        let mut st = room();
+        let (q, _) = put(&mut st, p::HEAD_BELL, Class::Basic);
+        let stands = |st: &Stage| st.how_they_stand().iter().find(|x| x.0 == q.id).map(|x| x.1).expect("somebody is in it");
+        let does = |st: &mut Stage, what: &'static str, at: Vec3| { let long = st.does(&q, 0, what, 0, 0.0, at); assert!(st.is_to(q.id, what)); long };
+        st.heads.busy.wound.insert(q.id, (st.soc.clock.t / crate::time::DAY).floor() as i64);
+        go_on(&mut st, 12.0);
+        assert_eq!(stands(&st), 0.0);
+        // ---- something has been done there
+        let place = Affine3A::from_rotation_translation(Quat::from_rotation_y(q.yaw), q.pos.into());
+        let door = place.transform_point3(Vec3::new(3.0, 1.4, 1.0));
+        let long = does(&mut st, "witness", door);
+        go_on(&mut st, long + 0.2);
+        let to = stands(&st);
+        assert!((to - head_bell::bearing(Vec3::new(3.0, 1.4, 1.0))).abs() < 0.1 && to.abs() > 90.0, "it has turned {to} degrees");
+        let long = does(&mut st, "look", Vec3::ZERO);
+        assert_eq!(st.is_about(q.id).map(|d| d.job.kind), Some(head_bell::stood(to)), "whatever it does it begins as it stands");
+        go_on(&mut st, long + 0.2);
+        assert_eq!(stands(&st), to, "it turns back to the door");
+        st.soc.clock.t += 3700.0;
+        assert_eq!(stands(&st), 0.0);
+        // ---- and nobody has been at the key
+        st.soc.clock.t += 2.0 * crate::time::DAY;
+        assert_eq!(stands(&st), head_bell::RUN_DOWN);
+        let long = does(&mut st, "wind", Vec3::ZERO);
+        go_on(&mut st, long + 0.2);
+        assert_eq!(stands(&st), 0.0);
     }
 
     /// Whoever has been told by somebody on a corner where that is has it pointed out to them there: the finger goes the way that it is.

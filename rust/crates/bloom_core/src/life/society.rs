@@ -897,6 +897,10 @@ impl Society {
         if self.march(id) {
             return;
         }
+        // (whoever is on the staff of a scrap works is there, by day and by night: `mill::crew`)
+        if self.is_at_the_lever(id) {
+            return;
+        }
         // (whoever has just seen something dreadful does not keep an appointment first, nor go to work)
         if self.people[i].word.as_ref().is_none_or(|w| w.tried > 0) {
             // (and what one has promised somebody waits until the shop is shut)
@@ -1472,6 +1476,10 @@ impl Society {
         let i = id as usize;
         let town = self.people[i].town;
         self.used_up(id, e, hours);
+        // (whoever has had a lever in their hand in a scrap works has done nothing else, and it is in the books of the works: `mill::crew`)
+        if e.goal == Goal::Work && self.works_there(id).is_some() {
+            return;
+        }
         // (whoever is in sight has done it with their own hands: `pastime`)
         if !self.live.contains(&id) {
             self.dabble(id, e, hours);

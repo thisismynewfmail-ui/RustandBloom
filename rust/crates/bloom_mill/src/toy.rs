@@ -45,8 +45,9 @@ pub struct Toy {
     pub trade: Trade,
     /// each machine as it is saved: its joints, and no skin
     rigs: HashMap<&'static str, (&'static Make, Spec, Rig)>,
-    /// the deeds of the job each station is at
+    /// the deeds of the job each station is at; and what its score was written from, for whoever wants to see it
     deeds: HashMap<St, Vec<(Ms, Deed)>>,
+    pub jobs: HashMap<St, (u64, &'static str, Job)>,
     pub gate: u32,
     lot: u32,
     order: u32,
@@ -61,17 +62,29 @@ pub struct Toy {
     pub grams: [u64; 2],
     pub days: Vec<f32>,
     pub trace: bool,
+    /// whoever has real people for these numbers says how tall and how heavy the one with that lot is, and what they have on them
+    pub made: Option<fn(u32) -> (u16, u32, u8)>,
 }
 const DAY: Ms = 2_400_000;
 
 impl Toy {
     pub fn new(house: u8, seed: u64, trade: Trade, rules: Rules) -> Toy {
-        let g = crate::plan::graph(house, &|_| None);
+        Toy::on(crate::plan::graph(house, &|_| None), house, seed, trade, rules)
+    }
+    /// The same on a plan whose ways are as long as a house has laid them.
+    pub fn on(g: Graph, house: u8, seed: u64, trade: Trade, rules: Rules) -> Toy {
         let mut rigs = HashMap::new();
         for p in &g.posts { if let Some(m) = station::by_id(p.make) { let s = Spec { variant: 0, long: p.long, house }; rigs.entry(m.id).or_insert_with(|| (m, s, m.bones(&s))); } }
         let w = Works::new(&g, rules, seed);
-        let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), gate: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false };
+        let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), jobs: HashMap::new(), gate: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false, made: None };
         t.morning(crate::plan::frames(house));
+        t
+    }
+    /// The same with real people in it, from the first morning on.
+    pub fn with(g: Graph, house: u8, seed: u64, trade: Trade, rules: Rules, made: fn(u32) -> (u16, u32, u8)) -> Toy {
+        let mut t = Toy::on(g, house, seed, trade, rules);
+        t.made = Some(made);
+        for q in &mut t.w.flow.toks { if q.c.0.lot != 0 && q.c.0.what != What::Load { let (cm, _, has) = made(q.c.0.lot); (q.c.0.cm, q.c.0.has) = (cm, q.c.0.has & has); } }
         t
     }
     fn dice(&self, a: u64, b: u64) -> f32 {
@@ -84,6 +97,7 @@ impl Toy {
         let big = r.chance(0.06);
         let has = 3 | Part::LIMBS.iter().filter(|_| r.chance(0.93)).fold(0, |b, p| b | p.bit());
         let d = Docket { what: What::Body, lot: self.lot, some: true, on: r.chance(0.92), walks: has & 0b110000 == 0b110000, grams: if big { 300_000 } else { r.int(38_000, 90_000) as u32 }, grade: r.int(1, 5) as u8, has, cm: if big { 260 } else { r.int(156, 192) as u16 }, worth: r.int(40, 900) as u16, soil: r.int(0, 13) as u8, since: self.w.flow.now, looked: self.w.flow.now, ..Docket::default() };
+        let d = match self.made { Some(f) => { let (cm, grams, all) = f(d.lot); Docket { cm, grams, has: d.has & all, walks: d.walks && all & 0b110000 == 0b110000, ..d } } None => d };
         self.grams[0] += d.grams as u64;
         d
     }
@@ -207,6 +221,7 @@ impl Toy {
         *self.busy.entry(s).or_default() += long;
         self.w.begin(&self.g, s, &o, long, v.iter().map(|d| d.0).collect(), jam);
         self.deeds.insert(s, v);
+        self.jobs.insert(s, (n, o.option, j));
         if self.trace { println!("{:8.1} {:9} {:9} {:?}", self.w.flow.now as f64 / 1e3, post.id, o.option, who.what); }
     }
     fn idle(&mut self, s: St) {
@@ -298,6 +313,21 @@ impl Toy {
             self.days.push((self.w.flow.now - d.since) as f32 / DAY as f32);
             *self.ends.entry(if how == "used" { format!("used at {id}: {option}") } else { format!("{how}: {:?}", d.what) }).or_default() += 1;
         } else if d.what != What::Frame { *self.ends.entry(format!("({how}: {:?} of {id})", d.what)).or_default() += 1; }
+    }
+    /// Somebody is put before a station, and it does that with them, now: for whoever wants to look at it. No, if it is busy, or cannot.
+    pub fn tries(&mut self, id: &str, option: &str) -> Option<Tok> {
+        let (s, t) = (self.g.find(id)?, self.g.find_way(&format!("in.{id}"))?);
+        if self.w.flow.posts[s as usize].run.is_some() || !self.w.flow.lanes[t as usize].q.is_empty() { return None; }
+        let mut d = self.soul(0x7213 ^ self.w.jobs);
+        (d.framed, d.on, d.letter, d.has, d.begun) = (self.g.ways[t as usize].kind == crate::flow::Kind::Rail, true, Letter::A, crate::body::WHOLE, true);
+        d.clip("strip");
+        d.clip("sorter");
+        if !d.framed { (d.what, d.has, d.walks, d.grams) = (What::Head, 1, false, d.grams / 10); }
+        let um = self.g.ways[t as usize].um;
+        let k = self.w.flow.add(Where::Floor, Some(s), Bare(d));
+        self.w.flow.put_at(k, t, um);
+        let o = self.w.offers(&self.g, s).into_iter().find(|o| o.option == option || option.is_empty());
+        match o { Some(o) => { self.begins(s, o); Some(k) } None => { self.w.flow.gone(k); None } }
     }
     pub fn run(&mut self, until: Ms) {
         while let Some(h) = self.w.flow.next(&self.g, until) {

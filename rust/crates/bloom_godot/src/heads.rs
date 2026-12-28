@@ -579,7 +579,8 @@ impl BloomWorld {
     /// How many of them have been put together, and is that all there are near by? And how far the nearest has got with what it is about, in seconds: under nought, if it is about nothing.
     #[func]
     fn heads_ready(&self) -> VarDictionary {
-        vdict! { "standing" => self.heads.standing() as i64, "near" => self.heads.count() as i64, "ready" => self.heads.ready(), "t" => self.heads.how_far(self.play.pos) }
+        let (works, machines) = self.works.count();
+        vdict! { "works" => works as i64, "machines" => machines as i64, "standing" => self.heads.standing() as i64, "near" => self.heads.count() as i64, "ready" => self.heads.ready(), "t" => self.heads.how_far(self.play.pos) }
     }
     /// For photographs, and for whoever goes through all that there is: whichever is nearest does that now (`Choice::id`). `by` is who has asked for it: 0 nobody, 1 the player. Says how
     /// long that will take; nought, if it cannot be had.

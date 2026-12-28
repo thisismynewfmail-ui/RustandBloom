@@ -128,8 +128,11 @@ fn build(k: &mut Bench, s: &Spec) {
     let seats: Vec<Id> = LAIN.into_iter().enumerate().map(|(n, (at, deg))| {
         let b = k.bone_r(&format!("seat{n}"), at, deg);
         k.on(b, |k| {
+            // (it goes where they go)
+            k.part(&format!("stump{n}"), [0.0; 3], |k| {
             k.lathe([0.0, -0.055, 0.0], [0.0, 1.0, 0.0], &[[0.050, 0.0], [0.082, 0.014], [0.090, 0.030], [0.074, 0.046], [0.060, 0.050]], 8, if black { S::BLACK_IRON } else { S::IRON });
             for (i, a) in [0.4f32, 2.1, 3.7, 5.2].into_iter().enumerate() { let l = 0.05 + 0.03 * ((i + n) % 3) as f32; k.gut(&[(Vec3::new(a.sin() * 0.036, -0.040, a.cos() * 0.036), 0.007), (Vec3::new(a.sin() * 0.050, -0.040 - l * 0.6, a.cos() * 0.050), 0.006), (Vec3::new(a.sin() * 0.085, -0.040 - l, a.cos() * 0.070), 0.002)], 4, [S::COPPER, S::SINEW, S::HOSE, S::SINEW_DARK][(i + n) % 4]); }
+            });
             k.socket(&format!("neck.{n}"), [0.0; 3], [0.0, 1.0, 0.0]);
         });
         b
@@ -260,6 +263,7 @@ fn helmet(k: &mut Bench) -> Cast {
 
 const SHELL: [&str; 9] = ["shell0", "shell1", "shell2", "shell3", "shell4", "shell5", "shell6", "shell7", "shell8"];
 const SEAT: [&str; 3] = ["seat0", "seat1", "seat2"];
+const STUMP: [&str; 3] = ["stump0", "stump1", "stump2"];
 const END: [&str; LEADS] = ["tip.end0", "tip.end1", "tip.end2", "tip.end3", "tip.end4", "tip.end5", "tip.end6", "tip.end7"];
 const FIRST: [&str; LEADS] = ["lead0.0", "lead1.0", "lead2.0", "lead3.0", "lead4.0", "lead5.0", "lead6.0", "lead7.0"];
 /// Links to a lead.
@@ -297,7 +301,7 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
         let s = mix(sd ^ (i as u64 + 20));
         let k = near * (0.5 + 0.5 * (i as f32 * 0.37).fract());
         p.slide(b, own(i, Vec3::NEG_Y) * 0.012 * k);
-        if !h.there { continue; }
+        if !h.there { p.grow[rig.bone(STUMP[i]) as usize] = Vec3::splat(GONE); continue; }
         if !h.on { p.turn(b, Vec3::X, -5.0); continue; }
         let quiet = soft((h.mute - 0.6) * 5.0);
         let up = (since(n.clocks.near, 0.6, 3.0)).max(night * 0.8) * (1.0 - quiet);
@@ -562,7 +566,7 @@ fn pulled(s: &mut Score, rig: &Rig, n: usize, j: &Job, m: &Mind, k: f32, torn: b
     let there = s.perch(who, free, if torn { 0.30 } else { 0.55 * k }, hands, turned, Ease::Soft);
     if on { s.say(free + 0.15, Voice::Head, if torn { "torn" } else { "out" }); }
     // ---- the hollow closes: the others come down into it
-    for (f, _) in [(Dof::X, 0), (Dof::Y, 1), (Dof::Z, 2), (Dof::RX, 3)] { s.go(seat, f, there, 0.02, 0.0, Ease::Line); }
+    for f in [Dof::X, Dof::Y, Dof::Z, Dof::RX] { s.go(seat, f, free + 0.12, 0.55, 0.0, Ease::Soft); }
     let quiet = settles(s, rig, free + 0.35 * k.max(0.6), 1.0, Some(n));
     for o in 0..3 { if o != n { let b = rig.bone(SEAT[o]); s.go(b, Dof::RZ, free + 0.4, 0.14, s.dice.clone().sign() * 5.0, Ease::Out); s.go(b, Dof::RZ, free + 0.56, 0.5, 0.0, Ease::Soft); s.sees(o as u8, up, Some(Spot::On(seat, Vec3::Y * 0.2))); } }
     // (the lead goes over the place where it was)

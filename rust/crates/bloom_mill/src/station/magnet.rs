@@ -90,8 +90,8 @@ pub const LINES: &[Line] = &[
 ];
 
 /// How high the rails lie on which its bridge runs.
-pub fn rails(s: &Spec) -> f32 {
-    if s.house == 1 { 7.2 } else { 10.9 }
+pub fn rails(_: &Spec) -> f32 {
+    10.9
 }
 /// How high the ring hangs by itself from which the disc hangs, and the underside of the disc below that.
 const REST: f32 = 6.30;
@@ -166,7 +166,7 @@ fn build(k: &mut Bench, s: &Spec) {
     }
     k.block([0.0, 0.0, 0.0], [4.2, 0.9, 4.2]);
     // ------------------------------------------------------------------ the crane; and under its crab a shell with somebody in it, and a lamp to read by
-    let (crab, hoist) = crane(k, s, high, long, rest, 0.80, |k| {
+    let (crab, hoist) = crane(k, s, high, long, 0.0, rest, 0.80, |k| {
         k.both(|k| { k.gut(&[(v(0.55, 1.20, -0.75), 0.09), (v(0.58, 1.40, -1.40), 0.085), (v(0.50, 0.95, -1.95), 0.075), (v(0.36, 0.42, -2.02), 0.06)], 7, bone); });
         // (half a shell, open in front and below: ribs of a small boat, that somebody has turned over)
         let ring = |z: f32, w: f32, h: f32, y: f32| -> Vec<Vec3> { (0..=8).map(|i| { let a = (i as f32 / 8.0 - 0.5) * 3.7; v(a.sin() * w, y + a.cos() * h, z) }).collect() };

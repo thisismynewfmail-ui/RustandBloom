@@ -31,7 +31,7 @@ pub const MAKE: Make = Make {
         one("lie", "Nobody, it has been told to say", "Three small things are not as they are otherwise."),
         one("friend", "Somebody it knows", "No lamp in the face."),
         one("night", "At night", "One rib, and one eye."),
-        one("empty", "Ring, and it is empty", "It rings somewhere."),
+        Choice { id: "empty", name: "Ring, and it is empty", about: "It rings somewhere.", takes: takes::NOTHING },
     ],
     build,
     habit,

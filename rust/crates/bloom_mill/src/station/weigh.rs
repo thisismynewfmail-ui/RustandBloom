@@ -81,6 +81,27 @@ fn wheel(k: &mut Bench, name: &str, at: P3, r: f32, wide: f32, m: Stuff, ink: Rg
         k.tube([-wide * 0.62, 0.0, 0.0], [wide * 0.62, 0.0, 0.0], r * 0.22, 6, S::STEEL);
     })
 }
+/// A dial that looks towards the gallery: `at` is the middle of its face, `r` how large that is. Its needle is a part of its own and stands upright; it says nothing at -132 degrees about z, and
+/// everything at 132.
+pub(super) fn scale(k: &mut Bench, name: &str, at: P3, r: f32, house: u8) {
+    let brass = if house == 1 { S::STEEL } else { S::BRASS };
+    let [x, y, z] = at;
+    k.tube([x, y, z + 0.145], [x, y, z + 0.025], r * 1.16, 20, brass);
+    k.tube([x, y, z + 0.045], [x, y, z], r, 20, if house == 1 { S::SHELL.lit(0.55) } else { S::ENAMEL.rust(0.02, 3.0).run(0.2) }).draw(F::Ends, |t, _| {
+        // (kilos: from below on the one side over the top to below on the other; the last of it is red)
+        let c = (t.w as f32 * 0.5 - 0.5, t.h as f32 * 0.5 - 0.5);
+        let far = t.w as f32 * 0.5 - 1.2;
+        for i in 0..25 {
+            let a = (i as f32 / 24.0 * 264.0 - 132.0).to_radians();
+            for q in 0..if i % 6 == 0 { 6 } else { 2 } { let r = far - q as f32; t.put((c.0 + a.sin() * r).round() as i32, (c.1 - a.cos() * r).round() as i32, if i > 18 { [150, 24, 16, 255] } else { [26, 22, 18, 255] }); }
+        }
+    });
+    k.part(name, [x, y, z - 0.020], |k| {
+        k.cube([0.0, r * 0.30, 0.0], [0.045, r * 1.16, 0.014], S::ENAMEL_RED);
+        k.cube([0.0, r * -0.30, 0.0], [0.07, r * 0.23, 0.012], S::ENAMEL_RED);
+        k.tube([0.0, 0.0, 0.01], [0.0, 0.0, -0.03], 0.055, 8, brass);
+    });
+}
 /// How far such a wheel has to be turned that its n-th figure looks out.
 fn shown(n: usize) -> f32 {
     ((n % FIGS) as f32 + 0.5) / FIGS as f32 * 360.0 + 15.0 - 180.0

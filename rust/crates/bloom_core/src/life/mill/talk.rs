@@ -136,6 +136,8 @@ pub struct Ear {
     /// who has said something on the way there, in which quarter of a minute; and who stands at the scales, until when
     pub way: Vec<(Id, i64)>,
     pub scales: Vec<(Id, f32)>,
+    /// where one of those who work there can stand to look at somebody who hangs over there
+    pub walks: Vec<(Id, [i32; 2], Option<Vec3>)>,
 }
 impl Ear {
     pub(super) fn had(&self, t: &str) -> bool {

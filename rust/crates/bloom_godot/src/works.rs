@@ -14,14 +14,18 @@
 //! A trunk with nobody on it hangs in a frame like anybody else, and has a doll like anybody else, with a number that is nobody's ([`nobody`]).
 
 use crate::cast::Cast;
+use crate::conv;
 use crate::heads::{nearest_eyes, round_it};
 use crate::mill::{Floor, Kind};
 use crate::mill_air::{self, Air, Blocks, Step};
 use crate::milled::Milled;
 use crate::parts::Bit;
 use crate::pressed::Due;
+use crate::rig::NpcRig;
 use crate::works_ways::Ways;
+use bloom_core::anim::held::Hold;
 use bloom_core::anim::servo::Make as Built;
+use bloom_core::anim::{Act, Drive, Stance};
 use bloom_core::body::build::PersonLook;
 use bloom_core::civ::land::Land;
 use bloom_core::civ::own::mill::course::{self, Layout, Machine};
@@ -32,16 +36,17 @@ use bloom_core::life::person::Id;
 use bloom_core::life::space;
 use bloom_core::life::stage::{Puppet, You};
 use bloom_core::world::chunk::{Reader, Store};
-use bloom_mill::body::{Body, Figure, Held, Part, J};
+use bloom_mill::body::{Body, Figure, Held, Part};
 use bloom_mill::flow::{St, Tok};
 use bloom_mill::heard::{Ear, Heard, Hums, Sight};
 use bloom_mill::rig::{Frame, Pose, Rig};
 use bloom_mill::score::{Deed, Score, What};
+use bloom_mill::shown::{self, came_off, Clock, Hands};
 use bloom_mill::station::{self, throat, Clocks, Make, Mind, Now, Spec};
-use glam::{Affine3A, Quat, Vec3};
+use glam::{Affine3A, Vec3};
 use godot::classes::Node3D;
 use godot::prelude::*;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 /// Numbers on the sheet (`mill.rs`, `Floor`): machines in their bays, and whatever `works_ways.rs` puts there. Each is followed by the number of the house ([`Here::no`], eight
@@ -58,10 +63,6 @@ pub fn nobody(no: u64, tok: Tok) -> Id {
     NOBODY | (no as u32 & 7) << 27 | tok & 0x07FF_FFFF
 }
 
-/// The simulation says it twenty times a second, not to the beat: so far behind it one goes, to have something to go by.
-const LAG: f64 = 0.05;
-/// Seconds in which somebody is taken from one hand into another.
-const HANDS: f32 = 0.40;
 /// Up to here a machine is worked out in every picture, metres; and beyond that it is not drawn.
 const NEAR: f32 = 16.0;
 const FAR: f32 = 62.0;
@@ -129,20 +130,21 @@ pub struct Moment<'a> {
     pub soon: &'a mut Vec<&'static str>,
     /// where the floor shakes just now, and how much (`What::Jolt`)
     pub jolts: &'a mut Vec<(Vec3, f32)>,
-    last: &'a mut Last,
+    hands: &'a mut Hands,
 }
 impl Moment<'_> {
     /// `by` (any number, as long as it stays the same) has hold of somebody, so. To be said in every picture for as long as it has. Whoever had them in the last picture has let go of them
     /// then, and they are taken from there to here within some tenths of a second.
-    pub fn holds(&mut self, id: Id, by: u64, m: Milled) {
-        let m = self.last.hand(id, by, m, self.dt);
+    pub fn holds(&mut self, id: Id, by: u64, mut m: Milled) {
+        let head = m.off.iter().find(|p| p.0 == Part::Head).map(|p| p.1);
+        self.hands.holds(id, by, &m.room, &mut m.held, head.as_ref(), self.dt);
         self.cast.milled.insert(id, m);
     }
     /// The same for something that nobody is: it ([`Here::key`]) is to be there now, in the world, as far as `by` is concerned. Says where it is drawn. To be asked once in every picture for
     /// everything that is drawn: so that the next who has it knows where it comes from. A thing is where the joint is that it was on by, turned as that is (`bloom_mill::rig::Frame::things`);
     /// a block is where its middle is, a load where it lies.
     pub fn goes(&mut self, what: u64, by: u64, at: Affine3A) -> Affine3A {
-        self.last.thing(what, by, at, self.dt)
+        self.hands.goes(what, by, at, self.dt)
     }
     /// Lamps and sky at some place: 0 .. 1 each.
     pub fn light(&self, p: Vec3) -> [f32; 4] {
@@ -158,140 +160,6 @@ impl Moment<'_> {
     }
 }
 
-// ------------------------------------------------------------------------------------------ from hand to hand
-
-/// How somebody was held in the last picture: in the world, metres.
-#[derive(Clone, Default)]
-struct Grip {
-    seat: Affine3A,
-    neck: bool,
-    pins: Vec<(J, Vec3, f32)>,
-}
-impl Grip {
-    fn of(m: &Milled) -> Grip {
-        let w = &m.room;
-        // (whose head has just come off is where that is)
-        match m.off.iter().find(|p| p.0 == Part::Head) {
-            Some((_, joint)) => Grip { seat: *w * *joint, neck: true, pins: vec![] },
-            None => Grip { seat: *w * m.held.seat, neck: m.held.neck, pins: m.held.pins.iter().map(|p| (p.0, w.transform_point3(p.1), p.2)).collect() },
-        }
-    }
-}
-struct Had<T> {
-    by: u64,
-    now: T,
-    from: Option<T>,
-    /// seconds since it has gone from one to the other; and in which picture it was last asked after
-    t: f32,
-    beat: u32,
-}
-/// Where everybody and everything was in the last picture, and who had it.
-#[derive(Default)]
-struct Last {
-    who: FxHashMap<Id, Had<Grip>>,
-    what: FxHashMap<u64, Had<Affine3A>>,
-    beat: u32,
-}
-fn ease(t: f32, long: f32) -> f32 {
-    let x = (t / long).clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
-}
-pub fn between(a: &Affine3A, b: &Affine3A, k: f32) -> Affine3A {
-    let ((sa, qa, ta), (sb, qb, tb)) = (a.to_scale_rotation_translation(), b.to_scale_rotation_translation());
-    Affine3A::from_scale_rotation_translation(sa.lerp(sb, k), qa.slerp(qb, k), ta.lerp(tb, k))
-}
-impl Last {
-    /// From here on it is the next picture. Whoever was not asked after in the last one is not remembered.
-    fn turns(&mut self) {
-        let b = self.beat;
-        self.who.retain(|_, h| h.beat == b);
-        self.what.retain(|_, h| h.beat == b);
-        self.beat = b.wrapping_add(1);
-    }
-    fn hand(&mut self, id: Id, by: u64, mut m: Milled, dt: f32) -> Milled {
-        let (to, beat) = (Grip::of(&m), self.beat);
-        let h = self.who.entry(id).or_insert_with(|| Had { by, now: to.clone(), from: None, t: 0.0, beat });
-        if h.by != by {
-            // (whoever turns up at the other end of the house has been carried there while nobody looked)
-            let near = Vec3::from(h.now.seat.translation).distance(to.seat.translation.into()) < 3.5;
-            (h.by, h.from, h.t) = (by, near.then(|| h.now.clone()), 0.0);
-        }
-        h.t += dt;
-        h.beat = beat;
-        let k = ease(h.t, HANDS);
-        if k >= 1.0 { h.from = None; }
-        if let Some(f) = &h.from {
-            // (a head that has been on a body until now begins where the neck of that was, and the other way round)
-            let up = Affine3A::from_translation(Vec3::Y * 0.436);
-            let from = match (f.neck, m.held.neck) { (false, true) => f.seat * up, (true, false) => f.seat * up.inverse(), _ => f.seat };
-            let back = m.room.inverse();
-            m.held.seat = between(&(back * from), &m.held.seat, k);
-            for p in &mut m.held.pins {
-                if let Some(q) = f.pins.iter().find(|q| q.0 == p.0) { p.1 = back.transform_point3(q.1).lerp(p.1, k); } else { p.2 *= k; }
-            }
-            if !m.held.neck {
-                for q in &f.pins { if m.held.pins.iter().all(|p| p.0 != q.0) { m.held.pins.push((q.0, back.transform_point3(q.1), q.2 * (1.0 - k))); } }
-            }
-        }
-        h.now = Grip::of(&m);
-        m
-    }
-    fn thing(&mut self, what: u64, by: u64, to: Affine3A, dt: f32) -> Affine3A {
-        let beat = self.beat;
-        let h = self.what.entry(what).or_insert_with(|| Had { by, now: to, from: None, t: 0.0, beat });
-        if h.by != by {
-            let near = Vec3::from(h.now.translation).distance(to.translation.into()) < 3.5;
-            (h.by, h.from, h.t) = (by, near.then_some(h.now), 0.0);
-        }
-        h.t += dt;
-        h.beat = beat;
-        let k = ease(h.t, HANDS);
-        if k >= 1.0 { h.from = None; }
-        h.now = h.from.map_or(to, |f| between(&f, &to, k));
-        h.now
-    }
-}
-
-// ------------------------------------------------------------------------------------------ time
-
-/// The clock of a works as it is shown: it goes on evenly between one word from the simulation and the next, keeps to what they say, and never goes back.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Clock {
-    pub shown: f64,
-    /// what the last word said, and how long ago that came
-    said: f64,
-    ago: f64,
-    begun: bool,
-}
-impl Clock {
-    /// A word has come.
-    pub fn hears(&mut self, now: f64) {
-        if now != self.said || !self.begun {
-            (self.said, self.ago) = (now, 0.0);
-        }
-        if !std::mem::replace(&mut self.begun, true) { self.shown = now; }
-    }
-    /// So much of our time has gone by, and that clock goes so fast.
-    pub fn goes(&mut self, dt: f32, pace: f32) {
-        let gone = dt as f64 * pace as f64;
-        self.ago += gone;
-        // (if no word comes it does not go on for ever by itself)
-        let goal = self.said + self.ago.min(0.15 * pace.max(1.0) as f64) - LAG * pace.min(1.0) as f64;
-        let was = self.shown;
-        let (next, off) = (was + gone, goal - (was + gone));
-        self.shown = if off.abs() > 0.6 * pace.max(1.0) as f64 { goal } else { (next + off * (dt as f64 * 4.0).min(1.0)).max(was) };
-    }
-    /// Seconds since the last word, by that clock.
-    pub fn since(&self) -> f32 {
-        (self.shown - self.said) as f32
-    }
-}
-/// How far a job is shown to have got: what they say of it, and what has gone by since; but it does not go back by a hair more than nobody sees, and does not run past its end.
-fn along(was: Option<f32>, d: &Doing, since: f32) -> f32 {
-    let t = (d.t + since * d.rate).clamp(0.0, d.long.max(0.0));
-    match was { Some(w) if t < w && w - t < 0.35 => w, _ => t }
-}
-
 // ------------------------------------------------------------------------------------------ a machine
 
 /// A job that goes on, as it is shown.
@@ -305,6 +173,8 @@ struct Run {
     /// the dolls of its bodies, in the order of the score; and what a press will have made of each
     who: Vec<Option<Id>>,
     due: Vec<Option<Option<Due>>>,
+    /// has it been worked out at all?
+    begun: bool,
 }
 /// A machine as it stood when it was last worked out.
 struct Stood {
@@ -340,14 +210,19 @@ struct One {
     beat: u32,
     owed: f32,
     fresh: bool,
+    /// it is about something else than when it was worked out last
+    turned: bool,
     /// how it had hold of them when it was last worked out, and who sits in its collars
     held: Vec<(Id, Milled)>,
     seated: Vec<(Id, Affine3A, bloom_mill::body::Mask)>,
     ear: Ear,
     hums: Vec<Hums>,
     burns: Vec<(Vec3, [f32; 3], f32)>,
-    /// limbs and heads that are nobody's just now, by their numbers in the score
+    /// limbs that are on nobody just now, by their numbers in the score
     bits: FxHashMap<u8, Bit>,
+    /// likenesses of whoever is in it, in iron: how each is held, by its number in the score
+    irons: Vec<(usize, Held)>,
+    casts: FxHashMap<usize, Casting>,
 }
 impl One {
     fn new(no: u64, st: St, m: &'static Machine, room: &Affine3A) -> Option<One> {
@@ -355,7 +230,7 @@ impl One {
         let at = *room * m.at;
         Some(One {
             st, make, spec: m.spec, kind: Kind::of(make.id, &m.spec), key: STATION | no << 32 | st as u64, at, back: at.inverse(), it: None, run: None, ran: st as f32 * 3.7, rate: 0.0, power: 1.0, clocks: Clocks::default(),
-            seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, held: vec![], seated: vec![], ear: Ear::default(), hums: vec![], burns: vec![], bits: FxHashMap::default(),
+            seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, turned: true, held: vec![], seated: vec![], ear: Ear::default(), hums: vec![], burns: vec![], bits: FxHashMap::default(), irons: vec![], casts: FxHashMap::default(),
         })
     }
     /// The middle of it, at the height of whoever is in it.
@@ -379,19 +254,23 @@ impl One {
         // ---- the job
         match s.and_then(|s| s.doing.as_ref()) {
             Some(d) => match &mut self.run {
-                Some(r) if r.turn == d.turn => r.t = along(Some(r.t), d, h.since),
+                Some(r) if r.turn == d.turn => r.t = shown::along(Some(r.t), d.t, d.rate, d.long, h.since),
                 _ => {
                     // (until the machine has been put together there is nothing its score could be written on)
                     self.run = self.it.as_ref().map(|q| {
-                        let t = along(None, d, h.since);
+                        let t = shown::along(None, d.t, d.rate, d.long, h.since);
                         // (whoever comes round the corner does not hear all that has been before)
-                        Run { turn: d.turn, score: written(self.make, &q.rig, &self.spec, d), t, heard: if t < 0.4 { -1.0 } else { t }, who: vec![], due: vec![] }
+                        Run { turn: d.turn, score: written(self.make, &q.rig, &self.spec, d), t, heard: if t < 0.4 { -1.0 } else { t }, who: vec![], due: vec![], begun: false }
                     });
-                    self.bits.clear();
+                    self.turned = true;
                 }
             },
-            None => { if self.run.take().is_some() { self.bits.clear(); } }
+            None => if self.run.take().is_some() { self.turned = true },
         }
+        if self.turned { self.bits.clear(); }
+        // (whoever has been taken out of it, or has gone on, is not held here any more: not for one picture)
+        let there = |id: &Id| s.and_then(|s| s.doing.as_ref()).is_some_and(|d| d.who.iter().flatten().chain(d.things.iter().map(|t| &t.1)).any(|p| doll(h.no, p) == Some(*id)));
+        self.held.retain(|q| there(&q.0));
         // ---- does it run? A stopped machine runs down, and comes up again
         let (goes, fed) = s.map_or((1.0, 1.0), |s| (if s.halt || s.stuck || s.still || s.dark { 0.0 } else { s.doing.as_ref().map_or(1.0, |d| d.rate.clamp(0.0, 1.5)) }, if s.dark { 0.0 } else { 1.0 }));
         let goes = goes * h.pace.min(1.0);
@@ -413,14 +292,19 @@ impl One {
         (self.clocks.night, self.clocks.rain) = (m.night, m.rain);
         self.peek -= dt;
         if self.peek <= 0.0 {
-            self.peek = 0.16 + (self.st % 5) as f32 * 0.011;
+            self.peek = if self.dist < 20.0 { 0.09 } else { 0.18 } + (self.st % 5) as f32 * 0.008;
             if self.dist < FAR { self.looked_for(m) } else { (self.seen, self.blind) = (false, 9) }
+            if let Some(n) = m.floor.node(self.key) { let v = self.drawn(); if n.is_visible() != v { n.set_visible(v); } }
         }
+    }
+    /// Is it in the picture? (Whatever is near is, wall or no wall: one steps round a corner sooner than one can look.)
+    fn drawn(&self) -> bool {
+        self.seen || self.dist < 11.0
     }
     /// How often it is worked out just now, in pictures; 0: not at all.
     fn every(&self, m: &Moment) -> u32 {
         let busy = self.run.is_some();
-        if !self.seen { return if busy && self.dist < FAR { 30 } else { 0 }; }
+        if !self.seen { return if self.dist < 11.0 { 4 } else if busy && self.dist < FAR { 30 } else { 0 }; }
         let behind = self.dist > 5.0 && (self.mid() - m.eye).dot(m.facing) < -1.0;
         let e = if self.dist < NEAR { 1 } else if self.dist < 28.0 { if busy { 1 } else { 2 } } else if self.dist < 42.0 { if busy { 2 } else { 4 } } else { 6 };
         if behind { e * 4 } else { e }
@@ -431,13 +315,15 @@ impl One {
         let every = self.every(m);
         self.owed += m.dt;
         self.beat = self.beat.wrapping_add(1);
-        let first = self.held.is_empty() && self.run.is_some();
-        if every == 0 || self.beat % every != 0 && !first {
+        let first = self.run.as_ref().is_some_and(|r| !r.begun);
+        // (what it did before has come to an end: that is seen, or heard to stop, once, even from round the corner)
+        let turned = self.turned && self.dist < FAR;
+        if !turned && (every == 0 || self.beat % every != 0) {
             self.says(m);
             return;
         }
         let Some(q) = &mut self.it else { return };
-        self.fresh = true;
+        (self.fresh, self.turned) = (true, false);
         let rig = q.rig.clone();
         // ---- what it knows of the moment
         let run = self.run.as_mut();
@@ -457,6 +343,7 @@ impl One {
         (self.make.habit)(&rig, &self.spec, &mut q.pose, &now);
         // ---- and over that the job
         self.held.clear();
+        self.irons.clear();
         if let Some(r) = run {
             r.score.pose(&mut q.pose, r.t);
             if self.rate < 0.98 { sags(&rig, &mut q.pose, 1.0 - self.rate, m.clock); }
@@ -465,7 +352,8 @@ impl One {
             // (nobody is as they were made until a machine has had hold of them for a while: a few times round, and it has them where it wants them)
             let fig = Figure::new(d.map_or(1.65, |d| d.job.tall).clamp(0.5, 3.2));
             let rounds = if first { 4 } else { 1 };
-            if first && q.who.is_empty() { q.who = vec![fig.pose(&Held { seat: Affine3A::from_translation(Vec3::Y * 1.2), ..Default::default() }, 0.0)]; }
+            r.begun = true;
+            if first { q.who = vec![fig.pose(&Held { seat: Affine3A::from_translation(Vec3::Y * 1.2), ..Default::default() }, 0.0)]; }
             let mut held = vec![];
             for i in 0..rounds {
                 rig.solve_parts(&q.pose, &q.who, &mut q.frame);
@@ -477,11 +365,13 @@ impl One {
             let (off, apart) = r.taken(d, &q.frame);
             q.who.resize_with(held.len(), Body::default);
             for (i, h) in held.into_iter().enumerate() {
+                if h.iron.is_some_and(|q| q.1 >= 0.0) { self.irons.push((i, h.clone())); }
                 let Some(Some(id)) = r.who.get(i).copied() else {
                     // (somebody whom one does not see yet, or something that is nobody: it goes by where they would be)
                     q.who[i] = fig.pose(&h, r.t);
                     continue;
                 };
+                if !m.cast.bodies.contains_key(&id) { q.who[i] = fig.pose(&h, r.t); }
                 let one = i == 0;
                 self.held.push((id, Milled { room: self.at, held: h, off: if one { off.clone() } else { vec![] }, apart: if one { apart.clone() } else { vec![] }, hurts: if one { hurts } else { 0.0 }, due: r.due.get(i).copied().flatten().flatten() }));
             }
@@ -527,7 +417,11 @@ impl One {
             if let Some(b) = id.and_then(|id| m.cast.bodies.get(&id)) { if i < q.who.len() { q.who[i] = b.clone() } }
         }
         q.rig.solve_into(&q.pose, &q.who, &mut q.frame);
-        if self.seen { m.floor.pose(self.key, &q.pose, &q.frame); }
+        if self.seen || self.dist < 11.0 { m.floor.pose(self.key, &q.pose, &q.frame); }
+        // ---- the fire behind the door is as bright in the hall as the door is open
+        if self.make.id == "furnace" {
+            if let Some(b) = q.rig.has("door") { m.air.stoke(0, ((q.pose.turn[b as usize].to_axis_angle().1.to_degrees() - 3.0) / 55.0).clamp(0.12, 1.0), 0.0); }
+        }
         let run = self.run.as_mut();
         let (from, to) = run.as_ref().map_or((0.0, 0.0), |r| (r.heard.max(r.t - owed.max(0.001) * 2.0 - 0.02).max(0.0), r.t));
         // ---- what flies off it, and what it lights up
@@ -547,6 +441,14 @@ impl One {
         }
         if let Some(r) = run { r.heard = r.t.max(r.heard); }
         self.lays_out(h, s, m);
+        // ---- and whoever stands in it in iron
+        let of = self.run.as_ref().and_then(|r| r.who.first().copied().flatten());
+        let irons = &self.irons;
+        self.casts.retain(|k, c| of == Some(c.of) && irons.iter().any(|q| q.0 == *k));
+        for (k, h) in irons {
+            if !self.casts.contains_key(k) { if let Some(c) = of.and_then(|id| Casting::of(id, m)) { self.casts.insert(*k, c); } }
+            if let Some(c) = self.casts.get_mut(k) { c.stands(&self.at, h, owed, m); }
+        }
     }
     /// Limbs that are on nobody: what has come off somebody whom one did not see before, and what lies there to be put on somebody.
     fn lays_out(&mut self, h: &Here, s: Option<&Station>, m: &mut Moment) {
@@ -557,9 +459,14 @@ impl One {
             // (whoever has it next is to know where it comes from, whoever it is that draws it here)
             let at = m.goes(h.key(p.tok), self.key, self.at * q.frame.things[*k as usize]);
             let Seen::Part(l) = &p.is else { continue };
-            // (as long as it is on them it is seen on them; and it may be on its way already, cut off the body it was on: `milled.rs`)
-            let Some(part) = r.score.part_of(*k, r.t) else { continue };
-            if came_off(&r.score, *k, r.t) && r.who.first().copied().flatten().is_some_and(|id| m.cast.has_piece(id, part)) { continue; }
+            let first = r.who.first().copied().flatten();
+            // (as long as it is on them it is seen on them. But what has just been put on them is seen here until they have been drawn anew with it)
+            let part = match r.score.part_of(*k, r.t) {
+                Some(p) => p,
+                None => match r.score.part_of(*k, 0.0).filter(|p| first.is_some_and(|id| m.cast.has(id) & p.bit() == 0)) { Some(p) => p, None => continue },
+            };
+            // (and it may be on its way already, cut off the body it was on: `milled.rs`)
+            if came_off(&r.score, *k, r.t) && first.is_some_and(|id| m.cast.has_piece(id, part)) { continue; }
             there |= 1 << (*k as u32 & 31);
             let v = m.cell(at.translation.into());
             let b = self.bits.entry(*k).or_default();
@@ -588,27 +495,15 @@ impl Run {
             self.due[i] = Some(Due::of(&self.score, i as u8, &f, bloom_core::droid::pressed::seed_of(d.job.seed, self.who[i].unwrap_or(0)), lot));
         }
     }
-    /// What has come off the first of them by now and is still in this machine, and what is drawn apart from them: which part, and where its joint is.
-    #[allow(clippy::type_complexity)]
-    fn taken(&self, d: Option<&Doing>, f: &Frame) -> (Vec<(Part, Affine3A)>, Vec<(Part, Affine3A)>) {
-        let there = |k: u8| d.is_none_or(|d| d.things.iter().any(|t| t.0 == k)) || !self.done(d, k);
-        let off = (0..f.things.len() as u8).filter(|k| came_off(&self.score, *k, self.t) && there(*k)).filter_map(|k| Some((self.score.part_of(k, self.t)?, f.things[k as usize]))).collect();
-        (off, self.score.apart(self.t).into_iter().filter_map(|(p, k)| Some((p, *f.things.get(k as usize)?))).collect())
-    }
-    /// Has the simulation got so far that it has taken that thing off them? (The picture may be a hair before it.)
-    fn done(&self, d: Option<&Doing>, k: u8) -> bool {
-        let Some(d) = d else { return true };
-        let n = self.score.cues.iter().filter(|c| matches!(c.what, What::Deed(_))).position(|c| matches!(c.what, What::Deed(Deed::Off(_, q)) if q == k));
-        n.is_none_or(|n| (d.done as usize) > n)
+    /// What has come off the first of them by now and is still in this machine, and what is drawn apart from them. (The picture may be a hair before the simulation, that has not taken it
+    /// off them yet: then it is off them all the same.)
+    fn taken(&self, d: Option<&Doing>, f: &Frame) -> (shown::Taken, shown::Taken) {
+        shown::taken(&self.score, self.t, f, &|k| d.is_none_or(|d| d.things.iter().any(|t| t.0 == k) || shown::deed_off(&self.score, k).is_some_and(|n| d.done as usize <= n)))
     }
 }
 /// The same score as in the simulation, out of the same few numbers. (Whoever cannot say what they would do does nothing, there as well.)
 fn written(make: &Make, rig: &Rig, spec: &Spec, d: &Doing) -> Score {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (make.score)(rig, spec, &d.job))).unwrap_or_else(|_| { let mut s = Score::new(rig, d.job.seed); s.end(d.long); s.done() })
-}
-/// Is that thing something that has come off whoever is in it? (Otherwise it was there from the beginning.)
-fn came_off(s: &Score, k: u8, t: f32) -> bool {
-    s.cues.iter().take_while(|c| c.t <= t).any(|c| matches!(c.what, What::Deed(Deed::Off(_, q)) if q == k))
 }
 /// Somebody has stopped it. Oil gives a little: every arm sinks by a finger's breadth, one sooner and one later, and hangs there.
 fn sags(rig: &Rig, p: &mut Pose, how: f32, _clock: f32) {
@@ -616,6 +511,40 @@ fn sags(rig: &Rig, p: &mut Pose, how: f32, _clock: f32) {
         let Some(r) = r else { continue };
         let long = rig.arms[i].l1 + rig.arms[i].l2;
         r.shake.y -= how * long * (0.010 + 0.006 * (i % 3) as f32);
+    }
+}
+
+/// Somebody's likeness in the iron that has been poured round them, or into the hollow they left: their shape, bent as the machine has it (`Held::iron`), and nobody.
+struct Casting { of: Id, rig: Gd<NpcRig>, make: Built }
+impl Drop for Casting {
+    fn drop(&mut self) {
+        if self.rig.is_instance_valid() { self.rig.queue_free(); }
+    }
+}
+impl Casting {
+    fn of(id: Id, m: &mut Moment) -> Option<Casting> {
+        let (rig, make) = m.cast.likeness(id, m.on)?;
+        Some(Casting { of: id, rig, make: Built { on: false, charge: 0.0, ghost: false, held: true, ..make } })
+    }
+    fn stands(&mut self, room: &Affine3A, h: &Held, dt: f32, m: &Moment) {
+        let Some((has, heat)) = h.iron else { return };
+        let mut r = self.rig.bind_mut();
+        r.without(!has);
+        let (Some(k), Some(a)) = (r.measure, &mut r.anim) else { return };
+        let hold = Hold::of(&Held { fight: 0.0, sees: None, ..h.clone() }, room, a, &k);
+        a.held_by(Some(hold));
+        let ground = |_: f32, _: f32, y: f32| (y - 60.0, Vec3::Y);
+        a.update(dt, &Drive {
+            pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: None, mood: Default::default(), signs: Default::default(), talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.45, wind: Vec3::ZERO, hold: [0; 2], arm: None,
+            view: None, reel: None, woe: Default::default(), make: Some(&self.make), ground: &ground,
+        });
+        let Some(node) = a.node() else { return };
+        r.base_mut().set_transform(conv::xf(&node, 1.0));
+        r.light(m.cell(node.translation.into()));
+        // (black where it has set, red where it has not: as the paint of the machines has it, `mill.gdshader`)
+        let hot = [heat * heat * 2.6, (heat - 0.25).max(0.0).powi(2) * 2.6, (heat - 0.6).max(0.0).powi(2) * 3.6];
+        r.wash(Vector4::new(0.075 + hot[0] * 1.5, 0.070 + hot[1] * 1.5, 0.074 + hot[2] * 1.5, 0.97));
+        r.show(None);
     }
 }
 
@@ -630,7 +559,6 @@ struct House {
     look: Arc<Look>,
     news: bool,
     clock: Clock,
-    pace: f32,
     /// seconds since anybody said anything of it
     quiet: f32,
     all: Vec<One>,
@@ -640,7 +568,7 @@ struct House {
 }
 impl House {
     fn here(&self) -> Here<'_> {
-        Here { no: self.no, lot: self.lot, house: self.house, room: self.room, plan: self.plan, look: &self.look, news: self.news, now: self.clock.shown, since: self.clock.since(), pace: self.pace }
+        Here { no: self.no, lot: self.lot, house: self.house, room: self.room, plan: self.plan, look: &self.look, news: self.news, now: self.clock.shown, since: self.clock.since(), pace: self.clock.pace() }
     }
     /// How far from it one is, metres: to its walls, on the flat.
     fn far(&self, p: Vec3) -> f32 {
@@ -654,7 +582,7 @@ impl House {
 #[derive(Default)]
 pub struct Works {
     houses: Vec<House>,
-    last: Last,
+    hands: Hands,
     clock: f32,
     /// since somebody last asked: what has been heard, what goes on, what is coming; and where the floor has shaken
     pub heard: Vec<Heard>,
@@ -669,22 +597,22 @@ pub struct Works {
 }
 
 impl Works {
-    /// The latest word from the simulation. `pace`: how fast time goes there just now.
-    pub fn hear(&mut self, looks: Vec<Arc<Look>>, land: Option<&Land>, pace: f32) {
+    /// The latest word from the simulation.
+    pub fn hear(&mut self, looks: Vec<Arc<Look>>, land: Option<&Land>) {
         for l in looks {
             match self.houses.iter_mut().find(|h| h.lot == l.lot && h.house == l.house) {
                 Some(h) => {
                     h.clock.hears(l.now);
-                    (h.look, h.news, h.pace, h.quiet) = (l, true, pace, 0.0);
+                    (h.look, h.news, h.quiet) = (l, true, 0.0);
                 }
                 None => {
-                    let Some(stand) = land.and_then(|d| Some(&d.towns.get(l.lot.0 as usize)?.lots.get(l.lot.1 as usize)?.stand)) else { continue };
+                    let Some(stand) = land.and_then(|d| Some(d.towns.get(l.lot.0 as usize)?.lots.get(l.lot.1 as usize)?.stand.clone())).or_else(|| crate::works_trial::stand(l.lot)) else { continue };
                     let no = (0..8).find(|n| self.houses.iter().all(|h| h.no != *n)).unwrap_or(7);
-                    let (room, plan) = (course::in_the_world(stand), course::layout(l.house));
+                    let (room, plan) = (course::in_the_world(&stand), course::layout(l.house));
                     let all = plan.machines.iter().enumerate().filter_map(|(i, m)| One::new(no, i as St, m, &room)).collect();
                     let mut clock = Clock::default();
                     clock.hears(l.now);
-                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, pace, quiet: 0.0, all, ways: Ways::default(), turn: 0 });
+                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), turn: 0 });
                 }
             }
         }
@@ -694,7 +622,8 @@ impl Works {
         self.trunks.clear();
         for h in &self.houses {
             let mid = h.room.transform_point3(Vec3::new(12.0, 0.0, 14.0));
-            let all = h.look.stations.iter().filter_map(|s| s.doing.as_ref()).flat_map(|d| d.who.iter().flatten().chain(d.things.iter().map(|t| &t.1)));
+            // (one that is only a thing in a machine, and is to be put under somebody's head, lies there as any part does)
+            let all = h.look.stations.iter().filter_map(|s| s.doing.as_ref()).flat_map(|d| d.who.iter().flatten());
             for p in all.chain(h.look.ways.iter().flat_map(|w| w.on.iter().map(|p| &p.1))).chain(h.look.kept.iter().map(|k| &k.2)) {
                 if let (Seen::Part(l), Some(id)) = (&p.is, doll(h.no, p)) { self.trunks.insert(id, (*l, mid)); }
             }
@@ -716,9 +645,10 @@ impl Works {
     /// Once in every picture, before people are drawn, and after everything else that has hold of anybody has said so.
     #[allow(clippy::too_many_arguments)]
     pub fn before(&mut self, dt: f32, eye: Vec3, facing: Vec3, you: &You, night: f32, rain: f32, cast: &mut Cast, floor: &mut Floor, air: &mut Air, on: &mut Gd<Node3D>, store: &Arc<Store>) {
+        for h in &mut self.houses { h.clock.goes(dt); }
         // (it begins anew when there is nobody left who goes by it: a clock that has run for days counts in jerks)
-        self.clock = if self.houses.is_empty() { 0.0 } else { self.clock + dt };
-        self.last.turns();
+        self.clock = if self.houses.is_empty() { 0.0 } else { self.clock + dt * self.houses.iter().map(|h| h.clock.pace()).fold(0.0, f32::max).min(1.0) };
+        self.hands.turns();
         self.hums.clear();
         cast.milled.clear();
         // ---- whoever has gone away from one does not see it any more
@@ -737,10 +667,9 @@ impl Works {
             Some(h) => if self.airs != Some(h.lot) { self.airs = Some(h.lot); air.house(Some(mill_air::Works::of(h.house, h.room))); },
             None => if self.airs.take().is_some() { air.house(None); },
         }
-        let Works { houses, last, clock, heard, hums, soon, jolts, .. } = self;
-        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, last };
+        let Works { houses, hands, clock, heard, hums, soon, jolts, .. } = self;
+        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, hands };
         for h in houses {
-            h.clock.goes(dt, h.pace);
             h.sets_up(&mut m);
             let mut all = std::mem::take(&mut h.all);
             let here = h.here();
@@ -757,8 +686,8 @@ impl Works {
     /// And after they have been drawn.
     #[allow(clippy::too_many_arguments)]
     pub fn after(&mut self, dt: f32, eye: Vec3, facing: Vec3, you: &You, night: f32, rain: f32, cast: &mut Cast, floor: &mut Floor, air: &mut Air, on: &mut Gd<Node3D>, store: &Arc<Store>) {
-        let Works { houses, last, clock, heard, hums, soon, jolts, .. } = self;
-        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, last };
+        let Works { houses, hands, clock, heard, hums, soon, jolts, .. } = self;
+        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, hands };
         for h in houses {
             let mut all = std::mem::take(&mut h.all);
             let mut ways = std::mem::take(&mut h.ways);
@@ -818,31 +747,4 @@ fn as_one_sees(l: &Lump) -> PersonLook {
     let mut p = PersonLook::reference(l.limb.model().build.person(1.0));
     (p.outfit, p.seed, p.droid) = (Default::default(), l.limb.seed as u64, Some(Arc::new(Shell::lump(l))));
     p
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Between one word and the next the clock goes on evenly; it is never put back, and never far from what they say.
-    #[test]
-    fn the_clock_goes_on_between_two_words() {
-        let (mut c, mut said, mut was) = (Clock::default(), 100.0, 0.0);
-        c.hears(said);
-        let mut next = 0.05;
-        let mut t = 0.0f32;
-        for i in 0..2000 {
-            // (sixty pictures a second, now and then one that takes three times as long; and words that do not come to the beat)
-            let dt = if i % 97 == 0 { 0.05 } else { 0.0167 };
-            t += dt;
-            while t > next { said += 0.05; c.hears(said); next += if i % 13 == 0 { 0.07 } else { 0.0485 }; }
-            c.goes(dt, 1.0);
-            if i > 60 {
-                let gone = c.shown - was;
-                assert!(gone >= 0.0 && gone < dt as f64 * 2.2 + 0.004, "{i}: it went on by {gone} in {dt}");
-                assert!(c.since().abs() < 0.16, "{i}: {}", c.since());
-            }
-            was = c.shown;
-        }
-    }
 }

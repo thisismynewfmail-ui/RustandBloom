@@ -505,7 +505,16 @@ impl Animator {
         self.clock += dt;
         // whoever is held is where that has them, and stands on nothing
         let held;
-        let d = if self.is_held() { held = self.gripped(dt, d); &held } else { d };
+        let d = if self.is_held() {
+            held = self.gripped(dt, d);
+            &held
+        } else if d.stance == Stance::Held {
+            // (by something that nobody has said anything of yet: until then they stand there)
+            held = Drive { stance: Stance::Stand, ..*d };
+            &held
+        } else {
+            d
+        };
         // whoever was put together does whatever they do with what they are put together out of
         let (own, seen);
         let d = match d.make { Some(m) => { own = self.made(dt, d, m); &own } None => { self.born(); d } };

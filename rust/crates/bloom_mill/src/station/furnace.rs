@@ -2,7 +2,8 @@
 //! breathe for it; a mouth barred with teeth as long as an arm, and light behind them; over the mouth one eye with two lids, and in it, behind the lids, somebody's head. (-47; runs it: head,
 //! the Stoker: old, slow, half asleep from the heat, always hungry, never cruel.)
 //!
-//! `in`: from the belt on to the peel, before the mouth; `in.1`: into the crop on its shoulder, from above; `in.2`: out of a chute on to that same belt; `out.0`: the beak at its right flank, steel for the ladle, whose rim is under it;
+//! `in`: from the belt on to the peel, before the mouth; `in.1`: into the crop, that is held out into the hall on a long neck, from above; `in.2`: out of a chute on to that same belt; `out.0`: the end of the runner, that goes out two metres
+//! before it at its right hand: there the ladle has its ring, with its rim under it (`ladle.rs`: its origin is on the floor below `out.0`);
 //! `out.1`: on foot, before the mouth: whoever has been let off (`turn`).
 //!
 //! What it does (`Deed`): `door`: `Ask`, `Melt(.3)`, `Melt(1)`; `bell`: `Melt(1)`; `turn`: `Ask`, `Serve(0)`, `Pass(1)`; `tap`: `Serve(1)`; `bank`: `Serve(2)`.
@@ -145,11 +146,20 @@ const PEEL: P3 = [0.0, 1.14, -3.25];
 const BATH: f32 = 0.92;
 /// Where the eye is.
 const EYE: P3 = [0.0, 3.74, -1.60];
-/// The mouth of the crop on its shoulder, and how high the bell in it rests.
-const CROP: [f32; 3] = [2.62, 7.9, -0.55];
+/// The mouth of the crop: it is held out into the hall on a long neck, as high as the breaking deck, like the mouth of something that wants to be fed.
+const CROP: [f32; 3] = [2.85, 6.9, -4.30];
+/// The runner: a gutter of brick on legs, from under the beak out into the hall, to where a crane can get at the ladle. Where it begins, and how low its end lies.
+const RUNNER: [f32; 3] = [-4.45, 2.78, -0.30];
+const SPILL: f32 = 2.36;
+/// How far out it goes: the black house has less room.
+fn mouth_of(s: &Spec) -> f32 {
+    if s.house == 1 { -4.95 } else { -6.40 }
+}
+/// Pieces of it that run red one after another.
+const GUTTER: usize = 8;
 const RINGS: usize = 8;
 const PIPE: usize = 8;
-const GUL: usize = 5;
+const GUL: usize = 7;
 const NECK: usize = 6;
 const LOADS: usize = 9;
 
@@ -321,42 +331,44 @@ fn build(k: &mut Bench, s: &Spec) {
             });
         }
     }
-    // ------------------------------------------------------------------ the crop on its left shoulder: a funnel, a bell in it, and a gullet down into the belly
+    // ------------------------------------------------------------------ the crop: a funnel, a bell in it, and a gullet as long as three men back into its shoulder
     let c = [CROP[0], hy(CROP[1]), CROP[2]];
     k.vessel([c[0], c[1] - 1.05, c[2]], &[[0.50, 0.0], [0.66, 0.18], [1.02, 0.72], [1.16, 1.02], [1.22, 1.05]], 0.07, 12, S::PLATE_DARK, S::SOOTED);
     k.ring([c[0], c[1] - 0.02, c[2]], 9, 1.16, |k, i| { if i != 4 { k.talon([0.0, -0.04, 0.0], [0.0, 1.0, -0.25], [0.0, 0.25, 1.0], 0.36 + 0.10 * (i % 3) as f32, 0.060, bone); } });
-    let foot = Vec3::from(round(38.0, skin(5.15) - 0.25, hy(5.15)));
-    let path = crate::shapes::curve(&[v(c[0], c[1] - 0.98, c[2]), v(c[0] + 0.05, c[1] - 1.7, c[2] - 0.05), v(foot.x + 0.45, foot.y + 0.35, foot.z - 0.28), foot], 6);
+    let foot = Vec3::from(round(44.0, skin(4.45) - 0.30, hy(4.45)));
+    let path = crate::shapes::curve(&[v(c[0], c[1] - 0.98, c[2]), v(c[0] + 0.02, c[1] - 1.50, c[2] + 0.22), v(c[0] - 0.12, c[1] - 1.86, c[2] + 1.10), v(c[0] - 0.42, c[1] - 1.98, c[2] + 2.35), foot], 6);
     let long: f32 = path.windows(2).map(|w| (w[1] - w[0]).length()).sum();
     for i in 0..GUL {
         let one = long / GUL as f32;
         let pts: Vec<Vec3> = (0..=4).map(|j| crate::shapes::along(&path, one * (i as f32 + j as f32 / 4.0 * 1.08)).0).collect();
         let mid = pts[2];
-        k.part(&format!("gul{i}"), mid.into(), |k| { let q: Vec<(Vec3, f32)> = pts.iter().enumerate().map(|(j, p)| (*p - mid, 0.50 * [0.86, 1.0, 1.03, 1.0, 0.86][j])).collect(); k.gut(&q, 10, gut); });
+        k.part(&format!("gul{i}"), mid.into(), |k| { let q: Vec<(Vec3, f32)> = pts.iter().enumerate().map(|(j, p)| (*p - mid, (0.50 - 0.010 * i as f32) * [0.86, 1.0, 1.03, 1.0, 0.86][j])).collect(); k.gut(&q, 10, gut); });
     }
-    // (it is carried by the shoulder: two struts, and tendons from the throat)
-    for (d, y) in [(28.0f32, 4.7f32), (66.0, 4.9)] { let a = Vec3::from(round(d, skin(y) - 0.1, hy(y))); let b = v(c[0] + (d - 47.0) * 0.022, c[1] - 0.62, c[2] + (d - 47.0) * 0.008); k.gut(&[(a, 0.13), (a.lerp(b, 0.45) + v(0.10, -0.05, -0.12), 0.085), (b, 0.11)], 7, bone); }
-    k.tendons([0.55, c[1] + 1.15, 0.10], [c[0] - 0.75, c[1] - 0.10, c[2] - 0.75], [c[0] - 0.55, c[1] - 0.10, c[2] + 0.80], 4, 0.040, S::SINEW_DARK);
+    // (it is tired, and leans on a crutch; and it is hung from its own brow by its sinews)
+    k.stand([c[0] + 0.30, 0.0, c[2] - 0.32], [0.62, 0.10, 0.62], S::BLACK_IRON);
+    k.gut(&[(v(c[0] + 0.30, 0.05, c[2] - 0.32), 0.17), (v(c[0] + 0.34, 0.50, c[2] - 0.34), 0.11), (v(c[0] + 0.42, 2.4, c[2] - 0.30), 0.10), (v(c[0] + 0.30, c[1] - 2.25, c[2] - 0.22), 0.12), (v(c[0] + 0.05, c[1] - 1.55, c[2] + 0.05), 0.20)], 8, bone);
+    k.gut(&[(v(c[0] + 0.34, c[1] - 2.55, c[2] - 0.24), 0.08), (v(c[0] + 0.72, c[1] - 1.70, c[2] - 0.30), 0.075), (v(c[0] + 0.92, c[1] - 0.60, c[2] - 0.20), 0.09)], 7, bone);
+    k.tube([c[0] + 0.40, 1.70, c[2] - 0.32], [c[0] + 0.42, 2.15, c[2] - 0.31], 0.145, 8, S::WEBBING);
+    k.tendons([0.95, hy(6.0), -0.42], [c[0] - 1.02, c[1] - 0.10, c[2] - 0.35], [c[0] - 0.20, c[1] - 0.10, c[2] + 1.10], 5, 0.045, S::SINEW_DARK);
     for (i, (x, z, l)) in [(-0.62f32, -1.02f32, 1.9f32), (0.98, -0.72, 1.3)].into_iter().enumerate() {
         let h = k.part(&format!("hook{i}"), [c[0] + x, c[1] - 0.10 - l, c[2] + z], |k| k.hook([0.0; 3], 0.30, S::IRON));
         k.chain(&format!("hook{i}.chain"), (0, [c[0] + x * 0.98, c[1] - 0.06, c[2] + z * 0.98]), (h, [0.0, 0.03, 0.0]), l + 0.06, 0.055, S::IRON);
     }
-    let bell = k.part("bell", [c[0], c[1] - 0.62, c[2]], |k| {
+    k.part("bell", [c[0], c[1] - 0.62, c[2]], |k| {
         k.lathe([0.0; 3], [0.0, 1.0, 0.0], &[[0.80, -0.20], [0.72, -0.04], [0.40, 0.22], [0.10, 0.42], [0.06, 0.46]], 12, S::BLACK_IRON);
         k.tube([0.0, 0.40, 0.0], [0.0, 1.95, 0.0], 0.045, 7, S::ROD);
     });
-    // (a beam on the throat that lets it down, with an iron pear at its other end)
-    let rock = k.part("rocker", [1.30, c[1] + 1.42, c[2] + 0.42], |k| {
-        k.gut(&[(v(1.42, -0.08, -0.42), 0.055), (v(0.70, 0.12, -0.20), 0.085), (v(0.0, 0.10, 0.0), 0.12), (v(-0.70, 0.16, 0.10), 0.085), (v(-1.35, 0.02, 0.12), 0.065)], 7, bone);
-        k.tube([0.0, 0.08, -0.16], [0.0, 0.08, 0.22], 0.075, 8, S::STEEL);
-        k.lathe([-1.33, 0.05, 0.12], [0.0, -1.0, 0.0], &[[0.03, 0.0], [0.05, 0.30], [0.22, 0.62], [0.26, 0.82], [0.14, 0.98]], 9, S::BLACK_IRON);
+    // (a beam on a trestle on the rim lets it down, with an iron pear at its other end)
+    k.part("rocker", [c[0], c[1] + 1.32, c[2] + 1.22], |k| {
+        k.gut(&[(v(0.0, 0.02, -1.24), 0.055), (v(0.0, 0.16, -0.60), 0.085), (v(0.0, 0.08, 0.0), 0.12), (v(0.0, 0.14, 0.60), 0.085), (v(0.0, 0.0, 1.20), 0.065)], 7, bone);
+        k.tube([-0.20, 0.08, 0.0], [0.20, 0.08, 0.0], 0.075, 8, S::STEEL);
+        k.lathe([0.0, 0.03, 1.18], [0.0, -1.0, 0.0], &[[0.03, 0.0], [0.05, 0.30], [0.22, 0.62], [0.26, 0.82], [0.14, 0.98]], 9, S::BLACK_IRON);
     });
-    k.beam([1.30, c[1] + 1.48, c[2] + 0.66], [0.95, c[1] + 1.30, 0.55], 0.16, 0.20, S::IRON);
-    let _ = (bell, rock);
+    for x in [-0.17f32, 0.17] { k.beam([c[0] + x, c[1] + 1.42, c[2] + 1.22], [c[0] + x * 2.4, c[1] - 0.12, c[2] + 1.10], 0.08, 0.10, S::IRON); }
     for i in 0..LOADS {
         let a = i as f32 * 2.4;
         let r = 0.20 + 0.56 * ((i * 5) % LOADS) as f32 / LOADS as f32;
-        k.part_r(&format!("load{i}"), [c[0] + a.sin() * r, c[1] + 0.02 + 0.09 * ((i * 3) % 4) as f32, c[2] + a.cos() * r], [i as f32 * 37.0, i as f32 * 71.0, i as f32 * 23.0], |k| scrap(k, i));
+        k.part_r(&format!("load{i}"), [c[0] + a.sin() * r, c[1] + 0.08 + 0.10 * ((i * 3) % 4) as f32, c[2] + a.cos() * r], [i as f32 * 37.0, i as f32 * 71.0, i as f32 * 23.0], |k| scrap(k, i));
     }
     // ------------------------------------------------------------------ three rods through its roof: black fingers on its shoulders, three fangs behind the teeth
     for i in 0..3 {
@@ -377,8 +389,8 @@ fn build(k: &mut Bench, s: &Spec) {
         let r = k.bones.iter().position(|b| b.name == format!("rod{i}")).unwrap_or(0) as crate::kit::Id;
         slack(k, &format!("rod{i}.lead"), (0, [x * 1.3, bar, -0.03], [0.0, 0.3, -1.0]), (r, [0.0, hy(8.9) - 2.95 - 0.46, -0.29], [0.0, -0.3, -1.0]), 1.75, 0.050, 10, S::COPPER_PIPE);
     }
-    // ------------------------------------------------------------------ the beak at its right flank: it does not run, it is brought up
-    let path = crate::shapes::curve(&[v(-2.42, 1.20, 0.05), v(-3.15, 1.34, -0.30), v(-3.55, 2.10, -0.42), v(-3.72, 2.92, -0.46), v(-4.12, 3.18, -0.50), v(-4.46, 2.78, -0.54)], 6);
+    // ------------------------------------------------------------------ the beak at its right flank: it does not run by itself, it is brought up
+    let path = crate::shapes::curve(&[v(-2.42, 1.20, 0.05), v(-3.15, 1.40, 0.02), v(-3.62, 2.30, 0.0), v(-3.72, 3.30, -0.02), v(-4.02, 3.74, -0.06), v(-4.40, 3.52, -0.16)], 6);
     let long: f32 = path.windows(2).map(|w| (w[1] - w[0]).length()).sum();
     for i in 0..NECK {
         let one = long / NECK as f32;
@@ -386,13 +398,46 @@ fn build(k: &mut Bench, s: &Spec) {
         let (mid, fat) = (pts[2], 0.36 - 0.035 * i as f32);
         k.part(&format!("beak{i}"), mid.into(), |k| { let q: Vec<(Vec3, f32)> = pts.iter().enumerate().map(|(j, p)| (*p - mid, fat * [0.88, 1.0, 1.04, 1.0, 0.86][j])).collect(); k.gut(&q, 9, S::SOOTED.weave(crate::paint::Weave::Rings(5))); });
     }
-    k.lathe([-4.42, 2.92, -0.53], [-0.32, -1.0, -0.06], &[[0.20, 0.0], [0.27, 0.10], [0.23, 0.30], [0.16, 0.44]], 9, S::FIREBRICK);
-    for x in [-1.0f32, 1.0] { k.gut(&[(v(-4.44, 2.98, -0.53 + x * 0.20), 0.05), (v(-4.62, 2.62, -0.54 + x * 0.13), 0.04), (v(-4.64, 2.36, -0.55 + x * 0.05), 0.012)], 5, bone); }
-    k.part("plug", [-4.53, 2.50, -0.545], |k| { k.lathe([0.0, 0.08, 0.0], [0.0, -1.0, 0.0], &[[0.10, 0.0], [0.15, 0.06], [0.13, 0.15], [0.03, 0.21]], 8, S::HIDE.lit(1.3)); });
-    k.gut(&[(v(-2.2, 0.35, -0.55), 0.13), (v(-3.0, 0.60, -0.52), 0.10), (v(-3.42, 1.55, -0.50), 0.12)], 7, bone);
-    k.part("drip", [-4.55, 2.36, -0.55], |k| { k.lathe([0.0, 0.05, 0.0], [0.0, -1.0, 0.0], &[[0.008, 0.0], [0.024, 0.05], [0.030, 0.08], [0.014, 0.11]], 6, S::MOLTEN); });
-    k.on(crate::kit::BASE, |k| { stream(k, "tap", [-4.54, 2.44, -0.55], [-0.35, -1.0, -0.05], [-4.75, 0.55, -0.55], 9, 0.075, S::MOLTEN); });
-    k.part("tapglow", [-4.55, 2.62, -0.55], |k| { k.cube([0.0, 0.0, 0.0], [0.05, 0.05, 0.05], S::EMBER); k.lamp([-0.1, -0.4, -0.5], [1.0, 0.50, 0.15], 8.0); });
+    let (bx, by, bz) = (RUNNER[0], 3.28, -0.30);
+    k.lathe([bx + 0.02, by + 0.36, bz + 0.06], [-0.05, -1.0, -0.22], &[[0.20, 0.0], [0.27, 0.10], [0.23, 0.30], [0.16, 0.44]], 9, S::FIREBRICK);
+    for x in [-1.0f32, 1.0] { k.gut(&[(v(bx + x * 0.20, by + 0.42, bz + 0.05), 0.05), (v(bx + x * 0.14, by + 0.10, bz - 0.16), 0.04), (v(bx + x * 0.05, by - 0.14, bz - 0.20), 0.012)], 5, bone); }
+    k.part("plug", [bx, by - 0.04, bz - 0.03], |k| { k.lathe([0.0, 0.08, 0.0], [0.0, -1.0, -0.1], &[[0.10, 0.0], [0.15, 0.06], [0.13, 0.15], [0.03, 0.21]], 8, S::HIDE.lit(1.3)); });
+    k.gut(&[(v(-2.2, 0.35, -0.35), 0.13), (v(-3.0, 0.60, -0.32), 0.10), (v(-3.50, 1.95, -0.20), 0.12)], 7, bone);
+    k.on(crate::kit::BASE, |k| { stream(k, "tap", [bx, by - 0.10, bz - 0.04], [0.0, -1.0, -0.35], [RUNNER[0], RUNNER[1] - 0.12, RUNNER[2] - 0.30], 4, 0.085, S::MOLTEN); });
+    // ------------------------------------------------------------------ and the runner: a gutter of brick in an iron trough, on legs like those of a stag beetle, far out into the hall
+    let end = mouth_of(s);
+    let fall = |z: f32| RUNNER[1] + (SPILL - RUNNER[1]) * (z - RUNNER[2]) / (end - RUNNER[2]);
+    {
+        let (z0, z1) = (RUNNER[2] + 0.35, end);
+        let (y0, y1) = (fall(z0), fall(z1));
+        let x = RUNNER[0];
+        k.hull([[x - 0.24, y1 - 0.36, z1], [x + 0.24, y1 - 0.36, z1], [x + 0.24, y0 - 0.36, z0], [x - 0.24, y0 - 0.36, z0], [x - 0.30, y1 - 0.20, z1], [x + 0.30, y1 - 0.20, z1], [x + 0.30, y0 - 0.20, z0], [x - 0.30, y0 - 0.20, z0]], S::PLATE_DARK);
+        for d in [-1.0f32, 1.0] {
+            let (a, b) = (0.19, 0.33);
+            let (l, r) = if d < 0.0 { (x - b, x - a) } else { (x + a, x + b) };
+            k.hull([[l, y1 - 0.22, z1], [r, y1 - 0.22, z1], [r, y0 - 0.22, z0], [l, y0 - 0.22, z0], [l, y1 + 0.05, z1], [r, y1 + 0.05, z1], [r, y0 + 0.05, z0], [l, y0 + 0.05, z0]], S::FIREBRICK.soot(-0.4));
+        }
+        k.quad([v(x + 0.20, y0 - 0.17, z0), v(x + 0.20, y1 - 0.17, z1), v(x - 0.20, y1 - 0.17, z1), v(x - 0.20, y0 - 0.17, z0)], Some(Vec3::Y), S::SOOTED);
+        let n = if s.house == 1 { 3 } else { 4 };
+        for i in 0..n {
+            let z = z0 - 0.75 + (z1 - z0 + 1.35) * i as f32 / (n - 1) as f32;
+            let y = fall(z) - 0.30;
+            for d in [-1.0f32, 1.0] { k.gut(&[(v(x + d * 0.22, y, z), 0.070), (v(x + d * 0.62, y - 0.28, z + 0.05), 0.075), (v(x + d * 0.74, y * 0.48, z), 0.055), (v(x + d * 0.56, 0.02, z - 0.06), 0.030)], 6, bone); k.cube([x + d * 0.56, 0.02, z - 0.06], [0.26, 0.04, 0.26], S::BLACK_IRON); }
+        }
+        // (what has been left in it from the last time hangs from its end)
+        for (i, d) in [-0.10f32, 0.02, 0.12].into_iter().enumerate() { let l = [0.22, 0.44, 0.30][i]; k.gut(&[(v(x + d, y1 - 0.16, z1 + 0.02), 0.05), (v(x + d, y1 - 0.16 - l * 0.5, z1 - 0.05), 0.036), (v(x + d, y1 - 0.16 - l, z1 - 0.04), 0.008)], 5, S::BLACK_IRON); }
+        for i in 0..GUTTER {
+            let (a, b) = (z0 + (z1 - z0) * i as f32 / GUTTER as f32, z0 + (z1 - z0) * (i + 1) as f32 / GUTTER as f32);
+            let p = v(x, fall(a) - 0.09, a);
+            k.part(&format!("gutter{i}"), p.into(), |k| { let d = v(x, fall(b) - 0.09, b) - p; k.quad([v(0.185, 0.0, 0.02), v(0.185, d.y, d.z - 0.02), v(-0.185, d.y, d.z - 0.02), v(-0.185, 0.0, 0.02)], Some(Vec3::Y), S::MOLTEN); });
+        }
+        k.on(crate::kit::BASE, |k| { stream(k, "fall", [x, y1 - 0.09, z1 - 0.02], [0.0, -0.25, -1.0], [x, 1.05, z1 - 0.34], 8, 0.085, S::MOLTEN); });
+        // a cinder that never goes out, at the end; and the drop that comes of it
+        k.part("drip", [x + 0.02, y1 - 0.60, z1 - 0.045], |k| { k.lathe([0.0, 0.05, 0.0], [0.0, -1.0, 0.0], &[[0.008, 0.0], [0.024, 0.05], [0.030, 0.08], [0.014, 0.11]], 6, S::MOLTEN); });
+        k.part("tapglow", [x, y1 - 0.45, z1 - 0.75], |k| k.lamp([0.0; 3], [1.0, 0.50, 0.15], 9.0));
+        k.part("runglow", [x, fall(-2.6) + 0.75, -2.6], |k| k.lamp([0.0; 3], [1.0, 0.44, 0.12], 7.0));
+        k.block([x, 0.0, z1 + 0.6], [1.2, 0.5, 0.5]);
+    }
     // ------------------------------------------------------------------ the peel: rails, a carriage, a round table on it, and on that a board that runs out in two pieces and tips
     for x in [-0.42, 0.42] { k.beam([x, 0.07, -4.15], [x, 0.07, -2.05], 0.09, 0.12, S::STEEL); }
     for z in [-3.9, -3.2, -2.5] { k.beam([-0.62, 0.03, z], [0.62, 0.03, z], 0.16, 0.06, S::PLATE_DARK); }
@@ -430,7 +475,7 @@ fn build(k: &mut Bench, s: &Spec) {
     for x in [4.1, 2.7, 1.45] { k.taper([x, 0.0, PEEL[2]], [0.22, 1.0], [x, PEEL[1] - 0.17, PEEL[2]], [0.12, 1.02], S::BLACK_IRON); }
     // ------------------------------------------------------------------ two feelers at the corners of its mouth, and a third limb that carries the lance
     // (where they are while nobody asks anything of them: made first, or they would not find it)
-    for (n, at) in [("rest.l", [-1.30, 1.86, -2.78]), ("rest.r", [1.30, 1.86, -2.78]), ("rest.t", [-3.42, 3.86, -1.30])] { k.bone(n, at); }
+    for (n, at) in [("rest.l", [-1.30, 1.86, -2.78]), ("rest.r", [1.30, 1.86, -2.78]), ("rest.t", [-3.30, 3.95, -1.45])] { k.bone(n, at); }
     k.bare = true;
     let l = k.arm("feel.l", [-1.52, 2.10, -1.74], [-90.0, 0.0, 0.0], Size { upper: 1.38, fore: 1.32, heft: 0.160 }, Look::Bone, Tool::Tongs(0.34));
     let r = k.arm("feel.r", [1.52, 2.10, -1.74], [-90.0, 0.0, 0.0], Size { upper: 1.38, fore: 1.32, heft: 0.160 }, Look::Bone, Tool::Claw(4, 0.30));
@@ -470,7 +515,7 @@ fn build(k: &mut Bench, s: &Spec) {
     k.socket("in", [4.35, PEEL[1], PEEL[2]], [-1.0, 0.0, 0.0]);
     k.socket("in.1", [c[0], c[1], c[2]], [0.0, -1.0, 0.0]);
     k.socket("in.2", [3.70, PEEL[1] + 0.55, PEEL[2]], [0.0, -1.0, 0.0]);
-    k.socket("out.0", [-4.60, 2.36, -0.55], [0.0, -1.0, 0.0]);
+    k.socket("out.0", [RUNNER[0], SPILL - 0.12, mouth_of(s) - 0.34], [0.0, -1.0, 0.0]);
     k.socket("out.1", [0.0, 0.02, -5.0], [0.0, 0.0, -1.0]);
 }
 /// Its parts, by number.
@@ -478,7 +523,7 @@ struct Parts {
     door: Id, drums: [Id; 2], lids: [Id; 2], stoker: Id, bath: Id, crust: [Id; 4],
     lungs: [Id; 2], pipes: [[Id; PIPE]; 2], ribs: [Id; RINGS], neck: [Id; RINGS], gul: [Id; GUL], beak: [Id; NECK],
     bell: Id, rocker: Id, load: [Id; LOADS], rods: [Id; 3], plug: Id, drip: Id, car: Id, table: Id, slide: Id, peel: Id, hot: Id, clasp: [Id; 4], roll: [Id; 9], zincs: Id, gauge: Id,
-    rest: [Id; 3], tap: Stream,
+    rest: [Id; 3], tap: Stream, fall: Stream, gutter: [Id; GUTTER], runs: usize,
     /// lamps: the fire, the eye, the floor before the mouth, the crop, the beak, the arc, copper
     fire: usize, eye: usize, floor: usize, crop: usize, beak_lamp: usize, arc: usize, green: usize,
     /// what falls out of the mouth into the hall
@@ -493,7 +538,7 @@ impl Parts {
             door: b("door"), drums: [b("drum.l"), b("drum.r")], lids: [b("lid.up"), b("lid.low")], stoker: b("stoker"), bath: b("bath"), crust: row(rig, "crust"),
             lungs: [b("lung.l"), b("lung.r")], pipes: [row(rig, "pipe.l"), row(rig, "pipe.r")], ribs: row(rig, "rib"), neck: row(rig, "neck"), gul: row(rig, "gul"), beak: row(rig, "beak"),
             bell: b("bell"), rocker: b("rocker"), load: row(rig, "load"), rods: row(rig, "rod"), plug: b("plug"), drip: b("drip"), car: b("car"), table: b("table"), slide: b("slide"), peel: b("peel"), hot: b("peel.end"),
-            clasp: row(rig, "clasp"), roll: row(rig, "roll"), zincs: b("zincs"), gauge: b("gauge"), rest: [b("rest.l"), b("rest.r"), b("rest.t")], tap: Stream::of(rig, "tap", 9),
+            clasp: row(rig, "clasp"), roll: row(rig, "roll"), zincs: b("zincs"), gauge: b("gauge"), rest: [b("rest.l"), b("rest.r"), b("rest.t")], tap: Stream::of(rig, "tap", 4), fall: Stream::of(rig, "fall", 8), gutter: row(rig, "gutter"), runs: l("runglow"),
             fire: l("bath"), eye: l("glow.eye"), floor: l("glow.floor"), crop: l("fire"), beak_lamp: l("tapglow"), arc: l("glow.arc"), green: l("glow.green"), mouth: l("glow.mouth"),
         }
     }
@@ -534,9 +579,12 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     // ---- the bell lifts by itself a little after that, and lets out what there is
     let lift = hump(x, 4.6, 0.8);
     p.slide(q.bell, Vec3::Y * (0.10 * lift + 0.010 * stir(c * 0.8, s ^ 3)));
-    p.turn(q.rocker, Vec3::Z, 4.0 * lift + 0.4 * stir(c * 0.8, s ^ 3));
+    p.turn(q.rocker, Vec3::X, 4.6 * lift + 0.45 * stir(c * 0.8, s ^ 3));
     for l in q.load { p.grow[l as usize] = Vec3::splat(GONE); }
     q.tap.dry(p);
+    q.fall.dry(p);
+    for b in q.gutter { p.grow[b as usize] = Vec3::splat(GONE); }
+    p.lamp[q.runs] = 0.0;
     for i in 0..2 { let b = rig.bone(["hook0", "hook1"][i]); let k = s ^ (30 + i as u64); p.slide(b, Vec3::new(0.10 * stir(c * 0.33, k), 0.0, 0.08 * stir(c * 0.29, k ^ 7))); p.turn(b, Vec3::Y, 30.0 * stir(c * 0.17, k ^ 9)); }
     // ---- its fingers are fed down as they burn away, each by itself
     for (i, r) in q.rods.into_iter().enumerate() { p.slide(r, Vec3::Y * 0.09 * stir(n.run * 0.21, s ^ (40 + i as u64))); }
@@ -551,8 +599,8 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     // ---- a drop at the beak: it takes nine seconds over it, and falls
     let d = (c + s as f32 % 5.0).rem_euclid(9.0);
     let fall = (d - 7.2).max(0.0);
-    p.grow[q.drip as usize] = Vec3::splat(if fall < 0.69 { (d / 7.0).clamp(0.05, 1.0) } else { GONE });
-    p.slide(q.drip, Vec3::NEG_Y * (4.905 * fall * fall).min(2.3));
+    p.grow[q.drip as usize] = Vec3::splat(if fall < 0.59 { (d / 7.0).clamp(0.05, 1.0) } else { GONE });
+    p.slide(q.drip, Vec3::NEG_Y * (4.905 * fall * fall).min(1.74));
     p.heat(q.plug, 0.45 + 0.2 * b);
     // ---- light
     let flick = 0.05 * stir(c * 6.0, s ^ 5) + 0.03 * stir(c * 13.0, s ^ 6);
@@ -605,13 +653,14 @@ impl Parts {
     /// All that moves both by itself and in a score belongs to the score now, and stands as it stood.
     fn begins(&self, s: &mut Score, rig: &Rig) {
         for b in [self.door, self.drums[0], self.drums[1], self.lids[0], self.lids[1], self.stoker, self.bell, self.rocker, self.table].into_iter().chain(self.clasp) { s.mine(b); }
-        for l in [self.fire, self.eye, self.floor, self.crop, self.beak_lamp, self.arc, self.green, self.mouth] { s.mine_lamp(l); }
+        for l in [self.fire, self.eye, self.floor, self.crop, self.beak_lamp, self.arc, self.green, self.mouth, self.runs] { s.mine_lamp(l); }
+        for b in self.gutter { s.mine(b); s.set(b, Dof::Size, -1.0); }
         s.set(self.door, Dof::RX, AJAR);
         s.set(self.table, Dof::RY, 90.0);
         s.set(self.lids[0], Dof::RX, DOZE[0]);
         s.set(self.lids[1], Dof::RX, DOZE[1]);
         for (i, b) in self.clasp.into_iter().enumerate() { s.set(b, Dof::RZ, CLASP * if i % 2 == 0 { 1.0 } else { -1.0 }); }
-        for (l, v) in [(self.fire, LOW), (self.eye, 0.62), (self.floor, 0.45), (self.crop, 0.12), (self.beak_lamp, 0.10), (self.arc, 0.0), (self.green, 0.0), (self.mouth, 0.06)] { s.lamp(l, 0.0, 0.001, v); }
+        for (l, v) in [(self.fire, LOW), (self.eye, 0.62), (self.floor, 0.45), (self.crop, 0.12), (self.beak_lamp, 0.10), (self.arc, 0.0), (self.green, 0.0), (self.mouth, 0.06), (self.runs, 0.0)] { s.lamp(l, 0.0, 0.001, v); }
         for (a, r, w) in [("feel.l", 0, Vec3::new(0.35, -0.55, 0.75)), ("feel.r", 1, Vec3::new(-0.35, -0.55, 0.75)), ("lance", 2, Vec3::new(-0.3, -0.8, -0.4))] { s.rests(rig.arm(a), Spot::On(self.rest[r], Vec3::ZERO), Way::With(self.rest[r], w.normalize())); }
     }
     /// The eye goes open so far (0 asleep, .3 as it dozes, 1 wide), and he comes forward to the glass by as much.
@@ -709,9 +758,9 @@ impl Parts {
     fn belches(&self, s: &mut Score, t: f32, much: f32) -> f32 {
         let at = Spot::On(self.bell, Vec3::Y * 0.5);
         s.go(self.bell, Dof::Y, t, 0.25, 0.22, Ease::Out);
-        s.go(self.rocker, Dof::RZ, t, 0.25, 9.0, Ease::Out);
+        s.go(self.rocker, Dof::RX, t, 0.25, 9.0, Ease::Out);
         s.go(self.bell, Dof::Y, t + 0.9, 0.35, 0.0, Ease::Hit);
-        s.go(self.rocker, Dof::RZ, t + 0.9, 0.35, 0.0, Ease::Hit);
+        s.go(self.rocker, Dof::RX, t + 0.9, 0.35, 0.0, Ease::Hit);
         s.sound(t, "arm.mill.belch", at, 0.6 + 0.3 * much, 1.1 - 0.2 * much);
         s.sound(t + 1.2, "arm.mill.bell_home", at, 0.7, 1.0);
         for i in 0..(1.0 + much * 3.0) as i32 { let a = i as f32 * 2.1; s.fx(t + 0.05 * i as f32, 0.8 + 0.4 * much, Fx::Fire, at.off([a.cos() * 0.35, 0.3 * i as f32, a.sin() * 0.35]), [0.0, 1.0, 0.0], 1.0 + 1.6 * much); }
@@ -1130,7 +1179,7 @@ fn bell(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
         // (the face over the rim, for as long as it can be)
         let yaw = Quat::from_rotation_y(s.dice.range(-0.7, 0.7));
         s.block(0, h);
-        s.seat(0, 0.0, 0.0, Spot::At(mid + Vec3::new(0.0, 0.32 + h, -0.18)), yaw * Quat::from_rotation_x(0.18), Ease::Line);
+        s.seat(0, 0.0, 0.0, Spot::At(mid + Vec3::new(0.0, 0.66 + h, -0.42)), yaw * Quat::from_rotation_x(0.10), Ease::Line);
         s.fight(0, 0.0, 0.1, j.fight);
         s.sees(0, 0.0, Some(Spot::at([1.0, 1.6, -7.0])));
         if j.awake { s.say(1.2, Voice::Victim, "bell"); }
@@ -1141,12 +1190,12 @@ fn bell(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     let mut t = t + 0.7 + j.cruel * s.dice.range(0.3, 1.8);
     q.pants(s, t - 0.6, 3, 0.08);
     // ---- a flame looks out first, or the bell tries whether it still goes
-    if s.dice.chance(0.45) { t = q.belches(s, t, 0.25) + 0.4; } else { let a = s.go(q.bell, Dof::Y, t, 0.35, -0.10, Ease::Hit); s.go(q.rocker, Dof::RZ, t, 0.35, -4.0, Ease::Hit); s.sound(a, "arm.mill.bell_home", Spot::On(q.bell, Vec3::ZERO), 0.5, 1.2); s.go(q.bell, Dof::Y, a, 0.4, 0.0, Ease::Out); s.go(q.rocker, Dof::RZ, a, 0.4, 0.0, Ease::Out); t = a + 0.8; }
+    if s.dice.chance(0.45) { t = q.belches(s, t, 0.25) + 0.4; } else { let a = s.go(q.bell, Dof::Y, t, 0.35, -0.10, Ease::Hit); s.go(q.rocker, Dof::RX, t, 0.35, -4.0, Ease::Hit); s.sound(a, "arm.mill.bell_home", Spot::On(q.bell, Vec3::ZERO), 0.5, 1.2); s.go(q.bell, Dof::Y, a, 0.4, 0.0, Ease::Out); s.go(q.rocker, Dof::RX, a, 0.4, 0.0, Ease::Out); t = a + 0.8; }
     // ---- it sinks
     let e = *s.dice.pick(&[Ease::Oil, Ease::Notch(3), Ease::In]);
     let down = 1.1 * hours;
     s.go(q.bell, Dof::Y, t, down, -0.56, e);
-    s.go(q.rocker, Dof::RZ, t, down, -23.0, e);
+    s.go(q.rocker, Dof::RX, t, down, -26.0, e);
     s.hum(t, down, "arm.on.mill.chain", Spot::On(q.rocker, Vec3::ZERO), 0.5, 0.9);
     s.lamp(q.crop, t, down, 0.9);
     let open = t + down * 0.6;
@@ -1198,7 +1247,7 @@ fn bell(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     // ---- the bell comes home; not quite before the flame has found the way
     let e = *s.dice.pick(&[Ease::Hit, Ease::Oil]);
     s.go(q.bell, Dof::Y, gone + 0.9, 0.6, 0.0, e);
-    s.go(q.rocker, Dof::RZ, gone + 0.9, 0.6, 0.0, e);
+    s.go(q.rocker, Dof::RX, gone + 0.9, 0.6, 0.0, e);
     s.sound(gone + 1.5, "arm.mill.bell_home", Spot::On(q.bell, Vec3::ZERO), 0.9, 0.9);
     let at = Spot::At(mid + Vec3::Y * 0.5);
     let tall = s.dice.range(0.8, 1.25);
@@ -1283,25 +1332,41 @@ fn tap(s: &mut Score, rig: &Rig, q: &Parts, _: &Spec, j: &Job) {
         while q0 < runs + long - 1.0 { s.go(b, Dof::Size, q0, 0.4, 0.09, Ease::Out); s.go(b, Dof::Size, q0 + 0.4, 0.9, 0.0, Ease::Soft); q0 += BEAT * 2.0; }
         s.go(b, Dof::Heat, runs + long + 0.6 * i as f32, 8.0, 0.0, Ease::Out);
     }
-    let high = 1.9;
-    q.tap.runs(s, runs, runs + long * 0.80, high, 1.0);
-    q.tap.runs(s, runs + long * 0.80, runs + long, high, 0.55);
-    s.fx(runs, long, Fx::Pour, Spot::at([-4.55, 2.35, -0.55]), [-0.2, -1.0, 0.0], 0.8);
-    s.fx(runs + 0.6, long - 0.4, Fx::Slag, Spot::On(q.tap.foot, Vec3::ZERO), [0.0, 1.0, 0.0], 1.3);
-    s.fx(runs + 0.6, long, Fx::Embers, Spot::On(q.tap.foot, Vec3::Y * 0.3), [0.0, 1.0, 0.0], 3.0);
-    s.fx(runs + 0.6, long, Fx::Smoke, Spot::On(q.tap.foot, Vec3::Y * 0.6), [0.0, 1.0, 0.0], 0.8);
-    s.hum_to(runs, long, "arm.on.mill.pour", Spot::On(q.tap.foot, Vec3::ZERO), [0.9, 0.6], [1.0, 0.8]);
-    s.lamp(q.beak_lamp, runs, 0.25, 1.35);
-    s.lamp(q.beak_lamp, runs + long * 0.8, long * 0.2, 0.7);
+    // over its lip into the runner, and along that: the head of it feels its way like something that is alive; and at the end it falls
+    q.tap.runs(s, runs, runs + long, 0.35, 1.0);
+    let step = 0.34;
+    for (i, b) in q.gutter.into_iter().enumerate() {
+        let t0 = runs + 0.35 + step * i as f32;
+        s.go(b, Dof::Size, t0, step, 0.0, Ease::Line);
+        s.go(b, Dof::Size, runs + long + 0.3 + 0.55 * i as f32, 0.7, -1.0, Ease::In);
+    }
+    let there = runs + 0.35 + step * GUTTER as f32;
+    let last = runs + long + 0.55 * GUTTER as f32;
+    let high = 1.25;
+    q.fall.runs(s, there, there + (last - there) * 0.80, high, 1.0);
+    q.fall.runs(s, there + (last - there) * 0.80, last, high, 0.55);
+    let lip = Spot::On(q.fall.top, Vec3::ZERO);
+    let foot = Spot::On(q.fall.foot, Vec3::ZERO);
+    s.fx(there, last - there, Fx::Pour, lip, [0.0, -0.4, -1.0], 0.8);
+    s.fx(there + 0.4, last - there, Fx::Slag, foot, [0.0, 1.0, 0.0], 1.3);
+    s.fx(there + 0.4, last - there, Fx::Embers, foot.off([0.0, 0.3, 0.0]), [0.0, 1.0, 0.0], 3.0);
+    s.fx(there + 0.4, last - there, Fx::Smoke, foot.off([0.0, 0.6, 0.0]), [0.0, 1.0, 0.0], 0.8);
+    for i in [1usize, 3, 5] { let at = Spot::On(q.gutter[i], Vec3::Y * 0.05); s.fx(runs + 0.8 + step * i as f32, long, Fx::Embers, at, [0.0, 1.0, 0.0], 1.4); s.fx(runs + 1.0 + step * i as f32, long - 1.0, Fx::Fire, at, [0.0, 1.0, 0.0], 0.35); }
+    s.hum_to(runs, long, "arm.on.mill.runner", Spot::On(q.gutter[3], Vec3::ZERO), [0.7, 0.5], [1.0, 0.9]);
+    s.hum_to(there, last - there, "arm.on.mill.pour", foot, [0.9, 0.6], [1.0, 0.8]);
+    s.lamp(q.runs, runs + 0.4, 2.0, 1.1);
+    s.lamp(q.runs, runs + long + 1.0, 3.0, 0.0);
+    s.lamp(q.beak_lamp, there, 0.25, 1.35);
+    s.lamp(q.beak_lamp, there + (last - there) * 0.8, (last - there) * 0.2, 0.7);
     q.pants(s, runs + 1.0, (long / BEAT) as usize - 1, 0.07);
     s.lamp(q.fire, runs, long, 0.55);
     s.go(q.bath, Dof::Y, runs, long, -0.16, Ease::Line);
-    s.deed(runs + 6.0, Deed::Serve(1));
+    s.deed(there + 4.0, Deed::Serve(1));
     s.say(runs + 5.0, Voice::Watcher, "tap");
     // (it coughs in the middle of it, and spits)
     if s.dice.chance(0.6) { let a = runs + long * s.dice.range(0.35, 0.6); s.fx(a, 0.7, Fx::Slag, beak, [-0.6, 0.5, -0.8], 5.0); s.sound(a, "arm.mill.belch", beak, 0.7, 1.3); s.cue(a, What::Jolt(0.15)); }
     // ---- the last of it; new clay
-    let dry = runs + long + 0.7;
+    let dry = last + 0.3;
     s.say(dry, Voice::Head, "tapped");
     h.t = h.t.max(dry + 0.5);
     s.point(&h, Way::To(beak), 0.5);

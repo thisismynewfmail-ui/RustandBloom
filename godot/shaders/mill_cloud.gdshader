@@ -26,7 +26,8 @@ void vertex() {
 	squares = clamp(floor(r * 2.0 * 34.0), 3.0, 9.0);
 	// (it is there at once, and goes little by little)
 	float thick = b.heat.w * min(u * 14.0, 1.0) * pow(1.0 - u, 0.9);
-	own = vec4(u, mix(b.heat.x, b.heat.y, u), b.seed, hot_ > 0.5 ? b.heat.w : thick);
+	// (no tongue is as hot as the next: the heart of a fire is where many are)
+	own = vec4(u, mix(b.heat.x, b.heat.y, min(u + hot_ * fract(b.seed * 7.0) * 0.5, 1.0)), b.seed, hot_ > 0.5 ? b.heat.w : thick);
 	// lit through and through: a cloud has no dark side, only one that is nearer to the fire
 	vec4 cell = cell_of(INSTANCE_CUSTOM.z);
 	vec3 l = light_on(vec4(kindle(cell.rgb, p), cell.a), vec3(0.0, 1.0, 0.0), 1.0) * (0.86 + 0.22 * n.y) + fire_on(p, normalize(n + vec3(0.0, 0.01, 0.0))) * 1.25 + fire_on(p, vec3(0.0)) * 0.6;

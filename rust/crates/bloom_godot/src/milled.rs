@@ -175,7 +175,7 @@ impl NpcRig {
         Some(t)
     }
     /// Which parts they were built with, a bit for each; and how a machine sees them.
-    fn has(&self) -> u8 {
+    pub fn has(&self) -> u8 {
         let Some(f) = self.figure() else { return 0 };
         [f.head.is_some(), f.torso.is_some()].into_iter().chain(f.limbs.iter().map(|l| l.is_some())).enumerate().fold(0, |b, (i, on)| b | (on as u8) << i)
     }

@@ -32,7 +32,7 @@ pub const MAKE: Make = Make {
         one("lost", "Something it does not know", "Once round the whole horizon; and then it is laid on its own head."),
         one("twice", "Ask again", "The finger is there before the question."),
         one("always", "Is it always like this?", "It lifts, and thinks better of it."),
-        one("empty", "Ask, and there is nobody", "It points at the ground."),
+        Choice { id: "empty", name: "Ask, and there is nobody", about: "It points at the ground.", takes: takes::NOTHING },
     ],
     build,
     habit,

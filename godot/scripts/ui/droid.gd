@@ -182,7 +182,7 @@ func _place(p: Array, f: Rect2, g: Rect2, joints: PackedVector3Array) -> void:
 		UI.ramp(self, b, Color("3a0616"), Color("1c0309"))
 		UI.frame(self, b, Color(UI.RED, 0.6), 1.0)
 		UI.icon(self, b.get_center(), DroidCard.SIGN[at], 42.0, Color(UI.RED, 0.55 + 0.15 * sin(age * 3.0)))
-		word = "missing"
+		word = "missing" if who.get("pressed", "") == "" else "in the %s" % who["pressed"]
 	else:
 		UI.stud(self, b)
 		word = "no socket"
@@ -195,6 +195,7 @@ func _place(p: Array, f: Rect2, g: Rect2, joints: PackedVector3Array) -> void:
 	var tip := ""
 	if not s is Dictionary:
 		tip = "%s has no %s." % [who["given"], DroidCard.called(at)] if can else ("That body has no socket for one: it goes %s." % who["goes"] if who["parts"].has("torso") else "There is no body to fit one to.")
+		if who.get("pressed", "") != "": tip = "Whatever there was of it is in the %s now. An android factory can cut that open." % who["pressed"]
 	hot(k, b, _part.bind(at), tip)
 	if over == k and s is Dictionary and held.is_empty():
 		_card = [s, _told(at, s)]

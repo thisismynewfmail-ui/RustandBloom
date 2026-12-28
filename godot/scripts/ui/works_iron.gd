@@ -1,4 +1,3 @@
-class_name WorksIron
 extends RefCounted
 ## What the desks of a scrap works are made of. In the municipal house that is enamel, brass and bone, gone brown wherever hands have been; in the black one
 ## lacquer, steel, and a lamp that is red whatever it means. Levers, a dial, wheels with figures on them, the red one, plates of zinc, and the paper that comes

@@ -8,7 +8,7 @@
 //! * `score.rs`: what it does with them, written anew each time out of a seed;
 //! * `squash.rs`, `bale.rs`: what presses, jaws, rolls and heat make of them, who are still themselves;
 //! * `heard.rs`: what is to be heard of it just now;
-//! * `draw.rs`: a picture of it, without any engine;
+//! * `draw.rs`: a picture of it, without any engine; `shown.rs`: what whoever draws a whole works keeps in mind from one picture to the next;
 //! * `plan.rs`, `flow.rs`, `works.rs`: which machines stand where in a works, by which ways everything gets from one to the next, what happens next, and to whom.
 
 pub mod arm;
@@ -31,6 +31,7 @@ pub mod plan;
 pub mod rig;
 pub mod score;
 pub mod shapes;
+pub mod shown;
 pub mod squash;
 pub mod station;
 pub mod stuff;

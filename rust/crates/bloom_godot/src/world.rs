@@ -145,6 +145,14 @@ impl BloomWorld {
             self.trial = Some(trial);
             return Some(over);
         }
+        // (`mill=metro` or `kuro`: a scrap works by itself, with everything in it: `works_trial.rs`)
+        if opts.contains_key("mill") {
+            let (over, room, all) = crate::works_trial::raise(map, opts)?;
+            // (where its own room begins; and every machine: what it is called and which it is, where its foot is, and which way it looks)
+            self.shown = vec![("mill".into(), conv::v3(room.translation.into()), Vector3::ZERO, VarArray::new())];
+            self.shown.extend(all.into_iter().map(|(n, at, way)| (n, conv::v3(at), conv::v3(way), VarArray::new())));
+            return Some(over);
+        }
         let int = |k: &str| opts.get(k).and_then(|v| v.try_to::<i64>().ok());
         let culture = int("exhibit")? as u8;
         let only = opts.get("only").and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default();
@@ -376,8 +384,7 @@ impl BloomWorld {
                 self.yard.hear(w, Some(all));
                 self.play.rides(ride);
                 self.yard.mine = ride.map_or(0, |r| r.0);
-                let pace = if sim.paused.load(Relaxed) { 0.0 } else { sim.speed() };
-                self.works.hear(mills, self.land.as_deref(), pace);
+                self.works.hear(mills, self.land.as_deref());
                 let mut v = v;
                 v.extend(self.works.puppets(&cast));
                 cast.sucked.extend(fresh.iter().filter_map(|e| if let Event::Sucked { who, .. } = e { Some(*who) } else { None }));

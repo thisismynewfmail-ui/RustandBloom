@@ -14,12 +14,14 @@ use super::victims::Word;
 use super::{Id, Mill, Place};
 use crate::anim::clip::Act;
 use crate::body::wardrobe::Slot;
+use crate::civ::own::mill::{in_the_world, layout};
 use crate::droid::{book, Class, Lump, Seat};
 use crate::life::item::Stack;
 use crate::life::live::{dir_of, yaw_of, Focus, Live, Pace, React};
 use crate::life::made::Draft;
 use crate::life::owners::{Aim, Want};
 use crate::life::person::{Deed, Memory, Person, Role, PLAYER};
+use crate::life::mind::{Errand, Goal};
 use crate::life::society::Society;
 use crate::life::stage::{Reach, Stage};
 use crate::life::works::Leave;
@@ -55,6 +57,9 @@ pub struct Ways {
     pub rests: f64,
     /// how many they have had through their hands
     pub done: u32,
+    /// whom they have gone over to, and until when: somebody who hangs there, for the face; or the one they would rather stand beside
+    #[serde(skip)]
+    pub by: (Id, f64),
 }
 /// Somebody with a coat on who comes down there, or only as far as the window.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -111,7 +116,7 @@ const NOTICE: f64 = 3.0;
 
 impl Ways {
     pub(in crate::life) fn rename(&mut self, re: impl Fn(&mut Id) + Copy) {
-        [&mut self.mate, &mut self.sick_of, &mut self.sore_at, &mut self.keeps].into_iter().for_each(re);
+        [&mut self.mate, &mut self.sick_of, &mut self.sore_at, &mut self.keeps, &mut self.by.0].into_iter().for_each(re);
     }
 }
 
@@ -158,8 +163,20 @@ impl Society {
 
     // ------------------------------------------------------------- who they are
 
+    /// With dice of their own: whatever is thrown for down there, everybody else's fall as they would have.
+    pub(in crate::life) fn by_other_dice<T>(&mut self, what: &[i64], f: impl FnOnce(&mut Society) -> T) -> T {
+        let d = hash(self.seed, what);
+        let kept = (std::mem::replace(&mut self.rng, Rng::new(d)), std::mem::replace(&mut self.oil, Rng::new(d ^ 0x011)));
+        let out = f(self);
+        (self.rng, self.oil) = kept;
+        out
+    }
     /// Every place that is not filled is filled, with one that is put together for it.
     pub(in crate::life) fn hires(&mut self, l: Place) {
+        let day = (self.clock.t / DAY).floor() as i64;
+        self.by_other_dice(&[l.0 as i64, l.1 as i64, day, 0xC4E0], |s| s.fills_the_places(l));
+    }
+    fn fills_the_places(&mut self, l: Place) {
         let Some(m) = self.works.mills.at(l) else { return };
         let tier = self.land.towns[l.0 as usize].lots.get(l.1 as usize).map_or(2, |q| q.order.tier);
         let have = |p: &str| m.crew.iter().any(|h| h.post == p);
@@ -186,12 +203,18 @@ impl Society {
         self.wears_what_there_is(l, id, &mut r);
         let relish = r.range(o.relish[0], o.relish[1]);
         self.p_mut(id).coins = 0.0;
-        self.moves_to_its_post(l, id, o.post);
-        if let Some(m) = self.works.mills.at_mut(l) {
-            m.hired += 1;
-            m.crew.push(super::Hand { id, post: o.post.into(), at: None, relish, bored: r.range(0.0, 0.4), ways: Ways { bent: o.bent, ..Default::default() } });
-        }
+        self.is_on_the_staff(l, super::Hand { id, post: o.post.into(), at: None, relish, bored: r.range(0.0, 0.4), ways: Ways { bent: o.bent, ..Default::default() } });
         id
+    }
+    /// They are on the books, and at their lever; and the bench upstairs, if somebody has given them one, is anybody's again.
+    fn is_on_the_staff(&mut self, l: Place, h: super::Hand) {
+        let id = h.id;
+        if let Some(f) = self.lots.get_mut(&l) { f.benches.iter_mut().filter(|b| b.1 == id).for_each(|b| b.1 = 0); }
+        if let Some(w) = &mut self.p_mut(id).post { w.spot = u16::MAX; }
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        m.hired += 1;
+        m.crew.push(h);
+        if !self.live.contains(&id) { self.drop_errand(id); self.is_at_the_lever(id); }
     }
     /// Somebody's arm, off the pegs, where theirs was not worth having. It does not have to match. It has to close.
     fn wears_what_there_is(&mut self, l: Place, id: Id, r: &mut Rng) {
@@ -211,6 +234,9 @@ impl Society {
     }
     /// Whoever is nobody yet and is told that there is a place: a real somebody, who has taken the offer. They stand where somebody is wanted.
     pub(in crate::life) fn takes_the_offer(&mut self, l: Place, id: Id) -> bool {
+        self.by_other_dice(&[l.0 as i64, l.1 as i64, id as i64, 0xC4E4], |s| s.has_said_yes(l, id))
+    }
+    fn has_said_yes(&mut self, l: Place, id: Id) -> bool {
         let Some(m) = self.works.mills.at(l) else { return false };
         let tier = self.land.towns[l.0 as usize].lots.get(l.1 as usize).map_or(2, |q| q.order.tier);
         let Some(o) = OPENINGS.iter().filter(|o| !(m.house == 1 && o.post == "book")).take(hands_of_a_house(tier)).find(|o| !m.crew.iter().any(|h| h.post == o.post)) else { return false };
@@ -219,10 +245,8 @@ impl Society {
         let now = self.clock.t;
         let q = self.p_mut(id);
         q.note(now, "They asked whether I would rather work there. I said yes. I said it before they had finished asking.", 0.9, vec![]);
-        let Some(m) = self.works.mills.at_mut(l) else { return false };
-        m.hired += 1;
         // (nobody who has hung there likes it to begin with. It comes, with most of them)
-        m.crew.push(super::Hand { id, post: o.post.into(), at: None, relish: relish * 0.4, bored: 0.0, ways: Ways { bent, sorry: 0.35 * (1.0 - relish), ..Default::default() } });
+        self.is_on_the_staff(l, super::Hand { id, post: o.post.into(), at: None, relish: relish * 0.4, bored: 0.0, ways: Ways { bent, sorry: 0.35 * (1.0 - relish), ..Default::default() } });
         true
     }
     /// Whom they would rather stand beside: of those on the same floor, one who goes about it as they do.
@@ -254,7 +278,9 @@ impl Society {
         let now = self.clock.t;
         let free = |h: &super::Hand| {
             let q = self.p(h.id);
-            q.alive() && q.wakeful() && h.ways.rests <= now && q.droid.as_deref().is_some_and(|d| d.able().hands > 0 && d.charge > 0.03) && !m.tasks.iter().any(|t| t.1.hands == h.id && t.0 != st)
+            // (whoever is in sight has to be near enough to lay a hand on it)
+            let near = || !self.live.contains(&h.id) || self.lever_of(l, post).is_none_or(|x| (x.0 - Vec3::from(q.at)).length() < 8.0);
+            q.alive() && q.wakeful() && h.ways.rests <= now && q.droid.as_deref().is_some_and(|d| d.able().hands > 0 && d.charge > 0.03) && !m.tasks.iter().any(|t| t.1.hands == h.id && t.0 != st) && near()
         };
         let own = m.crew.iter().find(|h| h.post == make && free(h));
         let also = || { let v = OPENINGS.iter().find(|o| o.post == make).map_or("", |o| o.also); m.crew.iter().find(|h| (h.post == v || OPENINGS.iter().any(|o| o.post == h.post && o.also == make)) && free(h)) };
@@ -392,9 +418,12 @@ impl Society {
     /// Midnight in there. The fires do not go out, and nobody goes home; upstairs the shutters are down, and in a kitchen somewhere somebody cannot sleep.
     pub(in crate::life) fn a_night_at_the_mill(&mut self, l: Place) {
         if self.works.mills.at(l).is_none() { return; }
-        self.the_crew_by_night(l);
-        self.thinks_better_of_it(l);
-        self.a_day_in_the_store(l);
+        let day = (self.clock.t / DAY).floor() as i64;
+        self.by_other_dice(&[l.0 as i64, l.1 as i64, day, 0x417E], |s| {
+            s.the_crew_by_night(l);
+            s.thinks_better_of_it(l);
+            s.a_day_in_the_store(l);
+        });
     }
     fn leaves_the_crew(&mut self, l: Place, id: Id) {
         if let Some(m) = self.works.mills.at_mut(l) {
@@ -560,7 +589,11 @@ impl Society {
         let has = m.tasks.iter().find(|t| t.1.hands == id).map(|t| t.0);
         let own = g.find(&h.post);
         let at = has.or(own);
-        if h.at != at { if let Some(h) = self.works.mills.at_mut(l).and_then(|m| m.hand_mut(id)) { h.at = at; } }
+        if h.at != at {
+            if let Some(h) = self.works.mills.at_mut(l).and_then(|m| m.hand_mut(id)) { h.at = at; }
+            // (off to the other one. Whoever is in sight goes there on their own feet)
+            if !self.live.contains(&id) { self.stands_at_the_lever(l, id); }
+        }
         let Some(st) = at else { return };
         let charge = self.p(id).droid.as_deref().map_or(1.0, |d| d.charge);
         if charge < 0.16 && has.is_none() && h.ways.rests <= now {
@@ -618,6 +651,12 @@ impl Society {
             }
             _ => {}
         }
+        // ---- and they go over there: to somebody who hangs there, to look up into the face; or to stand beside whoever they get on with
+        let over = match k { "tells" | "begged" | "limp" => victim, "mates" => h.ways.mate, _ => 0 };
+        if over != 0 && has.is_none() {
+            let until = now + 11.0 + 14.0 * r.f32() as f64;
+            if let Some(h) = self.works.mills.at_mut(l).and_then(|m| m.hand_mut(id)) { h.ways.by = (over, until); }
+        }
         self.may_say(l, Voice::Staff, k, victim, id, 300);
         if k == "begged" { self.is_begged(l, id, victim); }
     }
@@ -651,27 +690,43 @@ impl Society {
         if self.live.contains(&hand) { self.works.touched.push(hand); }
     }
 
-    /// Where whoever has the lever of a station stands, and where the face is of whoever is in it: as far as the house has said so.
+    /// Where whoever has the lever of a station stands, where the face is of whoever is in it, and which way one looks from there.
     pub(in crate::life) fn lever_of(&self, l: Place, post: &str) -> Option<(Vec3, Vec3, f32)> {
         let lot = self.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?;
-        let make = post.split('.').next().unwrap_or(post);
-        let s = lot.spots.iter().find(|s| s.room == post).or_else(|| lot.spots.iter().find(|s| s.room == make))?;
-        // (the desk stands before the left corner of it, and one stands before the desk, facing in)
-        let d = crate::world::block::DIR[s.dir as usize % 4];
-        let at = Vec3::from(s.at);
-        let out = Vec3::new(d.0 as f32, 0.0, d.1 as f32);
-        let right = Vec3::new(out.z, 0.0, -out.x);
-        Some((at + out, at + right * 2.7 - out * 1.9 + Vec3::Y * 1.75, yaw_of(-out)))
+        let h = layout(self.works.mills.at(l)?.house);
+        let q = h.machine(post).or_else(|| h.machines.iter().find(|q| q.make == post))?;
+        let room = in_the_world(&lot.stand);
+        let (at, face) = (room.transform_point3(q.beside()), room.transform_point3(q.spot([0.0, 1.75, -0.85])));
+        Some((at, face, yaw_of(face - at)))
     }
-    /// They have their place at that station, if the house has a spot for it: that is where they are to be found.
-    fn moves_to_its_post(&mut self, l: Place, id: Id, post: &str) {
-        let Some(k) = self.land.towns.get(l.0 as usize).and_then(|t| t.lots.get(l.1 as usize)).and_then(|q| q.spots.iter().position(|s| s.room == post && matches!(s.what, crate::civ::town::SpotKind::Bench(_)))) else { return };
-        let k = k as u16;
-        let Some(f) = self.lots.get_mut(&l) else { return };
-        if f.benches.iter().any(|b| b.0 == k && b.1 != 0 && b.1 != id) { return; }
-        f.benches.iter_mut().filter(|b| b.1 == id).for_each(|b| b.1 = 0);
-        match f.benches.iter_mut().find(|b| b.0 == k) { Some(b) => b.1 = id, None => f.benches.push((k, id)) }
-        if let Some(w) = &mut self.p_mut(id).post { w.spot = k; }
+    /// The station that one of them is at: whichever lever they have, or their own.
+    fn is_at(&self, l: Place, id: Id) -> Option<&'static str> {
+        let m = self.works.mills.at(l)?;
+        let h = m.hand(id)?;
+        let house = layout(m.house);
+        h.at.and_then(|s| house.machines.get(s as usize)).or_else(|| house.machine(&h.post)).map(|q| q.id)
+    }
+    /// They stand there from now on, by the books.
+    fn stands_at_the_lever(&mut self, l: Place, id: Id) {
+        let Some((at, _, yaw)) = self.is_at(l, id).and_then(|p| self.lever_of(l, p)) else { return };
+        let q = &mut self.people[id as usize];
+        (q.at, q.yaw) = (at.into(), yaw);
+        if let Some(e) = &mut self.errands[id as usize] { (e.from, e.to) = (at.into(), at.into()); }
+    }
+    /// Whoever works there is there. The fires do not go out, and nobody goes home: for an hour or so at a time they are at whichever lever they have. True, if that is what they do.
+    /// (They are not among those who are in the shop upstairs, and nobody meets them there.)
+    pub(in crate::life) fn is_at_the_lever(&mut self, id: Id) -> bool {
+        let Some(l) = self.works_there(id) else { return false };
+        if self.p(id).follows == PLAYER { return false; }
+        let Some((at, _, yaw)) = self.is_at(l, id).and_then(|p| self.lever_of(l, p)) else { return false };
+        let now = self.clock.t;
+        let long = 45.0 + 60.0 * hash01(self.seed, &[id as i64, (now * 4.0) as i64, 0x1E7E]) as f64;
+        let live = self.live.contains(&id);
+        let q = &mut self.people[id as usize];
+        if !live { (q.at, q.yaw) = (at.into(), yaw); }
+        let from = q.at;
+        self.set(id, Errand { goal: Goal::Work, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + long, from, to: at.into(), why: "there is a lever".into(), task: 0, haste: false });
+        true
     }
 }
 
@@ -681,7 +736,10 @@ impl Stage {
     /// Somebody who works there is at their post: they pull the lever when it is time, and after that it is a matter of who they are. One comes nearer, to see the face. One
     /// writes it down. One looks at the clock. And one turns round, with her hands before her eyes, and stays there until it is over.
     pub(in crate::life) fn at_the_lever(&mut self, a: &mut Live, dt: f32) -> Option<Vec3> {
+        use Bent::*;
         let l = self.soc.works_there(a.id)?;
+        self.soc.p_mut(a.id).at = a.pos.into();
+        let now = self.soc.clock.t;
         let m = self.soc.works.mills.at(l)?;
         let h = m.hand(a.id)?.clone();
         let g = self.soc.works.mills.plans.get(&l)?.clone();
@@ -693,31 +751,30 @@ impl Stage {
         let left = run.map_or(0.0, |r| (r.long.saturating_sub(r.t)) as f32 / 1000.0);
         let who = run.and_then(|r| r.toks.first().copied()).and_then(|t| m.works.flow.get(t)).and_then(|t| t.c.who()).unwrap_or(0);
         let awake = who != 0 && self.soc.p(who).wakeful();
-        let nearer = stand + (face - stand).with_y(0.0) * 0.46;
-        // ---- somebody with a coat on, behind them
-        let guest = self.near(a.pos, 4.6).filter(|s| s.id != a.id && s.made.is_none() && !s.down).min_by(|x, y| (x.pos - a.pos).length().total_cmp(&(y.pos - a.pos).length())).map(|s| (s.id, s.eye));
-        use Bent::*;
-        let near = into.is_some_and(|t| t > 2.4) && left > 2.0 && awake && matches!(h.ways.bent, Fond | Keen) && h.relish > 0.4;
-        let to = if near { nearer } else { stand };
-        if (Vec3::new(a.pos.x, to.y, a.pos.z) - to).length() > 0.55 {
-            if let Reach::Going(v) = self.go(a, to, 0.35, Pace::Walk, dt) {
-                a.act = Act::None;
-                return Some(v);
-            }
-        }
-        a.halt();
+        // (somebody stands at the gate: then it is not the time to go and see anybody)
+        let waits = !m.works.flow.at_door(&g, st).is_empty();
         a.hold = [0; 2];
+        if h.ways.rests > now {
+            // ---- four minutes, on their feet, with their back to the wall; and there is nobody in
+            if let Some(v) = self.walks_to(a, stand, 0.5, dt) { return Some(v); }
+            self.turn(a, yaw + std::f32::consts::PI, dt);
+            (a.act, a.tgt, a.rate) = (Act::Charge, None, 1.0);
+            return Some(Vec3::ZERO);
+        }
+        let over = Some(h.ways.by).filter(|b| b.0 != 0 && b.1 > now && into.is_none() && !waits).map(|b| b.0);
+        if let Some(v) = over.and_then(|o| self.goes_over_to(a, l, &h, o, stand, dt)) { return Some(v); }
+        let near = into.is_some_and(|t| t > 2.4) && left > 2.0 && awake && matches!(h.ways.bent, Fond | Keen) && h.relish > 0.4;
+        if let Some(v) = self.walks_to(a, if near { stand + (face - stand).with_y(0.0) * 0.46 } else { stand }, 0.4, dt) { return Some(v); }
         match into {
             // ---- the lever
             Some(t) if t < 2.4 => {
                 self.turn(a, yaw, dt);
-                (a.act, a.tgt) = (Act::Operate, Some(stand - dir_of(yaw) * -0.75 + Vec3::Y * 1.05));
+                (a.act, a.tgt, a.rate) = (Act::Operate, Some(stand + dir_of(yaw) * 0.75 + Vec3::Y * 1.05), 1.0);
                 a.sub = 0.0;
             }
             Some(_) => {
                 let away = h.ways.bent == Soft && h.relish < 0.2;
-                let look = if away { yaw + std::f32::consts::PI * 0.8 } else { yaw_of(face - a.pos) };
-                self.turn(a, look, dt);
+                self.turn(a, if away { yaw + std::f32::consts::PI * 0.8 } else { yaw_of(face - a.pos) }, dt);
                 if !away { a.focus = Focus { at: face, who, pull: 1.2, until: self.time + 0.4 }; }
                 if a.sub <= 0.0 {
                     let v: &[Act] = match h.ways.bent {
@@ -732,29 +789,90 @@ impl Stage {
                     (a.sub, a.rate) = (a.rng.range(2.2, 6.0), if h.ways.bent == Keen { 1.25 } else { a.rng.range(0.8, 1.05) });
                 }
             }
-            None => {
-                // ---- nothing to do, and it does not suit them
-                if let Some((id, eye)) = guest.filter(|_| h.ways.bent != Sour) {
-                    self.turn(a, yaw_of(eye - a.pos), dt * 0.7);
-                    a.focus = Focus { at: eye, who: id, pull: 1.4, until: self.time + 0.4 };
-                } else {
-                    self.turn(a, yaw + 0.5 * (self.time * 0.05 + a.id as f32).sin(), dt * 0.4);
-                }
-                if a.sub <= 0.0 {
-                    let v: &[Act] = match h.ways.bent {
-                        Fond => &[Act::None, Act::None, Act::Scrub, Act::Dust, Act::Preen],
-                        Keen => &[Act::Tap, Act::Fidget, Act::LookAround, Act::Bounce, Act::None],
-                        Exact => &[Act::Write, Act::None, Act::WristRound, Act::SelfTest, Act::LookAround],
-                        Sour => &[Act::Slouch, Act::CrossArms, Act::RubNeck, Act::Sigh, Act::None],
-                        Soft => &[Act::Wring, Act::HugSelf, Act::None, Act::SeeHand, Act::Droop],
-                    };
-                    a.act = *a.rng.pick(v);
-                    a.tgt = matches!(a.act, Act::Scrub | Act::Write | Act::Dust).then_some(stand - dir_of(yaw) * -0.75 + Vec3::Y * 1.0);
-                    a.sub = a.rng.range(4.0, 11.0);
-                }
-            }
+            None => self.has_nothing_to_do(a, &h, stand, yaw, dt),
         }
         Some(Vec3::ZERO)
+    }
+    /// As far as there, on foot. Nothing: they are there, or there is no way.
+    fn walks_to(&mut self, a: &mut Live, to: Vec3, ok: f32, dt: f32) -> Option<Vec3> {
+        if (a.pos - to).with_y(0.0).length() > ok && (a.act != Act::None || (a.pos - to).length() > ok + 0.25) {
+            if let Reach::Going(v) = self.go(a, to, ok, Pace::Walk, dt) {
+                (a.act, a.tgt) = (Act::None, None);
+                return Some(v);
+            }
+        }
+        a.halt();
+        None
+    }
+    /// Over to somebody. One stands under them, and looks up into the face, and they cannot look anywhere else for long; or beside whoever one gets on with, and it is Tuesday.
+    fn goes_over_to(&mut self, a: &mut Live, l: Place, h: &super::Hand, who: Id, stand: Vec3, dt: f32) -> Option<Vec3> {
+        use Bent::*;
+        let (pos, eye) = self.get(who).map(|o| (o.pos, o.eye()))?;
+        let mate = who == h.ways.mate;
+        // (as far as the ends of their own floor, and no farther)
+        if (pos - stand).with_y(0.0).length() > 15.0 || !(-1.5..5.5).contains(&(pos.y - stand.y)) { return None; }
+        let to = if mate { pos + (a.pos - pos).with_y(0.0).normalize_or(Vec3::X) * 1.25 } else {
+            // (they are moving. One goes along with them, a few steps at a time)
+            let c = [(pos.x / 1.6).round() as i32, (pos.z / 1.6).round() as i32];
+            let had = self.soc.works.mills.ear.walks.iter().find(|w| w.0 == a.id && w.1 == c).map(|w| w.2);
+            let at = match had {
+                Some(at) => at,
+                None => {
+                    let to = Vec3::new(c[0] as f32 * 1.6, stand.y, c[1] as f32 * 1.6);
+                    let at = self.step_off(to, 3, |q| (q - to).length() + if (q.y - stand.y).abs() > 0.8 { 50.0 } else { 0.0 }).filter(|q| (q.y - stand.y).abs() < 0.8);
+                    let w = &mut self.soc.works.mills.ear.walks;
+                    w.retain(|w| w.0 != a.id);
+                    w.push((a.id, c, at));
+                    at
+                }
+            };
+            at?
+        };
+        let _ = l;
+        if let Some(v) = self.walks_to(a, to, if mate { 0.7 } else { 0.9 }, dt) { return Some(v); }
+        self.turn(a, yaw_of(eye - a.pos), dt);
+        a.focus = Focus { at: eye, who, pull: 1.6, until: self.time + 0.4 };
+        if a.sub <= 0.0 {
+            let v: &[Act] = match (mate, h.ways.bent) {
+                (true, Keen) => &[Act::Giggle, Act::Laugh, Act::Gesture, Act::Bounce],
+                (true, Fond) => &[Act::Gesture, Act::Explain, Act::Nod, Act::Giggle],
+                (true, Sour) => &[Act::Shrug, Act::CrossArms, Act::None, Act::Sigh],
+                (true, _) => &[Act::Nod, Act::Gesture, Act::None, Act::Explain],
+                (_, Fond) => &[Act::Behold, Act::Behold, Act::None, Act::Explain],
+                (_, Keen) => &[Act::Point, Act::Clap, Act::Wave, Act::Giggle],
+                (_, Exact) => &[Act::Write, Act::Write, Act::Nod],
+                (_, Sour) => &[Act::CrossArms, Act::HandOnHip, Act::ShakeHead],
+                (_, Soft) => &[Act::Wring, Act::HugSelf, Act::None, Act::Nod],
+            };
+            a.act = *a.rng.pick(v);
+            a.tgt = matches!(a.act, Act::Write | Act::Point).then_some(if a.act == Act::Write { a.pos + dir_of(a.yaw) * 0.4 + Vec3::Y * 1.1 } else { eye });
+            (a.sub, a.rate) = (a.rng.range(2.0, 5.0), a.rng.range(0.85, 1.1));
+        }
+        Some(Vec3::ZERO)
+    }
+    /// Nothing to do, and it does not suit them. Whoever has come up behind them with a coat on is looked at.
+    fn has_nothing_to_do(&mut self, a: &mut Live, h: &super::Hand, stand: Vec3, yaw: f32, dt: f32) {
+        use Bent::*;
+        let guest = self.near(a.pos, 4.6).filter(|s| s.id != a.id && s.made.is_none() && !s.down).min_by(|x, y| (x.pos - a.pos).length().total_cmp(&(y.pos - a.pos).length())).map(|s| (s.id, s.eye));
+        if let Some((id, eye)) = guest.filter(|_| h.ways.bent != Sour) {
+            self.turn(a, yaw_of(eye - a.pos), dt * 0.7);
+            a.focus = Focus { at: eye, who: id, pull: 1.4, until: self.time + 0.4 };
+        } else {
+            self.turn(a, yaw + 0.5 * (self.time * 0.05 + a.id as f32).sin(), dt * 0.4);
+        }
+        if a.sub > 0.0 { return; }
+        let v: &[Act] = match h.ways.bent {
+            // (whoever is on the list has read it)
+            _ if h.ways.listed > 0.0 => &[Act::Droop, Act::SeeHand, Act::Wring, Act::HugSelf, Act::None],
+            Fond => &[Act::None, Act::None, Act::Scrub, Act::Dust, Act::Preen],
+            Keen => &[Act::Tap, Act::Fidget, Act::LookAround, Act::Bounce, Act::None],
+            Exact => &[Act::Write, Act::None, Act::WristRound, Act::SelfTest, Act::LookAround],
+            Sour => &[Act::Slouch, Act::CrossArms, Act::RubNeck, Act::Sigh, Act::None],
+            Soft => &[Act::Wring, Act::HugSelf, Act::None, Act::SeeHand, Act::Droop],
+        };
+        a.act = *a.rng.pick(v);
+        a.tgt = matches!(a.act, Act::Scrub | Act::Write | Act::Dust).then_some(stand + dir_of(yaw) * 0.75 + Vec3::Y * 1.0);
+        (a.sub, a.rate) = (a.rng.range(4.0, 11.0), 1.0);
     }
     /// Whoever is there and does not work there is watched: what they have under their coat, and what they do to a catch.
     pub(in crate::life) fn at_the_levers(&mut self, l: Place, _g: &Graph, dt: f32) {

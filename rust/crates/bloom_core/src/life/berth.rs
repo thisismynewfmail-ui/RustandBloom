@@ -547,22 +547,16 @@ impl Stage {
 
     /// Whoever has been pressed, and whatever has been, lies there as hard as a crate, and another will stand on it: those that have come to lie near a point, as boxes.
     /// (`but`: a thing that is not to stand on itself.)
-    fn blocks(&self, c: Vec3, far: f32, but: Option<u32>) -> Vec<[f32; 6]> {
-        let flat = |size: Vec3, q: Quat, mid: Vec3| {
-            // (up and down as far as it goes, and to either side as far as it does on the whole, however it is turned)
-            let on = [Vec3::X, Vec3::Y, Vec3::Z].map(|a| q * a);
-            let up: f32 = (0..3).map(|i| (on[i].y * size[i]).abs() * 0.5).sum();
-            let [x, z] = [Vec3::X, Vec3::Z].map(|d| (0..3).map(|i| on[i].dot(d).powi(2) * size[i] * 0.5).sum::<f32>());
-            [mid.x - x, mid.y - up, mid.z - z, mid.x + x, mid.y + up, mid.z + z]
-        };
+    pub(super) fn blocks(&self, c: Vec3, far: f32, but: Option<u32>) -> Vec<[f32; 6]> {
+        use crate::droid::pressed::box_of;
         let mut v: Vec<[f32; 6]> = self.near(c, far + 1.2).filter(|s| s.head && !s.kept).filter_map(|s| {
             let size = self.soc.p(s.id).droid.as_ref()?.block()?.size();
             let l = self.get(s.id)?.lay.as_deref().filter(|l| l.rest)?;
-            Some(flat(size, l.fall.turn, l.fall.at + l.fall.turn * Vec3::Y * size.y * 0.5))
+            Some(box_of(size, l.fall.turn, l.fall.at + l.fall.turn * Vec3::Y * size.y * 0.5))
         }).collect();
         v.extend(self.things.iter().filter(|t| t.rest && Some(t.id) != but && (t.pos - c).length_squared() < (far + 1.2).powi(2)).filter_map(|t| {
             let l = t.stack.lump.as_deref().filter(|l| l.pressed.is_some())?;
-            t.turn.map(|(q, up)| flat(l.bulk().1 * 2.0, q, t.pos + Vec3::Y * up))
+            t.turn.map(|(q, up)| box_of(l.bulk().1 * 2.0, q, t.pos + Vec3::Y * up))
         }));
         v
     }

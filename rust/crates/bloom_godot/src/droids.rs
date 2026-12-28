@@ -506,6 +506,7 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
         "parts" => &parts, "sockets" => &names(Seat::ALL.into_iter().filter(|s| d.socket(*s) && (!s.arm() || d.torso.is_some_and(|t| t.model().arms))).collect()), "lacks" => &names(d.lacks().collect()), "past" => &past, "portable" => d.portable(),
         "berth" => match d.berth { Berth::Free => "free", Berth::Held(_) => "held", Berth::Bagged(_) => "bagged", Berth::Set(..) => "set", Berth::Rig(..) => "rig", Berth::Line(..) => "line" }, "with" => d.berth.bearer().unwrap_or(0) as i64, "where" => st.berth_words(id).as_str(),
     };
+    out.set("pressed", d.block().map_or("", |b| b.how.word()));
     out.set("may", st.may_touch(PLAYER, id).err().unwrap_or_default().as_str());
     out.set("near", st.near_enough(PLAYER, id).err().unwrap_or_default().as_str());
     out.set("bids", &bids);
