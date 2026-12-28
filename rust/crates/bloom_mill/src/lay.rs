@@ -37,6 +37,8 @@ pub struct Field {
     n: IVec3,
     /// what nothing goes through
     hard: Vec<bool>,
+    /// and of that, what does not give way even right before the mouth of a machine: rock, the wall of a stair
+    rock: Vec<bool>,
     /// walls and floors: through them, if it has to be, and then a hole is cut
     wall: Vec<bool>,
     /// how dear a metre is there, in tenths; 10 is what it costs anywhere
@@ -66,7 +68,7 @@ impl Field {
     pub fn new(lo: Vec3, hi: Vec3) -> Field {
         let n = ((hi - lo) / CELL).ceil().as_ivec3();
         let m = (n.x * n.y * n.z) as usize;
-        Field { lo, n, hard: vec![false; m], wall: vec![false; m], dear: vec![10; m], seen: vec![] }
+        Field { lo, n, hard: vec![false; m], rock: vec![false; m], wall: vec![false; m], dear: vec![10; m], seen: vec![] }
     }
     fn ix(&self, c: IVec3) -> Option<usize> {
         (c.cmpge(IVec3::ZERO).all() && c.cmplt(self.n).all()).then(|| ((c.y * self.n.z + c.z) * self.n.x + c.x) as usize)
@@ -88,6 +90,11 @@ impl Field {
             for i in self.each(lo - Vec3::new(g.side, g.up, g.side) + 0.1, hi + Vec3::new(g.side, g.down, g.side) - 0.1) { hard[i] = true; }
         }
         self.seen = seen;
+    }
+    /// Nor anywhere near it, whoever has a mouth there.
+    pub fn rock(&mut self, lo: Vec3, hi: Vec3) {
+        for i in self.each(lo, hi) { self.rock[i] = true; }
+        self.bar(lo, hi);
     }
     pub fn unbar(&mut self, lo: Vec3, hi: Vec3) {
         for i in self.each(lo, hi) { self.hard[i] = false; self.wall[i] = false; }
@@ -153,7 +160,7 @@ impl Field {
         // (which way it goes there, if it is not the one that was asked for)
         let (out, into) = ((a0 - from.0).normalize_or(from.1), (to.0 - b1).normalize_or(to.1));
         let mut was = vec![];
-        for p in go.iter().chain(&come).chain(past) { for i in self.each(*p - 0.8, *p + 0.8) { was.push((i, hard[i])); hard[i] = false; } }
+        for p in go.iter().chain(&come).chain(past) { for i in self.each(*p - 0.8, *p + 0.8) { was.push((i, hard[i])); hard[i] = self.rock[i]; } }
         let mut v = vec![from.0];
         let mut a = (a0, if from.1.length() > 0.1 { out } else { from.1 });
         let mut bad = None;

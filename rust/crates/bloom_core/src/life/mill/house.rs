@@ -5,34 +5,18 @@
 use super::Place;
 use crate::civ::own::kit::Rect;
 use crate::civ::own::machina::{unmakes, RECLAIM_YARD};
-use crate::civ::own::mill::{course, ends, landings, layout, numbers::{self, House}};
+use crate::civ::own::mill::{course::{self, boxed, solid}, ends, landings, numbers::{self, House}};
 use crate::life::person::Id;
 use crate::life::society::Society;
 use crate::life::stage::Stage;
 use crate::rng::hash;
-use bloom_mill::station;
 use glam::{Affine3A, Vec3};
-use std::sync::OnceLock;
 
 /// The first of the numbers under which machines lie on the ground: no cart has one like it.
 const MARK: u32 = 0x6C00_0000;
 /// From how far off they are put there, metres.
 const NEAR: f32 = 130.0;
 
-/// What is solid of all the machines of a house, in its own room.
-pub fn solid(house: u8) -> &'static [[f32; 6]] {
-    static BOTH: [OnceLock<Vec<[f32; 6]>>; 2] = [const { OnceLock::new() }; 2];
-    let n = house.min(1);
-    BOTH[n as usize].get_or_init(|| {
-        layout(n).machines.iter().filter_map(|m| station::by_id(m.make).map(|k| (m, k.bones(&m.spec)))).flat_map(|(m, r)| r.solid.iter().map(|b| boxed(&m.at, b)).collect::<Vec<_>>()).collect()
-    })
-}
-/// A box, carried from one room into another that is a quarter turn from it, or half a one.
-fn boxed(t: &Affine3A, b: &[f32; 6]) -> [f32; 6] {
-    let (p, q) = (t.transform_point3(Vec3::new(b[0], b[1], b[2])), t.transform_point3(Vec3::new(b[3], b[4], b[5])));
-    let (a, c) = (p.min(q), p.max(q));
-    [a.x, a.y, a.z, c.x, c.y, c.z]
-}
 fn within(q: Vec3, (x0, z0, x1, z1): Rect) -> bool {
     q.x > x0 as f32 && q.x < x1 as f32 + 1.0 && q.z > z0 as f32 && q.z < z1 as f32 + 1.0
 }

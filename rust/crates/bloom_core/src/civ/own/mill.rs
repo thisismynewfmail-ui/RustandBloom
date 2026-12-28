@@ -213,6 +213,18 @@ pub fn landings(h: &House, i: usize) -> Vec<(i32, i32, [i32; 2])> {
     let doors = h.heights();
     ends(lanes, from, &h.rests()).into_iter().filter(|q| doors.contains(&q.0)).map(|(y, z)| (y, x, [z, if (z == lanes.1) == (from == N) || z == lanes.1 { z + 1 } else { z - 1 }])).map(|(y, x, [z, _])| (y, x, [z, if z == lanes.1 { z + 1 } else { z - 1 }])).collect()
 }
+/// Where the street is open over a stair: so far under the last flight as somebody's head needs who is three metres tall.
+pub fn hatch(h: &House, i: usize) -> Vec<(i32, i32)> {
+    let (lanes, from) = h.stairs[i];
+    let v = h.rests();
+    let n = v.len() - 1;
+    // (the lane of the last flight, which way it goes, and where it sets out)
+    let x = if (from == N) == ((n - 1) % 2 == 0) { lanes.2 } else { lanes.0 };
+    let (z0, z1) = { let e = ends(lanes, from, &v); (e[n - 1].1, e[n].1) };
+    let s = (z1 - z0).signum();
+    let rise = v[n] - v[n - 1];
+    (0..rise).filter(|i| v[n - 1] + 2 + i > -4).map(|i| (x, z0 + s * (1 + i))).collect()
+}
 fn stairs(k: &mut Work, h: &House, q: &Skin) {
     let ys = h.rests();
     for (i, (lanes, from)) in h.stairs.into_iter().enumerate() {
@@ -226,7 +238,11 @@ fn stairs(k: &mut Work, h: &House, q: &Skin) {
             let z = if from == N { lanes.3 + 1 } else { lanes.1 - 1 };
             for x in lanes.0..=lanes.2 { for y in f + 1..=f + 6 { k.put(x, y, z, if y <= f + 3 { l.low } else { l.high }); } }
         }
+        // (what stands over it in the street stays there, and so does the street)
+        let open = hatch(h, i);
+        let was: Vec<((i32, i32, i32), State)> = (0..=4).flat_map(|y| (lanes.1..=lanes.3).flat_map(move |z| (lanes.0..=lanes.2).map(move |x| (x, y, z)))).map(|c| (c, k.c.get(c.0, c.1, c.2))).collect();
         well(k, lanes, from, &ys, STEEL_DARK);
+        for ((x, y, z), s) in was { if y > 0 || !open.contains(&(x, z)) { k.put(x, y, z, if y == 0 && passable(s) { q.edge } else { s }); } }
         for (y, x, zs) in landings(h, i) {
             for z in zs {
                 k.fill((x, y + 1, z), (x, y + if y == 0 { 2 } else { 4 }, z), AIR);
@@ -339,11 +355,43 @@ fn pit(k: &mut Work, h: &House, q: &Skin) {
     } }
     let _ = v;
 }
-/// Rails wherever a floor ends over a drop.
-fn rails(k: &mut Work, h: &House, q: &Skin) {
-    for f in h.decks.iter().chain(h.hung) {
-        k.hem(inside(h), *f, q.rail);
+/// Rails wherever a floor ends over a drop, on every height there is, thin, on the edge of the floor itself: on this side of the line if there is room for it, on the other if there is not. Whatever
+/// goes by has the way: where a belt goes over the edge at the height of a knee there is no rail; it says where that is.
+fn rails(k: &mut Work, h: &House, q: &Skin, l: &Layout) -> Vec<(i32, i32, i32, usize)> {
+    let t = cut::Sweep::of(l);
+    let thin = |k: &Work, x: i32, y: i32, z: i32| { let s = k.c.get(x, y, z); s == KEEP && y > 0 || s != KEEP && passable(s) };
+    let mut left = vec![];
+    // (the office and its landing as well)
+    for f in h.decks.iter().chain(h.hung).chain([&6]) {
+        let mut put: Vec<((i32, i32, i32), u8)> = vec![];
+        for z in 0..h.d { for x in 0..h.w {
+            let g = k.c.get(x, *f, z);
+            if g == KEEP || !stand_height(g).is_some_and(|v| v >= 0.94) || passable(g) && meta(g) & 31 != shape::CEIL || !thin(k, x, f + 1, z) || !thin(k, x, f + 2, z) { continue; }
+            for d in 0..4 {
+                let (a, b) = (x + DIR[d].0, z + DIR[d].1);
+                if a < 0 || b < 0 || a >= h.w || b >= h.d || !(-1..=1).all(|y| thin(k, a, f + y, b)) || stand_height(k.c.get(a, *f, b)).is_some_and(|v| v >= 0.94) { continue; }
+                // is it closed already?
+                let shut = |s: State, d: usize| s != KEEP && matches!(meta(s) & 31, m if m == shape::PLATE + d as u16 || m >= shape::PLATE_L && m <= 31 && { let c = (m - shape::PLATE_L) as usize; c == d || (c + 1) % 4 == d });
+                if shut(k.c.get(x, f + 1, z), d) || shut(k.c.get(a, f + 1, b), (d + 2) % 4) { continue; }
+                // (in one cell there is room for one sheet, or for two that meet in a corner; if there hangs one already, it is made longer)
+                let there = |k: &Work, c: (i32, i32, i32)| { let s = k.c.get(c.0, c.1, c.2); match meta(s) & 31 { _ if k.free(c.0, c.1, c.2) => Some(0u8), m @ 22..=25 if s != KEEP => Some(1 << (m - 22)), _ => None } };
+                let one = |m: u8| m.count_ones() == 1 || m.count_ones() == 2 && m != 0b0101 && m != 0b1010;
+                let mut hang = |c: (i32, i32, i32), d: usize| {
+                    let i = put.iter().position(|p| p.0 == c);
+                    let Some(m) = i.map(|i| put[i].1).or_else(|| there(k, c)) else { return false };
+                    if !one(m | 1 << d) || !t.clear(c.0, c.1, c.2, d) { return false; }
+                    match i { Some(i) => put[i].1 = m | 1 << d, None => put.push((c, m | 1 << d)) }
+                    true
+                };
+                if !hang((x, f + 1, z), d) && !hang((a, f + 1, b), (d + 2) % 4) { left.push((x, f + 1, z, d)); }
+            }
+        } }
+        for ((x, y, z), m) in put {
+            let shape = match m { 0b0001 => 22, 0b0010 => 23, 0b0100 => 24, 0b1000 => 25, 0b0011 => 28, 0b0110 => 29, 0b1100 => 30, _ => 31 };
+            k.put(x, y, z, st(if k.free(x, y, z) { q.rail } else { id(k.c.get(x, y, z)) }, shape));
+        }
     }
+    left
 }
 /// The numbers of the floors, five blocks high: three to a row, the topmost row first.
 const FIGURES: [u16; 10] = [0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001, 0b111100111001111, 0b111100111101111, 0b111001010010010, 0b111101111101111, 0b111101111001111];
@@ -359,7 +407,11 @@ fn figures(n: i32, (x, y, z): (i32, i32, i32), dir: usize) -> Vec<(i32, i32, i32
 /// drains. Only where nothing goes by and nobody stands.
 fn dress(k: &mut Work, h: &House, _q: &Skin) {
     let busy = course::busy(h.number());
-    let free = |k: &Work, x: i32, y: i32, z: i32| k.free(x, y, z) && !busy.contains(&IVec3::new(x, y, z));
+    // (nor in a stair, nor in the wells)
+    let well = |x: i32, z: i32| h.stairs.iter().any(|(r, _)| within(grow(*r, 1), x, z)) || within(h.hoist, x, z) || within(h.riser, x, z);
+    // (nor where a lamp hangs, or right before it)
+    let lit: rustc_hash::FxHashSet<IVec3> = lamps::lamps(h.number()).iter().filter(|l| l.floor < 0).flat_map(|l| l.blocks.iter().map(|b| b.0)).flat_map(|c| (-2..=1).flat_map(move |y| (-1..=1).flat_map(move |z| (-1..=1).map(move |x| c + IVec3::new(x, y, z))))).collect();
+    let free = |k: &Work, x: i32, y: i32, z: i32| k.free(x, y, z) && !busy.contains(&IVec3::new(x, y, z)) && !lit.contains(&IVec3::new(x, y, z)) && !well(x, z);
     let (x1, z1) = (h.w - 2, h.d - 2);
     for (i, f) in h.decks.iter().enumerate().skip(1) {
         // ---- along the outer walls: the cell before the wall, and which wall that is
@@ -396,9 +448,8 @@ pub fn draw(k: &mut Work, h: &House) {
     bare(k, h, l);
     let q = skin(h, &k.o);
     cut::pierce(k, h, &q, l);
-    rails(k, h, &q);
-    cut::open(k, h, l);
     dress(k, h, &q);
+    rails(k, h, &q, l);
     lamps::hang(k, h);
 }
 /// The same before anything has been cut through it: for whoever lays the ways.
@@ -455,6 +506,10 @@ mod tests {
     }
     fn name(h: &House) -> &'static str {
         if h.kuro { "the black one" } else { "the municipal one" }
+    }
+    /// Everywhere somebody gets on foot who is so tall, has every key, does not climb over anything and does not walk through machines.
+    fn walks(p: &Plan, house: u8, tall: f32) -> Walk {
+        Walk::among(&p.c, &Legs { tall, swim: false, crawl: false, jump: false, arms: false, rungs: false, key: true, drop: 1.2, ..Default::default() }, course::solid(house))
     }
     fn held(bad: Vec<String>) {
         let n = bad.len();
@@ -531,9 +586,18 @@ mod tests {
                     if v.iter().any(|a| meet(a, &b)) { bad.push(format!("{} of {} and the {} at {:.1?} are in one place", m.id, name(h), DEFS[q.kind as usize].name, q.pos)); }
                 }
                 if matches!(m.id, "magnet" | "ladle") { continue; }
-                let at = m.at.translation;
-                let under = (at.x.floor() as i32, (at.y - 0.5).floor() as i32, at.z.floor() as i32);
-                if !full_opaque(p.c.get(under.0, under.1, under.2)) { bad.push(format!("{} of {} has nothing under it", m.id, name(h))); }
+                // (some have a hole under their middle, for whatever they let fall: it is their feet that have to stand on something. By the square metre)
+                let (floor, mut on, mut off) = (m.at.translation.y, 0.0f32, 0.0f32);
+                for b in v.iter().filter(|b| (b[1] - floor).abs() < 0.35) {
+                    let (nx, nz) = (((b[3] - b[0]) / 0.25).ceil().max(1.0) as i32, ((b[5] - b[2]) / 0.25).ceil().max(1.0) as i32);
+                    let part = (b[3] - b[0]).max(0.05) * (b[5] - b[2]).max(0.05) / (nx * nz) as f32;
+                    for i in 0..nx { for j in 0..nz {
+                        let q = (b[0] + (b[3] - b[0]) * (i as f32 + 0.5) / nx as f32, b[2] + (b[5] - b[2]) * (j as f32 + 0.5) / nz as f32);
+                        let s = p.c.get(q.0.floor() as i32, (floor - 0.5).floor() as i32, q.1.floor() as i32);
+                        if s != KEEP && stand_height(s).is_some_and(|h| h > 0.9) { on += part; } else { off += part; }
+                    } }
+                }
+                if on < 0.3 || off > on { bad.push(format!("{} of {} has too little under it: {on:.1} square metres of its feet stand on something, {off:.1} do not", m.id, name(h))); }
             }
         }
         held(bad);
@@ -552,9 +616,10 @@ mod tests {
             for (j, w) in l.ways.iter().enumerate().filter(|w| w.1.drawn) {
                 let q = girth(w.kind);
                 let (mut a, mut b) = (0, 0);
-                for v in &along[j] {
-                    // (as much of it as is really there: an arm that dangles gives way)
-                    let c = [v.x - q.side * 0.7, v.y - q.down * 0.8, v.z - q.side * 0.7, v.x + q.side * 0.7, v.y + q.up * 0.7, v.z + q.side * 0.7];
+                for (i, v) in along[j].iter().enumerate() {
+                    // (as much of it as is really there: an arm that dangles gives way; and at either end the tray of a lift lies on the floor)
+                    let down = if w.kind == Kind::Lift && i.min(along[j].len() - 1 - i) < 3 { 0.05 } else { q.down * 0.8 };
+                    let c = [v.x - q.side * 0.7, v.y - down, v.z - q.side * 0.7, v.x + q.side * 0.7, v.y + q.up * 0.7, v.z + q.side * 0.7];
                     if let Some(c) = walls(p, &c) { a += 1; if a == 1 { bad.push(format!("{} of {} goes through {} at {c:?}", w.id, name(h), BLOCKS[id(p.c.get(c.0, c.1, c.2)) as usize].name)); } }
                     let c = [v.x - 0.12, v.y - 0.10, v.z - 0.12, v.x + 0.12, v.y + 0.10, v.z + 0.12];
                     if let Some(m) = made.iter().find(|m| !mine(j, m.0) && m.1.iter().any(|b| meet(b, &c))) { b += 1; if b == 1 { bad.push(format!("{} of {} goes through the {} at {v:.1}", w.id, name(h), m.0)); } }
@@ -568,8 +633,7 @@ mod tests {
     fn every_desk_is_reached_on_foot_from_the_street_and_by_whoever_is_three_metres_tall() {
         let mut bad = vec![];
         for (i, (h, p)) in both().iter().enumerate() {
-            let small = Walk::of(&p.c);
-            let tall = Walk::by(&p.c, &Legs { tall: 3.0, swim: false, crawl: false, jump: false, key: true, drop: 1.2, ..Default::default() });
+            let (small, tall) = (walks(p, i as u8, 1.7), walks(p, i as u8, 3.0));
             for m in layout(i as u8).machines.iter().filter(|m| !m.make.is_empty()) {
                 let q = m.hand().floor().as_ivec3();
                 if !small.near(q.x, q.y, q.z) { bad.push(format!("nobody gets to the desk of {} in {}, at {q}", m.id, name(h))); }
@@ -587,8 +651,8 @@ mod tests {
     #[test]
     fn nobody_falls_in_who_does_not_climb_over_the_rail() {
         let mut bad = vec![];
-        for (h, p) in both() {
-            let v = Walk::of(&p.c).falls(1.4);
+        for (i, (h, p)) in both().iter().enumerate() {
+            let v = walks(p, i as u8, 1.7).falls(&p.c, 1.4);
             let n = v.len();
             for ((x, y, z), deep) in v.into_iter().take(16) { bad.push(format!("in {} one steps off at {x} {y} {z} and falls {deep:.1} m ({n} such places)", name(h))); }
         }

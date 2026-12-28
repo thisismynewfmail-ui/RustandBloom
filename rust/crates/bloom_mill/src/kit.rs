@@ -111,7 +111,7 @@ pub struct Bench {
     pub dice: Dice,
     /// for the painting only, so that whatever is made has the same parts whether it is painted or not
     paint: Dice,
-    /// nothing is skinned or painted: only parts, joints, places and arms are wanted
+    /// nothing is skinned or painted: only parts, joints, places and arms are wanted, and how large every lump of it is
     pub dry: bool,
     /// arms are made without the hoses that feed them, from now on: for thin ones, and where there are many
     pub bare: bool,
@@ -255,7 +255,6 @@ impl Bench {
         Cast { faces: self.faces.split_off(was.0), lumps: self.lumps.split_off(was.1) }
     }
     pub fn put(&mut self, c: &Cast, xf: Affine3A) {
-        if self.dry { return; }
         let x = self.xf * xf;
         let m = Mat3::from(x.matrix3);
         for f in &c.faces {
@@ -273,7 +272,6 @@ impl Bench {
     // ------------------------------------------------------------- faces
 
     fn lump(&mut self, p: impl IntoIterator<Item = Vec3>) {
-        if self.dry { return; }
         let x = self.xf;
         let (lo, hi) = boxed(p.into_iter().map(|p| x.transform_point3(p)));
         self.lumps.push(Lump { bone: self.bone, lo, hi });
@@ -308,9 +306,9 @@ impl Bench {
     /// Eight corners: the four at the foot first (front left, front right, back right, back left, seen from above with the front
     /// at -z and the right at +x), then the four above them.
     pub fn hull(&mut self, c: [P3; 8], m: Stuff) -> Cut<'_> {
-        if self.dry { return Cut { b: self, of: vec![] }; }
         let q = c.map(v);
         self.lump(q);
+        if self.dry { return Cut { b: self, of: vec![] }; }
         let [a, b, c, d, e, f, g, h] = q;
         let mid = q.iter().sum::<Vec3>() / 8.0;
         let mut of = vec![];
@@ -363,9 +361,9 @@ impl Bench {
     /// Rings of corners, one after another, with skin between them: everything round is made of this. Every ring has as many corners as
     /// the first. `ends`: are the two ends closed?
     pub fn skin(&mut self, rings: &[Vec<Vec3>], ends: [bool; 2], m: Stuff) -> Cut<'_> {
-        if self.dry { return Cut { b: self, of: vec![] }; }
         let n = rings[0].len();
-        self.lump(rings.iter().flatten().copied().collect::<Vec<_>>());
+        self.lump(rings.iter().flatten().copied());
+        if self.dry { return Cut { b: self, of: vec![] }; }
         let long = |r: &Vec<Vec3>| (0..n).map(|i| (r[(i + 1) % n] - r[i]).length()).sum::<f32>();
         // one painting for the whole of it, as wide as its widest ring is round
         let round = rings.iter().map(long).fold(0.0f32, f32::max);
@@ -452,10 +450,10 @@ impl Bench {
     /// A vessel: the same, with a wall so thick and open at the top, so that one can look into it. The line is of its outside, from
     /// the foot up.
     pub fn vessel(&mut self, at: P3, line: &[[f32; 2]], wall: f32, n: usize, out: Stuff, inside: Stuff) -> Cut<'_> {
-        if self.dry { return Cut { b: self, of: vec![] }; }
         let c = v(at);
         let ring = |r: f32, y: f32| Self::round(c + Vec3::Y * y, Vec3::Y, r.max(0.002), n);
         let outer: Vec<Vec<Vec3>> = line.iter().map(|q| ring(q[0], q[1])).collect();
+        if self.dry { return self.skin(&outer, [true, false], out); }
         let foot = line[0][1] + wall;
         let mut inner: Vec<[f32; 2]> = line.iter().map(|q| [(q[0] - wall).max(0.01), q[1].max(foot)]).collect();
         inner[0][1] = foot;
@@ -528,12 +526,12 @@ impl Bench {
     /// A flat shape cut out of plate: corners across x and y, so thick along z, its middle at `at`. Corners go round one way; it need not be
     /// convex as long as every corner can be seen from its middle.
     pub fn plate(&mut self, at: P3, ring: &[[f32; 2]], thick: f32, m: Stuff) -> Cut<'_> {
-        if self.dry { return Cut { b: self, of: vec![] }; }
         let c = v(at);
         let put = |z: f32| ring.iter().map(|p| c + Vec3::new(p[0], p[1], z)).collect::<Vec<_>>();
         let (a, b) = (put(-thick * 0.5), put(thick * 0.5));
         let n = ring.len();
-        self.lump(a.iter().chain(&b).copied().collect::<Vec<_>>());
+        self.lump(a.iter().chain(&b).copied());
+        if self.dry { return Cut { b: self, of: vec![] }; }
         let mut of = vec![];
         let long: f32 = (0..n).map(|i| (a[(i + 1) % n] - a[i]).length()).sum();
         let (w, h) = (count(long), count(thick));
@@ -567,9 +565,9 @@ impl Bench {
     }
     /// A sheet thin as paper, seen from both sides: a corner of it above, one side along, one side down.
     pub fn sheet(&mut self, at: P3, along: P3, down: P3, m: Stuff) -> Cut<'_> {
-        if self.dry { return Cut { b: self, of: vec![] }; }
         let (o, a, d) = (v(at), v(along), v(down));
         self.lump([o, o + a, o + d, o + a + d]);
+        if self.dry { return Cut { b: self, of: vec![] }; }
         let t = self.face([o, o + d, o + d + a, o + a], a.cross(-d).normalize_or(Vec3::X), m, true);
         Cut { b: self, of: vec![(F::Skin, t)] }
     }

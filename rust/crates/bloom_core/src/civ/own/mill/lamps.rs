@@ -289,11 +289,11 @@ impl List {
             }
         }
         for i in 0..2 { for (y, z) in ends(h.stairs[i].0, h.stairs[i].1, &h.rests()) {
-            // on the landing itself, on the wall behind it, a little over one's head
+            // on the wall behind the landing, a little over one's head: never over the flight, where it would hang before somebody's eyes
             let r = h.stairs[i].0;
             if y >= 0 { continue; }
-            let back = if z == r.1 { -1.0f32 } else { 1.0 };
-            let hook = Affine3A::from_rotation_translation(Quat::from_rotation_x(back * 1.30), Vec3::new((r.0 + r.2 + 1) as f32 * 0.5, y as f32 + 3.75, z as f32 + if back > 0.0 { 1.0 } else { 0.0 }));
+            let first = z * 2 < r.1 + r.3;
+            let hook = Affine3A::from_rotation_translation(Quat::from_rotation_x(if first { -1.30 } else { 1.30 }), Vec3::new((r.0 + r.2 + 1) as f32 * 0.5, y as f32 + 3.75, if first { z as f32 } else { z as f32 + 1.0 }));
             self.thing(Make::Landing, y, "", Fixture::Cage, hook, "nobody is to break their neck");
         } }
     }

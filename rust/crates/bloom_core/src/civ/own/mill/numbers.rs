@@ -140,6 +140,10 @@ impl House {
     pub fn breaking(&self) -> i32 {
         self.hung[self.hung.len() - 1]
     }
+    /// The great gate from the yard into the hall over the shaft, behind the Intake: in the wall x, from z to z, four metres high. Whoever does not go through a door goes through that.
+    pub fn gate(&self) -> (i32, i32, i32) {
+        if self.kuro { (7, 9, 11) } else { (8, 10, 12) }
+    }
     /// The pit with the fire in it, under the shaft.
     pub fn pit(&self) -> Rect {
         if self.kuro { (11, 17, 15, 21) } else { (13, 19, 19, 24) }

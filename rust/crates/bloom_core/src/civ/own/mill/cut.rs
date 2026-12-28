@@ -23,8 +23,9 @@ pub(super) fn through(l: &Layout, mut f: impl FnMut(IVec3, &super::course::Cours
         let mut was = IVec3::MAX;
         for i in 0..=n {
             let (p, d) = w.track.at(long * i as f32 / n as f32);
-            // (whoever hangs from a rail is as wide as their shoulders; the rail itself is not)
-            let (lo, hi) = (p - Vec3::new(g.side, g.down, g.side) + 0.06, p + Vec3::new(g.side, g.up, g.side) - 0.06);
+            // (whoever hangs from a rail is as wide as their shoulders; the rail itself is not; and at either end a tray lies on the floor there is)
+            let end = w.kind == Kind::Lift && (i as f32 * long / (n as f32)).min(long - i as f32 * long / n as f32) < 0.8;
+            let (lo, hi) = (p - Vec3::new(g.side, if end { 0.1 } else { g.down }, g.side) + 0.06, p + Vec3::new(g.side, g.up, g.side) - 0.06);
             let (a, b) = (lo.floor().as_ivec3(), hi.floor().as_ivec3());
             if a + b * 97 == was { continue; }
             was = a + b * 97;
@@ -66,17 +67,34 @@ pub(super) fn pierce(k: &mut Work, h: &House, q: &Skin, l: &Layout) {
             if matches!(meta(s) & 31, shape::CUBE | shape::PANEL..=14 | shape::PLATE..=25) { k.put(e.x, e.y, e.z, st(q.edge, meta(s) & 31)); }
         }
         // ---- a grating over what goes along in the floor
-        let deck = h.decks.contains(&c.y);
+        let deck = h.decks.contains(&c.y) || h.hung.contains(&c.y);
         if deck && *top < 0.92 && k.free(c.x, c.y + 1, c.z) { k.put(c.x, c.y, c.z, st(GRATE, shape::CEIL)); }
     }
 }
-/// The rails along the edges, that were put up afterwards, are left open where something goes through them.
-pub(super) fn open(k: &mut Work, h: &House, l: &Layout) {
-    through(l, |c, _, _, _| {
-        if whole(h, c) { return; }
-        let s = k.c.get(c.x, c.y, c.z);
-        if s != KEEP && matches!(id(s), GRATE | BIO_GRATE) && matches!(meta(s) & 31, 22..=25 | 28..=31) { k.put(c.x, c.y, c.z, AIR); }
-    });
+/// Everything that goes along the ways, by the cubic metre, as large as it is: for whoever puts up something thin beside it.
+pub(super) struct Sweep { at: FxHashMap<IVec3, Vec<[f32; 6]>> }
+impl Sweep {
+    pub(super) fn of(l: &Layout) -> Sweep {
+        let mut at: FxHashMap<IVec3, Vec<[f32; 6]>> = FxHashMap::default();
+        for w in l.ways.iter().filter(|w| w.drawn) {
+            let (g, long) = (girth(w.kind), w.track.long());
+            let n = (long / 0.25).ceil().max(1.0) as i32;
+            for i in 0..=n {
+                let p = w.track.at(long * i as f32 / n as f32).0;
+                // (as much of it as is really there: an arm that dangles gives way)
+                let b = [p.x - g.side * 0.8, p.y - g.down * if w.kind == Kind::Line { 0.7 } else { 0.9 }, p.z - g.side * 0.8, p.x + g.side * 0.8, p.y + g.up * 0.8, p.z + g.side * 0.8];
+                let (lo, hi) = (Vec3::new(b[0], b[1], b[2]).floor().as_ivec3(), Vec3::new(b[3], b[4], b[5]).floor().as_ivec3());
+                for y in lo.y..=hi.y { for z in lo.z..=hi.z { for x in lo.x..=hi.x { at.entry(IVec3::new(x, y, z)).or_default().push(b); } } }
+            }
+        }
+        Sweep { at }
+    }
+    /// Would a sheet on that side of the cell be in nobody's way?
+    pub(super) fn clear(&self, x: i32, y: i32, z: i32, side: usize) -> bool {
+        let (a, b, c) = (x as f32, y as f32, z as f32);
+        let q = match side { N => [a, b, c, a + 1.0, b + 1.0, c + 0.13], E => [a + 0.87, b, c, a + 1.0, b + 1.0, c + 1.0], S => [a, b, c + 0.87, a + 1.0, b + 1.0, c + 1.0], _ => [a, b, c, a + 0.13, b + 1.0, c + 1.0] };
+        !self.at.get(&IVec3::new(x, y, z)).into_iter().flatten().any(|v| (0..3).all(|i| v[i] < q[i + 3] && q[i] < v[i + 3]))
+    }
 }
 
 // ---------------------------------------------------------------- what holds them

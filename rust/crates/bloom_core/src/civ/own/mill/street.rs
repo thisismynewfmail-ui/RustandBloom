@@ -215,14 +215,15 @@ fn office(k: &mut Work, h: &House, q: &Skin) {
     }
     // the door that is not for them
     staff_door(k, h.back, 1, z1, S);
-    // ---- up to the office: from the back, so that nobody goes there by mistake
+    // ---- up to the office: from the back, so that nobody goes there by mistake. One stands before the first step, and turns
     let (sx, sz) = (h.up.0, h.up.1);
-    k.hollow(((sx - 7).min(h.back), z1 + 1, sx.max(h.back), sz), 1, 9);
-    k.flight((sx, 1, sz), W, 6, 1, STEEL_DARK, KEEP);
-    k.floor((sx - 7, z1 + 1, sx - 6, sz), 6, |_, _| STEEL_DARK);
-    staff_door(k, sx - 6, 7, z1, S);
+    k.hollow(((sx - 8).min(h.back), z1 + 1, sx.max(h.back), sz), 1, 9);
+    k.flight((sx - 1, 1, sz), W, 6, 1, STEEL_DARK, KEEP);
+    k.floor((sx - 8, z1 + 1, sx - 7, sz), 6, |_, _| STEEL_DARK);
+    for i in 0..6 { k.put(sx - 1 - i, 2 + i, sz, st(q.rail, shape::PLATE + N as u16)); if h.kuro || i > 0 { k.put(sx - 1 - i, 2 + i, sz + 1, st(q.rail, shape::PLATE + N as u16)); } }
+    staff_door(k, sx - 7, 7, z1, S);
     k.hollow((l.0, z1, l.2, h.sinks as i32), 0, 0);
-    k.hollow((l.0, z1 + 1, l.2, sz), 1, 4);
+    k.hollow((l.0, z1 + 1, l.2, (h.sinks + 0.8) as i32), 1, 4);
     // a cornice, and a parapet with nothing behind it
     if !h.kuro { for x in x0..=x1 { k.put(x, 11, z0 - 1, st(CONCRETE_DARK, shape::SLAB_TOP)); k.put(x, 12, z0, st(CONCRETE_DARK, shape::SLAB)); } }
     // over the opening it says what it is
@@ -326,7 +327,7 @@ fn yard(k: &mut Work, h: &House, q: &Skin) {
     for y in 1..=4 { for z in 4..=10 { for x in 0..=e { if x == 0 || x == e || z == 4 || z == 10 { k.put(x, y, z, if h.kuro { CLAD_BLACK } else if y == 1 { TILE_SLATE } else { GLAZED_WHITE }); } } } }
     k.floor((0, 4, e, 10), 5, |_, _| CONCRETE_DARK);
     k.hollow((1, 5, e - 1, 9), 1, 4);
-    k.floor((1, 5, e - 1, 9), 0, |x, z| if x <= a.2 && z < 9 { AIR } else { q.edge });
+    k.floor((1, 5, e - 1, 9), 0, |_, _| q.edge);
     staff_door(k, e, 1, 9, E);
     if !h.kuro {
         k.bench(ST_GUARD, 3, 1, 5, N);
@@ -353,6 +354,11 @@ fn yard(k: &mut Work, h: &House, q: &Skin) {
     k.hollow(hole, 0, 0);
     for x in hole.0..=hole.2 + 1 { for z in hole.1 - 1..=hole.3 + 1 { if !within(hole, x, z) { k.put(x, 0, z, HAZARD); } } }
     k.hem((1, hole.1 - 1, hole.2 + 1, hole.3 + 1), 0, GRATE);
+    // ---- the great gate into the hall, for whoever does not go through a door: chains hang in it, and they are never still
+    let (gx, g0, g1) = h.gate();
+    for z in g0..=g1 { for y in 1..=4 { k.put(gx, y, z, CHAIN); } k.put(gx, 0, z, HAZARD); }
+    for z in [g0 - 1, g1 + 1] { for y in 1..=5 { k.put(gx, y, z, if y == 5 { BIO_BONE } else { BIO_RIB }); } }
+    for z in g0..=g1 { k.put(gx, 5, z, HAZARD); }
     // one lamp on a pole, that nobody puts out
     k.post(x1, z1, 1, 6, st(STEEL_DARK, shape::POST));
     // ---- a crane that goes to and fro over the wall, with an empty hand
