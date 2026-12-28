@@ -704,6 +704,8 @@ pub fn looks(st: &mut Stage) -> Vec<Arc<Look>> {
 #[derive(Default)]
 pub struct Works {
     houses: Vec<House>,
+    /// the last word about houses whose plans are not done yet
+    late: Vec<Arc<Look>>,
     hands: Hands,
     goods: Goods,
     writer: Option<Writer>,
@@ -729,7 +731,9 @@ pub struct Works {
 impl Works {
     /// The latest word from the simulation.
     pub fn hear(&mut self, looks: Vec<Arc<Look>>, land: Option<&Land>) {
-        for l in looks {
+        // (what was said of a house while somebody was still at its plans is not lost: as long as the world stands still nobody says it again)
+        let late = std::mem::take(&mut self.late);
+        for l in late.into_iter().filter(|l| looks.iter().all(|q| q.lot != l.lot)).collect::<Vec<_>>().into_iter().chain(looks) {
             match self.houses.iter_mut().find(|h| h.lot == l.lot && h.house == l.house) {
                 Some(h) => {
                     h.clock.hears(l.now);
@@ -737,7 +741,7 @@ impl Works {
                 }
                 None => {
                     let Some(stand) = land.and_then(|d| Some(d.towns.get(l.lot.0 as usize)?.lots.get(l.lot.1 as usize)?.stand.clone())).or_else(|| crate::works_trial::stand(l.lot)) else { continue };
-                    if !surveyed(l.house) { continue; }
+                    if !surveyed(l.house) { self.late.push(l); continue; }
                     let no = (0..8).find(|n| self.houses.iter().all(|h| h.no != *n)).unwrap_or(7);
                     let (room, plan) = (course::in_the_world(&stand), course::layout(l.house));
                     let all = plan.machines.iter().enumerate().filter_map(|(i, m)| One::new(no, i as St, m, &room)).collect();

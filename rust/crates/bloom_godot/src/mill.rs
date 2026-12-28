@@ -29,7 +29,9 @@ const STEP: f32 = 2.0;
 /// What stands before the lattice in a machine's stretch: nothing, its corner, how many nodes, nothing.
 const HEAD: usize = 4;
 /// So many corners of new models are handed to the card in one picture. (There are some with a million of them; whoever walks in while that is done all at once stands still for as long as it takes.)
-const SWALLOWS: usize = 40_000;
+const SWALLOWS: usize = 26_000;
+/// No piece of a model has more triangles than this.
+const PIECE: usize = 12_000;
 /// A model that is as long as a house is cut up into pieces of that size, metres, and so many triangles: what is behind one's back is not drawn, and it goes to the card piece by piece.
 const CELL: Vec3 = Vec3::new(11.0, 7.0, 11.0);
 const LARGE: usize = 24_000;
@@ -142,10 +144,7 @@ pub fn cook(k: &Kind) -> Option<Cooked> {
     }
     let room = Vec3::new(make.room[0] * 0.5, make.room[2], make.room[1] * 0.5);
     (lo, hi) = (lo.min(Vec3::new(-room.x, -0.5, -room.z)) - 0.6, hi.max(room) + 0.6);
-    let mut parts = vec![(false, faces(&rig, &rig.idx), None)];
-    if !rig.open.is_empty() {
-        parts.push((true, faces(&rig, &rig.open), None));
-    }
+    let parts = [(false, &rig.idx), (true, &rig.open)].iter().flat_map(|(o, idx)| idx.chunks(PIECE * 3).map(|c| (*o, faces(&rig, c), None))).collect();
     Some(Cooked { paint: smaller(rig.w, rig.h, &rig.px), parts, lo, hi, rig: Arc::new(rig) })
 }
 /// One that has been made and is on its way to the card: a piece of it in every picture.
@@ -470,7 +469,7 @@ impl Cooked {
         let mut parts = vec![];
         for (open, idx) in [(false, &rig.idx), (true, &rig.open)] {
             if idx.is_empty() { continue; }
-            if rests.is_empty() || idx.len() / 3 < LARGE { parts.push((open, faces(&rig, idx), None)); continue; }
+            if rests.is_empty() || idx.len() / 3 < LARGE { parts.extend(idx.chunks(PIECE * 3).map(|c| (open, faces(&rig, c), None))); continue; }
             // (a part belongs where its middle is, with all that is on it)
             let mut span: Vec<(Vec3, Vec3)> = vec![(Vec3::MAX, Vec3::MIN); rests.len()];
             for i in idx { let v = &rig.verts[*i as usize]; if let (Some(b), Some(at)) = (span.get_mut(v.bone as usize), rests.get(v.bone as usize)) { let p = at.transform_point3(v.p); *b = (b.0.min(p), b.1.max(p)); } }
@@ -482,7 +481,7 @@ impl Cooked {
                 for i in t { if let Some(b) = span.get(rig.verts[*i as usize].bone as usize) { (e.1, e.2) = (e.1.min(b.0), e.2.max(b.1)); } }
             }
             // (links go on by as much as one of them is long, and points turn)
-            for (k, (idx, a, b)) in cells { parts.push((open, faces(&rig, &idx), k.map(|_| (a - 0.7, b + 0.7)))); }
+            for (k, (idx, a, b)) in cells { parts.extend(idx.chunks(PIECE * 3).map(|c| (open, faces(&rig, c), k.map(|_| (a - 0.7, b + 0.7))))); }
         }
         Cooked { paint: smaller(rig.w, rig.h, &rig.px), parts, lo, hi, rig: Arc::new(rig) }
     }

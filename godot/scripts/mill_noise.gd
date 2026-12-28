@@ -48,6 +48,8 @@ const REACH := {
 }
 ## How many of one sort one hears at once; what is not here, 3.
 const MOST := {"tap": 4, "clamp": 4, "bolt": 3, "vent": 3, "servo": 3, "steam": 2, "belt": 2, "rail": 2, "hum": 2, "furnace": 2, "blow": 2, "hooter": 1, "stop": 1, "start": 1, "heart": 1, "choir": 1, "far": 3, "gut": 2, "lullaby": 2, "clip": 2, "bell": 2, "water": 1, "wash": 2, "groan": 2, "roar": 2, "pour": 2}
+## How long one waits for the next of these, seconds, if it is not a good deal nearer.
+const GAP := {"breath": 0.9, "vein": 0.7, "tap": 0.05, "clamp": 0.05}
 ## What has weight, and how many seconds it goes on turning when nobody drives it any more. What is not here has none: it stops.
 const RUNS := {"saw": 1.3, "bite": 0.35, "grind": 0.9, "drill": 0.35, "key": 0.10, "fan": 3.2, "shredder": 1.8, "shafts": 2.0, "jaws": 2.2, "flywheel": 5.0, "winder": 0.8, "reels": 1.0, "wheel": 1.6, "pump": 0.7, "crane": 0.6, "bridge": 0.9, "hoistmotor": 0.4,
 	"capstan": 0.5, "belt": 0.8, "rollers": 0.6, "chainrun": 0.7, "shake": 1.1, "ringgear": 0.4, "ring": 0.6, "screws": 0.4, "carrier": 0.6, "servo": 0.10, "ram": 0.25, "growl": 0.8, "drums": 0.3, "ticker": 0.2, "clockwork": 0.5, "roll": 1.4, "lift": 0.5, "neck": 0.15, "screw": 0.15, "brush": 0.5}
@@ -375,6 +377,7 @@ func _now(n: String, p: Vector3, loud: float, pitch: float) -> void:
 	# a player that is free; and if there are enough of its sort, or enough of everything, somebody has to give way
 	var free: Voice = null
 	var mine: Voice = null
+	var last: Voice = null
 	var faint: Voice = null
 	var least := here
 	var n_mine := 0
@@ -390,10 +393,15 @@ func _now(n: String, p: Vector3, loud: float, pitch: float) -> void:
 			n_mine += 1
 			if mine == null or v.since < mine.since:
 				mine = v
+			if last == null or v.since > last.since:
+				last = v
 		var l := v.loud * exp((v.since - _t) * 2.2)
 		if l < least:
 			least = l
 			faint = v
+	# (where forty of them sit in one room one hears one after the other breathe, each to the end, and not all of them cut one another short)
+	if last and _t - last.since < float(GAP.get(sort, 0.0)) and here < last.loud * 1.6:
+		return
 	var out: Voice = null
 	if n_mine >= int(MOST.get(sort, 3)):
 		out = mine

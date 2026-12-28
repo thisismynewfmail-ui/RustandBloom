@@ -80,6 +80,8 @@ struct Doll {
     /// what a machine has made of them that has hold of them (`milled.rs`); and where it had them when it let go, and how long ago that was
     pieces: Pieces,
     freed: Option<(Affine3A, f32)>,
+    /// where the room was of whatever had hold of them when they were worked out last: what is known of their joints is told in that
+    room: Vec3,
     /// from the place by which something has them to their own space, as long as they are one of many
     far: Option<Affine3A>,
 }
@@ -88,7 +90,7 @@ impl Doll {
         let node = Affine3A::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.pos);
         // (spread, so that not everybody is due in the same frame)
         let beat = if p.make.is_some() { p.id % 16 } else { p.id % 5 };
-        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), freed: None, far: None, now: p }
+        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), room: Vec3::ZERO, freed: None, far: None, now: p }
     }
     /// Is this only a head, or a head on a trunk, that lies as it was put?
     fn lies(&self) -> bool {
@@ -904,9 +906,12 @@ impl Cast {
                 }
             }
             // (whoever has only just come into the picture is posed at once, however far off, or they would stand there as they were cast)
-            if d.beat % every != 0 && d.age > 3 {
+            // (and whoever has gone from one hand into another: until then the next one takes them for where the last one had them, in a room that is not its own)
+            let other = mill.as_ref().is_some_and(|m| d.room.distance_squared(m.room.translation.into()) > 0.6);
+            if d.beat % every != 0 && d.age > 3 && !other {
                 continue;
             }
+            if let Some(m) = &mill { d.room = m.room.translation.into(); }
             let p = part.as_ref().unwrap_or(&d.now);
             let step = std::mem::take(&mut d.owed).min(0.5);
             let cell = std::cell::RefCell::new(&mut r);
