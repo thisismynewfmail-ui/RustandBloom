@@ -1942,7 +1942,8 @@ pub(super) mod tests {
         }
         until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands != 0 && j.left < j.hours)).expect("somebody has begun");
         s.put_android(ids[0], Berth::Free, away);
-        until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[1]) && j.hands != 0)).expect("and goes on with the next");
+        // (there may be two smiths, and then the next one has been begun long ago)
+        until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[1]) && j.hands != 0) && s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands == 0)).expect("and goes on with the next");
         assert!(s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands == 0 && j.left < j.hours));
     }
 

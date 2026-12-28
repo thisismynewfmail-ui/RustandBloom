@@ -1,0 +1,10 @@
+[package]
+name = "bloom_mill"
+version.workspace = true
+edition.workspace = true
+description = "The millwright: machines made of parts that move, for Rust & Bloom"
+
+[dependencies]
+glam.workspace = true
+serde.workspace = true
+rustc-hash.workspace = true
