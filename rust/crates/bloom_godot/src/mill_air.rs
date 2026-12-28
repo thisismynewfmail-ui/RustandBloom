@@ -36,7 +36,7 @@ const GRAINS: usize = 2560;
 const CLOUDS: usize = 1024;
 const POOLS: usize = 72;
 const HALOES: usize = 112;
-const LAMPS: usize = 6;
+const LAMPS: usize = 10;
 const SHIMMERS: usize = 3;
 /// How many may set out in one frame, whoever sends them.
 const BORN: [usize; 2] = [190, 30];
@@ -146,6 +146,11 @@ impl Works {
         // ---- what comes up out of the pit goes on up the shaft. (Its embers lie three deep)
         for (x, z, what, much) in [(-1.6, 0.8, Fx::Embers, 2.2), (1.2, -1.0, Fx::Embers, 1.8), (0.4, 0.6, Fx::Smoke, 2.6), (-0.8, -0.6, Fx::Fire, 2.0), (1.5, 1.1, Fx::Fire, 1.6)] {
             w.vents.push(Vent { at: p(mid + Vec3::new(x, -2.9, z)), way: Vec3::Y, what, much });
+        }
+        // ---- and the baskets of embers: a tongue here and there
+        for l in bloom_core::civ::own::mill::lamps::lamps(house) {
+            if !l.fixture.is_some_and(|f| f.0.stands()) { continue; }
+            w.vents.push(Vent { at: p(l.at - Vec3::Y * 0.12), way: Vec3::Y, what: Fx::Fire, much: 0.20 });
         }
         w
     }
@@ -701,7 +706,7 @@ impl Air {
         // ---- lamps on machines: a light without a shadow for the nearest, and a halo for each
         let eye = self.eye;
         self.lamps.sort_unstable_by(|a, b| a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye)));
-        let few = [2, 4, LAMPS, LAMPS][self.fine];
+        let few = [3, 5, 8, LAMPS][self.fine];
         // (whoever comes next in line is where the last of them has faded: so none goes out at a stroke because one has taken a step)
         let cut = self.lamps.get(few).map_or(26.0, |q| q.1.distance(eye)).min(26.0);
         let flashes = if self.alone { self.glims.len().min(3) } else { 0 };

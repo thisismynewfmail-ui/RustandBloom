@@ -1,7 +1,7 @@
 extends RefCounted
 ## A scrap works in a real town, as it goes on, from places in its own room or before its machines. (On foot it is a long way down.)
 ## tools/shot.sh /abs/out.png 960x540 res://scenes/main.tscn -- shot=/abs/out.png play seed=5 culture=2 hour=14 tour at=undoer.a t=0,5,10 cols=3
-## `at`, `to`, `yaw`, `far`, `walk`, `list` and all of that as in `studio_works.gd`; `settle=20`: so many seconds it has gone on by then, with somebody looking on; `hud=1` with what one
+## `at`, `to`, `yaw`, `far`, `walk`, `tune`, `list` and all of that as in `studio_works.gd`; `settle=20`: so many seconds it has gone on by then, with somebody looking on; `hud=1` with what one
 ## sees besides. `culture=2` is the municipal one, `culture=3` the black one; `of=` a town of that people wherever one began.
 ##
 ## Run it with `SHOT_FPS=20`: every frame is a twentieth of a second, however long it takes to draw, and the world goes on by hand, so much with every frame.
@@ -43,6 +43,7 @@ static func run(game: Node, a: Dictionary) -> void:
 		return
 	var places := Works.places_of(world, a)
 	print("one stands before it after %d ms" % (Time.get_ticks_msec() - t0))
+	Works.tuned(world, String(a.get("tune", "")))
 	# ---- so long it has gone on with somebody there
 	var now := 0.0
 	var long := float(a.get("settle", "20"))

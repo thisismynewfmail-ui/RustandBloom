@@ -103,6 +103,8 @@ pub struct BloomWorld {
     opts: VarDictionary,
     #[init(val = Vector3::FORWARD)]
     facing: Vector3,
+    /// from where one looked a frame ago
+    eye_was: Vector3,
     /// how bright what one looks at is, as a logarithm, and how many glances it took to know
     glare: f32,
     glances: u32,
@@ -897,7 +899,7 @@ impl BloomWorld {
             let v = (0..looks).map(|i| lit::glance(&mut rd, conv::g3(cam), conv::g3(self.facing).normalize_or(glam::Vec3::NEG_Z), &air, self.glances + i, 1.0).max(1e-3).ln()).sum::<f32>() / looks as f32;
             self.glances = self.glances.wrapping_add(looks);
             self.glare = if self.glare == 0.0 { v } else { self.glare + (v - self.glare) * (1.0 - (-dt as f32 * 5.0).exp()).min(0.5) };
-            s.bind_mut().drive(dt as f32, &self.clock, &l, &Place { inside, biome: b, blight: if b == Biome::Blight as u8 { 1.0 } else { 0.0 }, glare: self.glare.exp(), fume: self.air.fume().0, blaze: self.air.fume().1, works: self.air.indoors() });
+            s.bind_mut().drive(dt as f32, &self.clock, &l, &Place { inside, biome: b, blight: if b == Biome::Blight as u8 { 1.0 } else { 0.0 }, glare: self.glare.exp(), fume: self.air.fume().0, blaze: self.air.fume().1, works: self.air.indoors(), jump: std::mem::replace(&mut self.eye_was, cam).distance_to(cam) > 5.0 });
             // snow and wind fill the prints again
             let fall = if l.snowing { l.rain } else { 0.0 };
             tb.show_tread(dt as f32, cam, 0.0006 + 0.014 * fall + if l.snowing { 0.0 } else { 0.02 * l.rain } + 0.0005 * (l.wind.length() - 3.0).max(0.0) + 0.02 * l.dust);

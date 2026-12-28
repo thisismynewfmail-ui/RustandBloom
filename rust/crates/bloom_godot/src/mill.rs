@@ -1,6 +1,6 @@
 //! Machines on the screen (`bloom_mill`): one mesh and one painting for each make, and one sheet of numbers for all of them, on which stands
-//! where every part of every machine is just now, how hot it is and how its lamps burn. The sheet goes to the card once a frame; nothing
-//! else about a machine is ever sent again.
+//! where every part of every machine is just now, how hot it is and how its lamps burn. The sheet has pages, and once a frame those go to the card on
+//! which something has changed (whatever stands still, or is not to be seen, costs nothing); nothing else about a machine is ever sent again.
 //!
 //! A machine is lit by a lattice: what light there is every two metres round it, in the same stretch of the sheet, so that a press six metres
 //! high stands in the same dusk as the wall behind it (`mill.gdshader`).
@@ -12,14 +12,18 @@ use crossbeam_channel::{unbounded, Receiver, Sender};
 use glam::{Affine3A, IVec3, Vec3};
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayCustomFormat, ArrayFormat, ArrayType, PrimitiveType};
-use godot::classes::{ArrayMesh, Image, ImageTexture, MeshInstance3D, ShaderMaterial};
+use godot::classes::{ArrayMesh, Image, ImageTexture, MeshInstance3D, ShaderMaterial, Texture2DArray};
 use godot::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Numbers to a row of the sheet, four to a texel. (`mill.gdshaderinc` has the same.)
+/// Texels to a row of the sheet, four numbers to each; and rows to a page. (`mill.gdshaderinc` has the same.)
 const WIDE: usize = 256;
+const HIGH: usize = 16;
+const PAGE: usize = WIDE * HIGH;
+/// It grows by so many pages at a time: then all of it has to be laid out anew.
+const GROWS: usize = 24;
 /// So far apart are the nodes of the light round a machine, in metres.
 const STEP: f32 = 2.0;
 /// What stands before the lattice in a machine's stretch: nothing, its corner, how many nodes, nothing.
@@ -135,7 +139,7 @@ pub fn cook(k: &Kind) -> Option<Cooked> {
     }
     Some(Cooked { paint: smaller(rig.w, rig.h, &rig.px), parts, lo, hi, rig: Arc::new(rig) })
 }
-fn serve(c: Cooked, sheet: &Option<Gd<ImageTexture>>) -> Option<Model> {
+fn serve(c: Cooked, sheet: &Option<Gd<Texture2DArray>>) -> Option<Model> {
     let img = Image::create_from_data(c.rig.w, c.rig.h, true, Format::RGBA8, &PackedByteArray::from(c.paint))?;
     let atlas = ImageTexture::create_from_image(&img)?;
     let base = crate::kept::materials("mill", || vec![crate::world::shader("res://shaders/mill.gdshader"), crate::world::shader("res://shaders/mill_open.gdshader")]);
@@ -189,9 +193,10 @@ pub struct Floor {
     numbers: Vec<f32>,
     free: Vec<(usize, usize)>,
     end: usize,
-    rows: usize,
-    sheet: Option<Gd<ImageTexture>>,
-    stale: bool,
+    sheet: Option<Gd<Texture2DArray>>,
+    /// which of its pages have been written on since the card had them last; and how many went there last
+    stale: Vec<bool>,
+    pub sent: usize,
     /// how its lamps burn, worked out for one after another
     glow: Vec<f32>,
 }
@@ -228,7 +233,7 @@ impl Floor {
     pub fn frame(&mut self) {
         let Some((_, done)) = &self.shop else { return };
         if let Ok((k, c)) = done.try_recv() {
-            if let Some(m) = c.and_then(|c| serve(c, &self.sheet)) {
+            if let Some(m) = crate::laps::lap("works: a machine comes from the millwright", || c.and_then(|c| serve(c, &self.sheet))) {
                 self.models.insert(k, Rc::new(m));
             }
         }
@@ -242,13 +247,19 @@ impl Floor {
         }
         let at = self.end;
         self.end += n;
-        let rows = self.end.div_ceil(WIDE).max(1).next_multiple_of(16);
-        if rows > self.rows {
-            self.rows = rows;
-            self.numbers.resize(rows * WIDE * 4, 0.0);
+        let pages = self.end.div_ceil(PAGE).max(1).next_multiple_of(GROWS);
+        if pages > self.stale.len() {
+            self.stale.resize(pages, true);
+            self.numbers.resize(pages * PAGE * 4, 0.0);
             self.sheet = None;
         }
         at
+    }
+    /// Texels from here on, so many of them, have been written on.
+    fn wrote(&mut self, from: usize, n: usize) {
+        if n == 0 { return; }
+        let to = ((from + n - 1) / PAGE).min(self.stale.len().saturating_sub(1));
+        for p in &mut self.stale[from / PAGE..=to] { *p = true; }
     }
 
     /// Set one up, or leave it standing as it is. Says whether it stands.
@@ -278,6 +289,9 @@ impl Floor {
         on.add_child(&node);
         let n = &mut self.numbers[first * 4..];
         n[4..12].copy_from_slice(&[lo.x, lo.y, lo.z, 1.0 / STEP, grid.x as f32, grid.y as f32, grid.z as f32, 0.0]);
+        // (whoever stood there before has left numbers behind)
+        n[HEAD * 4..texels * 4].fill(0.0);
+        self.wrote(first, texels);
         self.stands.insert(key, Stand { model, node, at, first, texels, grid, lo, dark: false });
         let (p, f) = { let r = &self.stands[&key].model.rig; let p = r.still(); let f = r.solve(&p, &[]); (p, f) };
         self.pose(key, &p, &f);
@@ -312,7 +326,8 @@ impl Floor {
             let l = f(Vec3::from(s.at.transform_point3(q)));
             self.numbers[from + i as usize * 4..][..4].copy_from_slice(&l);
         }
-        self.stale = true;
+        let (first, n) = (s.first + HEAD, (s.grid.x * s.grid.y * s.grid.z) as usize);
+        self.wrote(first, n);
     }
     /// How it stands just now.
     pub fn pose(&mut self, key: u64, p: &Pose, f: &Frame) {
@@ -327,7 +342,7 @@ impl Floor {
             let glow = if ease < 1.0 && q[13] > 0.0 { q[13] + (self.glow[k] - q[13]) * ease } else { self.glow[k] };
             q.copy_from_slice(&[x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z, p.heat[k], glow, 0.0, 0.0]);
         }
-        self.stale = true;
+        self.wrote(i / 4, f.bones.len() * 4);
     }
     /// Which of them throw a shadow: those that stand before the one lamp that casts any. (Under a roof everything else does without.)
     pub fn shadows(&mut self, f: &dyn Fn(Vec3) -> bool) {
@@ -340,27 +355,38 @@ impl Floor {
             }
         }
     }
-    /// All that has been written goes to the card, at once.
+    /// All that has been written goes to the card, at once: page by page, and only those on which something has changed.
     pub fn flush(&mut self) {
-        if !self.stale || self.rows == 0 {
-            return;
-        }
-        self.stale = false;
-        let bytes: &[u8] = unsafe { std::slice::from_raw_parts(self.numbers.as_ptr() as *const u8, self.numbers.len() * 4) };
-        let Some(pic) = Image::create_from_data(WIDE as i32, self.rows as i32, false, Format::RGBAF, &PackedByteArray::from(bytes)) else { return };
+        self.sent = 0;
+        if self.stale.is_empty() { return; }
+        let numbers = &self.numbers;
+        let page = |p: usize| {
+            let part = &numbers[p * PAGE * 4..(p + 1) * PAGE * 4];
+            // SAFETY: numbers are bytes, four to each, and nobody writes on them meanwhile
+            let bytes: &[u8] = unsafe { std::slice::from_raw_parts(part.as_ptr() as *const u8, part.len() * 4) };
+            Image::create_from_data(WIDE as i32, HIGH as i32, false, Format::RGBAF, &PackedByteArray::from(bytes))
+        };
         match &mut self.sheet {
-            Some(t) => t.update(&pic),
+            Some(t) => for (p, s) in self.stale.iter_mut().enumerate().filter(|q| *q.1) {
+                if let Some(i) = page(p) { t.update_layer(&i, p as i32); }
+                *s = false;
+                self.sent += 1;
+            },
             None => {
-                self.sheet = ImageTexture::create_from_image(&pic);
-                if let Some(t) = &self.sheet {
-                    for m in self.models.values() {
-                        for q in &m.mats {
-                            q.clone().set_shader_parameter("poses", &t.to_variant());
-                        }
-                    }
-                }
+                let mut all: Array<Gd<Image>> = Array::new();
+                for i in (0..self.stale.len()).filter_map(page) { all.push(&i); }
+                let mut t = Texture2DArray::new_gd();
+                if t.create_from_images(&all) != godot::global::Error::OK { return; }
+                for m in self.models.values() { for q in &m.mats { q.clone().set_shader_parameter("poses", &t.to_variant()); } }
+                self.sheet = Some(t);
+                self.stale.fill(false);
+                self.sent = self.stale.len();
             }
         }
+    }
+    /// How many pages it has.
+    pub fn pages(&self) -> usize {
+        self.stale.len()
     }
     pub fn standing(&self) -> usize {
         self.stands.len()
@@ -394,20 +420,25 @@ impl Floor {
             let l = f(Vec3::from(s.at.transform_point3(q)));
             self.numbers[(s.first + HEAD + i) * 4..][..4].copy_from_slice(&l);
         }
-        self.stale = true;
+        let first = s.first + HEAD;
+        if from < all { self.wrote(first + from, n.min(all - from)); }
         all
     }
     /// One part of it, and nothing else of it: where that is, how hot, and how its lamps burn.
     pub fn part(&mut self, key: u64, bone: usize, b: &Affine3A, heat: f32, glow: f32) {
         let Some(q) = self.of_part(key, bone) else { return };
         let (x, y, z, t) = (b.matrix3.x_axis, b.matrix3.y_axis, b.matrix3.z_axis, b.translation);
-        q[..14].copy_from_slice(&[x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z, heat, glow]);
-        self.stale = true;
+        let new = [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z, heat, glow];
+        // (much of what is said anew in every picture is what was said in the last)
+        if q[..14] == new { return; }
+        q[..14].copy_from_slice(&new);
+        if let Some(i) = self.starts(key, bone) { self.wrote(i, 4); }
     }
     /// How far whatever runs on some of its parts has run (`bloom_mill::rig::RUNS`), metres: along their own -z.
     pub fn runs(&mut self, key: u64, from: usize, n: usize, by: f32) {
-        for b in from..from + n { if let Some(q) = self.of_part(key, b) { q[15] = by; } }
-        self.stale = true;
+        let mut changed = false;
+        for b in from..from + n { if let Some(q) = self.of_part(key, b) { changed |= q[15] != by; q[15] = by; } }
+        if let Some(i) = self.starts(key, from).filter(|_| changed) { self.wrote(i, n * 4); }
     }
     /// It stands in the same room as another one, and in the same light.
     pub fn lit_like(&mut self, key: u64, other: u64) {
@@ -415,16 +446,19 @@ impl Floor {
         if a.grid != b.grid || a.lo != b.lo { return; }
         let (to, from, n) = ((a.first + HEAD) * 4, (b.first + HEAD) * 4, (a.grid.x * a.grid.y * a.grid.z) as usize * 4);
         self.numbers.copy_within(from..from + n, to);
-        self.stale = true;
+        self.wrote(to / 4, n / 4);
     }
     /// Nobody will ask for that model again.
     pub fn forgets(&mut self, k: Kind) {
         self.models.remove(&k);
     }
-    fn of_part(&mut self, key: u64, bone: usize) -> Option<&mut [f32]> {
+    /// The first texel of one of its parts.
+    fn starts(&self, key: u64, bone: usize) -> Option<usize> {
         let s = self.stands.get(&key)?;
-        if bone >= s.model.rig.bones.len() { return None; }
-        let i = (s.first + HEAD + (s.grid.x * s.grid.y * s.grid.z) as usize + bone * 4) * 4;
+        (bone < s.model.rig.bones.len()).then(|| s.first + HEAD + (s.grid.x * s.grid.y * s.grid.z) as usize + bone * 4)
+    }
+    fn of_part(&mut self, key: u64, bone: usize) -> Option<&mut [f32]> {
+        let i = self.starts(key, bone)? * 4;
         self.numbers.get_mut(i..i + 16)
     }
 }

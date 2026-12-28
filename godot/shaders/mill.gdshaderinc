@@ -5,9 +5,10 @@
 #include "res://shaders/mill_melt.gdshaderinc"
 
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable; // alpha: 255 matter, 254..128 shines, 0 a hole
-uniform sampler2D poses : filter_nearest, repeat_disable;
+uniform sampler2DArray poses : filter_nearest, repeat_disable;
 instance uniform float first;
-const int WIDE = 256;
+const int WIDE = 256; // to a row; and so many rows to a page (`mill.rs`)
+const int HIGH = 16;
 
 varying flat vec4 own;  // heat, how its lamps burn, soil, polish
 varying flat float creeps;
@@ -17,7 +18,7 @@ varying vec3 wnrm;
 varying float sunny;
 
 vec4 number(int i) {
-	return texelFetch(poses, ivec2(i % WIDE, i / WIDE), 0);
+	return texelFetch(poses, ivec3(i % WIDE, i / WIDE % HIGH, i / (WIDE * HIGH)), 0);
 }
 
 // The light at a place of the machine's own room, between the eight nodes round it; those inside a wall do not count.

@@ -125,6 +125,8 @@ pub struct Place {
     pub blaze: f32,
     /// is one in a scrap works, 0..1 (thin air or not); how far the eye is open in there; and is it the black one? No daylight comes in there, and no eye gets used to it
     pub works: [f32; 3],
+    /// the viewer is somewhere else altogether than a moment ago: the eye has had its time on the way
+    pub jump: bool,
 }
 
 /// One sort of thing in the air, a cloud of little quads that only the shader moves.
@@ -517,9 +519,9 @@ impl BloomSky {
                 self.show_ground();
             }
         }
-        let Place { inside, biome, blight, glare, fume, blaze, works } = *at;
+        let Place { inside, biome, blight, glare, fume, blaze, works, jump } = *at;
         // (the air of a works closes round one as one goes in, and lets go of one again outside)
-        let ease = if snap { 1.0 } else { (dt * 1.5).min(1.0) };
+        let ease = if snap || jump { 1.0 } else { (dt * 1.5).min(1.0) };
         self.fume += (fume - self.fume) * ease;
         self.within += (works[0] - self.within) * ease;
         if works[0] > 0.0 { self.black = works[2]; }
@@ -626,7 +628,7 @@ impl BloomSky {
         let open = (0.16 / glare.max(1e-3)).powf(0.20).clamp(0.92, 1.45);
         // (in a works it is open as far as it is, and that is that: whoever gets used to that dark sees nothing of what it is for)
         let open = open + (works[1] - open) * works[0];
-        self.pupil += (open - self.pupil) * if snap { 1.0 } else { 1.0 - (-dt * if open < self.pupil { 1.5 } else { 0.55 }).exp() };
+        self.pupil += (open - self.pupil) * if snap || jump { 1.0 } else { 1.0 - (-dt * if open < self.pupil { 1.5 } else { 0.55 }).exp() };
         if let Some(env) = &mut self.env {
             // (in a works it is soot that shines by the light of the fires, and breathes with them. Where one can afford it a sheet before the picture does that,
             // round every fire by itself, `mill_haze.gdshader`; this is for whoever cannot)
@@ -646,7 +648,7 @@ impl BloomSky {
         if let Some(env) = &mut self.env {
             env.set_tonemap_exposure(expo);
         }
-        self.finish(if snap { 1e3 } else { dt }, e, day, over, storm, biome, blight, l);
+        self.finish(if snap || jump { 1e3 } else { dt }, e, day, over, storm, biome, blight, l);
 
         // sun on one side and rain on the other
         let bow = (rain * 3.0).min(1.0).max(l.wet * 0.5 * (l.rain > 0.0) as u8 as f32) * smooth(0.10, 0.5, energy) * smooth(0.02, 0.12, e) * smooth(0.72, 0.45, e) * (1.0 - murk);
@@ -791,7 +793,7 @@ impl BloomSky {
         let now = self.grade.map_or(g, |w| w.mix(g, 1.0 - (-dt * if self.within > 0.0 { 1.3 } else { 0.45 }).exp()));
         self.grade = Some(now);
         self.grade_t -= dt;
-        if self.grade_t > 0.0 || self.graded.as_ref().is_some_and(|o| o.off(&now) < 0.004) {
+        if self.grade_t > 0.0 && dt < 100.0 || self.graded.as_ref().is_some_and(|o| o.off(&now) < 0.004) {
             return;
         }
         self.grade_t = 0.4;

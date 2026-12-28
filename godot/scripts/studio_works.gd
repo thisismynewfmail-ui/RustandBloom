@@ -4,13 +4,14 @@ extends RefCounted
 ## `at` is a station of the plan, looked at as `mill one` looks at it, or a place in the house's own room (`at=12,-6,20 to=16,-6,12`: 33 x 37 metres, the street at 0;
 ## `list=1` says where in it everything stands; `at=ten`: the ten places from which the light is judged, `only=2,9` some of them).
 ## Several of them with a bar between (`at=undoer.a|header|drain`): a row for each. With `far=` and the like as many numbers as there are places, with bars between.
+## `tune=dusk.shaft:1.2,dusk.lamp:4` other numbers for the light (`Dusk` in `bloom_mill/src/hall.rs`); several sets of them with a bar between: a picture with each.
 ## `walk=x,y,z>x,y,z` in the room of the station: one goes along there from the first moment to the last. `t` are seconds after it has begun, `try` what is done over and over, and by
 ## whom; `halt=undoer.a:21` stops one in the middle; `alone=1` nothing else goes on; `busy=1` more of it does; `ahead=600` so long it has gone on already; `cost=1` what a frame of it costs.
 
 const STEP := 0.05
 ## The places from which the light of a house is judged, always the same ones (`at=ten`): a station, or from where one looks and at what, in the room of the house.
 const TEN := {
-	"metro": ["19,2.65,3.2>13,2.2,6", "10.75,-4.2,20>18,-22,19", "sorter", "undoer.a", "drain", "vault", "rebuild", "jaws", "27.5,-44.35,33>12,-42,24", "12.5,-44.35,17.5>17,-12,20"],
+	"metro": ["19,2.65,3.2>13,2.2,6", "10.75,-4.2,20>18,-22,19", "sorter", "undoer.a", "23.4,-11.35,13.4>28.8,-11.0,15.6", "vault", "rebuild", "jaws", "27.5,-44.35,33>12,-42,24", "12.5,-44.35,17.5>17,-12,20"],
 	"kuro": ["7.5,2.65,3.2>13.5,2.2,6", "8.75,-4.2,17.5>15,-22,17", "sorter", "undoer.a", "drain", "vault", "rebuild", "cuber", "21.5,-44.35,30>9,-42,22", "10.2,-44.35,13.5>13.5,-12,17"],
 }
 
@@ -32,8 +33,9 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 	w.pin_weather({"cloud": 0.3, "temp": 14.0, "wind": 3.0})
 	w.sky.dress(int(num.call("finery", 2)))
 	w.sky.shadow_distance(80.0)
-	for q in String(a.get("tune", "")).split(",", false):
-		w.sky.tune(q.get_slice(":", 0), float(q.get_slice(":", 1)))
+	# (several of them with a bar between: a picture with each, side by side)
+	var tunes := String(a.get("tune", "")).split("|")
+	tuned(w, tunes[0])
 	print("the house is there after %d ms" % (Time.get_ticks_msec() - t0))
 	# ---- where one stands
 	var places := places_of(w, a)
@@ -73,7 +75,9 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 			now += STEP
 			n += 1
 			if n % 4 == 0: await st.get_tree().process_frame
-		for j in places.size():
+		for j_ in places.size() * tunes.size():
+			var j := j_ % places.size()
+			if tunes.size() > 1 and j == 0: tuned(w, tunes[j_ / places.size()])
 			if places.size() > 1: _look(w, cam, places[j][0], places[j][1])
 			t0 = Time.get_ticks_msec()
 			for k in 8: w.frame(0.0, cam.position)
@@ -170,6 +174,12 @@ static func sheet_of(pics: Array, rows: int, cols: int) -> Image:
 static func _v(s: String) -> Vector3:
 	var p := s.split_floats(",")
 	return Vector3(p[0], p[1], p[2])
+
+
+## Numbers somebody tries out: `dusk.shaft:1.2,dusk.lamp:4,expo:1.1` (`Dusk::knob` in `bloom_mill/src/hall.rs`, and those of the sky).
+static func tuned(w: BloomWorld, words: String) -> void:
+	for q in words.split(",", false):
+		w.sky.tune(q.get_slice(":", 0), float(q.get_slice(":", 1)))
 
 
 static func _look(w: BloomWorld, cam: Camera3D, from: Vector3, to: Vector3) -> void:

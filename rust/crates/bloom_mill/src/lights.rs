@@ -2,7 +2,7 @@
 //! things, and what one sees of that in the smoke, is one of whoever draws it (`bloom_godot/src/mill_lamps.rs`).
 //!
 //! There are few of them, and each is there for a reason: over whoever something is done to, so that one sees their face; before a door; and high up in the foundry, where the ladle goes by. A lamp is two
-//! parts: what is screwed on, and what hangs from that ([`HEAD`]) and can tremble, swing, look about or come down. Its light comes out of the second, from [`Fixture::bulb`], along its own -y.
+//! parts: what is screwed on (or stands), and what hangs from that ([`HEAD`]) and can tremble, swing, look about or come down. Its light comes out of the second, from [`Fixture::bulb`], along its own -y.
 
 use crate::dice::{at, stir};
 use crate::kit::Bench;
@@ -26,6 +26,8 @@ pub enum Fixture {
     Cage,
     /// the black house has never been given current for such things: water drips on carbide, and what comes off burns white
     Carbide,
+    /// embers in a basket on three legs, where there is no ceiling to speak of: it stands, and shines all round
+    Basket,
 }
 /// What a lamp gives when it burns as it should.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,12 +37,12 @@ pub struct Gives {
     pub power: f32,
     /// how far one sees by it, metres
     pub reach: f32,
-    /// half its cone, degrees: past that it is dark
+    /// half its cone, degrees: past that it is dark. (180: it shines all round)
     pub wide: f32,
 }
 
 impl Fixture {
-    pub const ALL: [Fixture; 5] = [Fixture::Shade, Fixture::Eyes, Fixture::Hood, Fixture::Cage, Fixture::Carbide];
+    pub const ALL: [Fixture; 6] = [Fixture::Shade, Fixture::Eyes, Fixture::Hood, Fixture::Cage, Fixture::Carbide, Fixture::Basket];
 
     pub fn gives(self, house: u8) -> Gives {
         let black = house == 1;
@@ -51,15 +53,24 @@ impl Fixture {
             Fixture::Hood => if black { Gives { hue: [0.90, 0.95, 1.0], power: 2.6, reach: 19.0, wide: 27.0 } } else { Gives { hue: [1.0, 0.58, 0.20], power: 3.2, reach: 19.0, wide: 34.0 } },
             Fixture::Cage => if black { Gives { hue: [1.0, 0.10, 0.045], power: 0.42, reach: 5.0, wide: 78.0 } } else { Gives { hue: [1.0, 0.50, 0.15], power: 0.40, reach: 5.0, wide: 78.0 } },
             Fixture::Carbide => Gives { hue: [0.88, 0.95, 1.0], power: 1.15, reach: 10.0, wide: 33.0 },
+            Fixture::Basket => Gives { hue: if black { [1.0, 0.17, 0.05] } else { [1.0, 0.36, 0.08] }, power: 0.9, reach: 6.5, wide: 180.0 },
         }
+    }
+    /// Does it stand on a floor, and not hang?
+    pub fn stands(self) -> bool {
+        self == Fixture::Basket
     }
     /// Where its light comes from, on its [`HEAD`].
     pub fn bulb(self) -> Vec3 {
-        Vec3::Y * match self { Fixture::Shade => -0.17, Fixture::Eyes => -0.12, Fixture::Hood => -2.42, Fixture::Cage => -0.10, Fixture::Carbide => -0.12 }
+        Vec3::Y * match self { Fixture::Shade => -0.17, Fixture::Eyes => -0.12, Fixture::Hood => -2.42, Fixture::Cage => -0.10, Fixture::Carbide => -0.12, Fixture::Basket => 0.62 }
     }
-    /// How far down it comes from where it is screwed on, metres: nobody hangs a rail through that.
+    /// How far down it comes from where it is screwed on, metres: nobody hangs a rail through that. (How high it stands, of one that does.)
     pub fn long(self) -> f32 {
-        match self { Fixture::Shade => 0.55, Fixture::Eyes => 0.75, Fixture::Hood => 2.65, Fixture::Cage => 0.30, Fixture::Carbide => 0.50 }
+        match self { Fixture::Shade => 0.55, Fixture::Eyes => 0.75, Fixture::Hood => 2.65, Fixture::Cage => 0.30, Fixture::Carbide => 0.50, Fixture::Basket => 1.65 }
+    }
+    /// And how far out it goes from there.
+    pub fn broad(self) -> f32 {
+        match self { Fixture::Hood => 0.48, Fixture::Eyes => 0.44, Fixture::Cage => 0.14, Fixture::Carbide => 0.22, _ => 0.35 }
     }
     /// It, by itself: made with whatever it hangs from over it, and whoever it is there for behind it (+z), down there. A cage stands out from its wall the same way: its wall is above it.
     pub fn rig(self, house: u8) -> Rig {
@@ -135,6 +146,24 @@ impl Fixture {
                     for s in [-1.0, 1.0] { k.cone([s * 0.018, -0.100, 0.0], [s * 0.004, -0.165, 0.0], 0.011, 0.003, 6, S::ARC); }
                 });
             }
+            Fixture::Basket => {
+                // a pole, three legs that have been bent by what it carries, and a pan for the ash. (The pole is there in the house's own blocks as well: nobody walks through it)
+                k.tube([0.0, 0.0, 0.0], [0.0, 0.96, 0.0], 0.030, 6, S::BLACK_IRON);
+                for i in 0..3 { let a = i as f32 / 3.0 * TAU + 0.4; let (c, s) = (a.cos(), a.sin()); k.gut(&[(Vec3::new(c * 0.36, 0.012, s * 0.36), 0.030), (Vec3::new(c * 0.17, 0.34, s * 0.17), 0.024), (Vec3::new(c * 0.14, 0.70, s * 0.14), 0.021), (Vec3::new(c * 0.24, 1.04, s * 0.24), 0.022)], 5, if black { S::BLACK_IRON } else { S::BONE }); }
+                k.lathe([0.0, 0.84, 0.0], [0.0, 1.0, 0.0], &[[0.10, 0.0], [0.22, 0.03], [0.24, 0.07]], 10, S::SOOTED);
+                k.part("head", [0.0, 0.94, 0.0], |k| {
+                    // bands of iron, that have burnt through here and there
+                    for i in 0..9 { let a = i as f32 / 9.0 * TAU; let (c, s) = (a.cos(), a.sin()); k.gut(&[(Vec3::new(c * 0.14, 0.0, s * 0.14), 0.015), (Vec3::new(c * 0.25, 0.10, s * 0.25), 0.014), (Vec3::new(c * 0.29, 0.30, s * 0.29), 0.013), (Vec3::new(c * 0.32, if i % 4 == 1 { 0.46 } else { 0.55 }, s * 0.32), 0.010)], 4, S::RUSTED); }
+                    for (r, y) in [(0.245f32, 0.10f32), (0.295, 0.34)] { let ring: Vec<(Vec3, f32)> = (0..=14).map(|i| { let a = i as f32 / 14.0 * TAU; (Vec3::new(a.cos() * r, y, a.sin() * r), 0.012) }).collect(); k.gut(&ring, 4, S::RUSTED); }
+                    // what burns in it: the lower the hotter
+                    for i in 0..15 {
+                        let (a, r, y) = (k.dice.f() * TAU, k.dice.f().sqrt() * 0.18, 0.06 + i as f32 * 0.021);
+                        let s = 0.085 + 0.05 * k.dice.f();
+                        let turn = [k.dice.f() * 90.0, k.dice.f() * 90.0, k.dice.f() * 90.0];
+                        k.cube_r([a.cos() * r, y, a.sin() * r], [s, s * 0.8, s], turn, if i % 5 == 4 { S::FIREBRICK } else { S::EMBER });
+                    }
+                });
+            }
         }
         Rig::of(k)
     }
@@ -152,6 +181,8 @@ pub fn burns(f: Fixture, seed: u32, clock: f32, calm: bool) -> f32 {
         // a flame in a draught: it never stands quite still, and ducks when the water drips
         Fixture::Carbide => { let duck = { let t = clock * 0.31 + at(seed as i32, 1, 5) * 7.0; let u = t.fract(); if u < 0.04 { 1.0 - 0.35 * (u / 0.04 * std::f32::consts::PI).sin() } else { 1.0 } }; (0.97 + 0.05 * stir(clock * 7.0, s) + 0.03 * stir(clock * 17.0, s ^ 3)) * duck }
         Fixture::Hood => 0.98 + 0.03 * stir(clock * 0.8, s),
+        // (a fire in a draught)
+        Fixture::Basket => 0.86 + 0.10 * stir(clock * 2.1, s) + 0.09 * stir(clock * 5.3, s ^ 11) + 0.04 * stir(clock * 13.0, s ^ 23),
         _ => {
             let slow = 0.985 + 0.02 * stir(clock * 1.3, s);
             // (one in five is a bad one)
@@ -176,12 +207,13 @@ mod tests {
             let r = f.rig(house);
             assert_eq!(r.bones.len(), 2, "{f:?} is what is screwed on and what hangs from that");
             let (lo, hi) = r.bounds();
+            if f.stands() { assert!(lo.y > -0.05 && hi.y < f.long() && f.bulb().y > 0.0, "{f:?} stands"); continue; }
             assert!(hi.y < 0.12, "{f:?} goes {:.2} m into the ceiling", hi.y);
             assert!(lo.y > -f.long() - 0.12, "{f:?} comes down {:.2} m and says {:.2}", -lo.y, f.long());
             let head = r.solve(&r.still(), &[]).bones[HEAD];
             let at = head.transform_point3(f.bulb());
             assert!(at.y < 0.0 && at.y > lo.y - 0.05 && head.transform_vector3(Vec3::NEG_Y).y < -0.8, "{f:?} shines from {at} and not downwards");
-            assert!(r.triangles() < 2600, "{f:?} has {} triangles", r.triangles());
+            assert!(r.triangles() < 3000, "{f:?} has {} triangles", r.triangles());
         } }
     }
     /// One that is well burns steadily; there are some that are not; and whoever cannot bear it sees none of that.

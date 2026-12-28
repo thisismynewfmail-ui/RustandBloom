@@ -5,28 +5,32 @@
 //! it, colour, strength, reach, the width of its cone, how much it wavers ([`Make::shine`]). **Where**: in the room of whatever it belongs to, a machine, a stair, a street front, so that it moves with
 //! that ([`OVER`], [`CORNERS`], [`BASKETS`], `front`). And **why**: whoever cannot say why a lamp is there takes it down. Few lamps, and black between them.
 //!
+//! Below the street no block glows but the fire itself and the numbers of the floors. What hangs there are lamps as things ([`Lamp::fixture`], `bloom_mill/src/lights.rs`): the picture draws them, lets them
+//! swing, turns them up when somebody is brought and down again afterwards. Of such a one there is only its light in the blocks ([`LAMPLIGHT`]), so that whoever walks about there sees by it.
+//!
 //! [`lamps`] is the whole list for one house, in the house's own room, always the same; `hang` puts the blocks up when everything else has been drawn, and leaves out what has no room (a test says which).
 
-use super::course::layout;
+use super::course::{busy, layout, Machine};
 use super::numbers::*;
-use super::{ends, landings};
+use super::{ends, landings, platforms, within};
 use crate::civ::canvas::*;
 use crate::civ::own::kit::Work;
 use crate::rng::hash01;
 use crate::world::block::*;
-use glam::{IVec3, Vec3};
+use bloom_mill::lights::Fixture;
+use glam::{Affine3A, IVec3, Quat, Vec3};
 use std::sync::OnceLock;
 
 /// What sort of light it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Make {
-    /// under a ceiling, warm, and it looks straight down
-    Down,
-    /// the same, cold: where heads are kept
-    Cold,
-    /// at the door of a stair, and in the wall over its landings
+    /// over whoever is worked on in a machine: which lamp that is says the machine ([`over`])
+    Over,
+    /// at the door of a stair, and in the wall over its landings: behind bars
     Stair,
     Landing,
+    /// under the ceiling over the head of the staff's stair, in the yard
+    Watch,
     /// the number of the floor, in the wall beside the stair
     Number,
     /// embers in a basket on a foot of iron
@@ -63,18 +67,16 @@ pub struct Shine {
 }
 const AMBER: [f32; 3] = [1.0, 0.46, 0.13];
 const FIRES: [f32; 3] = [1.0, 0.36, 0.08];
-const ICE: [f32; 3] = [0.45, 0.62, 1.0];
 const CARBIDE: [f32; 3] = [0.86, 0.95, 1.0];
 
 impl Make {
     pub fn shine(self, kuro: bool) -> Shine {
         let s = |hue, strong, far, wide, wavers| Shine { hue, strong, far, wide, wavers };
         match self {
-            Make::Down => s(AMBER, 0.8, 5.5, 0.45, 0.0),
-            Make::Cold => s(ICE, 0.8, 5.5, 0.45, 0.0),
-            Make::Stair => s(CARBIDE, 0.6, 5.0, 0.5, 0.0),
-            Make::Landing => s(CARBIDE, 0.45, 4.0, 0.0, 0.0),
-            Make::Number => s(AMBER, 0.35, 4.0, 0.0, 0.0),
+            Make::Over => s(if kuro { CARBIDE } else { AMBER }, 1.0, 9.0, 0.7, 0.0),
+            Make::Stair | Make::Landing => s(if kuro { [1.0, 0.10, 0.045] } else { AMBER }, 0.45, 5.0, 0.0, 0.0),
+            Make::Watch => s(CARBIDE, 0.6, 5.0, 0.5, 0.0),
+            Make::Number => s(if kuro { CARBIDE } else { AMBER }, 0.35, 4.0, 0.0, 0.0),
             Make::Brazier => s(FIRES, 0.9, 7.0, 0.0, 0.8),
             Make::Bed => s(FIRES, 2.4, 42.0, 0.0, 1.0),
             Make::Crack => s(FIRES, 0.3, 3.5, 0.0, 0.6),
@@ -93,12 +95,11 @@ impl Make {
     /// What it is made of. (What it throws into the room in the game's own light stands with the block: `world/block.rs`.)
     pub fn block(self, kuro: bool) -> State {
         match self {
-            Make::Down => st(EMBER, shape::CEIL),
-            Make::Cold => st(LED_BLUE, shape::CEIL),
-            Make::Stair | Make::Strip => st(LED_WHITE, shape::CEIL),
-            Make::Landing | Make::Door => LED_WHITE,
-            Make::Number | Make::Lip => NEON_BAR_AMBER,
-            Make::Brazier => st(EMBER, shape::POST),
+            Make::Over | Make::Stair | Make::Landing | Make::Brazier => LAMPLIGHT,
+            Make::Watch | Make::Strip => st(LED_WHITE, shape::CEIL),
+            Make::Door => LED_WHITE,
+            Make::Number => if kuro { NEON_BAR_WHITE } else { NEON_BAR_AMBER },
+            Make::Lip => NEON_BAR_AMBER,
             Make::Bed | Make::Pole | Make::Eye | Make::Crown | Make::Flare => EMBER,
             Make::Crack => MAGMA,
             Make::Tube => st(LAMP_TUBE, shape::SLAB_TOP),
@@ -121,16 +122,26 @@ pub struct Lamp {
     pub shine: Shine,
     pub blocks: Vec<(IVec3, State)>,
     pub why: &'static str,
+    /// a lamp as a thing: which, and where it is screwed on (that is over it; what it is there for is behind it, down there), or where it stands
+    pub fixture: Option<(Fixture, Affine3A)>,
 }
 
-/// The lamps of a machine, in its own room: to the right hand of whoever looks at it, how high, and how far out from its middle (-) to the gallery. `""` stands for every machine in a bay that is not named here.
-const OVER: &[(&str, &[(Make, [f32; 3], &str)])] = &[
-    ("", &[(Make::Down, [0.0, 5.4, -2.0], "whoever hangs at the dock is to be seen"), (Make::Down, [0.0, 5.4, -4.6], "whoever stands at the rail is to see it")]),
-];
-/// Where heads are kept, all of it is cold.
-const HEADS: i32 = -21;
-/// The corners between the bays, where whoever is waiting stands about: on every floor.
-const CORNERS: [&[(i32, i32)]; 2] = [&[(5, 6), (26, 8), (26, 31)], &[(5, 5), (22, 25), (5, 27)]];
+/// Which lamp hangs over a machine, and why.
+fn over(make: &str, kuro: bool) -> (Fixture, &'static str) {
+    let plain = if kuro { Fixture::Carbide } else { Fixture::Shade };
+    match make {
+        // (here something is taken off somebody, or out of them: as light as day, and there without mercy)
+        "undoer" | "header" => (Fixture::Eyes, "whoever takes somebody apart has to see what they are doing"),
+        "exam" | "wipe" => (Fixture::Eyes, "whoever looks into somebody's head wants light for it"),
+        "interview" => (Fixture::Eyes, "whoever is asked has the light in their face"),
+        // (these two have light of their own, more than enough: only the lever has a lamp)
+        "lamps" | "copyist" => (Fixture::Cage, "the lever"),
+        "receive" => (plain, "whoever comes off the plate is to be seen coming"),
+        "vault" => (plain, "the faces in the wall"),
+        "hopper" => (plain, "whoever goes over the rim"),
+        _ => (plain, "whoever hangs there is to be seen"),
+    }
+}
 /// The baskets of embers in the foundry, and why each of them stands where it does: the floor, x and z.
 const BASKETS: [&[(i32, i32, i32, &str)]; 2] = [
     &[
@@ -166,8 +177,60 @@ impl List {
         // (a plate under a ceiling glows at the top of its cell)
         let mid = |s: State| if matches!(meta(s) & 31, shape::CEIL) { 0.8 } else if meta(s) & 31 == shape::SLAB_TOP { 0.6 } else { 0.5 };
         let at = blocks.iter().map(|(c, s)| c.as_vec3() + Vec3::new(0.5, mid(*s), 0.5)).sum::<Vec3>() / blocks.len() as f32;
-        self.v.push(Lamp { make, floor, of, at, way, shine: make.shine(self.h.kuro), blocks, why });
+        self.v.push(Lamp { make, floor, of, at, way, shine: make.shine(self.h.kuro), blocks, why, fixture: None });
     }
+    /// A lamp as a thing, screwed on there (or standing there): its light is in the cell in which it burns.
+    fn thing(&mut self, make: Make, floor: i32, of: &'static str, is: Fixture, hook: Affine3A, why: &'static str) {
+        let deep = match is { Fixture::Hood => -2.3, Fixture::Basket => 1.5, Fixture::Cage => -0.22, _ => -0.42 };
+        let at = hook.transform_point3(Vec3::Y * deep);
+        let way = if is == Fixture::Basket { Vec3::ZERO } else { hook.transform_vector3(Vec3::NEG_Y) };
+        self.v.push(Lamp { make, floor, of, at, way, shine: make.shine(self.h.kuro), blocks: vec![(at.floor().as_ivec3(), LAMPLIGHT)], why, fixture: Some((is, hook)) });
+    }
+    /// How high the ceiling is over a place under the ground, if there is one to screw something to: the floor above, or a deck that hangs in the foundry.
+    fn ceiling(&self, p: Vec3) -> Option<f32> {
+        let h = self.h;
+        let (x, z) = (p.x.floor() as i32, p.z.floor() as i32);
+        let hole = |r: crate::civ::own::kit::Rect| within(r, x, z);
+        let stack = (p.x - h.fire.0).hypot(p.z - h.fire.1) < h.fire.2 + 0.6;
+        if x < 1 || z < 1 || x > h.w - 2 || z > h.d - 2 || hole(h.hoist) || hole(h.riser) || h.stairs.iter().any(|(r, _)| hole((r.0 - 1, r.1 - 1, r.2 + 1, r.3 + 1))) { return None; }
+        let low = *h.decks.last().unwrap();
+        if p.y > low as f32 { return h.decks.iter().map(|d| *d as f32).filter(|d| *d > p.y).reduce(f32::min).filter(|_| !hole(h.sh) && !stack); }
+        h.hung.iter().filter(|d| **d as f32 > p.y + 2.0 && platforms(h, **d).iter().any(|r| hole(*r))).map(|d| *d as f32).reduce(f32::min).or((!hole(h.sh) && !stack).then_some(low as f32))
+    }
+    /// Is there room for it, hanging from there? (Nothing that goes by, and nobody who stands somewhere, has to look out for it.)
+    fn room(&self, is: Fixture, q: Vec3) -> bool {
+        let full = busy(self.h.number());
+        let n = (is.long() / 0.5).ceil() as i32;
+        [(0.0f32, 0.0f32), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)].iter().all(|(x, z)| {
+            let e = q + Vec3::new(x * is.broad(), 0.0, z * is.broad());
+            self.ceiling(e - Vec3::Y * 0.5) == Some(q.y) && (0..=n).all(|i| !full.contains(&(e - Vec3::Y * (0.05 + (i as f32 * 0.5).min(is.long()))).floor().as_ivec3()))
+        })
+    }
+    /// The lamp over a machine: as near as may be to where one stands who sees the face of whoever is in it, and turned to them.
+    fn over_it(&mut self, m: &Machine) {
+        let kuro = self.h.kuro;
+        let (is, why) = over(m.make, kuro);
+        let down = (m.floor as i32) < *self.h.decks.last().unwrap();
+        let tries: &[(f32, f32)] = if is == Fixture::Cage { &[(-2.7, -3.0), (-2.4, -3.2), (-2.0, -3.0), (-1.6, -3.0), (-2.7, -2.2), (2.7, -3.0)] }
+            else if down { &[(0.0, -1.7), (0.0, -2.6), (-1.2, -2.2), (1.2, -2.2), (-2.2, -2.4), (2.2, -2.4), (0.0, -3.6), (-1.8, -3.6), (1.8, -3.6), (-3.0, -1.4), (3.0, -1.4), (-3.4, -3.4), (3.4, -3.4), (0.0, 1.6), (0.0, -5.0)] }
+            else { &[(0.0, -2.5), (-0.7, -2.5), (0.7, -2.5), (-1.3, -2.6), (1.3, -2.6), (0.0, -3.2), (-1.0, -3.3), (1.0, -3.3), (0.0, -1.9), (-1.9, -2.7), (1.9, -2.7), (0.0, -3.9), (-2.4, -3.4), (2.4, -3.4)] };
+        // (the wall of heads is as long as two bays, and has two)
+        let shift: &[f32] = if m.make == "vault" { &[-2.8, 2.8] } else { &[0.0] };
+        for s in shift {
+            let found = tries.iter().find_map(|(x, z)| {
+                let q = m.spot([x + s, 0.5, *z]);
+                let top = self.ceiling(q)?;
+                // (far over it a bell on a chain, that sends its light down there)
+                let is = if down && top - q.y > 6.7 { Fixture::Hood } else { is };
+                self.room(is, q.with_y(top)).then_some((is, q.with_y(top), *x))
+            });
+            if let Some((is, q, x)) = found {
+                let turn = if is == Fixture::Hood { Quat::IDENTITY } else { Quat::from_rotation_y((-x / 2.4f32).atan().clamp(-0.6, 0.6)) };
+                self.thing(Make::Over, m.floor as i32, m.id, is, Affine3A { translation: q.into(), ..m.at } * Affine3A::from_quat(turn), why);
+            }
+        }
+    }
+
     /// One that is one block, as its make has it.
     fn one(&mut self, make: Make, floor: i32, of: &'static str, (x, y, z): (i32, i32, i32), why: &'static str) {
         let b = make.block(self.h.kuro);
@@ -180,39 +243,41 @@ impl List {
     fn below(&mut self) {
         let h = self.h;
         let l = layout(h.number());
+        // ---- over whoever is worked on
+        for m in l.machines.iter().filter(|m| !m.make.is_empty() && m.floor < 0) { self.over_it(m); }
+        // ---- where the stairs come up: over the head of whoever comes out
+        for i in 0..2 { for (y, x, z) in landings(h, i) {
+            if y >= 0 { continue; }
+            let out = if x > h.w / 2 { -1 } else { 1 };
+            let mid = (z[0] + z[1] + 1) as f32 * 0.5;
+            let hook = if h.decks.contains(&y) { Affine3A::from_translation(Vec3::new((x + out) as f32 + 0.5, y as f32 + 7.0, z[0] as f32 + 0.5)) } else {
+                // (in the wall, where there is no ceiling)
+                Affine3A::from_rotation_translation(Quat::from_rotation_z(out as f32 * 1.32), Vec3::new(if out > 0 { x as f32 + 1.0 } else { x as f32 }, y as f32 + 5.55, mid))
+            };
+            self.thing(Make::Stair, y, "", Fixture::Cage, hook, "here is the stair");
+        } }
         for f in &h.decks[1..] {
-            let warm = |m: Make| if m == Make::Down && *f == HEADS { Make::Cold } else { m };
-            // ---- over the bays: what is in them says what it wants
-            for b in h.bays {
-                let m = l.machines.iter().find(|m| m.floor as i32 == *f && m.bay == b.n && !m.make.is_empty());
-                let id = m.map_or("", |m| m.id);
-                let list = OVER.iter().find(|o| !id.is_empty() && o.0 == id).or(OVER.iter().find(|o| o.0.is_empty())).map_or(&[][..], |o| o.1);
-                let at = stands(b.mid, *f as f32 + 1.0, b.dir);
-                for (make, q, why) in list { let p = at.transform_point3(Vec3::from(*q)).floor().as_ivec3(); self.one(warm(*make), *f, id, (p.x, p.y, p.z), why); }
-            }
-            for (x, z) in CORNERS[h.number() as usize] { self.one(warm(Make::Down), *f, "", (*x, f + 6, *z), "whoever is waiting stands about here"); }
-            // ---- where the stairs come up
-            for i in 0..2 { for (y, x, z) in landings(h, i) { if y == *f { self.one(Make::Stair, y, "", (if x > h.w / 2 { x - 1 } else { x + 1 }, y + 6, z[0]), "here is the stair"); } } }
             // ---- which floor it is
             for i in 0..2 {
                 let (r, from) = h.stairs[i];
                 let x = if from == N { r.2 + 1 } else { r.0 - 1 };
                 let door = landings(h, i).into_iter().find(|d| d.0 == *f).map_or(r.1, |d| d.2[0]);
-                let m = if *f == HEADS { LED_BLUE } else { Make::Number.block(h.kuro) };
+                let m = Make::Number.block(h.kuro);
                 self.add(Make::Number, *f, "", way(if from == N { E } else { W }), super::figures(*f, (x, f + 1, if door < (r.1 + r.3) / 2 { r.3 - 3 } else { r.1 + 3 }), if from == N { E } else { W }).into_iter().map(|(x, y, z)| (x, y, z, m)), "one is to know how deep one is");
             }
         }
         for i in 0..2 { for (y, z) in ends(h.stairs[i].0, h.stairs[i].1, &h.rests()) {
-            // on the landing itself, in the wall behind it
-            let (r, zb) = (h.stairs[i].0, if z == h.stairs[i].0.1 { z - 1 } else { z + 1 });
+            // on the landing itself, on the wall behind it, a little over one's head
+            let r = h.stairs[i].0;
             if y >= 0 { continue; }
-            let (z, s) = if zb > 0 && zb < h.d - 1 { (zb, Make::Landing.block(h.kuro)) } else { (z, st(Make::Landing.block(h.kuro), shape::PLATE + if zb <= 0 { N } else { S } as u16)) };
-            self.add(Make::Landing, y, "", Vec3::ZERO, [(r.0, y + 3, z, s)], "nobody is to break their neck");
+            let back = if z == r.1 { -1.0f32 } else { 1.0 };
+            let hook = Affine3A::from_rotation_translation(Quat::from_rotation_x(back * 1.30), Vec3::new((r.0 + r.2 + 1) as f32 * 0.5, y as f32 + 3.75, z as f32 + if back > 0.0 { 1.0 } else { 0.0 }));
+            self.thing(Make::Landing, y, "", Fixture::Cage, hook, "nobody is to break their neck");
         } }
     }
     fn fires(&mut self) {
         let h = self.h;
-        for (f, x, z, why) in BASKETS[h.number() as usize] { self.one(Make::Brazier, *f, "", (*x, f + 2, *z), why); }
+        for (f, x, z, why) in BASKETS[h.number() as usize] { self.thing(Make::Brazier, *f, "", Fixture::Basket, Affine3A::from_rotation_translation(Quat::from_rotation_y((x * 7 + z) as f32), Vec3::new(*x as f32 + 0.5, *f as f32 + 1.0, *z as f32 + 0.5)), why); }
         // ---- the pit
         let r = h.pit();
         let f = h.hall;
@@ -244,12 +309,12 @@ impl List {
         for (x, z) in [(x0 + 3, z0 + 3), (x0 + 5, z0 + 6), (x1 - 3, z0 + 7)] { self.one(Make::Tube, 0, "store", (x, 5, z), "the shop is open"); }
         self.add(Make::Letters, 0, "store", n, super::street::written(h, if k { "USED" } else { "BUY" }).into_iter().map(|(x, y, z)| (x, y, z, Make::Letters.block(k))), "it says so");
         // ================ the yard: the head of the staff's stair, whoever watches it, the gate
-        self.one(Make::Stair, 0, "", (1, 4, 9), "here is the stair");
+        self.one(Make::Watch, 0, "", (1, 4, 9), "here is the stair");
         if k {
             self.one(Make::Strip, 10, "", (2, 12, 5), "whoever is on watch");
             self.add(Make::Lip, 0, "yard", n, (1..h.intake.0).filter(|x| x % 2 == 0).map(|x| (x, 6, 2, NEON_BAR_AMBER)), "here is the gate");
         } else {
-            self.one(Make::Stair, 0, "", (3, 4, 7), "whoever is on watch");
+            self.one(Make::Watch, 0, "", (3, 4, 7), "whoever is on watch");
         }
         self.one(Make::Pole, 0, "yard", (h.hut.0 - 1, 7, (h.fire.1 - h.fire.2) as i32 - 1), "the hole in the yard");
         // ================ behind the shop, over the benches
@@ -265,12 +330,10 @@ impl List {
 /// Put them up, where there is room for them.
 pub(super) fn hang(k: &mut Work, h: &House) {
     for l in lamps(h.number()) { for (c, s) in &l.blocks {
-        let over = |k: &Work| full_opaque(k.c.get(c.x, c.y + 1, c.z));
         let room = match l.make {
-            Make::Down | Make::Cold => k.free(c.x, c.y, c.z) && over(k),
-            Make::Stair if l.floor < 0 => k.free(c.x, c.y, c.z),
-            // (on a foot)
-            Make::Brazier => { let free = full_opaque(k.c.get(c.x, c.y - 2, c.z)) && (-1..=1).all(|y| k.free(c.x, c.y + y, c.z)); if free { k.put(c.x, c.y - 1, c.z, st(STEEL_DARK, shape::POST)); } free }
+            Make::Over | Make::Stair | Make::Landing => k.free(c.x, c.y, c.z),
+            // (it stands on a foot that nobody walks through)
+            Make::Brazier => { let free = full_opaque(k.c.get(c.x, c.y - 2, c.z)) && (-1..=1).all(|y| k.free(c.x, c.y + y, c.z)); if free { k.put(c.x, c.y - 1, c.z, st(STEEL_DARK, shape::THIN)); } free }
             _ => true,
         };
         if room { k.put(c.x, c.y, c.z, *s); }

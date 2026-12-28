@@ -1,8 +1,8 @@
 //! The lamps that a scrap works has hung up for itself: few of them, and each for a reason. What they look like and what they give is written in `bloom_mill/src/lights.rs`; here is where they hang, how each
 //! of them burns just now, and what it throws upon things.
 //!
-//! * Where ([`laid`]): one over every bay, turned to whoever is being worked on there, cold where somebody is taken apart; one behind bars beside every door of a stair; bells on chains in the foundry. It is
-//!   looked for in the house as it is built, once, on the millwright's thread: nothing hangs where something goes by.
+//! * Where the house says (`civ/own/mill/lamps.rs`): one over every machine, turned to whoever is being worked on there, cold where somebody is taken apart; one behind bars over every door of a stair; bells on
+//!   chains and baskets full of embers in the foundry.
 //! * How it burns ([`Lamps::show`]): low, as long as nobody is under it; up it goes when they bring somebody; out with the current. It trembles when a press comes down, and a bell on two metres of chain
 //!   goes on swinging for a while.
 //! * What it throws: the nearest are lamps of the engine's own, that light walls, machines and people alike, and the very nearest have a shadow: the ribs of a machine on the floor, whoever hangs in it on the
@@ -11,17 +11,12 @@
 use crate::conv;
 use crate::mill::{Cooked, Kind};
 use crate::works::{Here, Moment};
-use bloom_core::civ::canvas::KEEP;
-use bloom_core::civ::own::kit::Work;
-use bloom_core::civ::own::mill::{self, course, numbers};
-use bloom_core::civ::plan::Order;
-use bloom_core::civ::style::{style_as, KURO, METRO};
-use bloom_core::rng::{hash01, Rng};
-use bloom_core::world::block::{full_opaque, AIR};
+use bloom_core::civ::own::mill::{course, lamps, numbers};
+use bloom_core::rng::hash01;
 use bloom_mill::dice::stir;
 use bloom_mill::hall::Cone;
 use bloom_mill::lights::{self, Fixture, HEAD};
-use glam::{Affine3A, IVec3, Mat3, Quat, Vec2, Vec3};
+use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
 use godot::classes::light_3d::Param;
 use godot::classes::SpotLight3D;
 use godot::prelude::*;
@@ -54,93 +49,26 @@ pub struct Lamp {
 }
 
 static ALL: [OnceLock<Vec<Lamp>>; 2] = [const { OnceLock::new() }; 2];
-/// Everything that hangs in one of the houses; looked for the first time somebody asks (that takes a while: not on the thread that draws).
+/// Everything that hangs in one of the houses; worked out the first time somebody asks (that takes a moment: not on the thread that draws).
 pub fn laid(house: u8) -> &'static [Lamp] {
-    ALL[house.min(1) as usize].get_or_init(|| looks_for_places(house.min(1)))
+    ALL[house.min(1) as usize].get_or_init(|| hung(house.min(1)))
 }
 /// The same, if somebody has asked already.
 fn known(house: u8) -> Option<&'static [Lamp]> {
     ALL[house.min(1) as usize].get().map(|v| v.as_slice())
 }
 
-/// Which lamp a machine needs. None: it has light enough of its own.
-fn wanted(make: &str, house: u8) -> Option<Fixture> {
-    let plain = if house == 1 { Fixture::Carbide } else { Fixture::Shade };
-    Some(match make {
-        "" | "weigh" | "copyist" | "lamps" => return None,
-        // (here something is taken off somebody, or out of them: as light as day, and there without mercy)
-        "undoer" | "header" | "exam" | "interview" | "wipe" => Fixture::Eyes,
-        _ => plain,
-    })
-}
-
-fn looks_for_places(house: u8) -> Vec<Lamp> {
+/// What of the house's table is a thing by itself.
+fn hung(house: u8) -> Vec<Lamp> {
     let (h, l) = (numbers::house(house), course::layout(house));
-    // ---- the house as it stands, and everything that goes by in it
-    let order = Order { arch: if house == 1 { 301 } else { 299 }, culture: if house == 1 { KURO } else { METRO }, tier: 2, seed: 7, attached: [false; 4], w: h.w, d: h.d, look: 0, wear: 0, fit: None };
-    let (mut r, style) = (Rng::new(5), style_as(order.culture, 2, 0, 3));
-    let mut k = Work::new(&order, &style, h.w, h.d, &mut r);
-    mill::draw(&mut k, h);
-    let c = k.c;
-    let busy = course::busy(house);
-    let solid = |p: IVec3| { let s = c.get(p.x, p.y, p.z); s == KEEP && p.y < 0 || s != KEEP && full_opaque(s) };
-    let free = |p: IVec3| c.get(p.x, p.y, p.z) == AIR && !busy.contains(&p);
-    // (is there room for something so wide and so long, that hangs from the ceiling there?)
-    let hangs = |q: Vec3, wide: f32, long: f32| {
-        solid((q + Vec3::Y * 0.3).floor().as_ivec3()) && (0..=(long / 0.5).ceil() as i32).all(|i| [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)].iter().all(|(x, z)| {
-            let p = (q + Vec3::new(x * wide, -0.05 - (i as f32 * 0.5).min(long), z * wide)).floor().as_ivec3();
-            // (a lamp of the old sort may be in the way: it will go)
-            free(p) || !busy.contains(&p) && !solid(p) && p.y as f32 > q.y - 1.05
-        }))
-    };
-    let mut out = vec![];
-    let low = *h.decks.last().unwrap();
     let rests = Fixture::ALL.map(|f| { let r = f.rig(house); r.solve(&r.still(), &[]).bones[HEAD] });
-    let mut put = |is: Fixture, hook: Affine3A, of: Option<u8>, storey: u8| { let seed = (hash01(house as u64, &[hook.translation.x as i64 * 97, hook.translation.y as i64 * 13, hook.translation.z as i64 * 31]) * 9e4) as u32; out.push(Lamp { is, hook, of, storey, seed, rest: rests[number(is)] }) };
-    // ---- over the machines
-    for (i, m) in l.machines.iter().enumerate() {
-        let Some(is) = wanted(m.make, house) else { continue };
-        if m.floor as i32 >= low && (m.floor as i32) < 0 {
-            let storey = h.decks.iter().position(|d| *d == m.floor as i32).unwrap_or(1) as u8;
-            // (the wall of heads is as long as two bays, and has two)
-            let shift: &[f32] = if m.make == "vault" { &[-2.8, 2.8] } else { &[0.0] };
-            for s in shift {
-                let tries = [(0.0f32, -2.5f32), (-0.7, -2.5), (0.7, -2.5), (-1.3, -2.6), (1.3, -2.6), (0.0, -3.2), (-1.0, -3.3), (1.0, -3.3), (0.0, -1.9), (-1.9, -2.7), (1.9, -2.7), (0.0, -3.9)];
-                if let Some((x, z)) = tries.into_iter().find(|(x, z)| hangs(m.spot([x + s, 6.0, *z]), 0.34, is.long())) {
-                    // (turned to the middle of the machine, wherever it had to hang)
-                    let turn = Quat::from_rotation_y((-x / 2.4f32).atan().clamp(-0.6, 0.6));
-                    put(is, m.at * Affine3A::from_rotation_translation(turn, Vec3::new(x + s, 6.0, z)), Some(i as u8), storey);
-                }
-            }
-        } else if (m.floor as i32) < low {
-            // ---- down there: from whatever is over it, a deck or the roof of the hall
-            let tries = [(0.0f32, -1.6f32), (0.0, -2.6), (-1.2, -2.2), (1.2, -2.2), (-2.2, -2.4), (2.2, -2.4), (0.0, -3.6), (-1.8, -3.6), (1.8, -3.6), (-3.0, -1.4), (3.0, -1.4)];
-            let found = tries.into_iter().find_map(|(x, z)| {
-                let q = m.spot([x, 0.0, z]);
-                let top = (q.y as i32 + 4..=low).find(|y| solid(IVec3::new(q.x.floor() as i32, *y, q.z.floor() as i32)))? as f32;
-                let is = if top - q.y > 7.2 { Fixture::Hood } else if house == 1 { Fixture::Carbide } else { Fixture::Shade };
-                hangs(q.with_y(top), if is == Fixture::Hood { 0.45 } else { 0.34 }, is.long()).then_some((is, q.with_y(top)))
-            });
-            if let Some((is, q)) = found { put(is, Affine3A { translation: q.into(), ..m.at }, Some(i as u8), STOREYS) }
-        }
-    }
-    // ---- beside the doors of the stairs, over the head of whoever comes out
-    for s in 0..2 { for (y, x, z) in mill::landings(h, s) {
-        if y >= 0 { continue; }
-        let out_of_it = if x > h.w / 2 { -1.0f32 } else { 1.0 };
-        let face = x as f32 + if out_of_it > 0.0 { 1.0 } else { 0.0 };
-        let storey = h.decks.iter().position(|d| *d == y).map_or(STOREYS, |i| i as u8);
-        let mid = (z[0] + z[1] + 1) as f32 * 0.5;
-        for dz in [0.0f32, 1.6, -1.6, 2.2, -2.2] {
-            let q = Vec3::new(face, y as f32 + if dz == 0.0 { 5.55 } else { 3.6 }, mid + dz);
-            let (w, f) = ((q - Vec3::X * out_of_it * 0.3).floor().as_ivec3(), (q + Vec3::X * out_of_it * 0.2).floor().as_ivec3());
-            if !solid(w) || !free(f) { continue; }
-            // (what is over it is the wall; and it looks down a little)
-            put(Fixture::Cage, Affine3A::from_rotation_translation(Quat::from_rotation_z(out_of_it * 1.32), q), None, storey);
-            break;
-        }
-    } }
-    out
+    lamps::lamps(house).iter().filter_map(|q| {
+        let (is, hook) = q.fixture?;
+        let of = l.machines.iter().position(|m| !q.of.is_empty() && m.id == q.of).map(|i| i as u8);
+        let storey = h.decks.iter().position(|d| *d == q.floor).map_or(STOREYS, |i| i as u8);
+        let seed = (hash01(house as u64, &[hook.translation.x as i64 * 97, hook.translation.y as i64 * 13, hook.translation.z as i64 * 31]) * 9e4) as u32;
+        Some(Lamp { is, hook, of, storey, seed, rest: rests[number(is)] })
+    }).collect()
 }
 /// All lamps of one floor as one model, in the house's own room: for the millwright.
 pub fn model(k: &Kind) -> Option<Cooked> {
@@ -222,7 +150,7 @@ impl Lamps {
             let g = o.lamp.is.gives(h.house);
             let far = m.eye.distance(o.at.translation.into());
             // ---- it hangs; and what shakes the floor shakes it
-            let (own, dies) = match o.lamp.is { Fixture::Hood => (2.0f32, 0.16f32), Fixture::Cage => (0.0, 1.0), _ => (11.0, 2.2) };
+            let (own, dies) = match o.lamp.is { Fixture::Hood => (2.0f32, 0.16f32), Fixture::Cage | Fixture::Basket => (0.0, 1.0), _ => (11.0, 2.2) };
             if own > 0.0 && dt > 0.0 && far < FAR {
                 for (p, v) in m.jolts.iter() { let d = p.distance(o.at.translation.into()); if d < 16.0 { let a = hash01(i as u64, &[(clock * 7.0) as i64]) * std::f32::consts::TAU; o.speed += Vec2::new(a.cos(), a.sin()) * v * if own < 5.0 { 0.10 } else { 0.35 } / (1.0 + d * 0.25); } }
                 let draught = Vec2::new(stir(clock * 0.35, o.lamp.seed as u64), stir(clock * 0.29, o.lamp.seed as u64 ^ 5)) * if own < 5.0 { 0.020 } else { 0.004 };
@@ -247,6 +175,11 @@ impl Lamps {
             }
             if now < 0.01 || far > FAR { continue; }
             let (at, way) = (Vec3::from(w.transform_point3(o.lamp.is.bulb())), w.transform_vector3(Vec3::NEG_Y).normalize_or(Vec3::NEG_Y).into());
+            if o.lamp.is.stands() {
+                // (a fire: it shines all round, as the lamps on machines do, and is one of those)
+                m.air.lamp(LAMP | (i as u64) << 8, at, g.hue.map(|c| c * g.power * now * 1.5), g.reach);
+                continue;
+            }
             m.air.cones.push(Cone { at, way, hue: g.hue, power: 0.85 * g.power.sqrt() * now, reach: g.reach * 0.62, wide: (g.wide + 2.0).to_radians().cos() });
             // ---- how much it counts from here: a floor up or down one sees little of it
             let q = at - m.eye;

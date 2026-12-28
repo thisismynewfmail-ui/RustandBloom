@@ -695,6 +695,8 @@ blocks! {
     // ---- streets with a tram in them
     TRAM_RAIL_X "tram rail (crosswise)" Mat ["tram_rail_x" "concrete_dark" "concrete_dark"] D 4.0 OPAQUE|ROCK|FLOOR, 0.1 1.6;
     TRAM_RAIL_Z "tram rail" Mat ["tram_rail_z" "concrete_dark" "concrete_dark"] D 4.0 OPAQUE|ROCK|FLOOR, 0.1 1.6;
+    // ---- the light of a lamp that is a thing and not a block (`civ/own/mill/lamps.rs`): there is nothing to be seen of it but what it shines on
+    LAMPLIGHT "lamplight" Air ["stone" "stone" "stone"] (13, 9, 4) 0.0 0, 0.0 0.0;
 }
 
 #[inline]
