@@ -1,0 +1,6 @@
+#!/bin/bash
+# versus <name> [sheet args]: her bare body beside picture 20, at one angle, height and size
+S=/tmp/claude-0/s/988394540130/scratchpad; n=$1; shift
+$S/bin/sheet $n class=nandroid model=marigold view=27 look=-20 dist=5.0 eye=0.45 cell=600x1416 cols=1 plain=1 zoom=1.03 pitch=0.03 "$@" 2>&1 | tail -30
+[ -f $S/pic/ref20a.png ] || exit 1
+cd $S/pic && convert $n.png ref20a.png +append vs_$n.png
