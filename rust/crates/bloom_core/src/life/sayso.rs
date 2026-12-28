@@ -653,7 +653,9 @@ impl Society {
         // (in most houses there is none, and that is all there is to it)
         let mut v: Vec<Id> = self.present(h).filter(|i| self.people[*i as usize].made() && !self.live.contains(i)).collect();
         // (one that has been put out is company for nobody, and is in nobody's book of who is in. They know where they left it)
-        let up = self.errands[who as usize].as_ref().is_some_and(|e| e.lot == Some(h) && e.goal != Goal::Sleep);
+        // (whoever has got up and goes straight out of the house walks past it all the same)
+        let goes = self.errands[who as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep && self.land.lot_at(e.from[0].floor() as i32, e.from[2].floor() as i32) == Some(h));
+        let up = goes || self.errands[who as usize].as_ref().is_some_and(|e| e.lot == Some(h) && e.goal != Goal::Sleep);
         if up {
             v.extend(self.people[who as usize].ties.iter().map(|t| t.who).filter(|i| self.people.get(*i as usize).is_some_and(|q| q.droid.as_ref().is_some_and(|d| !d.on && d.charge > 0.0) && self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) == Some(h)) && !self.live.contains(i)));
         }
@@ -671,7 +673,7 @@ impl Society {
             let (night, free) = (e.goal == Goal::Sleep && e.lot == Some(h), on && self.p(id).told.is_none());
             let o = if free && night && dice < self.puts_it_out(who, id) {
                 Order::Off
-            } else if !on && charge > 0.0 && !night && e.lot == Some(h) && !self.being_seen_to(id, None) && (5.0..22.0).contains(&self.clock.hour()) && dice < self.puts_it_on(who, id) {
+            } else if !on && charge > 0.0 && !night && (goes || e.lot == Some(h)) && !self.being_seen_to(id, None) && (5.0..22.0).contains(&self.clock.hour()) && dice < self.puts_it_on(who, id) {
                 Order::On
             } else if free && dice < self.takes_it_along(who, id, &e) {
                 Order::Along
@@ -941,11 +943,23 @@ impl Stage {
             return if let Order::Fetch(w) = what { self.asks_them_home(a, w, dt) } else { self.brings_word(a, who, dt) };
         }
         let hand = what.by_hand();
-        let Some(s) = self.shade(who).copied().filter(|s| (s.pos - a.pos).length() < if hand { 2.1 } else { 7.0 }) else { return true };
+        let Some(s) = self.shade(who).copied().filter(|s| (s.pos - a.pos).length() < 7.0) else { return true };
         self.turn(a, yaw_of(s.pos - a.pos), dt);
-        let at = if hand { 3.0 } else { 1.5 };
-        if a.t - dt <= 0.0 {
+        // (it need not be said twice, if one has only had to go after it)
+        let again = hand && a.tend.neck > 0.0 && self.time - a.tend.neck < 14.0;
+        let at = if again { 0.8 } else if hand { 3.0 } else { 1.5 };
+        if hand && a.t < at && (s.pos - a.pos).length() > 1.5 {
+            if again && self.time - a.tend.neck > 9.0 {
+                // (and if it will not stand still they let it be)
+                return true;
+            }
+            a.plan.push_front(Step::Near { who, gap: 0.75, pace: Pace::Walk });
+            a.t = -dt;
+            return false;
+        }
+        if a.t - dt <= 0.0 && !again {
             a.sub = 0.0;
+            a.tend.neck = if hand { self.time.max(0.001) } else { 0.0 };
             let l = self.in_their_words(a.id, who, what, &mut a.rng);
             self.speak(a, who, l, 0.5);
             a.focus = Focus { at: s.eye, who, pull: 1.0, until: self.time + at + 0.6 };
@@ -956,7 +970,7 @@ impl Stage {
                 self.mail.push((who, Msg::Say { from: a.id, topic: Topic::Droid(Cog::Dark, None), secs: 1.3 }));
             }
         }
-        if hand && a.t > 1.7 && a.t < at {
+        if hand && a.t > at - 1.3 && a.t < at {
             (a.act, a.tgt, a.rate) = (Act::Operate, Some(s.eye - Vec3::Y * 0.12), 1.0);
         }
         // (once, by the clock of the step itself: what else is written down about it meanwhile may be somebody else's)
@@ -1443,6 +1457,7 @@ mod tests {
         for _ in 0..40 {
             go_on(&mut st, 0.5);
             words.extend(st.events.drain(..).filter_map(|e| if let Event::Say { who, text, .. } = e { Some((who, text)) } else { None }));
+            eprintln!("{:.1} m apart; {:?}; {:?}", st.gap_to(who, id).unwrap_or(99.0), st.get(who).map(|a| (format!("{:?}", a.react), a.pos, a.t, a.plan.len())), st.get(id).map(|a| (format!("{:?}", a.react), a.pos, a.plan.len())));
             if !st.soc.p(id).droid.as_ref().is_some_and(|d| d.on) {
                 break;
             }

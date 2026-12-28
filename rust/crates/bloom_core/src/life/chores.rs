@@ -446,6 +446,8 @@ pub struct Chore {
 /// What is on its mind besides the thing in its hands.
 #[derive(Clone, Debug, Default)]
 pub struct Tend {
+    /// when they last told one of them to hold still for a hand on its neck (`tells_it`)
+    pub neck: f32,
     /// not worth looking for anything to do before then
     pub next: f32,
     /// how many more ways may be looked for, this time of looking
