@@ -473,7 +473,10 @@ func _read(a: Dictionary) -> void:
 	if a["kind"] == "person":
 		if a.get("dist", 0.0) < 3.4:
 			keys = [Prefs.hint("use"), "talk"]
-			if a.get("droid", false):
+			if a.get("works", false) and a.get("lift", false) and a.get("hand", "") != "" and not me["belt"][_slot] is Dictionary:
+				# (whoever hangs in a scrap works, or rides through it in a cup)
+				keys += [Prefs.hint("alt"), a["hand"].to_lower(), Prefs.hint("other"), "what it is made of"]
+			elif a.get("droid", false):
 				# (the right button does the same, for a hand with nothing in it)
 				keys += [Prefs.hint("other") if me["belt"][_slot] is Dictionary else Prefs.hint("alt"), "what it is made of"]
 	else:
@@ -485,7 +488,7 @@ func _read(a: Dictionary) -> void:
 	# (what the right button does with whatever is in the hand is said over the belt; with nothing in it, it is said here. Nothing is said
 	# twice: an arm that lies there is picked up with one key or the other, and kicked with one or the other)
 	var does: PackedStringArray = a["verbs"] if a["kind"] != "person" else PackedStringArray()
-	if a.get("lift", false) and a.get("hand", "") != "" and not me["belt"][_slot] is Dictionary and not does.has("Pick up"):
+	if a.get("lift", false) and a.get("hand", "") != "" and not me["belt"][_slot] is Dictionary and not does.has("Pick up") and not (a["kind"] == "person" and a.get("works", false)):
 		keys += ["Shift " + Prefs.hint("alt") if a["kind"] == "person" else Prefs.hint("alt"), a["hand"].to_lower()]
 	# (and with a weapon's place chosen on the belt the button belongs to the weapon: `_hands` in `player.gd`)
 	var held = me["belt"][_slot]

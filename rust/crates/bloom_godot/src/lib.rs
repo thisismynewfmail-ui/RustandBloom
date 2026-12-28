@@ -45,6 +45,7 @@ mod terrain;
 mod trigger;
 mod works;
 mod works_goods;
+mod works_hand;
 mod works_pages;
 mod works_trial;
 mod works_ways;

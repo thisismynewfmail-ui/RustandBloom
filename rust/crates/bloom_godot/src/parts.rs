@@ -396,6 +396,10 @@ impl Bit {
             n.set_layer_mask(layer);
         }
     }
+    /// The box it fills in its own space, metres, and where in that the joint is that it was on by: as soon as there is anything to be seen of it.
+    pub fn fills(&self) -> Option<(Vec3, Vec3, Affine3A)> {
+        self.node.as_ref().map(|_| (self.lo, self.hi, self.root))
+    }
     /// Is there anything to be seen of it?
     pub fn there(&self) -> bool {
         self.node.is_some()

@@ -246,7 +246,7 @@ impl Stage {
         self.into_the_hand(|st| st.off_the_peg(PLAYER, prop, peg))
     }
     /// Whatever somebody takes who has nothing in their hand is in their hand, and not at the bottom of the bag.
-    fn into_the_hand<T>(&mut self, take: impl FnOnce(&mut Stage) -> T) -> T {
+    pub(super) fn into_the_hand<T>(&mut self, take: impl FnOnce(&mut Stage) -> T) -> T {
         let had: Vec<bool> = self.soc.p(PLAYER).bag.slots.iter().map(|s| s.is_some()).collect();
         let done = take(self);
         let slot = self.you.slot;

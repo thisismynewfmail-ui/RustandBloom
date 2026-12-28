@@ -144,7 +144,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     // what only somebody can do who is in it (`doing`): show one the way, print a page, start when one taps on the glass
     Way, Print, Tap,
     /// the desk of a machine in a scrap works, that somebody else has the levers of (`mill::own_hands`)
-    Levers }
+    Levers,
+    /// a frame that goes by with nobody in it, and takes along whoever does (`mill::touch`)
+    Cling }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -168,7 +170,7 @@ impl Verb {
             Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
             Verb::Patch => "Stop the leaks",
             Verb::Way => "Ask the way", Verb::Print => "Have a page of it", Verb::Tap => "Tap on the glass",
-            Verb::Levers => "Stand to the levers",
+            Verb::Levers => "Stand to the levers", Verb::Cling => "Hold on to it",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -254,6 +256,10 @@ impl Stage {
 
     /// The first thing along the line of sight.
     pub fn aim(&self, eye: Vec3, dir: Vec3, reach: f32) -> Aim {
+        self.aim_but(eye, dir, reach, &|_| false)
+    }
+    /// The same past some whom one is not to see: whoever hangs in a works has swung to one side by the time they are drawn, and it is known elsewhere where to.
+    pub fn aim_but(&self, eye: Vec3, dir: Vec3, reach: f32, but: &dyn Fn(Id) -> bool) -> Aim {
         let store = self.store.clone();
         let mut r = Reader::new(&store);
         let dir = dir.normalize_or(Vec3::NEG_Z);
@@ -340,7 +346,7 @@ impl Stage {
         // (somebody up on the box is not to be had by the sleeve)
         let within = |id: Id, far: f32, best: &Aim| matches!(best, Aim::Wheels { id: v, dist, .. } if *dist <= far && self.get(id).is_some_and(|a| a.ride.is_some_and(|r| r.0 == *v)));
         let mine = self.in_hand(PLAYER);
-        for s in self.shades.iter().filter(|s| s.id != PLAYER && Some(s.id) != mine) {
+        for s in self.shades.iter().filter(|s| s.id != PLAYER && Some(s.id) != mine && !but(s.id)) {
             let (lo, hi) = super::fight::hull(s);
             if within(s.id, far, &best) {
                 continue;
@@ -580,6 +586,8 @@ impl Stage {
                 let q = self.soc.p(*id);
                 let known = q.tie(PLAYER).map_or(0.0, |t| t.known) > 0.08 || self.soc.p(PLAYER).tie(*id).is_some_and(|t| t.known > 0.08);
                 let what = |w: &str| if q.alive() { w.to_string() } else { "dead".into() };
+                // (whoever is in a scrap works has a plate on them, and it says so there)
+                if let Some(plate) = self.on_the_plate(*id) { return (if known { q.name() } else { what(q.stranger(&self.soc.clock)) }, plate); }
                 if known { (q.name(), what(q.role.title())) } else { (what(q.stranger(&self.soc.clock)), String::new()) }
             }
             Aim::Prop { prop, .. } if prop.kind == p::BLOSSOM => {

@@ -894,3 +894,21 @@ fn as_one_sees(l: &Lump) -> PersonLook {
     (p.outfit, p.seed, p.droid) = (Default::default(), l.limb.seed as u64, Some(Arc::new(Shell::lump(l))));
     p
 }
+
+// ------------------------------------------------------------------------------------------ for whoever has a hand there (`works_hand.rs`)
+impl Works {
+    /// Every house in sight, and all that is under way in it.
+    pub(crate) fn in_sight(&self) -> impl Iterator<Item = (Here<'_>, &Ways)> + '_ {
+        self.houses.iter().map(|h| (h.here(), &h.ways))
+    }
+    pub(crate) fn goods(&self) -> &Goods {
+        &self.goods
+    }
+    /// Somebody has walked into whoever wears that docket there, or has pulled at them: so fast, metres a second.
+    pub(crate) fn jostled(&mut self, no: u64, tok: Tok, by: Vec3) {
+        let Some(h) = self.houses.iter_mut().find(|h| h.no == no) else { return };
+        let mut ways = std::mem::take(&mut h.ways);
+        ways.jostled(&h.here(), tok, by);
+        h.ways = ways;
+    }
+}

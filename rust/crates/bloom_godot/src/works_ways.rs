@@ -8,6 +8,7 @@
 //! What it costs is what is to be seen of it. All ways of a floor, with everything on them that is alike (cups, trays, pegs, baskets), are one model, of which only what moves is
 //! said anew; a frame has a model of its own, but only as long as somebody can see it. Whoever hangs behind a wall hangs there, and swings not.
 
+use crate::cast::meets_box;
 use crate::heads::round_it;
 use crate::mill::{Cooked, Floor, Kind};
 use crate::milled::Milled;
@@ -86,6 +87,30 @@ struct Yard {
     drawn: Vec<bool>,
     of: Vec<u8>,
     shapes: FxHashMap<Bears, Shape>,
+    /// the belts, as whoever walks into them finds them
+    beds: Vec<Bed>,
+}
+/// So much of a belt as is straight: how much room that takes up in the house, and which way it goes.
+struct Bed {
+    tr: Tr,
+    lo: Vec3,
+    hi: Vec3,
+    way: Vec3,
+}
+/// All the belts of a house in pieces no longer than half a pace.
+fn beds(net: &Net, drawn: &[bool]) -> Vec<Bed> {
+    let mut v = vec![];
+    for (t, w) in net.ways.iter().enumerate().filter(|q| q.1.kind == Goes::Belt && drawn[q.0]) {
+        let n = (w.long() / 0.5).ceil().max(1.0) as i32;
+        for i in 0..n {
+            let (a, b) = (w.at(w.long() * i as f32 / n as f32).0, w.at(w.long() * (i + 1) as f32 / n as f32).0);
+            let way = (b - a).normalize_or(Vec3::Z);
+            let side = Vec3::new(way.z, 0.0, -way.x).normalize_or(Vec3::X).abs() * (ways::WIDE * 0.5 + 0.06);
+            let (lo, hi) = (a.min(b) - side, a.max(b) + side);
+            v.push(Bed { tr: t as Tr, lo: lo - Vec3::Y * 0.24, hi, way });
+        }
+    }
+    v
 }
 enum Came { Yard(Arc<Yard>, usize), Part(usize, Arc<Part>, Option<Cooked>) }
 
@@ -140,7 +165,8 @@ fn builds(n: u8, known: Vec<Kind>, eye: Vec3, to: Sender<Came>) {
     let mut of = vec![0u8; net.ways.len()];
     for (i, v) in groups.iter().enumerate() { for t in v { of[*t as usize] = i as u8; } }
     let all = groups.len();
-    let yard = Arc::new(Yard { net, drawn, of, shapes: forms });
+    let beds = beds(&net, &drawn);
+    let yard = Arc::new(Yard { net, drawn, of, shapes: forms, beds });
     if to.send(Came::Yard(yard.clone(), all)).is_err() { return; }
     let solid = stands(n);
     for (i, v) in groups.iter().enumerate() {
@@ -680,6 +706,90 @@ impl Ways {
         }
         // (it is there: a few times a second will do from now on)
         r.held = Some(Held::default());
+    }
+
+    // ------------------------------------------------------------- for the hand (`works_hand.rs`)
+
+    /// How much room something takes up that has neither a doll nor a node of its own (a frame with nobody in it, a basket, a shovelful of scrap), and where it is, in the house's room.
+    fn takes_up(&self, yard: &Yard, r: &Rider, p: &Piece) -> Option<(Affine3A, Vec3, Vec3)> {
+        let v = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+        let how = mount(yard.net.way(r.tr));
+        let (lo, hi) = match (how, &p.is) {
+            (Mount::Frame, Seen::Empty) => (v(-0.50, -2.28, -0.20), v(0.50, -0.42, 0.30)),
+            (Mount::Basket, _) => (v(-0.22, -0.52, -0.17), v(0.22, 0.04, 0.17)),
+            (Mount::Tray, Seen::Load { hot: true, .. }) => (v(-0.32, -0.80, -0.32), v(0.32, -0.34, 0.32)),
+            (Mount::Tray, Seen::Load { .. }) => (v(-0.28, TRAY, -0.28), v(0.28, TRAY + 0.24, 0.28)),
+            (_, Seen::Load { .. }) => (v(-0.30, 0.0, -0.30), v(0.30, 0.24, 0.30)),
+            _ => return None,
+        };
+        let lean = if matches!(how, Mount::Frame | Mount::Basket | Mount::Tray) { leans(&r.swing) } else { Quat::IDENTITY };
+        Some((r.at * Affine3A::from_quat(lean), lo, hi))
+    }
+    /// The first of those that a line of sight meets, and how far off that is; and its corners, in the world.
+    pub(crate) fn met(&self, h: &Here, eye: Vec3, dir: Vec3, reach: f32) -> Option<(Tok, f32, [Vec3; 8])> {
+        let yard = self.yard.as_ref()?;
+        let mut best: Option<(Tok, f32, [Vec3; 8])> = None;
+        for (_, p) in h.look.ways.iter().flat_map(|w| &w.on) {
+            let Some(r) = self.all.get(&p.tok).filter(|r| r.dist < reach + 3.0) else { continue };
+            let Some((at, lo, hi)) = self.takes_up(yard, r, p) else { continue };
+            let at = h.room * at;
+            let Some(t) = meets_box(eye, dir, &at, lo, hi).filter(|t| *t < best.as_ref().map_or(reach, |b| b.1)) else { continue };
+            best = Some((p.tok, t, std::array::from_fn(|i| at.transform_point3(Vec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })))));
+        }
+        best
+    }
+    /// Where one would let go of something: on which way, and so many metres along it. As far as whoever looks can tell; whether it may lie there is for others to say.
+    pub(crate) fn aims_at(&self, h: &Here, eye: Vec3, dir: Vec3, reach: f32) -> Option<(Tr, f32, f32)> {
+        let yard = self.yard.as_ref()?;
+        let own = h.room.inverse();
+        let (e, d) = (own.transform_point3(eye), own.transform_vector3(dir));
+        let mut best: Option<(f32, Tr, f32, f32)> = None;
+        for (t, w) in yard.net.ways.iter().enumerate().filter(|q| yard.drawn[q.0]) {
+            let (over, wide) = match w.kind { Goes::Cups => (0.28, 0.30), Goes::Belt => (0.06, 0.46), Goes::Line => (-0.32, 0.34), _ => continue };
+            let (s0, far) = w.track.near(e + d * 1.6);
+            if far > reach { continue; }
+            let mut s = (s0 - 3.2).max(0.0);
+            while s <= (s0 + 3.2).min(w.long()) {
+                let p = w.at(s).0 + Vec3::Y * over;
+                let along = (p - e).dot(d);
+                let off = (p - e - d * along).length();
+                if along > 0.3 && along < reach && off < wide && best.is_none_or(|b| off / wide < b.0) { best = Some((off / wide, t as Tr, s, along)); }
+                s += 0.08;
+            }
+        }
+        best.map(|b| (b.1, b.2, b.3))
+    }
+    /// A frame with nobody in it: from its own space (the rail at nought) to the world, how fast it goes, and which way; nothing, if it has gone in somewhere.
+    pub(crate) fn frame(&self, h: &Here, tok: Tok) -> Option<(Affine3A, f32)> {
+        let r = self.all.get(&tok).filter(|r| r.beat == self.beat)?;
+        let yard = self.yard.as_ref()?;
+        (mount(yard.net.way(r.tr)) == Mount::Frame).then(|| (h.room * r.at * Affine3A::from_quat(leans(&r.swing)), r.speed))
+    }
+    /// The frames with nobody in them whose hooks are near a place in the world: under which docket, and where the hooks are.
+    pub(crate) fn hooks_near(&self, h: &Here, at: Vec3, far: f32) -> Vec<(Tok, Affine3A)> {
+        h.look.ways.iter().flat_map(|w| &w.on).filter(|q| matches!(q.1.is, Seen::Empty)).filter_map(|(_, p)| Some((p.tok, self.frame(h, p.tok)?.0))).filter(|(_, f)| (Vec3::from(f.translation) - at).length() < far).collect()
+    }
+    /// Something has walked into whoever wears that docket, or has pulled at it: so fast, in the world, metres a second.
+    pub(crate) fn jostled(&mut self, h: &Here, tok: Tok, by: Vec3) {
+        let Some(r) = self.all.get_mut(&tok) else { return };
+        let own = (h.room * r.at).inverse().transform_vector3(by);
+        // (its foot goes ahead when it is turned about x, and to the right about z)
+        r.swing.knock([-own.z / 1.5, own.x / 1.5]);
+        r.until = r.until.min(0.0);
+        r.next = r.next.min(0.4);
+    }
+    /// What one can stand on that goes somewhere, between two corners in the world: how much room it takes up, and how whoever stands on it is carried, metres a second.
+    pub(crate) fn beds(&self, h: &Here, lo: Vec3, hi: Vec3, out: &mut Vec<([f32; 6], Vec3)>) {
+        let Some(yard) = self.yard.as_ref() else { return };
+        let back = h.room.inverse();
+        let (a, b) = (back.transform_point3(lo), back.transform_point3(hi));
+        let (a, b) = (a.min(b), a.max(b));
+        for q in yard.beds.iter().filter(|q| q.lo.cmplt(b).all() && q.hi.cmpgt(a).all()) {
+            let (p, r) = (h.room.transform_point3(q.lo), h.room.transform_point3(q.hi));
+            let (p, r) = (p.min(r), p.max(r));
+            let v = self.runs.speed.get(q.tr as usize).copied().unwrap_or(0.0) * h.pace.min(1.0);
+            out.push(([p.x, p.y, p.z, r.x, r.y, r.z], h.room.transform_vector3(q.way) * v));
+        }
     }
 
     // ------------------------------------------------------------- what they look at

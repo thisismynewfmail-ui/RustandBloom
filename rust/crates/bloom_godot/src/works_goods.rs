@@ -3,13 +3,14 @@
 //! Each of them has one node for as long as it is in sight, whoever has it just now, a grip or a table or a belt ([`Moment::lies`](crate::works::Moment::lies)). So it goes from one to
 //! the other as it is, and nothing is taken away and hung up again under one's eyes. Limbs are drawn by whoever draws limbs (`parts.rs`); blocks are packed here, on a thread of their own.
 
+use crate::cast::meets_box;
 use crate::parts::{self, Bit};
 use bloom_core::droid::pressed::{self, How};
 use bloom_core::droid::Lump;
 use bloom_core::life::mill::look::{Piece, Seen};
 use bloom_core::life::mill::victims::clip;
 use crossbeam_channel::{unbounded, Receiver, Sender};
-use glam::Affine3A;
+use glam::{Affine3A, Vec3};
 use godot::classes::Node3D;
 use godot::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -25,6 +26,8 @@ const LONG: u32 = 900;
 struct Good {
     bit: Bit,
     beat: u32,
+    /// where it was put last, as whoever put it there said it: a limb by its joint, a block by its middle
+    at: Affine3A,
 }
 /// A block that is to be packed.
 struct Job {
@@ -83,8 +86,8 @@ impl Goods {
         // (light is looked at now and then: nothing here goes that fast)
         let looks = b.wrapping_add(key as u32) % 6 == 0;
         let fresh = !self.all.contains_key(&key);
-        let g = self.all.entry(key).or_insert_with(|| Good { bit: Bit::default(), beat: b });
-        g.beat = b;
+        let g = self.all.entry(key).or_insert_with(|| Good { bit: Bit::default(), beat: b, at: *at });
+        (g.beat, g.at) = (b, *at);
         let was = g.bit.there();
         let there = match &p.is {
             Seen::Part(l) => g.bit.hang(on, l, at, 1),
@@ -120,5 +123,14 @@ impl Goods {
     }
     pub fn count(&self) -> usize {
         self.all.len()
+    }
+    /// Does a line of sight meet it where it lies? How far off; and its corners, in the world.
+    pub fn met(&self, key: u64, p: &Piece, eye: Vec3, dir: Vec3, reach: f32) -> Option<(f32, [Vec3; 8])> {
+        let g = self.all.get(&key).filter(|g| g.bit.there() && (Vec3::from(g.at.translation) - eye).length() < reach + 1.6)?;
+        let (lo, hi, root) = g.bit.fills()?;
+        // (a limb hangs by its joint, and that is not where its own nought is)
+        let at = if matches!(p.is, Seen::Part(_)) { g.at * root.inverse() } else { g.at };
+        let t = meets_box(eye, dir, &at, lo - 0.03, hi + 0.03).filter(|t| *t < reach)?;
+        Some((t, std::array::from_fn(|i| at.transform_point3(Vec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })))))
     }
 }

@@ -1220,3 +1220,73 @@ pub fn in_hand(grip: &Affine3A, id: u16, right: bool) -> Affine3A {
     // models are in texels already, but the mesh is in blocks
     *grip * Affine3A::from_translation(palm) * Affine3A::from_quat(up) * Affine3A::from_translation(Vec3::new(0.0, -hold, 0.0))
 }
+
+// ---------------------------------------------------------------- for whoever points at somebody who hangs in a works, or walks into them (`works_hand.rs`)
+
+/// Where a line of sight meets somebody as they are drawn: how far along it that is, how far up them (0 the soles .. 1 the crown), and on which side of their middle (-1 .. 1, to their right).
+#[derive(Clone, Copy, Debug)]
+pub struct Met {
+    pub dist: f32,
+    pub high: f32,
+    pub side: f32,
+}
+/// How far along a line of sight something round is met that goes from one place to another and is so thick.
+pub(crate) fn meets_round(eye: Vec3, dir: Vec3, a: Vec3, b: Vec3, r: f32) -> Option<f32> {
+    let (u, w) = (b - a, eye - a);
+    let (uu, ud) = (u.length_squared().max(1e-6), u.dot(dir));
+    let den = uu - ud * ud;
+    let s = if den > 1e-6 { (w.dot(u) - ud * w.dot(dir)) / den } else { 0.0 }.clamp(0.0, 1.0);
+    let t = s * ud - w.dot(dir);
+    let off = (w + dir * t - u * s).length_squared();
+    (off < r * r).then(|| t - (r * r - off).sqrt()).filter(|t| *t > -r)
+}
+/// The same for a box, however that is turned: from its own metres to the world's.
+pub(crate) fn meets_box(eye: Vec3, dir: Vec3, at: &Affine3A, lo: Vec3, hi: Vec3) -> Option<f32> {
+    let own = at.inverse();
+    let d = own.transform_vector3(dir).map(|v| if v.abs() < 1e-6 { 1e6 } else { 1.0 / v });
+    space::ray_box(own.transform_point3(eye), d, lo, hi).map(|h| h.0)
+}
+impl Doll {
+    /// The box that whoever is only a head fills, or a block: in their own space, metres.
+    fn boxed(&self) -> Option<(Vec3, Vec3)> {
+        let rig = self.rig.bind();
+        if let Some(q) = rig.figure().and_then(|f| f.pressed.as_ref()) {
+            let s = Vec3::from(q.size);
+            return Some((Vec3::new(-0.5 * s.x, 0.0, -0.5 * s.z), Vec3::new(0.5 * s.x, s.y, 0.5 * s.z)));
+        }
+        let a = rig.anim.as_ref().filter(|a| !a.has_trunk())?;
+        // (a hair larger than it is: nobody aims at the tip of a nose)
+        let (s, end) = (laid::size(&a.shape) * 1.10, a.frames.0[B::Head.i()].transform_point3(-a.rest.at(B::Head)) / 32.0);
+        Some((end - Vec3::new(0.5 * s.x, 0.0, 0.5 * s.z), end + Vec3::new(0.5 * s.x, s.y, 0.5 * s.z)))
+    }
+}
+impl Cast {
+    /// Does a line of sight meet somebody, just as they are drawn, limb by limb?
+    pub fn met(&self, id: Id, eye: Vec3, dir: Vec3, reach: f32) -> Option<Met> {
+        let d = self.dolls.get(&id).filter(|d| !d.hidden)?;
+        if (d.pos - eye).length() > reach + 2.4 { return None; }
+        if let Some((lo, hi)) = d.boxed() {
+            let t = meets_box(eye, dir, &d.node, lo, hi).filter(|t| *t < reach)?;
+            let p = d.node.inverse().transform_point3(eye + dir * t);
+            return Some(Met { dist: t, high: ((p.y - lo.y) / (hi.y - lo.y).max(0.01)).clamp(0.02, 0.99), side: (p.x / (hi.x - lo.x).max(0.01) * 2.0).clamp(-1.0, 1.0) });
+        }
+        let rig = d.rig.bind();
+        let a = rig.anim.as_ref()?;
+        let t = rounds_at(a, &d.node, Vec3::ZERO).into_iter().filter(|r| r.r > 0.0).filter_map(|r| meets_round(eye, dir, r.a, r.b, r.r + 0.02)).fold(f32::MAX, f32::min);
+        if t >= reach { return None; }
+        let p = d.node.inverse().transform_point3(eye + dir * t.max(0.0));
+        Some(Met { dist: t.max(0.0), high: (p.y / d.now.tall.max(0.4)).clamp(0.02, 0.99), side: (p.x / 0.26).clamp(-1.0, 1.0) })
+    }
+    /// The solid parts of whoever something has hold of near a place, and whose they are: legs that come by at the height of one's face.
+    pub fn round_about(&self, at: Vec3, r: f32) -> Vec<(Id, Vec<Round>)> {
+        self.dolls.iter().filter(|(id, d)| !d.hidden && self.milled.contains_key(*id) && (d.pos - at).length() < r + 1.6).filter_map(|(id, d)| {
+            if let Some((lo, hi)) = d.boxed() {
+                let (m, h) = ((lo + hi) * 0.5, (hi - lo) * 0.5);
+                let c = d.node.transform_point3(m);
+                return Some((*id, vec![Round { a: c, b: c, r: h.x.max(h.z), vel: d.vel }]));
+            }
+            let rig = d.rig.bind();
+            Some((*id, rounds_at(rig.anim.as_ref()?, &d.node, d.vel).into_iter().filter(|q| q.r > 0.0).collect()))
+        }).collect()
+    }
+}
