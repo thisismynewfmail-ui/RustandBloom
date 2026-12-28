@@ -442,6 +442,11 @@ pub(crate) fn lies(b: &Bench) -> Vec<Option<Lie>> {
 
 /// Lay a skin over everything it may go over.
 pub fn lay(b: &mut Bench, k: &Skin, d: &mut Dice) {
+    lay_round(b, k, d, false);
+}
+/// The same; `heed`: but not over what somebody has drawn, in whatever colours that is. (What was copied off a picture square by
+/// square is to look like the picture.)
+pub fn lay_round(b: &mut Bench, k: &Skin, d: &mut Dice, heed: bool) {
     let seed = d.next();
     if k.is_none() {
         return;
@@ -484,7 +489,7 @@ pub fn lay(b: &mut Bench, k: &Skin, d: &mut Dice) {
         let (top, back) = (l.at.y.max(far.y).round() as i32, (hi.z - l.at.z.max(far.z)).round() as i32);
         for v in 0..t.h {
             for u in 0..t.w {
-                let Some(step) = t.step(u, v) else { continue };
+                let Some(step) = t.step(u, v).filter(|_| !heed || t.by[(v * t.w + u) as usize] != 1) else { continue };
                 let p = l.at + l.along * (u as f32 + 0.5) + l.down * (v as f32 + 0.5);
                 let up = match t.way {
                     Facing::Side | Facing::End => l.at.y.round() as i32 - 1 - v,

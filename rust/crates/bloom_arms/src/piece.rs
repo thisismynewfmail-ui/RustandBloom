@@ -238,7 +238,7 @@ impl Piece {
             let w: Vec<f32> = coat.book.iter().map(|p| if p.least <= self.grade { p.weight } else { 0.0 }).collect();
             skins[0] = (coat.book[d.weighted(&w)].skin)(&look, &mut d);
         }
-        skins.iter().for_each(|s| crate::skin::lay(b, s, &mut d));
+        skins.iter().for_each(|s| crate::skin::lay_round(b, s, &mut d, told));
         // blades have a book of their own, unless what lies over the rest lies over them as well
         if !told && skins.iter().all(|s| s.is_none() || s.on & crate::skin::BLADE == 0) {
             let mut d = self.dice("steel");
