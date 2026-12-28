@@ -8,8 +8,10 @@ extends RefCounted
 ##   pic lamp_4 cols=2             a picture from every place, on one sheet: /abs/folder/lamp_4.png
 ##   hour 22                       (only the house by itself)
 ##   open try=cuber:cube ahead=60  the house anew, with other words (only the house by itself)
+##   sight 16                       nothing farther off than that is drawn: a picture of one machine takes a third of the time
 ##   free 13,2,6>0,1,0 40           how far it is from there, that way, to something solid (in the house's own room)
 ##   shader hearth.gdshaderinc     the text of that one is read again, and whatever uses it is put together anew
+##   list                          every station there is, where it stands and which way it looks
 ##   cost                          what a frame has taken since one asked last
 ##   quit
 
@@ -65,6 +67,10 @@ static func serve(at: Node, w: BloomWorld, a: Dictionary, look: Callable, step: 
 					if anew.is_valid():
 						await anew.call(words)
 					places = Works.places_of(w, words)
+				"list":
+					Works.places_of(w, words.merged({"list": "1"}, true))
+				"sight":
+					at.get_viewport().get_camera_3d().far = float(q[1])
 				"free":
 					var room := Works.room_of(w)
 					for v in q[1].split("|"):
@@ -76,7 +82,7 @@ static func serve(at: Node, w: BloomWorld, a: Dictionary, look: Callable, step: 
 						var r: Resource = load("res://shaders/" + n)
 						r.code = FileAccess.get_file_as_string("res://shaders/" + n)
 				"cost":
-					print("%d frames; %s" % [frames, w.heads_ready()])
+					print("%d frames; %s; bodies %s" % [frames, w.heads_ready(), w.cast_size()])
 					for v in w.laps():
 						if v[1] / maxf(frames, 1) > 0.02 or v[2] > 4.0:
 							print("%s: %.3f ms a frame, the longest %.2f" % [v[0], v[1] / maxf(frames, 1), v[2]])

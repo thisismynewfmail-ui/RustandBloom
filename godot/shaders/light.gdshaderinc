@@ -86,6 +86,13 @@ vec3 light_by(vec4 cell, vec3 n, vec3 from, vec3 w) {
 	return light_round(kindled(cell, w), n, from) + fire_on(w, n);
 }
 
+// In a house of the works nobody's face is lost in the dark: what little there is comes from where one stands who looks at them (`view`: toward one's eyes, as far as they are), and no farther than a room goes.
+vec3 before_one(vec3 n, vec3 view, vec3 w) {
+	float far = length(view);
+	if (works_dusk.y <= 0.0 || far > 15.0 || !by_the_fire(w)) return vec3(0.0);
+	return mix(vec3(0.95, 0.92, 0.88), works_hue.rgb, 0.45) * (0.018 + 0.062 * max(dot(n, view) / max(far, 0.01), 0.0)) * (1.0 - smoothstep(6.0, 15.0, far));
+}
+
 // Colour that living things take from climate and season. Textures carry only value.
 vec3 foliage(vec4 c, bool grass, float season) {
 	// (roots go deeper than grass: a tree in dry country keeps its green)

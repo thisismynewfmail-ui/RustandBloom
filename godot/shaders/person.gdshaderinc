@@ -81,7 +81,7 @@ void fragment() {
 	float glow = step(0.9, mark) * step(mark, 0.985);
 	vec3 a = n * n;
 	float face = a.x * 0.74 + a.z * 0.88 + a.y * (n.y > 0.0 ? 1.04 : 0.50);
-	vec3 about = light_by(cell_light, n, lamp_from.xyz, wpos);
+	vec3 about = light_by(cell_light, n, lamp_from.xyz, wpos) + before_one(n, CAMERA_POSITION_WORLD - wpos, wpos);
 	// and what is only lit from behind, as an android's eyes are: one sees it across a dark room, and hardly by day
 	glow += step(0.80, mark) * step(mark, 0.895) * mix(0.26, 0.07, smoothstep(0.04, 0.45, max(about.r, max(about.g, about.b))));
 #ifdef PRESSED

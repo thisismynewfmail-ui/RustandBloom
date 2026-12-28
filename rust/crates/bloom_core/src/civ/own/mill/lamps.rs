@@ -337,9 +337,9 @@ impl List {
         for x in [x0 + 3, x1 - 3] { self.hangs(Make::Strip, 6, "", own, (x, 11, z0 + 3), 0.0, "one window of the office is lit all night"); }
         // ================ the Store
         let (x0, z0, x1, z1) = h.store;
-        for z in (z0 + 3..=z1 - 2).step_by(4) { self.hangs(Make::Strip, 0, "store", own, (x0 + 3, 10, z), 90.0, "the faces in the racks along the wall"); }
-        for x in (x0 + 5..x1 - 1).step_by(4) { self.hangs(Make::Strip, 0, "store", own, (x, 10, z1 - 3), 180.0, "the faces in the racks behind the counter"); }
-        for (x, z) in [(x0 + 3, z0 + 3), (x1 - 3, z0 + 7)] { self.hangs(Make::Tube, 0, "store", own, (x, 6, z), 0.0, "the shop is open"); }
+        for z in (z0 + 4..=z1 - 2).step_by(4) { self.hangs(Make::Strip, 0, "store", own, (x0 + 3, 10, z), 90.0, "the faces in the racks along the wall"); }
+        for x in (x0 + if k { 6 } else { 5 }..x1 - 1).step_by(4) { self.hangs(Make::Strip, 0, "store", own, (x, 10, z1 - 3), 180.0, "the faces in the racks behind the counter"); }
+        for (x, z) in [if k { (x0 + 4, z0 + 5) } else { (x0 + 3, z0 + 3) }, (x1 - 3, z0 + 7)] { self.hangs(Make::Tube, 0, "store", own, (x, 6, z), 0.0, "the shop is open"); }
         self.add(Make::Letters, 0, "store", n, super::street::written(h, if k { "USED" } else { "BUY" }).into_iter().map(|(x, y, z)| (x, y, z, Make::Letters.block(k))), "it says so");
         // ================ the yard: the head of the staff's stair, whoever watches it, the gate
         self.hangs(Make::Watch, 0, "", Fixture::Cage, (1, 5, 9), 0.0, "here is the stair");
@@ -376,7 +376,7 @@ pub(super) fn hang(k: &mut Work, h: &House) {
 mod tests {
     use super::*;
 
-    /// Whoever is worked on is seen: over every machine under the street there is a lamp. And up in the hall, the shop and the yard each hangs from something.
+    /// Whoever is worked on is seen: over every machine under the street there is a lamp; or it stands down there by the fires, or by a basket of embers, where cranes go to and fro and nothing can hang.
     #[test]
     fn over_every_machine_there_is_a_lamp() {
         let mut bad = vec![];
@@ -385,7 +385,8 @@ mod tests {
             for m in layout(house).machines.iter().filter(|m| !m.make.is_empty() && m.floor < 0) {
                 let own: Vec<String> = all.iter().filter(|l| l.of == m.id && l.make == Make::Over).map(|l| format!("{:?} at {:.1}", l.fixture.map(|f| f.0), l.at)).collect();
                 println!("{house} {:12} {:?}: {}", m.id, m.floor, own.join(", "));
-                if own.is_empty() { bad.push(format!("{} of house {house}", m.id)); }
+                let near = |q: &Lamp| matches!(q.make, Make::Brazier | Make::Bed) && q.at.distance(m.spot([0.0, 1.0, -1.5])) < 7.0;
+                if own.is_empty() && !all.iter().any(near) && !matches!(m.make, "furnace" | "cast" | "forge" | "ladle") { bad.push(format!("{} of house {house}", m.id)); }
             }
         }
         assert!(bad.is_empty(), "there is no lamp over {}", bad.join(", "));

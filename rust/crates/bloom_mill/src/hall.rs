@@ -107,12 +107,12 @@ impl Default for Dusk {
 impl Dusk {
     /// The municipal house: amber and rust, as if it had been standing in a grate for a hundred years.
     pub const METRO: Dusk = Dusk {
-        flood: 0.50, steep: 1.50, own: 0.80, hue: [1.0, 0.50, 0.17], feet: 0.045, shaft: 0.95, climbs: 18.0, column: 0.022, fire: 1.0, lamp: 4.4, cone: 1.0, small: 1.0, halo: 1.0, flash: 1.0,
+        flood: 0.50, steep: 1.50, own: 0.80, hue: [1.0, 0.50, 0.17], feet: 0.045, shaft: 0.95, climbs: 18.0, column: 0.022, fire: 1.0, lamp: 5.2, cone: 1.8, small: 1.0, halo: 1.0, flash: 1.0,
         soot: 1.0, upstairs: 0.62, haze: [0.020, 0.0066, 0.0007], eye: 1.20, embers: 5.0,
     };
     /// The black one: carbide, and blood; and a good deal less of either.
     pub const KURO: Dusk = Dusk {
-        flood: 0.36, steep: 1.65, own: 0.85, hue: [0.86, 0.90, 1.0], feet: 0.040, shaft: 0.72, climbs: 15.0, column: 0.018, fire: 0.85, lamp: 5.0, cone: 1.15, small: 0.9, halo: 0.9, flash: 1.0,
+        flood: 0.36, steep: 1.65, own: 0.85, hue: [0.86, 0.90, 1.0], feet: 0.040, shaft: 0.72, climbs: 15.0, column: 0.018, fire: 0.85, lamp: 6.0, cone: 2.0, small: 0.9, halo: 0.9, flash: 1.0,
         soot: 1.0, upstairs: 0.55, haze: [0.0088, 0.0024, 0.0018], eye: 1.15, embers: 3.0,
     };
     pub fn of(house: u8) -> Dusk {
