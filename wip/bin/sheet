@@ -1,0 +1,9 @@
+#!/bin/bash
+# sheet <name> args.. : builds the workshop against $ATELIER (default: the main tree) and draws to <name>.png in $S/pic, or to an absolute path
+S=/tmp/claude-0/s/988394540130/scratchpad
+export ATELIER="${ATELIER:-/home/user/RustandBloom}"
+T="$S/atelier_target/$(echo "$ATELIER" | md5sum | cut -c1-8)"
+cd $S/atelier && CARGO_TARGET_DIR="$T" nice -n ${NICE:--8} cargo build -q --bin sheet 2>&1 | grep -E "^(error|warning: unused)" -A8 | head -${LINES_MAX:-60}
+[ "${PIPESTATUS[0]}" -ne 0 ] && exit 1
+o="$1"; shift; case "$o" in /*) ;; *) o="$S/pic/$o.png";; esac
+"$T/debug/sheet" "$o" "$@"

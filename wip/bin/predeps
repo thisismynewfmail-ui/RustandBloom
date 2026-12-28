@@ -1,0 +1,11 @@
+#!/bin/bash
+cd /home/user/RustandBloom/rust
+P=$(cargo metadata --format-version 1 --offline 2>/dev/null | python3 -c "
+import json,sys
+m=json.load(sys.stdin); own={p['id'] for p in m['packages'] if p['source'] is None}
+d={x['pkg'] for n in m['resolve']['nodes'] if n['id'] in own for x in n['deps']}-own
+print(' '.join('-p '+p['name']+'@'+p['version'] for p in m['packages'] if p['id'] in d))")
+echo "$P"
+nice -n 15 cargo build --release $P 2>&1 | tail -2
+nice -n 15 cargo build --release --target x86_64-pc-windows-gnu $P 2>&1 | tail -2
+echo "done $(date +%H:%M:%S)"

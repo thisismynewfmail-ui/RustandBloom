@@ -1,0 +1,15 @@
+#!/bin/bash
+# keep: every eight minutes, whatever the seven have got done is committed, so that nothing can be lost
+cd /home/user/RustandBloom
+end=$(( $(date +%s) + ${1:-7000} ))
+while [ $(date +%s) -lt $end ]; do
+  sleep 480
+  [ -e .git/index.lock ] && continue
+  if [ -n "$(git status --porcelain | head -1)" ]; then
+    n=$(git status --porcelain | wc -l); f=$(git status --porcelain | awk '{print $2}' | xargs -n1 basename | head -6 | tr '\n' ' ')
+    git add -A && git commit -q -m "Work on the scrap works goes on: ${f}and $n files in all
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CwPqK3WpDoPTd7fSfSaMYY" && echo "$(date +%H:%M) kept $n files: $(git log --oneline -1 | cut -c1-90)"
+  fi
+done
