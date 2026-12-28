@@ -1,0 +1,4 @@
+#!/bin/bash
+# news <name>: whatever the lead has written into $S/tb/news.txt since that one saw it last (handin and lb call it)
+S=/tmp/claude-0/s/988394540130/scratchpad; N=$S/tb/news.txt; M=$S/tb/news_seen_${1:-all}; [ -f $N ] || exit 0
+n=$(wc -l < $N); m=$(cat $M 2>/dev/null || echo 0); [ "$n" -gt "$m" ] && { echo "--- NEWS FROM THE LEAD ---"; tail -n +$((m+1)) $N; echo "---"; echo $n > $M; }; exit 0

@@ -1,0 +1,5 @@
+#!/bin/bash
+# as soon as the approved version is built, what it holds of the memory goes down to what it needs for measuring; so the gate can go on
+S=/tmp/claude-0/s/988394540130/scratchpad; P=$1
+while [ -e /proc/$P ] && [ ! -x $S/h_lock/people ]; do sleep 2; done
+[ -e /proc/$P ] && { $S/bin/mem free $P; $S/bin/mem take 1500 test $P "the approved bodies"; }

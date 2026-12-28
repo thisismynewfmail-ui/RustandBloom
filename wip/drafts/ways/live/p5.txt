@@ -1,0 +1,22 @@
+func pic(name: String, a: Vector3, b: Vector3, secs := 0.4) -> void:
+	await l.ready_there(a, b, 25.0)
+	await l.goes_on(secs, a, b)
+	await l.shot(a, b)
+	l.save(name, 1)
+
+func go() -> void:
+	game.args["culture"] = "3"
+	var m = l.mill()
+	d._late = 300.0
+	game.hud.visible = false
+	if not await m._down(Vector3(7.8, -13.0, 17.0)): return
+	var a := Vector3(8.0, -11.4, 17)
+	var b := Vector3(13.5, -11, 18)
+	await l.ready_there(a, b, 60.0)
+	await l.goes_on(6.0, a, b)
+	await pic("k1_across14", a, b)
+	await pic("k2_down7", Vector3(13.5, -4.4, 9.4), Vector3(13.5, -10, 18))
+	await pic("k3_up28", Vector3(19.4, -25.4, 18), Vector3(12.5, -20, 17))
+	await pic("k4_ring21", Vector3(7.6, -18.4, 18), Vector3(12.5, -16.4, 16))
+	await pic("k5_vault", Vector3(8.2, -18.4, 18), Vector3(4.0, -18.2, 18))
+	await pic("k6_deck", Vector3(19.4, -32.4, 12), Vector3(13, -40, 18))

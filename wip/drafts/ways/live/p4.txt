@@ -1,0 +1,95 @@
+func pic(name: String, a: Vector3, b: Vector3, secs := 0.4) -> void:
+	await l.ready_there(a, b, 25.0)
+	await l.goes_on(secs, a, b)
+	await l.shot(a, b)
+	l.save(name, 1)
+
+## With one's eyes on somebody overhead, and all that stands on the page.
+func hand(m: RefCounted, name: String) -> void:
+	w.live(true, 1.0)
+	await m._empty()
+	for go in 30:
+		var v: Array = m._there("body", "on").filter(func(q): return String(q["where"]).begins_with("loop") or String(q["where"]).begins_with("in.") or String(q["where"]).begins_with("out."))
+		if v.is_empty():
+			await d._wait(1.0); continue
+		var q: Dictionary = v[go % mini(v.size(), 4)]
+		await m._under(q, Vector3.ZERO)
+		if not await m._on(q["tok"], q["id"], 2.0) or game.player.aimed["dist"] > 3.35: continue
+		game.hud.visible = true
+		w.live(false, 1.0)
+		await d._wait(0.5)
+		m._look(m._again(q["tok"])["at"])
+		await l.shot_as_is()
+		l.save(name, 1)
+		game.hud.visible = false
+		return
+
+func strip(m: RefCounted, name: String, most: int) -> void:
+	w.live(false, 1.0)
+	var v: Array = m._there("body", "on").filter(func(q): return String(q["where"]) in ["down.7", "by.14", "down.14", "by.28", "down.28", "by.7", "loop14.1", "loop14.2", "loop7.2"])
+	if v.is_empty():
+		v = m._there("body", "on")
+	var tok: int = v[0]["tok"]
+	print("follows ", v[0])
+	var from := Vector3.ZERO
+	var way := Vector3(0, 0, 1)
+	var gone := 9.0
+	var n := 0
+	var lines := {}
+	l.size = Vector2i(360, 400)
+	w.works_seams(0.05)
+	for i in 5000:
+		var q: Dictionary = m._again(tok)
+		if q.is_empty():
+			print("they are not there any more"); break
+		var at: Vector3 = q["at"]
+		if at != Vector3.ZERO:
+			if from != Vector3.ZERO:
+				var by := (at - from) * Vector3(1, 0, 1)
+				if by.length() > 0.002: way = way.lerp(by.normalized(), 0.06).normalized()
+				gone += (at - from).length()
+			from = at
+			var eye := at + way * 2.3 + way.cross(Vector3.UP) * 0.7 + Vector3(0, 0.05, 0)
+			w.player_at(eye - Vector3.UP * clampf(game.player.cam.global_position.y - w.player_spot().y, 0.4, 2.2))
+			game.player.look_at_point(at + Vector3(0, -0.35, 0))
+		w.live_on(0.05)
+		await game.get_tree().process_frame
+		for line: String in w.works_seams(0.05):
+			var key := " ".join(line.split(" ").slice(0, 1)) + line.get_slice(" at once,", 1).get_slice(" (", 0) + line.get_slice(" to ", 1).get_slice(" (", 0).get_slice(" ", 1)
+			lines[key] = lines.get(key, 0) + 1
+			if lines[key] == 1: print("  ", line)
+		if gone > 3.5 or String(q["how"]) == "in" and i % 90 == 0:
+			gone = 0.0
+			await l.shot_as_is()
+			print("%d: %s %s %.1f" % [n, q["how"], q["where"], q["far"]])
+			n += 1
+			if n % 8 == 0: l.save("%s_%d" % [name, n / 8], 4)
+			if n >= most: break
+	l.save(name + "_last", 4)
+	l.size = Vector2i(800, 450)
+	print(lines.size(), " sorts of seams")
+
+func go() -> void:
+	var m = l.mill()
+	d._late = 300.0
+	w.sky.tune("laps.own", 1.0)
+	game.hud.visible = false
+	if not await m._down(Vector3(9.4, -13.0, 18.0)): return
+	var a := Vector3(9.6, -11.4, 17)
+	var b := Vector3(16, -11, 19)
+	await l.ready_there(a, b, 60.0)
+	await l.goes_on(6.0, a, b)
+	w.laps()
+	await l.goes_on(3.0, a, b)
+	l.costs(60)
+	print(w.works_drawn(), " bodies ", w.cast_size())
+	await pic("n1_across14", a, b)
+	await hand(m, "n_hand")
+	await strip(m, "strip", 16)
+	await pic("n3_up28", Vector3(24.6, -25.4, 20), Vector3(15, -20, 19))
+	await pic("m10_belt14", Vector3(9.2, -11.6, 14), Vector3(4.5, -12.4, 17.5))
+	await pic("m11_pit", Vector3(24.6, -38.0, 12), Vector3(15, -44, 21))
+	await pic("n7_crop", Vector3(8.6, -24.6, 17), Vector3(5.25, -27.2, 17))
+	await pic("m12_yard", Vector3(7.5, 2.7, 17.5), Vector3(2.5, 1.2, 24.5))
+	await pic("m13_store", Vector3(27, 2.6, 11.4), Vector3(26.5, 2.0, 5))
+	await pic("m14_down14", Vector3(16.5, -11.2, 27.6), Vector3(16.5, -18.0, 19))
