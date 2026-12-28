@@ -4,7 +4,7 @@
 //! told nothing. Lots are `Vector2i(town, lot)`; a station is named as the plan has it (`bloom_mill::plan`), a thing in the Store by its [`key`].
 
 use crate::conv;
-use crate::droids::{head_dict, house, lot_of, part_dict, said};
+use crate::droids::{head_dict, house, lot_of, paid, part_dict, said};
 use crate::play::stack_dict;
 use crate::world::BloomWorld;
 use bloom_core::body::build::PersonLook;
@@ -267,6 +267,16 @@ impl BloomWorld {
             d
         })
         .unwrap_or_default()
+    }
+    /// A part out of the bag, over a counter where they buy them: `coins`, or `word`.
+    #[func]
+    fn works_part_sold(&self, lot: Vector2i, slot: i64) -> VarDictionary {
+        paid(self.stage(|st| st.scrap_part(PLAYER, lot_of(lot), slot.max(0) as usize)))
+    }
+    /// What somebody looks like, for a doll to put on.
+    #[func]
+    fn works_doll(&self, id: i64) -> GString {
+        self.stage(|st| st.soc.people.get(id.max(0) as usize).and_then(|q| q.droid.as_deref()).map(|d| figure_of(st, id as Id, d))).flatten().map_or(GString::new(), |s| GString::from(&s))
     }
     /// "Is that the last word?" `word`, or what is asked now (`asks`), and whether it has come `down`.
     #[func]

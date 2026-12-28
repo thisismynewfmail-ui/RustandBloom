@@ -254,7 +254,7 @@ impl Society {
         if let Some(d) = q.droid.as_deref() {
             s += &d.describe();
             for (_, x) in d.all() { if let Some(c) = book::SPRAYS.get((x.coat as usize).wrapping_sub(1)) { s += &format!(" {}", c.0); } }
-            if d.is_big() { s += " tall big large"; }
+            if d.tall() > 2.0 || d.mass() > 160.0 { s += " tall big large"; }
         }
         s
     }

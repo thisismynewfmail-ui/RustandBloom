@@ -208,6 +208,14 @@ impl Default for Rules {
     }
 }
 
+impl Rules {
+    /// What is usual in such a house, by what it has room for: a great one, or a small one.
+    pub fn of(g: &Graph, house: u8, big: bool) -> Rules {
+        let keeps = |id: &str| g.find(id).map_or(0, |s| g.posts[s as usize].keeps);
+        Rules { keep: match (house, big) { (0, true) => [14, 10], (0, false) => [10, 10], (_, true) => [12, 8], _ => [9, 8] }, wall: keeps("vault") * 5 / 6, pegs: keeps("pegs") * 7 / 8, stack: keeps("stacker") * 3 / 4, ..Rules::default() }
+    }
+}
+
 /// A works as it stands: what is where, and what the house keeps in its own head.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Works<C> {
@@ -1393,12 +1401,15 @@ mod tests {
     use crate::toy::{Toy, Trade};
 
     const DAY: Ms = 2_400_000;
+    fn usual(house: u8) -> Rules {
+        Rules::of(&crate::plan::graph(house, &|_| None), house, true)
+    }
 
     /// The same two days, once in steps of a twentieth of a second and once in lumps: the same deeds in the same order, and everybody in the same place.
     #[test]
     fn a_day_in_one_piece_and_a_day_in_twentieths_of_a_second_end_in_the_same_place() {
         for house in [METRO, KURO] {
-            let mk = || Toy::new(house, 11, Trade::CAPITAL, Rules::default());
+            let mk = || Toy::new(house, 11, Trade::CAPITAL, usual(house));
             let (mut fine, mut coarse) = (mk(), mk());
             let until = DAY;
             let mut t = 0;
@@ -1414,7 +1425,7 @@ mod tests {
     fn nobody_is_lost_and_nothing_is_gained() {
         for (house, trade) in [(METRO, Trade::CAPITAL), (KURO, Trade::CAPITAL), (METRO, Trade::TOWN), (KURO, Trade::TOWN)] {
             for seed in 1..=2 {
-                let mut t = Toy::new(house, seed, trade, Rules::default());
+                let mut t = Toy::new(house, seed, trade, usual(house));
                 for q in 1..=24 {
                     t.run(q * DAY / 4);
                     t.w.sound(&t.g).unwrap_or_else(|e| panic!("{house}/{seed}, quarter {q}: {e}"));
@@ -1430,7 +1441,7 @@ mod tests {
     #[test]
     fn whatever_is_done_to_it_it_works_again_next_day() {
         for seed in 1..=6u64 {
-            let mut t = Toy::new((seed % 2) as u8, seed, Trade::CAPITAL, Rules::default());
+            let mut t = Toy::new((seed % 2) as u8, seed, Trade::CAPITAL, usual((seed % 2) as u8));
             let mut now = 0;
             for round in 0..5u64 { now = t.sabotage(now, seed * 100 + round); }
         }

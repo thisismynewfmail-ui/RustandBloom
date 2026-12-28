@@ -205,6 +205,8 @@ impl Society {
         self.deed(Deed::Hung, by, whom, l.0, Some(l), why.text().into());
         let mut turned = false;
         if by > PLAYER {
+            // (their half of the ticket goes into a pocket, and there it is found by whoever goes through it: `slips.rs`)
+            self.is_handed_a_ticket(by, l, whom);
             let mut r = Rng::new(hash(self.seed, &[by as i64, whom as i64, (now / DAY) as i64, 0x100C]));
             let like = self.p(by).tie(whom).map_or(0.0, |t| t.like).max(0.0);
             let t = self.p(by).nature().temper;

@@ -583,11 +583,8 @@ pub fn altered(d: &mut Droid, o: &VarDictionary, r: &mut Rng) {
             fared(l, o);
         }
     }
-    // (and what has been done to all of it at once: `pressed=cube`, `plate` or `slag`, with `side`, `much`, `press_seed` and `lot`)
-    if let Some(how) = bloom_core::droid::pressed::How::by_name(&word(o, "pressed")) {
-        d.press(how, Vec3::splat(number(o, "side", 0.0)), number(o, "much", 0.5), number(o, "press_seed", 1.0) as u32, 0.0, 0);
-        d.pressed.iter_mut().for_each(|q| q.lot = Some(number(o, "lot", 0.0) as u32).filter(|l| *l > 0));
-    }
+    // (and what has been done to all of it at once)
+    crate::pressed::undergone(d, o);
 }
 
 #[godot_api(secondary)]

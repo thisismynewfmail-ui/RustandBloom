@@ -13,8 +13,8 @@ use super::talk::{over_the_counter, times, Known};
 use super::{slips, Bulk, Id, It, Place, Step, Ticket, Ware};
 use crate::droid::{Limb, Lump, Seat};
 use crate::life::handle::capital;
-use crate::life::item::{Stack, COPPER_INGOT, IRON_INGOT, IRON_PLATE, SCRAP, STEEL_INGOT, WIRE};
-use crate::life::person::{Skill, PLAYER};
+use crate::life::item::{Skill, Stack, COPPER_INGOT, IRON_INGOT, IRON_PLATE, SCRAP, STEEL_INGOT, WIRE};
+use crate::life::person::PLAYER;
 use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
 use crate::life::tidings::Tone;
@@ -324,7 +324,8 @@ impl Stage {
             let Some(house) = self.soc.house_in(l.0, true) else { return Err("There is no new one to be had in this town.".into()) };
             if self.soc.bought(n.who, PLAYER, house, n.price) {
                 self.soc.hands_over_the_house(id, n.who, PLAYER, l);
-                let at = self.step_off(self.you.pos, 3, |q| (q - self.you.pos).length() + if (q.y - self.you.pos.y).abs() > 1.0 { 40.0 } else { 0.0 }).unwrap_or(self.you.pos);
+                let me = self.you.pos;
+                let at = self.step_off(me, 3, |q| (q - me).length() + if (q.y - me.y).abs() > 1.0 { 40.0 } else { 0.0 }).unwrap_or(me);
                 self.soc.p_mut(n.who).follows = PLAYER;
                 self.put_android(n.who, crate::droid::Berth::Free, at);
                 words = format!("{name} is told to stand over there. {} is told to stand here.", n.name);

@@ -7,7 +7,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let n = |i: usize, d: u64| a.get(i).and_then(|v| v.parse().ok()).unwrap_or(d);
     let (days, house, seed) = (n(1, 10), n(2, 0) as u8, n(3, 5));
-    let rules = if house == 1 { Rules { keep: [9, 8], wall: 100, ..Rules::default() } } else { Rules::default() };
+    let rules = Rules::of(&bloom_mill::plan::graph(house, &|_| None), house, n(5, 1) == 1);
     if let Some(n) = std::env::var("STRESS").ok().and_then(|n| n.parse::<u64>().ok()) {
         for s in seed..seed + n { let mut t = Toy::new((s % 2) as u8, s, Trade::CAPITAL, Rules::default()); let mut now = 0; for r in 0..6 { now = t.sabotage(now, s * 100 + r); } println!("{s}: well"); }
         return;

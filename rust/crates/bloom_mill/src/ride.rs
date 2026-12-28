@@ -263,6 +263,11 @@ impl Trail {
     pub fn at(&self, net: &Net, tok: Tok, t: f64) -> Option<At> {
         self.all.get(&tok).and_then(|o| self.place(net, o, t))
     }
+    /// The same for whoever is on a way, and all that is known of it.
+    pub fn rides(&self, net: &Net, tok: Tok, t: f64) -> Option<Rides> {
+        let o = self.all.get(&tok)?;
+        match self.place(net, o, t)? { At::On(tr, s) => Some(Rides { tok, tr, s, came: o.came_to(tr), speed: o.speed }), _ => None }
+    }
     fn place(&self, net: &Net, o: &One, t: f64) -> Option<At> {
         let n = o.keys.partition_point(|k| k.0 <= t);
         let last = o.keys.last()?;

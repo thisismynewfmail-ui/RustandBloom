@@ -11,7 +11,8 @@ extends Node3D
 ##                       said again has been switched off, and runs down in its own time; and so does everything, if nobody says anything any more.
 ##                       soon: names of what is coming in the next few seconds, so that it can be made.
 ##   `place(where)`      where the ear is: `mill` of what `air` says (`bloom_godot/src/ask.rs`): `in` 0 outside .. 1 in the halls, `at` the top of the shaft, `far`
-##                       metres to it, `deep` how far down one is, `run` how much of the works is running, `hour`; and `clock`, if the works has one of its own.
+##                       metres to it, `deep` how far down one is, `run` how much of the works is running, `hour`; `clock`, if the works has one of its own, and
+##                       `hooter`, how many seconds ago that went, if it is near enough for anybody to know.
 ##   `wanted(names)`     these are going to be asked for: have them made.
 ##   `once(name, at, loud, pitch)`  one by itself.
 
@@ -39,6 +40,9 @@ const REACH := {
 	"hoist": 8.0, "ladle_tip": 13.0, "pour_start": 12.0, "slag": 8.0, "bail": 10.0, "dropload": 14.0, "petals": 13.0, "ringout": 12.0, "ram4": 8.0, "cube_out": 9.0, "cube_drop": 12.0, "stack": 9.0, "chute": 8.0, "tumble": 10.0,
 	"stripfall": 7.5, "clang": 17.0, "let": 13.0, "lift": 7.5, "bars": 9.0, "beat": 12.0, "lean": 8.0, "tube": 7.0, "zing": 6.0, "run": 6.0, "turn": 8.0,
 	"far": 26.0, "still": 6.0,
+	"belch": 14.0, "bell_home": 10.0, "burst": 7.5, "clangs": 14.0, "clank": 8.0, "furnace_in": 20.0, "furnace_open": 13.0, "furnace_shut": 16.0, "gong": 24.0, "rake": 6.0, "retch": 11.0,
+	"ring_dull": 3.0, "sizzle": 5.0, "spill": 11.0, "stopped": 13.0, "tapping": 8.0, "tin": 5.0, "alarm": 8.0, "crackle": 3.0, "label": 2.0, "switch": 3.0, "bell_one": 5.0, "crumble": 6.0, "cut": 5.0,
+	"glass": 2.0, "hose": 8.0, "squelch": 3.0, "lance": 10.0, "neck": 3.0, "cord": 3.0, "slide": 5.0, "lung": 3.0, "pulse": 3.0, "hums": 2.5,
 	"heart": 15.0, "furnace": 13.0, "pour": 11.0, "jaws": 15.0, "shredder": 13.0, "shake": 10.0, "crane": 12.0, "bridge": 13.0, "water": 9.0, "wash": 7.5, "grind": 8.0, "saw": 7.0, "weld": 7.0, "pump": 6.0, "fan": 7.5, "belt": 5.0,
 	"rail": 5.0, "chainrun": 6.0, "magnet": 11.0, "flywheel": 9.0, "growl": 9.0, "shafts": 9.0, "capstan": 7.0, "winch": 6.0, "steamwait": 8.0, "choir": 16.0, "organ": 8.0,
 }
@@ -46,7 +50,7 @@ const REACH := {
 const MOST := {"tap": 4, "clamp": 4, "bolt": 3, "vent": 3, "servo": 3, "steam": 2, "belt": 2, "rail": 2, "hum": 2, "furnace": 2, "blow": 2, "hooter": 1, "stop": 1, "start": 1, "heart": 1, "choir": 1, "far": 3, "gut": 2, "lullaby": 2, "clip": 2, "bell": 2, "water": 1, "wash": 2, "groan": 2, "roar": 2, "pour": 2}
 ## What has weight, and how many seconds it goes on turning when nobody drives it any more. What is not here has none: it stops.
 const RUNS := {"saw": 1.3, "bite": 0.35, "grind": 0.9, "drill": 0.35, "key": 0.10, "fan": 3.2, "shredder": 1.8, "shafts": 2.0, "jaws": 2.2, "flywheel": 5.0, "winder": 0.8, "reels": 1.0, "wheel": 1.6, "pump": 0.7, "crane": 0.6, "bridge": 0.9, "hoistmotor": 0.4,
-	"capstan": 0.5, "belt": 0.8, "rollers": 0.6, "chainrun": 0.7, "shake": 1.1, "ringgear": 0.4, "ring": 0.6, "screws": 0.4, "carrier": 0.6, "servo": 0.10, "ram": 0.25, "growl": 0.8, "drums": 0.3, "ticker": 0.2, "clockwork": 0.5}
+	"capstan": 0.5, "belt": 0.8, "rollers": 0.6, "chainrun": 0.7, "shake": 1.1, "ringgear": 0.4, "ring": 0.6, "screws": 0.4, "carrier": 0.6, "servo": 0.10, "ram": 0.25, "growl": 0.8, "drums": 0.3, "ticker": 0.2, "clockwork": 0.5, "roll": 1.4, "lift": 0.5, "neck": 0.15, "screw": 0.15, "brush": 0.5}
 ## What the house says to itself while one is in it: which, how loud up here and at the bottom.
 const BEDS := {"arm.on.mill.choir": [0.55, 1.0], "arm.on.mill.heart": [0.34, 0.55], "arm.on.mill.hum": [0.32, 0.18]}
 ## What one hears of it from further down, or from the street, now and then; the oftener it stands here, the oftener.
@@ -96,6 +100,9 @@ var _breath := 1.0
 var _knock := 0.0
 var _next := 6.0
 var _hour := -1.0
+var _hooted := -1.0
+var _heart := -9.0  # when the great heart last beat before one
+var _sorts := {}
 
 
 func _ready() -> void:
@@ -289,8 +296,12 @@ func hold(secs: float) -> void:
 
 # ------------------------------------------------------------- who is heard
 
-static func sort_of(n: String) -> String:
-	return "far" if n.begins_with("arm.mill.far.") else n.get_slice(".", n.get_slice_count(".") - 1)
+func sort_of(n: String) -> String:
+	var s = _sorts.get(n)
+	if s == null:
+		s = "far" if n.begins_with("arm.mill.far.") else n.get_slice(".", n.get_slice_count(".") - 1)
+		_sorts[n] = s
+	return s
 
 
 ## What is left of it so far away.
@@ -328,6 +339,8 @@ func _now(n: String, p: Vector3, loud: float, pitch: float) -> void:
 	var walled := sort != "far" and _behind(p, d)
 	if walled:
 		here *= 0.5
+	if sort == "heart" and here > 0.1:
+		_heart = _t
 	# a player that is free; and if there are enough of its sort, or enough of everything, somebody has to give way
 	var free: Voice = null
 	var mine: Voice = null
@@ -512,7 +525,7 @@ func _house(dt: float) -> void:
 	var run: float = _where.get("run", 1.0)
 	var deep := clampf(float(_where.get("deep", 0.0)) / 45.0, 0.0, 1.0)
 	# (whoever stands before the heart itself does not hear another one behind it)
-	var near := _on.any(func(v: Voice) -> bool: return v.goes and v.sort == "heart" and v.now > 0.1)
+	var near := _t - _heart < 2.6
 	for n: String in BEDS:
 		var want: float = lerpf(BEDS[n][0], BEDS[n][1], deep) * _in * _breath * (run if n != "arm.on.mill.choir" else 1.0)
 		if near and n.ends_with("heart"):
@@ -559,13 +572,17 @@ func _house(dt: float) -> void:
 			once("arm.mill.far." + n, Vector3(top.x, _ear().y, top.z) + off, randf_range(0.35, 0.8), randf_range(0.9, 1.08))
 		else:
 			once("arm.mill.far." + n, top + off, randf_range(0.5, 0.9), randf_range(0.9, 1.08))
-	# (the shifts change three times a day, and everybody in the town knows when)
+	# (the shifts change three times a day, and everybody in the town knows when; and now and then somebody at the desk asks for it out of turn)
 	var hour: float = _where.get("hour", -1.0)
-	if _hour >= 0.0 and hour >= 0.0:
+	var ago: float = _where.get("hooter", -1.0)
+	var goes := _hooted >= 0.0 and ago >= 0.0 and ago < minf(_hooted, 3.0)
+	if ago < 0.0 and _hour >= 0.0 and hour >= 0.0:
 		for h in [6.0, 14.0, 22.0]:
-			if _hour < h and hour >= h and hour - _hour < 1.0:
-				once("arm.mill.hooter" if _in > 0.5 else "arm.mill.far.hooter", top + Vector3(0, 4, 0), 0.9)
+			goes = goes or (_hour < h and hour >= h and hour - _hour < 1.0)
+	if goes:
+		once("arm.mill.hooter" if _in > 0.5 else "arm.mill.far.hooter", top + Vector3(0, 4, 0), 0.9)
 	_hour = hour
+	_hooted = ago
 
 
 ## How it stands: for whoever looks after it (`drill_mill` and the studio).

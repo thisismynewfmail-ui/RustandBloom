@@ -221,7 +221,7 @@ impl Trial {
             What::Load => Seen::Load { of: Bulk::Metal, kg: d.grams as f32 / 1000.0, hot: load().hot },
             What::Ware => Seen::Ware(Arc::new(if d.grams > 0 { Ware::Ingot(load()) } else { Ware::Goods(vec![]) })),
         };
-        Some(Piece { tok: t, what: d.what, is, plate: Plate { lot: d.lot, kg: d.grams as f32 / 1000.0, letter: d.letter, clips: d.clips, errand: d.errand } })
+        Some(Piece { tok: t, what: d.what, is, plate: Plate { lot: d.lot, kg: d.grams as f32 / 1000.0, letter: d.letter, clips: d.clips, errand: d.errand }, to: self.toy.w.flow.get(t).and_then(|t| t.to) })
     }
     fn look(&mut self, eye: Vec3) -> Look {
         let (g, f) = (&self.toy.g, &self.toy.w.flow);

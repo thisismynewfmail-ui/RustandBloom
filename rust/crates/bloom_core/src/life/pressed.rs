@@ -8,7 +8,7 @@ use super::person::Id;
 use super::society::Society;
 use super::works::Leave;
 use crate::droid::pressed::How;
-use crate::droid::{Change, Droid, Seat};
+use crate::droid::{Change, Droid, Lump, Seat};
 use glam::Vec3;
 
 impl Society {
@@ -26,6 +26,12 @@ impl Society {
         self.felt(id, by, how, Change::Pressed, Seat::Torso, &l, 1.0, false);
         self.it_remembers(id, by, Change::Pressed, Seat::Torso, l);
         true
+    }
+    /// What was lying about in the same mould is in the same block. False, if there is no room for that in the books: then it is only metal.
+    pub(super) fn goes_in_with(&mut self, id: Id, x: &Lump) -> bool {
+        let took = self.people[id as usize].droid.as_deref_mut().and_then(|d| d.pressed.as_deref_mut()).is_some_and(|q| q.takes_in(x));
+        if took { if self.live.contains(&id) { self.works.touched.push(id) } else { self.refit(id) } }
+        took
     }
     /// And has been cut open again, by leave of somebody. What there is of them is on them again, for what it is worth; says what that was.
     pub(super) fn is_opened(&mut self, id: Id, by: Id) -> Vec<Seat> {

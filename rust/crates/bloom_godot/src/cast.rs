@@ -425,6 +425,10 @@ impl Cast {
         let rig = d.rig.bind();
         Some(laid::end_of(rig.anim.as_ref()?, &d.node))
     }
+    /// What the simulation has said of somebody last: how they feel, whether they talk, how tall they are.
+    pub fn told(&self, id: Id) -> Option<&Puppet> {
+        self.dolls.get(&id).map(|d| &d.now)
+    }
     /// What somebody has their eyes on.
     pub fn gaze(&self, id: Id) -> Option<Vec3> {
         self.dolls.get(&id).map(|d| d.now.gaze)

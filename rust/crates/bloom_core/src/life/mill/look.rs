@@ -72,6 +72,8 @@ pub struct Piece {
     pub what: What,
     pub is: Seen,
     pub plate: Plate,
+    /// where it is expected: the switch is thrown before whoever has been called gets to it (`works_ways.rs`)
+    pub to: Option<St>,
 }
 
 /// A job as it is just now.
@@ -162,7 +164,7 @@ impl Society {
         let m = self.works.mills.at(l)?;
         let g = self.works.mills.plans.get(&l)?;
         let f = &m.works.flow;
-        let of = |t: &Token<Cargo>| Piece { tok: t.id, what: t.c.docket.what, is: Seen::of(&t.c.it), plate: Plate::of(&t.c) };
+        let of = |t: &Token<Cargo>| Piece { tok: t.id, what: t.c.docket.what, is: Seen::of(&t.c.it), plate: Plate::of(&t.c), to: t.to };
         let piece = |t: Tok| f.get(t).map(of);
         let secs = |a: Ms| a as f32 / 1000.0;
         let stations = g.posts.iter().zip(&f.posts).enumerate().map(|(s, (p, q))| {

@@ -41,6 +41,8 @@ const SHIMMERS: usize = 3;
 const BORN: [usize; 2] = [190, 30];
 /// So much of the light of the main furnace comes from the lamp that casts shadows, where there is one; the rest goes round corners.
 const CASTS: f32 = 0.65;
+/// So long a flash counts when nothing more is heard of the machine it belongs to, seconds.
+const HOLDS: f32 = 0.12;
 /// Beyond this nobody sees a spark.
 const FAR: f32 = 46.0;
 
@@ -124,7 +126,8 @@ impl Works {
             w.fires.push(Hearth { at: p(q), reach: 40.0, power: 1.4, seed: 1, ..Default::default() });
         }
         let (c, d) = (p(Vec3::new(h.sh.0 as f32, 0.0, h.sh.1 as f32)), p(Vec3::new(h.sh.2 as f32 + 1.0, 0.0, h.sh.3 as f32 + 1.0)));
-        w.slab = h.decks.last().map(|f| (p(Vec3::Y * *f as f32).y, [c.x.min(d.x), c.z.min(d.z), c.x.max(d.x), c.z.max(d.z)]));
+        // (in the middle of it: its underside belongs to the foundry)
+        w.slab = h.decks.last().map(|f| (p(Vec3::Y * (*f as f32 + 0.5)).y, [c.x.min(d.x), c.z.min(d.z), c.x.max(d.x), c.z.max(d.z)]));
         let r = h.pit();
         let mid = Vec3::new((r.0 + r.2 + 1) as f32 * 0.5, hall, (r.1 + r.3 + 1) as f32 * 0.5);
         w.fires.push(Hearth { at: p(mid + Vec3::Y * 0.4), reach: 42.0, power: 1.0, seed: 2, ..Default::default() });
@@ -252,7 +255,8 @@ struct Nodes {
     shimmers: Vec<Gd<MeshInstance3D>>,
     baths: Vec<Gd<MeshInstance3D>>,
 }
-/// The shaders of all this, made once and shown once while the world is being made (or the first spark holds everything up).
+/// The shaders of all this, made once. (What is drawn with them hangs there, hidden, as soon as a works or a lamp is near: so the card has long made ready when the
+/// first spark flies.)
 pub fn materials() -> Vec<Gd<ShaderMaterial>> {
     crate::kept::materials("mill air", || {
         let mut v = ["mill_air", "mill_cloud", "mill_pool", "mill_halo", "mill_haze", "mill_bath", "mill_shimmer"].map(|n| crate::world::shader(&format!("res://shaders/{n}.gdshader"))).to_vec();
@@ -369,6 +373,10 @@ pub struct Air {
     floors: FxHashMap<IVec3, (f32, f32, f32)>,
     /// where something is poured, this frame, and how much
     pours: Vec<(Vec3, f32)>,
+    /// what each machine lit up and poured when it was last worked out, and until when that counts: one that is far off is not worked out in every frame, and an arc
+    /// that is only there in every second would strobe
+    flashes: Vec<(u64, Glim, f32)>,
+    flows: Vec<(u64, Vec3, f32, f32)>,
     murk: f32,
     /// (there is nobody else to show what flashes)
     pub alone: bool,
@@ -387,6 +395,8 @@ impl Air {
         if self.clock > 3600.0 && self.nodes.as_ref().is_none_or(|n| n.grains.top + n.clouds.top + n.pools.top == 0) {
             self.clock = 0.0;
             self.floors.clear();
+            self.flashes.clear();
+            self.flows.clear();
             if let Some(n) = &mut self.nodes { for p in [&mut n.grains, &mut n.clouds, &mut n.pools] { p.top = p.until.len(); p.clear(); p.top = 0; } }
         }
         self.born = [0; 2];
@@ -430,6 +440,8 @@ impl Air {
         if mid.distance(self.eye) > FAR + 8.0 { return; }
         let place = |q: Spot, way: Vec3| { let x = s.at * s.rig.frame(q, s.pose, s.who, &s.frame.bones, 0); (Vec3::from(x.translation), x.transform_vector3(way).normalize_or(Vec3::Y)) };
         let mut emits = std::mem::take(&mut self.emits);
+        self.flashes.retain(|f| f.0 != s.key);
+        self.flows.retain(|f| f.0 != s.key);
         // ---- what the score has it do
         if let Some(c) = s.score {
             if self.dt > 0.0 && s.to > s.from {
@@ -442,8 +454,9 @@ impl Air {
                     self.fresh[from..].iter_mut().for_each(|b| b.t = t0 + (b.t - s.from) * k);
                 }
             }
-            for g in fly::glims(c, s.to, self.calm, &mut |q, w, _| place(q, w)) { self.glims.push(g); }
-            for e in c.flying(s.to).filter(|e| e.what == Fx::Pour) { let p = place(e.at, e.way).0; self.pours.push((p, e.much)); }
+            let until = self.clock + HOLDS;
+            for g in fly::glims(c, s.to, self.calm, &mut |q, w, _| place(q, w)) { self.flashes.push((s.key, g, until)); }
+            for e in c.flying(s.to).filter(|e| e.what == Fx::Pour) { let p = place(e.at, e.way).0; self.flows.push((s.key, p, e.much, until)); }
         }
         // ---- what it lets go by itself
         if s.run > 0.0 {
@@ -561,6 +574,11 @@ impl Air {
 
     /// All that has been said goes to the card. Everything else must have been said before.
     pub fn finish(&mut self, on: &mut Gd<Node3D>, around: &mut dyn Around) {
+        let now = self.clock;
+        self.flashes.retain(|f| f.2 >= now);
+        self.flows.retain(|f| f.3 >= now);
+        self.glims.extend(self.flashes.iter().map(|f| f.1));
+        self.pours.extend(self.flows.iter().map(|f| (f.1, f.2)));
         self.vents(around);
         // (as long as nobody has asked for anything there is nothing here at all)
         if self.nodes.is_none() {

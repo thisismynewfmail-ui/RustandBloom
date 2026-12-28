@@ -107,8 +107,8 @@ impl Default for Press {
 impl Press {
     /// As a machine's score has it just now (`Held::crush`), for whoever has been measured before it began.
     pub fn of(c: &Crush, seed: u64, far: Option<Far>) -> Press {
-        // (walls that have not come to them yet do nothing)
-        let far = far.unwrap_or(Far { half: c.from, ..Far::default() });
+        // (walls that have not come to them yet do nothing. Jaws take them as they hang there, and nobody has measured that: they are as large as the machine says)
+        let far = far.filter(|_| c.nip.is_none() || c.through && c.torn <= 0.0).unwrap_or(Far { half: c.from, ..Far::default() });
         Press { room: c.room, far, now: c.now, fill: c.fill, seed, nip: c.nip, heat: c.heat, line: c.line }
     }
     /// Somebody who has been folded up in there, as so many corners: how large they are. `c` is the chamber as it will be when the walls have shut.

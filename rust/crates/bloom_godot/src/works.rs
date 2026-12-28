@@ -831,6 +831,10 @@ impl Works {
         let runs = own.iter().map(|o| o.rate.min(1.0)).sum::<f32>() / own.len().max(1) as f32;
         Some((runs, own.iter().find(|o| o.make.id == "drain").map_or(h.clock.shown, |o| o.ran as f64)))
     }
+    /// Seconds since its hooter went, if there is one near.
+    pub fn hooter(&self) -> Option<f32> {
+        self.houses.first().map(|h| h.look.hooter)
+    }
     pub fn count(&self) -> (usize, usize) {
         (self.houses.len(), self.houses.iter().map(|h| h.all.iter().filter(|o| o.it.is_some()).count()).sum())
     }

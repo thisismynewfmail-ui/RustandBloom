@@ -331,15 +331,38 @@ fn rails(k: &mut Work, h: &House, q: &Skin) {
         k.hem(inside(h), *f, q.rail);
     }
 }
-/// Lights that never go out.
-fn lamps(k: &mut Work, h: &House) {
+/// Lights that never go out: over every bay one in the ceiling, cold where heads are kept, embers everywhere else; and down in the foundry, where there is no ceiling to speak of, a brazier on an
+/// iron foot beside every desk, along the platforms, and by the doors of the stairs.
+fn lamps(k: &mut Work, h: &House, l: &Layout) {
     for (i, f) in h.decks.iter().enumerate().skip(1) {
+        let m = if i == 3 { LED_BLUE } else { EMBER };
         for b in h.bays {
             let ((x, z), (dx, dz)) = (b.mid, DIR[b.dir]);
-            let m = match (h.kuro, i) { (false, 1) => EMBER, (false, 2) => EMBER, (_, 3) => LED_BLUE, _ => EMBER };
-            k.put((x + dx as f32 * 2.0) as i32, f + 6, (z + dz as f32 * 2.0) as i32, st(m, shape::CEIL));
+            let c = |along: f32, out: f32| ((x + dx as f32 * out - dz as f32 * along).floor() as i32, (z + dz as f32 * out + dx as f32 * along).floor() as i32);
+            for at in [c(0.0, 2.0), c(0.0, 4.6)] { if k.free(at.0, f + 6, at.1) && full_opaque(k.c.get(at.0, f + 7, at.1)) { k.put(at.0, f + 6, at.1, st(m, shape::CEIL)); } }
         }
+        // (the corners, where the stairs come up)
+        for i in 0..2 { for (y, x, z) in landings(h, i) { if y == *f { let x = if x > h.w / 2 { x - 1 } else { x + 1 }; if k.free(x, f + 6, z[0]) { k.put(x, f + 6, z[0], st(LED_WHITE, shape::CEIL)); } } } }
     }
+    for i in 0..2 { for (y, z) in ends(h.stairs[i].0, h.stairs[i].1, &h.heights()) {
+        // on the landing itself, in the wall behind it
+        let (r, zb) = (h.stairs[i].0, if z == h.stairs[i].0.1 { z - 1 } else { z + 1 });
+        if y < 0 && zb > 0 && zb < h.d - 1 { k.put(r.0, y + 3, zb, LED_WHITE); } else if y < 0 { k.put(r.0, y + 3, z, st(LED_WHITE, shape::PLATE + if zb <= 0 { N } else { S } as u16)); }
+    } }
+    let ways: Vec<Vec3> = l.ways.iter().filter(|w| w.drawn && w.floor < -28).flat_map(|w| { let n = (w.track.long() / 0.5) as i32; (0..=n).map(|i| w.track.at(i as f32 * 0.5).0).collect::<Vec<_>>() }).collect();
+    let mut stand = |k: &mut Work, x: i32, f: i32, z: i32| {
+        let p = Vec3::new(x as f32 + 0.5, f as f32 + 2.0, z as f32 + 0.5);
+        let clear = full_opaque(k.c.get(x, f, z)) && (1..=3).all(|y| k.free(x, f + y, z)) && !k.c.props.iter().any(|q| (q.pos[0] - p.x).abs() < 0.9 && (q.pos[2] - p.z).abs() < 0.9 && (q.pos[1] - f as f32 - 1.0).abs() < 1.0) && !ways.iter().any(|q| (q.x - p.x).hypot(q.z - p.z) < 1.0 && q.y > f as f32 + 0.5 && q.y < f as f32 + 5.0);
+        if clear { k.put(x, f + 1, z, st(STEEL_DARK, shape::POST)); k.put(x, f + 2, z, st(EMBER, shape::POST)); }
+        clear
+    };
+    for m in l.machines.iter().filter(|m| !m.make.is_empty() && m.floor < -28) {
+        let f = m.floor as i32;
+        let q = m.desk;
+        let _ = [[1.3f32, -0.2], [-1.3, -0.2], [1.3, -1.2], [-1.3, -1.2], [2.2, -0.6], [-2.2, -0.6]].iter().any(|v| { let p = q.transform_point3(Vec3::new(v[0], 0.0, v[1])); stand(k, p.x.floor() as i32, f, p.z.floor() as i32) });
+    }
+    for f in h.hung { for r in platforms(h, *f) { for (x, z) in [(r.0 + 1, r.1 + 1), (r.2 - 1, r.3 - 1), (r.0 + 1, r.3 - 1), (r.2 - 1, r.1 + 1), ((r.0 + r.2) / 2, (r.1 + r.3) / 2)] { let near = (-5..=5).any(|a| (-5..=5).any(|b| id(k.c.get(x + a, f + 2, z + b)) == EMBER)); if !near { stand(k, x, *f, z); } } } }
+    for z in (4..h.d - 2).step_by(6) { for x in (4..h.w - 2).step_by(6) { let near = (-5..=5).any(|a| (-5..=5).any(|b| id(k.c.get(x + a, h.hall + 2, z + b)) == EMBER)); if !near { stand(k, x, h.hall, z); } } }
 }
 
 /// Draw one of the two.
@@ -350,7 +373,7 @@ pub fn draw(k: &mut Work, h: &House) {
     cut::pierce(k, h, &q, l);
     rails(k, h, &q);
     cut::open(k, h, l);
-    lamps(k, h);
+    lamps(k, h, l);
 }
 /// The same before anything has been cut through it: for whoever lays the ways.
 pub fn bare(k: &mut Work, h: &House, l: &Layout) {

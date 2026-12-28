@@ -211,7 +211,7 @@ impl Society {
         }
         let it = match souls.as_slice() {
             [] => It::Block(parts),
-            [a] => { for x in parts { self.wires_left_over(l, &x); } It::Soul(*a) }
+            [a] => { for x in parts { if !self.goes_in_with(*a, &x) { self.wires_left_over(l, &x); } } It::Soul(*a) }
             [a, b, ..] => { if let Some(m) = self.works.mills.at_mut(l) { let now = m.minute(m.works.flow.now); if let Some(n) = m.page_of(*b).map(|t| t.no) { m.writes(n, now, Step::Pressed); } } It::Pair(*a, *b) }
         };
         // (what has been pressed into the first is not anywhere else any more)

@@ -12,6 +12,7 @@ use bloom_core::body::build::PersonMesh;
 use bloom_core::body::skeleton::*;
 use bloom_core::color::Canvas;
 use bloom_core::droid::form::Figure;
+use bloom_core::droid::{Class, Droid, Limb, Lump, Seat};
 use bloom_core::droid::pressed::{size_of, what_comes_out, How, Ready};
 use bloom_mill::body::Crush;
 use bloom_mill::score::Score;
@@ -38,6 +39,23 @@ impl Due {
     pub fn of(s: &Score, who: u8, f: &Figure, seed: u32, lot: Option<u32>) -> Option<Due> {
         let (how, room, much) = what_comes_out(&s.in_the_end(who)?);
         Some(Due { how, size: size_of(f, how, room, much, seed), much, seed, lot })
+    }
+}
+
+/// For pictures, and for trying things out: whatever has been done to all of somebody at once. `pressed=cube`, `plate` or `slag`, with `side`, `much`, `press_seed` and `lot`; and what was lying
+/// about in the same mould, `with=left_arm:labor:0,right_leg:basic`.
+pub fn undergone(d: &mut Droid, o: &VarDictionary) {
+    let st = |k: &str| o.get(k).map(|v| v.to_string()).unwrap_or_default();
+    let x = |k: &str, or: f32| st(k).parse::<f32>().unwrap_or(or);
+    let Some(how) = How::by_name(&st("pressed")) else { return };
+    let seed = x("press_seed", 1.0) as u32;
+    d.press(how, Vec3::splat(x("side", 0.0)), x("much", 0.5), seed, 0.0, 0);
+    let Some(q) = d.pressed.as_deref_mut() else { return };
+    q.lot = Some(x("lot", 0.0) as u32).filter(|l| *l > 0);
+    for (i, w) in st("with").split(',').enumerate() {
+        let v: Vec<&str> = w.split(':').collect();
+        let (Some(s), Some(c)) = (Seat::by_name(v[0]), v.get(1).and_then(|c| Class::by_name(c))) else { continue };
+        q.takes_in(&Lump::from(Limb::new(c, v.get(2).and_then(|m| m.parse().ok()).unwrap_or(0), s, seed.wrapping_mul(31).wrapping_add(i as u32))));
     }
 }
 

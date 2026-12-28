@@ -235,7 +235,13 @@ func _watch_it(r: Rect2) -> void:
 	_pane(Rect2(x, r.position.y, w, 270))
 	_wire(Rect2(x, r.position.y + 284.0, w, 76))
 	var z := r.position.y + 382.0
-	var line := "They wait until there is somebody at the lever, and two places side by side." if under["waits"] else ("They both look at you." if under["over"] else String(under["words"]) + ".")
+	var line := String(under["words"]) + "."
+	if under["way"] != "":
+		line = "%s has gone in over the scales: %s." % [String(under["first"]).get_slice(" ", 0), under["way"]]
+	elif under["waits"]:
+		line = "They wait until there is somebody at the lever, and two places side by side."
+	elif under["over"]:
+		line = "It is done, and they are on their way up." if under["below"] else "They both look at you."
 	z += para(Vector2(x, z), line, w, 18, INK, 2) + 8.0
 	if under["hands"] != "" and not under["over"]:
 		UI.text(self, Vector2(x, z + 12), "%s is at the lever." % under["hands"], 14, SUB, "text", 0, w)
@@ -246,7 +252,7 @@ func _watch_it(r: Rect2) -> void:
 		var stop: bool = not under["stopped"]
 		button("lever", Rect2(x, z, 230, 44), "Stop it" if stop else "Let it go on", func(): world.copy_lever(int(under["no"]), stop); game.sound("lever", 0.7); _look(), {"emblem": "press", "tone": "red" if stop else "amber", "size": 17})
 		para(Vector2(x + 246.0, z + 2.0), "Everything stands still for as long as it is up. %s does not." % under["first"] if not stop else "", w - 250.0, 14, SUB, 2)
-	elif under["over"]:
+	elif under["over"] and not under["below"]:
 		para(Vector2(x, z), "Whichever of them you pick up first is the one you meant. They both know that.", w, 15, SUB, 2)
 
 

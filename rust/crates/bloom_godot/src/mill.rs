@@ -252,6 +252,10 @@ impl Floor {
 
     /// Set one up, or leave it standing as it is. Says whether it stands.
     pub fn put(&mut self, key: u64, kind: Kind, at: Affine3A, on: &mut Gd<Node3D>, now: bool) -> bool {
+        self.put_in(key, kind, at, None, on, now)
+    }
+    /// The same, for one whose parts go about in more room than it takes up itself, as a train of cups does: from here to there, in its own room.
+    pub fn put_in(&mut self, key: u64, kind: Kind, at: Affine3A, room: Option<(Vec3, Vec3)>, on: &mut Gd<Node3D>, now: bool) -> bool {
         if let Some(s) = self.stands.get_mut(&key) {
             if s.at != at {
                 s.at = at;
@@ -260,19 +264,19 @@ impl Floor {
             return true;
         }
         let Some(model) = self.model(kind, now) else { return false };
-        let grid = ((model.hi - model.lo) / STEP).ceil().as_ivec3() + IVec3::ONE;
+        let (lo, hi) = room.unwrap_or((model.lo, model.hi));
+        let grid = ((hi - lo) / STEP).ceil().as_ivec3() + IVec3::ONE;
         let texels = HEAD + (grid.x * grid.y * grid.z) as usize + model.rig.bones.len() * 4;
         let first = self.take(texels);
         let mut node = MeshInstance3D::new_alloc();
         node.set_mesh(&model.mesh);
         node.set_instance_shader_parameter("first", &(first as f32).to_variant());
-        node.set_custom_aabb(Aabb::new(conv::v3(model.lo), conv::v3(model.hi - model.lo)));
+        node.set_custom_aabb(Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
         node.set_transform(conv::xf(&at, 1.0));
         node.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
         on.add_child(&node);
         let n = &mut self.numbers[first * 4..];
-        n[4..12].copy_from_slice(&[model.lo.x, model.lo.y, model.lo.z, 1.0 / STEP, grid.x as f32, grid.y as f32, grid.z as f32, 0.0]);
-        let lo = model.lo;
+        n[4..12].copy_from_slice(&[lo.x, lo.y, lo.z, 1.0 / STEP, grid.x as f32, grid.y as f32, grid.z as f32, 0.0]);
         self.stands.insert(key, Stand { model, node, at, first, texels, grid, lo, dark: false });
         let (p, f) = { let r = &self.stands[&key].model.rig; let p = r.still(); let f = r.solve(&p, &[]); (p, f) };
         self.pose(key, &p, &f);
@@ -359,5 +363,55 @@ impl Floor {
     }
     pub fn standing(&self) -> usize {
         self.stands.len()
+    }
+}
+
+// ---------------------------------------------------------------- for whoever brings models of his own (`works_ways.rs`)
+
+impl Cooked {
+    /// A rig that somebody else has put together, and how much room it takes up: all that can be done without the engine.
+    pub fn of(rig: Rig, lo: Vec3, hi: Vec3) -> Cooked {
+        let mut parts = vec![(false, faces(&rig, &rig.idx))];
+        if !rig.open.is_empty() { parts.push((true, faces(&rig, &rig.open))); }
+        Cooked { paint: smaller(rig.w, rig.h, &rig.px), parts, lo, hi, rig: Arc::new(rig) }
+    }
+}
+impl Floor {
+    /// From now on there is a model of that name: [`Floor::put`] finds it.
+    pub fn brings(&mut self, k: Kind, c: Cooked) {
+        if let Some(m) = serve(c, &self.sheet) { self.models.insert(k, Rc::new(m)); }
+    }
+    pub fn knows(&self, k: Kind) -> bool {
+        self.models.contains_key(&k)
+    }
+    /// What light there is at some of the nodes round it, `n` of them from the `from`-th on; and how many it has.
+    pub fn light_some(&mut self, key: u64, from: usize, n: usize, f: &mut dyn FnMut(Vec3) -> [f32; 4]) -> usize {
+        let Some(s) = self.stands.get(&key) else { return 0 };
+        let (g, all) = (s.grid, (s.grid.x * s.grid.y * s.grid.z) as usize);
+        for i in from..(from + n).min(all) {
+            let q = s.lo + IVec3::new(i as i32 % g.x, i as i32 / g.x % g.y, i as i32 / (g.x * g.y)).as_vec3() * STEP;
+            let l = f(Vec3::from(s.at.transform_point3(q)));
+            self.numbers[(s.first + HEAD + i) * 4..][..4].copy_from_slice(&l);
+        }
+        self.stale = true;
+        all
+    }
+    /// One part of it, and nothing else of it: where that is, how hot, and how its lamps burn.
+    pub fn part(&mut self, key: u64, bone: usize, b: &Affine3A, heat: f32, glow: f32) {
+        let Some(q) = self.of_part(key, bone) else { return };
+        let (x, y, z, t) = (b.matrix3.x_axis, b.matrix3.y_axis, b.matrix3.z_axis, b.translation);
+        q[..14].copy_from_slice(&[x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z, heat, glow]);
+        self.stale = true;
+    }
+    /// How far whatever runs on some of its parts has run (`bloom_mill::rig::RUNS`), metres: along their own -z.
+    pub fn runs(&mut self, key: u64, from: usize, n: usize, by: f32) {
+        for b in from..from + n { if let Some(q) = self.of_part(key, b) { q[15] = by; } }
+        self.stale = true;
+    }
+    fn of_part(&mut self, key: u64, bone: usize) -> Option<&mut [f32]> {
+        let s = self.stands.get(&key)?;
+        if bone >= s.model.rig.bones.len() { return None; }
+        let i = (s.first + HEAD + (s.grid.x * s.grid.y * s.grid.z) as usize + bone * 4) * 4;
+        self.numbers.get_mut(i..i + 16)
     }
 }

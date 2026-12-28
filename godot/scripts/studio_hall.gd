@@ -47,6 +47,7 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 	var folk := []
 	if not a.has("nobody"):
 		folk = [_droid(st, "nandroid", 0, 1), _droid(st, "basic", 3, 2), _droid(st, "labor", 1, 3)]
+		w.hall_guest(0, folk[0])
 	# time for smoke to get to where it hangs, and for an eye to get used to the dark
 	var go: float = num.call("go", 9.0)
 	w.laps()
@@ -103,10 +104,8 @@ static func _droid(st: Node3D, kind: String, model: int, number: int) -> NpcRig:
 static func _stand(w: BloomWorld, o: Vector3, folk: Array, dt: float) -> void:
 	for i in folk.size():
 		var r: NpcRig = folk[i]
-		if i == 0:
-			var s: Transform3D = w.hall_seat(0)
-			r.transform = Transform3D(s.basis, s.origin - s.basis.y * 0.77)
-			r.puppet(dt, {"stance": "hang", "mood": {"fear": 0.9}})
+		# (whoever is in the machine is moved by whoever moves that)
+		if i == 0: continue
 		else:
 			r.position = o + [Vector3(14.2, 1.0, 14.5), Vector3(27.4, 1.0, 23.6)][i - 1]
 			r.rotation.y = [deg_to_rad(-70.0), deg_to_rad(65.0)][i - 1]

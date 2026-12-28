@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## `show=rows` (as it is, unless one says otherwise): one row for each `how`, one of a kind beside the other; `seed=1..6` for as many of the same; `side`, `much`, `lot=417`, `lose=left_arm`,
 ## `lose=torso`; `lie=1` has them lying about as they fell, `stack=1` in stacks. `show=press`: one of them in the press at so many moments (`k=0,0.3,0.55,0.7,0.85,1`).
-## `show=twins`: bent by the card on the left, baked on the right, and how far the two pictures are apart. `show=parts`: what has nobody in it.
+## `show=twins`: bent by the card on the left, baked on the right, and how far the two pictures are apart. `show=album`: several of these in one go.
 ## `view=20` turned so far, `far`, `high`, `night=1` by one lamp, `dark=1` in the works.
 
 const Droids := preload("res://scripts/studio_droids.gd")
@@ -15,14 +15,40 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 	match String(a.get("show", "rows")):
 		"press": await _press(st, a)
 		"twins": await _twins(st, a)
+		"album": await _album(st, a)
 		_: _rows(st, a)
+
+
+## Several pictures in one go, for it takes longer to open the studio than to look: `show=album into=/abs/folder "plan=one show=rows how=cube; two show=press how=slag; three mode=mill make=cuber"`.
+## What stands first is what the file is called.
+static func _album(st: Node3D, a: Dictionary) -> void:
+	for p in String(a.get("plan", "")).split(";", false):
+		var words := p.strip_edges().split(" ", false)
+		var b := {}
+		for w in words.slice(1):
+			var kv := w.split("=", true, 1)
+			b[kv[0]] = kv[1] if kv.size() > 1 else "1"
+		for c in st.get_children():
+			st.remove_child(c)
+			c.queue_free()
+		st.args = b
+		st._stage()
+		print("---- ", words[0])
+		match String(b.get("mode", "pressed")):
+			"mill": Mill.fill(st, b)
+			"droids": Droids.fill(st, b)
+			"parts", "icons", "lying", "held", "shelf": await load("res://scripts/studio_parts.gd").fill(st, b)
+			_: await fill(st, b)
+		for _i in 6: await st.get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		st.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a.get("into", "/tmp"), words[0]])
 
 
 static func _look(a: Dictionary, c: String, m: String, seed: String) -> Dictionary:
 	var o := {"class": c, "model": m, "grade": a.get("grade", "5"), "seed": a.get("body", "1"), "lose": a.get("lose", ""), "mix": a.get("mix", "")}
 	o["wear"] = a.get("wear", "nanuniform:4a66c4,lobecap:f2f0ec" if c == "nandroid" and not a.has("plain") else "")
 	o["press_seed"] = seed
-	for k in ["side", "much", "lot"]:
+	for k in ["side", "much", "lot", "with"]:
 		if a.has(k): o[k] = a[k]
 	return o
 

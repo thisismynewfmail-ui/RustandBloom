@@ -194,7 +194,7 @@ fn map(k: &mut Bench, w: &Dress) {
         });
     });
     // a fresh scratch, in three goes; each grows from its root
-    for i in 0..3 { k.part(&format!("scratch{i}"), [x, y, z - 0.0036 - 0.0004 * i as f32], |k| { k.cube([0.0, 0.05, 0.0], [0.0085, 0.100, 0.0016], S::ENAMEL_RED); }); }
+    for i in 0..3 { k.part(&format!("scratch{i}"), [x, y, z - 0.0036 - 0.0004 * i as f32], |k| { k.cube([0.0, 0.05, 0.0], [0.0105, 0.100, 0.0016], S::ENAMEL_RED.lit(1.7).rust(0.0, 3.0).run(0.0)); }); }
 }
 
 // ------------------------------------------------------------------------------------------------ the finger
@@ -463,10 +463,12 @@ fn scratches(s: &mut Score, rig: &Rig, at: Vec3, t: f32, k: f32) -> (f32, i32) {
         let q = rig.bone(["scratch0", "scratch1", "scratch2"][i]);
         s.mine(q);
         s.set(q, Dof::Size, -1.0);
+        s.set(q, Dof::Long, -1.0);
+        s.go(q, Dof::Size, t, 0.01, 0.0, Ease::Line);
         s.set(q, Dof::X, a[0]);
         s.set(q, Dof::Y, a[1]);
         s.set(q, Dof::RZ, (-v[0]).atan2(v[1]).to_degrees());
-        s.go(q, Dof::Size, t, long, l / 0.100 - 1.0, Ease::Oil);
+        s.go(q, Dof::Long, t, long, l / 0.100 - 1.0, Ease::Oil);
         s.hum(t, long, "arm.on.mill.head.paper", Spot::On(needle, Vec3::ZERO), 0.30, 1.5 + 0.1 * i as f32);
         t += long + s.dice.range(0.02, 0.12);
     }
@@ -474,7 +476,7 @@ fn scratches(s: &mut Score, rig: &Rig, at: Vec3, t: f32, k: f32) -> (f32, i32) {
 }
 /// The scratch has been read; it closes, as they all do.
 fn heals(s: &mut Score, rig: &Rig, t: f32) {
-    for q in ["scratch0", "scratch1", "scratch2"] { let q = rig.bone(q); if s.now(q, Dof::Size, t).abs() > 1e-3 { s.go(q, Dof::Size, t, 0.35, -1.0, Ease::Soft); } }
+    for q in ["scratch0", "scratch1", "scratch2"] { s.go(rig.bone(q), Dof::Size, t, 0.35, -1.0, Ease::Soft); }
     s.go(rig.bone("needle"), Dof::RX, t, 0.15, 16.0, Ease::Soft);
 }
 

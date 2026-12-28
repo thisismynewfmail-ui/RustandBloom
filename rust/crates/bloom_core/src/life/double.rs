@@ -779,8 +779,7 @@ impl Society {
         id
     }
     /// The form as it lies on the desk.
-    pub fn as_filled_in(&self, no: u32) -> Vec<(String, String)> {
-        let Some(c) = self.copying(no) else { return vec![] };
+    pub fn as_filled_in(&self, c: &Copying) -> Vec<(String, String)> {
         let q = self.p(c.form.of);
         let whose = match q.droid.as_deref() { Some(d) if d.owner != 0 => self.name(d.owner), Some(d) if d.firm.is_some() => d.firm.and_then(|l| self.lots.get(&l)).map_or("the house".into(), |f| f.name.clone()), _ => "its own".into() };
         let want = match c.form.kind { Kind::Part => format!("{}, as far as {}", Kind::Part.name(), ["the frame", "the frame", "the plates", "the hair", "the paint"][c.form.notch.min(4) as usize]), k => k.name().into() };
@@ -1965,7 +1964,7 @@ impl Society {
         let post = firm.filter(|_| matches!(kind, Kind::True | Kind::Knows | Kind::Gentle) && q.role != Role::None).map(|l| (l, q.role));
         // (nobody has told her. There is a line for it, and it says that nobody has to)
         let told = if who == whom { Some(true) } else if r.chance(0.12) { Some(true) } else if r.chance(0.3) { Some(false) } else { None };
-        Form { of: whom, kind, mint: kind == Kind::Moved || r.chance(0.8), told, asked: false, notch: 0, into: None, post }
+        Form { of: whom, kind, mint: kind == Kind::Moved || r.chance(0.8), told, post, ..Form::default() }
     }
 
     // ------------------------------------------------------------- where there is no station for it
@@ -3418,7 +3417,7 @@ mod tests {
         assert!(!text.is_empty() && st.soc.p(of).tie(PLAYER).is_some_and(|t| t.trust > 0.05));
         let no = st.orders_a_copy(PLAYER, w, Form { asked: true, ..form.clone() }).expect("it is signed");
         assert!((st.me().coins - 3000.0 + o[2].price[0]).abs() < 0.01 && st.soc.copying(no).is_some_and(|c| c.said.is_some() && c.run == Run::Waits));
-        assert_eq!(st.soc.as_filled_in(no).len(), 5);
+        assert_eq!(st.soc.as_filled_in(st.soc.copying(no).expect("in the book")).len(), 5);
         assert!(st.orders_a_copy(PLAYER, w, form.clone()).is_err(), "they have her on the bench already");
         // ---- it is done
         until(&mut st.soc, 3.0, |s| s.copying(no).is_some_and(|c| c.run == Run::Over)).expect("somebody does it");

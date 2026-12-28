@@ -746,10 +746,10 @@ impl BloomWorld {
         Vector2::new(m.0, std::mem::take(&mut m.1))
     }
 
-    /// In the hall that is put up with `hall=1`: where whoever is in the n-th machine sits, and which way they look; nowhere, if nobody does.
+    /// Somebody is put into the n-th machine of the hall that is put up with `hall=1`.
     #[func]
-    fn hall_seat(&self, n: i32) -> Transform3D {
-        self.trial.as_ref().and_then(|h| h.seat(n.max(0) as usize)).unwrap_or(Transform3D::new(Basis::IDENTITY, Vector3::new(0.0, -999.0, 0.0)))
+    fn hall_guest(&mut self, n: i32, rig: Gd<crate::rig::NpcRig>) {
+        if let Some(h) = &mut self.trial { h.invite(n.max(0) as usize, rig); }
     }
     /// How much of what flies is about just now: hard things, clouds, pools.
     #[func]

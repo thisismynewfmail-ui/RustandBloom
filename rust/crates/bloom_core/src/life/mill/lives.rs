@@ -541,6 +541,33 @@ fn from_a_kitchen_to_the_line() {
     in_order(&s);
 }
 
+/// A fortnight, and nobody lifts a finger for it. In at the front come those whom somebody has had for years, with somebody beside them who has a reason, or none; some go home with a new one, some
+/// come back within the week and want theirs again, and some of those are too late. All of it over the counter, all of it paid, and everybody who signs is grown.
+#[test]
+fn a_fortnight_over_the_counter() {
+    let (mut s, _, _) = both();
+    let from = s.clock.t;
+    while s.clock.t < from + 14.0 * DAY { let t = s.clock.t + 30.0; s.advance(t); }
+    let (mut signed, mut why, mut back, mut late, mut new) = (0, std::collections::BTreeMap::<String, usize>::new(), 0, 0, 0);
+    for (l, m) in &s.works.mills.all {
+        for t in m.lots.iter().filter(|t| t.by > 1 && t.when > from) {
+            let q = s.p(t.by);
+            assert!(q.age(&s.clock) >= 18.0 && !q.made(), "{} has signed", q.name());
+            signed += 1;
+            *why.entry(t.why.clone()).or_default() += 1;
+            back += t.steps.iter().any(|x| matches!(x.1, Step::Fetched(_))) as usize;
+        }
+        late += s.mortals(l.0 as usize).filter(|i| s.p(*i).journal.iter().any(|n| n.when > from && n.text.contains("It was too late"))).count();
+        new += s.towns[l.0 as usize].folk.iter().filter(|i| s.p(**i).journal.iter().any(|n| n.when > from && n.text.contains("There was one before me"))).count();
+    }
+    let works = s.works.mills.all.len();
+    eprintln!("{works} works in a fortnight: {signed} given up, {new} of them for a new one, {back} had back, {late} too late; {why:?}");
+    assert!(signed >= works / 2, "hardly anybody comes");
+    assert!((signed as f32) < 9.0 * works as f32, "there will be nobody left to give up");
+    assert!(new > 0 && why.len() >= 3);
+    in_order(&s);
+}
+
 /// What may be ticked costs what it says on the board, and is written on the slip; and nobody pays with what they have not got.
 #[test]
 fn mercy_is_on_the_price_list() {

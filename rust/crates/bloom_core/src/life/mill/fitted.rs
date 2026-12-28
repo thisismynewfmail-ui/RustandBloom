@@ -62,10 +62,8 @@ impl Society {
         let tier = self.land.towns[l.0 as usize].lots[l.1 as usize].order.tier;
         let (dice, oil) = (self.rng.clone(), self.oil.clone());
         (self.rng, self.oil) = (Rng::new(seed ^ 1), Rng::new(seed ^ 2));
-        let keeps = |id: &str| g.find(id).map_or(0, |s| g.posts[s as usize].keeps);
         let big = tier >= 2;
-        let rules = Rules { keep: match (house, big) { (0, true) => [14, 10], (0, false) => [10, 10], (_, true) => [12, 8], _ => [9, 8] }, wall: keeps("vault") * 5 / 6, pegs: keeps("pegs") * 7 / 8, stack: keeps("stacker") * 3 / 4, ..Rules::default() };
-        let mut w: Works<Cargo> = Works::new(&g, rules, seed);
+        let mut w: Works<Cargo> = Works::new(&g, Rules::of(&g, house, big), seed);
         // ---- the frames: evenly as time goes by, so that nobody ever waits long for one
         let ring = round(&g);
         let all: f64 = ring.iter().map(|r| r.1 as f64 / r.2 as f64).sum();

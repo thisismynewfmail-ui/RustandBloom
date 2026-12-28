@@ -463,12 +463,8 @@ impl NpcRig {
         // (and however else it has fared: `parts::fared`)
         Seat::ALL.into_iter().for_each(|s| if let Some(l) = d.limb_mut(s) { crate::parts::fared(l, &o) });
         let cast = Cast::of(&founder(class, &mut r));
-        // (and whatever has been done to all of it at once: `pressed=cube`, `plate` or `slag`, with `side`, `much`, `press_seed` and `lot`)
-        if let Some(how) = Pressure::by_name(&st("pressed")) {
-            let x = |k: &str, d: f32| st(k).parse::<f32>().unwrap_or(d);
-            d.press(how, glam::Vec3::splat(x("side", 0.0)), x("much", 0.5), n("press_seed", 1), 0.0, 0);
-            d.pressed.iter_mut().for_each(|q| q.lot = Some(n("lot", 0)).filter(|l| *l > 0));
-        }
+        // (and whatever has been done to all of it at once)
+        crate::pressed::undergone(&mut d, &o);
         self.make = Some(bloom_core::anim::servo::Make::of(&d, &cast));
         let mut l = PersonLook::reference(d.model().build.person(cast.size));
         l.outfit = Default::default();

@@ -310,21 +310,26 @@ static func docket(c: CanvasItem, r: Rect2, lot: int, kg: float, letter: String,
 	var face := UI.snap(Rect2(r.position + Vector2(5.0, 10.0), Vector2(r.size.y - 19.0, r.size.y - 19.0)))
 	c.draw_rect(face, Color(0.03, 0.035, 0.04))
 	var px := clampi(int(r.size.y * 0.27), 12, 22)
-	var x := face.end.x + 7.0
-	punched(c, Vector2(x, r.position.y + 11.0 + px * 0.86), str(lot) if lot > 0 else "----", px, a)
-	punched(c, Vector2(x, r.position.y + 13.0 + px * 1.86), "%d kg" % roundi(kg) if kg > 0.0 else "", int(px * 0.80), a * 0.92)
-	var q := clampf(r.size.y * 0.42, 18.0, 34.0)
-	var b := UI.snap(Rect2(r.end.x - q - 4.0, r.position.y + 9.0, q, q))
+	var x := face.end.x + 6.0
+	var room := r.end.x - x - 3.0
+	# (a number that is longer than the plate is wide is punched smaller)
+	var no := str(lot) if lot > 0 else "----"
+	var small := mini(px, int(room / maxf(no.length(), 1.0) / 0.56))
+	punched(c, Vector2(x, r.position.y + 10.0 + px * 0.86), no, small, a)
+	var q := clampf(r.size.y * 0.38, 17.0, 32.0)
+	var b := UI.snap(Rect2(r.end.x - q - 4.0, r.end.y - q - 8.0, q, q))
+	punched(c, Vector2(x, b.end.y - q * 0.24), "%d" % roundi(kg) if kg > 0.0 else "", int(px * 0.86), a * 0.92)
 	c.draw_rect(b, ROUTE.darkened(1.0 - a * 0.95))
 	c.draw_texture_rect(Leaf.grain(), b, false, Color(0.25, 0.16, 0.0, 0.35))
 	UI.text(c, Vector2(b.get_center().x, b.end.y - q * 0.20), letter, int(q * 0.82), Color(0.06, 0.05, 0.02), "head", 1)
-	var n := 14
+	# (one notch for each of the machines that can have had them, all along the foot)
+	var n := 34
 	var w := (r.size.x - 6.0) / n
 	for i in n:
 		if clips >> i & 1 == 1:
-			c.draw_rect(Rect2(r.position.x + 3.0 + i * w + 0.8, r.end.y - 5.0, w - 1.6, 5.2), Color(0.03, 0.03, 0.04))
-		else:
-			UI.hair(c, Rect2(r.position.x + 3.0 + i * w, r.end.y - 4.0, 0.8, 3.0), Color(0.05, 0.05, 0.06, 0.6))
+			c.draw_rect(Rect2(r.position.x + 3.0 + i * w, r.end.y - 5.0, maxf(w - 0.7, 1.4), 5.2), Color(0.03, 0.03, 0.04))
+		elif i % 2 == 0:
+			UI.hair(c, Rect2(r.position.x + 3.0 + i * w, r.end.y - 3.4, 0.8, 2.4), Color(0.05, 0.05, 0.06, 0.55))
 	if hot > 0.02:
 		UI.frame(c, r.grow(1.5), Color(UI.ICE, hot), 1.5)
 	return face

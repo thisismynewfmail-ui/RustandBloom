@@ -50,7 +50,9 @@ void vertex() {
 	int b = at + 4 + int(n.x * n.y * n.z + 0.5) + 4 * (int(CUSTOM0.x * 255.0 + 0.5) + 256 * int(CUSTOM0.y * 255.0 + 0.5));
 	vec4 x = number(b), y = number(b + 1), z = number(b + 2), p = vec4(VERTEX, 1.0);
 	own = vec4(number(b + 3).xyz, CUSTOM0.z);
-	creeps = step(0.1, CUSTOM0.w);
+	creeps = step(0.1, CUSTOM0.w) * step(CUSTOM0.w, 0.4);
+	// (links and slats run along their part: how far, that part says itself)
+	p.z -= number(b + 3).w * step(0.4, CUSTOM0.w);
 	VERTEX = vec3(dot(x, p), dot(y, p), dot(z, p));
 	NORMAL = normalize(vec3(dot(x.xyz, NORMAL), dot(y.xyz, NORMAL), dot(z.xyz, NORMAL)) + 1e-6);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

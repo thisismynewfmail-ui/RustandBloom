@@ -124,7 +124,7 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 	if a.has("cost"):
 		for q in w.laps():
 			if String(q[0]).begins_with("works") or String(q[0]).begins_with("mill") or String(q[0]).begins_with("- people"): print("%s: %.3f ms a frame, the longest %.2f" % [q[0], q[1] / maxf(n, 1), q[2]])
-	print("%d draw calls, %d k triangles; in the air %s; eye %.2f" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, w.in_the_air(), w.sky.eye()])
+	print("%d draw calls, %d k triangles; in the air %s; eye %s" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, w.in_the_air(), w.sky.eye()])
 	# (a row for each place: first it has to be turned round)
 	if places.size() > 1:
 		var v := []

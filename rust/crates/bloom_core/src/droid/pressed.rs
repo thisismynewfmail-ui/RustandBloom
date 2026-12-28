@@ -120,6 +120,28 @@ impl Pressed {
     pub fn worth(&self) -> f32 {
         self.parts().map(|(_, l)| l.worth()).sum::<f32>() * self.how.worth()
     }
+    /// Something loose was in the mould as well, and is in the block now, wherever there was nothing of its own. False, if the books have no room for it.
+    pub fn takes_in(&mut self, l: &Lump) -> bool {
+        if l.pressed.is_some() || l.limb.seat == Seat::Head {
+            return false;
+        }
+        if l.limb.seat == Seat::Torso {
+            let free = self.torso.is_none() && self.limbs.iter().all(|q| q.is_none());
+            if free {
+                (self.torso, self.limbs) = (Some(l.limb), l.on);
+            }
+            return free;
+        }
+        let place = |s: Seat, own: bool| if own { s == l.limb.seat } else { l.limb.seat.goes(s) };
+        let Some(i) = [true, false].into_iter().find_map(|own| (0..4).find(|i| self.limbs[*i].is_none() && place(Seat::LIMBS[*i], own))) else { return false };
+        self.limbs[i] = Some(l.limb);
+        // (a head by itself was a good deal smaller)
+        let own = mould_for(self.parts().map(|(_, l)| l));
+        if self.how == How::Cube && self.torso.is_none() && own > self.size[0] {
+            self.size = [own; 3];
+        }
+        true
+    }
     pub fn rename(&mut self, re: impl Fn(&mut Id) + Copy) {
         re(&mut self.by);
         self.torso.iter_mut().chain(self.limbs.iter_mut().flatten()).for_each(|l| l.rename(re));
@@ -172,7 +194,8 @@ impl Pressed {
         let n = |a: usize, b: usize| self.limbs[a].is_some() as usize + self.limbs[b].is_some() as usize;
         let say = |n: usize, w: &str, ws: &str| match n { 0 => format!("no {ws}"), 1 => format!("one {w}"), _ => format!("both {ws}") };
         match (self.torso.is_some(), n(0, 1), n(2, 3)) {
-            (false, ..) => "nothing but the head".into(),
+            (false, 0, 0) => "nothing but the head".into(),
+            (false, a, l) => format!("the head, {} and {} that were lying about, and no trunk", say(a, "arm", "arms"), say(l, "leg", "legs")),
             (true, 0, 0) => "the trunk, and no limbs".into(),
             (true, 2, 2) => "all of it".into(),
             (true, a, l) => format!("the trunk, {} and {}", say(a, "arm", "arms"), say(l, "leg", "legs")),
@@ -195,7 +218,11 @@ pub const THIN: f32 = 0.025;
 pub fn size_of(f: &Figure, how: How, room: Vec3, much: f32, seed: u32) -> Vec3 {
     let kilos: f32 = f.head.iter().chain(&f.torso).chain(f.limbs.iter().flatten()).map(|l| l.mass()).sum();
     match how {
-        How::Cube => Vec3::select(room.cmpgt(Vec3::ZERO), room, Vec3::splat(mould(kilos))),
+        How::Cube => {
+            // (whoever would rattle in it is pressed as small as they go)
+            let own = mould(kilos);
+            if room.min_element() > 0.0 && room.max_element() < own * 1.6 { room } else { Vec3::splat(own) }
+        }
         How::Plate | How::Strips => spread(f, seed, if room.min_element() > 0.0 { room.min_element() } else { THIN }),
         How::Slag => ran(f, much),
     }
@@ -549,7 +576,8 @@ pub fn sunk(rest: &Rest, seed: u32) -> Frames {
 }
 /// What there is of somebody whom nothing has happened to yet: the parts that are in it, on them again.
 fn whole(f: &Figure, q: &Pressed) -> Figure {
-    Figure { torso: q.torso, limbs: q.limbs, pressed: None, ..f.clone() }
+    // (what was only lying about there has never been on it: `among`)
+    Figure { torso: q.torso, limbs: if q.torso.is_some() { q.limbs } else { [None; 4] }, pressed: None, ..f.clone() }
 }
 /// How large a plate somebody makes: as wide and as long as they lie there, and more, for what was thick has gone somewhere.
 fn spread(f: &Figure, seed: u32, thin: f32) -> Vec3 {
@@ -728,12 +756,13 @@ fn sheet(s: &Skin) -> Canvas {
 /// Somebody who has been pressed, as `body::build::build` gives everybody: their middle over the ground they stand on, their face in front, and living.
 pub fn build(p: &PersonLook, f: &Figure, q: &Pressed) -> PersonMesh {
     let was = form::build(p, &whole(f, q));
-    let r = Ready::of(&was, q.how, q.size(), q.much, q.seed, q.lot);
+    let lay_about = q.torso.is_none() && q.how != How::Slag && q.limbs.iter().any(|l| l.is_some());
+    let bale = if lay_about { among(&was, q) } else { Ready::of(&was, q.how, q.size(), q.much, q.seed, q.lot).bale };
     let shape = f.shape();
     // (what has run stands on what it has run to)
-    let up = Vec3::Y * if q.how == How::Cube { q.size[1] * 0.5 } else { r.bale.room.y };
-    let atlas = if q.how == How::Slag { was.atlas } else { sheet(&r.bale.body) };
-    PersonMesh { body: surf(&r.bale.body, up), face: surf(&r.bale.face, up), atlas, look: was.look, rest: Rest::new(&shape), shape }
+    let up = Vec3::Y * if q.how == How::Cube { q.size[1] * 0.5 } else { bale.room.y };
+    let atlas = if q.how == How::Slag { was.atlas } else { sheet(&bale.body) };
+    PersonMesh { body: surf(&bale.body, up), face: surf(&bale.face, up), atlas, look: was.look, rest: Rest::new(&shape), shape }
 }
 /// The outline of somebody who is a block: all of it is head, it has no neck to stand on, and its eyes are wherever they have got to. (That is told by what sort of head it
 /// is: a round one goes in among the others, and a square one stays on top.)
@@ -751,36 +780,32 @@ fn piece(l: &Lump) -> PersonMesh {
     PersonMesh { body: m.body.finish(form::FACET, 1.0 / PX, Vec2::splat(ATLAS as f32)), face: m.face.finish(form::FACET, 1.0 / PX, Vec2::splat(FACE as f32)), atlas: m.atlas, look: form::face_of(&f, l.limb.seed as u64), rest: m.rest, shape: m.shape }
 }
 
-/// Pieces with nobody in them, pressed together: a trunk and what is on it, five arms, whatever there was. `side`: how wide the mould is, or how thick the plate,
-/// metres (0: as is usual, by their weight). A head among them looks out in front, whether anybody is in it or not.
-pub fn of_parts(v: &[Lump], how: How, side: f32, seed: u32, lot: Option<u32>) -> Loose {
-    let cube = how == How::Cube;
-    let side = if side > 0.0 { side } else if cube { mould_for(v.iter().flat_map(|l| l.all())) } else { THIN };
+/// Pieces as they lie in a mould before it shuts, `side` wide: one in the middle and the others round it, each along one of the sides, so that one sees what it was; and whoever looks out, in front.
+/// `who`: somebody whose head has got in there with them; their face comes last, and is not painted, for it lives.
+fn thrown(v: &[Lump], who: Option<&PersonMesh>, cube: bool, side: f32, seed: u32) -> Vec<Skin> {
     let mut dice = Rng::new(hash(seed as u64, &[0xB175]));
     let mut order: Vec<&Lump> = v.iter().collect();
     // (whoever looks out goes in last, and the heaviest first)
     let first = |l: &Lump| if l.limb.seat == Seat::Head { -1.0 } else { l.mass() };
     order.sort_by(|a, b| first(b).total_cmp(&first(a)));
     let mut s: Vec<Skin> = vec![];
-    let n = order.len();
-    for (i, l) in order.into_iter().enumerate() {
-        let p = piece(l);
-        let own = seed ^ l.limb.seed;
-        let limb = l.limb.seat.arm() || l.limb.seat.leg();
-        let fr = if cube && limb { bent(&p.rest, l.limb.seat, own) } else if cube { packed(&p, own, Vec3::splat(side * 1.1)) } else { laid(&p.rest, own) };
+    let n = order.len() + who.is_some() as usize;
+    let pieces = order.into_iter().map(|l| (piece(l), l.limb.seat, seed ^ l.limb.seed, false)).chain(who.map(|p| (p.clone(), Seat::Head, seed, true)));
+    for (i, (p, seat, own, lives)) in pieces.enumerate() {
+        let limb = seat.arm() || seat.leg();
+        let fr = if cube && limb { bent(&p.rest, seat, own) } else if cube { packed(&p, own, Vec3::splat(side * 1.1)) } else { laid(&p.rest, own) };
         let m: Vec<Affine3A> = (0..NB).map(|i| fr.skin(&p.rest, i)).collect();
         let mut one = vec![skin(&p.body, &p.atlas, &m)];
         if !p.face.idx.is_empty() {
-            one.push(skin(&p.face, &crate::body::face::paint(&p.look, &Default::default()), &m));
+            one.push(skin(&p.face, &if lives { Canvas::new(1, 1) } else { crate::body::face::paint(&p.look, &Default::default()) }, &m));
         }
         let (mid, half) = squash::room(one.iter().flat_map(|s| s.idx.iter().map(|i| s.pos[*i as usize])));
-        // one in the middle and the others round it, as one packs a trunk
         let near = |d: &mut Rng, k: f32| Vec3::new(d.range(-k, k), d.range(-k, k), d.range(-k, k));
-        let (turn, to) = if l.limb.seat == Seat::Head {
+        let (turn, to) = if seat == Seat::Head {
             (Quat::from_rotation_z(dice.range(-0.4, 0.4)), if n > 1 { near(&mut dice, 0.10) * side + Vec3::NEG_Z * if cube { side * 0.46 } else { 0.10 } } else { Vec3::ZERO })
         } else if cube && limb {
-            // (each along one of the sides, so that one sees what it was)
-            let way = [Vec3::NEG_Z, Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::Z, Vec3::NEG_Y][(i + (seed % 2) as usize) % 6];
+            // (what is in front is behind whoever looks out)
+            let way = [Vec3::NEG_Z, Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::Z, Vec3::NEG_Y][(i + if who.is_some() { 1 } else { (seed % 2) as usize }) % 6];
             let a = near(&mut dice, 9.0);
             let q = Quat::from_axis_angle(way, dice.range(0.0, 6.28)) * Quat::from_rotation_arc(Vec3::X, way) * euler(a.into());
             (q, (way * (0.40 - 0.13 * (i / 6) as f32) + near(&mut dice, 0.08)) * side)
@@ -801,12 +826,29 @@ pub fn of_parts(v: &[Lump], how: How, side: f32, seed: u32, lot: Option<u32>) ->
     }
     let (mid, _) = squash::room(s.iter().flat_map(|s| s.idx.iter().map(|i| s.pos[*i as usize])));
     s.iter_mut().for_each(|s| s.pos.iter_mut().for_each(|p| *p -= mid));
+    s
+}
+/// What a mould makes of that, so large (half, metres).
+fn shut_on(s: &[Skin], living: bool, half: Vec3, cube: bool, seed: u32, lot: Option<u32>) -> Bale {
     let form = if cube { Form::Block } else { Form::Plate };
-    let far = measured(&s).into(if cube { Vec3::splat(side * 0.5) } else { Vec3::new(9.0, 9.0, side * 0.5) });
+    let far = measured(s).into(if cube { half } else { Vec3::new(9.0, 9.0, half.z) });
     let g = Grain::of(seed as u64, form);
     // (there is no face to know them by, and so it has to be the rest: they have not broken quite so small)
     let g = Grain { wires: if lot.is_some() && cube { 2 } else { 0 }, number: lot, plate: g.plate * 1.2, shards: g.shards * 0.4, seams: g.seams * 0.7, ..g };
-    let b = bale::bale(&s, false, &Press::shut(&far, seed as u64), form, &g);
+    bale::bale(s, living, &Press::shut(&far, seed as u64), form, &g)
+}
+/// Somebody of whom there was only a head, and what was lying about in the mould with it: arms and legs of whomever, all in one block, and in one side of that somebody who looks out.
+fn among(head: &PersonMesh, q: &Pressed) -> Bale {
+    let (cube, v) = (q.how == How::Cube, q.limbs.iter().flatten().map(|l| Lump::from(*l)).collect::<Vec<_>>());
+    let s = thrown(&v, Some(head), cube, q.size[0], q.seed);
+    shut_on(&s, true, q.size() * 0.5, cube, q.seed, q.lot)
+}
+/// Pieces with nobody in them, pressed together: a trunk and what is on it, five arms, whatever there was. `side`: how wide the mould is, or how thick the plate,
+/// metres (0: as is usual, by their weight). A head among them looks out in front, whether anybody is in it or not.
+pub fn of_parts(v: &[Lump], how: How, side: f32, seed: u32, lot: Option<u32>) -> Loose {
+    let cube = how == How::Cube;
+    let side = if side > 0.0 { side } else if cube { mould_for(v.iter().flat_map(|l| l.all())) } else { THIN };
+    let b = shut_on(&thrown(v, None, cube, side, seed), false, Vec3::splat(side * 0.5), cube, seed, lot);
     let body = if how == How::Strips { bale::strips(&b, seed as u64) } else { b.body };
     let (mid, half) = squash::room(body.idx.iter().map(|i| body.pos[*i as usize]));
     Loose { body: surf(&body, -mid), face: Surf::default(), atlas: sheet(&body), mien: Canvas::filled(1, 1, crate::color::Rgb::BLACK), lo: -half, hi: half, mid: Vec3::ZERO, root: Affine3A::IDENTITY }
@@ -949,6 +991,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Whoever is only a head by the time they go in, and does not go in alone: arms and legs that belonged to others are in one block with them, and they look out of it. A trunk
+    /// would have been taken in with everything that is on it; and nothing of all that is theirs when somebody cuts it open.
+    #[test]
+    fn a_head_goes_in_with_what_was_lying_about() {
+        let mut d = one(Class::Nandroid, 3, 5);
+        let own = d.take(Seat::Torso).expect("it has one");
+        let mut v: Vec<Lump> = [(Class::Basic, Seat::ArmL), (Class::Labor, Seat::ArmL), (Class::Fembot, Seat::LegR), (Class::Basic, Seat::LegL)].into_iter().map(|(c, s)| Lump::from(*one(c, 0, 7).limb(s).expect("it has one"))).collect();
+        assert!(d.press(How::Cube, Vec3::splat(0.5), 0.0, 4, 1.0, 0));
+        let q = d.pressed.as_deref_mut().expect("just now");
+        assert!(q.size[0] < 0.3 && q.holds() == "nothing but the head", "alone in a large one it is pressed as small as it goes: {:?}", q.size);
+        assert!(v.iter().all(|l| q.takes_in(l)) && q.limbs.iter().all(|l| l.is_some()) && !q.takes_in(&v[0]) && !q.takes_in(&own));
+        assert_eq!(q.holds(), "the head, both arms and both legs that were lying about, and no trunk");
+        let (p, side) = (drawn(&d), d.block().expect("just now").size[0]);
+        let (lo, hi) = span(p.body.pos.iter());
+        assert!((0.3..0.5).contains(&side) && lo.y > -1e-3 && hi.y < side + 1e-3 && (hi - lo).min_element() > side * 0.93 && !p.face.idx.is_empty() && seen(&p) > 0.30, "{lo} .. {hi} in {side}, {:.2}", seen(&p));
+        assert!(d.cut_open().is_empty() && d.torso.is_none() && d.limbs == [None; 4]);
+        // (and somebody with a trunk who had lost an arm has got one)
+        let mut d = one(Class::Basic, 1, 8);
+        d.take(Seat::ArmR);
+        assert!(d.press(How::Cube, Vec3::ZERO, 0.0, 4, 1.0, 0));
+        let q = d.pressed.as_deref_mut().expect("just now");
+        assert!(q.takes_in(&v.remove(0)) && !q.takes_in(&v[0]) && q.holds() == "all of it");
     }
 
     /// There is no socket left in a block: nothing goes on it, it goes on nothing, and it says why. It cannot be made what it is already; but a cube can still be rolled out, and what is in

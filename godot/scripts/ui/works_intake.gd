@@ -105,13 +105,13 @@ func _process(dt: float) -> void:
 func paint() -> void:
 	dim(0.35)
 	var r := middle(1240, 724)
-	var q := sheet(r, UI.fit(UI.cut(d.get("name", "The Intake")), 15, "title", 420.0), "bricks", "lamp")
+	var q := sheet(r, UI.fit(UI.cut(d.get("name", "The Intake")), 15, "title", 420.0), "letter", "lamp")
 	if d.is_empty():
-		nothing(q, "bricks", "There is no works here.")
+		nothing(q, "door", "There is no works here.")
 		return
 	_purse(Rect2(q.end.x - 170, q.position.y + 3, 170, 36), d.get("coins", 0.0))
-	button("tally", Rect2(q.end.x - 374, q.position.y + 3, 194, 36), "The counting-house", func(): _on_to("works_tally"), {"emblem": "book", "size": 14, "tip": "Somebody is looked for there, and found; or it is found what has become of them"})
-	button("store", Rect2(q.end.x - 520, q.position.y + 3, 136, 36), "The Store", func(): _on_to("works_store"), {"emblem": "bag", "size": 14})
+	button("tally", Rect2(q.end.x - 374, q.position.y + 3, 194, 36), "The counting-house", func(): _on_to("works_tally"), {"emblem": "atlas", "size": 14, "tip": "Somebody is looked for there, and found; or it is found what has become of them"})
+	button("store", Rect2(q.end.x - 520, q.position.y + 3, 136, 36), "The Store", func(): _on_to("works_store"), {"emblem": "knapsack", "size": 14})
 	var hall: Array = d.get("hall", [])
 	UI.text(self, Vector2(q.position.x + 2, q.position.y + 27), "In the hall, waiting to be called: %s" % ", ".join(hall.slice(0, 4).map(func(h): return h["name"])) if not hall.is_empty() else "The next, please", 15, SUB, "text", 0, q.size.x - 540.0)
 	var b := Rect2(q.position + Vector2(-6, 46), q.size - Vector2(-12, 50))
@@ -297,7 +297,7 @@ func _sign(r: Rect2, q: Dictionary) -> void:
 	if not_ == "" and not q.is_empty() and q["why"] != "":
 		not_ = q["why"]
 	var b := Rect2(r.end.x - 150.0, r.position.y + 14.0, 150.0, 40.0)
-	button("sign", b, "Sign", _signed, {"emblem": "pen", "light": UI.AMBER, "off": not_ != "" or not _done.is_empty(), "tip": not_})
+	button("sign", b, "Sign", _signed, {"emblem": "tick", "light": UI.AMBER, "off": not_ != "" or not _done.is_empty(), "tip": not_})
 	_foot_on(Rect2(r.position.x + 2, line + 9.0, r.size.x, 40.0), not_)
 
 

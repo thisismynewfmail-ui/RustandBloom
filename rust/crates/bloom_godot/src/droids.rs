@@ -1145,7 +1145,7 @@ fn model_does(c: Class, m: u8) -> VarArray {
         .map(|(key, n, v)| vdict! { "k" => key, "name" => n, "v" => if v <= 0.0 { 0.0 } else { share(v) }, "text" => if v >= 1.95 { format!("{v:.1} x") } else { format!("{:.0}%", v * 100.0) }.as_str() }.to_variant())
         .collect()
 }
-fn paid(r: Option<Result<f32, String>>) -> VarDictionary {
+pub(crate) fn paid(r: Option<Result<f32, String>>) -> VarDictionary {
     match r {
         Some(Ok(v)) => vdict! { "word" => "", "coins" => v },
         Some(Err(e)) => vdict! { "word" => e.as_str(), "coins" => 0.0 },

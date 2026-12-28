@@ -18,9 +18,9 @@ fn lot_of(l: Vector2i) -> Place {
     (l.x.max(0) as u16, l.y.max(0) as u16)
 }
 
-/// One of them, for whoever looks on: `no of copy kind name words t long waits stopped over hands said`, both of them by name, `beads` in the order in which they go over
-/// (`text ago feel vivid cut lost gone face`), and the five lines of the `form`.
-fn shown(st: &Stage, c: &Copying) -> VarDictionary {
+/// One of them, for whoever looks on: `no of copy kind name words t long waits stopped over hands`, both of them by name, `beads` in the order in which they go over
+/// (`text ago feel vivid cut lost gone face`), and the five lines of the `form`. In a works: `way`, where she is as long as nothing has been begun; and `below`, as long as they have not come up again.
+fn shown(st: &Stage, c: &Copying, way: &str) -> VarDictionary {
     let s = &st.soc;
     let name = |i: Id| if i == 0 || i as usize >= s.people.len() { String::new() } else { s.p(i).name() };
     let beads: VarArray = c
@@ -32,11 +32,11 @@ fn shown(st: &Stage, c: &Copying) -> VarDictionary {
             vdict! { "text" => b.text.as_str(), "ago" => ago.as_str(), "feel" => b.feel, "vivid" => b.vivid, "cut" => b.cut, "lost" => b.lost, "gone" => k < c.gone as usize, "face" => b.face as i64 }.to_variant()
         })
         .collect();
-    let form: VarArray = s.as_filled_in(c.no).into_iter().map(|(a, b)| varray![a.as_str(), b.as_str()].to_variant()).collect();
+    let form: VarArray = s.as_filled_in(c).into_iter().map(|(a, b)| varray![a.as_str(), b.as_str()].to_variant()).collect();
     vdict! {
         "no" => c.no as i64, "of" => c.of() as i64, "copy" => c.copy as i64, "kind" => c.form.kind.id(), "name" => c.form.kind.name(), "words" => c.beat.words(s.p(c.of())).as_str(),
         "t" => c.t, "long" => c.long(), "waits" => c.run == Run::Waits, "stopped" => c.stopped, "over" => c.run == Run::Over, "opened" => c.opened > 0.0, "hands" => name(c.hands).as_str(),
-        "first" => name(c.of()).as_str(), "second" => name(c.copy).as_str(), "beads" => &beads, "form" => &form,
+        "first" => name(c.of()).as_str(), "second" => name(c.copy).as_str(), "beads" => &beads, "form" => &form, "way" => way, "below" => c.station,
     }
 }
 
@@ -61,7 +61,7 @@ impl BloomWorld {
         let yes = |k: &str| o.get(k).and_then(|v| v.try_to::<bool>().ok()).unwrap_or(false);
         let kind = o.get("kind").and_then(|v| v.try_to::<GString>().ok()).and_then(|k| Kind::by_id(&k.to_string())).unwrap_or_default();
         let id = int("id", 0).max(0) as Id;
-        let form = Form { of: id, kind, mint: yes("mint"), told: match int("told", -1) { 0 => Some(false), 1 => Some(true), _ => None }, asked: yes("asked"), notch: int("notch", 3).clamp(1, 4) as u8, into: None, post: None };
+        let form = Form { of: id, kind, mint: yes("mint"), told: match int("told", -1) { 0 => Some(false), 1 => Some(true), _ => None }, asked: yes("asked"), notch: int("notch", 3).clamp(1, 4) as u8, ..Form::default() };
         match self.stage(|st| st.orders_a_copy(PLAYER, lot_of(lot), form)) {
             Some(Ok(no)) => vdict! { "word" => "", "no" => no as i64 },
             Some(Err(e)) => vdict! { "word" => e.as_str(), "no" => 0 },
@@ -77,7 +77,12 @@ impl BloomWorld {
     #[func]
     fn copy_state(&self, lot: Vector2i) -> VarArray {
         let l = lot_of(lot);
-        self.stage(|st| st.soc.works.copies.iter().rev().filter(|c| c.lot == l && c.who == PLAYER).map(|c| shown(st, c).to_variant()).collect()).unwrap_or_default()
+        self.stage(|st| {
+            let begun: Vec<VarDictionary> = st.soc.works.copies.iter().rev().filter(|c| c.lot == l && c.who == PLAYER).map(|c| shown(st, c, "")).collect();
+            let on = st.soc.copies_on_the_way(l, PLAYER).into_iter().map(|(form, coins, at)| shown(st, &Copying { lot: l, who: PLAYER, coins, form, station: true, ..Copying::default() }, &at));
+            begun.into_iter().chain(on).map(|d| d.to_variant()).collect()
+        })
+        .unwrap_or_default()
     }
     /// The lever. Everything stands still, and she is awake; or it goes on.
     #[func]

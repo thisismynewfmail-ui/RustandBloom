@@ -105,14 +105,14 @@ fn fingers(k: &mut Work, h: &House) {
     let z = z0 as f32;
     if h.kuro {
         let mid = (x0 + x1 + 1) as f32 * 0.5;
-        for i in 0..5 {
-            let y = 13.6 + i as f32 * 2.9;
-            let out = [3.0f32, 3.9, 4.0, 3.3, 2.2][i];
+        for i in 0..4 {
+            let y = 15.4 + i as f32 * 3.5;
+            let out = [3.2f32, 4.2, 4.0, 2.8][i];
             for s in [-1.0f32, 1.0] {
                 let p = [v(mid + s * 1.6, y + 0.6, z - 0.3), v(mid + s * 3.4, y + 0.3, z - out * 0.8), v(mid + s * 6.2, y - 0.8, z - out), v(mid + s * 8.6, y - 2.1, z - out * 0.55), v(mid + s * 9.6, y - 2.8, z + 0.3)];
-                let r = [0.62, 0.60, 0.52, 0.46, 0.5];
-                let l: Vec<Lump> = (0..4).map(|n| Lump::limb(p[n], p[n + 1], r[n], r[n + 1], BIO_RIB)).collect();
-                k.model(&l, 0.3);
+                let r = [0.50, 0.46, 0.42, 0.40, 0.46];
+                let l: Vec<Lump> = (0..4).map(|n| Lump::limb(p[n], p[n + 1], r[n], r[n + 1], BIO_BONE)).collect();
+                k.model(&l, 0.1);
             }
         }
         // hoses out of the wall into the roof of the office

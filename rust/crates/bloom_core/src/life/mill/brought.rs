@@ -85,6 +85,6 @@ impl Society {
     pub fn copies_on_the_way(&self, l: Place, who: Id) -> Vec<(Form, f32, String)> {
         let Some(m) = self.works.mills.at(l) else { return vec![] };
         let on = |o: &&Order| o.what == Errand::Copy && o.by == who && o.lot != 0;
-        m.orders.iter().filter(on).filter_map(|o| Some((o.form.as_deref()?.clone(), o.paid))).filter(|x| x.0.of != 0 && self.being_copied(x.0.of).is_none() && !self.works.copies.iter().any(|c| c.lot == l && c.form.of == x.0.of)).map(|(f, n)| { let at = self.where_it_hangs(f.of).unwrap_or_default(); (f, n, at) }).collect()
+        m.orders.iter().filter(on).filter_map(|o| Some((o.form.as_deref()?.clone(), o.paid))).filter(|x| x.0.of != 0 && self.being_copied(x.0.of).is_none() && !self.works.copies.iter().any(|c| c.lot == l && c.form.of == x.0.of)).map(|(f, n)| { let at = self.asks_after(l, f.of).and_then(|x| x.state.rsplit("; ").next().map(str::to_string)).unwrap_or_default(); (f, n, at) }).collect()
     }
 }

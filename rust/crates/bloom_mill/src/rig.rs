@@ -295,6 +295,28 @@ impl Rig {
         }
         out
     }
+    /// Another one beside it, and the two are one model: the parts of the other come after its own, and stand where they stood by themselves. (Its hoses, chains and arms are not taken along.)
+    pub fn beside(mut self, o: &Rig) -> Rig {
+        let (b0, v0) = (self.bones.len() as Id, self.verts.len() as u32);
+        // (its painting goes under the first, on a line that is one in every smaller copy of it as well)
+        let (w, y0) = (self.w.max(o.w), (self.h + 15) / 16 * 16);
+        let h = y0 + o.h;
+        let mut px = vec![HOLE; (w * h) as usize];
+        for (r, y1) in [(&self, 0), (o, y0)] {
+            for y in 0..r.h { px[((y1 + y) * w) as usize..][..r.w as usize].copy_from_slice(&r.px[(y * r.w) as usize..][..r.w as usize]); }
+        }
+        let on = |r: &Rig, y1: i32, uv: Vec2| Vec2::new(uv.x * r.w as f32 / w as f32, (uv.y * r.h as f32 + y1 as f32) / h as f32);
+        let own: Vec<Vec2> = self.verts.iter().map(|v| on(&self, 0, v.uv)).collect();
+        for (v, uv) in self.verts.iter_mut().zip(own) { v.uv = uv; }
+        self.bones.extend(o.bones.iter().enumerate().map(|(k, b)| Bone { on: if k == 0 { BASE } else { b.on + b0 }, ..b.clone() }));
+        self.role.extend(std::iter::repeat_n(Role::Plain, o.bones.len()));
+        self.verts.extend(o.verts.iter().map(|v| Vert { bone: v.bone + b0, uv: on(o, y0, v.uv), ..*v }));
+        self.idx.extend(o.idx.iter().map(|k| k + v0));
+        self.open.extend(o.open.iter().map(|k| k + v0));
+        self.lamps.extend(o.lamps.iter().map(|l| Lamp { bone: l.bone + b0, ..*l }));
+        (self.w, self.h, self.px) = (w, h, px);
+        self
+    }
     pub fn of(b: Bench) -> Rig {
         let mut faces = b.faces;
         part_planes(&mut faces);

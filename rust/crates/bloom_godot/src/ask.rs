@@ -334,7 +334,7 @@ impl BloomWorld {
         let crickets = if night && warm && !inside && !choir.contains_key("dread") { 1.0 } else { 0.0 };
         // (how much of it runs, and by which clock its heart beats, is known as soon as one sees it: `works.rs`)
         let (run, clock) = self.works.runs().unwrap_or((1.0, self.clock.t));
-        let mill = mill.map_or_else(VarDictionary::new, |(at, far, within)| vdict! { "in" => within, "at" => conv::v3(at), "far" => far, "deep" => (at.y - p.y).max(0.0), "run" => run, "clock" => clock, "hour" => h });
+        let mill = mill.map_or_else(VarDictionary::new, |(at, far, within)| vdict! { "in" => within, "at" => conv::v3(at), "far" => far, "deep" => (at.y - p.y).max(0.0), "run" => run, "clock" => clock, "hour" => h, "hooter" => self.works.hooter().unwrap_or(-1.0) });
         // (sand hisses, and it blows harder than the leaves say)
         vdict! { "open" => open, "dust" => l.choking(), "wind" => l.wind.length() * (1.0 + 0.5 * l.dust), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => crickets, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "near" => near, "choir" => &choir, "thunder" => l.thunder, "mill" => &mill }
     }

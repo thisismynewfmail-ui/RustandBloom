@@ -160,15 +160,15 @@ func _process(dt: float) -> void:
 func paint() -> void:
 	dim(0.35)
 	var r := middle(1240, 724)
-	var q := sheet(r, UI.fit(UI.cut(d.get("name", "The Store")), 15, "title", 420.0), "bag", "lamp")
+	var q := sheet(r, UI.fit(UI.cut(d.get("name", "The Store")), 15, "title", 420.0), "knapsack", "lamp")
 	if d.is_empty():
 		nothing(q, "bag", "There is nothing for sale here.")
 		return
 	_purse(Rect2(q.end.x - 170, q.position.y + 3, 170, 36), d.get("coins", 0.0))
 	var x := q.end.x - 180.0
 	if d.get("mill", false):
-		button("tally", Rect2(x - 194, q.position.y + 3, 194, 36), "The counting-house", func(): _on_to("works_tally"), {"emblem": "book", "size": 14})
-		button("intake", Rect2(x - 340, q.position.y + 3, 136, 36), "The Intake", func(): _on_to("works_intake"), {"emblem": "bricks", "size": 14})
+		button("tally", Rect2(x - 194, q.position.y + 3, 194, 36), "The counting-house", func(): _on_to("works_tally"), {"emblem": "atlas", "size": 14})
+		button("intake", Rect2(x - 340, q.position.y + 3, 136, 36), "The Intake", func(): _on_to("works_intake"), {"emblem": "letter", "size": 14})
 	else:
 		button("sell", Rect2(x - 194, q.position.y + 3, 194, 36), "What they have" if selling else "What you have", func(): selling = not selling, {"emblem": "coin", "size": 14, "on": selling})
 	var wants: PackedStringArray = d.get("wants", PackedStringArray())
@@ -291,7 +291,7 @@ func _thing(f: Rect2, q: Dictionary) -> void:
 		UI.stack(self, Rect2(f.get_center() - Vector2(s, s) * 0.5, Vector2(s, s)), q, world)
 	else:
 		# (iron, by the kilo: a heap of it)
-		UI.icon(self, f.get_center(), {"metal": "anvil", "plates": "bricks", "cubes": "cube"}.get(board, "bag"), minf(f.size.x, f.size.y) * 0.62, _iron()["edge"])
+		UI.emblem(self, f.get_center(), {"metal": "cog", "plates": "bricks", "cubes": "cube"}.get(board, "box"), minf(f.size.x, f.size.y) * 0.62)
 
 
 ## What is in one's own bag, where they buy as well.

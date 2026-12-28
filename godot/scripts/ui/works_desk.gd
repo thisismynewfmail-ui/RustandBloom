@@ -166,7 +166,7 @@ func _whoever(r: Rect2) -> void:
 		para(Vector2(x, r.position.y + 32), d.get("words", ""), w, 14, UI.DIM, 5)
 		return
 	if int(who["id"]) > 0:
-		_behind_glass(f, "Not to be seen from here")
+		_behind_glass(f, "" if who.has("lump") else "Not to be seen from here")
 	else:
 		UI.ramp(self, f, Color("11161a"), Color("07090a"))
 	if (not _there or int(who["id"]) == 0) and who.has("lump"):
