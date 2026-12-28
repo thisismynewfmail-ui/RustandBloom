@@ -9,7 +9,7 @@
 use super::deeds::as_she_shows;
 use super::ledger::seat;
 use super::victims::{fights, mind_of};
-use super::{key, place_of, Id, Mill, Place, Step, Task, BUILT, GATE};
+use super::{built_in, key, place_of, Id, Lever, Mill, Place, Step, Task, BUILT, GATE};
 use crate::civ::own::mill::{in_the_world, layout};
 use crate::droid::pressed::{what_comes_out, How};
 use crate::droid::Berth;
@@ -146,6 +146,12 @@ impl Society {
                 m.built = std::mem::take(&mut m.built).into_iter().filter_map(|(s, k, i)| Some((st(s)?, k, i))).collect();
                 m.works.last = std::mem::take(&mut m.works.last).into_iter().filter_map(|(s, w)| Some((st(s)?, w))).collect();
                 for h in &mut m.crew { h.at = None; }
+                m.stopped = std::mem::take(&mut m.stopped).into_iter().filter_map(|(w, by, at)| Some((match w {
+                    Lever::Station(s) => Lever::Station(st(s)?),
+                    Lever::Way(w) => Lever::Way(old[1].get(w as usize).and_then(|n| g.find_way(n))?),
+                    w => w,
+                }, by, at))).collect();
+                for t in &mut m.lots { for (_, x) in &mut t.steps { if let Step::Ended(s) = x { *s = st(*s).unwrap_or(*s); } } }
                 let lost = m.works.flow.renumber(&old, g);
                 // (a way that is not there any more: whoever was on it begins again at the wheel, and whatever it was lies in the yard)
                 for t in lost { m.stands_again(g, t); }
@@ -153,6 +159,8 @@ impl Society {
             m.names = now;
         }
         let house = m.house;
+        // (whoever is built into one of them has its number in their berth)
+        for (s, k, id) in m.built.clone() { if let Some(d) = self.people.get_mut(id as usize).and_then(|q| q.droid.as_deref_mut()) { if d.berth.line().is_some_and(|b| b.1 >= BUILT) { d.berth = Berth::Line(key(l), built_in(s, k)); } } }
         for s in 0..g.posts.len() as St {
             let Some(m) = self.works.mills.at_mut(l) else { return };
             if m.works.flow.posts[s as usize].run.is_none() { m.tasks.retain(|t| t.0 != s); continue; }
@@ -530,9 +538,9 @@ impl Society {
 
     /// Scores have come to places where something may be said.
     fn what_may_be_said(&mut self, l: Place) {
-        let Some(m) = self.works.mills.at(l) else { return };
         let mut out = vec![];
         let mut told = std::mem::take(&mut self.works.mills.told);
+        let Some(m) = self.works.mills.at(l) else { return };
         told.retain(|t| m.works.flow.posts[t.0 as usize].run.is_some());
         for (s, p) in m.works.flow.posts.iter().enumerate() {
             let Some(r) = &p.run else { continue };

@@ -216,6 +216,8 @@ pub struct Cast {
     pub milled: FxHashMap<Id, Milled>,
     /// whoever is somewhere in there where nobody sees them: in somebody else's block
     pub veiled: rustc_hash::FxHashSet<Id>,
+    /// whoever is held already, and is not to be seen yet
+    pub unseen: rustc_hash::FxHashSet<Id>,
     pub bodies: FxHashMap<Id, bloom_mill::body::Body>,
     /// where something has rolled or been dragged since last asked: from, to, and how broad
     pub ruts: Vec<(Vec3, Vec3, f32)>,
@@ -245,7 +247,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -720,8 +722,10 @@ impl Cast {
                 d.hidden = true;
                 continue;
             }
-            if std::mem::take(&mut d.hidden) {
-                d.rig.set_visible(true);
+            // (and one that is about to be seen, when somebody's head has gone off without it, hangs there already as it will)
+            let unseen = self.unseen.contains(id);
+            if std::mem::replace(&mut d.hidden, unseen) != unseen {
+                d.rig.set_visible(!unseen);
             }
             if let Some(t) = &mut d.born {
                 *t += dt;
@@ -849,8 +853,9 @@ impl Cast {
                 d.walled = if open { 0 } else { (d.walled + 1).min(9) };
                 d.peek = if still && open { 0.45 } else { 0.09 } + (*id % 5) as f32 * 0.008;
                 d.shade = d.walled > 1 && dist < if lie.is_some() { 12.0 } else { 32.0 } && d.lit.sun > 0.0;
-                if d.rig.is_visible() != (d.walled < 2 || d.shade) {
-                    d.rig.set_visible(d.walled < 2 || d.shade);
+                let there = (d.walled < 2 || d.shade) && !d.hidden;
+                if d.rig.is_visible() != there {
+                    d.rig.set_visible(there);
                 }
             }
             // (somebody round the corner may cast a shadow past it)

@@ -132,14 +132,18 @@ pub struct Moment<'a> {
     /// where the floor shakes just now, and how much (`What::Jolt`)
     pub jolts: &'a mut Vec<(Vec3, f32)>,
     hands: &'a mut Hands,
+    said: &'a mut FxHashMap<Id, f32>,
 }
 impl Moment<'_> {
     /// `by` (any number, as long as it stays the same) has hold of somebody, so. To be said in every picture for as long as it has. Whoever had them in the last picture has let go of them
     /// then, and they are taken from there to here within some tenths of a second.
     pub fn holds(&mut self, id: Id, by: u64, mut m: Milled) {
         let head = m.off.iter().find(|p| p.0 == Part::Head).map(|p| p.1);
-        self.hands.holds(id, by, &m.room, &mut m.held, head.as_ref(), self.dt);
-        self.cast.milled.insert(id, m);
+        // (stations are asked first: whoever has been taken from the rail is not on the rail any more, whatever that says)
+        if self.hands.holds(id, by, &m.room, &mut m.held, head.as_ref(), self.dt) {
+            self.cast.milled.insert(id, m);
+            self.said.insert(id, 0.0);
+        }
     }
     /// The same for something that nobody is: it ([`Here::key`]) is to be there now, in the world, as far as `by` is concerned. Says where it is drawn. To be asked once in every picture for
     /// everything that is drawn: so that the next who has it knows where it comes from. A thing is where the joint is that it was on by, turned as that is (`bloom_mill::rig::Frame::things`);
@@ -174,6 +178,8 @@ struct Run {
     /// the dolls of its bodies, in the order of the score; and what a press will have made of each
     who: Vec<Option<Id>>,
     due: Vec<Option<Option<Due>>>,
+    /// the trunk of the first of them, whose head has come off here and is here still: it has a doll of its own already, for the moment in which the head goes and it stays
+    left: Option<Id>,
     /// has it been worked out at all?
     begun: bool,
 }
@@ -261,7 +267,7 @@ impl One {
                     self.run = self.it.as_ref().map(|q| {
                         let t = shown::along(None, d.t, d.rate, d.long, h.since);
                         // (whoever comes round the corner does not hear all that has been before)
-                        Run { turn: d.turn, score: written(self.make, &q.rig, &self.spec, d), t, heard: if t < 0.4 { -1.0 } else { t }, who: vec![], due: vec![], begun: false }
+                        Run { turn: d.turn, score: written(self.make, &q.rig, &self.spec, d), t, heard: if t < 0.4 { -1.0 } else { t }, who: vec![], due: vec![], left: None, begun: false }
                     });
                     self.turned = true;
                 }
@@ -374,6 +380,7 @@ impl One {
                 };
                 if !m.cast.bodies.contains_key(&id) { q.who[i] = fig.pose(&h, r.t); }
                 let one = i == 0;
+                if let Some(id) = r.left.filter(|_| one) { self.held.push((id, Milled { room: self.at, held: Held { fight: 0.0, sees: None, ..h.clone() }, ..Default::default() })); }
                 self.held.push((id, Milled { room: self.at, held: h, off: if one { off.clone() } else { vec![] }, apart: if one { apart.clone() } else { vec![] }, hurts: if one { hurts } else { 0.0 }, due: r.due.get(i).copied().flatten().flatten() }));
             }
             // (a head that is a thing here, and somebody all the same: one that lies there to be put on, or whose trunk one has not seen come away from it)
@@ -401,6 +408,7 @@ impl One {
     }
     /// Whoever it has hold of, it has hold of in this picture as well.
     fn says(&self, m: &mut Moment) {
+        if let Some(id) = self.run.as_ref().and_then(|r| r.left) { m.cast.unseen.insert(id); }
         for (id, h) in &self.held { m.holds(*id, self.key, Milled { hurts: if self.fresh { h.hurts } else { 0.0 }, ..h.clone() }); }
         for (id, at, mask) in &self.seated { m.cast.set.insert(*id, (*at, *mask, false)); }
     }
@@ -487,6 +495,7 @@ impl Run {
             let now = p.as_ref().and_then(|p| doll(h.no, p));
             // (whose head has come off is that head from then on, and what hangs there is nobody. But as long as both are still in it one doll is enough for them, and nothing jumps)
             let both = self.who[i].filter(|w| !is_nobody(*w) && Some(*w) != now && d.things.iter().any(|t| t.1.is == Seen::Soul(*w)) && i == 0);
+            if i == 0 { self.left = both.and(now).filter(|n| is_nobody(*n)); }
             self.who[i] = both.or(now);
         }
         for i in 0..self.who.len() {
@@ -591,6 +600,8 @@ pub fn looks(st: &mut Stage) -> Vec<Arc<Look>> {
 pub struct Works {
     houses: Vec<House>,
     hands: Hands,
+    /// whom somebody has hold of, and how long ago that was said, seconds
+    said: FxHashMap<Id, f32>,
     clock: f32,
     /// since somebody last asked: what has been heard, what goes on, what is coming; and where the floor has shaken
     pub heard: Vec<Heard>,
@@ -660,8 +671,8 @@ impl Works {
         self.clock = if self.houses.is_empty() { 0.0 } else { self.clock + dt * self.houses.iter().map(|h| h.clock.pace()).fold(0.0, f32::max).min(1.0) };
         self.hands.turns();
         self.hums.clear();
-        cast.milled.clear();
         cast.veiled.clear();
+        cast.unseen.clear();
         for h in &self.houses {
             let all = h.look.stations.iter().filter_map(|s| s.doing.as_ref()).flat_map(|d| d.who.iter().flatten()).chain(h.look.ways.iter().flat_map(|w| w.on.iter().map(|p| &p.1))).chain(h.look.kept.iter().map(|k| &k.2));
             cast.veiled.extend(all.filter_map(|p| if let Seen::Pair(_, b) = p.is { Some(b) } else { None }));
@@ -682,8 +693,8 @@ impl Works {
             Some(h) => if self.airs != Some(h.lot) { self.airs = Some(h.lot); air.house(Some(mill_air::Works::of(h.house, h.room))); },
             None => if self.airs.take().is_some() { air.house(None); },
         }
-        let Works { houses, hands, clock, heard, hums, soon, jolts, .. } = self;
-        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, hands };
+        let Works { houses, hands, said, clock, heard, hums, soon, jolts, .. } = self;
+        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, hands, said };
         for h in houses {
             h.sets_up(&mut m);
             let mut all = std::mem::take(&mut h.all);
@@ -697,12 +708,22 @@ impl Works {
             crate::laps::lap("works: ways, before", || ways.before(&here, &mut m));
             (h.all, h.ways) = (all, ways);
         }
+        // ---- nobody falls between two hands: whoever has not been spoken of in this picture stays where they were for a moment, for as a rule the next one is about to have them
+        let Moment { cast, hands, said, .. } = m;
+        cast.milled.retain(|id, m| {
+            let t = said.get_mut(id).map(|t| { let was = *t; *t += dt; was });
+            if t == Some(0.0) { return true; }
+            let stays = t.is_some_and(|t| t < 0.25);
+            if stays { hands.stays(*id); m.hurts = 0.0; }
+            stays
+        });
+        said.retain(|id, _| cast.milled.contains_key(id));
     }
     /// And after they have been drawn.
     #[allow(clippy::too_many_arguments)]
     pub fn after(&mut self, dt: f32, eye: Vec3, facing: Vec3, you: &You, night: f32, rain: f32, cast: &mut Cast, floor: &mut Floor, air: &mut Air, on: &mut Gd<Node3D>, store: &Arc<Store>) {
-        let Works { houses, hands, clock, heard, hums, soon, jolts, .. } = self;
-        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, hands };
+        let Works { houses, hands, said, clock, heard, hums, soon, jolts, .. } = self;
+        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, hands, said };
         for h in houses {
             let mut all = std::mem::take(&mut h.all);
             let mut ways = std::mem::take(&mut h.ways);

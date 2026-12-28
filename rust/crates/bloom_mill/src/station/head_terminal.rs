@@ -4,7 +4,7 @@
 //! What the numbers of a job mean: `much` what it comes to (`sum`), how much a day, more or less than nought (`way`), how many are on the books (`staff`), how many seconds (`file`); `kind` nothing.
 //! `Now::state`: 1 somebody is at work round it.
 
-use super::head_till::{backbone, dress, fine, Dress};
+use super::head_till::{backbone, dress, fine, is_taken, Dress};
 use super::throat::{self, with_shared, Limb, Manner, Mood, Throat};
 use super::*;
 use crate::body::J;
@@ -911,8 +911,7 @@ fn print(s: &mut Score, d: &mut Desk) {
     s.go(b, Dof::RX, said, hold * 0.5, -17.0, Ease::Soft);
     s.go(b, Dof::RX, said + hold * 0.5, hold * 0.5, -12.0, Ease::Soft);
     let t = said + hold;
-    s.go(b, Dof::Z, t, 0.18, -0.20, Ease::In);
-    d.there(s, b, t + 0.18, false);
+    is_taken(s, d.rig, b, t, 0.32);
     s.sound(t + 0.05, "arm.mill.head.leaf", Spot::On(b, Vec3::ZERO), 0.4, 1.3);
     for g in [4usize, 5] { s.go(d.teeth[g], Dof::RX, t + 0.03, 0.10, 0.0, Ease::Out); }
     s.go(d.q.seat, Dof::RX, t, 0.4, 0.0, Ease::Soft);

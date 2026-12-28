@@ -1047,7 +1047,7 @@ impl Aunt<'_> {
             let q = self.m.secsish(s.dice.range(0.17, 0.26));
             s.to(&mut h, at.off((d * 0.13).into()), if n == 0 { 0.30 } else { q }, Ease::Soft);
             s.to(&mut h, at.off((d * 0.012).into()), 0.10, Ease::Hit);
-            s.sound(h.t, if figure < 2 { "arm.mill.ring_dull" } else { "arm.mill.ring" }, at, 0.75, 0.62 + 0.115 * figure as f32 + 0.03 * (n % 2) as f32);
+            s.sound(h.t, if figure < 2 { "arm.mill.ring1" } else { "arm.mill.ring3" }, at, 0.75, 0.62 + 0.115 * figure as f32 + 0.03 * (n % 2) as f32);
             s.cue(h.t, What::Hurt(0.04));
             if figure < 2 { s.fx(h.t, 0.12, Fx::Shards, at, d.into(), 0.5); }
             s.to(&mut h, at.off((d * 0.10).into()), 0.13, Ease::Out);
@@ -1217,6 +1217,7 @@ impl Aunt<'_> {
                 s.to(&mut eye, at([0.20, 0.18, -0.64]), m.secsish(0.6), Ease::Stalk);
                 self.hands[TAP].t = self.hands[TAP].t.max(h.t - 0.6);
                 self.says(s, h.t + 0.1, "fist");
+                if j.awake { s.fist(0, i, h.t + 0.5, 0.35, Some(1.0)); s.fist(0, i, h.t + 1.2, 0.4, Some(0.0)); s.fist(0, i, h.t + 3.0, 0.4, None); }
                 let mut k = self.hands[TAP];
                 s.point(&k, Way::To(palm), 0.3);
                 for n in 0..s.dice.int(4, 5) {
@@ -1344,7 +1345,8 @@ impl Aunt<'_> {
         let long = 2.1 + 1.5 * j.cruel + s.dice.range(0.0, 0.6);
         s.lamp(8, t1 - 0.6, 0.8, 0.35);
         s.lamp(9, t1 - 0.6, 0.8, 0.45);
-        s.hum_to(t1 - 0.2, long, "arm.on.mill.pulse", Spot::limb(J::Chest, [0.0; 3]), [0.5, 1.0], [0.92 + 0.05 * fig as f32, 1.0 + 0.10 * j.fight]);
+        s.sound(t1 - 0.3, "arm.mill.still", Spot::On(self.hub, Vec3::ZERO), 1.0, long / 4.5);
+        s.hum_to(t1 - 0.2, long, "arm.on.mill.heart", Spot::limb(J::Chest, [0.0; 3]), [0.5, 1.0], [0.92 + 0.05 * fig as f32, 1.0 + 0.10 * j.fight]);
         s.fight(0, t1 - 0.4, 0.6, 0.12);
         self.answers(s, t1 + long * 0.45, "listen");
         s.fight(0, t1 + long, 0.4, (j.fight * 0.8).max(0.2));

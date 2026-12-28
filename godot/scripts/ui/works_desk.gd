@@ -7,9 +7,10 @@ extends "res://scripts/ui/works_page.gd"
 ## holds it, and the red one. While somebody stands here and has hold of it the house does nothing of its own accord; it goes on as soon as nobody does.
 
 const WIDE := 706.0
-const FACE := Vector2(196, 196)
+const FACE := Vector2(184, 184)
 const HOWS := ["As fast as it goes", "Quickly", "As it comes", "Slowly", "Taking one's time"]
-const ARMS := 154.0  # how high a lever is, slot and all
+const ARMS := 130.0  # how high a lever is, slot and all
+const GLASS := 64.0  # and the strip under them on which stands what it means
 
 var st := ""  # which station, as the plan of the house calls it
 var chosen := ""
@@ -32,6 +33,7 @@ func begin(o: Dictionary) -> void:
 	lot = o.get("lot", Vector2i.ZERO)
 	st = String(o.get("st", o.get("station", "")))
 	_glass_for(FACE)
+	_close = true
 	_look()
 	if o.has("option"):
 		chosen = String(o["option"])
@@ -113,7 +115,7 @@ func _process(dt: float) -> void:
 # ------------------------------------------------------------- the desk
 
 func paint() -> void:
-	var r := Rect2(size.x - WIDE - 12.0, 10.0, WIDE, minf(size.y - 118.0 - 22.0, 800.0))
+	var r := Rect2(size.x - WIDE - 12.0, 8.0, WIDE, minf(size.y - 118.0 - 18.0, 800.0))
 	var state: String = d.get("state", "")
 	var q := sheet(r, UI.fit(UI.cut(d.get("name", "Nothing")), 15, "title", 330.0), "press", {"work": "lamp", "stuck": "lamp_red", "struck": "lamp_red", "held": "lamp_ice"}.get(state, "lamp_green"))
 	if d.is_empty() or d.get("levers", []).is_empty() and state == "":
@@ -121,17 +123,19 @@ func paint() -> void:
 		return
 	var b := q.grow(8.0)
 	Iron.slab(self, b, house)
-	b = b.grow(-14.0)
-	_head(Rect2(b.position, Vector2(b.size.x, 24)))
-	_whoever(Rect2(b.position + Vector2(0, 30), Vector2(b.size.x, FACE.y)))
-	var y := b.position.y + 30.0 + FACE.y + 10.0
-	_next(Rect2(b.position.x, y, b.size.x, 74))
-	y += 84.0
+	b = b.grow(-13.0)
+	_head(Rect2(b.position, Vector2(b.size.x, 22)))
+	var y := b.position.y + 27.0
+	_whoever(Rect2(b.position.x, y, b.size.x, FACE.y))
+	y += FACE.y + 9.0
+	_next(Rect2(b.position.x, y, b.size.x, 76))
+	y += 82.0
+	var all := ARMS + 42.0 + GLASS
 	if state == "stuck":
-		_stuck(Rect2(b.position.x, y, b.size.x, ARMS + 92.0))
+		_stuck(Rect2(b.position.x, y, b.size.x, all))
 	else:
-		_levers(Rect2(b.position.x, y, b.size.x, ARMS + 92.0))
-	y += ARMS + 100.0
+		_levers(Rect2(b.position.x, y, b.size.x, all))
+	y += all + 12.0
 	_hands_on(Rect2(b.position.x, y, b.size.x, b.end.y - y))
 	_slip_out(Rect2(r.position.x - 212.0, r.position.y + 62.0, 206.0, 330.0))
 
@@ -209,17 +213,19 @@ func _next(r: Rect2) -> void:
 	UI.ramp(self, Rect2(r.position.x, y - 1.8, r.size.x, 3.2), _iron()["edge"].lightened(0.2), _iron()["edge"].darkened(0.5))
 	var v: Array = d.get("waits", [])
 	if v.is_empty():
-		UI.emboss(self, Vector2(r.get_center().x, r.position.y + 44), "Nobody waits", 14, 1, -1.0, Color(_iron()["edge"], 0.8), "label")
+		UI.emboss(self, Vector2(r.get_center().x, r.position.y + 46), "Nobody waits", 14, 1, -1.0, Color(_iron()["edge"], 0.8), "label")
 		return
-	var w := 92.0
-	var most := int(r.size.x / (w + 7.0))
+	var w := 116.0
+	var most := int((r.size.x + 5.0) / (w + 5.0))
 	for i in mini(v.size(), most):
 		var q: Dictionary = v[i]
 		var sway := sin(_rail * 1.3 + i * 1.7) * 1.6
-		var b := Rect2(r.position.x + 4.0 + i * (w + 7.0) + sway * 0.5, y + 7.0, w, 58)
+		var b := Rect2(r.position.x + 1.0 + i * (w + 5.0) + sway * 0.5, y + 7.0, w, 64)
 		draw_line(Vector2(b.get_center().x - sway, y), b.position + Vector2(w * 0.5, 5.0), Color("0a0a0c"), 2.4, true)
 		var id := "next%d" % i
-		Iron.docket(self, b, int(q["lot"]), q["kg"], q["letter"], int(q["clips"]), warm(id), i > 0 and not q["on"])
+		var f := Iron.docket(self, b, int(q["lot"]), q["kg"], q["letter"], int(q["clips"]), warm(id), int(q["id"]) == 0 or not q["on"])
+		if q.has("lump"):
+			DroidCard.picture(self, f.grow(-1.0), q, world, 1.0 if q["on"] else 0.55)
 		hot(id, b, Callable(), "%s: %s. %s%s" % [q["name"], q["state"], sentence(q["means"]), "" if q["far"] <= 0.0 else ". Here in %s" % _secs(q["far"])])
 	if v.size() > most:
 		UI.emboss(self, Vector2(r.end.x - 4.0, r.position.y + 44), "+%d" % (v.size() - most), 14, 2, -1.0, _iron()["edge"], "label")
@@ -244,21 +250,26 @@ func _levers(r: Rect2) -> void:
 		var dead: bool = l["why"] != "" and not (on and d.get("option", "") == l["id"])
 		var c := Rect2(x + i * w, r.position.y, w, ARMS)
 		Iron.lever(self, c, _v.get(l["id"], 0.0), house, on, dead, warm(id))
-		Iron.label(self, Rect2(c.position.x + 4.0, c.end.y + 2.0, w - 8.0, 36.0), l["name"], house, on, dead, px)
-		hot(id, Rect2(c.position, Vector2(w, ARMS + 40.0)), _choose.bind(l))
+		Iron.label(self, Rect2(c.position.x + 4.0, c.end.y + 1.0, w - 8.0, 34.0), l["name"], house, on, dead, px)
+		hot(id, Rect2(c.position, Vector2(w, ARMS + 36.0)), _choose.bind(l))
 		if over == id or on and shown.is_empty():
 			shown = l
-	# ---- what that means
-	var g := UI.snap(Rect2(r.position.x, r.position.y + ARMS + 45.0, r.size.x, 46.0))
+	# ---- what that means; and under it what came of the last thing one did, or how things stand
+	var g := UI.snap(Rect2(r.position.x, r.position.y + ARMS + 42.0, r.size.x, GLASS))
 	Iron.well(self, g, house)
 	UI.scan(self, g, 1.0)
 	if shown.is_empty():
 		return
 	var why: String = shown["why"] if d.get("option", "") != shown["id"] else ""
-	var words: String = why if why != "" else shown["about"]
-	var s := UI.flow(words, 15, g.size.x - 24.0)
-	for i in mini(s.size(), 2):
-		UI.text(self, Vector2(g.position.x + 12.0, g.get_center().y + 5.5 + (i - (mini(s.size(), 2) - 1) * 0.5) * 19.0), s[i], 15, UI.AMBER if why != "" else UI.TEXT, "text", 0, g.size.x - 22.0)
+	var one := UI.flow(why if why != "" else shown["about"], 15, g.size.x - 24.0).slice(0, 2)
+	var two := UI.flow(said if said != "" else d.get("words", ""), 14, g.size.x - 24.0).slice(0, 3 - one.size())
+	var y := g.get_center().y + 5.0 - (one.size() + two.size() - 1) * 9.5
+	for l in one:
+		UI.text(self, Vector2(g.position.x + 12.0, y), l, 15, UI.AMBER if why != "" else UI.TEXT, "text", 0, g.size.x - 22.0)
+		y += 19.0
+	for l in two:
+		UI.text(self, Vector2(g.position.x + 12.0, y), l, 14, (UI.AMBER if bad else UI.GLOW) if said != "" else UI.DIM, "text", 0, g.size.x - 22.0)
+		y += 19.0
 
 
 func _choose(l: Dictionary) -> void:
@@ -308,27 +319,30 @@ func _stuck(r: Rect2) -> void:
 func _hands_on(r: Rect2) -> void:
 	var state: String = d.get("state", "")
 	var m := _iron()
+	var pale: Color = m["edge"].lightened(0.25)
+	var ink: Color = m["enamel"] if house == 0 else m["ink"]
 	# ---- how one goes about it
-	var k := Vector2(r.position.x + 66.0, r.position.y + 64.0)
-	Iron.dial(self, k, 48.0, slow, house, warm("dial"))
-	hot("dial", Rect2(k - Vector2(54, 54), Vector2(108, 108)), Callable(), "How one goes about it. Drag it, or roll it")
+	var k := Vector2(r.position.x + 64.0, r.position.y + 50.0)
+	Iron.dial(self, k, 46.0, slow, house, warm("dial"))
+	hot("dial", Rect2(k - Vector2(52, 52), Vector2(104, 104)), Callable(), "How one goes about it. Drag it, or roll it")
 	if _down == "dial":
 		var to := Iron.turned(k, mouse)
 		if roundi(to * 4.0) != roundi(slow * 4.0):
 			game.sound("tick", 0.4)
 		slow = to
-	UI.emboss(self, Vector2(k.x - 42.0, r.position.y + 126.0), "quick", 13, 1, -1.0, m["edge"].lightened(0.2), "label")
-	UI.emboss(self, Vector2(k.x + 44.0, r.position.y + 126.0), "slow", 13, 1, -1.0, m["edge"].lightened(0.2), "label")
-	UI.emboss(self, Vector2(k.x, r.position.y + 145.0), HOWS[clampi(roundi(slow * 4.0), 0, 4)], 13, 1, 150.0, m["enamel"] if house == 0 else m["ink"], "label")
+	UI.emboss(self, Vector2(k.x - 44.0, r.position.y + 108.0), "quick", 12, 1, -1.0, pale, "label")
+	UI.emboss(self, Vector2(k.x + 46.0, r.position.y + 108.0), "slow", 12, 1, -1.0, pale, "label")
+	UI.emboss(self, Vector2(k.x, r.position.y + 127.0), HOWS[clampi(roundi(slow * 4.0), 0, 4)], 13, 1, 138.0, ink, "label")
 	# ---- the red one
-	var p := Vector2(r.end.x - 62.0, r.position.y + 62.0)
-	Iron.mushroom(self, p, 40.0, _red, warm("red"))
-	hot("red", Rect2(p - Vector2(48, 48), Vector2(96, 96)), _strike, "Let the floor go on" if state == "struck" else "Everything on this floor stands still")
-	UI.emboss(self, Vector2(p.x, r.position.y + 126.0), "the whole floor", 13, 1, 118.0, m["edge"].lightened(0.2), "label")
+	var p := Vector2(r.end.x - 58.0, r.position.y + 50.0)
+	Iron.mushroom(self, p, 38.0, _red, warm("red"))
+	hot("red", Rect2(p - Vector2(46, 46), Vector2(92, 92)), _strike, "Let the floor go on" if state == "struck" else "Everything on this floor stands still")
+	UI.emboss(self, Vector2(p.x, r.position.y + 113.0), "the whole", 12, 1, 118.0, pale, "label")
+	UI.emboss(self, Vector2(p.x, r.position.y + 127.0), "floor", 12, 1, 118.0, pale, "label")
 	# ---- the handle, and the key that holds it
-	var x := k.x + 84.0
-	var w := p.x - 66.0 - x
-	var go := Rect2(x, r.position.y + 2.0, w, 62.0)
+	var x := k.x + 82.0
+	var w := p.x - 62.0 - x
+	var go := Rect2(x, r.position.y, w, 58.0)
 	var work := state == "work"
 	var held := state == "held"
 	var why: String = d.get("why", "")
@@ -339,17 +353,16 @@ func _hands_on(r: Rect2) -> void:
 		button("go", go, "It is at it", Callable(), {"emblem": "press", "off": true, "size": 20})
 	else:
 		button("go", go, "Pull", _pull, {"emblem": "press", "tone": "amber", "size": 22, "off": not can, "tip": why if why != "" else ("" if can else "Nobody is in it for that")})
-	var h := Rect2(x, go.end.y + 8.0, w, 36.0)
+	var h := Rect2(x, go.end.y + 7.0, w, 34.0)
 	button("hold", h, "Hold it" if not held else "It is held", _hold.bind(true), {"icon": "pause", "tone": "metal", "size": 15, "off": not work, "tip": "It stands still, with whoever is in it. They are awake" if work else ""})
 	# ---- how far it has got
-	var z := UI.snap(Rect2(x, h.end.y + 10.0, w, 14.0))
+	var z := UI.snap(Rect2(x, h.end.y + 9.0, w, 13.0))
 	var long: float = maxf(d.get("long", 0.0), 0.01)
-	if work or held or state in ["stuck", "struck"] and d.get("option", "") != "":
+	if d.get("option", "") != "":
 		UI.bar(self, z, float(d["t"]) / long, "ice" if held else ("red" if state != "work" else "amber"))
-		UI.emboss(self, Vector2(z.end.x, z.end.y + 17.0), "%s of %s" % [_secs(d["t"]), _secs(long)], 13, 2, -1.0, m["edge"].lightened(0.2), "label")
+		UI.emboss(self, Vector2(z.end.x, z.end.y + 14.0), "%s of %s" % [_secs(d["t"]), _secs(long)], 12, 2, -1.0, pale, "label")
 	else:
 		UI.bar(self, z, 0.0, "amber")
-	_foot(Rect2(r.position.x + 2.0, r.end.y - 38.0, r.size.x - 4.0, 38.0), d.get("words", ""))
 
 
 func _pull() -> void:
@@ -378,9 +391,9 @@ func wheel(i: int) -> void:
 ## It hangs out of the side of the desk, over whatever is behind it, until somebody tears it off.
 func _slip_out(r: Rect2) -> void:
 	var s: Dictionary = d.get("slip", {})
-	Iron.slot(self, Rect2(r.position.x - 8.0, r.position.y - 9.0, r.size.x + 24.0, 11.0), house, 0.5 + 0.5 * sin(age * 18.0) if _out > 0.0 and _out < 1.0 else 0.0)
 	if s.is_empty() or _out <= 0.0:
 		return
+	Iron.slot(self, Rect2(r.position.x - 8.0, r.position.y - 9.0, r.size.x + 24.0, 11.0), house, 0.5 + 0.5 * sin(age * 18.0) if _out < 1.0 else 0.0)
 	var lines: Array = s.get("lines", [])
 	var h := minf(26.0 + lines.size() * 17.2, r.size.y)
 	# (it comes a line at a time)

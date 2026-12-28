@@ -4,7 +4,7 @@
 //!
 //! What the numbers of a job mean: `much` which plate, 1 to 8 (`tell`, `small`). Serve(0) is the second at which it is said.
 
-use super::head_till::{aims, backbone, bare_arm, dress, fine, hoop, Aim, Dress, Palm};
+use super::head_till::{aims, backbone, bare_arm, dress, fine, from_the_hand, hoop, is_taken, Aim, Palm};
 use super::throat::{self, with_shared, Limb, Manner, Mood, Throat};
 use super::*;
 use crate::body::J;
@@ -90,7 +90,7 @@ fn build(k: &mut Bench, s: &Spec) {
     });
     k.cube([0.0, TABLE - 0.021, -0.388], [0.200, 0.036, 0.016], d.iron);
     k.cube([0.0, TABLE - 0.021, -0.3935], [0.160, 0.012, 0.010], S::OIL);
-    k.part("card", [0.0, TABLE - 0.021, -0.290], |k| card(k, &d));
+    k.part("card", [0.0, TABLE - 0.021, -0.290], card);
     // ---- what the coin goes down
     let gullet = k.part("gullet", [-0.290, TABLE, -0.215], |k| {
         k.lathe([0.0; 3], [0.0, 1.0, 0.0], &[[0.046, -0.002], [0.042, 0.012], [0.032, 0.016]], 8, d.trim);
@@ -173,9 +173,8 @@ fn build(k: &mut Bench, s: &Spec) {
     }
     k.block([0.0, 0.0, 0.02], [0.72, TABLE, 0.64]);
 }
-fn card(k: &mut Bench, d: &Dress) {
+fn card(k: &mut Bench) {
     let ink = [84, 22, 18, 255];
-    let _ = d;
     fine(k, 4.0, |k| { k.sheet([0.24, 0.0, 0.32], [-0.48, 0.0, 0.0], [0.0, 0.0, -0.64], S::ENAMEL.weave(Weave::Cast).lit(1.15).rust(0.0, 4.0).grain(0.25).edge(0.0).run(0.0)).draw(F::Skin, |t, dice| {
         for u in 1..t.w - 1 { t.put(u, 1, ink); t.put(u, t.h - 2, ink); }
         for v in 1..t.h - 1 { t.put(1, v, ink); t.put(t.w - 2, v, ink); }
@@ -302,7 +301,7 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
 
 #[derive(Clone, Copy)]
 struct Thumb { p: Palm, i: usize, roll: f32 }
-struct Box_<'a> {
+struct Pulpit<'a> {
     rig: &'a Rig,
     j: &'a Job,
     q: Throat,
@@ -319,11 +318,11 @@ struct Box_<'a> {
     /// how the wheel stands, in degrees, once everything that has been said of it is done
     turned: f32,
 }
-impl<'a> Box_<'a> {
-    fn of(rig: &'a Rig, j: &'a Job, k: f32) -> Box_<'a> {
+impl<'a> Pulpit<'a> {
+    fn of(rig: &'a Rig, j: &'a Job, k: f32) -> Pulpit<'a> {
         let mind = throat::mind(j);
         let plates = PLATES.map(|n| rig.bone(n));
-        Box_ { rig, j, q: Throat::of(rig, 0), m: Manner::of(&mind), k, f: face_of(mind.class), wheel: rig.bone("wheel"), lamps: plates.map(|b| rig.lamps.iter().position(|l| l.bone == b)), plates, card: rig.bone("card"), gullet: rig.bone("gullet"), coins: [rig.bone("coin"), rig.bone("coin.b")], needle: rig.arm("tip.needle"), turned: 0.0 }
+        Pulpit { rig, j, q: Throat::of(rig, 0), m: Manner::of(&mind), k, f: face_of(mind.class), wheel: rig.bone("wheel"), lamps: plates.map(|b| rig.lamps.iter().position(|l| l.bone == b)), plates, card: rig.bone("card"), gullet: rig.bone("gullet"), coins: [rig.bone("coin"), rig.bone("coin.b")], needle: rig.arm("tip.needle"), turned: 0.0 }
     }
     fn secs(&self, v: f32) -> f32 {
         self.m.secs(v * self.k)
@@ -407,9 +406,8 @@ impl<'a> Box_<'a> {
     fn swallows(&self, s: &mut Score, t: f32) -> f32 {
         let b = self.coins[0];
         let up = |y: f32| y - 0.022;
-        s.go(b, Dof::Y, t, 0.001, up(0.215), Ease::Line);
-        self.there(s, b, t + 0.001, true);
-        let mut u = t + 0.002;
+        let t = from_the_hand(s, self.rig, b, t, 0.22, Spot::On(self.gullet, Vec3::Y * 0.215), Vec3::Y * up(0.215));
+        let mut u = t;
         for (i, (y, long)) in [(0.150f32, 0.11f32), (0.120, 0.06), (0.082, 0.055), (0.044, 0.05), (0.006, 0.05)].into_iter().enumerate() {
             u = s.go(b, Dof::Y, u, long, up(y), Ease::In);
             let v = s.dice.range(-0.010, 0.010);
@@ -557,11 +555,8 @@ impl<'a> Box_<'a> {
     }
     /// And it is taken; what is seen of the next is nothing.
     fn card_goes(&self, s: &mut Score, t: f32) {
-        s.go(self.card, Dof::Z, t, 0.18, -0.30, Ease::In);
-        self.there(s, self.card, t + 0.18, false);
-        s.go(self.card, Dof::Z, t + 0.22, 0.01, 0.0, Ease::Line);
-        s.go(self.card, Dof::RY, t + 0.22, 0.01, 0.0, Ease::Line);
-        self.there(s, self.card, t + 0.26, true);
+        let e = is_taken(s, self.rig, self.card, t, 0.30);
+        self.there(s, self.card, e + 0.06, true);
         s.sound(t + 0.05, "arm.mill.head.leaf", Spot::On(self.card, Vec3::ZERO), 0.3, 1.3);
     }
     fn lights(&self, s: &mut Score, t: f32, long: f32, to: f32) {
@@ -574,7 +569,7 @@ struct Pair { off: bool }
 impl Limb for Pair {
     fn lies(&self, s: &mut Score, rig: &Rig, life: f32, t: f32, long: f32) -> f32 {
         let j = Job::default();
-        let b = Box_::of(rig, &j, 1.0);
+        let b = Pulpit::of(rig, &j, 1.0);
         for i in 0..2 {
             let arm = rig.arm(THUMBS[i]);
             let r = rests(i);
@@ -595,7 +590,7 @@ impl Limb for Pair {
     }
     fn tries(&self, s: &mut Score, rig: &Rig, t: f32, i: usize) -> f32 {
         let j = Job::default();
-        let b = Box_::of(rig, &j, 1.0);
+        let b = Pulpit::of(rig, &j, 1.0);
         let mut end = t;
         for k in 0..2 {
             if i % 4 == 1 && k == 1 { continue; }
@@ -629,7 +624,7 @@ impl Limb for Pair {
     /// They are drawn off sideways, and wait with their nails to the cloth.
     fn aside(&self, s: &mut Score, rig: &Rig, j: &Job, t: f32, until: f32) {
         if !throat::awake(j) { return; }
-        let b = Box_::of(rig, j, 1.0);
+        let b = Pulpit::of(rig, j, 1.0);
         for i in 0..2 {
             let arm = rig.arm(THUMBS[i]);
             let r = rests(i);
@@ -648,7 +643,7 @@ fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
     let what = MAKE.options.get(j.option as usize).map_or("", |o| o.id);
     if throat::shared(&mut s, rig, spec, j, &Pair { off: matches!(what, "dark" | "wake") || matches!(what, "mend" | "wiped") && !throat::awake(j) }) { return s.done(); }
     let k = s.dice.range(0.88, 1.16);
-    let mut b = Box_::of(rig, j, k);
+    let mut b = Pulpit::of(rig, j, k);
     b.begins(&mut s);
     s.fight(0, 0.0, 0.1, 0.35);
     match what {
@@ -670,7 +665,7 @@ fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
 }
 
 /// A coin, two thumbs, the wheel, the needle, a plate on her forehead; she says what is on it; a card. Every plate has a way of its own.
-fn tell(s: &mut Score, b: &mut Box_) {
+fn tell(s: &mut Score, b: &mut Pulpit) {
     let plate = (b.j.much.round() as i32).clamp(1, 8) as usize - 1;
     let gullet = Spot::On(b.gullet, Vec3::Y * 0.12);
     s.sees(0, 0.0, Some(gullet));
@@ -749,11 +744,9 @@ fn tell(s: &mut Score, b: &mut Box_) {
     s.leaves(b.needle, 0.3);
     b.hooks(s, &mut n, plate);
     let near = b.brow() + Vec3::new(0.0, 0.035, -0.065);
-    let mut other = None;
     if plate == 6 {
         // two come down together; one of them is pushed back
         let o = 5usize;
-        other = Some(o);
         let t = n.t;
         b.plate_to(s, o, t, 0.12, b.top() + Vec3::new(0.055, -0.020, -0.075), 0.0, Ease::Snap);
         b.plate_to(s, o, t + 0.20, b.secs(0.40), Vec3::new(0.20, 1.90, 0.02), -8.0, Ease::Soft);
@@ -761,7 +754,6 @@ fn tell(s: &mut Score, b: &mut Box_) {
         s.sound(back, "arm.mill.head.plate", Spot::On(b.plates[o], Vec3::ZERO), 0.45, 1.3);
         b.back_on(s, o, back, b.secs(0.34));
     }
-    let _ = other;
     match plate {
         2 => {
             // you will lose something: it lets it fall, and has to go down after it
@@ -850,7 +842,7 @@ fn tell(s: &mut Score, b: &mut Box_) {
 }
 
 /// The ninth. It sticks, and shudders, and goes back, as it always does; and then it goes on by itself. The lights go out, but for one. And the thumbs open her eyes.
-fn ninth(s: &mut Score, b: &mut Box_) {
+fn ninth(s: &mut Score, b: &mut Pulpit) {
     // (there is so much of it that nobody may be as slow as they would like)
     b.k *= if b.m.is(Mood::Quiet) { 0.62 } else { 0.85 };
     s.sees(0, 0.0, Some(Spot::On(b.gullet, Vec3::Y * 0.12)));
@@ -938,7 +930,7 @@ fn ninth(s: &mut Score, b: &mut Box_) {
 }
 
 /// No coin. She looks at the slot, and at you; and a thumb pushes the empty gullet an inch nearer.
-fn broke(s: &mut Score, b: &mut Box_) {
+fn broke(s: &mut Score, b: &mut Pulpit) {
     let slot = Spot::On(b.gullet, Vec3::Y * 0.13);
     let looks_first = s.dice.chance(0.6);
     s.sees(0, 0.0, Some(if looks_first { slot } else { b.user(J::Face) }));
@@ -980,18 +972,17 @@ fn broke(s: &mut Score, b: &mut Box_) {
 }
 
 /// The coin sticks half way down. A thumb is sent after it.
-fn stuck(s: &mut Score, b: &mut Box_) {
+fn stuck(s: &mut Score, b: &mut Pulpit) {
     let c = b.coins[0];
     let up = |y: f32| y - 0.022;
-    s.go(c, Dof::Y, 0.02, 0.001, up(0.215), Ease::Line);
-    b.there(s, c, 0.021, true);
-    let e = s.go(c, Dof::Y, 0.03, 0.12, up(0.150), Ease::In);
-    s.go(c, Dof::RX, 0.03, 0.17, 64.0, Ease::Line);
+    let t = from_the_hand(s, b.rig, c, 0.02, 0.22, Spot::On(b.gullet, Vec3::Y * 0.215), Vec3::Y * up(0.215));
+    let e = s.go(c, Dof::Y, t, 0.12, up(0.150), Ease::In);
+    s.go(c, Dof::RX, t, 0.17, 64.0, Ease::Line);
     let e = s.go(c, Dof::Y, e, 0.06, up(0.098), Ease::Hit);
     s.sound(e, "arm.mill.head.coin", Spot::On(b.gullet, Vec3::Y * 0.1), 0.5, 0.8);
     s.sees(0, 0.1, Some(Spot::On(b.gullet, Vec3::Y * 0.1)));
     let mut h = b.thumb(s, 1, 0.0);
-    h.p.h.t = b.secs(s.dice.range(0.35, 0.7));
+    h.p.h.t = 0.2 + b.secs(s.dice.range(0.35, 0.7));
     let mouth = Vec3::new(-0.290, TABLE + 0.205, -0.215);
     let a = thumb(1, mouth, Vec3::new(0.05, -0.99, -0.08), Vec3::new(-0.6, 0.0, -0.8));
     b.goes(s, &mut h, Spot::At(a.tip), a, b.secs(0.42), b.e(Ease::Stalk), [-0.03, 0.08, 0.0]);
@@ -1037,13 +1028,14 @@ fn stuck(s: &mut Score, b: &mut Box_) {
     if throat::awake(b.j) { s.say(done + 0.1, Voice::Head, "stuck"); }
     s.sees(0, done, Some(b.user(J::Face)));
     b.goes_home(s, &mut h, b.secs(0.5));
-    let end = h.p.h.t + if comes_up { b.secs(0.5) } else { 0.0 };
-    for x in b.coins { if s.now(x, Dof::Size, end) > -0.5 { b.there(s, x, end, false); } }
-    s.end(end + 0.2);
+    // (it is given back. If there are two, it has given back somebody else's as well)
+    let end = h.p.h.t + if comes_up { b.secs(0.35) } else { 0.0 };
+    for (k, x) in b.coins.into_iter().enumerate() { if s.now(x, Dof::Size, end) > -0.5 { is_taken(s, b.rig, x, end + 0.12 * k as f32, 0.28); } }
+    s.end(end + 0.5);
 }
 
 /// For a child: only what will do nobody any harm. She shuts her eyes herself, and no thumb touches her; the lights go round; a plate is shown, and a card comes.
-fn small(s: &mut Score, b: &mut Box_) {
+fn small(s: &mut Score, b: &mut Pulpit) {
     let plate = match b.j.much.round() as i32 { 4 => 3, 5 => 4, 1 => 0, _ => *s.dice.pick(&[0usize, 3, 4]) };
     s.sees(0, 0.0, Some(Spot::On(b.gullet, Vec3::Y * 0.12)));
     let down = b.swallows(s, 0.02);
@@ -1084,7 +1076,7 @@ fn small(s: &mut Score, b: &mut Box_) {
 }
 
 /// Nobody. The thumbs come up, and close over nothing.
-fn empty(s: &mut Score, b: &mut Box_) {
+fn empty(s: &mut Score, b: &mut Pulpit) {
     let first = s.dice.below(2);
     let mut end = 0.0f32;
     for o in 0..2 {

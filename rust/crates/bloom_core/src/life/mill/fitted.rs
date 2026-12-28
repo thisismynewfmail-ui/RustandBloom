@@ -34,6 +34,10 @@ const RUNS: &[(&str, &str, Class)] = &[
     ("wipe", "Reader", Class::Fembot), ("quiet", "Nurse", Class::Nandroid), ("vault", "Librarian", Class::Nandroid), ("hopper", "Cook", Class::Basic), ("shredder", "Twin", Class::Fembot),
     ("cuber", "Packer", Class::Basic), ("furnace", "Stoker", Class::Basic), ("forge", "Smith", Class::Basic), ("magnet", "Crane", Class::Basic),
 ];
+/// What somebody is called there whose head runs a station.
+pub(super) fn is_run_by(station: &str) -> Option<&'static str> {
+    RUNS.iter().find(|r| r.0 == station).map(|r| r.1)
+}
 /// As what somebody is there who has been there for some time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum As {

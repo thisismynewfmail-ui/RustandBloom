@@ -6,7 +6,7 @@
 //! heard, starts, is wound.
 //! `Now::state`: 0 as always; otherwise how it has stayed turned since it saw something, in degrees ([`bearing`]); [`RUN_DOWN`] and it has not been wound: no breath, and it goes on looking.
 
-use super::head_till::{dress, fine, Dress, FIGURE};
+use super::head_till::{dress, fine, FIGURE};
 use super::throat::{self, with_shared, Limb, Manner, Mood, Throat};
 use super::*;
 use crate::body::{Mask, J};
@@ -243,7 +243,6 @@ fn build(k: &mut Bench, s: &Spec) {
         k.joins.push(Join::Ram { barrel, rod, a: (table, Vec3::new(q * POST[0], POST[1], POST[2] - 0.004)), b: (hook, Vec3::new(q * EYE[0], EYE[1], EYE[2])) });
     }
     k.block([0.0, 0.0, 0.0], [0.56, 0.62, 0.56]);
-    let _: &Dress = &d;
 }
 /// How far out the glass is at that height.
 fn bow(y: f32) -> f32 {
@@ -255,8 +254,7 @@ fn bow(y: f32) -> f32 {
 fn mist(k: &mut Bench, c: [Vec3; 4], black: bool, f: impl Fn(f32, f32, f32) -> f32) {
     let m = S::ENAMEL.weave(Weave::Cast).lit(if black { 0.80 } else { 1.05 }).rust(0.0, 4.0).grain(0.1).edge(0.0).run(0.0);
     let pale = if black { [176, 196, 210, 255] } else { [214, 218, 208, 255] };
-    let n = std::cell::Cell::new(0i32);
-    quad_drawn(k, c, m, |x, y, u| { n.set(n.get() + 1); if u < f(x, y, u) { Some(pale) } else { None } });
+    quad_drawn(k, c, m, |x, y, u| (u < f(x, y, u)).then_some(pale));
 }
 /// One face between four corners (left above, left below, right below, right above), seen from both sides, of which there is only what `f` gives a colour (across, down, a throw of the dice).
 fn quad_drawn(k: &mut Bench, c: [Vec3; 4], m: Stuff, f: impl Fn(f32, f32, f32) -> Option<[u8; 4]>) {
@@ -295,9 +293,9 @@ fn breath(c: f32, night: f32) -> (f32, f32) {
     const EACH: f32 = 6.6;
     let u = (c / EACH).rem_euclid(2.0);
     let one = |u: f32, k: f32| (hump(u, 0.02, 0.26, 0.32, 0.62) * k, hump(u, 0.36, 0.58, 0.72, 1.22) * k);
-    let (a, b) = (one(u, 1.0), one(u - 1.0, 1.0 - night));
-    let (z, _) = (one(u + 1.0, 1.0 - night), 0);
-    (a.0.max(b.0), a.1.max(b.1).max(z.1))
+    // (this one, the one that is left out at night, and what is still there of the one before)
+    let v = [one(u, 1.0), one(u - 1.0, 1.0 - night), one(u + 1.0, 1.0 - night)];
+    v.into_iter().fold((0.0, 0.0), |a, b| (a.0.max(b.0), a.1.max(b.1)))
 }
 /// The corners of her mouth are drawn for as long as somebody looks. At night her eyes are open.
 pub fn face(now: &Now) -> Mask {
@@ -326,7 +324,8 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     // ---- the table: after whoever crosses the room; or it has stayed where it saw something
     // (one that nobody is in says how full it is, as any piece of furniture does: 0 to 1)
     let stays = n.state.abs() > 1.5 && !down;
-    let a = if stays { n.state } else if let (Some(e), true, false) = (n.eyes, awake, down) { follows(e) * since(n.clocks.near, 1.6, 3.2) } else { 0.0 };
+    // (that is the works, and not she: it does so when she has been put out, and when there is nobody in it at all)
+    let a = if stays { n.state } else if let (Some(e), false) = (n.eyes, down) { follows(e) * since(n.clocks.near, 1.6, 3.2) } else { 0.0 };
     let (table, pinion) = (rig.bone("table"), rig.bone("pinion"));
     p.turn(table, Vec3::Y, a + stir(c * 13.0, seed ^ 3) * 0.7 * fear);
     p.turn(pinion, Vec3::Y, -a * 8.0);
@@ -945,7 +944,9 @@ fn wind(s: &mut Score, b: &mut Glass) {
     if !b.m.is(Mood::Quiet) { b.mists(s, out - 0.35, 3, 0.25); }
     s.sees(0, t + 0.25, Some(b.user(J::Face)));
     b.speaks(s, t + 0.35, "wind");
-    s.end(out + 1.10);
+    // ---- and one that had run down begins to turn after them again
+    let t = if b.j.kind == 255 { b.turns(s, out + 0.2, follows(b.j.at), 0.13) } else { out };
+    s.end(t.max(out + 1.0) + 0.10);
 }
 
 /// Nobody. It has taken a breath and has nobody to give it to; the wires lift their hooks, and look for the corners of a mouth.

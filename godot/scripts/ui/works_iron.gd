@@ -296,34 +296,38 @@ static func clock(c: CanvasItem, p: Vector2, r: float, kg: float, most: float, h
 
 # ------------------------------------------------------------- zinc
 
-## The plate that hangs on everybody there: the lot punched into it, the kilograms, the letter, and along its foot the clips it has. `clips`: a bit for each.
-static func docket(c: CanvasItem, r: Rect2, lot: int, kg: float, letter: String, clips := 0, hot := 0.0, dim := false) -> void:
+## The plate that hangs on everybody there: the lot punched into it, the kilograms, the letter, and along its foot the clips it has. `clips`: a bit for each. Returns
+## the square at its left that is for a face.
+static func docket(c: CanvasItem, r: Rect2, lot: int, kg: float, letter: String, clips := 0, hot := 0.0, dim := false) -> Rect2:
 	r = UI.snap(r)
-	var a := 0.55 if dim else 1.0
-	c.draw_rect(Rect2(r.position + Vector2(1.5, 2.5), r.size), Color(0, 0, 0, 0.5 * a))
-	UI.ramp(c, r, Color(ZINC[0], a), Color(ZINC[1], a))
-	c.draw_texture_rect(Leaf.grain(), r, true, Color(0.18, 0.20, 0.22, 0.30 * a))
+	var a := 0.62 if dim else 1.0
+	c.draw_rect(Rect2(r.position + Vector2(1.5, 2.5), r.size), Color(0, 0, 0, 0.5))
+	UI.ramp(c, r, ZINC[0].darkened(1.0 - a), ZINC[1].darkened(1.0 - a))
+	c.draw_texture_rect(Leaf.grain(), r, true, Color(0.18, 0.20, 0.22, 0.30))
 	UI.frame(c, r, Color(0.92, 0.95, 0.97, 0.35 * a), 1.0)
 	# (it hangs by that)
-	c.draw_circle(Vector2(r.get_center().x, r.position.y + 5.5), 2.6, Color(0.02, 0.02, 0.03, a), true, -1.0, true)
-	var px := clampi(int(r.size.y * 0.24), 11, 20)
-	punched(c, Vector2(r.position.x + 5.0, r.position.y + 12.0 + px), str(lot) if lot > 0 else "----", px, a)
-	if kg > 0.0:
-		punched(c, Vector2(r.position.x + 5.0, r.position.y + 13.0 + px * 1.9), "%d kg" % roundi(kg), int(px * 0.72), a * 0.85)
+	c.draw_circle(Vector2(r.get_center().x, r.position.y + 5.0), 2.6, Color(0.02, 0.02, 0.03), true, -1.0, true)
+	var face := UI.snap(Rect2(r.position + Vector2(5.0, 10.0), Vector2(r.size.y - 19.0, r.size.y - 19.0)))
+	c.draw_rect(face, Color(0.03, 0.035, 0.04))
+	var px := clampi(int(r.size.y * 0.27), 12, 22)
+	var x := face.end.x + 7.0
+	punched(c, Vector2(x, r.position.y + 11.0 + px * 0.86), str(lot) if lot > 0 else "----", px, a)
+	punched(c, Vector2(x, r.position.y + 13.0 + px * 1.86), "%d kg" % roundi(kg) if kg > 0.0 else "", int(px * 0.80), a * 0.92)
 	var q := clampf(r.size.y * 0.42, 18.0, 34.0)
-	var b := UI.snap(Rect2(r.end.x - q - 4.0, r.position.y + 10.0, q, q))
-	c.draw_rect(b, Color(ROUTE.darkened(0.05), a))
-	c.draw_texture_rect(Leaf.grain(), b, false, Color(0.25, 0.16, 0.0, 0.35 * a))
-	UI.text(c, Vector2(b.get_center().x, b.end.y - q * 0.20), letter, int(q * 0.82), Color(0.06, 0.05, 0.02, a), "head", 1)
+	var b := UI.snap(Rect2(r.end.x - q - 4.0, r.position.y + 9.0, q, q))
+	c.draw_rect(b, ROUTE.darkened(1.0 - a * 0.95))
+	c.draw_texture_rect(Leaf.grain(), b, false, Color(0.25, 0.16, 0.0, 0.35))
+	UI.text(c, Vector2(b.get_center().x, b.end.y - q * 0.20), letter, int(q * 0.82), Color(0.06, 0.05, 0.02), "head", 1)
 	var n := 14
 	var w := (r.size.x - 6.0) / n
 	for i in n:
 		if clips >> i & 1 == 1:
-			c.draw_rect(Rect2(r.position.x + 3.0 + i * w + 0.8, r.end.y - 5.0, w - 1.6, 5.2), Color(0.03, 0.03, 0.04, a))
+			c.draw_rect(Rect2(r.position.x + 3.0 + i * w + 0.8, r.end.y - 5.0, w - 1.6, 5.2), Color(0.03, 0.03, 0.04))
 		else:
-			UI.hair(c, Rect2(r.position.x + 3.0 + i * w, r.end.y - 4.0, 0.8, 3.0), Color(0.05, 0.05, 0.06, 0.6 * a))
+			UI.hair(c, Rect2(r.position.x + 3.0 + i * w, r.end.y - 4.0, 0.8, 3.0), Color(0.05, 0.05, 0.06, 0.6))
 	if hot > 0.02:
 		UI.frame(c, r.grow(1.5), Color(UI.ICE, hot), 1.5)
+	return face
 
 
 ## Letters beaten into metal: dark, and light along the lower edge.

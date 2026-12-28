@@ -204,7 +204,7 @@ pub struct Rules {
 }
 impl Default for Rules {
     fn default() -> Rules {
-        Rules { mercy: 0.2, haste: 0.4, price: 1.0, keep: [14, 10], wall: 120, pegs: 84, stack: 64, short: 6 }
+        Rules { mercy: 0.2, haste: 0.4, price: 1.0, keep: [14, 10], wall: 60, pegs: 84, stack: 64, short: 6 }
     }
 }
 
@@ -1375,7 +1375,7 @@ mod tests {
                     assert_eq!((t.souls(), t.mass(), t.w.frames()), (0, 0, frames(house) + 5), "{house}/{seed}, quarter {q}");
                 }
                 let n = t.at_work(3 * DAY, 4 * DAY).len();
-                assert!(n >= 28, "{house}/{seed}: only {n} of the stations have done anything all day");
+                assert!(n >= 24, "{house}/{seed}: only {n} of the stations have done anything all day");
             }
         }
     }

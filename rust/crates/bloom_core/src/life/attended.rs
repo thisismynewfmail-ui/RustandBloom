@@ -380,7 +380,8 @@ impl Stage {
                 // (it has hold of them still, and lets go of one thing after another. In a lamp nobody has told it to bow: whoever has come with a screwdriver
                 // works from above)
                 let what = if q.kind == p::HEAD_LAMP && c == Cue::Stolen { "thief" } else { "out" };
-                self.does_so(&q, Wish { head: id, after: vec![After::Cries(c, 0.5)], ..Wish::new(what, i, by) });
+                // (a till has a hand, and may have somebody by the sleeve with it whom it does not trust)
+                self.does_so(&q, Wish { head: id, after: vec![After::Cries(c, 0.5), After::Holds(0.2)], ..Wish::new(what, i, by) });
                 self.one_fewer(at, id);
                 return;
             }

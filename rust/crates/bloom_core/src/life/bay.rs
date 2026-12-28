@@ -68,7 +68,7 @@ pub enum Ask {
     Fit(Lump),
     /// put together
     Make,
-    /// and taken apart
+    /// and taken apart: so it stands in worlds from before there was a works for that (`mill::fitted`)
     Undo,
 }
 /// A ticket: whose it is, what is to be done, and how far that has got.
@@ -314,9 +314,8 @@ impl Society {
     /// Somewhere to lay them: a bench that nobody is on, or a frame, for whoever is too long for one.
     fn free_stand(&self, l: Place, id: Id) -> Option<Prop> {
         let d = self.p(id).droid.as_deref()?;
-        let yard = self.arch(l) == RECYCLER;
         let long = d.torso.is_some() && d.tall() > LONG;
-        let kinds: &[u16] = if yard { &[p::CONVEYOR] } else if long { &[p::DIAGNOSTIC_FRAME, p::CHARGING_POST] } else { &[p::ASSEMBLY_BENCH, p::DIAGNOSTIC_FRAME] };
+        let kinds: &[u16] = if long { &[p::DIAGNOSTIC_FRAME, p::CHARGING_POST] } else { &[p::ASSEMBLY_BENCH, p::DIAGNOSTIC_FRAME] };
         let mut taken: Vec<u32> = self.works.jobs.iter().filter(|j| j.lot == l).map(|j| j.stand).collect();
         taken.extend(self.towns[l.0 as usize].folk.iter().filter_map(|i| match self.p(*i).droid.as_ref()?.berth { Berth::Set(q, _) => Some(q), _ => None }));
         let door = Vec3::from(self.entry(l));
@@ -1212,7 +1211,7 @@ impl Stage {
         self.leave_it(by, l, what, Ask::Spray(coat), Bill { coins: 6.0, hours: 0.5 })
     }
     /// Somebody is handed over the counter, by whoever has the papers for them, for what they bring. In a works they stand in the window from now
-    /// on; in a yard they are taken to pieces when it is their turn, and are a head on a shelf. (`scrap_droid` is the end of them.)
+    /// on; in a scrap works they are told to stand over there, and what comes after that is not to be seen from the counter (`mill`).
     pub fn part_with(&mut self, by: Id, l: Place, id: Id) -> Result<f32, String> {
         let q = self.soc.p(id);
         let given = q.given.clone();
@@ -1425,8 +1424,8 @@ impl Stage {
         if self.soc.works.jobs.is_empty() {
             return;
         }
-        let v: Vec<(Id, Prop, Id, Place, bool, bool)> = self.soc.works.jobs.iter().filter(|j| !j.ready()).filter_map(|j| Some((j.whom()?, j.prop(), j.hands, j.lot, matches!(j.what, Held::New(..)), j.ask == Ask::Undo))).collect();
-        for (id, q, hands, l, new, undo) in v {
+        let v: Vec<(Id, Prop, Id, Place, bool)> = self.soc.works.jobs.iter().filter(|j| !j.ready()).filter_map(|j| Some((j.whom()?, j.prop(), j.hands, j.lot, matches!(j.what, Held::New(..))))).collect();
+        for (id, q, hands, l, new) in v {
             let Some(a) = self.get(id) else { continue };
             let (pos, moves) = (a.pos, !a.put && a.bound == super::live::Bound::Free && !matches!(a.react, React::Down { .. }));
             // (the books want to know whether they are still there)
@@ -1962,7 +1961,8 @@ pub(super) mod tests {
         }
         let d = droid(&s, id);
         assert!(d.price.is_none() && d.firm != Some(w) && (d.firm == Some(y) || d.firm.is_none()), "{:?}", d.firm);
-        assert!(d.firm.is_none() || s.works.jobs.iter().any(|j| j.has(id) && j.ask == Ask::Undo && j.lot == y));
+        // (they stand in the hall of the scrap works then, and wait to be called)
+        assert!(d.firm.is_none() || d.berth.line().is_some());
         in_order(&s);
     }
 

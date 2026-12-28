@@ -16,6 +16,7 @@
 //! names. Nothing that waits for several things may hang on a way that stands as a whole.
 
 use crate::flow::{circuit as c, End, Graph, Kind, Runs, St, Stand, Stretch, Tr, Um};
+use crate::station;
 
 pub const METRO: u8 = 0;
 pub const KURO: u8 = 1;
@@ -37,6 +38,8 @@ pub fn posts(house: u8) -> Vec<Stand> {
     let k = house == KURO;
     let deck = if k { -41 } else { -40 };
     let mut v = vec![];
+    // (as many heads as there are racks for)
+    let wall = |long: f32, house: u8| station::vault::racks(&station::Spec { variant: 0, long, house }).len() as u16 * 6;
     let mut p = |id: &'static str, make: &'static str, floor: i8, bay: [u8; 2], circuit: u8, runs: Runs, keeps: u16, long: f32| {
         let bay = bay[house.min(1) as usize];
         if bay != 99 { v.push(Stand { id, make, floor, bay, circuit, runs, keeps, long }); }
@@ -63,7 +66,7 @@ pub fn posts(house: u8) -> Vec<Stand> {
     p("exam", "exam", -21, [3, 3], c::HEADS, Runs::Heads(1), 0, 0.0);
     p("wipe", "wipe", -21, [4, 4], c::HEADS, Runs::Heads(1), 0, 0.0);
     p("quiet", "quiet", -21, [5, 4], c::HEADS, Runs::Heads(1), 0, 0.0);
-    p("vault", "vault", -21, [7, 5], c::HEADS, Runs::Heads(1), if k { 120 } else { 144 }, 13.0);
+    p("vault", "vault", -21, [7, 5], c::HEADS, Runs::Heads(1), wall(13.0, house), 13.0);
     p("scullery", "scullery", -28, [1, 6], c::HEADS, Runs::Nobody, 0, 0.0);
     p("pegs", "", -28, [2, 5], c::HEADS, Runs::Staff, 96, 0.0);
     p("rebuild", "rebuild", -28, [3, 2], c::HEADS, Runs::Staff, 0, 0.0);

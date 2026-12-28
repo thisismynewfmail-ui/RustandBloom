@@ -417,6 +417,65 @@ fn the_old_for_the_new() {
     assert!(droid(&s, old).past.iter().any(|p| p.what == Change::Sold));
 }
 
+/// All of it, and nobody has a hand in it but they themselves: there is one in a kitchen, and somebody has made up their mind. They walk there, the two of them, in their own time; they come
+/// back, and it is another one. And the one that did not come back hangs on the Line, and can be asked after by its name; and by the end of the week there is less of it, or nothing.
+#[test]
+fn from_a_kitchen_to_the_line() {
+    let (mut s, w, y) = both();
+    let t = s.clock.t + 30.0;
+    s.advance(t);
+    if s.works.mills.at(y).is_none() { eprintln!("there is no works yet that runs"); return; }
+    s.towns[y.0 as usize].treasury += 3000.0;
+    // ---- somebody who has one, and lives with it
+    let kitchen = |s: &Society| s.mortals(y.0 as usize).filter(|i| *i > 1).find_map(|i| {
+        let q = s.p(i);
+        if !q.adult(&s.clock) || q.home.is_none() || s.is_away(i) || q.role == Role::Stock || s.works.wants.contains_key(&i) { return None; }
+        let it = s.androids_of(i).into_iter().find(|a| { let a = s.p(*a); a.alive() && a.wakeful() && a.town == y.0 && !a.put() && a.home.map(|h| (h.town, h.lot)) == q.home.map(|h| (h.town, h.lot)) })?;
+        Some((i, it))
+    });
+    let (owner, old) = kitchen(&s).unwrap_or_else(|| {
+        let o = grown(&s, y.0, |_| true);
+        let i = somebody(&mut s, y.0, Class::Nandroid);
+        s.give_android(i, o);
+        (o, i)
+    });
+    s.p_mut(owner).coins = 3000.0;
+    if s.on_offer(w).is_empty() { let n = somebody(&mut s, w.0, Class::Nandroid); s.into_the_window(w, n, 200.0); }
+    let (name, home) = (s.p(old).given.clone(), s.p(owner).home.map(|h| (h.town, h.lot)));
+    assert!(s.would_trade(owner, old, 1.0));
+    s.works.wants.insert(owner, crate::life::owners::Want { aim: Aim::Trade, whom: old, seat: None, much: 0.95, coins: 0.0, since: s.clock.t, tried: 0 });
+    // ---- the day goes on, and so do they
+    let mut went = false;
+    let from = s.clock.t;
+    while s.clock.t < from + 5.0 * DAY && droid(&s, old).owner == owner {
+        let t = s.clock.t + 5.0;
+        s.advance(t);
+        went |= s.errands[owner as usize].as_ref().is_some_and(|e| e.lot == Some(y) && e.goal == Goal::Refit);
+    }
+    assert!(went && droid(&s, old).owner == 0, "nobody has gone anywhere in five days");
+    eprintln!("after {:.1} hours {} has given up {name}", (s.clock.t - from) / crate::time::HOUR, s.name(owner));
+    let new = s.androids_of(owner).into_iter().find(|i| *i != old && s.p(*i).journal.iter().any(|n| n.who.contains(&old))).expect("and has another one");
+    assert_eq!(s.p(new).home.map(|h| (h.town, h.lot)), home, "it lives where the old one lived");
+    // ---- and there is the old one
+    let f = s.who_is_there(y, &name);
+    let f = f.iter().find(|f| f.who == old).expect("it is written down");
+    eprintln!("{} · {}", f.lot, s.as_a_slip(f));
+    let mut been: Vec<String> = vec![];
+    let t0 = s.clock.t;
+    while s.clock.t < t0 + 7.0 * DAY {
+        let t = s.clock.t + 20.0;
+        s.advance(t);
+        let Some(f) = s.asks_after(y, old) else { break };
+        if been.last() != Some(&f.state) { been.push(f.state.clone()); }
+        if f.still == Still::Ended { break; }
+    }
+    for b in &been { eprintln!("  {b}"); }
+    assert!(been.iter().any(|b| b.contains("on the Line") || b.contains("just now")), "{been:?}");
+    let q = s.p(old);
+    assert!(!q.alive() || q.memory.iter().any(|m| matches!(m.act, Deed::Parted | Deed::Hung) && m.by == owner), "it has forgotten who signed");
+    in_order(&s);
+}
+
 /// What may be ticked costs what it says on the board, and is written on the slip; and nobody pays with what they have not got.
 #[test]
 fn mercy_is_on_the_price_list() {

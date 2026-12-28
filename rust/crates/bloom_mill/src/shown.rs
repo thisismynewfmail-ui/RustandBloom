@@ -15,6 +15,8 @@ const LAG: f64 = 0.05;
 pub const HANDS: f32 = 0.40;
 /// Whoever turns up farther away than that has been carried there while nobody looked, metres.
 const FAR: f32 = 3.5;
+/// For so many pictures one remembers where somebody was whom nobody has had since: the one who lets go and the one who takes hold do not always see it in the same picture.
+const MINDS: u32 = 15;
 
 /// The clock of a works as it is shown: it goes on evenly between one word from the simulation and the next, keeps to what they say, and never goes back. How fast it goes
 /// against ours it finds out by itself: twice as fast, if somebody has the world run twice as fast; and not at all as soon as no word comes any more.
@@ -109,18 +111,20 @@ pub fn between(a: &Affine3A, b: &Affine3A, k: f32) -> Affine3A {
     Affine3A::from_scale_rotation_translation(sa.lerp(sb, k), qa.slerp(qb, k), ta.lerp(tb, k))
 }
 impl Hands {
-    /// From here on it is the next picture. Whoever was not asked after in the last one is not remembered.
+    /// From here on it is the next picture. Whoever has not been asked after for a while is not remembered.
     pub fn turns(&mut self) {
         let b = self.beat;
-        self.who.retain(|_, h| h.beat == b);
-        self.what.retain(|_, h| h.beat == b);
+        self.who.retain(|_, h| b.wrapping_sub(h.beat) < MINDS);
+        self.what.retain(|_, h| b.wrapping_sub(h.beat) < MINDS);
         self.beat = b.wrapping_add(1);
     }
     /// `by` has hold of `id` in this picture, in its own `room`, so. If it was somebody else in the last one they are not there yet: how they are held is changed to something on the way from
-    /// there. `head`: where the joint under their head is, if that has come off them here, for then they are that. Once for everybody in every picture.
-    pub fn holds(&mut self, id: u32, by: u64, room: &Affine3A, held: &mut Held, head: Option<&Affine3A>, dt: f32) {
+    /// there. `head`: where the joint under their head is, if that has come off them here, for then they are that. Whoever is the first to say so in a picture has them: for the next it
+    /// says no, and nothing is changed.
+    pub fn holds(&mut self, id: u32, by: u64, room: &Affine3A, held: &mut Held, head: Option<&Affine3A>, dt: f32) -> bool {
         let (to, beat) = (Grip::of(room, held, head), self.beat);
-        let h = self.who.entry(id).or_insert_with(|| Had { by, now: to.clone(), from: None, t: 0.0, beat });
+        let h = self.who.entry(id).or_insert_with(|| Had { by, now: to.clone(), from: None, t: 0.0, beat: beat.wrapping_sub(1) });
+        if h.beat == beat { return false; }
         if h.by != by {
             let near = Vec3::from(h.now.seat.translation).distance(to.seat.translation.into()) < FAR;
             (h.by, h.from, h.t) = (by, near.then(|| h.now.clone()), 0.0);
@@ -143,11 +147,17 @@ impl Hands {
             }
         }
         h.now = Grip::of(room, held, head);
+        true
+    }
+    /// Nobody has them in this picture, and they are where they were in the last one.
+    pub fn stays(&mut self, id: u32) {
+        if let Some(h) = self.who.get_mut(&id) { h.beat = self.beat; }
     }
     /// The same for something that nobody is. Says where it is in this picture.
     pub fn goes(&mut self, what: u64, by: u64, to: Affine3A, dt: f32) -> Affine3A {
         let beat = self.beat;
-        let h = self.what.entry(what).or_insert_with(|| Had { by, now: to, from: None, t: 0.0, beat });
+        let h = self.what.entry(what).or_insert_with(|| Had { by, now: to, from: None, t: 0.0, beat: beat.wrapping_sub(1) });
+        if h.beat == beat { return h.now; }
         if h.by != by {
             let near = Vec3::from(h.now.translation).distance(to.translation.into()) < FAR;
             (h.by, h.from, h.t) = (by, near.then_some(h.now), 0.0);
@@ -245,7 +255,10 @@ mod tests {
             h.turns();
             // (first the rail has them, then a machine that takes them by the same wrist a good way off, and then only their head)
             let (by, r, mut q) = if i < 80 { (1, room(0.0), held(0.0, false)) } else if i < 160 { (2, room(0.1), held(0.2, false)) } else { (3, room(0.1), held(0.4, true)) };
-            h.holds(7, by, &r, &mut q, None, dt);
+            assert!(h.holds(7, by, &r, &mut q, None, dt));
+            // (somebody else is a picture late in letting go: they do not get them back)
+            let mut late = held(-1.0, false);
+            assert!(!h.holds(7, 8, &room(0.3), &mut late, None, dt) && late.seat.abs_diff_eq(held(-1.0, false).seat, 1e-6));
             let at = r.transform_point3(q.seat.translation.into());
             // (a neck is so much higher up than a seat)
             let at = if q.neck { at - Vec3::Y * 0.436 } else { at };
@@ -254,9 +267,13 @@ mod tests {
             let k = h.goes(99, by, r, dt);
             if i == 239 { assert!(k.abs_diff_eq(r, 1e-4)); }
         }
-        // ---- nobody asked after them in a whole picture: they come from nowhere, and are there
-        h.turns();
-        h.turns();
+        // ---- for a picture or two nobody has them: they come from where they were all the same
+        for _ in 0..4 { h.turns(); }
+        let mut q = held(0.9, true);
+        h.holds(7, 4, &room(0.1), &mut q, None, dt);
+        assert!(Vec3::from(q.seat.translation).distance(Vec3::new(0.4, 1.4, 0.0)) < 0.05, "{:?}", q.seat.translation);
+        // ---- and when nobody has had them for a while, from nowhere: they are there
+        for _ in 0..40 { h.turns(); }
         let mut q = held(0.0, false);
         h.holds(7, 9, &room(0.0), &mut q, None, dt);
         assert!(q.seat.abs_diff_eq(held(0.0, false).seat, 1e-6));

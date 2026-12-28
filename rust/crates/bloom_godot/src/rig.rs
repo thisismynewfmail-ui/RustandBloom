@@ -434,7 +434,7 @@ impl NpcRig {
     /// `lose=torso` for only a head), what is there instead (`mix=right_arm:labor:0`), what it has been sprayed with (`coat=5`), and what it has on (`wear=nanuniform,lobecap`).
     /// What it is called, what it is, and how tall.
     #[func]
-    fn build_droid(&mut self, o: VarDictionary) -> VarDictionary {
+    pub fn build_droid(&mut self, o: VarDictionary) -> VarDictionary {
         use bloom_core::droid::{code::Cast, form::Figure, founder, Class, Droid, Limb, Lump, Seat};
         let st = |k: &str| o.get(k).map(|v| v.to_string()).unwrap_or_default();
         let n = |k: &str, or: u32| st(k).parse::<u32>().unwrap_or(or);

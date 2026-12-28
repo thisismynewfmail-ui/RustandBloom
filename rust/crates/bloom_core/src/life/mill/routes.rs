@@ -217,7 +217,7 @@ impl Society {
             let m = crate::droid::book::pick(c, culture, &mut r);
             let of = crate::droid::book::model(c, m);
             if !of.arms || !of.gear.legs() { continue; }
-            let mut part = |s: Seat, r: &mut Rng| {
+            let part = |s: Seat, r: &mut Rng| {
                 let mut x = Limb::new(c, m, s, r.next_u64() as u32);
                 let v = (1.6 + r.normal(0.0, 1.1)).clamp(-0.3, 4.2);
                 x.wear_by((5.0 - v.max(0.0)) * 100.0 * c.tough());

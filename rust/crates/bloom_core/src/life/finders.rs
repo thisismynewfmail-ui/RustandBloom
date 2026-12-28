@@ -118,7 +118,8 @@ impl Society {
     /// One of those who were made, awake, on their own feet, and with a hand to do anything with.
     fn steps_out(&self, i: Id) -> bool {
         let q = self.p(i);
-        q.alive() && q.wakeful() && !q.put() && q.droid.as_ref().is_some_and(|d| d.able().hands > 0 && d.price.is_none())
+        // (whoever works in a scrap works does not come up)
+        q.alive() && q.wakeful() && !q.put() && q.droid.as_ref().is_some_and(|d| d.able().hands > 0 && d.price.is_none()) && self.works_there(i).is_none()
     }
     fn thief(&self, ti: usize, r: &mut Rng) -> Option<Id> {
         let v: Vec<Id> = self.mortals(ti).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock && !q.role.law() && q.coins < 40.0 && (q.has_tag("sly") || q.has_tag("greedy") || q.nature().temper.agree < -0.5) }).collect();

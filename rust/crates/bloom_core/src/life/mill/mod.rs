@@ -49,6 +49,8 @@ pub mod victims;
 pub mod words;
 #[cfg(test)]
 mod lives;
+#[cfg(test)]
+mod proofs;
 
 pub(super) type Place = (u16, u16);
 

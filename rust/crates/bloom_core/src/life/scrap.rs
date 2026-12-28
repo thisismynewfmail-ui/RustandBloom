@@ -8,7 +8,6 @@
 
 use super::item::{Stack, SCRAP};
 use super::live::Bound;
-use super::mind::Goal;
 use super::person::{Deed, Id, Memory, Post, Role, PLAYER};
 use super::society::Society;
 use super::stage::{Event, Noise, Plea, Stage};
@@ -735,10 +734,9 @@ const _: () = assert!(GIVES < MOST && MOST < 0.5 && ASKS > 0.7);
 
 #[cfg(test)]
 mod tests {
-    use super::super::bay::tests::{both, money, until, visit};
-    use super::super::made::tests::{everyone, in_order};
+    use super::super::bay::tests::{both, money, visit};
+    use super::super::made::tests::in_order;
     use super::super::made::Draft;
-    use super::super::society::tests::world;
     use super::super::works::Which;
     use super::*;
     use crate::droid::Droid;

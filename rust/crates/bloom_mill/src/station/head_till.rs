@@ -104,6 +104,25 @@ pub(super) fn bare_arm(k: &mut Bench, name: &str, at: P3, deg: P3, long: [f32; 3
     k.arms.push(Arm { name: name.into(), foot, upper, fore, wrist, tool, lift, lead: 0.0, l1: long[0], l2: long[1], l3: long[2], bend: 1.0, fingers: vec![], home, free: false });
     k.arms.len() - 1
 }
+/// Something small comes out of the hand of whoever uses the thing, in a curve, and is there. From then on it is again where it is told to be from its joint (`lies`: how far off that
+/// place is). Says when. (Nothing here is there all of a sudden, and nothing is gone.)
+pub(super) fn from_the_hand(s: &mut Score, rig: &Rig, b: Id, t: f32, long: f32, to: Spot, lies: Vec3) -> f32 {
+    s.rides(rig, b, 0.0, 0.0, Spot::Of(throat::user(rig), J::HandR, PALM_OF), Quat::IDENTITY, Ease::Line, [0.0; 3]);
+    s.go(b, Dof::Size, t, 0.01, 0.0, Ease::Line);
+    let e = s.rides(rig, b, t, long, to, Quat::from_rotation_x(2.6), Ease::Line, [0.0, 0.07, 0.0]);
+    s.returns(rig, b, e, 0.01, Ease::Line, [0.0; 3]);
+    for (d, v) in [(Dof::X, lies.x), (Dof::Y, lies.y), (Dof::Z, lies.z)] { s.go(b, d, e, 0.01, v, Ease::Line); }
+    e + 0.01
+}
+/// And it is taken: it goes over into their hand, and is theirs. Says when.
+pub(super) fn is_taken(s: &mut Score, rig: &Rig, b: Id, t: f32, long: f32) -> f32 {
+    let e = s.rides(rig, b, t, long, Spot::Of(throat::user(rig), J::HandR, PALM_OF), Quat::IDENTITY, Ease::Soft, [0.0, 0.05, 0.0]);
+    for d in [Dof::X, Dof::Y, Dof::Z, Dof::RX, Dof::RY, Dof::RZ] { s.go(b, d, t, long, 0.0, Ease::Soft); }
+    s.go(b, Dof::Size, e, 0.01, -1.0, Ease::Line);
+    s.returns(rig, b, e + 0.02, 0.01, Ease::Line, [0.0; 3]);
+    e
+}
+const PALM_OF: Vec3 = Vec3::new(0.0, -0.05, 0.0);
 /// A thin ring, lying down.
 pub(super) fn hoop(k: &mut Bench, c: P3, r: f32, thick: f32, m: Stuff) {
     let c = Vec3::from(c);
@@ -822,8 +841,7 @@ impl<'a> Work<'a> {
 /// The hand, for the scores that all machines have in common.
 struct Grip { off: bool }
 impl Grip {
-    fn lying(&self, rig: &Rig, life: f32) -> (Stand, bool) {
-        let _ = rig;
+    fn lying(&self, life: f32) -> (Stand, bool) {
         if life > 0.5 { (waits(), true) } else { (limp(self.off), false) }
     }
 }
@@ -831,7 +849,7 @@ impl Limb for Grip {
     fn lies(&self, s: &mut Score, rig: &Rig, life: f32, t: f32, long: f32) -> f32 {
         let j = Job::default();
         let w = Work::of(rig, &j, 1.0);
-        let (to, home) = self.lying(rig, life);
+        let (to, home) = self.lying(life);
         let r = waits().aim;
         if t <= 0.0 && long <= 0.0 {
             s.rests(w.arm, Spot::On(w.lap, Vec3::ZERO), Way::With(w.lap, r.way));
@@ -1303,7 +1321,7 @@ fn short(s: &mut Score, w: &Work, p: &mut Palm) {
     let n = if j.kind > 0 { j.kind.min(4) as usize } else { s.dice.int(2, 4) as usize };
     // ---- they have been laid down, as they fell
     let mut lying: Vec<(usize, Vec3)> = (0..n).map(|i| (i, Vec3::new(0.030 + s.dice.range(-0.034, 0.034), TOP + 0.0055 + 0.005 * (i % 2) as f32, -0.335 + s.dice.range(-0.022, 0.022)))).collect();
-    for (i, at) in &lying { let t = 0.02 + 0.07 * *i as f32; w.falls(s, *i, t, *at + Vec3::Y * 0.06, *at, 0.4); }
+    for (i, at) in &lying { let over = *at + Vec3::Y * 0.06; let e = from_the_hand(s, w.rig, w.loose[*i], 0.02 + 0.07 * *i as f32, 0.20, Spot::At(over), over - Vec3::from(NEST)); w.falls(s, *i, e, over, *at, 0.4); }
     w.sees(s, 0.1, Spot::At(WARE));
     w.leans(s, 0.1, w.secs(0.45), 0.035, 12.0, s.dice.clone().range(-3.0, 3.0), w.e(Ease::Soft));
     // ---- one finger draws them apart, into a row; the drum counts with it. Twice, if it cannot believe it

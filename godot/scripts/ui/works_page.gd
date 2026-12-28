@@ -15,6 +15,7 @@ var said := ""  # what came of the last thing one did
 var bad := false
 var _said_t := 0.0
 var _t := 0.0
+var _close := false  # is it only their face that is wanted?
 var _stick := Vector2.ZERO
 var _stick_t := 0.0
 
@@ -46,6 +47,22 @@ func _came(word: String, noise: String, well := "") -> bool:
 	game.sound("click" if bad else noise, 0.7)
 	_look()
 	return not bad
+
+
+## Only the face, as large as the glass is; or all there is of them, as on the other pages.
+func _watch(dt: float) -> void:
+	if not _close:
+		super(dt)
+		return
+	_there = false
+	var h: Vector3 = world.face_of(_sitting) if _sitting != 0 else Vector3.ZERO
+	if h == Vector3.ZERO:
+		return
+	_there = true
+	face.face(h, world.yaw_of(_sitting), 1.02, 0.02, 0.30 + turn, FOV, dt)
+	var c := face.cam.global_transform
+	_lamp.global_position = c.origin + c.basis.x * -0.5 + c.basis.y * 0.45
+	_lamp.light_energy = lerpf(1.9, 0.5, clampf(float(game.hud.me.get("lit", 1.0)) * 1.4, 0.0, 1.0))
 
 
 func _iron() -> Dictionary:

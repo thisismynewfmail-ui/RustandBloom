@@ -388,14 +388,15 @@ impl Stage {
             d.job.option = k.make.option(w.what).unwrap_or(0);
             // (it knows best when it has done it. One that says nothing of that has done it when such a thing is done as a rule)
             let says = |f: fn(&What) -> bool| s.cues.iter().find(|c| f(&c.what)).map(|c| c.t);
-            at = says(|c| matches!(c, What::Deed(score::Deed::Serve(0)))).or_else(|| says(|c| matches!(c, What::Deed(score::Deed::Serve(_))))).unwrap_or(serves * (s.long / long.max(0.1)).clamp(0.5, 3.0));
-            holds = says(|c| matches!(c, What::Deed(score::Deed::Serve(1)))).unwrap_or(at);
+            at = says(|c| matches!(c, What::Deed(score::Deed::Serve(0)))).or_else(|| says(|c| matches!(c, What::Deed(score::Deed::Serve(_) | score::Deed::Quiet | score::Deed::Wake)))).unwrap_or(serves * (s.long / long.max(0.1)).clamp(0.5, 3.0));
+            // (whoever is being taken out has hold of nobody, unless it says so)
+            holds = says(|c| matches!(c, What::Deed(score::Deed::Serve(1)))).unwrap_or(if w.what == "out" { f32::MAX } else { at });
             gives = s.carried_until(w.place as usize).max(at);
             d.long = s.long;
         }
         let long = d.long;
         let worded = w.after.iter().any(|a| matches!(a, After::Says(..) | After::Cries(..)));
-        self.heads.busy.now.push(Under { doing: d, room, known: k, serves: at.min(long), holds: holds.min(long), gives: gives.min(long), after: w.after, worded, from, moved: vec![] });
+        self.heads.busy.now.push(Under { doing: d, room, known: k, serves: at.min(long), holds: if holds == f32::MAX { holds } else { holds.min(long) }, gives: gives.min(long), after: w.after, worded, from, moved: vec![] });
         long
     }
     /// How whoever does it goes about it, and how whoever it is done to takes that: 0 .. 1 each.
