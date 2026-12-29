@@ -10,6 +10,13 @@ const Drawing := preload("res://scripts/ui/works_house.gd")
 const FACE := Vector2(112, 112)
 const LEFT := 352.0
 const RIGHT := 418.0
+## The three dials behind the glass, for whoever has the say in that house: what is written over each, what it does, and what its five notches mean. Nobody can say of the price that it is
+## nought; and in the middle of that one everything is as usual.
+const DIALS := [
+	["mercy", "Mercy", "How readily whatever hurts less is chosen, and how many are put to sleep before it begins", ["None", "Little", "Some", "A good deal", "All there is"]],
+	["haste", "Haste", "How much of a hurry there is. What is done in a hurry goes wrong more often", ["All the time there is", "No hurry", "As they go", "In a hurry", "At a run"]],
+	["price", "Price", "What is given for whoever is brought, against what is usual", ["Next to nothing", "Not much", "As usual", "Twice as much", "Three times"]],
+]
 
 var words := ""
 var by := "name"
@@ -24,6 +31,8 @@ var _run := 0.0
 var _dots := 0.0
 var _pull := 0.0  # how far down the chain of the hooter is
 var _asked := false
+var _under := {}  # where a dial is that somebody has hold of, until they let go of it
+var _loose := {}  # those that go by themselves again
 
 
 func begin(o: Dictionary) -> void:
@@ -278,6 +287,8 @@ func _knife(b: Rect2, on: bool, fixed: bool, h: float) -> void:
 # ------------------------------------------------------------- the drawing
 
 func _drawing(r: Rect2) -> void:
+	_dials(Rect2(r.position.x, r.end.y - 72.0, r.size.x, 72.0))
+	r.size.y -= 79.0
 	UI.glass(self, r)
 	var g := r.grow(-4.0)
 	_map.arrange(world, house, g)
@@ -319,6 +330,87 @@ func _drawing(r: Rect2) -> void:
 		var t := "%d %s" % [n[q[0]], q[1]]
 		UI.text(self, Vector2(x, y), t, 12, Color(Drawing.DOTS[q[0]], 0.95), "label", 2)
 		x -= UI.width(t, 12, "label") + 12.0
+
+
+# ------------------------------------------------------------- the dials
+
+## Behind a pane, and the pane is locked for everybody but whoever has the say there. (Who that is, and what they are told who is not, is the library's business: `works_dial`.)
+func _dials(r: Rect2) -> void:
+	var m := _iron()
+	Iron.well(self, r, house, Color("0b0b0e"))
+	var mine: bool = d.get("mine", false)
+	var w := r.size.x / DIALS.size()
+	for i in DIALS.size():
+		var id := "dial%d" % i
+		var q: Array = DIALS[i]
+		var p := Vector2(r.position.x + w * i + 33.0, r.get_center().y)
+		if _down == id and not _by_keys and mouse.distance_to(_down_at) > 2.0:
+			var to := Iron.turned(p, mouse)
+			if roundi(to * 4.0) != roundi(float(_under.get(i, _stands(i))) * 4.0):
+				game.sound("tick", 0.4)
+			_under[i] = to
+		elif _under.has(i):
+			var to: float = _under[i]
+			_under.erase(i)
+			_turns(i, to)
+		var v: float = _under.get(i, _stands(i))
+		Iron.dial(self, p, 24.0, v, house, warm(id) if mine else 0.0)
+		var x := p.x + 33.0
+		var long := r.position.x + w * (i + 1) - x - 3.0
+		UI.emboss(self, Vector2(x, r.position.y + 25.0), q[1], 14, 0, long, m["edge"].lightened(0.35 if mine else 0.1), "label")
+		var says: PackedStringArray = UI.flow("By itself" if _loose.get(i, false) and not _under.has(i) else q[3][clampi(roundi(v * 4.0), 0, 4)], 12, long)
+		for j in mini(says.size(), 2):
+			UI.text(self, Vector2(x, r.position.y + 42.0 + j * 14.0), says[j], 12, UI.GLOW if mine else UI.DIM)
+		hot(id, Rect2(r.position.x + w * i, r.position.y, w, r.size.y), _notch.bind(i) if _by_keys or not mine else Callable(),
+			("%s. Drag it, or roll it; the other button lets go of it" % q[2]) if mine else "The glass is locked. That is for whoever has the say here", _lets_go.bind(i))
+	if not mine:
+		# (a pane, a light on it, and a keyhole)
+		draw_rect(r, Color(0.62, 0.80, 0.86, 0.10))
+		for k in 3:
+			var x := r.position.x + r.size.x * (0.30 + 0.05 * k)
+			draw_line(Vector2(x + 26.0, r.position.y + 1.0), Vector2(x, r.end.y - 1.0), Color(1, 1, 1, 0.07), 5.0 - k, true)
+		var h := Vector2(r.end.x - 11.0, r.get_center().y)
+		draw_circle(h, 6.0, m["edge"].darkened(0.2), true, -1.0, true)
+		draw_circle(h - Vector2(0, 1.2), 1.7, Color.BLACK, true, -1.0, true)
+		draw_line(h, h + Vector2(0, 3.4), Color.BLACK, 1.6, true)
+
+
+## Where the hand of one of them stands, from the left foot (0) round to the right (1).
+func _stands(i: int) -> float:
+	var v := float(d.get(DIALS[i][0], 0.0))
+	if DIALS[i][0] == "price":
+		v = (v - 0.2) / 1.6 if v < 1.0 else 0.5 + (v - 1.0) / 4.0
+	return clampf(v, 0.0, 1.0)
+
+
+func _turns(i: int, to: float) -> void:
+	var v := to
+	if DIALS[i][0] == "price":
+		v = 0.2 + 1.6 * to if to < 0.5 else 1.0 + 4.0 * (to - 0.5)
+	if _came(world.works_dial(lot, DIALS[i][0], v), "tick", "%s: %s." % [DIALS[i][1], String(DIALS[i][3][clampi(roundi(to * 4.0), 0, 4)]).to_lower()]):
+		_loose.erase(i)
+
+
+## Whoever has no mouse turns it a notch further every time; and past the last one it goes by the town and by the hour again.
+func _notch(i: int) -> void:
+	var to := 0 if _loose.get(i, false) else roundi(_stands(i) * 4.0) + 1
+	if to > 4:
+		_lets_go(i)
+	else:
+		_turns(i, to / 4.0)
+
+
+func _lets_go(i: int) -> void:
+	_under.erase(i)
+	if _came(world.works_dial(lot, DIALS[i][0], -1.0), "tick", "%s goes by itself again." % DIALS[i][1]):
+		_loose[i] = true
+
+
+## A notch for each click of the wheel over it.
+func wheel(i: int) -> void:
+	if over.begins_with("dial"):
+		var n := int(over.substr(4))
+		_turns(n, clampf((roundf(_stands(n) * 4.0) - i) / 4.0, 0.0, 1.0))
 
 
 # ------------------------------------------------------------- somebody's page

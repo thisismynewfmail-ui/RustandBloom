@@ -8,7 +8,7 @@ extends RefCounted
 ##   `drill=mill_scales`   the Intake: sold, traded in, kept, left there, had back; an arm, iron; the price list, and mercy on it
 ##   `drill=mill_levers`   the desk of every station: each lever with somebody it is meant for, the others say why not; the dial, held, let go, the red one, something between its teeth, the slip
 ##   `drill=mill_shelves`  the Store: every board of it, a part, a head, a cube, somebody whole; the last word about a price; held against whoever stands beside one
-##   `drill=mill_wall`     the counting-house: by name, by number, by looks, by whose; what comes next and when; had back; form nine, an envelope, the hooter, a floor, the mains, the books
+##   `drill=mill_wall`     the counting-house: by name, by number, by looks, by whose; what comes next and when; had back; form nine, an envelope, the hooter, a floor, the mains, the books, the three dials
 ##   `drill=mill_follow`   whoever has been given up is followed for as long as `secs=` says, and is where the ledger says they are
 ##   `drill=mill_keys`, `drill=mill_pads`  the handful of ways a player really takes, without a mouse
 ##   `drill=mill_odd`      with nobody there, with a full bag, with no money, in creative mode, while it is at work, while it stands; and when whoever one looks at dies or goes in the middle of it
@@ -988,6 +988,41 @@ func _pulls(s: Screen) -> void:
 	d._check("and then the wall does not turn either: %s" % _says(), s.bad)
 	await d._click("all")
 	d._check("and all of it goes on", not w.works_tally(lot)["all_still"] and w.works_desk(lot, "header")["state"] != "dark")
+	await _dials(s)
+
+
+## The three dials behind the glass, which are for whoever has the say in that house: locked for everybody else; and then by the mouse, by the wheel, a notch at a time, and let go of.
+func _dials(s: Screen) -> void:
+	var mercy: float = w.works_tally(lot)["mercy"]
+	if not s.d.get("mine", false):
+		await d._click("dial0")
+		d._check("the glass over the dials is locked: %s" % _says(), s.bad and w.works_tally(lot)["mercy"] == mercy)
+	w.creative(true)
+	if not d._check("whoever has the say there has a key to it", await d._until(func(): return s.d.get("mine", false), 2.0)):
+		w.creative(false)
+		return
+	var at := func(k: String) -> Rect2:
+		for h: Array in s._hot:
+			if h[1] == k:
+				return h[0]
+		return Rect2()
+	for q: Array in [["dial0", "mercy", Vector2(22, 8), 0.7, 1.0], ["dial1", "haste", Vector2(-20, 10), 0.0, 0.3], ["dial2", "price", Vector2(22, 8), 2.0, 3.0]]:
+		var r: Rect2 = at.call(q[0])
+		await d._drag(Vector2(r.position.x + 33.0, r.get_center().y - 16.0), q[2] + Vector2(0, 16))
+		await d._wait(0.2)
+		var v: float = w.works_tally(lot)[q[1]]
+		d._check("%s, drawn round with the mouse: %.2f; %s" % [q[1], v, _says()], not s.bad and v >= q[3] and v <= q[4])
+	s.over = "dial2"
+	for i in 6:
+		s.wheel(1)
+	d._check("the price, rolled down as far as it goes: %.2f; %s" % [w.works_tally(lot)["price"], _says()], absf(w.works_tally(lot)["price"] - 0.2) < 0.01)
+	s._notch(2)
+	d._check("and a notch up again: %.2f; %s" % [w.works_tally(lot)["price"], _says()], absf(w.works_tally(lot)["price"] - 0.6) < 0.01)
+	for i in 3:
+		s._lets_go(i)
+	d._check("let go of, they go by themselves again: the price is %.2f; %s" % [w.works_tally(lot)["price"], _says()], absf(w.works_tally(lot)["price"] - 1.0) < 0.01 and not s.bad)
+	w.creative(false)
+	await d._until(func(): return not s.d.get("mine", true), 2.0)
 
 
 ## Somebody of whom there is only the head, on the wall, is had back put together.
