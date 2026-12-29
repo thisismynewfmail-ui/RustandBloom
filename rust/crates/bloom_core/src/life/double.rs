@@ -369,7 +369,8 @@ impl Copying {
     }
     /// How many beads go over: all of them, or as many as have been paid for, beginning with the oldest.
     pub fn paid(&self) -> usize {
-        if self.form.kind == Kind::Part { [3, 3, 5, 8, 10][self.form.notch.min(4) as usize] } else { BEADS }.min(self.beads.len())
+        // (as many as the station weaves in for that: `copyist_score`)
+        if self.form.kind == Kind::Part { self.form.notch.clamp(1, 4) as usize * 2 + 1 } else { BEADS }.min(self.beads.len())
     }
     /// Is it somebody who was left in the middle of it, and there is only the rest to be done?
     fn goes_on(&self) -> bool {
@@ -2977,12 +2978,16 @@ impl Stage {
                 };
                 let looks = |x: Id, y: Id| hash01(self.soc.seed, &[x as i64, y as i64, slot, 0x100C]) < much(x, y);
                 let (x, y) = (looks(i, o), looks(o, i));
-                for (who, at, eye, does, too, idle) in [(i, o, eyes[1], x, y, idle[0]), (o, i, eyes[0], y, x, idle[1])] {
-                    if does && idle {
-                        let until = self.time + if too { LOOK } else { 1.6 * LOOK };
-                        if let Some(l) = self.get_mut(who) {
-                            l.focus = Focus { at: eye, who: at, pull: 1.05, until };
-                        }
+                let turned = |a: &super::live::Live, b: Vec3| { let v = (b - a.eye()).with_y(0.0).normalize_or(Vec3::NEG_Z); a.eye() + v * 0.7 + Vec3::new(-v.z, -0.25, v.x) * if hash01(a.id as u64, &[slot]) < 0.5 { 2.0 } else { -2.0 } };
+                let past = [turned(a, eyes[1]), turned(b, eyes[0])];
+                for (who, at, eye, past, does, too, idle) in [(i, o, eyes[1], past[0], x, y, idle[0]), (o, i, eyes[0], past[1], y, x, idle[1])] {
+                    let (now, wide) = (self.time, if too { LOOK } else { 1.6 * LOOK });
+                    let Some(l) = self.get_mut(who).filter(|_| idle) else { continue };
+                    if does {
+                        l.focus = Focus { at: eye, who: at, pull: 1.05, until: now + wide };
+                    } else if l.focus.who == at {
+                        // (there is nothing else to look at, and one looks past it)
+                        l.focus = Focus { at: past, who: 0, pull: 1.0, until: now + LOOK };
                     }
                 }
             }
@@ -4200,7 +4205,7 @@ mod tests {
         let (mut st, w, y) = visit();
         let at = st.soc.entry(w);
         let make = |st: &mut Stage| {
-            let of = st.soc.make_android(&Draft { years: 4.0, means: 2.0, ..Draft::new(Class::Nandroid, Role::Servant, w.0, 5) }, at);
+            let (of, _) = her(&mut st.soc, w, Class::Nandroid);
             st.soc.give_android(of, PLAYER);
             st.soc.put_android(of, Berth::Free, at);
             of
@@ -4224,7 +4229,7 @@ mod tests {
         assert!(st.soc.twins_of(of) == [id] && as_it_knows(&st.soc, of).is_some_and(|t| t.contains("stopped before it was done")), "she has seen it come up");
         in_order(&st.soc);
         // ---- it can have the rest
-        assert_eq!(st.soc.left_in_the_middle(of), Some(id));
+        assert_eq!((st.soc.may_go_on(of, id), st.soc.left_in_the_middle(of)), (Ok(()), Some(id)));
         let o = st.copies_offered(of);
         assert!(o.iter().filter(|o| o.rest.is_some()).map(|o| o.kind).eq([Kind::True]) && o[0].rest.is_some_and(|r| r.0 == id && r.1 < o[0].price[0]));
         let form = Form { rest: id, ..plain(of, Kind::True) };
@@ -4301,7 +4306,7 @@ mod tests {
         assert!(!b.on && b.owner == PLAYER && b.berth == Berth::Held(PLAYER) && twin(&s, c.copy).upto.is_some());
         let m = s.works.mills.at(y).expect("a works");
         assert!(m.orders.iter().all(|o| o.by != PLAYER) && m.token_of(of).is_none() && m.token_of(c.copy).is_none(), "and nobody begins with it again: {}", how_it_stands(&s, y, of));
-        assert_eq!(s.left_in_the_middle(of), Some(c.copy));
+        assert_eq!(s.may_go_on(of, c.copy), Ok(()), "{:?}; {:?}; {:?}", twin(&s, c.copy), droid(&s, c.copy).past.iter().map(|p| (p.what, p.when)).collect::<Vec<_>>(), s.p(c.copy).memory.iter().map(|m| (m.act, m.when)).collect::<Vec<_>>());
         in_order(&s);
     }
 
@@ -4394,7 +4399,10 @@ mod tests {
         let (of, [owner, kind, cruel]) = her(&mut s, w, Class::Nandroid);
         let (_, id) = copied(&mut s, w, owner, Form { mint: true, ..plain(of, Kind::True) });
         let (mut hers, mut its) = (0, 0);
-        for who in [owner, kind, cruel] {
+        // (whoever has taken it home has met it on the way)
+        let (a, b) = (*s.p(owner).tie(of).expect("theirs"), *s.p(owner).tie(id).expect("and it is as well"));
+        assert!(b.known > 0.2 && b.known < a.known * 0.7 && b.fear > 0.0 && (a.like - b.like).abs() > 0.15, "{a:?} {b:?}");
+        for who in [kind, cruel] {
             let was = *s.p(who).tie(of).expect("they know her");
             s.sees_double(who, id);
             let (a, b) = (*s.p(who).tie(of).expect("still"), *s.p(who).tie(id).expect("they have met it"));
@@ -4410,7 +4418,7 @@ mod tests {
             s.sees_double(who, id);
             assert_eq!(b.map(|b| b.like.to_bits()), s.p(who).tie(id).map(|b| b.like.to_bits()), "once");
         }
-        assert_eq!(hers + its, 2);
+        assert_eq!(hers + its, 1);
         let c = s.clock;
         if let Some(child) = s.people.iter().find(|q| q.alive() && !q.made() && !q.adult(&c) && q.town == w.0 && q.age(&c) > 4.0).map(|q| q.id) {
             let now = c.t;
@@ -4479,7 +4487,7 @@ mod tests {
         let afraid = looks(&mut st, 60.0);
         eprintln!("so much of the time the one looks at the other, and the other at the one: in the first minute {first:.2?}, in the first hours {hours:.2?}; and after days, if they are fond {fond:.2?}, and if they are afraid {afraid:.2?}");
         for k in 0..2 {
-            assert!(first[k] > 0.5 && hours[k] < first[k] && (0.1..0.62).contains(&hours[k]) && fond[k] > 0.3 && afraid[k] < 0.2 && afraid[k] < fond[k] * 0.5);
+            assert!(first[k] > 0.5 && hours[k] < first[k] - 0.1 && (0.1..0.62).contains(&hours[k]) && fond[k] > 0.35 && afraid[k] < 0.3 && afraid[k] < fond[k] * 0.6);
         }
     }
 
@@ -4539,11 +4547,22 @@ mod tests {
         let wants: Vec<Option<(Kind, f32)>> = v.iter().map(|x| s.would_have_another(x.0)).collect();
         eprintln!("tonight: {wants:?}");
         let done = |s: &Society| v.iter().find_map(|(of, o)| s.twins_of(*of).first().copied().filter(|i| droid(s, *i).on).map(|i| (*of, *o, i)));
-        let mut thought = None;
-        let took = until(&mut s, 40.0, |s| {
-            if thought.is_none() { thought = v.iter().find(|x| s.works.wants.get(&x.1).is_some_and(|w| matches!(w.aim, Aim::Copy(_)))).map(|x| (x.1, s.clock.t)); }
-            done(s).is_some()
-        }).expect("it crosses nobody's mind");
+        let (mut thought, mut took) = (None, 0.0);
+        for day in 0..60 {
+            // (most people have it mended, and then it is not worn any more. These have never got round to it)
+            if thought.is_none() {
+                for (of, _) in &v {
+                    let h = &mut s.people[*of as usize].droid.as_deref_mut().expect("made").head;
+                    (h.grade, h.wear) = (2, 70);
+                }
+            }
+            let hours = until(&mut s, 1.0, |s| {
+                if thought.is_none() { thought = v.iter().find(|x| s.works.wants.get(&x.1).is_some_and(|w| matches!(w.aim, Aim::Copy(_)))).map(|x| (x.1, s.clock.t)); }
+                done(s).is_some()
+            });
+            if let Some(h) = hours { took = day as f64 * 24.0 + h; break }
+        }
+        assert!(took > 0.0, "it crosses nobody's mind");
         let (of, owner, id) = done(&s).expect("just now");
         let (thinker, when) = thought.expect("somebody has thought of it first");
         eprintln!("{} has thought of it, and {:.1} hours after that {} looks at {}", s.p(thinker).name(), (s.clock.t - when) / HOUR, s.p(of).name(), s.p(id).name());

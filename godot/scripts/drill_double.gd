@@ -43,6 +43,7 @@ func _fast() -> float:
 ## To the door of a house in which androids are made, at ten in the morning.
 func _to_the_house() -> bool:
 	w = game.world
+	desks.w = w
 	below = false
 	var l := {}
 	for n in ["android factory", "android works"]:
@@ -64,6 +65,10 @@ func _to_the_works() -> bool:
 	lot = desks.lot
 	entry = desks.house["entry"]
 	return true
+
+
+func _there(down: bool) -> bool:
+	return await _to_the_works() if down else await _to_the_house()
 
 
 func _at_the_door(l: Dictionary) -> void:
@@ -422,7 +427,7 @@ func _double_below() -> void:
 
 func _double_half() -> void:
 	for down in [false, true]:
-		if not await (_to_the_works() if down else _to_the_house()):
+		if not await _there(down):
 			continue
 		w.tweak(1, "coins", 20000.0)
 		var where := "in the works" if down else "in the frames"
@@ -519,7 +524,7 @@ func _again() -> bool:
 
 func _double_kept() -> void:
 	for down in [false, true]:
-		if not await (_to_the_works() if down else _to_the_house()):
+		if not await _there(down):
 			continue
 		w.tweak(1, "coins", 20000.0)
 		var where := "in the works" if down else "in the frames"

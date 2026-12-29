@@ -72,8 +72,8 @@ func _ready() -> void:
 			var house: RefCounted = preload("res://scripts/drill_house.gd").new(self)
 			for part: Callable in house.parts():
 				all.append(part)
+		var two: RefCounted = preload("res://scripts/drill_double.gd").new(self)
 		if String(game.args.get("drill", "")).contains("double"):
-			var two: RefCounted = preload("res://scripts/drill_double.gd").new(self)
 			for part: Callable in two.parts():
 				all.append(part)
 		if String(game.args.get("drill", "")).contains("attended"):
