@@ -945,6 +945,8 @@ impl Stage {
         let quiet = a.say.is_none() && a.chat.is_none();
         match r.end {
             End::Asked => self.has_come_about(a, j.id, j.at, j.secs),
+            // (what stands under a glass has somebody in it, who has it done to them)
+            _ if r.act == Act::Dust && j.kind == p::HEAD_BELL => self.is_dusted(a.id, j.id, j.secs),
             End::Wiped | End::Greeted => {
                 if r.end == End::Wiped { self.wiped_where_it_is(a.id, j.id, j.secs) }
                 let s = of(self, j.id);

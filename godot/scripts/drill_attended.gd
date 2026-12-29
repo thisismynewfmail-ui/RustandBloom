@@ -2,7 +2,7 @@ extends RefCounted
 ## The part of the self-test (`drill.gd`) that goes about the towns and puts a hand to everything that runs on a head, as one does it in the game: with the crosshair, the keys, and the window in
 ## which one speaks to people. `drill=attended`: a town of each people that builds such things, all eleven sorts of them, with somebody in it and with nobody; everything there is to be asked of
 ## each; walked away from in the middle, switched off in the middle, torn out of it. `drill=attended_far`: what has found its way to the towns of everybody else. `drill=attended_by`: somebody
-## else goes up to them. `drill=attended_day hours=17`: a day in a town, from place to place, and nobody is told to do anything: how often whom has been about what, and for whom.
+## else goes up to them. `drill=attended_day hours=17`: a day in a town, from place to place, and nobody is told to do anything: how often each of them has been about what, and for whom.
 ## `drill=attended_cost`: what a street of them costs. `drill=attended_album out=/somewhere`: in a window, two pictures of each of them, in the middle of something.
 ## `culture=2` only the one people, `make=till,lamp` only those.
 ##   bin/room timeout 1500 godot --headless --path godot --fixed-fps 20 -- play drill=attended seed=5 culture=2 patience=900 view=3
@@ -721,53 +721,76 @@ func _tour(all: Array, most := 8) -> Array:
 	return out
 
 
-## Hour after hour, from one such place to the next. What nobody has asked for and nobody has told anybody to do is what is counted.
+## So often they have been asked for something so far, and by whom: "till sale, somebody" -> 3. (`heads_ready`: all of those about, whether they are drawn or not.)
+func _used() -> Dictionary:
+	var n := {}
+	var r: Dictionary = game.world.heads_ready()
+	while not r.has("used"):
+		await game.get_tree().process_frame
+		r = game.world.heads_ready()
+	for u: Array in r["used"]:
+		n["%s %s, %s" % [u[0], u[1], ["by itself", "you", "somebody"][u[2]]]] = int(u[3])
+	return n
+
+
+## Hour after hour, from one such place to the next. What nobody has asked for and nobody has told anybody to do is what is counted. In a day (`hours=17`) nine sorts of the eleven at the least are to have been about something, and people are to have
+## gone up to the tills, the terminals and the boxes beside the doors many times.
 func _attended_day() -> void:
 	var w: BloomWorld = game.world
 	w.garden(false)
 	w.god(true)
 	for c: int in _peoples():
 		w.live(false, 1.0)
-		var stops := _tour(w.heads_about(c), int(game.args.get("stops", "8")))
+		var all: Array = w.heads_about(c)
+		var stops := _tour(all, int(game.args.get("stops", "8")))
 		if stops.is_empty():
 			d._check("there is a town with some of them in it", false)
 			continue
-		d._because("in %s, at %s" % [stops[0]["town"], "; ".join(stops.map(func(q): return str(q["near"])))])
+		var many := {}
+		for q: Dictionary in all:
+			if int(q["place"]) == 0:
+				many[q["make"]] = many.get(q["make"], [0, 0, 0])
+				many[q["make"]][0] += 1
+				many[q["make"]][1] += int(q["who"] != 0)
+				many[q["make"]][2] += int(q["on"])
+		d._because("in %s (how many there are, with somebody in them, and awake): %s" % [stops[0]["town"], many])
+		d._because("we go to %s" % "; ".join(stops.map(func(q): return str(q["near"]))))
 		w.set_time(float(game.args.get("from", "7")), 0.8)
-		var n := {}
-		var last := {}
-		var there := {}
-		var folk := 0
 		var hours := int(game.args.get("hours", "17"))
+		var first: Dictionary = await _used()
+		var was := first
 		for h in hours:
 			var q: Dictionary = stops[h % stops.size()]
 			await _before(q, 1.8)
-			for o: Dictionary in w.heads_ready()["each"]:
-				last[o["prop"]] = o.get("turn", -1)
 			var until: float = floorf(d._hour()) + 1.0
 			var t := 0.0
 			while t < 120.0 and (d._hour() < until and d._hour() > until - 1.5):
-				await _go(beat)
-				t += beat
-				for o: Dictionary in w.heads_ready()["each"]:
-					there[o["prop"]] = o["make"]
-					if o.get("turn", -1) >= 0 and last.get(o["prop"], -1) != o["turn"]:
-						last[o["prop"]] = o["turn"]
-						var by := "by itself" if o["by"] == 0 else "you" if o["by"] == 1 else "somebody"
-						var k := "%s %s, %s" % [o["make"], o["what"], by]
-						n[k] = n.get(k, 0) + 1
-			folk += w.people().size()
-			d._because("%5.2f  at the %s: %d people about; %s" % [d._hour(), q["make"], w.people().size(), n])
-		var keys := n.keys()
+				await _go(beat * 20.0)
+				t += beat * 20.0
+			var now: Dictionary = await _used()
+			var new := []
+			for k: String in now:
+				if now[k] > was.get(k, 0):
+					new.append("%s %d" % [k, now[k] - was.get(k, 0)])
+			was = now
+			d._because("%5.2f  at the %s: %d people about; %s" % [d._hour(), q["make"], w.people().size(), ", ".join(new)])
+		var n := {}
+		var by_make := {}
+		var asked := {}
+		var keys := was.keys()
 		keys.sort()
 		for k: String in keys:
-			d._because("    %-34s %d" % [k, n[k]])
-		var by_make := {}
-		for k: String in n:
-			by_make[k.get_slice(" ", 0)] = by_make.get(k.get_slice(" ", 0), 0) + n[k]
-		var idle := there.values().filter(func(m): return not by_make.has(m))
-		d._check("in %d hours in %s nobody had to be told: %s" % [hours, stops[0]["town"], by_make], by_make.size() >= 6)
-		d._because("and nobody went near %s" % [idle])
+			n[k] = was[k] - first.get(k, 0)
+			if n[k] > 0 and not k.ends_with(", you"):
+				d._because("    %-34s %d" % [k, n[k]])
+				by_make[k.get_slice(" ", 0)] = by_make.get(k.get_slice(" ", 0), 0) + n[k]
+				if k.ends_with(", somebody"):
+					asked[k.get_slice(" ", 0)] = asked.get(k.get_slice(" ", 0), 0) + n[k]
+		d._because("gone up to by somebody: %s" % asked)
+		var idle := KINDS.keys().filter(func(m): return not by_make.has(m))
+		d._check("in %d hours in %s nobody had to be told: %d sorts of eleven, %s%s" % [hours, stops[0]["town"], by_make.size(), by_make, "" if idle.is_empty() else "; and nothing was done at a %s" % ", or a ".join(idle.map(func(m): return KINDS[m]))], by_make.size() >= 9)
+		for make: String in ["till", "terminal", "niche"]:
+			d._check("people have gone up to a %s many times: %d" % [KINDS[make], asked.get(make, 0)], asked.get(make, 0) >= maxi(1, hours / 2))
 	w.live(true, 1.0)
 
 

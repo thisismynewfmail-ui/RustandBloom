@@ -609,11 +609,16 @@ impl Heads {
 #[godot_api(secondary)]
 impl BloomWorld {
     /// How many of them have been put together, and is that all there are near by? And how far the nearest has got with what it is about, in seconds: under nought, if it is about nothing.
-    /// `each`: every one of them by itself, the nearest first (`Heads::each`).
+    /// `each`: every one of them by itself, the nearest first (`Heads::each`). `used`: what all of those about have done since the world was opened, whether they are drawn or not: make, what, by whom (0 nobody, 1 the player, 2
+    /// somebody else), how often.
     #[func]
     fn heads_ready(&self) -> VarDictionary {
         let (works, machines) = self.works.count();
-        vdict! { "each" => &self.heads.each(self.play.pos), "works" => works as i64, "machines" => machines as i64, "standing" => self.heads.standing() as i64, "near" => self.heads.count() as i64, "ready" => self.heads.ready(), "t" => self.heads.how_far(self.play.pos), "pages" => self.heads.floor.pages() as i64, "sent" => self.heads.floor.sent as i64, "k_triangles" => self.heads.floor.weighs().0 as i64, "k_seen" => self.heads.floor.weighs().1 as i64, "heaviest" => self.heads.floor.weighs().2.as_str() }
+        let used: Option<VarArray> = self.stage(|st| st.used_so_far().into_iter().map(|u| varray![u.0, u.1, u.2 as i64, u.3 as i64].to_variant()).collect());
+        // (it is not said while the town is thinking: whoever wants to know asks again)
+        let mut d = vdict! { "each" => &self.heads.each(self.play.pos), "works" => works as i64, "machines" => machines as i64, "standing" => self.heads.standing() as i64, "near" => self.heads.count() as i64, "ready" => self.heads.ready(), "t" => self.heads.how_far(self.play.pos), "pages" => self.heads.floor.pages() as i64, "sent" => self.heads.floor.sent as i64, "k_triangles" => self.heads.floor.weighs().0 as i64, "k_seen" => self.heads.floor.weighs().1 as i64, "heaviest" => self.heads.floor.weighs().2.as_str() };
+        if let Some(v) = used { d.set("used", &v); }
+        d
     }
     /// For whoever goes about and puts a hand to all of them (`drill_attended.gd`): every place for a head in a town, on its streets and in its houses; which make that is, where whoever is in it has
     /// their neck, which way they look, where one stands before it, by whom the house was built (there are quarters of one people in the towns of another), and who that is, if anybody is in it. `culture`: of that people's towns the one in which there are most sorts of them.

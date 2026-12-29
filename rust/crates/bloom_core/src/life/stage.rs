@@ -1582,6 +1582,8 @@ impl Stage {
                 if let Some((at, mid)) = e.lot.and_then(|l| self.out_in_front(a, l)) {
                     s.extend([Step::Go { to: at, ok: 0.4, pace: Pace::Walk }, Step::Face(mid), Step::Stay(Stay::Outside)]);
                 } else {
+                    // (and where one has to pay to come in one does that first, if there is somebody in the till)
+                    if let Some(l) = e.lot.filter(|_| !there) { s.extend(self.steps_to_come_in(l, to)); }
                     s.push_back(Step::Go { to, ok: 1.6, pace: Pace::Walk });
                     if stay == Stay::Watch || a0 == CASINO {
                         self.settle(&mut s, to, true, Pace::Walk);
@@ -1776,6 +1778,14 @@ impl Stage {
                 s.push_back(Step::Stay(Stay::Hide));
             }
             Goal::Charge => s = self.steps_to_the_wall(a, to, e.lot),
+        }
+        // somebody keeps the files there, and there is something one would like to know first; and before that there may be somebody in a box beside the door
+        if let Some(l) = e.lot.filter(|_| !there) {
+            let mut first = self.some_ring_first(a, &e, l);
+            first.extend(self.steps_to_the_files(a, &e, l, to));
+            for k in first.into_iter().rev() {
+                s.push_front(k);
+            }
         }
         // whoever has been told where that is by somebody in a post on the corner has it pointed out to them first
         if let Some(l) = e.lot.filter(|_| !there) {
@@ -2104,6 +2114,12 @@ impl Stage {
                     // the cart cannot be got at: then without it
                     a.plan.pop_front();
                     self.on_foot(a);
+                    return Vec3::ZERO;
+                }
+                Reach::Cannot if matches!(a.plan.get(1), Some(Step::Ask { .. } | Step::Pay { .. })) => {
+                    // one cannot get at the till, or the box, or whatever it is: then without that. It is not what one has come for
+                    a.plan.drain(..2);
+                    a.t = 0.0;
                     return Vec3::ZERO;
                 }
                 Reach::Cannot => {
