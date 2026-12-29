@@ -1,0 +1,21 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following packages were automatically installed and are no longer required:
+  gstreamer1.0-plugins-good gstreamer1.0-x ibverbs-providers libaa1
+  libcapi20-3t64 libdv4t64 libgphoto2-6t64 libgphoto2-l10n
+  libgphoto2-port12t64 libgstreamer-plugins-good1.0-0 libgudev-1.0-0
+  libibverbs1 libnl-3-200 libnl-route-3-200 libodbc2 libosmesa6 libpcap0.8t64
+  libshout3 libtag1v5 libtag1v5-vanilla libv4l-0t64 libv4lconvert0t64
+  libwavpack1 libxkbregistry0 libz-mingw-w64
+Use 'apt autoremove' to remove them.
+The following packages will be REMOVED:
+  fonts-wine libwine wine wine64
+0 upgraded, 0 newly installed, 4 to remove and 27 not upgraded.
+After this operation, 681 MB disk space will be freed.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 65302 files and directories currently installed.)
+Removing fonts-wine (9.0~repack-4build3) ...
+Removing wine (9.0~repack-4build3) ...
+Removing wine64 (9.0~repack-4build3) ...
+Removing libwine:amd64 (9.0~repack-4build3) ...
+Processing triggers for hicolor-icon-theme (0.17-2) ...

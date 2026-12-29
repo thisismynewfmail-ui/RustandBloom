@@ -1,0 +1,1 @@
+std::iter::Map<std::vec::IntoIter<(String, glam::f32::vec3::Vec3, glam::f32::vec3::Vec3)>, {closure@b_fits/mill/course.rs:164:49: 164:82}>

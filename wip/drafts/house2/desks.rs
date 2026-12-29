@@ -1,0 +1,1 @@
+fn main() { for n in 0..2u8 { let l = civ::own::mill::layout(n); let mut v: Vec<(i32, String)> = l.machines.iter().filter(|m| !m.make.is_empty()).map(|m| (-(m.floor as i32), m.id.to_string())).collect(); v.sort(); println!("{} {}", ["metro", "kuro"][n as usize], v.iter().map(|q| format!("{}@{}", q.1, -q.0)).collect::<Vec<_>>().join(" ")); } }

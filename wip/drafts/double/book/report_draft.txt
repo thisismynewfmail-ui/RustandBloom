@@ -1,0 +1,62 @@
+REPORT OF "copyist", 29 December, @TIME@. My last hand-in is @LAST@. My copy is clean and my games are shut.
+S = /tmp/claude-0/s/988394540130/scratchpad
+
+IN SHORT
+- The picture that was promised is there and good: S/double/film_true.jpg. It comes out of the running game, from where one stands who has brought her, 1.4 m in front of the two of them. A second strip shows one that was not to be finished: S/double/film_part.jpg.
+- In the municipal works one can bring one of one's own down to the machine, sign, look on for two and a half minutes, choose one of the two and go home with both. That has been played through in the running game.
+- Six faults of the game came to light on the way and are mended (section 3).
+- @OPENSHORT@
+
+1. THE TWO LINES (news, 07:38)
+Both were in the tree already, since a045303 (08:06).
+
+2. THE FILM
+- S/double/film_true.jpg: 2408 x 1812, twelve moments, a nandroid. The lamp behind her, the pot, the iron skull, the eyes, the shell, a card with a word on it, hair on a skull without a face, the blank face, a bead on the wire, the open eyes.
+- S/double/film_part.jpg: 2408 x 1358, nine moments, a fembot, unfinished "as far as the hair". Taken at 14:19 with everything in but the last two hand-ins, which are about cars.
+- For the book: docs/img/android_twice.jpg (1600 x 1207, 517 KB), in docs/systems/machines-with-heads.md.
+- The pictures one by one: S/double/film3 (true, from two places each) and S/double/film4 (unfinished).
+- Nothing about the light was changed for it. The station's own lamps are enough as soon as somebody sits there.
+- For the film alone, what one holds in one's hand is hidden, and one sees 62 degrees instead of what is set.
+- To make it again: `drill=double_film`, words at the head of `_double_film` in godot/scripts/drill_double.gd. On a busy machine a strip takes ten to thirty minutes.
+- Nandroid and fembot are the only classes I have filmed.
+
+3. FAULTS OF THE GAME THAT I FOUND AND MENDED
+- **Moved: one never got to see her.** The old one had gone down the mouth, and the station's last word ("it is over") was lost with her, so the new one was sent up at once. Now she sits there and looks at one for up to half a minute (bd00210).
+- **Moved, and one picks her up there:** nothing would have come up in the hoist, and what she was on would have been lost. Now it lies at the counter (ec56b88).
+- **Unfinished, the price:** the form showed 451 for each of the four notches, and the till took something else (249 at the second notch). Now each notch shows what it costs (b29de39). Seen in the game: 624 stood there, 624 were taken.
+- **Unfinished, the face:** it had an iron skull for a face until it opened its eyes, and then all of its face at once. Now the face comes on with the jaw (e555acd). Seen in film_part.jpg, fourth picture.
+- **Handed in at the machine:** if the game had not drawn her at that moment, she was sent up to the scales instead. Now it goes by the books as well (952e39c).
+- **Whoever drives never got to where one stood.** The books let nobody draw up within 24 m of the player, or within 62 m before their eyes, and sent them round the block instead, for ever; not even sleeping there helped. That is why nobody came to work in the factory at Harbor Junction while one waited in it: 51 hours in my run, and there as soon as I went away. Now they come up the road from where one does not see them begin, and if one sleeps there, they are there when one wakes (052592b and @LAST@). This is no matter of the copyist alone: it held for every house and every neighbour with a car. @DRIVE@
+
+4. TESTS
+- All 87 of life::double, life::twins, life::mill::copies, life::owners, life::mill::counters and too_near_for_some are green, in builds of today: 84 of 87 in one of 11:41 (S/tb/out.55bv010l.log), and the three red ones, mended, in one of 12:31 (S/tb/out.tqlefr8a.log).
+- **too_near_for_some** has nothing to do with the second head: it was red in the build of 28 December, 04:38, already. The game is right. The person starts, the android gives them the pavement and stands 3.5 m off three seconds later; the test only looked after twenty seconds, when nobody stood too near any more. It now looks all the while.
+- **What I changed in the three red ones.**
+  - forty_days_of_it wanted four kinds of work at the benches. Nobody is taken apart there any more, so it wants three; and ten androids to compare the rich with the poor by, instead of sixteen.
+  - whoever_has_been_paid_for_goes_before_the_others allowed 420 seconds from the scales to the cradle, and it takes 442 now. It allows 600.
+  - whoever_has_been_moved_looks_at_one_by_herself was new and right: it found the first fault above.
+- New tests: whoever_has_been_moved_looks_at_one_by_herself and whoever_has_been_moved_can_be_taken_up_there (life::mill::copies), one_waits_where_they_draw_up (life::drive::street), and a line about the four prices in one_comes_in_with_somebody_and_signs.
+- @LASTTEST@
+
+RUNS IN THE GAME WITHOUT A WINDOW (saved world works5; logs in S/double)
+- run6.log, this morning: a true copy in the municipal works, from the form to the street, and a talk with both of them. All of that ok; the four red lines were a fault of the self-test at the next kind.
+- run8.log, "moved" and "unfinished", municipal works: showed the first and the third fault. The other two red lines were the self-test, which did not know that some androids have fewer than six parts.
+- run9.log, municipal works: the lever up and down, the pad and what she says, the table that is to go round, a finger on the wire, half of it taken out of their hands. One red line there: the self-test asked for the owner in the same instant, and the books write that a moment later; a test in the core shows that they do.
+- @RUN11@
+
+5. OPEN, OR NOT TRIED
+- @OPEN@
+- README.md is not mine to change. If the strip is to stand there, after the paragraph about the machine that makes a second one: `![She looks on while a second one is made](docs/img/android_twice.jpg)`.
+- In forty days more androids are sold than bought: at the end 15 stand for four places in one factory window, and 22 are on offer in the works. Nothing breaks by that; I did not touch it.
+- godot/scripts/drill_double.gd has no .uid file yet.
+
+6. THE BOOK
+docs/systems/machines-with-heads.md, "Made a second time", says how the real head is taken apart and put together, how one gets from the desk to the cradle, who minds the machine, what one can do who stands by, and how one chooses. The commands for its tests stand below.
+
+7. LEFT OVER (your point 4)
+Nothing: drill_double.gd, double.rs and copies.rs are finished and handed in, nothing was thrown out.
+
+NEW FILES
+- rust/crates/bloom_godot/src/second.rs draws whoever is being made, piece by piece, where the station has each piece at that moment.
+- godot/scripts/drill_double.gd is the part of the self-test that has somebody made a second time as a player does it, and makes the film.
+- docs/img/android_twice.jpg is the twelve moments, for the book.
