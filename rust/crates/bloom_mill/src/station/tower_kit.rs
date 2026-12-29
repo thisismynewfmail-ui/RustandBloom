@@ -211,4 +211,23 @@ mod tests {
         assert_eq!(beat(&Now { beat: 4096.0 * 3.0 + 2.5, ..Default::default() }), 2.5);
         assert!((beat(&Now { run: 11.0, ..Default::default() }) - 10.0).abs() < 1e-4);
     }
+
+    /// Eight of them, one after the other: one is thrown back and one is not, one is struck twice and one three times, one hand slips. Whoever stands there and looks on does not see the same thing twice.
+    #[test]
+    fn no_two_of_them_go_through_it_in_the_same_way() {
+        for (m, long, option) in [(&super::super::regulator::MAKE, 1.0f32, "on"), (&super::super::regulator::MAKE, 1.0, "off"), (&super::super::tower::MAKE, 1.0, "brick"), (&super::super::tower::MAKE, 2.0, "bar"), (&super::super::two::MAKE, 1.0, "hold"), (&super::super::points::MAKE, 1.0, "call"), (&super::super::old::MAKE, 1.0, "slot"), (&super::super::hat::MAKE, 1.0, "lid"), (&super::super::stand::MAKE, 1.0, "roll"), (&super::super::stand::MAKE, 4.0, "roll")] {
+            let spec = Spec { long, ..Default::default() };
+            let rig = m.bones(&spec);
+            let mut ways: Vec<Vec<&str>> = (1..=8).map(|seed| {
+                let tall = if m.id == "stand" { 1.0 } else { 1.68 };
+                let s = (m.score)(&rig, &spec, &Job { option: m.option(option).expect(option), seed, has: 63, tall, awake: true, much: 0.6, cruel: 0.5, fight: 0.5, ..Default::default() });
+                let mut v: Vec<(f32, &str)> = s.cues.iter().filter_map(|c| match c.what { What::Sound(n, ..) => Some((c.t, n)), _ => None }).collect();
+                v.sort_by(|a, b| a.0.total_cmp(&b.0));
+                v.into_iter().map(|q| q.1).collect()
+            }).collect();
+            ways.sort();
+            ways.dedup();
+            assert!(ways.len() >= 3, "{}.{option}: {} ways among eight", m.id, ways.len());
+        }
+    }
 }

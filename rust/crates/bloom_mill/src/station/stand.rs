@@ -256,21 +256,68 @@ fn act(s: &mut Score, rig: &Rig, i: u64) {
 }
 
 /// Where the middle of something is that goes through, and when: up to the lips, slowly through the bite, and out again.
-struct Goes { bar: bool, turn: [Quat; 2] }
+struct Goes {
+    bar: bool,
+    turn: [Quat; 2],
+    /// what does not go as it should: it is thrown back once by the two of them before they bite; it comes out askew, by so many degrees; it stands still for a beat, half out
+    refuses: bool,
+    askew: f32,
+    halts: bool,
+}
 impl Goes {
     fn seat(&self, s: &mut Score, rig: &Rig, t: f32, long: f32, x: f32, after: bool, e: Ease) -> f32 {
-        if self.bar { s.seat(0, t, long, Spot::at([x, LINE, 0.0]), self.turn[after as usize], e) } else { s.go(rig.bone(if after { "slab" } else { "billet" }), Dof::X, t, long, x, e) }
+        self.lies(s, rig, t, long, x, after, 0.0, e)
+    }
+    /// The same, and not quite straight.
+    #[allow(clippy::too_many_arguments)]
+    fn lies(&self, s: &mut Score, rig: &Rig, t: f32, long: f32, x: f32, after: bool, deg: f32, e: Ease) -> f32 {
+        if self.bar { return s.seat(0, t, long, Spot::at([x, LINE, 0.0]), Quat::from_rotation_y(deg.to_radians()) * self.turn[after as usize], e); }
+        let b = rig.bone(if after { "slab" } else { "billet" });
+        if s.now(b, Dof::RY, t) != deg { s.go(b, Dof::RY, t, long, deg, e); }
+        s.go(b, Dof::X, t, long, x, e)
     }
     /// Once through from the one side to the other (`way` 1: to +x), from the `t`-th second: nine beats up to it, three in it, and as many again. Says when it has been bitten, and when it is through.
     fn through(&self, s: &mut Score, rig: &Rig, sp: &Spec, t: f32, way: f32, first: bool) -> [f32; 2] {
         let (a, b, c, d) = (t + secs(9.0), t + secs(12.0), t + secs(15.0), t + secs(24.0));
         let flat = !first;
-        self.seat(s, rig, t, a - t, -0.34 * way, flat, Ease::Line);
+        if self.refuses && first {
+            // (its edge comes against the two of them, and is thrown back; and at the second go they have it)
+            let hits = t + (a - t) * (3.2 - 0.90) / (3.2 - 0.34);
+            self.seat(s, rig, t, hits - t, -0.90 * way, flat, Ease::Line);
+            self.seat(s, rig, hits, 0.28, -1.20 * way, flat, Ease::Out);
+            let g = hits + 0.72;
+            self.seat(s, rig, g, a - g, -0.34 * way, flat, Ease::In);
+            s.sound(hits, "arm.mill.stall", Spot::at([-0.3 * way, LINE, 0.0]), 0.7, 0.8);
+            s.fx(hits, 0.3, Fx::Sparks, Spot::at([-way * (HIDES + 0.05), LINE, -0.3]), [-way, 0.3, -0.4], 0.8);
+            s.cue(hits, What::Jolt(0.18));
+            if self.bar { s.cue(hits, What::Hurt(0.3)); s.fight(0, hits, 0.2, 0.7); s.fight(0, hits + 1.0, 0.6, 0.2); }
+        } else {
+            self.seat(s, rig, t, a - t, -0.34 * way, flat, Ease::Line);
+        }
         self.seat(s, rig, a, b - a, 0.0, flat, Ease::Line);
         if first && !self.bar { let (x, y) = (rig.bone("billet"), rig.bone("slab")); s.go(x, Dof::Size, b, 0.01, -1.0, Ease::Line); s.go(y, Dof::Size, b, 0.01, 0.0, Ease::Line); }
         if first && self.bar { s.seat(0, b, 0.01, Spot::at([0.0, LINE, 0.0]), self.turn[1], Ease::Line); }
         self.seat(s, rig, b + 0.02, c - b - 0.02, 0.34 * way, true, Ease::Line);
-        self.seat(s, rig, c, d - c, 3.2 * way, true, Ease::Line);
+        if first {
+            // ---- out of the lips: askew, till a finger has put it straight; and it may stand still for a beat, when it is half out
+            let x = |q: f32| (0.34 + (3.2 - 0.34) * (q - c) / (d - c)) * way;
+            let straight = d - secs(8.0) + 1.80;
+            self.lies(s, rig, c, straight - c, x(straight), true, self.askew, Ease::Line);
+            let q = straight + 0.30;
+            self.lies(s, rig, straight, 0.30, x(q), true, 0.0, Ease::Line);
+            if self.halts {
+                let stops = c + secs(5.4);
+                self.seat(s, rig, q, stops - q, x(stops), true, Ease::Line);
+                self.seat(s, rig, stops + secs(1.0), d - stops - secs(1.0), 3.2 * way, true, Ease::Line);
+                s.sound(stops, "arm.mill.stall", Spot::at([way * 0.8, LINE, 0.0]), 0.6, 0.7);
+                s.cue(stops, What::Jolt(0.10));
+                s.sound(stops + secs(1.0), "arm.mill.start", Spot::at([way * 1.6, LINE, 0.0]), 0.5, 0.9);
+            } else {
+                self.seat(s, rig, q, d - q, 3.2 * way, true, Ease::Line);
+            }
+        } else {
+            self.seat(s, rig, c, d - c, 3.2 * way, true, Ease::Line);
+        }
         // ---- it takes hold of it; and bites, three times, on the beat
         let (near, far) = if way > 0.0 { ("lip.in", "lip.out") } else { ("lip.out", "lip.in") };
         for (n, q, o) in [(near, t + secs(5.0), way), (far, c + secs(0.6), -way)] { let l = rig.bone(n); s.go(l, Dof::RZ, q - 0.5, 0.5, 13.0 * o * if n == "lip.in" { -1.0 } else { 1.0 }, Ease::Soft); s.go(l, Dof::RZ, q, secs(5.0), 9.0 * o * if n == "lip.in" { -1.0 } else { 1.0 }, Ease::Line); s.go(l, Dof::RZ, q + secs(5.0), 0.3, 0.0, Ease::Snap); }
@@ -301,7 +348,14 @@ fn score(rig: &Rig, sp: &Spec, j: &Job) -> Score {
     let some = j.has != 0 && j.option != 2;
     let (billet, slab) = (rig.bone("billet"), rig.bone("slab"));
     for (b, x) in [(billet, -3.2f32), (slab, 0.0)] { s.set(b, Dof::Size, if some || b == slab { -1.0 } else { 0.0 }); s.set(b, Dof::X, x); }
-    let goes = Goes { bar: some, turn: [if n == 0 { lies_long() } else { lies_flat() }, lies_flat()] };
+    // (behind the last a number is struck into them as they go by: there nothing may stand still)
+    let goes = Goes {
+        bar: some,
+        turn: [if n == 0 { lies_long() } else { lies_flat() }, lies_flat()],
+        refuses: s.dice.chance(0.40),
+        askew: if s.dice.chance(0.65) { s.dice.sign() * s.dice.range(1.6, 3.6) } else { 0.0 },
+        halts: n != 4 && s.dice.chance(0.35),
+    };
     let hot = j.option == 2;
     for b in [billet, slab] { s.set(b, Dof::Heat, if hot { 0.74 - 0.08 * n as f32 } else { 0.0 }); }
     if some {

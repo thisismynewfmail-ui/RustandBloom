@@ -446,7 +446,7 @@ fn head(k: &mut Bench, s: &Spec, d: &Dress) -> Id {
                 let (x, y) = (if i == 0 { -0.16 } else { 0.10 } * r * q, -0.10 * r);
                 k.lathe([x, y, 0.0], [0.0, 0.0, -1.0], &[[r * 0.21, 0.0], [r * 0.21, 0.04], [r * 0.11, 0.09]], 10, d.lamp);
                 for (a, b) in [([-0.86f32, 0.30f32], [0.80f32, 0.44f32]), ([-0.70, -0.56], [0.88, -0.22])] { k.beam([a[0] * r, a[1] * r, -0.05], [b[0] * r, b[1] * r, -0.05], 0.022, 0.022, S::RUSTED); }
-                k.lamp([0.0, -0.1, -0.9], d.rgb, if i == 0 { 8.5 } else { 5.0 });
+                k.lamp([x, y, -0.34], d.rgb, if i == 0 { 8.5 } else { 5.0 });
             });
             // (a lid: half a disc of plate, that comes down behind the ring. The other has been given the grating of a drain)
             k.part(&format!("lid{i}"), [x, y + r * 0.92, -3.93], |k| {
@@ -915,7 +915,17 @@ impl It {
     /// The bed goes in, or out again. Says when it is there.
     fn bed(&self, s: &mut Score, rig: &Rig, t: f32, long: f32, home: bool) -> f32 {
         let far = if home { 0.0 } else { -OUT };
-        s.go(self.bed, Dof::Z, t, long, far, Ease::Oil);
+        if s.dice.chance(0.35) {
+            // (one link of the chain is longer than the others: there it stands still for a moment)
+            let from = s.now(self.bed, Dof::Z, t);
+            let half = from + (far - from) * s.dice.range(0.35, 0.60);
+            s.go(self.bed, Dof::Z, t, long * 0.5, half, Ease::Oil);
+            s.sound(t + long * 0.5, "arm.mill.stall", Spot::On(self.bed, Vec3::ZERO), 0.45, 0.8);
+            s.cue(t + long * 0.5, What::Jolt(0.05));
+            s.go(self.bed, Dof::Z, t + long * 0.5 + 0.32, long * 0.5 - 0.32, far, Ease::Oil);
+        } else {
+            s.go(self.bed, Dof::Z, t, long, far, Ease::Oil);
+        }
         s.spin(rig.bone("sprocket"), Vec3::X, t, 0.3, if home { -1.4 } else { 1.4 });
         s.spin(rig.bone("sprocket"), Vec3::X, t + long - 0.3, 0.3, 0.0);
         s.hum(t, long, "arm.on.mill.chainrun", Spot::On(self.bed, Vec3::ZERO), 0.45, 0.7);
@@ -1001,6 +1011,8 @@ fn under_it(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, it: &It, d: &Berth) {
     r.t = t2 + 0.30;
     let mut out: Vec<(f32, J, Part)> = [(-1.0, J::WristL, Part::ArmL), (1.0, J::WristR, Part::ArmR), (-1.0, J::KneeL, Part::LegL), (1.0, J::KneeR, Part::LegR)].into_iter().filter(|q| j.has & q.2.bit() != 0).collect();
     if s.dice.chance(0.5) && out.len() > 2 { out.swap(0, 1); if out.len() > 3 { out.swap(2, 3); } }
+    // (the wrists first, or the knees)
+    if s.dice.chance(0.4) { out.reverse(); }
     out.truncate(3);
     for (o, w, p) in out {
         let h = if o < 0.0 { &mut l } else { &mut r };
@@ -1050,7 +1062,8 @@ fn under_it(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, it: &It, d: &Berth) {
         s.to(h, c, 0.25, Ease::Soft);
         s.wait(h, 0.2);
     }
-    let turn = if bar { Quat::from_rotation_y(FRAC_PI_2) } else { Quat::IDENTITY };
+    // (nobody is quite straight before the first of them)
+    let turn = if bar { Quat::from_rotation_y(FRAC_PI_2) } else if j.option == 0 { Quat::from_rotation_y((s.dice.sign() * s.dice.range(5.0, 24.0)).to_radians()) } else { Quat::IDENTITY };
     s.fold(0, t3 - 0.3, secs(1.0), 1.0, Ease::Oil);
     let sits = Spot::at([0.0, BED + 0.30 * k, 0.0]).off((turn * Vec3::new(0.0, 0.0, 0.10)).into());
     s.seat(0, t3 + 0.05, secs(0.9), sits, turn, Ease::Oil);
@@ -1090,16 +1103,18 @@ impl Room {
     }
 }
 
-/// Three blows, eight beats apart; and in between they are turned, and spoken to.
+/// Three blows, eight beats apart, or two where that is enough; and in between they are turned, and spoken to.
 #[allow(clippy::too_many_arguments)]
 fn is_struck(s: &mut Score, rig: &Rig, j: &Job, it: &It, first: f32, half: Vec3, turn: Quat, k: f32, hands: [Hand; 2], bar: bool, talks: bool) {
     let [mut l, mut r] = hands;
-    let blows = [first, first + secs(GEAR), first + secs(GEAR * 2.0)];
+    let many = if bar || !s.dice.chance(0.3) { 3usize } else { 2 };
+    let last = many - 1;
+    let blows: Vec<f32> = (0..many).map(|i| first + secs(GEAR * i as f32)).collect();
     let room = Room::round(s, first - 0.5, half, turn, k);
-    const DONE: [f32; 3] = [0.52, 0.82, 1.0];
-    let high = |i: usize| { let h = room.at(DONE[i]); if bar && i == 1 { h.x * 2.0 } else { h.y * 2.0 } };
-    let lies = |t: f32| (0..3).find(|i| (blows[*i] - t).abs() < 0.2).map_or(0.0, |i| BED - ANVIL + high(i) - DEEP);
-    let end = blows[2] + secs(12.0);
+    let done: &[f32] = if many == 3 { &[0.52, 0.82, 1.0] } else { &[0.66, 1.0] };
+    let high = |i: usize| { let h = room.at(done[i]); if bar && i == 1 { h.x * 2.0 } else { h.y * 2.0 } };
+    let lies = |t: f32| (0..many).find(|i| (blows[*i] - t).abs() < 0.2).map_or(0.0, |i| BED - ANVIL + high(i) - DEEP);
+    let end = blows[last] + secs(12.0);
     it.goes(s, j, 0.0, end, &lies);
     it.beats(s, j, 0.05, end, &lies);
     // ---- they see it coming, or do not want to
@@ -1110,26 +1125,55 @@ fn is_struck(s: &mut Score, rig: &Rig, j: &Job, it: &It, first: f32, half: Vec3,
     let mut q = turn;
     // (which way round, and which hand is the quicker)
     let (round, late) = (s.dice.sign(), s.dice.range(-0.18, 0.18));
-    for i in 0..3 {
+    // (by one quarter at a time, or by two: in the end it has gone round by whole halves)
+    let quarters = if many == 3 && s.dice.chance(0.5) { 1 } else { 2 };
+    // (what else may happen between two blows: it jumps from under the die by a hand's breadth, and has to be put straight; or it goes up with the die, until it is heavier than that)
+    let (which, how) = (s.dice.int(0, last as i32 - 1), s.dice.f());
+    let (jumps, sticks) = (if how < 0.40 { which } else { 9 }, if how > 0.60 { which } else { 9 });
+    let aslant = [s.dice.sign() * s.dice.range(0.07, 0.13), s.dice.range(-0.09, 0.04), s.dice.sign() * s.dice.range(6.0, 14.0)];
+    for i in 0..many {
         let t = blows[i];
-        room.shuts(s, t - 0.035, 0.045, DONE[i], [0.45, 0.78, 1.0][i], q, bar && i == 1, Ease::Line);
-        s.cue(t, What::Hurt([1.0, 0.7, 0.5][i]));
-        s.deed(t + 0.02, Deed::Crush([0.4, 0.7, 1.0][i]));
+        // (how far on it is, of the three)
+        let on = if many == 3 { i } else { i * 2 };
+        room.shuts(s, t - 0.035, 0.045, done[i], [0.45, 0.78, 1.0][on], q, bar && i == 1, Ease::Line);
+        s.cue(t, What::Hurt([1.0, 0.7, 0.5][on]));
+        s.deed(t + 0.02, Deed::Crush([0.4, 0.7, 1.0][on]));
         s.sound(t, "arm.mill.press_home", Spot::at([0.0, BED, 0.0]), 0.9 - 0.1 * i as f32, 0.9 + 0.12 * i as f32);
         s.fx(t, 0.5 - 0.1 * i as f32, Fx::Gush, Spot::at([0.42, BED + 0.10, -0.30]), [0.7, 0.2, -0.7], 1.2 - 0.3 * i as f32);
         s.fx(t, 0.4, Fx::Shards, Spot::at([-0.42, BED + 0.12, -0.25]), [-0.7, 0.4, -0.7], 0.9 - 0.2 * i as f32);
-        s.fight(0, t, 0.3, if j.awake { [0.45, 0.28, 0.12][i] } else { 0.0 });
+        s.fight(0, t, 0.3, if j.awake { [0.45, 0.28, 0.12][on] } else { 0.0 });
         // (it goes up: and they are still there, and look)
         if talks {
             for e in 0..2 { s.lid(0, e, t, 0.05, Some(0.0)); s.lid(0, e, t + secs(1.0) + 0.14 * e as f32, 0.4, Some(1.1)); s.lid(0, e, t + secs(1.9), 0.08, Some(0.0)); s.lid(0, e, t + secs(1.9) + 0.13, 0.12, Some(1.0)); s.lid(0, e, t + secs(2.6), 0.3, None); }
             s.sees(0, t + secs(1.1), Some(at_him(it)));
-            if i < 2 { s.sees(0, t + secs(6.2), Some(Spot::on(it.jaw, [0.0, 0.3, 0.0]))); }
+            if i < last { s.sees(0, t + secs(6.2), Some(Spot::on(it.jaw, [0.0, 0.3, 0.0]))); }
         }
-        s.say(t + secs(1.35), Voice::Head, ["one", "two", "three"][i]);
+        s.say(t + secs(1.35), Voice::Head, ["one", "two", "three"][on]);
         if talks && i == 0 { s.say(t + secs(3.9), Voice::Victim, "one"); }
-        if i == 2 { break; }
+        if i == last { break; }
         // ---- from both sides: a quarter, and another quarter
-        let h = room.at(DONE[i]);
+        let h = room.at(done[i]);
+        let up = if bar && i == 1 { h.x } else { h.y };
+        if i as i32 == jumps {
+            s.moves_room(0, t + secs(LIES) + 0.02, 0.16, Spot::at([aslant[0], BED + up, aslant[1]]), Quat::from_rotation_y(aslant[2].to_radians()) * q, Ease::Out);
+            s.sound(t + secs(LIES) + 0.16, "arm.mill.hop", Spot::at([0.0, BED, 0.0]), 0.6, 0.7);
+            s.moves_room(0, t + secs(2.0), 0.35, Spot::at([0.0, BED + up, 0.0]), q, Ease::Soft);
+        }
+        if i as i32 == sticks {
+            let was = FAR - lies(t);
+            let mut v = 0.0;
+            for w in [LIES, 0.75, 0.95, 1.14, 1.5].windows(2) {
+                v = stands(w[1], was, was) + was;
+                s.moves_room(0, t + secs(w[0]), secs(w[1] - w[0]), Spot::at([0.0, BED + up + v, 0.0]), q, Ease::Line);
+            }
+            let (from, long) = (t + secs(1.5), (2.0 * v.max(0.0) / 9.8).sqrt().max(0.05));
+            s.sound(from, "arm.mill.unstick", Spot::at([0.0, BED + 2.0 * up + v, 0.0]), 0.7, 0.8);
+            s.moves_room(0, from, long, Spot::at([0.0, BED + up, 0.0]), q, Ease::In);
+            s.sound(from + long, "arm.mill.hop", Spot::at([0.0, BED, 0.0]), 0.9, 0.7);
+            s.cue(from + long, What::Jolt(0.12));
+            s.cue(from + long, What::Hurt(0.2));
+            s.fx(from + long, 0.3, Fx::Dust, Spot::at([0.0, BED, -0.4]), [0.0, 0.3, -0.8], 0.7);
+        }
         let (mut a, mut b) = (l, r);
         (a.t, b.t) = (t + secs(1.30) + late, t + secs(1.30) - late);
         let c = Vec3::new(0.0, BED + h.y * 0.9, 0.0);
@@ -1153,7 +1197,7 @@ fn is_struck(s: &mut Score, rig: &Rig, j: &Job, it: &It, first: f32, half: Vec3,
             s.sound(a.t, "arm.mill.set", Spot::At(c), 0.7, 0.9);
             q = to;
         } else {
-            for n in 0..2 {
+            for n in 0..quarters {
                 for (h_, o) in [(&mut a, -1.0f32), (&mut b, 1.0)] {
                     s.point(h_, Way::Dir(Vec3::new(-o * 0.95, -0.20, if n == 0 { 0.0 } else { -o * 0.1 * round })), 0.4);
                     s.open(h_, 0.5, 0.25, Ease::Soft);
@@ -1161,17 +1205,29 @@ fn is_struck(s: &mut Score, rig: &Rig, j: &Job, it: &It, first: f32, half: Vec3,
                     s.wait(h_, 0.08);
                 }
                 let g = s.meet(&mut [&mut a, &mut b]);
-                let to = Quat::from_rotation_y((2 * i + n + 1) as f32 * FRAC_PI_2 * round);
+                let to = Quat::from_rotation_y((quarters * i + n + 1) as f32 * FRAC_PI_2 * round);
                 s.moves_room(0, g, secs(0.75), Spot::at([0.0, BED + h.y, 0.0]), to, Ease::Soft);
                 s.hum(g, secs(0.75), "arm.on.mill.brush", Spot::At(c), 0.5, 0.6);
                 for (h_, o) in [(&mut a, -1.0f32), (&mut b, 1.0)] { s.over(h_, Spot::At(c + Vec3::new(o * 0.05, 0.0, -o * round * (h.x.max(h.z) + 0.05))), secs(0.75), Ease::Soft, [o * 0.10, 0.0, -o * round * 0.10]); }
                 q = to;
             }
+            if quarters == 1 {
+                // (and with the time that is left a finger goes along the upper edge, whether it is level)
+                let (h_, o) = if late > 0.0 { (&mut b, 1.0f32) } else { (&mut a, -1.0) };
+                let (wide, deep) = if i % 2 == 0 { (h.z, h.x) } else { (h.x, h.z) };
+                let edge = |x: f32| Spot::At(Vec3::new(o * x * wide, BED + h.y * 2.0 + 0.015, -deep * 0.92));
+                s.point(h_, Way::Dir(Vec3::new(-o * 0.25, -0.85, 0.42)), 0.45);
+                s.open(h_, 0.05, 0.30, Ease::Soft);
+                s.over(h_, edge(0.9), 0.60, Ease::Soft, [o * 0.12, 0.24, 0.0]);
+                s.sound(h_.t, "arm.mill.index", edge(0.9), 0.35, 1.0);
+                s.to(h_, edge(-0.7), 0.80, Ease::Oil);
+                s.wait(h_, 0.15);
+            }
         }
         for (h_, o) in [(&mut a, -1.0f32), (&mut b, 1.0)] { s.open(h_, 1.0, 0.2, Ease::Out); h_.t = h_.t.max(blows[i + 1] - secs(2.2)); aside(s, it, h_, o, 0.8); }
         (l, r) = (a, b);
     }
-    away(s, rig, j, it, blows[2] + secs(1.15), half, turn, [l, r], bar, talks);
+    away(s, rig, j, it, blows[last] + secs(1.15), half, q, [l, r], bar, talks);
 }
 /// It is not let fall. It comes down as a lift does, and is set down on them, and goes on.
 #[allow(clippy::too_many_arguments)]
@@ -1198,21 +1254,23 @@ fn is_leant_on(s: &mut Score, rig: &Rig, j: &Job, it: &It, blow: f32, half: Vec3
     s.sound(b(12.6), "arm.mill.lean", Spot::On(it.jaw, Vec3::ZERO), 0.7, 0.7);
     s.fight(0, b(12.4), 0.4, if j.awake { 1.0 } else { 0.0 });
     s.fold(0, b(11.0), secs(1.2), 0.80, Ease::Soft);
+    let weak = s.dice.sign();
     for (w, p, o) in [(J::WristL, Part::ArmL, -1.0f32), (J::WristR, Part::ArmR, 1.0)] {
         if !j.awake || j.has & p.bit() == 0 { continue; }
         let at = Spot::on(it.jaw, (turn * Vec3::new(o * 0.17 * k, DEEP - 0.05, -0.10)).into());
         s.pin(0, w, b(11.7), 0.5, at, 0.9, Ease::Snap);
-        s.pin(0, w, b(16.6) + 0.2 * o, 0.7, at, 0.0, Ease::Out);
+        s.pin(0, w, b(16.6) + 0.35 * o * weak, 0.7, at, 0.0, Ease::Out);
     }
     if talks { s.say(b(13.2), Voice::Victim, "lean"); }
     s.hum_to(b(12.6), secs(10.4), "arm.on.mill.strain", Spot::On(it.jaw, Vec3::ZERO), [0.4, 0.8], [0.7, 1.1]);
     s.go(it.jaw, Dof::Y, b(13.2), secs(3.2), edge(head - 0.06 * k), Ease::Notch(3));
     s.fold(0, b(15.6), secs(1.6), 1.0, Ease::Oil);
     // ---- and then it goes on, a finger's breadth at a time
-    for (i, to) in [0.30f32, 0.52, 0.72, 0.88, 1.0].into_iter().enumerate() {
-        let t = b(17.0 + 1.2 * i as f32);
+    let goes: &[f32] = match s.dice.int(0, 2) { 0 => &[0.30, 0.52, 0.72, 0.88, 1.0], 1 => &[0.22, 0.58, 0.80, 1.0], _ => &[0.40, 0.54, 0.90, 1.0] };
+    for (i, to) in goes.iter().copied().enumerate() {
+        let t = b(17.0 + 4.8 / (goes.len() - 1) as f32 * i as f32);
         let long = secs(1.0);
-        room.shuts(s, t, long, to, [0.10, 0.35, 0.60, 0.85, 1.0][i], turn, false, Ease::Oil);
+        room.shuts(s, t, long, to, ((to - 0.20) * 1.25).max(0.1), turn, false, Ease::Oil);
         s.go(it.jaw, Dof::Y, t, long, edge(BED + room.at(to).y * 2.0), Ease::Oil);
         s.sound(t + 0.1, "arm.mill.strain", Spot::at([0.0, BED + 0.2, 0.0]), 0.7, 1.0 + 0.08 * i as f32);
         s.cue(t + 0.5, What::Hurt(0.6));
@@ -1249,7 +1307,7 @@ fn is_only_shown(s: &mut Score, rig: &Rig, j: &Job, it: &It, d: &Berth, blow: f3
     let mut t = next(j, 0.05, GEAR, it.off);
     while t < b(7.5) { it.with_a_blow(s, t, 1.0); t += secs(GEAR); }
     // (so high they are when they are folded up as far as that)
-    let stop = BED + 0.70 * k + 0.035 - DEEP - UP;
+    let stop = BED + 0.70 * k + s.dice.range(0.035, 0.085) - DEEP - UP;
     s.say(b(6.2), Voice::Head, "now");
     s.cue(b(6.6), What::Dread(1.0));
     s.sees(0, b(7.0), Some(Spot::on(it.jaw, [0.0, 0.3, 0.0])));
@@ -1294,10 +1352,6 @@ fn is_only_shown(s: &mut Score, rig: &Rig, j: &Job, it: &It, d: &Berth, blow: f3
     s.seat(0, b(11.2), 0.2, Spot::on(it.bed, [0.0, BED - ANVIL + 0.30 * k, 0.10]), Quat::IDENTITY, Ease::Line);
     let t = it.bed(s, rig, b(12.6), secs(4.4), true);
     it.turns(s, b(13.0), secs(4.0), [0.0, OUT]);
-    it.goes(s, j, b(15.0), b(32.0), &nothing);
-    it.beats(s, j, b(15.5), b(32.0), &nothing);
-    let mut q = b(16.0);
-    while q < b(31.0) { it.with_a_blow(s, q, 1.0); q += secs(GEAR); }
     // ---- and they are hung up in the frame they came in
     let on = Berth::longer(j);
     s.fold(0, t - 0.6, 1.2, 0.46, Ease::Soft);
@@ -1311,7 +1365,13 @@ fn is_only_shown(s: &mut Score, rig: &Rig, j: &Job, it: &It, d: &Berth, blow: f3
     for (h, o) in [(&mut l, -1.0f32), (&mut r, 1.0)] { h.t = h.t.max(up + 0.5); s.open(h, 1.0, 0.25, Ease::Out); s.to(h, Spot::limb(J::Chest, [o * 0.62, 0.0, 0.0]), 0.4, Ease::Out); s.home(h, 1.2); }
     let e = d.rolls(s, up + 1.0, secs(2.4), &[[x0, 0.0, 0.0], [-1.2, 0.0, 0.0]], [0.0, 90.0], Ease::In);
     d.takes_away(s, rig, e);
-    s.end((e + 0.6).max(l.t));
+    // ---- and it goes on striking, as before
+    let mut end = (e + 0.6).max(l.t).max(r.t);
+    let mut q = b(16.0);
+    while q < end { it.with_a_blow(s, q, 1.0); end = end.max(q + secs(2.0)); q += secs(GEAR); }
+    it.goes(s, j, b(15.0), end, &nothing);
+    it.beats(s, j, b(15.5), end, &nothing);
+    s.end(end);
 }
 
 /// What has become of them goes by its own way: a brick is pushed on to a table beside the anvil, and that goes down into the floor; a bar is lifted on to the rollers, and gets its hoops there.

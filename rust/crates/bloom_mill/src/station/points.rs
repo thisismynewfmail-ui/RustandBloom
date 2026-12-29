@@ -218,7 +218,7 @@ fn build(k: &mut Bench, s: &Spec) {
     k.beam([0.90, 3.72, 0.86], [0.60, 4.02, 0.60], 0.03, 0.03, S::IRON);
     // (what is listened to: a hook has gone by)
     k.bone("hook", [0.0, 3.40, 0.0]);
-    match s.variant { 1 => { k.cube_r([0.78, 0.92, 1.36], [0.30, 0.22, 0.02], [0.0, -30.0, 4.0], if black { S::PLATE_DARK } else { S::ENAMEL }).sign(F::Back, "NO", 1, 0x8A2018); k.beam([0.78, 0.14, 1.38], [0.78, 0.92, 1.38], 0.03, 0.03, S::IRON); } 2 => { k.lathe([-0.95, 0.15, 0.95], [0.0, 1.0, 0.0], &[[0.10, 0.0], [0.12, 0.05], [0.12, 0.22], [0.08, 0.26]], 9, S::ENAMEL); } _ => {} }
+    match s.variant { 1 => { k.cube_r([0.78, 0.92, 1.36], [0.30, 0.22, 0.02], [0.0, -30.0, 4.0], if black { S::PLATE_DARK } else { S::ENAMEL }).kept(F::Back, "NO", 1, 0x8A2018); k.beam([0.78, 0.14, 1.38], [0.78, 0.92, 1.38], 0.03, 0.03, S::IRON); } 2 => { k.lathe([-0.95, 0.15, 0.95], [0.0, 1.0, 0.0], &[[0.10, 0.0], [0.12, 0.05], [0.12, 0.22], [0.08, 0.26]], 9, S::ENAMEL); } _ => {} }
 }
 
 /// How far a lever stands over by itself: they are never quite still.
@@ -458,11 +458,28 @@ fn score(rig: &Rig, sp: &Spec, j: &Job) -> Score {
             s.say(secs(1.9), Voice::Head, "call");
             let t = next(j, secs(4.0), 1.0, 0.0);
             s.cue(t - 0.8, What::Dread(0.5));
+            if s.dice.chance(0.40) {
+                // (the hand beside it has begun already; it is looked at, and puts it back)
+                let k = (i + if s.dice.chance(0.5) { 1 } else { 7 }) % 8;
+                let (b, q) = (rig.bone(&format!("lever.{k}")), t - 1.70);
+                s.go(b, Dof::RX, q, 0.16, 8.5, Ease::In);
+                s.sound(q, "arm.mill.ratchet", Spot::on(b, [0.0, GRIP, 0.0]), 0.5, 0.9);
+                turns(&mut s, q + 0.12, 0.25, yaw(Vec3::from(far[k])), 14.0);
+                s.go(b, Dof::RX, q + 0.62, 0.34, 0.0, Ease::Soft);
+                turns(&mut s, q + 0.80, 0.45, to, 9.0);
+            }
             // (the hand on that lever takes a better hold of it first)
             let h = s.hand_at(rig.arm(&format!("arm.{i}")), t - secs(1.2));
             s.open(&h, 0.9, 0.2, Ease::Out);
             let h = crate::score::Hand { t: t - secs(1.2) + 0.35, ..h };
             s.open(&h, 0.0, 0.15, Ease::Snap);
+            if s.dice.chance(0.35) {
+                // (it does not want to; he feels that before it has to go)
+                let b = rig.bone(&format!("lever.{i}"));
+                s.go(b, Dof::RX, t - 0.86, 0.13, 6.5, Ease::In);
+                s.go(b, Dof::RX, t - 0.73, 0.22, 0.0, Ease::Snap);
+                s.sound(t - 0.73, "arm.mill.stall", Spot::on(b, [0.0, GRIP, 0.0]), 0.45, 1.25);
+            }
             throws(&mut s, rig, i, t, secs(2.4), 0.9);
             s.deed(t + 0.01, Deed::Serve(0));
             turns(&mut s, t + 0.2, 1.4, who(i, 0.0), 2.0);

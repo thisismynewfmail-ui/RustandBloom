@@ -40,6 +40,7 @@ const REACH := {
 	"hoist": 8.0, "ladle_tip": 13.0, "pour_start": 12.0, "slag": 8.0, "bail": 10.0, "dropload": 14.0, "petals": 13.0, "ringout": 12.0, "ram4": 8.0, "cube_out": 9.0, "cube_drop": 12.0, "stack": 9.0, "chute": 8.0, "tumble": 10.0,
 	"stripfall": 7.5, "clang": 17.0, "let": 13.0, "lift": 7.5, "bars": 9.0, "beat": 12.0, "lean": 8.0, "tube": 7.0, "zing": 6.0, "run": 6.0, "turn": 8.0,
 	"far": 26.0, "still": 6.0,
+	"monday": 36.0, "tuesday": 36.0, "teeth": 14.0, "tock": 9.0, "gulp": 9.0,
 	"burst": 7.5, "clank": 8.0, 
 	"tin": 5.0, "alarm": 8.0, "crackle": 3.0, "label": 2.0, "switch": 3.0, "bell_one": 5.0, "crumble": 6.0, "cut": 5.0,
 	"glass": 2.0, "hose": 8.0, "squelch": 3.0, "neck": 3.0, "cord": 3.0, "slide": 5.0, "lung": 3.0, "hums": 2.5,

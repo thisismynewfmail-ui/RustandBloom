@@ -170,7 +170,7 @@ fn build(k: &mut Bench, s: &Spec) {
     // ------------------------------------------------------------------ two levers of its own, that say what is shut; a ladder; a lamp by the hatch, for whoever comes up there on foot
     k.stand([-1.95, 1.22, -1.55], [0.34, 0.70, 0.34], S::PLATE_DARK);
     for (n, x) in [("tell.u", -2.03f32), ("tell.d", -1.87)] { k.part(n, [x, 1.92, -1.55], |k| { k.beam([0.0, 0.0, 0.0], [0.0, 0.34, 0.0], 0.022, 0.034, S::STEEL); k.tube([0.0, 0.32, 0.0], [0.0, 0.40, 0.0], 0.026, 6, if x < -1.95 { bright } else { S::ENAMEL_RED }); }); }
-    k.cube([-1.95, 1.62, -1.735], [0.28, 0.16, 0.02], if black { S::PLATE_DARK } else { S::ENAMEL }).sign(F::Front, "NEVER BOTH", 1, if black { 0xB02418 } else { 0x8A2018 });
+    k.cube([-1.95, 1.62, -1.735], [0.28, 0.16, 0.02], if black { S::PLATE_DARK } else { S::ENAMEL }).kept(F::Front, "NEVER BOTH", 1, if black { 0xB02418 } else { 0x8A2018 });
     k.ladder([-2.55, 0.0, 1.15], 2.10, 0.42, [-1.0, 0.0, 0.4], S::WARNING);
     k.part("glow.hatch", [-2.30, 2.36, 1.30], |k| k.cage_lamp([0.0; 3], [0.6, -0.4, -0.4], 0.07, if black { S::LAMP_COLD } else { S::LAMP_AMBER }, if black { [0.66, 0.84, 1.0] } else { [1.0, 0.70, 0.36] }, 3.0));
     k.beam([-2.30, 1.24, 1.32], [-2.30, 2.36, 1.32], 0.04, 0.04, S::IRON);
@@ -258,25 +258,35 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
     if talks { s.say(shut - secs(1.3), Voice::Victim, "dark"); }
     s.cue(shut - secs(1.0), What::Dread(1.0));
     wings(&mut s, rig, shut - secs(1.4), secs(1.4), 0.0, Ease::In);
+    if s.dice.chance(0.45) {
+        // (it jumps up once more by a hand's breadth)
+        wings(&mut s, rig, shut, 0.10, 0.07, Ease::Out);
+        wings(&mut s, rig, shut + 0.10, 0.12, 0.0, Ease::In);
+        s.sound(shut + 0.22, "arm.mill.lid", Spot::at([0.0, RIM + 0.2, 0.0]), 0.6, 0.8);
+    }
     s.sound(shut, "arm.mill.door_steel", Spot::at([0.0, RIM + 0.2, 0.0]), 1.0, 0.7);
     s.cue(shut, What::Jolt(0.3));
     s.fx(shut, 0.6, Fx::Dust, Spot::at([0.0, RIM + 0.1, -1.4]), [0.0, 0.3, -1.0], 1.2);
     // ---- and then the other
     let open = shut + secs(2.0);
     for (i, h) in [0.35f32, 0.9, 1.3].into_iter().enumerate() { if j.awake && s.dice.chance(0.3 + 0.7 * j.fight) { s.sound(shut + secs(h), "arm.mill.knock", Spot::at([0.2, 2.0, -1.2]), 0.5, 0.8 + 0.1 * i as f32); } }
-    for (b, o) in traps { s.go(b, Dof::RZ, open, 0.22, o * 86.0, Ease::Drop); s.go(b, Dof::RZ, open + secs(2.0), secs(1.4), 0.0, Ease::Oil); }
+    // (its two halves do not always let go together: then whoever stands there has one foot on nothing first)
+    let (sticks, late) = (s.dice.int(0, 1) as usize, if s.dice.chance(0.45) { s.dice.range(0.22, 0.34) } else { 0.0 });
+    for (i, (b, o)) in traps.into_iter().enumerate() { s.go(b, Dof::RZ, open + if i == sticks { late } else { 0.0 }, 0.22, o * 86.0, Ease::Drop); s.go(b, Dof::RZ, open + secs(2.0), secs(1.4), 0.0, Ease::Oil); }
+    if late > 0.0 { s.sound(open + late, "arm.mill.flapdown", Spot::at([0.0, LID, 0.0]), 0.6, 0.75); }
     s.go(rig.bone("tell.d"), Dof::RX, open - 0.1, 0.2, -28.0, Ease::Hit);
     s.go(rig.bone("tell.d"), Dof::RX, open + secs(3.3), 0.2, 0.0, Ease::Hit);
     s.sound(open, "arm.mill.clang", Spot::at([0.0, LID, 0.0]), 0.8, 0.6);
-    for (w, p) in [(J::AnkleL, Part::LegL), (J::AnkleR, Part::LegR)] { if j.has & p.bit() != 0 { s.pin(0, w, open, 0.05, Spot::at([0.0, LID, 0.0]), 0.0, Ease::Line); } }
-    s.floor(0, open, None);
-    s.seat(0, open + 0.05, 0.50, Spot::at([0.0, -1.6, 0.0]), Quat::IDENTITY, Ease::Drop);
-    s.deed(open + 0.40, Deed::Melt(1.0));
-    s.sound(open + 0.55, "arm.mill.far.fall", Spot::at([0.0, -2.0, 0.0]), 0.7, 0.8);
+    for (i, (w, p)) in [(J::AnkleL, Part::LegL), (J::AnkleR, Part::LegR)].into_iter().enumerate() { if j.has & p.bit() != 0 { s.pin(0, w, open + if i == sticks { late } else { 0.0 }, 0.05, Spot::at([0.0, LID, 0.0]), 0.0, Ease::Line); } }
+    s.floor(0, open + late, None);
+    s.seat(0, open + late + 0.05, 0.50, Spot::at([0.0, -1.6, 0.0]), Quat::IDENTITY, Ease::Drop);
+    s.deed(open + late + 0.40, Deed::Melt(1.0));
+    s.sound(open + late + 0.55, "arm.mill.far.fall", Spot::at([0.0, -2.0, 0.0]), 0.7, 0.8);
     // ---- it is seen from the street: the flame stands up
     let (flame, flare) = (rig.bone("flame"), lamp_on(rig, "glow.flare"));
     let f = open + secs(1.0);
-    s.go(flame, Dof::Long, f, 0.35, 1.5, Ease::Out);
+    let high = s.dice.range(1.2, 1.8);
+    s.go(flame, Dof::Long, f, 0.35, high, Ease::Out);
     s.go(flame, Dof::Wide, f, 0.35, 0.7, Ease::Out);
     s.go(flame, Dof::Long, f + 1.8, 2.6, 0.0, Ease::Soft);
     s.go(flame, Dof::Wide, f + 1.8, 2.6, 0.0, Ease::Soft);
@@ -295,8 +305,8 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
 /// The lid lifts by a hand's breadth and stops. Twice; and then it is told that there is somebody whom she does not take.
 fn not_today(s: &mut Score, rig: &Rig, d: &Berth, t: f32, talks: bool) {
     let mut q = t + 0.2;
-    for i in 0..3 {
-        let v = [0.16f32, 0.10, 0.05][i];
+    for i in 0..s.dice.int(2, 4) as usize {
+        let v = [0.16f32, 0.10, 0.05, 0.03][i];
         q = wings(s, rig, q, 0.5, v, Ease::Notch(2));
         s.sound(q - 0.1, "arm.mill.stall", Spot::at([0.0, RIM, 0.0]), 0.6, 0.8 + 0.1 * i as f32);
         s.fx(q, 0.7, Fx::Smoke, Spot::at([0.4, RIM + 0.1, -1.0]), [0.2, 0.7, -0.6], 0.6);

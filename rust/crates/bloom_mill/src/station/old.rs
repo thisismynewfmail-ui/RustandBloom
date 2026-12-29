@@ -239,7 +239,7 @@ fn slot(k: &mut Bench, s: &Spec, bone: crate::paint::Stuff, bright: crate::paint
     k.cube([0.0, 10.555, -wall - 0.42], [1.50, 0.07, 0.90], S::TREAD);
     for x in [-0.62f32, 0.62] { k.hull([[x - 0.17, 10.52, -wall - 0.36], [x + 0.17, 10.52, -wall - 0.36], [x + 0.17, 10.52, -wall + 0.30], [x - 0.17, 10.52, -wall + 0.30], [x - 0.17, 11.75, -wall - 0.16], [x + 0.17, 11.75, -wall - 0.16], [x + 0.17, 11.75, -wall + 0.30], [x - 0.17, 11.75, -wall + 0.30]], S::BLACK_IRON); }
     k.cube([0.0, 11.88, -wall + 0.04], [1.72, 0.42, 0.62], S::BLACK_IRON);
-    k.cube_r([0.0, 11.90, -wall - 0.30], [1.30, 0.30, 0.04], [0.0, 0.0, -1.2], if s.house == 1 { S::PLATE_DARK } else { S::ENAMEL }).sign(F::Front, "ONE BY ONE", 1, if s.house == 1 { 0xB02418 } else { 0x2A2420 });
+    k.cube_r([0.0, 11.90, -wall - 0.30], [1.30, 0.30, 0.04], [0.0, 0.0, -1.2], if s.house == 1 { S::PLATE_DARK } else { S::ENAMEL }).kept(F::Front, "ONE BY ONE", 1, if s.house == 1 { 0xB02418 } else { 0x2A2420 });
     // (inside, the way down)
     k.beam([0.0, 10.62, -wall - 0.02], [0.0, 10.05, -wall + 0.85], 0.86, 0.05, S::SOOTED);
     k.part("glow.slot", [0.0, 10.75, -wall + 0.42], |k| { k.cube([0.0, -0.10, 0.12], [0.84, 0.90, 0.05], S::EMBER); k.lamp([0.0, 0.0, -0.45], [1.0, 0.46, 0.14], 4.2); });
@@ -426,6 +426,8 @@ fn is_posted(s: &mut Score, rig: &Rig, j: &Job, cup: Id) {
     if j.awake { s.say(0.25, Voice::Victim, "slot"); }
     s.sound(0.05, "arm.mill.latch", Spot::On(cup, Vec3::ZERO), 0.5, 1.0);
     let t = secs(1.2);
+    // (it does not always open at the first go)
+    if s.dice.chance(0.4) { s.go(lip, Dof::RX, t - 0.75, 0.22, 17.0, Ease::Notch(2)); s.go(lip, Dof::RX, t - 0.45, 0.16, 0.0, Ease::In); s.sound(t - 0.29, "arm.mill.lid", Spot::On(lip, Vec3::ZERO), 0.4, 1.0); }
     s.go(lip, Dof::RX, t, 0.7, 84.0, Ease::Oil);
     s.lamp(slot, t, 0.6, 12.0);
     s.sound(t, "arm.mill.lid", Spot::On(lip, Vec3::ZERO), 0.6, 0.7);
@@ -437,7 +439,14 @@ fn is_posted(s: &mut Score, rig: &Rig, j: &Job, cup: Id) {
     let g = secs(2.4);
     for i in 0..3 { s.go(rig.bone(&format!("old.f{i}")), Dof::RX, g + 0.1 * i as f32, 0.2, 40.0, Ease::Snap); }
     s.sound(g, "arm.mill.unlatch", Spot::On(cup, Vec3::ZERO), 0.5, 1.1);
-    s.go(cup, Dof::RX, g + 0.15, secs(0.95), 58.0, Ease::In);
+    if s.dice.chance(0.45) {
+        // (once it stops on the way, and they see where it goes)
+        s.go(cup, Dof::RX, g + 0.15, secs(0.36), 17.0, Ease::Out);
+        s.sound(g + 0.15 + secs(0.36), "arm.mill.ratchet", Spot::On(cup, Vec3::ZERO), 0.4, 1.1);
+        s.go(cup, Dof::RX, g + 0.15 + secs(0.52), secs(0.43), 58.0, Ease::In);
+    } else {
+        s.go(cup, Dof::RX, g + 0.15, secs(0.95), 58.0, Ease::In);
+    }
     s.go(cup, Dof::Y, g + 0.15, secs(0.95), 0.10, Ease::Soft);
     s.sound(g + 0.15, "arm.mill.joint", Spot::On(cup, Vec3::ZERO), 0.5, 0.8);
     // ---- and in it goes, the nape first
@@ -488,7 +497,7 @@ fn is_tapped(s: &mut Score, rig: &Rig, j: &Job) {
     let before = |i: usize, m: f32| hole(i).off((-into(i) * m).into());
     s.point(&a, Way::Dir(into(0)), secs(1.6));
     s.over(&mut a, before(0, 0.55), secs(3.0), Ease::Soft, [0.6, 0.3, -0.8]);
-    let blows = [6.0f32, 7.0, 8.0];
+    let blows = match s.dice.int(0, 3) { 0 => vec![7.0f32, 8.0], 1 => vec![6.0, 8.0], _ => vec![6.0, 7.0, 8.0] };
     for (k, b) in blows.into_iter().enumerate() {
         a.t = a.t.max(secs(b) - 0.30);
         let long = secs(b) - a.t;
@@ -530,7 +539,14 @@ fn is_tapped(s: &mut Score, rig: &Rig, j: &Job) {
     }
     s.deed(one + 0.02, Deed::Serve(1));
     let open = secs(9.0);
-    s.go(clay, Dof::Y, open, secs(0.8), -1.52, Ease::In);
+    if s.dice.chance(0.5) {
+        // (or first the upper half of it, and a beat later what is left)
+        s.go(clay, Dof::Y, open, secs(0.5), -0.64, Ease::In);
+        s.go(clay, Dof::Y, open + secs(1.0), secs(0.55), -1.52, Ease::In);
+        s.sound(open + secs(1.0), "arm.mill.crumble", Spot::On(clay, Vec3::Y), 0.7, 0.75);
+    } else {
+        s.go(clay, Dof::Y, open, secs(0.8), -1.52, Ease::In);
+    }
     s.sound(open, "arm.mill.crumble", Spot::On(clay, Vec3::Y), 0.9, 0.6);
     s.sound(secs(10.0), "arm.mill.clang", Spot::at([0.0, 0.6, -4.8]), 0.8, 0.6);
     s.lamp(far, open, secs(1.0), 1.0);

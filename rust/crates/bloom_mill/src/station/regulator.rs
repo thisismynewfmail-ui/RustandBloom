@@ -158,7 +158,7 @@ fn build(k: &mut Bench, s: &Spec) {
     }
     k.beam([-0.42 * w, 1.94, 0.60], [-0.42 * w, 2.20, 0.54], 0.05, 0.05, S::IRON);
     k.beam([0.42 * w, 1.94, 0.60], [0.42 * w, 2.20, 0.54], 0.05, 0.05, S::IRON);
-    k.cube([0.0, 1.70, 0.56], [1.02, 0.24, 0.035], if black { S::PLATE_DARK } else { S::ENAMEL.rust(-0.12, 3.0) }).sign(F::Front, if black { "STILL" } else { "UPRIGHT" }, 1, if black { 0xA02418 } else { 0x2A2624 });
+    k.cube([0.0, 1.70, 0.56], [1.02, 0.24, 0.035], if black { S::PLATE_DARK } else { S::ENAMEL.rust(-0.12, 3.0) }).kept(F::Front, if black { "STILL" } else { "UPRIGHT" }, 1, if black { 0xA02418 } else { 0x2A2624 });
     k.beam([0.0, 1.80, 0.60], [0.0, 1.92, 0.62], 0.06, 0.05, S::IRON);
     // ------------------------------------------------------------------ the two leaves, each on a post of china; and from there the beat goes down into the house in two pipes
     for (n, q) in [("l", 1.0f32), ("r", -1.0)] {
@@ -529,6 +529,15 @@ fn is_hung(s: &mut Score, rig: &Rig, j: &Job, d: &Berth) {
     let place = Spot::on(d.swing, [0.0, HEEL, 0.10]);
     s.over(&mut h, place.off([0.0, 0.10, -0.30]), 1.5, Ease::Soft, [0.35, 0.0, -0.25]);
     s.sees(0, h.t - 0.5, Some(Spot::on(d.swing, [0.0, HEEL + 0.4, -1.3])));
+    if s.dice.chance(0.4) {
+        // (at the first go it slips off again, and is looked at)
+        let o = s.dice.sign();
+        s.to(&mut h, place.off([0.05 * o, 0.05, -0.15]), 0.45, Ease::Soft);
+        s.sound(h.t, "arm.mill.tap", place, 0.6, 1.2);
+        s.to(&mut h, place.off([0.16 * o, 0.02, -0.26]), 0.16, Ease::Out);
+        s.wait(&mut h, 0.45);
+        s.to(&mut h, place.off([0.0, 0.10, -0.30]), 0.35, Ease::Soft);
+    }
     let e = s.returns(rig, heel, h.t, 0.7, Ease::Soft, [0.0; 3]);
     s.to(&mut h, place.off([0.0, 0.05, -0.12]), 0.7, Ease::Soft);
     s.sound(e, "arm.mill.clip", place, 0.6, 1.1);
@@ -542,13 +551,20 @@ fn is_hung(s: &mut Score, rig: &Rig, j: &Job, d: &Berth) {
     let grip = Spot::on(heel, [0.27, 0.05, -0.02]);
     s.to(&mut h, grip, 0.45, Ease::Soft);
     s.open(&h, 0.1, 0.1, Ease::Snap);
+    if s.dice.chance(0.45) {
+        // (the bolt sits fast, and has to be asked twice)
+        s.go(bolt, Dof::Z, t - 0.84, 0.14, 0.07, Ease::Out);
+        s.go(bolt, Dof::Z, t - 0.70, 0.14, 0.0, Ease::Snap);
+        s.sound(t - 0.70, "arm.mill.stall", Spot::On(bolt, Vec3::ZERO), 0.4, 1.3);
+    }
     s.go(bolt, Dof::Z, t - 0.2, 0.15, 0.20, Ease::Out);
     s.sound(t - 0.2, "arm.mill.unlatch", Spot::On(bolt, Vec3::ZERO), 0.6, 1.0);
     let aside = s.go(tongue, Dof::RZ, t, secs(3.0), -FAR, Ease::Oil);
     s.hum(t, secs(3.0), "arm.on.mill.strain", Spot::On(tongue, Vec3::ZERO), 0.35, 0.8);
     if j.awake { s.say(t + 0.8, Voice::Victim, "aside"); }
     s.sees(0, t + 0.3, Some(Spot::at([-2.4, 4.6, -3.0])));
-    let go = next(j, aside + secs(1.0 + (2.0 * j.cruel).round()), 2.0, 0.0);
+    let holds = s.dice.int(0, 1) as f32 * 2.0;
+    let go = next(j, aside + secs(1.0 + holds + (2.0 * j.cruel).round()), 2.0, 0.0);
     s.cue(go - secs(2.0), What::Dread(0.7));
     h.t = go - 0.05;
     s.open(&h, 1.0, 0.08, Ease::Out);
@@ -581,11 +597,24 @@ fn is_taken_off(s: &mut Score, rig: &Rig, j: &Job, d: &Berth) {
     let caught = next(j, secs(5.0), 2.0, 0.0);
     goes(s, rig, j, 0.0, (caught / BEAT).round() as i32);
     touches(s, rig, j, 0.4, caught);
-    let mut h = s.hand_at(rig.arm("keeper"), caught - secs(3.0));
+    let misses = s.dice.chance(0.45);
+    let mut h = s.hand_at(rig.arm("keeper"), caught - secs(if misses { 5.0 } else { 3.0 }));
     s.point(&h, Way::Dir(Vec3::new(-0.6, -0.7, 0.3)), 0.5);
     s.open(&h, 0.9, 0.4, Ease::Soft);
     let on = Spot::on(tongue, [0.34, -0.30, -0.10]);
-    s.to(&mut h, on.off([0.30, 0.10, -0.12]), secs(2.0), Ease::Soft);
+    if misses {
+        // (the first time its fingers close on nothing: they have gone past)
+        s.to(&mut h, on.off([0.42, 0.10, -0.12]), secs(1.6), Ease::Soft);
+        h.t = caught - secs(2.0) - 0.10;
+        s.to(&mut h, on.off([0.22, 0.02, -0.10]), 0.16, Ease::In);
+        s.open(&h, 0.0, 0.08, Ease::Snap);
+        s.sound(h.t + 0.08, "arm.mill.snap", Spot::On(rig.arms[h.arm].tool, Vec3::ZERO), 0.5, 1.4);
+        s.wait(&mut h, 0.25);
+        s.open(&h, 0.9, 0.3, Ease::Soft);
+        s.to(&mut h, on.off([0.30, 0.10, -0.12]), 0.6, Ease::Soft);
+    } else {
+        s.to(&mut h, on.off([0.30, 0.10, -0.12]), secs(2.0), Ease::Soft);
+    }
     h.t = caught - 0.25;
     s.to(&mut h, on, 0.25, Ease::Soft);
     s.open(&h, 0.0, 0.1, Ease::Snap);
@@ -603,6 +632,14 @@ fn is_taken_off(s: &mut Score, rig: &Rig, j: &Job, d: &Berth) {
     s.over(&mut h, place, 1.3, Ease::Soft, [0.4, 0.0, -0.35]);
     s.open(&h, 0.0, 0.15, Ease::Snap);
     s.wait(&mut h, 0.25);
+    if s.dice.chance(0.45) {
+        // (it has grown fast in that one day)
+        for i in 0..2 {
+            s.to(&mut h, place.off([0.0, -0.05, -0.04]), 0.16, Ease::In);
+            s.sound(h.t, "arm.mill.strain", place, 0.4, 1.2 + 0.1 * i as f32);
+            s.to(&mut h, place, 0.22, Ease::Soft);
+        }
+    }
     s.sound(h.t, "arm.mill.unclip", place, 0.6, 1.0);
     let hand = Spot::On(rig.arms[h.arm].tool, Vec3::NEG_Y * 0.18);
     s.rides(rig, heel, h.t, 0.25, hand, Quat::from_rotation_x(PI * 0.5), Ease::Soft, [0.0; 3]);

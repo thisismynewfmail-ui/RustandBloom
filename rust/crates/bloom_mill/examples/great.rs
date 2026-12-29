@@ -12,7 +12,7 @@ use bloom_mill::body::{Body, Figure, Held, Part, J};
 use bloom_mill::doll::Doll;
 use bloom_mill::draw::*;
 use bloom_mill::rig::{Frame, Pose, Rig, Spot};
-use bloom_mill::score::{Deed, Score, What};
+use bloom_mill::score::{Deed, Score, What, BEAT};
 use bloom_mill::squash::{self, Far, Press};
 use bloom_mill::station::{self, stand, tower, Clocks, Job, Make, Mind, Now, Spec};
 use bloom_mill::fly;
@@ -115,6 +115,12 @@ fn main() {
         let score = option.map(|_| (make.score)(&rig, &spec, &job));
         let (lo, hi) = rig.bounds();
         println!("{}: {} triangles, {} parts, {} arms, {} lamps, painting {}x{}, {:.1} x {:.1} x {:.1} m; {:.1} beats", make.name, rig.triangles(), rig.bones.len(), rig.arms.len(), rig.lamps.len(), rig.w, rig.h, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, score.as_ref().map_or(0.0, |s| s.long / bloom_mill::score::BEAT));
+        // (what is heard, said and done, and on which beat: `cues=1`)
+        if n("cues", 0.0) > 0.5 {
+            let mut v: Vec<(f32, String)> = score.iter().flat_map(|s| s.cues.iter()).filter_map(|c| Some((c.t, match c.what { What::Sound(n, ..) => n.trim_start_matches("arm.mill.").to_string(), What::Deed(d) => format!("{d:?}").to_uppercase(), _ => return None }))).collect();
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            println!("   {}", v.into_iter().map(|(t, w)| format!("{:.1} {w}", t / BEAT)).collect::<Vec<_>>().join(", "));
+        }
         if grain > 0.0 { coarse(&mut rig, grain); }
         let when = score.as_ref().and_then(|s| s.cues.iter().find(|c| matches!(c.what, What::Deed(Deed::Crush(_)))).map(|c| c.t)).unwrap_or(f32::MAX);
         // (as thick as it says; as long as they were, or as the bar was)

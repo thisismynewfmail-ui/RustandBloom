@@ -147,6 +147,7 @@ pub struct Had {
 fn heavy(name: &str) -> f32 {
     match name.strip_prefix("arm.mill.").unwrap_or(name) {
         "press_home" | "stroke" | "blow" | "stampdown" | "dropload" | "platen" => 1.0,
+        "monday" | "tuesday" => 1.0,
         "press" | "bitebig" | "hammer" | "ram" | "door_steel" | "cube_drop" | "blade" | "clang" => 0.8,
         "anvil" | "gate" | "crack" | "strike" | "breaker_on" | "breaker_off" | "ram4" | "roll" => 0.6,
         "stamp" | "clamp" | "jaw" | "rivet" | "hook_home" => 0.4,

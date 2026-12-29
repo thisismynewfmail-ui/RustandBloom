@@ -655,6 +655,14 @@ impl Cut<'_> {
     pub fn stencil(self, on: F, at: [f32; 2], s: &str, size: i32, c: u32) -> Self {
         self.draw(on, |t, _| t.stencil((at[0] / TEXEL) as i32, (at[1] / TEXEL) as i32, s, size, c, 0.34))
     }
+    /// Letters in the middle of the face that somebody goes over with a brush every year: nothing of them has come off.
+    pub fn kept(self, on: F, s: &str, size: i32, c: u32) -> Self {
+        self.draw(on, |t, _| {
+            let w = s.chars().count() as i32 * 4 * size - size;
+            let (u, v) = ((t.w - w) / 2, (t.h - 5 * size) / 2);
+            t.stencil(u, v, s, size, c, 0.0);
+        })
+    }
     /// The same in the middle of the face.
     pub fn sign(self, on: F, s: &str, size: i32, c: u32) -> Self {
         self.draw(on, |t, _| {

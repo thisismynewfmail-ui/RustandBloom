@@ -189,10 +189,13 @@ fn build(k: &mut Bench, s: &Spec) {
     let look = if black { Look::Insect } else { Look::Bone };
     let c = k.on(body, |k| {
         let at = |p: P3| [p[0], p[1] - 1.05, p[2] - 1.45];
+        // (bone and string, and nothing round it: there are three of them, and each has to be one thing from the end of the street)
+        k.bare = true;
         k.arm("holds", at([1.10, 2.62, -0.86]), [-20.0, -34.0, -26.0], Size { upper: 1.72, fore: 1.66, heft: 0.115 }, look, Tool::Hand(0.27));
         k.arm("shoe", at([0.72, 2.38, -0.64]), [-30.0, -30.0, -50.0], Size { upper: 1.74, fore: 1.72, heft: 0.105 }, look, Tool::Hand(0.25));
         k.arm("lamp", at([0.46, 2.74, -0.60]), [-10.0, 20.0, 22.0], Size { upper: 1.66, fore: 1.62, heft: 0.095 }, look, Tool::Hand(0.24))
     });
+    k.bare = false;
     let hand = k.arms[c].tool;
     k.on(hand, |k| {
         // a railwayman's lamp, by its ring
@@ -212,7 +215,7 @@ fn build(k: &mut Bench, s: &Spec) {
     k.beam([1.62, 1.12, -0.40], [1.10, 0.90, 1.50], 0.05, 0.05, S::IRON);
     k.beam([0.30, 1.12, -1.62], [-1.02, 0.90, 1.00], 0.05, 0.05, S::IRON);
     k.beam([-1.02, 0.30, 1.00], [-1.02, 0.92, 1.00], 0.05, 0.05, S::IRON);
-    match s.variant { 1 => { k.cube_r([1.02, 0.86, -1.02], [0.62, 0.18, 0.02], [0.0, 43.0, -2.0], if black { S::PLATE_DARK } else { S::ENAMEL }).sign(F::Front, "WAIT", 1, 0x8A2018); } 2 => { k.lathe([-0.52, 0.34, 0.80], [0.0, 1.0, 0.0], &[[0.10, 0.0], [0.13, 0.05], [0.13, 0.16], [0.10, 0.18]], 9, S::ENAMEL_GREEN); } _ => {} }
+    match s.variant { 1 => { k.cube_r([1.02, 0.86, -1.02], [0.62, 0.18, 0.02], [0.0, 43.0, -2.0], if black { S::PLATE_DARK } else { S::ENAMEL }).kept(F::Front, "WAIT", 1, 0x8A2018); } 2 => { k.lathe([-0.52, 0.34, 0.80], [0.0, 1.0, 0.0], &[[0.10, 0.0], [0.13, 0.05], [0.13, 0.16], [0.10, 0.18]], 9, S::ENAMEL_GREEN); } _ => {} }
     k.socket("in", HANGS, [0.0, -1.0, 0.0]);
     k.socket("out.0", HANGS, [-0.59, 0.0, -0.81]);
 }
@@ -406,6 +409,34 @@ fn holds_them(s: &mut Score, rig: &Rig, j: &Job, d: &Berth, hands: [Hand; 3]) {
         q += s.dice.range(7.0, 9.5);
     }
     s.say(near, Voice::Head, "near");
+    // ---- the hand slips, once; and has them again before anybody has said a word
+    let from = (t0 + 2.5).max(7.6);
+    let mut quiet = from;
+    if near - 3.0 > from && s.dice.chance(0.6) {
+        let q = s.dice.range(from, near - 3.0);
+        a.t = a.t.max(q);
+        s.open(&a, 0.6, 0.10, Ease::Out);
+        s.to(&mut a, collar.off([-0.05, -0.17, 0.10]), 0.15, Ease::In);
+        s.sound(a.t - 0.08, "arm.mill.scrape", collar, 0.6, 1.1);
+        s.to(&mut a, collar, 0.20, Ease::Snap);
+        s.open(&a, 0.12, 0.10, Ease::Snap);
+        s.sound(a.t, "arm.mill.finger", collar, 0.7, 0.75);
+        for (i, v) in [3.6f32, -2.4, 1.4, -0.6, 0.0].into_iter().enumerate() { s.go(d.swing, Dof::RZ, q + 0.10 + 0.55 * i as f32, 0.55, v, Ease::Sway); }
+        s.cue(q + 0.1, What::Jolt(0.05));
+        if j.awake { s.fight(0, q, 0.2, 1.0); s.fight(0, q + 1.1, 1.0, 0.25 + 0.4 * j.fight); }
+        quiet = q + 3.0;
+    }
+    // ---- and the lamp goes out; is shaken; and burns again
+    if near - 4.0 > quiet && s.dice.chance(0.6) {
+        let (q, light) = (s.dice.range(quiet, near - 4.0), lamp_on(rig, "glow.lamp"));
+        c.t = c.t.max(q + 0.7);
+        s.lamp(light, q, 0.12, 0.15);
+        s.lamp(light, q + 0.12, 0.10, 0.6);
+        s.lamp(light, q + 0.22, 0.10, 0.0);
+        s.sound(q, "arm.mill.snick", Spot::On(rig.arms[c.arm].tool, Vec3::ZERO), 0.4, 0.8);
+        for _ in 0..2 { s.to(&mut c, up.off([0.0, -0.13, 0.0]), 0.14, Ease::In); s.sound(c.t, "arm.mill.clink", up, 0.4, 1.2); s.to(&mut c, up, 0.16, Ease::Out); }
+        s.lamp(light, c.t - 0.1, 0.25, 1.3);
+    }
     // ---- the lamp goes higher, and is swung to and fro: here. Here
     c.t = c.t.max(near + 0.8);
     for i in 0..4 { s.to(&mut c, Spot::at([HANGS[0] - 1.10 + if i % 2 == 0 { -0.35 } else { 0.35 }, 4.62, HANGS[2] + 0.40]), secs(0.5), Ease::Sway); }
@@ -449,16 +480,18 @@ fn lets_them_go(s: &mut Score, rig: &Rig, j: &Job, d: &Berth, hands: [Hand; 3]) 
 fn goes_on(s: &mut Score, rig: &Rig, j: &Job, d: &Berth, hands: [Hand; 3], t: f32, says: &'static str) {
     let [mut a, mut b, mut c] = hands;
     let talks = j.awake && j.has & Part::Head.bit() != 0;
-    b.t = b.t.max(t);
-    s.open(&b, 1.0, 0.5, Ease::Soft);
-    s.wait(&mut b, 0.4);
+    // (the one at the shoe first, and then the one that has them; or the other way about, and for a moment they hang by a shoe)
+    let shoe = s.dice.chance(0.6);
+    b.t = b.t.max(t + if shoe { 0.0 } else { 0.55 });
+    s.open(&b, 1.0, if shoe { 0.5 } else { 0.3 }, Ease::Soft);
+    s.wait(&mut b, if shoe { 0.4 } else { 0.25 });
     s.to(&mut b, Spot::at([HANGS[0] - 0.50, 2.72, HANGS[2] + 0.45]), 0.6, Ease::Soft);
-    a.t = a.t.max(t + 0.45);
+    a.t = a.t.max(t + if shoe { 0.45 } else { 0.0 });
     if !says.is_empty() { s.say(t + 0.2, Voice::Head, says); }
     // (the other one gives them a push, so slight that it might have been none)
     s.open(&a, 0.8, 0.3, Ease::Soft);
     s.to(&mut a, Spot::at([HANGS[0] - 0.42, 4.44, HANGS[2] + 0.36]), 0.35, Ease::Soft);
-    let g = a.t;
+    let g = a.t.max(b.t - 0.35);
     if talks { s.say(g, Voice::Victim, "go"); s.fight(0, g, 0.5, 0.3 + 0.5 * j.fight); }
     s.go(d.swing, Dof::RY, g, 1.3, 36.0, Ease::Soft);
     for (i, v) in [2.8f32, -2.2, 1.0].into_iter().enumerate() { s.go(d.swing, Dof::RX, g + 0.55 * i as f32, 0.55, v, Ease::Sway); }

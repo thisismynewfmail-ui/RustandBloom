@@ -156,7 +156,7 @@ pub const GREAT: &[&str] = &[
 /// What comes down so heavily that one waits for it. (Whoever gives a new machine a heavy sound of its own writes it down here as well.)
 const HEAVY: &[&str] = &[
     "press", "press_home", "stroke", "ram", "bitebig", "hammer", "blow", "anvil", "roll", "stamp", "stampdown", "platen", "blade", "ram4", "door_steel", "gate", "clang", "cube_drop", "dropload", "drop", "bars",
-    "trial", "heart", "clamp", "rivet", "crack", "strike", "breaker_on", "breaker_off", "jaw", "toggle", "hook_home",
+    "trial", "heart", "clamp", "rivet", "crack", "strike", "breaker_on", "breaker_off", "jaw", "toggle", "hook_home", "monday", "tuesday",
 ];
 /// How many heavy sounds there are in a score (its cues), and how many of them fall on a beat of it or half way between two.
 pub fn kept(cues: &[Cue]) -> (usize, usize) {
