@@ -802,7 +802,16 @@ impl Stage {
             self.does(q, place, "slow", s.id, 0.0, s.pos + Vec3::Y);
             return;
         }
-        let Some(cart) = coming else { return };
+        let Some(cart) = coming else {
+            // (nothing comes, and the road is anybody's. But whoever is up there has seen somebody walk up to it, and it is what they are there for: now and then somebody is let across)
+            let walks = folk.iter().find(|s| s.vel.length() > 0.5 && s.vel.dot(at - s.pos) > 0.0).map(|s| (s.id, s.pos));
+            if let Some((who, to)) = walks.filter(|w| !quiet && self.is_about(q.id).is_none() && self.has_not_thought_of(id, w.0, 60.0)) {
+                if hash01(self.soc.seed ^ 0xC2055, &[id as i64, who as i64, (now / 20.0) as i64]) < 0.4 {
+                    self.does(q, place, "go", 0, 0.0, to + Vec3::Y);
+                }
+            }
+            return;
+        };
         if waits.is_empty() || was.is_some_and(|s| s.cross == cross && !s.rest) {
             return;
         }

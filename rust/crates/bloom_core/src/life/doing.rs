@@ -1665,6 +1665,10 @@ impl Stage {
             self.soc.switch_android(id, false, 0);
         }
     }
+    /// Has one of them come to somebody's mind before, for these few seconds? (Whoever goes past is thought of once, and not at every step.)
+    pub(super) fn has_not_thought_of(&mut self, one: u32, other: u32, secs: f32) -> bool {
+        self.heads.busy.minded.insert((one, other), self.time + secs).is_none_or(|t| t <= self.time)
+    }
     /// Whoever comes past one of these and has a moment may stop at it: to ask in a post what time it is, to hear for a coin what will become of them, to see who that is under the glass. Whoever works there
     /// looks through those on a rack, or tries a face in the frame once more; and whoever knows the people of a house asks at the door whether they are in. Everybody thinks of it once in passing, and most of
     /// them go on. (How they go about it, and what comes of it, is what it is for anybody who has nothing better to do: `pastime`.)
@@ -1673,7 +1677,7 @@ impl Stage {
             return;
         }
         let Some(q) = self.the_thing(prop, at) else { return };
-        let far = match q.kind { p::HEAD_KIOSK => 5.0, p::FORTUNE_BOX | p::DOOR_NICHE => 4.5, p::HEAD_BELL | p::HEAD_CRADLE | p::WAKING_FRAME | p::HEAD_SHELF => 4.0, _ => return };
+        let far = match q.kind { p::HEAD_KIOSK => 7.0, p::FORTUNE_BOX | p::DOOR_NICHE => 6.0, p::HEAD_BELL | p::HEAD_CRADLE | p::WAKING_FRAME | p::HEAD_SHELF => 5.0, _ => return };
         let foot = Vec3::from(q.pos);
         let by: Vec<Id> = self.near(foot, far).filter(|s| s.kind == Being::Person && !s.head && !s.down && (s.pos.y - foot.y).abs() < 2.0 && !self.heads.busy.minded.contains_key(&(prop, s.id))).map(|s| s.id).collect();
         for who in by {
@@ -1696,11 +1700,11 @@ impl Stage {
             if stops { break }
         }
     }
-    /// Somebody who is on their way somewhere, and not in a hurry; who is about nothing, and in nobody's hands.
+    /// Somebody who is on their way somewhere, and not in a hurry, or only stands about; who is about nothing, and in nobody's hands.
     fn has_a_moment(&self, a: &Live) -> bool {
         let q = self.soc.p(a.id);
         let free = a.lay.is_none() && a.ride.is_none() && !a.anchored && !a.posed && a.bound == Bound::Free && a.react.is_none() && a.chat.is_none() && a.say.is_none() && !a.busy_with_you;
-        free && q.plight.is_none() && q.role != Role::Stock && !q.role.law() && matches!(a.plan.front(), Some(Step::Go { pace: Pace::Walk | Pace::Stroll, .. })) && !a.plan.iter().take(2).any(|s| s.firm())
+        free && q.plight.is_none() && q.role != Role::Stock && !q.role.law() && matches!(a.plan.front(), Some(Step::Go { pace: Pace::Walk | Pace::Stroll, .. } | Step::Stay(Stay::Mill | Stay::Watch | Stay::Still | Stay::Alone | Stay::Study))) && !a.plan.iter().take(2).any(|s| s.firm())
     }
     /// How likely it is that somebody stops at one of these who comes past it.
     fn would_stop(&self, who: Id, q: &Prop) -> f32 {
@@ -1713,12 +1717,12 @@ impl Stage {
         }
         let new_here = |s: &Self| s.soc.land.town_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32).is_some_and(|t| t.place != p.town);
         match q.kind {
-            p::HEAD_KIOSK => if new_here(self) { 0.5 } else { 0.16 },
-            p::FORTUNE_BOX => if p.coins < 1.0 { 0.03 } else if p.has_tag("sceptical") { 0.05 } else { 0.14 },
-            p::HEAD_BELL => if p.has_tag("curious") { 0.3 } else { 0.15 },
-            p::HEAD_CRADLE => 0.14,
-            p::WAKING_FRAME => if staff { 0.4 } else { 0.1 },
-            p::HEAD_SHELF => if staff { 0.2 } else { 0.1 },
+            p::HEAD_KIOSK => if new_here(self) { 0.6 } else { 0.26 },
+            p::FORTUNE_BOX => if p.coins < 1.0 { 0.04 } else if p.has_tag("sceptical") { 0.08 } else { 0.24 },
+            p::HEAD_BELL => if p.has_tag("curious") { 0.45 } else { 0.25 },
+            p::HEAD_CRADLE => 0.25,
+            p::WAKING_FRAME => if staff { 0.45 } else { 0.15 },
+            p::HEAD_SHELF => if staff { 0.25 } else { 0.15 },
             p::DOOR_NICHE => if l.is_some_and(|l| p.home.is_none_or(|h| (h.town, h.lot) != l) && p.ties.iter().any(|t| t.known > 0.2 && t.who != q.id && self.soc.p(t.who).home.is_some_and(|h| (h.town, h.lot) == l) && !self.soc.p(t.who).prone())) { 0.4 } else { 0.0 },
             _ => 0.0,
         }
@@ -2993,6 +2997,33 @@ mod tests {
         assert!((0..40).all(|_| { let (who, stops) = goes_by(&mut st, Pace::Run); st.dismiss(who); !stops }), "somebody who runs has not got the time");
     }
 
+    /// With nothing coming the road is anybody's. All the same whoever walks up to a crossing with somebody in the signal is let across now and then: an arm comes up for them. Not for everybody; not twice
+    /// for the same in passing; and not for somebody who only stands about there.
+    #[test]
+    fn whoever_walks_up_to_a_crossing_is_let_across_now_and_then() {
+        let mut st = room();
+        let (q, id) = put(&mut st, p::HEAD_SIGNAL, Class::Basic);
+        st.you.here = false;
+        let from = Vec3::new(4.5, 64.0, 6.5);
+        let mut had: Vec<Id> = vec![id];
+        let mut across = |st: &mut Stage, fast: f32| {
+            let who = somebody(st, from, &had);
+            had.push(who);
+            let mut turns = std::collections::BTreeSet::new();
+            for _ in 0..60 {
+                st.get_mut(who).expect("there").vel = (Vec3::from(q.pos) - from).normalize() * fast;
+                go_on(st, 0.1);
+                if let Some(d) = st.is_about(q.id).filter(|d| d.what == "go") { turns.insert(d.turn); }
+            }
+            st.dismiss(who);
+            go_on(st, 5.0);
+            turns.len()
+        };
+        let v: Vec<usize> = (0..16).map(|_| across(&mut st, 1.3)).collect();
+        assert!(v.iter().all(|n| *n <= 1) && (2..=14).contains(&v.iter().sum::<usize>()), "{v:?}");
+        assert!((0..6).all(|_| across(&mut st, 0.0) == 0), "nobody is waved at who has not asked for it");
+    }
+
     /// Whoever waits in a frame is put out when the house shuts, and in the morning somebody of the house comes and wakes them. Somebody of whom one has the papers is left as they are.
     #[test]
     fn whoever_is_in_the_frame_sleeps_when_the_house_does() {
@@ -3127,9 +3158,12 @@ mod tests {
     }
 
     /// Where in a town all sorts of them are to be seen with as few steps as can be: one door after another, each with as many sorts near it as possible that one has not seen yet; and what there is.
-    /// (Only those with somebody awake in them.)
+    /// (Only those with somebody awake in them; or in which somebody is found by looking, because there is nobody in any other: `under_glass`.)
     fn tour(s: &Society, ti: u16, most: usize) -> Vec<([f32; 3], Vec<berths::Place>)> {
-        let v: Vec<berths::Place> = berths::of_town(&s.land, ti, 6000).into_iter().filter(|q| q.place == 0 && s.whoever_is_in(q.prop).iter().any(|x| s.p(x.1).wakeful())).collect();
+        let all = berths::of_town(&s.land, ti, 6000);
+        let awake = |q: &berths::Place| s.whoever_is_in(q.prop).iter().any(|x| s.p(x.1).wakeful());
+        let some: std::collections::BTreeSet<u16> = all.iter().filter(|q| awake(q)).map(|q| q.kind).collect();
+        let v: Vec<berths::Place> = all.into_iter().filter(|q| q.place == 0 && (awake(q) || !some.contains(&q.kind) && q.kind != p::HEAD_HEAP)).collect();
         let far = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).hypot(a[2] - b[2]);
         let doors: Vec<([f32; 3], Vec<berths::Place>)> = (0..s.land.towns[ti as usize].lots.len() as u16).filter(|l| s.land.stands((ti, *l))).map(|l| s.entry((ti, l))).map(|e| (e, v.iter().filter(|q| far(q.at, e) < 26.0 && (q.at[1] - e[1]).abs() < 9.0).copied().collect())).collect();
         let mut had: FxHashMap<u16, f32> = FxHashMap::default();
@@ -3155,8 +3189,9 @@ mod tests {
         for h in 0..hours {
             let (e, there) = &v[h % v.len()];
             if h < v.len() { lay_street(&st, *e) }
-            // (whoever looks on is not there: nobody walks round them, or speaks to them)
-            (st.you.here, st.you.pos, st.you.eye) = (false, Vec3::from(*e), Vec3::from(*e) + Vec3::Y * 1.6);
+            // (whoever looks on stands at the corner, and does nothing)
+            (st.you.here, st.you.pos, st.you.eye) = (true, Vec3::from(*e), Vec3::from(*e) + Vec3::Y * 1.6);
+            st.me().died = None;
             let (until, mut ms, mut k) = (st.soc.clock.t + crate::time::HOUR, 0.0, 0);
             let before: usize = n.values().sum();
             while st.soc.clock.t < until {
