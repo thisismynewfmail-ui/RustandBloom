@@ -81,8 +81,10 @@ func _ready() -> void:
 	_song.max_distance = 60.0
 	_song.process_physics_priority = TURN
 	add_child(_song)
-	add_child(Door.new(false))
-	add_child(Door.new(true))
+	# (not on a Mac: whoever mixes there does not wait at a shut door but goes away, and that is a piece of silence each time. Nobody holds them up for as long as two pictures either.)
+	if OS.get_name() != "macOS":
+		add_child(Door.new(false))
+		add_child(Door.new(true))
 	arms.ears = self
 	arms.game = game
 	add_child(arms)
