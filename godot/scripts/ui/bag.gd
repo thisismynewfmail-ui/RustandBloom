@@ -70,10 +70,11 @@ func finish() -> void:
 
 
 ## Creative mode has a page of its own, for as long as it lasts: one may switch it on and off while the bag is open.
-func _help_oneself() -> void:
+## True if it has just been switched.
+func _help_oneself() -> bool:
 	var on: bool = game.hud.me.get("creative", false) and Plenty.there(world)
 	if on == (all != null):
-		return
+		return false
 	all = null
 	if on:
 		all = Plenty.new()
@@ -81,6 +82,7 @@ func _help_oneself() -> void:
 	elif held.get("box") is String and held["box"] == Plenty.BOX:
 		held = {}
 	page = ALL if on and box == null and bench <= 0 and not grooming else (0 if page == ALL else page)
+	return true
 
 
 func refresh() -> void:
@@ -99,7 +101,9 @@ func _process(dt: float) -> void:
 	if _t <= 0.0:
 		_t = 0.5
 		_look = world.person(1)
-	_help_oneself()
+	if _help_oneself():
+		# (nobody asks for a trade there, and so there is more to be made at a bench)
+		refresh()
 	_since = dt
 	if making >= 0.0:
 		making += dt
@@ -440,7 +444,7 @@ func _recipes(r: Rect2, whole: Rect2) -> void:
 		v = recipes.filter(func(c): return String(c["name"]).to_lower().contains(w) or c["need"].any(func(n): return String(n["name"]).to_lower().contains(w)))
 	var list := Rect2(r.position + Vector2(0, 38), r.size - Vector2(0, 38))
 	if v.is_empty():
-		para(list.position + Vector2(4, 6), "Nothing like that can be made here." if find != "" else "This bench wants a trade you have not learned.", r.size.x - 8, 15, UI.DIM)
+		para(list.position + Vector2(4, 6), "Nothing like that can be made here." if find != "" else "Nothing is made here.", r.size.x - 8, 15, UI.DIM)
 		return
 	rows("recipes", list, v.size(), 43.4, _recipe.bind(v), false)
 	pager("recipes", whole)

@@ -13,14 +13,16 @@
 use super::hands::BAG;
 use super::item::{self, *};
 use super::person::PLAYER;
+use super::plant::{self, Kin};
 use super::society::Society;
 use super::stage::Stage;
 use crate::body::wardrobe::{self, Garment, Slot};
 use crate::civ::style::PEOPLES;
 use crate::color::Rgb;
 use crate::droid::{self, book, Limb, Lump, Seat};
+use crate::genome::Bloom;
 use crate::rng::{hash, Rng};
-use crate::world::block::{self, f, BLOCKS};
+use crate::world::block::{self, f, BLOCKS, SAPLING};
 use crate::world::props::{self, Use};
 use bloom_arms::dice::Dice;
 use bloom_arms::piece;
@@ -58,6 +60,8 @@ pub enum Of {
 /// | part of an android | its class | its model | its grade | its coat of paint |
 /// | something to wear | the garment | | how worn it is | |
 /// | furniture | the thing | whose make | how fine | |
+/// | a flower | | its colour | how it is built | what is on its petals |
+/// | a sapling | | the tree | | whose leaves |
 /// | anything else | the thing | | | |
 ///
 /// `which` is the number of the thing itself; everything else is one more than its place in its list.
@@ -417,6 +421,8 @@ const FINE: [&str; 5] = ["makeshift", "plain", "decent", "fine", "splendid"];
 const WORN: [&str; 5] = ["pristine", "worn", "shabby", "torn", "ragged"];
 /// What stands in a list of how good something is, as long as nobody wants it any other way.
 const NEW: &str = "Pristine";
+/// And of a tree, as long as it is not to be a cross of two.
+const OWN: &str = "Its own leaves";
 /// So many lie there to choose from, if there are so many ways for them to be; and never more than that.
 const LAID: usize = 14;
 const MOST: usize = 126;
@@ -445,6 +451,12 @@ fn vary(k: u16) -> [bool; 3] {
             !same && (matches!(d.what, Use::Read(_)) || (1..6).any(|n| print(c, t, n * 7919) != first)),
         ]
     })
+}
+/// Whose work a piece of furniture is, and how fine, as far as it can be seen on it: "Ossuun, splendid".
+pub fn work(s: &Stack) -> Option<String> {
+    let ([c, t, _], [by, fine, _]) = (s.made()?, vary(item::prop_of(s.id)?));
+    let said: Vec<&str> = [(by, PEOPLES.get(c as usize)), (fine, FINE.get(t as usize))].into_iter().filter_map(|(seen, w)| w.copied().filter(|_| seen)).collect();
+    (!said.is_empty()).then(|| said.join(", "))
 }
 /// One apple is as good as another, and a clean plate as another plate.
 fn is_one_like_another(k: u16) -> bool {
@@ -481,7 +493,8 @@ impl Row {
     /// What can be asked for, now that so much has been. (Where there is only one answer, nobody is asked.)
     pub fn choices(&self, a: &Ask) -> Vec<Choice> {
         let mut out: Vec<Choice> = vec![];
-        let mut list = |at: usize, any: &'static str, of: Vec<(u32, String)>| if of.len() > 1 { out.push(Choice { at, any, usual: any == NEW, of }) };
+        let mut list = |at: usize, any: &'static str, of: Vec<(u32, String)>| if of.len() > 1 { out.push(Choice { at, any, usual: any == NEW || any == OWN, of }) };
+        let words = |v: &[&str]| v.iter().enumerate().map(|(i, w)| (i as u32 + 1, w.to_string())).collect::<Vec<_>>();
         match &self.of {
             Of::Kinds(v) => {
                 list(0, "Any kind", v.iter().map(|i| (*i as u32, item::def(*i).name.to_string())).collect());
@@ -490,6 +503,16 @@ impl Row {
                 let def = |k: &u16| &props::DEFS[*k as usize];
                 list(1, "Any people", (0..10u8).filter(|c| made.iter().any(|k| vary(*k)[0] && def(k).who >> c & 1 == 1)).map(|c| (c as u32 + 1, PEOPLES[c as usize].to_string())).collect());
                 list(2, "Any quality", (0..5u8).filter(|t| made.iter().any(|k| vary(*k)[1] && (def(k).tier.0..=def(k).tier.1).contains(t) && (a.by == 0 || def(k).who >> (a.by - 1) & 1 == 1))).map(|t| (t as u32 + 1, FINE[t as usize].to_string())).collect());
+                if bred(v) {
+                    list(1, "Any colour", plant::colours().iter().enumerate().map(|(i, c)| (i as u32 + 1, c.0.clone())).collect());
+                    list(2, "Any shape", words(&plant::BUILDS));
+                    list(3, "Any petals", words(&plant::PETALS));
+                }
+                if v[..] == [SAPLING] {
+                    list(1, "Any tree", words(&Kin::TREES));
+                    // (a great oak has the leaves of an oak)
+                    list(3, OWN, words(&Kin::TREES[..6]));
+                }
                 if among.iter().any(|i| *i >= WEAR0) {
                     list(2, NEW, (1..5).map(|q| (q as u32 + 1, WORN[q].to_string())).collect());
                 }
@@ -522,16 +545,18 @@ impl Row {
     /// Is there anything behind it, now that so much has been asked for: or is it only this one thing?
     pub fn deep(&self, a: &Ask) -> bool {
         let one = match &self.of { Of::Kinds(v) if v.len() == 1 => Some(v[0]), Of::Kinds(_) => (a.which != 0).then_some(a.which as u16), _ => return true };
-        one.is_none_or(|i| i >= WEAR0 || matches!(i, FLOWER_SEED | CUT_FLOWER) || item::prop_of(i).is_some_and(|k| vary(k)[2]) || self.choices(a).iter().any(|c| a.get(c.at) == 0))
+        one.is_none_or(|i| i >= WEAR0 || bred(&[i]) || item::prop_of(i).is_some_and(|k| vary(k)[2]) || self.choices(a).iter().any(|c| a.get(c.at) == 0 && c.any != OWN))
     }
     /// What there is behind it, in a few words.
     pub fn says(&self) -> String {
         match &self.of {
             Of::Kinds(v) if v.len() > 1 => format!("{} kinds", v.len()),
-            Of::Kinds(v) => match item::prop_of(v[0]).map(|k| (vary(k), props::DEFS[k as usize].who.count_ones())) {
-                Some(([true, ..], n)) => format!("as {n} peoples make it"),
-                Some(([_, true, _], _)) => format!("from {} to {}", FINE[0], FINE[4]),
-                _ => "no two of them alike".into(),
+            Of::Kinds(v) if bred(v) => format!("in {} colours", plant::colours().len()),
+            Of::Kinds(v) if v[0] == SAPLING => format!("{} kinds of tree", Kin::TREES.len()),
+            Of::Kinds(v) => match item::prop_of(v[0]).map(|k| (vary(k), &props::DEFS[k as usize])) {
+                Some(([true, ..], d)) => format!("by {} peoples", d.who.count_ones()),
+                Some(([_, true, _], d)) => format!("in {} qualities", d.tier.1 - d.tier.0 + 1),
+                _ => "no two alike".into(),
             },
             Of::Arm(c) => format!("from {} makers", Maker::ALL.iter().filter(|m| m.can_make(*c)).count()),
             Of::Part(s) => format!("of {} models", droid::Class::ALL.into_iter().map(|c| models(c, *s).count()).sum::<usize>()),
@@ -552,6 +577,19 @@ impl Row {
                 let id = if a.which == 0 { *r.pick(v) } else { v.iter().copied().find(|i| *i as u32 == a.which)? };
                 if id >= WEAR0 {
                     return Some(Stack::garment(Garment::make(id - WEAR0, a.good.clamp(1, 5) as u8, &mut r)));
+                }
+                if id == SAPLING {
+                    let form = (a.by as usize).checked_sub(1).unwrap_or_else(|| r.below(Kin::TREES.len())).min(6) as u8;
+                    let kin = Kin { form, leaf: (a.like as u8).checked_sub(1).unwrap_or(form).min(6), vigour: 9 };
+                    return Some(Stack { data: kin.pack(), text: Some(kin.name()), ..Stack::new(id, 1) });
+                }
+                if bred(&[id]) {
+                    let mut said = |v: u32, n: usize| if v == 0 { r.below(n) as u32 + 1 } else { v };
+                    let (colour, build) = (said(a.by, plant::colours().len()), said(a.good, plant::BUILDS.len()));
+                    // (most of them are plain, and hardly any shine)
+                    let petals = if a.like == 0 { r.weighted(&[6.0, 2.0, 2.0, 2.0, 1.0]) as u32 + 1 } else { a.like };
+                    let dice = r.next_u64();
+                    return Some(plant::ordered(id, [colour | build << 8 | petals << 16, dice as u32, (dice >> 32) as u32]));
                 }
                 let Some(k) = item::prop_of(id) else { return Some(Stack::new(id, 1)) };
                 let d = &props::DEFS[k as usize];
@@ -589,6 +627,9 @@ impl Row {
     /// The one that stands on the page for all of them.
     pub fn sample(&self, home: u8) -> Stack {
         let a = match &self.of {
+            // (an oak, and a red rose)
+            Of::Kinds(v) if v[..] == [SAPLING] => Ask { by: 1, ..Ask::default() },
+            Of::Kinds(v) if bred(v) => Ask { by: plant::colours().iter().position(|c| c.0 == "crimson").map_or(1, |i| i as u32 + 1), good: 1, like: 1, ..Ask::default() },
             Of::Kinds(v) => Ask { which: v[0] as u32, ..Ask::default() },
             Of::Arm(c) => {
                 // (out of the workshop that makes most of them, and a good one)
@@ -624,6 +665,13 @@ impl Row {
             }
             return out;
         }
+        if matches!(&self.of, Of::Kinds(v) if v[..] == [SAPLING]) {
+            // every tree with its own leaves; and of one of them, a cross with every other
+            let (at, n) = if a.by == 0 { (1, 7) } else { (3, 6) };
+            lay(self.one(&a, home, false, seed).filter(|_| a.by != 0));
+            (1..=n).filter(|_| a.by == 0 || a.like == 0).for_each(|i| lay(self.one(&a.with(at, i), home, false, seed)));
+            return out;
+        }
         let rounds = open.as_ref().map_or(LAID, |c| LAID.div_ceil(c.of.len()).clamp(1, 4));
         for n in 0..rounds {
             // first as they are made at home, and after that as others make them
@@ -641,12 +689,21 @@ impl Row {
     }
 }
 
-/// Flowers that somebody has raised, or that grow wild: one of each strain that is written down, whatever is rarest first. They are in
-/// no table: every world has its own.
-pub fn strains(soc: &Society, id: u16) -> Vec<Stack> {
-    let mut v: Vec<(u32, f32)> = (1..=soc.strains.len() as u32).filter_map(|n| soc.strain(n).map(|s| (n, super::plant::rarity(&crate::genome::Bloom::of(&s.genes))))).collect();
+/// Is it a flower: something that is bred, and not made?
+fn bred(v: &[u16]) -> bool {
+    matches!(v, [FLOWER_SEED | CUT_FLOWER])
+}
+/// Flowers that somebody in this world has raised, or that grow wild in it, as far as they are what was asked for: whatever is rarest first, and no more
+/// than there is room for beside those out of the catalogue ([`Row::rack`]).
+pub fn strains(soc: &Society, id: u16, a: &Ask) -> Vec<Stack> {
+    let fits = |b: &Bloom| plant::asked_as(b).into_iter().zip([a.by, a.good, a.like]).all(|(is, wanted)| wanted == 0 || is == wanted);
+    let mut v: Vec<(u32, f32)> = (1..=soc.strains.len() as u32).filter_map(|n| soc.strain(n).map(|s| (n, Bloom::of(&s.genes)))).filter(|s| fits(&s.1)).map(|(n, b)| (n, plant::rarity(&b))).collect();
     v.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-    v.into_iter().take(MOST).map(|(n, _)| Stack { id, ..soc.seed_packet(n, 1) }).collect()
+    v.into_iter().take(LAID).map(|(n, _)| Stack { id, ..soc.seed_packet(n, 1) }).collect()
+}
+/// What a flower out of the catalogue looks like, for whoever draws it: nought, if it is none.
+pub fn bloom(s: &Stack) -> u32 {
+    s.make.filter(|_| bred(&[s.id])).map_or(0, |m| plant::encode(&Bloom::of(&plant::to_order(m))))
 }
 
 // ------------------------------------------------------------------ by its name
@@ -662,7 +719,7 @@ pub struct Found {
 const ALSO: &[(&str, &str)] = &[
     ("ammo", "ammunition"), ("bullet", "cartridge"), ("couch", "settee"), ("closet", "wardrobe"), ("fridge", "refrigerator"), ("tv", "television"), ("telly", "television"), ("phone", "telephone"), ("pants", "trousers"), ("sweater", "jumper"), ("robot", "android"), ("candy", "sweet"),
     ("trash", "rubbish"), ("garbage", "rubbish"), ("lumber", "timber"), ("wood", "timber"), ("curb", "kerbstone"), ("sidewalk", "paving"), ("gem", "gems"), ("drug", "medicine"), ("meds", "medicine"), ("stove", "stoves"), ("booze", "strong drink"), ("alcohol", "strong drink"),
-    ("cop", "uniforms"), ("police", "uniforms"), ("cement", "concrete"), ("gun", "weapon"), ("electric", "neon"), ("closestool", "privies"), ("bathroom", "bath"), ("cupboard", "cupboards"), ("pillow", "cushion"), ("corn", "maize"), ("skull", "bone"),
+    ("cop", "uniforms"), ("police", "uniforms"), ("cement", "concrete"), ("gun", "weapon"), ("electric", "neon"), ("closestool", "privies"), ("bathroom", "bath"), ("cupboard", "cupboards"), ("pillow", "cushion"), ("corn", "maize"), ("skull", "bone"), ("tree", "sapling"), ("red", "crimson"), ("purple", "violet"),
 ];
 /// Whatever goes by these words, the likeliest first. Every word has to say something: what the thing is called, what stands on its place
 /// or on its page, or what one could ask of it. So "oak" is a tree and all that is made of it, "cinderlock rifle" is a rifle out of that
@@ -696,11 +753,11 @@ pub fn find(words: &str) -> Vec<Found> {
                 Of::Kinds(v) => {
                     if v.len() > 1 && left(&[&place]).is_empty() {
                         hit(fit(&place), Ask::default());
-                    } else if words.len() == 1 {
-                        // (only whose it is to be: then it is everything they make)
+                    } else if words.len() == 1 || bred(v) {
+                        // (only whose it is to be: then it is everything they make. And nobody asks for the flower seed of a crimson rose)
                         let mut ask = Ask::default();
                         if answer(row, &mut ask, &words) && ask.by != 0 {
-                            hit(8, ask);
+                            hit(if bred(v) { 6 } else { 8 }, ask);
                         }
                     }
                     for id in v {
@@ -757,8 +814,10 @@ pub fn find(words: &str) -> Vec<Found> {
 /// Do the words that are left over answer anything one could be asked about it? Then they have.
 fn answer(row: &Row, ask: &mut Ask, words: &[&str]) -> bool {
     // (four letters of a name are enough to know it by)
+    let goes = |n: &str, w: &str| n == w || w.len() > 3 && n.starts_with(w);
+    let means = |n: &str, w: &str| goes(n, w) || ALSO.iter().any(|a| a.0 == w && goes(n, a.1));
     words.iter().all(|w| {
-        let hit = row.choices(ask).into_iter().filter(|c| c.at != 0 || !matches!(row.of, Of::Kinds(_))).filter(|c| ask.get(c.at) == 0).find_map(|c| c.of.iter().find(|o| o.1.to_lowercase().split([' ', '-']).any(|n| n == *w || w.len() > 3 && n.starts_with(w))).map(|o| (c.at, o.0)));
+        let hit = row.choices(ask).into_iter().filter(|c| c.at != 0 || !matches!(row.of, Of::Kinds(_))).filter(|c| ask.get(c.at) == 0).find_map(|c| c.of.iter().find(|o| o.1.to_lowercase().split([' ', '-']).any(|n| means(n, w))).map(|o| (c.at, o.0)));
         hit.map(|(k, v)| *ask = ask.with(k, v)).is_some()
     })
 }
@@ -783,7 +842,7 @@ impl Stage {
             return Ok(None);
         }
         let max = s.def().stack.max(1);
-        let s = Stack { n: if n == 0 { max } else { n.min(max) }, owner: 0, ..s.clone() };
+        let s = Stack { n: if n == 0 { max } else { n.min(max) }, owner: 0, ..self.soc.raised(s) };
         let bag = &mut self.me().bag;
         if bag.slots.len() < BAG {
             bag.slots.resize(BAG, None);
@@ -920,6 +979,20 @@ mod tests {
                     if let Some(k) = item::prop_of(s.id) {
                         let [c, t, _] = s.make.expect("whose make it is");
                         assert!(props::fits(k, c as u8, t as u8) && (a.by == 0 || c + 1 == a.by) && (a.good == 0 || t + 1 == a.good), "{}: {a:?} is not {s:?}", r.name);
+                        // (and that is said of it, wherever it can be seen)
+                        let (said, seen) = (work(s).unwrap_or_default(), vary(k));
+                        assert!(said.contains(PEOPLES[c as usize]) == seen[0] && said.contains(FINE[t as usize]) == seen[1], "{}: {s:?} is said to be \"{said}\"", r.name);
+                    }
+                    if s.id == SAPLING {
+                        let k = Kin::unpack(s.data);
+                        // (of one tree, crosses with all the others are laid out as well)
+                        let own = k.leaf == k.form;
+                        assert!((a.by == 0 || k.form as u32 + 1 == a.by) && (if a.like == 0 { own || a.by != 0 } else { k.leaf as u32 + 1 == a.like }) && s.text.as_deref() == Some(&k.name()), "{a:?} is not {k:?}");
+                        assert!(r.one(&a, 5, false, 9).is_some_and(|s| Kin::unpack(s.data).leaf == if a.like == 0 { Kin::unpack(s.data).form } else { a.like as u8 - 1 }), "{a:?}");
+                    }
+                    if bred(&[s.id]) {
+                        let b = Bloom::of(&plant::to_order(s.make.expect("how it was ordered")));
+                        assert!(plant::asked_as(&b).into_iter().zip([a.by, a.good, a.like]).all(|(is, wanted)| wanted == 0 || is == wanted) && bloom(s) == plant::encode(&b), "{a:?} is not {b:?}");
                     }
                     if let Some(g) = &s.wear {
                         assert!(g.quality as u32 == a.good.max(1) && g.def == s.id - WEAR0 && g.def().a.iter().any(|c| Rgb::hex(*c) == g.a), "{}: {a:?} is not {g:?}", r.name);
@@ -960,6 +1033,66 @@ mod tests {
         assert!(pistols.rack(&Ask::default(), 0, 3) == pistols.rack(&Ask::default(), 0, 3) && pistols.rack(&Ask::default(), 0, 3) != pistols.rack(&Ask::default(), 0, 4));
     }
 
+    /// Flowers and trees are bred, and not made: there is one of every colour, and it is a flower like any other as soon as somebody has it.
+    #[test]
+    fn what_is_bred_can_be_ordered() {
+        let (seed, sapling) = (open("flower seed"), open("sapling"));
+        let colours = seed.choices(&Ask::default())[0].of.clone();
+        for c in ["white", "crimson", "yellow", "blue", "violet"] {
+            assert!(colours.iter().any(|o| o.1 == c), "no {c} flowers: {colours:?}");
+        }
+        let v = seed.rack(&Ask::default(), 0, 5);
+        assert!(v.len() == colours.len() && v.iter().zip(&colours).all(|(s, c)| s.text.as_ref().is_some_and(|t| t.contains(&c.1))), "{:?}", v.iter().map(|s| s.text.clone()).collect::<Vec<_>>());
+        // every one of them can be had, and is written down once, however often one has it
+        let mut st = room();
+        st.creative = true;
+        let shining = seed.rack(&Ask { by: colours[0].0, like: 5, ..Ask::default() }, 0, 5)[0].clone();
+        let had = st.soc.strains.len();
+        let at = st.help_yourself(&shining, 1, None).expect("there is room").expect("a place for it");
+        assert_eq!(st.help_yourself(&shining, 0, None), Ok(Some(at)));
+        let s = st.soc.p(PLAYER).bag.slots[at].clone().expect("a packet");
+        let x = st.soc.strain(s.data).expect("it is in the register").clone();
+        assert!(st.soc.strains.len() == had + 1 && s.make.is_none() && s.n == s.def().stack && x.look == bloom(&shining) && Some(&x.name) == shining.text.as_ref() && x.name.starts_with("shining"), "{s:?} {x:?}");
+        // it breeds true, and is among those that this world has from now on
+        let n = st.soc.cross(s.data, s.data, PLAYER).expect("two of them");
+        assert!(st.soc.strain(n).is_some_and(|y| y.look == x.look || Bloom::of(&y.genes).name == Bloom::of(&x.genes).name));
+        let own = |a: Ask| strains(&st.soc, CUT_FLOWER, &a).into_iter().filter(|q| q.id == CUT_FLOWER && q.data == s.data).count();
+        assert_eq!([own(Ask::default()), own(Ask { like: 5, ..Ask::default() }), own(Ask { like: 1, ..Ask::default() })], [1, 1, 0]);
+        // and an oak is an oak, whosever leaves it has
+        let v = sapling.rack(&Ask::default(), 0, 5);
+        assert_eq!(v.iter().map(|s| s.text.clone().unwrap_or_default()).collect::<Vec<_>>(), Kin::TREES.map(|t| format!("{t} sapling")));
+        let v = sapling.rack(&Ask { by: 1, ..Ask::default() }, 0, 5);
+        assert!(v.len() == 6 && v[0] == sapling.sample(3) && v.iter().any(|s| s.text.as_deref() == Some("cherry-leaved oak sapling")), "{v:?}");
+        assert_eq!(st.help_yourself(&v[3], 1, None).map(|i| i.is_some()), Ok(true));
+        assert!(st.soc.p(PLAYER).bag.iter().any(|s| s.id == SAPLING && s.data == v[3].data));
+    }
+
+    /// In creative mode there is something to be made at every bench, and it turns out as it would for a master. Otherwise nothing is made at a till.
+    #[test]
+    fn no_bench_asks_for_a_trade() {
+        let mut st = room();
+        let benches: Vec<u16> = (1..BLOCKS.len() as u16).filter(|i| BLOCKS[*i as usize].kind == block::Kind::Model && *i != block::ST_SEWING).collect();
+        let bare: Vec<u16> = benches.iter().copied().filter(|b| st.recipes(*b).is_empty()).collect();
+        assert!(bare.contains(&block::ST_REGISTER) && bare.contains(&block::ST_ALTAR), "{bare:?}");
+        let own = st.recipes(block::ST_ANVIL);
+        st.creative = true;
+        for b in &benches {
+            let v = st.recipes(*b);
+            assert!(!v.is_empty() && v.iter().all(|(i, _)| RECIPES[*i].station != 0), "nothing is made at a {}", BLOCKS[*b as usize].name);
+        }
+        assert_eq!(st.recipes(block::ST_ANVIL), own, "it has work of its own");
+        // a tool, made at a till
+        let i = st.recipes(block::ST_REGISTER).into_iter().map(|r| r.0).find(|i| { let d = item::def(RECIPES[*i].make.0); d.stack == 1 && matches!(d.kind, What::Use(_)) }).expect("a tool");
+        for _ in 0..12 {
+            st.me().bag = Bag::sized(BAG);
+            for (id, n) in RECIPES[i].take {
+                st.give(Stack::new(*id, *n));
+            }
+            assert!(st.make(i));
+            assert!(st.me().bag.iter().any(|s| s.id == RECIPES[i].make.0 && s.q <= 2), "a master would have done better");
+        }
+    }
+
     /// Everything is found by its own name, and by what else somebody might call it.
     #[test]
     fn it_is_found_by_its_name() {
@@ -984,6 +1117,11 @@ mod tests {
         assert_eq!(first("rifle ammo").1.id, HEAVY_ROUND);
         assert_eq!((first("couch").0.as_str(), first("pants").0.as_str(), first("fridge").0.as_str()), ("Settees", "Trousers", "refrigerator"));
         assert!(find("hearthvale").len() > 40, "everything they make");
+        assert!(first("crimson campion").1.text.is_some_and(|t| t.contains("crimson") && t.ends_with("campion")));
+        assert!(first("red rose").1.text.is_some_and(|t| t.contains("crimson") && t.ends_with("rose")));
+        // (bluebells are blue flowers as well)
+        assert!(find("blue flower").iter().take(6).any(|f| sorts()[f.sort].rows[f.row].name == "flower seed" && f.ask.by != 0));
+        assert_eq!((first("cherry sapling").1.text.as_deref(), first("cherry tree").1.text.as_deref()), (Some("cherry sapling"), Some("cherry sapling")));
         assert!(find("").is_empty() && find("  ").is_empty() && find("no such thing").is_empty());
     }
 

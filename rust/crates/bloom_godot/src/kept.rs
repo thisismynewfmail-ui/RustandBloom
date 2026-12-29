@@ -24,5 +24,6 @@ pub fn give_back() {
     crate::parts::give_back();
     crate::cards::give_back();
     crate::droids::give_back();
+    crate::restless::give_back();
     drop(KEPT.with(|k| std::mem::take(&mut *k.borrow_mut())));
 }

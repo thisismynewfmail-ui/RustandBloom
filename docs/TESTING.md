@@ -151,7 +151,7 @@ godot --headless --path godot -- play drill seed=5 culture=0
 ```
 
 presses the real keys in order and looks at what came of each: every window by its key, and the keys in the consoles; the
-bag put in order, and eaten from; Save game; the collar on, away down the street, hauled, let go, picked up, off; into a
+bag put in order, and eaten from; everything there is, in creative mode, page by page, taken, dragged, put on and given back; Save game; the collar on, away down the street, hauled, let go, picked up, off; into a
 capsule and out; up in the air and down; the talk window and its memory, and a line said aloud; furniture stood up, drunk
 from, broken and sat in; a wardrobe beaten to pieces, a panel taken off its wall and hung up again; a cart or a bicycle ridden; the switches in F6 and in the settings; the face over the left
 console, which must not move when one ducks; every window and every page of it; books, boards, letters and whatever hangs on
@@ -164,7 +164,7 @@ too. It takes some minutes and ends with `drilled: 0 failed`. With `drill=map,ja
 `tell` it says how long each took, with `patience=900` it gives a machine that is busy with something else more time, and if
 it gets stuck, it says where. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is where
 things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`** (what there is to try
-about weapons is in `godot/scripts/drill_arms.gd`, about androids in `godot/scripts/drill_droids.gd` and `godot/scripts/drill_palms.gd`, about scrap works in `godot/scripts/drill_mill.gd`, `godot/scripts/drill_desks.gd` and
+about weapons is in `godot/scripts/drill_arms.gd`, about the page with everything there is in `godot/scripts/drill_plenty.gd`, about androids in `godot/scripts/drill_droids.gd` and `godot/scripts/drill_palms.gd`, about scrap works in `godot/scripts/drill_mill.gd`, `godot/scripts/drill_desks.gd` and
 `godot/scripts/drill_house.gd`, about machines with heads in `godot/scripts/drill_attended.gd`), and spoil what you have added once, to see that the line notices.
 
 The pointer cannot be seen without a screen. To have that looked at as well:

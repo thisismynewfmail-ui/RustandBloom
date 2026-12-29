@@ -119,7 +119,11 @@ static func _notes(a: Dictionary, s: Dictionary, sees: bool, extra: String, wide
 	for l: Array in a["lines"]:
 		add.call(l[0], UI.DIM, l[1], UI.TEXT)
 	if a.has("feed"):
-		add.call("rounds", UI.DIM, Screen.sentence(a["feed"]), UI.RED if String(a["feed"]).ends_with(" none") else UI.TEXT)
+		var feed: String = a["feed"]
+		if s.has("laid") and feed.ends_with(" none"):
+			# (out of the page that has everything one has them with it: `plenty.gd`)
+			feed = feed.get_slice(":", 0) + ", and comes with some"
+		add.call("rounds", UI.DIM, Screen.sentence(feed), UI.RED if feed.ends_with(" none") else UI.TEXT)
 	for m: Array in a.get("mind", []):
 		add.call("mind", UI.AMBER if m[1] else UI.GLOW, m[0], UI.AMBER if m[1] else UI.GLOW)
 	if extra != "":

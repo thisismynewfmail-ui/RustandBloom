@@ -82,7 +82,7 @@ What can be made by hand is found by laying things in the four squares (`Stage::
 (`recipes`); at a bench the same window shows what that bench makes. `stack_dict` in `bloom_godot/src/play.rs` is all a
 script ever learns about a thing: name, number, grade, weight, what is in a gun and how much would go in; and which weapon it
 is, by a number that everything else about it is asked by (`tell` in `bloom_godot/src/cards.rs`). Furniture has such a number too (`look`), and so its picture is
-of that very piece: whose make it is, for which house, which copy.
+of that very piece: whose make it is, for which house, which copy (and its card says so, `work`). So has a sapling: it is drawn as the tree it becomes.
 
 ## Making and mending
 

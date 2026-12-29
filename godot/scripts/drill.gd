@@ -100,9 +100,13 @@ func _ready() -> void:
 			_part = String(part.get_method()).substr(1)
 			var t := Time.get_ticks_msec()
 			var from: Vector3 = game.world.player_spot()
+			var bag: Array = game.world.slots("me")
 			await part.call()
 			if _over:
 				return
+			if _part in ["bench", "arms", "blaze"]:
+				# (whoever comes next counts on there being room where there was some)
+				_make_room(bag)
 			if _part in ["rides", "rod"]:
 				# (a day out: whoever comes next begins where the last one ended)
 				await _stand(from)
@@ -133,6 +137,26 @@ func _tidy() -> void:
 	game.shut_all()
 	if game.world.is_creative():
 		game.creative(false)
+
+
+## The bag as it was: what has had to move over goes back to its place, and what has come into it since then is out of it again.
+func _make_room(bag: Array) -> void:
+	var w: BloomWorld = game.world
+	var same := func(a: Variant, b: Dictionary) -> bool: return a is Dictionary and a["id"] == b["id"] and a.get("look", 0) == b.get("look", 0)
+	for i in bag.size():
+		var now: Array = w.slots("me")
+		if bag[i] == null or same.call(now[i], bag[i]):
+			continue
+		for j in now.size():
+			# (there may be two of them, and the other one is where it belongs)
+			if same.call(now[j], bag[i]) and not (bag[j] is Dictionary and same.call(now[j], bag[j])):
+				w.move_item("me", j, "me", i, 999)
+				break
+	w.creative(true)
+	for i in bag.size():
+		var s = w.slots("me")[i]
+		if s is Dictionary and s["n"] > (0 if bag[i] == null else int(bag[i]["n"])):
+			w.plenty_back(i, s["n"] - (0 if bag[i] == null else int(bag[i]["n"])))
 
 
 func _end() -> void:

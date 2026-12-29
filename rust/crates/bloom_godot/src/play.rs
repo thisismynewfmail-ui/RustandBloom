@@ -406,12 +406,14 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
         What::Block => "block", What::Goods => "goods", What::Material => "material", What::Food { .. } => "food", What::Use(_) => "tool", What::Weapon(_) => "weapon", What::Ammo => "ammo",
         What::Heal(_) => "medicine", What::Seed(_) => "seed", What::Wear => "clothing", What::Coin => "coin", What::Part => "part",
     };
-    let look = s.wear.as_ref().map_or(if matches!(s.id, FLOWER_SEED | CUT_FLOWER) { s.data as u64 } else { s.made().map_or(s.cut as u64, made_as) }, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
+    let look = s.wear.as_ref().map_or(if matches!(s.id, FLOWER_SEED | CUT_FLOWER | block::SAPLING) { s.data as u64 } else { s.made().map_or(s.cut as u64, made_as) }, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
     let info = match d.kind {
         What::Food { food, water, drunk, .. } => format!("feeds {:.0}, quenches {:.0}{}", food * 100.0, water * 100.0, if drunk > 0.0 { ", strong" } else { "" }),
         What::Weapon(a) if a.ammo != 0 => format!("harm {:.0}, {} in it", a.damage * a.pellets as f32, s.data),
         What::Weapon(a) => format!("harm {:.0}, reach {:.1} m", a.damage, a.reach),
         What::Wear => { let g = &wardrobe::DEFS[(s.id - WEAR0) as usize]; format!("warmth {:.0}, protection {:.0}", g.warm * 100.0, g.armor * 100.0) }
+        // (of what has been bred, which)
+        _ if s.text.is_some() && matches!(s.id, FLOWER_SEED | CUT_FLOWER | block::SAPLING) => { let t = s.text.as_deref().unwrap_or_default(); t.chars().take(1).flat_map(char::to_uppercase).chain(t.chars().skip(1)).collect() }
         What::Ammo | What::Material => crate::cards::good_for(s.id).to_string(),
         // (what has been done to better it goes about with it)
         What::Block if s.data > 0 && BLOCKS[s.id as usize].kind == block::Kind::Model => rooms::GRADES.get(s.data as usize).map_or(String::new(), |g| format!("a {g} bench")),
@@ -420,6 +422,9 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
     // how many shots there are in it, of how many
     let room = s.arm().map_or(0, |a| a.load as i64);
     let mut out = vdict! { "load" => if room > 0 { s.data as i64 } else { 0 }, "room" => room, "id" => s.id as i64, "name" => s.name().as_str(), "n" => s.n as i64, "q" => s.q as i64, "kind" => kind, "value" => s.value(), "weight" => d.weight * s.n as f32, "max" => d.stack as i64, "look" => look as i64, "cut" => s.cut == 0 && s.id < PROP0 && matches!(BLOCKS[s.id as usize].kind, block::Kind::Mat | block::Kind::Glass), "info" => info.as_str(), "stolen" => s.owner != 0, "locked" => s.locked() };
+    if let Some(w) = bloom_core::life::plenty::work(s) {
+        out.set("work", w.as_str());
+    }
     crate::parts::tell(s, &mut out);
     crate::cards::tell(s, &mut out);
     crate::droids::tell(s, &mut out);
@@ -2103,6 +2108,8 @@ impl BloomWorld {
         } else if matches!(id, FLOWER_SEED | CUT_FLOWER) {
             let l = self.stage(|st| st.soc.strain(look as u32).map(|s| s.look)).flatten();
             things::flower_icon(id == FLOWER_SEED, l.unwrap_or(things::ANY_FLOWER), px)
+        } else if id == block::SAPLING && look != 0 {
+            things::sapling_icon(look as u32, px)
         } else if id < PROP0 && look != 0 {
             things::cut_icon(id, look as u8, px)
         } else if let Some(kind) = item::prop_of(id).filter(|_| look != 0) {
@@ -2423,7 +2430,7 @@ impl BloomWorld {
         let bag = &st.soc.p(PLAYER).bag;
         if bench as u16 == ST_SEWING {
             // (what the works sends its nandroids out in is sewn by whoever has one to put it on, and nobody else is asked)
-            let has = st.soc.p(PLAYER).made() || !st.soc.androids_of(PLAYER).is_empty();
+            let has = st.creative || st.soc.p(PLAYER).made() || !st.soc.androids_of(PLAYER).is_empty();
             return wardrobe::DEFS
                 .iter()
                 .enumerate()

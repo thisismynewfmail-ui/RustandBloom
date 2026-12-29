@@ -15,8 +15,6 @@ const LIST := "plenty"  # what the rack is called, for the keys that turn it
 const BOX := "plenty"  # and as a box one carries something out of
 const KEY := 18.5  # how high the key of a sort is
 const PAD := 22.0  # and how much wider than the word on it
-const WORDS := "Creative mode: take anything. Click for a stack, right-click for one."
-const FAINT := Color("4fa88e")
 const THREAD := Color("0b4b3a")  # round each place
 
 # one finds it as one has left it
@@ -206,7 +204,7 @@ func paint(r: Rect2, whole: Rect2) -> void:
 	y = _keys(Rect2(r.position.x, y + 38.0, r.size.x, 0.0)) + 5.0
 	if row >= 0 and find == "":
 		y = _asks(Rect2(r.position.x, y, r.size.x, 0.0)) + 5.0
-	var foot := r.end.y - 18.0
+	var foot := r.end.y - 2.0
 	_px = floorf((r.size.x - 16.0 - GAP * COLS) / COLS * UI.k) / UI.k
 	var fit := maxi(int((foot - y) / (_px + GAP)), 1)
 	_rack = Rect2(r.position.x + 1.0, y + 1.0, (_px + GAP) * COLS, fit * (_px + GAP))
@@ -227,7 +225,6 @@ func paint(r: Rect2, whole: Rect2) -> void:
 		UI.emblem(page, _rack.get_center() - Vector2(0, 14), "bin", 54.0, 1.0 if on else 0.6)
 		UI.text(page, _rack.get_center() + Vector2(0, 34), "Let go of it here, and it is gone", 15, UI.AMBER if on else UI.TEXT, "label", 1)
 		page.hot("back/plenty", _rack, back)
-	UI.text(page, Vector2(r.position.x, r.end.y - 3.0), WORDS, 13, FAINT, "text", 0, r.size.x)
 	if not _shown.is_empty() and page._dropped == "":
 		_beside(r.position.x - 14.0)
 

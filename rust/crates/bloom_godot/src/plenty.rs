@@ -66,7 +66,7 @@ fn thing(s: &Stack, bloom: u32) -> VarDictionary {
 fn place(at: (usize, usize), row: &Row, ask: &Ask, home: u8) -> Option<VarDictionary> {
     // (as it stands there, unless one has asked for something in particular)
     let s = if *ask == Ask::default() { row.sample(home) } else { row.one(ask, home, false, row.dice(ask))? };
-    let mut d = thing(&s, 0);
+    let mut d = thing(&s, plenty::bloom(&s));
     d.extend_dictionary(&vdict! { "sort" => at.0 as i64, "row" => at.1 as i64, "ask" => &asked(ask), "called" => row.called(ask).as_str() }, true);
     if row.deep(ask) {
         d.set("deep", row.says().as_str());
@@ -104,11 +104,11 @@ impl BloomWorld {
         let Some(row) = sort.rows.get(k) else { return VarDictionary::new() };
         let a = row.settle(&ask_of(&o));
         let flowers = match &row.of {
-            // (which there are is known to nobody but the gardeners of this world)
-            Of::Kinds(v) if matches!(v[..], [FLOWER_SEED] | [CUT_FLOWER]) => self.stage(|st| plenty::strains(&st.soc, v[0]).into_iter().map(|s| { let look = st.soc.strain(s.data).map_or(0, |x| x.look); (s, look) }).collect::<Vec<_>>()).unwrap_or_default(),
+            // (first what the gardeners of this world have raised themselves)
+            Of::Kinds(v) if matches!(v[..], [FLOWER_SEED] | [CUT_FLOWER]) => self.stage(|st| plenty::strains(&st.soc, v[0], &a).into_iter().map(|s| { let look = st.soc.strain(s.data).map_or(0, |x| x.look); (s, look) }).collect::<Vec<_>>()).unwrap_or_default(),
             _ => vec![],
         };
-        let v: VarArray = if flowers.is_empty() { row.rack(&a, home, n("seed").unwrap_or(0) as u64).iter().map(|s| thing(s, 0).to_variant()).collect() } else { flowers.iter().map(|(s, look)| thing(s, *look).to_variant()).collect() };
+        let v: VarArray = flowers.iter().map(|(s, look)| thing(s, *look)).chain(row.rack(&a, home, n("seed").unwrap_or(0) as u64).iter().map(|s| thing(s, plenty::bloom(s)))).map(|d| d.to_variant()).collect();
         let lists: VarArray = row.choices(&a).iter().filter(|_| !row.plain()).map(|c| {
             let of: VarArray = c.of.iter().map(|(n, w)| varray![*n as i64, w.as_str()].to_variant()).collect();
             vdict! { "at" => c.at as i64, "any" => c.any, "of" => &of }.to_variant()
