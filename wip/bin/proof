@@ -1,0 +1,10 @@
+#!/bin/bash
+# proof: everybody born in a new world, in main and in this branch with the two android houses left out: are they the same people?
+S=/tmp/claude-0/s/988394540130/scratchpad; export CARGO_TARGET_DIR=$S/base_target CARGO_PROFILE_QUICK_LTO=off
+for w in base nohouses; do
+  exec 4>$S/tb/heavy; flock 4
+  (cd $S/$w/rust && nice -n 2 cargo build --profile quick -p bloom_core --example people) > $S/proof_$w.log 2>&1 || { echo "$w does not compile"; grep -m3 -A6 "^error" $S/proof_$w.log; }
+  flock -u 4
+  cp $S/base_target/quick/examples/people $S/people_$w
+  mkdir -p $S/h_$w; (cd $S/$w/rust/crates/bloom_core && nice -n 2 $S/people_$w $S/h_$w folk > $S/proof_run_$w.log 2>&1); echo "$w: $(ls $S/h_$w | tr '\n' ' ') $(date +%H:%M:%S)"
+done

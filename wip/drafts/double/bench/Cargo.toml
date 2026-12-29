@@ -1,0 +1,19 @@
+[package]
+name = "headbench"
+version = "0.1.0"
+edition = "2021"
+[workspace]
+[lib]
+name = "headbench"
+[dependencies]
+glam = { version = "0.30", features = ["serde"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+rustc-hash = "2"
+[profile.quick]
+inherits = "dev"
+opt-level = 1
+debug = false
+codegen-units = 256
+[profile.quick.package."*"]
+opt-level = 3

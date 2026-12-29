@@ -1,0 +1,410 @@
+diff --git a/rust/crates/bloom_mill/src/flow.rs b/rust/crates/bloom_mill/src/flow.rs
+index 1402dff..b592f7c 100644
+--- a/rust/crates/bloom_mill/src/flow.rs
++++ b/rust/crates/bloom_mill/src/flow.rs
+@@ -9,7 +9,13 @@
+ //! * belts have a gate and not a brake: what is on them slides up to the gate and lies against the next. Only chains of cups and lifts stand as a whole;
+ //! * a siding is entered only if there is room in it; otherwise one goes on round. The Line is a ring with two places for every frame;
+ //! * whoever comes in from the side waits for a gap, and the ring does not wait for them.
++//!
++//! **In a great house** there is more ([`Gears`]), and all of it goes by the beat ([`crate::pulse`]): rings that are never filled, wheels with hooks that turn as a whole, walls on which everybody goes on by a box
++//! in the same moment, gates that shut a track while something rises through it; and at a switch somebody has to say by which way ([`Ask`]). How that moves is in `gears.rs`. In a town works there is none of it, and
++//! nothing here is any different for it.
+ 
++use crate::gears::{Ask, Gears, March, Step, Turn};
++use crate::pulse::Pulse;
+ use serde::{Deserialize, Serialize};
+ use std::collections::VecDeque;
+ 
+@@ -18,13 +24,16 @@ pub type Ms = u64;
+ pub type Um = u32;
+ pub type Tok = u32;
+ pub type St = u8;
+-pub type Tr = u8;
+-/// No station, no way.
+-pub const NO: u8 = 255;
++pub type Tr = u16;
++/// The number of a switch.
++pub type Nd = u16;
++/// No station; and no way.
++pub const NO: St = St::MAX;
++pub const NOWAY: Tr = Tr::MAX;
+ 
+ /// Where a way begins and ends: at a station, or at a switch.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+-pub enum End { At(St), Node(u8) }
++pub enum End { At(St), Node(Nd) }
+ 
+ /// What sort of way it is.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+@@ -45,6 +54,28 @@ pub enum Kind {
+     Line,
+     /// round plates in a slot along the floor: whoever stands on one goes with it
+     Plate,
++    /// from box to box along a wall: whoever is on it hangs at its beginning until the wall moves, and then all go on together ([`Gang`])
++    Drop,
++    /// what is blown through it goes twelve metres in a second
++    Pipe,
++}
++
++/// What may go on a way, where there are carriers of more than one sort: people hang in frames, whatever is being made stands on a table, heads ride in cups.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
++pub enum Car {
++    /// whatever comes
++    #[default]
++    Any,
++    Frame,
++    Table,
++    Both,
++    Cup,
++}
++impl Car {
++    /// Does something of that sort go on such a way?
++    pub fn takes(self, c: Car) -> bool {
++        self == Car::Any || self == c || self == Car::Both && matches!(c, Car::Frame | Car::Table)
++    }
+ }
+ 
+ /// A length of way between two places at which something is decided.
+@@ -73,6 +104,12 @@ pub struct Stretch {
+     pub floor: i8,
+     /// the stations that it goes past and that put something down on it there, if they do not do so at its beginning: which, by which of their ways out (a bit each), and how far along it that is
+     pub mouths: Vec<(St, u8, Um)>,
++    /// what may go on it
++    pub car: Car,
++    /// whoever has to wait for what goes past at its end waits so far before that
++    pub line: Um,
++    /// of a way that goes with the walls: so far along it one comes to the edge, and so far on it falls, or rises. Nothing: it goes level
++    pub fall: [Um; 2],
+ }
+ 
+ /// Who runs a machine.
+@@ -115,11 +152,13 @@ pub struct Graph {
+     on: Vec<Tr>,
+     /// for each switch the ring that comes into it, if one does
+     ring: Vec<Tr>,
++    /// what there is of it only in a great house
++    pub gears: Option<Box<Gears>>,
+ }
+ impl Graph {
+     pub fn new(posts: Vec<Stand>, ways: Vec<Stretch>, nodes: Vec<String>, on: &[(&str, &str)]) -> Graph {
+         let n = nodes.len();
+-        let mut way = vec![vec![NO; posts.len()]; n];
++        let mut way = vec![vec![NOWAY; posts.len()]; n];
+         for s in 0..posts.len() {
+             // (from its door backwards: how far it is from each switch, and by which way one sets out)
+             let mut far = vec![u64::MAX; n];
+@@ -134,10 +173,10 @@ impl Graph {
+                 if !better { break; }
+             }
+         }
+-        let find = |id: &str| ways.iter().position(|t| t.id == id).map_or(NO, |i| i as Tr);
+-        let on = nodes.iter().map(|n| on.iter().find(|o| o.0 == n).map_or(NO, |o| find(o.1))).collect();
+-        let ring = (0..n).map(|k| ways.iter().position(|t| t.main && t.to == End::Node(k as u8)).map_or(NO, |i| i as Tr)).collect();
+-        Graph { posts, ways, nodes, way, on, ring }
++        let find = |id: &str| ways.iter().position(|t| t.id == id).map_or(NOWAY, |i| i as Tr);
++        let on = nodes.iter().map(|n| on.iter().find(|o| o.0 == n).map_or(NOWAY, |o| find(o.1))).collect();
++        let ring = (0..n).map(|k| ways.iter().position(|t| t.main && t.to == End::Node(k as Nd)).map_or(NOWAY, |i| i as Tr)).collect();
++        Graph { posts, ways, nodes, way, on, ring, gears: None }
+     }
+     pub fn find(&self, id: &str) -> Option<St> {
+         self.posts.iter().position(|p| p.id == id).map(|i| i as St)
+@@ -163,12 +202,12 @@ impl Graph {
+         w.mouths.iter().find(|m| m.0 == s).map_or((w.outs, 0), |m| (m.1, m.2.min(w.um)))
+     }
+     /// The way that leads on from a switch to a station, by the shortest way.
+-    pub fn leads(&self, node: u8, to: St) -> Option<Tr> {
+-        Some(self.way[node as usize][to as usize]).filter(|t| *t != NO)
++    pub fn leads(&self, node: Nd, to: St) -> Option<Tr> {
++        Some(self.way[node as usize][to as usize]).filter(|t| *t != NOWAY)
+     }
+     /// Can one get to a station from the beginning of a way at all?
+     pub fn gets(&self, t: Tr, to: St) -> bool {
+-        match self.ways[t as usize].to { End::At(s) => s == to, End::Node(n) => self.way[n as usize][to as usize] != NO }
++        match self.ways[t as usize].to { End::At(s) => s == to, End::Node(n) => self.way[n as usize][to as usize] != NOWAY }
+     }
+     /// How far it is from the end of a way to the door of a station, in micrometres.
+     pub fn far(&self, t: Tr, to: St) -> Option<u64> {
+@@ -185,7 +224,8 @@ impl Graph {
+     /// What is wrong with it, in words.
+     pub fn check(&self) -> Vec<String> {
+         let mut bad = vec![];
+-        if self.ways.len() > 250 || self.posts.len() > 250 || self.nodes.len() > 250 { bad.push("too much for one house".into()); }
++        // (whoever is built into a station has its number in one byte of their berth, and there are others in it as well)
++        if self.ways.len() > 60_000 || self.posts.len() > 200 || self.nodes.len() > 60_000 { bad.push("too much for one house".into()); }
+         for (i, t) in self.ways.iter().enumerate() {
+             let fit = t.um / t.pitch.max(1) + 1;
+             if t.cap as u32 > fit { bad.push(format!("\"{}\" is to hold {} and has room for {fit}", t.id, t.cap)); }
+@@ -196,11 +236,11 @@ impl Graph {
+         for t in &self.ways { for (s, _, um) in &t.mouths { if *um > t.um || *s as usize >= self.posts.len() { bad.push(format!("somebody is to put something down on \"{}\" where it does not go", t.id)); } } }
+         for (i, p) in self.posts.iter().enumerate() { if self.posts[..i].iter().any(|o| o.id == p.id) { bad.push(format!("there are two called \"{}\"", p.id)); } }
+         for (n, id) in self.nodes.iter().enumerate() {
+-            let out: Vec<_> = self.ways.iter().filter(|t| t.from == End::Node(n as u8)).collect();
++            let out: Vec<_> = self.ways.iter().filter(|t| t.from == End::Node(n as Nd)).collect();
+             if out.is_empty() { bad.push(format!("nothing goes on from switch {id}")); }
+             // (without a way on, whoever is not called anywhere stands there and holds up all the others: only where everybody knows where they are going)
+-            if self.on[n] == NO && out.len() > 1 && self.ring[n] != NO { bad.push(format!("switch {id} is on a ring and has no way on")); }
+-            if !self.ways.iter().any(|t| t.to == End::Node(n as u8)) { bad.push(format!("nothing ever gets to switch {id}")); }
++            if self.on[n] == NOWAY && out.len() > 1 && self.ring[n] != NOWAY { bad.push(format!("switch {id} is on a ring and has no way on")); }
++            if !self.ways.iter().any(|t| t.to == End::Node(n as Nd)) { bad.push(format!("nothing ever gets to switch {id}")); }
+         }
+         bad
+     }
+@@ -278,6 +318,29 @@ pub struct Lane {
+     pub halt: bool,
+     /// whose coming to the door has been told last
+     rang: Tok,
++    /// in a great house: by which way whoever is first goes on, if somebody has said it; the place for them there is kept, and they are on their way over the switch; and whoever waits there has let somebody by already
++    #[serde(skip_serializing_if = "Option::is_none")]
++    pub turn: Option<Tr>,
++    #[serde(skip_serializing_if = "is_not")]
++    pub goes: bool,
++    #[serde(skip_serializing_if = "is_not")]
++    pub(crate) gave: bool,
++}
++impl Lane {
++    /// Whoever is first on it is asked for: once, until somebody asks again.
++    pub(crate) fn asks_for(&mut self, id: Tok) -> bool {
++        std::mem::replace(&mut self.rang, id) != id
++    }
++    pub(crate) fn is_asked_again(&mut self) {
++        self.rang = 0;
++    }
++    /// They are over the switch: whoever is next begins from the beginning.
++    pub(crate) fn is_let_over(&mut self) {
++        (self.turn, self.goes, self.gave, self.rang) = (None, false, false, 0);
++    }
++}
++fn is_not(b: &bool) -> bool {
++    !*b
+ }
+ 
+ /// Something has happened.
+@@ -286,7 +349,7 @@ pub enum Hap {
+     /// five seconds have gone by
+     Beat,
+     /// gone past a switch: whoever hangs there has seen what is at it
+-    Past(Tok, u8),
++    Past(Tok, Nd),
+     /// come to the door of a station, first in the queue: from here one looks in
+     Door(Tok, St),
+     /// it has nothing to do, and there may be something
+@@ -327,19 +390,40 @@ pub struct Flow<C> {
+     /// so many in the hundred faster than it was planned the Line goes just now
+     #[serde(default)]
+     pub rush: u16,
++    /// the beat of the house
++    #[serde(default, skip_serializing_if = "is_usual")]
++    pub pulse: Pulse,
++    /// how the wheels stand, and the walls, in a great house; and is the brake on that holds all the walls
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub wheels: Vec<Turn>,
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub gangs: Vec<March>,
++    #[serde(default, skip_serializing_if = "is_not")]
++    pub brake: bool,
+     #[serde(skip)]
+-    out: VecDeque<Hap>,
++    pub(crate) out: VecDeque<Hap>,
++    /// up to which beat everything has been done that is done on a beat
++    #[serde(default, skip_serializing_if = "is_nought")]
++    pub(crate) beaten: u64,
++    #[serde(skip)]
++    pub(crate) asks: VecDeque<Ask>,
++}
++fn is_usual(p: &Pulse) -> bool {
++    *p == Pulse::default()
++}
++fn is_nought(n: &u64) -> bool {
++    *n == 0
+ }
+ 
+ impl<C> Flow<C> {
+     pub fn new(g: &Graph) -> Flow<C> {
+-        Flow { now: 0, toks: vec![], next_id: 1, posts: vec![Post::default(); g.posts.len()], lanes: vec![Lane::default(); g.ways.len()], power: 255, still: vec![], rush: 0, out: VecDeque::new() }
++        Flow { now: 0, toks: vec![], next_id: 1, posts: vec![Post::default(); g.posts.len()], lanes: vec![Lane::default(); g.ways.len()], power: 255, still: vec![], rush: 0, pulse: Pulse::default(), wheels: vec![], gangs: vec![], brake: false, out: VecDeque::new(), beaten: 0, asks: VecDeque::new() }
+     }
+ 
+     // ------------------------------------------------------------- who is where
+ 
+     // (they stand in the order of their numbers: found by halves)
+-    fn at(&self, id: Tok) -> Option<usize> {
++    pub(crate) fn at(&self, id: Tok) -> Option<usize> {
+         self.toks.binary_search_by_key(&id, |t| t.id).ok()
+     }
+     pub fn get(&self, id: Tok) -> Option<&Token<C>> {
+@@ -368,13 +452,27 @@ impl<C> Flow<C> {
+     pub fn lift(&mut self, id: Tok) -> Where {
+         let was = self.tok(id).at;
+         match was {
+-            Where::On(t) => { let l = &mut self.lanes[t as usize]; l.q.retain(|q| q.0 != id); if l.rang == id { l.rang = 0; } }
++            Where::On(t) => {
++                let l = &mut self.lanes[t as usize];
++                let first = l.q.first().is_some_and(|q| q.0 == id);
++                l.q.retain(|q| q.0 != id);
++                if l.rang == id { l.rang = 0; }
++                if first { self.is_off(t); }
++                self.unhooks(id);
++            }
+             Where::In(s) => if let Some(r) = &mut self.posts[s as usize].run { for t in &mut r.toks { if *t == id { *t = 0; } } r.things.retain(|t| t.1 != id); },
+             _ => {}
+         }
+         self.tok_mut(id).at = Where::Floor;
+         was
+     }
++    /// Whoever was first on such a way has been lifted off it: if they had been let over the switch already, the place that was kept for them behind it is free again.
++    fn is_off(&mut self, t: Tr) {
++        let l = &mut self.lanes[t as usize];
++        let (to, went) = (l.turn.take(), std::mem::take(&mut l.goes));
++        l.gave = false;
++        if let (Some(to), true) = (to, went) { self.lanes[to as usize].owed -= 1; }
++    }
+     /// Whoever is kept at a station, by place.
+     pub fn kept(&self, s: St) -> impl Iterator<Item = (u16, &Token<C>)> {
+         self.toks.iter().filter_map(move |t| match t.at { Where::Kept(q, n) if q == s => Some((n, t)), _ => None })
+@@ -513,11 +611,14 @@ impl<C> Flow<C> {
+ 
+     fn soonest(&self, g: &Graph) -> Ms {
+         let mut dt = (self.now / BEAT + 1) * BEAT - self.now;
++        let gears = g.gears.as_deref();
++        if let Some(q) = gears { dt = dt.min(self.is_due(g, q)); }
+         for (i, l) in self.lanes.iter().enumerate() {
+-            if l.q.is_empty() || !self.moves(g, i) { continue; }
++            if l.q.is_empty() || !self.moves(g, i) || gears.is_some_and(|q| q.goes_by_itself(i)) { continue; }
+             let t = &g.ways[i];
+             let s = l.q[0].1;
+-            if s < t.um { dt = dt.min(((t.um - s) as u64).div_ceil(self.mm_s(t) as u64)); }
++            let end = if gears.is_some() { self.as_far_as(t, i) } else { t.um };
++            if s < end { dt = dt.min(((end - s) as u64).div_ceil(self.mm_s(t) as u64)); }
+             if let Some(n) = self.clears(g, i) { dt = dt.min(n.max(1)); }
+         }
+         for (i, p) in self.posts.iter().enumerate() {
+@@ -528,14 +629,16 @@ impl<C> Flow<C> {
+         dt
+     }
+     fn advance(&mut self, g: &Graph, dt: Ms) {
++        let gears = g.gears.as_deref();
+         for i in 0..self.lanes.len() {
+-            if self.lanes[i].q.is_empty() || !self.moves(g, i) { continue; }
++            if self.lanes[i].q.is_empty() || !self.moves(g, i) || gears.is_some_and(|q| q.goes_by_itself(i)) { continue; }
+             let t = &g.ways[i];
++            let end = if gears.is_some() { self.as_far_as(t, i) } else { t.um };
+             let by = (dt * self.mm_s(t) as u64).min(u32::MAX as u64 / 2) as u32;
+             let q = &mut self.lanes[i].q;
+             // (a chain goes no further than its first cup; and whoever waits at the mouth gets into the next one that is free)
+-            let by = if t.rigid { by.min(t.um - q[0].1) } else { by };
+-            let mut ahead = t.um + t.pitch;
++            let by = if t.rigid { by.min(end.saturating_sub(q[0].1)) } else { by };
++            let mut ahead = end + t.pitch;
+             for q in q.iter_mut() {
+                 q.1 = (q.1 + by).min(ahead.saturating_sub(t.pitch).max(q.1));
+                 ahead = q.1;
+@@ -545,47 +648,58 @@ impl<C> Flow<C> {
+             if self.runs(g, i) { if let Some(r) = self.posts[i].run.as_mut().filter(|r| !r.over) { r.t += dt; } }
+         }
+         self.now += dt;
++        if let Some(q) = gears { self.hangs_them(g, q); }
+     }
+     /// May whoever is at the end of way `i` go on to way `to` at switch `n`? Whoever comes in from the side needs a gap in the ring.
+-    fn gap(&self, g: &Graph, i: usize, n: u8, to: Tr) -> bool {
++    fn gap(&self, g: &Graph, i: usize, n: Nd, to: Tr) -> bool {
+         let ring = g.ring[n as usize];
+-        if ring == NO || ring as usize == i || !g.ways[to as usize].main || !self.moves(g, ring as usize) { return true; }
++        if ring == NOWAY || ring as usize == i || !g.ways[to as usize].main || !self.moves(g, ring as usize) { return true; }
+         let w = &g.ways[ring as usize];
+         self.lanes[ring as usize].q.first().is_none_or(|q| q.1 + w.pitch.min(w.um) <= w.um)
+     }
+-    /// The next thing that happens before `until`; none, and it is that time.
++    /// The next thing that happens before `until`; none, and it is that time. (In a great house nobody goes on at a switch as long as nobody says by which way: there it is [`crate::works::Works::next`].)
+     pub fn next(&mut self, g: &Graph, until: Ms) -> Option<Hap> {
++        loop { if let Step::Hap(h) = self.step(g, until)? { return Some(h); } }
++    }
++    /// The same; or something is asked, and is to be answered before anything else is done.
++    pub fn step(&mut self, g: &Graph, until: Ms) -> Option<Step> {
++        let gears = g.gears.as_deref();
+         loop {
+-            if let Some(h) = self.out.pop_front() { return Some(h); }
++            if let Some(a) = self.asks.pop_front() { return Some(Step::Ask(a)); }
++            if let Some(h) = self.out.pop_front() { return Some(Step::Hap(h)); }
++            if let Some(q) = gears { if self.on_the_beat(g, q) { continue; } }
+             // ---- whatever can go on at a switch goes on; the way with the lower number first
+             let mut went = false;
+             for i in 0..self.lanes.len() {
++                if let Some(q) = gears { went |= self.passes(g, q, i); continue; }
+                 let t = &g.ways[i];
+                 let End::Node(n) = t.to else { continue };
+                 let Some(id) = self.lanes[i].q.first().filter(|q| q.1 == t.um).map(|q| q.0) else { continue };
+                 if !self.moves(g, i) { continue; }
+-                let want = self.tok(id).to.map_or(NO, |s| g.way[n as usize][s as usize]);
++                let want = self.tok(id).to.map_or(NOWAY, |s| g.way[n as usize][s as usize]);
+                 let on = g.on[n as usize];
+-                let to = if want != NO && (self.room(g, want) || on == NO) { want } else { on };
+-                if to == NO || to as usize == i || !self.room(g, to) || !self.clear(g, to) || !self.gap(g, i, n, to) { continue; }
++                let to = if want != NOWAY && (self.room(g, want) || on == NOWAY) { want } else { on };
++                if to == NOWAY || to as usize == i || !self.room(g, to) || !self.clear(g, to) || !self.gap(g, i, n, to) { continue; }
+                 self.lanes[i].q.remove(0);
+                 self.lanes[i].rang = 0;
+                 self.put(id, to);
+                 self.out.push_back(Hap::Past(id, n));
+                 went = true;
+             }
+-            if went { continue; }
++            if went || !self.asks.is_empty() { continue; }
+             // ---- whoever is done with is let out as soon as the ways out are clear
+             for s in 0..self.posts.len() {
+                 let p = &self.posts[s];
+                 if p.told || p.stuck || !p.run.as_ref().is_some_and(|r| r.over) { continue; }
+-                if g.ways_out(s as St).all(|t| self.lanes[t as usize].owed == 0 || g.mouth(t, s as St).1 > 0 || self.clear(g, t)) { self.posts[s].told = true; self.out.push_back(Hap::Over(s as St)); }
++                if g.ways_out(s as St).all(|t| self.lanes[t as usize].owed == 0 || g.mouth(t, s as St).1 > 0 || self.is_open(g, t)) { self.posts[s].told = true; self.out.push_back(Hap::Over(s as St)); }
+             }
+             if !self.out.is_empty() { continue; }
+             // ---- a station with nothing in it, and perhaps somebody at its door
+             for s in 0..self.posts.len() {
++                // (in a great house on the beat, and the boxes of a row from the last to the first: one after the other, for each has to be rid of whoever was in it before the next one comes)
++                let s = gears.map_or(s, |q| q.order[s] as usize);
+                 let p = &self.posts[s];
+-                if p.run.is_none() && !p.asked && self.now >= p.not_before && self.runs(g, s) { self.posts[s].asked = true; self.out.push_back(Hap::Idle(s as St)); }
++                if p.run.is_none() && !p.asked && self.now >= p.not_before && self.runs(g, s) && gears.is_none_or(|q| self.may_begin(q, s)) { self.posts[s].asked = true; self.out.push_back(Hap::Idle(s as St)); }
+             }
+             if !self.out.is_empty() { continue; }
+             // ---- nothing more just now: on to whatever comes first
+@@ -625,7 +739,7 @@ impl<C> Flow<C> {
+             if l.q.windows(2).any(|q| q[0].1 < q[1].1) { return Err(format!("\"{}\": one has gone through another", w.id)); }
+             if l.q.iter().any(|q| q.1 > w.um) { return Err(format!("\"{}\": somebody has gone over the end of it", w.id)); }
+             seen.extend(l.q.iter().map(|q| (q.0, Where::On(i as Tr))));
+-            let owed = self.posts.iter().filter_map(|p| p.run.as_ref()).flat_map(|r| &r.owes).filter(|t| **t == i as Tr).count();
++            let owed = self.posts.iter().filter_map(|p| p.run.as_ref()).flat_map(|r| &r.owes).filter(|t| **t == i as Tr).count() + self.lanes.iter().filter(|l| l.goes && l.turn == Some(i as Tr)).count();
+             if owed != l.owed as usize { return Err(format!("\"{}\": {} places are bespoken, and {owed} are wanted", w.id, l.owed)); }
+         }
+         for (s, p) in self.posts.iter().enumerate() { seen.extend(p.run.iter().flat_map(|r| r.toks.iter().chain(r.things.iter().map(|t| &t.1))).filter(|t| **t != 0).map(|t| (*t, Where::In(s as St)))); }
+@@ -679,6 +793,7 @@ impl<C> Flow<C> {
+             match tr.get(i).copied().flatten() {
+                 Some(t) => {
+                     let w = &g.ways[t as usize];
++                    (l.turn, l.goes) = (None, false);
+                     for q in &mut l.q { q.1 = q.1.min(w.um); }
+                     while l.q.len() > w.cap as usize { lost.extend(l.q.pop().map(|q| q.0)); }
+                     self.lanes[t as usize] = l;
+diff --git a/rust/crates/bloom_mill/src/lib.rs b/rust/crates/bloom_mill/src/lib.rs
+index baae0df..fdd7da7 100644
+--- a/rust/crates/bloom_mill/src/lib.rs
++++ b/rust/crates/bloom_mill/src/lib.rs
+@@ -24,6 +24,7 @@ pub mod doll;
+ pub mod draw;
+ pub mod flow;
+ pub mod fly;
++pub mod gears;
+ pub mod growth;
+ pub mod hall;
+ pub mod heard;
+@@ -34,6 +35,10 @@ pub mod line;
+ pub mod paint;
+ pub mod phrases;
+ pub mod plan;
++pub mod plan_great;
++pub mod plan_great_roads;
++pub mod plan_great_ways;
++pub mod pulse;
+ pub mod ride;
+ pub mod rig;
+ pub mod score;

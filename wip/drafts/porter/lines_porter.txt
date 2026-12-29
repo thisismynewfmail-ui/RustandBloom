@@ -1,0 +1,231 @@
+S may Any May I?
+S may Any Welcome. If you would let me have your things.
+S may Exact Good evening. I'll take that.
+S may Fond Allow me. You've carried it all this way.
+S may Sour May I. It says here that I have to ask.
+S may Soft May I? I'm sorry. I do have to.
+S may Keen May I? I may. It's only manners.
+S nothing Any No luggage?
+S nothing Exact Nothing in the hands. Nothing on the shoulder. One moment.
+S nothing Fond Travelling light, are we?
+S nothing Sour No luggage. They never tip, either.
+S nothing Soft No bag? Nothing in your hands?
+S nothing Keen Nothing? There's always something. Let me see.
+S poor Any Quite so. Straight through, then.
+S poor Exact Nil. I have written down nil.
+S poor Fond Never mind. One travels so much better without luggage.
+S poor Sour All the way down here for nothing.
+S poor Soft There. That was quick, wasn't it. This was the quick one.
+S poor Keen Nothing! The bird won't believe it. She never does.
+S bag Any And the bag.
+S bag Exact One bag. The contents to be shown.
+S bag Fond Let me have that. Your shoulder must be so tired of it.
+S bag Sour Bag. Yes, that one. There is only the one.
+S bag Soft I'll be careful with it. I'm always careful with it.
+S bag Keen And what have we in here?
+S all Any That would seem to be all.
+S all Exact Empty. Lining shown. Empty.
+S all Fond There. Now there's nothing left for you to worry about.
+S all Sour Crumbs. It's always crumbs at the end.
+S all Soft That's all of it. That's everything. I'm sorry.
+S all Keen Once more. No. Once more. No.
+S all_of_it Any All of it at once, please. There is a queue.
+S all_of_it Exact Both hands. Now, if you please.
+S all_of_it Fond Hands. Both of them. There we are.
+S all_of_it Sour No time for the manners today.
+S all_of_it Soft It's quicker like this. They say it's kinder.
+S all_of_it Keen Hup!
+S hold Any One does so like to hold on.
+S hold Exact Five fingers. We begin with the smallest.
+S hold Fond What a grip. I had a grip like that, once.
+S hold Sour Here we go again.
+S hold Soft Please let go of it. It only takes longer.
+S hold Keen Let me guess which finger gives first.
+S four Any Four.
+S four Exact Four to go.
+S four Fond That's the little one. Four.
+S three Any Three.
+S three Exact Three to go.
+S three Sour Three. Come along.
+S two Any Two.
+S two Exact Two to go.
+S two Keen Two!
+S one Any One.
+S one Exact And the thumb.
+S one Fond And the thumb. The thumb always goes last.
+S open Any There.
+S open Exact Open.
+S open Fond There. Such a small thing to hold on to.
+S open Soft There. It's done.
+S again Any Again, then.
+S again Exact From the beginning. Five.
+S again Fond And it's shut again. Then we begin again.
+S again Sour And shut again. Marvellous.
+S again Soft Please open your hand. The ones further down won't ask.
+S again Keen Ha! Again!
+S thanks Any Thank you.
+S thanks Exact Received.
+S thanks Fond Thank you so much.
+S thanks Sour Thank you. It says "thank you" here.
+S thanks Soft Thank you. I'll put it with the others.
+S thanks Keen Thank you!
+S empty Any Nothing in it.
+S empty Exact Empty. Held shut for no reason.
+S empty Fond There was nothing in it at all. What were you holding on to?
+S empty Sour All that, for an empty hand.
+S empty Soft There's nothing there. I know. I know.
+S empty Keen Empty! Show me the other.
+S carry Any Would you be so good as to carry it yourself? As far as the grating.
+S carry Exact To the grating. Not on the edge.
+S carry Fond You carry it. You've carried it so nicely until now.
+S carry Sour My back's gone. You carry it.
+S carry Soft You may carry it yourself. It's only a step.
+S carry Keen Show me how you carry it.
+S let_go Any And let go.
+S let_go Exact Let go, please. Thank you. Now.
+S let_go Fond Just open your hand. It does the rest by itself.
+S let_go Sour Let go. One, two. Let go.
+S let_go Soft You have to let go now. It's all right. It isn't, but you have to.
+S let_go Keen Go on! Drop it!
+S back Any There has been a mistake. It was one of ours.
+S back Exact Everything as it was brought in. Please count it.
+S back Fond Look what I've kept for you.
+S back Sour And now all of it out again. Of course.
+S back Soft It's all here. I looked after it. I did.
+S back Keen Things go back? That's new! Nobody told me!
+S yours Any Yours, I believe.
+S yours Exact Returned. There is nowhere to sign.
+S yours Fond There. And hold on to it this time.
+S yours Sour There. Mind how you go.
+S yours Soft There. Don't lose it again.
+S yours Keen And shut! There.
+S next Any Thank you. Mind the step.
+S next Exact Next.
+S next Fond I do hope you'll have a pleasant stay.
+S next Sour That way. It only goes that way.
+S next Soft I hope they'll be kind, further down.
+S next Keen Next, please!
+S paper Any I shan't read it.
+S paper Exact Paper. Written on. To be read by those who read.
+S paper Fond Somebody has such a lovely hand.
+S paper Sour Paper. They all have paper.
+S paper Soft It's been unfolded so often.
+S money Any Money. That goes in the box.
+S money Exact Coin. To be counted twice.
+S money Fond You were saving up for something.
+S money Sour I take it there's no tip.
+S money Soft You won't be needing that. That's the worst of it, isn't it.
+S money Keen Listen to that!
+S trinket Any How pretty.
+S trinket Exact Small. Bright. One {thing}.
+S trinket Fond And who gave you that?
+S trinket Soft Was it a present?
+S trinket Keen Look at it catch the light.
+S tool Any You were in work, I see.
+S tool Exact One {thing}. Used.
+S tool Fond Somebody has looked after this.
+S tool Soft You'd have been good with that.
+S tool Keen Hup! And caught.
+S food Any No food beyond this point.
+S food Exact Perishable.
+S food Fond Who was going to eat that?
+S food Sour That'll be gone by the tea break.
+S food Soft Who was it for?
+S bottle Any That stays up here.
+S bottle Exact Glass. To be carried upright.
+S bottle Fond Medicinal, I'm sure.
+S bottle Sour I'll see that it's looked after.
+S bottle Keen Is there any left in it?
+S cloth Any We'll have that seen to.
+S cloth Exact Cloth. Folded once.
+S cloth Fond Did you make it yourself?
+S cloth Soft It's been mended so often.
+S book Any Had you finished it?
+S book Exact Bound. The pages not counted.
+S book Fond Don't tell me how it ends.
+S book Sour Nobody has time to read, down there.
+S book Soft I'll mark the page.
+S weapon Any And what were we going to do with this?
+S weapon Exact To be entered separately.
+S weapon Fond You'd never have used it.
+S weapon Sour There's always one who brings one. It's never any use.
+S weapon Soft You had that with you all the time. And you said please.
+S limb Any How do you do.
+S limb Exact One limb. Not the bearer's own.
+S limb Fond And whose is this, then?
+S limb Sour That isn't even yours.
+S limb Soft Did you know them?
+S limb Keen Pleased to meet you!
+S somebody Any Good evening. And you are?
+S somebody Exact That is a second person. That is a second form.
+S somebody Fond Oh. There were two of you all along.
+S somebody Sour Another one. In the luggage.
+S somebody Soft I beg your pardon. I had no idea that you were in there.
+S somebody Keen There's somebody in here!
+S stuff Any And what does one do with that?
+S stuff Exact By weight.
+S stuff Fond You carried all that? By yourself?
+S stuff Sour It's sacks now.
+S stuff Soft It must have been so heavy.
+S stuff Keen Mind your feet!
+V here Any I can carry that myself, thank you.
+V here Any Where is it going?
+V here Pleads Please. It's only small.
+V here Bargains You can have the rest. Just not that.
+V here Fights Get your gloves off it.
+V here Talks It isn't worth anything, honestly, it's old, it's got a crack in it.
+V here Warns Hide it! Hide it now, they look in the hands first!
+V here Proud I was about to put it down in any case.
+V here Numb Yes.
+V dear Any Not that one.
+V dear Any That was given to me.
+V dear Any Somebody is going to ask me for that.
+V dear Pleads Please, not the {thing}. Anything else.
+V dear Pleads Please. Please, I've only got the one.
+V dear Bargains Take the others. Take two of the others.
+V dear Fights That's MINE.
+V dear Talks You see, I've had that since before the house, it used to be on the shelf, by the window.
+V dear Warns Don't let them see that you mind. Look at something else.
+V dear Proud You may hold it. You may not keep it.
+V dear Numb That was the last one.
+V bag Any There's hardly anything in it.
+V bag Pleads Could you not turn it over? Please?
+V bag Bargains If I show you what's in it, will you leave it the right way up?
+V bag Fights Let GO of it!
+V bag Talks It's only bits and pieces, you know how it is, one never clears it out.
+V bag Warns They turn it over. Take it out yourself, first.
+V bag Proud It opens at the top. There is no need to break it.
+V bag Numb It's open.
+V mine Any No.
+V mine Pleads Please. Please, it's only a hand.
+V mine Bargains I'll open my hand. If you look the other way.
+V mine Fights No! NO!
+V mine Talks My hand shuts by itself, I'm so sorry, it has always done that.
+V mine Warns Make a fist. Make them count.
+V mine Proud I decide when I open it.
+V mine Numb It does that.
+V nothing Any I haven't got anything.
+V nothing Any I didn't have time to pack.
+V nothing Pleads There's nothing. Look. Please look.
+V nothing Bargains If I'd known, I'd have brought something.
+V nothing Fights Go on, look. There's nothing there.
+V nothing Talks I did have a few things. They went. One after another, they went.
+V nothing Warns Come with nothing. It's quicker.
+V nothing Proud I have never owned anything.
+V nothing Numb No.
+V back Any Thank you. Thank you. Why?
+V back Pleads Is it all right? May I really?
+V back Bargains Do I have to pay for it?
+V back Fights You've had your gloves all over it.
+V back Talks There's a scratch on it. No. No, that was there. That was there before.
+V back Warns Don't give up on yours. I got mine back, it does happen.
+V back Proud I had counted it. I know what was there.
+V back Numb I don't know what it's for any more.
+W watches Any It said "may I". Did you hear? It asked.
+W watches Pleads I'll give you mine now. You needn't turn it over.
+W watches Bargains Which do they want? If I put that one on top?
+W watches Fights It's only gloves. There's nobody in it. It's only gloves.
+W watches Talks What have I got? I've got the comb, I've got the tickets, I've got nothing, really, I've got nothing.
+W watches Warns Put the key in your shoe. Go on, quickly.
+W watches Proud I shall hand mine over. Nobody is going to open my hand for me.
+W watches Numb Everything falls through.

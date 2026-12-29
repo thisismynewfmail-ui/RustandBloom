@@ -1,0 +1,92 @@
+porter one: hose 0 (spine.0) at 3.37: 51 degrees about itself, and swings 1
+porter one: hose 0 (spine.0) at 3.40: 94 degrees about itself, and swings 1
+porter one: hose 0 (spine.0) at 3.43: 66 degrees about itself, and swings 1
+porter one: hose 0 (spine.0) at 3.47: 29 degrees about itself, and swings 1
+porter one: hose 0 (spine.0) at 4.53: 27 degrees about itself, and swings 0
+porter one: hose 0 (spine.0) at 4.57: 30 degrees about itself, and swings 0
+porter one: hose 0 (spine.0) at 4.60: 28 degrees about itself, and swings 0
+porter all: hose 0 (spine.0) at 3.53: 28 degrees about itself, and swings 1
+porter all: hose 0 (spine.0) at 3.57: 55 degrees about itself, and swings 1
+porter all: hose 0 (spine.0) at 3.60: 77 degrees about itself, and swings 1
+porter all: hose 0 (spine.0) at 3.63: 53 degrees about itself, and swings 1
+porter all: hose 0 (spine.0) at 3.67: 27 degrees about itself, and swings 1
+porter hold: hose 0 (spine.0) at 4.20: 27 degrees about itself, and swings 1
+porter hold: hose 0 (spine.0) at 4.23: 40 degrees about itself, and swings 1
+porter hold: hose 0 (spine.0) at 4.27: 48 degrees about itself, and swings 1
+porter hold: hose 0 (spine.0) at 4.30: 42 degrees about itself, and swings 1
+porter hold: hose 0 (spine.0) at 4.33: 30 degrees about itself, and swings 1
+porter hold: hose 0 (spine.0) at 5.43: 25 degrees about itself, and swings 0
+porter hold: hose 0 (spine.0) at 10.93: 27 degrees about itself, and swings 0
+porter hold: hose 0 (spine.0) at 10.97: 26 degrees about itself, and swings 0
+porter hold: hose 0 (spine.0) at 31.10: 28 degrees about itself, and swings 1
+porter hold: hose 0 (spine.0) at 31.13: 28 degrees about itself, and swings 1
+porter carry: hose 0 (spine.0) at 3.87: 32 degrees about itself, and swings 1
+porter carry: hose 0 (spine.0) at 3.90: 68 degrees about itself, and swings 1
+porter carry: hose 0 (spine.0) at 3.93: 83 degrees about itself, and swings 1
+porter carry: hose 0 (spine.0) at 3.97: 45 degrees about itself, and swings 1
+porter carry: hose 0 (spine.0) at 5.13: 26 degrees about itself, and swings 0
+porter carry: hose 0 (spine.0) at 5.17: 26 degrees about itself, and swings 0
+porter back: hose 0 (spine.0) at 4.07: 27 degrees about itself, and swings 1
+porter back: hose 0 (spine.0) at 4.10: 54 degrees about itself, and swings 1
+porter back: hose 0 (spine.0) at 4.13: 77 degrees about itself, and swings 1
+porter back: hose 0 (spine.0) at 4.17: 53 degrees about itself, and swings 1
+porter back: hose 0 (spine.0) at 4.20: 27 degrees about itself, and swings 1
+porter back: hose 0 (spine.0) at 5.37: 26 degrees about itself, and swings 0
+porter back: hose 0 (spine.0) at 7.20: 28 degrees about itself, and swings 0
+porter back: hose 0 (spine.0) at 7.23: 28 degrees about itself, and swings 0
+porter by itself, 5: hose 0 (spine.0) at 4.40: 35 degrees about itself, and swings 0
+porter by itself, 5: hose 0 (spine.0) at 4.43: 54 degrees about itself, and swings 0
+porter by itself, 5: hose 0 (spine.0) at 4.47: 63 degrees about itself, and swings 0
+porter by itself, 5: hose 0 (spine.0) at 4.50: 47 degrees about itself, and swings 0
+porter by itself, 5: hose 0 (spine.0) at 4.53: 29 degrees about itself, and swings 0
+porter by itself, 5: hose 0 (spine.0) at 21.90: 25 degrees about itself, and swings 0
+porter by itself, 5: hose 0 (spine.0) at 21.93: 33 degrees about itself, and swings 0
+porter by itself, 5: hose 0 (spine.0) at 21.97: 35 degrees about itself, and swings 0
+porter by itself, 5: hose 0 (spine.0) at 22.00: 26 degrees about itself, and swings 0
+porter by itself, 6: hose 0 (spine.0) at 4.40: 35 degrees about itself, and swings 0
+porter by itself, 6: hose 0 (spine.0) at 4.43: 54 degrees about itself, and swings 0
+porter by itself, 6: hose 0 (spine.0) at 4.47: 63 degrees about itself, and swings 0
+porter by itself, 6: hose 0 (spine.0) at 4.50: 48 degrees about itself, and swings 0
+porter by itself, 6: hose 0 (spine.0) at 4.53: 30 degrees about itself, and swings 0
+porter by itself, 7: hose 0 (spine.0) at 4.40: 33 degrees about itself, and swings 0
+porter by itself, 7: hose 0 (spine.0) at 4.43: 53 degrees about itself, and swings 0
+porter by itself, 7: hose 0 (spine.0) at 4.47: 63 degrees about itself, and swings 0
+porter by itself, 7: hose 0 (spine.0) at 4.50: 49 degrees about itself, and swings 0
+porter by itself, 7: hose 0 (spine.0) at 4.53: 31 degrees about itself, and swings 0
+porter by itself, 8: hose 0 (spine.0) at 4.40: 37 degrees about itself, and swings 0
+porter by itself, 8: hose 0 (spine.0) at 4.43: 56 degrees about itself, and swings 0
+porter by itself, 8: hose 0 (spine.0) at 4.47: 65 degrees about itself, and swings 0
+porter by itself, 8: hose 0 (spine.0) at 4.50: 51 degrees about itself, and swings 0
+porter by itself, 8: hose 0 (spine.0) at 4.53: 33 degrees about itself, and swings 0
+porter by itself, 9: hose 0 (spine.0) at 4.40: 31 degrees about itself, and swings 1
+porter by itself, 9: hose 0 (spine.0) at 4.43: 67 degrees about itself, and swings 1
+porter by itself, 9: hose 0 (spine.0) at 4.47: 99 degrees about itself, and swings 1
+porter by itself, 9: hose 0 (spine.0) at 4.50: 58 degrees about itself, and swings 1
+porter by itself, 9: hose 0 (spine.0) at 4.53: 28 degrees about itself, and swings 1
+porter by itself, 9: hose 0 (spine.0) at 21.77: 157 degrees about itself, and swings 0
+porter by itself, 9: hose 0 (spine.0) at 21.80: 136 degrees about itself, and swings 0
+porter by itself, 10: hose 0 (spine.0) at 4.40: 34 degrees about itself, and swings 1
+porter by itself, 10: hose 0 (spine.0) at 4.43: 71 degrees about itself, and swings 1
+porter by itself, 10: hose 0 (spine.0) at 4.47: 99 degrees about itself, and swings 1
+porter by itself, 10: hose 0 (spine.0) at 4.50: 56 degrees about itself, and swings 1
+porter by itself, 10: hose 0 (spine.0) at 4.53: 26 degrees about itself, and swings 1
+porter by itself, 10: hose 0 (spine.0) at 21.73: 29 degrees about itself, and swings 1
+porter by itself, 10: hose 0 (spine.0) at 21.77: 32 degrees about itself, and swings 0
+porter by itself, 10: hose 0 (spine.0) at 21.80: 29 degrees about itself, and swings 0
+porter by itself, 11: hose 0 (spine.0) at 4.40: 32 degrees about itself, and swings 1
+porter by itself, 11: hose 0 (spine.0) at 4.43: 69 degrees about itself, and swings 1
+porter by itself, 11: hose 0 (spine.0) at 4.47: 100 degrees about itself, and swings 1
+porter by itself, 11: hose 0 (spine.0) at 4.50: 60 degrees about itself, and swings 1
+porter by itself, 11: hose 0 (spine.0) at 4.53: 31 degrees about itself, and swings 1
+porter by itself, 11: hose 0 (spine.0) at 21.67: 35 degrees about itself, and swings 1
+porter by itself, 11: hose 0 (spine.0) at 21.70: 171 degrees about itself, and swings 1
+porter by itself, 11: hose 0 (spine.0) at 21.73: 78 degrees about itself, and swings 1
+porter by itself, 12: hose 0 (spine.0) at 4.40: 32 degrees about itself, and swings 0
+porter by itself, 12: hose 0 (spine.0) at 4.43: 52 degrees about itself, and swings 0
+porter by itself, 12: hose 0 (spine.0) at 4.47: 62 degrees about itself, and swings 0
+porter by itself, 12: hose 0 (spine.0) at 4.50: 47 degrees about itself, and swings 0
+porter by itself, 12: hose 0 (spine.0) at 4.53: 29 degrees about itself, and swings 0
+porter by itself, 12: hose 0 (spine.0) at 21.73: 66 degrees about itself, and swings 1
+porter by itself, 12: hose 0 (spine.0) at 21.77: 168 degrees about itself, and swings 1
+porter by itself, 12: hose 0 (spine.0) at 21.80: 38 degrees about itself, and swings 0
+91 of them

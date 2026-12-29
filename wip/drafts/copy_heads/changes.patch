@@ -1,0 +1,158 @@
+diff --git a/docs/systems/machines-with-heads.md b/docs/systems/machines-with-heads.md
+index 0e6da4b..3c0ec42 100644
+--- a/docs/systems/machines-with-heads.md
++++ b/docs/systems/machines-with-heads.md
+@@ -52,6 +52,21 @@ says whether there is anybody. It is the same everywhere, and so are the first s
+ `Manner` is how a mood moves: whoever is glad goes all the way, whoever is afraid goes too far and keeps close to her own face, and whoever has given up stops half way, and then
+ the house finishes it. `alive` is what every collar does by itself all the time.
+ 
++## Who is in them
++
++When a world begins there is somebody in half of the lamps, on many of the racks and in a few of everything else (`people_the_places` in `life/comedown.rs`, and [another page](androids-carried.md)). After
++everybody else, with dice of their own, so that nobody who is there is anybody else for it, come those without whom there would be nobody in most of the tills (`and_more`). Then there is somebody awake
++
++* in **two of three** of the tills, terminals, answering boxes, question posts, fortune boxes and signals where there are people about who want something of them: in a shop or an office in which somebody works, beside a
++  door behind which somebody lives, and in the street (`AT_WORK`, `wanted_there`);
++* and in a town or a capital in two glass bells and two waking frames at the least, if there are so many (`TO_BE_SEEN`).
++
++No town has more of them for that than a fifth of those who live there (`AT_MOST`); where that is not enough, every sort gets the same share of it. @COUNT@
++
++A world that was put away before there were so many has them once, when it is next opened (`manned` in `save.rs`). **Nobody is ever put where somebody has been taken out.** From now on those places are written down
++until there is somebody in them again (`emptied` in `save.rs`, `Roll::left` in `life/berth.rs`). In a world from before that one goes by those who are gone: if somebody who belongs to a house is not in anything any
++more, nobody new comes into that house; and if it is somebody out of the street, only into what the player has never been near.
++
+ ## How a use of one goes
+ 
+ It is the same whether the player asks, a customer with a coin, somebody who has lost their way, or whoever is in there and has thought of it by herself.
+@@ -76,11 +91,21 @@ is worked out anew each time (`how_they_stand`): is the shop shut, who may cross
+ one can have done there (`BUTTONS`, `to_be_had_of`), as well as somebody to talk to; for some of them one has to have a say in it (`THEIRS`). Wiping her face and seeing to her
+ contacts is anybody's to do (`SEEN_TO`), if they can reach that high.
+ 
+-**Everybody else** does it on foot. A customer goes up to the till and pays there (`pays_at`), somebody who does not know the way asks at the post (`steps_to_the_post`), whoever
+-visits rings (`steps_to_the_bell`), a buyer has them come forward on the rack, one after the other, and says which (`has_them_come_forward`). Whoever comes past stops at one now
+-and then without wanting anything (`somebody_stops_at_it`); towards evening whoever goes round with the lamps finds the switch of one that has gone out, and in a house whoever
+-works there does, once a day (`somebody_finds_the_switch`); and once a day somebody of the house winds the glass (`somebody_winds_it`). A till has seen a hand in the drawer, and a
+-signal holds up a cart that has not stopped for it. And they do things of their own: a lamp looks after somebody as far as the corner, and a pace further; a signal lets one across
++**Everybody else** does it on foot, by themselves, and all day long. Whoever has bought or eaten something goes up to the till and pays there (`pays_at`), and so does whoever comes in where that costs something
++(`steps_to_come_in`); some want to know first what it comes to. Whoever does not know the way asks at the post (`steps_to_the_post`). Whoever visits rings (`steps_to_the_bell`), and at a house that is open to
++everybody some do as well: strangers, and whoever knows whoever is in the box (`some_ring_first`). Most of those who come to read or to learn ask the terminal first, and so do many strangers
++(`steps_to_the_files`). A buyer has them come forward on the rack, one after the other, and says which (`has_them_come_forward`). Whoever comes past stops at one now and then without wanting anything, looks into
++a heap, holds something out to the till (`somebody_stops_at_it`).
++
++**Whoever works or lives where one stands** has something to do about it every hour or two (`somebody_sees_to_it`): looks something up or files it, tries a face in the frame, takes a cloth to the glass, goes over
++those on a rack, turns over what lies in a heap, counts out the till before the shop shuts. It is whoever is nearest and can be spared, and they go back to their bench afterwards. Towards evening whoever goes round
++with the lamps finds the switch of one that has gone out, and in a house whoever works there does, once a day (`somebody_finds_the_switch`); and once a day somebody of the house winds the glass (`somebody_winds_it`).
++
++What anybody asks goes by who they are, what they are about and what they have in their hand (`would_put`), and it is never what was asked of it last. Whoever cannot get at it does what they have come for without
++it. Nobody looks through all the people for any of this: it is looked at once a second for those that are near, and what is not due yet costs nothing.
++
++And they do things of their own. A till has seen a hand in the drawer, and a
++signal holds up a cart that has not stopped for it. A lamp looks after somebody as far as the corner, and a pace further; a signal lets one across
+ who walks up to it, now and then also when nothing is coming; the box beside a door knows whoever lives there when they come home, and does not ask who that is
+ (`somebody_comes_home`). Whoever waits in a waking frame is put out when the house shuts, and somebody wakes them when it opens. Out of sight none of that is played: the same comes
+ of it by arithmetic, as with everything ([carried](androids-carried.md)).
+@@ -186,6 +211,11 @@ godot --headless --path godot --fixed-fps 20 -- play drill=attended,attended_far
+ godot --headless --path godot -- play drill=double_house,double_below,double_half,double_kept,double_others seed=5 culture=2 patience=400
+ ```
+ 
++`attended_day hours=17` is a day in a town, from one corner to the next, in which nobody is told to do anything. It counts what all of them are asked for (`used` in `heads_ready`, from `Stage::used_so_far`), and it is red if
++fewer than nine sorts of the eleven have been about something, or if people have not gone up to the tills, the terminals and the answering boxes many times. The same without a picture and in a few minutes:
++`TRIAL=street CULTURE=3 FROM=7 HOURS=17 cargo test -p bloom_core -- life::doing::tests::a_day_in_a_town --nocapture`. How many of each there are in every town, and what it costs to have them, is said by the two tests in
++`life/comedown.rs` that are only run when they are asked for (`-- --ignored how_many_there_are what_it_costs`).
++
+ The first goes through everything that can be asked of any of them, by anybody: it is paid for at once and said at its second, whoever walks off has nothing, a customer is answered
+ as the player is, somebody is taken out in the middle of it, six of them in one street cost next to nothing. The second does it with real keys in a real street
+ (`godot/scripts/drill_attended.gd`). `attended_album out=/somewhere` makes two pictures of each of them at work, in a window. To look at one by itself: `mode=mill make=till`
+diff --git a/godot/scripts/drill_attended.gd b/godot/scripts/drill_attended.gd
+index a73182e..a1e0ffb 100644
+--- a/godot/scripts/drill_attended.gd
++++ b/godot/scripts/drill_attended.gd
+@@ -640,7 +640,7 @@ func _attended_by() -> void:
+ 		w.live(false, 1.0)
+ 		var all: Array = w.heads_about(c)
+ 		w.set_time(11.0, 0.8)
+-		for q: Array in [["till", "sale", ["sale", "short"]], ["post", "hour", ["hour"]], ["fortune", "tell", ["tell", "ninth", "stuck", "broke"]], ["terminal", "sum", ["sum"]], ["bell", "look", ["look", "close"]], ["niche", "answer", ["answer", "nobody", "refuse", "lie", "friend"]], ["frame", "test", ["test"]], ["rack", "read", ["read"]], ["heap", "look", ["look"]]]:
++		for q: Array in [["till", "sale", ["sale", "short", "price"]], ["post", "hour", ["hour"]], ["fortune", "tell", ["tell", "ninth", "stuck", "broke"]], ["terminal", "sum", ["sum"]], ["bell", "look", ["look", "close"]], ["niche", "answer", ["answer", "nobody", "refuse", "lie", "friend"]], ["frame", "test", ["test"]], ["rack", "read", ["read"]], ["heap", "look", ["look"]]]:
+ 			if not q[0] in _makes():
+ 				continue
+ 			var v := all.filter(func(e): return e["make"] == q[0] and e["place"] == 0)
+diff --git a/rust/crates/bloom_core/src/life/comedown.rs b/rust/crates/bloom_core/src/life/comedown.rs
+index 36d3e57..42dfaa9 100644
+--- a/rust/crates/bloom_core/src/life/comedown.rs
++++ b/rust/crates/bloom_core/src/life/comedown.rs
+@@ -659,6 +659,46 @@ mod tests {
+         }
+     }
+ 
++    /// In a world from before that they come once, when it is opened; and nobody comes where somebody has been taken out: not into a place of which that is written down, not into a house out of which somebody is gone who belongs
++    /// there, and in the street, if one of those is gone, only into what the player has never been by.
++    #[test]
++    fn nobody_comes_where_somebody_has_been_taken_out() {
++        let s = world(5);
++        let (land, clock, lots, before) = (s.land.clone(), s.clock, s.lots.clone(), last_to_come(&s) as usize);
++        let mut old = s.people[..before].to_vec();
++        old.iter_mut().for_each(|p| p.ties.retain(|t| (t.who as usize) < before));
++        let is_in = |p: &Person| match p.droid.as_ref().map(|d| d.berth) { Some(Berth::Set(q, _)) => q, _ => 0 };
++        let come = |change: &dyn Fn(&mut Vec<Person>), left: &[(u32, u8)], looked: &[u32]| -> Vec<Person> {
++            let mut all = old.clone();
++            change(&mut all);
++            and_more(&land, &mut all, &lots, &clock, 5, left, looked);
++            all.split_off(before)
++        };
++        let all = come(&|_| {}, &[], &[]);
++        assert!(all.len() > 200 && all.iter().zip(&s.people[before..]).all(|(a, b)| a.given == b.given && is_in(a) == is_in(b)), "they are the same as in a new world");
++        // ---- of one place it is written down
++        let one = all.iter().find(|p| p.perch.as_ref().is_some_and(|k| k.kind == Some(p::HEAD_TILL))).expect("a till").clone();
++        let v = come(&|_| {}, &[(is_in(&one), 0)], &[]);
++        assert!(v.len() + 1 >= all.len() && v.iter().all(|p| is_in(p) != is_in(&one)));
++        // ---- somebody belongs to that house, and is not in anything there any more
++        let home = one.home.expect("a shop");
++        let l = (home.town, home.lot);
++        let gone = old.iter().position(|p| p.town == home.town && is_in(p) != 0 && p.perch.as_ref().is_some_and(|k| k.kind.is_some())).expect("somebody in that town");
++        let v = come(&|all| { let d = all[gone].droid.as_mut().expect("made"); (d.berth, d.firm) = (Berth::Held(PLAYER), Some(l)); }, &[], &[]);
++        assert!(!v.is_empty() && v.iter().all(|p| p.home.is_none_or(|h| (h.town, h.lot) != l)));
++        // ---- and somebody out of the street
++        let ti = home.town;
++        let hall = (ti, town_house(&land, ti));
++        let street: FxHashSet<u32> = berths::in_street(&land.towns[ti as usize]).into_iter().filter(|q| AT_WORK.contains(&q.kind)).map(|q| q.prop).collect();
++        let outside = |v: &[Person]| -> Vec<u32> { v.iter().map(is_in).filter(|q| street.contains(q)).collect() };
++        let there = outside(&all);
++        assert!(!there.is_empty(), "nobody has come into the street");
++        let takes = |all: &mut Vec<Person>| { let d = all[gone].droid.as_mut().expect("made"); (d.berth, d.firm) = (Berth::Held(PLAYER), Some(hall)); };
++        assert!(outside(&come(&takes, &[], &[])).is_empty(), "nobody knows where the player has been");
++        let seen: Vec<u32> = there[..1].to_vec();
++        assert!(outside(&come(&takes, &[], &seen)).iter().all(|q| !seen.contains(q)));
++    }
++
+     /// How many of each sort there are in every town of theirs, wherever they stand: there / with somebody in before the last ones came / with somebody in now / awake. Of two worlds. (Every house has to be drawn for it:
+     /// a minute or two.)
+     #[test]
+diff --git a/rust/crates/bloom_core/src/life/doing.rs b/rust/crates/bloom_core/src/life/doing.rs
+index fabe9f3..d951905 100644
+--- a/rust/crates/bloom_core/src/life/doing.rs
++++ b/rust/crates/bloom_core/src/life/doing.rs
+@@ -1720,7 +1720,10 @@ impl Stage {
+         let l = self.soc.land.lot_at(foot.x.floor() as i32, foot.z.floor() as i32);
+         // (nobody counts out the till in the middle of the day)
+         let shuts = l.is_some_and(|l| self.soc.keeps_open(l, now) && !self.soc.keeps_open(l, now + 1.2 * crate::time::HOUR));
+-        if q.kind == p::HEAD_TILL && !shuts { return }
++        if q.kind == p::HEAD_TILL && !shuts {
++            self.heads.busy.due.insert(prop, now + 0.2 * crate::time::HOUR);
++            return;
++        }
+         let theirs = |s: &Self, w: Id| match l {
+             Some(l) => s.soc.p(w).home.is_some_and(|h| (h.town, h.lot) == l) || s.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&w)),
+             // (what lies on ground that is nobody's is anybody's to go through)
+@@ -1729,7 +1732,11 @@ impl Stage {
+         let mut v: Vec<(f32, Id)> = self.near(foot, far).filter(|s| s.kind == Being::Person && !s.head && !s.down && (s.pos.y - foot.y).abs() < 2.5).map(|s| ((s.pos - foot).length(), s.id)).collect();
+         v.sort_by(|a, b| a.0.total_cmp(&b.0));
+         let who = v.into_iter().map(|v| v.1).find(|w| self.soc.p(*w).adult(&self.soc.clock) && theirs(self, *w) && self.get(*w).is_some_and(|a| a.hands > 0 && self.can_be_spared(a)));
+-        let Some(who) = who.filter(|_| !self.somebody_is_on_their_way(prop)) else { return };
++        let Some(who) = who.filter(|_| !self.somebody_is_on_their_way(prop)) else {
++            // (a few minutes later there may be somebody)
++            self.heads.busy.due.insert(prop, now + 0.05 * crate::time::HOUR);
++            return;
++        };
+         // (they may not get there: then it is somebody's an hour later)
+         self.heads.busy.due.insert(prop, now + every * (0.6 + 0.8 * dice) * crate::time::HOUR);
+         let to = self.before(&q);
