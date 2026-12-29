@@ -1,0 +1,86 @@
+# What locks said and did, in order (81 steps), until everything was paused on 29 December at 08:38
+
+**08:23** I'll start with the contract and the binding notes.
+- 08:23 Bash: Read the contract for the intake set
+- 08:23 Bash: Read the binding notes on how to work here
+- 08:23 Bash: Read the news, owners and asks files
+- 08:23 Bash: Read the last thirty lines of the news file
+- 08:23 Bash: Read who owns which files
+- 08:23 Bash: Read the last asks between builders
+- 08:23 Bash: Look at the workshop's folders, disk and memory
+- 08:23 Bash: Read the earlier contract
+- 08:23 Bash: Read interfaces and working rules
+- 08:23 Bash: Read how to build a station and the sounds notes
+- 08:23 Bash: Read the docs page of the scrap works
+- 08:23 Bash: Read the docs page on machines that move
+- 08:23 Bash: Read the two station diaries
+- 08:23 Bash: Read the scrap works page, first half
+- 08:23 Bash: Read the scrap works page, second half
+- 08:23 Bash: Read the workshop scripts I shall be using
+- 08:23 Bash: See which copies, dolls and board files exist
+
+**08:23** Now I make my copy and look at the crate as it stands.
+- 08:23 Bash: Make my own copy of the sources and list the crate
+- 08:23 Bash: Read the station table, first part
+- 08:24 Bash: Read the score module, first part
+- 08:24 Bash: Read the score module, second part
+- 08:24 Bash: Read the score module, last part
+- 08:24 Bash: Read the phrases module
+- 08:24 Bash: Read the kit
+- 08:24 Bash: Read the shapes module
+- 08:24 Bash: Read the arms module
+- 08:24 Bash: Read the phrases, first part
+- 08:24 Bash: Read the phrases, second part
+- 08:24 Bash: Read the kit, first part
+- 08:24 Bash: Read the kit, second part
+- 08:24 Bash: Read the rig module, first part
+- 08:24 Bash: Read the rig module, second part
+- 08:25 Bash: Read dock, plain, idle and dice
+- 08:25 Bash: Read the body module
+- 08:25 Bash: See what intake and porter have decided so far
+- 08:25 Bash: Read what the check asks of a machine
+- 08:25 Bash: Read how the picture tool is used
+- 08:25 Bash: Write my build script and warm up the build of the picture tool
+- 08:25 Bash: Read the lost property bench, first part
+- 08:25 Bash: Read the lost property bench, second part
+- 08:25 Bash: Read the lost property bench, lines 26 to 190
+- 08:25 Bash: Read the lost property bench, lines 190 to 330
+- 08:25 Bash: Read the lost property bench, lines 330 to 560
+- 08:25 Bash: Look at the build and read on in the lost property bench
+- 08:25 Bash: List the functions of the pattern stations
+- 08:25 Bash: See what the other two builders have written so far
+- 08:25 Bash: Read how a throat for a head is built
+- 08:26 Bash: Look for clashes with names that exist already
+- 08:26 Bash: Read how the plan describes the stations and ways round the Intake
+- 08:26 Bash: See how somebody comes in at the tongue
+- 08:26 Bash: Read the porter's message in full
+- 08:26 Bash: Tell the other two what I go by and what I am making
+- 08:26 Bash: Read the hanger and the stuffs
+- 08:27 Bash: See how frames and cups on the ways are drawn, and whether the build runs
+- 08:27 Bash: Read how the lost property bench writes its scores
+- 08:27 Bash: Read the porter's answer in full
+- 08:27 Bash: See how carriers on the ways are made and drawn
+- 08:29 Bash: Write the plate that people stand on in the row
+- 08:29 Bash: See how what an option takes is used, and how the clerk's file begins
+- 08:29 Bash: Put the shared words into my copy so that I can go on until intake hands theirs in
+- 08:29 Bash: Look for word from intake and at the queue for memory
+- 08:29 Bash: Read the words for things that the lead is handing in
+- 08:29 Bash: Read the final shape of the shared words
+- 08:29 Bash: Take over the lead's words and add my three to the table
+- 08:30 Bash: Write the first empty versions of my three machines
+- 08:31 Bash: Check the memory queue, the tree and the news
+- 08:31 Bash: Read the rest of the picture tool
+- 08:31 Bash: Settle where a thing is, and look at the dolls' module
+- 08:31 Bash: List what the drawing, painting and hearing modules offer
+- 08:32 Bash: Read how the undoer lives by itself
+- 08:32 Bash: Read how the undoer's work is written
+- 08:32 Bash: Read how a machine is heard
+- 08:32 Bash: Check the queue, the tree and the messages
+- 08:32 Bash: Read how sounds of the works are listed
+- 08:33 Bash: See how arms and necks of one's own are made
+- 08:33 Bash: Check the queue and how the core chooses who speaks
+- 08:33 Bash: Read how words are chosen, first part
+- 08:33 Bash: Read how words are chosen, second part and its tests
+- 08:36 Bash: Look at the queue and messages again
+- 08:36 Bash: Read the bench on which sounds are made
+- 08:37 Bash: Write the first part of the tremble: shell, horn and where everything is

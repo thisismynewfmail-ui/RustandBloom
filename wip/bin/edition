@@ -1,0 +1,7 @@
+#!/bin/bash
+# edition <copy>: reckons the mark that says that scripts and library belong together, and writes it into both places in that copy, if it has changed
+S=/tmp/claude-0/s/988394540130/scratchpad; C=$S/copy/$1; T=$S/tb/up; mkdir -p $T
+cd $C/rust/crates/bloom_core && CARGO_MANIFEST_DIR=$PWD rustc --test --edition 2021 -A warnings -o $T/bridge_$1 tests/bridge.rs || exit 1
+out=$(CARGO_MANIFEST_DIR=$PWD timeout 100 $T/bridge_$1 2>&1); new=$(echo "$out" | grep -o "write bloom-bridge-[0-9a-f]*" | head -1 | cut -c7-)
+if [ -n "$new" ]; then sed -i "s/bloom-bridge-[0-9a-f]\{8\}/$new/" $C/rust/crates/bloom_godot/src/lib.rs $C/godot/scripts/game.gd; echo "now: $new"; out=$(CARGO_MANIFEST_DIR=$PWD timeout 100 $T/bridge_$1 2>&1); fi
+grep -ho "bloom-bridge-[0-9a-f]*" $C/rust/crates/bloom_godot/src/lib.rs $C/godot/scripts/game.gd | sort | uniq -c; echo "$out" | grep -E "^test |panicked|nothing of the kind|^  " | cut -c1-200

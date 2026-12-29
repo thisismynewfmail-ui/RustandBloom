@@ -1,0 +1,274 @@
+staff list any Item by item, then. It doesn't take long.
+staff list exact {no}. What isn't on the list was never here.
+staff list fond Now, what have we got? Don't tell me. I like to look.
+staff list sour Stand still. The sooner it's off you, the sooner it's off my sheet.
+staff list soft I'll fold everything. I promise you that. I'll fold all of it.
+staff list keen Oh, you've dressed for it. How nice.
+staff bag any One bag.
+staff bag exact Bag, one. Contents loose.
+staff bag fond And what does one take along? I always wonder what one takes along.
+staff bag sour They always bring a bag. As if they were going somewhere.
+staff bag soft You've packed. Oh, you've packed.
+staff bag keen Upside down. I like to hear it.
+staff price.bag any Bag, four. Contents, nothing.
+staff price.bag sour Four. It's the strap.
+staff price.bag fond There's a sandwich in it. Two halves. Who was the other half for?
+staff letter any One letter.
+staff letter exact Letter, one. It has been opened, so it is not a letter, it is paper.
+staff letter fond It begins with My dear. They all begin with My dear.
+staff letter sour I can't read that, and nor will you.
+staff letter soft I'm not reading it. I'm only holding it up. I have to hold it up.
+staff letter keen Shall I read it out? The line is waiting. They'd like to hear it.
+staff letter proud It says the key is where it always is. Well. I should hope so.
+staff letter talks Come home by seven, it says. What's the time?
+staff price.paper any Paper, by weight. That's nothing.
+staff price.paper sour Nothing. It hardly moves the needle.
+staff price.paper fond Nothing, on the scale. I'd have kept it too.
+staff hat any One hat.
+staff hat exact Hat, one. Brim worn on the left, where it was raised.
+staff hat fond That's a hat for being seen in. Who were you going to see?
+staff hat sour Hat. Another one. I could stuff a road with hats.
+staff hat soft I'll take it off quite slowly.
+staff hat keen Hats off, dear. We're indoors.
+staff name any There's a name in it. It isn't yours.
+staff name exact Name in the lining. Struck out.
+staff name fond Somebody has sewn {name} into it. With very small stitches.
+staff name sour A name. What would I do with a name?
+staff price.hat any Hat, two.
+staff price.hat sour Two. One, if it was wet.
+staff price.hat keen Two. It'll be on somebody by the weekend.
+staff coat any One coat. Arms loose, please.
+staff coat exact Coat, one. Buttons, six. I count them as I go.
+staff coat fond Let me. One shouldn't have to do one's own buttons.
+staff coat sour Coat. Don't help. When they help it takes twice as long.
+staff coat soft It's warm in here. You won't need it. It's really quite warm.
+staff coat keen A good one. Feel that. No, you can't, can you.
+staff sleeve any This arm.
+staff sleeve fond And out. As at home.
+staff sleeve exact Left goes where left went. Next.
+staff sleeve sour Arm.
+staff sleeve soft There. You can have it back in a moment.
+staff sticks any Would you let go of the sleeve, please? Please.
+staff sticks fond Little finger in, dear. That's how it always sticks.
+staff sticks sour Let go of it. It isn't holding you.
+staff sticks exact Resistance at the left cuff. Noted. Again.
+staff hung any There. As if somebody were in it.
+staff hung fond There. It keeps its shape for days, you know. It takes days to forget one.
+staff hung exact Hanger nought. Buttoned. Facing front.
+staff hung soft I've done it up. So that it isn't cold.
+staff hung keen Doesn't it look like you? From here it looks exactly like you.
+staff apron any One apron.
+staff apron exact Apron, one. Washed four hundred times, about.
+staff apron fond Now, who ironed that? Did you iron that?
+staff apron sour Apron. We make floorcloths of them.
+staff apron soft They let you keep the apron on. I don't know why that's worse.
+staff knot any That's a knot. Scissors.
+staff knot sour Who ties a thing like that? Cut it.
+staff knot fond You did that this morning, behind your back, without looking.
+staff price.apron any Apron, one and a half.
+staff price.apron sour One. There's a stain.
+staff price.apron fond One and a half. I'd have given two for the ironing.
+staff foot any Foot.
+staff foot exact First one. Then the other. In that order.
+staff foot fond Up. Good. They all know how that goes.
+staff foot sour Other foot. The other one. That's not hard.
+staff foot soft It's only the shoes. It really is only the shoes.
+staff shoes any One pair of shoes.
+staff shoes exact Shoes, a pair. Resoled twice. Somebody wanted to keep you.
+staff shoes fond You walk on the outside. You would have needed new ones by spring.
+staff shoes sour Shoes. Not a pair, if you ask me.
+staff shoes soft The floor's cold. I'm sorry about the floor.
+staff shoes keen They're still warm. Would you believe that? Still warm.
+staff price.shoes any Shoes, five. Shoes always go.
+staff price.shoes sour Three. And I'd have to give them away.
+staff price.shoes fond Five. They'll go on walking, dear. Think of it like that.
+staff specs any And the spectacles. They go last.
+staff specs exact Spectacles, one pair. What they saw is not our concern.
+staff specs fond Those too, dear. You won't want to see the rest so sharply.
+staff specs sour Glasses.
+staff specs soft I leave them till the end. So that one can see who is doing it.
+staff specs keen Look at me once more. Properly. Now give them here.
+staff price.specs any Spectacles, three.
+staff price.specs fond Three. They'll do for somebody who is quite like you.
+staff off any And there you go.
+staff off exact Complete. One of one. Signed for.
+staff off fond Doesn't it look well? Wave to it, if you like. Oh. No.
+staff off soft Don't look. Look over here. Look at me.
+staff off keen Watch. Watch how it goes. As if it had somewhere to be.
+staff sack any Turn round, please. We'll do it in one.
+staff sack exact No list. One sack. Contents: one person's.
+staff sack sour There isn't time for buttons. Turn round.
+staff sack soft It goes quicker this way. You needn't see it.
+staff sack keen I do like it when there's no time.
+staff stuff any All of it. In.
+staff stuff sour It'll fit. It has always fitted.
+staff stuff exact Sleeves first. One loses less.
+staff sacked any One sack. Up.
+staff sacked exact Sack, one, tied. Nine pounds.
+staff sacked fond That's you, dear. That's the lot. One could carry it under one arm.
+staff sacked keen Look how small. I always tell people: look how small.
+staff search any Hands first. Then we shall see.
+staff search exact Search, by the book. Hands, collar, back, hair.
+staff search fond Everybody has something. It's nearly always in the hand.
+staff search sour Empty them. They say it's empty and then it isn't.
+staff search soft If you've got something, don't tell me. Then I needn't have heard it.
+staff search keen Now we play a little game. Which hand?
+staff open any Open it, please.
+staff open fond Open up, dear. One finger. And one more.
+staff open exact That fist is closed. A closed fist is a container.
+staff open sour Open it. I've got all day and you haven't.
+staff open keen There it is. Oh, there it is. You should see your face.
+staff hand any And this one.
+staff hand exact Hand, empty. Lines worn.
+staff hand fond Nothing. That's what they all say, and now and then it's true.
+staff found any A key.
+staff found exact Key, one. For what, does not go on the list.
+staff found fond A key! And whose door is that, dear?
+staff found sour A key. Everybody has a key. There aren't as many doors as I've got keys.
+staff found soft Oh, why did you have to have it there. I'd have looked the other way.
+staff found keen And you thought we wouldn't look there. Everybody thinks that.
+staff collar any Collar.
+staff collar exact Collar, both sides. A needle, usually.
+staff collar fond Chin up. I'm only feeling whether somebody has sewn something in.
+staff hollow any There's something in there.
+staff hollow exact Third from the top sounds otherwise. Again.
+staff hollow keen Hear that? Hollow. Somebody has been clever.
+staff hair any And the hair.
+staff hair fond Pins. It's always pins. And once a bird's feather.
+staff hair sour Hairpins, one. I'm drowning in hairpins.
+staff arms any Arms.
+staff arms exact Sleeves, both at once. Pinch and move on.
+staff arms keen Does that tickle? It's never written down whether it tickles.
+staff clean any That's all of it. Nothing left on them.
+staff clean exact Nothing further. Struck off.
+staff clean fond There. Now you've really got nothing. Doesn't that feel light?
+staff clean soft That's all. I'll say it was all.
+staff keep any You may keep one thing. I hold up two.
+staff keep exact One article may remain. It is written down which.
+staff keep fond You may keep something. People don't believe me when I say that.
+staff keep soft You can have one back. I'm allowed one.
+staff keep keen We do a nice thing here. You choose. I love it when they choose.
+staff one any One.
+staff one exact One. Look at the one you mean.
+staff one fond One, dear. You needn't say it. I can see where you look.
+staff one sour One. Not both. One.
+staff one keen One. Only one. Take your time. I don't mind how long it takes.
+staff this any That one, then.
+staff this fond I knew it. I'd have put money on it.
+staff this exact Chosen. The next bay takes that first, by the way.
+staff this soft Good. I hoped you'd take that.
+staff other any No. The other one, I think.
+staff other keen Oh, that one. Then we'll take that one. And you have the other.
+staff other fond You looked at it a little too long, dear.
+staff neither any No answer. Both.
+staff neither sour Doesn't want either. Up with it.
+staff gone any And that one goes.
+staff gone exact Not chosen. Up.
+staff gone fond Wave goodbye. Well. Think it, then.
+staff sheet any Wait. There's a sheet on this one.
+staff sheet exact Correction. {no} goes back to the state it came in.
+staff sheet fond Well, would you believe it. Somebody wants you back.
+staff sheet sour Now they want it all out again. Of course they do.
+staff sheet soft Oh. Oh, wait. Wait, it's signed. It's really signed.
+staff sheet keen That's a pity. I'd got used to you.
+staff right any It's the right one. Bring it down.
+staff right exact Face agrees. Number agrees. Down with it.
+staff right soft It's you. It is you. Come on, bring it down, quick.
+staff right sour That's the one. More's the work.
+staff into any Arms back.
+staff into fond In you go. It's a little cold from hanging.
+staff into exact Left sleeve. Right sleeve. As worn.
+staff into soft There. Can you feel it? That's yours.
+staff there any There. As if nothing had been.
+staff there exact Returned complete. Less two pence for the hanger.
+staff there fond There. You look just as you did. Nearly just as you did.
+staff there sour There. Mind you don't lose it on the way.
+staff there soft Don't turn round. Go. Go on, before anybody asks me.
+staff there keen It suits you better than it did the hanger. A bit.
+victim here any Is this the cloakroom? I was told there'd be a cloakroom.
+victim here pleads I'm only here about a repair. It's written on the slip.
+victim here bargains I can leave the coat. If it's the coat you want, take the coat.
+victim here fights Take your hands off. Take that off me. Take it off!
+victim here talks Whose are all those? Where are the people they belong to?
+victim here warns I know that hat. That one there. I know who that belongs to.
+victim here proud I can undress myself, thank you.
+victim here numb There's an empty hanger.
+victim bag any Careful with that. There's glass in it.
+victim bag pleads There's something in there I've got to give to somebody. Today.
+victim bag bargains Take the bag. Keep it. I never saw you.
+victim bag numb I packed that for two nights.
+victim bag talks The apples aren't mine. I was only bringing them.
+victim letter any That's private.
+victim letter pleads Please don't read that. Please don't read it in front of them.
+victim letter proud It's addressed to me. You can see that it's addressed to me.
+victim letter fights Give it back! That's mine, give it back!
+victim letter numb I haven't answered it yet.
+victim letter talks It's from my sister. She writes as she talks.
+victim hat any I had it on straight.
+victim hat proud One asks before one touches somebody's hat.
+victim hat numb It's my only one.
+victim hat talks He said it suited me. That's the only reason.
+victim coat any Will I get a ticket for that?
+victim coat pleads It'll be cold later. I'll need it on the way home.
+victim coat bargains There's money in the lining. You can have it. Only leave me the coat.
+victim coat fights That's enough now. That's enough!
+victim coat numb You've buttoned it up wrong. It goes the other way.
+victim coat proud It has been in one family for thirty years. So have I.
+victim apron any I need that. I'm on at six.
+victim apron pleads I'll be told off if I come back without it.
+victim apron numb I ironed it for today.
+victim apron talks Then who's going to do the breakfast?
+victim shoes any What am I supposed to walk in?
+victim shoes pleads Not the shoes. One can't go anywhere without shoes.
+victim shoes numb Oh. I'm not going to walk.
+victim shoes bargains Leave me those and I'll go wherever you say. On my own. Truly.
+victim specs any I can't see your face now.
+victim specs pleads Please, I can't see without them. What are you doing? What are you doing now?
+victim specs numb It's all gone soft.
+victim specs warns I've seen you, though. I saw you before you took them.
+victim specs talks There's somebody standing over there, isn't there? Is there somebody?
+victim off any Where's it going? Where am I going?
+victim off numb It's leaving without me.
+victim off pleads Couldn't I go with it? I could go in it.
+victim off talks From here one would think it was somebody.
+victim off proud It always did carry itself well.
+victim back any What's behind me? What have you got behind me?
+victim back pleads Do it from the front. Please. So that I can see.
+victim back fights What's that noise? What is that behind me!
+victim back numb I heard scissors.
+victim cut any Oh. It's cold.
+victim cut proud I could have taken it off. You only had to ask.
+victim cut numb I sewed that seam twice. So that it would hold.
+victim cut fights That was mine! That was mine, you had no right!
+victim mine any It's only a key.
+victim mine pleads Let me keep that. It's not worth anything. It's only a key.
+victim mine fights No. No, no, not that. You can't have that!
+victim mine bargains It's a cellar. There's a good bicycle in it. Take the bicycle.
+victim mine numb Then nobody will let the cat in.
+victim hollow any That's nothing. That's an old mend.
+victim hollow bargains Whatever's in there, I'll halve it with you.
+victim hollow warns Leave that alone. You won't like what it says.
+victim which any I can't. I can't choose. Don't make me choose.
+victim which pleads Couldn't it be both? They're small. Couldn't it be both?
+victim which talks If I say it, you'll take that one. Won't you?
+victim which proud I should like you to put both of them down.
+victim which numb I don't know what I'll need.
+victim kept any Thank you.
+victim kept numb Thank you. Why did I say thank you?
+victim kept talks I can feel it there. That's good. That's something.
+victim kept pleads And nobody takes that away again? Do they?
+victim wrong any No. No, I meant the other one. I looked at the other one!
+victim wrong fights You saw! You saw which one I meant!
+victim wrong numb I see. So that's how it's done.
+victim back.to any What does it say? Is it about me?
+victim back.to pleads Say it's me. Please say it's me.
+victim back.to talks Somebody came? Who came? What did she look like?
+victim back.to numb You're putting it back. Why are you putting it back?
+victim there any It smells of somebody else.
+victim there proud Thank you. That will do.
+victim there pleads May I go now? May I just go?
+victim there talks The buttons are right. How did you know about the third button?
+watcher off any That coat just went by itself.
+watcher off any Take off what you can carry and give it to somebody. Quick.
+watcher list any They fold it. Look. They fold it very nicely.
+watcher keep any One can keep something. Think. Think now, before it's our turn.

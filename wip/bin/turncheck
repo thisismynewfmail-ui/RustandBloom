@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+# turncheck <picture>: how far a picture of the woman from four sides is from the one the user sent
+import sys
+from PIL import Image
+import numpy as np
+U='/root/.claude/projects/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/tool-results/image-7edc74098bcffea228e17ac3b6d022d8745d0c11646057ae5241643781844f6e.png'
+a=np.asarray(Image.open(U).convert('RGB')).astype(int); b=np.asarray(Image.open(sys.argv[1]).convert('RGB')).astype(int)
+if a.shape!=b.shape: print('another size',a.shape,b.shape); sys.exit(1)
+d=np.abs(a-b).max(axis=2); n=(d>0).sum(); m=(d>8).sum()
+print(f'{n} of {d.size} pixels differ at all, {m} by more than 8 of 255; the largest difference is {d.max()}')
+if m:
+    ys,xs=np.where(d>8); print('   where: x',xs.min(),'to',xs.max(),', y',ys.min(),'to',ys.max())
+# the outline of each of the four figures, which is what a body is
+sky=lambda q:(abs(q[...,0]-171)<14)&(abs(q[...,1]-200)<14)&(q[...,2]>240)
+for k,(x0,x1) in enumerate([(130,400),(480,740),(840,1120),(1200,1480)]):
+    w=lambda q:[int((~sky(q[y:y+1,x0:x1])).sum()) for y in range(110,350,40)]
+    print('   figure',k+1,'widths above the horizon, yours',w(a),'now',w(b))

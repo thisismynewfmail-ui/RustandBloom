@@ -1,0 +1,584 @@
+diff --git a/rust/crates/bloom_core/src/civ/own/great/course.rs b/rust/crates/bloom_core/src/civ/own/great/course.rs
+index f18895a..116a81a 100644
+--- a/rust/crates/bloom_core/src/civ/own/great/course.rs
++++ b/rust/crates/bloom_core/src/civ/own/great/course.rs
+@@ -47,7 +47,7 @@ mod tests {
+     use super::super::numbers::{riders, solids, Solid};
+     use super::*;
+     use bloom_mill::flow::{Car, Graph, Stretch};
+-    use bloom_mill::gears::along;
++    use bloom_mill::gears::{along, Gang};
+     use bloom_mill::plan_great::{KUROGANE, MERIDIAN};
+     use rustc_hash::{FxHashMap, FxHashSet};
+ 
+@@ -199,10 +199,10 @@ mod tests {
+         for n in [MERIDIAN, KUROGANE] {
+             let g = plan::graph(n, &|_| None);
+             let q = g.gears.as_deref().expect("a great house");
+-            let all: Vec<(&Stretch, Vec<Vec3>)> = q.gangs.iter().flat_map(|a| &a.ways).map(|t| { let w = &g.ways[*t as usize]; (w, rails::written(n)[w.id.as_str()].clone()) }).collect();
++            let all: Vec<(&Stretch, Vec<Vec3>, &Gang)> = q.gangs.iter().flat_map(|a| a.ways.iter().map(move |t| (a, t))).map(|(a, t)| { let w = &g.ways[*t as usize]; (w, rails::written(n)[w.id.as_str()].clone(), a) }).collect();
+             let mut bad: FxHashSet<(String, String)> = FxHashSet::default();
+             for k in 0..=24 * 8 {
+-                let p: Vec<Vec3> = all.iter().map(|(w, v)| on(v, along(w, k as f64 / 8.0) as f32 / 1e6)).collect();
++                let p: Vec<Vec3> = all.iter().map(|(w, v, a)| on(v, along(w, k as f64 / 8.0 - a.after() as f64, a.road) as f32 / 1e6)).collect();
+                 for i in 0..p.len() { for j in 0..i {
+                     let (a, b) = (all[i].0, all[j].0);
+                     // (whoever comes after somebody in the same row stands where they have stood)
+diff --git a/rust/crates/bloom_core/src/civ/own/mill/cut.rs b/rust/crates/bloom_core/src/civ/own/mill/cut.rs
+index 8ba5895..b23b5bd 100644
+--- a/rust/crates/bloom_core/src/civ/own/mill/cut.rs
++++ b/rust/crates/bloom_core/src/civ/own/mill/cut.rs
+@@ -153,7 +153,7 @@ impl Sweep {
+ 
+ /// How far apart they are held.
+ fn apart(k: Kind) -> f32 {
+-    match k { Kind::Rail => 3.4, Kind::Belt => 2.6, Kind::Chute => 2.8, Kind::Cups => 2.4, Kind::Lift => 3.4, Kind::Wire => 9.0, Kind::Line => 5.0, Kind::Plate => 6.0 }
++    match k { Kind::Rail => 3.4, Kind::Belt => 2.6, Kind::Chute => 2.8, Kind::Cups => 2.4, Kind::Lift => 3.4, Kind::Wire => 9.0, Kind::Line => 5.0, Kind::Plate => 6.0, Kind::Drop => 3.4, Kind::Pipe => 4.0 }
+ }
+ /// Everything that goes along the ways, by the cubic metre: so that nobody drives a rod through somebody's head.
+ struct Traffic { at: FxHashMap<IVec3, Vec<(u16, f32, Vec3, Girth)>> }
+diff --git a/rust/crates/bloom_core/src/life/mill/fitted.rs b/rust/crates/bloom_core/src/life/mill/fitted.rs
+index bdfc461..8cac23f 100644
+--- a/rust/crates/bloom_core/src/life/mill/fitted.rs
++++ b/rust/crates/bloom_core/src/life/mill/fitted.rs
+@@ -558,6 +558,6 @@ impl Society {
+     }
+ }
+ /// The closed ring of the Line: its ways one after the other, how long each is and how fast it goes.
+-fn round(g: &Graph) -> Vec<(u8, Um, u32)> {
+-    g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == Kind::Rail && !w.id.starts_with("loop")).map(|(i, w)| (i as u8, w.um, w.mm_s)).collect()
++fn round(g: &Graph) -> Vec<(bloom_mill::flow::Tr, Um, u32)> {
++    g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == Kind::Rail && !w.id.starts_with("loop")).map(|(i, w)| (i as bloom_mill::flow::Tr, w.um, w.mm_s)).collect()
+ }
+diff --git a/rust/crates/bloom_core/src/life/mill/lives.rs b/rust/crates/bloom_core/src/life/mill/lives.rs
+index 2fcb952..a986a44 100644
+--- a/rust/crates/bloom_core/src/life/mill/lives.rs
++++ b/rust/crates/bloom_core/src/life/mill/lives.rs
+@@ -44,7 +44,7 @@ pub fn hung(s: &mut Society, l: Place, g: &Graph, way: &str, v: &[Id], by: Id) {
+     for (k, id) in v.iter().enumerate() { hangs_at(s, l, w, first.saturating_sub(2_400_000 * k as u32), *id, by); }
+ }
+ /// Somebody hangs in a frame, so many thousandths of a millimetre along such a way.
+-fn hangs_at(s: &mut Society, l: Place, way: u8, um: u32, id: Id, by: Id) {
++fn hangs_at(s: &mut Society, l: Place, way: bloom_mill::flow::Tr, um: u32, id: Id, by: Id) {
+     let now = s.clock.t;
+     s.towns.iter_mut().for_each(|t| t.folk.retain(|x| *x != id));
+     s.towns[l.0 as usize].folk.push(id);
+@@ -120,7 +120,7 @@ fn whoever_hangs_there_knows_it() {
+     hung(&mut s, y, &g, "loop7.2", &v, 0);
+     let tok = s.works.mills.at(y).and_then(|m| m.token_of(v[1])).expect("on the Line");
+     assert!(s.works.mills.at(y).and_then(|m| m.inside(v[1])).is_none_or(|i| i.seen == 0 && i.next().is_none()));
+-    let node = |n: &str| g.nodes.iter().position(|x| x == n).expect("a switch") as u8;
++    let node = |n: &str| g.nodes.iter().position(|x| x == n).expect("a switch") as bloom_mill::flow::Nd;
+     let fear = s.p(v[1]).mood.fear;
+     s.goes_past(y, &g, tok, node("@strip"));
+     let i = s.works.mills.at(y).and_then(|m| m.inside(v[1])).expect("something goes on in it").clone();
+@@ -463,7 +463,7 @@ fn somebody_is_let_down() {
+             st.soc.works.mills.at_mut(y).expect("a works").works.flow.gone(tok);
+             for p in way.iter().map(|p| p.at).filter(|p| (p.y - lever.y).abs() < 0.8 && (*p - lever).length() < 14.0) {
+                 let far = (p - at).with_y(0.0).length();
+-                if under.is_none_or(|u| far < u.0) { under = Some((far, w as u8, um, p)); }
++                if under.is_none_or(|u| far < u.0) { under = Some((far, w as bloom_mill::flow::Tr, um, p)); }
+             }
+         }
+     }
+diff --git a/rust/crates/bloom_core/src/life/mill/proofs.rs b/rust/crates/bloom_core/src/life/mill/proofs.rs
+index debeace..3f04d76 100644
+--- a/rust/crates/bloom_core/src/life/mill/proofs.rs
++++ b/rust/crates/bloom_core/src/life/mill/proofs.rs
+@@ -300,7 +300,7 @@ fn whatever_is_done_to_it_it_works_again_next_day() {
+         let souls: Vec<(u32, Id, Where)> = mill(&s, y).souls().collect();
+         match kind {
+             0 => { let st = r.below(g.posts.len()) as St; s.has_the_lever_down(y, Lever::Station(st), true, who); }
+-            1 => { let w = r.below(g.ways.len()) as u8; s.has_the_lever_down(y, Lever::Way(w), true, who); }
++            1 => { let w = r.below(g.ways.len()) as bloom_mill::flow::Tr; s.has_the_lever_down(y, Lever::Way(w), true, who); }
+             2 => { let c = r.below(circuit::NAMES.len()) as u8; s.has_the_lever_down(y, Lever::Mains(c), true, who); }
+             3 => { let f = g.posts[r.below(g.posts.len())].floor; s.has_the_lever_down(y, Lever::Floor(f), true, who); }
+             4 => { s.has_the_lever_down(y, Lever::All, true, who); }
+diff --git a/rust/crates/bloom_core/src/life/mill/routes.rs b/rust/crates/bloom_core/src/life/mill/routes.rs
+index ee11e83..6be3fc8 100644
+--- a/rust/crates/bloom_core/src/life/mill/routes.rs
++++ b/rust/crates/bloom_core/src/life/mill/routes.rs
+@@ -277,7 +277,7 @@ impl Society {
+         true
+     }
+     /// It lies on a way of the works from now on.
+-    fn falls_on(&mut self, l: Place, t: u8, it: It, lot: u32) -> Tok {
++    fn falls_on(&mut self, l: Place, t: bloom_mill::flow::Tr, it: It, lot: u32) -> Tok {
+         let mut d = Docket::default();
+         self.reads_the_scales(&it, &mut d);
+         self.works.mills.next_lot += (lot == 0) as u32;
+diff --git a/rust/crates/bloom_core/src/life/mill/run.rs b/rust/crates/bloom_core/src/life/mill/run.rs
+index e0be16a..3fccea5 100644
+--- a/rust/crates/bloom_core/src/life/mill/run.rs
++++ b/rust/crates/bloom_core/src/life/mill/run.rs
+@@ -237,7 +237,7 @@ impl Society {
+         self.who_is_missing(l, &g);
+         loop {
+             let Some(m) = self.works.mills.at_mut(l) else { break };
+-            let Some(h) = m.works.flow.next(&g, until) else { break };
++            let Some(h) = m.works.next(&g, until) else { break };
+             let now = m.works.flow.now;
+             // (as this clock says, to the last figure, however long the step is: whatever is dated is dated by that)
+             self.clock.t = m.minute(now);
+diff --git a/rust/crates/bloom_core/src/life/mill/victims.rs b/rust/crates/bloom_core/src/life/mill/victims.rs
+index 14a009c..bc58386 100644
+--- a/rust/crates/bloom_core/src/life/mill/victims.rs
++++ b/rust/crates/bloom_core/src/life/mill/victims.rs
+@@ -489,7 +489,7 @@ impl Society {
+         *f = (*f + 1.3 * by * (1.0 - *f).max(0.0)).clamp(0.0, 1.0);
+     }
+     /// They have gone past a switch, and whoever hangs there has seen what is at it.
+-    pub(in crate::life) fn goes_past(&mut self, l: Place, g: &bloom_mill::flow::Graph, tok: Tok, node: u8) {
++    pub(in crate::life) fn goes_past(&mut self, l: Place, g: &bloom_mill::flow::Graph, tok: Tok, node: bloom_mill::flow::Nd) {
+         let Some(m) = self.works.mills.at(l) else { return };
+         let Some(id) = m.works.flow.get(tok).and_then(|t| t.c.who()) else { return };
+         if !self.p(id).wakeful() { return; }
+diff --git a/rust/crates/bloom_godot/src/works_trial.rs b/rust/crates/bloom_godot/src/works_trial.rs
+index 009483a..4a46abb 100644
+--- a/rust/crates/bloom_godot/src/works_trial.rs
++++ b/rust/crates/bloom_godot/src/works_trial.rs
+@@ -239,9 +239,9 @@ impl Trial {
+         let d = self.toy.w.docket(t)?;
+         let load = || Load { of: Bulk::Metal, grams: d.grams, lots: vec![d.lot], hot: d.clipped("furnace") && !d.clipped("cast") };
+         let is = match d.what {
+-            What::Frame => Seen::Empty,
+-            What::Body | What::Head | What::Cube if d.some => Seen::Soul(FOLK + d.lot),
+-            What::Body | What::Trunk => trunk(d).map_or(Seen::Empty, Seen::Part),
++            What::Frame | What::Table => Seen::Empty,
++            What::Body | What::Head | What::Cube | What::Work if d.some => Seen::Soul(FOLK + d.lot),
++            What::Body | What::Trunk | What::Work => trunk(d).map_or(Seen::Empty, Seen::Part),
+             What::Limb => limb(d).map_or(Seen::Empty, Seen::Part),
+             What::Cube | What::Head => Seen::Block(trunk(d).into_iter().collect::<Vec<_>>().into()),
+             What::Load => Seen::Load { of: Bulk::Metal, kg: d.grams as f32 / 1000.0, hot: load().hot },
+@@ -268,7 +268,7 @@ impl Trial {
+             Station { st: i as St, id: p.id, make: p.make, empty: if q.run.is_some() { -1.0 } else { ((self.ms - self.idle[i]) / 1000.0) as f32 }, doing, halt: q.halt, stuck: q.stuck, dark: p.circuit != circuit::CHUTES && f.power >> p.circuit & 1 == 0, still: f.still.contains(&p.floor), heads, state: kept.clamp(0.0, 1.0) }
+         }).collect();
+         let ways: Vec<Way> = g.ways.iter().enumerate().map(|(i, w)| Way {
+-            tr: i as u8, id: self.names[i].clone(), long: w.um as f32 / 1e6, speed: if f.moves(g, i) { w.mm_s as f32 / 1000.0 } else { 0.0 },
++            tr: i as bloom_mill::flow::Tr, id: self.names[i].clone(), long: w.um as f32 / 1e6, speed: if f.moves(g, i) { w.mm_s as f32 / 1000.0 } else { 0.0 },
+             on: f.lanes[i].q.iter().filter_map(|(t, um)| Some((*um as f32 / 1e6, self.piece(*t)?))).collect(),
+         }).collect();
+         let kept: Vec<(St, u16, Piece)> = f.toks.iter().filter_map(|t| match t.at { Where::Kept(s, n) => Some((s, n, self.piece(t.id)?)), _ => None }).collect();
+diff --git a/rust/crates/bloom_godot/src/works_ways.rs b/rust/crates/bloom_godot/src/works_ways.rs
+index c4ff47e..a421f78 100644
+--- a/rust/crates/bloom_godot/src/works_ways.rs
++++ b/rust/crates/bloom_godot/src/works_ways.rs
+@@ -226,12 +226,14 @@ fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bo
+ enum Mount { Frame, Cup, Bed, Slide, Cage, Tray, Plate, Basket, Peg, /** a round plate in a slot, and whoever stands on it */ Disc }
+ fn mount(w: &Lay) -> Mount {
+     match w.kind {
+-        Goes::Rail => Mount::Frame,
++        Goes::Rail | Goes::Drop => Mount::Frame,
+         Goes::Lift if ways::has_frames(&w.id) => Mount::Frame,
+         Goes::Lift if w.id == "weigh.receive" => Mount::Plate,
+         Goes::Lift => Mount::Tray,
+         Goes::Cups => Mount::Cup,
+         Goes::Belt => Mount::Bed,
++        // (what is blown through a pipe goes unseen, like what falls down a long throat)
++        Goes::Pipe => Mount::Cage,
+         Goes::Chute if ways::long_throat(w) => Mount::Cage,
+         Goes::Chute => Mount::Slide,
+         Goes::Wire => Mount::Basket,
+diff --git a/rust/crates/bloom_mill/examples/balance.rs b/rust/crates/bloom_mill/examples/balance.rs
+index 9de5556..27e9bdd 100644
+--- a/rust/crates/bloom_mill/examples/balance.rs
++++ b/rust/crates/bloom_mill/examples/balance.rs
+@@ -3,6 +3,7 @@
+ //! ```text
+ //! balance hours 2 1 60 8          house 2, seeds 1 to 60, eight hours each: nobody touches anything
+ //! balance hands 2 1 60 8          the same, and every ten minutes somebody stops one to three things, for one to fifteen minutes; not in the last hour
++//! balance carried 2 1 20         for two hours somebody is carried off every minute, from wherever they are; and an hour and a half to come right again
+ //! balance holds 3 [name]          everything there is, one thing at a time, and some of them together, held for two hours; and four hours to come right again
+ //! balance walls 2 1               beat by beat what the rows and roads do, and what they wait for
+ //! ```
+@@ -165,6 +166,29 @@ fn holds(house: u8, name: Option<&str>) -> bool {
+     }
+     good
+ }
++/// Somebody is had out of it every minute, whoever it is and wherever they are: out of a frame, from a table, out of a machine, off the river. What they had is left empty, and nobody waits for them.
++fn carried(house: u8, seeds: std::ops::RangeInclusive<u64>) -> bool {
++    let mut good = true;
++    for seed in seeds {
++        let mut r = Run::new(house, seed);
++        let mut d = Dice::new(mix(seed ^ 0xCA6));
++        let mut bad = None;
++        for m in 0..210u64 {
++            if m > 5 && m < 120 {
++                let v: Vec<Tok> = r.t.w.flow.toks.iter().filter(|k| k.c.0.some).map(|k| k.id).collect();
++                let c = r.t.w.taken(&r.t.g, v[d.below(v.len())]);
++                r.t.grams[1] += c.0.grams as u64;
++                *r.t.ends.entry("carried off".into()).or_default() += 1;
++            }
++            if let Err(e) = r.minute() { bad = Some(format!("minute {m}: {e}")); break; }
++        }
++        if !r.t.stands(&mut r.places.clone(), 1_500_000).is_empty() { r.t.dump(); }
++        let s = r.over();
++        println!("seed {seed}: hung longest {} min; left standing {:?}{}", s.hung, &s.left[..s.left.len().min(6)], bad.as_ref().map_or(String::new(), |b| format!("; {b}")));
++        good &= bad.is_none() && s.left.is_empty();
++    }
++    good
++}
+ /// What the walls do, beat by beat.
+ fn walls(house: u8, seed: u64) {
+     let mut r = Run::new(house, seed);
+@@ -191,6 +215,7 @@ fn main() {
+     let house = (n(1, 2) as u8).clamp(2, 3);
+     let good = match a.first().map(String::as_str) {
+         Some("holds") => holds(house, a.get(2).map(String::as_str)),
++        Some("carried") => carried(house, n(2, 1)..=n(3, n(2, 1))),
+         Some("walls") => { walls(house, n(2, 1)); true }
+         w => hours(house, n(2, 1)..=n(3, n(2, 1)), n(4, 8), w == Some("hands")),
+     };
+diff --git a/rust/crates/bloom_mill/src/gears.rs b/rust/crates/bloom_mill/src/gears.rs
+index d3c0614..9de1123 100644
+--- a/rust/crates/bloom_mill/src/gears.rs
++++ b/rust/crates/bloom_mill/src/gears.rs
+@@ -4,7 +4,8 @@
+ //! * **Wheels** ([`Wheel`], [`Turn`]). So many hooks on a ring that turns as a whole: by one hook every four beats. Whoever is on a hook stays on it until it goes past the switch at which they get off, and whoever
+ //!   wants on starts out so that they and an empty hook are at the switch in the same moment.
+ //! * **Walls** ([`Gang`], [`March`]). A row down, or a road up: boxes one after the other, and between them ways on which everybody goes on in the same beats of a stroke, all of them or nobody ([`along`]). If one box
+-//!   is not done the whole of it lets the phrase go by and tries again thirty-two beats later.
++//!   is not done the whole of it lets the phrase go by and tries again thirty-two beats later. A table for two leaves its box with the last four beats of the job that is done on it, and comes into the next with the first eight
++//!   of that one: so a road starts out four beats after the rows and is home after twelve, and both walls hang, and fall or rise, in the same beats.
+ //! * **Gates.** Where something falls or rises through a track that track is shut four beats before the stroke, and is open again when everybody is in their box.
+ //! * **Switches** ([`Ask`]). Wherever there is more than one way on, the house is asked, and nobody goes on before it has said something. Nobody stands in a switch either: whoever has to wait for what goes past waits so
+ //!   far before it that nobody touches them ([`Stretch::line`]). Whoever is on a ring goes before whoever wants on to it, but not twice running; and whoever is on a ring and finds their way off full goes round once more.
+@@ -25,6 +26,9 @@ pub const SHUT: u64 = 8;
+ pub const BELL: u64 = 4;
+ pub const HOME: u64 = 24;
+ pub const AGAIN: u64 = 32;
++/// The same for a road: so many beats after the rows it starts out, and so many later its tables are at the gates of the next boxes.
++pub const AFTER: u64 = 4;
++pub const ROAD_HOME: u64 = 12;
+ /// Something that rises through a track needs so much of it for itself, to either side.
+ pub const CLEAR: Um = 1_900_000;
+ /// Over a switch they may follow one another a little closer than on a way: a frame is a metre and six tenths wide, and a table for two a metre and eight. (On a ring on which many go round it is the switches that decide how many get
+@@ -67,6 +71,8 @@ pub struct Gang {
+     pub posts: Vec<St>,
+     /// so many beats from one stroke to the next
+     pub every: u64,
++    /// tables for two go up it, and not frames down
++    pub road: bool,
+     /// the switches that have to be clear for it
+     pub gates: Vec<Nd>,
+ }
+@@ -93,6 +99,20 @@ pub struct Gears {
+     // in this order the stations are asked what they want to do: the boxes of a row from the last to the first, so that each has got rid of whoever was in it before the next one comes
+     pub(crate) order: Vec<St>,
+ }
++impl Gang {
++    /// So many beats after the others it starts out, and so many after that everybody is in their box.
++    pub fn after(&self) -> u64 {
++        if self.road { AFTER } else { 0 }
++    }
++    pub fn home(&self) -> u64 {
++        if self.road { ROAD_HOME } else { HOME }
++    }
++    /// With which beat it is due next, if so many have gone by.
++    fn next(&self, beaten: u64) -> u64 {
++        let n = beaten + self.every - self.after();
++        n / self.every * self.every + self.after()
++    }
++}
+ impl Gears {
+     /// What there is to be known of it beforehand.
+     pub fn of(rings: Vec<Ring>, wheels: Vec<Wheel>, gangs: Vec<Gang>, ways: &[Stretch], nodes: usize, posts: usize) -> Gears {
+@@ -235,14 +255,15 @@ pub struct March {
+     pub late: u32,
+ }
+ 
+-/// How far along its way somebody is who goes with a wall, so many beats into the stroke: out to the edge in eight beats; four in which they hang there, and nothing is done; seven metres in two beats, six of them falling and
+-/// the last on the brake; and in again in eight.
+-pub fn along(w: &Stretch, beats: f64) -> Um {
++/// How far along its way somebody is who goes with a wall, so many beats after it has started out: out to the edge in eight beats; four in which they hang there, and nothing is done; seven metres in two beats, six of them falling and
++/// the last on the brake; and in again in eight. A table, which has less far to go, is at the edge in four and in again in two.
++pub fn along(w: &Stretch, beats: f64, road: bool) -> Um {
++    let [out, hangs, in_] = if road { [4.0, 4.0, 2.0] } else { [8.0, 4.0, 8.0] };
+     let ease = |u: f64| { let u = u.clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
+     let falls = |u: f64| match u * 2.33 { t if t <= 0.0 => 0.0, t if t >= 2.33 => 1.0, t if t < 2.0 => 1.5 * t * t / 7.0, t => ((6.0 + 6.0 * (t - 2.0) - 9.0 * (t - 2.0) * (t - 2.0)) / 7.0).min(1.0) };
+     let (a, f) = (w.fall[0] as f64, w.fall[1] as f64);
+     let z = w.um as f64 - a - f;
+-    ((a * ease(beats / 8.0) + f * falls((beats - 12.0) / 2.0) + z * ease((beats - 14.0) / 8.0)).round() as Um).min(w.um)
++    ((a * ease(beats / out) + f * falls((beats - out - hangs) / 2.0) + z * ease((beats - out - hangs - 2.0) / in_)).round() as Um).min(w.um)
+ }
+ 
+ impl<C> Flow<C> {
+@@ -252,7 +273,7 @@ impl<C> Flow<C> {
+         self.wheels = q.wheels.iter().map(|w| Turn { hook: vec![0; w.hooks as usize], ..Turn::default() }).collect();
+         // (a house may be set going at any hour)
+         self.beaten = self.pulse.last(self.now).0;
+-        self.gangs = q.gangs.iter().map(|a| March { next: (self.beaten / a.every + 1) * a.every, ..March::default() }).collect();
++        self.gangs = q.gangs.iter().map(|a| March { next: a.next(self.beaten), ..March::default() }).collect();
+     }
+     /// How many beats have gone by, to a hair.
+     fn beats(&self) -> f64 {
+@@ -328,19 +349,20 @@ impl<C> Flow<C> {
+     fn marches(&mut self, g: &Graph, q: &Gears, a: usize, k: u64) {
+         let m = &self.gangs[a];
+         if m.moving {
+-            if k < m.since + HOME { return; }
++            if k < m.since + q.gangs[a].home() { return; }
+             self.gangs[a].moving = false;
+             for t in &q.gangs[a].ways { self.lanes[*t as usize].rides = false; }
+             for s in &q.gangs[a].posts { self.nudge(*s); }
+             return;
+         }
+         let due = |m: &March, k: u64| k >= m.next || m.hurry > 0 && k >= m.since + m.hurry;
+-        if (k + SHUT) % AGAIN == 0 {
++        let after = q.gangs[a].after();
++        if (k + SHUT) % AGAIN == after {
+             self.gangs[a].shut = due(m, k + SHUT) && self.is_ready(g, q, a, self.pulse.when(k + SHUT));
+             if due(&self.gangs[a], k + SHUT) && !self.gangs[a].shut { self.gangs[a].late += 1; }
+-        } else if (k + BELL) % AGAIN == 0 && self.gangs[a].shut {
++        } else if (k + BELL) % AGAIN == after && self.gangs[a].shut {
+             self.gangs[a].bell = true;
+-        } else if k % AGAIN == 0 && self.gangs[a].bell {
++        } else if k % AGAIN == after && self.gangs[a].bell {
+             (self.gangs[a].bell, self.gangs[a].shut) = (false, false);
+             if !self.is_ready(g, q, a, self.now) || !self.is_clear(g, q, a) { self.gangs[a].late += 1; return; }
+             // ---- everybody who goes out at its end has a place there from now on
+@@ -353,9 +375,9 @@ impl<C> Flow<C> {
+                 (self.lanes[i].turn, self.lanes[i].goes) = (Some(on), true);
+                 self.lanes[on as usize].owed += 1;
+             }
+-            let every = q.gangs[a].every;
++            let next = q.gangs[a].next(k);
+             let m = &mut self.gangs[a];
+-            (m.since, m.moving, m.shut, m.next, m.gone) = (k, true, false, (k / every + 1) * every, m.gone + 1);
++            (m.since, m.moving, m.shut, m.next, m.gone) = (k, true, false, next, m.gone + 1);
+             self.asks.push_back(Ask::Stroke(a as u8));
+         }
+     }
+@@ -395,7 +417,7 @@ impl<C> Flow<C> {
+             if !m.moving { continue; }
+             for t in &q.gangs[a].ways {
+                 if !self.lanes[*t as usize].rides { continue; }
+-                if let Some(x) = self.lanes[*t as usize].q.first_mut() { x.1 = x.1.max(along(&g.ways[*t as usize], beats - m.since as f64)); }
++                if let Some(x) = self.lanes[*t as usize].q.first_mut() { x.1 = x.1.max(along(&g.ways[*t as usize], beats - m.since as f64, q.gangs[a].road)); }
+             }
+         }
+         if !all { return; }
+diff --git a/rust/crates/bloom_mill/src/plan_great.rs b/rust/crates/bloom_mill/src/plan_great.rs
+index b659dba..fc2b601 100644
+--- a/rust/crates/bloom_mill/src/plan_great.rs
++++ b/rust/crates/bloom_mill/src/plan_great.rs
+@@ -317,9 +317,9 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
+             ways.push(d.last());
+         }
+         match word {
+-            "pier" => gangs.push(Gang { id: ROWS[gangs.len()].0, ways, posts: vec![], every: ROWS[gangs.len()].2, gates: vec![] }),
++            "pier" => gangs.push(Gang { id: ROWS[gangs.len()].0, ways, posts: vec![], every: ROWS[gangs.len()].2, road: false, gates: vec![] }),
+             "row" => { let g = gangs.iter().position(|g| g.id == *name).unwrap_or_else(|| panic!("{name} has no pier")); gangs[g].ways.extend(ways); gangs[g].posts = ROWS[g].1.iter().filter_map(|s| d.find(s)).collect(); }
+-            _ => { let r = ROADS.iter().find(|r| r.id == *name).unwrap_or_else(|| panic!("no road called {name}")); gangs.push(Gang { id: r.id, ways, posts: r.boxes.iter().filter_map(|b| d.find(b.station)).collect(), every: 128, gates: vec![] }) }
++            _ => { let r = ROADS.iter().find(|r| r.id == *name).unwrap_or_else(|| panic!("no road called {name}")); gangs.push(Gang { id: r.id, ways, posts: r.boxes.iter().filter_map(|b| d.find(b.station)).collect(), every: 128, road: true, gates: vec![] }) }
+         }
+     }
+ 
+diff --git a/rust/crates/bloom_mill/src/plan_great_roads.rs b/rust/crates/bloom_mill/src/plan_great_roads.rs
+index 963f207..84010a1 100644
+--- a/rust/crates/bloom_mill/src/plan_great_roads.rs
++++ b/rust/crates/bloom_mill/src/plan_great_roads.rs
+@@ -89,6 +89,10 @@ impl Made {
+     pub fn by_id(id: &str) -> Option<&'static Made> {
+         MADE.iter().find(|m| m.id == id)
+     }
++    /// Its number in the list, counted from 1: as the machines of the right wall are told it ([`crate::station::Job::kind`]).
++    pub fn kind(&self) -> u8 {
++        MADE.iter().position(|m| m.id == self.id).map_or(0, |i| i as u8 + 1)
++    }
+     pub fn awake(&self) -> bool {
+         self.within != Nobody
+     }
+diff --git a/rust/crates/bloom_mill/src/plinth.rs b/rust/crates/bloom_mill/src/plinth.rs
+index 4ae53ce..7d1006a 100644
+--- a/rust/crates/bloom_mill/src/plinth.rs
++++ b/rust/crates/bloom_mill/src/plinth.rs
+@@ -7,7 +7,7 @@ use crate::kit::Bench;
+ use crate::rig::{Pose, Rig};
+ use crate::score::{Deed, Score, Voice};
+ use crate::station::plain::{self, Door};
+-use crate::station::{takes, Choice, Job, Make, Now, Sort, Spec};
++use crate::station::{cradle, takes, Choice, Job, Make, Now, Sort, Spec};
+ 
+ /// The second at which it comes to that in every machine of the right wall: beat twenty-seven of its job. These are seconds of the house; a score is written in seconds of its own ([`crate::score::BEAT`]), in which a beat is a little
+ /// shorter, and drawn out to the beat of the house when it is played.
+@@ -16,17 +16,18 @@ const OWN: f32 = crate::score::BEAT / (crate::pulse::LONG as f32 / 1000.0);
+ 
+ /// How long an option takes, in seconds as it is written; and when the moment is, if it is not [`MOMENT`].
+ type Long = (f32, f32);
+-/// One of them: its options with their names, how long each takes, and which stop of a road it is that it serves.
+-fn plays(rig: &Rig, j: &Job, long: &[Long]) -> Score {
++/// One of them: its options with their names, how long each takes, and which stop of a road it is that it serves. (`table`: what is worked on stands on a table for two, and the time that takes to come and to go is not in it.)
++fn plays(rig: &Rig, j: &Job, long: &[Long], table: bool) -> Score {
+     let mut s = Score::new(rig, j.seed);
+-    let (secs, moment) = long.get(j.option as usize).copied().unwrap_or((10.0, MOMENT));
++    let (comes, goes) = if table { (cradle::COMES, cradle::GOES + cradle::beats(1.4)) } else { (0.0, 0.0) };
++    let (secs, moment) = long.get(j.option as usize).copied().unwrap_or((if table && j.much > 0.0 { j.much } else { 20.0 } / OWN * cradle::BEAT, MOMENT));
+     // (a little longer or shorter each time: nobody does the same thing twice in the same second)
+     let k = OWN * (1.0 + 0.04 * ((j.seed >> 9 & 0xFF) as f32 / 255.0 - 0.5));
+     let end = secs * k;
+-    if j.awake { s.say(2.0, Voice::Victim, "here"); }
++    if j.awake { s.say(comes + 2.0, Voice::Victim, "here"); }
+     let at = if moment > 0.0 && moment * OWN < end { moment * OWN } else { end * 0.6 };
+-    s.deed(at, Deed::Serve(j.kind));
+-    s.end(end);
++    s.deed(comes + at, Deed::Serve(if table { j.place } else { j.kind }));
++    s.end(comes + end + goes);
+     s.done()
+ }
+ macro_rules! plinths {
+@@ -40,7 +41,7 @@ macro_rules! plinths {
+             options: &[$(Choice { id: $o, name: $n, about: "", takes: $takes }),+],
+             build: |k: &mut Bench, s: &Spec| plain::build(k, s, $name, $room, Door::Own),
+             habit: |r: &Rig, _: &Spec, p: &mut Pose, n: &Now| plain::habit(r, p, n, Door::Own),
+-            score: |r: &Rig, _: &Spec, j: &Job| plays(r, j, &[$(($long, [$($at,)? MOMENT][0])),+]),
++            score: |r: &Rig, _: &Spec, j: &Job| plays(r, j, &[$(($long, [$($at,)? MOMENT][0])),+], !matches!($id, "pickup" | "control" | "matron" | "tailor" | "tuner")),
+             view: [1.2, 0.0, 8.0, 7.0],
+         }),+];
+     };
+@@ -64,14 +65,7 @@ plinths! {
+     "proof" "the proof" [6.9, 5.6, 5.8], WORK => ["picture" "Whoever has ordered it" 46.0] ["far" "Who is that?" 50.0] ["plate" "What it holds" 34.0] ["strike" "Eleven strokes" 32.0, 25.6] ["stair" "Up and down" 42.0] ["locks" "Five doors" 36.0] ["dark" "It gets dark" 44.0] ["names" "Where is she?" 40.0];
+     "graver" "the hand that signs" [4.6, 4.6, 4.8], WORK => ["ask" "What are you?" 38.0] ["once" "Only the plate" 22.0, 18.6] ["name" "She keeps hers as well" 44.0, 40.8] ["number" "Only the number" 12.0, 7.0] ["blank" "Nothing engraved" 8.0, 4.7];
+     "pickup" "the little doors" [9.0, 4.6, 5.6], WORK => ["over" "Hand it over" 28.0, 23.3] ["show" "Only look" 14.0, 7.0] ["wrong" "Not that half" 12.0, 7.0] ["late" "You are late" 20.0, 9.3] ["lost" "No half at all" 36.0] ["back" "Take her out of it" 40.0];
+-    // ---- the great ones
+-    "tower" "Monday and Tuesday" [13.0, 9.0, 19.0], BODY | TRUNK | LOAD => ["brick" "A brick" 56.0, 37.3] ["bar" "A bar" 56.0, 37.3] ["rest" "What is left over" 32.6, 18.6] ["lean" "By inches" 62.0, 46.6] ["egg" "Look what was in there" 51.3, 37.3];
+-    "stand" "the rolls" [6.4, 5.6, 5.8], CUBE | LOAD => ["roll" "Once through" 28.0, 14.0] ["twice" "And back" 70.0, 35.0] ["iron" "Only iron" 28.0, 14.0];
+-    "old" "the old lady" [9.6, 9.6, 28.0], HEAD => ["slot" "By the slot" 9.3, 4.7] ["tap" "Tap" 46.6, 9.3] ["blast" "Blow" 23.3];
+-    "hat" "the hat" [6.0, 6.0, 5.0], BODY | TRUNK => ["lid" "Shut one, open the other" 32.6, 26.8] ["turn" "Not today" 23.3, 14.0];
+-    "two" "the Two" [3.6, 3.6, 5.0], BODY | TRUNK => ["hold" "Hold on" 67.6, 65.2] ["let" "Go on" 5.8, 4.7] ["look" "Look" 11.7, 4.7];
+-    "points" "the Pointsman" [4.0, 4.0, 4.6], NOTHING => ["call" "Call one" 9.3, 4.7] ["all" "All of them" 10.5, 4.7] ["ask" "Ask first" 17.5, 14.0] ["bell" "The bell" 9.3, 4.7] ["dial" "The dial" 8.2, 4.7];
+-    "regulator" "the Tongue" [3.2, 1.6, 4.0], BODY => ["beat" "There and back" 74.6, 37.3] ["on" "On" 32.6, 28.0] ["off" "Off" 28.0, 14.0] ["slip" "The ring" 30.3, 16.3] ["motor" "Nobody" 37.3, 18.6];
++    // ---- the one in the cabin over the middle of the hall
+     "control" "the Foreman" [11.0, 11.0, 6.0], NOTHING => ["look" "Look" 9.3, 4.7];
+     // ---- those who ride on rails of their own
+     "matron" "the Matron" [1.8, 1.8, 1.9], NOTHING => ["tuck" "Straighten a collar" 9.3, 4.7];
+diff --git a/rust/crates/bloom_mill/src/toy.rs b/rust/crates/bloom_mill/src/toy.rs
+index 0a8ee03..9fb75c4 100644
+--- a/rust/crates/bloom_mill/src/toy.rs
++++ b/rust/crates/bloom_mill/src/toy.rs
+@@ -262,7 +262,7 @@ impl Toy {
+         let n = self.w.jobs;
+         let mut r = Dice::new(mix(self.seed ^ n << 8 ^ s as u64));
+         let has = match who.what { What::Body | What::Trunk | What::Head => who.has, What::Limb | What::Cube | What::Load | What::Ware => (!o.toks.is_empty()) as u8 * 3, What::Work => if post.make == "graft" { 1 } else { who.has }, What::Frame | What::Table => 0 };
+-        let j = Job { option, seed: r.next(), has, tall: (who.cm as f32 / 100.0).clamp(0.5, 3.0), grade: who.grade.max(1), awake: who.on, cruel: (relish(post.make) * (1.0 - 0.8 * self.w.rules.haste) + 0.15 * r.f()).min(1.0), fight: r.f() * who.on as u8 as f32, much: { let x = r.f(); o.much.unwrap_or(x) }, many: o.many, place: o.place, kind: o.kind, ..Job::default() };
++        let j = Job { option, seed: r.next(), has, tall: (who.cm as f32 / 100.0).clamp(0.5, 3.0), grade: who.grade.max(1), awake: who.on, cruel: (relish(post.make) * (1.0 - 0.8 * self.w.rules.haste) + 0.15 * r.f()).min(1.0), fight: r.f() * who.on as u8 as f32, much: { let x = r.f(); o.much.unwrap_or(x) }, many: o.many, place: o.place, kind: o.kind, beat: self.w.flow.pulse.last(self.w.flow.now).0 as u32, ..Job::default() };
+         let mut j = j;
+         if let Some(i) = ROW.iter().position(|r| *r == post.id) {
+             for (n, t) in j.things.iter_mut().enumerate().take(who.pockets[i] as usize) { *t = station::Thing { from: if i > 0 { 1 + n as u8 % 12 } else if n == 0 { station::from::HAND_R } else { station::from::BAG }, ..(self.goods)(self.thing(who.lot, i, n)) }; }
+diff --git a/rust/crates/bloom_mill/src/ways.rs b/rust/crates/bloom_mill/src/ways.rs
+index 43b0430..09819ad 100644
+--- a/rust/crates/bloom_mill/src/ways.rs
++++ b/rust/crates/bloom_mill/src/ways.rs
+@@ -1013,7 +1013,7 @@ mod tests {
+     use crate::track::Track;
+ 
+     fn net() -> Net {
+-        let n = |i: u8| End::Node(i);
++        let n = |i: crate::flow::Nd| End::Node(i);
+         let v = |p: &[[f32; 3]]| p.iter().map(|q| Vec3::from(*q)).collect::<Vec<_>>();
+         let one = |id: &str, k: Kind, e: [End; 2], pitch: f32, p: &[[f32; 3]]| Lay::new(id, k, e, -14, pitch, Track::new(&v(p), 0.6, false));
+         Net { ways: vec![
+diff --git a/rust/crates/bloom_mill/src/works_great.rs b/rust/crates/bloom_mill/src/works_great.rs
+index 879fc40..a48d7c5 100644
+--- a/rust/crates/bloom_mill/src/works_great.rs
++++ b/rust/crates/bloom_mill/src/works_great.rs
+@@ -22,11 +22,11 @@
+ 
+ use crate::body::Part;
+ use crate::flow::{Car, End, Graph, Hap, Kind, Ms, Nd, St, Tok, Token, Tr, Um, Where, BEAT};
+-use crate::gears::{Ask, Gears, Step, HOME};
++use crate::gears::{Ask, Gears, Step, AFTER, HOME, ROAD_HOME};
+ use crate::plan_great::{FRAMES, ROWS, TABLES};
+ use crate::plan_great_roads::{self as roads, Made, Within, MADE, ROADS};
+ use crate::score::Deed;
+-use crate::station;
++use crate::station::{self, cradle::{self, with}};
+ use crate::works::{once, Did, Docket, Errand, Left, Letter, Low, Offer, Slip, What, Works, ASIDE, ROW, TRAY};
+ use serde::{Deserialize, Serialize};
+ 
+@@ -863,15 +863,39 @@ impl<C: Slip + Default> Works<C> {
+         while left < 40.0 { left += crate::gears::AGAIN as f32 * beat; }
+         let most = left / long.max(1.0);
+         let one = beat / crate::score::BEAT;
+-        if g.posts[s as usize].floor == -21 && self.until_the_stroke(g, s).is_some_and(|n| n > 96.0) {
+-            // (over there every job is written so that the moment is its twenty-seventh beat: half as long again, and it is the fortieth)
+-            let k = hinge.map_or(1.5 * one, |h| 40.0 * beat / h.max(4.0));
++        let post = &g.posts[s as usize];
++        if post.floor == -21 && self.until_the_stroke(g, s).is_some_and(|n| n > 96.0) {
++            // (over there every job is written so that the moment is its twenty-seventh beat from when the table stands)
++            let k = match hinge {
++                _ if stands_a_table(post.make) => (64 - AFTER - ROAD_HOME) as f32 * beat / (cradle::COMES + 27.0 * crate::score::BEAT),
++                Some(h) => (64 - HOME) as f32 * beat / h.max(4.0),
++                None => 1.5 * one,
++            };
+             if k <= most && (0.7..2.4).contains(&k) { return k; }
+         }
+-        [2.0, 1.5, 4.0 / 3.0, 1.0, 0.75, 2.0 / 3.0].iter().map(|r| r * one).find(|r| *r <= most).unwrap_or(most.max(0.4))
++        let list = [2.0, 1.5, 4.0 / 3.0, 1.0, 0.75, 2.0 / 3.0].map(|r| r * one);
++        // (a hair too long for the stroke: then it is a hair quicker, and no more than that)
++        if (0.9 * one..one).contains(&most) { return most; }
++        list.into_iter().find(|r| *r <= most).unwrap_or(most.max(0.4))
+     }
+     /// All that a station could begin now.
+     pub(crate) fn offers_in_a_great_one(&self, g: &Graph, s: St, hand: bool) -> Vec<Offer> {
++        let mut v = self.what_could_be_done(g, s, hand);
++        // ---- the machines of the right wall are told what is being made there, and at which stop of its way it is: that is what they say when it is so far ([`Deed::Serve`])
++        let make = g.posts[s as usize].make;
++        if stands_a_table(make) || make == "graft" {
++            for o in &mut v {
++                let Some(d) = o.toks.first().map(|t| self.flow.tok(*t).c.slip()) else { continue };
++                let Some(m) = Made::by_id(&d.how) else { continue };
++                // (nought: whoever goes round once more has been at all of them)
++                let stop = roads::stop_of(g.posts[s as usize].id).map_or(d.at, |r| r.1).wrapping_add(1);
++                // (where the old machine sets somebody into a pot it is told only that)
++                match make { "graft" if d.what == What::Work => o.place = stop, "graft" => {} _ => (o.kind, o.place) = (m.kind(), stop) }
++            }
++        }
++        v
++    }
++    fn what_could_be_done(&self, g: &Graph, s: St, hand: bool) -> Vec<Offer> {
+         let post = &g.posts[s as usize];
+         let door = self.flow.at_door(g, s).into_iter().map(|(t, id)| (into(g, t), t, id)).collect();
+         let mut k = Desk { w: self, g, s, make: post.make, door, v: vec![] };
+@@ -1297,7 +1321,11 @@ impl<C: Slip + Default> Works<C> {
+         let owes = [(t0, 1), (a1, rest as usize), (a2, blank as usize), (if post.make == "crossing" { c0 } else { c2 }, gets_off as usize)];
+         if o.is_empty() && !gets_off && !rest && things.is_empty() { k.lets_by(t, t0); return; }
+         let slot = k.add(if o.is_empty() { BY } else { o }, 1.0, &[t], &owes);
+-        if let Some(x) = slot { x.things = things.iter().enumerate().map(|(i, t)| (ASIDE + i as u8, *t)).collect(); x.kind = stop + 1; }
++        if let Some(x) = slot {
++            x.things = things.iter().enumerate().map(|(i, t)| (ASIDE + i as u8, *t)).collect();
++            let (right, left) = (Part::ArmR.bit() & d.has != 0, Part::ArmL.bit() & d.has != 0);
++            for (is, bit) in [(gets_off, with::HEAD_OFF), (rest, with::REST_OFF), (sits, with::HEAD_ON), (blank, with::BLANK_OFF), (m.things > 1, with::BOTH), (left && !right, with::LEFT)] { if is { x.many |= bit; } }
++        }
+         // (nothing can be done there just now, because something behind it is full: the others on the road do not wait for that)
+         if k.v.is_empty() { k.lets_by(t, t0); }
+     }
+@@ -1658,7 +1686,11 @@ impl<C: Slip + Default> Works<C> {
+ fn goes_down(d: &Docket) -> bool {
+     matches!(d.letter, Letter::C | Letter::D) || d.big()
+ }
+-/// The makes before which a table stands: on a road, or on the proving floor.
++/// Whoever is worked on there sits at a table for two, and that comes and goes in the first beats and the last of the job ([`cradle`]).
++pub fn stands_a_table(make: &str) -> bool {
++    matches!(make, "usher" | "husk" | "last" | "clasp" | "rasp" | "crossing" | "fitting" | "harp" | "saddler" | "parlour" | "round" | "proof" | "graver")
++}
++/// The makes that work on what stands on a table: on a road, or on the proving floor.
+ fn table_make(make: &str) -> bool {
+     matches!(make, "husk" | "last" | "clasp" | "rasp" | "crossing" | "fitting" | "harp" | "saddler" | "graft" | "parlour" | "round" | "proof" | "graver")
+ }
+@@ -1793,10 +1825,14 @@ mod tests {
+         }
+         assert!(strokes >= 10, "{strokes}");
+         let w = &g.ways[g.tr("row2.14") as usize];
+-        let y = |b: f64| along(w, b) as f32 / 1e6;
++        let y = |b: f64| along(w, b, false) as f32 / 1e6;
+         assert!((y(8.0) - 6.45).abs() < 0.01 && y(8.0) == y(11.9) && (y(14.0) - 13.45).abs() < 0.01 && (y(22.0) - 19.9).abs() < 0.01, "{} {} {} {}", y(8.0), y(12.0), y(14.0), y(22.0));
+         // (six metres falling, and the last on the brake)
+         assert!(y(13.0) - y(12.0) < y(13.717) - y(13.0) && y(14.0) - y(13.717) < 1.1);
++        // ---- opposite the tables hang in the same beats, and rise in the same two; and are at the gates of the next boxes eight beats before the frames are in theirs
++        let (w, a) = (&g.ways[g.tr("road2.14") as usize], q.gangs[q.gang("road2").unwrap()].clone());
++        let up = |b: f64| along(w, b - a.after() as f64, a.road);
++        assert!(up(4.0) == 0 && up(8.0) == w.fall[0] && up(12.0) == w.fall[0] && up(14.0) == w.fall[0] + w.fall[1] && up(16.0) == w.um && a.after() + a.home() == 16);
+     }
+     /// The brake holds all the walls and nothing else: what goes round goes on going round. When it is let off everything is itself again.
+     #[test]

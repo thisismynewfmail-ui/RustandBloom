@@ -1,0 +1,2 @@
+    Finished `quick` profile [optimized] target(s) in 36.91s
+[0, 10:58]

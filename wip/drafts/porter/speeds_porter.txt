@@ -1,0 +1,91 @@
+265 of them
+  0.51 m  porter back (n 4): r2.elbow at 13.50
+  0.51 m  porter back (n 14): r4.elbow at 24.00
+  0.48 m  porter back (n 4): r4.elbow at 20.70
+  0.46 m  porter back (n 4): r5.elbow at 18.90
+  0.46 m  porter back (n 4): r1.elbow at 15.33
+  0.46 m  porter hold (n 2): r2.elbow at 48.80
+  0.46 m  porter carry (n 3): r2.elbow at 17.60
+  0.46 m  porter carry (n 8): r2.elbow at 35.53
+  0.45 m  porter hold (n 12): r2.elbow at 42.80
+  0.45 m  porter all (n 16): r2.elbow at 10.13
+  0.45 m  porter hold (n 2): r1.elbow at 48.13
+  0.45 m  porter one (n 0): r0.elbow at 30.70
+  0.45 m  porter carry (n 18): r1.elbow at 21.43
+  0.45 m  porter one (n 10): r2.elbow at 32.47
+  0.45 m  porter carry (n 18): r4.elbow at 30.00
+  0.44 m  porter carry (n 8): r1.elbow at 31.83
+  0.44 m  porter carry (n 8): r0.elbow at 29.53
+  0.44 m  porter carry (n 3): r1.elbow at 15.67
+  0.44 m  porter all (n 16): r1.elbow at 9.47
+  0.44 m  porter one (n 0): r2.elbow at 38.37
+  0.44 m  porter carry (n 18): r2.elbow at 26.47
+  0.44 m  porter hold (n 12): r1.elbow at 19.73
+  0.44 m  porter one (n 0): r4.elbow at 22.60
+  0.44 m  porter one (n 10): r1.elbow at 30.23
+  0.43 m  porter hold (n 12): r4.elbow at 28.50
+  0.43 m  porter hold (n 12): r0.elbow at 36.27
+  0.43 m  porter one (n 0): r3.elbow at 18.30
+  0.43 m  porter carry (n 18): r3.elbow at 28.77
+  0.43 m  porter hold (n 12): r3.elbow at 25.20
+  0.43 m  porter one (n 0): r1.elbow at 11.37
+  0.43 m  porter hold (n 12): r5.elbow at 31.47
+  0.43 m  porter carry (n 8): r4.elbow at 21.87
+  0.43 m  porter carry (n 8): r5.elbow at 24.90
+  0.43 m  porter carry (n 8): r3.elbow at 19.57
+  0.43 m  porter one (n 0): r5.elbow at 25.77
+  0.42 m  porter all (n 16): his.r.elbow at 10.57
+  0.41 m  porter back (n 14): r5.elbow at 24.83
+  0.41 m  porter back (n 4): r0.elbow at 9.87
+  0.40 m  porter all (n 11): his.r.hand at 6.60
+  0.40 x 100 degrees  porter back (n 14): cap at 24.57
+  0.39 m  porter back (n 4): r3.elbow at 11.70
+  0.39 m  porter all (n 6): his.l.elbow at 5.93
+  0.39 x 100 degrees  porter carry (n 18): cap at 30.50
+  0.37 x 100 degrees  porter carry (n 3): cap at 18.13
+  0.37 x 100 degrees  porter carry (n 8): cap at 36.03
+  0.36 m  porter all (n 11): his.r.elbow at 6.60
+  0.36 m  porter all (n 16): r3.elbow at 11.57
+  0.35 m  porter all (n 16): r0.elbow at 9.53
+  0.35 m  porter all (n 6): his.r.hand at 6.60
+  0.35 m  porter back (n 14): r0.elbow at 23.93
+  0.35 x 100 degrees  porter back (n 14): horn at 24.67
+  0.34 m  porter all (n 16): his.r.hand at 10.53
+  0.33 m  porter all (n 16): r5.elbow at 12.97
+  0.33 x 100 degrees  porter one (n 10): horn at 30.80
+  0.33 m  porter all (n 6): r0.elbow at 13.30
+  0.33 x 100 degrees  porter one (n 10): cap at 30.70
+  0.32 m  porter carry (n 18): r5.elbow at 31.33
+  0.32 m  porter all (n 16): r4.elbow at 12.30
+  0.31 m  porter carry (n 3): r0.elbow at 17.57
+  0.31 m  porter carry (n 18): r0.elbow at 31.80
+  0.31 m  porter all (n 6): r5.elbow at 16.13
+  0.30 m  porter carry (n 8): r3.hand at 24.93
+  0.30 m  porter by itself, 30: his.r.elbow at 5.83
+  0.30 m  porter by itself, 26: his.r.elbow at 5.83
+  0.30 m  porter by itself, 34: his.r.elbow at 5.83
+  0.29 m  porter by itself, 24: his.r.elbow at 5.83
+  0.29 m  porter hold (n 2): r0.elbow at 48.67
+  0.29 m  porter one (n 10): r0.elbow at 32.33
+  0.29 x 100 degrees  porter by itself, 27: horn at 8.50
+  0.29 m  porter one (n 0): r0.hand at 38.43
+  0.29 m  porter by itself, 38: his.r.elbow at 5.83
+  0.29 x 100 degrees  porter by itself, 35: horn at 8.50
+  0.29 x 100 degrees  porter by itself, 21: horn at 8.50
+  0.29 x 100 degrees  porter by itself, 37: horn at 8.50
+  0.29 m  porter hold (n 12): r1.hand at 25.27
+  0.29 x 100 degrees  porter by itself, 39: horn at 8.50
+  0.29 m  porter hold (n 12): r4.hand at 36.33
+  0.29 x 100 degrees  porter by itself, 29: horn at 8.50
+  0.29 m  porter by itself, 32: his.r.elbow at 5.83
+  0.29 x 100 degrees  porter by itself, 23: horn at 8.50
+  0.29 x 100 degrees  porter by itself, 25: horn at 8.50
+  0.29 x 100 degrees  porter by itself, 33: horn at 8.50
+  0.29 x 100 degrees  porter by itself, 41: horn at 8.50
+  0.29 x 100 degrees  porter by itself, 31: horn at 8.50
+  0.29 x 100 degrees  porter by itself, 43: horn at 8.50
+  0.29 m  porter by itself, 40: his.r.elbow at 5.83
+  0.29 x 100 degrees  porter by itself, 27: cap at 8.40
+  0.29 x 100 degrees  porter by itself, 35: cap at 8.40
+  0.29 m  porter by itself, 26: r2.elbow at 2.73
+  0.29 m  porter carry (n 18): r0.hand at 26.53

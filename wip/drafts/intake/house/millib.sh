@@ -1,0 +1,4 @@
+#!/bin/bash
+# millib.sh: the machines crate out of my copy as a library of its own (another name for the linker than the one the ready-made core was built against)
+S=/tmp/claude-0/s/988394540130/scratchpad; H=$S/mill/intake/house; cd $H
+nice -n 3 rustc --crate-name bloom_mill --crate-type rlib --edition 2021 -A warnings -C opt-level=1 -C codegen-units=16 -C metadata=house $S/copy/intake/rust/crates/bloom_mill/src/lib.rs --extern glam=deps/libglam-e2a16a1d55371eae.rlib --extern rustc_hash=deps/${RHF:-librustc_hash-2d95dbb753b7e1df}.rlib --extern serde=deps/libserde-bbceebaaeb900ec0.rlib -L dependency=deps -o own/libbloom_mill.new.rlib > own/log 2>&1 && mv own/libbloom_mill.new.rlib own/libbloom_mill.rlib && echo "machines ready" || { grep -A9 "^error" own/log | head -60; exit 1; }

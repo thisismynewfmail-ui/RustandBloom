@@ -1,0 +1,14 @@
+#!/bin/bash
+# keep [seconds]: every eight minutes everything that has been done is committed here, and once an hour it is saved on GitHub (`save`), so that nothing can be lost
+cd /home/user/RustandBloom; S=/tmp/claude-0/s/988394540130/scratchpad; end=$(( $(date +%s) + ${1:-7000} )); k=0
+while [ $(date +%s) -lt $end ]; do
+  sleep 480; k=$((k+1))
+  [ -e .git/index.lock ] && continue
+  if [ -n "$(git status --porcelain | head -1)" ]; then
+    n=$(git status --porcelain | wc -l); f=$(git status --porcelain | awk '{print $2}' | xargs -n1 basename | head -6 | tr '\n' ' ')
+    git add -A && git commit -q -m "Work on the scrap works goes on: ${f}and $n files in all
+
+$(cat $S/pause/by)" && echo "$(date +%H:%M) kept $n files: $(git log --oneline -1 | cut -c1-90)"
+  fi
+  [ $((k % 7)) = 0 ] && $S/bin/save
+done

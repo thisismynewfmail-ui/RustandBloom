@@ -1,0 +1,7 @@
+W: [pulseaudio] main.c: This program is not intended to be run as root (unless --system is specified).
+W: [pulseaudio] authkey.c: Failed to open cookie file '/tmp/claude-0/s/988394540130/scratchpad/real/pulse/.config/pulse/cookie': No such file or directory
+W: [pulseaudio] authkey.c: Failed to load authentication key '/tmp/claude-0/s/988394540130/scratchpad/real/pulse/.config/pulse/cookie': No such file or directory
+W: [pulseaudio] authkey.c: Failed to open cookie file '/tmp/claude-0/s/988394540130/scratchpad/real/pulse/.pulse-cookie': No such file or directory
+W: [pulseaudio] authkey.c: Failed to load authentication key '/tmp/claude-0/s/988394540130/scratchpad/real/pulse/.pulse-cookie': No such file or directory
+W: [pulseaudio] server-lookup.c: Unable to contact D-Bus: org.freedesktop.DBus.Error.NotSupported: Unable to autolaunch a dbus-daemon without a $DISPLAY for X11
+W: [pulseaudio] main.c: Unable to contact D-Bus: org.freedesktop.DBus.Error.NotSupported: Unable to autolaunch a dbus-daemon without a $DISPLAY for X11
