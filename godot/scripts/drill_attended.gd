@@ -271,8 +271,14 @@ func _try(make: String, q: Dictionary, last: bool) -> bool:
 			d._because("a %s at %s, from %s: %s; looking at %s" % [name, q["at"], w.player_spot(), _one(prop), game.player.aimed.get("name", "nothing")])
 		return false
 	print("---- %s, %s" % [name, q["town"]])
-	# ---- with nobody in it there is nothing to be had of it, and that can be seen
 	var id: int = q["who"]
+	if id == 0 and not make in ["rack", "heap"]:
+		# (in the first of its sort that one comes to in a town somebody is found by looking, if there is nobody in any other)
+		await _go(14.0)
+		id = _who_is_in(q)
+		if id != 0:
+			print("        %s has been in there for years" % w.droid(id).get("given", "somebody"))
+	# ---- with nobody in it there is nothing to be had of it, and that can be seen
 	if id != 0:
 		await _where_it_ought_to_be(make, q, id)
 		if make == "rack" and int(w.droid(id)["owner"]) == 0:
@@ -383,7 +389,17 @@ func _somebody(q: Dictionary) -> int:
 		d._check("a head is picked up: %s" % no, false)
 		return 0
 	await _go(0.6)
-	return id if await _puts_in(q, id) else 0
+	if await _puts_in(q, id):
+		return id
+	w.show_over(PackedInt64Array([id]))
+	return 0
+
+
+func _who_is_in(q: Dictionary) -> int:
+	for h: Dictionary in _one(q["prop"]).get("who", []):
+		if h["place"] == q["place"]:
+			return h["id"]
+	return 0
 
 
 ## With the right button, as anything is put anywhere.

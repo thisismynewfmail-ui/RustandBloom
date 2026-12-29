@@ -1491,7 +1491,11 @@ impl Stage {
             self.somebody_stops_at_it(prop, at);
             match trade {
                 Some(Trade::Light) if self.is_about(prop).is_none() => self.looks_after_somebody(id, prop, place, at),
-                Some(Trade::Door) => self.is_in_to_nobody(id, at),
+                Some(Trade::Door) => {
+                    self.is_in_to_nobody(id, at);
+                    self.somebody_comes_home(id, prop, place, at);
+                }
+                Some(Trade::Show) => self.somebody_winds_it(id, prop, at, hour),
                 Some(Trade::Wait) => {
                     self.marked_down(id, prop, place, at);
                     self.settles_as_somebody_goes_by(id, prop, place, at);
@@ -1574,6 +1578,36 @@ impl Stage {
             self.goes_and_tells(&mut a, id, super::sayso::Order::NotIn);
         }
         self.live[i] = Some(a);
+    }
+    /// Whoever lives in the house and comes home to it is somebody whom the box beside the door knows: it does not ask who that is, and nobody has to come down.
+    fn somebody_comes_home(&mut self, id: Id, prop: u32, place: u8, at: Vec3) {
+        if self.is_about(prop).is_some() {
+            return;
+        }
+        let Some(l) = self.soc.p(id).home.map(|h| (h.town, h.lot)) else { return };
+        let who = self.near(at, 3.4).filter(|s| s.kind == Being::Person && !s.head && !s.down && s.vel.length() > 0.4 && s.vel.dot(at - s.pos) > 0.0 && (s.pos.y - at.y).abs() < 2.5).map(|s| s.id).find(|w| self.soc.p(*w).home.is_some_and(|h| (h.town, h.lot) == l));
+        let Some(who) = who.filter(|w| self.has_not_thought_of(prop, *w, 90.0)) else { return };
+        let Some(q) = self.the_thing(prop, at) else { return };
+        self.does_so(&q, Wish { after: vec![After::Cries(Cue::Greets, 0.5)], ..Wish::new("friend", place, who) });
+    }
+    /// What is under a glass bell has to be wound. Somebody of the house does it, once a day, when they come past.
+    fn somebody_winds_it(&mut self, id: Id, prop: u32, at: Vec3, hour: f32) {
+        let day = (self.soc.clock.t / crate::time::DAY).floor() as i64;
+        if !(7.5..21.0).contains(&hour) || self.heads.busy.wound.get(&prop) == Some(&day) || self.is_about(prop).is_some() || self.live.iter().flatten().any(|a| a.plan.iter().any(|s| matches!(s, Step::Ask { prop: q, .. } if *q == prop))) {
+            return;
+        }
+        let Some(l) = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32).or_else(|| self.soc.p(id).home.map(|h| (h.town, h.lot))) else { return };
+        let theirs = |s: &Self, w: Id| { let p = s.soc.p(w); p.adult(&s.soc.clock) && (p.home.is_some_and(|h| (h.town, h.lot) == l) || s.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&w))) };
+        let who = self.near(at, 9.0).filter(|s| s.kind == Being::Person && !s.head && !s.down && (s.pos.y - at.y).abs() < 2.5).map(|s| s.id).find(|w| theirs(self, *w) && self.get(*w).is_some_and(|a| a.hands > 0 && self.has_a_moment(a)));
+        let Some(who) = who.filter(|w| self.has_not_thought_of(prop, *w, 60.0)) else { return };
+        let Some(q) = self.the_thing(prop, at) else { return };
+        let to = self.before(&q);
+        if let Some(a) = self.get_mut(who) {
+            a.halt();
+            (a.act, a.tgt, a.t) = (Act::None, None, 0.0);
+            a.plan.push_front(Step::Ask { prop, at: q.pos.into(), what: "wind", of: Vec3::ZERO });
+            a.plan.push_front(Step::Go { to, ok: 0.8, pace: Pace::Walk });
+        }
     }
     /// Alone, drunk, limping, or with somebody behind them: there is not much that one can do about that from up there, but there is something.
     fn looks_after_somebody(&mut self, id: Id, prop: u32, place: u8, at: Vec3) {
@@ -2995,6 +3029,57 @@ mod tests {
         st.dismiss(last);
         go_on(&mut st, 6.0);
         assert!((0..40).all(|_| { let (who, stops) = goes_by(&mut st, Pace::Run); st.dismiss(who); !stops }), "somebody who runs has not got the time");
+    }
+
+    /// Whoever lives in a house and comes home to it is not asked who they are: the box beside the door knows them, and that once for each time. Whoever goes out is not greeted, and a stranger has to ring.
+    #[test]
+    fn the_box_beside_the_door_knows_who_lives_there() {
+        use super::super::person::Post;
+        let mut st = room();
+        let (q, id) = put(&mut st, p::DOOR_NICHE, Class::Nandroid);
+        st.you.here = false;
+        let from = Vec3::new(4.5, 64.0, 4.6);
+        let (one, other) = { let a = somebody(&mut st, from, &[id]); let b = somebody(&mut st, from + Vec3::X, &[id, a]); (a, b) };
+        let house = Post { town: 0, lot: 7, spot: u16::MAX };
+        (st.soc.p_mut(id).home, st.soc.p_mut(one).home, st.soc.p_mut(other).home) = (Some(house), Some(house), Some(Post { lot: 8, ..house }));
+        let at = st.get(id).expect("there").pos;
+        let to = (at - from).with_y(0.0).normalize();
+        for (who, way, known) in [(other, 1.2, false), (one, -1.2, false), (one, 1.2, true), (one, 1.2, false)] {
+            for w in [one, other] { st.get_mut(w).expect("there").vel = if w == who { to * way } else { Vec3::ZERO } }
+            st.glance_for_test();
+            st.somebody_comes_home(id, q.id, 0, at);
+            assert_eq!(st.is_about(q.id).map(|d| (d.what, d.by)), known.then_some(("friend", one)));
+            go_on(&mut st, 6.0);
+        }
+    }
+
+    /// Somebody of the house winds what is under the glass, once a day.
+    #[test]
+    fn somebody_of_the_house_winds_the_glass_once_a_day() {
+        use super::super::person::Post;
+        let mut st = room();
+        let (q, id) = put(&mut st, p::HEAD_BELL, Class::Fembot);
+        st.you.here = false;
+        let who = somebody(&mut st, Vec3::new(4.5, 64.0, 5.0), &[id]);
+        let house = Post { town: 0, lot: 7, spot: u16::MAX };
+        (st.soc.p_mut(id).home, st.soc.p_mut(who).home) = (Some(house), Some(house));
+        let at = st.get(id).expect("there").pos;
+        let comes_past = |st: &mut Stage| {
+            let a = st.get_mut(who).expect("there");
+            a.plan.clear();
+            a.plan.push_back(Step::Go { to: Vec3::new(9.0, 64.0, 5.0), ok: 1.0, pace: Pace::Walk });
+            st.glance_for_test();
+            st.somebody_winds_it(id, q.id, at, 9.0);
+            st.get(who).expect("there").plan.iter().any(|s| matches!(s, Step::Ask { what: "wind", prop, .. } if *prop == q.id))
+        };
+        assert!(comes_past(&mut st));
+        until_over(&mut st, who, 30.0, |st, a| st.puts_to(a, q.id, q.pos.into(), "wind", Vec3::ZERO, 0.05));
+        go_on(&mut st, 6.0);
+        st.time += 100.0;
+        assert!(st.heads.busy.wound.contains_key(&q.id) && !comes_past(&mut st), "once a day");
+        st.soc.clock.t += crate::time::DAY;
+        st.time += 100.0;
+        assert!(comes_past(&mut st), "and tomorrow again");
     }
 
     /// With nothing coming the road is anybody's. All the same whoever walks up to a crossing with somebody in the signal is let across now and then: an arm comes up for them. Not for everybody; not twice
