@@ -10,7 +10,7 @@
 //!   wall. What one sees of each in the smoke is drawn with everything else that is in the air (`mill_air.rs`, `Air::cones`).
 
 use crate::conv;
-use crate::great::{self, Sight};
+use crate::great;
 use crate::mill::{Cooked, Kind};
 use crate::mill_air::{Blocks, Step};
 use crate::works::{Here, Moment};
@@ -227,7 +227,7 @@ impl Lamps {
     /// `dark`: how much of it there is left at some place just now, 0 .. 1, whatever anybody wants of it (the floor has shaken).
     pub fn show(&mut self, h: &Here, burn: &dyn Fn(u8) -> f32, dark: &dyn Fn(Vec3) -> f32, goes: f32, m: &mut Moment) {
         // ---- hang them up, as soon as somebody has made them. (Only their own light falls on them, and the fire's)
-        let far_ = Sight::of(h.house).lamps;
+        let far_ = m.sight.lamps;
         for s in 0..storeys(h.house) {
             let key = LAMP | h.no << 32 | s as u64;
             if m.floor.at(key).is_none() && m.floor.put(key, Kind { make: MAKE, variant: s, house: h.house, long: 0 }, h.room, m.on, false) { self.all.iter_mut().filter(|o| o.lamp.storey == s).for_each(|o| o.told = -1.0); }
@@ -296,7 +296,7 @@ impl Lamps {
         let kept = |i: usize, nodes: &[Node]| nodes.iter().any(|n| n.of == Some(i));
         lights.sort_by(|a, b| { let k = |q: &(usize, Vec3, Vec3, f32, f32)| q.4 * if kept(q.0, &self.nodes) { 1.3 } else { 1.0 }; k(b).total_cmp(&k(a)) });
         if great::is(h.house) { let n = lights.iter().filter(|l| l.4 > 50.0).count(); if n > HOODS[fine] { lights.drain(HOODS[fine]..n); } }
-        let (many, dark) = if great::is(h.house) { (HOODS[fine] + LIT_GREAT[fine], DARK_GREAT[fine]) } else { (LIT[fine], DARK[fine]) };
+        let (many, dark) = if great::is(h.house) { (HOODS[fine] + (LIT_GREAT[fine] as f32 * m.sight.lit) as usize, DARK_GREAT[fine]) } else { (LIT[fine], DARK[fine]) };
         while self.nodes.len() < many {
             let mut l = SpotLight3D::new_alloc();
             l.set_visible(false);

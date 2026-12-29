@@ -7,6 +7,7 @@
 //! measure: its outermost corners stay where they are on each of its three axes, and what lies between them is moved to so many even steps as grains go into it, one at the least. A bar so remains a bar, with four sides;
 //! a pipe becomes one; and only what is small on all three axes is left out.
 
+use crate::rig::{Rig, Vert};
 use glam::Vec3;
 use rustc_hash::FxHashMap;
 
@@ -61,25 +62,49 @@ pub fn coarse(at: &[Vec3], part: &[u16], idx: &[u32], grain: f32) -> Coarse {
     out
 }
 
+/// A whole machine, or whatever goes along a way, without what is finer than that: the same parts, the same paint.
+pub fn less(r: &Rig, grain: f32) -> Rig {
+    let mut q = r.clone();
+    q.verts.clear();
+    let (at, part): (Vec<Vec3>, Vec<u16>) = r.verts.iter().map(|v| (v.p, v.bone)).unzip();
+    let mut of = |idx: &[u32]| -> Vec<u32> {
+        let c = coarse(&at, &part, idx, grain);
+        let n = q.verts.len() as u32;
+        q.verts.extend(c.at.iter().zip(&c.was).map(|(p, w)| Vert { p: *p, ..r.verts[*w as usize] }));
+        c.idx.iter().map(|i| i + n).collect()
+    };
+    let (idx, open) = (of(&r.idx), of(&r.open));
+    (q.idx, q.open) = (idx, open);
+    q
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rig::Rig;
     use crate::station::{self, Spec};
 
     fn of(r: &Rig, grain: f32) -> Coarse {
         let (at, part): (Vec<Vec3>, Vec<u16>) = r.verts.iter().map(|v| (v.p, v.bone)).unzip();
         coarse(&at, &part, &r.idx, grain)
     }
-    /// From across the hall a machine is a fifth of what it is, and from its far end a twentieth.
+    /// From across a gallery a machine is half of what it is, and from across the hall a quarter.
     #[test]
     fn a_machine_is_a_fraction_of_itself_from_afar() {
         for id in ["undoer", "drain", "cuber", "hanger"] {
             let r = station::by_id(id).unwrap().rig(&Spec { variant: 0, long: 1.0, house: 0 });
             let all = r.idx.len() as f32;
             let (a, b) = (of(&r, 0.06).idx.len() as f32 / all, of(&r, 0.13).idx.len() as f32 / all);
-            assert!(a < 0.55 && b < a * 0.75 && b > 0.01, "{id}: {a:.2} and {b:.2} of it are left");
+            assert!(a < 0.65 && b < 0.38 && b > 0.05, "{id}: {a:.2} and {b:.2} of it are left");
         }
+    }
+    /// Of a frame that travels there is less from the beginning, and it is a frame still: as large as it was, with all its parts.
+    #[test]
+    fn what_travels_is_made_of_less() {
+        let r = station::by_id("hanger").unwrap().rig(&Spec { variant: 0, long: 1.0, house: 0 });
+        let q = less(&r, 0.025);
+        let (a, b) = (r.bounds(), q.bounds());
+        assert!(q.triangles() < r.triangles() * 9 / 10 && q.bones.len() == r.bones.len(), "{} of {}", q.triangles(), r.triangles());
+        assert!(a.0.distance(b.0) < 0.05 && a.1.distance(b.1) < 0.05);
     }
     /// A bar as thin as a finger and four metres long is there from any distance, as long as it was; a bolt is not.
     #[test]

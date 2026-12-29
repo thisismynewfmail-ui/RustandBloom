@@ -15,7 +15,7 @@ use crate::laps::fine;
 use crate::mill::{Cooked, Floor, Kind};
 use crate::milled::Milled;
 use crate::works::{light_of, Here, Moment, WAY};
-use crate::works_many::{self, as_drawn, as_hung, Look, Many};
+use crate::works_many::{self, as_drawn, as_due, as_hung, Look, Many};
 use bloom_core::anim::habit::{habit, Habit};
 use bloom_core::anim::held::Tug;
 use bloom_core::anim::own::About;
@@ -175,7 +175,7 @@ fn builds(n: u8, known: Vec<Kind>, eye: Vec3, to: Sender<Came>) {
     };
     let spec = Spec { variant: 0, house: great::black(n), long: 1.0 };
     let (forms, rigs) = shapes(&spec);
-    let mut groups: Vec<Vec<Tr>> = ways::groups(&net).into_iter().map(|q| q.1.into_iter().filter(|t| drawn[*t as usize]).collect::<Vec<_>>()).filter(|v| !v.is_empty()).collect();
+    let mut groups: Vec<Vec<Tr>> = if great::is(n) { ways::stretches(&net) } else { ways::groups(&net) }.into_iter().map(|q| q.1.into_iter().filter(|t| drawn[*t as usize]).collect::<Vec<_>>()).filter(|v| !v.is_empty()).collect();
     let far = |v: &Vec<Tr>| v.iter().map(|t| net.way(*t).track.near(eye)).map(|q| q.1).fold(f32::MAX, f32::min);
     groups.sort_by(|a, b| far(a).total_cmp(&far(b)));
     let mut of = vec![0u8; net.ways.len()];
@@ -217,6 +217,9 @@ fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bo
     }
     for (what, k) in want {
         let r = &rigs[&what];
+        // (what travels goes from one end of the hall to the other, and the engine takes the whole of it for as near as its nearest corner: so it is made of less from the beginning)
+        let less = great::is(n).then(|| bloom_mill::coarse::less(r, 0.025));
+        let r = less.as_ref().unwrap_or(r);
         // (heaps come in fives, one of each shape)
         let k = if what == Bears::Heap { k.div_ceil(2).max(1) } else { k };
         let from = rig.bones.len();
@@ -569,6 +572,7 @@ impl Ways {
         let (eye, store, bare) = (m.eye, m.store, m.cast.bare);
         let r = &mut Reader::new(store);
         let shows = |p: Vec3| bare || bloom_core::life::space::shows(&mut Reader::new(store), eye, p);
+        self.many.hooks = (h.look.power != 0) as u8 as f32;
         fine("ways: far off", || self.many.ends(WAY | h.no << 32, h.house, &h.room, eye, m.dt, &shows, &mut |p| round_it(r, p), light_of(h), m.floor, m.on));
     }
     /// One has gone too far away: whatever it has put on the sheet is taken off it. (Nodes go when this does.)
@@ -745,6 +749,7 @@ impl Ways {
             r.held = None;
             r.owed = 0.0;
             let Some(id) = who else { return };
+            if great::is(h.house) && r.dist > m.sight.dolls[1] { m.cast.spare.insert(id); }
             m.holds(id, h.key(1) | WAY, Milled { room: *room, held: at_rest(up), ..Default::default() });
             return;
         }
@@ -796,6 +801,7 @@ impl Ways {
             m.floor.light(key, &mut |p| round_it(q, p));
         }
         let Some(id) = who else { return };
+        if great::is(h.house) { shines(h, m, &(*room * Affine3A::from_quat(leans(&r.swing))), Some(p.tok)); }
         let sees = if on { self.looks_at(h, m, id, p, r, ear + Vec3::Y * 0.35) } else { None };
         if on { self.hears_of_it(h, m, id, r, ear + Vec3::Y * 0.35); }
         let mut held = r.held.clone().unwrap_or_default();
@@ -1222,20 +1228,38 @@ impl Ways {
     /// The same for whoever hangs in a frame, and for a frame with nobody in it: from the other side of the shaft they are one of a dozen.
     fn is_far_across(&mut self, h: &Here, m: &mut Moment, p: &Piece, who: Option<Id>, r: &Rider) -> bool {
         if who.is_some_and(|id| m.cast.is_taken(id)) || who.is_none() && !matches!(p.is, Seen::Empty) { return false; }
+        if let Some(id) = who.filter(|id| great::is(h.house) && !m.cast.has_doll(*id)) { return self.needs_no_doll(h, m, id, r); }
         let key = match who { Some(id) => match m.cast.looks(id) { Some(k) => mix(k ^ (id as u64) << 32 ^ 0xF4A3), None => return false }, None => mix(p.tok as u64 ^ 0xE3B7_0000_0000) };
-        if r.dist < if self.many.has(key) { works_many::HUNG_NEAR } else { works_many::HUNG_FAR } { return false; }
+        if r.dist < m.sight.dolls[self.many.has(key) as usize] { return false; }
         let Some(yard) = self.yard.as_ref() else { return false };
         let no = yard.of[r.tr as usize];
         let Some(q) = self.parts.get(no as usize).and_then(|p| p.as_ref()) else { return false };
         // (a great hall is one room: whoever has fallen in it is on another way a moment later, and still one of the same dozen)
-        let of = works_many::Place { no: if great::is(h.house) { 2999 } else { 2000 + no as u32 }, lo: q.lo - Vec3::Y * 2.4, hi: q.hi, mid: -MIDDLE };
+        let of = works_many::Place { no: if great::is(h.house) { works_many::HALL } else { 2000 + no as u32 }, lo: q.lo - Vec3::Y * 2.4, hi: q.hi, mid: -MIDDLE };
         let (at, room) = (r.at * Affine3A::from_quat(leans(&r.swing)), h.room * r.at);
         let world = h.room * at;
         // (they are taken as they hang there just now: as long as nobody has worked that out there is nothing to be taken)
         let rig = r.stand.filter(|_| r.held.is_some()).and_then(|k| m.floor.rig(k));
         let cast = &*m.cast;
         if !self.many.far(key, of, || as_hung(cast, who, &world, rig?, &r.frame.bones, &room), &at, m.floor) { return false; }
-        if let Some(id) = who { m.cast.many.insert(id, world); }
+        if let Some(id) = who { m.cast.many.insert(id, world); if great::is(h.house) { shines(h, m, &world, None); } }
+        true
+    }
+
+    /// In a great hall: somebody who has no doll (`great_far.rs`). As long as they are far off they do not get one, and are one of a dozen as soon as whoever makes them is through; when they come near they are that still
+    /// until their doll is there. (For some seconds after one has come in there is nobody in their place: that is why the first sight of such a hall is behind a door.)
+    fn needs_no_doll(&mut self, h: &Here, m: &mut Moment, id: Id, r: &Rider) -> bool {
+        if r.dist > m.sight.dolls[1] { m.cast.spare.insert(id); }
+        let Some(k) = m.cast.made_as(id) else { return true };
+        let at = r.at * Affine3A::from_quat(leans(&r.swing));
+        let mid = Vec3::from(at.translation);
+        let of = works_many::Place { no: works_many::HALL, lo: mid - 4.0, hi: mid + 4.0, mid: -MIDDLE };
+        let (cast, black) = (&*m.cast, great::black(h.house));
+        if self.many.far(mix(k ^ (id as u64) << 32 ^ 0xF4A3), of, || as_due(cast, id, black), &at, m.floor) {
+            let world = h.room * at;
+            m.cast.many.insert(id, world);
+            shines(h, m, &world, None);
+        }
         true
     }
 
@@ -1585,6 +1609,16 @@ impl Ways {
 
 // ------------------------------------------------------------------------------------------ small things
 
+/// The small lamp at every hook in a great hall, over whoever hangs there at `at` (in the world): from far off a point of light and their face under it (`works_many.rs`), and from near by (`near`: under which docket) a lamp.
+fn shines(h: &Here, m: &mut Moment, at: &Affine3A, near: Option<Tok>) {
+    const HUE: [f32; 3] = [1.0, 0.62, 0.27];
+    if h.look.power == 0 { return; }
+    let p = at.transform_point3(works_many::HOOK);
+    match near {
+        Some(tok) => m.air.lamp(WAY | h.no << 32 | 0x9000_0000 | (tok & 0xFFF_FFFF) as u64, p, HUE.map(|c| c * 1.2), 2.4),
+        None => m.air.cones.push(crate::mill_air::Cone { power: 0.30, ..crate::mill_air::Cone::small(p, HUE, 1.4) }),
+    }
+}
 fn key_of(h: &Here, i: usize) -> u64 {
     WAY | h.no << 32 | 0x8000_0000 | i as u64
 }

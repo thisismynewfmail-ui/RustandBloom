@@ -45,6 +45,19 @@ impl Hearth {
     }
 }
 
+impl Hearth {
+    /// The same in one of the great houses, where the blowers go on the beat of the house (`pulse.rs`) and are as large as a room: with every beat a push, and all fires at once. `beat`: how many there have been, with
+    /// what is left over of the last.
+    pub fn blown(&self, clock: f32, beat: f64, calm: bool) -> f32 {
+        let s = self.seed as u64;
+        let waver = if calm { 0.0 } else { stir(clock * 2.6, s) * 0.075 + stir(clock * 6.3, s ^ 91) * 0.045 + stir(clock * 0.45, s ^ 17) * 0.05 };
+        // (it is in the fire a moment after it has been heard, and dies away before the next)
+        let u = (beat - 0.12).rem_euclid(1.0) as f32;
+        let push = if calm { 0.0 } else { 0.105 * (u * 9.0).min(1.0) * (-u * 3.2).exp() - 0.028 };
+        ((0.94 + waver * 0.8 + push) * (0.22 + 0.78 * self.open) + 0.40 * self.pour * (1.0 + waver)).max(0.0)
+    }
+}
+
 /// What the air of a hall is full of.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Haze {
@@ -128,11 +141,11 @@ impl Dusk {
         flood: 0.80, steep: 1.65, own: 0.85, hue: [0.86, 0.90, 1.0], feet: 0.12, shaft: 0.72, climbs: 15.0, column: 0.018, fire: 0.85, lamp: 9.0, cone: 2.0, small: 1.2, halo: 0.9, flash: 1.0,
         soot: 1.0, upstairs: 0.55, haze: [0.0088, 0.0024, 0.0018], eye: 1.15, embers: 7.0, reaches: 0.0, bank: 0.0, hides: 0.034, wet: 0.0, swarm: 0.0, rays: 0.0, shade: 0.0,
     };
-    /// The great works of Meridian: one hall, three times as wide as that shaft and twice as high, with eight fires in it. What glowed over ten metres would be a wall of orange over sixty: the smoke is thinner, and
-    /// hides less. Lamps keep a colour of their own, for its left wall is amber and its right one white.
-    pub const MERIDIAN: Dusk = Dusk { wet: 0.85, swarm: 1.0, rays: 1.0, own: 0.35, feet: 0.035, climbs: 28.0, column: 0.005, soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 1.0, hides: 0.008, shade: 12.0, ..Dusk::METRO };
+    /// The great works of Meridian: one hall, three times as wide as that shaft and twice as high, with eight fires in it. What glowed over ten metres would be a wall of orange over sixty: so there the smoke is black, and
+    /// seen only where a lamp or a fire stands in it, and what lies between two lights is dark. Distance ends in black. Lamps keep a colour of their own, for its left wall is amber and its right one white.
+    pub const MERIDIAN: Dusk = Dusk { wet: 0.85, swarm: 1.0, rays: 1.0, own: 0.35, feet: 0.012, shaft: 0.50, climbs: 28.0, column: 0.0012, haze: [0.0016, 0.0006, 0.0002], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 1.0, hides: 0.008, shade: 12.0, ..Dusk::METRO };
     /// And that of Kurogane.
-    pub const KUROGANE: Dusk = Dusk { wet: 1.0, swarm: 0.7, rays: 1.0, own: 0.45, feet: 0.080, climbs: 24.0, column: 0.004, soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 1.0, hides: 0.008, shade: 12.0, ..Dusk::KURO };
+    pub const KUROGANE: Dusk = Dusk { wet: 1.0, swarm: 0.7, rays: 1.0, own: 0.45, feet: 0.020, shaft: 0.42, climbs: 24.0, column: 0.0010, haze: [0.0010, 0.0004, 0.0004], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 1.0, hides: 0.008, shade: 12.0, ..Dusk::KURO };
     /// By the number of the house: 0 and 1 in a town, 2 and 3 the great ones.
     pub fn of(house: u8) -> Dusk {
         match house { 0 => Dusk::METRO, 1 => Dusk::KURO, h if h & 1 == 0 => Dusk::MERIDIAN, _ => Dusk::KUROGANE }
@@ -142,7 +155,7 @@ impl Dusk {
         Some(match name {
             "flood" => &mut self.flood, "steep" => &mut self.steep, "own" => &mut self.own, "red" => &mut self.hue[0], "green" => &mut self.hue[1], "blue" => &mut self.hue[2], "feet" => &mut self.feet,
             "shaft" => &mut self.shaft, "climbs" => &mut self.climbs, "column" => &mut self.column, "fire" => &mut self.fire, "lamp" => &mut self.lamp, "cone" => &mut self.cone, "small" => &mut self.small, "halo" => &mut self.halo,
-            "flash" => &mut self.flash, "soot" => &mut self.soot, "upstairs" => &mut self.upstairs, "eye" => &mut self.eye, "embers" => &mut self.embers, "reaches" => &mut self.reaches, "bank" => &mut self.bank, "wet" => &mut self.wet, "swarm" => &mut self.swarm, "rays" => &mut self.rays, "hides" => &mut self.hides, "shade" => &mut self.shade,
+            "flash" => &mut self.flash, "soot" => &mut self.soot, "upstairs" => &mut self.upstairs, "eye" => &mut self.eye, "embers" => &mut self.embers, "reaches" => &mut self.reaches, "bank" => &mut self.bank, "wet" => &mut self.wet, "swarm" => &mut self.swarm, "rays" => &mut self.rays, "hides" => &mut self.hides, "haze" => &mut self.haze[0], "shade" => &mut self.shade,
             _ => return None,
         })
     }
@@ -286,6 +299,19 @@ impl Cone {
 mod tests {
     use super::*;
 
+    /// In a great house the blowers go on the beat, all of them on the same one: with it every fire gives more, before the next it gives less, and over a minute it is as bright as those of a town.
+    #[test]
+    fn a_great_house_breathes_on_its_beat() {
+        let (a, b) = (Hearth { seed: 1, ..Default::default() }, Hearth { seed: 7, ..Default::default() });
+        for h in [a, b] {
+            let mean = |u: f64| (0..60).map(|i| h.blown((i as f64 * 1.165) as f32, i as f64 + u, false)).sum::<f32>() / 60.0;
+            assert!(mean(0.24) > mean(0.05) + 0.05, "{} and {}", mean(0.24), mean(0.05));
+            let all = |f: &dyn Fn(f32) -> f32| (0..6000).map(|i| f(i as f32 * 0.01)).sum::<f32>() / 6000.0;
+            let (new, old) = (all(&|t| h.blown(t, t as f64 / 1.165, false)), all(&|t| h.gain(t, false)));
+            assert!((new / old - 1.0).abs() < 0.04, "{new} and {old}");
+        }
+        assert_eq!(a.blown(3.0, 0.2, true), a.blown(9.0, 7.9, true), "whoever cannot bear flicker sees none");
+    }
     /// Under a lamp that hangs in soot there is a cone of light, over it next to nothing; and a wall before it hides it.
     #[test]
     fn a_lamp_in_soot_has_a_cone() {

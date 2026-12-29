@@ -119,11 +119,17 @@ impl BloomWorld {
             st.most = f("folk", 120.0) as usize;
         });
         self.clock.hold = hold;
+        self.works.goes_easy(f("works", 1.0) < 0.75);
         if let Some(s) = &mut self.sky {
             s.set("bright_night", &(f("bright", 0.0) > 0.5).to_variant());
         }
     }
 
+    /// Is one in, or near, one of the two great halls of the works? (What goes on in there can be made less of, if pictures come too slowly.)
+    #[func]
+    fn in_a_great_hall(&self) -> bool {
+        self.works.is_great()
+    }
     /// Somewhere to wake up inside a works.
     #[func]
     fn pen_of(&self, works: i64) -> Vector3 {

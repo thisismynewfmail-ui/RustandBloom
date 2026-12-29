@@ -27,7 +27,7 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 	var opts := {"seed": 5, "view": int(num.call("view", 3)), "wild": 1, "beasts": 1}
 	# (the two great ones are only a hall so far: `mill_hall.rs`)
 	opts["hall" if ["meridian", "kurogane"].has(str(a.get("house", ""))) else "mill"] = str(a.get("house", "metro"))
-	for k in ["try", "halt", "alone", "busy", "ahead", "beat", "every", "falls", "home", "in", "plinths"]:
+	for k in ["try", "halt", "alone", "busy", "ahead", "beat", "every", "falls", "home", "in", "plinths", "out"]:
 		if a.has(k): opts[k] = str(a[k])
 	var t0 := Time.get_ticks_msec()
 	w.open(opts)
@@ -133,7 +133,8 @@ static func places_of(w: BloomWorld, a: Dictionary) -> Array:
 		for e in w.exhibits():
 			print("%s at %s, looks %s" % [e["name"], (room.affine_inverse() * Vector3(e["at"])).snapped(Vector3.ONE * 0.1), (room.basis.inverse() * Vector3(e["size"])).round()])
 	var v := []
-	var names := Array(String(a.get("at", "undoer.a")).split("|"))
+	# (the great views of the great houses have names: `studio_hall.gd`)
+	var names := Array(String(a.get("at", "undoer.a")).split("|")).map(func(q): return load("res://scripts/studio_hall.gd").VIEWS.get(q, q))
 	if names[0] == "ten":
 		names = TEN["kuro" if String(a.get("house", "")) == "kuro" or String(a.get("culture", "")) == "3" else "metro"]
 		if a.has("only"):

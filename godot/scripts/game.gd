@@ -411,7 +411,7 @@ func _senses(dt: float) -> void:
 func prefer() -> void:
 	if world == null or world.sky == null:
 		return
-	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": int(smooth.now("folk")), "bright": Prefs.v["bright_night"]})
+	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": int(smooth.now("folk")), "works": smooth.now("works"), "bright": Prefs.v["bright_night"]})
 	world.mind_set(Prefs.mind())
 	world.sky.shadow_distance(smooth.now("shadows"))
 	world.sky.dress(int(smooth.now("finery")))

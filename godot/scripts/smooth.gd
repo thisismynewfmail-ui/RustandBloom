@@ -6,8 +6,8 @@ extends Node
 ## What goes, one after another: where the graphics card cannot keep up, and where the processor cannot.
 ## (Fewer dots help most and are seen most, so they come after what is hardly missed.)
 const CARD := [["finery", 1.0], ["shadows", 48.0], ["view", 7.0], ["scale", 0.85], ["finery", 0.0], ["scale", 0.7], ["view", 6.0], ["scale", 0.5]]
-const HEAD := [["folk", 70.0], ["view", 7.0], ["shadows", 48.0], ["view", 5.0], ["folk", 35.0]]
-const NAMES := {"finery": "finery", "scale": "sharpness", "shadows": "shadows", "view": "distance", "folk": "people"}
+const HEAD := [["works", 0.5], ["folk", 70.0], ["view", 7.0], ["shadows", 48.0], ["view", 5.0], ["folk", 35.0]]
+const NAMES := {"finery": "finery", "scale": "sharpness", "shadows": "shadows", "view": "distance", "folk": "people", "works": "machines far off"}
 ## So many seconds are looked at together.
 const LOOK := 1.5
 
@@ -39,7 +39,7 @@ func _ready() -> void:
 func _choices() -> Dictionary:
 	var v := {"smooth": Prefs.v["smooth"]}
 	for k: String in NAMES:
-		v[k] = Prefs.v[k]
+		v[k] = Prefs.v.get(k, 1.0)
 	return v
 
 
@@ -56,9 +56,9 @@ func _heard() -> void:
 		_gave = -1000.0
 
 
-## What holds now of a choice the player has made.
+## What holds now of a choice the player has made. (How much goes on in a great hall of the works nobody chooses: all of it, 1.)
 func now(k: String) -> float:
-	var v := float(Prefs.v[k])
+	var v := float(Prefs.v.get(k, 1.0))
 	if watching() and not (_below != null and k == "folk"):
 		for i in 2:
 			for s: Array in [CARD, HEAD][i].slice(0, went.count(i)):
@@ -75,7 +75,7 @@ func watching() -> bool:
 func word() -> String:
 	var v := []
 	for k: String in NAMES:
-		if now(k) < float(Prefs.v[k]):
+		if now(k) < float(Prefs.v.get(k, 1.0)):
 			v.append(NAMES[k])
 	return "" if v.is_empty() else "Just now with less: %s" % ", ".join(v)
 
@@ -172,7 +172,8 @@ func _take(which: int, again: bool) -> void:
 		while went.count(i) < steps.size():
 			var s: Array = steps[went.count(i)]
 			# (what the player does without already is no help; and from above it is the people one has come to look at)
-			var less: bool = now(s[0]) > s[1] and not (_below != null and s[0] == "folk")
+			# (and what goes on in a great hall costs nothing where there is none)
+			var less: bool = now(s[0]) > s[1] and not (_below != null and s[0] == "folk") and not (s[0] == "works" and not game.world.in_a_great_hall())
 			if again:
 				went.push_front(i)
 			else:

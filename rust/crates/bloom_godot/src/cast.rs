@@ -232,6 +232,8 @@ pub struct Cast {
     pub unseen: rustc_hash::FxHashSet<Id>,
     /// whoever is one of many just now, and is drawn with them by somebody else (`works_many.rs`): by what something has them, in the world
     pub many: FxHashMap<Id, Affine3A>,
+    /// whoever hangs so far off in a great hall that they need no doll as long as they have none (`great_far.rs`): said anew for every picture
+    pub spare: rustc_hash::FxHashSet<Id>,
     /// from where one looked in the last picture
     from: Vec3,
     pub bodies: FxHashMap<Id, bloom_mill::body::Body>,
@@ -263,7 +265,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), goods: Default::default(), plates: Default::default(), lamps: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), spare: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), goods: Default::default(), plates: Default::default(), lamps: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -696,7 +698,7 @@ impl Cast {
         }
         // dress one at most in one frame, nearest first: whoever comes to a town would see it stop for a crowd
         let c = conv::g3(cam);
-        let mut wait: Vec<(f32, Id)> = self.latest.iter().filter(|p| self.ready.contains_key(&p.id)).map(|p| ((p.pos - c).length(), p.id)).collect();
+        let mut wait: Vec<(f32, Id)> = self.latest.iter().filter(|p| self.ready.contains_key(&p.id) && !self.spare.contains(&p.id)).map(|p| ((p.pos - c).length(), p.id)).collect();
         wait.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (_, id) in wait.into_iter().take(1) {
             let (key, look, mesh) = self.ready.remove(&id).expect("listed above");
@@ -1392,6 +1394,17 @@ impl Cast {
     /// Does one see them just now, by themselves or among many?
     pub(crate) fn is_seen(&self, id: Id) -> bool {
         self.many.contains_key(&id) || self.dolls.get(&id).is_some_and(|d| !d.hidden && d.walled == 0 && d.age > 4 && d.rig.is_visible())
+    }
+    /// Somebody for whom there is no doll (yet): the number of what they look like, that, what the tailor has made of it, and how they are. Nothing, as long as the tailor is not through.
+    pub(crate) fn made(&self, id: Id) -> Option<(&PersonLook, &PersonMesh, &Puppet)> {
+        let (_, look, mesh) = self.ready.get(&id)?;
+        Some((&**look, &**mesh, self.latest.iter().find(|p| p.id == id)?))
+    }
+    pub(crate) fn made_as(&self, id: Id) -> Option<u64> {
+        self.ready.get(&id).map(|r| r.0)
+    }
+    pub(crate) fn has_doll(&self, id: Id) -> bool {
+        self.dolls.contains_key(&id)
     }
     /// A number that is another when they look different.
     pub(crate) fn looks(&self, id: Id) -> Option<u64> {

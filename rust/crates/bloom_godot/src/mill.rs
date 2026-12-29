@@ -283,6 +283,8 @@ pub struct Floor {
     /// how its lamps burn, worked out for one after another
     glow: Vec<f32>,
     halls: FxHashMap<u64, Hall>,
+    /// small ones that stand as a great one stands ([`Floor::twin`]): of which one, and what is drawn of it
+    twins: FxHashMap<u64, (u64, Gd<MeshInstance3D>)>,
     /// (for whoever tries it out: from how far off the coarser forms are taken, in place of [`BIAS`])
     bias: Option<f32>,
 }
@@ -455,6 +457,28 @@ impl Floor {
         self.pose(key, &p, &f);
         true
     }
+    /// One of them once more, small, as in a glass case. It has no numbers of its own and is not worked out: it reads those of the great one, and so does at every moment what that one does, with the same person in it and in
+    /// the light that one stands in. Says whether it is there: the great one has to stand, and when that goes this goes with it.
+    pub fn twin(&mut self, key: u64, of: u64, at: &Affine3A, scale: f32, on: &mut Gd<Node3D>) -> bool {
+        let Some(s) = self.stands.get(&of) else { return false };
+        let first = s.first as f32;
+        let q = self.twins.entry(key).or_insert_with(|| {
+            let part = |mesh: &Gd<ArrayMesh>, lo: Vec3, hi: Vec3| {
+                let mut n = MeshInstance3D::new_alloc();
+                n.set_mesh(mesh);
+                n.set_instance_shader_parameter("first", &first.to_variant());
+                n.set_custom_aabb(Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
+                n.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
+                n
+            };
+            let mut n = part(&s.model.mesh, s.model.lo, s.model.hi);
+            for (m, lo, hi) in &s.model.cuts { n.add_child(&part(m, *lo, *hi)); }
+            on.add_child(&n);
+            (of, n)
+        });
+        q.1.set_transform(conv::xf(at, scale));
+        true
+    }
     /// Take away whatever is not wanted any more.
     pub fn keep(&mut self, f: impl Fn(u64) -> bool) {
         let gone: Vec<u64> = self.stands.keys().copied().filter(|k| !f(*k)).collect();
@@ -464,6 +488,8 @@ impl Floor {
                 self.free.push((s.first, s.texels));
             }
         }
+        let stands = &self.stands;
+        self.twins.retain(|k, (of, n)| { let stays = f(*k) && stands.contains_key(of); if !stays { n.queue_free(); } stays });
         // (and the light of a hall in which nothing stands any more)
         let gone: Vec<u64> = self.halls.keys().copied().filter(|k| !f(*k)).collect();
         for k in gone { if let Some(h) = self.halls.remove(&k) { self.free.push((h.first, h.texels)); } }
@@ -649,6 +675,11 @@ impl Floor {
         let mut changed = false;
         for b in from..from + n { if let Some(q) = self.of_part(key, b) { changed |= q[15] != by; q[15] = by; } }
         if let Some(i) = self.starts(key, from).filter(|_| changed) { self.wrote(i, n * 4); }
+    }
+    /// Over the head of whoever these parts are hangs a small lamp, that lights them and nothing else, and burns so brightly. (Where the soil of a machine's part stands: of somebody nobody asks for that.)
+    pub fn hooked(&mut self, key: u64, from: usize, n: usize, burns: f32) {
+        for b in from..from + n { if let Some(q) = self.of_part(key, b) { q[14] = 2.0 + burns; } }
+        if let Some(i) = self.starts(key, from) { self.wrote(i, n * 4); }
     }
     /// It stands in the same room as another one, and in the same light.
     pub fn lit_like(&mut self, key: u64, other: u64) {

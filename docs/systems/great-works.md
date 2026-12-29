@@ -118,6 +118,16 @@ ways, where it is solid, its lamps, what it is to the air, which fire burns behi
 
 **How far one sees** is a matter of the house as well (`Sight`): in a town machines are drawn to 62 metres, in a great hall to its end.
 
+**Who hangs there.** In a town whoever hangs in the works has a doll first, and is one of a dozen only when they are far off ([speed](speed.md)). Here there are a hundred and fifty, and one comes near to three. So whoever is
+far off gets none: the tailor has made what they are made of, and how they hang in the frame is worked out once, by the same body in the same way, on the thread on which the dozens are put together
+(`rust/crates/bloom_godot/src/great_far.rs`). Who comes
+near has a doll in the next picture. Four of them are asked for in one picture, and a dozen are those who hang nearest to one another: neighbours on a rail stay neighbours.
+
+At every hook there is a small lamp, before and over the head of whoever hangs there: from far off it is a point of light with a face under it, and lights nothing else (`Floor::hooked` in `mill.rs`, `godot/shaders/mill.gdshaderinc`);
+from near by it is a lamp. So a row that comes down is a string of faces.
+
+**Distance ends in black.** The smoke in there is seen only where a lamp or a fire stands in it; between two lights it is dark (`Dusk::MERIDIAN`, `Dusk::KUROGANE`: `haze` and `column` are a tenth of what they are in a town).
+
 **The stroke.** `fall.rs` has it in beats of the house (`rust/crates/bloom_mill/src/pulse.rs`): a bell at -4; out to the edge by 8; there they hang until 12, and nothing is done; at 14 they are all home, seven
 metres lower, with one knock; in by 22. Nobody asks how fast somebody falls, only where they are (`Leg::along`): so none of them comes home a hair later than the next.
 What it is like (`great_stroke.rs`): in the four beats before it the whole house holds its breath, and with the knock the lamps over their boxes go out and come up again one by one.
@@ -131,7 +141,16 @@ somebody (`Stuff::Blaze` in `rust/crates/bloom_mill/src/fly.rs`). The iron of th
 comes down, every ember in the hall jumps and the lamps give way for a moment (`Air::blow`).
 
 **The great shadow** (`great_shade.rs`) is one lamp with a shadow picture of its own. It hangs behind the wheels, and whoever goes by before it goes by on the bare wall too, as high as a house. When the furnace is
-tapped it goes on in her mouth instead.
+tapped it goes on in her mouth instead. The street does not see into the hall, and from there it is not even loaded: the window is told where sixteen of those are who hang on the wheels, and draws them itself
+(`rust/crates/bloom_godot/src/great_window.rs`, `godot/shaders/great_window.gdshader`).
+
+**The house breathes.** Its blowers go on the beat, and all fires with them (`Hearth::blown` in `hall.rs`): with every beat a push, so that one knows even in the farthest box which beat it is.
+
+**Without current** (`Look::power` nought) the bells over the hall die one after another, from the street to the fires, one in every bar; what is left is the fire, and the eyes of whoever hangs there. When it comes
+back they come up again the other way round (`Walls::dark` in `great_stroke.rs`).
+
+**In a glass case** stands one of the machines once more, a twentieth as large (`Great::cases`, `Floor::twin` in `mill.rs`). It reads the numbers of the great one, and so does in the same moment what that one does,
+with the same person in it; it is not worked out, and costs one thing more to draw.
 
 **To look at it:** `tools/shot.sh /abs/out.png 1280x720 -- mode=hall at=v3` looks at it from one of the great views (`v3` to `v13` in `godot/scripts/studio_hall.gd`); `beats=-4,6,11,12.6,13.3,14.1` shows the stroke
 beat by beat; `cost=1` says what a picture costs; `live=/abs/folder` keeps it open (`godot/scripts/studio_live.gd`).

@@ -18,6 +18,8 @@ pub const WATERY: u8 = 3;
 /// Wall with windows drawn by the shader; the low bits carry a style.
 pub const WALL: u8 = 4;
 pub const LIT: u8 = 6;
+/// A hall of the works: fire behind all its panes, on the beat of the house. (Of a mass that has windows and glows)
+pub const WORKS: u8 = 7;
 
 /// A building seen from far away.
 #[derive(Clone, Copy, Debug)]
@@ -225,7 +227,7 @@ pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
         for b in v {
             let lo = [b.lo[0] - ox as f32, b.lo[1], b.lo[2] - oz as f32];
             let hi = [b.hi[0] - ox as f32, b.hi[1], b.hi[2] - oz as f32];
-            m.block(lo, hi, b.taper, (b.wall, if b.glow { LIT } else if b.windows { WALL } else { PLAIN }), (b.roof, if b.glow { LIT } else { PLAIN }));
+            m.block(lo, hi, b.taper, (b.wall, if b.glow && b.windows { WORKS } else if b.glow { LIT } else if b.windows { WALL } else { PLAIN }), (b.roof, if b.glow && !b.windows { LIT } else { PLAIN }));
         }
     }
     m

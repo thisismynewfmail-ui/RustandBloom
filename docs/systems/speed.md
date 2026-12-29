@@ -70,6 +70,7 @@ Threads that make things (`crew::humble`) stand back whenever the one that draws
 
 **Keep it smooth.** `godot/scripts/smooth.gd` looks at how long pictures take, a second and a half at a time. If they come too slowly twice
 running it takes away what is missed least: `CARD` is the order when the graphics card is behind, `HEAD` when the processor is.
+(The first of those is only felt in one of the great halls of the works: what is far off in there moves in larger steps, and fewer of whoever hangs near have a doll of their own, `great::Sight::EASY`.)
 When there has been room for a while the last thing comes back, and if that was too much, it is not tried again for a long time.
 What the player has chosen in the settings is the most there is, and nothing is written into it. The overseer's view is a picture of its
 own: what has to go from that one comes back to the street with whoever plays. Any other page over the picture puts all this off. Where there are to be fewer dots than
