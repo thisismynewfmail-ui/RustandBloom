@@ -390,6 +390,13 @@ impl Toy {
     }
     /// Somebody is put before a station, and it does that with them, now: for whoever wants to look at it. No, if it is busy, or cannot.
     pub fn tries(&mut self, id: &str, option: &str) -> Option<Tok> {
+        if id == "weigh" {
+            // (somebody is always waiting there, and comes in as soon as there is room for them)
+            self.gate = self.gate.max(1);
+            return None;
+        }
+        if let Some(i) = ROW.iter().position(|r| *r == id) { return self.tries_in_the_row(i, option); }
+        if id == "broker" { return self.tries_the_broker(option); }
         let (s, t) = (self.g.find(id)?, self.g.find_way(&format!("in.{id}"))?);
         if self.w.flow.posts[s as usize].run.is_some() || !self.w.flow.lanes[t as usize].q.is_empty() { return None; }
         let mut d = self.soul(0x7213 ^ self.w.jobs);
@@ -402,6 +409,48 @@ impl Toy {
         self.w.flow.put_at(k, t, um);
         let o = self.w.offers(&self.g, s).into_iter().find(|o| o.option == option || option.is_empty());
         match o { Some(o) => { self.begins(s, o); Some(k) } None => { self.w.flow.gone(k); None } }
+    }
+    /// The same in the row behind the Intake: somebody who can stand, with a few things in every pocket that nobody has been through yet, comes on their plate.
+    fn tries_in_the_row(&mut self, i: usize, option: &str) -> Option<Tok> {
+        let (s, t) = (self.g.find(ROW[i])?, self.g.find_way(["weigh.porter", "porter.magpie", "magpie.rattle", "rattle.locks"][i])?);
+        if self.w.flow.posts[s as usize].run.is_some() || !self.w.flow.lanes[t as usize].q.is_empty() { return None; }
+        let mut d = self.soul(0x7213 ^ self.w.jobs);
+        (d.on, d.has, d.walks) = (true, crate::body::WHOLE, true);
+        let of = d.lot;
+        d.pockets = std::array::from_fn(|k| if k < i { 0 } else { 2 + (self.dice(of as u64, 15 + k as u64) * 3.5) as u8 });
+        let n = d.pockets[i];
+        let k = self.w.flow.add(Where::Floor, None, Bare(d));
+        self.w.flow.put_at(k, t, self.g.ways[t as usize].um);
+        let Some(o) = self.w.offers_to(&self.g, s, true).into_iter().find(|o| o.option == option || option.is_empty()) else { self.w.flow.gone(k); return None };
+        let gives = matches!(o.option, "back" | "nest");
+        self.begins(s, o);
+        // (what is to be given back lies in there already)
+        if gives { for n in 0..n { let t = self.has_a_thing(Some((s, n)), of, i, n as usize); self.of.insert(t, self.thing(of, i, n as usize)); } }
+        Some(k)
+    }
+    /// And the one at the end of the belt: a handful of what somebody had with them comes along.
+    fn tries_the_broker(&mut self, option: &str) -> Option<Tok> {
+        let (s, t) = (self.g.find("broker")?, self.g.find_way(crate::works::TRAY)?);
+        if self.w.flow.posts[s as usize].run.is_some() || !self.w.flow.lanes[t as usize].q.is_empty() { return None; }
+        self.lot += 1;
+        let (lot, end, pitch) = (self.lot, self.g.ways[t as usize].um, self.g.ways[t as usize].pitch);
+        let mut first = None;
+        for n in 0..3 + (self.dice(lot as u64, 27) * 4.0) as usize {
+            let k = self.has_a_thing(None, lot, n % 4, n);
+            self.of.insert(k, self.thing(lot, n % 4, n));
+            self.w.flow.put_at(k, t, end - n as u32 * pitch);
+            first = first.or(Some(k));
+        }
+        if let Some(o) = self.w.offers_to(&self.g, s, true).into_iter().find(|o| o.option == option || option.is_empty()) { self.begins(s, o); }
+        first
+    }
+    /// One of somebody's things, with a docket of its own: in a machine, as such a number of its score, or nowhere yet.
+    fn has_a_thing(&mut self, at: Option<(St, u8)>, lot: u32, i: usize, n: usize) -> Tok {
+        let x = self.dice(self.thing(lot, i, n), 19);
+        let goes = match x { x if x < 0.52 => out::STORE, x if x < 0.62 => out::BOX, x if x < 0.72 => out::STOVE, x if x < 0.82 => out::CRATE, x if x < 0.86 => out::SHELF, _ => out::MOUTH };
+        let d = Docket { what: What::Ware, lot, grams: 100 + (x * 4000.0) as u32, goes, since: self.w.flow.now, looked: self.w.flow.now, ..Docket::default() };
+        self.grams[0] += d.grams as u64;
+        match at { Some((s, k)) => self.w.made(s, k, d), None => self.w.flow.add(Where::Floor, None, Bare(d)) }
     }
     pub fn run(&mut self, until: Ms) {
         while let Some(h) = self.w.flow.next(&self.g, until) {

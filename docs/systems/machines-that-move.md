@@ -63,6 +63,12 @@ waits at the gate, looking in. Where something stands open behind the rail, jaws
 (`rust/crates/bloom_mill/src/station/robin.rs`), a table with three places: one comes, one is worked on, one goes. What the great ones at the bottom have in common, metal that
 runs and cranes that let down a load, is in `rust/crates/bloom_mill/src/station/foundry.rs`; and what holds a head wherever one has been built in, in `rust/crates/bloom_mill/src/station/throat.rs`. Everything else has
 sockets of its own (`in`, `out.0`, `out.1`), and whoever builds the house brings belts and chutes to them.
+
+In the row behind the Intake nobody hangs. They come **standing, on a round plate** that runs in a slot (`rust/crates/bloom_mill/src/station/rattle_plate.rs`), in on the one side and out on the other, their feet in a
+shoe of felt; and two posts with a cuff come up out of it if a machine wants their hands still. What those machines are about is not whoever stands there but **what they have with them**. `Job::things` says of up to
+eight things how large each is, how heavy, what sort (`station::sort`), where they have it (`station::from`), how much they mind, and where it goes from there. The n-th thing of a score is the n-th of those: `Deed::Take`
+says from which second on it is not theirs any more, `Deed::Out` when it lies on the belt, or has gone where the broker sends it, and `Deed::Fit` when it is in their hand again. The score only knows how large it is. The game
+draws the very thing, whatever it is, wherever the score has it.
 `rust/crates/bloom_mill/src/station/plain.rs` stands in for a machine that nobody has built yet: a plinth that does what is owed and
 nothing else, so that the works runs all the same.
 

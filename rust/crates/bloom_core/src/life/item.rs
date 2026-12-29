@@ -378,7 +378,9 @@ pub fn some(n: u16, name: &str) -> String {
         return if n == 1 { format!("a measure of {name}") } else { format!("{count} measures of {name}") };
     }
     if n == 1 {
-        return if name.ends_with('s') && !name.ends_with("ss") { format!("some {name}") } else { format!("{} {name}", if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }) };
+        // (a dish of pears is one dish)
+        let head = name.split_once(" of ").map_or(name, |q| q.0);
+        return if head.ends_with('s') && !head.ends_with("ss") { format!("some {name}") } else { format!("{} {name}", if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }) };
     }
     let (head, rest) = name.split_once(" of ").map_or((name, String::new()), |(a, b)| (a, format!(" of {b}")));
     let more = match head {

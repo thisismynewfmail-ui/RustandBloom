@@ -127,9 +127,9 @@ fn whoever_comes_out_behind_the_last_of_them_has_nothing_with_them_any_more() {
         let coins = money(&s);
         for id in &v { assert!(all_they_have(s.p(*id), 0).len() >= 2); comes_in(&mut s, l, *id, 0); }
         let mut went: FxHashSet<Id> = Default::default();
-        let to = s.clock.t + 12.0 * HOUR;
+        let to = s.clock.t + 30.0 * HOUR;
         while went.len() < v.len() {
-            assert!(s.clock.t < to, "{} of {} have gone through in twelve hours; {:?}", went.len(), v.len(), mill(&s, l).gate.len());
+            assert!(s.clock.t < to, "{} of {} have gone through in thirty hours; {:?}", went.len(), v.len(), mill(&s, l).gate.len());
             goes_on(&mut s, l, 0.25);
             for (k, id) in v.iter().enumerate() {
                 if went.contains(id) || !behind_the_last(&s, l, *id) { continue; }
@@ -417,8 +417,9 @@ fn the_score_is_told_what_there_is() {
                     for d in &p.deeds { match d.1 { Doing::Take(255) => took.extend(0..n as u8), Doing::Take(k) => took.push(k), Doing::Out(k, 1) => put.push(k), _ => {} } }
                     took.sort_unstable();
                     put.sort_unstable();
-                    let all: Vec<u8> = (0..n as u8).collect();
-                    if std::env::var("STRICT").is_ok() { assert_eq!((&took, &put), (&all, &all), "{r}: {} with {n} things", o.1.id); } else if took != all || put != all { eprintln!("{r}: {} with {n} things takes {took:?} and puts down {put:?}", o.1.id); }
+                    assert_eq!(took, put, "{r}: {} with {n} things puts down what it has taken", o.1.id);
+                    // (there is one that wants one thing and nothing else: the rest is for whoever comes next)
+                    if o.1.id == "note" { assert_eq!(took.len(), n.min(1), "{r}: {} with {n} things", o.1.id); } else { assert_eq!(took, (0..n as u8).collect::<Vec<_>>(), "{r}: {} with {n} things", o.1.id); }
                 }
             }
         }

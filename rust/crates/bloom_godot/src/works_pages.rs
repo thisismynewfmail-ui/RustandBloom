@@ -396,6 +396,10 @@ impl BloomWorld {
             let mut d = card(st, &c);
             let things: VarArray = st.soc.what_became_of_it(l, c.found.lot).iter().map(|t| vdict! { "part" => t.0.as_str(), "where" => t.1.as_str() }.to_variant()).collect();
             d.set("things", &things);
+            // (and on the page itself, under whatever else there is of them: where it lies, and what)
+            let mut rest: VarArray = d.get("rest").map_or_else(VarArray::new, |v| v.to());
+            for (at, what) in st.soc.what_lies_where(l, c.found.lot) { rest.push(&vdict! { "part" => at, "where" => what.as_str() }.to_variant()); }
+            d.set("rest", &rest);
             d
         })).flatten().unwrap_or_default()
     }

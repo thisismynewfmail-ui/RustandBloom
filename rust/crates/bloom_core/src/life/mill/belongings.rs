@@ -113,7 +113,7 @@ fn keepsake(s: &Stack) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Form { pub size: Vec3, pub mid: Vec3, pub k: f32, pub at: Vec<(Vec3, f32)> }
 /// So many things of anybody's are written down one by one.
-const LISTED: usize = 12;
+const LISTED: usize = 48;
 /// On such a list: they have it back; somebody has had it off the belt; they have thrown it over the edge themselves, or have given it to somebody who stood beside them.
 const AGAIN: u8 = 20;
 pub(super) const MISSING: u8 = 21;
@@ -466,33 +466,46 @@ impl Society {
     }
     /// What somebody had with them who has such a number, and where each of it is now, as anybody there would say it: for their page in the ledger, and for whoever asks.
     pub fn what_became_of_it(&self, l: Place, lot: u32) -> Vec<(String, String)> {
+        self.where_it_all_is(l, lot).into_iter().map(|(what, _, is)| (what, is)).collect()
+    }
+    /// The same in as few lines as it takes: a place, and what of theirs is there. Where the most of it is comes first.
+    pub fn what_lies_where(&self, l: Place, lot: u32) -> Vec<(&'static str, String)> {
+        let mut v: Vec<(&'static str, Vec<String>)> = vec![];
+        for (what, place, _) in self.where_it_all_is(l, lot) {
+            match v.iter_mut().find(|q| q.0 == place) { Some(q) => q.1.push(what), None => v.push((place, vec![what])) }
+        }
+        v.sort_by_key(|q| std::cmp::Reverse(q.1.len()));
+        v.into_iter().map(|(place, what)| (place, what.join(", "))).collect()
+    }
+    /// What, in a word where, and as one would say it.
+    fn where_it_all_is(&self, l: Place, lot: u32) -> Vec<(String, &'static str, String)> {
         let Some(m) = self.works.mills.at(l) else { return vec![] };
         let Some(t) = m.page(lot) else { return vec![] };
         // (what is under way there with their number on it, and what lies upstairs)
-        let mut here: Vec<(String, String)> = vec![];
+        let mut here: Vec<(String, &'static str, String)> = vec![];
         for q in m.works.flow.toks.iter().filter(|q| q.c.docket.lot == lot && lot != 0) {
             let It::Ware(Ware::Goods(v)) = &q.c.it else { continue };
-            let at = match q.at { Where::Kept(..) => "in the crate, for whoever comes for them", Where::In(_) => "it is being looked at", _ => "on the belt" };
-            here.extend(v.iter().map(|s| (a(s), at.to_string())));
+            let (at, is) = match q.at { Where::Kept(..) => ("in the crate", "in the crate, for whoever comes for them"), Where::In(_) => ("looked at", "it is being looked at"), _ => ("on the belt", "on the belt") };
+            here.extend(v.iter().map(|s| (a(s), at, is.to_string())));
         }
         for o in m.store.iter().filter(|o| o.lot == lot && lot != 0) {
             let It::Ware(Ware::Goods(v)) = &o.it else { continue };
-            here.extend(v.iter().map(|s| (a(s), format!("in the Store, \u{a4}{:.0}", o.coins.max(1.0)))));
+            here.extend(v.iter().map(|s| (a(s), "in the Store", format!("in the Store, \u{a4}{:.0}", o.coins.max(1.0)))));
         }
         t.goods.iter().map(|(what, to)| {
-            let is = match *to {
-                out::BOX => "in the till".to_string(),
-                out::STOVE => "it has been in the stove since".into(),
-                out::SHELF => "it was there, and then it was not".into(),
-                out::MOUTH => "down the flap, with the scrap".into(),
-                out::HALL => "up again, over the counter".into(),
-                AGAIN => "they have it back".into(),
-                MISSING => "somebody has had it off the belt".into(),
-                THROWN => "they have thrown it down the shaft".into(),
-                PASSED => "they have given it to somebody else in the row".into(),
-                _ => match here.iter().position(|h| h.0 == *what) { Some(k) => here.remove(k).1, None => "sold".into() },
+            let (at, is): (&'static str, &str) = match *to {
+                out::BOX => ("in the till", "in the till"),
+                out::STOVE => ("in the stove", "it has been in the stove since"),
+                out::SHELF => ("nowhere", "it was there, and then it was not"),
+                out::MOUTH => ("down the flap", "down the flap, with the scrap"),
+                out::HALL => ("upstairs", "up again, over the counter"),
+                AGAIN => ("theirs again", "they have it back"),
+                MISSING => ("taken", "somebody has had it off the belt"),
+                THROWN => ("thrown away", "they have thrown it down the shaft"),
+                PASSED => ("given away", "they have given it to somebody else in the row"),
+                _ => match here.iter().position(|h| h.0 == *what) { Some(k) => return here.remove(k), None => ("sold", "sold") },
             };
-            (what.clone(), is)
+            (what.clone(), at, is.to_string())
         }).collect()
     }
     /// Has somebody such a thing with them, by what they themselves call it?

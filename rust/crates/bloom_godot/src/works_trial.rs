@@ -148,7 +148,8 @@ impl Overlay for Meadow {
     fn paint(&self, _: f32, _: f32) -> Option<State> { None }
 }
 
-/// Put one up, if that is asked for: `mill` metro or kuro; `try` stations and what they are to do, over and over (`undoer.a:whole,header:clean`); `halt` which stand still at which
+/// Put one up, if that is asked for: `mill` metro or kuro; `try` stations and what they are to do, over and over (`undoer.a:whole,header:clean`; with `weigh` there is
+/// always somebody at the door who comes in next); `halt` which stand still at which
 /// second (`undoer.a:21`); `alone=1`: nothing else goes on there; `ahead` so many seconds have gone by when it begins.
 #[allow(clippy::type_complexity)]
 pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A, Vec<(String, Vec3, Vec3)>)> {
@@ -175,9 +176,11 @@ pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A
     let mut toy = Toy::with(g, house, 11, if words("busy").is_empty() { Trade::TOWN } else { Trade::CAPITAL }, Rules::default(), made);
     toy.goods = thing;
     if !words("alone").is_empty() { for p in &mut toy.w.flow.posts { p.not_before = Ms::MAX; } }
-    let ahead = words("ahead").parse::<f64>().unwrap_or(0.0);
+    let (ahead, tries) = (words("ahead").parse::<f64>().unwrap_or(0.0), list("try"));
+    // (whoever is to have come in by then has come in)
+    if tries.iter().any(|t| t.0 == "weigh") { for i in 0..ahead as Ms { toy.tries("weigh", ""); toy.run(i * 1000); } }
     toy.run((ahead * 1000.0) as Ms);
-    *IT.lock() = Some(Trial { house, room, plan: laid, toy, seen: -1.0, ms: ahead * 1000.0, tries: list("try"), halts: list("halt").into_iter().map(|(a, b)| (a, b.parse().unwrap_or(5.0))).collect(), names, idle: vec![-99.0; n], told: Default::default(), sent: Default::default(), puppets: vec![], looks: vec![], stand: stand.clone() });
+    *IT.lock() = Some(Trial { house, room, plan: laid, toy, seen: -1.0, ms: ahead * 1000.0, tries, halts: list("halt").into_iter().map(|(a, b)| (a, b.parse().unwrap_or(5.0))).collect(), names, idle: vec![-99.0; n], told: Default::default(), sent: Default::default(), puppets: vec![], looks: vec![], stand: stand.clone() });
     let all = laid.machines.iter().map(|m| (format!("{}/{}", m.id, m.make), room.transform_point3(m.spot([0.0; 3])), room.transform_vector3(m.at.transform_vector3(Vec3::NEG_Z)))).collect();
     Some((Arc::new(Meadow(Placed { stand, plan })), room, all))
 }

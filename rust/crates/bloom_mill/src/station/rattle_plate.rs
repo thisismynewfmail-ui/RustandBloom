@@ -66,14 +66,14 @@ pub fn build(k: &mut Bench, s: &Spec) {
     k.row([-2.22, 0.018, SLOT], [2.22, 0.018, SLOT], 38, |k, i| { k.cube([0.0; 3], if i % 2 == 0 { [0.085, 0.012, 0.050] } else { [0.085, 0.022, 0.022] }, S::STEEL); });
     // ---- the plate
     let p = k.bone("plate", AT);
-    k.on(p, |k| disc(k, s, brass));
+    k.on(p, |k| { disc(k, s, brass); posts(k, s, brass); });
     k.socket("in", IN, [-1.0, 0.0, 0.0]);
     k.socket("out.0", OUT, [-1.0, 0.0, 0.0]);
 }
-/// A plate as it is on the way from one machine to the next, their soles at nought, looking to -z: for whoever draws the way. (Its parts are called as in a machine.)
+/// A plate as it is on the way from one machine to the next, their soles at nought, looking to -z: for whoever draws the way. (Its parts are called as in a machine. What has them by the wrists comes up out of
+/// it only there: [`posts`].)
 pub fn disc(k: &mut Bench, s: &Spec, brass: Stuff) {
     let black = s.house == 1;
-    let cast = if black { S::BLACK_IRON } else { S::BONE };
     let soft = felt(black);
     // a disc with a rim of rubber; it is worn down round the shoe, by whoever has shifted from one foot to the other
     k.lathe([0.0, -0.088, 0.0], [0.0, 1.0, 0.0], &[[0.17, 0.0], [0.40, 0.012], [0.445, 0.028], [0.445, 0.070]], 20, S::IRON);
@@ -95,7 +95,11 @@ pub fn disc(k: &mut Bench, s: &Spec, brass: Stuff) {
     }
     // a strap over both insteps, on the one half; it finds its buckle on the other
     k.part("plate.strap", [-0.118, 0.066, -0.078], |k| { k.gut(&[(Vec3::ZERO, 0.007), (Vec3::new(0.050, 0.030, 0.004), 0.008), (Vec3::new(0.118, 0.040, 0.004), 0.008), (Vec3::new(0.186, 0.030, 0.004), 0.008), (Vec3::new(0.236, 0.0, 0.0), 0.007)], 5, S::HIDE); k.cube([0.214, 0.018, 0.002], [0.030, 0.012, 0.034], brass); });
-    // ---- the posts: one at either hand, and a cuff at the head of each
+}
+/// One at either hand, and a cuff at the head of each.
+fn posts(k: &mut Bench, s: &Spec, brass: Stuff) {
+    let black = s.house == 1;
+    let (cast, soft) = (if black { S::BLACK_IRON } else { S::BONE }, felt(black));
     for (i, x) in [-1.0f32, 1.0].into_iter().enumerate() {
         k.tube([x * 0.262, -0.02, 0.015], [x * 0.262, 0.016, 0.015], 0.030, 8, cast);
         k.part(POST[i], [x * 0.262, 0.0, 0.015], |k| { k.tube([0.0, -0.01, 0.0], [0.0, 0.70, 0.0], 0.0125, 6, S::ROD); });

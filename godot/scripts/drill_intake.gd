@@ -200,7 +200,13 @@ func _intake_hands() -> void:
 		await d._wait(0.4)
 		for l: Dictionary in q["levers"]:
 			var o: String = l["id"]
-			var who: Dictionary = w.works_try_out(lot, st, o)
+			var who: Dictionary = {}
+			for go in 200:
+				# (what is on lets go of whoever is in it first)
+				who = w.works_try_out(lot, st, o)
+				if not String(who.get("word", "")).begins_with("It is at something"):
+					break
+				await d._wait(0.3)
 			if not d._check("%s, %s: there is somebody for it %s" % [st, o, who.get("word", "")], who.get("word", "") == ""):
 				continue
 			w.works_hold(lot, st)
