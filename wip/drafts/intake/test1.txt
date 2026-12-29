@@ -1,0 +1,62 @@
+warning: unused import: `Rests`
+  --> crates/bloom_mill/src/station/header.rs:15:18
+   |
+15 | use crate::rig::{Rests, Spot, Way};
+   |                  ^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `rig`
+   --> crates/bloom_mill/src/station/header.rs:767:14
+    |
+767 |         let (rig, k) = (self.rig, self.k);
+    |              ^^^ help: if this is intentional, prefix it with an underscore: `_rig`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `t`
+    --> crates/bloom_mill/src/station/tally.rs:1314:9
+     |
+1314 |     let t = q + 0.1;
+     |         ^
+     |
+help: you might have meant to pattern match on the similarly named constant `X`
+     |
+--
+warning: unused variable: `key`
+   --> crates/bloom_mill/src/station/undoer.rs:336:24
+    |
+336 |     let (mut l, mut r, mut key, mut eye) = (s.hand(rig.arm("left")), s.hand(rig.arm("right")), s.hand(rig.arm("key")), s.hand(rig.a...
+    |                        ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_key`
+
+warning: constant `DOCKS` is never used
+   --> crates/bloom_mill/src/station/book.rs:123:7
+--
+thread 'ride::tests::everybody_is_seen_exactly_once' (28625) panicked at crates/bloom_mill/src/ride.rs:628:73:
+409 comes out 4.67 m along row.belt
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test ride::tests::everybody_is_seen_exactly_once ... FAILED
+0: 6 had no room left where they were, and 40 stations are at work
+1: 892444 looks at somebody on a way, 268 past a switch, 99 at a time; 0.286 m at the most between two pictures
+test ride::tests::where_somebody_is_between_two_steps ... ok
+1: 8 had no room left where they were, and 36 stations are at work
+test works::tests::a_works_goes_on_when_its_ways_have_been_laid_anew ... ok
+test works::tests::an_old_house_is_given_the_frames_it_has_not_got ... ok
+test works::tests::a_day_in_one_piece_and_a_day_in_twentieths_of_a_second_end_in_the_same_place ... ok
+--
+thread 'works::tests::nothing_lies_before_a_machine_for_ever' (28718) panicked at crates/bloom_mill/src/works.rs:1822:13:
+0/3: at the end of broker.mouth lies Ware with an errand to None, and has lain there for 349 minutes
+test works::tests::nothing_lies_before_a_machine_for_ever ... FAILED
+test works::tests::whatever_is_done_to_it_it_works_again_next_day ... ok
+test works::tests::nobody_is_lost_and_nothing_is_gained ... ok
+
+failures:
+
+failures:
+    ride::tests::everybody_is_seen_exactly_once
+--
+test result: FAILED. 24 passed; 2 failed; 0 ignored; 0 measured; 74 filtered out; finished in 37.30s
+
+error: test failed, to rerun pass `-p bloom_mill --lib`
+error: test failed, to rerun pass `-p bloom_mill --lib`
+[101, 11:07]

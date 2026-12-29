@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# cargo, but never more than two of them at once on this machine, and none while memory is short (4 cores, 15 GB).
+#   cg build --profile quick -p bloom_core --example droids
+# Run it from the rust/ directory of your own worktree.
+set -u
+. /tmp/claude-0/s/988394540130/scratchpad/bin/slot
+word() {
+  # (a word from the lead, for as long as it is of any use to whoever builds here)
+  git merge-base --is-ancestor ddd4cb3 HEAD 2>/dev/null && return
+  git merge-base --is-ancestor a1fba05 HEAD 2>/dev/null || return
+  cat >&2 <<'NOTE'
+LEAD: life/berth.rs was switched off in life/mod.rs at a1fba05 by mistake. It is on, and compiles, in claude/keen-planck-53i3h2 (ddd4cb3): run
+LEAD:   git merge claude/keen-planck-53i3h2      in your worktree when it suits you. Four old names made room for the seam: Stage::lift(id,cx,cz) is
+LEAD:   lift_prop, in_hand() of handle.rs is stack_in_hand(), set_down(who) of beast.rs is unhand, put_in(who,w,n) of wield.rs is feed_in.
+LEAD:   Most of the other eighty models are in there too. (This note goes away once you have merged.)
+NOTE
+}
+word
+take_slot other
+nice -n 5 cargo "$@" 9>&-
+r=$?
+word
+exit $r

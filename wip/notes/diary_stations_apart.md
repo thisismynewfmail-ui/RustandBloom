@@ -1,0 +1,180 @@
+# What stations_apart said and did, in order (171 steps), until everything was paused on 28 December at 13:59
+
+**11:09** I'll start by reading the binding notes.
+- 11:09 Bash: List the notes and scratchpad folders
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/36_contract.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/41_working_rules.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/40_how_to_build_a_station.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/42_interfaces.md
+- 11:09 Bash: Read the frame note and count the notes
+- 11:09 Bash: List headings of the two station books
+- 11:09 Bash: Read the common pages and the three entries of book A
+- 11:09 Bash: Read the common pages and the three entries of book B
+- 11:10 Bash: Look at the crate layout and file sizes
+- 11:10 Bash: Read the undoer station
+- 11:10 Bash: Read dock, robin and plain
+- 11:10 Bash: Read the phrases
+- 11:10 Bash: Read the score
+- 11:10 Bash: Read score.rs first part
+- 11:10 Bash: Read score.rs second part
+- 11:10 Bash: Read score.rs last part
+- 11:10 Bash: Read kit.rs first part
+- 11:10 Bash: Read kit.rs rest
+- 11:10 Bash: Read shapes.rs
+- 11:10 Bash: Read arm.rs
+- 11:10 Bash: Read station mod, hanger, pull and header
+- 11:10 Bash: Read rig.rs
+- 11:10 Bash: Read body.rs
+- 11:10 Bash: Read check, stuff, dice, lib and the example tool
+- 11:10 Bash: Read the cuber, the cup and the dolls
+- 11:10 Bash: Read the rest of check.rs
+- 11:10 Bash: Read stuffs, dice, lib and manifest
+- 11:10 Bash: Read the picture tool
+- 11:10 Bash: Read the rest of the cuber
+- 11:10 Bash: Read the cup, dolls and drawing code
+- 11:10 Bash: Look at the manner page, flow and left-behind notes
+- 11:10 Bash: List sketches and pictures
+- 11:10 Bash: Read the throat and manner pages
+- 11:10 Bash: Look at the sketch of the pull and header
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_a_neckg.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_undoer.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes2.png
+- 11:10 Bash: Read the sketches of header and neck
+- 11:10 Bash: Look at dolls, neighbours' folders and machine load
+- 11:11 Bash: See the interface of the new throat file
+- 11:11 Bash: Make my own copy of the crate and see how others set up the manifest
+- 11:11 Bash: Read the throat's build and living parts
+- 11:11 Bash: Set up my copy and build it
+- 11:13 Bash: Render the undoer as it stands and run its check
+- 11:14 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/u0_far.png
+- 11:14 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/u0_plain.png
+- 11:15 Bash: See who uses the crate's deeds in the core
+- 11:15 Bash: See what the held group is doing
+- 11:15 Bash: Read how the game will hold bodies
+- 11:15 Bash: Read how loose limbs and heads are handled there
+- 11:18 Bash: List painting and flying functions
+- 11:18 Bash: Write a small tool that weighs the parts and use it on the undoer
+- 11:21 Bash: Compare my copy with the tree and look at recent kit changes
+- 11:21 Bash: See what others changed in the kit
+- 11:21 Bash: Write a sync script and take the newest files
+- 11:22 Bash: Look at the newest tool changes and at the bridge's use of the crate
+- 11:22 Bash: Teach the rig about riding parts, chains on drums and blending arms
+- 11:23 Bash: Add riding parts, chains, fists, numb limbs and parts drawn apart to the score
+- 11:24 Bash: Teach the stand-in dolls to make a fist and find where the tool draws people
+- 11:25 Bash: See how masks are drawn on dolls
+- 11:26 Bash: Put my kit additions in a script that can be applied to any copy, and apply it to mine
+- 11:26 Bash: See what others have just changed in the kit
+- 11:26 Bash: Drop what others have added meanwhile and apply my additions again
+- 11:28 Bash: Run the crate's own tests in my copy
+- 11:30 Bash: Draw the tools side by side, shut and open
+- 11:30 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/tools.png
+- 11:31 Bash: Check whether anybody relies on how fingers open
+- 11:31 Bash: Fix which way fingers open, add a real hand, and draw them
+- 11:31 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/tools.png
+- 11:33 Bash: Add helpers for how a thing lies in a hand
+- 11:34 Bash: Rework the helper, reapply all patches on the newest files, and build
+- 11:35 Bash: See whether the tree already has something of that name
+- 11:35 Bash: Rename my helpers, write a refresh script, and build again
+- 11:37 Bash: Write the module for idle acts and for noticing somebody
+- 11:39 Bash: Run the crate's tests with my kit additions
+
+**11:42** Everything passes, so I'll put the kit additions into the tree as small edits before others build on top.
+- 11:42 Bash: Apply my kit additions to the shared tree and check that it still compiles
+- 11:42 Bash: Look at the freshly changed solving code
+- 11:42 Bash: Look at the freshly changed code for hoses
+- 11:43 Bash: Carry my chain and riding-part changes over to the newly written solver, and repair the tree
+- 11:45 Bash: Simplify the refresh script, test the shared crate as it now stands
+- 11:47 Bash: Read the painting functions and rebuild
+- 11:47 Bash: Work round somebody else's unfinished edit in my copy only
+- 11:48 Bash: Add a cheap hose of few pieces to the kit
+- 11:50 Bash: Write the new body of the undoer
+- 11:50 Bash: Fix the borrow, build, weigh it and take two pictures
+- 11:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/u1_far.png
+- 11:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/u1_plain.png
+- 11:53 Bash: Redraw the slate in two parts and look at it in both houses
+- 11:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/u1_far.png
+- 11:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/u1_h1.png
+- 11:57 Bash: Teach arms with a sideways shoulder to turn their hand steadily
+- 11:58 Bash: Keep the flag out of the arm itself, so that nobody else's arms break
+- 12:02 Bash: Write the frame of the new choreography
+- 12:03 Bash: Write how they come, are held, are looked at and leave
+- 12:04 Bash: Fix, build and look at the first phases
+- 12:04 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/a.png
+- 12:10 Bash: Write how a limb comes off on its wires and is laid out
+- 12:11 Bash: Fix, build and look at the whole of the first option
+- 12:16 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/a.png
+- 12:16 Bash: Look closely at how an arm comes off
+- 12:16 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/b.png
+- 12:19 Bash: Rework the taking off so that both sides can be done at once, or all bolts first
+- 12:19 Bash: Fix, build and see four different runs beside each other
+- 12:25 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/seeds.png
+- 12:25 Bash: Run the check on the undoer as it is
+- 12:26 Bash: See why the eye jumps
+- 12:26 Bash: Write the cut and the single limb
+- 12:30 Bash: Check and look at the cut and the single limb
+- 12:30 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/q.png
+- 12:30 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/o.png
+- 12:34 Bash: Write the drawing, the sleeper and the putting together
+- 12:37 Bash: Look at the drawing from beginning to end
+- 12:37 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/d.png
+- 12:40 Bash: Look at the great moment of the drawing in large
+- 12:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/d2.png
+- 12:41 Bash: Lift them for the drawing, push the frame aside, and have a tick made on the slate
+- 12:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/d.png
+- 12:47 Bash: Look at the sleeper and at the putting together
+- 12:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/as.png
+- 12:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/re.png
+- 12:52 Bash: Run the check on all six options
+- 12:54 Bash: Write what the undoer does by itself and how it notices somebody
+- 12:57 Bash: Look at the notice and the idle acts
+- 12:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/notice.png
+- 12:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/idle.png
+- 13:01 Bash: Write what is said in the careful bay and put it in
+- 13:02 Bash: Look closely at one run with somebody who enjoys it
+- 13:02 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/c1.png
+- 13:10 Bash: Turn faces to where they can be seen, and look further into the same run
+- 13:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/c1.png
+- 13:13 Bash: Give the giant longer arms and look again at the legs
+- 13:13 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/takers/pics/c1.png
+- 13:16 Bash: Check, time and hand in the undoer
+- 13:22 Bash: Take the idle module as others have extended it, and rebuild
+- 13:31 Bash: See how busy the computer is
+- 13:32 Bash: See the state of the shared crate and of my background check
+- 13:32 Bash: Read the pose handling as it now is
+
+**13:32** Others use the riding parts already. I'll add gentle hand-over for them (and for chain lengths) as a small edit, then write the pull.
+- 13:33 Bash: Prepare the hand-over of riding parts on a trial copy first
+- 13:33 Bash: Build my copy with the hand-over in the background
+- 13:35 Bash: Write the body of the pull
+- 13:40 Bash: Write the living chains, the choreography and the words of the pull
+- 13:40 Bash: Mend some lines, read the compiler's complaints, and build again
+- 13:43 Bash: See how the build has gone
+- 13:43 Bash: Mend two borrows and have the first pictures of the pull made
+- 13:46 Bash: Prepare the small change for hanging spines and test that it fits
+
+**13:47** Now the header, while the builds queue.
+- 13:48 Bash: Write the body of the collar
+- 13:50 Bash: Write what the collar does by itself and how it notices somebody
+- 13:53 Bash: Write the whole choreography of the collar
+- 13:54 Bash: See whether the build has finished
+- 13:54 Bash: Read the binding working rules again
+- 13:54 Bash: Look at the format of the words and which topics the collar uses
+- 13:54 Bash: Read the entries for the collar again
+- 13:54 Bash: Look at how victims and heads speak elsewhere
+- 13:54 Bash: See what the tree holds now and what is running
+- 13:54 Bash: See which tempers other stations give to heads
+- 13:54 Bash: See how the core chooses what a head says
+- 13:54 Bash: See who counts as the one in it, when there are two
+- 13:54 Bash: See what the simulation expects of the three stations
+- 13:54 Bash: Read how the simulation runs a score and what its tests expect of the collar
+- 13:54 Bash: Read the rest of those tests
+- 13:54 Bash: Read what the simulation does with the deeds of a score
+- 13:54 Bash: Read who is first and who second when a head is put back
+- 13:56 Bash: Write the Barber's words and put them into the station
+- 13:56 Bash: See how much work the build has done
+- 13:56 Bash: Look at the list of stations, to build only the few that are needed
+- 13:56 Bash: See what else refers to the other stations
+- 13:56 Bash: Read the tables at the end of the list of stations
+- 13:57 Bash: Stop my own slow build, cut my copy down to the few stations needed, and check it
+- 13:59 Bash: Fill the last gaps of the slim copy and check again

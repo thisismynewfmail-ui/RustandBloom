@@ -1,0 +1,90 @@
+diff --git a/rust/crates/bloom_mill/src/score.rs b/rust/crates/bloom_mill/src/score.rs
+index 597197b..2186758 100644
+--- a/rust/crates/bloom_mill/src/score.rs
++++ b/rust/crates/bloom_mill/src/score.rs
+@@ -43,6 +43,8 @@ pub enum Ease {
+     Drop,
+     /// It gives up half way: stops there from so many hundredths of its time to so many, and is then driven through the rest by something stronger.
+     Driven(u8, u8),
++    /// From the one side to the other, as a pendulum goes: slowest at both ends, and nothing pushes it.
++    Sway,
+ }
+ impl Ease {
+     pub fn at(self, x: f32) -> f32 {
+@@ -59,6 +61,7 @@ impl Ease {
+             Ease::Oil => { let r = 0.12; let v = 1.0 / (1.0 - r); if x < r { v * x * x / (2.0 * r) } else if x > 1.0 - r { 1.0 - v * (1.0 - x) * (1.0 - x) / (2.0 * r) } else { v * (x - r * 0.5) } }
+             Ease::Notch(n) => { let n = n.max(1) as f32; let i = (x * n).floor().min(n - 1.0); let u = x * n - i; (i + soft((u / 0.45).min(1.0))) / n }
+             Ease::Drop => x * x,
++            Ease::Sway => 0.5 - 0.5 * (x * std::f32::consts::PI).cos(),
+             Ease::Driven(a, b) => { let (a, b) = (a.clamp(5, 80) as f32 / 100.0, b.clamp(6, 95) as f32 / 100.0); if x < a { soft(x / a) * 0.5 } else if x < b { 0.5 } else { 0.5 + 0.5 * Ease::Hit.at((x - b) / (1.0 - b)) } }
+         }
+     }
+@@ -1156,7 +1159,7 @@ mod tests {
+ 
+     #[test]
+     fn every_way_of_going_somewhere_gets_there() {
+-        for e in [Ease::Line, Ease::Soft, Ease::In, Ease::Out, Ease::Snap, Ease::Hit, Ease::Stalk, Ease::Oil, Ease::Notch(4), Ease::Drop, Ease::Driven(30, 75)] {
++        for e in [Ease::Line, Ease::Soft, Ease::In, Ease::Out, Ease::Snap, Ease::Hit, Ease::Stalk, Ease::Oil, Ease::Notch(4), Ease::Drop, Ease::Driven(30, 75), Ease::Sway] {
+             assert!(e.at(0.0).abs() < 1e-4 && (e.at(1.0) - 1.0).abs() < 1e-3, "{e:?} {} {}", e.at(0.0), e.at(1.0));
+             for i in 0..200 {
+                 let (a, b) = (e.at(i as f32 / 200.0), e.at((i + 1) as f32 / 200.0));
+diff --git a/rust/crates/bloom_mill/src/station/mod.rs b/rust/crates/bloom_mill/src/station/mod.rs
+index 9937be3..f7bec8e 100644
+--- a/rust/crates/bloom_mill/src/station/mod.rs
++++ b/rust/crates/bloom_mill/src/station/mod.rs
+@@ -76,6 +76,14 @@ pub mod rattle_plate;
+ pub mod rattle;
+ pub mod locks;
+ pub mod broker;
++pub mod regulator;
++pub mod tower;
++pub mod tower_kit;
++pub mod two;
++pub mod points;
++pub mod old;
++pub mod hat;
++pub mod stand;
+ 
+ /// So small is a part that is not there just now.
+ pub const GONE: f32 = 1e-4;
+@@ -229,6 +237,8 @@ pub struct Now {
+     pub clocks: Clocks,
+     /// a number the game keeps for it: how a signal stands, how full a drawer is, how much there is on a stack
+     pub state: f32,
++    /// which beat of the house it is, to a hair ([`crate::pulse::Pulse::at_secs`]), for whatever strikes whether anybody is in it or not; nought: nobody has said, and it goes by how long it has run
++    pub beat: f64,
+ }
+ 
+ /// What sort of thing somebody has about them, for whatever takes things off people: a word in [`Thing::sort`]. New ones at the end.
+@@ -358,6 +368,8 @@ pub struct Job {
+     pub kind: u8,
+     /// what they have about them, or what lies there to be judged: the n-th of them is the n-th thing of the score ([`crate::score::Deed::Take`])
+     pub things: [Thing; THINGS],
++    /// the beat of the house on which it begins, for whatever strikes on the same beats whether anybody is in it or not
++    pub beat: u32,
+ }
+ 
+ /// How whoever says something is made: the victims' tempers, and the hands'.
+@@ -415,6 +427,8 @@ pub const ALL: &[Make] = &[
+     picker::MAKE,
+     porter::MAKE, magpie::MAKE,
+     rattle::MAKE, locks::MAKE, broker::MAKE,
++    // ---- the great ones of the metropolis
++    regulator::MAKE, tower::MAKE, two::MAKE, points::MAKE, old::MAKE, hat::MAKE, stand::MAKE,
+ ];
+ /// What is said at a station.
+ pub const SAID: &[(&str, &[Line])] = &[
+@@ -468,6 +482,13 @@ pub const SAID: &[(&str, &[Line])] = &[
+     ("rattle", rattle::LINES),
+     ("locks", locks::LINES),
+     ("broker", broker::LINES),
++    ("regulator", regulator::LINES),
++    ("tower", tower::LINES),
++    ("two", two::LINES),
++    ("points", points::LINES),
++    ("old", old::LINES),
++    ("hat", hat::LINES),
++    ("stand", stand::LINES),
+ ];
+ pub fn lines(id: &str) -> &'static [Line] {
+     SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)

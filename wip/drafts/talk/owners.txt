@@ -1,0 +1,214 @@
+# who may change what, from 28 December 22:10 (read by handin: the first line that fits counts). "-": finished, nobody. "*": everybody, with care.
+# (names: clock house light ways screens heads copyist slips docs lead)
+# (29 December, 06:35: those who had these are through, and the second upload is copyist and heads)
+# (29 December, 08:30: a new row of machines behind the Intake, notes/61_intake_set.md: intake = house, clockwork, people, picture; porter and locks = the machines)
+# (29 December, 11:10: the book pages of heads and copyist; and two more hands to come, for the great works: motion = how androids move, music = the soundtrack)
+# (29 December, 15:35: the great works. table, bench, proving = machines; pages, riders = the things; house = plan, walls, clockwork; staff; light; motion; music)
+rust/crates/bloom_mill/src/station/cradle*.rs                         table
+rust/crates/bloom_mill/src/station/clasp*.rs                          table
+rust/crates/bloom_mill/src/station/usher*.rs                          table
+rust/crates/bloom_mill/src/station/crossing*.rs                       table
+rust/crates/bloom_mill/src/station/fitting*.rs                        table
+rust/crates/bloom_mill/src/station/round*.rs                          table
+rust/crates/bloom_mill/src/station/regulator*.rs                      giants
+rust/crates/bloom_mill/src/station/tower*.rs                          giants
+rust/crates/bloom_mill/src/station/two*.rs                            giants
+rust/crates/bloom_mill/src/station/points*.rs                         giants
+rust/crates/bloom_mill/src/station/old*.rs                            giants
+rust/crates/bloom_mill/src/station/hat*.rs                            giants
+rust/crates/bloom_mill/src/station/stand*.rs                          giants
+rust/crates/bloom_mill/src/station/control*.rs                        control
+rust/crates/bloom_mill/src/station/husk*.rs                           bench
+rust/crates/bloom_mill/src/station/last*.rs                           bench
+rust/crates/bloom_mill/src/station/rasp*.rs                           bench
+rust/crates/bloom_mill/src/station/harp*.rs                           bench
+rust/crates/bloom_mill/src/station/saddler*.rs                        bench
+rust/crates/bloom_mill/src/station/parlour*.rs                        proving
+rust/crates/bloom_mill/src/station/proof*.rs                          proving
+rust/crates/bloom_mill/src/station/graver*.rs                         proving
+rust/crates/bloom_mill/src/station/pickup*.rs                         proving
+rust/crates/bloom_mill/src/station/fixture*.rs                        proving
+rust/crates/bloom_mill/src/station/customer*.rs                       proving
+rust/crates/bloom_mill/src/station/mod.rs                             intake porter locks table bench proving house staff light lead giants control
+rust/crates/bloom_mill/src/score.rs                                   intake table bench proving house staff lead giants control
+rust/crates/bloom_mill/src/phrases.rs                                 table bench proving house staff giants control
+rust/crates/bloom_mill/src/kit.rs                                     table bench proving house staff light giants control
+rust/crates/bloom_mill/src/shapes.rs                                  table bench proving house staff light giants control
+rust/crates/bloom_mill/src/arm.rs                                     table bench proving house staff giants control
+rust/crates/bloom_mill/src/body.rs                                    intake motion table bench
+rust/crates/bloom_mill/examples/mill.rs                               intake table bench proving house staff light
+rust/crates/bloom_core/src/sound/arms/mill*                           porter locks intake table bench proving house staff giants control
+rust/crates/bloom_core/src/life/wrought*                              pages riders
+rust/crates/bloom_core/src/droid/wrought.rs                           pages riders
+rust/crates/bloom_core/src/droid/of.rs                                pages riders
+rust/crates/bloom_core/src/droid/mod.rs                               motion pages riders lead
+rust/crates/bloom_core/src/droid/book.rs                              pages riders motion lead
+rust/crates/bloom_mill/src/plan_great*.rs                             house
+rust/crates/bloom_core/src/civ/own/great*                             house
+rust/crates/bloom_core/src/life/mill/works_great*.rs                  house
+docs/systems/great-works.md                                           house light music table bench proving staff lead
+docs/systems/things-with-somebody-in-them.md                          pages riders lead
+rust/crates/bloom_mill/src/rig.rs                                     porter motion table lead
+rust/crates/bloom_core/src/body/wardrobe.rs                           pages
+rust/crates/bloom_core/src/body/build.rs                              pages
+rust/crates/bloom_core/src/body/paint.rs                              pages
+rust/crates/bloom_core/src/life/attended.rs                           heads pages riders
+rust/crates/bloom_core/src/life/mill/shop.rs                          intake pages order
+rust/crates/bloom_core/src/life/mill/mod.rs                           intake pages order house staff
+rust/crates/bloom_mill/src/heard.rs                                   intake table bench proving giants house staff control
+rust/crates/bloom_core/src/life/mill/taste.rs                         intake table bench proving giants house staff control
+rust/crates/bloom_core/src/droid/pressed.rs                           giants pages lead
+rust/crates/bloom_core/src/life/comedown.rs                           heads
+godot/scripts/ui/works_tally.gd                                       intake
+godot/scripts/ui/works_intake.gd                                      intake
+rust/crates/bloom_mill/src/ways.rs                                    intake house
+rust/crates/bloom_mill/src/ride.rs                                    intake house
+rust/crates/bloom_mill/src/lay.rs                                     intake house
+rust/crates/bloom_mill/src/toy.rs                                     intake house
+rust/crates/bloom_mill/src/line.rs                                    intake house
+rust/crates/bloom_mill/src/shown.rs                                   intake
+rust/crates/bloom_mill/src/heard.rs                                   intake
+rust/crates/bloom_godot/src/milled.rs                                 intake
+rust/crates/bloom_godot/src/mill_show.rs                              intake
+rust/crates/bloom_godot/src/works_pages.rs                            intake
+rust/crates/bloom_godot/src/works_trial.rs                            intake motion
+docs/systems/machines-with-heads.md                                   heads copyist docs lead
+docs/img/*                                                            heads copyist docs lead
+rust/crates/bloom_core/src/anim/held.rs                               motion intake
+rust/crates/bloom_core/src/anim/*                                     motion
+rust/crates/bloom_core/examples/droids.rs                             motion
+rust/crates/bloom_core/src/droid/mod.rs                               motion lead
+docs/systems/androids-moving.md                                       motion lead
+docs/systems/animation.md                                             motion lead
+rust/crates/bloom_godot/src/works_ways.rs                             intake motion light
+rust/crates/bloom_godot/src/works_many.rs                             intake motion light
+rust/crates/bloom_core/src/life/mill/look.rs                          copyist heads intake motion music
+rust/crates/bloom_mill/src/body.rs                                    intake motion
+rust/crates/bloom_godot/src/mill_hall.rs                              light
+rust/crates/bloom_godot/src/mill_air.rs                               light music
+rust/crates/bloom_godot/src/mill_lamps.rs                             light intake
+rust/crates/bloom_godot/src/mill_growth.rs                            light
+rust/crates/bloom_godot/src/mill.rs                                   light intake
+rust/crates/bloom_godot/src/works.rs                                  copyist heads intake light giants music
+rust/crates/bloom_mill/src/hall.rs                                    light
+rust/crates/bloom_mill/src/lights.rs                                  light
+rust/crates/bloom_mill/src/fly.rs                                     light
+rust/crates/bloom_mill/src/paint.rs                                   light
+godot/shaders/*                                                       light
+docs/systems/speed.md                                                 light lead
+docs/systems/scrap-works.md                                           intake heads copyist light docs lead
+rust/crates/bloom_core/src/sound/great*                               music
+rust/crates/bloom_core/src/sound/arms.rs                              music intake
+rust/crates/bloom_core/src/sound.rs                                   music
+rust/crates/bloom_mill/src/pulse.rs                                   music plan
+rust/crates/bloom_godot/src/mill_band.rs                              music
+rust/crates/bloom_godot/src/ask.rs                                    music lead
+rust/crates/bloom_core/src/life/mill/look.rs                          copyist heads intake motion music
+godot/scripts/works_band.gd                                           music
+godot/scripts/sounds.gd                                               music
+docs/systems/music.md                                                 music lead
+rust/crates/bloom_mill/src/station/porter*.rs                         porter intake
+rust/crates/bloom_mill/src/station/magpie*.rs                         porter intake
+rust/crates/bloom_mill/src/station/rattle*.rs                         locks intake
+rust/crates/bloom_mill/src/station/locks*.rs                          locks intake
+rust/crates/bloom_mill/src/station/broker*.rs                         locks intake
+rust/crates/bloom_mill/src/station/mod.rs                             intake porter locks lead
+rust/crates/bloom_mill/src/score.rs                                   intake lead
+rust/crates/bloom_mill/src/plan.rs                                    intake house
+rust/crates/bloom_mill/src/flow.rs                                    intake house
+rust/crates/bloom_mill/src/works.rs                                   intake copyist heads house
+rust/crates/bloom_godot/src/works.rs                                  copyist heads intake
+rust/crates/bloom_core/src/life/mill/look.rs                          copyist heads intake
+rust/crates/bloom_core/src/life/mill/run.rs                           copyist heads intake
+rust/crates/bloom_core/src/life/mill/own_hands.rs                     copyist heads intake
+rust/crates/bloom_core/src/life/mill/copies.rs                        copyist
+rust/crates/bloom_core/src/life/mill/brought.rs                       copyist
+rust/crates/bloom_core/src/life/mill/*                                intake copyist heads
+rust/crates/bloom_core/src/civ/own/mill*                              intake
+rust/crates/bloom_core/src/sound/arms/mill*                           porter locks intake
+rust/crates/bloom_godot/src/works_*.rs                                intake
+rust/crates/bloom_godot/src/mill_ear.rs                               intake porter locks
+godot/scripts/mill_noise.gd                                           intake porter locks music
+godot/scripts/drill_intake.gd                                         intake
+docs/systems/scrap-works.md                                           intake heads copyist docs lead
+rust/crates/bloom_godot/src/works.rs                                  copyist heads
+rust/crates/bloom_core/src/life/mill/look.rs                          copyist heads
+rust/crates/bloom_core/src/life/mill/run.rs                           copyist heads
+rust/crates/bloom_core/src/life/mill/own_hands.rs                     copyist heads
+rust/crates/bloom_godot/src/second.rs                                 copyist heads
+rust/crates/bloom_mill/src/station/copyist*.rs                        copyist heads
+rust/crates/bloom_mill/src/station/another*.rs                        copyist heads
+rust/crates/bloom_mill/src/station/picker.rs                          ways slips
+rust/crates/bloom_mill/src/station/hanger.rs                          ways slips
+rust/crates/bloom_mill/src/station/copyist*.rs                        slips
+rust/crates/bloom_mill/src/station/*                                  slips
+rust/crates/bloom_mill/src/kit.rs                                     slips
+rust/crates/bloom_mill/src/shapes.rs                                  slips
+rust/crates/bloom_mill/src/arm.rs                                     slips
+rust/crates/bloom_mill/src/paint.rs                                   -
+rust/crates/bloom_mill/src/stuff.rs                                   -
+rust/crates/bloom_mill/src/phrases.rs                                 slips
+rust/crates/bloom_mill/src/works.rs                                   clock screens house
+rust/crates/bloom_mill/src/flow.rs                                    clock house
+rust/crates/bloom_mill/src/plan.rs                                    clock house
+rust/crates/bloom_mill/src/toy.rs                                     clock
+rust/crates/bloom_mill/src/lay.rs                                     house
+rust/crates/bloom_mill/src/cage.rs                                    house
+rust/crates/bloom_mill/src/growth.rs                                  -
+rust/crates/bloom_mill/src/ways.rs                                    ways
+rust/crates/bloom_mill/src/ride.rs                                    ways
+rust/crates/bloom_mill/src/squash.rs                                  ways
+rust/crates/bloom_mill/src/bale.rs                                    ways
+rust/crates/bloom_core/src/life/mill/own_hands.rs                     clock screens ways house
+rust/crates/bloom_core/src/life/mill/loose.rs                         clock screens ways house
+rust/crates/bloom_core/src/life/mill/once.rs                          clock screens ways house
+rust/crates/bloom_core/src/life/mill/house.rs                         clock screens ways house
+rust/crates/bloom_core/src/life/mill/copies.rs                        copyist clock
+rust/crates/bloom_core/src/life/mill/brought.rs                       copyist clock
+rust/crates/bloom_core/src/life/mill/bargain.rs                       clock screens ways house
+rust/crates/bloom_core/src/life/mill/wall.rs                          clock screens ways house
+rust/crates/bloom_core/src/life/mill/slips.rs                         clock screens ways house
+rust/crates/bloom_core/src/life/mill/counters.rs                      clock screens ways house
+rust/crates/bloom_core/src/life/mill/routes.rs                        clock screens ways house
+rust/crates/bloom_core/src/life/mill/shop.rs                          clock screens ways house
+rust/crates/bloom_core/src/life/mill/touch.rs                         clock screens ways house
+rust/crates/bloom_core/src/life/mill/touched.rs                       clock screens ways house
+rust/crates/bloom_core/src/life/mill/lives.rs                         clock screens ways house
+rust/crates/bloom_core/src/life/mill/*                                clock screens ways house
+rust/crates/bloom_core/src/civ/own/mill/lamps.rs                      house
+rust/crates/bloom_core/src/civ/own/mill/decay.rs                      -
+rust/crates/bloom_core/src/civ/own/mill/growth.rs                     -
+rust/crates/bloom_core/src/civ/own/mill*                              house
+rust/crates/bloom_core/src/world/tex*                                 -
+rust/crates/bloom_core/src/life/double.rs                             copyist
+rust/crates/bloom_core/src/life/twins.rs                              copyist
+rust/crates/bloom_core/src/droid/pieces.rs                            copyist
+rust/crates/bloom_core/src/life/doing.rs                              heads
+rust/crates/bloom_core/src/life/attended.rs                           heads
+rust/crates/bloom_core/src/anim/held.rs                               light
+rust/crates/bloom_core/src/anim/grasp.rs                              light
+rust/crates/bloom_core/src/anim/mask.rs                               light
+rust/crates/bloom_core/src/body/*                                     -
+rust/crates/bloom_core/src/droid/*                                    lead
+rust/crates/bloom_godot/src/works_pages.rs                            screens
+rust/crates/bloom_godot/src/works_ways.rs                             ways
+rust/crates/bloom_godot/src/works_goods.rs                            ways
+rust/crates/bloom_godot/src/works_many.rs                             ways
+rust/crates/bloom_godot/src/works_hand.rs                             ways
+rust/crates/bloom_godot/src/works_cage.rs                             house
+rust/crates/bloom_godot/src/works.rs                                  ways
+rust/crates/bloom_godot/src/works_trial.rs                            light
+rust/crates/bloom_godot/src/mill_growth.rs                            house ways lead
+rust/crates/bloom_godot/src/mill*.rs                                  ways lead
+rust/crates/bloom_godot/src/heads.rs                                  heads ways giants
+rust/crates/bloom_godot/src/another.rs                                copyist
+# map: reclamation areas as a type of place on the map (the user, 29 December)
+godot/scripts/ui/map.gd                                               map screens
+rust/crates/bloom_godot/src/bearings.rs                               map
+rust/crates/bloom_core/src/life/bearings.rs                           map
+godot/scripts/ui/another.gd                                           copyist screens
+godot/scripts/ui/works_*.gd                                           screens
+godot/shaders/*                                                       -
+docs/*                                                                docs lead map intake motion music light pages riders table bench proving giants house staff order control
+README.md                                                             docs lead
+*                                                                     *

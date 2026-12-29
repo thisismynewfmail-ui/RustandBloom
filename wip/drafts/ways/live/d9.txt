@@ -1,0 +1,24 @@
+func watch(name: String, a: Vector3, b: Vector3) -> void:
+	await l.ready_there(a, b, 60.0)
+	w.live(true, 1.0)
+	for i in 900:
+		l.stand(a, b)
+		await game.get_tree().process_frame
+	w.laps()
+	var t := Time.get_ticks_usec()
+	for i in 240:
+		l.stand(a, b)
+		await game.get_tree().process_frame
+	print(name, " ", (Time.get_ticks_usec() - t) / 240000.0, " ms a picture by the clock on the wall")
+	l.costs(240, name + ": ")
+	print(w.works_drawn(), " bodies ", w.cast_size())
+
+func go() -> void:
+	d._late = 300.0
+	var m = l.mill()
+	if not await m._down(Vector3(9.4, -13.0, 18.0)): return
+	w.sky.tune("laps.own", 1.0)
+	await watch("the gallery at -14", Vector3(9.6, -11.4, 17), Vector3(16, -11, 19))
+	await watch("the ring at -21", Vector3(8.6, -18.4, 20), Vector3(14, -16.4, 18))
+	await watch("from the deck, up the shaft", Vector3(24.2, -38.6, 20), Vector3(15, -24, 19))
+	await watch("before the stack", Vector3(18, -44.6, 10), Vector3(18, -44.6, 4.2))

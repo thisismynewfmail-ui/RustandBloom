@@ -1,0 +1,53 @@
+Initialize godot-rust (API v4.6.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ok      only a head: only a Marigold head, worn
+ok      it can be picked up, and the page shuts so that one sees whom one has there
+ok      one knows whom one is carrying
+ok      there is a token of it in the bag, and no more than one
+ok      it can still be talked to
+ok      it goes into the bag, where it is dark
+ok      and out of it again
+ok      it is put down, and the token goes with it
+ok      a step ahead, and not in the wall (1.0 m)
+ok      a torso comes off with everything that is on it
+ok      and a head that had nothing has legs to stand on
+ok      then it is not to be carried any more
+ok      the talk window has keys for them
+ok      and one of them opens the page
+ok      somebody makes androids: Diaz's android factory
+ok      a machine finds what is in the bag (3), the worst of it first
+ok      and there is somebody who can do something about it (as good as 5)
+ok      one may say how good it is to be
+ok      and no better than anybody here could make it
+ok      it goes over the counter, onto a ticket, and is paid for
+ok      as long as nobody has begun with it one can have it back, and the money
+ok      and all of them, one after the other
+ok      it takes them their time, and then all of it is there to be had, as good as was asked
+ok      or in another colour
+ok      not for nothing, though
+ok      what is on whoever is with one it finds as well
+ok      there is a plate at the back of its neck, and somebody has a key to it: 
+ok      let out, it can think about it first
+ok      nobody takes that from it at the first word
+ok      but at the second, and then it could not do anything else
+ok      and whoever is being seen to is there to be looked at
+ok      the showroom is through there, with 101 in the book
+ok      whoever is chosen turns on a plinth, in the colour one asked for
+ok      one is begun, and is somebody before there is much of them
+ok      one can look on while they do it
+ok      and it is finished in its time: Temperance A97, awake, and one's own
+ok      whoever stands there gets down, and comes along
+ok      somebody takes them apart: recycling centre
+ok      it says what it is short of: a basic humanoid's torso, failing or better, a maid nandroid's right leg, bare or better, a fembot's torso, failing or better, a basic humanoid's left leg, worn or better
+ok      they buy an arm, and pay what they said (6.43)
+ok      and sell one
+ok      whoever is on the shelves (7) is there to be seen
+ok      somebody off the shelf is one's own, and in one's hands
+ok      the belt takes whoever is one's own
+ok      but not at the first word
+ok      and that is the end of them
+ok      and nothing went wrong in the scripts meanwhile
+drilled: 0 failed
+Terminated
+exit 143
