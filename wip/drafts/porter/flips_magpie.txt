@@ -1,0 +1,134 @@
+magpie eye: hose 2 (neck.0) at 0.37: 25 degrees about itself, and swings 38
+magpie eye: hose 2 (neck.0) at 9.03: 36 degrees about itself, and swings 13
+magpie eye: hose 2 (neck.0) at 9.40: 32 degrees about itself, and swings 16
+magpie eye: hose 2 (neck.0) at 9.43: 30 degrees about itself, and swings 20
+magpie eye: hose 2 (neck.0) at 39.23: 27 degrees about itself, and swings 7
+magpie eye: hose 2 (neck.0) at 42.13: 43 degrees about itself, and swings 35
+magpie eye: hose 2 (neck.0) at 42.17: 85 degrees about itself, and swings 39
+magpie eye: hose 2 (neck.0) at 44.60: 30 degrees about itself, and swings 28
+magpie magnet: hose 2 (neck.0) at 0.37: 25 degrees about itself, and swings 38
+magpie magnet: hose 2 (neck.0) at 10.30: 45 degrees about itself, and swings 6
+magpie magnet: hose 2 (neck.0) at 10.33: 33 degrees about itself, and swings 5
+magpie last: hose 2 (neck.0) at 0.37: 25 degrees about itself, and swings 38
+magpie last: hose 2 (neck.0) at 10.83: 36 degrees about itself, and swings 10
+magpie last: hose 2 (neck.0) at 11.33: 31 degrees about itself, and swings 24
+magpie last: hose 2 (neck.0) at 11.37: 29 degrees about itself, and swings 26
+magpie last: hose 2 (neck.0) at 11.67: 40 degrees about itself, and swings 30
+magpie last: hose 2 (neck.0) at 12.67: 31 degrees about itself, and swings 8
+magpie last: hose 2 (neck.0) at 12.70: 47 degrees about itself, and swings 14
+magpie last: hose 2 (neck.0) at 12.73: 48 degrees about itself, and swings 15
+magpie last: hose 2 (neck.0) at 15.43: 144 degrees about itself, and swings 12
+magpie last: hose 2 (neck.0) at 15.50: 26 degrees about itself, and swings 13
+magpie last: hose 2 (neck.0) at 20.50: 37 degrees about itself, and swings 9
+magpie last: hose 2 (neck.0) at 23.33: 36 degrees about itself, and swings 10
+magpie last: hose 2 (neck.0) at 23.37: 32 degrees about itself, and swings 9
+magpie dear: hose 2 (neck.0) at 0.37: 25 degrees about itself, and swings 38
+magpie dear: hose 2 (neck.0) at 7.47: 27 degrees about itself, and swings 3
+magpie dear: hose 2 (neck.0) at 7.50: 67 degrees about itself, and swings 2
+magpie dear: hose 2 (neck.0) at 7.53: 32 degrees about itself, and swings 2
+magpie dear: hose 2 (neck.0) at 9.27: 63 degrees about itself, and swings 14
+magpie dear: hose 2 (neck.0) at 9.30: 57 degrees about itself, and swings 26
+magpie dear: hose 2 (neck.0) at 9.33: 49 degrees about itself, and swings 17
+magpie dear: hose 2 (neck.0) at 9.37: 47 degrees about itself, and swings 9
+magpie dear: hose 2 (neck.0) at 9.40: 26 degrees about itself, and swings 8
+magpie dear: hose 2 (neck.0) at 14.63: 26 degrees about itself, and swings 5
+magpie nest: hose 2 (neck.0) at 0.37: 25 degrees about itself, and swings 38
+magpie nest: hose 2 (neck.0) at 4.33: 26 degrees about itself, and swings 8
+magpie nest: hose 2 (neck.0) at 4.37: 38 degrees about itself, and swings 6
+magpie nest: hose 2 (neck.0) at 4.40: 37 degrees about itself, and swings 2
+magpie nest: hose 2 (neck.0) at 4.80: 27 degrees about itself, and swings 25
+magpie nest: hose 2 (neck.0) at 4.87: 47 degrees about itself, and swings 39
+magpie nest: hose 2 (neck.0) at 6.03: 43 degrees about itself, and swings 67
+magpie nest: hose 2 (neck.0) at 7.97: 47 degrees about itself, and swings 46
+magpie nest: hose 2 (neck.0) at 8.00: 70 degrees about itself, and swings 20
+magpie nest: hose 2 (neck.0) at 8.23: 31 degrees about itself, and swings 5
+magpie nest: hose 2 (neck.0) at 11.63: 26 degrees about itself, and swings 10
+magpie nest: hose 2 (neck.0) at 12.00: 30 degrees about itself, and swings 5
+magpie nest: hose 2 (neck.0) at 12.03: 30 degrees about itself, and swings 5
+magpie nest: hose 2 (neck.0) at 12.30: 38 degrees about itself, and swings 1
+magpie nest: hose 2 (neck.0) at 12.33: 54 degrees about itself, and swings 1
+magpie nest: hose 2 (neck.0) at 15.47: 175 degrees about itself, and swings 19
+magpie nest: hose 2 (neck.0) at 16.33: 38 degrees about itself, and swings 2
+magpie nest: hose 2 (neck.0) at 16.37: 31 degrees about itself, and swings 1
+magpie nest: hose 2 (neck.0) at 17.90: 53 degrees about itself, and swings 5
+magpie nest: hose 2 (neck.0) at 17.93: 143 degrees about itself, and swings 9
+magpie nest: hose 2 (neck.0) at 17.97: 27 degrees about itself, and swings 17
+magpie nest: hose 2 (neck.0) at 18.17: 32 degrees about itself, and swings 4
+magpie nest: hose 2 (neck.0) at 18.20: 45 degrees about itself, and swings 6
+magpie nest: hose 2 (neck.0) at 18.23: 34 degrees about itself, and swings 6
+magpie nest: hose 2 (neck.0) at 20.23: 90 degrees about itself, and swings 11
+magpie nest: hose 2 (neck.0) at 20.27: 82 degrees about itself, and swings 19
+magpie nest: hose 2 (neck.0) at 21.13: 31 degrees about itself, and swings 0
+magpie nest: hose 2 (neck.0) at 21.17: 35 degrees about itself, and swings 2
+magpie nest: hose 2 (neck.0) at 22.27: 179 degrees about itself, and swings 68
+magpie nest: hose 2 (neck.0) at 23.37: 26 degrees about itself, and swings 8
+magpie nest: hose 2 (neck.0) at 23.40: 28 degrees about itself, and swings 9
+magpie nest: hose 2 (neck.0) at 24.50: 64 degrees about itself, and swings 21
+magpie nest: hose 2 (neck.0) at 24.53: 78 degrees about itself, and swings 8
+magpie nest: hose 2 (neck.0) at 24.73: 62 degrees about itself, and swings 9
+magpie nest: hose 2 (neck.0) at 24.77: 83 degrees about itself, and swings 5
+magpie nest: hose 2 (neck.0) at 24.80: 66 degrees about itself, and swings 8
+magpie nest: hose 2 (neck.0) at 25.63: 26 degrees about itself, and swings 1
+magpie nest: hose 2 (neck.0) at 26.63: 35 degrees about itself, and swings 8
+magpie nest: hose 2 (neck.0) at 26.67: 30 degrees about itself, and swings 9
+magpie nest: hose 2 (neck.0) at 28.13: 95 degrees about itself, and swings 32
+magpie nest: hose 2 (neck.0) at 28.17: 25 degrees about itself, and swings 13
+magpie nest: hose 2 (neck.0) at 28.37: 52 degrees about itself, and swings 10
+magpie nest: hose 2 (neck.0) at 28.40: 43 degrees about itself, and swings 17
+magpie by itself, 5: hose 2 (neck.0) at 0.63: 29 degrees about itself, and swings 5
+magpie by itself, 5: hose 2 (neck.0) at 0.67: 88 degrees about itself, and swings 8
+magpie by itself, 5: hose 2 (neck.0) at 0.70: 26 degrees about itself, and swings 8
+magpie by itself, 5: hose 2 (neck.0) at 1.40: 76 degrees about itself, and swings 8
+magpie by itself, 5: hose 2 (neck.0) at 1.43: 66 degrees about itself, and swings 6
+magpie by itself, 5: hose 2 (neck.0) at 16.50: 41 degrees about itself, and swings 16
+magpie by itself, 5: hose 2 (neck.0) at 21.70: 52 degrees about itself, and swings 2
+magpie by itself, 5: hose 2 (neck.0) at 21.73: 80 degrees about itself, and swings 8
+magpie by itself, 6: hose 2 (neck.0) at 0.37: 82 degrees about itself, and swings 7
+magpie by itself, 6: hose 2 (neck.0) at 0.40: 41 degrees about itself, and swings 9
+magpie by itself, 6: hose 2 (neck.0) at 1.10: 41 degrees about itself, and swings 8
+magpie by itself, 6: hose 2 (neck.0) at 1.13: 100 degrees about itself, and swings 7
+magpie by itself, 6: hose 2 (neck.0) at 16.20: 35 degrees about itself, and swings 10
+magpie by itself, 6: hose 2 (neck.0) at 22.40: 43 degrees about itself, and swings 9
+magpie by itself, 6: hose 2 (neck.0) at 22.43: 134 degrees about itself, and swings 15
+magpie by itself, 7: hose 2 (neck.0) at 0.23: 44 degrees about itself, and swings 5
+magpie by itself, 7: hose 2 (neck.0) at 0.27: 79 degrees about itself, and swings 8
+magpie by itself, 7: hose 2 (neck.0) at 1.00: 103 degrees about itself, and swings 8
+magpie by itself, 7: hose 2 (neck.0) at 1.03: 36 degrees about itself, and swings 6
+magpie by itself, 7: hose 2 (neck.0) at 16.10: 32 degrees about itself, and swings 20
+magpie by itself, 7: hose 2 (neck.0) at 22.37: 120 degrees about itself, and swings 9
+magpie by itself, 7: hose 2 (neck.0) at 22.40: 37 degrees about itself, and swings 9
+magpie by itself, 8: hose 2 (neck.0) at 0.63: 65 degrees about itself, and swings 6
+magpie by itself, 8: hose 2 (neck.0) at 0.67: 61 degrees about itself, and swings 9
+magpie by itself, 8: hose 2 (neck.0) at 1.40: 111 degrees about itself, and swings 7
+magpie by itself, 8: hose 2 (neck.0) at 16.47: 26 degrees about itself, and swings 5
+magpie by itself, 8: hose 2 (neck.0) at 22.20: 73 degrees about itself, and swings 8
+magpie by itself, 8: hose 2 (neck.0) at 22.23: 97 degrees about itself, and swings 13
+magpie by itself, 9: hose 2 (neck.0) at 0.53: 45 degrees about itself, and swings 5
+magpie by itself, 9: hose 2 (neck.0) at 0.57: 79 degrees about itself, and swings 8
+magpie by itself, 9: hose 2 (neck.0) at 1.30: 103 degrees about itself, and swings 8
+magpie by itself, 9: hose 2 (neck.0) at 1.33: 36 degrees about itself, and swings 6
+magpie by itself, 9: hose 2 (neck.0) at 16.40: 32 degrees about itself, and swings 20
+magpie by itself, 9: hose 2 (neck.0) at 21.80: 26 degrees about itself, and swings 12
+magpie by itself, 9: hose 2 (neck.0) at 21.83: 130 degrees about itself, and swings 11
+magpie by itself, 10: hose 2 (neck.0) at 0.17: 34 degrees about itself, and swings 5
+magpie by itself, 10: hose 2 (neck.0) at 0.20: 86 degrees about itself, and swings 8
+magpie by itself, 10: hose 2 (neck.0) at 0.93: 87 degrees about itself, and swings 8
+magpie by itself, 10: hose 2 (neck.0) at 0.97: 54 degrees about itself, and swings 6
+magpie by itself, 10: hose 2 (neck.0) at 16.03: 40 degrees about itself, and swings 17
+magpie by itself, 10: hose 2 (neck.0) at 21.63: 29 degrees about itself, and swings 2
+magpie by itself, 10: hose 2 (neck.0) at 21.67: 74 degrees about itself, and swings 4
+magpie by itself, 10: hose 2 (neck.0) at 21.70: 58 degrees about itself, and swings 10
+magpie by itself, 11: hose 2 (neck.0) at 0.33: 66 degrees about itself, and swings 6
+magpie by itself, 11: hose 2 (neck.0) at 0.37: 60 degrees about itself, and swings 9
+magpie by itself, 11: hose 2 (neck.0) at 1.10: 111 degrees about itself, and swings 7
+magpie by itself, 11: hose 2 (neck.0) at 16.17: 26 degrees about itself, and swings 5
+magpie by itself, 11: hose 2 (neck.0) at 22.33: 43 degrees about itself, and swings 9
+magpie by itself, 11: hose 2 (neck.0) at 22.37: 134 degrees about itself, and swings 15
+magpie by itself, 12: hose 2 (neck.0) at 0.27: 41 degrees about itself, and swings 5
+magpie by itself, 12: hose 2 (neck.0) at 0.30: 82 degrees about itself, and swings 8
+magpie by itself, 12: hose 2 (neck.0) at 1.03: 99 degrees about itself, and swings 8
+magpie by itself, 12: hose 2 (neck.0) at 1.07: 41 degrees about itself, and swings 6
+magpie by itself, 12: hose 2 (neck.0) at 16.13: 35 degrees about itself, and swings 19
+magpie by itself, 12: hose 2 (neck.0) at 21.97: 64 degrees about itself, and swings 8
+magpie by itself, 12: hose 2 (neck.0) at 22.00: 108 degrees about itself, and swings 14
+133 of them

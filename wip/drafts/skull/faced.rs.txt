@@ -1,0 +1,66 @@
+    /// The whole of a face as somebody who is held like that has it: where the eyes look, the lips, the corners of the mouth, a feeling that has been put on it; and then lids and
+    /// light ([`Doll::masked`]). Roughly, and for pictures only: the game has faces of its own.
+    pub fn faced(&self, r: &mut Rig, b: &Body, h: &crate::body::Held) {
+        use crate::body::Feeling as F;
+        let (w, y0) = (r.w as usize, self.body.h as usize);
+        let (fw, fh) = (self.face.w as i32, self.face.h as i32);
+        let mut m = h.mask;
+        let is = |p: &[u8; 4]| p[3] == 190 || p[3] == 236;
+        let at = |x: i32, y: i32| (y0 + y.clamp(0, fh - 1) as usize) * w + x.clamp(0, fw - 1) as usize;
+        let mut eyes = [[i32::MAX, -1, i32::MAX, -1]; 2];
+        for y in 0..fh { for x in 0..fw { if is(&r.px[at(x, y)]) { let e = &mut eyes[(x >= fw / 2) as usize]; *e = [e[0].min(x), e[1].max(x), e[2].min(y), e[3].max(y)]; } } }
+        if eyes.iter().any(|e| e[0] > e[1]) { self.masked(r, &m); return; }
+        let was = r.px.clone();
+        // ---- a feeling is all of it at once
+        let (mut smile, mut lips, mut brow) = (m.smile, m.lips, 0i32);
+        if let Some((f, k)) = m.show {
+            let (s, l, lid, b) = match f { F::Joy => (0.9, 0.15, 0.85, -1), F::Fear => (-0.4, 0.40, 1.15, -2), F::Grief => (-0.9, 0.15, 0.55, -2), F::Anger => (-0.6, 0.10, 0.70, 2), F::Pain => (-0.7, 0.60, 0.25, 2), F::Surprise => (0.0, 0.85, 1.20, -3), F::Nothing => (0.0, 0.0, 0.80, 0) };
+            smile = smile.or(Some(s * k));
+            lips = lips.or(Some(l * k));
+            for i in 0..2 { m.lid[i] = m.lid[i].or(Some(1.0 + (lid - 1.0) * k)); }
+            brow = (b as f32 * k).round() as i32;
+        }
+        // ---- the brows go up or down
+        if brow != 0 {
+            let (top, from) = (eyes[0][2] - 2, (eyes[0][2] - 9).max(1));
+            for y in from..top { for x in 1..fw - 1 { r.px[at(x, y)] = was[at(x, from - 1)]; } }
+            for y in from..top { for x in 1..fw - 1 { let p = was[at(x, y)]; if (p[0] as i32) < was[at(x, from - 1)][0] as i32 - 40 && y + brow > 0 && y + brow < top + 2 { r.px[at(x, y + brow)] = p; } } }
+        }
+        // ---- the eyes turn to what they look at
+        if let Some(q) = m.gaze.or(h.sees) {
+            let d = b.at(J::Head).inverse().transform_point3(q);
+            let z = (-d.z).max(0.05);
+            for e in eyes {
+                let (wide, high) = ((e[1] - e[0] + 1) as f32, (e[3] - e[2] + 1) as f32);
+                // (their left is at -x, and on the left of the painting for whoever looks at it from inside: it is painted as it is seen)
+                let dx = (-(d.x / z).clamp(-1.2, 1.2) * wide * 0.24).round() as i32;
+                let dy = (-(d.y / z).clamp(-1.0, 1.0) * high * 0.24).round() as i32;
+                for y in e[2]..=e[3] { for x in e[0]..=e[1] {
+                    if !is(&was[at(x, y)]) { continue; }
+                    let (mut sx, sy) = ((x - dx).clamp(e[0], e[1]), (y - dy).clamp(e[2], e[3]));
+                    let step = if sx * 2 < e[0] + e[1] { 1 } else { -1 };
+                    while !is(&was[at(sx, sy)]) && sx > e[0] - 1 && sx < e[1] + 1 && (sx * 2 - e[0] - e[1]).abs() > 1 { sx += step; }
+                    let a = r.px[at(x, y)][3];
+                    let c = was[at(sx, sy)];
+                    r.px[at(x, y)] = [c[0], c[1], c[2], a];
+                } }
+            }
+        }
+        // ---- the mouth
+        if smile.is_some() || lips.is_some() {
+            let (cx, cy) = (fw / 2, fh * 43 / 52);
+            let skin = was[at(cx, cy + 5)];
+            for y in cy - 3..=cy + 3 { for x in cx - 6..=cx + 6 { r.px[at(x, y)] = skin; } }
+            let (s, l) = (smile.unwrap_or(0.0), lips.unwrap_or(0.0));
+            let half = 5 - (l * 1.5) as i32;
+            for x in -half..=half {
+                let u = x as f32 / half as f32;
+                let mid = cy - (s * 2.2 * u * u).round() as i32;
+                let open = (l * 3.4 * (1.0 - u * u).max(0.0).sqrt()).round() as i32;
+                for y in -open / 2..=open - open / 2 { r.px[at(cx + x, mid + y)] = if open > 2 && y == -open / 2 + 1 && x.abs() < half - 1 { [206, 200, 192, 255] } else { [44, 22, 26, 255] }; }
+            }
+        }
+        // (the painting is as somebody who stands before them sees it: their left is on its right)
+        m.lid.swap(0, 1);
+        self.masked(r, &m);
+    }
