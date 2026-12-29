@@ -93,6 +93,8 @@ var arms: Node3D  # has them made, and keeps them (`arms_noise.gd`)
 var game: Node
 var _once: Array[Voice] = []
 var _on: Array[Voice] = []
+## the band of the works: while it plays, whatever is struck rings in its chord (`works_band.gd`)
+var band: Node3D
 var _late := []  # still on its way
 var _used := {}  # a name: when it was last wanted
 var _tidy := 20.0
@@ -435,7 +437,8 @@ func _now(n: String, p: Vector3, loud: float, pitch: float) -> void:
 	v.node.stream = s
 	v.node.global_position = p
 	# (everything here is exact; but not quite the same exact thing twice)
-	v.node.pitch_scale = clampf(pitch * randf_range(0.985, 1.015), 0.25, 4.0)
+	var high := pitch * randf_range(0.985, 1.015)
+	v.node.pitch_scale = clampf(band.tuned(s, high) if band else high, 0.25, 4.0)
 	v.node.bus = _bus(d)
 	v.high = loud
 	_tell(v, loud)

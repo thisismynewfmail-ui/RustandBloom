@@ -15,6 +15,9 @@ const LIFT := 5.0
 var game: Node
 ## who plays. (Whoever goes on with a library from before there was a band has none, and nothing else is wrong)
 var _band: RefCounted = ClassDB.instantiate("MillBand") if ClassDB.class_exists("MillBand") else null
+var _tunes := _band != null and _band.has_method("tuned")
+## for whoever tries it out: what is to be taken for true instead of what is known of one (`foes`, `seen`, `crouch`)
+var instead := {}
 var _flat: Array[AudioStreamPlayer] = []
 var _mouths: Array[AudioStreamPlayer3D] = []
 var _tapes: Array[AudioStreamGeneratorPlayback] = []
@@ -109,6 +112,12 @@ func _hall(n: String, size: float, damp: float, late: float, wet: float) -> void
 	AudioServer.set_bus_volume_db(i, LIFT)
 
 
+## Something is struck, and is to be played so much faster than it was made: while the band plays, in the chord that stands just now.
+func tuned(s: AudioStream, pitch: float) -> float:
+	return _band.tuned(s, pitch) if _tunes and s is AudioStreamWAV and plays() else pitch
+
+
+
 ## Is it to be heard just now? (Then nobody else plays. But three streets away there is only a beat in the ground, and whoever plays in that street plays on.)
 func plays() -> bool:
 	return _loud > 0.02 and _band.far() < 50.0
@@ -129,7 +138,7 @@ func _process(dt: float) -> void:
 	if word == "0":
 		return
 	var world: Node = game.world if game and game.playing else null
-	var me: Dictionary = game.hud.me if world else {}
+	var me: Dictionary = instead if not instead.is_empty() else game.hud.me if world else {}
 	# (whoever goes about as anybody does is not looked for)
 	var sure: float = me.get("seen", 0.0) if me.get("crouch", false) else 0.0
 	var does: int = _band.goes_on(dt, world, _tapes, int(me.get("foes", 0)), sure, _house if world == null and _band.towns else -1)
@@ -152,11 +161,12 @@ func _process(dt: float) -> void:
 	_loud = 0.0
 	for i in 10:
 		_loud = maxf(_loud, v[i])
-	# (whenever the engine is told how loud a player is it lays the word it had aside, and throws that away two pictures later, whether whoever mixes has read it to the end or not. So it is told what has changed, and not in every picture:
-	# where a picture takes a millisecond, or the machine is very busy, the game would end one day in the middle of a note)
+	# (as the engine is written it lays aside the word it had about how loud a player is whenever it is told another, and throws that away two pictures later, whether whoever mixes has read it to the end or not; and if they
+	# are held up in the middle of it, that is the end of the game. So it is told while nobody mixes, only what has changed, and thirty times a second)
 	_next -= dt
 	if _next <= 0.0:
 		_next = 0.03
+		AudioServer.lock()
 		for i in 10:
 			if _changes(i, v[i]):
 				_flat[i].volume_db = linear_to_db(maxf(v[i], 0.0001))
@@ -168,6 +178,7 @@ func _process(dt: float) -> void:
 			if _changes(10 + i, v[k + 3]):
 				_mouths[i].volume_db = linear_to_db(maxf(v[k + 3], 0.0001))
 				_mouths[i].max_db = _mouths[i].volume_db
+		AudioServer.unlock()
 	if _dull:
 		var far: float = _band.far()
 		_dull.cutoff_hz = lerpf(_dull.cutoff_hz, 16000.0 if far <= 0.0 else clampf(9000.0 * exp(-far / 32.0), 320.0, 9000.0), 1.0 - exp(-dt * 1.5))

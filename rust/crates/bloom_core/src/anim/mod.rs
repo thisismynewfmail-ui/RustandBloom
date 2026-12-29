@@ -441,7 +441,7 @@ impl Animator {
     pub fn set_act(&mut self, a: Act) {
         if a != self.act {
             if self.act != Act::None {
-                self.old = Some((self.act, self.act_t, self.act_w));
+                self.old = Some((self.act, self.felt(), self.act_w));
             }
             self.act = a;
             self.act_t = 0.0;
@@ -552,6 +552,7 @@ impl Animator {
             }
             if c.looped && self.act_t >= c.len {
                 self.act_t -= c.len;
+                if let Some(w) = &mut self.works { w.laps += 1; }
             }
             let end = !c.looped && self.act_t >= c.len;
             self.act_w += ((if end { 0.0 } else { 1.0 }) - self.act_w) * (1.0 - (-dt / 0.075).exp());
@@ -715,7 +716,7 @@ impl Animator {
                 }
             }
         };
-        add(self.act, self.act_t, self.act_w, false);
+        add(self.act, self.felt(), self.act_w, false);
         if let Some((a, t, w)) = self.old {
             add(a, t, w, true);
         }
@@ -777,7 +778,7 @@ impl Animator {
                     kick[1][n] += r[n] * w;
                 }
             };
-            add(self.act, self.act_t, self.act_w, false);
+            add(self.act, self.felt(), self.act_w, false);
             if let Some((a, t, w)) = self.old {
                 add(a, t, w, true);
             }
@@ -1362,7 +1363,7 @@ impl Animator {
             if let Some((a, t, w)) = self.old {
                 apply(a, t, w, self, true);
             }
-            apply(self.act, self.act_t, self.act_w, self, false);
+            apply(self.act, self.felt(), self.act_w, self, false);
             if let Some((p, w, palm, grip, a)) = self.own_hand(i, fr, d, local) {
                 let (q, v) = goal.map_or((p, 0.0), |g| (g.0, g.1 * (1.0 - w)));
                 goal = Some((q.lerp(p, w / (w + v).max(1e-3)), (w + v).min(1.0), palm, grip, a));
@@ -1757,7 +1758,7 @@ impl Animator {
             caps.push(Cap { a: fr.pos(sh), b: fr.pos(f), r: s.leg(side, 16.0).hf + 0.9 * k });
         }
         let yaw = Quat::from_rotation_y(d.yaw);
-        let sits = self.grip.as_ref().is_some_and(|g| g.sits());
+        let (sits, kneels) = self.grip.as_ref().map_or((false, None), |g| (g.sits(), g.kneels()));
         let (rest, pose, frames) = (&self.rest, &mut self.pose, &mut self.frames);
         self.chains.step(rest, pose, frames, d.pos, yaw, &caps, d.wind, dt);
         if let Some(c) = &mut self.cloth {
@@ -1767,7 +1768,8 @@ impl Animator {
                 Stance::Floor => Under { laid: 1.0, ..Default::default() },
                 Stance::Lie => Under { floor: bed, laid: 1.0, ..Default::default() },
                 Stance::Side | Stance::Down => Under { floor: bed, ..Default::default() },
-                // (in a machine as well, if there is a seat there)
+                // (in a machine as well, if there is a seat there, or a floor on which they kneel)
+                Stance::Held if kneels.is_some() => Under { floor: kneels.unwrap_or(0.0), laid: 1.0, held: true, far: self.far, ..Default::default() },
                 Stance::Held if sits => Under { floor: -999.0, seat: Some((frames.pos(B::Pelvis).y - s.torso(18.0).hb * 0.55 - 1.2 * k, frames.pos(B::ShinL).z.max(frames.pos(B::ShinR).z) + 5.0 * k, 9.0 * k)), laid: 1.0, held: true, far: self.far },
                 Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Held => Under { floor: -999.0, held: d.stance == Stance::Held, far: self.far, ..Default::default() },
                 _ => Under::default(),
@@ -1938,7 +1940,7 @@ impl Animator {
             for l in &mut self.face.lid {
                 *l *= k;
             }
-            self.face.power = self.power();
+            self.face.power = self.glows();
             if d.signs.current > 0.5 && !d.signs.dead {
                 // more than it was wired for: white, and out, and white
                 let t = self.clock * if reel::CALM.load(std::sync::atomic::Ordering::Relaxed) { 0.12 } else { 1.0 };

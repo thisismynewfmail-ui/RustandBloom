@@ -237,7 +237,7 @@ impl Society {
         self.who_is_missing(l, &g);
         loop {
             let Some(m) = self.works.mills.at_mut(l) else { break };
-            let Some(h) = m.works.flow.next(&g, until) else { break };
+            let Some(h) = m.works.next(&g, until) else { break };
             let now = m.works.flow.now;
             // (as this clock says, to the last figure, however long the step is: whatever is dated is dated by that)
             self.clock.t = m.minute(now);

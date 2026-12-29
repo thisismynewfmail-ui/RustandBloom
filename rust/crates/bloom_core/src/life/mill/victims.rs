@@ -489,7 +489,7 @@ impl Society {
         *f = (*f + 1.3 * by * (1.0 - *f).max(0.0)).clamp(0.0, 1.0);
     }
     /// They have gone past a switch, and whoever hangs there has seen what is at it.
-    pub(in crate::life) fn goes_past(&mut self, l: Place, g: &bloom_mill::flow::Graph, tok: Tok, node: u8) {
+    pub(in crate::life) fn goes_past(&mut self, l: Place, g: &bloom_mill::flow::Graph, tok: Tok, node: bloom_mill::flow::Nd) {
         let Some(m) = self.works.mills.at(l) else { return };
         let Some(id) = m.works.flow.get(tok).and_then(|t| t.c.who()) else { return };
         if !self.p(id).wakeful() { return; }

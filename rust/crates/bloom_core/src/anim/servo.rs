@@ -124,6 +124,10 @@ impl Make {
     fn seed(&self, i: usize) -> u64 {
         self.parts[i].map_or(7 + i as u64, |p| p.seed as u64)
     }
+    /// How somebody lies who has been put down on something flat, by a throw of 0 .. 1: 0 on their back, -1 on their left side, 1 on their right (`Habit::lies`). Whoever goes on four lies on a side.
+    pub fn lies(&self, dice: f32) -> f32 {
+        if !self.on { 0.0 } else if self.gear == Gear::Paws { if dice < 0.5 { -1.0 } else { 1.0 } } else { habit::habit(self.class, self.model).lies(dice) }
+    }
     /// What it does of its own accord while there is nothing to do: each with how likely it is and how long it goes on.
     /// (Whoever has no hand for one of them is not offered it.)
     pub fn idles(&self) -> Vec<(Act, f32, f32)> {
@@ -463,10 +467,16 @@ pub(super) struct Works {
     pub warned: bool,
     /// for how long they have been standing about with nothing to do, seconds
     pub stood: f32,
-    /// how far they have nodded off
+    /// how far they have nodded off, and how far their lids have come down with that
     sleep: Follow<f32>,
+    heavy: f32,
     /// the class and the model of the head on them
     pub who: Option<(Class, u8)>,
+    /// what they go about on
+    pub gear: Gear,
+    /// a number of their own, and how many times they have gone through what they are doing (`feels`)
+    dice: u64,
+    pub laps: i64,
 }
 
 impl Works {
@@ -476,7 +486,7 @@ impl Works {
         Works {
             // (two of a kind that are switched on together do not do everything together)
             clock: phase * 40.0, going: -9.0, asked: Stance::Stand, sees: Vec3::NEG_Z, joints: [Joint::default(); JOINTS.len()], neck: Joint::default(), fresh: true, power: [up; 5], dark: 99.0 * (1.0 - up), round: 0.0, woke: 9.0,
-            take: reel::Take::default(), tramp: [TRAMPS[0]; 2], thud: Wobble::default(), feet: [0.0; 2], drift: Wobble::default(), last: Vec3::ZERO, off: 0.0, fold: Follow::default(), skirt: Follow::default(), wring: Follow::default(), from: None, lay: Way::Legs, at: [Vec3::ZERO; 3], nod: Vec3::ZERO, up: 0.0, there: m.there(), fitted: 0.0, twirl: [0.0; 2], whine: 0.0, gait: gait::Going::default(), own: None, told: 0, due: 1.0 + 5.0 * phase, warned: false, stood: 0.0, sleep: Follow::default(), who: Some((m.class, m.model)),
+            take: reel::Take::default(), tramp: [TRAMPS[0]; 2], thud: Wobble::default(), feet: [0.0; 2], drift: Wobble::default(), last: Vec3::ZERO, off: 0.0, fold: Follow::default(), skirt: Follow::default(), wring: Follow::default(), from: None, lay: Way::Legs, at: [Vec3::ZERO; 3], nod: Vec3::ZERO, up: 0.0, there: m.there(), fitted: 0.0, twirl: [0.0; 2], whine: 0.0, gait: gait::Going::default(), own: None, told: 0, due: 1.0 + 5.0 * phase, warned: false, stood: 0.0, sleep: Follow::default(), heavy: 0.0, who: Some((m.class, m.model)), gear: m.gear, dice: m.seed(0), laps: 0,
         }
     }
     pub fn live(&self, f: Fuse) -> f32 {
@@ -518,6 +528,29 @@ impl Works {
     /// How far it is with coming round: 0 still dark .. 1 there.
     fn awake(&self) -> f32 {
         self.power.iter().sum::<f32>() / 5.0
+    }
+    /// At which moment of what they are doing somebody is who goes by a row of their own, when the clock is at `t`: each gets from one moment to the next in a way of their own. One thing, a stop, the
+    /// next; late to begin, and then with the whole of their weight; there at once, and waits. But where something is struck, and where it begins anew, they are in time, all of them: that is when one
+    /// hears it. (The first of each class is where the clock is.)
+    fn feels(&self, act: Act, t: f32) -> f32 {
+        let (Some((class, model)), Some(c)) = (self.who.filter(|q| q.1 > 0), act.clip()) else { return t };
+        let (a, b) = if c.beat <= 0.12 * c.len || c.beat >= 0.95 * c.len { (0.0, c.len) } else if t < c.beat { (0.0, c.beat) } else { (c.beat, c.len) };
+        if t >= b || t <= a { return t; }
+        let x = (t - a) / (b - a);
+        // (what is over in a quarter of a second has no room for manners)
+        let room = ease((b - a - 0.12) / 0.5);
+        let heavy = (habit::habit(class, model).pace[0] - 1.0).clamp(-0.4, 0.9);
+        // (no two strokes are the same, but with those who were made for that)
+        let dice = hash01(self.dice, &[self.laps, (a > 0.0) as i64, 77]) - 0.5;
+        let own = hash01(class as u64 * 64 + model as u64, &[78]) - 0.5;
+        let y = match class {
+            Class::Basic => x - (0.62 + 0.18 * heavy + 0.34 * own) * room * (TAU * x).sin() / TAU,
+            Class::Fembot => 1.0 - (1.0 - x).powf(1.0 + (0.32 + 0.22 * heavy + 0.18 * dice) * room),
+            Class::Nandroid => 1.0 - (1.0 - x).powf(1.0 + (0.62 - 0.40 * heavy + 0.40 * dice) * room),
+            Class::Labor => x.powf(1.0 + (0.48 + 0.36 * heavy + 0.22 * dice) * room),
+            Class::Misc => x.powf(1.0 + 0.45 * heavy * room),
+        };
+        a + (b - a) * y.clamp(0.0, 1.0)
     }
     /// How far it is wound up, of whoever is: they run down over so many seconds, stop, and after a while somebody has turned the key. 1 for everybody else.
     pub fn wound(&self, secs: f32) -> f32 {
@@ -579,7 +612,7 @@ impl Animator {
         let k = self.shape.s;
         let speed = Vec3::new(d.vel.x, 0.0, d.vel.z).length();
         w.current(m, dt);
-        w.who = Some((m.class, m.model));
+        (w.who, w.gear) = (Some((m.class, m.model)), m.gear);
         let asks = match &mut self.grip { Some(g) if self.plan.way == Way::Head => g.asked_now(), _ => None };
         self.goes_on(&mut w, m, dt, d, asks);
         let up = w.awake();
@@ -602,7 +635,7 @@ impl Animator {
             plan.mirror[1] = plan.mirror[0];
             if e.act == self.act && !first {
                 // the other hand takes it up from here
-                self.old = Some((self.act, self.act_t, self.act_w));
+                self.old = Some((self.act, w.feels(self.act, self.act_t), self.act_w));
                 self.act_w = 0.0;
             }
             plan.mirror[0] = mirror;
@@ -735,12 +768,17 @@ impl Animator {
             }
         }
         // ---- asleep on their feet, on the mains or on a chair: they nod towards how they would be with nothing in them, and each of them in the way they do that
-        let sleeps = up > 0.99 && (e.act == Act::Charge || d.gaze.is_none() && matches!(d.stance, Stance::Sit | Stance::Lie | Stance::Side));
-        let k = w.sleep.to(sleeps as i32 as f32, 1.1, dt);
+        let sleeps = up > 0.99 && e.talk < 0.05 && (e.act == Act::Charge || d.gaze.is_none() && matches!(d.stance, Stance::Sit | Stance::Lie | Stance::Side));
+        // (down slowly, and up again at once)
+        let k = w.sleep.to(sleeps as i32 as f32, if sleeps { 1.1 } else { 0.28 }, dt);
+        w.heavy = 0.0;
         if k > 0.004 {
             let h = &habit::habit(m.class, m.model).dark;
-            // (and once in a while they come up a little, and nod off again)
-            let k = k * (0.42 + 0.10 * drifts(t * 0.21, 31.0)) * calm;
+            // (and once in a while they come up a little, one sees something of their eyes, and they nod off again)
+            let ups = drifts(t * 0.21, 31.0);
+            // (the first of each class sleeps with open eyes, as it always has)
+            if m.model > 0 { w.heavy = ease((k - 0.4) / 0.5) * (1.0 - 0.34 * ease((-ups - 0.35) / 0.4)); }
+            let k = k * (0.42 + 0.10 * ups) * calm;
             add(&mut g.head, h.head, k);
             add(&mut g.back, h.back, 0.5 * k);
         }
@@ -829,8 +867,19 @@ impl Animator {
         if (i == 0) != self.turned(old) { c.left } else { c.right }
     }
     /// And what the back has to do, and the feet: right and left.
+    /// At which moment of what they are doing they are just now (`Works::feels`).
+    pub(super) fn felt(&self) -> f32 {
+        self.works.as_ref().map_or(self.act_t, |w| w.feels(self.act, self.act_t))
+    }
     pub(super) fn bent(&self, c: &clip::Clip, t: f32, old: bool) -> clip::Bk {
         let mut q = clip::body(c, t.min(c.len));
+        // (whoever does everything large nods, bows and looks about large as well; but what has to be reached is where it is)
+        if let Some((class, model)) = self.works.as_ref().and_then(|w| w.who).filter(|q| q.1 > 0) {
+            if !c.right.iter().chain(c.left).any(|k| matches!(k.a, clip::A::Tgt | clip::A::Floor)) {
+                let large = 1.0 + 0.6 * (habit::habit(class, model).size[0].clamp(0.5, 1.6) - 1.0);
+                for v in [&mut q.spine, &mut q.head] { v.iter_mut().for_each(|a| *a *= large); }
+            }
+        }
         if self.turned(old) {
             for v in [&mut q.pel, &mut q.spine, &mut q.head] {
                 (v[1], v[2]) = (-v[1], -v[2]);
@@ -1322,6 +1371,12 @@ impl Animator {
     pub fn power(&self) -> f32 {
         self.works.as_ref().map_or(1.0, |w| w.awake())
     }
+    /// And how brightly it burns in the eyes: asleep it goes up and down, slowly, each of them at a pace of its own, and one sees across a dark room that there is somebody.
+    pub(super) fn glows(&self) -> f32 {
+        let Some(w) = self.works.as_ref().filter(|w| w.heavy > 0.0) else { return self.power() };
+        let pace = w.who.map_or(1.0, |(c, m)| habit::habit(c, m).pace[2]).clamp(0.6, 1.6);
+        w.awake() * (1.0 - w.heavy * (0.42 + 0.30 * (w.clock * TAU * pace / 4.4).sin()))
+    }
 
     /// What becomes of the lids when the current goes and when it comes back; and of blinking, which each class does its own
     /// way. Gives back how far open the eyes are, against how open they would be.
@@ -1329,7 +1384,9 @@ impl Animator {
         let Some(w) = &self.works else { return 1.0 };
         let p = w.power[Fuse::Eyes as usize];
         if p >= 1.0 && w.woke > w.round + 0.2 || w.dark > 0.0 && p >= 1.0 {
-            return 1.0;
+            // (a shutter before a lamp stays open by a crack)
+            let crack = if w.who.is_some_and(|q| matches!(q.0, Class::Fembot | Class::Nandroid)) { 0.0 } else { 0.22 };
+            return 1.0 - w.heavy * (1.0 - crack);
         }
         if w.dark > 0.0 {
             return ease(p);
@@ -1646,6 +1703,61 @@ mod tests {
                 let far = (0..5).map(|k| (all[i][k] - all[j][k]).powi(2)).sum::<f32>().sqrt();
                 assert!(far > 0.5, "{:?} and {:?}: {all:.2?}", Class::ALL[i], Class::ALL[j]);
             }
+        }
+    }
+
+    /// At work each has a way of getting from one stroke to the next, and no two strokes are quite alike; but the stroke falls when the clock says so, for it is heard then, and so does the first of the next.
+    /// The first of each class goes by the clock alone.
+    #[test]
+    fn they_strike_together_and_each_in_its_own_way() {
+        for act in [Act::Hammer, Act::Scrub, Act::Sweep, Act::Write] {
+            let c = act.clip().expect("one works at that");
+            let mut ways = vec![];
+            for (class, model) in Class::ALL.into_iter().flat_map(|c| [0, 1, 3].map(|m| (c, m))) {
+                let (mut an, m) = one(&Droid::new(class, model, &mut Rng::new(5)), &Cast::plain(), 4);
+                let (mut was, mut lap, mut off, mut path) = (0.0f32, 0.0f32, 0.0f32, vec![]);
+                stand(&mut an, &m, 6.0, &mut |d, _| d.act = act, &mut |an, t| {
+                    let (now, felt) = (an.act_t, an.felt());
+                    assert!((0.0..=c.len).contains(&felt), "{class:?} {model} {act:?}: {felt}");
+                    // (it goes on, and never back, until it begins anew)
+                    if now > lap { assert!(felt >= was - 1e-4, "{class:?} {model} {act:?} goes back at {now}: {was} {felt}"); }
+                    if c.beat > 0.0 && an.beat { assert!((felt - c.beat).abs() < 0.06, "{class:?} {model} {act:?} strikes at {felt} and not at {}", c.beat); }
+                    (was, lap, off) = (felt, now, off.max((felt - now).abs()));
+                    if t > 3.0 { path.push(felt - now); }
+                });
+                assert_eq!(off == 0.0, model == 0, "{class:?} {model} {act:?} is {off} s from the clock");
+                if model != 0 && class != Class::Misc { ways.push((class, model, path)); }
+            }
+            for (i, a) in ways.iter().enumerate() {
+                for b in &ways[..i] {
+                    let far = a.2.iter().zip(&b.2).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max);
+                    assert!(far > if a.0 == b.0 { 0.0005 } else { 0.004 }, "{act:?}: {:?} {} and {:?} {} go through it alike, {far}", a.0, a.1, b.0, b.1);
+                }
+            }
+        }
+    }
+
+    /// On the mains they sleep on their feet: their head goes to where it would lie if there were nothing in them, their lids come down after it, and what burns behind them goes up and down. Whoever is
+    /// spoken to is there again within a second or so; and the first of each class sleeps with open eyes, as it always has.
+    #[test]
+    fn asleep_on_their_feet() {
+        for (class, model) in Class::ALL.into_iter().flat_map(|c| [0, 2, 4].map(|m| (c, m))) {
+            let (mut an, m) = one(&Droid::new(class, model, &mut Rng::new(7)), &Cast::plain(), 4);
+            stand(&mut an, &m, 1.0, &mut |_, _| {}, &mut |_, _| {});
+            let (mut shut, mut n, mut low, mut high) = (0, 0, 1.0f32, 0.0f32);
+            stand(&mut an, &m, 14.0, &mut |d, _| d.act = Act::Charge, &mut |an, t| {
+                if t < 4.0 { return; }
+                (n, shut) = (n + 1, shut + (an.face.lid[0] < 0.42) as usize);
+                (low, high) = (low.min(an.face.power), high.max(an.face.power));
+            });
+            if model == 0 {
+                assert!(low > 0.99, "{class:?} {model}: {low}");
+                continue;
+            }
+            assert!(shut * 10 > n * 7, "{class:?} {model}: its eyes are shut {shut} of {n} pictures");
+            assert!((0.2..0.7).contains(&low) && high > low + 0.25, "{class:?} {model}: {low} .. {high}");
+            stand(&mut an, &m, 2.5, &mut |d, _| d.talk = 0.6, &mut |_, _| {});
+            assert!(an.face.power > 0.99, "{class:?} {model}: spoken to, and {}", an.face.power);
         }
     }
 

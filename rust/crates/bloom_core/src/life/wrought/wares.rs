@@ -304,7 +304,7 @@ pub static WARES: &[Ware] = &[
     Ware {
         id: "lantern", name: "lantern", line: Line::Lamps, way: Way::Awake, fee: 10.0, asked: 13.0, takes: &[1, 3, 9, 10, 12], arm: false,
         goes: Goes::Thing(&[HAND_LANTERN]), does: &[Does::Light],
-        main: 9.0, less: false, more: &[("half", 4.0), ("shuts", 0.3), ("hides", 12.0), ("behind", 6.0), ("town", 0.3), ("outside", 0.5), ("nights", 3.0)],
+        main: 9.0, less: false, more: &[("half", 4.0), ("shuts", 0.3), ("hides", 12.0), ("behind", 6.0), ("town", 0.3), ("outside", 0.5), ("nights", 3.0), ("worth", 6.0)],
         card: "A light one can carry, and not alone in the dark.",
         refuses: "chest", unasked: "burns low while one sleeps",
         is: "You are a lantern. The two hands round the glass are your own. In the glass are your two eyes, and the light comes from behind them.",

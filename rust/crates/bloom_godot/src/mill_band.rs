@@ -9,7 +9,8 @@
 //! * The house has a clock, and the sound card another, and they do not agree: how it keeps step is in `sound/great/keeps.rs`.
 //! * How loud each of the voices is does not lie on the tape: it is worked out for every picture, and the players are told.
 //!
-//! Anybody may say that something has happened which has to be heard once: [`says`].
+//! Anybody may say that something has happened which has to be heard once: [`says`]. Whoever hangs there and says one of the verses that everybody knows sings it ([`sings`]). Whatever is struck near one while the band plays
+//! is brought into its chord ([`MillBand::tuned`]), and what has been made out of somebody has their eight notes ([`MillBand::carried`]).
 
 use crate::world::BloomWorld;
 use bloom_core::civ::own::machina;
@@ -21,12 +22,13 @@ use bloom_core::sound::great::halls::Hall;
 use bloom_core::sound::great::keeps::{Keeps, Next};
 use bloom_core::sound::great::page::{LAYERS, NAMES};
 use bloom_core::sound::great::strands::RATE;
-use bloom_core::sound::great::{place, Band, Blow, Half, Has, Levels, Mood, Yours, MOUTHS};
+use bloom_core::sound::great::tunes::{self, Chord};
+use bloom_core::sound::great::{place, tuned, Band, Blow, Half, Has, Levels, Mood, Yours, MOUTHS};
 use bloom_mill::pulse::{self, Pulse};
 use bloom_mill::score::What;
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use glam::Vec3;
-use godot::classes::{AudioServer, AudioStreamGeneratorPlayback};
+use godot::classes::{AudioServer, AudioStreamGeneratorPlayback, AudioStreamWav};
 use godot::prelude::*;
 use parking_lot::Mutex;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -58,6 +60,14 @@ pub fn says(h: Has) {
     if v.1.len() > 12 { v.1.remove(0); }
 }
 
+/// Who could sing just now, if they wanted to: whoever hangs near, as long as the band is heard and nobody is after one.
+static MAY: Mutex<Vec<u64>> = Mutex::new(vec![]);
+/// Somebody says something. If it is one of the verses, and they hang there, and the band plays, they sing it: then nobody has to speak it as well.
+pub fn sings(who: Id, said: &str) -> bool {
+    if !MAY.lock().contains(&(who as u64)) { return false; }
+    tunes::verse(said).map(|v| says(Has::Sings(who as u64, v))).is_some()
+}
+
 // ------------------------------------------------------------------------------------------ who plays
 
 /// Half a beat that is to be played.
@@ -76,10 +86,12 @@ struct Came {
     long: usize,
     strips: [Option<Vec<Vector2>>; LAYERS],
     mouths: [Option<(u64, Vec<Vector2>)>; MOUTHS],
+    /// the chord that stands, and how far all of it has been shifted
+    chord: (Chord, f32),
 }
 impl Came {
     fn of(h: Half, long: usize, round: u32) -> Came {
-        Came { round, long, strips: h.strips.map(|s| s.map(|v| fitted(&v, long, |x| Vector2::new(x[0], x[1])))), mouths: h.mouths.map(|m| m.map(|(who, v)| (who, fitted(&v, long, |x| Vector2::new(x, x))))) }
+        Came { round, long, chord: (h.chord, h.key), strips: h.strips.map(|s| s.map(|v| fitted(&v, long, |x| Vector2::new(x[0], x[1])))), mouths: h.mouths.map(|m| m.map(|(who, v)| (who, fitted(&v, long, |x| Vector2::new(x, x))))) }
     }
 }
 /// The same, drawn out or pushed together by a hair until it is so long.
@@ -322,8 +334,10 @@ pub struct MillBand {
     room: Option<i64>,
     /// how long the engine itself takes until one hears something
     late: f64,
-    /// from which value on whoever has which of the four tapes for the mouths
-    who: VecDeque<(i64, [u64; MOUTHS])>,
+    /// from which value on whoever has which of the four tapes for the mouths, and which chord stands
+    who: VecDeque<(i64, [u64; MOUTHS], (Chord, f32))>,
+    /// how high something rings that is struck in there, if it has a height
+    rings: FxHashMap<InstanceId, Option<f32>>,
     at: [Vec3; MOUTHS],
     /// in how many pictures a tape has been empty
     empty: i64,
@@ -358,6 +372,11 @@ impl MillBand {
         let k = self.comes * (1.0 - self.held);
         self.says.iter_mut().for_each(|v| *v *= k);
         for (at, who) in self.at.iter_mut().zip(self.who.front().map_or([0; MOUTHS], |w| w.1)) { if let Some(q) = s.who.iter().find(|q| q.0 == who) { *at = q.1; } }
+        // (who could sing, if they had anything to sing)
+        let mut may = MAY.lock();
+        may.clear();
+        if state == ON && !self.leaves && s.mood.hunted < 0.5 && s.mood.hall != Hall::Street && k > 0.5 { may.extend(s.mood.hangs.iter().filter(|q| q.hurts < 0.2 && q.far < 24.0).map(|q| q.id)); }
+        drop(may);
         self.stands = Some(s);
         state
     }
@@ -385,6 +404,26 @@ impl MillBand {
     fn far(&self) -> f32 {
         self.stands.as_ref().map_or(0.0, |s| if s.mood.hall == Hall::Street { s.mood.far.max(0.5) } else { 0.0 })
     }
+    /// Something is struck near one, and is to be played so much faster than it was made. While the band plays it is brought into the chord that stands just now, by a semitone at the most. (What only knocks stays as it is.)
+    #[func]
+    fn tuned(&mut self, stream: Gd<AudioStreamWav>, pitch: f64) -> f64 {
+        if self.crew.is_none() || self.comes < 0.5 || self.held > 0.0 { return pitch; }
+        let Some((chord, key)) = self.who.front().map(|w| w.2) else { return pitch };
+        let id = stream.instance_id();
+        if self.rings.len() > 600 { self.rings.clear(); }
+        let hz = *self.rings.entry(id).or_insert_with(|| {
+            let v: Vec<i16> = stream.get_data().as_slice().chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+            tuned::rings(&v, stream.get_mix_rate() as f32)
+        });
+        hz.map_or(pitch, |hz| pitch * tuned::into(hz * pitch as f32, chord, key) as f64)
+    }
+    /// The eight notes of somebody, for whatever they have been made into: `how` is "ticks" (something that turns; it goes round), "hums" or "box". As long as nobody has fetched it (`whole`) the last of them is left out.
+    #[func]
+    fn carried(who: i64, how: GString, class: i64, black: bool, whole: bool) -> Option<Gd<AudioStreamWav>> {
+        let how = tuned::As::named(&how.to_string())?;
+        let v = tuned::carried(who as u64, how, class.clamp(0, 4) as u8, black, whole);
+        Some(crate::art::wave(&v, how == tuned::As::Ticks, RATE))
+    }
     /// How it stands, for whoever looks after it.
     #[func]
     fn tells(&self) -> VarDictionary {
@@ -393,7 +432,7 @@ impl MillBand {
         let loud: Vec<String> = NAMES.iter().zip(self.says).filter(|q| q.1 > 0.02).map(|q| format!("{} {:.2}", q.0, q.1)).collect();
         vdict! {
             "hall" => format!("{:?}", s.mood.hall).as_str(), "beat" => s.beat.unwrap_or(-1.0), "phrase" => (next / 32) as i64, "off" => off, "broke" => self.keeps.broke as i64, "empty" => self.empty, "sings" => s.mood.hangs.len() as i64,
-            "blows" => s.mood.blows.len() as i64, "noise" => s.mood.noise, "alone" => s.mood.alone, "hunted" => s.mood.hunted, "seen" => s.mood.seen, "runs" => s.mood.runs, "deep" => s.mood.deep, "far" => s.mood.far, "house" => s.house as i64, "voices" => loud.join(", ").as_str()
+            "blows" => s.mood.blows.len() as i64, "noise" => s.mood.noise, "alone" => s.mood.alone, "chord" => self.who.front().map_or(String::new(), |w| format!("{} {:?} {:+.2}", w.2.0.root, w.2.0.over(), w.2.1)).as_str(), "hunted" => s.mood.hunted, "seen" => s.mood.seen, "runs" => s.mood.runs, "deep" => s.mood.deep, "far" => s.mood.far, "house" => s.house as i64, "voices" => loud.join(", ").as_str()
         }
     }
     /// Something has happened that is to be heard once: `out`, `ended`, `hooter`, `bought`, `four` (it has struck four, and whatever has not been sold walks back), `fetched`; and to whom.
@@ -419,6 +458,8 @@ impl MillBand {
         if self.crew.is_none() && self.stands.is_none() { return; }
         (self.crew, self.is, self.stands, self.comes, self.says) = (None, None, None, 0.0, [0.0; LAYERS]);
         self.came.clear();
+        self.who.clear();
+        MAY.lock().clear();
         self.had = Had::default();
     }
     /// The tapes are filled, and whatever is to be played next is asked for.
@@ -439,7 +480,7 @@ impl MillBand {
                 let mouths = c.mouths.each_ref().map(|m| m.as_ref().map_or(0, |m| m.0));
                 let all = c.strips.iter().map(|s| s.as_deref()).chain(c.mouths.iter().map(|m| m.as_ref().map(|m| m.1.as_slice())));
                 for (i, v) in all.enumerate() { let mut t = tapes.at(i); match v { Some(v) => t.push_buffer(&PackedVector2Array::from(v)), None => t.push_buffer(&none) }; }
-                self.who.push_back((self.laid, mouths));
+                self.who.push_back((self.laid, mouths, c.chord));
                 self.laid += c.long as i64;
                 on += c.long as i64;
             }

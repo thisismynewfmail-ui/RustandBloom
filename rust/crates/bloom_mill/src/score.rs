@@ -9,9 +9,10 @@
 //! another ([`Score::take`], [`Score::give`]); what flies, drips and glows ([`Score::fx`]); and cues ([`Cue`]): the moments at which something
 //! is heard, or really done to somebody by the game.
 
-use crate::body::{Bend, Body, Crush, Feeling, Gait, Goes, Held, Mask, Part, HANGS, J};
+use crate::body::{Ask, Bend, Body, Crush, Feeling, Gait, Goes, Held, Mask, Part, HANGS, J};
 use crate::dice::{stir, Dice};
 use crate::kit::Id;
+use crate::peel::Plate;
 use crate::rig::{Frame, Heeds, Pose, Reach, Rests, Rig, Spot, Way};
 use glam::{Quat, Vec3};
 
@@ -334,6 +335,9 @@ struct HoldPart {
     joined: f32,
     goes: Option<Box<GoPart>>,
     has: Vec<(f32, u8)>,
+    /// what is wanted of them, and from when on so much play there is in what has their wrists and ankles
+    asks: Vec<(f32, Ask)>,
+    play: Vec<(f32, [f32; 4])>,
 }
 /// How an arm is bent: elbow, wrist, fingers, thumb, each by itself, and each only from its first word on.
 #[derive(Clone, Debug, Default)]
@@ -433,6 +437,8 @@ pub struct Score {
     bends: Vec<(u8, BentPart)>,
     shares: Vec<(u8, Share)>,
     rests: Vec<(u8, u8)>,
+    /// things that are a plate of whoever is in it
+    plates: Vec<(u8, Plate)>,
     pub work: Option<u8>,
     holds: Vec<HoldPart>,
     pub fx: Vec<Emit>,
@@ -442,7 +448,7 @@ pub struct Score {
 
 impl Score {
     pub fn new(rig: &Rig, seed: u64) -> Score {
-        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], rides: vec![], cords: vec![], things: vec![], loose: vec![], bends: vec![], shares: vec![], rests: vec![], work: None, holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
+        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], rides: vec![], cords: vec![], things: vec![], loose: vec![], bends: vec![], shares: vec![], rests: vec![], plates: vec![], work: None, holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
         for (p, a) in s.arms.iter_mut().zip(&rig.arms) {
             let on = rig.bones[a.foot as usize].on;
             let x = rig.bones[a.foot as usize].rest;
@@ -541,6 +547,10 @@ impl Score {
         k.push(Key { t: t + long.max(0.01), v: Lay { at, turn, arc: arc.into() }, e });
         self.until(t + long);
         t + long
+    }
+    /// Where it was told to be last, if it was told anything: a place, and how it is turned there.
+    pub fn rode_to(&self, b: Id) -> Option<(Spot, Quat)> {
+        self.rides.iter().find(|r| r.0 == b).and_then(|r| r.1.last()).map(|k| (k.v.at, k.v.turn))
     }
     /// Back to its joint, as it was made.
     pub fn returns(&mut self, rig: &Rig, b: Id, t: f32, long: f32, e: Ease, arc: [f32; 3]) -> f32 {
@@ -698,6 +708,26 @@ impl Score {
     pub fn rest_of(&mut self, i: u8, of: u8) {
         self.rests.push((i, of));
         self.share(i, Share::Upper);
+    }
+    /// A plate of whoever is in it: on them, where it always was, until it is peeled off ([`Score::peels`]), and from then on a thing like another. Its place is that of its middle, its outside looks
+    /// to -z of it ([`Plate::stands`]). `tall`: how tall they are. Says which thing it is.
+    pub fn plate(&mut self, p: Plate, tall: f32) -> u8 {
+        let x = p.stands(tall);
+        let i = self.thing(Spot::Limb(p.joint(), x.translation.into()), p.turn());
+        self.plates.push((i, p));
+        i
+    }
+    /// Which plate that thing is, if it is one.
+    pub fn plate_of(&self, i: u8) -> Option<Plate> {
+        self.plates.iter().find(|q| q.0 == i).map(|q| q.1)
+    }
+    /// It comes away from them: the shell of that part is the n-th thing from this second on, and what was under it is bare.
+    pub fn peels(&mut self, t: f32, i: u8) {
+        if let Some(p) = self.plate_of(i) { self.deed(t, Deed::Peel(p.of())); }
+    }
+    /// The plates that have come off them by then.
+    pub fn peeled(&self, t: f32) -> Vec<Plate> {
+        self.plates.iter().map(|q| q.1).filter(|p| self.cues.iter().any(|c| c.t <= t && c.what == What::Deed(Deed::Peel(p.of())))).collect()
     }
     pub fn share_of(&self, i: u8) -> Share {
         self.shares.iter().find(|q| q.0 == i).map_or(Share::All, |q| q.1)
@@ -1012,6 +1042,14 @@ impl Score {
     pub fn fight(&mut self, who: u8, t: f32, long: f32, to: f32) {
         if let Some(h) = self.of(who) { h.fight.go(t, long, to, Ease::Soft); }
     }
+    /// Something is wanted of them at that moment, once: a nod, a hand held out, what only this one does ([`Ask`]). Whoever it is does it in a way of their own.
+    pub fn asks(&mut self, who: u8, t: f32, what: Ask) {
+        if let Some(h) = self.of(who) { h.asks.push((t, what)); }
+    }
+    /// From then on there is so much play in what has hold of their wrists, left and right, and of their ankles, metres: a cuff on a chain, and no clamp.
+    pub fn gives(&mut self, who: u8, t: f32, play: [f32; 4]) {
+        if let Some(h) = self.of(who) { h.play.push((t, play)); }
+    }
     /// How far they are folded up, 0..1, from then on: what a press does with whoever is in it.
     pub fn fold(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
         if let Some(h) = self.of(who) { h.fold.go(t, long, to, e); }
@@ -1308,6 +1346,8 @@ impl Score {
         let at = |s: Spot| rig.frame(s, p, who, &f.bones, 0);
         self.holds.iter().map(|h| {
             let mut out = Held { fight: h.fight.at(t), fold: h.fold.at(t), sits: h.sits.at(t).clamp(0.0, 1.0), ..Default::default() };
+            out.asks = h.asks.iter().filter(|q| q.0 <= t && t < q.0 + 0.9).max_by(|a, b| a.0.total_cmp(&b.0)).map(|q| q.1);
+            out.play = h.play.iter().filter(|q| q.0 <= t).max_by(|a, b| a.0.total_cmp(&b.0)).map_or([0.0; 4], |q| q.1);
             let lies = |keys: &[Key<Lay>]| {
                 let k = keys.partition_point(|k| k.t <= t).max(1);
                 let get = |l: &Lay| { let (_, q, p) = at(l.at).to_scale_rotation_translation(); (q * l.turn, p) };

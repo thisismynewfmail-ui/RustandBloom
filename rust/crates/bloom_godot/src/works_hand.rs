@@ -206,7 +206,7 @@ fn names(p: &Piece) -> PackedStringArray {
 /// What sort of thing it is, in a word.
 fn word(p: &Piece) -> &'static str {
     use bloom_mill::works::What::*;
-    match p.what { Frame => "frame", Body => "body", Trunk => "trunk", Head => "head", Limb => "limb", Cube => "cube", Load => "load", Ware => "ware" }
+    match p.what { Frame => "frame", Body => "body", Trunk => "trunk", Head => "head", Limb => "limb", Cube => "cube", Load => "load", Ware => "ware", Table => "table", Work => "somebody at a table" }
 }
 impl Works {
     /// Everything there is in sight, and what has it: the way so and so, so many metres along it; or the station; or the place that a station keeps it in.

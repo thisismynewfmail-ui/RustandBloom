@@ -211,7 +211,12 @@ func _intake_hands() -> void:
 				continue
 			w.works_hold(lot, st)
 			var said: String = w.works_pull(lot, st, o, 0.4)
-			d._check("%s: the lever goes down: %s" % [o, said], await d._until(func(): return w.works_desk(lot, st).get("option", "") == o, 6.0))
+			var went: bool = await d._until(func(): return w.works_desk(lot, st).get("option", "") == o, 6.0)
+			# (whoever works there and has a hand on it already need not let one, and says so)
+			if not went and said != "":
+				d._because("%s, %s: one is not let: %s" % [st, o, said])
+				continue
+			d._check("%s: the lever goes down: %s" % [o, said], went)
 			# (by the clock of the works and not by that on the wall: on a busy machine a minute of ours is a few seconds there)
 			w.live(true, 6.0)
 			var t := _clock()

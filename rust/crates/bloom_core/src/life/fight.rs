@@ -566,6 +566,7 @@ impl Stage {
         let arm = if gun { butt(&arm) } else { arm };
         let foe = self.shielded(foe, a.pos).map_or(foe, |q| q.id);
         let v = self.in_the_way(a.id, a.pos, dir_of(a.yaw), arm.reach, foe, &arm, s);
+        if let Some(p) = a.wield.piece.filter(|p| p.wrought != 0) { self.it_cracks(a.id, a.pos, &p) }
         if v.is_empty() {
             return;
         }
@@ -630,6 +631,7 @@ impl Stage {
             w.blood = (w.blood + 0.14).min(1.0);
         }
         self.wound(who, by, h, side, &arm, k, dir);
+        if let Some(p) = w.piece.filter(|p| p.wrought != 0) { self.it_has_what_they_held(by, who, &p) }
     }
     /// A weapon with a mind of its own does something nobody asked it to.
     fn goes_wrong(&mut self, a: &mut Live, arm: &Arm) {

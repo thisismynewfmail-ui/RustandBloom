@@ -2,7 +2,7 @@
 
 **Code:** `life/wrought/mod.rs` (the page about each of them, and how one comes to be), `life/wrought/wares.rs` (the twenty-two rows: what is made, for what, how well), `life/wrought/good.rs` (what
 somebody is good for), `life/wrought/whereis.rs` (where they are), `life/wrought/helps.rs` (the one door at which the world asks for them), `life/wrought/acts.rs` (what they need, what wears them, what only one of
-them does), `life/wrought/uses.rs` (the button, and what they do unasked), `life/wrought/words.rs` (what they say); `droid/wrought.rs` (what they look like), `droid/of.rs` with `rust/crates/bloom_arms/src/of.rs` (out of whom
+them does), `life/wrought/uses.rs` (the button, and what they do unasked), `life/wrought/words.rs` (what they say), `life/wrought/tune.rs` (their eight notes); `droid/wrought.rs` (what they look like, and in `husk` what is left of a shell when everything loose has been had off it), `droid/of.rs` with `rust/crates/bloom_arms/src/of.rs` (out of whom
 a weapon is), `rust/crates/bloom_arms/src/parts/great.rs` and `rust/crates/bloom_arms/src/coats/works.rs` (the seventeenth maker); on the screen `rust/crates/bloom_godot/src/goods.rs` and `godot/scripts/ui/good_card.gd`. The tests are in
 `life/wrought/tests.rs` (that nobody is ever lost) and `life/wrought/tried.rs` (what each of them does).
 **Seen in the game:** what the great works of Meridian and Kurogane give back to whoever has ordered something there; and in creative mode, in the bag, on the page *Great works*.
@@ -60,12 +60,15 @@ How willing she is goes from 0 to 1 (`Society::will`): what she feels about whoe
 
 ## What they say
 
-Whoever is in a thing says what stands in its row (`Ware::says`), and what anybody says on the thirteen occasions that only they have: the last thirteen of `plaint::Cue`, four lines to each of the five classes, in `words.rs`. In a bag it is said by
+Whoever is in a thing says what stands in its row (`Ware::says`) and what `words.rs` has besides (`besides`), and of their own accord only what is so just then: every line has with it when it is said (`words::When`: at night, in the rain, in a crowd, with a low cell), and `how_it_is_there` says how it is. The rest is what anybody says on the thirteen occasions that only they have: the last thirteen of `plaint::Cue`, four lines to each of the five classes, in `words.rs`. In a bag it is said by
 a voice with nobody to be seen (`Event::Call`). One talks to whoever is in the thing in one's hand with the key with which one talks to anybody, in the same window; and a word, or a hand that lies on it for two seconds, is what `Society::will` counts the days from.
 Townspeople have a word for theirs in the course of a day, most of them.
 
 She says something when she is handed over, lent, put on, put away or used, and when somebody comes by with whom she had lived (`Stage::notices`). Whoever takes her without having been given her hears it for eight seconds, and so does the street; and whenever she sees whose she is she calls them by
 their name, unless she would rather stay where she is (`calls_for_whose_she_is`). What the owner makes of it stands in `whose.rs`, as with anybody who is carried off. A language model is told what she is by `told_what_it_is_in`, in the place of her body and of the day's work.
+
+They are known. Whoever knew her, and sees in whose hand she is now, stops and says so, and whoever signed for it says something about the weather (`they_are_known`). And everybody who has been given up has eight notes of their own (`sound::great::tunes::eight`), which go on being theirs: the next of them is heard
+whenever the thing moves, a lid, a hinge, a reel, the foot of a stick on the pavement (`one_of_her_notes`), and whoever is awake in one, and has a full cell and nothing to do, hums all eight (`hums_them`), so that whoever knew her knows in the next room.
 
 ## What they do
 
@@ -73,23 +76,25 @@ There is one button for whatever is in the hand, and for all of these one door b
 
 | | with the button | by itself | the number it is sold for, in the third of five grades |
 |---|---|---|---|
-| **lantern** | opens, half shuts, shuts | says who hides within 12 m, and who comes up behind; shuts for whom she likes when somebody draws, and opens for whom she cannot bear; burns low while one sleeps; knocks when she is shut in a chest | 9 m |
+| **lantern** | opens, half shuts, shuts | says who hides within 12 m, who comes up behind, and what lies there that one might be looking for; shuts for whom she likes when somebody draws, and opens for whom she cannot bear; burns low while one sleeps; knocks when she is shut in a chest | 9 m |
 | **lodestar** | turns to the next person she knows; or to whoever one is looking at | trembles when they come nearer; lies for those she is fond of (`Society::points`), and then her pupil is as small as a pin | 6 degrees off |
 | **hindsight** | (it is worn) | says who has followed for six seconds, who creeps up, who draws, and marks them on the compass; whom she is fond of she does not give away | 40 m |
-| **valuer** | says what something is worth, how worn it is, and whose it was | one bargains better with her on one's wrist | 20 in 100 out |
+| **valuer** | says what something is worth, how worn it is, and whose it was | one bargains better with her on one's wrist; on the first of the month she says what she would fetch herself, and it has never been more | 20 in 100 out |
 | **latchkey** | opens the doors that hand had a key to, and picks the others with its thumb | whoever is at home thinks that they know who it is; whoever sees it has the lock changed in three days | .45, and as much again for a deft hand |
 | **stitch** | mends what one has on, and closes a wound | left lying indoors, it mends something of that house by night | as a skill of .8 does |
 | **stick** | | whoever leans on it goes no slower than that | .62 of a sound pace |
 | **helve** | digs, cuts, fells | every fourth stroke counts for two | 6.4 times bare hands |
 | **brolly** | goes up, folds | opens when one falls faster than 6 m/s, and ten minutes before it rains | 4.5 m/s |
 | **shellback** | (three pieces, worn) | of china it stops one blow, and is gone | .70, .60, .50 |
-| **backbone** | (a whip) | has what the other held, one time in three | 16 a stroke |
+| **backbone** | (a whip) | has what the other held, one time in three (`it_has_what_they_held`); the crack sends off every beast within 15 m, and whoever stands by takes a step back (`it_cracks`) | 16 a stroke |
 | **sidearm, longeye** | (weapons that have to agree) | | |
 
 Townspeople have them by the same rows. Whoever has a lantern takes it out in the dark, whoever has a brolly puts it up in the rain, and whoever walks badly leans on a stick (`takes_out_what_it_is_for`); a pair of eyes behind them
 counts in `Stage::notice`, a hand with bits in its fingers in the hands of whoever has one, a needle among those who nurse.
 
 Twice a second whoever is in the player's hand or on their head looks about (`they_see_to_it`), and whoever has something to say says it, one at a time (`they_go_on`). Out of sight none of it goes on.
+
+Two that came up the road under one lot, and are in one room again, know one another (`they_know_one_another`; `Wrought::sees` is where the other one is). A key opens its hand, a lantern goes up, a needle looks there and nowhere else; and not one of them says a word about it.
 
 ## What they look like
 
@@ -98,6 +103,10 @@ leather and glass off the bench on which weapons are made (`Work::iron`). All of
 models go through one recipe. The metals of the house
 are as its machines are, dark, dull and heavy: black iron, steel pins, zinc, one leather, and brass where a limb ends (`coats/works.rs`; steel for brass in the black house). So whatever has a colour is hers: the shell, the cord, which is wound in the
 colour of the hair, and the eye that looks at one, which is the one that she had.
+
+Whoever comes to the great works has had everything loose off her by then, so no board, crate, cone or lamp that a model goes about with is on a thing that was made of it. `husk::of_a_limb` and `husk::bare` look which pieces of a mesh go round the bone and are the shell, and take away whatever only stands off it; where that sat there is a hole
+with a ring of zinc (`Gone`). Then `husk::marked` puts on it what those have left who had it in their hands since: strokes of a rasp, the number in chalk, and a seam where it was closed again. A plate has an edge of black iron, with rivets, and where it was cut through one sees the ends of the ribs. Whoever never had a shell, but was a frame
+with things on it, has one beaten for the purpose, out of staves of her own sheet (`staves`).
 
 What there is to know for that is a `Drawn`, off the page (`Wrought::drawn`), or off the print on a thing that has no page (`wrought::drawn`). `step` is how far whoever makes it has got: the table in the works shows the same picture before it is finished. `Drawn::key` changes when it is
 to be seen; that is what the screen keeps it by.
@@ -138,4 +147,4 @@ five classes; and in the game itself `good=lantern:nandroid:0:4` in one's own ha
 ## Tests
 
 `cargo test -p bloom_core -- life::wrought droid::wrought`: wherever the thing is, there she is, after a thousand sales, thefts, gifts and falls, a save, and a life taken up by somebody else; nobody is in two things or in none, whatever a door does to them; nothing with
-a number is joined, faded, melted or eaten by a recipe; nobody under eighteen has one, or is told of one, or was made into one; a world from before there were any opens and is the same, and grows by nothing; each of them does what it is sold for; and every sort can be made of every model.
+a number is joined, faded, melted or eaten by a recipe; nobody under eighteen has one, or is told of one, or was made into one; a world from before there were any opens and is the same, and grows by nothing; each of them does what it is sold for; and every sort can be made of every model, and has nothing on it that was only fastened to her.

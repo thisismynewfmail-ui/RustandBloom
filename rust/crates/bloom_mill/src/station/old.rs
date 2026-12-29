@@ -393,6 +393,8 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
     let mut s = Score::new(rig, j.seed);
     let cup = rig.bone("old.cup");
     if j.option > 0 { s.set(cup, Dof::Size, -1.0); s.lamp(lamp_on(rig, "old.nod"), 0.0, 0.01, 0.0); }
+    // (behind the clay it is only seen through the cracks, unless she is tapped)
+    if j.option != 1 { s.lamp(lamp_on(rig, "glow.mouth"), 0.0, 0.01, 0.05); }
     match j.option {
         1 => is_tapped(&mut s, rig, j),
         2 => full_wind(&mut s, rig, j),
@@ -427,8 +429,9 @@ fn is_posted(s: &mut Score, rig: &Rig, j: &Job, cup: Id) {
     s.sound(0.05, "arm.mill.latch", Spot::On(cup, Vec3::ZERO), 0.5, 1.0);
     let t = secs(1.2);
     // (it does not always open at the first go)
-    if s.dice.chance(0.4) { s.go(lip, Dof::RX, t - 0.75, 0.22, 17.0, Ease::Notch(2)); s.go(lip, Dof::RX, t - 0.45, 0.16, 0.0, Ease::In); s.sound(t - 0.29, "arm.mill.lid", Spot::On(lip, Vec3::ZERO), 0.4, 1.0); }
-    s.go(lip, Dof::RX, t, 0.7, 84.0, Ease::Oil);
+    if s.dice.chance(0.4) { s.go(lip, Dof::Y, t - 0.75, 0.22, 0.17, Ease::Notch(2)); s.go(lip, Dof::Y, t - 0.45, 0.16, 0.0, Ease::In); s.sound(t - 0.29, "arm.mill.lid", Spot::On(lip, Vec3::ZERO), 0.4, 1.0); }
+    // (straight up, as a blade goes up in its guides; and it comes down behind them)
+    s.go(lip, Dof::Y, t, 0.7, 1.00, Ease::Oil);
     s.lamp(slot, t, 0.6, 12.0);
     s.sound(t, "arm.mill.lid", Spot::On(lip, Vec3::ZERO), 0.6, 0.7);
     s.hum(t, 3.2, "arm.on.mill.roar", Spot::at([0.0, 10.7, -4.0]), 0.55, 0.9);
@@ -457,7 +460,7 @@ fn is_posted(s: &mut Score, rig: &Rig, j: &Job, cup: Id) {
     s.perch(0, e - 0.05, 0.30, Spot::at([0.0, 9.95, -3.10]), back(70.0), Ease::Line);
     s.fight(0, g, 0.3, if j.awake { 1.0 } else { 0.0 });
     s.sound(g + 0.4 + secs(0.80), "arm.mill.slide", Spot::at([0.0, 10.6, -4.4]), 0.5, 1.0);
-    s.go(lip, Dof::RX, e - 0.16, 0.16, 0.0, Ease::In);
+    s.go(lip, Dof::Y, e - 0.16, 0.16, 0.0, Ease::In);
     s.sound(e, "arm.mill.gulp", Spot::at([0.0, 10.6, -4.4]), 0.9, 1.0);
     s.lamp(slot, e, 0.15, 0.6);
     s.deed(e + 0.01, Deed::Melt(1.0));

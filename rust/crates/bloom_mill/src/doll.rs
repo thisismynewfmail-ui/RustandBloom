@@ -4,6 +4,7 @@
 use crate::body::{Body, Build, Figure, Part, J, NJ, WHOLE};
 use crate::kit::BASE;
 use crate::bale::{bale, strips, Bale, Form, Grain, Skin};
+use crate::peel::Plate;
 use crate::rig::{Rig, Vert};
 use crate::squash::{Far, Press};
 use glam::{Affine3A, Mat3, Vec2, Vec3};
@@ -292,6 +293,65 @@ impl Doll {
         use crate::body::{FINGERS, THUMB};
         let hands = std::array::from_fn(|i| { let f = h.fist[i].unwrap_or(0.0); [h.bent[i][FINGERS].unwrap_or(f * 88.0), h.bent[i][THUMB].unwrap_or(f * 34.0)] });
         self.skinned(b, self.bones_bent(b, hands, h.sits), None, &|_, _| true)
+    }
+    /// Where a plate of theirs is cut out of them ([`Plate`]), as they stand: from how high to how high, a place on the plane behind which it does not go, which way is out, and its middle. Nothing, if
+    /// there is nothing of that sort on them.
+    fn cut(&self, p: Plate) -> Option<([f32; 2], Vec3, Vec3, Vec3)> {
+        let s = &self.body;
+        // (of the part by itself: a skirt is not a part of anybody)
+        let own: Vec<Vec3> = (0..s.pos.len()).filter(|i| { let k = (0..4).max_by(|a, b| s.wgt[*i][*a].total_cmp(&s.wgt[*i][*b])).unwrap_or(0); let b = s.bone[*i][k] as usize; b < 35 && Self::part(b) == p.of() }).map(|i| s.pos[i]).collect();
+        let boxed = |v: &mut dyn Iterator<Item = Vec3>| v.fold((Vec3::MAX, Vec3::MIN), |b, q| (b.0.min(q), b.1.max(q)));
+        let (lo, hi) = boxed(&mut own.iter().copied());
+        if lo.x > hi.x { return None; }
+        let band = p.band(lo.y, hi.y);
+        let (lo, hi) = boxed(&mut own.iter().copied().filter(|q| q.y >= band[0] && q.y <= band[1]));
+        if lo.x > hi.x { return None; }
+        let (at, out) = p.half(lo, hi);
+        let (lo, hi) = boxed(&mut own.iter().copied().filter(|q| q.y >= band[0] && q.y <= band[1] && (*q - at).dot(out) >= 0.0));
+        (lo.x < hi.x).then(|| (band, at, out, (lo + hi) * 0.5))
+    }
+    /// A plate of theirs by itself: where its middle is, its outside to -z of that. Its inside is dark. What is thinner than a hand is cut as finely as this doll is made ([`Doll::finer`]).
+    /// `casing`: they have something on, and what is under that is of such a colour.
+    pub fn plate(&self, p: Plate, at: Affine3A, casing: Option<[u8; 3]>) -> Option<Rig> {
+        let (band, on, out, mid) = self.cut(p)?;
+        let m = at * Affine3A::from_quat(p.turn().inverse()) * Affine3A::from_translation(-mid);
+        let b = Body { has: p.of().bit(), ..Body::default() };
+        let mut r = self.skinned(&b, vec![m; self.rest.len()], None, &|bone, q| bone < 35 && Self::part(bone) == p.of() && q.y >= band[0] && q.y <= band[1] && (q - on).dot(out) >= 0.0);
+        if let Some(c) = casing {
+            let w = r.w as usize;
+            for (i, q) in r.px.iter_mut().enumerate() { let k = 0.90 + 0.10 * crate::dice::at((i % w) as i32 / 2, (i / w) as i32 / 2, 7); if q[3] > 0 { *q = [(c[0] as f32 * k) as u8, (c[1] as f32 * k) as u8, (c[2] as f32 * k) as u8, 255]; } }
+            for v in &mut r.verts { v.tint = [255; 3]; }
+        }
+        Self::lined(&mut r);
+        Some(r)
+    }
+    /// What is left of them without such plates: held like that, and where a back has been one sees what is behind it. `cloth`: they have something on, and that stays as it is.
+    pub fn rig_without(&self, b: &Body, h: &crate::body::Held, off: &[Plate], cloth: bool) -> Vec<Rig> {
+        let mut out = vec![];
+        if cloth || off.is_empty() { return vec![self.rig_held(b, h)]; }
+        let cuts: Vec<(Plate, _)> = off.iter().filter_map(|p| self.cut(*p).map(|c| (*p, c))).collect();
+        use crate::body::{FINGERS, THUMB};
+        let hands = std::array::from_fn(|i| { let f = h.fist[i].unwrap_or(0.0); [h.bent[i][FINGERS].unwrap_or(f * 88.0), h.bent[i][THUMB].unwrap_or(f * 34.0)] });
+        let mut r = self.skinned(b, self.bones_bent(b, hands, h.sits), None, &|bone, q| !cuts.iter().any(|(p, (band, on, out, _))| bone < 35 && Self::part(bone) == p.of() && q.y >= band[0] && q.y <= band[1] && (q - *on).dot(*out) >= 0.0));
+        Self::lined(&mut r);
+        out.push(r);
+        if off.contains(&Plate::Back) {
+            let mut k = crate::kit::Bench::new(5);
+            crate::peel::under(&mut k);
+            let mut f = Rig::of(k);
+            let x = b.at(J::Chest) * Affine3A::from_scale(Vec3::splat(b.tall / 1.65));
+            for v in &mut f.verts { (v.p, v.n) = (x.transform_point3(v.p), x.transform_vector3(v.n).normalize_or(Vec3::Y)); }
+            out.push(f);
+        }
+        out
+    }
+    /// The same shell seen from within: dark, and a little farther in.
+    fn lined(r: &mut Rig) {
+        let base = r.verts.len() as u32;
+        let inner: Vec<Vert> = r.verts.iter().map(|v| Vert { p: v.p - v.n * 0.006, n: -v.n, tint: v.tint.map(|c| (c as f32 * 0.26) as u8), ..*v }).collect();
+        r.verts.extend(inner);
+        let back: Vec<u32> = r.idx.chunks_exact(3).flat_map(|t| [t[0] + base, t[2] + base, t[1] + base]).collect();
+        r.idx.extend(back);
     }
     /// An arm by itself, or so much of it as is wanted, bent like that, and lying there: `at` is where the joint is that it begins at ([`crate::score::Share`]).
     pub fn arm(&self, right: bool, bend: &crate::body::Bend, share: crate::score::Share, at: Affine3A) -> Rig {

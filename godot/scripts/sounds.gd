@@ -61,6 +61,7 @@ func _ready() -> void:
 	arms.game = game
 	add_child(arms)
 	band.game = game
+	arms.mill.band = band
 	add_child(band)
 
 
@@ -102,7 +103,8 @@ func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0, wait := 1.0) -> void:
 	a.unit_size = 5.0 * sqrt(far / 70.0) * far / 70.0 if far > 70.0 else 5.0
 	a.global_position = p
 	a.volume_db = linear_to_db(clampf(loud, 0.02, 1.5))
-	a.pitch_scale = pitch * randf_range(0.94, 1.06)
+	# (somebody's own eight notes are as high as they are)
+	a.pitch_scale = pitch * (1.0 if n.begins_with("own.") else randf_range(0.94, 1.06))
 	a.bus = "World"
 	a.play()
 
@@ -136,6 +138,9 @@ func hush(who: int, secs: float) -> void:
 func speak(e: Dictionary) -> void:
 	# (nobody says two things at once)
 	_speech = _speech.filter(func(s): return s["who"] != e["who"])
+	# (a verse is sung: the band of the works sees to that)
+	if e.get("sung", false):
+		return
 	# (and whoever is busy crying out has to get their breath back first)
 	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": maxf(_mute.get(e["who"], 0.0) - _t, 0.0), "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"]), "broken": float(e.get("broken", 0.0)), "dull": bool(e.get("dull", false))})
 	if _speech.size() > 8:

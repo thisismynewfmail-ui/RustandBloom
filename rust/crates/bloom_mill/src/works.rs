@@ -7,7 +7,7 @@
 
 use crate::body::Part;
 use crate::dice::mix;
-use crate::flow::{End, Flow, Graph, Kind, Ms, St, Tok, Token, Tr, Um, Where};
+use crate::flow::{End, Flow, Graph, Hap, Kind, Ms, St, Tok, Token, Tr, Um, Where};
 use crate::score::Deed;
 use crate::station;
 use serde::{Deserialize, Serialize};
@@ -30,12 +30,15 @@ pub enum What {
     Load,
     /// something that was made here, or was in somebody's pocket
     Ware,
+    /// in a great house: a table for two that is empty; and one with whoever is being made into something, and all that belongs to it
+    Table,
+    Work,
 }
 impl What {
     /// Its bit in `station::takes`.
     pub fn takes(self) -> u8 {
         use crate::station::takes::*;
-        match self { What::Body => BODY, What::Trunk => TRUNK, What::Head => HEAD, What::Limb => LIMB, What::Cube => CUBE, What::Load => LOAD, What::Frame | What::Ware => 0 }
+        match self { What::Body => BODY, What::Trunk => TRUNK, What::Head => HEAD, What::Limb => LIMB, What::Cube => CUBE, What::Load => LOAD, What::Work => WORK, What::Frame | What::Ware | What::Table => 0 }
     }
 }
 
@@ -64,14 +67,16 @@ pub enum Letter {
     /// nobody has said anything yet
     #[default]
     None,
+    /// to be made into something; only in a great house. What, stands on the docket ([`Docket::how`])
+    M,
 }
 impl Letter {
     pub const ALL: [Letter; 9] = [Letter::A, Letter::B, Letter::C, Letter::D, Letter::H, Letter::S, Letter::K, Letter::X, Letter::W];
     pub fn letter(self) -> char {
-        ['A', 'B', 'C', 'D', 'H', 'S', 'K', 'X', 'W', '-'][self as usize]
+        ['A', 'B', 'C', 'D', 'H', 'S', 'K', 'X', 'W', '-', 'M'][self as usize]
     }
     pub fn means(self) -> &'static str {
-        ["apart, with care", "apart, fast", "into the cube", "into the fire", "the head is wanted", "for the staff", "kept for an owner", "a load", "to be sold whole", "nobody has decided"][self as usize]
+        ["apart, with care", "apart, fast", "into the cube", "into the fire", "the head is wanted", "for the staff", "kept for an owner", "a load", "to be sold whole", "nobody has decided", "to be made into something"][self as usize]
     }
 }
 
@@ -92,6 +97,8 @@ pub enum Errand {
     Look,
     /// a limb that is not good enough any more
     Mouth,
+    /// what nobody has bought until four o'clock, in a great house: told back out of the brass; or over the Edge once more, and up another road
+    Home, Again,
 }
 
 /// Which stations have clipped it: a bit each. New ones go to the end.
@@ -99,6 +106,8 @@ pub const CLIPS: &[&str] = &[
     "weigh", "receive", "hang", "strip", "sorter", "gills", "interview", "undoer", "pull", "header", "drain", "lamps", "unwind", "headline", "exam", "wipe", "quiet", "vault", "graft",
     "copyist", "rebuild", "scullery", "hopper", "jaws", "shredder", "cuber", "mangle", "stacker", "magnet", "furnace", "ladle", "cast", "book", "forge",
     "porter", "magpie", "rattle", "locks", "broker",
+    // (of the great houses; there is room for five more)
+    "usher", "husk", "last", "clasp", "rasp", "crossing", "fitting", "harp", "saddler", "parlour", "round", "proof", "graver", "pickup", "tower", "stand", "old", "hat", "two", "regulator",
 ];
 /// The four of the row behind the Intake that take off people what they have with them, in the order in which one comes past them: what is in their hands and in the bag; whatever shines; whatever is loose; and
 /// whatever is hidden. [`Docket::pockets`] and whoever knows what somebody has go by these numbers.
@@ -164,6 +173,12 @@ pub struct Docket {
     pub pockets: [u8; 4],
     /// of a thing that was somebody's: where it goes from the broker ([`out`])
     pub goes: u8,
+    /// of whoever is being made into something: so many boxes of their road they have been in, and then so many places on the proving floor
+    #[serde(skip_serializing_if = "is_none")]
+    pub at: u8,
+}
+fn is_none(n: &u8) -> bool {
+    *n == 0
 }
 impl Docket {
     pub fn clip(&mut self, make: &str) {
@@ -201,6 +216,8 @@ pub mod once {
     pub const KNEES: u8 = 8;
     /// they have told Auntie why
     pub const PLEADED: u8 = 16;
+    /// they have been round under the square, in their own coat
+    pub const SQUARE: u8 = 32;
 }
 /// Whatever travels has one.
 pub trait Slip: Sized {
@@ -209,6 +226,11 @@ pub trait Slip: Sized {
     /// What falls on a heap is one with it from then on.
     fn joins(&mut self, o: Self) {
         self.slip_mut().grams += o.slip().grams;
+    }
+    /// Somebody comes off the river on to a table on which nobody is yet, and is the one who is being made into something from then on.
+    fn sits_down(&mut self, o: Self) {
+        let (d, o) = (self.slip_mut(), o.slip());
+        (d.some, d.on, d.lot, d.letter, d.grams) = (true, o.on, o.lot, o.letter, d.grams + o.grams);
     }
 }
 
@@ -273,6 +295,9 @@ pub struct Works<C> {
     /// what each station did last, by its word: nobody does the same twice running if there is anything else
     #[serde(default)]
     pub last: Vec<(St, String)>,
+    /// what only a great house keeps in its head
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<Box<crate::works_great::Board>>,
 }
 
 /// Something that a station could begin now.
@@ -291,6 +316,8 @@ pub struct Offer {
     pub kind: u8,
     pub place: u8,
     pub many: u32,
+    /// `Job::much`, where the works knows how much; none: whoever begins it throws dice
+    pub much: Option<f32>,
 }
 /// A thing with such a number is in the station and in no score: the frame somebody is hung in.
 pub const ASIDE: u8 = 200;
@@ -422,7 +449,7 @@ fn row_of(long: f32, n: u16) -> Vec<u16> {
 }
 impl<C: Slip + Default> Works<C> {
     pub fn new(g: &Graph, rules: Rules, seed: u64) -> Works<C> {
-        Works { flow: Flow::new(g), seed, rules, jobs: 0, steps: 0, last: vec![] }
+        Works { flow: Flow::new(g), seed, rules, jobs: 0, steps: 0, last: vec![], board: g.gears.is_some().then(Default::default) }
     }
     /// Dice that belong to one thing: the same number for the same lot and purpose, whenever one asks. 0 .. 1.
     pub fn dice(&self, a: u64, tag: u64) -> f32 {
@@ -431,7 +458,7 @@ impl<C: Slip + Default> Works<C> {
     pub fn docket(&self, t: Tok) -> Option<&Docket> {
         self.flow.get(t).map(|t| t.c.slip())
     }
-    fn kept(&self, g: &Graph, id: &str) -> Vec<(u16, Tok)> {
+    pub(crate) fn kept(&self, g: &Graph, id: &str) -> Vec<(u16, Tok)> {
         let Some(s) = g.find(id) else { return vec![] };
         let mut v: Vec<(u16, Tok)> = self.flow.kept(s).map(|(n, t)| (n, t.id)).collect();
         v.sort_unstable();
@@ -440,6 +467,11 @@ impl<C: Slip + Default> Works<C> {
     /// Those on such a floor's rails who are somebody and have not been begun: whoever has only been hung up, and hangs there.
     pub fn waiting(&self, some: bool) -> usize {
         self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && !d.begun && d.some == some && matches!(d.what, What::Body | What::Trunk) }).count()
+    }
+
+    /// The next thing that happens before `until`; none, and it is that time. Whatever a great house is asked on the way is answered here.
+    pub fn next(&mut self, g: &Graph, until: Ms) -> Option<Hap> {
+        if g.gears.is_some() { self.next_in_a_great_one(g, until) } else { self.flow.next(g, until) }
     }
 
     // ------------------------------------------------------------- where to
@@ -514,7 +546,8 @@ impl<C: Slip + Default> Works<C> {
         match d.letter {
             Letter::S => vec!["rebuild"],
             Letter::W => if not("gills") { vec!["gills"] } else { vec!["hang"] },
-            Letter::K => vec![],
+            // (nobody is told that in a town works: there is nobody who could make anything of them)
+            Letter::K | Letter::M => vec![],
             Letter::D => vec!["furnace"],
             Letter::X => self.ends(d, &pick),
             // (arms and legs are worth more than what they weigh: some of them are had off first, and what goes into the cube is a trunk and whoever is on it)
@@ -616,6 +649,8 @@ impl<C: Slip + Default> Works<C> {
     /// Who is called: whoever has been begun goes on to what is next for them; and if more hang on the Line than are to hang there, the one that has hung there
     /// longest is begun, of those for whom there is room.
     pub fn calls(&mut self, g: &Graph) {
+        // (there everybody is asked at every switch)
+        if g.gears.is_some() { return; }
         // ---- whoever has gone past where they were expected, for there was no room before it, is not expected there any more: it would be all the way round again
         let past: Vec<Tok> = self.flow.toks.iter().filter(|t| {
             let (Some(s), Where::On(w), Some(1)) = (t.to, t.at, Self::class(t.c.slip())) else { return false };
@@ -668,6 +703,7 @@ impl<C: Slip + Default> Works<C> {
     }
     /// How much longer or shorter a job takes than it has been written: as it is, if nobody waits for it. When three stand at the gate and the shift is behind everything goes a little faster.
     pub fn quicker(&self, g: &Graph, s: St) -> f32 {
+        if g.gears.is_some() { return self.flow.pulse.slow(1.0); }
         let wait = g.ways_in(s).map(|t| self.flow.lanes[t as usize].q.len()).sum::<usize>();
         let haste = self.rules.haste.clamp(0.0, 1.0).max(if self.rules.full { 0.8 } else { 0.0 });
         let goes = 1.0 - 0.18 * haste * (wait.saturating_sub(1).min(3) as f32 / 3.0);
@@ -708,6 +744,7 @@ impl<C: Slip + Default> Works<C> {
     /// What a house at full stretch is short of, every five seconds: `hall` of them are waiting upstairs already. It is fed as it eats, and no faster: people as long as there are frames for
     /// them, and somebody to take them over the scales; what is nobody's as long as the crop has room for it.
     pub fn runs_low(&self, g: &Graph, hall: usize) -> Low {
+        if g.gears.is_some() { return self.runs_low_in_a_great_one(g, hall); }
         let k = self.flow.now / 5000;
         let hang = g.st("hang");
         let on = |id: &str| g.find_way(id).map_or(0, |t| self.flow.lanes[t as usize].q.len());
@@ -737,6 +774,7 @@ impl<C: Slip + Default> Works<C> {
     }
     /// What the house does with what it has, when nobody has asked for anything: walls that are full, limbs nobody wants, a head that has not been looked at.
     pub fn keeps_house(&mut self, g: &Graph) {
+        if g.gears.is_some() { return self.keeps_a_great_house(g); }
         let now = self.flow.now;
         // (whoever has a K on them is somebody's, until a certain day: nobody lays a hand on them)
         let free = |w: &Works<C>, s: &str| -> Vec<Tok> { w.kept(g, s).into_iter().map(|k| k.1).filter(|t| { let d = w.flow.tok(*t).c.slip(); d.errand == Errand::None && d.letter != Letter::K }).collect() };
@@ -788,6 +826,7 @@ impl<C: Slip + Default> Works<C> {
 
     /// What needs nobody's hand: frames run on to the wheel, limbs are hung on their pegs, what falls on a heap lies there, and what comes up to the Store is there.
     pub fn settles(&mut self, g: &Graph, s: St) -> Vec<Left<C>> {
+        if g.gears.is_some() { return self.settles_in_a_great_one(g, s); }
         let mut out = vec![];
         let post = &g.posts[s as usize];
         let room = |w: &Works<C>| w.flow.kept(s).count() < post.keeps as usize;
@@ -877,7 +916,7 @@ impl<C: Slip + Default> Works<C> {
         let t = self.flow.tok_mut(id);
         (t.at, t.to) = (Where::Kept(s, n), None);
     }
-    fn frame(&mut self) -> Tok {
+    pub(crate) fn frame(&mut self) -> Tok {
         let mut c = C::default();
         *c.slip_mut() = Docket { what: What::Frame, ..Docket::default() };
         self.flow.add(Where::Floor, None, c)
@@ -891,6 +930,7 @@ impl<C: Slip + Default> Works<C> {
     }
     /// The same for somebody who has their own hand on the lever (`hand`): what the house does only now and then, when its dice say so, can be had by them whenever there is anything to do it to.
     pub fn offers_to(&self, g: &Graph, s: St, hand: bool) -> Vec<Offer> {
+        if g.gears.is_some() { return self.offers_in_a_great_one(g, s, hand); }
         let post = &g.posts[s as usize];
         let mut k = Desk { w: self, g, id: post.id, make: post.make, door: self.flow.at_door(g, s), v: vec![] };
         let me = format!("in.{}", post.id);
@@ -1363,6 +1403,7 @@ impl<C: Slip + Default> Works<C> {
     /// Where the broker sends something: where it is to go; and if there is no room for it there just now, somewhere else. 0: it has to wait. `owes`: what else he is about to send off, `crate_`: so many things
     /// lie in the crate, with those that are about to.
     pub fn sends_off(&self, g: &Graph, s: St, t: Tok, owes: &[&str], crate_: usize) -> u8 {
+        if g.gears.is_some() { return self.sends_off_in_a_great_one(g, s, t, ["broker.store", "broker.hall"].map(|w| owes.iter().filter(|o| **o == w).count()), crate_); }
         let free = |w: &str| g.find_way(w).is_some_and(|x| self.flow.space(g, x) > owes.iter().filter(|o| **o == w).count());
         let d = self.flow.tok(t).c.slip();
         match if d.goes == 0 { out::STORE } else { d.goes } {
@@ -1456,11 +1497,12 @@ impl<C: Slip + Default> Works<C> {
         self.last.iter().find(|l| l.0 == s).map_or("", |l| l.1.as_str())
     }
     /// Such a way, if the job in a station has bespoken a place on it.
-    fn owed(&self, g: &Graph, s: St, ok: impl Fn(&str) -> bool) -> Option<Tr> {
+    pub(crate) fn owed(&self, g: &Graph, s: St, ok: impl Fn(&str) -> bool) -> Option<Tr> {
         self.flow.posts[s as usize].run.as_ref()?.owes.iter().copied().find(|t| ok(&g.ways[*t as usize].id))
     }
     /// Which way something leaves by: of those that are bespoken the one its deed names, if it fits, and else the one that fits.
     fn way_out(&self, g: &Graph, s: St, id: Tok, n: Option<u8>) -> Option<Tr> {
+        if g.gears.is_some() { return self.way_out_of_a_great_one(g, s, id, n); }
         let d = self.flow.tok(id).c.slip();
         let framed = d.framed || d.what == What::Frame;
         let run = self.flow.posts[s as usize].run.as_ref()?;
@@ -1475,6 +1517,7 @@ impl<C: Slip + Default> Works<C> {
     }
     /// The same, so far before the place where the way has come past the station: whoever puts something down on a belt behind their back does not carry it to the end of it first.
     pub fn leaves_at(&mut self, g: &Graph, s: St, id: Tok, n: Option<u8>, back: Um) -> Option<Tr> {
+        if g.gears.is_some() { return self.leaves_a_great_one(g, s, id, n, back); }
         let t = self.way_out(g, s, id, n)?;
         let rail = g.ways[t as usize].kind == Kind::Rail || g.ways[t as usize].id == "out.furnace";
         if self.flow.tok(id).c.slip().framed && !rail {
@@ -1493,7 +1536,7 @@ impl<C: Slip + Default> Works<C> {
         Some(t)
     }
     /// A station has done with them: it clips the docket; what they were fetched for has been done; and there are things that are done to nobody twice.
-    fn done_with(&mut self, g: &Graph, s: St, id: Tok) {
+    pub(crate) fn done_with(&mut self, g: &Graph, s: St, id: Tok) {
         let make = g.posts[s as usize].make;
         let now = self.flow.now;
         let once = match self.did_last(s) { "return" => once::GIVEN, "gum" => once::GUMMED, "turn" => once::TURNED, "knees" => once::KNEES, "plead" => once::PLEADED, _ => 0 };
@@ -1504,13 +1547,14 @@ impl<C: Slip + Default> Works<C> {
         if make == "exam" { k.looked = now; }
     }
     /// An empty frame goes off along the rail, if there is a place for it; and if there is none it stays here: there is one frame less only when one is taken apart.
-    fn frame_goes(&mut self, g: &Graph, s: St) {
+    pub(crate) fn frame_goes(&mut self, g: &Graph, s: St) {
+        if g.gears.is_some() { return self.frame_goes_in_a_great_one(g, s); }
         let f = self.frame();
         let gone = self.owed(g, s, |w| w.starts_with("out.")).is_some_and(|t| self.flow.emit(s, f, t));
         if !gone { self.keep(s, f, None); }
     }
     /// The frame that has been fetched for somebody is theirs now: they hang in it.
-    fn frames_them(&mut self, s: St, id: Tok) {
+    pub(crate) fn frames_them(&mut self, s: St, id: Tok) {
         let Some(run) = &self.flow.posts[s as usize].run else { return };
         let Some(f) = run.things.iter().map(|t| t.1).find(|t| *t != 0 && self.flow.get(*t).is_some_and(|x| x.c.slip().what == What::Frame)) else { return };
         self.flow.gone(f);
@@ -1528,6 +1572,7 @@ impl<C: Slip + Default> Works<C> {
     }
     /// The same; and if something is put down by it on a belt that goes past, so far before the end of the station (`leaves_at`).
     pub fn deed_at(&mut self, g: &Graph, s: St, option: &str, d: Deed, back: Um) -> Did {
+        if g.gears.is_some() { return self.deed_in_a_great_one(g, s, option, d, back); }
         let post = &g.posts[s as usize];
         let Some(run) = &self.flow.posts[s as usize].run else { return Did::Nothing };
         let who = run.toks.first().copied().filter(|t| *t != 0);
@@ -1596,6 +1641,7 @@ impl<C: Slip + Default> Works<C> {
     }
     /// What something is after it has gone through a machine for good, as far as its docket says.
     pub fn through(&mut self, g: &Graph, s: St, id: Tok) {
+        if g.gears.is_some() { return self.through_a_great_one(g, s, id); }
         let make = g.posts[s as usize].make;
         let now = self.flow.now;
         self.unframes(g, s, id);
@@ -1611,6 +1657,7 @@ impl<C: Slip + Default> Works<C> {
     }
     /// A job is over. Everybody and everything that is still in the station leaves it, stays in it, or is used up: whoever is not seen again here is handed to the books.
     pub fn over(&mut self, g: &Graph, s: St) -> Vec<Left<C>> {
+        if g.gears.is_some() { return self.over_in_a_great_one(g, s); }
         let mut out = vec![];
         let post = &g.posts[s as usize];
         let id = post.id;
@@ -1687,7 +1734,7 @@ impl<C: Slip + Default> Works<C> {
         out
     }
     /// The roundabout has gone on a place. (`Offer::many` said who was where: the k-th of them was at the k-th place that was taken.)
-    fn round_goes(&mut self, g: &Graph, s: St, toks: &[Tok], many: u32) {
+    pub(crate) fn round_goes(&mut self, g: &Graph, s: St, toks: &[Tok], many: u32) {
         let places = (0..32u16).filter(|n| many >> n & 1 == 1);
         // (from the last to the first, so that nobody is put where somebody still is)
         for (n, t) in places.zip(toks.iter().copied()).collect::<Vec<_>>().into_iter().rev() {
@@ -1698,12 +1745,13 @@ impl<C: Slip + Default> Works<C> {
     /// Somebody has it out of wherever it is, in the middle of whatever is being done to it. A frame stays on the rail, empty; and if a station had it, there is
     /// nothing more for that to do.
     pub fn taken(&mut self, g: &Graph, id: Tok) -> C {
-        let (at, framed) = (self.flow.tok(id).at, self.flow.tok(id).c.slip().framed);
+        let (at, framed, table) = (self.flow.tok(id).at, self.flow.tok(id).c.slip().framed, self.flow.tok(id).c.slip().what == What::Work);
         // (one of eight on the roundabout, or of two dozen in the crop: the others go on)
-        let first = match at { Where::In(s) => !matches!(g.posts[s as usize].id, "headline" | "hopper") && self.flow.posts[s as usize].run.as_ref().is_some_and(|r| r.toks.first() == Some(&id)), _ => false };
-        let c = if framed {
+        let first = match at { Where::In(s) => !matches!(g.posts[s as usize].make, "headline" | "hopper") && self.flow.posts[s as usize].run.as_ref().is_some_and(|r| r.toks.first() == Some(&id)), _ => false };
+        let c = if framed || table {
             let mut f = C::default();
-            *f.slip_mut() = Docket { what: What::Frame, ..Docket::default() };
+            // (and a table for two goes on empty, like a frame)
+            *f.slip_mut() = Docket { what: if table { What::Table } else { What::Frame }, ..Docket::default() };
             let t = self.flow.tok_mut(id);
             t.to = None;
             let mut c = std::mem::replace(&mut t.c, f);
@@ -1715,6 +1763,8 @@ impl<C: Slip + Default> Works<C> {
     }
     /// So many more frames, empty ones, wherever there is the most room for one on the Line: a house in an old world has as many as it had when that was put away. Says how many there was room for.
     pub fn more_frames(&mut self, g: &Graph, n: usize) -> usize {
+        // (in a great house they hang behind the cloakroom like coats)
+        if g.gears.is_some() { for _ in 0..n { let f = self.frame(); self.keep(g.st("hang.a"), f, None); } return n; }
         for k in 0..n {
             let mut best: Option<(Um, Tr, Um)> = None;
             for (w, t) in g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == Kind::Rail && !w.id.starts_with("loop")) {
@@ -1736,12 +1786,17 @@ impl<C: Slip + Default> Works<C> {
     pub fn frames(&self) -> usize {
         self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed || d.what == What::Frame }).count()
     }
+    /// And every table, in a great house.
+    pub fn tables(&self) -> usize {
+        self.flow.toks.iter().filter(|t| matches!(t.c.slip().what, What::Table | What::Work)).count()
+    }
     /// Is everything where it is written down to be?
     pub fn sound(&self, g: &Graph) -> Result<(), String> {
         self.flow.sound(g)?;
         for t in &self.flow.toks {
             let d = t.c.slip();
             let rail = |w: Tr| g.ways[w as usize].kind == Kind::Rail || matches!(g.ways[w as usize].id.as_str(), "in.furnace" | "out.furnace");
+            if g.gears.is_some() { self.is_in_its_place(g, t)?; continue; }
             match t.at {
                 Where::On(w) if rail(w) && !d.framed && d.what != What::Frame => return Err(format!("{} is on \"{}\" and hangs in nothing", t.id, g.ways[w as usize].id)),
                 Where::On(w) if !rail(w) && (d.framed || d.what == What::Frame) => return Err(format!("a frame is on \"{}\"", g.ways[w as usize].id)),

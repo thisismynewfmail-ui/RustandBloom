@@ -2,6 +2,7 @@
 //!
 //!   band play out.wav [house=0] [hall=nave] [from=0] [phrases=8] [seen=0] [hunted=0] [alone=0] [deep=0.5] [far=0] [night=0] [hangs=6] [yours=0] [blows=1] [beat=1165] [seed=1] [dry=1] [town=1]
 //!                 [moods=a file: a line for each change, `beat key=value key=value ..`]
+//!                 [only=bow,mouths: nobody but those is heard]
 //!                 from which phrase on, so many of them; an eighth of a stroke each, 18.6 seconds
 //!   band sheet out.png [the same words] [wide=1000]     what one would hear, as a picture and in numbers (`ear.rs`)
 //!   band all <folder> [the same words] [halls=nave,fires,..]    a picture for each hall, and a line of numbers for each
@@ -134,6 +135,8 @@ fn mood(w: &Words, beat: f64, sings: &[Singer]) -> Mood {
     m
 }
 fn has(n: &str) -> Option<Has> {
+    // (sings1: one of those who hang there has said the second verse)
+    if let Some(v) = n.strip_prefix("sings") { return Some(Has::Sings(101, v.parse().ok()?)); }
     Some(match n { "ended" => Has::Ended(3), "out" => Has::Out(3), "hooter" => Has::Hooter, "stopped" => Has::Stopped, "goes" => Has::Goes, "bought" => Has::Bought, "four" => Has::Four, "fetched" => Has::Fetched(3), _ => return None })
 }
 
@@ -155,6 +158,8 @@ fn play(w: &Words, moods: &[(f64, Words)]) -> Made {
     let mut lv = Levels::default();
     let mut out = Made { all: vec![], each: vec![ear::Meter::default(); LAYERS + 1], cost: 0.0, log: vec![], held: (0.0, 0.0) };
     let dry = f("dry", 0.0) > 0.0;
+    let heard = |name: &str| w.get("only").is_none_or(|v| v.split(',').any(|n| n == name));
+    let heard: Vec<bool> = NAMES.iter().chain(&["mouths"]).map(|n| heard(n)).collect();
     let (mut room, mut near) = (Room::new(0.88, 0.32, if dry { 0.0 } else { 0.30 }), Room::new(0.60, 0.45, if dry { 0.0 } else { 0.16 }));
     let mut lid = Lid { line: vec![[0.0; 2]; 48], at: 0, g: 1.0, most: 1.0, busy: 0 };
     let mut now = w.clone();
@@ -184,7 +189,7 @@ fn play(w: &Words, moods: &[(f64, Words)]) -> Made {
                 let u = (j - a) as f32 / FINE as f32;
                 let (mut wet, mut dry) = ([0.0f32; 2], [0.0f32; 2]);
                 for k in 0..LAYERS {
-                    let Some(s) = &h.strips[k] else { out.each[k].push([0.0; 2]); continue };
+                    let Some(s) = h.strips[k].as_ref().filter(|_| heard[k]) else { out.each[k].push([0.0; 2]); continue };
                     let g = was[k] + (to[k] - was[k]) * u;
                     // (what is small and near stands in less of a hall)
                     let far = !matches!(page::ALL[k], page::On::Points | page::On::Heart | page::On::Ground | page::On::Drums);
@@ -193,7 +198,7 @@ fn play(w: &Words, moods: &[(f64, Words)]) -> Made {
                 }
                 let mut sung = [0.0; 2];
                 for q in 0..MOUTHS {
-                    let Some((id, s)) = &h.mouths[q] else { continue };
+                    let Some((id, s)) = h.mouths[q].as_ref().filter(|_| heard[LAYERS]) else { continue };
                     let who = m.hangs.iter().find(|w| w.id == *id);
                     let k = 1.0 / (1.0 + who.map_or(20.0, |w| w.far) / 5.0) * (was[page::On::Choir as usize]);
                     let side = ((id % 5) as f32 - 2.0) * 0.4;

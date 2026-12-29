@@ -20,7 +20,7 @@ extends RefCounted
 ## `pieces=labor:0:left_arm:4` on the ground, `bear=misc:4` somebody between the player's own hands, `bear=labor:0:left_arm` a piece of
 ## somebody, `good=lantern:nandroid:0:4` (sort, class, model, grade) something that somebody has been made into in the player's hand, `given=` the same in the hand of
 ## somebody who stands there, `laid=` the same on the ground, `goods=attended_light,head_rack` furniture two steps ahead, `shelve=12` so many into whatever furniture is near that has a
-## place for them, `look=1` at the first of them, `talk=1` to them.
+## place for them, `look=1` at the first of them, `talk=1` to them, or to whoever is in what `good=` has put into one's hand.
 ##
 ## A world takes minutes to make on a machine without a graphics card, and a picture some seconds. So: `album=/abs/list.txt`, a line to a
 ## picture, its name and then the same words as above (and `hour= yaw= pitch= dx= dz= third= bare= for=`); each is saved beside `shot`. With
@@ -154,6 +154,17 @@ static func _goods(st: Node3D, args: Dictionary) -> void:
 		st.add_child(m)
 	if args.has("night"):
 		preload("res://scripts/studio_droids.gd")._night(st, args)
+	if args.get("light", "") == "mill":
+		# (a hall of the works: no sky, one hard lamp over the bench, and a fire a long way off)
+		preload("res://scripts/studio_droids.gd")._night(st, {"night": "dark"})
+		for l: Array in [[Vector3(-1.2, 3.4, -2.2), Color(1.0, 0.90, 0.74), 2.6, 8.0], [Vector3(5.0, 0.6, 3.0), Color(1.0, 0.42, 0.14), 3.0, 9.0]]:
+			var o := OmniLight3D.new()
+			o.position = l[0]
+			o.light_color = l[1]
+			o.light_energy = l[2]
+			o.omni_range = l[3]
+			o.shadow_enabled = true
+			st.add_child(o)
 	_stand_back(st, args, cols * cell, rows * cell, rows * cell * 0.5)
 
 
@@ -443,6 +454,12 @@ static func _set_out(game: Node, args: Dictionary) -> PackedInt64Array:
 	if args.has("talk") and not all.is_empty():
 		game.open("meet", {"id": all[-1], "talk": true})
 		await game._linger(2.0)
+	elif args.has("talk") and args.has("good"):
+		# (whoever is in the thing in one's own hand)
+		var who := int(game.player._held().get("who", 0))
+		if who > 0:
+			game.meet(who)
+			await game._linger(2.0)
 	return all
 
 

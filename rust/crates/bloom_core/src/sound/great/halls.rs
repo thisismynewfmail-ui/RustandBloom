@@ -926,6 +926,8 @@ pub fn happens(h: Has, c: Chord, black: bool) -> Vec<Note> {
         Has::Bought => vec![n(Iron_, or(Bell, Chime), 0.0, 4.0, c.near(24.0), 0.55, 0.7, 0.0), n(Iron_, or(Bell, Chime), 1.0, 4.0, c.near(24.0), 0.35, 0.7, 0.0)],
         // four strokes, each a step lower, and the last of them stays
         Has::Four => (0..4).map(|i| n(Iron_, or(Bell, Gong), i as f32 * 2.0, if i == 3 { 6.0 } else { 2.0 }, low + 19.0 - [0.0, 2.0, 4.0, 7.0][i], 0.50 - 0.05 * i as f32, 0.6, 0.0)).collect(),
+        // (that is for whoever says it, and for the choir)
+        Has::Sings(..) => vec![],
         // the eighth
         Has::Fetched(seed) => { let v = tunes::eight(seed); v.iter().enumerate().map(|(i, (at, h))| n(On::Box, or(Comb, Glass), at * 1.0, if i == 7 { 3.0 } else { 0.4 }, *h as f32 + 36.0, if i == 7 { 0.55 } else { 0.40 }, 0.5, 0.0)).collect() }
     }

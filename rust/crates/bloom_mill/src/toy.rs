@@ -3,7 +3,7 @@
 
 use crate::body::Part;
 use crate::dice::{mix, Dice};
-use crate::flow::{Graph, Hap, Ms, St, Tok, Where, BEAT};
+use crate::flow::{Graph, Hap, Ms, St, Tok, Tr, Where, BEAT};
 use crate::rig::Rig;
 use crate::score::{Deed, What as Cue};
 use crate::station::{self, Job, Make, Spec};
@@ -51,8 +51,8 @@ pub struct Toy {
     pub gate: u32,
     /// so many of them have their letter already
     pub read: u32,
-    lot: u32,
-    order: u32,
+    pub(crate) lot: u32,
+    pub(crate) order: u32,
     /// what has begun: when, where, what
     pub log: Vec<(Ms, St, &'static str)>,
     /// everything that was done, one after the other, in one number
@@ -69,12 +69,15 @@ pub struct Toy {
     /// and what the things are like that they have with them, each out of a number of its own; and which number each of those has that have been taken off somebody, by its docket
     pub goods: fn(u64) -> station::Thing,
     pub of: HashMap<Tok, u64>,
+    /// in a great house: so many wait before each of the two scales; and what has been ordered there
+    pub lines: [u32; 2],
+    pub wants: Vec<&'static str>,
 }
 /// One of the things with which every station can be tried out.
 fn common(n: u64) -> station::Thing {
     station::Thing::common(station::COMMON[(n >> 20) as usize % station::COMMON.len()].0)
 }
-const DAY: Ms = 2_400_000;
+pub(crate) const DAY: Ms = 2_400_000;
 
 impl Toy {
     pub fn new(house: u8, seed: u64, trade: Trade, rules: Rules) -> Toy {
@@ -87,10 +90,10 @@ impl Toy {
     /// And with so many frames on the Line.
     pub fn framed(g: Graph, house: u8, seed: u64, trade: Trade, rules: Rules, frames: usize) -> Toy {
         let mut rigs = HashMap::new();
-        for p in &g.posts { if let Some(m) = station::by_id(p.make) { let s = Spec { variant: 0, long: p.long, house }; rigs.entry(m.id).or_insert_with(|| (m, s, m.bones(&s))); } }
+        for p in &g.posts { if let Some(m) = station::by_id(p.make) { let s = Spec { variant: 0, long: p.long, house: crate::plan::look(house) }; rigs.entry(m.id).or_insert_with(|| (m, s, m.bones(&s))); } }
         let w = Works::new(&g, rules, seed);
-        let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), jobs: HashMap::new(), gate: 0, read: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false, goods: common, of: HashMap::new(), made: None };
-        t.morning(frames);
+        let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), jobs: HashMap::new(), gate: 0, read: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false, goods: common, of: HashMap::new(), lines: [0; 2], wants: vec![], made: None };
+        if t.g.gears.is_some() { t.a_great_morning(); } else { t.morning(frames); }
         t
     }
     /// The same with real people in it, from the first morning on.
@@ -100,14 +103,14 @@ impl Toy {
         for q in &mut t.w.flow.toks { if q.c.0.lot != 0 && q.c.0.what != What::Load { let (cm, _, has) = made(q.c.0.lot); (q.c.0.cm, q.c.0.has) = (cm, q.c.0.has & has); } }
         t
     }
-    fn dice(&self, a: u64, b: u64) -> f32 {
+    pub(crate) fn dice(&self, a: u64, b: u64) -> f32 {
         self.w.dice(a, b ^ 0x7077)
     }
     /// The number of the n-th thing that the i-th of the row finds on whoever has that lot.
     pub fn thing(&self, lot: u32, i: usize, n: usize) -> u64 {
         mix(self.seed ^ (lot as u64) << 9 ^ (i * 8 + n) as u64)
     }
-    fn soul(&mut self, at: u64) -> Docket {
+    pub(crate) fn soul(&mut self, at: u64) -> Docket {
         self.lot += 1;
         self.came += 1;
         let mut r = Dice::new(mix(self.seed ^ at) ^ self.lot as u64);
@@ -118,14 +121,14 @@ impl Toy {
         self.grams[0] += d.grams as u64;
         d
     }
-    fn body(&mut self) -> Docket {
+    pub(crate) fn body(&mut self) -> Docket {
         let mut d = self.soul(0xB0D);
         self.came -= 1;
         (d.some, d.on, d.walks, d.what, d.has) = (false, false, false, What::Trunk, d.has & !1);
         d.grade = d.grade.min(3);
         d
     }
-    fn load(&mut self) -> Docket {
+    pub(crate) fn load(&mut self) -> Docket {
         self.lot += 1;
         self.grams[0] += 40_000;
         Docket { what: What::Load, lot: self.lot, grams: 40_000, since: self.w.flow.now, looked: self.w.flow.now, ..Docket::default() }
@@ -142,7 +145,7 @@ impl Toy {
     }
     /// The first morning: whoever is there hangs all along the Line, and wall, pegs and stack are full of people and parts with a past.
     fn morning(&mut self, frames: usize) {
-        let ring: Vec<_> = self.g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == crate::flow::Kind::Rail && !w.id.starts_with("loop")).map(|(i, w)| (i as u8, w.um, w.mm_s)).collect();
+        let ring: Vec<_> = self.g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == crate::flow::Kind::Rail && !w.id.starts_with("loop")).map(|(i, w)| (i as Tr, w.um, w.mm_s)).collect();
         let all: f64 = ring.iter().map(|w| w.1 as f64 / w.2 as f64).sum();
         for i in 0..frames {
             // (as time goes by, evenly: twice as far apart where it goes twice as fast)
@@ -189,6 +192,7 @@ impl Toy {
         self.begins(s, o);
     }
     fn beat(&mut self) {
+        if self.g.gears.is_some() { return self.a_great_beat(); }
         let now = self.w.flow.now;
         let (k, hour) = (now / BEAT, (now % DAY) / (DAY / 24));
         let per = |n: f32| n / 480.0;
@@ -243,15 +247,22 @@ impl Toy {
             _ => { let v: Vec<Tok> = self.w.flow.toks.iter().filter(|t| t.c.0.framed && t.c.0.some && !t.c.0.big() && t.c.0.errand == Errand::None && t.to.is_none() && matches!(t.at, Where::On(_))).map(|t| t.id).collect(); if self.g.find("book").is_some() && !v.is_empty() { let k = v[(self.dice(now, 62) * v.len() as f32) as usize]; set(self, k, Errand::Book, ""); } }
         }
     }
-    fn begins(&mut self, s: St, o: Offer) {
+    pub(crate) fn begins(&mut self, s: St, o: Offer) {
         let post = self.g.posts[s as usize].clone();
+        if o.option == crate::works_great::BY {
+            // (they are let by, and nothing is done to them)
+            let long = self.w.flow.pulse.beat() as Ms * crate::works_great::BYS;
+            self.w.begin(&self.g, s, &o, long, vec![], None);
+            self.deeds.insert(s, vec![]);
+            return;
+        }
         let Some((make, spec, rig)) = self.rigs.get(post.make) else { return };
         let Some(option) = make.option(o.option) else { return };
         let who = o.toks.first().map(|t| self.w.flow.tok(*t).c.0.clone()).unwrap_or_default();
         let n = self.w.jobs;
         let mut r = Dice::new(mix(self.seed ^ n << 8 ^ s as u64));
-        let has = match who.what { What::Body | What::Trunk | What::Head => who.has, What::Limb | What::Cube | What::Load | What::Ware => (!o.toks.is_empty()) as u8 * 3, What::Frame => 0 };
-        let j = Job { option, seed: r.next(), has, tall: (who.cm as f32 / 100.0).clamp(0.5, 3.0), grade: who.grade.max(1), awake: who.on, cruel: (relish(post.make) * (1.0 - 0.8 * self.w.rules.haste) + 0.15 * r.f()).min(1.0), fight: r.f() * who.on as u8 as f32, much: r.f(), many: o.many, place: o.place, kind: o.kind, ..Job::default() };
+        let has = match who.what { What::Body | What::Trunk | What::Head => who.has, What::Limb | What::Cube | What::Load | What::Ware => (!o.toks.is_empty()) as u8 * 3, What::Work => if post.make == "graft" { 1 } else { who.has }, What::Frame | What::Table => 0 };
+        let j = Job { option, seed: r.next(), has, tall: (who.cm as f32 / 100.0).clamp(0.5, 3.0), grade: who.grade.max(1), awake: who.on, cruel: (relish(post.make) * (1.0 - 0.8 * self.w.rules.haste) + 0.15 * r.f()).min(1.0), fight: r.f() * who.on as u8 as f32, much: { let x = r.f(); o.much.unwrap_or(x) }, many: o.many, place: o.place, kind: o.kind, beat: self.w.flow.pulse.last(self.w.flow.now).0 as u32, ..Job::default() };
         let mut j = j;
         if let Some(i) = ROW.iter().position(|r| *r == post.id) {
             for (n, t) in j.things.iter_mut().enumerate().take(who.pockets[i] as usize) { *t = station::Thing { from: if i > 0 { 1 + n as u8 % 12 } else if n == 0 { station::from::HAND_R } else { station::from::BAG }, ..(self.goods)(self.thing(who.lot, i, n)) }; }
@@ -270,13 +281,14 @@ impl Toy {
         // (a machine that somebody is still at work on may not be able to say what it would do: then it does nothing to them, and that is written down)
         let score = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (make.score)(rig, spec, &j))).unwrap_or_else(|_| { let mut s = crate::score::Score::new(rig, j.seed); s.end(10.0); s });
         if score.cues.is_empty() && score.long == 10.0 { *self.ends.entry(format!("(NO SCORE: {}.{} of {:?} {has:b})", post.id, o.option, who.what)).or_default() += 1; }
-        let quick = if self.w.rules.full { self.w.quicker(&self.g, s) } else { 1.0 };
+        let hinge = score.cues.iter().find(|c| matches!(c.what, Cue::Deed(Deed::Off(Part::Head, _)))).map(|c| c.t);
+        let quick = if self.g.gears.is_some() { self.w.slow(&self.g, s, score.long, hinge) } else if self.w.rules.full { self.w.quicker(&self.g, s) } else { 1.0 };
         let ms = |t: f32| (t as f64 * 1000.0 * quick as f64).round() as Ms;
         let mut v: Vec<(Ms, Deed)> = score.cues.iter().filter_map(|c| if let Cue::Deed(d) = c.what { Some((ms(c.t), d)) } else { None }).collect();
         v.sort_by_key(|d| d.0);
         let long = ms(score.long).max(100);
         // (one job in two hundred sticks)
-        let jam = (r.f() < 0.005).then_some(long / 2);
+        let jam = (r.f() < if self.g.gears.is_some() { self.w.sticks(&self.g, s) } else { 0.005 }).then_some(long / 2);
         self.log.push((self.w.flow.now, s, o.option));
         *self.busy.entry(s).or_default() += long;
         self.w.begin(&self.g, s, &o, long, v.iter().map(|d| d.0).collect(), jam);
@@ -287,7 +299,7 @@ impl Toy {
     fn idle(&mut self, s: St) {
         for l in self.w.settles(&self.g, s) { self.left(s, l); }
         if self.w.flow.posts[s as usize].run.is_some() { return; }
-        if self.g.posts[s as usize].id == "weigh" { self.arrives(); if self.w.flow.posts[s as usize].run.is_some() { return; } }
+        if self.g.posts[s as usize].id == "weigh" { self.arrives(); if self.w.flow.posts[s as usize].run.is_some() { return; } } else if self.g.posts[s as usize].make == "weigh" { return self.steps_on(s); }
         let mut v = self.w.offers(&self.g, s);
         if v.is_empty() { return; }
         self.w.varies(&self.g, s, &mut v);
@@ -300,13 +312,13 @@ impl Toy {
     }
     fn deed(&mut self, s: St, n: u8) {
         let Some(d) = self.deeds.get(&s).and_then(|v| v.get(n as usize)).map(|d| d.1) else { return };
-        let id = self.g.posts[s as usize].id;
+        let id = self.g.posts[s as usize].make;
         let option = self.w.did_last(s).to_string();
         self.sum = mix(self.sum ^ mix((s as u64) << 8 | n as u64) ^ self.w.flow.now);
         let first = self.w.flow.posts[s as usize].run.as_ref().and_then(|r| r.toks.first().copied()).filter(|t| *t != 0);
         let did = self.w.deed(&self.g, s, &option, d);
         match did {
-            Did::Off { from, part, is } => self.shares(from, part, is),
+            Did::Off { from, part, is } => { self.shares(from, part, is); if self.g.gears.is_some() { self.is_wanted(is); } }
             Did::Took { from, k } => {
                 let left = ROW.iter().position(|r| *r == id).map_or(0, |i| self.w.flow.tok(from).c.0.pockets[i]);
                 for k in if k == 255 { (0..left).collect::<Vec<_>>() } else { vec![k] } {
@@ -329,7 +341,7 @@ impl Toy {
                 let k = self.w.flow.tok(t).c.0.clone();
                 if k.some && k.has & 1 == 1 && k.what == What::Body && matches!(id, "jaws" | "shredder") && matches!(option.as_str(), "chew" | "crack" | "spare") { if let Some(h) = self.w.comes_off(s, t, Part::Head, 7) { self.shares(t, Part::Head, h); } }
                 let k = self.w.flow.tok(t).c.0.clone();
-                if k.some && matches!(id, "jaws" | "shredder" | "furnace") { *self.ends.entry(format!("ended: {id}")).or_default() += 1; }
+                if k.some && matches!(id, "jaws" | "shredder" | "furnace" | "hat" | "old") { *self.ends.entry(format!("ended: {id}")).or_default() += 1; }
                 let all: Vec<Tok> = self.w.flow.posts[s as usize].run.as_ref().map(|r| r.toks.clone()).unwrap_or_default();
                 for (i, x) in all.into_iter().filter(|x| *x != 0).enumerate() {
                     if i > 0 && matches!(id, "cuber" | "mangle") {
@@ -344,7 +356,9 @@ impl Toy {
             }
             Did::Nothing => match (id, d) {
                 ("strip", Deed::Strip(x)) if x > 0.0 => { let t = self.w.made(s, 20 + n, Docket { what: What::Ware, ..Docket::default() }); self.w.leaves(&self.g, s, t, Some(1)); }
+                ("sorter", Deed::Serve(_)) if self.g.gears.is_some() => if let Some(t) = first { self.is_read(t); },
                 ("sorter", Deed::Serve(_)) => if let Some(t) = first { let l = self.letter(&self.w.flow.tok(t).c.0.clone()); let d = &mut self.w.flow.tok_mut(t).c.0; if d.letter == Letter::None { d.letter = l; } },
+                ("copyist", Deed::Copy | Deed::Begin) if option == "moved" && self.g.gears.is_some() => if let Some(t) = first { self.moves_over(s, t); },
                 (_, Deed::Quiet) => if let Some(t) = first { self.w.flow.tok_mut(t).c.0.on = false; },
                 (_, Deed::Wake) => if let Some(t) = first { self.w.flow.tok_mut(t).c.0.on = true; },
                 ("copyist", Deed::Copy | Deed::Begin) if option != "moved" && self.w.flow.posts[s as usize].run.as_ref().is_some_and(|r| r.toks.len() == 1) => if let Some(t) = first { let d = Docket { some: true, on: true, grams: 0, ..self.w.flow.tok(t).c.0.clone() }; self.w.flow.born(s, None, Bare(d)); self.came += 1; },
@@ -453,12 +467,12 @@ impl Toy {
         match at { Some((s, k)) => self.w.made(s, k, d), None => self.w.flow.add(Where::Floor, None, Bare(d)) }
     }
     pub fn run(&mut self, until: Ms) {
-        while let Some(h) = self.w.flow.next(&self.g, until) {
+        while let Some(h) = self.w.next(&self.g, until) {
             match h {
                 Hap::Beat => self.beat(),
                 Hap::Idle(s) => self.idle(s),
                 Hap::Deed(s, n) => self.deed(s, n),
-                Hap::Over(s) => { self.sum = mix(self.sum ^ mix((s as u64) << 16) ^ self.w.flow.now); for l in self.w.over(&self.g, s) { self.left(s, l); } self.deeds.remove(&s); }
+                Hap::Over(s) => { if self.g.gears.is_some() { self.counts(s); } self.sum = mix(self.sum ^ mix((s as u64) << 16) ^ self.w.flow.now); for l in self.w.over(&self.g, s) { self.left(s, l); } self.deeds.remove(&s); }
                 Hap::Door(_, s) => { for l in self.w.settles(&self.g, s) { self.left(s, l); } }
                 Hap::Past(t, n) => if self.g.nodes[n as usize] == "foot" { self.w.flow.tok_mut(t).c.0.rounds += 1; },
                 Hap::Jammed(_) => *self.ends.entry("(stuck)".into()).or_default() += 1,
@@ -472,7 +486,7 @@ impl Toy {
         there + gone - self.came as i64
     }
     pub fn mass(&self) -> i64 {
-        self.w.flow.toks.iter().map(|t| t.c.0.grams as i64).sum::<i64>() + self.grams[1] as i64 - self.grams[0] as i64
+        self.w.flow.toks.iter().map(|t| t.c.0.grams as i64).sum::<i64>() + self.w.holds() + self.grams[1] as i64 - self.grams[0] as i64
     }
     /// Half a day with somebody at the levers; then all is put right, and a day later it has to go as before. Panics if it does not. Says what time it is then.
     pub fn sabotage(&mut self, from: Ms, seed: u64) -> Ms {

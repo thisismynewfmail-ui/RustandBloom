@@ -46,6 +46,9 @@ A hand of theirs shuts as far as it is told to, joint by joint, and so does one 
 ceasing to be theirs (`Score::parted`, `Score::joins`). And they may have been put on another body than the one they came with, on four legs, on wheels or on nothing: that is stood somewhere, the ground is
 drawn away under it, and its feet come after by themselves (`Score::goes`, `Score::paces`). All of that was made for [the table for two](table-for-two.md), and any machine may do it.
 
+Something can be wanted of them as well (`Score::asks`): a nod, a hand held out, or what only this one does, at that moment and once; [every model does it in a way of its
+own](androids-moving.md). And a cuff can hang on a chain and not be bolted on (`Score::gives`): so far their hands are their own.
+
 Their left is at -x when they look along -z, and that is how they stand in nearly everything.
 
 They are as good or as bad as the real one is: a grade, a class, how frightened, how awake. How a machine holds somebody becomes a pose in `anim/grasp.rs` and `anim/held.rs`

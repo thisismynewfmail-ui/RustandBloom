@@ -82,8 +82,37 @@ pub const TEETH: Tune = Tune { name: "teeth", unit: QUARTER, scale: PHRYGIAN, te
 pub const DESK: Tune = Tune { name: "desk", unit: EIGHTH, scale: LYDIAN, text: "5 1' 5 3 2 3 5 3 | 1 5 1 2 3 5 3 . | 5 1' 6 5 3 5 6 5 | 3 5 3 2 1 . . . | 6 2' 7 6 5 6 7 6 | 5 1' 3 5 2 3 1 2 | 2 5 3 6 5 1' 6 2' | 7 . . . 7 . . ." };
 /// What one of the nurses used to hum: it leaves off in the middle.
 pub const NURSE: Tune = Tune { name: "nurse", unit: THIRD, scale: MAJOR, text: "5:2 3 | 4:2 2 | 3:2 1 | 2:3 | 5:2 3 | 4:2 2 | 3:2 5 | 2:3" };
-/// Everything there is to sing, for whoever wants to look at it.
-pub const ALL: [&Tune; 15] = [&HOUSE, &HOUSE_K, &MADE, &MADE_K, &HUNG, &LAMP, &STAFF, &FIRE, &WAIT, &TRIO, &OUT, &ROW, &TEETH, &DESK, &NURSE];
+/// *Oh, the big wheel turns and the little wheel turns, and the devil take the hand that turns it!* It is the house's own tune, thrown back into its face by somebody who has not given up; and they lead it home.
+pub const WHEEL: Tune = Tune { name: "wheel", unit: THIRD, scale: MINOR, text: "5:2 3 | 2:2 2 | 1 2 3 | 5 5 6 | 5 3 3 | 6:.75 6:.75 7:.75 6:.75 | 5:2 3 | 2:2 1" };
+/// *Hm hm. Hm hm. Hm.* The first verse, from somebody who has forgotten every third note of it.
+pub const HMM: Tune = Tune { name: "hmm", unit: THIRD, scale: MINOR, text: "5 5 . | 6 5 . | 3:3 | .:3" };
+/// Everything there is to sing, for whoever wants to look at it. (What is left of the first verse is no tune.)
+pub const ALL: [&Tune; 16] = [&HOUSE, &HOUSE_K, &MADE, &MADE_K, &HUNG, &LAMP, &STAFF, &FIRE, &WAIT, &TRIO, &OUT, &ROW, &TEETH, &DESK, &NURSE, &WHEEL];
+
+/// What is said there and has always been sung (`life/mill/words.rs`): by which words one knows it, how it goes, and what a mouth has to do on every note of it. In a pair with a point both of them fall on the same note.
+pub struct Verse {
+    pub by: &'static str,
+    pub tune: &'static Tune,
+    pub mouth: &'static str,
+}
+pub const VERSES: [Verse; 5] = [
+    Verse { by: "One for the kettle", tune: &HUNG, mouth: "wa fo de | ke tu a | tu fo de | ste a | no bo di | o we de | ke tu i | de" },
+    Verse { by: "Put out the lamp", tune: &LAMP, mouth: "pu ta de | la.la de | mo ni wi | ki | pu ta de | la.la a | go o tu | sli" },
+    Verse { by: "Down by the water", tune: &HUNG, mouth: "da ba de | wo te de | wi lo a | to a | no bo di | we ti de | no bo da | o" },
+    Verse { by: "the big wheel turns", tune: &WHEEL, mouth: "o de | bi wi | tu a de | li tu wi | tu a de | de vi te de | ha da | tu i" },
+    Verse { by: "Hm hm. Hm hm", tune: &HMM, mouth: "m m | m m | m" },
+];
+/// Which of them that is, if it is one.
+pub fn verse(said: &str) -> Option<u8> {
+    VERSES.iter().position(|v| said.contains(v.by)).map(|i| i as u8)
+}
+impl Verse {
+    /// What the mouth does on each note: one syllable, or two. What it begins with, and what it opens to (nothing: it stays shut).
+    pub fn says(&self) -> Vec<Vec<(Option<u8>, Option<u8>)>> {
+        let one = |s: &str| (s.bytes().next().filter(|c| !b"aeiou".contains(c)), s.bytes().last().and_then(|c| b"aeiou".iter().position(|q| *q == c)).map(|i| i as u8));
+        self.mouth.split_whitespace().filter(|w| *w != "|").map(|w| w.split('.').map(one).collect()).collect()
+    }
+}
 
 /// Read a tune. What cannot be read is a fault, and a test finds it.
 pub fn steps(text: &str, unit: f32) -> Vec<Step> {
@@ -261,6 +290,18 @@ mod tests {
     use super::*;
 
     /// Every tune can be read, is as long as whole bars are, and stays where somebody could sing it.
+    #[test]
+    fn every_verse_has_a_mouth_for_every_note() {
+        let said = include_str!("../../life/mill/words.rs");
+        for (i, v) in VERSES.iter().enumerate() {
+            assert_eq!(v.says().len(), v.tune.steps().len(), "{}", v.by);
+            assert!(v.says().iter().flatten().all(|m| m.1.is_some() || m.0 == Some(b'm')), "{}", v.by);
+            // (they are those that are said there; and one knows them again)
+            assert!(said.contains(v.by), "nobody says {:?} any more", v.by);
+            assert_eq!(verse(&format!("Oh, {} ...", v.by)), Some(i as u8));
+        }
+        assert_eq!(verse("Good morning."), None);
+    }
     #[test]
     fn every_tune_can_be_read() {
         for t in ALL {

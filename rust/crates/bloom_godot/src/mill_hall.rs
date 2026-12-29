@@ -332,7 +332,7 @@ const WALL: f32 = -FRAC_PI_2;
 fn rounds(house: u8, plan: &Layout) -> Rounds {
     let k = great::black(house);
     let mut ways: Vec<Lay> = vec![];
-    let mut nodes = 0u8;
+    let mut nodes = 0;
     let mut node = || { nodes += 1; End::Node(nodes - 1) };
     let mut ring = |name: &str, p: Vec<Vec3>, floor: i8, speed: f32, places: usize, taken: usize| -> Ring {
         // (in three pieces, because nobody is at the end of a way and at its beginning at once)

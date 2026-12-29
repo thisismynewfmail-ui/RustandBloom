@@ -104,7 +104,8 @@ They come round from the feet up (`COMES`), with a flicker in the eyes long befo
 `FaceState::power` dims whatever is lit on a face; what is only painted there stays.
 
 That is the class. The row of the model says what goes later than usual, and how they are when it is over (`Dark`): the lamps of a lighthouse keeper are the last of him, somebody who was made to look one in the eye does it until there is nobody there, and one that goes by
-clockwork stops wherever it is, and sinks only a good while after. Asleep, on the mains or on a chair, they nod a little of the way there.
+clockwork stops wherever it is, and sinks only a good while after. What floats comes down with its rotors, and stands on what it has to stand on (`Hull::sunk`). Asleep, on the mains or on a chair, they nod a little of the way there, their lids come down after it, and what burns behind them goes up and down,
+each at a pace of its own; whoever is spoken to is there again in a second.
 
 ## What they do
 
@@ -112,6 +113,10 @@ At the end of `clips!`, and anybody may do them who has the hands: `SeeHand`, `T
 `Behold` (a head in both hands), `TakeUp`, `Punt`, `Curtsy`, `Shelve`, `Dust`, `Wring`, `Wink`, `Scan`, `SelfTest`, `WristRound`. Where they take effect is
 `Clip::beat`. The ones about an arm are written for the right hand doing it to the left arm; `Make::left` turns them round. While they
 do them their eyes are on it by themselves (`watched`). `Make::idles` says what each model does with nothing to do: what its row says, and for a third of the time what only that one does (`Own`).
+
+At work they do not go by the clock from one moment to the next (`Works::feels`): a basic unit does one thing, stops, and does the next; labour begins late and then with its whole weight; a nandroid is there at once, and waits; a
+service machine goes round to the centimetre. How much of that is a matter of the row (`pace`), and no two strokes are quite the same. But where something is struck, and where it begins anew, they are all of them in time, for that is
+when it is heard. Whoever does everything large also nods and bows large (`size`), unless there is something to be reached.
 
 A head that is being held sits where `Animator::cradle` says. On a bench (`Stance::Lie`) `Serviced` is something else again: somebody pulls at
 a wire, and a forearm goes up that nobody has told to (`benched`).

@@ -15,6 +15,7 @@ use crate::rng::Rng;
 pub mod crown;
 pub mod deep;
 pub mod grau;
+pub mod great;
 pub mod hearth;
 pub mod kit;
 pub mod kuro;

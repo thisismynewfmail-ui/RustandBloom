@@ -127,6 +127,7 @@ impl Trigger {
         let (muscle, skill) = (st.soc.p(PLAYER).muscle, st.soc.p(PLAYER).skill(Skill::Fight));
         let k = (0.75 + 0.5 * muscle + 0.35 * skill) * (1.0 - (arm.brawn - muscle).max(0.0) * 0.5) * if arm.how == How::Shock { 1.0 } else { 1.0 + 0.7 * charge };
         let reach = arm.reach + 0.5;
+        if let Some(p) = arm.piece.filter(|p| p.wrought != 0) { st.it_cracks(PLAYER, Vec3::new(eye.x, eye.y - 1.5, eye.z), &p) }
         let hit = match st.aim(eye, look, reach) {
             Aim::Person { id, h, side, dist, .. } if dist < reach => Some((id, h, side)),
             Aim::Beast { id, dist, .. } if dist < reach + 0.3 => Some((id, 0.5, 0.0)),

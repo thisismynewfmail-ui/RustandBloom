@@ -2280,7 +2280,10 @@ impl BloomWorld {
                     Event::Say { who, to, text, secs, loud } => {
                         let (name, pitch, broken, bag, dull) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO, false));
                         let at = Some(place(&self.cast, who)).filter(|p| *p != Vector3::ZERO).unwrap_or(conv::v3(bag));
-                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "dull" => dull, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => at }
+                        // (whoever hangs there and says a verse sings it, if there is a band to sing it with: that takes as long as it takes)
+                        let sung = crate::mill_band::sings(who, &text);
+                        let secs = if sung { secs.max(12.0) } else { secs };
+                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "dull" => dull, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => at, "sung" => sung }
                     }
                     Event::Call { whose, at, text, loud } => {
                         // (it is a voice that one may know, and there is nobody there)

@@ -717,6 +717,22 @@ mod tests {
             }
         }
     }
+    /// What a machine asks somebody for is said to them once, when it is time, whatever else it asks for afterwards; and there is as much play in a cuff as it was told last.
+    #[test]
+    fn whoever_is_asked_is_asked_once() {
+        use crate::score::{Ease, Score};
+        let rig = crate::rig::Rig::bare(4, 4);
+        let mut s = Score::new(&rig, 1);
+        s.seat(0, 0.0, 0.0, crate::rig::Spot::On(crate::kit::BASE, Vec3::Y), glam::Quat::IDENTITY, Ease::Line);
+        s.asks(0, 6.0, Ask::No);
+        s.asks(0, 2.0, Ask::Nod);
+        s.gives(0, 3.0, [0.2, 0.0, 0.0, 0.0]);
+        let p = rig.still();
+        let f = rig.solve(&p, &[]);
+        let at = |t: f32| s.held(&rig, &p, &f, &[], t).remove(0);
+        assert_eq!([0.0, 1.9, 2.1, 2.8, 3.0, 5.9, 6.0, 7.0].map(|t| at(t).asks), [None, None, Some(Ask::Nod), Some(Ask::Nod), None, None, Some(Ask::No), None]);
+        assert_eq!([1.0, 3.1].map(|t| at(t).play[0]), [0.0, 0.2]);
+    }
     /// Their left is at -x when they look along -z.
     #[test]
     fn left_is_left() {

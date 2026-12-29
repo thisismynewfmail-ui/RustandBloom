@@ -102,6 +102,8 @@ pub mod with {
     pub const BOTH: u32 = 16;
     /// the left one is meant, though there is a right one
     pub const LEFT: u32 = 32;
+    /// nobody sits on the chair yet: a trunk that is nobody's comes in by the flap (`in.2`) before anything else, sitting, and is set down there. (`Job::has` says what there is then)
+    pub const TRUNK_ON: u32 = 64;
 }
 
 /// How what is made of somebody lies on the cloth while nobody is at work on it, so that every machine puts it down where the next one looks for it: where the joint is that its limb begins at
@@ -843,13 +845,17 @@ impl Table {
     }
     /// The ring comes back over it, the ribs rise and meet in it; it is drawn up, and away. The last thing in a score, [`GOES`] long. Says when it is over.
     pub fn goes(&self, s: &mut Score, rig: &Rig, t: f32) -> f32 {
-        self.is_drawn_up(s, rig, t, Deed::Pass(0))
+        self.goes_by(s, rig, t, &way_out(self.at.into()))
+    }
+    /// The same by another way (`way`: where its trolley is, on the rail), for a machine that is wider than others.
+    pub fn goes_by(&self, s: &mut Score, rig: &Rig, t: f32, way: &[P3; 3]) -> f32 {
+        self.is_drawn_up(s, rig, t, Deed::Pass(0), way)
     }
     /// The same with nobody at it.
     pub fn goes_empty(&self, s: &mut Score, rig: &Rig, t: f32) -> f32 {
-        self.is_drawn_up(s, rig, t, Deed::Frame(0))
+        self.is_drawn_up(s, rig, t, Deed::Frame(0), &way_out(self.at.into()))
     }
-    fn is_drawn_up(&self, s: &mut Score, rig: &Rig, t: f32, deed: Deed) -> f32 {
+    fn is_drawn_up(&self, s: &mut Score, rig: &Rig, t: f32, deed: Deed, way: &[P3; 3]) -> f32 {
         let t = crate::pulse::on_beat(t);
         let wires = [rig.bone("cradle.wire.a.0"), rig.bone("cradle.wire.b.0")];
         let up = GATE[1] - UNDER;
@@ -879,7 +885,7 @@ impl Table {
             for w in wires { s.go(w, Dof::Long, a, dt, (WIRE + up - y) / WIRE - 1.0, Ease::Line); }
         }
         s.hum_to(lifts, secs, "arm.on.mill.winch", Spot::On(self.trolley, Vec3::ZERO), [0.35, 0.3], [0.8, 1.15]);
-        let way = crate::track::Track::new(&way_out(self.at.into()).map(Vec3::from), 1.0, false);
+        let way = crate::track::Track::new(&way.map(Vec3::from), 1.0, false);
         let (go, end) = (lifts + beats(0.75), t + GOES);
         const N: usize = 12;
         for i in 1..=N {

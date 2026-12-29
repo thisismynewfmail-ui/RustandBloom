@@ -277,7 +277,7 @@ impl Society {
         true
     }
     /// It lies on a way of the works from now on.
-    fn falls_on(&mut self, l: Place, t: u8, it: It, lot: u32) -> Tok {
+    fn falls_on(&mut self, l: Place, t: bloom_mill::flow::Tr, it: It, lot: u32) -> Tok {
         let mut d = Docket::default();
         self.reads_the_scales(&it, &mut d);
         self.works.mills.next_lot += (lot == 0) as u32;

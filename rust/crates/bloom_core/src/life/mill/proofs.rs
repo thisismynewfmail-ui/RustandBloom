@@ -300,7 +300,7 @@ fn whatever_is_done_to_it_it_works_again_next_day() {
         let souls: Vec<(u32, Id, Where)> = mill(&s, y).souls().collect();
         match kind {
             0 => { let st = r.below(g.posts.len()) as St; s.has_the_lever_down(y, Lever::Station(st), true, who); }
-            1 => { let w = r.below(g.ways.len()) as u8; s.has_the_lever_down(y, Lever::Way(w), true, who); }
+            1 => { let w = r.below(g.ways.len()) as bloom_mill::flow::Tr; s.has_the_lever_down(y, Lever::Way(w), true, who); }
             2 => { let c = r.below(circuit::NAMES.len()) as u8; s.has_the_lever_down(y, Lever::Mains(c), true, who); }
             3 => { let f = g.posts[r.below(g.posts.len())].floor; s.has_the_lever_down(y, Lever::Floor(f), true, who); }
             4 => { s.has_the_lever_down(y, Lever::All, true, who); }

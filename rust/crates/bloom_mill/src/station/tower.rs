@@ -461,7 +461,7 @@ fn head(k: &mut Bench, s: &Spec, d: &Dress) -> Id {
         k.cube_r([-3.0 * q, 4.86, -3.80], [5.9, 0.56, 0.80], [0.0, 0.0, -1.5 * q], d.cast);
         k.rivets([0.6 * q, 5.0, -4.30], [5.6 * q, 5.24, -4.30], [0.0, 0.0, -1.0], 9, 0.055, S::STEEL);
         for x in [-1.5f32, 1.5] { k.beam([x - 0.3, 6.62, -3.20], [x - 0.3, 5.0, -3.70], 0.05, 0.05, S::IRON); }
-        k.cube_r([-0.3, 5.98, -3.44], [4.7, 0.98, 0.06], [-14.0, 0.0, 1.4], d.card).sign(F::Front, if tue { "TUESDAY" } else { "MONDAY" }, 3, d.ink);
+        k.cube_r([-0.3, 5.98, -3.44], [4.7, 0.98, 0.06], [-14.0, 0.0, 1.4], d.card).kept(F::Front, if tue { "TUESDAY" } else { "MONDAY" }, 3, d.ink);
         // -------------------------------------------------------------- on the skull: what it keeps its strength in. No two of them are as large, and one of them is a weight that goes up and down
         let dome = |k: &mut Bench, at: P3, r: f32, h: f32, m: Stuff| {
             k.lathe(at, [0.0, 1.0, 0.0], &[[r, 0.0], [r, h * 0.12], [r * 1.05, h * 0.13], [r * 1.05, h * 0.18], [r, h * 0.19], [r, h * 0.66], [r * 1.05, h * 0.67], [r * 1.05, h * 0.72], [r * 0.94, h * 0.80], [r * 0.66, h * 0.93], [r * 0.24, h]], 16, m);
@@ -977,12 +977,15 @@ fn under_it(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, it: &It, d: &Berth) {
     // ------------------------------------------------------------------ the two hands
     let (mut l, mut r) = (s.hand_at(rig.arm("left"), t1 - 1.1), s.hand_at(rig.arm("right"), t1 - 0.9));
     let sides = [(-1.0f32, J::WristL, J::AnkleL, Part::ArmL, Part::LegL), (1.0, J::WristR, J::AnkleR, Part::ArmR, Part::LegR)];
-    let shoulder = |o: f32| Spot::limb(J::Chest, [o * 0.27 * k, 0.07 * k, 0.02]);
-    let inward = |o: f32| Way::Dir(Vec3::new(-o * 0.92, -0.10, -0.36));
+    // (over the shoulder, and the fingers down along the arm: they are as long as a neck is wide)
+    let shoulder = |o: f32| Spot::limb(J::Chest, [o * 0.30 * k, 0.09 * k, 0.02]);
+    let inward = |o: f32| Way::Dir(Vec3::new(-o * 0.24, -0.95, -0.14));
     for (h, (o, ..)) in [&mut l, &mut r].into_iter().zip(sides) {
         s.point(h, inward(o), 0.7);
         s.open(h, 0.9, 0.5, Ease::Soft);
-        s.to(h, shoulder(o).off([o * 0.34, -0.10, 0.10]), 1.25, Ease::Soft);
+        // (round them on the outside, for they are still turning)
+        s.to(h, Spot::at([x0 + o * 1.10, 3.95, OUT + 0.20]), 0.95, Ease::Soft);
+        s.to(h, shoulder(o).off([o * 0.30, 0.22, 0.04]), 0.55, Ease::Soft);
         s.wait(h, 0.25 * j.cruel);
         s.to(h, shoulder(o), 0.40, Ease::Oil);
         s.open(h, 0.20, 0.25, Ease::Snap);
@@ -1006,7 +1009,7 @@ fn under_it(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, it: &It, d: &Berth) {
         let e = d.rolls(s, t2 - 0.4, secs(2.3), &[[x0, 0.0, 0.0], [-1.2, 0.0, 0.0]], [0.0, 90.0], Ease::In);
         d.is_sent_off(s, e);
     }
-    // ------------------------------------------------------------------ tucked in: this wrist, that knee
+    // ------------------------------------------------------------------ tucked in: this elbow, that shoe
     l.t = t2 + 0.15;
     r.t = t2 + 0.30;
     let mut out: Vec<(f32, J, Part)> = [(-1.0, J::WristL, Part::ArmL), (1.0, J::WristR, Part::ArmR), (-1.0, J::KneeL, Part::LegL), (1.0, J::KneeR, Part::LegR)].into_iter().filter(|q| j.has & q.2.bit() != 0).collect();
@@ -1016,10 +1019,11 @@ fn under_it(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, it: &It, d: &Berth) {
     out.truncate(3);
     for (o, w, p) in out {
         let h = if o < 0.0 { &mut l } else { &mut r };
-        let at = Spot::limb(w, [0.0; 3]);
-        s.point(h, Way::Dir(Vec3::new(-o * 0.7, -0.7, 0.1)), 0.4);
+        // (from outside, by the elbow and by the shoe: nobody has anything to do at their lap)
+        let at = Spot::limb(match w { J::WristL => J::ElbowL, J::WristR => J::ElbowR, J::KneeL => J::AnkleL, _ => J::AnkleR }, [0.0; 3]);
+        s.point(h, Way::Dir(Vec3::new(-o * 0.94, -0.28, 0.12)), 0.4);
         s.open(h, 0.8, 0.2, Ease::Out);
-        s.over(h, at.off([o * 0.03, 0.0, 0.0]), 0.55, Ease::Soft, [o * 0.15, 0.10, 0.0]);
+        s.over(h, at.off([o * 0.03, 0.0, 0.0]), 0.60, Ease::Soft, [o * 0.34, 0.02, 0.0]);
         s.open(h, 0.12, 0.18, Ease::Snap);
         s.wait(h, 0.18);
         if p.arm() {
@@ -1036,7 +1040,7 @@ fn under_it(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, it: &It, d: &Berth) {
     for (h, (o, ..)) in [&mut l, &mut r].into_iter().zip(sides) {
         s.point(h, inward(o), 0.5);
         s.open(h, 0.55, 0.3, Ease::Soft);
-        s.over(h, shoulder(o).off([o * 0.03, 0.05, 0.02]), 0.7, Ease::Soft, [o * 0.16, 0.12, 0.0]);
+        s.over(h, shoulder(o).off([o * 0.03, 0.05, 0.02]), 0.7, Ease::Soft, [o * 0.34, 0.06, 0.0]);
         s.open(h, 0.25, 0.3, Ease::Soft);
     }
     // ------------------------------------------------------------------ in: as it goes up, and before it comes down again
@@ -1050,17 +1054,19 @@ fn under_it(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, it: &It, d: &Berth) {
     s.deed(blow + secs(2.6), Deed::Ask);
     if talks && j.option < 3 { s.say(blow + secs(3.6), Voice::Victim, "answer"); }
     s.lamp(lamp_on(rig, "glow.desk"), t3 - 0.5, 1.0, 1.35);
-    // ---- the last of it: the chin; and then nobody touches them
+    // ---- the last of it: a hand goes once over their hair, from the front to the back, as before a photograph; and then nobody touches them
     if j.has & Part::Head.bit() != 0 {
         let h = if s.dice.chance(0.5) { &mut l } else { &mut r };
         let o = if h.arm == rig.arm("left") { -1.0f32 } else { 1.0 };
-        h.t = h.t.max(t3 - secs(0.4));
-        let c = Spot::limb(J::Head, [o * 0.19, 0.02, 0.06]);
-        s.point(h, inward(o), 0.3);
-        s.to(h, c.off([o * 0.08, 0.05, 0.0]), 0.45, Ease::Soft);
-        s.open(h, 0.6, 0.2, Ease::Soft);
-        s.to(h, c, 0.25, Ease::Soft);
-        s.wait(h, 0.2);
+        h.t = h.t.max(t3 - secs(0.7));
+        let c = Spot::limb(J::Head, [o * 0.05, 0.22, -0.06]);
+        s.point(h, Way::Dir(Vec3::new(-o * 0.25, -0.90, 0.30)), 0.35);
+        s.open(h, 0.35, 0.3, Ease::Soft);
+        s.over(h, c.off([o * 0.10, 0.18, 0.0]), 0.55, Ease::Soft, [o * 0.25, 0.10, 0.0]);
+        s.to(h, c, 0.22, Ease::Soft);
+        s.to(h, c.off([0.0, 0.0, 0.15]), 0.40, Ease::Soft);
+        // (away to the side first)
+        s.to(h, c.off([o * 0.42, 0.14, 0.15]), 0.30, Ease::Out);
     }
     // (nobody is quite straight before the first of them)
     let turn = if bar { Quat::from_rotation_y(FRAC_PI_2) } else if j.option == 0 { Quat::from_rotation_y((s.dice.sign() * s.dice.range(5.0, 24.0)).to_radians()) } else { Quat::IDENTITY };
@@ -1229,6 +1235,14 @@ fn is_struck(s: &mut Score, rig: &Rig, j: &Job, it: &It, first: f32, half: Vec3,
     }
     away(s, rig, j, it, blows[last] + secs(1.15), half, q, [l, r], bar, talks);
 }
+/// How high somebody reaches who sits on the anvil and has been folded so far (0.8: they still hold their head up; 1: as far as they go), with their hair, from the floor.
+fn reaches(tall: f32, fold: f32) -> f32 {
+    let (fig, k, seat) = (crate::body::Figure::new(tall), tall / 1.65, glam::Affine3A::IDENTITY);
+    let free = fig.pose(&crate::body::Held { seat, fold, ..Default::default() }, 0.0);
+    let b = crate::squash::between(&free, &crate::squash::folded(&fig.build, 63, seat), fold);
+    BED + 0.30 * k + b.at[J::Head as usize].translation.y + 0.19 * k
+}
+
 /// It is not let fall. It comes down as a lift does, and is set down on them, and goes on.
 #[allow(clippy::too_many_arguments)]
 fn is_leant_on(s: &mut Score, rig: &Rig, j: &Job, it: &It, blow: f32, half: Vec3, turn: Quat, k: f32, hands: [Hand; 2], bar: bool, talks: bool) {
@@ -1241,13 +1255,14 @@ fn is_leant_on(s: &mut Score, rig: &Rig, j: &Job, it: &It, blow: f32, half: Vec3
     let mut t = next(j, 0.05, GEAR, it.off);
     while t < b(7.5) { it.with_a_blow(s, t, 1.0); t += secs(GEAR); }
     let room = Room::round(s, b(11.0), half, turn, k);
-    let head = BED + room.all.y * 1.94;
-    let edge = |ceiling: f32| ceiling - DEEP - UP;
+    let (up, down) = (reaches(j.tall, 0.80), reaches(j.tall, 1.0));
+    // (the die has a hollow in it: what touches their hair is its rim, and what presses them is what is up in the hollow)
+    let (rim, edge) = (|y: f32| y - UP, |ceiling: f32| ceiling - DEEP - UP);
     s.cue(b(8.0), What::Dread(1.0));
     s.say(b(8.6), Voice::Watcher, "lean");
     for (l, r) in it.lids { s.go(l, Dof::Y, b(7.6), 0.5, 0.0, Ease::Soft); s.go(l, Dof::Y, b(26.0), 1.0, -r * 0.30, Ease::Soft); }
     it.rope(s, b(6.4), secs(6.0), 0.55);
-    s.go(it.jaw, Dof::Y, b(7.0), secs(5.6), edge(head + 0.02), Ease::Oil);
+    s.go(it.jaw, Dof::Y, b(7.0), secs(5.6), rim(up + 0.01), Ease::Oil);
     s.hum_to(b(7.0), secs(5.6), "arm.on.mill.ram", Spot::On(it.jaw, Vec3::ZERO), [0.4, 0.6], [0.7, 0.5]);
     s.sees(0, b(7.4), Some(Spot::on(it.jaw, [0.0, 0.3, 0.0])));
     // ---- it touches them. For a while they really hold it
@@ -1263,8 +1278,9 @@ fn is_leant_on(s: &mut Score, rig: &Rig, j: &Job, it: &It, blow: f32, half: Vec3
     }
     if talks { s.say(b(13.2), Voice::Victim, "lean"); }
     s.hum_to(b(12.6), secs(10.4), "arm.on.mill.strain", Spot::On(it.jaw, Vec3::ZERO), [0.4, 0.8], [0.7, 1.1]);
-    s.go(it.jaw, Dof::Y, b(13.2), secs(3.2), edge(head - 0.06 * k), Ease::Notch(3));
-    s.fold(0, b(15.6), secs(1.6), 1.0, Ease::Oil);
+    // (it goes down in three notches, and they with it)
+    s.go(it.jaw, Dof::Y, b(13.2), secs(3.2), rim(down + 0.01), Ease::Notch(3));
+    s.fold(0, b(13.2), secs(3.2), 1.0, Ease::Notch(3));
     // ---- and then it goes on, a finger's breadth at a time
     let goes: &[f32] = match s.dice.int(0, 2) { 0 => &[0.30, 0.52, 0.72, 0.88, 1.0], 1 => &[0.22, 0.58, 0.80, 1.0], _ => &[0.40, 0.54, 0.90, 1.0] };
     for (i, to) in goes.iter().copied().enumerate() {
@@ -1306,8 +1322,7 @@ fn is_only_shown(s: &mut Score, rig: &Rig, j: &Job, it: &It, d: &Berth, blow: f3
     it.beats(s, j, 0.05, b(7.5), &nothing);
     let mut t = next(j, 0.05, GEAR, it.off);
     while t < b(7.5) { it.with_a_blow(s, t, 1.0); t += secs(GEAR); }
-    // (so high they are when they are folded up as far as that)
-    let stop = BED + 0.70 * k + s.dice.range(0.035, 0.085) - DEEP - UP;
+    let stop = reaches(j.tall, 1.0) + s.dice.range(0.05, 0.11) - UP;
     s.say(b(6.2), Voice::Head, "now");
     s.cue(b(6.6), What::Dread(1.0));
     s.sees(0, b(7.0), Some(Spot::on(it.jaw, [0.0, 0.3, 0.0])));

@@ -7,6 +7,7 @@ use super::wares::{Does, Way};
 use super::*;
 use crate::life::hands::Then;
 use crate::life::item::{CELL, HAND_LANTERN, OIL, WEAR0, WIRE};
+use crate::life::live::{Focus, React};
 use crate::life::person::Voice;
 use crate::life::plaint::Cue;
 use crate::life::stage::{Event, Noise, Plea, Stage};
@@ -59,6 +60,15 @@ pub struct Unsaid {
     cries: Vec<(u32, f32)>,
     /// on what the player's hand lies, and for how long
     pub(super) laid: (u32, f32),
+    /// which of the eight notes of each comes next, and what is being hummed: when, by the number of what she is in, and how high
+    pub(super) next: FxHashMap<u32, u8>,
+    pub(super) hum: Vec<(f32, u32, i8)>,
+    /// since when the player has been standing where they are; and how high up they were a moment ago, and are now
+    pub(super) stood: (f32, f32),
+    pub(super) high: f32,
+    /// what a lantern has shown one already; and which of them are in one room with another of their lot
+    pub(super) shown: Vec<u32>,
+    met: Vec<u32>,
 }
 /// Where whoever has one of them has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,12 +254,111 @@ impl Stage {
         })
     }
 
+    /// Two that came up the road under one lot, and are in one room again: each knows where the other is, for as long as that lasts. A hand opens, a light goes up, an eye turns; and not a word.
+    pub(super) fn they_know_one_another(&mut self) {
+        for no in std::mem::take(&mut self.unsaid.met) { if let Some(w) = self.soc.page_mut(no) { w.sees = None } }
+        let here = self.you.pos;
+        // (what is in a bag is in no room)
+        let mut v: Vec<(Place, u32, u32, Vec3)> = self.soc.wrought.values().filter(|w| w.lot != 0 && (Vec3::from(w.last.0) - here).length() < 30.0)
+            .filter(|w| w.last.1 == 0 || self.how_they_have_it(w.no, w.last.1) != Kept::Away).filter_map(|w| Some((w.works, w.lot, w.no, self.where_is_it(w.no)?.0))).collect();
+        v.sort_unstable_by_key(|q| (q.0, q.1, q.2));
+        for of in v.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)).filter(|q| q.len() > 1) {
+            for a in of {
+                let near = of.iter().filter(|b| b.2 != a.2).map(|b| (b.3, (b.3 - a.3).length())).min_by(|x, y| x.1.total_cmp(&y.1)).filter(|b| b.1 < 5.0);
+                let Some((at, _)) = near else { continue };
+                if let Some(w) = self.soc.page_mut(a.2) { w.sees = Some(at.into()) }
+                self.unsaid.met.push(a.2);
+            }
+        }
+    }
+
+    /// They are known. Whoever knew her, and sees what has become of her in somebody's hand or on their back, stops and looks, and says so; whoever signed for it looks somewhere else, and says something about the weather. One at a time, and each of them once in a quarter of an hour.
+    pub(super) fn they_are_known(&mut self) {
+        let here = self.you.pos;
+        let held: Vec<(u32, Id, Id, Id, Vec3)> = self.soc.wrought.values().filter(|w| w.last.1 != 0 && w.ware().way != Way::Body && (w.who != 0 || w.of != 0) && (Vec3::from(w.last.0) - here).length() < 30.0)
+            .filter(|w| matches!(self.how_they_have_it(w.no, w.last.1), Kept::Hand | Kept::Worn))
+            .filter_map(|w| Some((w.no, if w.who != 0 { w.who } else { w.of }, w.by, w.last.1, self.where_is_it(w.no)?.0))).collect();
+        for (no, her, signed, by, at) in held {
+            let v: Vec<Id> = self.live.iter().flatten().filter(|a| a.id != by && a.id != her && a.react.is_none() && !a.busy_with_you && a.chat.is_none() && a.say.is_none() && !a.anchored && (a.pos - at).length() < 7.5)
+                .filter(|a| a.seen.iter().any(|s| s.id == by && s.sure > 0.4 && s.t < 2.5) && !self.soc.too_young(a.id))
+                .filter(|a| a.id == signed || self.soc.p(a.id).tie(her).is_some_and(|t| t.known > 0.45) || self.soc.of_its_house(a.id, her)).map(|a| a.id).collect();
+            let Some(id) = v.into_iter().find(|i| self.unsaid.told(i ^ 0x2C17_0000 ^ no << 8, self.time, 900.0)) else { continue };
+            let p = whereis::chance(self.soc.seed, no, self.soc.clock.t, id as i64);
+            let text = if id == signed { words::WEATHER[(p * words::WEATHER.len() as f32) as usize % words::WEATHER.len()].to_string() } else { words::known(self.soc.page(no).map_or(&wares::WARES[0], |w| w.ware()), &self.soc.p(her).given, p) };
+            let now = self.time;
+            let Some(a) = self.get_mut(id) else { continue };
+            let eye = a.pos + Vec3::Y * 1.5;
+            if id == signed {
+                // (anywhere but there)
+                a.focus = Focus { at: a.pos * 2.0 - at + Vec3::Y * 2.2, who: 0, pull: 1.4, until: now + 3.0 };
+            } else {
+                a.react = React::Gawk { at: at + Vec3::Y, who: by, t: 3.5 };
+            }
+            self.speak_from(id, by, eye, text, 0.55);
+            return;
+        }
+    }
+    /// On the first of the month somebody who knows what everything is worth says what she would fetch herself now, to whoever has her by them. It has never been more.
+    pub(super) fn says_what_she_would_fetch(&mut self, no: u32, by: Id) -> Option<String> {
+        let c = &self.soc.clock;
+        let w = self.soc.page(no).filter(|w| w.kind == "valuer" && c.month_day() == 1)?;
+        let (month, was) = ((c.year() * 12) as i32 + c.month_index() as i32, w.tells);
+        if was.is_some_and(|t| t.0 == month) || by == 0 || self.soc.will(no, by) < UNWILLING { return None }
+        let q = self.soc.p(by);
+        let now = wares::resale(q.bag.iter().chain(q.hand.iter()).find(|s| s.no() == no)?).round().max(1.0);
+        let (n, before) = (was.map_or(now, |t| t.1.min(now)), was.map(|t| t.1));
+        self.soc.page_mut(no)?.tells = Some((month, n));
+        let say = |n: f32| { let t = crate::civ::phrase::number(n as usize); t[..1].to_uppercase() + &t[1..] };
+        Some(match before {
+            None => format!("It is the first. {}. That is what I should fetch today. I say it once a month.", say(n)),
+            Some(b) if n < b => format!("It is the first. {}. Last month it was {}.", say(n), crate::civ::phrase::number(b as usize)),
+            Some(_) => format!("It is the first. {}, as it was last month. One cannot say better than that.", say(n)),
+        })
+    }
+
+    /// How it is just where one of them is, for whoever says something of their own accord.
+    pub(super) fn how_it_is_there(&self, no: u32, by: Id, at: Vec3) -> Vec<words::When> {
+        use words::When::*;
+        let mut v = vec![];
+        let (hour, night, out) = (self.soc.clock.hour(), self.soc.clock.is_night(), !self.roofed(at));
+        v.push(if night { Night } else { Day });
+        if (4.5..6.5).contains(&hour) { v.push(Dawn) }
+        v.push(if out { Out } else { Indoors });
+        if out && self.soc.rain > 0.12 { v.push(Rain) }
+        match self.live.iter().flatten().filter(|a| a.id != by && (a.pos - at).length() < 12.0).count() { 0 => v.push(Alone), 1..=3 => {} _ => v.push(Crowd) }
+        let vel = if by == PLAYER { self.you.vel } else { self.get(by).map_or(Vec3::ZERO, |a| a.vel) };
+        if vel.length() > 0.8 { v.push(Walks) }
+        if by == PLAYER {
+            if self.time - self.unsaid.stood.0 > 20.0 { v.push(Stands) }
+            if (self.unsaid.stood.1 - at.y).abs() > 0.35 && vel.length() > 0.5 { v.push(Stairs) }
+        }
+        let Some(w) = self.soc.page(no) else { return v };
+        if w.set == 1 { v.push(Half) }
+        if self.soc.p(w.who).droid.as_deref().is_some_and(|d| d.charge < 0.2) { v.push(Low) }
+        if let Some(p) = self.soc.points(no, by, at.into()).filter(|_| w.kind == "lodestar") {
+            if p.lies { v.push(Lies) } else if p.still { v.push(Asleep) } else if p.far < 50.0 { v.push(Near) } else if p.far > 500.0 { v.push(Far) }
+        }
+        if let Some(d) = self.soc.p(by).home.map(|h| at - Vec3::from(self.soc.entry((h.town, h.lot)))).filter(|d| (12.0..60.0).contains(&d.length())) {
+            if out && vel.dot(d) > 0.5 * d.length() { v.push(Leaves) }
+        }
+        v
+    }
+
     /// One step of all of those near by who are awake in something: the lights that are carried, and one at a time has something to say.
     pub(super) fn they_go_on(&mut self, dt: f32, turn: u32) {
         self.unsaid.hush -= dt;
+        if !self.unsaid.hum.is_empty() { self.it_is_hummed() }
+        if turn % 40 == 13 && !self.soc.wrought.is_empty() {
+            self.they_know_one_another();
+            self.they_are_known();
+        }
         if turn % 10 != 3 {
             return;
         }
+        // (since when the player has been standing there; and how high up that was half a second ago)
+        let high = self.you.pos.y;
+        self.unsaid.stood = (if self.you.vel.length() > 0.3 || self.unsaid.stood.0 > self.time { self.time } else { self.unsaid.stood.0 }, self.unsaid.high);
+        self.unsaid.high = high;
         // (what they do is one thing, and what they say is another)
         self.they_see_to_it(0.5);
         self.carried_lights = self.lights_there_are();
@@ -283,12 +392,24 @@ impl Stage {
         if self.unsaid.hush > 0.0 || self.you.in_talk {
             return;
         }
-        if let Some((no, who, by, at, text)) = v.iter().copied().find_map(|(_, no, who, by, at)| self.calls_for_whose_she_is(no, who, by, at).map(|t| (no, who, by, at, t))) {
+        if let Some((who, by, at, text)) = v.iter().copied().find_map(|(_, no, who, by, at)| self.calls_for_whose_she_is(no, who, by, at).map(|t| (who, by, at, t))) {
             self.is_heard(who, by, at, text, 0.9);
+            return;
+        }
+        if let Some((who, by, at, text)) = v.iter().copied().find_map(|(_, no, who, by, at)| self.says_what_she_would_fetch(no, by).map(|t| (who, by, at, t))) {
+            self.is_heard(who, by, at, text, 0.45);
             return;
         }
         let now = self.soc.clock.t;
         self.unsaid.due.retain(|_, d| d.2 > now);
+        // ---- whoever has a full cell, and nothing to do, and is not shut away in the dark, hums
+        if let Some((_, no, _, by, at)) = v.iter().copied().find(|q| whereis::chance(self.soc.seed, q.1, now, 0x4E07) < 0.0016 && self.soc.p(q.2).droid.as_deref().is_some_and(|d| d.charge > 0.9)) {
+            if self.how_they_have_it(no, by) != Kept::Away && self.soc.will(no, by) > UNWILLING {
+                self.hums_them(no, at);
+                self.unsaid.hush = 9.0;
+                return;
+            }
+        }
         for (_, no, who, by, at) in v {
             let due = self.unsaid.due.get(&no).copied();
             let p = whereis::chance(self.soc.seed, no, self.soc.clock.t, 0x5A1D);
@@ -303,7 +424,8 @@ impl Stage {
             if will < UNWILLING && why != Some(Cue::Named) {
                 continue;
             }
-            let Some(text) = self.soc.what_it_says(no, why, to) else { continue };
+            let how = if why.is_none() { self.how_it_is_there(no, by, at) } else { vec![] };
+            let Some(text) = self.soc.what_it_says(no, why, to, &how) else { continue };
             self.is_heard(who, by, at, text, if by == PLAYER { 0.45 } else { 0.4 });
             break;
         }

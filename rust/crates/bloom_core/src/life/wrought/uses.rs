@@ -17,7 +17,7 @@ use crate::life::live::{dir_of, wrap, Live, React};
 use crate::life::mind::Goal;
 use crate::life::plaint::Cue;
 use crate::anim::Stance;
-use crate::life::stage::{Event, Stage};
+use crate::life::stage::{Event, Noise, Plea, Stage};
 use crate::life::talk::compass;
 use crate::life::tidings::Tone;
 use crate::time::HOUR;
@@ -134,8 +134,14 @@ impl Society {
         Some(Points { to, yaw: wrap(crate::life::live::yaw_of(Vec3::new(dx, 0.0, dz)) + wrong), far, lies, still: self.is_abed(to) })
     }
     /// How her eye stands then, for whoever looks that way: which of eight ways, and how wide open (`droid::wrought`).
-    fn how_she_looks(&self, no: u32, by: Id, from: [f32; 3], yaw: f32, t: f32) -> u8 {
+    pub(super) fn how_she_looks(&self, no: u32, by: Id, from: [f32; 3], yaw: f32, t: f32) -> u8 {
         let near = ware("lodestar").map_or(50.0, |w| w.num("near"));
+        // (somebody is there whom she came up the road with: for so long there is no other way to look)
+        let other = self.page(no).and_then(|w| w.sees).map(|q| Vec3::new(q[0] - from[0], 0.0, q[2] - from[2])).filter(|d| d.length() > 0.4);
+        if let Some(d) = other {
+            let a = wrap(yaw - crate::life::live::yaw_of(d));
+            return ((a / std::f32::consts::FRAC_PI_4).round() as i32 + 4).rem_euclid(8) as u8 + 16;
+        }
         let Some(p) = self.points(no, by, from) else { return 12 };
         // (she trembles when they come nearer)
         let stir = if p.far < near && !p.still && !p.lies { (t * 9.0).sin() * 0.35 } else { 0.0 };
@@ -173,6 +179,7 @@ impl Stage {
         let at = self.you.pos + Vec3::Y * 1.1;
         let Some(who) = self.soc.soul_of(no) else { return Used::says("There is nobody in it, and no light.") };
         self.events.push(Event::Sound { name: "click", at, loud: 0.3 });
+        self.one_of_her_notes(no, at, 0.26);
         if !self.soc.p(who).wakeful() {
             return Used::says("It stays dark. It wants a full cell, and knocking.");
         }
@@ -193,7 +200,10 @@ impl Stage {
         let was = w.set == 2;
         let now = up.unwrap_or(!was);
         w.set = if now { 2 } else { 0 };
-        if now != was { self.events.push(Event::Sound { name: "cloth", at, loud: 0.5 }) }
+        if now != was {
+            self.events.push(Event::Sound { name: "cloth", at, loud: 0.5 });
+            self.one_of_her_notes(no, at, 0.26);
+        }
         now
     }
     /// The brolly in the player's hand, if it is one: its number, and whether it is up.
@@ -227,6 +237,7 @@ impl Stage {
         let next = v[v.iter().position(|i| *i == now).map_or(0, |i| (i + 1) % v.len())];
         if let Some(w) = self.soc.page_mut(no) { w.points = next }
         self.soc.is_used(no, PLAYER);
+        self.one_of_her_notes(no, self.you.pos + Vec3::Y * 1.1, 0.24);
         let name = self.soc.p(next).name();
         let from = self.you.pos;
         let say = match self.soc.points(no, PLAYER, from.into()) {
@@ -264,6 +275,7 @@ impl Stage {
         let side = whereis::chance(self.soc.seed, no, s.id as f64 * HOUR, (s.q as i64) << 8 ^ s.data as i64) * 2.0 - 1.0;
         let worth = (s.value() * s.n as f32 * (1.0 + off * side)).max(0.0);
         self.events.push(Event::Sound { name: "click", at: self.you.pos + Vec3::Y * 1.1, loud: 0.25 });
+        self.one_of_her_notes(no, self.you.pos + Vec3::Y * 1.1, 0.24);
         self.soc.is_used(no, PLAYER);
         let mut say = if worth < 0.75 { format!("{}. Nothing.", capital(&s.name())) } else { format!("{}. {}.", capital(&s.name()), coins(worth)) };
         say += match s.q { 1 => " As good as new.", 2 => "", 3 => " It has been used.", 4 => " Worn.", _ => " Hardly worth carrying." };
@@ -296,6 +308,7 @@ impl Stage {
         let worst = self.me().wear.items.iter_mut().filter(|g| g.quality > 1 && g.wrought == 0).max_by_key(|g| g.quality).map(|g| { g.quality -= 1; g.def().name });
         if let Some(what) = worst {
             self.soc.is_used(no, PLAYER);
+            self.one_of_her_notes(no, self.you.pos + Vec3::Y, 0.24);
             return Used { say: format!("You hold it to your {what}, and it does the rest."), act: Some((Act::Sew, 2.0)), worn: true };
         }
         if self.me().body.treat(Med::Suture, skill, None, None) {
@@ -327,6 +340,7 @@ impl Stage {
         }
         self.soc.is_used(h.no, PLAYER);
         let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5);
+        self.one_of_her_notes(h.no, at, 0.30);
         let Some(w) = self.soc.page(h.no) else { return };
         let k = w.ware();
         let own = if w.of != 0 { self.soc.p(w.of).given.clone() } else { w.plate.clone() };
@@ -344,6 +358,47 @@ impl Stage {
             k.says[(whereis::chance(self.soc.seed, h.no, now, 0xD00) < 0.5) as usize].replace("{name}", &own)
         };
         self.speak_from(id, PLAYER, pos + Vec3::Y * 1.5, text, 0.8);
+    }
+
+    /// A stroke with a backbone, whether it meets anybody or not. The crack of it sends off whatever has ears and goes on four feet; and whoever stands close by, and has nothing to do with it, steps back.
+    pub fn it_cracks(&mut self, by: Id, at: Vec3, p: &Piece) {
+        let Some(k) = ware("backbone").filter(|_| p.wrought != 0 && p.class == bloom_arms::Class::Whip) else { return };
+        self.noises.push(Noise { at: at + Vec3::Y, loud: k.num("startles"), by, dire: false, plea: Plea::None });
+        self.one_of_her_notes(p.wrought, at + Vec3::Y, 0.35);
+        let (reach, now) = (k.num("reach"), self.time);
+        let v: Vec<Id> = self.live.iter().flatten().filter(|a| a.id != by && a.react.is_none() && !a.anchored && !a.put && a.stance == Stance::Stand && (a.pos - at).length() < reach + 0.8).map(|a| a.id).collect();
+        for id in v {
+            let Some(a) = self.get_mut(id) else { continue };
+            a.focus = crate::life::live::Focus { at: at + Vec3::Y, who: by, pull: 1.4, until: now + 1.2 };
+            a.react = React::Startle { t: 0.7 };
+            a.feel("fear", 0.15);
+        }
+    }
+    /// And when it meets somebody: one time in three it has what they held, and lays that at the feet of whoever has struck.
+    pub(in crate::life) fn it_has_what_they_held(&mut self, by: Id, who: Id, p: &Piece) {
+        let Some(k) = ware("backbone").filter(|_| p.wrought != 0 && p.class == bloom_arms::Class::Whip) else { return };
+        if whereis::chance(self.soc.seed, p.wrought, self.time as f64, who as i64) >= k.num("disarms") { return }
+        // (whoever is just having their turn is not among the others)
+        let at = |s: &Stage, id: Id| if id == PLAYER { Some(s.you.pos) } else { s.get(id).map(|a| a.pos).or_else(|| s.shade(id).map(|q| q.pos)) };
+        let (Some(from), Some(to)) = (at(self, who), at(self, by)) else { return };
+        let vel = (to - from).normalize_or(Vec3::Z) * 3.2 + Vec3::Y * 2.2;
+        if who == PLAYER {
+            let slot = self.you.slot;
+            let Some(mut s) = self.soc.p_mut(PLAYER).bag.slots.get_mut(slot).filter(|q| q.as_ref().is_some_and(|q| q.arms().is_some())).and_then(|q| q.take()) else { return };
+            s.owner = if s.owner == 0 { PLAYER } else { s.owner };
+            self.drop_at(s, from + Vec3::Y * 1.05, vel);
+            self.events.push(Event::Sound { name: "arm.drop", at: from, loud: 0.8 });
+            self.toast(Tone::Warn, "It goes round what you hold, and has it out of your hand.");
+            return;
+        }
+        let Some(i) = self.at.get(&who).copied() else { return };
+        let Some(mut b) = self.live[i].take() else { return };
+        if self.drop_arm(&mut b, vel) {
+            b.feel("surprise", 0.7);
+            b.feel("fear", 0.35);
+            if by == PLAYER { self.toast(Tone::Word, "It goes round what they hold, and has it out of their hand.") }
+        }
+        self.live[i] = Some(b);
     }
 
     /// A hand with a needle in it that has been left lying indoors has not been idle: in the morning something of that house is a grade better.
@@ -410,6 +465,7 @@ impl Stage {
             _ => {}
         }
         if let Some(no) = helm { self.somebody_looks_behind(no, dt) }
+        self.sticks_are_heard();
         // (those that others have in their hand)
         let theirs: Vec<(Id, u32, [f32; 3], f32)> = self.live.iter().flatten().filter(|a| a.hold.contains(&LODESTAR)).filter_map(|a| Some((a.id, self.soc.p(a.id).bag.iter().find(|s| s.id == LODESTAR && s.wrought != 0)?.wrought, a.pos.into(), a.yaw))).collect();
         for (by, no, at, yaw) in theirs {
@@ -417,6 +473,17 @@ impl Stage {
             if let Some(w) = self.soc.page_mut(no) { w.set = set }
         }
         self.knocks_in_the_dark();
+    }
+
+    /// The foot of a stick on the pavement, once for every two steps of whoever leans on it.
+    fn sticks_are_heard(&mut self) {
+        if (self.time * 2.0) as u32 % 2 == 0 { return }
+        let own = self.you.vel.length() > 0.4 && self.you.here;
+        let me = self.soc.p(PLAYER).bag.slots.get(self.you.slot).and_then(|s| s.as_ref()).filter(|s| own && s.id == WALKING_STICK && s.wrought != 0).map(|s| (s.wrought, self.you.pos));
+        let here = self.you.pos;
+        let v: Vec<(u32, Vec3)> = self.live.iter().flatten().filter(|a| a.hold.contains(&WALKING_STICK) && a.vel.length() > 0.4 && (a.pos - here).length() < 12.0)
+            .filter_map(|a| Some((self.soc.p(a.id).bag.iter().find(|s| s.id == WALKING_STICK && s.wrought != 0)?.wrought, a.pos))).chain(me).collect();
+        for (no, at) in v { self.one_of_her_notes(no, at, 0.16) }
     }
 
     /// She sees what her light falls on: who hides, who comes up from behind; and what she makes of one shows when somebody draws.
@@ -453,13 +520,41 @@ impl Stage {
             let comes = behind && d < k.num("behind") && a.vel.length() > 0.4 && a.vel.dot(-to) > 0.0;
             (hides || comes).then_some((d, a.id, hides))
         }).min_by(|a, b| a.0.total_cmp(&b.0));
-        let Some((_, who, hides)) = found else { return };
+        let Some((_, who, hides)) = found else { self.it_lies_in_her_light(no); return };
         if !self.unsaid.told(who, self.time, 60.0) { return }
         // (somebody who is only frightened she does not give away, if she thinks well enough of one: she turns aside, and says nothing)
         let afraid = self.soc.p(who).mood.fear > 0.5 && !self.get(who).is_some_and(|a| a.drawn);
         if hides && afraid && will > 0.5 { return }
         let says = if hides { k.says[0].to_string() } else { "Behind you. Somebody is coming up. They have seen the light.".to_string() };
         self.says_in_ones_ear(no, says, 0.35);
+    }
+
+    /// What one is looking for lies in her light first. Whoever goes slowly with a lantern hears of what is theirs and lies about there, of what is worth picking up, and of whoever lies there; of each thing once.
+    fn it_lies_in_her_light(&mut self, no: u32) {
+        if self.you.vel.length() > 2.0 || self.unsaid.hush > 0.0 { return }
+        let (here, eye) = (self.you.pos, self.you.eye);
+        let far = self.soc.shines(no).min(9.0);
+        let worth = ware("lantern").map_or(6.0, |w| w.num("worth"));
+        let mut v: Vec<(f32, u32, Vec3)> = self.things.iter().filter(|t| t.rest && t.age > 2.5 && (t.pos - here).length() < far && !self.unsaid.shown.contains(&t.id))
+            .filter(|t| t.stack.owner == PLAYER || t.stack.no() != 0 || t.stack.lump.is_some() || t.stack.value() >= worth).map(|t| ((t.pos - here).length(), t.id, t.pos)).collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let store = self.store.clone();
+        let mut r = crate::world::chunk::Reader::new(&store);
+        let Some((d, id, at)) = v.into_iter().find(|q| q.0 < 1.2 || crate::life::space::sight(&mut r, eye, q.2 + Vec3::Y * 0.15) > 0.4) else { return };
+        if self.unsaid.shown.len() > 60 { self.unsaid.shown.remove(0); }
+        self.unsaid.shown.push(id);
+        let Some(s) = self.things.iter().find(|t| t.id == id).map(|t| t.stack.clone()) else { return };
+        let to = at - here;
+        let ahead = Vec3::new(self.you.look.x, 0.0, self.you.look.z).normalize_or(Vec3::NEG_Z);
+        let (f, x) = (to.dot(ahead), to.dot(Vec3::new(-ahead.z, 0.0, ahead.x)));
+        let side = if f.abs() > x.abs() { if f > 0.0 { "In front of you" } else { "Behind you" } } else if x > 0.0 { "To your right" } else { "To your left" };
+        let steps = match (d / 0.75).round() as i32 { ..=1 => "at your feet".to_string(), 2 => "two steps".into(), 3 => "three steps".into(), n => format!("{n} steps") };
+        let what = match self.soc.soul_in(&s) {
+            Some(w) if self.soc.p(w).wakeful() => "It is somebody, and they are awake".to_string(),
+            _ if s.owner == PLAYER => format!("{}, and it is yours", capital(&s.said())),
+            _ => capital(&s.said()),
+        };
+        self.says_in_ones_ear(no, format!("There. {side}, {steps}. {what}."), 0.3);
     }
 
     /// A pair of eyes at the back of one's head: who has followed for a while, who draws, who comes up quietly.

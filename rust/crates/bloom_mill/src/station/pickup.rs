@@ -113,6 +113,11 @@ pub fn place(s: &Spec, n: u16) -> Affine3A {
     Affine3A::from_translation(at)
 }
 /// How a thing of that kind is there in such a place: where its limb begins, and how that is turned.
+/// Where a table hangs that has come by: the place on the floor of it, as it were, for it is on its rail, and that is higher than one can reach. Everything that lies on it is measured from there ([`gloves::on_cloth`]).
+pub fn stop(s: &Spec) -> Vec3 {
+    let y = cradle::GATE[1] - cradle::UNDER;
+    if s.house == 1 { V(6.80, y, -0.50) } else { V(-5.80, y, -0.50) }
+}
 pub fn lies(s: &Spec, kind: u8, n: u16) -> Affine3A {
     let g = Glove { arm: 0, tool: 0, f: [[0; 2]; 5], big: BIG, side: 1.0 };
     let h = held(&g, kind);
@@ -139,6 +144,11 @@ fn dress(s: &Spec) -> Dress {
 }
 const V: fn(f32, f32, f32) -> Vec3 = Vec3::new;
 
+/// Something written in the middle of a tile, and kept clean: numbers are there to be read.
+fn wrote(t: &mut crate::paint::Tile, s: &str, size: i32, c: u32) {
+    let w = s.chars().count() as i32 * 4 * size - size;
+    t.stencil((t.w - w) / 2, (t.h - 5 * size) / 2, s, size, c, 0.0);
+}
 fn build(k: &mut Bench, s: &Spec) {
     let w = dress(s);
     let m = side(s);
@@ -156,7 +166,7 @@ fn build(k: &mut Bench, s: &Spec) {
     // ---- the cornice over all of it, from end to end, and what it says; brackets, and the rail
     let top = high + 0.05;
     k.cube([0.0, top + 0.21, z + 0.14], [8.86, 0.42, 0.42], w.case).band(F::Sides, 0.36, 0.06, w.brass);
-    k.cube([x0, top + 0.20, z - 0.080], [2.10, 0.36, 0.022], if w.black { S::BLACK_IRON.rust(0.02, 4.0) } else { S::ENAMEL_GREEN }).sign(F::Front, "PICK UP", 2, if w.black { 0xB41E14 } else { 0xE4D9B0 });
+    k.cube([x0, top + 0.20, z - 0.080], [2.10, 0.42, 0.022], if w.black { S::BLACK_IRON.rust(0.0, 4.0) } else { S::ENAMEL_GREEN.rust(0.0, 4.0).run(0.0) }).draw(F::Front, |t, _| { for x in 0..t.w { for y in [0, t.h - 1] { if (x * 7 + y * 3) % 5 < 3 { t.put(x, y, [92, 46, 22, 255]); } } } }).draw(F::Front, |t, _| wrote(t, "PICK UP", 2, if w.black { 0xB41E14 } else { 0xE4D9B0 }));
     for (i, x) in [-4.10f32, -2.05, 0.0, 2.05, 4.10].into_iter().enumerate() {
         k.gut(&[(V(x, top + 0.30, z - 0.02), 0.040), (V(x, top + 0.40, z - 0.16), 0.032), (V(x, RAIL[1] - 0.02, RAIL[2]), 0.026)], 6, if i == 3 { S::COPPER_PIPE } else { w.bone });
     }
@@ -201,12 +211,19 @@ fn doors(k: &mut Bench, s: &Spec, w: &Dress) {
             let mid = [-DOOR[0] * 0.5, 0.0, 0.0];
             if n == LETTERS {
                 // it was somebody's front door once, or part of it: there is a flap in it, and it is painted as people paint what they come home to
-                k.cube(mid, [DOOR[0], DOOR[1], 0.030], if w.black { S::ENAMEL_RED.lit(0.7) } else { S::ENAMEL_GREEN.rust(0.10, 5.0) }).panel(F::Front, 0.06).stencil(F::Front, [0.06, 0.06], &(n + 1).to_string(), 1, 0xD8C890);
+                k.cube(mid, [DOOR[0], DOOR[1], 0.030], if w.black { S::ENAMEL_RED.lit(0.7) } else { S::ENAMEL_GREEN.rust(0.10, 5.0) }).panel(F::Front, 0.06);
+                k.cube([mid[0], 0.110, -0.0185], [0.300, 0.200, 0.009], if w.black { S::BLACK_IRON.rust(0.0, 4.0).lit(1.25) } else { S::ENAMEL.rust(0.0, 4.0).run(0.0) }).draw(F::Front, |t, _| wrote(t, &(n + 1).to_string(), 1, u32::from_be_bytes([0, w.ink[0], w.ink[1], w.ink[2]])));
                 k.cube([mid[0], -0.10, -0.018], [0.300, 0.090, 0.012], w.brass);
                 k.part("flap", [mid[0], -0.066, -0.026], |k| { k.cube([0.0, -0.032, 0.0], [0.250, 0.062, 0.008], w.brass); });
             } else {
                 let ink = u32::from_be_bytes([0, w.ink[0], w.ink[1], w.ink[2]]);
-                k.cube(mid, [DOOR[0], DOOR[1], 0.030], w.door).draw(F::Front, |t, _| t.frame(0, -0.8)).draw(F::Front, |t, _| t.frame(1, 0.5)).sign(F::Front, &(n + 1).to_string(), 1, ink);
+                k.cube(mid, [DOOR[0], DOOR[1], 0.030], w.door).draw(F::Front, |t, _| t.frame(0, -0.8)).draw(F::Front, |t, _| t.frame(1, 0.5));
+                // (a plate of enamel for the number: whoever has a ticket has to find it from the other side of the hall. What rust there is on it comes in from the screws)
+                let wide = if n < 9 { 0.200 } else { 0.300 };
+                k.cube([mid[0], 0.045, -0.0185], [wide, 0.230, 0.009], if w.black { S::BLACK_IRON.rust(0.0, 4.0).lit(1.25) } else { S::ENAMEL.rust(0.0, 4.0).run(0.0) }).draw(F::Front, |t, _| {
+                    for (x, y) in [(0, 0), (t.w - 1, 0), (0, t.h - 1), (t.w - 1, t.h - 1)] { t.put(x, y, [104, 52, 24, 255]); }
+                    wrote(t, &(n + 1).to_string(), 1, ink);
+                });
                 k.cube([mid[0], -0.170, -0.018], [0.130, 0.050, 0.008], w.brass);
                 k.cube([mid[0], -0.170, -0.0235], [0.112, 0.034, 0.003], PAPER);
             }
@@ -252,7 +269,7 @@ fn window(k: &mut Bench, s: &Spec, w: &Dress, top: f32) {
         k.part(&format!("stand{i}"), [p.x, STAND[1], p.z], |k| {
             k.lathe([0.0, -STAND[1] - 0.03, 0.0], [0.0, 1.0, 0.0], &[[STAND[0], 0.0], [STAND[0], STAND[1] - 0.03], [STAND[0] + 0.02, STAND[1] - 0.025], [STAND[0] + 0.02, STAND[1] + 0.02], [STAND[0] - 0.02, STAND[1] + 0.03]], 16, w.iron).clad(F::Top, S::HIDE.lit(0.8));
             // (a plate with a number on it, and what it is made to say)
-            k.cube([0.0, -0.13, -STAND[0] - 0.012], [0.34, 0.16, 0.012], w.door).sign(F::Front, ["A", "B", "C"][i as usize], 1, 0x222826);
+            k.cube([0.0, -0.13, -STAND[0] - 0.012], [0.34, 0.16, 0.012], w.door).draw(F::Front, |t, _| wrote(t, ["A", "B", "C"][i as usize], 1, 0x222826));
         });
     }
     // ---- a pole along the front with twelve hooks
@@ -263,7 +280,7 @@ fn window(k: &mut Bench, s: &Spec, w: &Dress, top: f32) {
     for (i, x) in [-1.0f32, -0.34, 0.34, 1.0].into_iter().enumerate() { k.cube([x0 + x * (HALF + 0.03), 1.62, z], [if i % 3 == 0 { 0.090 } else { 0.045 }, 3.24, 0.070], w.iron).band(F::Front, 0.0, 9.0, if i % 3 == 0 { w.brass } else { w.iron }); }
     k.cube([x0, 0.05, z], [HALF * 2.0 + 0.10, 0.10, 0.10], w.iron).band(F::Sides, 0.0, 9.0, S::HAZARD);
     k.cube([x0, 3.27, z + 0.02], [HALF * 2.0 + 0.15, 0.24, 0.14], w.iron);
-    k.cube([x0, 3.27, z - 0.058], [2.42, 0.20, 0.014], if w.black { S::BLACK_IRON.rust(0.02, 4.0) } else { S::ENAMEL }).sign(F::Front, "UNTIL FOUR O'CLOCK", 1, if w.black { 0xB41E14 } else { 0x7A2018 });
+    k.cube([x0, 3.27, z - 0.058], [2.46, 0.23, 0.014], if w.black { S::BLACK_IRON.rust(0.0, 4.0) } else { S::ENAMEL.rust(0.0, 4.0).run(0.0) }).draw(F::Front, |t, _| wrote(t, "UNTIL FOUR O'CLOCK", 1, if w.black { 0xB41E14 } else { 0x7A2018 }));
     // (and it hangs from the cornice by two straps)
     for x in [-HALF, HALF] { k.beam([x0 + x, 3.34, z + 0.05], [x0 + x, top + 0.18, 0.56], 0.05, 0.05, w.iron); }
     // ---- a clock on a bracket, that has only one thing to say; and its bell
@@ -283,7 +300,7 @@ fn window(k: &mut Bench, s: &Spec, w: &Dress, top: f32) {
     // ---- the blind, on its roller under the board
     k.part("roller", [x0, 3.10, z + 0.02], |k| { k.tube([-HALF + 0.02, 0.0, 0.0], [HALF - 0.02, 0.0, 0.0], 0.045, 9, NEWS.dyed(0x8A5030, 0.35)); });
     let blind = Stuff::new(if w.black { [0x101114, 0x18191D, 0x222328, 0x2E3036, 0x3C3E45, 0x4F525A] } else { [0x3A2412, 0x573619, 0x744A24, 0x8E5E31, 0xA87342, 0xC18C58] }, Weave::Cast).run(0.2).polish(0.02).grain(0.5);
-    k.part("blind", [x0, 3.07, z + 0.055], |k| { k.cube([0.0, -1.46, 0.0], [HALF * 2.0 - 0.06, 2.92, 0.008], blind).sign(F::Front, "GONE ROUND", 3, if w.black { 0xB41E14 } else { 0xE4D9B0 }); });
+    k.part("blind", [x0, 3.07, z + 0.055], |k| { k.cube([0.0, -1.46, 0.0], [HALF * 2.0 - 0.06, 2.92, 0.008], blind).draw(F::Front, |t, _| wrote(t, "GONE ROUND", 3, if w.black { 0xB41E14 } else { 0xE4D9B0 })); });
     k.part("hem", [x0, 3.07, z + 0.055], |k| { k.cube([0.0, -0.012, 0.0], [HALF * 2.0 - 0.04, 0.032, 0.026], w.brass); k.gut(&[(V(0.0, -0.02, 0.0), 0.006), (V(0.0, -0.14, 0.0), 0.005)], 4, S::HIDE); k.lathe([0.0, -0.13, 0.0], [0.0, -1.0, 0.0], &[[0.008, 0.0], [0.022, 0.016], [0.018, 0.034], [0.006, 0.040]], 7, w.bone); });
     // ---- light on them, from above, as in every shop
     for (i, x) in [-0.62f32, 0.62].into_iter().enumerate() {
@@ -1374,7 +1391,6 @@ impl Serves<'_> {
             s.goes(0, down, beats(1.3), gait(self.kind), self.j.tall, Spot::At(low), turn, Ease::Oil);
             let go = down + beats(1.5);
             self.walks(s, go, by - go, low, gate, beside, e);
-            self.hand(s, by - 0.4, by - go, gloves::wrist([beside.x + self.m * 0.2, 1.62, -1.55], [0.0, -0.75, -0.66], [-self.m * 0.5, 0.4, -0.5]), Ease::Soft, [0.0; 3]);
         } else {
             let x0 = lies(self.sp, self.kind, self.n as u16);
             let shifted = |v: Vec3, f: f32| Affine3A::from_translation(v + V(0.0, 0.05, 0.0)) * Affine3A::from_quat(Quat::from_rotation_y(f)) * Affine3A::from_translation(V(0.0, self.held.low, 0.0)) * Affine3A::from_quat(self.held.up);
@@ -1395,7 +1411,10 @@ impl Serves<'_> {
             self.w.h = h;
         }
         let home = self.at_counter();
-        self.along(s, down + beats(2.0), (home + at.x) * 0.5);
+        let set = down + beats(2.0);
+        let there = self.along(s, set, (home + at.x) * 0.5);
+        // (and the finger goes along with them, as long as the car does)
+        if self.size == Size::Goes { self.hand(s, there.max(set + 0.6), (there - set).max(0.6), gloves::wrist([beside.x + self.m * 0.2, 1.62, -1.55], [0.0, -0.75, -0.66], [-self.m * 0.5, 0.4, -0.5]), Ease::Soft, [0.0; 3]); }
     }
     /// They go there by themselves: out between two posts, and to whoever has come; and stand still, and look up.
     #[allow(clippy::too_many_arguments)]
@@ -1470,19 +1489,25 @@ impl Serves<'_> {
     }
     /// Off its table, along the rail, and behind its door; and the lamp over that goes from the one colour to the other.
     fn comes_in(&mut self, s: &mut Score) -> f32 {
-        let table = V(self.m * 5.62, 0.98, -0.52);
         if self.size == Size::Goes { return self.comes_up(s); }
-        self.i = s.making(Spot::At(table), self.held.up);
+        let (x0, over) = self.on_the_table();
+        let (_, q, table) = x0.to_scale_rotation_translation();
+        self.i = s.making(Spot::At(table), q);
         let end = self.along(s, 0.0, self.m * RUNS);
-        self.head(s, end, 1.4, V(self.m * 4.10, 2.65, -0.92), table, Ease::Soft);
+        self.head(s, end, 1.4, V(self.m * 4.10, 2.95, -0.92), table, Ease::Soft);
         let mut h = self.w.h;
-        let up = Affine3A::from_rotation_translation(self.held.up, table);
         let has = (end + 0.45).max(beats(2.2));
+        // ---- in between two of the ribs, from above; and out with it
         self.w.g.shape(s, 0.8, 0.6, &hands::WIDE, Ease::Soft);
-        self.w.g.goes(s, &mut h, up * self.held.lies.inverse() * Affine3A::from_translation(V(0.0, 0.16, 0.06)), has - 0.35, 1.3, Ease::Soft, [0.0; 3]);
-        self.w.g.goes(s, &mut h, up * self.held.lies.inverse(), has, 0.33, Ease::Oil, [0.0; 3]);
-        self.w.g.shape(s, has - 0.06, 0.2, &self.held.shut, Ease::Out);
-        self.w.g.takes(s, self.i, self.held.lies, has);
+        self.w.g.goes(s, &mut h, Affine3A::from_translation(V(0.0, 0.34, 0.0)) * over, has - 0.35, 1.3, Ease::Soft, [0.0; 3]);
+        self.w.g.goes(s, &mut h, over, has, 0.33, Ease::Oil, [0.0; 3]);
+        self.w.g.shape(s, has - 0.06, 0.2, &hands::claw(0.08), Ease::Out);
+        self.w.g.takes(s, self.i, over.inverse() * x0, has);
+        self.w.g.goes(s, &mut h, Affine3A::from_translation(V(0.0, 0.52, -0.10)) * over, has + 0.55, 0.5, Ease::Soft, [0.0; 3]);
+        // (on the way it comes to lie in the glove as it ought to)
+        let (_, q, p) = self.held.lies.to_scale_rotation_translation();
+        s.lay(self.i, has + 0.55, 0.55, Spot::On(self.w.g.tool, p), q, Ease::Soft, [0.0; 3]);
+        self.w.g.shape(s, has + 0.60, 0.4, &self.held.shut, Ease::Soft);
         self.w.h = h;
         s.say(has - 0.6, Voice::Head, "in you go");
         if self.size == Size::Large { return self.on_to_a_stand(s, has); }
@@ -1521,6 +1546,13 @@ impl Serves<'_> {
         self.tells(s, shut + 0.62, 180.0);
         self.hand(s, shut + 0.72, 0.12, gloves::wrist((q + V(0.05, -0.17, -0.18)).into(), [-0.1, 0.70, 0.70], [0.0, -0.70, 0.70]), Ease::Hit, [0.0; 3]);
         shut + 0.95
+    }
+    /// How it lies on a table that hangs there, and how the glove has hold of it from above.
+    fn on_the_table(&self) -> (Affine3A, Affine3A) {
+        let (at, turn) = gloves::on_cloth(self.kind);
+        let x = Affine3A::from_rotation_translation(turn, stop(self.sp) + Vec3::from(at));
+        let c = x.translation + glam::Vec3A::from(turn * V(0.0, if self.held.low + self.held.high > 0.3 { -0.20 } else { -0.04 }, 0.0));
+        (x, gloves::wrist([c.x - self.m * 0.05, c.y + 0.20, c.z + 0.05], [self.m * 0.20, -0.97, 0.0], [0.0, 0.0, -1.0]))
     }
     /// What is large is stood in the window.
     fn on_to_a_stand(&mut self, s: &mut Score, has: f32) -> f32 {
@@ -1592,7 +1624,7 @@ impl Serves<'_> {
             s.deed(beats(9.2), Deed::Out(0, 0));
             return beats(9.6);
         }
-        let table = Affine3A::from_rotation_translation(self.held.up, V(self.m * 5.62, 0.98, -0.52));
+        let (table, over) = self.on_the_table();
         let mut has = beats(3.4);
         if self.size == Size::Small {
             self.tells(s, beats(0.9), 360.0);
@@ -1632,10 +1664,15 @@ impl Serves<'_> {
             self.victim(s, has + 0.4, "again");
         }
         let end = self.along(s, has + 1.3, self.m * RUNS);
-        self.head(s, end, 1.6, V(self.m * 4.10, 2.65, -0.92), V(self.m * 5.6, 1.0, -0.5), Ease::Soft);
-        let t = beats(8.4).max(end + 0.3);
+        self.head(s, end, 1.6, V(self.m * 4.10, 2.95, -0.92), table.translation.into(), Ease::Soft);
+        let t = beats(8.6).max(end + 0.5);
         let mut h = self.w.h;
-        self.w.g.brings(s, &mut h, self.held.lies, table, t, t - has - 1.2, Ease::Soft, [0.0, 0.2, -0.2]);
+        // (it is turned in the hand as it is going to lie, and let down between two ribs)
+        let (_, q, p) = (over.inverse() * table).to_scale_rotation_translation();
+        s.lay(self.i, t - 1.3, 0.55, Spot::On(self.w.g.tool, p), q, Ease::Soft, [0.0; 3]);
+        self.w.g.shape(s, t - 1.3, 0.5, &hands::claw(0.08), Ease::Soft);
+        self.w.g.goes(s, &mut h, Affine3A::from_translation(V(0.0, 0.42, 0.0)) * over, t - 0.45, t - has - 1.6, Ease::Soft, [0.0, 0.2, -0.2]);
+        self.w.g.goes(s, &mut h, over, t, 0.42, Ease::Oil, [0.0; 3]);
         self.w.h = h;
         let (_, q, p) = table.to_scale_rotation_translation();
         s.lay(self.i, t, 0.03, Spot::At(p), q, Ease::Line, [0.0; 3]);

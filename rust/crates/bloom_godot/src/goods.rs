@@ -115,12 +115,15 @@ pub fn hold(bit: &mut Bit, on: &mut Gd<Node3D>, d: Option<&Drawn>, grip: &Affine
     bit.lit(light);
     true
 }
-/// As it is in somebody's hand: a stick holds on, and so does a brolly; and a key that is before one of its doors opens, a step too early.
+/// As it is in somebody's hand: a stick holds on, and so does a brolly; and a key that is before one of its doors opens, a step too early. Where another one of its lot is in the room a hand opens and a lamp goes up.
 pub fn in_use(soc: &Society, d: Drawn, at: [f32; 3]) -> Drawn {
+    let met = d.no != 0 && soc.page(d.no).is_some_and(|w| w.sees.is_some());
     let set = match d.kind {
         "stick" => 1,
         "brolly" if d.set != 2 => 1,
-        "latchkey" => if d.no != 0 && soc.before_its_door(d.no, at) { 0 } else { 2 },
+        "latchkey" => if met || d.no != 0 && soc.before_its_door(d.no, at) { 0 } else { 2 },
+        "stitch" if met => 0,
+        "lantern" if met && d.set == 1 => 2,
         _ => d.set,
     };
     Drawn { set, ..d }

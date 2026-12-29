@@ -310,6 +310,8 @@ pub(super) struct Grip {
     asked: Option<Ask>,
     /// how many other things they have done since they last did what only they do
     others: u8,
+    /// they kneel on whatever they have been set down on, and sit on their heels: so high the floor is in their own space, texels
+    kneels: Option<f32>,
 }
 
 /// The joints that give when somebody is held who has not the measurements for it: the back, and the two shoulders.
@@ -429,6 +431,10 @@ impl Grip {
     /// Is there a seat under them?
     pub(super) fn sits(&self) -> bool {
         self.hold.sits > 0.5
+    }
+    /// Do they sit on their own heels, and how high is what they kneel on, in their own space?
+    pub(super) fn kneels(&self) -> Option<f32> {
+        self.kneels
     }
     /// What is wanted of them, once: until something else is wanted, or for a while nothing.
     pub(super) fn asked_now(&mut self) -> Option<Ask> {
@@ -566,7 +572,7 @@ impl Animator {
         let bout = Bout { what: Effort::Listen, n: 0, t: 0.0, long: 0.2, side: 1.0, much: 0.0 };
         self.grip = Some(Box::new(Grip {
             node: h.seat, seat: h.seat.translation.into(), hold: h, fresh: true, clock: 0.0, seed: 0, bout, tone: Follow::default(), vigour: Follow::default(), want: Want::default(), limb: [Swing::default(); 4], near: Vec3::ZERO, sag: Wobble::default(), nod: Wobble::default(),
-            speed: Vec3::ZERO, yaw: 0.0, back: [Quat::IDENTITY; 7], gave: [Quat::IDENTITY; 7], slip: Vec3::ZERO, from: None, since: 0.0, alone: None, ache: (0.0, 9.0), pain: 0.0, glance: (0.0, 0), warned: false, asked: None, others: (self.phase.fract().abs() * 4.0) as u8,
+            speed: Vec3::ZERO, yaw: 0.0, back: [Quat::IDENTITY; 7], gave: [Quat::IDENTITY; 7], slip: Vec3::ZERO, from: None, since: 0.0, alone: None, ache: (0.0, 9.0), pain: 0.0, glance: (0.0, 0), warned: false, asked: None, others: (self.phase.fract().abs() * 4.0) as u8, kneels: None,
         }));
     }
     /// Out of what had them, into whatever comes next.
@@ -1176,7 +1182,7 @@ impl Animator {
     }
     /// How whatever has them has them, for whoever tells what they do.
     fn placed_in(&self, g: &Grip, free: [bool; 4]) -> Place {
-        if !self.has_trunk() { Place::Head } else if g.hold.sits > 0.5 { Place::Sits } else if self.lies_flat() { Place::Lies } else if g.hold.floor.is_some() { Place::Stands } else if (free[0] || free[1]) && !(free[2] && free[3]) { Place::Sits } else { Place::Hangs }
+        if !self.has_trunk() { Place::Head } else if g.hold.sits > 0.5 || g.kneels.is_some() { Place::Sits } else if self.lies_flat() { Place::Lies } else if g.hold.floor.is_some() { Place::Stands } else if (free[0] || free[1]) && !(free[2] && free[3]) { Place::Sits } else { Place::Hangs }
     }
     /// Ribs that go up and down for as long as there is somebody to look at them, -1 .. 1.
     fn breath_of(&mut self, d: &Drive, dt: f32) -> f32 {
@@ -1309,6 +1315,19 @@ impl Animator {
             let [_, _, _, ha, fi, _] = B::arm(side);
             pin(fi).filter(|_| pin(ha).is_none()).map(|p| (own(p.at), p.firm, (self.rest.at(ha) - self.rest.at(fi)).length()))
         });
+        // ---- set down on something flat, with their feet before them, one draws one's knees up. Nobody does that in a skirt (`HEM`): they kneel there and sit on their heels, and it lies over all of that
+        // (one of cloth, or one that is a part of them and does not give)
+        let stiff = d.make.and_then(|m| m.parts[1]).is_some_and(|p| habit::habit(p.class, p.model).skirted);
+        let skirted = self.cloth.is_some() || stiff;
+        let above = |p: Vec3| h.floor.map(|y| (hung(p).y + g.near.y - y) * 32.0);
+        let hip = above(self.rest.at(B::ThighL)).filter(|o| down.y < -0.7 && skirted && there[2] && there[3] && h.sits < 0.5 && *o < 0.30 * (long[2][0] + long[2][1]));
+        let kneels = hip.is_some();
+        // (their hips as high as a shin and what is over it; and so far their knees are under that, on whatever it is)
+        let shin = s.leg(1.0, 16.0).hb;
+        let sits = if stiff { long[2][0] * 0.98 + s.leg(1.0, 12.0).hf } else { s.leg(1.0, 5.0).hb + 2.0 * shin + 0.3 * k };
+        let rises = hip.map_or(0.0, |o| (sits - o).clamp(-5.0 * k, if stiff { 16.0 } else { 6.0 } * k));
+        let knees = ((hip.map_or(0.0, |o| o + rises) - s.leg(1.0, 12.0).hf) / long[2][0].max(1.0)).clamp(0.0, if stiff { 0.995 } else { 0.7 });
+        g.kneels = hip.map(|o| self.rest.at(B::ThighL).y - o);
         let mut aims: Vec<Aim> = Vec::with_capacity(12);
         for p in h.pins.iter().filter(|p| p.firm > 0.01) {
             let (at, firm) = (own(p.at), p.firm.clamp(0.0, 1.0));
@@ -1316,7 +1335,7 @@ impl Animator {
                 aims.push(Aim { on, off: p.off, at, least: 0.0, most: 0.0, firm });
                 continue;
             }
-            for i in (0..4).filter(|i| there[*i]) {
+            for i in (0..4).filter(|i| there[*i] && !(kneels && *i > 1)) {
                 let [par, a, b, c] = bones(i);
                 let on = BACK.iter().position(|x| *x == par).unwrap_or(0);
                 let off = self.rest.at(a) - self.rest.at(par);
@@ -1329,7 +1348,7 @@ impl Animator {
         }
         let mut r = BACK.map(|b| pose.rot[b.i()]);
         // (whoever draws themselves up by what has their wrists comes up as far as that; and the arms have to do it)
-        let up = Vec3::Y * (-g.want.sinks * k * tone).clamp(-h.lifts * 32.0, h.lifts * 32.0);
+        let up = Vec3::Y * ((-g.want.sinks * k * tone).clamp(-h.lifts * 32.0, h.lifts * 32.0) + rises);
         self.settle(&mut r, &mut g.back, &mut g.gave, &mut g.slip, up, &mut aims, dt, g.fresh);
         for (b, q) in BACK.into_iter().zip(r) {
             pose.rot[b.i()] = q;
@@ -1341,6 +1360,24 @@ impl Animator {
             }
         }
         let mut fr = Frames::solve(&self.rest, pose);
+        // ---- whoever lies on something has their head on it and not in it: the larger it is, the nearer their chin is to their breast
+        if h.floor.is_some() && down.y > -0.7 && fold < 0.3 && pin(B::Neck).is_none() && pin(B::Head).is_none() {
+            let e = [s.head_w * 0.5 - 0.3, s.head_d * 0.5 - 0.3];
+            for _ in 0..3 {
+                let m = fr.skin(&self.rest, B::Head.i());
+                let (mut low, mut at) = (0.0f32, Vec3::ZERO);
+                for n in 0..8 {
+                    let q = m.transform_point3(Vec3::new(if n & 1 == 0 { -e[0] } else { e[0] }, s.chin + if n & 2 == 0 { 0.8 } else { s.head_h - 0.4 }, if n & 4 == 0 { -e[1] } else { e[1] }));
+                    let o = above(q).unwrap_or(0.0);
+                    if o < low { (low, at) = (o, q); }
+                }
+                if low > -0.15 { break; }
+                let arm = at - fr.pos(B::Neck);
+                let turn = Quat::from_axis_angle(arm.cross(-down).normalize_or(Vec3::X), (-low / beside(arm, down).length().max(2.5 * k)).min(0.5));
+                pose.rot[B::Neck.i()] = (fr.rot(B::Chest).inverse() * turn * fr.rot(B::Neck)).normalize();
+                fr.update_from(&self.rest, pose, B::Neck.i());
+            }
+        }
 
         // ---- arms and legs
         let turn = Quat::from_mat3a(&g.node.matrix3);
@@ -1369,7 +1406,7 @@ impl Animator {
             // ---- as its works have it
             let mut goal = g.want.limb[i];
             // (whoever sits there has their legs before them, and little to do with them)
-            if !arm && h.sits > 0.0 { goal = [goal[0] * 0.2, goal[1] * 0.25, 0.0, goal[3] * 0.25]; }
+            if !arm && (h.sits > 0.0 || kneels) { goal = [goal[0] * 0.2, goal[1] * 0.25, 0.0, goal[3] * 0.25]; }
             for (n, a) in goal.iter_mut().enumerate() {
                 *a += shakes(g.clock, 8.2, (i * 5 + n) as f32) * (g.want.jitter * 1.4 + 2.2 * ill * ill);
             }
@@ -1446,8 +1483,10 @@ impl Animator {
             // ---- what is held of it, and how fast
             let mut to = Vec3::ZERO;
             let mut firm = 0.0f32;
-            if let Some(p) = pin(c) {
+            if let Some(p) = pin(c).filter(|_| arm || !kneels) {
                 (to, firm) = (own(p.at), p.firm.clamp(0.0, 1.0));
+                // (a large foot stands on the floor as well, and not in it, wherever its ankle was wanted)
+                if let Some(o) = above(to).filter(|_| !arm && down.y < -0.7) { to -= down * (self.rest.at(c).y - o).clamp(0.0, 3.0 * k); }
                 // (a strap gives, for whoever makes something of it; a clamp does not, the less the further it has shut)
                 if !arm { firm *= 1.0 - 0.6 * g.want.kicks[i - 2] * (1.0 - ease((firm - 0.70) / 0.28)); }
             }
@@ -1513,10 +1552,10 @@ impl Animator {
                 u = part_way(u, (at - root).normalize_or(u), w);
             }
             // (under a skirt legs stay together, and under it, whatever has hold of them and whatever they do about it: nobody's skirt goes up in here)
-            let hem = !arm && self.cloth.is_some();
-            let sits = if arm { 0.0 } else { ease(h.sits) };
+            let hem = !arm && skirted;
+            let sits = if arm { 0.0 } else if kneels { 1.0 } else { ease(h.sits) };
             // (on a seat a thigh lies on that, level, one beside the other; and what is below the knee hangs, as far as nothing has it)
-            if sits > 0.0 { u = part_way(u, base * Vec3::new(0.0, -0.06, -1.0).normalize(), sits); }
+            if sits > 0.0 { u = part_way(u, base * if kneels { Vec3::new(0.0, -knees, -(1.0 - knees * knees).sqrt()) } else { Vec3::new(0.0, -0.06, -1.0).normalize() }, sits); }
             if hem { u = under_the_hem(base, side, u, &[HEM[0][0], HEM[0][1] + (1.51 - HEM[0][1]) * sits, HEM[0][2]]); }
             // (torn at by something that has only half got hold of it a limp arm flies about; but no faster than that)
             let (was, reined) = (q.way.map(|w| base * w), arm && !begins && !g.fresh && firm < 0.98 && joint.is_none());
@@ -1525,7 +1564,8 @@ impl Animator {
             v = part_way(v, (there_ - mid).normalize_or(v), if firm > 0.0 { ease(firm) } else { 0.0 });
             // (an elbow that has been set stays as it has been set, as far as nothing has the wrist)
             if let Some(e) = Some(i).filter(|_| arm).and_then(|i| h.bent[i][0]) { v = part_way(v, Quat::from_axis_angle(hinge.normalize_or(base * Vec3::X), e.to_radians()) * u, 1.0 - ease(firm)); }
-            if hem { v = under_the_hem(base, side, v, &HEM[1]); }
+            if kneels && !arm { v = part_way(v, base * Vec3::new(side * -0.04, -0.03, 1.0).normalize(), 0.97); }
+            if hem { v = under_the_hem(base, side, v, &[HEM[1][0], HEM[1][1], if kneels { 1.50 } else { HEM[1][2] }]); }
             if reined { v = towards(was[1], v, 26.0 * dt); }
             q.way = [base.inverse() * u, base.inverse() * v];
             let end = mid + v * rl.length();
@@ -1593,12 +1633,21 @@ impl Animator {
                 let [_, _, ft, toe] = B::leg(side);
                 let limp = clamp_rot(falls, 0.35) * rx(-34.0);
                 let foot = limp.slerp(rx(-g.want.end[i] + jit) * ry(-side * 5.0), might);
+                // (the instep lies on the floor)
+                let foot = if kneels { rx(-66.0) } else { foot };
                 // (on a floor it stands, as flat as the ankle lets it, and comes up over the toes when it is taken off it)
                 let over = h.floor.map(|y| g.node.transform_point3(l.end / 32.0).y - y - self.rest.at(c).y / 32.0);
                 let on = over.map_or(0.0, |o| firm * (1.0 - ((o - 0.10 * k) / (0.14 * k)).clamp(0.0, 1.0)));
                 let ahead = turn * Vec3::NEG_Z;
                 let flat = turn.inverse() * Quat::from_rotation_y((-ahead.x).atan2(-ahead.z)) * rx(-(over.unwrap_or(0.0).max(0.0) * 260.0 / k).min(38.0)) * ry(-side * 7.0);
-                pose.rot[ft.i()] = foot.slerp(clamp_rot(l.lower.inverse() * flat, 1.1), on);
+                let flat = clamp_rot(l.lower.inverse() * flat, 1.1);
+                pose.rot[ft.i()] = foot.slerp(flat, on);
+                // (and with whatever they do about it the toes do not go through it either)
+                for much in [0.5, 1.0] {
+                    let tip = l.end + l.lower * pose.rot[ft.i()] * (self.rest.at(toe) - self.rest.at(ft));
+                    if down.y > -0.7 || above(tip).is_none_or(|o| o > 0.4 * k) { break; }
+                    pose.rot[ft.i()] = foot.slerp(flat, on.max(much));
+                }
                 pose.rot[toe.i()] = rx(12.0 * might * (1.0 - on) * drifts(g.clock * 2.1, 60.0 + i as f32));
             }
             if fold > 0.0 {
@@ -2162,6 +2211,53 @@ pub mod tests {
                     for c in 0..crate::body::drape::COLS { let q = of(B::knot(c, crate::body::drape::ROWS)); assert!(q.y < k[0].y + 3.5 * a.shape.s, "at {t:.2} the hem is {:.1} over the knee", q.y - k[0].y); }
                 }
             });
+        }
+    }
+
+    /// Put down on a tray with their feet before them one draws one's knees up; and whoever wears a skirt kneels there and sits on their heels, knees together, with all of it over that. Nothing of either
+    /// goes through the tray, whatever they do about it.
+    #[test]
+    fn nobody_goes_through_a_tray() {
+        for (class, skirt) in [(Class::Nandroid, true), (Class::Fembot, true), (Class::Fembot, false), (Class::Basic, false), (Class::Labor, false)] {
+            let mut r = Rng::new(31);
+            let (c, d) = (Cast::of(&crate::droid::founder(class, &mut r)), Droid::new(class, 0, &mut r));
+            let mut s = Figure::of(&d, c, 1.0).shape();
+            s.drape = skirt.then_some(crate::body::drape::Drape { from: 13.0, len: 14.0, flare: 0.7, stiff: 0.4, under: [0.0; 2], bell: false });
+            let (mut a, m) = (Animator::new(s, Style::of(false, 0.5, 0.4, 0.6), true, 5), Make::of(&d, &c));
+            let seat = Affine3A::from_translation(Vec3::new(3.0, 7.10, -2.0));
+            let pins = [-1.0f32, 1.0].map(|x| Pin { on: if x < 0.0 { B::FootL } else { B::FootR }, at: Vec3::new(3.0 + 0.055 * x, 7.08, -2.38), off: Vec3::ZERO, firm: 0.8 });
+            go(&mut a, &m, 9.0, &mut |_| Hold { seat, pins: pins.to_vec(), floor: Some(7.0), fight: 0.8, ..Default::default() }, &|d| (d.mood.fear, d.mood.anger) = (0.7, 0.3), &mut |a, t| if t > 0.8 {
+                let at = |b: B| a.node().expect("held").transform_point3(a.frames.pos(b) / 32.0) - Vec3::new(3.0, 7.0, -2.0);
+                for b in [B::ShinL, B::ShinR, B::FootL, B::FootR, B::ToeL, B::ToeR] { assert!(at(b).y > -0.035, "{class:?} {skirt} at {t:.2}: {b:?} is {:.1} cm under the tray", -at(b).y * 100.0); }
+                assert!((at(B::ShinL).x - at(B::ShinR).x).abs() < 0.30, "{class:?} {skirt}: the knees are apart");
+                if skirt {
+                    // (level before them, and back under them)
+                    let (hip, knee, foot) = (at(B::ThighL), at(B::ShinL), at(B::FootL));
+                    assert!(knee.z < hip.z - 0.24 && knee.y < 0.16 && foot.z > knee.z + 0.22 && foot.y < 0.13, "{class:?} at {t:.2}: hip {hip:.2} knee {knee:.2} foot {foot:.2}");
+                    for c in 0..crate::body::drape::COLS { let q = at(B::knot(c, crate::body::drape::ROWS)); assert!(q.y < hip.y + 0.06 && q.y > -0.06, "at {t:.2} the hem is {:.2} over the tray, and the knee {:.2}", q.y, knee.y); }
+                }
+            });
+        }
+    }
+    /// Whoever lies on a belt has their head on it, and not in it, however large it is and however they came to lie; and arms and legs as well.
+    #[test]
+    fn whoever_lies_there_lies_on_it() {
+        for class in Class::ALL {
+            for side in [0.0f32, 1.0, -1.0] {
+                let mut r = Rng::new(9);
+                let (c, d) = (Cast::plain(), Droid::new(class, if class == Class::Misc { 9 } else { 1 }, &mut r));
+                let (mut a, m) = (Animator::new(Figure::of(&d, c, 1.0).shape(), Style::of(false, 0.5, 0.4, 0.6), true, 5), Make::of(&d, &c));
+                if m.gear.rolls() || !a.has_leg(0) { continue; }
+                let seat = Affine3A::from_translation(Vec3::new(-4.0, 3.0, 6.0)) * habit::Habit::laid(side, a.shape.h / 52.8);
+                go(&mut a, &m, 8.0, &mut |_| Hold { seat, floor: Some(3.0), fight: 0.7, ..Default::default() }, &|d| d.mood.fear = 0.7, &mut |a, t| if t > 0.8 {
+                    let node = a.node().expect("held");
+                    let s = &a.shape;
+                    let skin = a.frames.skin(&a.rest, B::Head.i());
+                    let low = (0..8).map(|n| { let of = |k: i32, v: f32| if n >> k & 1 == 0 { -v } else { v }; node.transform_point3(skin.transform_point3(Vec3::new(of(0, s.head_w * 0.5 - 0.3), if n & 2 == 0 { s.chin + 0.8 } else { s.chin + s.head_h - 0.4 }, of(2, s.head_d * 0.5 - 0.3))) / 32.0).y }).fold(f32::MAX, f32::min) - 3.0;
+                    assert!(low > -0.035, "{class:?} on side {side} at {t:.2}: its head is {:.1} cm in the belt", -low * 100.0);
+                    for b in [B::HandL, B::HandR, B::ShinL, B::ShinR, B::FootL, B::FootR] { let y = node.transform_point3(a.frames.pos(b) / 32.0).y - 3.0; assert!(y > -0.05, "{class:?} on side {side} at {t:.2}: {b:?} is {:.1} cm in the belt", -y * 100.0); }
+                });
+            }
         }
     }
 

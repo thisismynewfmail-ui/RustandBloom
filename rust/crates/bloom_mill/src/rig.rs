@@ -7,7 +7,7 @@
 
 use crate::body::{Body, J};
 use crate::dice::Stirs;
-use crate::kit::{across, Bench, Bone, Face, Id, Lamp, Lump, Socket, BASE, TEXEL};
+use crate::kit::{across, Bench, Bone, Face, Hers, Id, Lamp, Lump, Socket, BASE, TEXEL};
 use crate::paint::{Rgba, Tile, HOLE};
 use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
 
@@ -245,6 +245,8 @@ pub struct Vert {
 pub const CREEPS: u8 = 1;
 /// It runs along its part's own -z, as far as the card is told in every picture (`ways.rs`): links of a chain, slats of a belt.
 pub const RUNS: u8 = 2;
+/// Its part has the colour of whoever is in the machine ([`Rig::hers`]), and that is laid over the paint.
+pub const HERS: u8 = 3;
 
 /// Where along a bend one looks how fast it runs, and what each look counts, to know how long it is (Gauss).
 const LOOKS: [(f32, f32); 8] = [(0.019_855_07, 0.050_614_27), (0.101_666_76, 0.111_190_52), (0.237_233_8, 0.156_853_32), (0.408_282_68, 0.181_341_89), (0.591_717_3, 0.181_341_89), (0.762_766_2, 0.156_853_32), (0.898_333_25, 0.111_190_52), (0.980_144_9, 0.050_614_27)];
@@ -275,6 +277,8 @@ pub struct Rig {
     pub open: Vec<u32>,
     /// what nobody walks through
     pub solid: Vec<[f32; 6]>,
+    /// parts that have a colour of whoever is in it, and which
+    pub hers: Vec<(Id, Hers)>,
     role: Vec<Role>,
     names: rustc_hash::FxHashMap<String, Id>,
     /// how many triangles it had when they were handed over
@@ -373,10 +377,11 @@ impl Rig {
             if b.arms.iter().any(|a| [a.upper, a.fore, a.wrist, a.tool].contains(&(i as Id)) || a.fingers.iter().any(|f| f.0 as usize == i)) { return Role::OfArm; }
             Role::Plain
         }).collect();
+        if !b.hers.is_empty() { for v in &mut verts { if b.hers.iter().any(|h| h.0 == v.bone) { v.mark = HERS; } } }
         // (the first of a name is meant, if there are two)
         let mut names = rustc_hash::FxHashMap::default();
         for (i, q) in b.bones.iter().enumerate() { names.entry(q.name.clone()).or_insert(i as Id); }
-        Rig { names, bones: b.bones, arms: b.arms, sideways: b.sideways, shortest: b.shortest, joins: b.joins, sockets: b.sockets, lamps: b.lamps, lumps: b.lumps, w, h, px, verts, idx, open, solid: b.solid, role, drawn: 0 }
+        Rig { names, bones: b.bones, arms: b.arms, sideways: b.sideways, shortest: b.shortest, joins: b.joins, sockets: b.sockets, lamps: b.lamps, lumps: b.lumps, w, h, px, verts, idx, open, solid: b.solid, hers: b.hers, role, drawn: 0 }
     }
 
     /// A part by its name.

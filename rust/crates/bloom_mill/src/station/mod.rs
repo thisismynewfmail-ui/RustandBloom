@@ -88,13 +88,18 @@ pub mod stand;
 pub mod cradle;
 pub mod cradle_asks;
 pub mod husk;
+pub mod husk_score;
+pub mod husk_lines;
 pub mod last;
 pub mod rasp;
 pub mod harp;
 pub mod saddler;
 pub mod pickup;
 pub mod proof;
+pub mod proof_score;
 pub mod graver;
+pub mod graver_score;
+pub mod graver_letters;
 pub mod parlour;
 pub mod fixture;
 pub mod customer_hands;
@@ -132,6 +137,8 @@ pub mod takes {
     /// metal, wire, oil, shell: by weight
     pub const LOAD: u8 = 32;
     pub const NOTHING: u8 = 64;
+    /// whoever is being made into something, on the table on which that is done, with all that belongs to it
+    pub const WORK: u8 = 128;
 }
 
 /// Something that can be asked of a machine at its desk.
@@ -556,8 +563,9 @@ pub fn place(id: &str, s: &Spec, n: u16) -> Option<glam::Affine3A> {
         _ => None,
     }
 }
+/// The machine that is called that; and where there is none yet, what stands there in its place ([`crate::plinth`]).
 pub fn by_id(id: &str) -> Option<&'static Make> {
-    ALL.iter().find(|m| m.id == id)
+    ALL.iter().find(|m| m.id == id).or_else(|| crate::plinth::ALL.iter().find(|m| m.id == id))
 }
 impl Make {
     /// Put one together.
