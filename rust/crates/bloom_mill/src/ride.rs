@@ -121,6 +121,14 @@ impl Net {
     pub fn after(&self, t: Tr) -> impl Iterator<Item = Tr> + '_ {
         (0..self.ways.len() as Tr).filter(move |b| self.on(t, *b))
     }
+    /// Which way something lies that lies on a belt or slides down a chute there: its two ends are on it, so far apart, and so it is turned little by little where the way turns.
+    pub fn lies(&self, t: Tr, s: f32) -> Vec3 {
+        const HALF: f32 = 0.24;
+        let w = self.way(t);
+        let (a, b) = ((s - HALF).max(0.0), (s + HALF).min(w.long()));
+        let d = w.at(b).0 - w.at(a).0;
+        if d.length_squared() > 1e-4 { d.normalize() } else { w.at(s).1 }
+    }
     /// How something stands that goes along a way: at which place, and which way it looks, upright. `came` is the way it was on before: whoever has only just gone past a switch
     /// still has their other wheel on that.
     pub fn stands(&self, t: Tr, s: f32, came: Option<Tr>) -> (Vec3, f32) {
@@ -513,6 +521,28 @@ mod tests {
     /// So far behind the simulation a picture is.
     const BEHIND: f64 = 0.05;
 
+    /// Whatever lies on a belt is turned little by little where the belt goes round a corner, and not from one picture to the next.
+    #[test]
+    fn what_lies_on_a_belt_turns_with_it() {
+        let toy = Toy::new(0, 5, Trade::TOWN, Rules::default());
+        let (net, mut n, mut most, mut had) = (net(&toy.g), 0, 0.0f32, 0.0f32);
+        for t in 0..toy.g.ways.len() as Tr {
+            let w = net.way(t);
+            if !matches!(w.kind, crate::flow::Kind::Belt | crate::flow::Kind::Chute) { continue; }
+            let (mut was, mut old) = (net.lies(t, 0.0), w.at(0.0).1);
+            for k in 1..(w.long() * 100.0) as usize {
+                let s = k as f32 * 0.01;
+                let (now, own) = (net.lies(t, s), w.at(s).1);
+                assert!((now.length() - 1.0).abs() < 1e-3, "{}: {now}", w.id);
+                // (where it goes back on itself there is no telling which way something lies)
+                if w.at((s - 0.24).max(0.0)).0.distance(w.at((s + 0.24).min(w.long())).0) > 0.25 { (most, n) = (most.max(was.angle_between(now)), n + 1); }
+                had = had.max(old.angle_between(own));
+                (was, old) = (now, own);
+            }
+        }
+        assert!(n > 1000 && most < 0.14, "{n}: {most} at once");
+        assert!(had > most * 1.5, "that would have been no trouble: {had}");
+    }
     /// Whoever is on a way is seen on that way at any moment between two steps, and goes along it at the pace at which it goes: a real works, for some minutes, at every picture.
     #[test]
     fn where_somebody_is_between_two_steps() {

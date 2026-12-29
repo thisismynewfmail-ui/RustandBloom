@@ -12,7 +12,7 @@ use crate::conv;
 use crate::works::{is_nobody, Here, Works};
 use crate::works_ways::Ways;
 use crate::world::BloomWorld;
-use bloom_core::life::mill::look::{Look, Piece};
+use bloom_core::life::mill::look::{Look, Piece, Seen};
 use bloom_core::life::mill::touch::There;
 use bloom_core::life::person::Id;
 use bloom_mill::flow::Tok;
@@ -221,7 +221,8 @@ impl Works {
         match h.who(p) {
             Some(id) if !is_nobody(id) => cast.face(id),
             Some(id) => cast.at(id).map(|a| a.0),
-            None => self.goods().at(h.key(p.tok)).or_else(|| ways.spot(h, p.tok)),
+            // (a limb or a block of which nothing is to be seen is not drawn at all, unless it is one of many)
+            None => self.goods().at(h.key(p.tok)).or_else(|| ways.spot(h, p.tok, matches!(p.is, Seen::Part(_) | Seen::Block(_)))),
         }
     }
 }
@@ -271,7 +272,7 @@ impl BloomWorld {
             if h.who(p).is_some_and(|i| !cast.is_seen(i)) { continue; }
             let Some(q) = self.works.drawn_at(&h, ways, p, cast).filter(|q| (*q - self.play.eye).length() < 40.0) else { continue };
             // (so fast it can go there: the wire goes as fast as somebody runs, and what falls falls)
-            let fast = match (how, at.as_str()) { ("on", "strip.store") => 7.5, ("kept", "hopper") => 12.0, ("on", "yard.hopper" | "mouth.hopper" | "pull.mouth" | "parts.wash" | "parts.mouth" | "weigh.parts" | "chute.breaking" | "jaws.heap" | "shredder.heap" | "magnet.furnace") => 4.5, _ => 3.0 };
+            let fast = match (how, at.as_str()) { ("on", "strip.store") => 7.5, ("kept", "hopper") => 12.0, ("on", "vault.store" | "parts.wash") => 7.5, ("on", "yard.hopper" | "mouth.hopper" | "pull.mouth" | "parts.wash" | "parts.mouth" | "weigh.parts" | "chute.breaking" | "jaws.heap" | "shredder.heap" | "magnet.furnace") => 4.5, _ => 3.0 };
             let by = format!("{how} {at} {far:.2}");
             let who = h.who(p).filter(|i| !is_nobody(*i));
             let name = format!("{} {}{}", word(p), p.tok, who.map_or(String::new(), |i| format!(" ({i})")));

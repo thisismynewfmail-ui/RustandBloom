@@ -591,7 +591,7 @@ impl Ways {
         let (at, yaw) = net.stands(tr, s, came);
         // ---- how it stands: upright, or as steep as the way does
         let turn = match how {
-            Mount::Bed | Mount::Slide | Mount::Cage => { let d = w.at(s).1; let x = Vec3::new(yaw.cos(), 0.0, -yaw.sin()); let x = (x - d * x.dot(d)).normalize_or(Vec3::X); Quat::from_mat3(&Mat3::from_cols(x, x.cross(d), -d)) }
+            Mount::Bed | Mount::Slide | Mount::Cage => { let d = net.lies(tr, s); let x = Vec3::new(yaw.cos(), 0.0, -yaw.sin()); let x = (x - d * x.dot(d)).normalize_or(Vec3::X); Quat::from_mat3(&Mat3::from_cols(x, x.cross(d), -d)) }
             _ => Quat::from_rotation_y(yaw),
         };
         if is_a_limb(p) {
@@ -1147,8 +1147,8 @@ impl Ways {
         [a, b, self.all.values().filter(|r| r.stand.is_some()).count(), self.goers.len(), self.stood.iter().filter(|q| q.shown).count()]
     }
     /// Where something on a way is that has no node of its own, in the world.
-    pub(crate) fn spot(&self, h: &Here, tok: Tok) -> Option<Vec3> {
-        self.all.get(&tok).filter(|r| r.beat == self.beat).map(|r| h.room.transform_point3(r.at.translation.into()))
+    pub(crate) fn spot(&self, h: &Here, tok: Tok, thing: bool) -> Option<Vec3> {
+        self.all.get(&tok).filter(|r| r.beat == self.beat && (!thing || r.among)).map(|r| h.room.transform_point3(r.at.translation.into()))
     }
     /// A frame with nobody in it: from its own space (the rail at nought) to the world, how fast it goes, and which way; nothing, if it has gone in somewhere.
     pub(crate) fn frame(&self, h: &Here, tok: Tok) -> Option<(Affine3A, f32)> {
