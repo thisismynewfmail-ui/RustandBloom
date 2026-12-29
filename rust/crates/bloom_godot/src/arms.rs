@@ -300,7 +300,7 @@ impl Arm {
         }
         let node = self.node.as_mut().expect("just hung there");
         node.set_transform(conv::xf(&body, 1.0));
-        node.set_layer_mask(layer);
+        conv::layers(node, layer);
         node.set_instance_shader_parameter("cell_light", &light.to_variant());
         let live = if s.load > 0 || f.weapon.load == 0 { 0.35 } else { 0.0 };
         node.set_instance_shader_parameter("pulse", &Vector4::new((live + s.charge * 1.6).min(2.0), s.heat, 1.0, 1.2 + s.charge * 7.0).to_variant());
@@ -339,7 +339,7 @@ impl Arm {
             }
             if let (Some((_, m)), Some((_, at))) = (&mut self.cargo[i], want) {
                 m.set_transform(conv::xf(&at, 1.0 / 32.0));
-                m.set_layer_mask(layer);
+                conv::layers(m, layer);
                 m.set_instance_shader_parameter("cell_light", &light.to_variant());
             }
         }
@@ -357,7 +357,7 @@ impl Arm {
         let (_, q, t) = at.to_scale_rotation_translation();
         let node = self.node.as_mut().expect("just hung there");
         node.set_transform(conv::xf(&Affine3A::from_rotation_translation(q, t), 1.0));
-        node.set_layer_mask(layer);
+        conv::layers(node, layer);
         node.set_instance_shader_parameter("cell_light", &light.to_variant());
         node.set_instance_shader_parameter("lamp_from", &Vector4::new(0.0, 0.0, 0.0, if light.w > 0.96 { 1.0 } else { 0.0 }).to_variant());
     }
@@ -412,7 +412,7 @@ impl Arm {
             self.lash = Some((m, k));
         }
         let Some((m, k)) = &mut self.lash else { return };
-        m.set_layer_mask(layer);
+        conv::layers(m, layer);
         m.set_instance_shader_parameter("cell_light", &light.to_variant());
         let mut rs = RenderingServer::singleton();
         for i in 0..bloom_arms::piece::LASH {

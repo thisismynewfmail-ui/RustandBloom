@@ -296,7 +296,7 @@ func key(e: InputEventKey) -> bool:
 					return true
 				if not place:
 					game.sound("click", 0.5)
-				h[2].call()
+				_carry_out(h[1], h[2])
 			break
 	return true
 

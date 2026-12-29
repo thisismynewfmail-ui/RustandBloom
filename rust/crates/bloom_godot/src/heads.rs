@@ -212,7 +212,7 @@ impl Heads {
             let step = std::mem::take(&mut o.owed);
             o.works(&rig, step, self.clock, night, rain, you, cast, dist, &mut self.floor, &mut self.heard, &mut |s| air.machine(s, &mut Blocks(Reader::new(store))));
             if let Some(n) = self.floor.node(MINE | o.prop as u64) {
-                n.set_layer_mask(if sits { 1 | 8 } else { 1 });
+                conv::layers(n, if sits { 1 | 8 } else { 1 });
             }
             if !o.dealt.is_empty() { o.lays_them_out(dist, parent, store) }
         }

@@ -505,6 +505,7 @@ func _hands(dt: float) -> void:
 		if kind == "person" and aimed["dist"] < 3.4:
 			game.meet(aimed["id"])
 		elif verbs.size() > 0:
+			_does(verbs[0])
 			game.outcome(world.act(0))
 		elif bears() > 0:
 			game.meet(bears())
@@ -518,6 +519,7 @@ func _hands(dt: float) -> void:
 				game.meet(aimed["id"])
 			else:
 				# (furniture has a third thing to it, now and then)
+				_does(verbs[2 if Input.is_key_pressed(KEY_SHIFT) and verbs.size() > 2 else 1])
 				game.outcome(world.act(2 if Input.is_key_pressed(KEY_SHIFT) and verbs.size() > 2 else 1))
 		elif bears() > 0:
 			made_of(bears())
@@ -726,6 +728,11 @@ func bears() -> int:
 ## (Not of whoever hangs in a scrap works, or rides through it in a cup: there the same button takes them down, or out.)
 func _opens(kind: String) -> bool:
 	return kind == "person" and not (aimed.get("works", false) and aimed.get("lift", false)) and aimed.get("droid", false) and aimed.get("dist", 9.0) < 3.4 and _held().is_empty() and not Input.is_key_pressed(KEY_SHIFT)
+
+
+## That is what one is about to do, and to what (`black_box.gd`).
+func _does(verb: String) -> void:
+	BlackBox.note("does: %s, to %s %s" % [verb, aimed.get("kind", "none"), aimed.get("id", aimed.get("key", ""))])
 
 
 ## What somebody is put together out of.

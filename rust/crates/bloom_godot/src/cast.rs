@@ -147,7 +147,7 @@ impl Held {
             }
         }
         if let Some(m) = &mut self.node {
-            m.set_layer_mask(layer);
+            conv::layers(m, layer);
             m.set_transform(conv::xf(&in_hand(grip, id as u16, right), 1.0 / 32.0));
             conv::lit(m, light);
         }
@@ -1078,7 +1078,7 @@ impl Cast {
             if let (Some(c), Some(a)) = (&mut d.collar, rig.anim.as_ref()) {
                 let at = a.frames.0[B::Neck.i()] * Affine3A::from_translation(Vec3::Y * NECK * a.shape.neck_r);
                 c.set_transform(conv::xf(&at, 1.0 / 32.0));
-                c.set_layer_mask(layer);
+                conv::layers(c, layer);
                 conv::lit(c, &d.lit);
             }
             if mill.is_some() || lie.is_some() && rig.anim.as_ref().is_some_and(|a| !a.has_trunk()) {

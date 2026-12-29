@@ -1514,7 +1514,7 @@ func _welcome(clear: float) -> void:
 	_part.fade(clampf((5.0 - _ward_t) * 1.5 - (0.5 if named else 0.0), 0.0, 1.0) * clampf(_ward_t, 0.0, 1.0) * room)
 	if _part.visible:
 		_part.hang(Vector2(0, y))
-		_part.keep([_ward, me["ward_is"]])
+		_part.keep([_ward, me.get("ward_is", "")])
 		y += 42.0
 	_lane.fade(clampf((4.0 - _street_t) * 2.0, 0.0, 1.0) * clampf(_street_t, 0.0, 1.0) * room)
 	if _lane.visible:
@@ -1524,7 +1524,7 @@ func _welcome(clear: float) -> void:
 
 func _paint_part(c: Pane) -> void:
 	UI.over(c, Vector2(size.x * 0.5, 0.0), _ward, 21, UI.ICE, "label", 1)
-	UI.over(c, Vector2(size.x * 0.5, 20.0), me["ward_is"], 13, Color(UI.TEXT, 0.85), "text", 1)
+	UI.over(c, Vector2(size.x * 0.5, 20.0), me.get("ward_is", ""), 13, Color(UI.TEXT, 0.85), "text", 1)
 
 
 func _paint_lane(c: Pane) -> void:

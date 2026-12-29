@@ -366,7 +366,7 @@ impl Bit {
         }
         if let Some(n) = &mut self.node {
             n.set_transform(conv::xf(&at(self.lo, self.hi), 1.0));
-            n.set_layer_mask(layer);
+            conv::layers(n, layer);
         }
         true
     }
@@ -393,7 +393,7 @@ impl Bit {
         }
         if let Some(n) = &mut self.node {
             n.set_transform(conv::xf(at, 1.0));
-            n.set_layer_mask(layer);
+            conv::layers(n, layer);
         }
     }
     /// The box it fills in its own space, metres, and where in that the joint is that it was on by: as soon as there is anything to be seen of it.
