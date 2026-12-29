@@ -405,7 +405,8 @@ fn somebody_is_let_down() {
     if let Some(h) = st.soc.works.mills.at_mut(y).expect("a works").crew.iter_mut().find(|h| h.post == "strip") { (h.relish, h.ways.bent) = (0.7, Bent::Keen); }
     let hand = st.soc.works.mills.at(y).expect("a works").crew.iter().find(|h| h.post == "strip").expect("somebody strips").clone();
     // (it is the dice that say who works there, and not everybody goes after somebody: this one does)
-    if let Some(h) = st.soc.works.mills.at_mut(y).and_then(|m| m.crew.iter_mut().find(|h| h.id == hand.id)) { (h.ways.bent, h.relish) = (Bent::Keen, 0.7); }
+    // (and it is the hour that says at which lever they stand: at this one)
+    if let Some(h) = st.soc.works.mills.at_mut(y).and_then(|m| m.crew.iter_mut().find(|h| h.id == hand.id)) { (h.ways.bent, h.relish, h.at) = (Bent::Keen, 0.7, Some(g.st("strip"))); }
     let lever = st.soc.lever_of(y, "strip").expect("a lever").0;
     let floor = st.floor_there(y, lever);
     // ---- somebody hangs on the loop of that floor, as near to the lever as there is a place to stand under them
@@ -427,6 +428,7 @@ fn somebody_is_let_down() {
     let (_, w, um, q) = under.expect("one can stand under the loop somewhere");
     for (k, id) in v.iter().enumerate() { hangs_at(&mut st.soc, y, w, um.saturating_sub(2_400_000 * k as u32), *id, 0); }
     (st.you.pos, st.you.eye) = (q, q + Vec3::Y * 1.62);
+    st.put_here(hand.id, lever);
     st.muster();
     assert!(st.get(v[0]).is_some_and(|a| a.put) && st.could_be_let_down(v[0]), "they hang there, in sight");
     let hope = st.soc.works.mills.at(y).and_then(|m| m.inside(v[1])).map_or(0.6, |i| i.hope);
@@ -440,7 +442,7 @@ fn somebody_is_let_down() {
     let held = |st: &Stage| st.soc.works.mills.ear.loose.first().map_or(0, |x| x.held);
     let mut t = 0.0;
     while held(&st) == 0 && t < 40.0 { st.tick(1.0 / 15.0); t += 1.0 / 15.0; }
-    eprintln!("after {t:.1} s {} has hold of them", st.soc.p(held(&st)).given);
+    eprintln!("after {t:.1} s {} has hold of them; whoever strips is at {:?}, they are at {:?}", st.soc.p(held(&st)).given, st.get(hand.id).map(|a| a.pos), st.get(v[0]).map(|a| a.pos));
     assert!(held(&st) != 0, "nobody has come after them");
     assert!(st.soc.works.mills.at(y).and_then(|m| m.hand(held(&st))).is_some_and(|h| h.relish > 0.2 && h.ways.bent != Bent::Soft));
     // ---- somebody makes them let go, and it is a short way out

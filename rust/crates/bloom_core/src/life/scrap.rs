@@ -84,8 +84,8 @@ impl Society {
         let Some(t) = self.towns.get(l.0 as usize) else { return vec![] };
         t.folk.iter().copied().filter(|i| {
             let q = self.p(*i);
-            // (those who hang on the wall down there are not for sale up here)
-            q.at[1] > self.entry(l)[1] - 9.0 && q.droid.as_ref().is_some_and(|d| d.owner == 0 && d.torso.is_none() && d.firm.is_none_or(|f| f == l) && matches!(d.berth, Berth::Set(..) | Berth::Free)) && self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) == Some(l)
+            // (those who hang on the wall down there are not for sale up here; and whoever is a block has a ticket of their own, among the blocks)
+            q.at[1] > self.entry(l)[1] - 9.0 && q.droid.as_ref().is_some_and(|d| d.owner == 0 && d.torso.is_none() && d.pressed.is_none() && d.firm.is_none_or(|f| f == l) && matches!(d.berth, Berth::Set(..) | Berth::Free)) && self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) == Some(l)
         }).collect()
     }
     /// What is asked for one of them.
