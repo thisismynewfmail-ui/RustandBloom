@@ -1,0 +1,7 @@
+gTill goods=attended_till heads=fembot:0 how=in off=1.75 look=1 hour=11 bare=1 pitch=-10 do=sale at=0.5,1.6,2.8,3.8 by=1
+gTerm goods=attended_terminal heads=nandroid:3 how=in off=1.9 look=1 hour=11 bare=1 pitch=-6 do=find at=0.8,2.2,3.4 by=1
+gFort goods=fortune_box heads=fembot:3 how=in off=1.9 look=1 hour=19 bare=1 pitch=2 do=tell at=1.4,3.4,4.6,6.0 by=1
+gBell goods=glass_bell_on_a_stand heads=fembot:1 how=in off=1.6 look=1 hour=16 bare=1 pitch=-4 do=look at=0.4,1.5,2.4 by=1
+gBasic goods=glass_bell_on_a_stand heads=basic:0 how=in off=1.6 look=1 hour=11 bare=1 pitch=-4 do=close at=0.8,2.2,3.6 by=1
+gNight goods=fortune_box heads=labor:2 how=in off=2.6 look=1 hour=23 bare=1 pitch=2
+gFour goods=attended_till,attended_terminal,fortune_box,glass_bell_on_a_stand shelve=4 off=4.2 apart=1.7 hour=11 bare=1 pitch=-6

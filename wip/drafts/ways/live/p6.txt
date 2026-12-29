@@ -1,0 +1,30 @@
+func go() -> void:
+	var m = l.mill()
+	d._late = 300.0
+	game.hud.visible = true
+	w.live(true, 1.0)
+	await m._mill_cubes()
+	w.live(false, 1.0)
+	if m.met.size() == 2:
+		var a: Vector3 = w.head_of(m.met[0])
+		var b: Vector3 = w.head_of(m.met[1])
+		var eye: Vector3 = (a + b) * 0.5 + Vector3(0.3, 0.5, 1.9)
+		game.hud.visible = false
+		await l.ready_there(eye, (a + b) * 0.5, 30.0)
+		await l.shot(eye, (a + b) * 0.5)
+		l.save("p_stacked", 1)
+	game.hud.visible = true
+	w.live(true, 1.0)
+	var id: int = await m._off_the_wall(m.met, false)
+	if id > 0:
+		await d._wait(1.0)
+		w.live(false, 1.0)
+		await l.shot_as_is()
+		l.save("p_under_the_arm", 1)
+		w.live(true, 1.0)
+		game.meet(id)
+		await d._wait(1.6)
+		await l.shot_as_is()
+		l.save("p_talks", 1)
+		game.shut_all()
+	print("bears ", game.player.bears(), " ", w.person(id).get("name", ""))

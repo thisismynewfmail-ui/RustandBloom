@@ -1,0 +1,9 @@
+#!/bin/bash
+# play: brings the private copy of the Godot project up to date (scripts, shaders, scenes from the main tree, the newest quick library)
+S=/tmp/claude-0/s/988394540130/scratchpad; R=${PLAY_FROM:-/home/user/RustandBloom}
+mkdir -p $S/play/godot/bin $S/play/tools
+( cd $R/godot && tar cf - --exclude=./bin --exclude=./.godot . ) | ( cd $S/play/godot && tar xf - )
+so=$(ls -t $R/rust/target/quick/build/bloom_godot/*/out/libbloom_godot.so 2>/dev/null | head -1)
+[ -n "$so" ] && cp -u "$so" $S/play/godot/bin/libbloom_godot.so
+cp $R/tools/shot.sh $S/play/tools/shot.sh
+ls -la $S/play/godot/bin

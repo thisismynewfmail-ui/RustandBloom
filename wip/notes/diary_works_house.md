@@ -1,0 +1,293 @@
+# What works_house said and did, in order (272 steps), until everything was paused on 28 December at 13:59
+
+**11:15** I'll start by reading the binding notes, whole.
+- 11:15 Bash: List scratchpad, notes and the quarry folder
+- 11:15 Bash: Show working tree state and recent commits
+- 11:15 Bash: List the notes with sizes
+- 11:15 Bash: Read the frame note
+- 11:15 Bash: Read the contract note
+- 11:15 Bash: Read working rules and interfaces
+- 11:15 Bash: Read the flow note
+- 11:15 Bash: Read buildings note, first part
+- 11:15 Bash: Read buildings note, second part
+- 11:15 Bash: Read props/machines note, first part
+- 11:15 Bash: Read props/machines note, second part
+- 11:15 Bash: Read light note sections 1 and 2
+- 11:15 Bash: Read saves note section 1
+- 11:15 Bash: Read how-to-build-a-station and left-behind notes
+- 11:15 Bash: Read the predecessor's mill.rs first half
+- 11:15 Bash: Read the predecessor's mill.rs second half
+- 11:15 Bash: Rest of the paper model and its scripts
+- 11:15 Bash: Read the hall viewer and list pictures
+- 11:16 Bash: List the mill workspace and the mood images
+- 11:16 Bash: List pictures and the build helper scripts
+- 11:16 Read: /tmp/claude-0/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/images/23.jpg
+- 11:16 Read: /tmp/claude-0/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/images/24.jpg
+- 11:16 Read: /tmp/claude-0/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/images/25.jpg
+- 11:16 Read: /tmp/claude-0/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/images/26.jpg
+
+**11:16** Good mood references. Now the predecessor's best picture.
+- 11:16 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/house/pics/a.png
+- 11:16 Bash: Look at bloom_mill crate layout, track and line
+- 11:16 Bash: Read the station table module
+- 11:16 Bash: Read dock, robin and plain station helpers
+- 11:16 Bash: Read station stand-ins for the upper floors
+- 11:16 Bash: Read station stand-ins for floors -14 and -21
+- 11:16 Bash: Read station stand-ins for the lower floors
+- 11:16 Bash: Read the drawing kit first part
+- 11:16 Bash: Read the drawing kit second part
+- 11:16 Bash: Read the drawing kit third part
+- 11:16 Bash: Read own building table macro and canvas
+- 11:16 Bash: Read machina.rs head and shared helpers
+- 11:16 Bash: Read the current recycling centre drawing
+- 11:16 Bash: Read the current reclamation yard and tests
+- 11:16 Bash: Read Kurogane reclamation yard drawing
+- 11:16 Bash: Read machina.rs tests
+- 11:16 Bash: Rest of the town yard drawing, and the state of the tree
+- 11:16 Bash: Check core crate dependencies and build scripts
+- 11:16 Bash: Read plan.rs first part
+- 11:16 Bash: Read place.rs and wear.rs
+- 11:16 Bash: Read ways.rs, the walker that opens rooms up
+- 11:16 Bash: Read ways.rs middle
+- 11:16 Bash: Read ways.rs last part and tests
+- 11:16 Bash: Read space.rs spans part
+- 11:16 Bash: Read space.rs paths part
+- 11:16 Bash: See how special buildings are raised and how lots are inspected
+- 11:16 Bash: Read arch definitions and room recipes
+- 11:16 Bash: Read lately.rs beginning
+- 11:16 Bash: Read lately.rs arrival and owed lots
+- 11:16 Bash: Read hanger, cup, belt and the rig struct
+- 11:16 Bash: Rig methods and bench API list
+- 11:16 Bash: Read the first book of stations, general part
+- 11:16 Bash: List headings of both station books
+- 11:16 Bash: Read the second book of stations, general part
+- 11:16 Bash: Read book A entries for vault and the foundry machines
+- 11:16 Bash: Read book B entries for vault and the foundry machines
+- 11:17 Bash: Print floor maps of the predecessor's METRO house
+- 11:17 Bash: Print lower floor maps of the METRO house
+- 11:17 Bash: Print floor maps of the KURO house
+- 11:17 Bash: Check what others have added to the tree
+- 11:17 Bash: Look at the flow prototype's plan
+- 11:17 Bash: Find the newest compiled libraries to link against
+- 11:18 Bash: Read the undoer station: where its ways out are
+- 11:18 Bash: Read the cuber and list sockets of all stations
+- 11:21 Bash: Book A: hopper, jaws, shredder, cuber, mangle
+- 11:21 Bash: Book A: stacker, magnet, furnace, ladle, cast, forge
+- 11:21 Bash: Look at block shapes
+- 11:21 Bash: Print names in the block sheet
+- 11:21 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/house/pics/sheet.png
+- 11:22 Bash: Set up my own workspace and compile the viewer
+
+**11:22** The loop works (9 s to compile the viewer). Let me look at the predecessor's house from several places to judge what to keep.
+- 11:22 Bash: Take two street pictures of the predecessor's house
+- 11:23 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/s1.png
+- 11:23 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/s2.png
+- 11:23 Bash: Take three interior pictures of the old model
+- 11:23 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/i1.png
+- 11:23 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/i2.png
+- 11:23 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/i3.png
+- 11:30 Bash: Sizes of racks and other props
+- 11:30 Bash: See which station builders are at work and on what
+- 11:33 Bash: Check whether the plan of ways is in the tree yet
+- 11:33 Bash: See sockets in the drafts of the station builders
+
+**11:33** The plan of ways has just arrived. Let me read it whole.
+- 11:33 Bash: Read the plan of ways
+- 11:33 Bash: Read the head of the flow engine and the plant module begun
+- 11:35 Bash: Read the rest of the stretch struct, the vault's rack grid and the furnace's sockets
+- 11:35 Bash: Write the numbers of the two houses
+- 11:39 Bash: Write the router that lays ways through the building
+- 11:39 Bash: Tidy the router and run its tests in a copy of the crate
+- 11:48 Bash: Write the rails: the Line, the loops, the spurs
+- 11:49 Bash: Write the first version of the layout module
+- 11:50 Bash: Write the first version of the new underground drawing
+- 11:51 Bash: Adapt the viewer to the new modules and compile
+- 11:51 Bash: Find why the mill crate does not compile against the old set
+- 11:51 Bash: Fix the serde mismatch and compile the viewer again
+
+**11:54** Both compile. Now look at the rails and the shaft from several places.
+- 11:54 Bash: Look down the shaft and across the foundry
+- 11:54 Bash: Place the Store and yard, take the two pictures again
+- 11:54 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/a1.png
+- 11:54 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/a2.png
+- 11:56 Bash: Write and run a checker for the rails
+- 11:57 Bash: Fix the rail bugs, two bay numbers in the plan, and check again
+- 11:58 Bash: Mend the way home, thin the columns, and check again
+- 11:59 Bash: Fix the crossing over the fires, rebuild the crate copy, check both houses
+- 12:03 Bash: See the panic in the kit and who changed it
+- 12:03 Bash: Look at the kit change and try again
+- 12:08 Bash: Guard the kit against painting bones, rebuild and check
+- 12:13 Bash: Put the first layout into the tree and check that the core compiles
+- 12:14 Bash: Check on the build in the tree
+- 12:16 Bash: Write the first street level and look at it by day and night
+- 12:16 Bash: Fix the name clash and take the street pictures
+- 12:17 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/s1.png
+- 12:17 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/s2.png
+- 12:19 Bash: Teach the layout to lay all the other ways, and try it on the municipal house
+- 12:30 Bash: Rewrite the router to be quick and test it
+- 12:32 Bash: See what has changed in the plan of ways
+- 12:32 Bash: Compare my copy of the plan with the tree's, and see how the works uses these ways
+- 12:33 Bash: Adapt to the changed plan and lay the municipal ways again
+- 12:43 Bash: See how far the router has got and how busy the machine is
+- 12:44 Bash: Look at the kinds of use and the last furniture lines
+- 12:44 Bash: Read a furniture builder and the modelling tools
+- 12:44 Bash: Look at the router's result
+- 12:46 Bash: Limit the search, time each way, run in the background
+- 12:46 Bash: Where the rest of the core knows these two houses
+- 12:46 Bash: See how the plant's desks and others use the layout
+- 12:46 Bash: Look at the router's progress
+- 12:46 Bash: Is my build still running?
+- 12:46 Bash: Rebuild and run the router with timings
+- 12:46 Bash: See what the picture and the simulation take from the layout
+- 12:46 Bash: Has anybody else changed my files in the tree?
+- 12:46 Bash: Merge others' edits, set up a careful push script
+
+**12:47** Now the ways themselves: belts, lifts, the washing line, and what they hang on.
+- 12:47 Bash: Write belts, lifts, pegs and holders for the ways
+- 12:48 Bash: Read who may open which door
+- 12:48 Bash: Read which lamps go out and which houses are public
+- 12:48 Bash: Router progress; read how a saved world is opened
+- 12:48 Bash: What could not be laid
+- 12:50 Bash: Fix the ends of belts, lay both houses, rebuild the viewer
+- 12:50 Bash: Read who is put into racks at the beginning, and how a head finds its place again
+- 12:50 Bash: Look at the state of the background build and router
+- 12:50 Bash: Re-read the numbers of the two houses
+- 12:50 Bash: Stop my two outdated router runs and re-read the course module
+- 12:50 Bash: Re-read the rails and the router
+- 12:50 Bash: Re-read the house drawing
+- 12:50 Bash: Re-read the street part and the tools
+- 12:50 Bash: Read the street part
+- 12:50 Bash: Read the viewer, the checker and the router's front end
+- 12:50 Bash: Outline of the file that draws the old houses
+- 12:50 Bash: Re-read the drawing kit
+- 12:50 Bash: Read the first part of the old drawing file
+- 12:50 Bash: Read the old municipal yard
+- 12:50 Bash: Read the old head wall and the black yard
+- 12:50 Bash: Read the tests about the old houses
+- 12:50 Bash: Re-read the contract about the building and the ways
+- 12:50 Bash: Read the page of interfaces that came later
+- 12:51 Bash: Re-read the later sections of the note on buildings
+- 12:51 Bash: Re-read the note on furniture and berths
+- 12:51 Bash: Is the machine library compiled yet?
+- 12:51 Bash: Which room names the rest of the game relies on
+- 12:51 Bash: Read how a drawn house is made walkable
+- 12:52 Bash: Read the plan's posts again
+- 12:52 Bash: Read the plan's ways again
+- 12:52 Bash: Read the rail, room, stair and prop helpers
+- 12:52 Bash: List the shapes and glowing blocks
+- 12:52 Bash: What the router could not lay this time
+- 12:53 Bash: Which stations are in the tree, and where the wall of heads puts its racks
+- 12:53 Bash: List the sockets of the stations as they are now
+- 12:53 Bash: How the wall of heads is made up
+- 12:53 Bash: How racks and places for heads are defined
+- 12:53 Bash: How the scales in the Intake are built
+- 12:53 Bash: Router progress and pictures of the scales
+- 12:54 Bash: Let belts go steeply and mouths reach through the machines; compile the router with its tool
+- 12:55 Bash: Rebuild with today's sockets and lay both houses
+- 12:56 Bash: Progress; and how furniture is strewn in a room
+- 12:56 Bash: Which pieces of furniture there are for a works
+- 12:57 Bash: Does anybody already use the desk
+- 12:57 Bash: How machines in a works are used today
+- 12:57 Bash: Read what others have asked for
+- 12:57 Bash: How the furniture of the fitters is written
+- 12:57 Bash: Read the modelling tools for furniture
+- 12:57 Bash: How furniture modules and the ledger are kept
+- 12:57 Bash: Where the words and sounds of a machine come from
+- 12:57 Bash: List the textures and motions there are
+
+**12:58** Now the furniture of the works itself: the desk every station is worked from, the frames with pegs, the shelves with what was in their pockets, the list of prices.
+- 12:58 Bash: Write the desk, the peg frames, the shelves of belongings and the price list
+- 12:58 Bash: Why has the machine library not been renewed
+- 12:59 Bash: Make the machine library quickly, without polish
+- 13:03 Bash: Compile the router and lay both houses
+- 13:03 Bash: How things are strewn about in a room
+- 13:03 Bash: What is done to a drawing before it is a house
+- 13:03 Bash: Progress of the router
+- 13:04 Bash: What could not be laid
+- 13:06 Bash: Lay the lower ring in the floor, and mend the causes of the ways that could not be laid
+- 13:06 Bash: Rebuild and lay both houses anew
+- 13:08 Bash: Write the holes, the gratings and what every way hangs from
+- 13:08 Bash: Which of my builds are running
+- 13:08 Bash: Stop my outdated run
+- 13:10 Bash: Read the sculpting tools and letters
+- 13:10 Bash: Look at the pictures I have, and the progress
+
+**13:10** Now the street side of both houses anew, with what stands in the rooms people are let into.
+- 13:12 Bash: Rewrite the street side of both houses
+- 13:12 Bash: Give every station its desk, and the yard its hoist over the roofs
+- 13:14 Bash: Write the furniture of both houses and hook everything together
+- 13:14 Bash: Compile the checker with the new house
+- 13:14 Bash: Compile again
+- 13:15 Bash: Check rails in the new house and compile the viewer
+- 13:16 Bash: Renew the machine library and compile the viewer
+- 13:16 Bash: See what the router could not do so far
+- 13:16 Bash: Let the router say how near it got, and come to a mouth from another side if one is shut
+- 13:17 Bash: How the table of furniture is kept from being renumbered
+- 13:17 Bash: What every piece of furniture is tested for
+- 13:17 Bash: How a board gets its words
+- 13:17 Bash: Put the furniture of the works into the game's tables
+
+**13:17** Now the words for the list of prices, the gestures at the desk, and a look at what the router left over.
+- 13:17 Bash: Write the list's words and see what is left to lay
+- 13:19 Bash: Take the goods hoist's ropes out of the search, and mend the rest
+- 13:19 Bash: Compile the router again
+- 13:20 Bash: Lay both houses again
+- 13:20 Bash: How a lot's posts and beds are listed
+- 13:20 Bash: How a house is stamped into the world
+- 13:20 Bash: Router progress
+- 13:23 Bash: Lay only what is missing, and take a first picture of the street front
+- 13:25 Bash: Lay what is missing
+- 13:25 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/st1.png
+- 13:25 Bash: Pictures of the Intake and the shop
+
+**13:26** Only one way is left in the whole of both houses. Let me look at the rooms.
+- 13:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/in1.png
+- 13:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/sh1.png
+- 13:27 Bash: Lay the last way: the empty frame back on to the rail
+- 13:28 Bash: Print where the rails over the furnace run
+- 13:29 Bash: Lay the last one
+- 13:30 Bash: Give every town its own colours, and compile
+- 13:31 Bash: Take the old yards out of the drawing file
+- 13:31 Bash: Remove the helpers nobody needs any more
+- 13:32 Bash: Adapt the tests of the old file and bring my files into the tree
+- 13:32 Bash: How reaching and falling are worked out
+- 13:33 Bash: Write the tests as sentences, and bring them in
+- 13:33 Bash: Compile the core with its tests
+- 13:33 Bash: Compile the viewer and look over the rail on the first floor down
+- 13:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/g7.png
+- 13:36 Bash: How far is the build
+- 13:36 Bash: Read who betters a house, and when a chimney smokes
+- 13:36 Bash: How temporary solid boxes are put into the world
+- 13:36 Bash: How somebody makes for a place
+- 13:37 Bash: What I need for the people who walk about in the works
+- 13:38 Bash: Stairs, keys, solid machines; and lamps, chimneys, wear and the council know the works
+- 13:38 Bash: A look at the breaking deck while the core is being compiled
+- 13:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/g40.png
+- 13:40 Bash: What does not compile, and whose is it
+- 13:41 Bash: Braziers in the foundry, lamps by the stairs; and the breaking deck again
+- 13:46 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/g40.png
+- 13:46 Bash: Looking up from the pit, and the black house from the street
+- 13:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/pit1.png
+- 13:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/kst.png
+- 13:47 Bash: Slimmer ribs, smaller braziers; into the tree
+- 13:47 Bash: Read how a saved world gets its land back
+- 13:47 Bash: What the atlas keeps of a lot
+- 13:48 Bash: State of the build; what a saved world holds
+- 13:48 Bash: Tools for moving everything over
+- 13:48 Bash: Bags, berths, perches; and how a house is built by hand
+- 13:48 Bash: How things lie about, and what a container is known by
+- 13:48 Bash: What else has to be moved in a saved world
+- 13:49 Bash: A saved world with old yards gets the works, once
+- 13:49 Bash: Is somebody building just now
+- 13:49 Bash: Check the names I have used
+- 13:50 Bash: The ring in the floor, and the gallery before the wall of heads
+- 13:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/g28.png
+- 13:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/g21.png
+- 13:53 Bash: Which letters there are; and how the build is
+- 13:54 Bash: Dress the walls: spines, pipes, ribs, drains, and the numbers of the floors
+- 13:54 Bash: The dressed galleries
+- 13:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/g28.png
+- 13:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/building/pics/g14.png
+- 13:57 Bash: Who holds the compiler
+- 13:58 Bash: Ask the questions of the tests here, while the core is being compiled
+- 13:58 Bash: Again, with the names told apart

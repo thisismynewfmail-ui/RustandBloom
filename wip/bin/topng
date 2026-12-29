@@ -1,0 +1,3 @@
+#!/bin/bash
+# topng in.ppm [in2.ppm ..]: makes .png files beside them
+for f in "$@"; do convert "$f" "${f%.ppm}.png" && rm -f "$f"; done

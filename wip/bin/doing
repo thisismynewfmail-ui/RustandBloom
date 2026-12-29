@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+# doing <agent id> [n]: what a builder has said and done last, with the time and what came of it
+import json,glob,sys
+i,n=sys.argv[1],int(sys.argv[2]) if len(sys.argv)>2 else 10
+f=glob.glob('/root/.claude/projects/-home-user-RustandBloom/*/subagents/**/*'+i+'*.jsonl',recursive=True)
+out,names=[],{}
+for l in open(f[0],errors='ignore'):
+    try: j=json.loads(l)
+    except Exception: continue
+    m=j.get('message',{}); t=j.get('timestamp','')[11:19]; c=m.get('content')
+    if not isinstance(c,list): continue
+    for x in c:
+        if x.get('type')=='text' and x['text'].strip() and m.get('role')=='assistant': out.append((t,'SAYS '+x['text'].strip().replace('\n',' ')[:700]))
+        elif x.get('type')=='tool_use': out.append((t,'DOES '+str(x['input'].get('description') or x['input'].get('command') or x['input'])[:230].replace('\n',' ')))
+        elif x.get('type')=='tool_result':
+            r=x.get('content'); r=' '.join(y.get('text','') for y in r if isinstance(y,dict)) if isinstance(r,list) else str(r)
+            out.append((t,'  -> '+r.strip().replace('\n',' | ')[-330:]))
+for t,x in out[-n:]: print(t,x)

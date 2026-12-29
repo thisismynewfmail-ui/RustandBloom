@@ -1,0 +1,10 @@
+rack goods=head_rack shelve=6 off=2.6 look=1 hour=11 bare=1 do=choose at=1.6,3.4,8.2 by=-1
+frame goods=waking_frame shelve=3 off=2.6 look=1 hour=11 bare=1 do=again at=1.0,3.0,4.6 by=0
+terminal goods=attended_terminal shelve=1 off=2.0 look=1 hour=11 bare=1 do=print at=1.2,3.4 by=1
+lampin goods=attended_light shelve=1 off=3.0 look=1 low=0.6 hour=22 bare=1 do=in at=0.6,2.2,3.6,4.4 by=1
+lampout goods=attended_light shelve=1 off=3.0 look=1 low=0.6 hour=22 bare=1 do=out at=1.2,3.4,4.6 by=1
+post goods=question_post shelve=1 off=2.2 look=1 hour=11 bare=1 do=hour at=0.6,1.4 by=1
+bell goods=glass_bell_on_a_stand shelve=1 off=2.0 look=1 hour=11 bare=1 do=close at=1.0,2.6 by=1
+niche goods=answering_box shelve=1 off=1.8 look=1 hour=11 bare=1 do=answer at=0.8,2.0 by=1
+fortune goods=fortune_box shelve=1 off=2.0 look=1 hour=11 bare=1 do=tell at=1.0,3.0,4.6 by=1
+heap goods=heap_of_heads shelve=3 off=2.4 look=1 hour=11 bare=1 do=look at=1.0,2.6 by=1
