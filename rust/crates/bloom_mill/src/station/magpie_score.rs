@@ -166,7 +166,8 @@ impl<'a> Bird<'a> {
     }
     fn pocket_at(&self, w: usize) -> Vec3 {
         let x = [-1.0f32, 1.0][w];
-        self.on([POCKET[0] * x, POCKET[1], POCKET[2]])
+        // (whoever is asleep has an arm hanging before it: it is come at from behind that)
+        self.on([POCKET[0] * x, POCKET[1], POCKET[2] + if self.j.awake { 0.0 } else { 0.11 }])
     }
 
     // ------------------------------------------------------------- how it moves
@@ -336,7 +337,8 @@ impl<'a> Bird<'a> {
     }
     /// Their arm on that side is held away from the pocket, or over it; or it hangs.
     fn arm(&self, s: &mut Score, t: f32, secs: f32, w: usize, how: Option<P3>) {
-        if self.j.has & [Part::ArmL, Part::ArmR][w].bit() == 0 { return; }
+        // (nobody who is asleep takes an arm away)
+        if self.j.has & [Part::ArmL, Part::ArmR][w].bit() == 0 || !self.j.awake { return; }
         let jw = [J::WristL, J::WristR][w];
         let x = [-1.0f32, 1.0][w];
         match how {
@@ -566,19 +568,19 @@ impl<'a> Bird<'a> {
         self.leans(s, self.t + 0.1, 0.3, 6.0, 0.0);
         self.waits(s, 0.08);
     }
-    /// It is dangled before them, just too far off; to and fro; and it watches what their eyes do.
+    /// It is dangled beside their face, just too far off; to and fro; and it watches what their eyes do.
     fn shows(&mut self, s: &mut Score, i: u8) {
         let side = s.dice.sign();
         let face = self.face(0.62);
-        let d = |x: f32| Vec3::new(-0.30 * x, -0.25, 0.60);
-        let (o, q) = self.tip_at(face + Vec3::new(0.10 * side, 0.06, 0.0), d(side), 10.0 * side);
+        let d = Vec3::new(-0.30 * side, -0.25, 0.60);
+        let (o, q) = self.tip_at(face + Vec3::new(0.40 * side, 0.06, 0.0), d, 10.0 * side);
         self.leans(s, self.t, 0.4, 14.0, 0.0);
         self.flies(s, 0.46 * self.pace, o, q, Ease::Soft, [0.55 * side * self.k.max(1.0).powi(2), 0.20, -0.20]);
         self.sees(s, self.t - 0.2, Spot::Thing(i, Vec3::ZERO));
         self.answers(s, self.t + 0.1, if self.thing(i).dear > 130 { "dear" } else { "mine" });
-        for n in 0..2 {
-            let v = if n % 2 == 0 { -side } else { side };
-            let (o, q) = self.tip_at(face + Vec3::new(0.24 * v, 0.03, 0.0), d(v), 16.0 * v);
+        // (never before it: they are to see it, and one is to see them see it)
+        for (n, x) in [0.58f32, 0.32].into_iter().enumerate() {
+            let (o, q) = self.tip_at(face + Vec3::new(x * side * self.k.max(1.0), 0.03 + 0.05 * n as f32, 0.0), d, if n == 0 { 18.0 } else { -8.0 } * side);
             self.flies(s, 0.42 * self.pace, o, q, Ease::Soft, [0.0, 0.06, 0.0]);
             self.waits(s, 0.16 * self.pace);
         }
@@ -959,7 +961,7 @@ impl<'a> Bird<'a> {
             stuck.push((i, high, slot));
             t = t.max(hit - 0.12) + s.dice.range(0.05, 0.25) * self.pace;
         }
-        // ---- it stays on for a moment longer than one would think. Something else comes, that nobody had thought of
+        // ---- it stays on for a moment longer than one would think
         let t = t + if v.is_empty() { 1.4 } else { 0.7 * self.pace };
         if v.is_empty() { self.answers(s, t - 0.8, "nothing"); }
         for w in 0..2 { self.arm(s, t + 0.6, 0.7, w, None); }
@@ -1148,7 +1150,7 @@ impl<'a> Bird<'a> {
             // ---- held out to one side of its own head, so that it can see them past it
             let side = if m % 2 == 0 { 1.0f32 } else { -1.0 };
             let face = self.face(0.62);
-            let (o, q) = self.tip_at(face + Vec3::new(0.05 * side, 0.02, 0.0), Vec3::new(-0.62 * side, -0.20, 0.42), 14.0 * side);
+            let (o, q) = self.tip_at(face + Vec3::new(0.36 * side * self.k.max(1.0), 0.02, 0.0), Vec3::new(-0.62 * side, -0.20, 0.42), 14.0 * side);
             self.leans(s, self.t, 0.3, 12.0, 0.0);
             self.flies(s, 0.36 * quick + 0.08, o, q, Ease::Soft, [0.50 * side * self.k.max(1.0).powi(2), 0.15, -0.20]);
             self.sees(s, self.t - 0.1, Spot::Thing(i, Vec3::ZERO));
@@ -1311,7 +1313,7 @@ impl<'a> Bird<'a> {
             let w = match back.from { from::POCKET_L | from::HAND_L => 0usize, from::POCKET_R | from::HAND_R => 1, _ => m % 2 };
             if m == 0 || back.dear > 130 {
                 let face = self.face(0.66);
-                let (o, q) = self.tip_at(face + Vec3::new(0.06 * side, 0.02, 0.0), Vec3::new(-0.45 * side, -0.25, 0.55), 10.0 * side);
+                let (o, q) = self.tip_at(face + Vec3::new(0.36 * side * self.k.max(1.0), 0.02, 0.0), Vec3::new(-0.45 * side, -0.25, 0.55), 10.0 * side);
                 self.flies(s, 0.46 * self.pace, o, q, Ease::Soft, [0.55 * side, 0.25, -0.15]);
                 self.sees(s, self.t - 0.15, Spot::Thing(i, Vec3::ZERO));
                 self.waits(s, 0.55 * self.pace);
@@ -1593,7 +1595,7 @@ impl<'a> Bird<'a> {
     }
 }
 
-/// How long it is about one thing and another when nobody is there, and what that is: two of them, never the same twice running.
+/// How long it is about one thing and another when nobody is there; and what that is: as many as there is time for, and never the same twice running.
 pub const ACT: f32 = 26.0;
 pub fn act(s: &mut Score, rig: &Rig, i: u64) {
     let j = Job { tall: 1.65, has: crate::body::WHOLE, awake: true, cruel: 0.6, seed: i, ..Default::default() };
