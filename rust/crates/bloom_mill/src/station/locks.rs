@@ -672,7 +672,6 @@ fn act(s: &mut Score, rig: &Rig, i: u64) {
                 let q = b(&format!("{hand}.f{i}"));
                 s.go(q, Dof::RX, t + 0.42 * n as f32, 0.10, -26.0, Ease::Out);
                 s.go(q, Dof::RX, t + 0.42 * n as f32 + 0.14, 0.2, 0.0, Ease::Soft);
-                s.sound(t + 0.42 * n as f32 + 0.05, "arm.mill.tic", Spot::on(q, [0.0; 3]), 0.0, 1.0);
                 s.sound(t + 0.42 * n as f32 + 0.05, "arm.mill.points", Spot::on(q, [0.0; 3]), 0.25, 1.0 + 0.06 * n as f32);
             }
             s.go(face, Dof::RY, t, 2.1, -14.0, Ease::Line);
