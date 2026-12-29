@@ -438,7 +438,13 @@ fn somebody_is_let_down() {
     // ---- somebody hangs on the loop of that floor, as near to the lever as there is a place to stand under them
     let v: Vec<Id> = [Class::Nandroid, Class::Fembot].into_iter().map(|c| somebody(&mut st.soc, y.0, c)).collect();
     // (one stands where whoever has that lever comes past on their way to the stairs: not everywhere under the loop is a floor that anybody gets to on foot)
-    st.put_here(hand.id, lever);
+    // (they have two levers, and may have been at the other one, a floor further down, with somebody in it: now they are here, and have nothing in hand)
+    let comes_here = |st: &mut Stage| {
+        st.put_here(hand.id, lever);
+        if let Some(m) = st.soc.works.mills.at_mut(y) { for t in m.tasks.iter_mut().filter(|t| t.1.hands == hand.id) { t.1.hands = 0; } if let Some(h) = m.crew.iter_mut().find(|h| h.id == hand.id) { h.at = Some(g.st("strip")); } }
+        if let Some(a) = st.get_mut(hand.id) { a.halt(); a.pos = lever; }
+    };
+    comes_here(&mut st);
     let legs = { let a = st.get(hand.id).expect("at the lever"); st.legs(a) };
     let (store, stairs) = (st.store.clone(), st.soc.by_the_stairs(lever, Vec3::from(st.soc.entry(y))));
     let (way, good) = st.space.path(&store, lever, *stairs.first().expect("there is a stair on every floor"), 1.0, &legs, 20_000);
@@ -461,8 +467,8 @@ fn somebody_is_let_down() {
     assert!(far < 7.0, "nobody who hangs there comes nearer than {far} metres to where one can stand");
     for (k, id) in v.iter().enumerate() { hangs_at(&mut st.soc, y, w, um.saturating_sub(2_400_000 * k as u32), *id, 0); }
     (st.you.pos, st.you.eye) = (q, q + Vec3::Y * 1.62);
-    st.put_here(hand.id, lever);
     st.muster();
+    comes_here(&mut st);
     assert!(st.get(v[0]).is_some_and(|a| a.put) && st.could_be_let_down(v[0]), "they hang there, in sight");
     let hope = st.soc.works.mills.at(y).and_then(|m| m.inside(v[1])).map_or(0.6, |i| i.hope);
     st.lets_down(v[0], PLAYER).expect("one has only to undo it");
