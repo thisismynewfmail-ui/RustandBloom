@@ -2172,7 +2172,7 @@ impl Stage {
             }
         }
         let changed = self.take_stock_of_itself(id, a.lie.map_or(me, |m| m.translation.into()), a.say.is_some() || self.has_still_to_say(id));
-        let dark = self.soc.p(id).droid.as_ref().is_none_or(|d| !d.on || d.boot > 0.0);
+        let dark = self.soc.p(id).droid.as_ref().is_none_or(|d| !d.on || d.boot > 0.0) || self.is_still_coming_round(id);
         {
             let put = a.put;
             let g = self.soc.p_mut(id).gist_mut();

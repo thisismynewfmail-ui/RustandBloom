@@ -385,6 +385,11 @@ impl Stage {
         b.now.iter().any(|u| u.doing.head == id && u.worded && moved(u.doing.what) && u.doing.t <= u.serves) || b.next.iter().any(|n| n.1.head == id && moved(n.1.what))
     }
 
+    /// They have been switched on in there, and the machine has not done with waking them yet: nobody says thank you before their eyes are open.
+    pub(super) fn is_still_coming_round(&self, id: Id) -> bool {
+        self.heads.busy.now.iter().any(|u| u.doing.head == id && u.doing.what == "wake" && u.doing.t < u.serves)
+    }
+
     /// The lead that a voice comes through has been drawn, and what is left of it is only what they have in themselves.
     pub fn speaks_thinly(&self, id: Id) -> bool {
         self.heads.busy.now.iter().any(|u| u.doing.head == id && matches!(u.doing.what, "out" | "torn" | "thief") && u.doing.t > u.doing.long.min(1.6) * if u.doing.what == "out" { 1.0 } else { 0.0 })

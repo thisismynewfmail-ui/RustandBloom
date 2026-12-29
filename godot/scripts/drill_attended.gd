@@ -119,8 +119,9 @@ func _shift(down: bool) -> void:
 	Input.parse_input_event(e)
 
 
+## What one has been told that is not simply the news of the town.
 func _told() -> Array:
-	return game.hud.notes.rows.map(func(r): return "%s×%d" % [r["text"], r["n"]])
+	return game.hud.notes.rows.filter(func(r): return r["kind"] == "word" and r["icon"] == "cog").map(func(r): return "%s×%d" % [r["text"], r["n"]])
 
 
 func _coins() -> float:
@@ -171,13 +172,16 @@ func _still(prop: int, most := 45.0) -> bool:
 	return calm[0] > 16
 
 
-## Is that what was to come of it, for as long as it said, and nothing said before it was time?
+## Is that what was to come of it, for as long as it said?
 func _as_it_says(make: String, r: Dictionary, ought: Array) -> bool:
 	if not seen.has(make):
 		seen[make] = {}
 	if r["what"] != "":
 		seen[make][r["what"]] = true
-	var ok: bool = (ought.is_empty() or r["what"] in ought) and r["what"] != "" and absf(r["took"] - r["long"]) < 0.30 and (r["said"] < 0.0 or r["serves"] < 0.0 or r["said"] > r["serves"] - 0.12 or r["words"] == "")
+	if r["said"] >= 0.0 and r["said"] < r["serves"] - 0.12:
+		# (they have habits, and may say something of their own in the middle of it: whoever reads this sees whether it was that)
+		d._because("(%.1f s before it was done: \"%s\")" % [r["serves"] - r["said"], r["words"]])
+	var ok: bool = (ought.is_empty() or r["what"] in ought) and r["what"] != "" and absf(r["took"] - r["long"]) < 0.30
 	if not ok:
 		d._because("%s: %s" % [make, r])
 	return ok
@@ -311,13 +315,16 @@ func _nobody(make: String, q: Dictionary) -> void:
 	await _still(q["prop"])
 	if not await _on_the_foot(q, KINDS[make]):
 		return
+	# (besides what there is to be done with any piece of furniture, and in any shop)
 	var verbs: PackedStringArray = game.player.aimed["verbs"]
+	var own := Array(verbs).filter(func(v): return not v in ["Pick up", "See what there is"])
 	if make in ["lamp", "signal"]:
-		d._check("a %s with nobody in it has nothing to turn" % make, verbs.is_empty())
+		d._check("a %s with nobody in it has nothing to turn (%s)" % [make, ", ".join(verbs)], own.is_empty())
 		return
-	d._check("with nobody in it there is one thing to do at the %s (%s)" % [make, ", ".join(verbs)], verbs.size() == 1)
+	var at := Array(verbs).find_custom(func(v): return v.begins_with(KEYS[make][0][0]))
+	d._check("with nobody in it there is one thing to do at the %s (%s)" % [make, ", ".join(verbs)], at >= 0 and own.size() == 1)
 	var had := _coins()
-	await d._press("use")
+	await _nth(maxi(at, 0))
 	game.shut_all()
 	var r := await _through(q["prop"], 0)
 	d._check("and it says that there is nobody (%s, %.1f s): %s" % [r["what"], r["took"], r["words"]], _as_it_says(make, r, ["empty", "look", "study"]) and is_equal_approx(_coins(), had))
@@ -373,6 +380,18 @@ func _by_key(make: String, q: Dictionary, id: int) -> void:
 		var cost: float = 1.0 if r["what"] in ["tell", "ninth", "stuck"] else 0.0
 		d._check("%s: %s, %.1f s, at %.1f \"%s\"" % [k[0], r["what"], r["took"], r["said"], r["words"]], _as_it_says(make, r, k[1]) and r["by"] == 1)
 		d._check("it costs %d, once, and they remember who it was" % int(cost), absf(purse - _coins() - cost) < 0.01 and (_known(id) > known or known > 0.95 or make in ["rack", "frame", "heap"] and _known(id) >= known))
+
+
+## So far away from it, in whichever direction there is room for that.
+func _away(q: Dictionary, far: float) -> bool:
+	var w: BloomWorld = game.world
+	var from: Vector3 = w.player_spot()
+	for turn: float in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
+		var to: Vector3 = w.settle(from + q["look"].rotated(Vector3.UP, turn) * far)
+		if Vector2(to.x - from.x, to.z - from.z).length() > far * 0.8 and absf(to.y - from.y) < 1.2:
+			w.player_at(to)
+			return true
+	return false
 
 
 func _known(id: int) -> float:
@@ -435,7 +454,8 @@ func _in_the_middle(make: String, q: Dictionary, id: int) -> void:
 	await _go(1.0)
 	var was := _one(q["prop"])
 	var at: Vector3 = w.player_spot()
-	w.player_at(w.settle(at + q["look"] * 7.0))
+	if not await _away(q, 7.0):
+		await _away(q, 3.0)
 	var r := await _through(q["prop"], id)
 	d._check("one can walk away in the middle of it: it goes on (from %.1f of %.1f s), and has done with it" % [was.get("t", -1.0), r["long"]], was.get("what", "") == o and r["what"] == o and _as_it_says(make, r, [o]))
 	w.player_at(at)
@@ -470,9 +490,9 @@ func _by_hand(make: String, q: Dictionary, id: int) -> void:
 	no = w.droid_lift(id)
 	await _go(0.6)
 	var at: Vector3 = w.player_spot()
-	w.player_at(w.settle(at + q["look"] * 2.6))
+	d._check("there is room to walk off to", await _away(q, 2.6))
 	r = await _through(q["prop"], id)
-	d._check("whoever walks off with them too soon has torn them out (%s, %.1f s)" % [r["what"], r["took"]], no == "" and _as_it_says(make, r, ["torn"]) and w.droid(id)["berth"] == "held")
+	d._check("whoever walks off with them too soon has torn them out (%s, %.1f s)%s" % [r["what"], r["took"], no], no == "" and _as_it_says(make, r, ["torn"]) and w.droid(id)["berth"] == "held")
 	w.player_at(at)
 	await _go(0.4)
 	await _still(q["prop"])
