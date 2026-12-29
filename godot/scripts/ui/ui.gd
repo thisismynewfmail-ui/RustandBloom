@@ -668,7 +668,12 @@ static func wear(c: CanvasItem, r: Rect2, q: int) -> void:
 static func pic(s: Dictionary, world: Object, px: float) -> Texture2D:
 	if DroidCard.is_part(s):
 		return DroidCard.icon(s, world, px)
-	return ArmsCard.icon(s, world, px) if s.has("tone") else world.icon(s["id"], s.get("look", 0))
+	if s.has("tone"):
+		return ArmsCard.icon(s, world, px)
+	if s.has("laid"):
+		# (it lies where there is plenty of everything, and in nobody's bag yet)
+		return ArmsCard._dry(world.plenty_icon(s["laid"], ceili(px * k / 16.0) * 16))
+	return world.icon(s["id"], s.get("look", 0))
 
 
 ## What is in a slot: its picture, how many, and what state it is in.

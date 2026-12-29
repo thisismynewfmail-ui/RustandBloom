@@ -69,6 +69,7 @@ pub mod person;
 pub mod petition;
 pub mod plaint;
 pub mod plant;
+pub mod plenty;
 pub mod porter;
 pub mod post;
 pub mod presence;

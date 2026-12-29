@@ -393,13 +393,20 @@ pub fn voice_of(st: &mut Stage, id: Id) -> f32 {
     k * if age > 60.0 { 0.94 } else { 1.0 }
 }
 
+/// Whose make a piece of furniture is, for which house, and which copy, in the number its picture is asked for by; and out of it again.
+fn made_as([culture, tier, copy]: [u32; 3]) -> u64 {
+    1 << 62 | (culture as u64 & 255) << 40 | (tier as u64 & 255) << 32 | copy as u64
+}
+fn as_made(look: u64) -> (u8, u8, u32) {
+    ((look >> 40) as u8, (look >> 32) as u8, look as u32)
+}
 pub fn stack_dict(s: &Stack) -> VarDictionary {
     let d = s.def();
     let kind = match d.kind {
         What::Block => "block", What::Goods => "goods", What::Material => "material", What::Food { .. } => "food", What::Use(_) => "tool", What::Weapon(_) => "weapon", What::Ammo => "ammo",
         What::Heal(_) => "medicine", What::Seed(_) => "seed", What::Wear => "clothing", What::Coin => "coin", What::Part => "part",
     };
-    let look = s.wear.as_ref().map_or(if matches!(s.id, FLOWER_SEED | CUT_FLOWER) { s.data as u64 } else { s.cut as u64 }, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
+    let look = s.wear.as_ref().map_or(if matches!(s.id, FLOWER_SEED | CUT_FLOWER) { s.data as u64 } else { s.made().map_or(s.cut as u64, made_as) }, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
     let info = match d.kind {
         What::Food { food, water, drunk, .. } => format!("feeds {:.0}, quenches {:.0}{}", food * 100.0, water * 100.0, if drunk > 0.0 { ", strong" } else { "" }),
         What::Weapon(a) if a.ammo != 0 => format!("harm {:.0}, {} in it", a.damage * a.pellets as f32, s.data),
@@ -2075,7 +2082,7 @@ impl BloomWorld {
             // (that very one, as soon as it has been drawn)
             return crate::parts::icon(&l, px * 4 / 3);
         }
-        if px != self.play.icon_px {
+        if px != self.play.icon_px || self.play.icons.len() > 4000 {
             self.play.icons.clear();
             self.play.icon_px = px;
         }
@@ -2098,6 +2105,9 @@ impl BloomWorld {
             things::flower_icon(id == FLOWER_SEED, l.unwrap_or(things::ANY_FLOWER), px)
         } else if id < PROP0 && look != 0 {
             things::cut_icon(id, look as u8, px)
+        } else if let Some(kind) = item::prop_of(id).filter(|_| look != 0) {
+            let (culture, tier, copy) = as_made(look as u64);
+            things::goods_icon(kind, culture, tier, copy, px)
         } else {
             things::icon(id, 1, px)
         };

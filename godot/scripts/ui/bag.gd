@@ -1,7 +1,8 @@
 extends Screen
 ## What one wears and carries, and what can be made of it. On the left the figure and its
 ## clothes; in the middle a few squares to put things together in, the pack, and the belt; on the
-## right the recipes, or whatever chest or bench or mirror has been opened.
+## right the recipes, or whatever chest or bench or mirror has been opened; and in creative mode
+## everything there is (`plenty.gd`).
 
 ## Where on the body, and the sign for a place with nothing in it, four to a row.
 const WORN := [
@@ -12,6 +13,7 @@ const WORN := [
 ]
 const NAMES := {"InnerTop": "Undershirt", "OuterTop": "Top", "InnerBottom": "Underwear", "OuterBottom": "Trousers or skirt", "FeetInner": "Socks", "FeetOuter": "Shoes"}
 const PAGES := [["Recipes", "plans"], ["Skills", "medal"], ["Body", "anatomy"]]
+const ALL := 3  # and the page with everything there is, in creative mode
 const GRADES := ["", "Q1", "Q2", "Q3", "Q4", "Q5"]
 ## The body on the page about it, part by part, on a field 60 wide and 100 high: head, trunk,
 ## arms and legs, as `harm` counts them.
@@ -36,10 +38,13 @@ var find := ""
 var cells := [null, null, null, null]  # laid out by hand
 var recipes := []
 var pick := -1  # or the recipe that is laid out, by its number
+var _first := [Vector2.ZERO, Vector2.ZERO]  # where the belt begins, and the pack
 var making := -1.0
 var made := {}
 var place := {}  # the bench, and the business round it
+var all: Plenty  # in creative mode: whatever one could wish for
 var _t := 0.0
+var _since := 0.0
 var _look := {}
 
 
@@ -50,7 +55,9 @@ func begin(o: Dictionary) -> void:
 	bench = o.get("bench", -1)
 	bench_name = o.get("name", "")
 	grooming = o.get("mirror", false)
-	page = clampi(int(o.get("page", 0)), 0, 2)
+	_help_oneself()
+	if o.has("page") or all == null:
+		page = clampi(int(o.get("page", 0)), 0, ALL if all else 2)
 	doll = Mirror.new(Vector2i(404, 474))
 	# (one's double, who stands up straight for it whatever one is doing oneself)
 	doll.world_3d = game.player.studio
@@ -60,6 +67,20 @@ func begin(o: Dictionary) -> void:
 
 func finish() -> void:
 	held = {}
+
+
+## Creative mode has a page of its own, for as long as it lasts: one may switch it on and off while the bag is open.
+func _help_oneself() -> void:
+	var on: bool = game.hud.me.get("creative", false) and Plenty.there(world)
+	if on == (all != null):
+		return
+	all = null
+	if on:
+		all = Plenty.new()
+		all.begin(self)
+	elif held.get("box") is String and held["box"] == Plenty.BOX:
+		held = {}
+	page = ALL if on and box == null and bench <= 0 and not grooming else (0 if page == ALL else page)
 
 
 func refresh() -> void:
@@ -78,6 +99,8 @@ func _process(dt: float) -> void:
 	if _t <= 0.0:
 		_t = 0.5
 		_look = world.person(1)
+	_help_oneself()
+	_since = dt
 	if making >= 0.0:
 		making += dt
 		if int(making * 3.0) != int((making - dt) * 3.0):
@@ -113,16 +136,18 @@ func paint() -> void:
 	else:
 		_about(Rect2(p + Vector2(248, 416), Vector2(463, r.size.y - 416 - 30)))
 	var right := Rect2(p + Vector2(722, 22), Vector2(r.size.x - 722 - 70, r.size.y - 46))
-	if box != null:
+	if box != null and page != ALL:
 		_box(right)
 	elif grooming:
 		_groom(right)
 	else:
 		_pages(right, r)
+	if all:
+		all.fly(_since, _seat)
 
 
 func _title() -> String:
-	if box != null:
+	if box != null and page != ALL:
 		return world.box_name(box)
 	if bench > 0:
 		return bench_name
@@ -130,7 +155,7 @@ func _title() -> String:
 
 
 func _sign() -> String:
-	return "box" if box != null else ("plans" if bench > 0 else ("figure" if grooming else "toolbox"))
+	return "box" if box != null and page != ALL else ("plans" if bench > 0 else ("figure" if grooming else "toolbox"))
 
 
 # ------------------------------------------------------------- what one has on
@@ -187,7 +212,9 @@ func _lines(f: Rect2) -> void:
 
 
 func _wear(slot: String) -> void:
-	if not held.is_empty():
+	if all and all.carried():
+		all.put_on(slot)
+	elif not held.is_empty():
 		if str(held["box"]) == "me" and held["item"]["kind"] == "clothing":
 			if world.wear(1, slot, held["i"]):
 				game.sound("leaves", 0.5)
@@ -195,6 +222,18 @@ func _wear(slot: String) -> void:
 	elif world.wear(1, slot, -1):
 		game.sound("leaves", 0.5)
 	refresh()
+
+
+## What one carries out of the page with everything on it is in no bag yet.
+func _grab(b: Variant, i: int, send: Variant, half: bool) -> void:
+	if not (all and all.carried()):
+		super(b, i, send, half)
+	elif str(b) == "me":
+		all.put(i, half)
+
+
+func key(e: InputEventKey) -> bool:
+	return all != null and page == ALL and all.key(e)
 
 
 ## Pressed twice: eaten, read, put on, or taken in the hand.
@@ -250,6 +289,14 @@ func _pack(r: Rect2) -> void:
 		_card[1] = "Press twice for the page about it."
 	for i in 9:
 		UI.text(self, b + Vector2(i * (PX + 1.05) + 3.0, 10.5), str(i + 1), 10, Color("2aa583"), "label")
+	_first = [b, g]
+
+
+## Where a place in the bag is to be seen: the belt is under the pack.
+func _seat(i: int) -> Rect2:
+	var px := PX - 0.95
+	var j := i if i < 9 else i - 9
+	return Rect2(_first[0 if i < 9 else 1] + Vector2(j % 9, j / 9) * (px + UI.GAP), Vector2(px, px))
 
 
 # ------------------------------------------------------------- putting things together
@@ -353,12 +400,33 @@ func _make(c: Dictionary) -> void:
 # ------------------------------------------------------------- the pages on the right
 
 func _pages(r: Rect2, whole: Rect2) -> void:
-	tabs("page", Rect2(r.position + Vector2(0, 5), Vector2(r.size.x, 34)), PAGES, page, func(i): page = i)
+	var top := Rect2(r.position + Vector2(0, 5), Vector2(r.size.x, 34))
+	if all:
+		_leaves(top)
+	else:
+		tabs("page", top, PAGES, page, func(i): page = i)
 	var q := Rect2(r.position + Vector2(0, 47), r.size - Vector2(0, 47))
 	match page:
 		0: _recipes(q, whole)
 		1: _skills(q)
 		2: _body(q)
+		ALL: all.paint(q, whole)
+
+
+## In creative mode: everything there is, and the other pages as far to the right as they go, with only their signs on them. (With a
+## box open there is only that beside it.)
+func _leaves(r: Rect2) -> void:
+	tabs("plenty", r, [["Creative", "cube"]], 0 if page == ALL else -1, func(_i): page = ALL)
+	var v: Array = PAGES if box == null else [[world.box_name(box), "box"]]
+	for i in v.size():
+		var b := UI.snap(Rect2(r.end.x - (v.size() - i) * 37.0 + 3.0, r.position.y + 5.0, 34.0, r.size.y - 6.5))
+		var k := "page%d" % i
+		var on: bool = page == i
+		var hover := warm(k) > 0.4
+		UI.ramp(self, b, Color("007256") if on else (Color("003d2f") if hover else Color("00271e")), Color("004a38") if on else (Color("002e23") if hover else Color("001a14")))
+		UI.frame(self, b, Color("12b088") if on else (Color("0a5f4a") if hover else Color("073f31")), 1.0)
+		UI.emblem(self, b.get_center(), v[i][1], 18.0, 1.0 if on or hover else 0.75)
+		hot(k, b, func(): page = i, v[i][0])
 
 
 func _recipes(r: Rect2, whole: Rect2) -> void:
@@ -607,6 +675,9 @@ func _box(r: Rect2) -> void:
 		UI.stud(self, Rect2(at + Vector2(i % cols, i / cols) * (px + UI.GAP), Vector2(px, px)))
 	var y := r.position.y + h + 10.0
 	button("all", Rect2(r.position.x, y, r.size.x, 40), "Take everything", _take_all, {"emblem": "palm", "size": 16, "off": not v.any(func(s): return s is Dictionary)})
+	if all:
+		button("plenty", Rect2(r.position.x, y + 46, r.size.x, 34), "Everything there is", func(): page = ALL, {"emblem": "cube", "size": 14})
+		y += 40.0
 	if bench > 0:
 		button("back", Rect2(r.position.x, y + 46, r.size.x, 36), "Back to the bench", func(): box = null; refresh(), {"icon": "back", "tone": "metal"})
 
