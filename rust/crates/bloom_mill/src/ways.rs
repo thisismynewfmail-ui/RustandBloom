@@ -155,13 +155,14 @@ pub fn rows(net: &Net, which: &[Tr], house: u8, solid: &dyn Fn(Vec3) -> bool) ->
         let w = net.way(*t);
         if w.long() < 0.05 { continue; }
         match w.kind {
-            Kind::Rail => y.rail(*t),
+            Kind::Rail | Kind::Drop => y.rail(*t),
             Kind::Cups => y.guides(*t),
             Kind::Belt => y.belt(*t),
             Kind::Chute => if long_throat(w) { y.cage(*t) } else { y.slide(*t) },
             Kind::Lift => y.hoist(*t),
             Kind::Wire => y.wire(*t),
             Kind::Line => y.rope(*t),
+            Kind::Pipe => y.slide(*t),
             Kind::Plate => y.slot(*t),
         }
         let n = (w.long() / 3.0).ceil().max(1.0) as i32;
@@ -1012,7 +1013,7 @@ mod tests {
     use crate::track::Track;
 
     fn net() -> Net {
-        let n = |i: u8| End::Node(i);
+        let n = |i: crate::flow::Nd| End::Node(i);
         let v = |p: &[[f32; 3]]| p.iter().map(|q| Vec3::from(*q)).collect::<Vec<_>>();
         let one = |id: &str, k: Kind, e: [End; 2], pitch: f32, p: &[[f32; 3]]| Lay::new(id, k, e, -14, pitch, Track::new(&v(p), 0.6, false));
         Net { ways: vec![

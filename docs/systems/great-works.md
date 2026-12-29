@@ -1,18 +1,116 @@
-# The great works: one hall, two walls that move
+# The two great works
 
-**Code:** the picture: `rust/crates/bloom_godot/src/great.rs` (what is known of such a house), `rust/crates/bloom_godot/src/great_stroke.rs` (the moment in which its walls
-move, heard and felt), `rust/crates/bloom_godot/src/great_shade.rs` (its great lamp); when who falls: `rust/crates/bloom_mill/src/fall.rs`; its light: `Dusk` in
-`rust/crates/bloom_mill/src/hall.rs`; what is seen of a machine from afar: `rust/crates/bloom_mill/src/coarse.rs`. To try it in: `rust/crates/bloom_godot/src/mill_hall.rs`, `godot/scripts/studio_hall.gd`.
-**Seen in the game:** nowhere yet but in the studio: `mode=hall`.
+**Code:** the plan: `bloom_mill/src/plan_great.rs`, its ways one by one in `bloom_mill/src/plan_great_ways.rs`, and what is made on which road in `bloom_mill/src/plan_great_roads.rs`. What moves
+by the beat: `bloom_mill/src/gears.rs`, on the clock of `bloom_mill/src/pulse.rs`. What becomes of whom: `bloom_mill/src/works_great.rs`. What stands in a box until there is a machine for it:
+`bloom_mill/src/plinth.rs`. A house of that size with nobody in it, to try things out: `bloom_mill/src/toy_great.rs` and `bloom_mill/examples/balance.rs`.
+Where all of it stands: `civ/own/great.rs`, with `civ/own/great/numbers.rs`, `civ/own/great/rails.rs` and `civ/own/great/course.rs` beside it, and every way as points in `civ/own/great/ways.txt`.
+How it looks: `rust/crates/bloom_godot/src/great.rs` (what is known of such a house), `rust/crates/bloom_godot/src/great_stroke.rs` (the moment in which its walls move, heard and felt),
+`rust/crates/bloom_godot/src/great_shade.rs` (its great lamp), `rust/crates/bloom_mill/src/fall.rs` (when who falls), `Dusk` in `rust/crates/bloom_mill/src/hall.rs` (its light), `rust/crates/bloom_mill/src/coarse.rs` (what is seen of a
+machine from afar). To try that in: `rust/crates/bloom_godot/src/mill_hall.rs`, `godot/scripts/studio_hall.gd`.
+**Seen in the game:** one in each of the two metropolises. Every other town has a works as it always was, and that is on [its own page](scrap-works.md); read it first, for nearly
+everything that is said there holds here as well.
 
 ## The idea
-In the two capitals the scrap works is not a shaft with floors round it ([the scrap works](scrap-works.md)) but a pair of scales as large as a quarter. One hall, forty metres by sixty-four and
-eighty high; its side walls are open boxes, seven wide and eight high, with one machine in each. On the left whoever is given up goes down, a storey and a box nearer to the fire at every stroke;
-on the right comes up what has been made of them. Nothing hides anything in there, so everything has to be cheap from afar, and every light has to have a reason.
 
-## How it works
-**Which house it is.** Houses 0 and 1 stand in the towns, 2 is the great one of Meridian, 3 that of Kurogane. `n & 1` is what a house looks like (`great::black`), `n >> 1` whether it is a
-great one (`great::is`). Whoever makes a lamp, a rail or a machine for it asks for the first; only the names of models have the whole number.
+A town works is a shaft with a rail in it. A great works is **a pair of scales**. Down its left wall go those who have been given up, a storey and a box at every stroke; up its right wall comes what
+has been made of them. Between the two walls there is air, seventy metres of it, with two wheels under the roof on which whoever waits goes round, a deck as narrow as a street over the middle, and
+three fires at the bottom. Heads go down the one wall and up the other on a river of cups, through the shop window and through the street.
+
+Three things are different from a town works, and the rest follows from them:
+
+* **It goes by one clock.** A beat is 1.165 seconds, and whatever is heavy there falls on one (`Pulse`). A hundred and twenty-eight beats are a *stroke*, and with every stroke all that hangs on a wall
+  goes on by one box, in the same moment: out to the edge, a breath in which nothing is done, seven metres in two beats, and in again.
+* **Nothing is stored.** Nobody hangs on a peg and nobody stands on a shelf. Whoever waits goes round, and whatever has come off travels. So there is no heap in which something could be lost, and no
+  corner in which somebody could be forgotten; there are only rings.
+* **Nobody is called; they are asked.** In a town works somebody is bound for a station and goes there by the shortest way. Here everybody is asked at every switch by which way they go on (`Ask`), as
+  things stand at that moment. That is why it does not matter if something is stopped: whoever comes to a switch is told of another way, or goes round once more.
+
+It is the same clockwork, the same dockets and the same functions as in a town works. A plan that has wheels and walls in it has them in `Graph::gears`; where that is empty nothing of all this is ever
+looked at, and a town works runs to the last bit as it did before there were any others.
+
+## Which house is which
+
+`plan::graph(n, ..)` hands out all four: 0 and 1 are the municipal town works and the black one, 2 stands in Meridian's metropolis and 3 in Kurogane's. `plan::look(n)` is how a house looks (0 or 1:
+whoever has a table of two asks with that), `plan::is_great(n)` whether it is a great one. The two great plans are the same to the letter; only the ways are a little longer or shorter, because the black
+house draws its storeys in under the overhang.
+
+Who takes whose place when a town works is drawn anew as a great one stands in `HEIRS`: whoever is built into the `drain` of the old house runs `drain.a` in the new one. There is somebody for every
+station of both, and a test counts them.
+
+## Where it all is
+
+The lot is ninety-two metres square, and the hall in it goes from the floor of the fires, forty-nine metres under the street, to the roof. One counts from three edges: metres from the left wall, metres from the
+street, metres over the pavement (`numbers::at` makes of that a place in the house's own room). Both walls have boxes of eight metres by seven in them, columns A to G, A by the street; the rows go down
+away from the street, the roads slant up towards it. The black house is the same with its upper storeys drawn in (`Great::inset`), and whatever else is different between the two stands in `Great`.
+
+* **A machine stands** where `numbers::place` says. The walls take their stations from the plan (`LEFT`, `RIGHT`), so whoever moves one there has moved it here.
+* **What is solid** gives `numbers::solids`: floors, piers, stairs, wells, whatever stands in the hall. Whoever draws the house asks there, and so does the test.
+* **A way goes** through the points that stand under its name in `ways.txt`, and its ends are led to the mouths of the machines as they are (`rails::lies`): a frame that comes off a dock goes along it, round the
+  corner and out to its gate, as in a town works. Where one goes straight up or down on it says `rails::falls`.
+* **All together** is `course::lay`, in the same shape as the layout of a town works. `mill::layout(2)` and `mill::layout(3)` hand it out.
+
+## Who goes where
+
+| on the zinc | from Auntie on | an hour |
+|---|---|---|
+| A with care, B fast, and trunks (X) | `rise`, a wheel, a pier, down one of the four rows, and into the teeth or by the door of the fire | 71 |
+| C pressed, and whoever is too large for the machines on the wall | the small wheel, `drop`, the ring of the floor, one of the presses | 18 |
+| D fire | the small wheel, `skip` out through the roof, the hat, and down the old lady's throat | 5 |
+| W whole | the bath under the square, the express, `hang.b`, the Store | 4 |
+| M made into something | over the Knife Edge: out of the frame, on to a table for two; down the shaft; up one of the seven roads; the proving floor; the little doors of Pickup | 29 |
+
+Before that everybody hangs on the ring of -7: once round under the square in their own coat, then coat and shoes, then Auntie, and more than every second is asked something as well. About 120 hang
+there at any moment, 145 at the most; there are 160 frames and 48 tables, and never one more.
+
+**A row** is four or five machines one below the other, each a column further from the street than the last: limbs, neck, veins, light, wire. **A road** is the same on the other side, upwards: it is a
+workshop, and what is made on it says which of its machines have something to do (`Made::stops`). Where there is nothing to be done the table stands there for the stroke all the same, and the machine
+looks at it.
+
+**What comes off goes straight on.** Heads into a cup and on to the river: past everybody who wants to look at them, over the three fires, up the other wall, where a road takes one if somebody is wanted
+for a table at which nobody sits yet; the third time round they go by the slot. Good arms hold on to a rope and come over the hall by it, to whoever needs a hand. Everything else goes down the slide, is
+washed, and is worth something or goes into the crop.
+
+**What nobody buys** goes round again: at four o'clock whatever stands in the window and has not been sold goes back on a table (`four_o_clock`). Whoever is in the brass is told back out of it, and
+whoever has kept her own head goes over the Edge once more and up another road. How often, is a number on the board of the house (`Board::anew`).
+
+## The stroke
+
+| beat | |
+|---|---|
+| -8 | the gates shut: where somebody will fall or rise through a track nobody goes past any more |
+| -4 | a bell |
+| 0 to 8 | on the left out of the box, along the slab, to the edge; on the right with the last four of them, for a table has less far to go |
+| 8 to 12 | they hang there, on both walls, and nothing is done |
+| 12 to 14 | seven metres: six falling, and the last on the brake; opposite the tables rise in the same two beats |
+| 14 to 22 | in, to the next machine. The tables are at their gates on beat 16, and come in with the first eight beats of what is done there |
+| 24 | the gates open; everybody hangs, sits or stands where they are to be worked on |
+
+`along` says where somebody is at which beat; `March` how a wall stands (its last stroke, its next one, whether the bell has gone, whether somebody has stopped it); `Flow::waits_for` what it is waiting
+for if it does not go. Row 4 goes at every second stroke, and a road on which something goes that has been ordered every 96 beats instead of 128, so that it climbs out of step with everything else.
+Between two strokes of the same wall there are never fewer than ninety-six (`QUICK`): whoever has fallen out of step comes back into it with the stroke after the next.
+
+**Whoever wants something on the beat** asks `m.works.flow.pulse` for the beat, and `m.works.flow.gangs` for the walls; `Gears::gang("road3")` is the number of one, and `Gears::stands_in` says to which
+of them a station belongs. How long a job takes there is `Works::slow`: off the walls it keeps to the beat, in them it is drawn out so that it is over when the stroke comes, and on -21 what is the
+moment of it on both walls falls on the sixty-fourth beat.
+
+## The rules
+
+They stand at the head of `works_great.rs`, each as a sentence, and with all of them nothing has ever locked. Most of them were learnt from a lock, so whoever takes one out should run `balance holds`
+first. The four that matter most:
+
+* **The limit of a ring holds for whoever is new.** Whoever comes back to it out of one of its own machines is always let on, and nobody ever stands at one of its switches: whoever finds their way off
+  full goes round once more. And every ring has a way out that is always open.
+* **Whoever has been come for gets down in the next box.** Nobody is turned round in a fall. Out of a row they step down on to the gallery, on their way to the tables they go up with the frame and over the deck to
+  the counter, and a head is lifted out of the river as it rides past there. What sits at a table already goes on being made.
+* **Empty frames and empty tables are called, not sent.** Those that nobody has called hang behind the cloakroom like coats, or stand behind the little doors.
+* **Before every gate there is room for whoever comes off the wall behind it.** One place there is never taken by anybody else (`Gears`, `theirs`), or a road could not move because of the people it has
+  let through itself.
+
+## What is seen of it
+
+Nothing hides anything in there, so everything has to be cheap from afar, and every light has to have a reason.
+
+**Which house it is.** `great::black` is what a house looks like, `great::is` whether it is a great one. Whoever makes a lamp, a rail or a machine for it asks for the first; only the names of models have the whole number.
 
 **Who knows it.** Whatever draws a works asks the tables of the town houses (`civ/own/mill/numbers.rs`). Of a great one somebody says it all at once, `great::tells`: what stands in it, its
 ways, where it is solid, its lamps, what it is to the air, which fire burns behind which door, where its great lamp hangs, and how often its walls move. From then on `works.rs`, `works_ways.rs`,
@@ -35,14 +133,50 @@ comes down, every ember in the hall jumps and the lamps give way for a moment (`
 **The great shadow** (`great_shade.rs`) is one lamp with a shadow picture of its own. It hangs behind the wheels, and whoever goes by before it goes by on the bare wall too, as high as a house. When the furnace is
 tapped it goes on in her mouth instead.
 
-## Trying it
-`tools/shot.sh /abs/out.png 1280x720 -- mode=hall at=v3` looks at it from one of the great views (`v3` to `v13` in `godot/scripts/studio_hall.gd`); `beats=-4,6,11,12.6,13.3,14.1` shows the stroke
+**To look at it:** `tools/shot.sh /abs/out.png 1280x720 -- mode=hall at=v3` looks at it from one of the great views (`v3` to `v13` in `godot/scripts/studio_hall.gd`); `beats=-4,6,11,12.6,13.3,14.1` shows the stroke
 beat by beat; `cost=1` says what a picture costs; `live=/abs/folder` keeps it open (`godot/scripts/studio_live.gd`).
 
+## Adding to it
+
+**Something that can be made.** Its line in `MADE`: on which road, what is asked of each box, what of the proving floor, how many an hour, and where somebody is in it afterwards (`Within`). What it asks
+for has to be an option of the machine that stands there; a test looks.
+
+**A machine.** Its make in `station::ALL`, as [everywhere](machines-that-move.md). As long as there is none, `plinth.rs` puts a plinth in the box that takes as long and says the same `Deed::Serve` at the same
+moment; a make with that `id` takes its place by itself, and its line in `plinth.rs` can go. On the right wall the job is told in `Job::kind` what is being made and in `Job::place` at which stop of its way it
+is, counted from one over the boxes and then on over the proving floor; and it says that number back with `Deed::Serve(place)` when the thing is so far.
+
+**A way.** Its line in `plan_great_ways.rs`; and in `works_great.rs`, by the name of the switch at which it begins, who goes by it. A switch with more than one way on at which nobody says anything keeps
+whoever comes there for ever.
+
 ## Do not
-* Ask `house == 1`. The black great house is 3, and would come out brown. A test compares their colours (`hall.rs`).
-* Give somebody who falls a speed of their own, or a spring at the end. One of them would come home late, and it would be a row of lifts.
-* Put a second lamp with a long shadow into the hall. The picture of the shadows has one large tile, and this one has it.
+
+* **Do not wait in a through way.** Whoever waits has to have a place of their own to do it in: off the ring, off the shaft, off the deck. The four innocent waits in a circle by which the house once
+  stood for good were each of them reasonable.
+* **Do not let a wall wait for something that may never come.** A box in which nothing can be done lets whoever is in it by (`BY`).
+* **Do not reckon the beat with `%`.** Somebody may turn the wheel, and then a beat is longer than it was.
+* **Do not ask `house == 1`.** The black great house is 3, and would come out brown. A test compares their colours (`hall.rs`).
+* **Do not give somebody who falls a speed of their own**, or a spring at the end. One of them would come home late, and it would be a row of lifts.
+* **Do not put a second lamp with a long shadow into the hall.** The picture of the shadows has one large tile, and the great shadow has it.
 
 ## Tests
+
+`cargo test -p bloom_mill --lib great`, in `works_great.rs`:
+
+* `both_plans_hold`, `every_station_has_an_heir`, `every_road_asks_for_what_there_is`: the plan itself.
+* `in_one_piece_or_in_twentieths`: it does not matter whether anybody looks.
+* `an_hour_brings_what_was_reckoned`: how many are hung up, hang there, and what is made of them.
+* `a_row_moves_as_one_or_not_at_all`, `the_brake_holds_the_walls_and_nothing_else`: the stroke.
+* `what_was_held_for_two_hours_comes_right_again`, `the_lid_of_the_scales_is_shut_in_time`, `whoever_is_carried_off_leaves_an_empty_frame_or_table`: what becomes of it when somebody meddles.
+* `whatever_is_ordered_goes_first`.
+
+`cargo test -p bloom_core great`:
+
+* `nothing_runs_into_anything`: every frame, table, cup, belt and chute along the whole of its way, against every machine, every wall and stair, and every other way; what may touch stands in three short lists
+  there, each line with its reason.
+* `nobody_touches_anybody_in_a_stroke`: all that hangs on both walls, at every eighth of a beat.
+* `everything_has_its_place`, `every_way_is_written_down`, `whoever_goes_with_a_wall_falls_seven_metres`.
+
+And by the hour, with the real machines or without: `cargo run --profile quick -p bloom_mill --example balance -- hours 2 1 60 8` (sixty houses, eight hours each), `hands` (the same, and every ten minutes
+somebody stops something), `holds 3` (every single station, row, road and way, and some of them together, held for two hours), `walls 2 1` (beat by beat, and what a wall waits for).
+
 `cargo test -p bloom_mill -- fall:: hall:: coarse::`: a storey in two beats, all at once; the great houses have the colours of their people; from afar a machine is a fraction of itself, and its rails are still there. `cargo test -p bloom_godot great_lamp`: it is in one place at a time.

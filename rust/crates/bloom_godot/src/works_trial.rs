@@ -240,9 +240,9 @@ impl Trial {
         let d = self.toy.w.docket(t)?;
         let load = || Load { of: Bulk::Metal, grams: d.grams, lots: vec![d.lot], hot: d.clipped("furnace") && !d.clipped("cast") };
         let is = match d.what {
-            What::Frame => Seen::Empty,
-            What::Body | What::Head | What::Cube if d.some => Seen::Soul(FOLK + d.lot),
-            What::Body | What::Trunk => trunk(d).map_or(Seen::Empty, Seen::Part),
+            What::Frame | What::Table => Seen::Empty,
+            What::Body | What::Head | What::Cube | What::Work if d.some => Seen::Soul(FOLK + d.lot),
+            What::Body | What::Trunk | What::Work => trunk(d).map_or(Seen::Empty, Seen::Part),
             What::Limb => limb(d).map_or(Seen::Empty, Seen::Part),
             What::Cube | What::Head => Seen::Block(trunk(d).into_iter().collect::<Vec<_>>().into()),
             What::Load => Seen::Load { of: Bulk::Metal, kg: d.grams as f32 / 1000.0, hot: load().hot },
@@ -269,7 +269,7 @@ impl Trial {
             Station { st: i as St, id: p.id, make: p.make, empty: if q.run.is_some() { -1.0 } else { ((self.ms - self.idle[i]) / 1000.0) as f32 }, doing, halt: q.halt, stuck: q.stuck, dark: p.circuit != circuit::CHUTES && f.power >> p.circuit & 1 == 0, still: f.still.contains(&p.floor), heads, state: kept.clamp(0.0, 1.0) }
         }).collect();
         let ways: Vec<Way> = g.ways.iter().enumerate().map(|(i, w)| Way {
-            tr: i as u8, id: self.names[i].clone(), long: w.um as f32 / 1e6, speed: if f.moves(g, i) { w.mm_s as f32 / 1000.0 } else { 0.0 },
+            tr: i as bloom_mill::flow::Tr, id: self.names[i].clone(), long: w.um as f32 / 1e6, speed: if f.moves(g, i) { w.mm_s as f32 / 1000.0 } else { 0.0 },
             on: f.lanes[i].q.iter().filter_map(|(t, um)| Some((*um as f32 / 1e6, self.piece(*t)?))).collect(),
         }).collect();
         let kept: Vec<(St, u16, Piece)> = f.toks.iter().filter_map(|t| match t.at { Where::Kept(s, n) => Some((s, n, self.piece(t.id)?)), _ => None }).collect();

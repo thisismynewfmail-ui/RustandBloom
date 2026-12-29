@@ -111,15 +111,17 @@ impl Layout {
     /// How many metres long a way is: for `plan::graph`. And of one that goes past a station that puts something down on it (`way@station`), how far along it that is.
     pub fn long(&self, id: &str) -> Option<f32> {
         let Some((way, at)) = id.split_once('@') else { return self.way(id).map(|w| w.track.long()) };
+        // (in a great house: where on it one comes to the edge, and falls)
+        if at == "fall" { return self.way(way).and_then(|w| crate::civ::own::great::rails::falls(&w.track)).map(|f| f[0]); }
         let mouth = self.machine(at)?.place("out.1")?.0;
         self.way(way).map(|w| w.track.near(mouth).0)
     }
 }
-/// The house, 0 the municipal one, 1 the black one.
+/// The house, 0 the municipal one, 1 the black one; 2 and 3 are the two great ones, and those are laid out elsewhere (`civ/own/great/course.rs`).
 pub fn layout(n: u8) -> &'static Layout {
-    static BOTH: [OnceLock<Layout>; 2] = [const { OnceLock::new() }; 2];
-    let n = n.min(1);
-    BOTH[n as usize].get_or_init(|| Layout::new(n, LAID))
+    static ALL: [OnceLock<Layout>; plan::HOUSES as usize] = [const { OnceLock::new() }; plan::HOUSES as usize];
+    let n = n.min(plan::HOUSES - 1);
+    ALL[n as usize].get_or_init(|| if plan::is_great(n) { crate::civ::own::great::course::lay(n) } else { Layout::new(n, LAID) })
 }
 /// Every cell of a house in which something goes by, or stands: whoever hangs a pipe there will be sorry.
 pub fn busy(n: u8) -> &'static FxHashSet<IVec3> {

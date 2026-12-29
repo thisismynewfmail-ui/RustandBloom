@@ -36,7 +36,7 @@ pub enum Way {
 impl From<crate::flow::Kind> for Way {
     fn from(k: crate::flow::Kind) -> Way {
         use crate::flow::Kind as K;
-        match k { K::Rail => Way::Rail, K::Belt => Way::Belt, K::Cups => Way::Cups, K::Chute => Way::Chute, K::Lift => Way::Lift, K::Wire => Way::Wire, K::Line => Way::Pegs, K::Plate => Way::Slot }
+        match k { K::Rail => Way::Rail, K::Belt => Way::Belt, K::Cups => Way::Cups, K::Chute => Way::Chute, K::Lift => Way::Lift, K::Wire => Way::Wire, K::Line => Way::Pegs, K::Plate => Way::Slot, K::Drop => Way::Rail, K::Pipe => Way::Pipe(16) }
     }
 }
 /// Where a way is held: so many metres along it, and by what place of the building; and by way of which other, if it does not go straight there (else that is the same as one of the two).

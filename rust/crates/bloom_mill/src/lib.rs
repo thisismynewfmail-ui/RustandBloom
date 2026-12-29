@@ -10,10 +10,12 @@
 //! * `heard.rs`: what is to be heard of it just now;
 //! * `draw.rs`: a picture of it, without any engine; `shown.rs`: what whoever draws a whole works keeps in mind from one picture to the next;
 //! * `plan.rs`, `flow.rs`, `works.rs`: which machines stand where in a works, by which ways everything gets from one to the next, what happens next, and to whom;
+//! * `gears.rs`: what goes by the beat in a great house, all at once: its rings, wheels, walls and gates; `plan_great.rs` with `plan_great_ways.rs` and `plan_great_roads.rs`: its plan, its ways one by one, and what is made on
+//!   which road; `works_great.rs`: what becomes of whom there; `plinth.rs`: what stands in its boxes until there is a machine;
 //! * `ways.rs`, `ride.rs`: those ways as one sees them, and where whoever goes along them is between two words from there, and how they swing;
 //! * `hall.rs`, `lights.rs`, `growth.rs`, `cage.rs`: the light and the air of a whole house, the lamps it hangs up, what has grown in it, and the cage in which one goes up and down there;
 //! * `pulse.rs`: the one clock by which everything in a great house strikes, moves and is heard;
-//! * `lay.rs`, `toy.rs`: how a way is laid through a room; and a whole works to play with, which the tests do.
+//! * `lay.rs`, `toy.rs`, `toy_great.rs`: how a way is laid through a room; and a whole works to play with, which the tests do.
 
 pub mod arm;
 pub mod bale;
@@ -27,6 +29,7 @@ pub mod draw;
 pub mod fall;
 pub mod flow;
 pub mod fly;
+pub mod gears;
 pub mod growth;
 pub mod hall;
 pub mod heard;
@@ -37,6 +40,10 @@ pub mod line;
 pub mod paint;
 pub mod phrases;
 pub mod plan;
+pub mod plan_great;
+pub mod plan_great_roads;
+pub mod plan_great_ways;
+pub mod plinth;
 pub mod pulse;
 pub mod ride;
 pub mod rig;
@@ -47,6 +54,8 @@ pub mod squash;
 pub mod station;
 pub mod stuff;
 pub mod toy;
+pub mod toy_great;
 pub mod track;
 pub mod ways;
 pub mod works;
+pub mod works_great;

@@ -558,6 +558,6 @@ impl Society {
     }
 }
 /// The closed ring of the Line: its ways one after the other, how long each is and how fast it goes.
-fn round(g: &Graph) -> Vec<(u8, Um, u32)> {
-    g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == Kind::Rail && !w.id.starts_with("loop")).map(|(i, w)| (i as u8, w.um, w.mm_s)).collect()
+fn round(g: &Graph) -> Vec<(bloom_mill::flow::Tr, Um, u32)> {
+    g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == Kind::Rail && !w.id.starts_with("loop")).map(|(i, w)| (i as bloom_mill::flow::Tr, w.um, w.mm_s)).collect()
 }

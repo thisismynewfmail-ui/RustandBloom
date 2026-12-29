@@ -135,6 +135,8 @@ pub mod takes {
     /// metal, wire, oil, shell: by weight
     pub const LOAD: u8 = 32;
     pub const NOTHING: u8 = 64;
+    /// whoever is being made into something, on the table on which that is done, with all that belongs to it
+    pub const WORK: u8 = 128;
 }
 
 /// Something that can be asked of a machine at its desk.
@@ -559,8 +561,9 @@ pub fn place(id: &str, s: &Spec, n: u16) -> Option<glam::Affine3A> {
         _ => None,
     }
 }
+/// The machine that is called that; and where there is none yet, what stands there in its place ([`crate::plinth`]).
 pub fn by_id(id: &str) -> Option<&'static Make> {
-    ALL.iter().find(|m| m.id == id)
+    ALL.iter().find(|m| m.id == id).or_else(|| crate::plinth::ALL.iter().find(|m| m.id == id))
 }
 impl Make {
     /// Put one together.

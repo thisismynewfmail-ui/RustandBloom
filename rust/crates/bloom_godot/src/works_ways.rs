@@ -236,12 +236,14 @@ fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bo
 enum Mount { Frame, Cup, Bed, Slide, Cage, Tray, Plate, Basket, Peg, /** a round plate in a slot, and whoever stands on it */ Disc }
 fn mount(w: &Lay) -> Mount {
     match w.kind {
-        Goes::Rail => Mount::Frame,
+        Goes::Rail | Goes::Drop => Mount::Frame,
         Goes::Lift if ways::has_frames(&w.id) => Mount::Frame,
         Goes::Lift if w.id == "weigh.receive" => Mount::Plate,
         Goes::Lift => Mount::Tray,
         Goes::Cups => Mount::Cup,
         Goes::Belt => Mount::Bed,
+        // (what is blown through a pipe goes unseen, like what falls down a long throat)
+        Goes::Pipe => Mount::Cage,
         Goes::Chute if ways::long_throat(w) => Mount::Cage,
         Goes::Chute => Mount::Slide,
         Goes::Wire => Mount::Basket,

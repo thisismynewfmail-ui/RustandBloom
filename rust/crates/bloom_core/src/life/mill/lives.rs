@@ -44,7 +44,7 @@ pub fn hung(s: &mut Society, l: Place, g: &Graph, way: &str, v: &[Id], by: Id) {
     for (k, id) in v.iter().enumerate() { hangs_at(s, l, w, first.saturating_sub(2_400_000 * k as u32), *id, by); }
 }
 /// Somebody hangs in a frame, so many thousandths of a millimetre along such a way.
-fn hangs_at(s: &mut Society, l: Place, way: u8, um: u32, id: Id, by: Id) {
+fn hangs_at(s: &mut Society, l: Place, way: bloom_mill::flow::Tr, um: u32, id: Id, by: Id) {
     let now = s.clock.t;
     s.towns.iter_mut().for_each(|t| t.folk.retain(|x| *x != id));
     s.towns[l.0 as usize].folk.push(id);
@@ -120,7 +120,7 @@ fn whoever_hangs_there_knows_it() {
     hung(&mut s, y, &g, "loop7.2", &v, 0);
     let tok = s.works.mills.at(y).and_then(|m| m.token_of(v[1])).expect("on the Line");
     assert!(s.works.mills.at(y).and_then(|m| m.inside(v[1])).is_none_or(|i| i.seen == 0 && i.next().is_none()));
-    let node = |n: &str| g.nodes.iter().position(|x| x == n).expect("a switch") as u8;
+    let node = |n: &str| g.nodes.iter().position(|x| x == n).expect("a switch") as bloom_mill::flow::Nd;
     let fear = s.p(v[1]).mood.fear;
     s.goes_past(y, &g, tok, node("@strip"));
     let i = s.works.mills.at(y).and_then(|m| m.inside(v[1])).expect("something goes on in it").clone();
@@ -463,17 +463,17 @@ fn somebody_is_let_down() {
     let (store, stairs) = (st.store.clone(), st.soc.by_the_stairs(lever, Vec3::from(st.soc.entry(y))));
     let (way, good) = st.space.path(&store, lever, *stairs.first().expect("there is a stair on every floor"), 1.0, &legs, 20_000);
     assert!(good && way.len() > 1, "one does not get from that lever to the stairs: {} steps of it", way.len());
-    let mut under: Option<(f32, u8, u32, Vec3)> = None;
+    let mut under: Option<(f32, bloom_mill::flow::Tr, u32, Vec3)> = None;
     for w in (0..g.ways.len()).filter(|w| g.ways[*w].floor == floor && g.ways[*w].id.starts_with("loop")) {
         for k in 1..12u32 {
             let um = g.ways[w].um / 12 * k;
-            let f = |st: &mut Stage| -> bloom_mill::flow::Tok { let f = &mut st.soc.works.mills.at_mut(y).expect("a works").works.flow; let t = f.add(Where::Floor, None, Cargo::default()); f.put_at(t, w as u8, um); t };
+            let f = |st: &mut Stage| -> bloom_mill::flow::Tok { let f = &mut st.soc.works.mills.at_mut(y).expect("a works").works.flow; let t = f.add(Where::Floor, None, Cargo::default()); f.put_at(t, w as bloom_mill::flow::Tr, um); t };
             let tok = f(&mut st);
             let at = st.soc.where_on_the_line(key(y), tok).expect("it is somewhere").0;
             st.soc.works.mills.at_mut(y).expect("a works").works.flow.gone(tok);
             for p in way.iter().map(|p| p.at).filter(|p| (p.y - lever.y).abs() < 0.8 && (*p - lever).length() < 14.0) {
                 let far = (p - at).with_y(0.0).length();
-                if under.is_none_or(|u| far < u.0) { under = Some((far, w as u8, um, p)); }
+                if under.is_none_or(|u| far < u.0) { under = Some((far, w as bloom_mill::flow::Tr, um, p)); }
             }
         }
     }
