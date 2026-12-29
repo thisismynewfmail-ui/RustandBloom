@@ -393,8 +393,9 @@ fn pit(k: &mut Work, h: &House, q: &Skin) {
 }
 /// A small hole in a floor has a grating round whatever goes down through it: nobody puts a foot into it, and nobody has to go round it. (Rails are for the shaft, the wells, and where a deck ends.)
 fn grids(k: &mut Work, h: &House) {
-    // (in the shop the cage round the well of the hoist is where that ends)
-    let open = |k: &Work, x: i32, y: i32, z: i32| k.c.get(x, y, z) == AIR && !(y == 0 && within(h.hoist, x, z));
+    // (at the height of the street a hole ends at the cage round the well of the hoist, and at the wall behind which the hall over the shaft begins: there are rails)
+    let hall = |x: i32, z: i32| z >= h.hut.1 && x >= h.hut.0 && !within(h.store, x, z);
+    let open = |k: &Work, x: i32, y: i32, z: i32| k.c.get(x, y, z) == AIR && !(y == 0 && (within(h.hoist, x, z) || hall(x, z)));
     for f in h.decks.iter().chain(h.hung) {
         let mut seen: rustc_hash::FxHashSet<(i32, i32)> = Default::default();
         for z in 1..h.d - 1 { for x in 1..h.w - 1 {
@@ -404,7 +405,7 @@ fn grids(k: &mut Work, h: &House) {
             let mut i = 0;
             while i < v.len() { for (a, b) in DIR { let c = (v[i].0 + a, v[i].1 + b); if !seen.contains(&c) && open(k, c.0, *f, c.1) { seen.insert(c); v.push(c); } } i += 1; }
             // (the shaft is no small hole, nor is a well or a stair, nor where a deck ends; and the hole in the yard is there for whatever is thrown into it)
-            if *f == 0 && v.iter().any(|c| within(street::gullet(h), c.0, c.1) || c.1 >= h.hut.1 && c.0 >= h.hut.0 && !within(h.store, c.0, c.1)) { continue; }
+            if *f == 0 && v.iter().any(|c| within(street::gullet(h), c.0, c.1)) { continue; }
             if v.len() > 40 || v.iter().any(|c| within(h.sh, c.0, c.1) || within(h.hoist, c.0, c.1) || within(h.riser, c.0, c.1) || h.stairs.iter().any(|(r, _)| within(grow(*r, 1), c.0, c.1))) { continue; }
             for (a, b) in v { k.put(a, *f, b, st(GRATE, shape::CEIL)); }
         } }
@@ -788,9 +789,7 @@ mod tests {
     #[test]
     fn there_is_a_floor_under_every_square_between_the_street_and_the_counters() {
         let mut bad = vec![];
-        for (i, (h, p)) in both().iter().enumerate() {
-            // (what a machine stands on, and its plate, is a floor as well)
-            let made = |x: i32, z: i32| course::solid(i as u8).iter().any(|b| b[0] < x as f32 + 0.8 && b[3] > x as f32 + 0.2 && b[2] < z as f32 + 0.8 && b[5] > z as f32 + 0.2 && b[1] < 2.0 && b[4] > 0.5);
+        for (h, p) in both() {
             let mut n = 0;
             for z in 0..=h.store.3.max(h.intake.3) { for x in 0..h.w {
                 let c = |y: i32| p.c.get(x, y, z);
@@ -798,7 +797,7 @@ mod tests {
                 if !(1..=2).all(|y| c(y) == KEEP || passable(c(y))) { continue; }
                 if within(h.hoist, x, z) || within(street::gullet(h), x, z) || h.stairs.iter().any(|(r, _)| within(*r, x, z)) || x >= h.hut.0 && z >= h.hut.1 && !within(h.store, x, z) { continue; }
                 n += 1;
-                if c(0) != KEEP && !stand_height(c(0)).is_some_and(|v| v >= 0.94) && !made(x, z) { bad.push(format!("in {} there is nothing under one's feet at {x} {z}", name(h))); }
+                if c(0) != KEEP && !stand_height(c(0)).is_some_and(|v| v >= 0.94) { bad.push(format!("in {} there is nothing under one's feet at {x} {z}", name(h))); }
             } }
             assert!(n > 150, "only {n} squares were looked at");
         }
