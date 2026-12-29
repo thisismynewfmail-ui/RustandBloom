@@ -114,9 +114,11 @@ fn keepsake(s: &Stack) -> bool {
 pub struct Form { pub size: Vec3, pub mid: Vec3, pub k: f32, pub at: Vec<(Vec3, f32)> }
 /// So many things of anybody's are written down one by one.
 const LISTED: usize = 12;
-/// On such a list: they have it back; somebody has had it off the belt.
+/// On such a list: they have it back; somebody has had it off the belt; they have thrown it over the edge themselves, or have given it to somebody who stood beside them.
 const AGAIN: u8 = 20;
 pub(super) const MISSING: u8 = 21;
+pub(super) const THROWN: u8 = 22;
+pub(super) const PASSED: u8 = 23;
 /// The longest thing that lies on that belt, and how broad the longest may be, metres. (Somebody has had a wardrobe in their bag, and it was sent for.)
 const MOST: [f32; 2] = [1.15, 0.46];
 
@@ -460,7 +462,7 @@ impl Society {
     pub(super) fn is_listed(&mut self, l: Place, lot: u32, s: &Stack, to: u8) {
         let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.page_mut(lot)) else { return };
         let what = a(s);
-        if to == 0 { if t.goods.len() < LISTED { t.goods.push((what, 0)); } } else if let Some(g) = t.goods.iter_mut().find(|g| g.1 == 0 && g.0 == what) { g.1 = to; }
+        if matches!(to, 0 | THROWN | PASSED) { if t.goods.len() < LISTED { t.goods.push((what, to)); } } else if let Some(g) = t.goods.iter_mut().find(|g| g.1 == 0 && g.0 == what) { g.1 = to; }
     }
     /// What somebody had with them who has such a number, and where each of it is now, as anybody there would say it: for their page in the ledger, and for whoever asks.
     pub fn what_became_of_it(&self, l: Place, lot: u32) -> Vec<(String, String)> {
@@ -486,6 +488,8 @@ impl Society {
                 out::HALL => "up again, over the counter".into(),
                 AGAIN => "they have it back".into(),
                 MISSING => "somebody has had it off the belt".into(),
+                THROWN => "they have thrown it down the shaft".into(),
+                PASSED => "they have given it to somebody else in the row".into(),
                 _ => match here.iter().position(|h| h.0 == *what) { Some(k) => here.remove(k).1, None => "sold".into() },
             };
             (what.clone(), is)

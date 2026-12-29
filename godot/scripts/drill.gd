@@ -67,6 +67,8 @@ func _ready() -> void:
 			all.insert(all.find(_cell), part)
 		var under: RefCounted = preload("res://scripts/drill_mill.gd").new(self)
 		var desks: RefCounted = preload("res://scripts/drill_desks.gd").new(self)
+		# (a call does not hold on to whom it belongs: whoever is only made when they are asked for is kept here until everything has been done)
+		var kept: Array[RefCounted] = []
 		if String(game.args.get("drill", "")).contains("mill"):
 			# (under the ground of a town with a scrap works in it: a day out of its own)
 			for part: Callable in under.parts() + desks.parts():
@@ -74,10 +76,12 @@ func _ready() -> void:
 		if String(game.args.get("drill", "")).contains("intake"):
 			# (the row behind the Intake, where everything is taken off people that they have with them)
 			var row: RefCounted = preload("res://scripts/drill_intake.gd").new(self, under)
+			kept.append(row)
 			for part: Callable in row.parts():
 				all.append(part)
 		if String(game.args.get("drill", "")).contains("house"):
 			var house: RefCounted = preload("res://scripts/drill_house.gd").new(self)
+			kept.append(house)
 			for part: Callable in house.parts():
 				all.append(part)
 		var two: RefCounted = preload("res://scripts/drill_double.gd").new(self)
@@ -86,6 +90,7 @@ func _ready() -> void:
 				all.append(part)
 		if String(game.args.get("drill", "")).contains("attended"):
 			var out: RefCounted = preload("res://scripts/drill_attended.gd").new(self)
+			kept.append(out)
 			for part: Callable in out.parts():
 				all.append(part)
 		all.insert(all.find(_gun), _arrivals)

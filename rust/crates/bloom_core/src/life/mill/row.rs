@@ -167,7 +167,9 @@ impl Society {
                 // (to the one behind rather than to the one before: there it is safe for a minute longer)
                 let Some(to) = [a.near[1], a.near[0]].into_iter().find(|n| *n != 0 && self.p(*n).wakeful()) else { return };
                 let Some(s) = self.comes_out_of(id, h) else { return };
+                let it = s.clone();
                 if let Some(s) = self.people[to as usize].bag.add(s) { let _ = self.people[id as usize].bag.add(s); return; }
+                self.is_said_of_it(l, id, &it, super::belongings::PASSED);
                 self.may_say_of(l, Voice::Victim, "passed", id, a.hand, 200, name);
                 self.knows_a_little_more(to, id, 0.10, 0.10);
                 self.knows_a_little_more(id, to, 0.05, 0.05);
@@ -180,12 +182,17 @@ impl Society {
                 self.may_say_of(l, Voice::Victim, "thrown", id, a.hand, 900, name);
                 self.people[id as usize].mood.add("anger", 0.05);
                 self.loses(l, id, &s, dear);
+                self.is_said_of_it(l, id, &s, super::belongings::THROWN);
                 // (whoever looks on sees it fall. Where nobody is it is so many grams at the bottom)
                 if self.live.contains(&id) { self.works.mills.ear.thrown.push((id, s)); self.works.touched.push(id); } else { self.is_scrap(l, &s); }
             }
             Parting::Whose => self.may_say_of(l, Voice::Victim, "hers", id, a.hand, 200, name),
             Parting::Silent => self.frightens(id, 0.03),
         }
+    }
+    /// Nobody has taken it off them; and on their page it says what has become of it all the same.
+    fn is_said_of_it(&mut self, l: Place, id: Id, s: &Stack, to: u8) {
+        if let Some(lot) = self.works.mills.at(l).and_then(|m| m.page_of(id)).map(|t| t.no) { self.is_listed(l, lot, s, to); }
     }
     fn comes_out_of(&mut self, id: Id, h: &Has) -> Option<Stack> {
         self.comes_out(id, &super::belongings::Held { n: 0, at: h.at, id: h.it.id })
@@ -262,6 +269,21 @@ impl Society {
         v.push(Lost { what: the(s), dear: (dear * 255.0) as u8 });
         v.sort_by_key(|x| std::cmp::Reverse(x.dear));
         v.truncate(5);
+    }
+
+    // ------------------------------------------------------------- who says something
+
+    /// Whoever works one of the two that somebody works, for the one beside it that nobody does; nobody: they are somewhere else just now.
+    pub(super) fn stands_next_door(&self, l: Place, id: &str) -> Id {
+        let post = match id { "magpie" => "porter", "rattle" => "locks", _ => return 0 };
+        self.works.mills.at(l).and_then(|m| m.crew.iter().find(|h| h.post == post)).map_or(0, |h| h.id)
+    }
+    /// "Whose is this?" Whoever it was taken from, if they stand in the row still and are awake; or somebody else who does, and has never seen it.
+    pub(super) fn whoever_has_to_say(&self, l: Place, g: &Graph, whose: Id, up: &dyn Fn(Id) -> bool) -> Option<Id> {
+        let m = self.works.mills.at(l)?;
+        let there = |t: &Where| match *t { Where::On(w) => g.ways[w as usize].kind == Kind::Plate, Where::In(s) => ROW.contains(&g.posts[s as usize].id), _ => false };
+        let v: Vec<Id> = m.works.flow.toks.iter().filter(|t| there(&t.at)).filter_map(|t| t.c.who()).filter(|i| up(*i)).collect();
+        v.iter().copied().find(|i| *i == whose).or(v.first().copied())
     }
 
     // ------------------------------------------------------------- what it is called

@@ -249,10 +249,11 @@ impl Society {
         if t.goods.is_empty() { return vec![]; }
         let Some(q) = r.toks.first().and_then(|t| m.works.flow.get(*t)).and_then(|t| t.c.who()).map(|id| self.p(id)) else { return vec![] };
         let has = super::belongings::all_they_have(q, 0);
+        let lot = m.works.docket(r.toks[0]).map_or(0, |d| d.lot);
         (0..station::THINGS as u8).filter(|n| r.things.iter().all(|x| x.0 != *n)).filter_map(|n| {
             // (whoever is in somebody's bag is in there, and is seen when they are out of it)
             let v: Vec<_> = t.goods.iter().filter(|h| h.n == n).filter_map(|h| has.iter().find(|x| x.at == h.at && x.it.id == h.id)).map(|x| x.it.clone()).filter(|x| crate::life::berth::soul_of(Some(x)).is_none()).collect();
-            (!v.is_empty()).then(|| (n, Piece { tok: theirs(r.toks[0], n), what: What::Ware, is: Seen::Ware(Arc::new(Ware::Goods(v))), plate: Plate::default(), to: None }))
+            (!v.is_empty()).then(|| (n, Piece { tok: theirs(r.toks[0], n), what: What::Ware, is: Seen::Ware(Arc::new(Ware::Goods(v))), plate: Plate { lot, ..Plate::default() }, to: None }))
         }).collect()
     }
     /// How full a station is, how high its heap, how far up it has risen in it: 0 .. 1 (`Now::state`).

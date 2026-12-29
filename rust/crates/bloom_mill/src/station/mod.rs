@@ -370,7 +370,8 @@ pub enum Temper {
     Exact, Fond, Sour, Soft, Keen,
 }
 /// Something that may be said there, when a score says `say(t, who, about)`. `{name}` is whoever is in it, `{no}` their number, `{you}` whoever works it, `{next}` the
-/// one at the gate, `{part}` what the deed was about. Nobody says anything they could not know.
+/// one at the gate, `{part}` what the deed was about, `{thing}` something that was somebody's, with its article: the locket; `{they}`, `{them}`, `{their}` for whoever works there and speaks of whoever it
+/// is about. Nobody says anything they could not know.
 #[derive(Clone, Copy, Debug)]
 pub struct Line {
     pub who: crate::score::Voice,

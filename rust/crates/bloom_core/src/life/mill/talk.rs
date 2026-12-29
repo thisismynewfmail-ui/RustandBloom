@@ -233,6 +233,7 @@ impl Society {
     fn known_at_work(&self, l: Place, hand: Id, victim: Id) -> Known {
         let given = |i: Id| self.people.get(i as usize).filter(|_| i != 0).map(|q| q.given.clone());
         let mut k = Known::new().with("day", part_of_day(self.clock.hour())).with("today", crate::time::DAYS[self.clock.weekday()]).maybe("you", given(hand)).maybe("name", given(victim));
+        if victim != 0 { for (w, p) in ["they", "them", "their"].into_iter().zip(super::desk::pronouns(self.p(victim))) { k.set(w, p); } }
         let Some(m) = self.works.mills.at(l) else { return k };
         if let Some(t) = m.lots.iter().rev().find(|t| t.who == victim && victim != 0) { k.set("no", t.no.to_string()); }
         if let Some(tok) = m.token_of(victim) {
@@ -266,19 +267,21 @@ impl Society {
             let kept = self.works.mills.at(l).and_then(|m| m.token_of(s.victim).and_then(|t| m.works.flow.get(t))).is_some_and(|t| matches!(t.at, Where::Kept(..)));
             about = if kept && r.chance(0.45) { "wall" } else if plate { "plate" } else { "cube" };
         }
+        // (what is said at a machine of the row that nobody works is said by whoever stands next door)
+        let hands = if s.hands == 0 && s.who == Voice::Staff && s.st != NO { self.stands_next_door(l, g.posts[s.st as usize].id) } else { s.hands };
         let (who, temper, sets, k, to, loud): (Id, Temper, Vec<&[Line]>, Known, Id, f32) = match s.who {
             Voice::Victim if up(s.victim) => {
                 let to = match s.about { "begs" | "word" | "offer" => if a.guest != 0 { a.guest } else { a.hand }, "next" => a.near[1].max(if a.near[1] == 0 { a.near[0] } else { 0 }), "friend" | "names" => inside.as_ref().map_or(0, |i| i.friend), _ => 0 };
                 let gone = inside.as_ref().map_or(0.0, |i| i.gone);
                 (s.victim, manner(self.p(s.victim), inside.as_ref()), if flat { vec![own, PRESSED] } else if head { vec![own, RIDING, SHELVED] } else { vec![own, HANGING, ROW] }, self.known_there(l, s.victim, &a, s.hands).maybe("whose", if s.thing.is_some() { self.dearest_thing(l, s.victim).map(|h| self.whose_that_was(s.victim, &h.0.it)).filter(|i| *i != 0).map(|i| self.p(i).given.clone()) } else { None }), to, (0.52 - 0.22 * gone) * if flat { 0.6 } else { 1.0 })
             }
-            Voice::Staff if up(s.hands) => {
+            Voice::Staff if up(hands) => {
                 let m = self.works.mills.at(l)?;
                 // (whoever is built into the thing and runs it has a way of their own as well)
-                let t = m.hand(s.hands).map_or_else(|| super::crew::takes_to_it(self.p(s.hands)).0.temper(), |h| h.ways.bent.temper());
-                let to = match s.about { "mates" | "bet" | "won" => m.hand(s.hands).map_or(0, |h| h.ways.mate), "you" | "regular" | "thief" | "freer" => a.guest.max(m.guests.iter().find(|g| g.there).map_or(0, |g| g.who)), _ => s.victim };
+                let t = m.hand(hands).map_or_else(|| super::crew::takes_to_it(self.p(hands)).0.temper(), |h| h.ways.bent.temper());
+                let to = match s.about { "mates" | "bet" | "won" => m.hand(hands).map_or(0, |h| h.ways.mate), "you" | "regular" | "thief" | "freer" => a.guest.max(m.guests.iter().find(|g| g.there).map_or(0, |g| g.who)), _ => s.victim };
                 let soft = matches!(s.about, "gills" | "loosens") || t == Temper::Soft;
-                (s.hands, t, vec![own, CREW], self.at_the_gate(l, g, s.st, self.known_at_work(l, s.hands, s.victim)), to, if soft { 0.22 } else if t == Temper::Keen { 0.62 } else { 0.48 })
+                (hands, t, vec![own, CREW], self.at_the_gate(l, g, s.st, self.known_at_work(l, hands, s.victim)), to, if soft { 0.22 } else if t == Temper::Keen { 0.62 } else { 0.48 })
             }
             Voice::Head => {
                 let id = self.works.mills.at(l)?.built.iter().filter(|b| b.0 == s.st).map(|b| b.2).find(|i| up(*i))?;
@@ -291,8 +294,8 @@ impl Society {
                 (id, manner(self.p(id), m.inside(id)), vec![own, HANGING], self.known_there(l, id, &a, s.hands), s.victim, 0.45)
             }
             Voice::Watcher => {
-                // (whoever hangs at the gate, and looks in; if there is nobody it is not said)
-                let id = self.whoever_is_next(l, g, s.st).filter(|i| up(*i) && *i != s.victim)?;
+                // (whoever hangs at the gate, and looks in; if there is nobody it is not said. And when a thing is held up before all of them it is a matter for whoever it was taken from)
+                let id = if s.st != NO && g.posts[s.st as usize].id == "broker" { self.whoever_has_to_say(l, g, s.victim, &up)? } else { self.whoever_is_next(l, g, s.st).filter(|i| up(*i) && *i != s.victim)? };
                 let m = self.works.mills.at(l)?;
                 (id, manner(self.p(id), m.inside(id)), vec![own], self.known_there(l, id, &a, s.hands), 0, 0.40)
             }
