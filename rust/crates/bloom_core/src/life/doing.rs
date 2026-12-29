@@ -3045,7 +3045,10 @@ mod tests {
         let at = st.get(id).expect("there").pos;
         let to = (at - from).with_y(0.0).normalize();
         for (who, way, known) in [(other, 1.2, false), (one, -1.2, false), (one, 1.2, true), (one, 1.2, false)] {
-            for w in [one, other] { st.get_mut(w).expect("there").vel = if w == who { to * way } else { Vec3::ZERO } }
+            for w in [one, other] {
+                let a = st.get_mut(w).expect("there");
+                (a.pos, a.vel) = (from + Vec3::X * (w == other) as u8 as f32, if w == who { to * way } else { Vec3::ZERO });
+            }
             st.glance_for_test();
             st.somebody_comes_home(id, q.id, 0, at);
             assert_eq!(st.is_about(q.id).map(|d| (d.what, d.by)), known.then_some(("friend", one)));
@@ -3066,6 +3069,8 @@ mod tests {
         let at = st.get(id).expect("there").pos;
         let comes_past = |st: &mut Stage| {
             let a = st.get_mut(who).expect("there");
+            // (with nothing to say just now, and nobody who wants anything of them)
+            (a.pos, a.say, a.chat, a.react, a.act) = (Vec3::new(4.5, 64.0, 5.0), None, None, React::None, Act::None);
             a.plan.clear();
             a.plan.push_back(Step::Go { to: Vec3::new(9.0, 64.0, 5.0), ok: 1.0, pace: Pace::Walk });
             st.glance_for_test();
