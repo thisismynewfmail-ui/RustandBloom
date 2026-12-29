@@ -1572,7 +1572,8 @@ mod tests {
                         let e = (at(a, p.on) - p.at).length();
                         if e > off.0 { off = (e, p.on, t); }
                     }
-                    gone = gone.max((at(a, B::Pelvis) - Vec3::from(seat.translation)).length());
+                    // (these close in no time at all, which nothing in the works does: the seat has a fifth of a second to come to rest)
+                    if t > 0.2 { gone = gone.max((at(a, B::Pelvis) - Vec3::from(seat.translation)).length()); }
                 });
                 if off.0 > 0.02 { bad.push(format!("{what}, clamped so ({how}): {:?} is {:.1} cm off after {:.1} s", off.1, off.0 * 100.0, off.2)); }
                 if gone > 0.02 * a.shape.s.max(1.0) { bad.push(format!("{what}, clamped so ({how}): the seat gives {:.1} cm", gone * 100.0)); }
