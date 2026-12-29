@@ -310,6 +310,14 @@ impl<'a> Porter<'a> {
         s.wait(&mut self.g[a].h, secs);
     }
     /// How it would stand to have hold of something that is there, like that: the best of the ways there are, for an arm that comes from where this one comes from.
+    /// How something comes to lie on the grating, `deg` round or otherwise: so that a hand gets at it from where that arm comes from, and with its elbow out to the side, and not before whoever stands there.
+    fn lies_there(&self, i: u8, at: Vec3, turn: Quat, deg: f32) -> Quat {
+        let a = self.who(0);
+        let wrist = |d: f32| self.holds(a, i, world(at, yaw(d) * turn)).1.translation.x;
+        if wrist(deg) > 0.86 { return yaw(deg) * turn; }
+        let d = [deg + 180.0, deg - 62.0, deg + 62.0, deg].into_iter().max_by(|a, b| wrist(*a).total_cmp(&wrist(*b))).expect("there are four");
+        yaw(d) * turn
+    }
     fn holds(&self, a: usize, i: u8, x: Affine3A) -> (Grip, Affine3A) {
         let from = self.shoulder(a);
         let q = self.thing(i);
@@ -986,10 +994,10 @@ impl<'a> Porter<'a> {
         let t0 = self.t(R) - 0.16;
         let from = Vec3::new(TRAY[0], 2.36 - high - 0.02, TRAY[2]);
         let (turn, tall) = laid(&q);
-        // (how it will lie: so that a hand can get at it from where that arm comes from)
-        let lie = yaw(110.0 + s.dice.range(-34.0, 34.0)) * turn;
-        let side = Vec3::new(s.dice.range(-0.16, 0.14), 0.0, s.dice.range(-0.08, 0.08));
+        let deg = 110.0 + s.dice.range(-34.0, 34.0);
+        let side = Vec3::new(s.dice.range(-0.12, 0.16), 0.0, s.dice.range(-0.08, 0.08));
         let rest = Vec3::new(TRAY[0] + side.x, TRAY[1] + 0.008 + tall * 0.5, TRAY[2] + side.z);
+        let lie = self.lies_there(i, rest, turn, deg);
         let spin = Quat::from_rotation_x(s.dice.range(-2.4, 2.4)) * Quat::from_rotation_z(s.dice.range(-1.8, 1.8));
         s.lay(i, t0 - 0.24, 0.22, Spot::At(from), spin * lie, Ease::Line, [0.0; 3]);
         s.size(i, t0 - 0.01, if big > 0.3 { 0.22 } else { 0.08 }, 1.0, Ease::Line);
@@ -1031,7 +1039,7 @@ impl<'a> Porter<'a> {
         if q.mass > 8.0 { s.cue(hit, What::Jolt(0.18)); s.fx(hit, 0.4, Fx::Dust, Spot::At(rest), [0.0, 0.7, 0.0], 0.6); }
         if matches!(q.sort, sort::MONEY | sort::TRINKET) || q.sort == sort::FOOD && q.size[0] < 0.12 {
             // (what is round rolls, until it finds the rim)
-            let to = Vec3::new(TRAY[0] + 0.30 * side.x.signum(), rest.y, TRAY[2] + s.dice.range(-0.16, 0.16));
+            let to = Vec3::new(TRAY[0] + if side.x < 0.0 { -0.20 } else { 0.32 }, rest.y, TRAY[2] + s.dice.range(-0.16, 0.16));
             let e = s.lay(i, end, 0.45, Spot::At(to), lie, Ease::Out, [0.0; 3]);
             s.sound(e, "arm.mill.tick", Spot::At(to), 0.4, 1.0);
             end = e;
@@ -1349,8 +1357,9 @@ impl<'a> Porter<'a> {
             let q = self.thing(i);
             let (turn, tall) = laid(&q);
             // (each finds a place of its own on it: two rows, from the middle outwards)
-            let at = Vec3::new(TRAY[0] + [0.02f32, -0.27, 0.29, -0.13, 0.15, -0.36, 0.38, 0.0][m % 8] + s.dice.range(-0.02, 0.02), TRAY[1] + 0.008 + tall * 0.5, TRAY[2] + [0.05f32, -0.13, 0.13, 0.19, -0.17, 0.15, -0.09, -0.02][m % 8]);
-            let lie = yaw(110.0 + s.dice.range(-34.0, 34.0)) * turn;
+            let at = Vec3::new(TRAY[0] + [0.02f32, -0.16, 0.29, -0.05, 0.16, -0.20, 0.38, 0.08][m % 8] + s.dice.range(-0.02, 0.02), TRAY[1] + 0.008 + tall * 0.5, TRAY[2] + [0.05f32, -0.13, 0.13, 0.19, -0.17, 0.15, -0.09, -0.02][m % 8]);
+            let deg = 110.0 + s.dice.range(-34.0, 34.0);
+            let lie = self.lies_there(i, at, turn, deg);
             let spin = Quat::from_rotation_x(s.dice.range(-2.4, 2.4)) * Quat::from_rotation_z(s.dice.range(-1.8, 1.8));
             let u = t0 + 0.055 * m as f32;
             let out = from + Vec3::new(s.dice.range(-0.06, 0.06), 0.0, s.dice.range(-0.03, 0.03));
@@ -1527,8 +1536,9 @@ impl<'a> Porter<'a> {
             let b = self.body();
             let hand = b.pos([J::HandL, J::HandR][w]);
             let (turn, tall) = laid(&q);
-            let lie = yaw(110.0 + s.dice.range(-30.0, 30.0)) * turn;
-            let at = Vec3::new(TRAY[0] + if w == 1 { 0.20 } else { -0.18 }, TRAY[1] + 0.008 + tall * 0.5, TRAY[2] + s.dice.range(-0.05, 0.10));
+            let deg = 110.0 + s.dice.range(-30.0, 30.0);
+            let at = Vec3::new(TRAY[0] + if w == 1 { 0.22 } else { -0.10 }, TRAY[1] + 0.008 + tall * 0.5, TRAY[2] + s.dice.range(-0.05, 0.10));
+            let lie = self.lies_there(i, at, turn, deg);
             let now = at + by;
             let end = s.drop(i, go + 0.06, on_rack(at), lie, (hand.y - now.y).max(0.10));
             let hit = go + 0.06 + (2.0 * (hand.y - now.y).max(0.10) / 9.81).sqrt();
@@ -1589,14 +1599,15 @@ impl<'a> Porter<'a> {
             let side = stands_at + by + Vec3::new(0.30, 0.09, 0.0);
             let over = s.rides(self.rig, bag, t1 + 0.14, 0.36, Spot::At(side + Vec3::new(-deep, 0.0, 0.0)), yaw(-6.0) * Quat::from_rotation_z(88.0f32.to_radians()), Ease::In, [0.0, 0.05, 0.0]);
             s.sound(over, "arm.mill.felt", Spot::At(side), 0.7, 0.7);
-            let mut spots = [(-0.10f32, 0.12f32), (-0.24, -0.10), (0.05, -0.20), (-0.36, 0.10), (-0.38, -0.14), (-0.02, 0.22), (0.20, 0.22), (0.24, -0.24)];
+            let mut spots = [(-0.06f32, 0.10f32), (-0.20, -0.08), (0.06, -0.20), (-0.22, 0.16), (-0.10, -0.24), (0.02, 0.24), (0.20, 0.20), (0.26, -0.22)];
             s.dice.shuffle(&mut spots);
             let mut u = over - 0.05;
             for (m, i) in self.bag.clone().into_iter().enumerate() {
                 let q = self.thing(i);
                 let (turn, tall) = laid(&q);
                 let at = Vec3::new(TRAY[0] + spots[m % 8].0, TRAY[1] + 0.008 + tall * 0.5, TRAY[2] + spots[m % 8].1);
-                let lie = yaw(110.0 + s.dice.range(-34.0, 34.0)) * turn;
+                let deg = 110.0 + s.dice.range(-34.0, 34.0);
+                let lie = self.lies_there(i, at, turn, deg);
                 let out = side + Vec3::new(-(deep - high * 0.5) + 0.44, 0.02, 0.0) - Vec3::new(TRAY[0], 0.0, TRAY[2]);
                 let anyhow = yaw(s.dice.range(0.0, 360.0)) * turn;
                 s.lay(i, u - 0.32, 0.30, Spot::On(rack, out - by), anyhow, Ease::Line, [0.0; 3]);
