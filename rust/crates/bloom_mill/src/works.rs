@@ -645,7 +645,8 @@ impl<C: Slip + Default> Works<C> {
             "cuber" if self.rules.full => [1.6, 1.5, 1.35, 1.0][wait.min(3)],
             "undoer" if self.rules.full => [1.5, 1.35, 1.1][wait.min(2)],
             "drain" if self.rules.full && wait > 0 => goes.min(0.92),
-            "header" if self.rules.full => [1.35, 1.2, 1.0][wait.min(2)],
+            // (as long as so many hang there already with nobody on them the head can stay on a little longer: it is people that hang on the Line, and not what is left of them)
+            "header" if self.rules.full => { let [a, b, c] = match self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && !d.some && matches!(d.what, What::Body | What::Trunk) }).count() { 0..=22 => [1.35, 1.2, 1.0], 23..=30 => [1.55, 1.45, 1.35], _ => [1.8, 1.75, 1.7] }; [a, b, c][wait.min(2)] },
             _ if self.rules.full => if wait == 0 { 1.2 } else { 1.0 },
             _ => goes,
         }
@@ -676,7 +677,7 @@ impl<C: Slip + Default> Works<C> {
         let nobodys = self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && !d.some && matches!(d.what, What::Body | What::Trunk) && !d.begun }).count();
         Low {
             souls: if hall == 0 && wheel > 1 && pockets < 4 && letter < 5 { (5 - pockets).min(2 + (self.dice(k, 0x71) * 2.0) as usize) as u8 } else { 0 },
-            read: if hall == 0 && coming < 3 && wheel > 2 && hung < self.rules.keep[0] as usize * 3 / 4 { 2 } else { 0 },
+            read: if hall == 0 && coming < 3 && wheel > 1 && hung < self.rules.keep[0] as usize { 2 + (hung + 10 < self.rules.keep[0] as usize) as u8 } else { 0 },
             body: wheel > 3 && nobodys < 4 && on("receive.hang") < 2 && self.dice(k, 0x72) < 0.05,
             // (what comes down from the pegs goes the same way, and goes first; and so does what is on its way into the fire)
             load: self.flow.kept(g.st("hopper")).count() + on("yard.hopper") < if self.flow.kept(g.st("pegs")).count() > self.rules.pegs as usize + 5 || on("jaws.furnace") + on("shredder.furnace") + on("hopper.furnace") > 12 { 2 } else { 8 } && self.dice(k, 0x73) < 0.6 && g.find_way("yard.hopper").is_some_and(|t| self.flow.room(g, t)),
