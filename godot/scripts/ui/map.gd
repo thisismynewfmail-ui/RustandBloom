@@ -14,6 +14,7 @@ const PLACES := {
 	"wonder": ["Landmark", "wonder", Color("ffd98a")], "cave": ["Cave", "cave", Color("b8c4d8")], "ore": ["Ore", "pick", Color("ff9a52")], "gem": ["Gems", "gem", Color("9fd8ff")],
 	"wood": ["Timber", "pine", Color("7fe0a0")], "herb": ["Herbs", "leaf", Color("b8f07a")], "fish": ["Fish", "fish", Color("66dcec")], "room": ["Good earth", "sprout", Color("d8e07a")],
 	"camp": ["Camp", "tent", Color("ffb45e")], "home": ["Home", "house", Color("fff0b0")], "work": ["Work", "hammer", Color("c8d0ff")], "shop": ["Yours", "bag", Color("a8ffd8")],
+	"reclaim": ["Reclamation", "crush", Color("c8603a")],
 }
 const ROUTES := {
 	"roads": ["Road", "road", Color("cee4e2")], "paths": ["Worn path", "path", Color("ecc468")], "rivers": ["River", "river", Color("58c4e8")], "trade": ["Trade", "swap", Color("ff9ad0")], "trail": ["Your way", "boots", Color("ff8db4")],
@@ -62,6 +63,8 @@ var _v := Rect2()
 var _t := 0.0
 var _click := ["", -9.0]
 var _moved := false
+var _rings := []  # the signs of settlements that are drawn: where in the world, and how large
+var _asked_for: Array[Rect2] = []  # and where whatever was asked for stands, which no name is written over
 
 
 func begin(o: Dictionary) -> void:
@@ -101,7 +104,8 @@ func _look() -> void:
 	if not pick.is_empty():
 		var v: Array = {"place": places, "life": life, "find": finds}.get(pick["of"], [])
 		for p in v:
-			if p.get("id", p["name"]) == pick.get("id", pick["name"]) and p.get("kind", "") == pick.get("kind", ""):
+			# (what has no number is known by where it is: more than one town has a recycling centre)
+			if p.get("id", p["at"]) == pick.get("id", pick["at"]) and p.get("kind", "") == pick.get("kind", ""):
 				var of: String = pick["of"]
 				pick = p
 				pick["of"] = of
@@ -535,8 +539,21 @@ func _spot(c: Vector2, icon: String, px: float, tone: Color, on: bool) -> void:
 	UI.icon(self, c, icon, px, tone)
 
 
+## Whoever has asked for a kind of thing wants to see it from any height, and from far up the sign of a town covers all that stands in it. The town
+## comes first, and what was asked for stands beside its sign, on the side where it is.
+func _beside(c: Vector2, half: float, to: Callable) -> Vector2:
+	for r: Array in _rings:
+		var m: Vector2 = to.call(r[0].x, r[0].z)
+		var d := (c - m).normalized() if c.distance_to(m) > 0.1 else Vector2.RIGHT
+		var need: float = r[1] * 0.5 + half * (absf(d.x) + absf(d.y))
+		if c.distance_to(m) < need:
+			return m + d * need
+	return c
+
+
 func _things(v: Rect2, to: Callable) -> void:
 	var taken: Array[Rect2] = []
+	_asked_for.clear()
 	for i in finds.size():
 		var f: Dictionary = finds[i]
 		var k: String = f["kind"]
@@ -548,13 +565,17 @@ func _things(v: Rect2, to: Callable) -> void:
 		if not asked and not own and not chosen and zoom < (3.0 if k == "wonder" else 7.0):
 			continue
 		var c: Vector2 = to.call(f["at"].x, f["at"].z)
+		var px := clampf(8.0 + 3.0 * log(zoom), 9.0, 17.0)
+		if asked or chosen:
+			c = _beside(c, px * 0.5 + 3.0, to)
 		if not v.grow(-10).has_point(c):
 			continue
-		var px := clampf(8.0 + 3.0 * log(zoom), 9.0, 17.0)
 		var b := Rect2(c - Vector2(px, px) * 0.5, Vector2(px, px)).grow(2.0)
 		if not own and not chosen and taken.any(func(t): return t.intersects(b)):
 			continue
 		taken.append(b)
+		if asked or chosen:
+			_asked_for.append(b.grow(2.0))
 		var id := "find%d" % i
 		_spot(c, PLACES[k][1], px, PLACES[k][2], chosen or warm(id) > 0.4)
 		hot(id, b.grow(3.0), _choose.bind(f, "find"), "%s\n%s" % [f["name"], f["note"]])
@@ -610,6 +631,8 @@ func _places(v: Rect2, to: Callable) -> void:
 		taken.append(r)
 	taken.append(Rect2(v.end.x - 176, v.end.y - 230, 176, 230))
 	taken.append(Rect2(v.get_center().x - 130, v.end.y - 44, 260, 44))
+	taken.append_array(_asked_for)
+	_rings.clear()
 	var named := []
 	var signs: Array[Rect2] = []
 	var close := v.size.y * zoom / WORLD
@@ -634,6 +657,7 @@ func _places(v: Rect2, to: Callable) -> void:
 		var id := "at%d" % p["id"]
 		on = on or warm(id) > 0.4
 		if a > 0.02:
+			_rings.append([p["at"], px])
 			if on:
 				UI.icon(self, c, "ringback", px + 12.0, Color(UI.AMBER, 0.30 * a))
 			_sign(p, c, px * (1.10 if on else 1.0), a)
@@ -868,7 +892,7 @@ func _entries() -> Array:
 
 const HELP := {
 	"towns": "Only the settlements you have been to, seen or been told of are on your map. The ring says how large one is, and its colour whose it is (Realms).",
-	"places": "What you have stood in front of, and what others have told you is there. Ask explorers what they have seen.",
+	"places": "What you have stood in front of, and what others have told you is there. Ask explorers what they have seen. You know the reclamation areas of every town you have heard of.",
 	"routes": "Paths are worn by those who walk them. Where enough have gone, somebody lays a road.",
 	"life": "Who is abroad, from the places you know of. Point at anybody to hear where they are going.",
 	"realms": "Each people has a colour and a sign. Choose some to see only what is theirs.",

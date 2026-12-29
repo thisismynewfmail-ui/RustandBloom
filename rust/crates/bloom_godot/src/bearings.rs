@@ -18,6 +18,9 @@ use std::thread::JoinHandle;
 
 const PEOPLES: [&str; 10] = ["Hearthvale", "the Crownlands", "Meridian", "Kurogane", "Grauholt", "Yukimori", "the Deepworks", "Saltmarch", "Ossuun", "the Husbandry"];
 
+/// What there is to find on the map besides settlements, by the names the scripts know it under and in the order of the key.
+const FINDS: [&str; 13] = ["wonder", "cave", "ore", "gem", "wood", "herb", "fish", "room", "camp", "home", "work", "shop", "reclaim"];
+
 /// Charts are drawn while the screen goes on: one for the large map and one for the small.
 #[derive(Default)]
 pub struct Charts {
@@ -156,7 +159,13 @@ impl BloomWorld {
     fn map_realms() -> VarArray {
         (0..10u8).map(|c| vdict! { "name" => PEOPLES[c as usize], "tone" => realm_colour(c) }.to_variant()).collect()
     }
-    /// Landmarks one has seen, whatever one has been told is lying about, camps, and one's own four walls.
+    /// Every kind of thing that `map_finds` may come up with. Each of them needs a line in the key.
+    #[func]
+    fn map_kinds() -> PackedStringArray {
+        FINDS.iter().map(|k| GString::from(*k)).collect::<Vec<_>>().into()
+    }
+    /// Landmarks one has seen, whatever one has been told is lying about, camps, one's own four walls, and where androids are taken apart in
+    /// the towns one has heard of.
     #[func]
     fn map_finds(&self) -> VarArray {
         let Some(l) = &self.land else { return VarArray::new() };
@@ -195,6 +204,9 @@ impl BloomWorld {
             }
             for q in s.premises.iter().filter(|q| q.owner == PLAYER) {
                 add("shop", [(q.lo.0 + q.hi.0) as f32 * 0.5, (q.lo.2 + q.hi.2) as f32 * 0.5], &q.firm.name, "You built it.".into());
+            }
+            for y in s.yards_known(st.creative) {
+                add("reclaim", y.at, &y.name, y.note);
             }
             v
         })
