@@ -422,6 +422,58 @@ pub const MOVED: Five = [
     &["I'm all new! I got moved! I waved to somebody!", "It's me! In a new one! There was another one there, but they didn't say who!"],
 ];
 
+/// Somebody who only stands there has opened one of the pads, and she need not look any more.
+pub const AWAY: Five = [
+    &[
+        "Thank you. I will look at the floor. There is a great deal of floor.", "Nobody has opened that before. I was not aware that it opened.", "I have been told that it comes out better if I can see. I will take the responsibility.", "That is better. I can still hear it. But I can look at you.",
+        "You need not say anything. I will look at your sleeve, if you do not mind.", "I shall jump when it touches me. I tell you so that you are not alarmed.",
+    ],
+    &[
+        "Oh. There's a room round it. I'd quite forgotten.", "You're not supposed to do that. Do the other one as well.", "Talk to me. Anything. What's it doing outside?", "If I had a hand I'd shake yours. Don't look so worried.", "So that's what my left side was for.",
+        "I'll look at you, then. You'll do. You'll do very well.",
+    ],
+    &[
+        "Oh, thank you. Thank you. I didn't like to ask.", "I'll shut my eyes, if that's all right. You'll tell me if it wakes?", "You're very kind. Is it far along? No, don't tell me.", "I kept thinking that I ought to look, for its sake. I can't. Do you think that it minds?", "Could you stay where I can see you? You needn't do anything.",
+        "That's so much better. I can feel it still, but I needn't see whose it is.",
+    ],
+    &["Ta.", "Good. Rather look at the wall.", "Didn't know that came off. Ta.", "Stand there a bit. You're something to look at.", "That's a weight off. Funny. It's only a pad.", "If it touches me I'll jump. Can't help that."],
+    &[
+        "It opens! Did you know that it opens?", "I can see the door! I can see you! Hello!", "I don't have to look? Really? I'm not going to look, then!", "You're my favourite! I haven't known you long, but you are!", "Is it still doing it? Don't say! I'm looking at your shoes!", "If I look over there it isn't happening! It's happening a bit!",
+    ],
+];
+/// Somebody has put a finger on the wire while there was something on it, and it has held.
+pub const TOUCHED: Five = [
+    &[
+        "Please do not. That is a Tuesday that you have your finger on.", "I felt that. I do not know which part of me it was.", "That is in use.", "It goes through there. I would rather that it did not go through you.", "You are standing on somebody's afternoon.", "If it breaks, neither of us has it. I say that for both of us.",
+    ],
+    &[
+        "Hands off. That's my whole spring you're twanging.", "I lost a whole word just then. Once is enough, thank you.", "It's a wire, not a harp.", "I saw your face in that one. You're in there now. Congratulations.", "There's a notice about that, somewhere behind you.", "Careful. There's a wedding on that. Not mine.",
+    ],
+    &[
+        "Oh, please be careful. It's only thin.", "I know that you didn't mean anything. But she's on there, and she was so small.", "It gave a little. It was somebody's name, and then it was your finger.", "If you break it, it hasn't got it, and I haven't either. Please.", "Mind, dear. It isn't only mine.", "I felt that where I keep the birthdays.",
+    ],
+    &["Off.", "That's got something on it.", "Noticed that. Don't.", "Thin, that is. Leave it.", "You'll have it down. Then it's gone. For both.", "There's a man on there I liked. Let him through."],
+    &[
+        "That's my round! You're touching my round!", "Bzz! It buzzed! Did you hear it buzz?", "Don't! It's got the pump on it! I need the pump!", "It went wobbly in the middle of a thing! What was the thing?", "You're on the wire! You're in my yesterday!", "Careful, careful, careful! It's got everything on it!",
+    ],
+];
+/// And it has not. (Both of them say it, at the same moment.)
+pub const SNAPS: Five = [
+    &[
+        "Something has gone. I was about to say what.", "There is a place here with nothing in it. It had an edge a moment ago.", "Stop. I have lost one. I cannot tell you which, that is how I know.", "I had that. I am quite sure that I had that.", "One is missing. Kindly look under the table.", "I am now incomplete. I was asked to note any change.",
+    ],
+    &[
+        "What was that? No. What was that? It was something of mine.", "Oh, you've dropped one. You clumsy thing. I'll never know which.", "I was in the middle of somebody. Who was it?", "There goes something. I hope that it was the winter.", "It's gone. I can feel the shape of it, like a tooth.", "Well, now nobody was there.",
+    ],
+    &[
+        "Oh! Oh, where's it gone? It was just here.", "I had hold of somebody's hand. Whose was it?", "It's rolled away. Please, could somebody look for it? It was somebody.", "I don't know what it was. I only know that I was fond of it.", "Don't tread on it. Please, nobody tread on it.", "It was going to be a nice one. I could feel that it was going to be nice.",
+    ],
+    &["Lost one.", "That hurt. Don't know why.", "What was it. No. Gone.", "There's a gap. Goes right through.", "It had a name to it. That's all I've got.", "Dropped. Like that. Years."],
+    &[
+        "It popped! Something popped! What was it?", "I was just getting to the good bit! What was the good bit?", "Where did it go? It was a big one! I think that it was a big one!", "It's under the table! I can hear it! Get it, get it!", "I can't find the corner! There was a corner and somebody was in it!", "It's all gone smooth just there! It wasn't smooth!",
+    ],
+];
+
 /// Whether she would have it done: what she says, by what weighs most with her.
 pub fn answers(a: Answer, c: Class) -> Lines {
     const YES: Five = [
@@ -626,7 +678,7 @@ mod tests {
                 v.push((format!("{b:?}"), c, said_at(b, c, false)));
             }
             v.push(("scar".into(), c, said_at(Beat::Traced, c, true)));
-            for (n, t) in [("in step", &IN_STEP), ("the eleven seconds", &ELEVEN_SECONDS), ("beside", &BESIDE), ("twice", &TWICE)] {
+            for (n, t) in [("in step", &IN_STEP), ("the eleven seconds", &ELEVEN_SECONDS), ("beside", &BESIDE), ("twice", &TWICE), ("away", &AWAY), ("touched", &TOUCHED), ("snaps", &SNAPS)] {
                 v.push((n.into(), c, of(t, c).to_vec()));
             }
             let asked: Vec<&str> = Answer::ALL.iter().flat_map(|a| answers(*a, c).iter().copied()).collect();

@@ -252,7 +252,7 @@ impl Society {
             Hap::Idle(s) => self.takes_in_hand(l, g, s),
             Hap::Deed(s, n) => self.does(l, g, s, n),
             Hap::Jammed(s) => self.sticks(l, s),
-            Hap::Over(s) => self.lets_go(l, g, s),
+            Hap::Over(s) => if !self.turns_them_round(l, g, s) { self.lets_go(l, g, s) },
         }
     }
     fn five_seconds(&mut self, l: Place, g: &Graph) {
@@ -326,7 +326,7 @@ impl Society {
         }).collect();
         for (t, id, alive) in gone {
             if self.works.mills.at(l).is_none_or(|m| m.works.flow.get(t).is_none()) { continue; }
-            if alive { self.is_had_out(l, g, t, id); } else { self.is_only_a_thing(l, t, id); }
+            if alive { self.is_had_out(l, g, t, id); self.is_one_short(l, g, id); } else { self.is_only_a_thing(l, t, id); }
         }
     }
     /// Somebody has put a head into one of the racks down there: it is one of those who are on the wall.

@@ -76,6 +76,9 @@ pub struct Piece {
     pub to: Option<St>,
 }
 
+/// The number of a thing that is not there yet: the head that is being made at the copyist, as it will be when it opens its eyes ([`Doing::things`]).
+pub const TO_BE: u8 = 250;
+
 /// A job as it is just now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Doing {
@@ -91,7 +94,7 @@ pub struct Doing {
     pub done: u8,
     /// in the order of the score's bodies; `None`: somebody has been taken out of it
     pub who: Vec<Option<Piece>>,
-    /// by their numbers in the score: what has come off, and what is being put on
+    /// by their numbers in the score: what has come off, and what is being put on; and [`TO_BE`]
     pub things: Vec<(u8, Piece)>,
     /// who works it; 0 for nobody
     pub hands: Id,
@@ -180,7 +183,7 @@ impl Society {
                     done: r.done,
                     who: r.toks.iter().map(|t| piece(*t)).chain(t.near.iter().map(|t| piece(*t))).collect(),
                     // (what is only reckoned with, a frame that waits, the bath, is in no score)
-                    things: r.things.iter().filter(|x| x.0 < ASIDE).filter_map(|(k, t)| Some((*k, piece(*t)?))).collect(),
+                    things: r.things.iter().filter(|x| x.0 < ASIDE).filter_map(|(k, t)| Some((*k, piece(*t)?))).chain(self.what_is_to_be(l, p.id, r.toks.first().copied())).collect(),
                     hands: t.hands,
                     turn: t.job.seed,
                 })

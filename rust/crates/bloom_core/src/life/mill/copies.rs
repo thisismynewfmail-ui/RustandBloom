@@ -2,18 +2,45 @@
 //! functions that have it in hand everywhere (`life::double`). When it is over there are two on the ring of cups: she goes back to where she hung, and the other one goes up to whoever has
 //! paid for it; unless it said "moved" on the form.
 
+use super::look::{Piece, Plate, Seen, TO_BE};
 use super::{Cargo, Id, It, Place, Step};
+use crate::droid::Lump;
 use crate::life::double::{Form, Kind, Run};
 use crate::life::society::Society;
-use bloom_mill::flow::{St, Tok};
+use bloom_mill::flow::{Graph, St, Tok, Where};
 use bloom_mill::score::Deed;
 use bloom_mill::station::Job;
-use bloom_mill::works::{Docket, Errand, What};
+use bloom_mill::works::{Docket, Errand, Offer, What};
 
 impl Society {
     /// Which copy it is that somebody is being used for, at the station of a works.
     pub(super) fn copy_of(&self, l: Place, of: Id) -> Option<u32> {
-        self.works.copies.iter().rev().find(|c| c.lot == l && c.run == Run::Works && (c.form.of == of || c.copy == of && of != 0)).map(|c| c.no)
+        // (it is over before they are out of it: and there may be something else that is done to the two of them then)
+        self.works.copies.iter().rev().find(|c| c.lot == l && (c.run == Run::Works || c.run == Run::Over && c.station) && (c.form.of == of || c.copy == of && of != 0)).map(|c| c.no)
+    }
+    /// What there will be at the station that is not there yet, for whoever draws it: the head that is being made there.
+    pub(super) fn what_is_to_be(&self, l: Place, post: &str, first: Option<Tok>) -> Option<(u8, Piece)> {
+        if post != "copyist" { return None; }
+        let of = self.works.mills.at(l)?.works.flow.get(first?)?.c.who()?;
+        let head = self.head_to_be(self.copying(self.copy_of(l, of)?)?)?;
+        Some((TO_BE, Piece { tok: 0, what: What::Head, is: Seen::Part(Lump::from(head)), plate: Plate::default(), to: None }))
+    }
+    /// It is over, and whoever has the lever has an idea of their own; or somebody has asked for it (`Copying::is_to_be_turned`). The light goes out, the table goes round once and a half, or twice,
+    /// with both of them on it, and the tickets are hung up as they please. True: that has begun, and nobody goes anywhere yet.
+    pub(super) fn turns_them_round(&mut self, l: Place, g: &Graph, s: St) -> bool {
+        if g.posts[s as usize].id != "copyist" { return false; }
+        let Some(m) = self.works.mills.at(l) else { return false };
+        let Some(r) = m.works.flow.posts[s as usize].run.as_ref().filter(|r| r.t >= r.long) else { return false };
+        let there: Vec<Id> = r.toks.iter().filter_map(|t| m.works.flow.get(*t).filter(|x| x.at == Where::In(s))?.c.who()).collect();
+        let hand = m.task(s).map_or(0, |t| t.hands);
+        let [of, id] = there[..] else { return false };
+        let Some(no) = self.copy_of(l, of).filter(|no| self.copying(*no).is_some_and(|c| c.copy == id && c.is_to_be_turned())) else { return false };
+        if ![of, id].iter().all(|i| self.p(*i).alive() && self.p(*i).wakeful()) { return false; }
+        self.is_being_turned(no);
+        let Some(r) = self.works.mills.at_mut(l).and_then(|m| { m.tasks.retain(|t| t.0 != s); m.works.flow.finish(s) }) else { return false };
+        self.works.mills.going.remove(&(l, s));
+        self.has_begun(l, g, s, Offer { option: "turn", toks: r.toks, owes: r.owes, weight: 1.0, ..Offer::default() }, hand);
+        true
     }
     /// They sit in the left cradle, awake; what is on the wire is read off now. Says what is to be played, which is not always what is written on the form.
     pub(super) fn is_in_the_cradle(&mut self, l: Place, t: Tok, option: &str, hand: Id) -> Option<&'static str> {
@@ -62,6 +89,11 @@ impl Society {
         }
         self.reads_again(l, first);
     }
+    /// Somebody has taken the other one out of there before it had opened its eyes: there is nobody over there any more, and nothing goes on.
+    pub(super) fn is_one_short(&mut self, l: Place, g: &Graph, id: Id) {
+        if !self.works.copies.iter().any(|c| c.lot == l && c.run == Run::Works && c.copy == id && c.opened <= 0.0) { return; }
+        if let (Some(s), Some(m)) = (g.find("copyist"), self.works.mills.at_mut(l)) { m.works.flow.cut_short(s); }
+    }
     /// It is over; or somebody has had one of them out of it in the middle.
     pub(super) fn is_out_of_the_cradle(&mut self, l: Place, s: St, whole: bool) {
         let Some(m) = self.works.mills.at(l) else { return };
@@ -71,7 +103,13 @@ impl Society {
         let v = &self.works.copies;
         let sits = |c: &&crate::life::double::Copying| there.contains(&c.form.of) || c.copy != 0 && there.contains(&c.copy);
         let Some((no, over)) = v.iter().rev().filter(theirs).find(sits).or_else(|| v.iter().rev().filter(theirs).find(|c| c.run == Run::Works || there.is_empty())).map(|c| (c.no, c.run == Run::Over)) else { return };
-        if !whole && !over { self.is_to_be_done_again(l, no); if let Some(x) = self.double_is_broken_off(no) { self.kept_or_not(l, x); } return; }
+        if !whole && !over {
+            // (whoever has paid for it has the half of it under their arm: they have had what they have had, and she goes up again)
+            if self.has_it_already(no) { self.is_content_with_half(no); if !self.goes_up_again(l, no) { self.is_all_that_was_wanted(l, s, no); } return; }
+            self.is_to_be_done_again(l, no);
+            if let Some(x) = self.double_is_broken_off(no) { self.kept_or_not(l, x); }
+            return;
+        }
         if !over { self.double_is_done(no); }
         // (whoever has brought one of their own has both of them: `brought`)
         if self.goes_up_again(l, no) { return; }

@@ -41,6 +41,7 @@ mod quick;
 mod racks;
 mod restless;
 mod rig;
+mod second;
 mod sim;
 mod sky;
 mod terrain;

@@ -460,6 +460,10 @@ impl Cast {
     pub fn is_up(&self, id: Id) -> bool {
         self.dolls.get(&id).is_some_and(|d| !d.lies() && !is_nobody(id) && !self.milled.contains_key(&id))
     }
+    /// What somebody's face is doing just now, whoever has hold of it.
+    pub fn mien(&self, id: Id) -> Option<bloom_core::body::face::FaceState> {
+        self.dolls.get(&id)?.rig.bind().anim.as_ref().map(|a| a.face)
+    }
     /// What somebody is put together from, as they are drawn just now.
     pub fn figure(&self, id: Id) -> Option<bloom_core::droid::form::Figure> {
         self.dolls.get(&id)?.rig.bind().figure().cloned()

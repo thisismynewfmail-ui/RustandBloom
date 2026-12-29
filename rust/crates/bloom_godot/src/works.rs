@@ -24,6 +24,7 @@ use crate::works_cage::Cage;
 use crate::milled::Milled;
 use crate::pressed::Due;
 use crate::rig::NpcRig;
+use crate::second::{Second, Table};
 use crate::works_goods::Goods;
 use crate::works_ways::Ways;
 use bloom_core::anim::held::Hold;
@@ -34,7 +35,7 @@ use bloom_core::civ::land::Land;
 use bloom_core::civ::own::mill::course::{self, Layout, Machine};
 use bloom_core::droid::form::Figure as Shell;
 use bloom_core::droid::{Lump, Seat};
-use bloom_core::life::mill::look::{Doing, Look, Piece, Seen, Station};
+use bloom_core::life::mill::look::{Doing, Look, Piece, Seen, Station, TO_BE};
 use bloom_core::life::person::Id;
 use bloom_core::life::space;
 use bloom_core::life::stage::{Puppet, Stage, You};
@@ -303,6 +304,9 @@ struct One {
     /// likenesses of whoever is in it, in iron: how each is held, by its number in the score
     irons: Vec<(usize, Held)>,
     casts: FxHashMap<usize, Casting>,
+    /// whoever is being made a second time in it, as far as there is anything of them yet; and whose doll waits for that, and is not seen until then
+    second: Option<Box<Second>>,
+    waits: Option<Id>,
 }
 impl One {
     fn new(no: u64, st: St, m: &'static Machine, room: &Affine3A) -> Option<One> {
@@ -310,7 +314,7 @@ impl One {
         let at = *room * m.at;
         Some(One {
             st, make, spec: m.spec, kind: Kind::of(make.id, &m.spec), key: STATION | no << 32 | st as u64, at, back: at.inverse(), it: None, run: None, asked: None, came: None, ran: st as f32 * 3.7, rate: 0.0, power: 1.0, clocks: Clocks::default(),
-            seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, turned: true, held: vec![], seated: vec![], within: vec![], ear: Ear::default(), hums: vec![], burns: vec![], blocks: vec![], irons: vec![], casts: FxHashMap::default(),
+            seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, turned: true, held: vec![], seated: vec![], within: vec![], ear: Ear::default(), hums: vec![], burns: vec![], blocks: vec![], irons: vec![], casts: FxHashMap::default(), second: None, waits: None,
         })
     }
     /// How much light it wants over it: little as long as nobody is in it, and none without current.
@@ -355,6 +359,7 @@ impl One {
             },
             None => if self.run.take().is_some() { self.turned = true },
         }
+        if self.second.as_ref().is_some_and(|q| self.run.as_ref().is_none_or(|r| r.turn != q.turn())) { (self.second, self.waits) = (None, None); }
         // (whoever has been taken out of it, or has gone on, is not held here any more: not for one picture)
         let there = |id: &Id| s.and_then(|s| s.doing.as_ref()).is_some_and(|d| d.who.iter().flatten().chain(d.things.iter().map(|t| &t.1)).any(|p| doll(h.no, p) == Some(*id)));
         self.held.retain(|q| there(&q.0));
@@ -471,6 +476,12 @@ impl One {
                 if let Some(id) = r.left.filter(|_| one) { self.held.push((id, Milled { room: self.at, held: Held { fight: 0.0, sees: None, ..h.clone() }, ..Default::default() })); }
                 self.held.push((id, Milled { room: self.at, held: h, off: if one { off.clone() } else { vec![] }, apart: if one { apart.clone() } else { vec![] }, hurts: if one { hurts } else { 0.0 }, due: r.due.get(i).copied().flatten().flatten(), every: 0 }));
             }
+            // ---- somebody is made a second time there: until they open their eyes they are drawn in as many pieces as there are of them (`second.rs`), and not as they will be
+            if self.make.id == "copyist" {
+                if let Some(d) = d.filter(|_| self.second.as_ref().is_none_or(|q| q.turn() != r.turn)) { self.second = Second::of(r.turn, d.option, &r.score).map(Box::new); }
+                let there = r.who.get(1).copied().flatten();
+                self.waits = there.filter(|id| self.second.as_ref().is_some_and(|q| !q.is_theirs(r.t, m.cast.has(*id) != 0)));
+            }
             // (a head that is a thing here, and somebody all the same: one that lies there to be put on, or whose trunk one has not seen come away from it)
             for (k, p) in d.iter().flat_map(|d| &d.things) {
                 if let (Seen::Soul(id), Some(at)) = (&p.is, q.frame.things.get(*k as usize)) {
@@ -499,6 +510,7 @@ impl One {
     /// Whoever it has hold of, it has hold of in this picture as well.
     fn says(&self, m: &mut Moment) {
         if let Some(id) = self.run.as_ref().and_then(|r| r.left) { m.cast.unseen.insert(id); }
+        m.cast.unseen.extend(self.waits);
         m.cast.unseen.extend(&self.within);
         for (id, h) in &self.held { m.holds(*id, self.key, Milled { hurts: if self.fresh { h.hurts } else { 0.0 }, ..h.clone() }); }
         for (id, at, mask) in &self.seated { m.cast.set.insert(*id, (*at, *mask, false)); }
@@ -518,6 +530,19 @@ impl One {
         }
         if !q.who.is_empty() { q.rig.solve_into(&q.pose, &q.who, &mut q.frame); }
         if self.seen || self.dist < 11.0 { m.floor.pose(self.key, &q.pose, &q.frame); }
+        if let (Some(b), Some(r), Some(d)) = (&mut self.second, &self.run, s.and_then(|s| s.doing.as_ref())) {
+            let (of, there) = (r.who.first().copied().flatten(), r.who.get(1).copied().flatten());
+            // (whose head it is to be the simulation says; where nobody has any books, hers as it is. And how it comes out of the mould is hers in any case)
+            let mine = of.and_then(|id| m.cast.figure(id));
+            let head = d.things.iter().find(|t| t.0 == TO_BE).and_then(|t| if let Seen::Part(l) = &t.1.is { Some(l.limb) } else { None }).or(mine.as_ref().and_then(|f| f.head));
+            if let (Some(l), Some(f)) = (head, &mine) { b.is_to_be(l, f.cast); }
+            // (somebody has taken it out of there before it was finished; or it is there itself by now)
+            let gone = d.turn == r.turn && d.who.len() > 1 && d.who[1].is_none();
+            if gone || self.dist > 26.0 || there.is_some() && self.waits.is_none() { b.is_gone(); } else {
+                let cell = m.cell(self.at.transform_point3(Vec3::new(-1.05, 1.6, -0.7)));
+                b.shows(&Table { rig: &q.rig, pose: &q.pose, frame: &q.frame, who: &q.who, score: &r.score, job: &d.job, option: d.option, t: r.t, room: &self.at, hers: of.and_then(|id| m.cast.mien(id)), cell }, owed, m.on);
+            }
+        }
         // ---- the fire behind the door is as bright in the hall as the door is open
         if self.make.id == "furnace" {
             if let Some(b) = q.rig.has("door") { m.air.stoke(0, ((q.pose.turn[b as usize].to_axis_angle().1.to_degrees() - 3.0) / 55.0).clamp(0.12, 1.0), 0.0); }
