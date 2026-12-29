@@ -402,6 +402,8 @@ fn somebody_is_let_down() {
     for _ in 0..30 { st.tick(1.0 / 15.0); }
     let g = st.soc.works.mills.plans.get(&y).expect("a plan").clone();
     let hand = st.soc.works.mills.at(y).expect("a works").crew.iter().find(|h| h.post == "strip").expect("somebody strips").clone();
+    // (it is the dice that say who works there, and not everybody goes after somebody: this one does)
+    if let Some(h) = st.soc.works.mills.at_mut(y).and_then(|m| m.crew.iter_mut().find(|h| h.id == hand.id)) { (h.ways.bent, h.relish) = (Bent::Keen, 0.7); }
     let lever = st.soc.lever_of(y, "strip").expect("a lever").0;
     let floor = st.floor_there(y, lever);
     // ---- somebody hangs on the loop of that floor, as near to the lever as there is a place to stand under them

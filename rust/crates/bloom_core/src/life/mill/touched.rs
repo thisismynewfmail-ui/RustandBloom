@@ -230,6 +230,8 @@ fn what_is_in_a_machine_stays_there_until_it_stands() {
 #[test]
 fn whoever_is_a_block_is_sold_as_one_and_is_who_they_were() {
     let (mut st, l, g) = at(0, "weigh");
+    // (nobody has gone there on foot: they stand there)
+    st.creative = true;
     st.me().bag.slots.iter_mut().for_each(|s| *s = None);
     st.you.slot = 0;
     let who = somebody(&mut st.soc, l.0, Class::Nandroid);
