@@ -63,8 +63,8 @@ var _v := Rect2()
 var _t := 0.0
 var _click := ["", -9.0]
 var _moved := false
-var _rings := []  # the signs of settlements that are drawn: where in the world, and how large
-var _asked_for: Array[Rect2] = []  # and where whatever was asked for stands, which no name is written over
+var _drawn := []  # the settlements whose signs were drawn last: where in the world, how large the sign is, and where beside it the name
+var _set_down: Array[Rect2] = []  # and where the things stand that no name is written over
 
 
 func begin(o: Dictionary) -> void:
@@ -539,21 +539,30 @@ func _spot(c: Vector2, icon: String, px: float, tone: Color, on: bool) -> void:
 	UI.icon(self, c, icon, px, tone)
 
 
-## Whoever has asked for a kind of thing wants to see it from any height, and from far up the sign of a town covers all that stands in it. The town
-## comes first, and what was asked for stands beside its sign, on the side where it is.
-func _beside(c: Vector2, half: float, to: Callable) -> Vector2:
-	for r: Array in _rings:
-		var m: Vector2 = to.call(r[0].x, r[0].z)
-		var d := (c - m).normalized() if c.distance_to(m) > 0.1 else Vector2.RIGHT
-		var need: float = r[1] * 0.5 + half * (absf(d.x) + absf(d.y))
-		if c.distance_to(m) < need:
-			return m + d * need
+## From far up the sign of a town covers whatever stands in it. The town comes first, with its name, and the other stands beside its sign: on the
+## side where it is, or as near to that as there is room. `towns`: where each of them is on the glass, how far it is from there to the edge of its
+## sign, and the plate its name was last written on.
+func _beside(c: Vector2, half: float, towns: Array) -> Vector2:
+	var far := Vector2(half, half)
+	var under := func(t: Array, p: Vector2) -> bool: return t[0].clamp(p - far, p + far).distance_to(t[0]) < t[1]
+	for t: Array in towns:
+		if not under.call(t, c):
+			continue
+		var side: float = (c - t[0]).angle()
+		for k in 12:
+			var d := Vector2.from_angle(side + ceilf(k * 0.5) * (1 if k % 2 == 0 else -1) * TAU / 12.0)
+			var p: Vector2 = t[0] + d * (t[1] + 0.5 + half * (absf(d.x) + absf(d.y)))
+			var b := Rect2(p - far, far * 2.0)
+			if _v.grow(-10).has_point(p) and not towns.any(func(q): return under.call(q, p) or q[2].has_area() and q[2].intersects(b)) and not _set_down.any(func(q): return q.intersects(b)):
+				return p
+		break
 	return c
 
 
 func _things(v: Rect2, to: Callable) -> void:
 	var taken: Array[Rect2] = []
-	_asked_for.clear()
+	var towns := _drawn.map(func(t): var c: Vector2 = to.call(t[0].x, t[0].z); return [c, t[1] * 0.5, Rect2(t[2].position + c, t[2].size)])
+	_set_down.clear()
 	for i in finds.size():
 		var f: Dictionary = finds[i]
 		var k: String = f["kind"]
@@ -565,17 +574,19 @@ func _things(v: Rect2, to: Callable) -> void:
 		if not asked and not own and not chosen and zoom < (3.0 if k == "wonder" else 7.0):
 			continue
 		var c: Vector2 = to.call(f["at"].x, f["at"].z)
-		var px := clampf(8.0 + 3.0 * log(zoom), 9.0, 17.0)
-		if asked or chosen:
-			c = _beside(c, px * 0.5 + 3.0, to)
 		if not v.grow(-10).has_point(c):
 			continue
+		var px := clampf(8.0 + 3.0 * log(zoom), 9.0, 17.0)
+		# (one's own four walls lie under the sign of the town, as one knows where they are; unless one asks for them)
+		var beside := not own or asked or chosen
+		if beside:
+			c = _beside(c, px * 0.5 + 3.0, towns)
 		var b := Rect2(c - Vector2(px, px) * 0.5, Vector2(px, px)).grow(2.0)
 		if not own and not chosen and taken.any(func(t): return t.intersects(b)):
 			continue
 		taken.append(b)
-		if asked or chosen:
-			_asked_for.append(b.grow(2.0))
+		if beside:
+			_set_down.append(b.grow(2.0))
 		var id := "find%d" % i
 		_spot(c, PLACES[k][1], px, PLACES[k][2], chosen or warm(id) > 0.4)
 		hot(id, b.grow(3.0), _choose.bind(f, "find"), "%s\n%s" % [f["name"], f["note"]])
@@ -631,8 +642,8 @@ func _places(v: Rect2, to: Callable) -> void:
 		taken.append(r)
 	taken.append(Rect2(v.end.x - 176, v.end.y - 230, 176, 230))
 	taken.append(Rect2(v.get_center().x - 130, v.end.y - 44, 260, 44))
-	taken.append_array(_asked_for)
-	_rings.clear()
+	taken.append_array(_set_down)
+	_drawn.clear()
 	var named := []
 	var signs: Array[Rect2] = []
 	var close := v.size.y * zoom / WORLD
@@ -656,8 +667,8 @@ func _places(v: Rect2, to: Callable) -> void:
 		signs.append(b)
 		var id := "at%d" % p["id"]
 		on = on or warm(id) > 0.4
+		_drawn.append([p["at"], px if a > 0.02 else 0.0, Rect2()])
 		if a > 0.02:
-			_rings.append([p["at"], px])
 			if on:
 				UI.icon(self, c, "ringback", px + 12.0, Color(UI.AMBER, 0.30 * a))
 			_sign(p, c, px * (1.10 if on else 1.0), a)
@@ -671,7 +682,7 @@ func _places(v: Rect2, to: Callable) -> void:
 			taken.append(b)
 			hot(id, b.grow(2.0), _choose.bind(p, "place"), "" if zoom > 4.0 and p["size"] > 1 else "%s\n%s of %s" % [p["name"], sentence(p["what"]), p["people_name"]])
 		if p["size"] >= 4 or zoom >= [16.0, 11.0, 6.5, 2.6, 0.0, 0.0][p["size"]] or on or p["mine"] or asked and zoom > 3.0:
-			named.append([p, c, on, id, px])
+			named.append([p, c, on, id, px, _drawn.back()])
 	for n in named:
 		_name(v, n, taken)
 
@@ -705,6 +716,7 @@ func _name(v: Rect2, n: Array, taken: Array[Rect2]) -> void:
 	if plate.size.x < 1.0:
 		return
 	taken.append(plate.grow(2.0))
+	n[5][2] = Rect2(plate.position - c, plate.size).grow(3.0)
 	draw_rect(plate.grow(2.5), Color(0, 0.05, 0.05, 0.85))
 	UI.frame(self, plate.grow(2.5), Color(tone, 0.75), 1.0)
 	draw_rect(plate, Color(tone, 0.92 if p["size"] > 2 or n[2] else 0.72))
@@ -1058,6 +1070,9 @@ func _told(v: Rect2) -> void:
 	var w := 296.0
 	var at := Vector2(v.end.x - w - 8.0, v.position.y + 8.0)
 	var h := minf(v.size.y - 240.0, 560.0) if pick["of"] == "place" else 168.0
+	if pick["of"] != "place":
+		# (as long as what is written on it)
+		h += clampi(UI.flow(pick["note"], 14, w - 18.0).size() - 2, 0, 3) * 21.0
 	var r := Rect2(at, Vector2(w, h))
 	_glass(r, "toldsheet")
 	_told_h = h
@@ -1089,7 +1104,7 @@ func _told(v: Rect2) -> void:
 	button("pinit", Rect2(at.x + 14 + half, y, half, 30), "MARKER", func(): _pin(Vector2(pick["at"].x, pick["at"].z)), {"icon": "pin", "size": 13, "tone": "metal", "tip": "Put a pin in, or take it out. It shows on the compass."})
 	y += 37.0
 	if not town:
-		para(Vector2(at.x + 9, y), pick["note"], w - 18.0, 14, UI.TEXT, 3)
+		para(Vector2(at.x + 9, y), pick["note"], w - 18.0, 14, UI.TEXT, 5)
 		return
 	y = _way(at.x + 7, y, w - 14.0)
 	_story(Rect2(at.x + 9, y, w - 18, r.end.y - y - 8))
