@@ -261,7 +261,7 @@ on again after a minute or so by whoever of the staff comes past and wonders why
 **Three numbers say how a house is run** (`Rules` in `bloom_mill/src/works.rs`): how much mercy there is in it, how much of a hurry it is in, and what it gives. The more mercy,
 the oftener is chosen what hurts less, and the more of them are asleep for it; it goes by what the town thinks of those who were made, a little every night (`is_as_the_town_is`).
 Whoever owns the house can set all three (`turns_a_dial`, for a script `works_dial`), and so can the overseer: they are three dials under the drawing on the page of the counting-house
-(`_dials` in `ui/works_tally.gd`), behind a pane that is locked for everybody else. With the other mouse button, or a notch past the last one, a dial is let go of and goes by itself again.
+(`_dials` in `godot/scripts/ui/works_tally.gd`), behind a pane that is locked for everybody else. With the other mouse button, or a notch past the last one, a dial is let go of and goes by itself again.
 
 **What it costs** is what can be seen of it. A machine behind a wall goes on in its own time, and nobody works out where its arms are. [What a picture costs](speed.md) has the
 numbers.
