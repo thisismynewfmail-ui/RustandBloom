@@ -2679,9 +2679,10 @@ pub mod tests {
     #[test]
     fn what_comes_up_is_what_is_so() {
         let mut s = world(5);
-        // (one who is still all of a piece: what the years have done to somebody else is not what is asked about here)
+        // (one who is still all of a piece, and has only just come from their work: what the years have done to somebody else is not what is asked about here)
         let whole = |s: &Society, id: Id| s.p(id).droid.as_deref().is_some_and(|d| d.lacks().next().is_none() && Seat::ALL[1..].iter().all(|q| d.limb(*q).is_none_or(|l| l.first == id)));
         let id = (0..60).find_map(|_| { let id = one(&mut s, Class::Nandroid); whole(&s, id).then_some(id) }).expect("one of sixty");
+        s.p_mut(id).droid.as_deref_mut().expect("made").away = 0.0;
         s.p_mut(id).role = Role::Librarian;
         let has = |s: &Society, b: Id, k: Cog| on_mind(s, id, b).iter().any(|t| matches!(t.1, Topic::Droid(q, _) if q == k));
         assert!(!has(&s, PLAYER, Cog::Missing) && !has(&s, PLAYER, Cog::Strange) && !has(&s, PLAYER, Cog::Placed) && !has(&s, PLAYER, Cog::Torn) && has(&s, PLAYER, Cog::Small));
