@@ -1,0 +1,12 @@
+[package]
+name = "lab"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+bloom_mill = { path = "../millcopy" }
+serde = { version = "1", features = ["derive", "rc"] }
+glam = { version = "0.30", features = ["serde"] }
+[profile.dev]
+opt-level = 1
+debug = false
+[workspace]

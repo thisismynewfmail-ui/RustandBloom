@@ -1,0 +1,4 @@
+lamp: lamp, out, 0, at 4.40: 948 corners of "neck.16" and others are inside the head in place 0
+    lamp, out, 1, at 5.92: 400 corners of "neck.16" and others are inside the head in place 0
+    lamp, thief, 0, at 10.44: 788 corners of "neck.16" and others are inside the head in place 0
+    lamp, thief, 1, at 10.65: 1624 corners of "neck.16" and others are inside the head in place 0

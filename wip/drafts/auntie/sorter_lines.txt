@@ -1,0 +1,189 @@
+head next fond Next, dears. Don't swing.
+head next exact Next. {no}.
+head next sour And another. They never stop.
+head next soft Who's next. No, don't tell me your name yet.
+head next keen Next, next. Come along.
+head up fond There you are. Let Auntie have a look at you.
+head up exact Keep still, please. It goes into the book as I find it.
+head up sour Well. Let's have it over.
+head up soft I'll be as quick as I can. It goes better if you don't look down.
+head up keen Oh, this is a nice one. Hold still. Hold still.
+head nobody any Nobody in. We shall manage.
+head nobody exact Switched off. It makes no difference to the figures.
+head nobody soft Asleep. Good. Stay there.
+head arm.l any Arm, left.
+head arm.l fond And the left one, dear. Give it here.
+head arm.r any Arm, right.
+head arm.r fond This is the one you waved with, isn't it?
+head arm.r keen Right arm. Let it go loose. Looser.
+head leg.l any Leg, left.
+head leg.l fond Foot up, dear. There's a good horse.
+head leg.r any Leg, right.
+head leg.r soft The other foot. That's all I need of it.
+head fist any Make a fist, please. And open it.
+head fist fond How many have we got? One. Two. Three.
+head fist exact All the fingers, please. Separately.
+head trunk any Now the trunk.
+head trunk fond Breathe in. Oh, of course. Force of habit.
+head trunk keen Let's hear what's loose in there.
+head listen any Quiet now. I want to hear it.
+head listen fond Hush. There it is. Every one of you has it, and no two alike.
+head listen soft Let me listen for a moment. Nobody else is going to.
+head head any Chin up.
+head head fond Now let's see who we've got in here.
+head head exact The head. Look straight on.
+head side any And the other side.
+head side fond Who did your hair? Somebody has taken trouble with that.
+head face any Don't blink. I'm only counting.
+head face fond Look at me. No. At me, dear.
+head face exact The eyes are a pair. That's worth something.
+head face keen There's somebody in there. I can always tell.
+head face soft I'm sorry. I have to look. It's the only way I know.
+head knock any Hello? No. Nobody.
+head none any And where is that?
+head none fond Have we lost something, dear?
+head none exact Missing. That's a nought.
+head 0 any Nought.
+head 0 exact Nought. One can't give less.
+head 1 any One.
+head 1 fond One. Somebody hasn't been kind to that.
+head 1 sour One. Just look at it.
+head 2 any Two.
+head 2 fond Two. It was a four once, I can hear it.
+head 3 any Three.
+head 3 exact Three. No more, no less.
+head 3 fond Three, dear. That's nothing to cry about.
+head 4 any Four.
+head 4 keen Four. Somebody will want that.
+head 5 any Five.
+head 5 fond Five. Would you look at that. Five.
+head 5 keen Five. Don't anybody scratch it.
+head less any No. One less. I heard something.
+head less fond I was being nice. One less.
+head more any One more. I did that one an injustice.
+head more soft I'll make that one more. Nobody checks.
+head sum any Together it isn't much. Apart it comes to something.
+head sum exact As a whole, eleven. In pieces, two hundred and six.
+head sum fond You see, dear, you're worth far more when you're not all in one place.
+head sum sour As it hangs, not worth the chain. In pieces, yes.
+head run any Now we'll see.
+head run fond Now don't try to turn round. It's better if I tell you.
+head run keen I love this part. No, no. Eyes to the front.
+head run soft Don't try to see it. Look at me. Only at me.
+head A any Apart, with care. It takes a long time.
+head A fond Care, dear. Every piece laid out by itself. It's an honour.
+head B any Apart, and quickly.
+head B sour Fast. They don't unscrew, down there. They pull.
+head C any The cube.
+head C fond Cube, dear. You'll all be together, at least.
+head D any Fire.
+head D fond Fire, dear. It's warm, they say, and then it isn't anything.
+head D soft It's the fire. I'm so sorry. It's the fire.
+head H any They want the head. Only the head.
+head H fond Somebody has asked for your head. The rest of you can stop worrying.
+head S any You'll stay. We're a pair of hands short.
+head S fond You're to have an apron. Tomorrow you'll be holding them for me.
+head K any Kept. Somebody has paid for you to hang a little longer.
+head K soft Kept. Somebody may be coming back for you. Go on, quickly.
+head X any Load.
+head perfect any There's nothing wrong with this one. Nothing at all. Ring the bell.
+head perfect fond Look, everybody. Not a scratch. It's the worst luck there is.
+head perfect exact Thirty. I've had it twice. It took them all night, both times.
+head wait any We've time. Finish what you're doing.
+head wait fond I'll wait, dear. I've only put the one lamp on.
+head wait sour When you've done.
+head you any Would you like to see? You may come closer.
+head you exact Visitors stand behind the line.
+head you fond Do come in. We're not shy.
+head you keen What would you give for the set?
+head glance any Yes, yes. Round.
+head glance sour Seen one.
+head glance exact At a glance, then. Errors excepted.
+head order.arm any An arm is wanted. This length, no scratches, by Thursday.
+head order.arm fond A lady has lost hers. Let's see if you can help her.
+head order.leg any One leg, to go with another. Let's see.
+head order.leg fond There's a gentleman who can't come down his own stairs. Let's see.
+head yes any There we are. The very thing.
+head yes fond It might have been made for her. Mark it.
+head no any No. Not that.
+head no exact A finger's breadth short. No.
+head no fond Close. But she'd notice.
+head why any Tell Auntie why. You have twenty seconds.
+head why fond Go on. Why should it be anything else? I'm listening.
+head why sour Say something, if you must. Twenty seconds.
+head half any Ten.
+head half fond Ten left, dear. Don't waste them on your name.
+head last any And finish.
+head last fond Three. Just the end of it, now.
+head go.on any Go on. I'm listening.
+head go.on fond Sorry, dear. Somebody I know. Where were we?
+head thanks any Thank you. That was very nice.
+head thanks fond That was lovely. Nobody has ever said it quite like that.
+head thanks exact Noted. It changes nothing in the figures.
+head silent any Nothing to say. That's all right. It's mostly the same.
+victim here pleads Please, what is that for? What does it do?
+victim here bargains Who does one speak to here? There must be somebody one can speak to.
+victim here talks It's an inspection. They only look at you. It's only an inspection.
+victim here warns It turns. Don't look at the middle of it.
+victim here proud I can walk, you know. You need only have asked.
+victim here fights Let me down. Let me down!
+victim here numb It's big.
+victim held any Something has me. There's something behind me.
+victim held fights Get it off. Get it off my back!
+victim held proud Kindly take your hands away. What are those?
+victim told.bad pleads It's only stiff. It was cold last night. Try it again.
+victim told.bad proud That arm held up a ceiling once.
+victim told.bad talks That's all right. That's not nothing. It's not nothing.
+victim told.bad numb All right.
+victim told.good talks That's good. That's a good number, isn't it?
+victim told.good pleads You see? I work. All of it works.
+victim told.good numb Does it matter?
+victim listen any Is that me?
+victim listen pleads It's still going. You can hear it. It's still going.
+victim listen talks It does that when I'm frightened. It's never been so loud.
+victim face any Where's the rest of you?
+victim face pleads You were one of us. You are one of us.
+victim face proud I can see how you're fastened on.
+victim face fights Look somewhere else.
+victim face talks You've kind eyes. Whose are they?
+victim sum proud I'm not for sale in pieces.
+victim sum bargains I'm worth more whole. Ask at home. Ask anybody at home.
+victim sum numb That's more than they paid.
+victim run any What does it say? What does it say?
+victim run pleads Somebody tell me what it says. Please.
+victim run warns You there at the gate. You can see it. What is it?
+victim run fights Turn me round! I want to see it!
+victim A any With care. That's good, isn't it? With care?
+victim A talks How long is a long time?
+victim B any Quickly. What does quickly mean?
+victim B pleads Not the arms first. Please. Not the arms first.
+victim C any Together with whom?
+victim C numb Will I still see anything?
+victim D any No. You said four. You said four and a five.
+victim D pleads Look again. Please. Look at them again.
+victim D numb Oh.
+victim D warns Tell them not to come here. Whoever's next, tell them.
+victim H any And the rest of me? What happens to the rest of me?
+victim S any I won't do that. I won't hold anybody for you.
+victim S numb I had an apron.
+victim K any Who? Who's coming? Is it her?
+victim K talks She said she would. I said she would.
+victim perfect any That's good. Isn't it? Why is everybody looking?
+victim perfect talks Then I can go home?
+victim wanted any But I use that one.
+victim wanted proud She may come here and ask me for it.
+victim plead pleads I can carry, I can cook, I needn't sleep. I needn't even sit down.
+victim plead bargains There's money under a stair. I'll tell you which stair.
+victim plead talks Because it's Thursday, and nobody will have fed the cat.
+victim plead proud I ought not to have to say why.
+victim plead numb I can't think of anything. I've been trying since the gate.
+victim plead warns Because she'll come and ask you where I am, and you'll have to tell her.
+watcher run any Don't tell her. Nobody tell her.
+watcher run any It's slowing down. Oh, don't let it stop there.
+watcher D any It's the fire. She's got the fire.
+watcher C any What's a cube? What do they mean, cube?
+watcher K any Kept. How does one get kept?
+watcher A any She's lucky. Is she lucky?
+watcher B any Fast. That's better, isn't it? If it's fast?
+watcher H any Only the head. Then one still thinks. Does one still think?
+watcher S any She stays. Look at the aprons down there. That's who they were.
