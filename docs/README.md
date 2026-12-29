@@ -77,6 +77,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [the collar, the chain and ropes](systems/collar-and-chain.md) ·
 [how the interface looks: the page, metal, glass and icons](systems/interface.md) ·
 [the windows about androids: one of them, the factory, the showroom](systems/androids-windows.md) ·
+[the music of the great works](systems/music.md) ·
 [screens, keys, sounds and the bridge to the engine](systems/screens-and-bridge.md)
 
 ## How each page is laid out

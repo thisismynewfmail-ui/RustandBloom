@@ -1,6 +1,7 @@
 //! Every sound in the game, made from noise, springs and air.
 
 pub mod arms;
+pub mod great;
 
 use crate::rng::{hash_str, Rng};
 use std::f32::consts::{PI, TAU};
