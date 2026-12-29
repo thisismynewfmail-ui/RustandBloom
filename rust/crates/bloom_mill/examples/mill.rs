@@ -4,6 +4,7 @@
 //!   (a limb that lies there from the beginning, a head, somebody who is a block already: see `Score::limb`, `Score::block`)
 //!   mill one <station> out.png [option=0|name] [seed=1] [t=0.5,2,4 | n=6] [size=620x520] [cols=3] [yaw=30] [pitch=10] [far=8] [high=2] [fov=45] [at=x,y,z]
 //!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [crew=fem,basic,..: whoever is in it besides] [many=255] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=works|plain|mill] [user=1 ux= uz= walk=] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
+//!            [things=bag,letter,key,..: what they have about them, by the names in `station::COMMON`] [to=1,3,..: where each of it is to go]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
 //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
 //!   mill line out.png way=rail|chute|cups|pipe
@@ -286,7 +287,10 @@ fn main() {
             figure.has = n("has", 63.0) as u8;
             // (by its number or by its name)
             let option = o.get("option").map_or(0, |v| v.parse().ok().or_else(|| m.option(v)).unwrap_or_else(|| panic!("{} has no {v:?}", m.id)));
-            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32 };
+            let mut things = [station::Thing::default(); station::THINGS];
+            for (q, w) in things.iter_mut().zip(o.get("things").copied().unwrap_or("").split(',')) { *q = station::Thing::common(w); }
+            for (i, q) in things.iter_mut().enumerate() { q.to = at(i)("to", 1.0) as u8; }
+            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things };
             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
             let (lo, hi) = rig.bounds();

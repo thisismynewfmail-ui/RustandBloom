@@ -456,6 +456,7 @@ impl Society {
             option: n, seed, has, tall, grade: d.grade.max(1), awake: d.on && who != 0, cruel: humour.cruel(),
             fight: if who != 0 && d.on { fights(q, m.inside(who)) } else { 0.0 }, much: r.f32(), many: o.many, place: o.place, kind: o.kind,
             mind: if who != 0 { mind_of(q, m.inside(who)) } else { Mind::default() }, at: Vec3::ZERO,
+            ..Default::default()
         };
         // ---- where somebody stands who is looking on
         if self.works.mills.watched == Some(l) {

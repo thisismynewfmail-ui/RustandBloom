@@ -222,6 +222,73 @@ pub struct Now {
     pub state: f32,
 }
 
+/// What sort of thing somebody has about them, for whatever takes things off people: a word in [`Thing::sort`]. New ones at the end.
+pub mod sort {
+    pub const NOTHING: u8 = 0;
+    pub const PAPER: u8 = 1;
+    pub const MONEY: u8 = 2;
+    /// keys, thimbles, medals, a watch: small, and it shines
+    pub const TRINKET: u8 = 3;
+    pub const TOOL: u8 = 4;
+    pub const FOOD: u8 = 5;
+    pub const BOTTLE: u8 = 6;
+    pub const CLOTH: u8 = 7;
+    pub const BOOK: u8 = 8;
+    pub const WEAPON: u8 = 9;
+    /// an arm, a leg, a trunk that was in the bag
+    pub const PART: u8 = 10;
+    /// a head that was in the bag: that is somebody
+    pub const SOMEBODY: u8 = 11;
+    /// ore, planks, seeds: whatever comes by the piece
+    pub const STUFF: u8 = 12;
+    /// the bag it was all in
+    pub const BAG: u8 = 13;
+}
+/// So many things a machine can take off somebody one after another. If there are more, what is over goes with the last of them.
+pub const THINGS: usize = 8;
+/// A thing somebody has about them, as far as a machine has to know it: how large it is, and what becomes of it. The game knows which it is, and draws it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Thing {
+    /// how wide, high and deep, metres
+    pub size: [f32; 3],
+    /// kilos
+    pub mass: f32,
+    /// what sort ([`sort`]); 0: there is no such thing
+    pub sort: u8,
+    /// where it is to go from here: the machine that judges it says what the numbers mean
+    pub to: u8,
+}
+/// A few that everybody knows, for trying a machine out: what they are called, how large, how heavy and of what sort they are.
+pub const COMMON: &[(&str, [f32; 3], f32, u8)] = &[
+    ("letter", [0.16, 0.003, 0.11], 0.01, sort::PAPER),
+    ("photo", [0.09, 0.002, 0.13], 0.005, sort::PAPER),
+    ("coins", [0.07, 0.03, 0.07], 0.3, sort::MONEY),
+    ("needle", [0.003, 0.06, 0.003], 0.001, sort::TRINKET),
+    ("key", [0.03, 0.09, 0.008], 0.03, sort::TRINKET),
+    ("watch", [0.05, 0.05, 0.015], 0.08, sort::TRINKET),
+    ("hammer", [0.12, 0.34, 0.04], 1.1, sort::TOOL),
+    ("spanner", [0.06, 0.24, 0.02], 0.5, sort::TOOL),
+    ("loaf", [0.24, 0.12, 0.12], 0.7, sort::FOOD),
+    ("apple", [0.08, 0.08, 0.08], 0.15, sort::FOOD),
+    ("bottle", [0.08, 0.28, 0.08], 0.9, sort::BOTTLE),
+    ("scarf", [0.26, 0.05, 0.20], 0.2, sort::CLOTH),
+    ("book", [0.15, 0.04, 0.21], 0.5, sort::BOOK),
+    ("knife", [0.03, 0.24, 0.02], 0.2, sort::WEAPON),
+    ("rifle", [0.08, 1.10, 0.20], 4.0, sort::WEAPON),
+    ("arm", [0.14, 0.66, 0.14], 4.5, sort::PART),
+    ("head", [0.26, 0.30, 0.26], 5.0, sort::SOMEBODY),
+    ("sack", [0.42, 0.60, 0.28], 24.0, sort::STUFF),
+    ("ore", [0.16, 0.14, 0.15], 3.0, sort::STUFF),
+    ("bag", [0.38, 0.44, 0.18], 1.2, sort::BAG),
+];
+impl Thing {
+    /// One of [`COMMON`], by its name; nothing, if there is none that is called that.
+    pub fn common(name: &str) -> Thing {
+        COMMON.iter().find(|c| c.0 == name).map_or(Thing::default(), |c| Thing { size: c.1, mass: c.2, sort: c.3, to: 0 })
+    }
+}
+
 /// What is asked of it, of whom. (It is written down with a job that is going on: a new number in here needs no more than a default.)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -251,6 +318,8 @@ pub struct Job {
     pub mind: Mind,
     /// another number of its own: which card, which class, which direction
     pub kind: u8,
+    /// what they have about them, or what lies there to be judged: the n-th of them is the n-th thing of the score ([`crate::score::Deed::Take`])
+    pub things: [Thing; THINGS],
 }
 
 /// How whoever says something is made: the victims' tempers, and the hands'.

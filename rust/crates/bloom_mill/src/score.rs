@@ -211,6 +211,8 @@ pub enum Deed {
     /// a part is drawn apart from them on its wires, and is the n-th thing from now on, but it is still theirs: it feels and does what they want, and can be put back
     /// ([`Deed::Fit`]) or taken for good ([`Deed::Off`], the same number). It bends as if it were on; all of it stands where the thing does
     Loose(Part, u8),
+    /// the n-th of the things they had about them (`Job::things`) is not theirs any more: from now on it is wherever the score has it. 255: whatever there is left of them, all at once
+    Take(u8),
 }
 /// Who may say something at that moment, and about what: the game finds the words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

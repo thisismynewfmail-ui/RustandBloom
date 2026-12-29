@@ -47,6 +47,8 @@ func _ready() -> void:
 		var kv := a.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	get_tree().auto_accept_quit = false
+	if not args.has("shot"):
+		BlackBox.begin()
 	smooth.game = self
 	add_child(smooth)
 	var under_layer := CanvasLayer.new()
@@ -359,6 +361,7 @@ func _process(dt: float) -> void:
 				hud.toast("The world is written down.", "word", "tick")
 			else:
 				hud.toast(s, "warn")
+	BlackBox.beat(dt, _where)
 	world.frame(dt, player.cam.global_position)
 	fx.take(world.happenings())
 	_senses(dt)
@@ -441,6 +444,7 @@ func open(n: String, o := {}) -> void:
 		screen.set_process(false)
 		under.append(screen)
 	screen = s
+	BlackBox.note("opens %s %s" % [n, _of_whom(o)])
 	layer.add_child(s)
 	s.begin(o)
 	free_mouse(s.frees)
@@ -450,6 +454,7 @@ func open(n: String, o := {}) -> void:
 
 
 func shut(s: Screen) -> void:
+	BlackBox.note("shuts %s" % s.name)
 	s.finish()
 	# (it is there until the end of the frame, and what it shows may be gone before that; nor may
 	# it keep its name from the next one)
@@ -471,6 +476,25 @@ func shut(s: Screen) -> void:
 	if world and playing:
 		world.life(screen == null or not screen.stops)
 	sound("close", 0.4)
+
+
+## What a page is about, for `black_box.gd`: numbers only.
+static func _of_whom(o: Dictionary) -> String:
+	var v := PackedStringArray()
+	for k in ["id", "lot", "tab", "page", "box", "bench", "station", "st"]:
+		if o.has(k):
+			v.append("%s=%s" % [k, o[k]])
+	return " ".join(v)
+
+
+## Where one is, for `black_box.gd`.
+func _where() -> String:
+	var p := player.cam.global_position if player and player.is_inside_tree() else Vector3.ZERO
+	return "%d %d %d, %s" % [p.x, p.y, p.z, screen.name if screen else "no page"]
+
+
+func _exit_tree() -> void:
+	BlackBox.farewell()
 
 
 func shut_all() -> void:
