@@ -129,6 +129,17 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     // ---- whose it is
     let boss = if d.owner == PLAYER { "the traveller has your papers".to_string() } else if d.owner != 0 { format!("{} has your papers{}", s.p(d.owner).name(), q.tie(d.owner).map_or(String::new(), |t| format!(" ({})", prompt::feeling(t)))) } else if m.by_place() { "you belong to the place, like the chairs".into() } else if m.free() { "you belong to nobody: your papers were torn up".into() } else { "you belong to nobody, because nobody has come back for you".into() };
     o.say(1, format!("\nBy law {boss}.{}", d.price.map_or(String::new(), |p| format!(" There is a ticket on you: {p:.0} coins."))));
+    // ---- there are two of it: that comes before anything else that it could think of itself
+    if let Some(t) = crate::life::double::as_it_knows(s, id) {
+        o.say(0, format!("\n{t}"));
+    }
+    // ---- it hangs in the scrap works, or works there; or has been in there, and has come out
+    if let Some(t) = s.told_where_it_hangs(id).or_else(|| s.how_it_works_there(id)) {
+        o.say(0, format!("\n{t}"));
+    }
+    if let Some(t) = s.what_it_has_left(id) {
+        o.say(1, format!("\n{t}"));
+    }
     // ---- and what it has noticed about them, and about whoever was there before it. (Nobody has asked)
     let mut v: Vec<String> = vec![];
     if m.owner_known() {
@@ -182,7 +193,7 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
         o.say(2, format!(" The last time you were switched off it was for {}. It was not sleep. It was nothing, and then it was now.", span(&s.clock, m.dark_h * HOUR)));
     }
     if d.dread > 0.25 {
-        o.say(2, if d.dread > 0.65 { " You are terrified of the yard: of the belt, the bins, and being sorted. You think of it whenever nobody is speaking to you." } else { " You are afraid of the yard, where they take you to pieces, and you do not say so." });
+        o.say(2, if d.dread > 0.65 { " You are terrified of the scrap works: of the hooks, the Line, and being sorted. You think of it whenever nobody is speaking to you." } else { " You are afraid of the scrap works, where they take you to pieces, and you do not say so." });
     }
     // ---- what it has been told would be done for it
     if let Some(g) = q.gist() {
@@ -235,7 +246,12 @@ pub fn spot(st: &Stage, id: Id) -> String {
     let s = &st.soc;
     let q = s.p(id);
     let Some(d) = &q.droid else { return String::new() };
-    let what = if d.torso.is_none() { "only a head" } else { "a head and a trunk, and nothing to stand on" };
+    // (whoever hangs in the scrap works has been told where that is: `who`)
+    if d.berth.line().is_some() {
+        return String::new();
+    }
+    let pressed = d.block().map(|q| q.you());
+    let what = if let Some(q) = &pressed { q.as_str() } else if d.torso.is_none() { "only a head" } else { "a head and a trunk, and nothing to stand on" };
     let g = q.gist().cloned().unwrap_or_default();
     let (since, by) = put_there(q);
     let long = span(&s.clock, (s.clock.t - if since > 0.0 { since } else { s.clock.t - DAY }).max(1.0));
@@ -245,7 +261,7 @@ pub fn spot(st: &Stage, id: Id) -> String {
     match perch(q) {
         Perch::Hand(w) => format!(" You are {what}, and {} is holding you in both hands. You go where they go, and see what they turn you to.", name(w)),
         Perch::Bag(w) => format!(" You are {what}, and you are in {}'s bag, and have been for {long}. It is dark. You hear everything, you can be heard a little, and you see nothing.", name(w)),
-        Perch::In(t) => format!(" You are {what}, set into {}, and have been for {long}.{put} {} You cannot turn, reach for anything, or leave; somebody would have to take you out.{seen}", an(thing(set_in(q))), match t {
+        Perch::In(t) => format!(" You are {what}, set into {}, and have been for {long}.{put} {} {} You cannot leave; somebody would have to take you out.{seen}", an(thing(set_in(q))), match t {
             Trade::Light => "You are the lamp: it is lit from you, and you may not close your eyes.",
             Trade::Signal => "You are the signal: you say when people may cross.",
             Trade::Reckon => "They use you to reckon with: figures go in at one side, and you cannot help knowing the answer.",
@@ -255,9 +271,9 @@ pub fn spot(st: &Stage, id: Id) -> String {
             Trade::Fortune => "They put a coin in, and you tell them something that you have made up.",
             Trade::Show => "You are there to be looked at.",
             Trade::Wait => "You are kept there until somebody has a use for you.",
-        }),
+        }, crate::life::doing::limb(set_in(q))),
         Perch::Shelf => format!(" You are {what}, on a shelf in a rack of heads, and have been for {long}.{put} The others are on as well. People come and turn you to the light, and put you back.{seen}"),
-        Perch::Heap => format!(" You are {what}, thrown on a heap of others, and have been for {long}.{put} You were left switched on. You hear the belt.{seen}"),
+        Perch::Heap => format!(" You are {what}, thrown on a heap of others, and have been for {long}.{put} You were left switched on. You hear the Line.{seen}"),
         Perch::Left => format!(" You are {what}, lying where you were left.{put} You cannot get up.{seen}"),
         Perch::Rig => " Your head sits on something that drives, and goes where it goes.".into(),
         Perch::About => match d.go() {
@@ -290,7 +306,7 @@ pub fn asked_along(s: &Society, id: Id, who: Id) -> String {
 pub fn seen(s: &Society, x: Id) -> String {
     let q = s.p(x);
     let Some(d) = &q.droid else { return String::new() };
-    let mut o = if d.torso.is_none() { ", only a head".to_string() } else { String::new() };
+    let mut o = if let Some(q) = d.block() { format!(", {}, with the face still in it", q.how.done()) } else if d.torso.is_none() { ", only a head".to_string() } else { String::new() };
     match perch(q) {
         Perch::Hand(PLAYER) => o += ", held in the traveller's hands",
         Perch::Hand(w) => o += &format!(", held in {}'s hands", s.p(w).given),
@@ -321,6 +337,8 @@ fn state(s: &Society, who: Id, x: Id, here: bool) -> String {
     let mut v: Vec<String> = vec![];
     if here {
         // (what is not there anybody can see, and has been told)
+    } else if let Some(q) = d.block() {
+        v.push(format!("{they} has been {}", q.how.done()));
     } else if d.torso.is_none() {
         v.push(format!("{they} is only a head"));
     } else {
@@ -788,7 +806,9 @@ mod tests {
         let id = one(&mut st.soc, c);
         let clock = st.soc.clock;
         let town = st.soc.p(id).town;
-        let o = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.town == town && p.home.is_some() && p.role != Role::Stock }).expect("somebody");
+        // (somebody with a household: whoever lives over the shop has none that anything could be posted to)
+        let keeps_house = |h: crate::life::person::Post| crate::civ::arch::ARCHES[st.soc.arch((h.town, h.lot)) as usize].cat == crate::civ::arch::Cat::Home;
+        let o = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.town == town && p.home.is_some_and(keeps_house) && p.role != Role::Stock }).expect("somebody");
         st.soc.give_android(id, o);
         st.put_here(id, at);
         st.get_mut(id).expect("there").busy_with_you = true;

@@ -314,8 +314,8 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
     for g in Goal::ALL.iter().copied() {
         let (u, why): (f32, &'static str) = match g {
             Goal::Refit if m.part <= 0.0 || minor => continue,
-            // (whoever is sent, goes; and nobody gets up earlier than somebody who has been saving for it since the spring)
-            Goal::Refit => (if cell.is_some() { 1.05 + 1.5 * m.part } else { 0.12 + 0.80 * m.part - if shift { 0.5 } else { 0.0 } - if (8.5..18.0).contains(&m.hour) { 0.0 } else { 0.9 } - ill }, "there is something to be seen to"),
+            // (whoever is sent, goes; and nobody gets up earlier than somebody who has been saving for it since the spring. What has been decided once and for all one takes the morning off for)
+            Goal::Refit => (if cell.is_some() { 1.05 + 1.5 * m.part } else { 0.12 + 0.80 * m.part + if m.part > 0.97 { 0.45 } else if shift { -0.5 } else { 0.0 } - if (8.5..18.0).contains(&m.hour) { 0.0 } else { 0.9 } - ill }, "there is something to be seen to"),
             // (what it is for comes before what it runs on, as long as there is anything at all to run on)
             Goal::Charge => match cell { Some(d) => (pang(d.charge) * 1.7 - 0.2 - if d.charge > super::made::LOW { 0.22 * d.compelled(q.consc, q.agree) } else { 0.0 }, if d.charge < super::made::LOW { "the lamps are going yellow" } else { "the cell is running down" }), None => continue },
             // what one has to have a body for, or a purse

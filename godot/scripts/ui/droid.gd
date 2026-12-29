@@ -182,7 +182,7 @@ func _place(p: Array, f: Rect2, g: Rect2, joints: PackedVector3Array) -> void:
 		UI.ramp(self, b, Color("3a0616"), Color("1c0309"))
 		UI.frame(self, b, Color(UI.RED, 0.6), 1.0)
 		UI.icon(self, b.get_center(), DroidCard.SIGN[at], 42.0, Color(UI.RED, 0.55 + 0.15 * sin(age * 3.0)))
-		word = "missing"
+		word = "missing" if who.get("pressed", "") == "" else "in the %s" % who["pressed"]
 	else:
 		UI.stud(self, b)
 		word = "no socket"
@@ -195,6 +195,7 @@ func _place(p: Array, f: Rect2, g: Rect2, joints: PackedVector3Array) -> void:
 	var tip := ""
 	if not s is Dictionary:
 		tip = "%s has no %s." % [who["given"], DroidCard.called(at)] if can else ("That body has no socket for one: it goes %s." % who["goes"] if who["parts"].has("torso") else "There is no body to fit one to.")
+		if who.get("pressed", "") != "": tip = "Whatever there was of it is in the %s now. An android factory can cut that open." % who["pressed"]
 	hot(k, b, _part.bind(at), tip)
 	if over == k and s is Dictionary and held.is_empty():
 		_card = [s, _told(at, s)]
@@ -365,7 +366,7 @@ func _spare(r: Rect2) -> void:
 		draw_rect(c, LINE_DEAD)
 		UI.frame(self, c, Color("05281f"), 1.0)
 		UI.icon(self, c.position + Vector2(38, c.size.y * 0.5), "part_arm", 40.0, UI.FAINT)
-		para(Vector2(c.position.x + 76, c.get_center().y - 30.0), "Nothing. Yards sell loose parts, and they lie about wherever somebody has lost one.", c.size.x - 88.0, 14, UI.DIM, 3)
+		para(Vector2(c.position.x + 76, c.get_center().y - 30.0), "Nothing. The scrap works sells loose parts, and they lie about wherever somebody has lost one.", c.size.x - 88.0, 14, UI.DIM, 3)
 		return
 	var cols := 8
 	var px := (r.size.x - UI.GAP * cols) / cols
@@ -701,7 +702,8 @@ func _keys(r: Rect2) -> void:
 		y += UI.heading(self, r.position, "What can be done with it", r.size.x)
 		_lift_key(Rect2(r.position.x, y, r.size.x, 46), 18)
 		y += 53.0
-		names = ["stow", "talk", "switch", "cell", "into", "mend", "sell", "free"]
+		# (whoever sits beside a front door can be told what to say there. The bag is for later)
+		names = ["notin" if who["bids"].get("notin", "-") == "" else "stow", "talk", "switch", "cell", "into", "mend", "sell", "free"]
 		h = minf((r.end.y - y) / 4.0, 44.0)
 	else:
 		y += UI.heading(self, r.position, "What it can be told", r.size.x)
@@ -748,6 +750,7 @@ func _key(n: String, b: Rect2) -> void:
 		"stow":
 			var in_it: bool = who["berth"] == "bagged" and who["with"] == 1
 			button(n, b, "Into the bag", _stow, {"icon": "bag", "left": true, "size": 15, "off": in_it or who["near"] != "", "tip": "That is where it is" if in_it else (who["near"] if who["near"] != "" else "It is dark in there")})
+		"notin": button(n, b, "I am not in", _send.bind("notin", 0), {"emblem": "talk", "left": true, "size": 15, "tip": "Whoever rings is told that there is nobody there, for two days. It will do as you say. Whether it does it well is another matter"})
 		"into": button(n, b, "Look into it", func(): game.open("person", {"id": id}), {"emblem": "lens", "left": true, "size": 15, "tip": "What it needs, feels, knows and remembers (%s)" % Prefs.hint("inspect")})
 		"talk": button(n, b, "Talk", _talk, {"emblem": "talk", "left": true, "size": 15, "off": not on or who["near"] != "", "tip": "There is nobody in to talk to" if not on else who["near"]})
 		"mend": button(n, b, "Have it mended", func(): game.open("works", {"lot": house["lot"], "id": id}), {"emblem": "toolbox", "left": true, "size": 15, "off": not makes, "tip": "" if makes else "At an android factory. A machine there finds every part one has brought"})

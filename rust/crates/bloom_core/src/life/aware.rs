@@ -519,7 +519,7 @@ impl Stage {
         a.tgt = None;
         a.hold = [0; 2];
         a.halt();
-        if !a.anchored && !matches!(a.stance, Stance::Hang | Stance::Down | Stance::Swim) {
+        if !a.anchored && !matches!(a.stance, Stance::Hang | Stance::Held | Stance::Down | Stance::Swim) {
             a.stance = Stance::Stand;
         }
     }

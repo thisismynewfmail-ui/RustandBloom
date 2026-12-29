@@ -116,11 +116,16 @@ pub enum Step {
     // ---- whose it is (`whose`)
     /// up to whoever has one of theirs and has no business with it: that is mine. (`part`: they have only a piece of it)
     Claim { it: Id, of: Id, part: bool },
+    // ---- before something that runs on a head (`doing`)
+    /// have it do that, and wait until it has: the way somewhere, who is in, whoever is in there woken
+    Ask { prop: u32, at: Vec3, what: &'static str, of: Vec3 },
+    /// at the till, with a coin in the hand
+    Pay { prop: u32, at: Vec3, price: f32 },
 }
 impl Step {
     /// Is it something nobody leaves off halfway, for a chat or because the hour has struck?
     pub fn firm(&self) -> bool {
-        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Lead { .. } | Step::Cuff { .. } | Step::See | Step::Tells { .. } | Step::Bear { .. } | Step::Regain { .. } | Step::Refit { .. } | Step::Claim { .. })
+        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Lead { .. } | Step::Cuff { .. } | Step::See | Step::Tells { .. } | Step::Bear { .. } | Step::Regain { .. } | Step::Refit { .. } | Step::Claim { .. } | Step::Ask { .. } | Step::Pay { .. })
     }
 }
 

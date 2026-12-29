@@ -65,6 +65,8 @@ pub enum Come {
     Bought(Id),
     /// out of the player's hands, and back to whoever has the papers, or lives with whoever has (`shown`)
     Give(Id),
+    /// what it is in does that (`talk::Ask::Does`)
+    Does(u8),
 }
 
 /// What it comes to when one of them is asked along: how likely it is to say yes, what speaks for it more than anything else, and
@@ -371,7 +373,8 @@ impl Parley {
             }
         }
         // ---- money
-        if let (Some(p), Some(_)) = (d.price, d.firm.filter(|_| self.here())) {
+        // (what is under their chin is what is asked at the counter, also where nobody has written that down yet)
+        if let (Some(p), Some(_)) = (s.asked_for_them(q.id), d.firm.filter(|_| self.here())) {
             if me.coins >= p {
                 add(Ask::Buy, format!("I'll take you home with me. ({p:.0} coins, to the desk)"), None);
             } else if new(Ask::Cost) {
@@ -459,6 +462,11 @@ impl Parley {
                 Ask::Bye => { self.over = true; self.acts.push(Upshot::Leave); Some("...".into()) }
                 _ => Some("...".into()),
             };
+        }
+        if let Ask::Does(k) = ask {
+            // (it is done, and nothing is said about it here: whoever is in there says what there is to say when the limb has done it)
+            (self.over, _) = (true, self.acts.push(Upshot::Droid(Come::Does(k))));
+            return Some("...".into());
         }
         let feel = |s: &mut Society, like: f32, trust: f32| {
             let t = s.p_mut(id).tie_mut(PLAYER, now);
@@ -901,6 +909,7 @@ impl Stage {
                 String::new()
             }
             Come::Give(to) => self.gives_back(to)?,
+            Come::Does(k) => self.has_it_done(id, k)?,
             Come::Lift => { self.lift(PLAYER, id)?; self.it_knows(id); String::new() }
             Come::SetDown => {
                 // (whoever is in the bag is taken out of it first)
@@ -928,7 +937,7 @@ impl Stage {
                 format!("{name} belongs to nobody.")
             }
             Come::Buy => {
-                let Some(l) = self.soc.p(id).droid.as_ref().filter(|d| d.price.is_some()).and_then(|d| d.firm) else { return Err("There is no ticket on it.".into()) };
+                let Some(l) = self.soc.p(id).droid.as_ref().filter(|_| self.soc.asked_for_them(id).is_some()).and_then(|d| d.firm) else { return Err("There is no ticket on it.".into()) };
                 let it = self.buy_droid(PLAYER, l, Wanted::Standing(id))?;
                 self.it_knows(it);
                 self.has_its_say(it, PLAYER, Cog::Sold, None);
@@ -990,7 +999,8 @@ pub mod tests {
     fn of_mind(s: &mut Society, id: Id, open: f32, neuro: f32, consc: f32, govern: f32) {
         s.p_mut(id).pheno();
         let ph = s.p_mut(id).pheno.as_mut().map(std::sync::Arc::make_mut).expect("it has a nature");
-        (ph.temper.open, ph.temper.neuro, ph.temper.consc) = (open, neuro, consc);
+        // (and whatever else counts for how bold one is, is as it is with most: it is not to depend on whom the dice have made)
+        (ph.temper.open, ph.temper.neuro, ph.temper.consc, ph.temper.extra) = (open, neuro, consc, 0.5);
         s.p_mut(id).tags.retain(|t| !["adventurous", "brave", "bold", "curious", "restless", "anxious", "shy", "timid", "cautious", "worrier"].contains(&t.as_str()));
         s.p_mut(id).droid.as_deref_mut().expect("made").govern = govern;
     }

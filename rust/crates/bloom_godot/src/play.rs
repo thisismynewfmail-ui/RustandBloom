@@ -127,6 +127,12 @@ pub struct Play {
     make: Option<Make>,
     /// and the piece of somebody on a rack that was last pointed at: which rack, which peg, and what it is
     peg: Option<(u32, u8, Lump)>,
+    /// something of a scrap works that is nobody, and was pointed at last; and where in one whatever is in the hand would go (`works_hand.rs`)
+    good: Option<(crate::works_hand::Lot, bloom_mill::flow::Tok)>,
+    there: Option<(crate::works_hand::Lot, bloom_core::life::mill::touch::There)>,
+    /// one hangs on a frame of the Line oneself; and how long it is since one did last
+    pub hooked: Option<crate::works_hand::Hooked>,
+    unhooked: f32,
     /// more of what that takes, in the bag
     spare: u32,
     /// share of a grown man's strength
@@ -273,6 +279,23 @@ fn nudge(q: &mut Play, r: &mut Reader, spans: Option<&std::sync::Arc<space::Span
     space::slide(&mut q.sol, r, &mut q.pos, &mut v, Bulk { r: 0.27, h }, 1.0, 0.62);
 }
 
+/// How far off whatever is that one points at; `reach`, if it is nothing.
+fn off(a: &Aim, reach: f32) -> f32 {
+    match a { Aim::None => reach, Aim::Block { dist, .. } | Aim::Prop { dist, .. } | Aim::Person { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } => *dist }
+}
+type OfTheWorks = ((crate::works_hand::Lot, bloom_mill::flow::Tok), bloom_core::life::mill::touch::Touch, crate::works_hand::Under);
+/// What one points at in a scrap works, when what one sees there (`u`) comes before what the books say is behind it (`a`): somebody; or something that is nobody, and what is to be said of it.
+fn in_the_works(st: &Stage, a: Aim, u: &crate::works_hand::Under) -> (Aim, Option<OfTheWorks>) {
+    use crate::works_hand::Points;
+    // (whatever hangs on a frame of pegs hangs within the box round that)
+    let within = if let Aim::Prop { prop, .. } = &a { if prop.kind == bloom_core::world::props::p::PEG_FRAME { 0.9 } else { 0.0 } } else { 0.0 };
+    if u.dist > off(&a, 99.0) + within { return (a, None); }
+    match u.what {
+        Points::Somebody(id) => (Aim::Person { id, at: u.at, dist: u.dist, h: u.high, side: u.side }, None),
+        Points::Thing(lot, tok) => match st.of_the_works(lot, tok) { Some(t) => (Aim::None, Some(((lot, tok), t, *u))), None => (a, None) },
+    }
+}
+
 fn named(d: &VarDictionary, k: &str) -> String {
     d.get(k).and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default()
 }
@@ -353,13 +376,15 @@ pub fn voice_of(st: &mut Stage, id: Id) -> f32 {
     if id < 1 || id as usize >= st.soc.people.len() {
         return 1.0;
     }
+    // (whoever is just being taken out of something has only what is left in themselves to speak with)
+    let thin = if st.speaks_thinly(id) { 1.25 } else { 1.0 };
     let p = st.soc.p_mut(id);
     if let Some(d) = &p.droid {
         // what it was drawn to sound like, by its works and by its boards; a cracked voice box sags, and one that is nearly empty runs slow
         let k = match d.model().voice { Pitch::He => 0.72, Pitch::She => 1.14, Pitch::It => 0.94 };
         let k = k * match d.class() { Trade::Basic => 0.98, Trade::Fembot => 1.0, Trade::Nandroid => 1.10, Trade::Labor => 0.66, Trade::Misc => 1.16 };
         let size = (d.head.shape().head_h / 12.6).clamp(0.5, 2.0);
-        return k * (1.0 + 0.05 * Boards::of(&p.genome).pitch.clamp(-2.4, 2.4)) * size.powf(-0.25) * (0.88 + 0.12 * d.head.sound()) * (0.84 + 0.16 * (d.charge / 0.14).clamp(0.0, 1.0));
+        return thin * k * (1.0 + 0.05 * Boards::of(&p.genome).pitch.clamp(-2.4, 2.4)) * size.powf(-0.25) * (0.88 + 0.12 * d.head.sound()) * (0.84 + 0.16 * (d.charge / 0.14).clamp(0.0, 1.0));
     }
     let ph = p.pheno();
     let age = p.age(&clock);
@@ -410,9 +435,67 @@ pub fn told(st: &Stage, s: &Stack) -> VarDictionary {
 }
 
 impl BloomWorld {
+    /// Something of a scrap works is under the crosshair that is nobody: what is said of it there.
+    fn aim_at_goods(&mut self, lot: crate::works_hand::Lot, tok: bloom_mill::flow::Tok, t: bloom_core::life::mill::touch::Touch, u: crate::works_hand::Under) -> VarDictionary {
+        let near = u.dist < 3.4;
+        let bare = self.play.item.is_none() && !self.play.palms.busy();
+        let verbs: Vec<Verb> = t.verbs.iter().copied().filter(|_| near).collect();
+        let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
+        let take = bare && verbs.contains(&Verb::Take);
+        let mut d = vdict! { "kind" => "goods", "name" => t.name.as_str(), "sub" => t.sub.as_str(), "verbs" => &v, "hand" => if take { "Take it" } else { "" }, "key" => bloom_core::rng::hash(tok as u64, &[lot.0 as i64, lot.1 as i64]) as i64, "droid" => false, "lift" => take, "kick" => false, "dist" => u.dist, "works" => true, "tok" => tok as i64 };
+        if let Some(c) = u.corners {
+            let (lo, hi) = c.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(*p), b.max(*p)));
+            d.set("box", Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
+            d.set("corners", &c.iter().map(|v| conv::v3(*v)).collect::<PackedVector3Array>());
+        } else {
+            d.set("box", Aabb::new(conv::v3(u.at - Vec3::splat(0.35)), Vector3::ONE * 0.7));
+        }
+        if let Some(s) = t.stack.as_ref().filter(|_| near) {
+            if let Some(q) = self.stage(|st| told(st, s)) { d.set("item", &q); }
+        }
+        (self.play.good, self.play.aimed, self.play.peg) = (Some((lot, tok)), Some(Aim::None), None);
+        self.play.edges.clear();
+        self.last_aim = Some(d.clone());
+        d
+    }
+    /// And the n-th thing that can be done with it is done.
+    fn with_goods(&mut self, lot: crate::works_hand::Lot, tok: bloom_mill::flow::Tok, n: usize) -> VarDictionary {
+        let slot = self.play.slot;
+        let Some(verb) = self.stage(|st| st.of_the_works(lot, tok).and_then(|t| t.verbs.get(n).copied())).flatten() else { return VarDictionary::new() };
+        self.play.good = None;
+        if verb == Verb::Cling {
+            let pos = self.play.pos;
+            self.play.hooked = self.works.cling(lot, tok, pos);
+            if let Some(k) = self.play.hooked { self.is_on_the_hook(k); }
+            self.play.act = Some((Act::PickUp, 0.5));
+            return vdict! { "done" => true };
+        }
+        let t = self.stage(|st| { st.you.slot = slot; st.takes_it_there(lot, tok) }).unwrap_or(Then::Nothing);
+        self.play.act = Some((Act::PickUp, 0.5));
+        self.play.aimed = None;
+        let took = !matches!(t, Then::Say(_));
+        let mut out = self.then(t);
+        if took { out.set("up", 0i64); }
+        out
+    }
+    /// One hangs there now: that is heard, and seen by whoever hangs beside one.
+    fn is_on_the_hook(&mut self, k: crate::works_hand::Hooked) {
+        self.news.push(Event::Sound { name: "chain", at: self.play.pos + Vec3::Y * self.play.tall, loud: 0.9 });
+        if !k.meant { self.news.push(Event::Toast(Tone::Harm, "A frame has you by the collar. It goes on.".into())); }
+        self.stage(|st| st.hangs_there_oneself(k.lot));
+    }
     /// Take up whoever lies there and is nothing but a head, or a head on a trunk; or out of whatever they have been put into. Or a piece of
     /// somebody, off the ground or off its peg.
     fn take_up(&mut self, a: &Aim) -> VarDictionary {
+        if let Some((lot, tok)) = self.play.good { return self.with_goods(lot, tok, 0); }
+        if let Aim::Person { id, dist, .. } = a {
+            // (the cuffs of whoever hangs there)
+            if *dist < 3.4 && self.stage(|st| st.could_be_let_down(*id)).unwrap_or(false) {
+                let t = self.stage(|st| st.enact(Verb::Free, a)).unwrap_or(Then::Nothing);
+                self.play.act = Some((Act::PickUp, 0.7));
+                return self.then(t);
+            }
+        }
         let Some(id) = self.stage(|st| st.takes_up(a)).flatten() else {
             // (nobody robs a shop with a slip of the wrong finger: there is a key for that, and it says so)
             let theirs = self.play.peg.is_some() && self.stage(|st| whose_rack(st, a) != 0).unwrap_or(true);
@@ -488,7 +571,7 @@ impl BloomWorld {
             Then::OpenDroid(i) => vdict! { "droid" => i as i64 },
             Then::OpenWorks { lot, page } => vdict! { "works" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
             Then::OpenShowroom(lot) => vdict! { "showroom" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
-            Then::OpenYard { lot, page } => vdict! { "yard_of" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
+            Then::OpenMill { lot, at } => self.opens_the_works(lot, at),
         }
     }
 
@@ -588,7 +671,11 @@ impl BloomWorld {
         let mut st = sim.stage.lock();
         for u in v {
             match u {
-                Upshot::OpenTrade => out.set("trade", id as i64),
+                Upshot::OpenTrade => match st.soc.counter_of(id) {
+                    // (whoever stands behind the scales, or in the shop beside them, has a page of their own)
+                    Some((l, at)) => { out.set("mill", at.page()); out.set("lot", Vector2i::new(l.0 as i32, l.1 as i32)); }
+                    None => out.set("trade", id as i64),
+                },
                 Upshot::OpenYard(t) => out.set("yard", t as i64),
                 Upshot::Follow => {
                     st.soc.p_mut(id).follows = PLAYER;
@@ -679,10 +766,13 @@ impl BloomWorld {
                     out.set("paid", n);
                 }
                 // whatever has been agreed with one that was made, or about one
-                Upshot::Droid(c) => match st.come_of(id, c) {
-                    Ok(s) | Err(s) if !s.is_empty() => out.set("say", s.as_str()),
-                    _ => {}
-                },
+                Upshot::Droid(c) => {
+                    if matches!(c, bloom_core::life::coax::Come::Does(_)) { out.set("does", true); }
+                    match st.come_of(id, c) {
+                        Ok(s) | Err(s) if !s.is_empty() => out.set("say", s.as_str()),
+                        _ => {}
+                    }
+                }
             }
         }
         out
@@ -872,12 +962,34 @@ impl BloomWorld {
                 return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "sitting" => true, "yaw" => yaw, "speed" => 0.0, "vel" => Vector3::ZERO, "ground" => true, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "wood", "crouch" => false, "wall" => Vector3::ZERO };
             }
         }
+        q.unhooked += dt;
+        if let Some(mut k) = q.hooked {
+            // ---- one hangs on the Line, and goes where that goes
+            let tall = q.tall;
+            let at = self.works.hangs_at(&mut k, tall, dt);
+            let q = &mut self.play;
+            let Some((to, v)) = at else {
+                (q.hooked, q.unhooked, q.vel) = (None, 0.0, Vec3::ZERO);
+                return self.player_move(0.0, Vector3::ZERO, false, 0);
+            };
+            (q.pos, q.vel, q.hooked, q.crouch) = (to, v, Some(k), false);
+            q.eye = q.pos + Vec3::Y * tall * 0.925;
+            let word = if k.meant { "to let go" } else { "to tear yourself loose" };
+            return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "speed" => 0.0, "vel" => conv::v3(v), "ground" => false, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "iron", "crouch" => false, "wall" => Vector3::ZERO, "held" => true, "word" => word };
+        }
         if let Some((at, left)) = q.lifted {
             q.pos += (at - q.pos) * (1.0 - (-dt * 9.0).exp());
             q.vel = Vec3::ZERO;
             q.eye = q.pos + Vec3::Y * q.tall * 0.925;
             q.lifted = (left > dt).then_some((at, left - dt));
             return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "speed" => 0.0, "vel" => Vector3::ZERO, "ground" => false, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "soil", "crouch" => false, "wall" => Vector3::ZERO, "held" => true };
+        }
+        // ---- in the cage of a works, while its gate is shut: one walks about in it, and is where it is (`works_cage.rs`)
+        if let Some(c) = self.works.rides(q.pos).filter(|_| mode < 3) {
+            q.pos = c.holds(q.pos + along * if mode == 2 { 1.5 } else { 2.6 } * dt);
+            (q.vel, q.crouch, q.touch) = (Vec3::Y * c.goes, mode == 2, Touch { ground: true, ..Default::default() });
+            q.eye = q.pos + Vec3::Y * if q.crouch { (q.tall * 0.62).min(0.98) } else { q.tall } * 0.925;
+            return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "speed" => along.length() * 2.6, "vel" => Vector3::ZERO, "ground" => true, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "metal", "crouch" => q.crouch, "wall" => Vector3::ZERO };
         }
         let mut r = Reader::new(&store);
         let spans = q.space.spans(&store, (q.pos.x.floor() as i32) >> 5, (q.pos.z.floor() as i32) >> 5);
@@ -905,6 +1017,7 @@ impl BloomWorld {
         // ---- parts of buildings that move: whoever stands on one goes along, and one that comes up under the feet lifts them
         let mut swing = 0.0;
         let mut gears = vec![];
+        let blocks = self.cast.as_ref().map_or_else(Vec::new, |c| c.blocks(q.pos));
         if let Some((by, round)) = q.footing.take().filter(|_| !q.flies).and_then(|f| self.movers.carried(&f)).filter(|c| c.0.length() < 1.5) {
             q.sol.gather(&mut r, spans.as_ref(), q.pos - Vec3::ONE, q.pos + Vec3::ONE * 1.5 + Vec3::Y * h);
             let up = q.pos + Vec3::Y * by.y;
@@ -964,18 +1077,29 @@ impl BloomWorld {
                     }
                 }
             }
+            // (and belts, as somebody has to climb over them; or stands on them, and is taken along)
+            let mut belts = vec![];
+            self.works.beds(q.pos - Vec3::splat(1.0), q.pos + Vec3::new(1.0, h + 1.0, 1.0), &mut belts);
             let n = ((q.vel.length() * dt) / 0.3).ceil().clamp(1.0, 12.0) as i32;
             let mut fell = 0.0f32;
             let mut touch = Touch::default();
             for _ in 0..n {
                 gather(&mut q.sol, &mut r, q.pos, q.vel, h);
-                q.sol.b.extend(gears.iter().map(|g| g.1));
+                q.sol.b.extend(gears.iter().map(|g| g.1).chain(blocks.iter().copied()).chain(belts.iter().map(|b| b.0)));
                 let step = if q.touch.water > 0.45 { 0.8 } else if q.touch.ground { 0.62 } else { 0.3 };
                 touch = space::slide(&mut q.sol, &mut r, &mut q.pos, &mut q.vel, Bulk { r: 0.27, h }, dt / n as f32, step);
                 fell = fell.max(touch.fell);
             }
             touch.fell = fell;
             q.touch = touch;
+            if q.touch.ground {
+                let p = q.pos;
+                let on = belts.iter().filter(|(b, _)| p.x + 0.2 > b[0] && p.x - 0.2 < b[3] && p.z + 0.2 > b[2] && p.z - 0.2 < b[5] && (b[4] - p.y).abs() < 0.08).map(|b| b.1).max_by(|a, b| a.length().total_cmp(&b.length()));
+                if let Some(v) = on.filter(|v| v.length() > 0.02) {
+                    let by = v * dt;
+                    nudge(q, &mut r, spans.as_ref(), by, h);
+                }
+            }
         }
         // whoever is on the other end of a chain has some say in it
         if !fly && self.grip.holds().is_some() {
@@ -1017,6 +1141,19 @@ impl BloomWorld {
                 }
             }
         }
+        if let Some(c) = self.cast.as_ref().filter(|_| !fly && self.works.count().0 > 0) {
+            // ---- whoever hangs there, and comes by; and a frame with nobody in it, for whoever jumps under one
+            let (at, tall, vel) = (self.play.pos, h, self.play.vel);
+            shove += self.works.shoves(at, tall, vel, c);
+            if !aloft && self.play.unhooked > 2.5 {
+                if let Some(k) = self.works.catches(at, tall, !self.play.touch.ground) {
+                    self.play.hooked = Some(k);
+                    self.is_on_the_hook(k);
+                }
+            }
+        }
+        // (and a cage that comes down on one, or up under one, waits for nobody)
+        if !fly { shove += self.works.is_in_its_way(self.play.pos, h) * dt; }
         nudge(&mut self.play, &mut r, spans.as_ref(), shove, h);
         let q = &mut self.play;
         q.footing = if q.touch.ground && !fly {
@@ -1092,9 +1229,21 @@ impl BloomWorld {
     #[func]
     fn aim(&mut self, reach: f32) -> VarDictionary {
         let Some(sim) = self.sim.clone() else { return VarDictionary::new() };
+        // (in a scrap works one points at what one sees there, and not at where the books have it: `works_hand.rs`)
+        let (eye, look, there) = (self.play.eye, self.play.look, self.works.count().0 > 0);
+        let seen = self.cast.as_ref().filter(|_| there).and_then(|c| self.works.under(eye, look, reach, c));
+        let places = if there && self.play.palms.busy() { self.works.places_for(eye, look, 3.4) } else { vec![] };
         // mid-step, what was true a moment ago will do
         let Some(st) = sim.stage.try_lock() else { return self.last_aim.clone().unwrap_or_default() };
-        let a = st.aim(self.play.eye, self.play.look, reach);
+        let a = if there { st.aim_but(eye, look, reach, &|id| st.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.line().is_some())) } else { st.aim(eye, look, reach) };
+        let (a, good) = seen.map_or((a.clone(), None), |u| in_the_works(&st, a, &u));
+        self.play.there = None;
+        if let Some(((lot, tok), t, u)) = good {
+            drop(st);
+            return self.aim_at_goods(lot, tok, t, u);
+        }
+        self.play.good = None;
+        let goes = places.into_iter().filter(|p| p.2 < off(&a, reach) + 0.35).filter_map(|(l, at, _)| Some((l, at, st.would_go_there(l, at)?))).min_by_key(|p| p.2.is_err());
         // (an arm on a rack is an arm, and not the rack)
         let peg = if let Aim::Prop { prop, .. } = &a { self.pegs.looked_at(prop, self.play.eye, self.play.look).map(|(i, l)| (prop.id, i, l)) } else { None };
         let verbs = keys(&st, &a, peg.is_some());
@@ -1107,9 +1256,12 @@ impl BloomWorld {
         // what the right button would do: with a piece of somebody, with whatever else is in the hand, and with nothing in it
         let (part, up) = (st.onto(&a), st.takes_up(&a));
         let bare = st.stack_in_hand().is_none();
-        let loose = bare && (peg.is_some() && whose_rack(&st, &a) == 0 || st.loose_part(&a));
-        let hand = match &part { Some(Ok(o)) => o.text(), Some(Err(_)) => "", None => st.hand_does(&a).or((up.is_some() || loose).then_some(if peg.is_some() { "Take it down" } else { "Pick it up" })).unwrap_or("") };
+        // (whoever hangs there whole can be let down)
+        let cuffed = matches!(&a, Aim::Person { id, dist, .. } if *dist < 3.4 && st.could_be_let_down(*id));
+        let loose = bare && (cuffed || peg.is_some() && whose_rack(&st, &a) == 0 || st.loose_part(&a));
+        let hand = match &part { _ if goes.is_some() => match &goes { Some((.., Ok(t))) => t, _ => "" }, _ if cuffed && bare => "Undo the cuffs", Some(Ok(o)) => o.text(), Some(Err(_)) => "", None => st.hand_does(&a).or((up.is_some() || loose).then_some(if peg.is_some() { "Take it down" } else { "Pick it up" })).unwrap_or("") };
         let (droid, boot) = (matches!(&a, Aim::Person { id, .. } if st.soc.p(*id).made()), st.bootable(&a));
+        let hung = matches!(&a, Aim::Person { id, .. } if st.on_the_plate(*id).is_some());
         // masonry has its edges drawn. What hangs on it, stands on it or can be used is a thing, and is marked as things are; and no
         // line goes through a piece of furniture
         let (mut piece, mut frame, mut key) = (false, false, 0u64);
@@ -1167,6 +1319,8 @@ impl BloomWorld {
             }
             Aim::None => {}
         }
+        if hung { d.set("works", true); }
+        self.play.there = goes.map(|g| (g.0, g.1));
         (self.play.aimed, self.play.edges, self.play.peg) = (Some(a), boxes, peg);
         self.last_aim = Some(d.clone());
         d
@@ -1175,6 +1329,17 @@ impl BloomWorld {
     /// Fight whatever has hold of one. True when free.
     #[func]
     fn struggle(&mut self) -> bool {
+        if let Some(mut k) = self.play.hooked {
+            // (one throws oneself about, and the whole frame with one)
+            let strong = self.stage(|st| 0.16 + 0.16 * st.soc.p(PLAYER).muscle).unwrap_or(0.2);
+            k.torn += strong;
+            let side = self.play.look.cross(Vec3::Y).normalize_or(Vec3::X) * if (k.torn / strong) as i32 % 2 == 0 { 0.8 } else { -0.8 };
+            self.works.tugs_at(&k, side);
+            let free = k.meant || k.torn >= 1.0;
+            self.play.hooked = (!free).then_some(k);
+            if free { self.play.unhooked = 0.0; }
+            return free;
+        }
         let k = self.stage(|st| 0.05 + 0.10 * st.soc.p(PLAYER).muscle).unwrap_or(0.1);
         let free = self.stage(|st| st.struggle(k)).unwrap_or(true);
         if free {
@@ -1187,6 +1352,7 @@ impl BloomWorld {
     #[func]
     fn act(&mut self, n: i32) -> VarDictionary {
         let (Some(sim), Some(a)) = (self.sim.clone(), self.play.aimed.clone()) else { return VarDictionary::new() };
+        if let Some((lot, tok)) = self.play.good { return self.with_goods(lot, tok, n.max(0) as usize); }
         let peg = self.play.peg.filter(|p| matches!(&a, Aim::Prop { prop, .. } if prop.id == p.0));
         let mut st = sim.stage.lock();
         let v = keys(&st, &a, peg.is_some());
@@ -1296,6 +1462,19 @@ impl BloomWorld {
         let slot = self.play.slot;
         let mut st = sim.stage.lock();
         st.you.slot = slot;
+        if let Some((lot, at)) = self.play.there.take().filter(|_| st.part_in_hand().is_some()) {
+            // ---- on to a belt, into a cup or a frame, on to a peg (`life/mill/touch.rs`)
+            let r = st.lets_go_there(lot, at);
+            drop(st);
+            return match r {
+                Err(e) => vdict! { "say" => e.as_str() },
+                Ok(()) => {
+                    self.play.act = Some((Act::Place, 0.5));
+                    self.play.aimed = None;
+                    vdict! { "done" => true }
+                }
+            };
+        }
         if st.part_in_hand().is_some() {
             // somebody, or a piece of somebody: down, into something, or onto whoever lacks it
             let r = st.hand_on(&a, turn);
@@ -1593,6 +1772,7 @@ impl BloomWorld {
             // whoever's ticket lies in the place that is chosen is in one's hands
             if st.soc.p(PLAYER).alive() {
                 (q.palms.id, q.slot) = st.mind_the_hand(q.slot, q.palms.id);
+                q.palms.yet = q.palms.id.is_some_and(|id| st.still_in(id).is_some());
                 // (and the next step of the simulation goes by the same place)
                 sim.you.lock().slot = q.slot;
             }
@@ -1960,7 +2140,7 @@ impl BloomWorld {
     fn happenings(&mut self) -> VarArray {
         // names and voices come from the living. If they are busy the words can wait a frame
         let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. }));
-        let mut heard: FxHashMap<Id, (String, f32, f32, Vec3)> = FxHashMap::default();
+        let mut heard: FxHashMap<Id, (String, f32, f32, Vec3, bool)> = FxHashMap::default();
         if talk {
             match self.sim.as_ref().and_then(|s| s.stage.try_lock()) {
                 Some(mut st) => {
@@ -1972,7 +2152,7 @@ impl BloomWorld {
                                 let p = st.soc.p(*who);
                                 // (whoever is in the bag has no head to be seen, and is heard from there)
                                 let at = if p.droid.as_ref().is_some_and(|d| d.berth.bearer() == Some(PLAYER)) { st.you.pos + Vec3::Y * 0.9 } else { Vec3::ZERO };
-                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.stranger(&st.soc.clock).to_string() }, pitch, p.broken_up(), at)
+                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.stranger(&st.soc.clock).to_string() }, pitch, p.broken_up(), at, p.droid.as_ref().is_some_and(|d| d.pressed.is_some()))
                             });
                         }
                     }
@@ -1992,9 +2172,9 @@ impl BloomWorld {
             .filter_map(|e| {
                 Some(match e {
                     Event::Say { who, to, text, secs, loud } => {
-                        let (name, pitch, broken, bag) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO));
+                        let (name, pitch, broken, bag, dull) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO, false));
                         let at = Some(place(&self.cast, who)).filter(|p| *p != Vector3::ZERO).unwrap_or(conv::v3(bag));
-                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => at }
+                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "dull" => dull, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => at }
                     }
                     Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
                     Event::Blood { at, dir, amount } => vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &drops(&self.terrain, at, dir, amount) },
@@ -2311,7 +2491,7 @@ impl BloomWorld {
         let st = sim.stage.lock();
         let q = st.soc.p(p.with);
         let t = q.tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
-        let ch: VarArray = p.choices(&st.soc).iter().map(|c| vdict! { "ask" => format!("{:?}", c.ask).as_str(), "text" => c.text.as_str(), "skill" => c.check.map_or("", |k| k.0.name()), "odds" => c.check.map_or(-1.0, |k| k.1) }.to_variant()).collect();
+        let ch: VarArray = p.choices(&st.soc).iter().map(|c| vdict! { "ask" => format!("{:?}", c.ask).as_str(), "chip" => p.chip(&st.soc, c), "text" => c.text.as_str(), "skill" => c.check.map_or("", |k| k.0.name()), "odds" => c.check.map_or(-1.0, |k| k.1) }.to_variant()).collect();
         let said: VarArray = p.said.iter().map(|(me, s)| vdict! { "me" => *me, "text" => s.as_str() }.to_variant()).collect();
         vdict! {
             "id" => p.with as i64, "name" => if t.known > 0.05 { q.name() } else { q.stranger(&st.soc.clock).to_string() }.as_str(), "role" => q.role.title(), "said" => &said, "choices" => &ch, "over" => p.over, "waiting" => p.waiting, "phone" => p.phone, "free" => st.brain.up(), "hostile" => p.hostile && !p.calmed,

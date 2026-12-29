@@ -228,7 +228,7 @@ func _process(dt: float) -> void:
 			aimed = {}
 	if move.get("held", false) and up:
 		# something has you off the ground
-		game.hud.mode = "%s to struggle" % Prefs.hint("jump")
+		game.hud.mode = "%s %s" % [Prefs.hint("jump"), move.get("word", "to struggle")]
 		if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("attack"):
 			game.sound("thud", 0.6)
 			_land = 0.05
@@ -723,8 +723,9 @@ func bears() -> int:
 
 ## An empty hand and the right button open whoever was put together, wherever they are and however little there is of them: what they are
 ## made of, what they carry, and a key to pick them up with. (Shift does without the page, and takes a head straight into both hands.)
+## (Not of whoever hangs in a scrap works, or rides through it in a cup: there the same button takes them down, or out.)
 func _opens(kind: String) -> bool:
-	return kind == "person" and aimed.get("droid", false) and aimed.get("dist", 9.0) < 3.4 and _held().is_empty() and not Input.is_key_pressed(KEY_SHIFT)
+	return kind == "person" and not (aimed.get("works", false) and aimed.get("lift", false)) and aimed.get("droid", false) and aimed.get("dist", 9.0) < 3.4 and _held().is_empty() and not Input.is_key_pressed(KEY_SHIFT)
 
 
 ## What somebody is put together out of.

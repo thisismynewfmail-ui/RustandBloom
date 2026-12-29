@@ -2,7 +2,8 @@
 
 **Code:** `anim/mod.rs` (the animator), `anim/clip.rs` (gestures), `anim/affect.rs` (posture and gait from
 feeling), `anim/reel.rs` (what a blow does), `anim/ik.rs` (limbs and springs), `anim/chain.rs` (hair), `anim/cloth.rs` ([skirts](cloth.md)),
-`anim/links.rs` (iron chain), `anim/expr.rs` (faces); whoever was put together and not born has [two more](androids-moving.md). On screen: `bloom_godot/src/rig.rs`, `bloom_godot/src/cast.rs`.
+`anim/links.rs` (iron chain), `anim/expr.rs` (faces); whoever was put together and not born has [two more](androids-moving.md), and whomever a machine has hold of
+[three](#in-the-hold-of-a-machine). On screen: `bloom_godot/src/rig.rs`, `bloom_godot/src/cast.rs`.
 
 ## The idea
 
@@ -46,6 +47,18 @@ is not there takes no blows, and has no orders.
 One's own arms go through the same rows, without a head or a back to be seen. Look at any of it:
 `tools/shot.sh out.png 1600x700 -- mode=reels how=club part=shin_r t=0.05,0.2,0.6,1.5,3`, with `holding=rifle`, `stance=sit`,
 `power=60`; `how=none alight=1` for what goes on by itself.
+
+## In the hold of a machine
+
+Whoever hangs in the [scrap works](scrap-works.md) is moved by the same animator, only that something stronger than they are has a say in it. In every picture the machine says how it holds them: by which
+point it has them for good, which joints are clamped and where, how much life is left in the rest. `anim/grasp.rs` puts that into the animator's words (`Hold`), and tells the machine afterwards where their joints have got to, for
+the tool that is after a shoulder has to go where the shoulder is. `anim/held.rs` does the rest: a clamp is done last of all, for it does not ask a motor (`Pin`); a limb with nothing in it is two weights on two strings (`Swing`);
+and a limb with something in it does what it can, one thing after another and never the same twice running (`Bout`): wrenches at the cuff, kicks, tries with the free hand to get the other one loose, holds it out against whatever is coming.
+How much of that, and which, is who they are (`MANNERS`), what they feel, and how much is left in them.
+
+What is done to a face from outside, a hook at a lid, wires at the corners of a mouth, is laid over it at the very end (`anim/mask.rs`). They go on feeling what they feel, and as soon as the hook lets go there is their own face again.
+
+Skirts hang by other rules there: the cloth goes along with the hips, and thighs are lifted no further than leaves it decent (`under_the_hem`). `nobodys_skirt_goes_up_in_here` runs every station with somebody in a skirt and measures.
 
 ## Adding to it
 

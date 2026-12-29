@@ -133,7 +133,7 @@ func speak(e: Dictionary) -> void:
 	# (nobody says two things at once)
 	_speech = _speech.filter(func(s): return s["who"] != e["who"])
 	# (and whoever is busy crying out has to get their breath back first)
-	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": maxf(_mute.get(e["who"], 0.0) - _t, 0.0), "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"]), "broken": float(e.get("broken", 0.0))})
+	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": maxf(_mute.get(e["who"], 0.0) - _t, 0.0), "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"]), "broken": float(e.get("broken", 0.0)), "dull": bool(e.get("dull", false))})
 	if _speech.size() > 8:
 		_speech.pop_front()
 
@@ -186,7 +186,8 @@ func _process(dt: float) -> void:
 			if not _cache.has(k):
 				_cache[k] = BloomArt.syllable(v, k.hash() & 0xFF)
 			a.stream = _cache[k]
-			a.bus = "Voices"
+			# (whoever has been pressed into a cube speaks out of the middle of it)
+			a.bus = "Walls" if s["dull"] else "Voices"
 			# (whatever this one played last may have been heard a good deal further)
 			a.unit_size = 5.0
 			a.max_distance = 70.0
@@ -261,6 +262,10 @@ func _air(dt: float) -> void:
 		a = game.world.air()
 	var open: float = a.get("open", 0.0)
 	arms.air(open)
+	arms.mill.place(a.get("mill", {}))
+	if game.playing:
+		var m: Array = game.world.mill_heard()
+		arms.mill.hear(m[0], m[1], m[2])
 	_bed("wind", clampf(a.get("wind", 0.0) * 0.05, 0.0, 0.8) * (0.25 + 0.75 * open), dt)
 	_bed("sand", clampf(a.get("dust", 0.0) * 1.1 - 0.1, 0.0, 0.9) * (0.2 + 0.8 * open), dt)
 	_bed("rain", clampf(a.get("rain", 0.0) * 1.1, 0.0, 0.9) * (0.3 + 0.7 * open), dt)

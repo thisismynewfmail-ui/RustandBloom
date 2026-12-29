@@ -20,7 +20,8 @@ extends RefCounted
 ## place for them, `look=1` at the first of them, `talk=1` to them.
 ##
 ## A world takes minutes to make on a machine without a graphics card, and a picture some seconds. So: `album=/abs/list.txt`, a line to a
-## picture, its name and then the same words as above (and `hour= yaw= pitch= dx= dz= third= bare= for=`); each is saved beside `shot`. What
+## picture, its name and then the same words as above (and `hour= yaw= pitch= dx= dz= third= bare= for=`); each is saved beside `shot`. With
+## `do=lit at=0.4,1.7,2.6 by=0` whatever runs on a head and is nearest does that, and is taken at each of those seconds (`_moments`). What
 ## was set down for one is gone before the next, unless that says `stay`.
 
 const CLASSES := ["basic", "fembot", "nandroid", "labor", "misc"]
@@ -391,6 +392,40 @@ static func _set_out(game: Node, args: Dictionary) -> PackedInt64Array:
 	return all
 
 
+## Whatever runs on a head and is nearest does something, and is photographed at several moments of it: `do=sale at=0.4,1.6,2.8 by=1`
+## (0 nobody has asked for it, 1 the player, -1 whoever is nearest to them).
+static func _moments(game: Node, args: Dictionary, o: Dictionary, word: String, whom: PackedInt64Array) -> void:
+	var w: BloomWorld = game.world
+	var t0 := Time.get_ticks_msec()
+	while not w.heads_ready()["ready"] and Time.get_ticks_msec() - t0 < 90000:
+		await game.get_tree().process_frame
+	var by := int(o.get("by", "0"))
+	if by < 0:
+		# (somebody grown who is about, and is not in one of these themselves)
+		for k in 40:
+			var id: int = w.who_near(k)
+			var p: Dictionary = w.person(id)
+			if id > 1 and not whom.has(id) and p.get("adult", false) and p.get("alive", false):
+				by = id
+				break
+		print("asked by ", w.person(by).get("name", "nobody"))
+	var long: float = w.head_tries(o["do"], maxi(by, 0))
+	print("%s: %s, for %.1f s; %s" % [word, o["do"], long, w.heads_ready()])
+	var n := 0
+	for at in String(o.get("at", "0.3,1.0,2.0,3.0,4.0")).split(",", false):
+		t0 = Time.get_ticks_msec()
+		while w.heads_ready()["t"] < float(at) and Time.get_ticks_msec() - t0 < 1000.0 * long + 8000.0:
+			await game.get_tree().process_frame
+			if w.heads_ready()["t"] < 0.0 and Time.get_ticks_msec() - t0 > 3000:
+				break
+		await RenderingServer.frame_post_draw
+		var to := String(args["shot"]).get_base_dir().path_join("%s_%d.png" % [word, n])
+		var t: float = w.heads_ready()["t"]
+		game.get_viewport().get_texture().get_image().save_png(to)
+		print("%6.1f s  %s: %.2f s into it" % [Time.get_ticks_msec() * 0.001, to, t])
+		n += 1
+
+
 static func _album(game: Node, args: Dictionary) -> void:
 	var p: Player = game.player
 	var home: Vector3 = game.world.player_spot()
@@ -425,6 +460,9 @@ static func _album(game: Node, args: Dictionary) -> void:
 		game._blind(false)
 		for i in 4:
 			await RenderingServer.frame_post_draw
+		if o.has("do"):
+			await _moments(game, args, o, words[0], was)
+			continue
 		var to := String(args["shot"]).get_base_dir().path_join(words[0] + ".png")
 		game.get_viewport().get_texture().get_image().save_png(to)
 		print("%6.1f s  %s: aimed at %s, %s; hands: %s; strip: %s" % [Time.get_ticks_msec() * 0.001, to, p.aimed.get("kind", "nothing"), p.aimed.get("name", ""), p.bears(), game.hud._says])

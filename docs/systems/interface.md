@@ -4,7 +4,8 @@
 plans, `world/chart.rs`; their way to Godot, `bloom_godot/src/art.rs` and `bloom_godot/src/dash.rs`. Colours, letters and
 brushes, `godot/scripts/ui/ui.gd`; the kit every window is built from, `godot/scripts/ui/screen.gd`. What is always there,
 `godot/scripts/ui/hud.gd`, with `godot/scripts/ui/notes.gd` (lines), `godot/scripts/ui/mini.gd` (the small map) and
-`godot/scripts/ui/canister.gd` (the capsules). A finished window to learn from: `godot/scripts/ui/bag.gd`.
+`godot/scripts/ui/canister.gd` (the capsules). A finished window to learn from: `godot/scripts/ui/bag.gd`. What the desks of the [scrap works](scrap-works.md) are
+made of, `godot/scripts/ui/works_iron.gd`.
 **Seen in the game:** everywhere. What a window *does*, and how one is opened, is on
 [screens and the bridge](screens-and-bridge.md); what the player is told, on [tidings](tidings.md).
 
@@ -35,6 +36,10 @@ from `size`, not from those numbers. The consoles, the belt, the compass and the
 
 A line one unit wide may fall between two pixels and vanish. `UI.hair`, `UI.frame`, `UI.card` and `UI.brackets` see to
 that; `draw_rect` does not. `UI.snap` moves a rectangle so that its edges lie between two pixels.
+
+**One place has metal of its own.** A desk in a scrap works is not one of the player's instruments, it stands there, and has been held by a great many people: enamel, brass and bone in the
+municipal house, lacquer and steel in the black one. Levers in their slots, a dial, wheels with figures, the red one, plates of zinc and paper that comes out of a slot are painted in `godot/scripts/ui/works_iron.gd`, and
+only the pages of the works use them. What is read there is still read on glass, in the same colours as everywhere.
 
 ## What is where
 
@@ -261,6 +266,8 @@ street as over the continent. `chart::plan` lays streets and houses on it (`Hous
   there: [the map](map.md).
 * The small one (`mini_draw`, `mini_drawn`) is a larger picture than its glass, made ahead of time on a thread and slid
   along as one walks, so that one never comes to the edge of it.
+* Beside a scrap works stands a drawing of the house seen from the side (`godot/scripts/ui/works_house.gd`), with those floors on it that one has been on. It is the same drawing as on the wall down there; only that nobody
+  can be seen to move on a map.
 
 ## Do not
 

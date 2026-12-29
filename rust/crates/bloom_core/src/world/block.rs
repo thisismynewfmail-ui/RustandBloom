@@ -695,6 +695,110 @@ blocks! {
     // ---- streets with a tram in them
     TRAM_RAIL_X "tram rail (crosswise)" Mat ["tram_rail_x" "concrete_dark" "concrete_dark"] D 4.0 OPAQUE|ROCK|FLOOR, 0.1 1.6;
     TRAM_RAIL_Z "tram rail" Mat ["tram_rail_z" "concrete_dark" "concrete_dark"] D 4.0 OPAQUE|ROCK|FLOOR, 0.1 1.6;
+    // ---- the light of a lamp that is a thing and not a block (`civ/own/mill/lamps.rs`): there is nothing to be seen of it but what it shines on
+    LAMPLIGHT "lamplight" Air ["stone" "stone" "stone"] (13, 9, 4) 0.0 0, 0.0 0.0;
+    // ---- the scrap works: what the years have made of its walls (`tex/soot.rs`, `civ/own/mill/decay.rs`)
+    TEETH "tooth-coloured tile" Mat ["teeth" "teeth" "teeth"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    TEETH_FOOT "tooth-coloured tile, sooty foot" Mat ["teeth_foot" "teeth_foot" "teeth_foot"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    TEETH_HANDS "tooth-coloured tile, scratched" Mat ["teeth_hands" "teeth_hands" "teeth_hands"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    TEETH_RUN "tooth-coloured tile, run down" Mat ["teeth_run" "teeth_run" "teeth_run"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    TEETH_GONE "tooth-coloured tile, fallen off" Mat ["teeth_gone" "teeth_gone" "teeth_gone"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    TEETH_TOP "tooth-coloured tile, under soot" Mat ["teeth_top" "teeth_top" "teeth_top"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    BILE "bile-green tile" Mat ["bile" "bile" "bile"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    BILE_FOOT "bile-green tile, sooty foot" Mat ["bile_foot" "bile_foot" "bile_foot"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    BILE_HANDS "bile-green tile, scratched" Mat ["bile_hands" "bile_hands" "bile_hands"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    BILE_RUN "bile-green tile, run down" Mat ["bile_run" "bile_run" "bile_run"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    BILE_GONE "bile-green tile, fallen off" Mat ["bile_gone" "bile_gone" "bile_gone"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    BILE_TOP "bile-green tile, under soot" Mat ["bile_top" "bile_top" "bile_top"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    DRAWERS "small iron doors" Mat ["iron_weep" "drawers" "soffit"] D 4.0 OPAQUE|METAL, -0.5 1.6;
+    DRAWERS_OPEN "small iron doors, one open" Mat ["iron_weep" "drawers_open" "soffit"] D 4.0 OPAQUE|METAL, -0.7 1.6;
+    DRAWERS_FOOT "small iron doors, sooty foot" Mat ["iron_weep" "drawers_foot" "soffit"] D 4.0 OPAQUE|METAL, -0.5 1.6;
+    DRAWERS_TOP "small iron doors, under soot" Mat ["iron_weep" "drawers_top" "soffit"] D 4.0 OPAQUE|METAL, -0.5 1.6;
+    IRON_WEEP "weeping plate" Mat ["iron_weep" "iron_weep" "iron_weep"] D 4.0 OPAQUE|METAL, -0.4 1.6;
+    IRON_FOOT "weeping plate, sooty foot" Mat ["iron_weep" "iron_foot" "soffit"] D 4.0 OPAQUE|METAL, -0.4 1.6;
+    IRON_HANDS "weeping plate, scratched" Mat ["iron_weep" "iron_hands" "soffit"] D 4.0 OPAQUE|METAL, -0.5 1.6;
+    IRON_PATCH "patched plate" Mat ["iron_patch" "iron_patch" "iron_patch"] D 4.0 OPAQUE|METAL, -0.4 1.6;
+    IRON_NUMBER "plate with old numbers" Mat ["iron_weep" "iron_number" "soffit"] D 4.0 OPAQUE|METAL, -0.3 1.6;
+    IRON_NUMBER2 "plate with older numbers" Mat ["iron_weep" "iron_number2" "soffit"] D 4.0 OPAQUE|METAL, -0.3 1.6;
+    IRON_NUMBER3 "plate with the oldest numbers" Mat ["iron_weep" "iron_number3" "soffit"] D 4.0 OPAQUE|METAL, -0.3 1.6;
+    UMBER "umber plaster" Mat ["umber" "umber" "umber"] D 3.0 OPAQUE|ROCK, -0.3 1.0;
+    UMBER_TOP "umber plaster, under soot" Mat ["umber_top" "umber_top" "umber_top"] D 3.0 OPAQUE|ROCK, -0.3 1.0;
+    UMBER_RUN "umber plaster, run down" Mat ["umber_run" "umber_run" "umber_run"] D 3.0 OPAQUE|ROCK, -0.3 1.0;
+    UMBER_PEEL "umber plaster, peeling" Mat ["umber_peel" "umber_peel" "umber_peel"] D 3.0 OPAQUE|ROCK, -0.3 1.0;
+    UMBER_RIBS_L "umber plaster, ribs under it (left)" Mat ["umber" "umber_ribs_l" "umber"] D 4.0 OPAQUE|BIO, -0.7 1.6;
+    UMBER_RIBS_R "umber plaster, ribs under it (right)" Mat ["umber" "umber_ribs_r" "umber"] D 4.0 OPAQUE|BIO, -0.7 1.6;
+    UMBER_SPINE "umber plaster, a spine under it" Mat ["umber" "umber_spine" "umber"] D 4.0 OPAQUE|BIO, -0.7 1.6;
+    UMBER_TUBES "umber plaster, pipes under it" Mat ["umber" "umber_tubes" "umber"] D 4.0 OPAQUE|BIO, -0.6 1.6;
+    JET "jet tile" Mat ["jet" "jet" "jet"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    JET_FOOT "jet tile, crusted foot" Mat ["jet_foot" "jet_foot" "jet_foot"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    JET_HANDS "jet tile, scratched" Mat ["jet_hands" "jet_hands" "jet_hands"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    JET_RUN "jet tile, run down" Mat ["jet_run" "jet_run" "jet_run"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    JET_GONE "jet tile, fallen off" Mat ["jet_gone" "jet_gone" "jet_gone"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    HIDE_BLACK "black hide" Mat ["hide_black" "hide_black" "hide_black"] D 4.0 OPAQUE|BIO, -0.4 1.6;
+    HIDE_TOP "black hide, under soot" Mat ["hide_top" "hide_top" "hide_top"] D 4.0 OPAQUE|BIO, -0.4 1.6;
+    HIDE_RIBS_L "black hide, ribs under it (left)" Mat ["hide_black" "hide_ribs_l" "hide_black"] D 4.0 OPAQUE|BIO, -0.7 1.6;
+    HIDE_RIBS_R "black hide, ribs under it (right)" Mat ["hide_black" "hide_ribs_r" "hide_black"] D 4.0 OPAQUE|BIO, -0.7 1.6;
+    HIDE_SPINE "black hide, a spine under it" Mat ["hide_black" "hide_spine" "hide_black"] D 4.0 OPAQUE|BIO, -0.7 1.6;
+    HIDE_TUBES "black hide, pipes under it" Mat ["hide_black" "hide_tubes" "hide_black"] D 4.0 OPAQUE|BIO, -0.6 1.6;
+    LUGS "worn tread plate" Mat ["lugs" "iron_weep" "soffit"] D 4.0 OPAQUE|METAL|FLOOR, -0.2 1.6;
+    LUGS_X "worn tread plate, trodden (crosswise)" Mat ["lugs_x" "iron_weep" "soffit"] D 4.0 OPAQUE|METAL|FLOOR, -0.2 1.6;
+    LUGS_Z "worn tread plate, trodden" Mat ["lugs_z" "iron_weep" "soffit"] D 4.0 OPAQUE|METAL|FLOOR, -0.2 1.6;
+    LUGS_POOL "worn tread plate, greasy" Mat ["lugs_pool" "iron_weep" "soffit"] D 4.0 OPAQUE|METAL|FLOOR, -0.2 1.6;
+    SLABS "grimed slabs" Mat ["slabs" "iron_weep" "soffit"] D 4.0 OPAQUE|ROCK|FLOOR, -0.3 1.6;
+    SLABS_X "grimed slabs, drag marks (crosswise)" Mat ["slabs_x" "iron_weep" "soffit"] D 4.0 OPAQUE|ROCK|FLOOR, -0.3 1.6;
+    SLABS_Z "grimed slabs, drag marks" Mat ["slabs_z" "iron_weep" "soffit"] D 4.0 OPAQUE|ROCK|FLOOR, -0.3 1.6;
+    SLABS_POOL "grimed slabs, stained" Mat ["slabs_pool" "iron_weep" "soffit"] D 4.0 OPAQUE|ROCK|FLOOR, -0.3 1.6;
+    SLABS_DEEP "grimed slabs over ribs" Mat ["slabs" "iron_weep" "soffit_ribs"] D 4.0 OPAQUE|ROCK|FLOOR, -0.4 1.6;
+    SLABS_DEEP_X "grimed slabs over ribs, drag marks (crosswise)" Mat ["slabs_x" "iron_weep" "soffit_ribs"] D 4.0 OPAQUE|ROCK|FLOOR, -0.4 1.6;
+    SLABS_DEEP_Z "grimed slabs over ribs, drag marks" Mat ["slabs_z" "iron_weep" "soffit_ribs"] D 4.0 OPAQUE|ROCK|FLOOR, -0.4 1.6;
+    SLABS_DEEP_POOL "grimed slabs over ribs, stained" Mat ["slabs_pool" "iron_weep" "soffit_ribs"] D 4.0 OPAQUE|ROCK|FLOOR, -0.4 1.6;
+    SLABS_BLACK "black slabs" Mat ["slabs_black" "iron_weep" "soffit_black"] D 4.0 OPAQUE|ROCK|FLOOR, -0.4 1.6;
+    SLABS_BLACK_X "black slabs, drag marks (crosswise)" Mat ["slabs_black_x" "iron_weep" "soffit_black"] D 4.0 OPAQUE|ROCK|FLOOR, -0.4 1.6;
+    SLABS_BLACK_Z "black slabs, drag marks" Mat ["slabs_black_z" "iron_weep" "soffit_black"] D 4.0 OPAQUE|ROCK|FLOOR, -0.4 1.6;
+    SLABS_BLACK_POOL "black slabs, stained" Mat ["slabs_black_pool" "iron_weep" "soffit_black"] D 4.0 OPAQUE|ROCK|FLOOR, -0.4 1.6;
+    SLAG "slag" Mat ["slag" "slag" "slag"] D 4.0 OPAQUE|ROCK|FLOOR, -0.4 0.4;
+    SLAG_HOT "slag that has not gone out" Mat ["slag_hot" "slag_hot" "slag_hot"] D 4.0 OPAQUE|ROCK|FLOOR, -0.4 0.4;
+    BURNT "burnt brick" Mat ["burnt" "burnt" "burnt"] D 4.0 OPAQUE|ROCK, -0.3 1.6;
+    BURNT_RUN "brick that has run" Mat ["burnt_run" "burnt_run" "burnt_run"] D 4.0 OPAQUE|ROCK, -0.4 1.6;
+    BACKBONE "backbone" Mat ["marrow" "backbone" "marrow"] D 6.0 OPAQUE|BIO, -0.7 5.0;
+    BACKBONE_OLD "old backbone" Mat ["marrow" "backbone_old" "marrow"] D 6.0 OPAQUE|BIO, -0.8 5.0;
+    BACKBONE_WET "backbone, wet" Mat ["marrow" "backbone_wet" "marrow"] D 6.0 OPAQUE|BIO, -0.9 5.0;
+    BACKBONE_BLACK "black backbone" Mat ["marrow_black" "backbone_black" "marrow_black"] D 6.0 OPAQUE|BIO|METAL, -0.8 5.0;
+    BACKBONE_BLACK_WET "black backbone, wet" Mat ["marrow_black" "backbone_black_wet" "marrow_black"] D 6.0 OPAQUE|BIO|METAL, -0.9 5.0;
+    RAILING "pipe rail" Glass ["iron_weep" "railing" "iron_weep"] D 4.0 METAL|CUT, -0.1 2.0;
+    RAILING_BLACK "black pipe rail" Glass ["iron_weep" "railing_black" "iron_weep"] D 4.0 METAL|CUT, -0.1 2.0;
+    NETTING "rusted wire mesh" Glass ["wire" "wire" "wire"] D 4.0 METAL|CUT, -0.3 1.0;
+    LAGGED "bandaged pipe" Mat ["lagged" "lagged" "lagged"] D 4.0 OPAQUE|METAL, -0.4 2.0;
+    WARNED "worn hazard plate" Mat ["warned" "warned" "soffit"] D 4.0 OPAQUE|METAL|FLOOR, -0.3 1.6;
+    PAINTED "plate painted with a broom" Mat ["iron_weep" "painted" "iron_weep"] D 4.0 OPAQUE|METAL, -0.2 3.0;
+    PAINTED_RED "plate painted red with a broom" Mat ["iron_weep" "painted_red" "iron_weep"] D 4.0 OPAQUE|METAL, -0.2 3.0;
+    BULBS "bulbs in enamel" Mat ["iron_weep" "bulbs" "iron_weep"] (9, 6, 3) 4.0 OPAQUE|METAL|GLOW, -0.2 3.0;
+    BULBS_RED "red bulbs in enamel" Mat ["iron_weep" "bulbs_red" "iron_weep"] (9, 1, 1) 4.0 OPAQUE|METAL|GLOW, -0.2 3.0;
+    // (one goes through between them, and no light does: `dims`)
+    STRIPS "black rubber strips" Chain ["strips" "strips" "strips"] D 1.0 CUT, -0.4 1.0;
+    STRIPS_FOOT "black rubber strips, worn" Chain ["strips_foot" "strips_foot" "strips_foot"] D 1.0 CUT, -0.5 1.0;
+    // (and these are for whoever is carried through: nobody pushes past them)
+    CURTAIN "curtain of black rubber" Mat ["strips_shut" "strips_shut" "strips_shut"] D 1.0 OPAQUE, -0.4 1.0;
+    PANES "sooty panes" Mat ["iron_weep" "panes" "iron_weep"] D 2.0 OPAQUE|METAL, -0.2 2.0;
+    PANES_LIT "sooty panes with fire behind them" Mat ["iron_weep" "panes_lit" "iron_weep"] (6, 3, 1) 2.0 OPAQUE|METAL|GLOW, -0.2 2.0;
+    PLATE_I "enamel plate: I" Mat ["iron_weep" "plate_i" "iron_weep"] D 4.0 OPAQUE|METAL, 0.0 2.0;
+    PLATE_N "enamel plate: N" Mat ["iron_weep" "plate_n" "iron_weep"] D 4.0 OPAQUE|METAL, 0.0 2.0;
+    PLATE_T "enamel plate: T" Mat ["iron_weep" "plate_t" "iron_weep"] D 4.0 OPAQUE|METAL, 0.0 2.0;
+    PLATE_A "enamel plate: A" Mat ["iron_weep" "plate_a" "iron_weep"] D 4.0 OPAQUE|METAL, 0.0 2.0;
+    PLATE_K "enamel plate: K" Mat ["iron_weep" "plate_k" "iron_weep"] D 4.0 OPAQUE|METAL, 0.0 2.0;
+    PLATE_E "enamel plate: E" Mat ["iron_weep" "plate_e" "iron_weep"] D 4.0 OPAQUE|METAL, 0.0 2.0;
+    PLATE_S "enamel plate: S" Mat ["iron_weep" "plate_s" "iron_weep"] D 4.0 OPAQUE|METAL, 0.0 2.0;
+    PLATE_O "enamel plate: O" Mat ["iron_weep" "plate_o" "iron_weep"] D 4.0 OPAQUE|METAL, 0.0 2.0;
+    PLATE_R "enamel plate: R" Mat ["iron_weep" "plate_r" "iron_weep"] D 4.0 OPAQUE|METAL, 0.0 2.0;
+    TUBE_I "tubes: I" Mat ["iron_weep" "tube_i" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+    TUBE_N "tubes: N" Mat ["iron_weep" "tube_n" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+    TUBE_T "tubes: T" Mat ["iron_weep" "tube_t" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+    TUBE_A "tubes: A" Mat ["iron_weep" "tube_a" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+    TUBE_K "tubes: K" Mat ["iron_weep" "tube_k" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+    TUBE_E "tubes: E" Mat ["iron_weep" "tube_e" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+    TUBE_S "tubes: S" Mat ["iron_weep" "tube_s" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+    TUBE_O "tubes: O" Mat ["iron_weep" "tube_o" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+    TUBE_R "tubes: R" Mat ["iron_weep" "tube_r" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
 }
 
 #[inline]
@@ -773,7 +877,7 @@ pub fn dims(s: State) -> u16 {
         Kind::Air => 0,
         Kind::Leaves => 1,
         Kind::Liquid => 1,
-        _ if full_opaque(s) => 15,
+        _ if full_opaque(s) || matches!(id(s), STRIPS | STRIPS_FOOT) => 15,
         _ => 0,
     }
 }

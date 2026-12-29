@@ -315,6 +315,8 @@ things! {
     DROID_TORSO "android torso" Part, 1 95.0 26.0 (0xD8D4CC 0x3A3E48);
     DROID_ARM "android arm" Part, 1 40.0 4.5 (0xD8D4CC 0x3A3E48);
     DROID_LEG "android leg" Part, 1 40.0 8.0 (0xD8D4CC 0x3A3E48);
+    // nine sentences of somebody's, and nobody (`life::double`)
+    VOICE_BOX "voice box" Material, 1 12.0 0.6 (0x2E2A28 0xC89A48);
 }
 
 fn table() -> &'static HashMap<u16, Def> {

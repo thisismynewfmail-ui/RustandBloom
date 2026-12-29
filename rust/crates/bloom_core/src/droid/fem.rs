@@ -17,7 +17,7 @@ use super::visage::Mask;
 use super::wig::{self, Lock, Made, Wig};
 use super::{fem_art as art_of, fem_brush, fem_look as looks, fem_wig as wigs, fem_work as work, Seat};
 use crate::body::face::FaceState;
-use crate::body::mesh::{V, W, WHITE};
+use crate::body::mesh::{Hair, V, W, WHITE};
 use crate::body::paint::{unwrap, Layer, Part, Tx, HEAD, HEAD_BOT, HEAD_TOP};
 use crate::body::shape::Sec;
 use crate::body::skeleton::B;
@@ -938,6 +938,7 @@ fn head(k: &mut Kit, a: &Art) {
         let from = k.b.v.len();
         if sewn {
             scalp(k, a);
+            k.b.is_hair(from, Hair::Sewn);
         }
         let (chin, tint) = (k.s.chin, a.tint.unwrap_or(|_| [255; 3]));
         for v in &mut k.b.v[from..] {

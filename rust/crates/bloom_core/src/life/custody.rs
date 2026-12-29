@@ -658,7 +658,7 @@ impl Parley {
                 return Some(r.pick(&["Everybody's was somewhere else. Wonderful, how much they get about, and never hit anybody.", "They look the same to you as well, do they? Then how do you know?", "It's down here with a name. I can't write down a shrug."]).to_string());
             }
             return Some(r.pick(&[
-                format!("They all say that. The one who had the last one said that. It's been bad, so it's off, and on {} it goes up the belt.", crate::time::DAYS[(c.till / DAY).floor() as usize % 7]),
+                format!("They all say that. The one who had the last one said that. It's been bad, so it's off, and on {} it goes on the hook.", crate::time::DAYS[(c.till / DAY).floor() as usize % 7]),
                 format!("I've written that down. I'll read you what else is written down here, shall I? No. You don't want me to."),
                 format!("It's got a very nice face. So had the other fellow, before."),
             ]).clone());

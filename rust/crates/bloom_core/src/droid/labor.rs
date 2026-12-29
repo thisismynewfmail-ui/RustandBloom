@@ -11,7 +11,7 @@ use super::book::*;
 use super::kit::*;
 use super::shell::Coat;
 use super::visage::Mask;
-use super::{gang, nights, relief, Seat};
+use super::{gang, knackers, nights, relief, Seat};
 use crate::body::face::FaceState;
 use crate::civ::style::{DEEP, GRAU, KURO, METRO, SALT, YUKI};
 use crate::color::Canvas;
@@ -290,6 +290,19 @@ pub static PATCH: Mould = Mould {
     ],
     head: [9.8, 9.8, 10.0], shoulder: 41.8, hip: 22.2, crotch: 20.6, knee: 12.0, ankle: 2.7, joint: 2.10, elbow: 11.8, wrist: 20.6, hand: 5.4, reach: 10.00, foot: [7.6, 4.8], neck: 2.00,
 };
+/// Bent over what is before it, for so long that it does not come up any more: all of it is back.
+pub static KNACK: Mould = Mould {
+    torso: &[
+        [0.0, 6.90, 3.90, 6.00], [1.5, 8.30, 4.80, 6.90], [4.5, 8.60, 5.60, 6.60], [7.5, 7.80, 5.50, 5.70], [9.9, 6.60, 4.80, 4.80], [10.1, 3.40, 3.00, 3.00], [12.6, 3.40, 3.00, 3.00],
+        [12.8, 6.10, 4.00, 4.20], [16.6, 5.20, 3.50, 3.70], [18.0, 3.80, 2.70, 2.90], [20.0, 3.30, 2.50, 2.70],
+    ],
+    arm: &[[0.0, 2.25, 2.45], [3.0, 2.25, 2.45], [8.2, 2.15, 2.30], [9.5, 1.75, 1.85], [11.2, 2.35, 2.55], [14.0, 2.45, 2.65], [18.9, 2.05, 2.25], [20.0, 1.55, 1.65]],
+    leg: &[
+        [0.0, 2.45, 2.65, 2.65, 3.35], [2.0, 2.55, 2.80, 2.80, 3.35], [6.0, 2.60, 2.85, 2.80, 3.35], [10.9, 2.40, 2.60, 2.55, 3.35], [12.5, 2.00, 2.00, 2.00, 3.35],
+        [15.0, 2.40, 2.40, 2.55, 3.35], [19.0, 2.55, 2.50, 2.70, 3.35], [23.3, 2.35, 2.25, 2.40, 3.35], [24.5, 1.40, 1.40, 1.40, 3.35], [26.0, 1.40, 1.40, 1.40, 3.35],
+    ],
+    head: [10.4, 10.6, 10.4], shoulder: 42.0, hip: 20.6, crotch: 19.2, knee: 10.9, ankle: 2.8, joint: 2.90, elbow: 13.0, wrist: 22.8, hand: 5.6, reach: 11.40, foot: [8.2, 5.4], neck: 2.20,
+};
 
 // ---------------------------------------------------------------- the list
 
@@ -312,7 +325,10 @@ macro_rules! lab {
 }
 use super::book::Art as Art_;
 
-pub static MODELS: [Model; 20] = [
+/// Whose streets those are seen in that the scrap works makes for itself: nobody's.
+pub const NOBODYS: u8 = 250;
+
+pub static MODELS: [Model; 21] = [
     lab!("yellowback" "Yellowback" "Hallam & Rudge" 1900.0 9.0 It "Lifts what four men lift, and does not go home at five. They were painted yellow so that nobody would walk into one, and they are the ones who are walked into."
         ["dutiful" "steady" "gentle" "plain-spoken"] [Labourer Builder Porter] []
         LIFTER Build { tall: 190.0, neck: 0.9, kilos: 260.0, } Paint { shell: 0xDAAE22, livery: Livery::Hazard, badge: Badge::Number, } Can { lift: 4.2, } Mind { empathy: 0.62, }
@@ -412,6 +428,12 @@ pub static MODELS: [Model; 20] = [
         PATCH Build { tall: 206.0, neck: 0.8, kilos: 330.0, } Paint { shell: 0x8A6A2C, second: 0x545A5E, trim: 0x20222A, joint: 0xA4A8AC, rubber: 0x232428, glow: 0xFFE2A4, livery: Livery::Patchwork, badge: Badge::None, }
         Can { speed: 0.86, lift: 3.8, deft: 0.58, hit: 3.0, guard: 0.44, sight: 0.9, hearing: 0.9, } Mind { neuro: 0.66, open: 0.72, consc: 0.46, bond: 0.66, passion: 0.60, self_control: 0.44, novelty: 0.56, empathy: 0.68, stray: 1.0, }
         nights::graft, nights::graft_paint, nights::graft_face),
+    // ---- not for sale: the scrap works puts them together for itself, out of whatever has come in (`knackers`)
+    lab!("knacker" "Knacker" "The works that uses it" 2200.0 0.000000001 It "Not in the catalogue. When the works is short of a pair of hands it has several; this is what lifts, holds and pulls. The face came in with a lot of forty, and was the only one that still smiled."
+        ["hearty" "blunt" "patient" "cruel"] [Labourer Butcher Smith] [NOBODYS]
+        KNACK Build { tall: 232.0, neck: 0.1, kilos: 520.0, } Paint { shell: 0x3C3834, second: 0x5C4636, trim: 0xCDBF9E, joint: 0x9A9690, rubber: 0x1C1A1A, glow: 0xFF9A3C, livery: Livery::Rivets, badge: Badge::Number, }
+        Can { speed: 0.80, lift: 7.0, deft: 0.70, hit: 5.5, guard: 0.78, sight: 0.8, hearing: 1.2, } Mind { aggro: 0.80, empathy: 0.14, agree: 0.42, extra: 0.68, neuro: 0.24, passion: 0.66, self_control: 0.46, open: 0.44, bond: 0.40, novelty: 0.50, stray: 0.75, }
+        knackers::knacker, knackers::knacker_paint, knackers::knacker_face),
 ];
 fn art(l: &super::Limb) -> &'static Art {
     match l.model().art { Art_::Labor(a) => a, _ => match MODELS[0].art { Art_::Labor(a) => a, _ => unreachable!("it is one of these") } }

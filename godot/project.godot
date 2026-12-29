@@ -98,3 +98,63 @@ shadow_far={
 "type": "float",
 "value": 80.0
 }
+hearth_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_c={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_d={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_far={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_power={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_lo={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_hi={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_shaft={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_slab={
+"type": "vec4",
+"value": Vector4(1000000, 0, 0, 0)
+}
+works_clock={
+"type": "float",
+"value": 0.0
+}
+works_dusk={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+works_hue={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+works_shaft={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+works_hut={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

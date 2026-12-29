@@ -3,12 +3,13 @@ extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
 ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
-const EDITION := "bloom-bridge-ff38a81b"
+const EDITION := "bloom-bridge-e00010af"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
 	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
-	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "yard": "res://scripts/ui/yard.gd",
+	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "another": "res://scripts/ui/another.gd",
+	"works_desk": "res://scripts/ui/works_desk.gd", "works_intake": "res://scripts/ui/works_intake.gd", "works_store": "res://scripts/ui/works_store.gd", "works_tally": "res://scripts/ui/works_tally.gd",
 }
 
 var world: BloomWorld
@@ -63,6 +64,13 @@ func _ready() -> void:
 	ears = Sounds.new()
 	ears.game = self
 	add_child(ears)
+	if args.has("knobs"):
+		# numbers of the light that are turned while one plays (`knobs.gd`)
+		var n: Node = load("res://scripts/knobs.gd").new()
+		n.game = self
+		n.path = String(args["knobs"])
+		add_child(n)
+	add_child(preload("res://scripts/pad.gd").new(self))
 	if args.has("title") and args.has("drill"):
 		# (from the front door: `drill.gd` presses the keys)
 		open("title")
@@ -632,6 +640,9 @@ func outcome(d: Dictionary) -> void:
 		open("bag", {"mirror": true})
 	elif d.has("book"):
 		open("pages", {"page": "book", "title": d["book"], "text": d["text"], "paper": d.get("paper", "Book"), "sign": d.get("sign", "book"), "seed": d.get("seed", 0), "kind": d.get("kind", 0)})
+	elif d.has("mill"):
+		# (a scrap works: which of its pages, and at which of its machines, or at which board of its shelves: before the board with bills on it, which has nothing to do with that)
+		open(d["mill"], d)
 	elif d.has("board"):
 		open("pages", {"page": "board"})
 	elif d.has("talk"):
@@ -655,8 +666,6 @@ func outcome(d: Dictionary) -> void:
 		open("works", {"lot": d["works"], "page": d.get("at", 0)})
 	elif d.has("showroom"):
 		open("showroom", {"lot": d["showroom"]})
-	elif d.has("yard_of"):
-		open("yard", {"lot": d["yard_of"], "page": d.get("at", 0)})
 
 
 func sound(n: String, v := 1.0) -> void:
@@ -781,6 +790,11 @@ func _photograph() -> void:
 	_tick("the land is drawn")
 	if args.has("range"):
 		await preload("res://scripts/studio_range.gd").run(self, args)
+		get_tree().quit()
+		return
+	if args.has("tour"):
+		# the scrap works of a town, from inside: `tour at=undoer.a t=0,5,10`
+		await preload("res://scripts/studio_tour.gd").run(self, args)
 		get_tree().quit()
 		return
 	if args.has("thick"):

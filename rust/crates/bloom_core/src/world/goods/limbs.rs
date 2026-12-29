@@ -265,7 +265,7 @@ fn mound(x: f32, z: f32, a: f32, b: f32, high: f32) -> f32 {
 
 /// What a heap lies on: others, that have been there so long that they have grown together. Lower towards the edge, and
 /// without a corner to it.
-fn bed(m: &mut M, s: &Look, a: f32, b: f32, high: f32, k: i64) {
+pub(super) fn bed(m: &mut M, s: &Look, a: f32, b: f32, high: f32, k: i64) {
     m.r(0.0, high * 0.33 + 1.6, 0.0, a * 0.96, high * 0.66, b * 0.92, [2.0, s.h(k) * 40.0, -3.0], "greeble_rust", W);
     for i in 0..9 {
         let h = |n: i64| s.h(k + 3 + i * 5 + n);
@@ -304,36 +304,6 @@ pub fn part_heap(m: &mut M, s: &Look, f: f32) {
         let lift = [q.o.y, mid.o.y, end.o.y].into_iter().map(|y| 3.4 - y).fold(0.0, f32::max);
         let q = Bit { o: q.o + Vec3::Y * lift, q: q.q };
         if arms { arm(m, q, &k, bend, h(6)) } else { leg(m, q, &k, -bend) }
-    }
-}
-
-/// Nobody closes the eyes of these: they were made without lids, most of them.
-pub fn head_heap(m: &mut M, s: &Look, f: f32) {
-    let (a, b) = (30.0, 26.0);
-    bed(m, s, a, b, 16.0, 660);
-    let n = if f < 0.5 { 13 } else { 16 };
-    for i in 0..n {
-        let h = |n: i64| s.h(700 + i * 9 + n);
-        // round the foot, round the shoulder, and one up there by itself
-        let (ring, of, at) = if i < 9 { (1.0, 9.0, i as f32) } else if i < 15 { (0.52, 6.0, (i - 9) as f32 + 0.5) } else { (0.06, 1.0, 0.0) };
-        let t = (at + (h(0) - 0.5) * 0.2) / of * std::f32::consts::TAU + 0.35;
-        let (x, z) = (t.cos() * a * 0.78 * ring, t.sin() * b * 0.76 * ring);
-        let y = if ring > 0.9 { 6.4 } else if ring > 0.3 { 13.8 } else { 21.0 };
-        // (whoever is still switched on lies among them: `HEAP`)
-        if super::heads::HEAP.iter().any(|q| { let c = Bit::at(q.at, q.turn).p([0.0, 6.0, 0.0]); Vec3::new(x - c[0], y - c[1], z - c[2]).length() < 9.0 }) {
-            continue;
-        }
-        // most of them look out of it, and a little up: a heap is made from outside
-        let away = if h(1) < 0.74 { 0.0 } else { 140.0 };
-        let (oz, ox) = (t + (h(2) - 0.5) * 1.1 + f32::to_radians(away)).sin_cos();
-        let e = (4.0 + h(3) * 44.0).to_radians();
-        let face = Vec3::new(ox * e.cos(), e.sin(), oz * e.cos());
-        // on a cheek, on its crown, or as it was meant to be
-        let roll = if h(4) < 0.66 { (62.0 + h(5) * 60.0) * if h(6) < 0.5 { 1.0 } else { -1.0 } } else if h(4) < 0.86 { 180.0 + (h(5) - 0.5) * 60.0 } else { (h(5) - 0.5) * 40.0 };
-        let q = Quat::from_rotation_arc(Vec3::NEG_Z, face) * Quat::from_rotation_z(roll.to_radians());
-        // (it lies on the ground and not in it)
-        let y = y.max((q * Vec3::X).y.abs() * 6.4 + (q * Vec3::Y).y.abs() * 7.2 + (q * Vec3::Z).y.abs() * 6.6);
-        head(m, Bit { o: Vec3::new(x, y, z) - q * Vec3::Y * 6.4, q }, &Make::of(s, 60 + i));
     }
 }
 

@@ -76,7 +76,7 @@ void fragment() {
 	// rain, or the river it has just come out of; snow on its back, dust in its coat
 	lie_on(c, n, px, vec3(lain.x * (1.0 - shine), lain.y, lain.z));
 	shine = max(shine, lain.x * 0.35);
-	vec3 amb = light_round(cell, n, lamps.xyz);
+	vec3 amb = light_by(cell, n, lamps.xyz, world_p);
 	vec3 v = normalize(CAMERA_POSITION_WORLD - world_p);
 	vec3 r = reflect(-v, n);
 	float fres = 0.05 + 0.55 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);

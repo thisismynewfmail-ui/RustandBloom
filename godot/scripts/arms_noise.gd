@@ -61,6 +61,8 @@ class Voice:
 
 var ears: Node
 var game: Node
+## the works, and whatever else a head has been built into: `mill_noise.gd` has all of that, and has it made here
+var mill: Node3D = preload("res://scripts/mill_noise.gd").new()
 var _made := {}  # a name: its takes
 var _last := {}  # and which of them was heard last
 var _owed := {}  # names somebody is at work on
@@ -116,6 +118,9 @@ func _ready() -> void:
 		v.node = AudioStreamPlayer.new()
 		add_child(v.node)
 		_own.append(v)
+	mill.arms = self
+	mill.game = game
+	add_child(mill)
 
 
 func _exit_tree() -> void:
@@ -196,6 +201,9 @@ func ready_made(n: String) -> AudioStream:
 
 
 func _like(n: String) -> String:
+	# (nothing in the works is like anything else in it: a bell is not to stand in for a finger)
+	if n.begins_with("arm.mill.") or n.begins_with("arm.on.mill."):
+		return ""
 	var q := n.split(".")
 	for k in range(q.size() - 1, 1, -1):
 		var head := ".".join(q.slice(0, k))
@@ -313,7 +321,7 @@ func _mine(n: String, loud: float, pitch: float, whose: String, most: int, bus :
 	p.stream = s
 	p.volume_db = linear_to_db(clampf(loud, 0.01, 1.4))
 	p.pitch_scale = clampf(pitch, 0.3, 3.0)
-	p.bus = "Rooms" if bus == "World" and _open < 0.3 else bus
+	p.bus = _room() if bus == "World" and _open < 0.3 else bus
 	p.play()
 	_busy(v, whose, loud)
 	return v
@@ -338,6 +346,9 @@ func told(n: String, p: Vector3) -> bool:
 ## not said again. (`Sounds` asks before it says anything. `flat`: it has no place, and is only heard.)
 func takes(n: String, p: Vector3, loud := 1.0, pitch := 1.0, flat := false) -> bool:
 	if not flat and told(n, p):
+		return true
+	if n.begins_with("arm.mill."):
+		mill.once(n, p, loud, pitch)
 		return true
 	if n.begins_with("arm.") or n.begins_with("cry."):
 		at(n, p, loud, pitch)
@@ -368,7 +379,7 @@ func swung(p: Vector3) -> void:
 	_swung = _t
 	if _says(game.player._trig.get("weapon", {})).get("blow", "") == "arm.lash":
 		var cam := get_viewport().get_camera_3d()
-		_late.append([_t + 0.44, "arm.whip", cam.global_position - cam.global_basis.z * 3.0, 0.9, REACH["whip"], randf_range(0.95, 1.06), "whip", 2, "Rooms" if _open < 0.3 else "World"])
+		_late.append([_t + 0.44, "arm.whip", cam.global_position - cam.global_basis.z * 3.0, 0.9, REACH["whip"], randf_range(0.95, 1.06), "whip", 2, _room() if _open < 0.3 else "World"])
 
 
 ## Is what is in one's own hand something that hums, and has it run out?
@@ -378,7 +389,12 @@ func _flat_in_hand() -> bool:
 
 
 func _bus_for(p: Vector3, d: float) -> String:
-	return "Walls" if d > 2.5 and _walled(p, d) else ("Rooms" if _open < 0.3 else "World")
+	return "Walls" if d > 2.5 and _walled(p, d) else (_room() if _open < 0.3 else "World")
+
+
+## Which sort of room it is that one has round one: a room, or the works.
+func _room() -> String:
+	return "Hall" if mill.inside() else "Rooms"
 
 
 func _walled(p: Vector3, d: float) -> bool:
@@ -434,7 +450,7 @@ func shot(w: Dictionary, at_: Vector3, own: bool, charge := 0.0) -> void:
 	if _t - h["asked"] > 0.4:
 		h["asked"] = _t
 		h["walled"] = d > 2.5 and _walled(at_, d)
-	var bus := "Walls" if h["walled"] else ("Rooms" if _open < 0.3 and d < 15.0 else "World")
+	var bus := "Walls" if h["walled"] else (_room() if _open < 0.3 and d < 15.0 else "World")
 	var reach := clampf(noise * 0.25, 1.4, 30.0)
 	if r["on"] != "":
 		if not _keep(h["key"], r["on"], at_, 1.0, 0.34, reach):
@@ -677,7 +693,7 @@ func fall(kind, at_: Vector3, on := -1) -> void:
 				_give(_near, "arm.hit.water", at_, 0.12, 1.5, 1.7, "case", 4, "World")
 				return
 	var n := "arm.case.%d.%d" % [k, floor_] if floor_ == 2 and k < 2 or k == 0 and floor_ > 0 else "arm.case.%d" % k
-	_give(_near, n, at_, 0.7 if k < 2 else 0.8, REACH["case"], randf_range(0.90, 1.12), "case", 5, "Rooms" if _open < 0.3 else "World")
+	_give(_near, n, at_, 0.7 if k < 2 else 0.8, REACH["case"], randf_range(0.90, 1.12), "case", 5, _room() if _open < 0.3 else "World")
 
 
 # ------------------------------------------------------------- what goes on

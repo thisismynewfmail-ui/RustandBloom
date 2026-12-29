@@ -368,7 +368,10 @@ func _chips() -> Array:
 	var last := []  # what there is to ask people about androids: behind all the rest, which keeps the keys it had
 	var c: Array = talk.get("choices", [])
 	for i in c.size():
-		if ASK.has(c[i]["ask"]):
+		if c[i].get("chip", "") != "":
+			# (what somebody can be had to do who is in a till or a lamp, and what there is to say in a scrap works: the words for the chip come along with it)
+			v.append({"text": c[i]["chip"], "tip": c[i]["text"], "at": i, "hard": false})
+		elif ASK.has(c[i]["ask"]):
 			var s: String = ASK[c[i]["ask"]]
 			if c[i]["odds"] >= 0.0:
 				s += "  %d%%" % int(c[i]["odds"] * 100)
@@ -484,6 +487,12 @@ func _can(asks_: Array) -> bool:
 ## Something has been said, by us or by them.
 func _answered(d: Dictionary) -> void:
 	talk = d
+	if talk.has("does"):
+		# (whatever they are in is about it as soon as the world goes on: one wants to see that)
+		if talk.has("say"):
+			game.hud.toast(talk["say"], "word", "droid")
+		close()
+		return
 	_fetch()
 	_voice()
 	if talk.has("trade"):
@@ -492,6 +501,12 @@ func _answered(d: Dictionary) -> void:
 		yard = int(talk["yard"])
 		_lack = world.council()
 		_counter_open("yard")
+	elif talk.has("mill"):
+		# (over the counter of a scrap works: the form lies there, or the shelves begin)
+		var to := {"lot": talk["lot"]}
+		game.shut(self)
+		game.open(talk["mill"], to)
+		return
 	elif talk.has("rent"):
 		game.shut(self)
 		game.open("sleep", {"rent": true})

@@ -35,6 +35,11 @@ A head on a shelf does not move about, and there may be a hundred. Its doll is p
 twenty-fourth frame by how far off it is, no face further off than an arm's length is painted when six have been painted in that
 frame already, and of the picture a whole body is painted on only that corner is kept which a head uses (`parts::cropped`).
 
+**Where a machine has them** it is the machine that says where they are. A head that sits in a lamp, in a till or on a rack is where that has it just then (`Cast::set`, told by `bloom_godot/src/heads.rs`). Whoever hangs in the
+[scrap works](scrap-works.md) is held by the points by which something has them (`Cast::milled`, `bloom_godot/src/milled.rs`): it is their own body, moving as it can, and a limb that comes off is the same limb in the grip that took it. Whoever has been
+pressed is the block that they are, with a face in it that looks about (`bloom_godot/src/pressed.rs`); of two who are in one block only the first is drawn (`Cast::veiled`). And where there are a hundred of them, those who are a dozen metres off are drawn a
+dozen at a time (`bloom_godot/src/works_many.rs`). Their own doll is out of sight then, and still where they are (`Cast::many`), so that `Cast::head` and the like find them all the same.
+
 ## In somebody's hands
 
 Whoever is carried has a berth of `Held`, and whoever carries them holds out both hands (`Act::Behold`). `Animator::cradle` says where

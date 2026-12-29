@@ -95,14 +95,44 @@ impl Stone {
         let heavy = (h.mid * head + t.mid * trunk) / (head + trunk).max(0.1);
         Stone::new(&[h, t], heavy, head + trunk, 0.16, 0.7)
     }
+    /// Somebody who has been pressed, from the middle of the side they stand on; or a thing that has been, from the middle of it. It is flat, and hard, and lies
+    /// where it comes down; and another will stand on it.
+    pub fn slab(size: Vec3, mass: f32, stands: bool) -> Stone {
+        let half = (size * 0.5).max(Vec3::splat(0.01));
+        let r = (half.min_element() * 0.24).clamp(0.008, 0.05).min(half.min_element());
+        let (i, mid) = (half - r, if stands { Vec3::Y * half.y } else { Vec3::ZERO });
+        // (a hand's breadth apart, along the edges of it: a wall that long would be a thousand balls, and nobody would notice)
+        let n = i.to_array().map(|v| if v < 0.008 { 1 } else { (2 + (2.0 * v / 0.15) as i32).min(9) });
+        let along = |k: i32, n: i32, v: f32| if n == 1 { 0.0 } else { -v + 2.0 * v * k as f32 / (n - 1) as f32 };
+        let rim = |k: i32, n: i32| k == 0 || k == n - 1;
+        let mut balls = vec![];
+        for x in 0..n[0] {
+            for y in 0..n[1] {
+                for z in 0..n[2] {
+                    if rim(x, n[0]) as u8 + rim(y, n[1]) as u8 + rim(z, n[2]) as u8 >= 2 {
+                        balls.push((mid + Vec3::new(along(x, n[0], i.x), along(y, n[1], i.y), along(z, n[2], i.z)), r));
+                    }
+                }
+            }
+        }
+        let s = size.max(Vec3::splat(0.04));
+        let gyre = Vec3::new(s.y * s.y + s.z * s.z, s.x * s.x + s.z * s.z, s.x * s.x + s.y * s.y) / 12.0;
+        Stone { balls, heavy: mid, mass: mass.max(0.05), gyre, spring: 0.05, float: 0.3 }
+    }
     /// Whoever has nothing to stand on, as they are just now.
     pub fn of(d: &Droid, s: &Shape) -> Stone {
+        if let Some(q) = &d.pressed {
+            return Stone::slab(q.size(), d.mass(), true);
+        }
         let head = d.head.mass();
         if d.torso.is_none() { Stone::head(s, head, d.class()) } else { Stone::bust(s, head, d.mass() - head) }
     }
     /// Something with nobody in it, from the middle of it (`Lump::bulk`).
     pub fn part(l: &Lump) -> Stone {
         let half = l.bulk().1;
+        if l.pressed.is_some() {
+            return Stone::slab(half * 2.0, l.mass(), false);
+        }
         if l.limb.seat == Seat::Head {
             let round = half.min_element() * 0.72;
             return Stone::new(&[Block { mid: Vec3::ZERO, half, round }], Vec3::NEG_Y * half.y * 0.12, l.mass(), give(l.limb.class), buoyant(l.limb.class));
@@ -589,6 +619,36 @@ mod tests {
                 assert!(t < 14.0 && (f.turn * long).y.abs() < 0.35, "the {} of a {} stands up by itself: {f:?}", seat.name(), c.name());
             }
         }
+    }
+
+    /// Whoever has been pressed falls as a crate does: it comes to lie on one of its sides, not on an edge and not in the ground; and another comes to lie on it. A
+    /// plate falls over.
+    #[test]
+    fn a_block_lies_flat_and_another_stands_on_it() {
+        let floor = floor(8);
+        let flat = |f: &Fall| [Vec3::X, Vec3::Y, Vec3::Z].iter().map(|a| (f.turn * *a).y.abs()).fold(0.0, f32::max);
+        for (k, side) in [0.25f32, 0.5, 0.75, 1.0].into_iter().enumerate() {
+            let s = Stone::slab(Vec3::splat(side), 700.0 * side.powi(3), true);
+            assert!(s.balls.len() < 400, "{}", s.balls.len());
+            for j in 0..6 {
+                let mut f = Fall::new(Vec3::new(0.0, 1.2, 0.0), Quat::from_rotation_x(0.35 * j as f32) * Quat::from_rotation_z(0.2 * k as f32 + 0.21 * j as f32));
+                f.vel = Vec3::new(0.8, 0.0, 0.3);
+                let (t, _) = run(&s, &mut f, &floor, 15.0, &mut |_| false);
+                assert!(t < 14.0 && flat(&f) > 0.985, "{side} m, thrown {j}: it stands on an edge after {t:.1} s: {f:?}");
+                assert!((f.at.y + s.low(f.turn)).abs() < 0.015, "{side} m: {:.3} m over the ground", f.at.y + s.low(f.turn));
+            }
+            // ---- let down on another that lies there
+            let mut b = floor.clone();
+            b.push([-side * 0.5, 0.0, -side * 0.5, side * 0.5, side, side * 0.5]);
+            let mut f = Fall::new(Vec3::new(0.05 * side, side + 0.06, -0.04 * side), Quat::from_rotation_y(0.3));
+            let (t, _) = run(&s, &mut f, &b, 15.0, &mut |_| false);
+            assert!(t < 5.0 && (f.at.y - side).abs() < 0.015 && flat(&f) > 0.999, "{side} m: {f:?}");
+        }
+        let s = Stone::slab(Vec3::new(0.6, 1.8, 0.025), 60.0, true);
+        assert!(s.balls.len() < 400, "{}", s.balls.len());
+        let mut f = Fall::new(Vec3::new(0.0, 0.3, 0.0), Quat::from_rotation_x(0.12));
+        let (t, _) = run(&s, &mut f, &floor, 15.0, &mut |_| false);
+        assert!(t < 14.0 && (f.turn * Vec3::Z).y.abs() > 0.99, "a plate stands by itself: {f:?}");
     }
 
     /// Whoever walks into it moves it along; and it knows whom it has knocked against.

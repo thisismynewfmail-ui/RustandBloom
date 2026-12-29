@@ -21,11 +21,13 @@
 //! | `arm.on.<what>` | goes on until told to stop: see [`ONGOING`] |
 //! | `cry.<what>.<z>` | `shock burn gut lash cold choke hit cut last start`; `z` 0 a low voice, 1 a high one, 2 a child, who only ever cries out once and shortly |
 //! | `arm.iron.<what>`, `cry.iron.<class>.<what>` | the same of whoever was put together and not born: see [`iron`] |
+//! | `arm.mill.<what>`, `arm.on.mill.<what>` | the works, where they are taken apart again: see [`mill`] |
 //!
 //! And by themselves: `touch spit` (current), `whip lash crunch clash heave`, `burn freeze fizz hum sear shove sting catch` (what the rest
 //! of them do to people), `skip` (off a wall and away).
 
 pub mod iron;
+pub mod mill;
 
 use super::{Tape, RATE};
 use crate::rng::{hash_str, Rng};
@@ -46,7 +48,7 @@ pub fn round(name: &str) -> bool {
 }
 /// How many of its samples make a second. What comes from far away has no top to lose.
 pub fn rate(name: &str) -> f32 {
-    if name.starts_with("arm.far.") { RATE / 2.0 } else { RATE }
+    if name.starts_with("arm.far.") || name.starts_with("arm.mill.far.") { RATE / 2.0 } else { RATE }
 }
 
 /// How one of a kind is heard.
@@ -982,6 +984,9 @@ fn recipe(name: &str, take: u32) -> Option<Vec<i16>> {
     if name.starts_with("cry.iron.") || name.starts_with("arm.iron.") {
         return iron::make(name, seed);
     }
+    if name.starts_with("arm.mill.") {
+        return mill::make(name, seed);
+    }
     if let Some(n) = name.strip_prefix("cry.") {
         let (what, who) = n.split_once('.').unwrap_or((n, "0"));
         let mut a = cry(what, who.parse().unwrap_or(0), seed)?;
@@ -1310,6 +1315,7 @@ fn recipe(name: &str, take: u32) -> Option<Vec<i16>> {
         }
 
         // ---- that go on. The noise is made to run into itself first, and tones are laid over it afterwards in whole turns
+        "on" if stuff == "mill" => mill::going(name, seed)?,
         "on" => ongoing(stuff, seed)?,
         _ => return None,
     })

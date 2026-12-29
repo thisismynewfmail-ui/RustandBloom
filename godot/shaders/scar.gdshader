@@ -57,7 +57,7 @@ void vertex() {
 	spot = vec2(dot(w, a), dot(w, b));
 	here = w;
 	dye = COLOR.rgb;
-	amb = light_on(lit, n, 1.0);
+	amb = light_on(kindled(lit, w), n, 1.0) + fire_on(w, n);
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz;
 	NORMAL = (VIEW_MATRIX * vec4(n, 0.0)).xyz;
 }

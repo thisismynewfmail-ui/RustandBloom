@@ -52,7 +52,7 @@ void vertex() {
 }
 
 vec3 room_light(vec3 n) {
-	return light_round(cell_light, n, lamp_from.xyz);
+	return light_by(cell_light, n, lamp_from.xyz, wpos);
 }
 
 // What a polished thing sees over one's shoulder. Bands of it, so that it slides across a panel

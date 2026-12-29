@@ -249,6 +249,10 @@ impl Stage {
 
     /// Set it going: what it looks like changes, and in so many seconds changes back.
     pub(super) fn start(&mut self, q: &Prop, secs: f32) {
+        if crate::world::berths::make_of(q.kind).is_some() {
+            // (whatever runs on a head shows by itself what it is about: `doing`. How full it is says only whether it burns)
+            return;
+        }
         self.turn_to(q, GOING, if q.fill == GOING { 1.0 } else { q.fill }, secs, 0);
     }
     /// Somebody picks it up. It will be put back, with so much left in it, when they let go of it.
@@ -439,6 +443,7 @@ impl Stage {
         let d = q.def();
         let (on, me) = (q.fill > 0.5, self.soc.p(PLAYER));
         let mut v = match d.what {
+            _ if crate::world::berths::make_of(q.kind).is_some() => self.with_somebody_in(q),
             Use::Eat(_) if q.fill > 0.0 => vec![Verb::Eat],
             Use::Drink(..) if q.fill > 0.0 || !d.carry => vec![Verb::Drink],
             Use::Eat(_) if !d.carry => vec![if self.morsel().is_some() { Verb::Serve } else { Verb::Wipe }],
@@ -508,12 +513,16 @@ impl Stage {
             Use::Tend => vec![Verb::Dose],
         };
         if let Some((w, _)) = self.opens(q) {
+            // (what one does at the desk of a station is on the page that lies there, and there is nothing else to it)
+            if q.kind == p::WORKS_DESK { v.clear(); }
+            // (and nothing is on two keys at once)
+            v.retain(|x| *x != w);
             v.insert(0, w);
         }
         let theirs = self.whose(q) != 0;
         if d.carry {
             v.push(if theirs { Verb::Steal } else { Verb::Take });
-        } else if !theirs && !matches!(q.kind, p::WELL | p::FOUNTAIN) {
+        } else if !theirs && !matches!(q.kind, p::WELL | p::FOUNTAIN | p::WORKS_DESK) {
             v.push(Verb::Take);
         }
         v
@@ -528,7 +537,7 @@ impl Stage {
     }
 
     /// What a go at it gives: all of it the first time, and less the sooner one is back.
-    fn enjoy(&mut self, q: &Prop) -> f32 {
+    pub(super) fn enjoy(&mut self, q: &Prop) -> f32 {
         let u = q.def().what;
         let k = self.freshly(q, 5.0 * HOUR);
         let m = self.me();
@@ -1460,6 +1469,9 @@ impl Stage {
             return Some(t);
         }
         let s = self.soc.p(PLAYER).bag.slots.get(slot)?.clone()?;
+        if s.id == VOICE_BOX {
+            return Some(self.says_its_piece(&s));
+        }
         let food = matches!(s.def().kind, What::Food { .. });
         if !food && s.def().kind != What::Goods {
             return None;

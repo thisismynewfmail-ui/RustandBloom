@@ -22,7 +22,13 @@
 | `art.rs`, `conv.rs`, `kept.rs` | pictures and sounds for scripts; conversions; shared materials |
 | `trigger.rs`, `arms.rs` | the player's finger on a weapon; a weapon in the scene, in anybody's hands |
 | `cards.rs` | weapons on the page: what a card says of one, its picture, what the screen shows of the one in the hand, the weapons of F6 |
-| `droids.rs` | androids on the page: one from head to foot, parts and their pictures, what a works, a showroom and a yard have to say, the androids of F6: [the windows about androids](androids-windows.md) |
+| `droids.rs`, `another.rs` | androids on the page: one from head to foot, parts and their pictures, what a factory and a showroom have to say, the androids of F6; somebody made a second time: [the windows about androids](androids-windows.md) |
+| `works.rs`, `works_ways.rs`, `works_goods.rs`, `works_many.rs`, `works_hand.rs`, `works_cage.rs` | the scrap works one stands in or before: every machine and whoever it has hold of, everything under way, what lies about, many of a kind as one, one's own hands and feet there, the cage: [the scrap works](scrap-works.md) |
+| `works_pages.rs` | what the pages about a scrap works ask |
+| `mill.rs`, `milled.rs`, `pressed.rs` | machines, all from one sheet of numbers; whomever one has hold of; and whoever is between its walls: [machines that move](machines-that-move.md) |
+| `mill_air.rs`, `mill_lamps.rs`, `mill_growth.rs`, `mill_ear.rs` | fire, sparks and smoke of the works; its lamps; what has grown in it; what is heard of it |
+| `heads.rs` | whatever runs on somebody's head, in the street and in the houses: [machines with heads](machines-with-heads.md) |
+| `mill_show.rs`, `mill_hall.rs`, `works_trial.rs` | for looking at them: a machine by itself, a hall of fire and air, a whole works in a meadow |
 
 A frame: `BloomWorld::frame` streams terrain, drives the sky, takes the newest `Out`, moves the cast between the last two
 snapshots, and hands `Event`s to `happenings()`. `godot/scripts/fx.gd` and `godot/scripts/sounds.gd` turn those into what
@@ -88,6 +94,9 @@ pressed: `press` and `under` in `godot/scripts/ui/hud.gd`, explained in [the int
 `Event::Sound { name, at, loud }`; in a script `game.sound("tick", 0.4)` or `game.ears.at("chain", where, 0.6)`. What the air
 itself sounds like (wind, rain, sand, crickets, and what calls in each country by day and by night) is `air` in
 `bloom_godot/src/ask.rs`, and `_air` in `godot/scripts/sounds.gd` plays it.
+
+What machines say, those of the scrap works and those with a head in them, is made in `sound/arms/mill.rs` and played by `godot/scripts/mill_noise.gd`: names begin with
+`arm.mill.` (once) or `arm.on.mill.` (until it is told to stop), and it is the machine itself that says what is to be heard of it.
 
 What weapons say, and people they are used on, is made in `sound/arms.rs` and played by `godot/scripts/arms_noise.gd`. Names begin with
 `arm.` or `cry.` and go on with small numbers: `arm.shot.1.7.1` is a heavy bullet (1) out of the Cinderlock works (7) through a long

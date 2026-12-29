@@ -460,6 +460,7 @@ impl Stage {
                 format!("fitted into {thing}{}", house().map_or(", out in the street".into(), |h| format!(", at {h}")))
             }
             Berth::Rig(..) => "on top of something that goes about".into(),
+            Berth::Line(..) => self.soc.where_it_hangs(id).unwrap_or_else(|| "in the scrap works".into()),
             Berth::Free if d.go() == Go::Not => "lying there".into(),
             Berth::Free => String::new(),
         }
@@ -521,13 +522,11 @@ impl Stage {
         if !makes && !unmakes {
             return None;
         }
+        if let Some(at) = self.counter_at(lot, q, unmakes) { return Some((at.verb(), Then::OpenMill { lot, at })); }
         Some(match q.kind {
             p::ASSEMBLY_BENCH | p::DIAGNOSTIC_FRAME | p::GANTRY | p::TOOL_TROLLEY => (Verb::Bench, Then::OpenWorks { lot, page: 0 }),
             p::PAINT_BOOTH => (Verb::Bench, Then::OpenWorks { lot, page: 1 }),
             p::PLINTH | p::SHOWPIECE | p::FACE_BOARD | p::HAND_BOARD | p::PACKING_CASE if makes => (Verb::Choose, Then::OpenShowroom(lot)),
-            p::ARM_RACK | p::LEG_RACK | p::TRUNK_RAIL | p::PART_BIN | p::PARTS_CABINET | p::PART_HEAP | p::PART_BLANKET | p::PART_SCALE => (Verb::Sift, Then::OpenYard { lot, page: 0 }),
-            p::HEAD_SHELF | p::HEAD_HEAP | p::WAKING_FRAME => (Verb::Sift, Then::OpenYard { lot, page: 1 }),
-            p::CRUSHER | p::CONVEYOR | p::CLIMBING_BELT | p::MELTER if unmakes => (Verb::Sift, Then::OpenYard { lot, page: 2 }),
             _ => return None,
         })
     }
@@ -601,6 +600,13 @@ impl Society {
                     Change::Sold => format!("Sold{}", if p.by == 0 { " to somebody else".into() } else if d.owner == p.by { by(p.by, "to") } else { by(p.by, "by") }),
                     Change::Freed => format!("The papers torn up{}", by(p.by, "by")),
                     Change::Scrapped => format!("Taken to pieces{}", by(p.by, "by")),
+                    Change::Pressed => format!("{}{}", capital(d.block().filter(|q| q.when == p.when).map_or("pressed", |q| q.how.done())), by(p.by, "by")),
+                    Change::Opened => format!("Cut open again{}", by(p.by, "by the leave of")),
+                    // (of the one who was there it is said that there is another; and of that one, out of whom it was made)
+                    Change::Copied => match d.twin().filter(|t| t.second && (p.when - t.when).abs() < 60.0).and_then(|t| t.others.first()) {
+                        Some(o) => format!("Made, out of {}{}", self.people.get(*o as usize).map_or("somebody".into(), |q| q.name()), by(p.by, "for")),
+                        None => format!("Made a second time{}", by(p.by, "for")),
+                    },
                 };
                 (p.when, s + ".")
             })
@@ -985,8 +991,9 @@ mod tests {
                     assert_eq!(of(p::CRUSHER), None);
                     seen.insert("made");
                 } else if unmakes {
-                    assert_eq!(of(p::HEAD_SHELF), Some(Then::OpenYard { lot, page: 1 }));
-                    assert_eq!(of(p::CRUSHER), Some(Then::OpenYard { lot, page: 2 }));
+                    use crate::life::mill::own_hands::Counter;
+                    assert_eq!(of(p::HEAD_SHELF), Some(Then::OpenMill { lot, at: Counter::Store("heads") }));
+                    assert_eq!(of(p::PART_SCALE), Some(Then::OpenMill { lot, at: Counter::Intake }));
                     assert_eq!(of(p::PLINTH), None);
                     seen.insert("unmade");
                 } else {

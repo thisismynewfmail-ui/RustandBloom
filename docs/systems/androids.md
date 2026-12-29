@@ -27,10 +27,13 @@ people. It belongs to somebody. What it earns is theirs.
 | `torso`, `limbs` | parts with a class, a model, a grade, wear, soil, holes. `first` says whose each was when it was new |
 | `own` | how much each has become its own: a strange hand is got used to, in a year or so ([parts](androids-parts.md)) |
 | `owner`, `firm` | who has the papers: a person, or a place; or nobody |
-| `berth` | where it is, when it is not going about: in hands, in a bag, in a socket of something that stands there or drives |
+| `berth` | where it is, when it is not going about: in hands, in a bag, in a socket of something that stands there or drives, or in a [scrap works](scrap-works.md), under a docket (`Berth::Line`) |
 | `on`, `boot`, `charge` | is anybody in; are they coming round; how long will the cell last |
 | `away` | hours since it last did what it is for |
 | `past` | what has been done to it: lost, fitted, mended, sold, set free |
+| `pressed` | it has been between two walls: what there was of its body is a block or a plate now, and its head is in there and awake (`droid/pressed.rs`; what that is to it, `life/pressed.rs`) |
+| `marks` | it has hung in the scrap works and has come out: what is left of that |
+| `twin` | there is another one of it, and what it knows of that ([made a second time](machines-with-heads.md)) |
 
 **Grades** go from 5, as it left the works, to 1, hardly more than the frame, and 0, broken, on which no socket will close. `Droid::take` and `fit` hold the rule of who pays when something comes
 off. Nothing else touches `grade`: use wears it (`Limb::wear_by`, `worn`), a works mends it (`mend`). `Person::pheno` and `nature` read the boards (`code::pheno`) and not chromosomes.

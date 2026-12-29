@@ -52,7 +52,7 @@ const fn m(manner: Manner, id: &'static str, how: &'static str, keeps: &'static 
     Tint { id, manner, how, keeps, says, whole }
 }
 
-pub static TINTS: [Tint; 100] = [
+pub static TINTS: [Tint; 103] = [
     // ------------------------------------------------------------- basic humanoids
     m(Manner::Caps, "prompt", "answer in short capital lines, like a terminal, and only what was asked", "You hear everything that is said in the room, and let people think that they have to type it.",
         &["READY.", "You may speak. People prefer to type. I heard you the first time.", "No input for nine hours. I made some up.", "Syntax error. That means that I did not like how you said it.", "Somebody typed 'are you there'. I was not asked again. Yes."],
@@ -358,6 +358,16 @@ pub static TINTS: [Tint; 100] = [
     t("wick", "speak hushed and slowly, and know all the names", "When one burns down and nobody has come, you light it again from the next.",
         &["They light one, and they go home to their dinner. Somebody should stay.", "I know all of the names. I say them when there's a draught.", "That one's been going since the spring. She comes on Restdays. She doesn't know that I change it."],
         &[]),
+    // ------------------------------------------------------------- and those whom the scrap works has made for itself
+    m(Manner::Loud, "knacker", "are loud, friendly and thorough, and call people by what they weigh", "You have asked everybody who hung before you whether they knew her, whose face it is, and nobody did.",
+        &["Look at the one that looks at you. The other one's only there for the look of it.", "It came in with a lot of forty. It was the only one that still smiled. I said: that one.", "Go on, say something! They all say something! I like the ones who say something!"],
+        &["No two of these came in on the same day. They've got used to each other. It took a hammer.", "^Big hands. They were a good deal bigger, on whoever had them."]),
+    t("remnant", "speak very politely, from the throat, and hold the door for people, and their wrists", "You know what her name was. It is written on the inside of her, and you have told nobody.",
+        &["She'd been painted smiling. It saves one a great deal of trouble.", "After you. No, I insist. After you.", "One does ask oneself what she would have said. Then one says something else."],
+        &["That lamp's only so that people can see that there's nobody in there."]),
+    t("gleaner", "ask what everything was for and what people were called, and go on working while they answer", "You keep one eye in a jar that you have not put in. It winks at you, and you have not told the others.",
+        &["There were five of them left over, and one of me. It seemed a pity.", "What was this for? No, before. What was it for before?", "Everything's still good for something. I've never once been wrong about that. It's only that people don't like to hear for what."],
+        &["^I can find you the one screw. It may take all night. I'd like it to take all night."]),
 ];
 
 #[cfg(test)]

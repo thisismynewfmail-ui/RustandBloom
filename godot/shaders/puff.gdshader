@@ -9,6 +9,7 @@ global uniform vec3 sky_ambient;
 global uniform vec4 sun_state;
 global uniform vec3 sun_colour;
 #include "res://shaders/lid.gdshaderinc"
+#include "res://shaders/hearth.gdshaderinc"
 
 varying flat vec4 own;  // time gone, heat, which, thickness
 varying flat float squares;
@@ -33,8 +34,9 @@ void vertex() {
 	squares = clamp(floor(length(MODEL_MATRIX[0].xyz) * 34.0), 3.0, 9.0);
 	vec3 n = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	// lit from above, from the lamps, and through and through by the sun when it stands in it
-	vec3 sun = sun_colour * sun_state.w * smoothstep(0.86, 1.0, lit.a) * (0.15 + 0.16 * max(dot(n, normalize(sun_state.xyz)), 0.0));
-	tone = COLOR.rgb * (0.80 + 0.20 * n.y) * (sky_ambient * lit.a * 1.55 + lit.rgb * 1.15 + sun + 0.03);
+	vec3 sun = sun_colour * sun_state.w * smoothstep(0.86, 1.0, lit.a) * day_in(1.0, MODEL_MATRIX[3].xyz) * (0.15 + 0.16 * max(dot(n, normalize(sun_state.xyz)), 0.0));
+	vec3 mid = MODEL_MATRIX[3].xyz;
+	tone = COLOR.rgb * (0.80 + 0.20 * n.y) * (sky_ambient * lit.a * day_in(1.55, mid) + kindle(lit.rgb, mid) * 1.15 + sun + 0.03) + COLOR.rgb * (fire_on(mid, n) + fire_on(mid, vec3(0.0)));
 	vec4 seen = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	far = length(seen.xyz);
 	POSITION = PROJECTION_MATRIX * seen;

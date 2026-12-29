@@ -654,6 +654,7 @@ impl Stage {
 
     /// The ground at a place as feet would find it from here: how high, and what about it.
     pub(super) fn footing_by(&mut self, x: f32, z: f32, y: f32, tall: f32) -> Option<(f32, u16)> {
+        if self.shunned(x, z) { return None; }
         let (cx, cz) = (x.floor() as i32, z.floor() as i32);
         let s = self.space.spans(&self.store, cx >> 5, cz >> 5)?;
         let need = ((tall * 8.0) as u8).clamp(4, 30);

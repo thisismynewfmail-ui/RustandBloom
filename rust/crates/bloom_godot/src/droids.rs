@@ -1,6 +1,6 @@
 //! What the pages about androids ask of the world: one of them from head to foot, with whatever hangs on it and whatever one
-//! has to hang on it; what a machine at a works finds, and what it would cost; who stands in a showroom; what there is in a
-//! yard. And the overseer's bench for them.
+//! has to hang on it; what a machine at a works finds, and what it would cost; who stands in a showroom. (What there is in a
+//! scrap works is in `works_pages.rs`.) And the overseer's bench for them.
 //!
 //! Nothing is decided here. Whose it is, whether it lets one, what comes off worse and what anything costs is in the library
 //! (`life/works.rs`, `life/berth.rs`, `life/bidding.rs`); whatever comes back as words is a whole sentence saying why not, and
@@ -44,10 +44,8 @@ use std::hash::{Hash, Hasher};
 
 type Place = (u16, u16);
 
-/// Whoever is no further off than this has come along with one, metres.
-const WITH_ONE: f32 = 9.0;
 
-fn lot_of(l: Vector2i) -> Place {
+pub(crate) fn lot_of(l: Vector2i) -> Place {
     (l.x.max(0) as u16, l.y.max(0) as u16)
 }
 /// The name of a socket as the scripts write it: `left_arm`.
@@ -56,10 +54,10 @@ fn seat_name(s: Seat) -> String {
 }
 /// What it can be sent out for, as the scripts call it; `w` is whom it is about, if it is about anybody.
 fn errand(what: &str, w: Id) -> Option<Order> {
-    Some(match what { "food" => Order::Food, "fill" => Order::Fill, "say" => Order::Say(w), "fetch" => Order::Fetch(w), _ => return None })
+    Some(match what { "food" => Order::Food, "fill" => Order::Fill, "say" => Order::Say(w), "fetch" => Order::Fetch(w), "notin" => Order::NotIn, _ => return None })
 }
 /// Done, or why not.
-fn said(r: Option<Result<(), String>>) -> GString {
+pub(crate) fn said(r: Option<Result<(), String>>) -> GString {
     GString::from(&r.unwrap_or(Err("There is no world to do that in.".into())).err().unwrap_or_default())
 }
 
@@ -125,7 +123,7 @@ pub fn tell(s: &Stack, d: &mut VarDictionary) {
     put("somebody", (q.soul != 0).to_variant());
     d.set("weight", l.mass());
 }
-fn part_dict(l: Lump) -> VarDictionary {
+pub(crate) fn part_dict(l: Lump) -> VarDictionary {
     let s = Stack::part(l);
     let mut d = stack_dict(&s);
     tell(&s, &mut d);
@@ -134,8 +132,8 @@ fn part_dict(l: Lump) -> VarDictionary {
 
 /// A head with somebody in it, as a slot would show it. Behind the eyes of whoever is switched off it is dark, and that is another picture
 /// (`form::Figure::lump` goes by whether there is anybody in it).
-fn head_dict(d: &Droid) -> VarDictionary {
-    let l = Lump::from(d.head);
+pub(crate) fn head_dict(d: &Droid) -> VarDictionary {
+    let l = d.ticket();
     let mut q = part_dict(l);
     if !d.on {
         q.set("lump", note(&Lump { limb: Limb { soul: 0, ..d.head }, ..l }));
@@ -157,6 +155,7 @@ pub fn about(p: &Person, d: &mut VarDictionary) {
     d.set("dread", q.dread);
     d.set("bears", bears(q.dread));
     d.set("body", q.describe().as_str());
+    d.set("pressed", q.block().map_or("", |b| b.how.word()));
     d.set("tall", q.tall());
     d.set("height", q.tall() * 100.0);
     d.set("wears", q.class().wears() && q.torso.is_some());
@@ -211,7 +210,9 @@ impl Board {
                     last.push((ask.0, form::loose(&l)));
                     last.len() - 1
                 });
-                if tx.send((ask, drawn(&last[k].1, l.limb.seat, l.on.iter().any(|o| o.is_some()), ask.1, ask.2))).is_err() {
+                // (what has been pressed is as broad as it is long, whatever it was)
+                let (seat, whole) = if l.pressed.is_some() { (Seat::Torso, false) } else { (l.limb.seat, l.on.iter().any(|o| o.is_some())) };
+                if tx.send((ask, drawn(&last[k].1, seat, whole, ask.1, ask.2))).is_err() {
                     return;
                 }
             }
@@ -490,7 +491,7 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
     let past: VarArray = s.parts_history(id).into_iter().map(|(t, w)| vdict! { "when" => ((now - t) / DAY).max(0.0), "text" => w.as_str() }.to_variant()).collect();
     let bids = Bid::ALL.into_iter().fold(VarDictionary::new(), |mut v, b| { v.set(b.name(), st.would_bid(PLAYER, id, b).err().unwrap_or_default().as_str()); v });
     // (and what it can be sent out for, if it is one's own to send)
-    let bids = ["food", "fill"].into_iter().fold(bids, |mut v, k| { v.set(k, errand(k, 0).and_then(|o| st.could_do(PLAYER, id, o).err()).unwrap_or_default().as_str()); v });
+    let bids = ["food", "fill", "notin"].into_iter().fold(bids, |mut v, k| { v.set(k, errand(k, 0).and_then(|o| st.could_do(PLAYER, id, o).err()).unwrap_or_default().as_str()); v });
     let spare: VarArray = p.bag.slots.iter().enumerate().filter_map(|(i, x)| { let x = x.as_ref()?; x.lump.as_ref()?; let mut q = stack_dict(x); tell(x, &mut q); q.set("at", i as i64); Some(q.to_variant()) }).collect();
     let wears = d.class().wears() && d.torso.is_some();
     let wear: VarArray = if wears { p.wear.items.iter().filter(|g| !matches!(g.slot(), wardrobe::Slot::InnerTop | wardrobe::Slot::InnerBottom)).map(|g| { let mut q = stack_dict(&Stack::garment(g.clone())); q.set("slot", format!("{:?}", g.slot()).as_str()); q.set("off", p.wear.off.contains(&g.slot())); q.to_variant() }).collect() } else { VarArray::new() };
@@ -501,8 +502,9 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
         "grade" => d.head.grade as i64, "grade_name" => d.head.grade_name(), "hue" => hue(GRADE_HUE[d.head.grade.min(5) as usize]), "on" => d.on, "boot" => d.boot, "charge" => d.charge, "dread" => d.dread, "govern" => d.govern, "bears" => bears(d.dread), "governed" => governed(d.govern),
         "whose" => st.papers_words(id).as_str(), "owner" => d.owner as i64, "price" => d.price.unwrap_or(-1.0), "serves" => st.post_words(id).as_str(), "say" => st.speaks_of_itself(id).as_str(), "status" => s.status(id).as_str(), "able" => &able(d), "goes" => goes_about(d),
         "parts" => &parts, "sockets" => &names(Seat::ALL.into_iter().filter(|s| d.socket(*s) && (!s.arm() || d.torso.is_some_and(|t| t.model().arms))).collect()), "lacks" => &names(d.lacks().collect()), "past" => &past, "portable" => d.portable(),
-        "berth" => match d.berth { Berth::Free => "free", Berth::Held(_) => "held", Berth::Bagged(_) => "bagged", Berth::Set(..) => "set", Berth::Rig(..) => "rig" }, "with" => d.berth.bearer().unwrap_or(0) as i64, "where" => st.berth_words(id).as_str(),
+        "berth" => match d.berth { Berth::Free => "free", Berth::Held(_) => "held", Berth::Bagged(_) => "bagged", Berth::Set(..) => "set", Berth::Rig(..) => "rig", Berth::Line(..) => "line" }, "with" => d.berth.bearer().unwrap_or(0) as i64, "where" => st.berth_words(id).as_str(),
     };
+    out.set("pressed", d.block().map_or("", |b| b.how.word()));
     out.set("may", st.may_touch(PLAYER, id).err().unwrap_or_default().as_str());
     out.set("near", st.near_enough(PLAYER, id).err().unwrap_or_default().as_str());
     out.set("bids", &bids);
@@ -544,7 +546,7 @@ fn dealers(st: &Stage) -> Option<(Place, VarDictionary)> {
     let l = st.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32)?;
     house(st, l).filter(|_| { let a = st.soc.arch(l); machina::makes(a) || machina::unmakes(a) }).map(|d| (l, d))
 }
-fn house(st: &Stage, l: Place) -> Option<VarDictionary> {
+pub(crate) fn house(st: &Stage, l: Place) -> Option<VarDictionary> {
     st.soc.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?;
     let (a, f) = (st.soc.arch(l), st.soc.lots.get(&l));
     let who = f.map_or(0, |f| f.owner);
@@ -630,7 +632,7 @@ impl BloomWorld {
         said(self.stage(|st| st.bid(PLAYER, id as Id, b)))
     }
     /// It is sent out: for something to eat (`food`), to a socket (`fill`), with a word for somebody (`say`), or to see somebody home who is still
-    /// out (`fetch`). `to` is whoever that is.
+    /// out (`fetch`). `to` is whoever that is. Or, beside a front door, it is to say that there is nobody in (`notin`).
     #[func]
     fn droid_send(&self, id: i64, what: GString, to: i64, words: GString) -> GString {
         let Some(o) = errand(&what.to_string(), to.max(0) as Id) else { return "It does not know what that means.".into() };
@@ -940,66 +942,6 @@ impl BloomWorld {
         }
     }
 
-    // ---- a yard
-
-    /// What there is in the heaps and on the shelves, with what is asked for it, and what they would give for what one has in
-    /// the bag: `parts` and `heads`, `pays`, `yours`.
-    #[func]
-    fn yard(&self, lot: Vector2i) -> VarDictionary {
-        let l = lot_of(lot);
-        self.stage(|st| {
-            let y = st.yard_of(l);
-            let parts: VarArray = y.parts.iter().enumerate().map(|(i, (x, price))| { let mut d = part_dict(*x); d.set("price", *price); d.set("at", i as i64); d.to_variant() }).collect();
-            // (a face, a name, and what they have to say for themselves)
-            let one = |id: Id, price: f32| {
-                let p = st.soc.p(id);
-                let d = p.droid.as_deref()?;
-                let mut q = head_dict(d);
-                q.set("id", id as i64);
-                q.set("price", price);
-                q.set("called", p.name().as_str());
-                q.set("given", p.given.as_str());
-                q.set("say", st.speaks_of_itself(id).as_str());
-                q.set("body", d.describe().as_str());
-                q.set("on", d.on);
-                q.set("charge", d.charge);
-                q.set("sort", d.class().name());
-                Some(q.to_variant())
-            };
-            let heads: VarArray = y.heads.iter().filter_map(|(id, price)| one(*id, *price)).collect();
-            let yours: VarArray = y.mine.iter().filter_map(|(i, price)| { let l = st.soc.p(PLAYER).bag.slots.get(*i)?.as_ref()?.lump.as_deref()?; let mut d = part_dict(*l); d.set("price", *price); d.set("at", *i as i64); Some(d.to_variant()) }).collect();
-            // whoever is with one, and could be taken to pieces here
-            let near: Vec<Id> = st.live.iter().flatten().filter(|a| (a.pos - st.you.pos).length() < WITH_ONE).map(|a| a.id).filter(|i| st.soc.p(*i).droid.as_ref().is_some_and(|d| d.owner == PLAYER)).collect();
-            let held = st.soc.p(PLAYER).bag.iter().filter_map(|s| s.lump.as_ref()).map(|l| l.limb.soul).filter(|i| *i != 0);
-            let mut who: Vec<Id> = near.into_iter().chain(held).collect();
-            who.sort_unstable();
-            who.dedup();
-            let with: VarArray = who.into_iter().filter_map(|id| one(id, st.soc.p(id).droid.as_deref()?.all().map(|(_, x)| st.soc.gives_for(l, &Lump::from(Limb { soul: 0, ..*x }))).sum())).collect();
-            let wants: PackedStringArray = st.wanted_here(l).iter().map(GString::from).collect::<Vec<_>>().into();
-            let mut d = house(st, l).unwrap_or_default();
-            d.extend_dictionary(&vdict! { "parts" => &parts, "heads" => &heads, "pays" => y.pays, "yours" => &yours, "with" => &with, "wants" => &wants, "coins" => st.soc.p(PLAYER).coins }, true);
-            d
-        })
-        .unwrap_or_default()
-    }
-    #[func]
-    fn yard_take(&self, lot: Vector2i, i: i64) -> GString {
-        said(self.stage(|st| st.take_from_yard(PLAYER, lot_of(lot), i.max(0) as usize)))
-    }
-    /// A part out of the bag, over the counter: `coins`, or `word`.
-    #[func]
-    fn yard_sell(&self, lot: Vector2i, slot: i64) -> VarDictionary {
-        paid(self.stage(|st| st.scrap_part(PLAYER, lot_of(lot), slot.max(0) as usize)))
-    }
-    /// Whoever that is goes onto the belt. That is the end of them. `coins`, or `word`.
-    #[func]
-    fn yard_belt(&self, lot: Vector2i, id: i64) -> VarDictionary {
-        paid(self.stage(|st| {
-            st.near_enough(PLAYER, id as Id)?;
-            st.scrap_droid(PLAYER, lot_of(lot), id as Id)
-        }))
-    }
-
     // ---- the overseer's bench, and what the drill sets down
 
     /// Every model there is, class by class: `key name`, and `models`, each `name maker price words`.
@@ -1141,7 +1083,7 @@ fn model_does(c: Class, m: u8) -> VarArray {
         .map(|(key, n, v)| vdict! { "k" => key, "name" => n, "v" => if v <= 0.0 { 0.0 } else { share(v) }, "text" => if v >= 1.95 { format!("{v:.1} x") } else { format!("{:.0}%", v * 100.0) }.as_str() }.to_variant())
         .collect()
 }
-fn paid(r: Option<Result<f32, String>>) -> VarDictionary {
+pub(crate) fn paid(r: Option<Result<f32, String>>) -> VarDictionary {
     match r {
         Some(Ok(v)) => vdict! { "word" => "", "coins" => v },
         Some(Err(e)) => vdict! { "word" => e.as_str(), "coins" => 0.0 },

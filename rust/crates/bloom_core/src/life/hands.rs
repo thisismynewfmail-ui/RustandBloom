@@ -140,7 +140,13 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     /// whoever one has with one, and has the papers for, sees to it (`duty`)
     Send,
     /// something to stop a hole with, a length of wire, an oil can: what can be done on the spot for somebody who was made (`spark`)
-    Patch }
+    Patch,
+    // what only somebody can do who is in it (`doing`): show one the way, print a page, start when one taps on the glass
+    Way, Print, Tap,
+    /// the desk of a machine in a scrap works, that somebody else has the levers of (`mill::own_hands`)
+    Levers,
+    /// a frame that goes by with nobody in it, and takes along whoever does (`mill::touch`)
+    Cling }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -163,6 +169,8 @@ impl Verb {
             Verb::Down => "Put down", Verb::In => "Put in", Verb::Out => "Take out", Verb::On => "Put it on",
             Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
             Verb::Patch => "Stop the leaks",
+            Verb::Way => "Ask the way", Verb::Print => "Have a page of it", Verb::Tap => "Tap on the glass",
+            Verb::Levers => "Stand to the levers", Verb::Cling => "Hold on to it",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -186,6 +194,8 @@ impl Verb {
             Verb::Train => (Act::Punch, 1.2),
             Verb::Ring => (Act::Wave, 0.8),
             Verb::Send => (Act::Point, 1.2),
+            Verb::Tap => (Act::Push, 0.5),
+            Verb::Print => (Act::PickUp, 0.6),
             Verb::Groom | Verb::Wear | Verb::Smell | Verb::Breathe | Verb::Smoke => (Act::FixHair, 1.4),
             _ => return None,
         })
@@ -195,8 +205,10 @@ impl Verb {
 /// What a use of the hands leaves for the interface to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone,
-    /// the pages about androids: one of them; what a machine at a works finds; a showroom; a yard. (And which page of it to begin with)
-    OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)), OpenYard { lot: (u16, u16), page: u8 } }
+    /// the pages about androids: one of them; what a machine at a works finds; a showroom. (And which page of it to begin with)
+    OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)),
+    /// and those about a scrap works: which of its counters, or which of its desks (`mill::own_hands`)
+    OpenMill { lot: (u16, u16), at: super::mill::own_hands::Counter } }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
@@ -244,6 +256,10 @@ impl Stage {
 
     /// The first thing along the line of sight.
     pub fn aim(&self, eye: Vec3, dir: Vec3, reach: f32) -> Aim {
+        self.aim_but(eye, dir, reach, &|_| false)
+    }
+    /// The same past some whom one is not to see: whoever hangs in a works has swung to one side by the time they are drawn, and it is known elsewhere where to.
+    pub fn aim_but(&self, eye: Vec3, dir: Vec3, reach: f32, but: &dyn Fn(Id) -> bool) -> Aim {
         let store = self.store.clone();
         let mut r = Reader::new(&store);
         let dir = dir.normalize_or(Vec3::NEG_Z);
@@ -330,7 +346,7 @@ impl Stage {
         // (somebody up on the box is not to be had by the sleeve)
         let within = |id: Id, far: f32, best: &Aim| matches!(best, Aim::Wheels { id: v, dist, .. } if *dist <= far && self.get(id).is_some_and(|a| a.ride.is_some_and(|r| r.0 == *v)));
         let mine = self.in_hand(PLAYER);
-        for s in self.shades.iter().filter(|s| s.id != PLAYER && Some(s.id) != mine) {
+        for s in self.shades.iter().filter(|s| s.id != PLAYER && Some(s.id) != mine && !but(s.id)) {
             let (lo, hi) = super::fight::hull(s);
             if within(s.id, far, &best) {
                 continue;
@@ -449,6 +465,10 @@ impl Stage {
             }
         }
         match a {
+            // (whoever hangs in the scrap works: `mill::loose`)
+            Aim::Person { id, dist, .. } if near(*dist) && self.could_be_let_down(*id) => {
+                v.extend(if self.soc.p(*id).wakeful() { [Verb::Talk, Verb::Free] } else { [Verb::Free, Verb::SwitchOn] });
+            }
             Aim::Person { id, dist, .. } if near(*dist) => {
                 let q = self.soc.p(*id);
                 let kin = self.get(*id).map_or(React::None, |l| l.react);
@@ -566,6 +586,8 @@ impl Stage {
                 let q = self.soc.p(*id);
                 let known = q.tie(PLAYER).map_or(0.0, |t| t.known) > 0.08 || self.soc.p(PLAYER).tie(*id).is_some_and(|t| t.known > 0.08);
                 let what = |w: &str| if q.alive() { w.to_string() } else { "dead".into() };
+                // (whoever is in a scrap works has a plate on them, and it says so there)
+                if let Some(plate) = self.on_the_plate(*id) { return (if known { q.name() } else { what(q.stranger(&self.soc.clock)) }, plate); }
                 if known { (q.name(), what(q.role.title())) } else { (what(q.stranger(&self.soc.clock)), String::new()) }
             }
             Aim::Prop { prop, .. } if prop.kind == p::BLOSSOM => {
@@ -576,6 +598,8 @@ impl Stage {
                 let f = self.soc.land.lot_at(prop.pos[0].floor() as i32, prop.pos[2].floor() as i32).and_then(|l| self.soc.lots.get(&l));
                 (if prop.fill > 0.5 { "open".into() } else { "shut".into() }, f.map_or(String::new(), |f| format!("{}: {}", f.name, super::hours::board(f))))
             }
+            // (there is one before every machine of a scrap works, and each of them is the desk of something)
+            Aim::Prop { prop, .. } if prop.kind == p::WORKS_DESK => self.which_desk(prop).unwrap_or_else(|| (prop.called(), String::new())),
             Aim::Prop { prop, at, .. } => {
                 if let Some(w) = self.pointed_at(prop, *at) {
                     return (prop.called(), w.facts().name.clone());
@@ -757,6 +781,7 @@ impl Stage {
         }
         let who = self.soc.p(seen[0]).given.clone();
         self.toast(Tone::Warn, format!("{who} saw that."));
+        self.the_till_has_seen_it(PLAYER, &seen);
     }
 
     /// Hand something to the player, or drop it at their feet.
@@ -1365,6 +1390,10 @@ impl Stage {
                 }
                 Then::Say(format!("You see to {} as best you can.", self.soc.p(id).given))
             }
+            Verb::Free if self.could_be_let_down(id) => match self.lets_down(id, PLAYER) {
+                Ok(()) => Then::Say(format!("You undo the cuffs. {} is down.", self.soc.p(id).given)),
+                Err(e) => Then::Say(e),
+            },
             Verb::Free => {
                 self.soc.live.remove(&id);
                 self.soc.free(id, PLAYER);
@@ -1530,7 +1559,7 @@ impl Stage {
         let me = self.soc.p(PLAYER);
         let mine = self.soc.lots.get(&l).is_some_and(|f| f.owner == PLAYER) || [me.home, me.post].iter().flatten().any(|h| (h.town, h.lot) == l);
         let y = self.you.pos;
-        mine || self.soc.land.lot_at(y.x.floor() as i32, y.z.floor() as i32) == Some(l) && self.roofed(y)
+        mine || self.soc.land.lot_at(y.x.floor() as i32, y.z.floor() as i32) == Some(l) && self.roofed(y) && (!self.soc.only_looks_in(PLAYER, l, y) || { let k = self.soc.way_out(l); c.0 >= k[0] && c.2 >= k[1] && c.0 < k[2] && c.2 < k[3] })
     }
     fn with_block(&mut self, v: Verb, c: (i32, i32, i32), s: State) -> Then {
         let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5);
@@ -1549,6 +1578,10 @@ impl Stage {
             Verb::Knock => {
                 self.events.push(Event::Sound { name: "knock", at, loud: 0.8 });
                 self.noises.push(Noise { at, loud: 16.0, by: PLAYER, dire: false, plea: Plea::None });
+                if self.answers_the_door(at) {
+                    // (there is somebody in the wall whose work that is, and it is they who call whoever is in)
+                    return Then::Nothing;
+                }
                 let eye = self.you.eye;
                 let inside = self.near(at, 14.0).find(|q| q.kind == Being::Person && !q.head).map(|q| q.id);
                 if let Some(w) = inside {
@@ -1561,8 +1594,7 @@ impl Stage {
                         a.plan.push_front(Step::Go { to, ok: 1.4, pace: Pace::Walk });
                     }
                 }
-                let said = self.answers_the_door(at);
-                Then::Say(said.unwrap_or_else(|| if inside.is_some() { "Footsteps, somewhere inside.".into() } else { "Nobody answers.".into() }))
+                Then::Say(if inside.is_some() { "Footsteps, somewhere inside.".into() } else { "Nobody answers.".into() })
             }
             Verb::Pick => {
                 if self.me().bag.count(LOCKPICK) == 0 {
@@ -1830,6 +1862,10 @@ impl Stage {
         t.trust = (t.trust + 0.01).min(1.0);
         t.known = (t.known + 0.02).min(1.0);
         self.events.push(Event::Sound { name: "coin", at: self.you.pos + Vec3::Y, loud: 0.4 });
+        if let (false, Box_::Lot(..)) = (selling, shop) {
+            // (and where there is somebody in the till it goes through her hand)
+            if let Some(q) = self.till_by(self.you.pos) { self.asks_for(PLAYER, &q, "sale", bill, None); }
+        }
         Ok(bill)
     }
     /// A present. They remember who gave it and what it was worth.

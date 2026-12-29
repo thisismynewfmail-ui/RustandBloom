@@ -11,10 +11,9 @@ use super::hands::{Aim, Then, Verb};
 use super::handle::capital;
 use super::item::Stack;
 use super::person::*;
-use super::plaint::Cue;
 use super::stage::*;
 use crate::droid::Berth;
-use crate::world::berths::{self, Trade};
+use crate::world::berths;
 use crate::world::props::{p, Prop};
 use glam::Vec3;
 
@@ -48,10 +47,10 @@ impl Stage {
                         v.push(Verb::Kick);
                     }
                 }
-                Berth::Rig(..) => v.push(Verb::Take),
+                Berth::Rig(..) | Berth::Line(..) => v.push(Verb::Take),
                 _ => {}
             }
-            if d.price.is_some() {
+            if self.soc.asked_for_them(*id).is_some() {
                 // (there is a number on it, and somebody who will want to see the money)
                 v.push(Verb::Trade);
             }
@@ -140,75 +139,137 @@ impl Stage {
 
     // ------------------------------------------------------------- a thing with somebody in it
 
-    /// What is asked of a till, a terminal or a fortune box is asked of whoever is in it. With nobody in it there is not much to it.
-    fn asks_whoever_is_in(&mut self, v: Verb, q: &Prop) -> Option<Then> {
-        let t = berths::trade_of(q.kind)?;
-        if !matches!((t, v), (Trade::Reckon, Verb::Study) | (Trade::Till, Verb::Weigh) | (Trade::Fortune, Verb::Play) | (Trade::Door, Verb::Ring)) {
-            return None;
-        }
-        let who = self.whoever_is_in(q.id).into_iter().map(|v| v.1).find(|i| self.soc.p(*i).wakeful());
-        let Some(id) = who else {
-            return Some(Then::Say(match t {
-                Trade::Reckon => "The collar in the middle of it is empty. There is a cursor, and nobody behind it.",
-                Trade::Till => "The drawer comes out, and goes in again. Whoever knew what anything costs is not in it.",
-                Trade::Fortune => "There is dust on the cushion, in a ring. It does not take your coin.",
-                _ => "It rings somewhere. There is nobody in the box to say who you are.",
-            }.into()));
-        };
-        let l = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32);
-        self.soc.p_mut(id).perch_mut().done += 1;
-        self.soc.p_mut(id).need.add("purpose", 0.04);
-        let given = self.soc.p(id).given.clone();
-        match t {
-            Trade::Fortune => self.tells_fortune(q).map(Then::Say),
-            Trade::Door => {
-                self.cues(id, Cue::Greets, PLAYER);
-                let w = self.who_is_in(l);
-                Some(Then::Say(format!("{given}: \"{w}\"")))
+    /// What can be done with a thing that runs on a head, besides carrying it off: what the furniture is for, and what only whoever is in it can do.
+    /// (A lamp that wants somebody to see to it has no switch: there is nothing on it for a hand to turn.)
+    pub(super) fn with_somebody_in(&self, q: &Prop) -> Vec<Verb> {
+        let awake = self.whoever_is_in(q.id).into_iter().any(|v| self.soc.p(v.1).wakeful());
+        let only = |v: Verb, more: &[Verb]| std::iter::once(v).chain(more.iter().copied().filter(|_| awake)).collect();
+        match q.kind {
+            p::HEAD_LAMP | p::HEAD_SIGNAL => if awake { vec![if q.fill > 0.5 { Verb::SwitchOff } else { Verb::SwitchOn }] } else { vec![] },
+            p::HEAD_TILL => {
+                let l = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32);
+                let open = l.is_some_and(|l| super::folk::sells(self.soc.arch(l)) && self.soc.keeps_open(l, self.soc.clock.t));
+                only(Verb::Weigh, if open { &[Verb::Trade] } else { &[] })
             }
-            Trade::Till => {
-                let said = self.weighed();
-                let ware = self.stack_in_hand().is_some();
-                self.cues(id, Cue::Greets, PLAYER);
-                Some(Then::Say(if ware { format!("{given} does not need to put it on anything. {said}") } else { format!("{given} looks at your empty hands. \"Nothing comes to nothing.\"") }))
-            }
-            _ => {
-                let w = l.map_or("There is nothing in here that is about here. I can only tell you that it all adds up.".to_string(), |l| self.soc.comes_to(l));
-                self.cues(id, Cue::Greets, PLAYER);
-                Some(Then::Say(format!("{given} does not have to look it up. \"{w}\"")))
-            }
+            p::HEAD_CRADLE => only(Verb::Study, &[Verb::Print]),
+            p::HEAD_KIOSK => only(Verb::Read, &[Verb::Way]),
+            p::HEAD_BELL => only(Verb::Look, &[Verb::Tap]),
+            p::DOOR_NICHE => vec![Verb::Ring],
+            p::FORTUNE_BOX => vec![Verb::Play],
+            p::WAKING_FRAME => vec![Verb::Study],
+            p::HEAD_SHELF => vec![Verb::Store],
+            _ => super::closely::disguise(q),
         }
     }
-    /// Who is behind that door, as somebody would say it who cannot very well lie about it, and has not been told to.
-    fn who_is_in(&self, l: Option<(u16, u16)>) -> String {
-        let Some(l) = l else { return "There is no house here any more. There is only the door, and me.".into() };
+    /// What is asked of a till, a terminal or a fortune box is asked of whoever is in it. With nobody in it there is not much to it. (What they say to it
+    /// one hears when they have done it: `doing`.)
+    pub(super) fn asks_whoever_is_in(&mut self, v: Verb, q: &Prop) -> Option<Then> {
+        let awake = self.whoever_is_in(q.id).into_iter().find(|v| self.soc.p(v.1).wakeful()).map(|v| v.1);
+        let what = match (q.kind, v) {
+            // (it is asked round and round, and it has three things to say)
+            (p::HEAD_CRADLE, Verb::Study) => ["sum", "way", "staff"][self.goes_round(q.id, 3)],
+            (p::HEAD_CRADLE, Verb::Print) => "print",
+            (p::HEAD_TILL, Verb::Weigh) => "price",
+            (p::HEAD_TILL, Verb::Trade) => return awake.map(Then::OpenTrade),
+            (p::FORTUNE_BOX, Verb::Play) => "tell",
+            (p::DOOR_NICHE, Verb::Ring) => "answer",
+            (p::HEAD_KIOSK, Verb::Read) => {
+                self.asks(PLAYER, q, "map");
+                self.enjoy(q);
+                return Some(self.open_page(q));
+            }
+            (p::HEAD_KIOSK, Verb::Way) => {
+                let Some((l, to)) = self.where_one_would_go(q) else { self.asks(PLAYER, q, "lost"); return Some(Then::Nothing) };
+                self.asks_for(PLAYER, q, "way", 0.0, Some(to));
+                let (from, now) = (awake.unwrap_or(0), self.soc.clock.t);
+                let told = super::recall::Haunt { from, times: 1, when: now, ..super::recall::Haunt::new(super::recall::About::Place, Some(l), to.into(), now) };
+                self.me().impress(told, 0.55);
+                return Some(Then::Nothing);
+            }
+            (p::HEAD_BELL, Verb::Look) => "look",
+            (p::HEAD_BELL, Verb::Tap) => "tap",
+            (p::WAKING_FRAME, Verb::Study) => "study",
+            (p::HEAD_LAMP | p::HEAD_SIGNAL, Verb::SwitchOn | Verb::SwitchOff) => "pull",
+            (p::HEAD_SHELF, Verb::Store) | (p::HEAD_HEAP, _) if v != Verb::Take => {
+                // (what there is in the drawers, and what lies there, one sees for oneself)
+                self.asks(PLAYER, q, "look");
+                return None;
+            }
+            _ => return None,
+        };
+        self.enjoy(q);
+        self.asks(PLAYER, q, what);
+        Some(Then::Nothing)
+    }
+    /// Which of so many things it is that one is told this time.
+    fn goes_round(&mut self, prop: u32, n: usize) -> usize {
+        let k = self.heads.busy.rounds.entry(prop).or_insert(0);
+        *k += 1;
+        (*k - 1) % n
+    }
+    /// Where the player would want to go, as anybody can see: to eat, to lie down, to be seen to; and otherwise to one place after another that a stranger
+    /// asks for.
+    fn where_one_would_go(&mut self, q: &Prop) -> Option<((u16, u16), Vec3)> {
+        use super::mind::Goal;
+        let at = Vec3::from(q.pos);
+        let town = self.soc.land.town_at(at.x as i32, at.z as i32)?.place;
+        let me = self.soc.p(PLAYER);
+        let n = me.need;
+        let hurt = me.body.plight() > 0.25;
+        let k = self.goes_round(q.id, 4);
+        let goals = if hurt { [Goal::Heal, Goal::Eat, Goal::Shop, Goal::Fun] } else if n.food < 0.4 { [Goal::Eat, Goal::Shop, Goal::Heal, Goal::Fun] } else { [Goal::Shop, Goal::Eat, Goal::Refit, Goal::Heal] };
+        let far = |l: (u16, u16)| (Vec3::from(self.soc.entry(l)) - at).length();
+        (0..4).map(|i| goals[(k + i) % 4]).find_map(|g| self.soc.towns[town as usize].uses[g as usize].iter().map(|l| (town, *l)).filter(|l| self.soc.land.stands(*l) && far(*l) > 9.0).min_by(|a, b| far(*a).total_cmp(&far(*b)))).map(|l| (l, Vec3::from(self.soc.entry(l))))
+    }
+    /// Who is behind that door, and how many, as somebody would say it who cannot very well lie about it, and has not been told to.
+    pub(super) fn who_is_in(&self, l: (u16, u16)) -> (usize, String) {
         let v: Vec<String> = self.soc.present(l).filter(|i| !self.soc.p(*i).prone() && *i != PLAYER).map(|i| self.soc.p(i).given.clone()).take(4).collect();
-        match v.len() {
+        let text = match v.len() {
             0 => { let o = self.soc.lots.get(&l).map_or(0, |f| f.owner); if o > PLAYER && self.soc.p(o).alive() { format!("There is nobody in. {} went out. I will say that you were here.", self.soc.p(o).given) } else { "There is nobody in. There has not been anybody in for some time.".into() } }
             1 => format!("{} is in, and has not said that they are not. I will ring.", v[0]),
             _ => format!("{} are in. I will ring.", crate::droid::list(&v)),
-        }
+        };
+        (v.len(), text)
     }
-    /// Somebody has knocked where there is somebody in the wall beside the door whose work that is.
-    pub(super) fn answers_the_door(&mut self, at: Vec3) -> Option<String> {
-        let q = self.about(at, 3.2, 3.0, |q| q.kind == p::DOOR_NICHE).into_iter().next()?;
-        let id = self.whoever_is_in(q.id).into_iter().map(|v| v.1).find(|i| self.soc.p(*i).wakeful())?;
-        let l = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32);
-        self.soc.p_mut(id).perch_mut().done += 1;
-        self.cues(id, Cue::Greets, PLAYER);
-        Some(format!("{}: \"{}\"", self.soc.p(id).given, self.who_is_in(l)))
+    /// Somebody has knocked where there is somebody in the wall beside the door whose work that is. True, if they see to it.
+    pub(super) fn answers_the_door(&mut self, at: Vec3) -> bool {
+        let q = self.about(at, 3.2, 3.0, |q| q.kind == p::DOOR_NICHE).into_iter().find(|q| self.whoever_is_in(q.id).into_iter().any(|v| self.soc.p(v.1).wakeful()));
+        q.is_some_and(|q| self.asks(PLAYER, &q, "answer").is_some())
     }
 }
 
 impl super::society::Society {
     /// What it all comes to in a house, for somebody who has the books of it in their head and nothing else to do.
     pub fn comes_to(&self, l: (u16, u16)) -> String {
-        let Some(f) = self.lots.get(&l) else { return "Nothing. Nobody has ever written anything down here.".into() };
+        if !self.lots.contains_key(&l) {
+            return "Nothing. Nobody has ever written anything down here.".into();
+        }
+        format!("{} {} {}", self.taken_in(l).0, self.which_way_it_goes(l).0, self.on_the_books(l).0)
+    }
+    /// The three parts of it, each with the number that it is about: what has come in and gone out;
+    pub(super) fn taken_in(&self, l: (u16, u16)) -> (String, f32) {
+        let Some(f) = self.lots.get(&l) else { return ("Nothing. Nobody has ever written anything down here.".into(), 0.0) };
         let n = |v: f32| format!("{:.0}", v.max(0.0));
-        let tills = if f.took + f.paid > 0.5 { format!("{} in since midnight, {} out, and {} in the drawer", n(f.took), n(f.paid), n(f.coins)) } else { format!("{} in the drawer, and nothing in or out since midnight", n(f.coins)) };
-        let way = if f.earn > 1.0 { format!("It has been leaving {} a day", n(f.earn)) } else if f.earn < -1.0 { format!("It has been losing {} a day, and I have said so", n(-f.earn)) } else { "It comes out even, more or less".into() };
-        let hands = f.staff.iter().filter(|i| self.p(**i).alive()).count();
-        let who = match hands { 0 => "There is nobody on the books".to_string(), 1 => "One on the books".into(), k => format!("{k} on the books") };
-        capital(&format!("{tills}. {way}. {who}. I am not one of them."))
+        let text = if f.took + f.paid > 0.5 { format!("{} in since midnight, {} out, and {} in the drawer.", n(f.took), n(f.paid), n(f.coins)) } else { format!("{} in the drawer, and nothing in or out since midnight.", n(f.coins)) };
+        (text, f.took - f.paid)
+    }
+    /// whether it is getting better or worse;
+    pub(super) fn which_way_it_goes(&self, l: (u16, u16)) -> (String, f32) {
+        let Some(f) = self.lots.get(&l) else { return ("It comes out even. There is nothing on either side.".into(), 0.0) };
+        let n = |v: f32| format!("{:.0}", v.max(0.0));
+        (if f.earn > 1.0 { format!("It has been leaving {} a day.", n(f.earn)) } else if f.earn < -1.0 { format!("It has been losing {} a day, and I have said so.", n(-f.earn)) } else { "It comes out even, more or less.".into() }, f.earn)
+    }
+    /// and who is written down there.
+    pub(super) fn on_the_books(&self, l: (u16, u16)) -> (String, f32) {
+        let hands = self.lots.get(&l).map_or(0, |f| f.staff.iter().filter(|i| self.p(**i).alive()).count());
+        let who = match hands { 0 => "There is nobody on the books.".to_string(), 1 => "One on the books.".into(), k => format!("{} on the books.", capital(&super::doing::number(k as i32))) };
+        (format!("{who} I am not one of them."), hands as f32)
+    }
+    /// A line more than was asked, from somebody who has looked at it for longer than anybody: if there is anything that would account for it.
+    pub(super) fn why_that_is(&self, l: (u16, u16)) -> Option<String> {
+        let f = self.lots.get(&l)?;
+        let ill = f.staff.iter().find(|i| self.p(**i).alive() && self.p(**i).body.ill > 0.3).map(|i| format!("{} has been ill, and has said that it is nothing.", self.p(*i).given));
+        let sad = f.staff.iter().find(|i| self.p(**i).alive() && self.p(**i).mood.grief > 0.4).map(|i| format!("{} has lost somebody. It is in the figures, if one looks.", self.p(*i).given));
+        ill.or(sad).or_else(|| (f.earn < -1.0 && f.owner > PLAYER && self.p(f.owner).coins < 5.0).then(|| format!("{} has put in what there was. There is not any more.", self.p(f.owner).given)))
     }
 }

@@ -71,9 +71,9 @@ pub(super) fn bears(w: Way, s: Stance) -> Stance {
         (Way::Legs, s) => s,
         (Way::Head, _) => Head,
         // (what stands on its own works can neither sit nor lie: it is as low as it gets already)
-        (Way::Roll, Hang) => Hang,
+        (Way::Roll, Hang | Held) => s,
         (Way::Roll, _) => Stand,
-        (_, Lie | Side | Down | Fall | Hang | Swim) => s,
+        (_, Lie | Side | Down | Fall | Hang | Swim | Held) => s,
         (Way::Hop, Stand | Crawl | Climb) => Stand,
         (Way::Hop, Kneel) => Floor,
         (Way::Hop, s) => s,
@@ -89,7 +89,7 @@ pub fn stance_of(go: Go, moving: bool, s: Stance) -> Stance {
     use Stance::*;
     match (go, s) {
         (Go::Walk, s) | (Go::Not, s) => s,
-        (_, Lie | Side | Down | Fall | Hang | Swim) => s,
+        (_, Lie | Side | Down | Fall | Hang | Swim | Held) => s,
         (Go::Roll, _) => Stand,
         (Go::Hop, Climb) => Stand,
         (Go::Hop, Kneel) => Floor,
@@ -1167,7 +1167,8 @@ impl Animator {
         let inv = yawq.inverse();
         let (hx, hy, hz) = (s.head_w * 0.5, s.h * 0.5, s.head_d * 0.5);
         let round = (hx + hy + hz) / 3.0 / 32.0;
-        let live = w.live(Fuse::Neck);
+        // (and what something has hold of has only so much play)
+        let live = w.live(Fuse::Neck) * self.head_free();
         let g = &mut w.gait;
         // ---- thrown, kicked, or set down: how it lies
         let was = g.was.replace(d.pos).unwrap_or(d.pos);
@@ -1220,20 +1221,26 @@ impl Animator {
             cock += Vec3::new(8.5 * a, 3.0 * b, 5.0 * b) * beside;
         }
         // the current is off: it tips forward onto its chin
-        cock.x += 9.0 * (1.0 - live) * stands as i32 as f32;
+        cock.x += 9.0 * (1.0 - w.power[Fuse::Neck as usize]) * stands as i32 as f32;
         let nod = [self.clip_head(0), self.clip_head(1), self.clip_head(2)];
         cock += Vec3::new(nod[0], nod[1], nod[2]) * 0.30 * live;
         let shake = self.reels.take;
         cock += Vec3::new(shake.head[0], shake.head[1], shake.head[2]) * 0.35;
         if stands {
             // (a broad head has its edge in whatever it stands on long before a narrow one)
-            let most = ((1.2 + 0.55 * s.head_h / 12.6) / (s.head_w.hypot(s.head_d) * 0.5)).clamp(0.05, 1.0).asin().to_degrees();
+            let most = ((1.2 + s.stub()) / (s.head_w.hypot(s.head_d) * 0.5)).clamp(0.05, 1.0).asin().to_degrees();
             let tilt = cock.x.hypot(cock.z);
             if tilt > most {
                 (cock.x, cock.z) = (cock.x * most / tilt, cock.z * most / tilt);
             }
         }
-        let r = g.lie * euler([cock.x, cock.y, cock.z]) * Quat::from_scaled_axis(shake.skull * 0.6);
+        let mut skull = shake.skull * 0.6;
+        if s.block.is_some() {
+            // (all of it is one block. What goes through it when it is beside itself one can feel with a hand on it, and hardly see)
+            cock = Vec3::new((t * 61.0).sin(), (t * 53.0 + 0.7).sin(), (t * 71.0 + 1.9).sin()) * (0.45 * beside * (16.0 / s.h.max(s.head_w)).min(1.0));
+            skull = Vec3::ZERO;
+        }
+        let r = g.lie * euler([cock.x, cock.y, cock.z]) * Quat::from_scaled_axis(skull);
         // ---- its middle as high as however it lies has it
         let mid = middle(&s);
         let low = lowest(&s, r);
@@ -1248,7 +1255,7 @@ impl Animator {
         self.eyes(q, dt, d, dir);
     }
     /// How the clip it is in the middle of would have the head: forward, round to its right, over to its right.
-    fn clip_head(&self, n: usize) -> f32 {
+    pub(super) fn clip_head(&self, n: usize) -> f32 {
         let one = |a: Act, t: f32, w: f32| a.clip().map_or(0.0, |c| (clip::body(c, t.min(c.len)).head[n] + 0.4 * clip::body(c, t.min(c.len)).spine[n]) * w);
         let turned = if n > 0 && self.turned(false) { -1.0 } else { 1.0 };
         (one(self.act, self.act_t, self.act_w) + self.old.map_or(0.0, |(a, t, w)| one(a, t, w))) * turned
@@ -1281,7 +1288,7 @@ pub(super) fn lowest(s: &Shape, r: Quat) -> f32 {
 }
 /// And where that middle is, over the end of its neck.
 pub(super) fn middle(s: &Shape) -> Vec3 {
-    Vec3::new(0.0, s.h * 0.5, -0.35 * s.head_h / 13.0)
+    Vec3::new(0.0, s.h * 0.5, if s.block.is_some() { 0.0 } else { -0.35 * s.head_h / 13.0 })
 }
 
 #[cfg(test)]
@@ -1355,6 +1362,33 @@ pub(super) mod tests {
     pub fn whole(a: &Animator) -> bool {
         a.frames.0.iter().all(|m| m.is_finite() && Vec3::from(m.translation).length() < 190.0) && a.pose.rot.iter().all(|q| q.is_finite())
     }
+    /// The floor shakes under them when a press comes down, and whatever hangs over it shakes too: a head by itself, which has neither a back nor hips, shuts its eyes, and is as whole as anybody
+    /// when it is put on a body again, or lies there.
+    #[test]
+    fn a_blow_on_whatever_there_is_of_them() {
+        for (what, mut a, m) in sorts() {
+            for (n, on) in [B::Chest, B::Head, B::Pelvis, B::FootL].into_iter().enumerate() {
+                a.hit(on, Vec3::new((n as f32).cos(), 0.0, (n as f32).sin()), 9.0);
+                a.hit(on, Vec3::ZERO, 40.0);
+                assert!(a.head_w.v.is_finite() && a.spine_w.v.is_finite() && a.head_w.v.length() < 60.0, "{what}, struck on {on:?}: {} {}", a.head_w.v, a.spine_w.v);
+                for i in 0..12 {
+                    a.update([0.02, 0.5][i & 1], &drive(&FLAT, &m, Stance::Stand));
+                    assert!(whole(&a), "{what}, struck on {on:?}, {i} pictures later");
+                }
+            }
+        }
+    }
+    /// Whoever comes to nothing all the same is themselves again in the next picture.
+    #[test]
+    fn nobody_stays_nowhere() {
+        for (what, mut a, m) in sorts() {
+            for _ in 0..4 { a.update(0.05, &drive(&FLAT, &m, Stance::Stand)); }
+            (a.head_w.v, a.pel_y.x, a.mood.fear) = (Vec3::splat(f32::INFINITY), f32::NAN, f32::NAN);
+            if let Some(w) = &mut a.works { w.gait.cock.x = Vec3::NAN; }
+            for _ in 0..3 { a.update(0.05, &drive(&FLAT, &m, Stance::Stand)); }
+            assert!(whole(&a), "{what}");
+        }
+    }
     /// The lowest hand of whoever has any.
     pub fn hands(a: &Animator) -> f32 {
         [0, 1].into_iter().filter(|i| a.has_arm(*i)).map(|i| a.grip(i == 1).translation.y).fold(99.0, f32::min)
@@ -1381,7 +1415,7 @@ pub(super) mod tests {
         let born = Animator::new(Shape::new(&p, &Condition::natural(&p, 27.0)), Style::of(false, 0.6, 0.3, 0.6), true, 3);
         let mut theirs = std::collections::HashMap::new();
         for (who, (what, mut a, m)) in [("somebody".to_string(), born, sorts().remove(0).2)].into_iter().chain(sorts()).enumerate() {
-            for (n, stance) in [Stance::Stand, Stance::Crouch, Stance::Crawl, Stance::Climb, Stance::Swim, Stance::Sit, Stance::Floor, Stance::Kneel, Stance::Lie, Stance::Side, Stance::Fall, Stance::Hang, Stance::Down].into_iter().enumerate() {
+            for (n, stance) in [Stance::Stand, Stance::Crouch, Stance::Crawl, Stance::Climb, Stance::Swim, Stance::Sit, Stance::Floor, Stance::Kneel, Stance::Lie, Stance::Side, Stance::Fall, Stance::Hang, Stance::Down, Stance::Held].into_iter().enumerate() {
                 // (each of them a third of it, and another third for the next)
                 for (k, act) in Act::ALL.iter().enumerate().filter(|(k, _)| (*k >= 127 || (k + n) % 9 == 0) && (who == 0 || (k + n + who) % 3 == 0)) {
                     let mut d = drive(&FLAT, &m, stance);
@@ -1390,7 +1424,7 @@ pub(super) mod tests {
                     }
                     (d.act, d.tgt) = (*act, Some(Vec3::new(0.1, 0.9, -0.5)));
                     d.vel = Vec3::new(0.0, 0.0, -[0.0, 0.4, 1.3, 3.6, 0.0][(k + n) % 5]);
-                    if matches!(stance, Stance::Sit | Stance::Floor | Stance::Kneel | Stance::Lie | Stance::Side | Stance::Hang | Stance::Down) {
+                    if matches!(stance, Stance::Sit | Stance::Floor | Stance::Kneel | Stance::Lie | Stance::Side | Stance::Hang | Stance::Down | Stance::Held) {
                         d.vel = Vec3::ZERO;
                     }
                     for _ in 0..7 {
@@ -1398,7 +1432,7 @@ pub(super) mod tests {
                         a.update(1.0 / 15.0, &d);
                         assert!(whole(&a), "{what}, {stance:?}, {act:?}");
                     }
-                    if matches!(stance, Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang) {
+                    if matches!(stance, Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Held) {
                         continue;
                     }
                     let ((b, low), hand) = (a.lowest_of(&a.frames, true), hands(&a));

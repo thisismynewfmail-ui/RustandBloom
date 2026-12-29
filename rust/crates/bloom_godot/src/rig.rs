@@ -4,18 +4,22 @@
 //! directly, so there is no per-bone scene-tree cost.
 
 use crate::conv;
+use crate::pressed::{Due, Pressing};
 use bloom_core::anim::{Act, Animator, Drive, Stance, Style};
 use bloom_core::anim::expr::Signs;
+use bloom_core::anim::grasp::Measure;
 use bloom_core::anim::reel::{Reel, Woe};
 use bloom_core::body::build::{self, Mark, MarkKind, PersonLook, PersonMesh};
 use bloom_core::mood::Mood;
 use bloom_core::body::face::{self, FaceState, Glint};
 use bloom_core::body::skeleton::*;
 use bloom_core::body::{shape::Condition, wardrobe};
+use bloom_core::droid::pressed::How as Pressure;
 use bloom_core::genome::{Genome, Pheno, Population, HUMAN};
 use bloom_core::life::item::How;
 use bloom_core::life::med::{Body, Hit, Part};
 use bloom_core::rng::Rng;
+use bloom_mill::body::Crush;
 use godot::classes::{ArrayMesh, ImageTexture, MeshInstance3D, RenderingServer, ShaderMaterial};
 use godot::prelude::*;
 
@@ -56,6 +60,14 @@ pub struct NpcRig {
     washed: Vector4,
     /// the bones that move anything on them: nobody need be told where the others are
     bones: Vec<u8>,
+    /// they are in a press, or on the way there (`pressed.rs`)
+    pressing: Option<Box<Pressing>>,
+    /// parts that are not on them any more, though this body was made with them, a bit for each (`droid::Seat`): of those nothing is seen
+    gone: u8,
+    /// parts that are theirs and are drawn somewhere else: from where each is on them to there, in their own space, metres
+    apart: [Option<glam::Affine3A>; 6],
+    /// how a machine measures them, if they were put together
+    pub measure: Option<Measure>,
     #[export]
     body_material: Option<Gd<ShaderMaterial>>,
     #[export]
@@ -121,6 +133,7 @@ impl NpcRig {
 
     /// Put on a body that was made elsewhere.
     pub fn wear(&mut self, p: PersonMesh, look: PersonLook) {
+        self.pressing = None;
         let mut mesh = ArrayMesh::new_gd();
         conv::add_skinned(&mut mesh, &p.body);
         if !p.face.idx.is_empty() {
@@ -155,6 +168,9 @@ impl NpcRig {
         self.face_key = self.face.key();
         self.top = p.body.pos.iter().map(|q| q[1]).fold(0.0, f32::max);
         self.bones = moved(&p);
+        self.measure = look.droid.as_ref().map(|f| Measure::of(&p, f));
+        // (it was made of what there is of them now)
+        (self.gone, self.apart) = (0, Default::default());
         self.person = Some(p);
         self.look = Some(look);
         self.apply();
@@ -176,7 +192,7 @@ impl NpcRig {
         RenderingServer::singleton().instance_attach_skeleton(inst.get_instance(), skel);
         inst.set_custom_aabb(from.get_custom_aabb());
         (self.anim, self.look, self.face_tex) = (None, None, None);
-        (self.top, self.bones, self.person) = (of.top, of.bones.clone(), Some(p.clone()));
+        (self.top, self.bones, self.person, self.measure) = (of.top, of.bones.clone(), Some(p.clone()), of.measure);
     }
 
     /// Keep only the parts moved by some of the bones: the arms one sees of oneself, or
@@ -240,9 +256,50 @@ impl NpcRig {
         if let (Some(p), Some(s)) = (&self.person, self.skel) {
             let mut rs = RenderingServer::singleton();
             for i in self.bones.iter().map(|b| *b as usize) {
-                rs.skeleton_bone_set_transform(s, i as i32, conv::xf(&fr.skin(&p.rest, i), 1.0 / 32.0));
+                rs.skeleton_bone_set_transform(s, i as i32, conv::xf(&self.moves(fr, &p.rest, i), 1.0));
             }
         }
+    }
+    /// Where whatever hangs on that bone goes, metres: as the pose has it; nowhere, if the part it belongs to is gone; or wherever that part is now.
+    fn moves(&self, fr: &Frames, rest: &Rest, i: usize) -> glam::Affine3A {
+        let m = fr.skin(rest, i);
+        let m = glam::Affine3A { translation: m.translation / 32.0, ..m };
+        if self.gone == 0 && self.apart.iter().all(|a| a.is_none()) {
+            return m;
+        }
+        let s = crate::milled::part_of(i);
+        if self.gone & 1 << s.i() != 0 {
+            // (a grain of dust in the socket)
+            return glam::Affine3A::from_scale_rotation_translation(glam::Vec3::splat(1e-4), glam::Quat::IDENTITY, fr.pos(s.bone()) / 32.0);
+        }
+        self.apart[s.i()].map_or(m, |x| x * m)
+    }
+    /// From now on nothing is seen of those parts (a bit for each: `droid::Seat`), whatever the body was made with; the others are where they belong.
+    pub fn without(&mut self, gone: u8) {
+        self.gone = gone;
+    }
+    pub fn gone(&self) -> u8 {
+        self.gone
+    }
+    /// That part goes on being theirs, and does what they do with it, but is drawn from another place: where the joint is now that it is on them by, in their own space, metres. `None`: it
+    /// is where it belongs.
+    pub fn draw_apart(&mut self, s: bloom_core::droid::Seat, joint: Option<glam::Affine3A>) {
+        self.apart[s.i()] = joint.zip(self.anim.as_ref()).map(|(j, a)| {
+            let on = a.frames.0[crate::milled::joint_of(s).i()];
+            j * glam::Affine3A { translation: on.translation / 32.0, ..on }.inverse()
+        });
+    }
+    /// What an android in the studio is put together out of, as the animator wants to know it.
+    pub fn made_of(&self) -> Option<bloom_core::anim::servo::Make> {
+        self.make
+    }
+    /// What they are put together from, if they were put together.
+    pub fn figure(&self) -> Option<&bloom_core::droid::form::Figure> {
+        self.look.as_ref()?.droid.as_deref()
+    }
+    /// What they were built from, and the picture on it: for whoever cuts something out of it.
+    pub fn stuff(&self) -> Option<(&PersonMesh, &Gd<MeshInstance3D>)> {
+        self.person.as_ref().zip(self.inst.as_ref())
     }
 
     /// Pose the body; and paint the face again only if anyone is close enough to read it, and no oftener than every so many seconds: a
@@ -265,9 +322,10 @@ impl NpcRig {
             Some(a) => a.frames.clone(),
             None => Frames::solve(&p.rest, &self.pose),
         };
+        let fr = self.pressing.as_ref().and_then(|q| q.frames(&fr)).unwrap_or(fr);
         let mut rs = RenderingServer::singleton();
         for i in self.bones.iter().map(|b| *b as usize) {
-            rs.skeleton_bone_set_transform(skel, i as i32, conv::xf(&fr.skin(&p.rest, i), 1.0 / 32.0));
+            rs.skeleton_bone_set_transform(skel, i as i32, conv::xf(&self.moves(&fr, &p.rest, i), 1.0));
         }
         let key = self.face.key();
         if key != self.face_key && self.face_due.is_none_or(|t| std::time::Instant::now() >= t) {
@@ -376,7 +434,7 @@ impl NpcRig {
     /// `lose=torso` for only a head), what is there instead (`mix=right_arm:labor:0`), what it has been sprayed with (`coat=5`), and what it has on (`wear=nanuniform,lobecap`).
     /// What it is called, what it is, and how tall.
     #[func]
-    fn build_droid(&mut self, o: VarDictionary) -> VarDictionary {
+    pub fn build_droid(&mut self, o: VarDictionary) -> VarDictionary {
         use bloom_core::droid::{code::Cast, form::Figure, founder, Class, Droid, Limb, Lump, Seat};
         let st = |k: &str| o.get(k).map(|v| v.to_string()).unwrap_or_default();
         let n = |k: &str, or: u32| st(k).parse::<u32>().unwrap_or(or);
@@ -405,6 +463,8 @@ impl NpcRig {
         // (and however else it has fared: `parts::fared`)
         Seat::ALL.into_iter().for_each(|s| if let Some(l) = d.limb_mut(s) { crate::parts::fared(l, &o) });
         let cast = Cast::of(&founder(class, &mut r));
+        // (and whatever has been done to all of it at once)
+        crate::pressed::undergone(&mut d, &o);
         self.make = Some(bloom_core::anim::servo::Make::of(&d, &cast));
         let mut l = PersonLook::reference(d.model().build.person(cast.size));
         l.outfit = Default::default();
@@ -854,4 +914,65 @@ fn part_of(n: &str) -> Option<(Part, bool)> {
 /// Somebody of middling health, for the studio.
 fn a_constitution() -> bloom_core::genome::Med {
     Pheno::of(&Genome::founder(&HUMAN, &Population::default(), false, &mut Rng::new(3))).med
+}
+
+// ------------------------------------------------------------------ in a press (`pressed.rs`, `droid::pressed`)
+
+impl NpcRig {
+    /// They are to go into a press, and will be so and so when it has done with them. Somebody else works that out while they are still on the way: some tenths
+    /// of a second. (Whoever is a block already is not pressed again.)
+    pub fn press_soon(&mut self, due: Due) {
+        if self.pressing.as_ref().is_some_and(|p| p.due == due) || self.figure().is_none_or(|f| f.pressed.is_some()) {
+            return;
+        }
+        self.press_off();
+        self.pressing = self.person.as_ref().map(|p| Box::new(Pressing::soon(p, due)));
+    }
+    /// Is that ready? `wait`: stand still until it is (for the studio).
+    pub fn press_ready(&mut self, wait: bool) -> bool {
+        self.pressing.as_mut().is_some_and(|p| p.ready(wait))
+    }
+    /// The walls, the jaws, the rolls or the flames as they stand just now (`Held::crush`; nothing, if there are none), and how far they have been folded up
+    /// (`Held::fold`). `own`: from the metres of the machine to their own. After they have been posed, and before `show`. False as long as it is not ready.
+    pub fn press(&mut self, c: Option<&Crush>, fold: f32, own: &glam::Affine3A) -> bool {
+        let (Some(p), Some(inst), Some(skel)) = (&mut self.pressing, &mut self.inst, self.skel) else { return false };
+        match c {
+            Some(c) => p.walls(inst, skel, c, fold, own),
+            None => { p.off(inst, skel); false }
+        }
+    }
+    /// Nobody is going to press them after all.
+    pub fn press_off(&mut self) {
+        if let (Some(mut p), Some(inst), Some(skel)) = (self.pressing.take(), &mut self.inst, self.skel) {
+            p.off(inst, skel);
+        }
+    }
+}
+
+#[godot_api(secondary)]
+impl NpcRig {
+    /// For the studio: in a press, so far along (`k`, 0 .. 1), by what is done there: `how` one of cube, plate, slag, strips; `side`, `much`, `press_seed`, `lot`. Says where
+    /// the middle of the chamber is, in the space they stand in, and half the way between its walls.
+    #[func]
+    fn press_show(&mut self, o: VarDictionary) -> VarDictionary {
+        let n = |k: &str, d: f32| o.get(k).and_then(|v| v.to_string().parse::<f32>().ok()).unwrap_or(d);
+        let how = o.get("how").and_then(|v| Pressure::by_name(&v.to_string())).unwrap_or(Pressure::Cube);
+        let (k, much, seed) = (n("k", 1.0), n("much", 0.5), n("press_seed", 1.0) as u32);
+        let Some(size) = self.figure().map(|f| bloom_core::droid::pressed::size_of(f, how, glam::Vec3::splat(n("side", 0.0)), much, seed)) else { return VarDictionary::new() };
+        self.press_soon(Due { how, size, much, seed, lot: Some(n("lot", 0.0) as u32).filter(|l| *l > 0) });
+        self.press_ready(true);
+        let Some((h, s)) = self.pressing.as_ref().and_then(|p| p.done()).map(|r| (r.far.half, r.far.shut)) else { return VarDictionary::new() };
+        let over = |a: f32, b: f32| ((k - a) / (b - a)).clamp(0.0, 1.0);
+        let to = |a: f32, b: f32, i: usize| h[i] * 1.25 + (s[i] - h[i] * 1.25) * over(a, b);
+        let mut c = Crush { room: glam::Affine3A::from_translation(glam::Vec3::Y * (h.y + 0.05)), from: h, now: glam::Vec3::splat(9.0), fill: 0.0, nip: None, heat: 0.0, line: -9.0, through: false, torn: 0.0 };
+        match how {
+            Pressure::Cube => (c.now, c.fill) = (glam::Vec3::new(to(0.30, 0.55, 0), to(0.55, 0.86, 1), to(0.42, 0.68, 2)), over(0.80, 1.0)),
+            Pressure::Slag => (c.now, c.heat, c.line) = (h + glam::Vec3::new(0.5, 0.0, 0.5), over(0.0, 0.2), h.y * (2.0 * much * over(0.1, 1.0) - 1.0)),
+            // (they come through feet first)
+            _ => (c.now.z, c.fill, c.nip, c.through, c.torn) = (size.z * 0.5, 1.0, Some((h.y * 1.08 * (2.0 * over(0.1, 0.95) - 1.0), 0.9)), true, if how == Pressure::Strips { 0.042 } else { 0.0 }),
+        }
+        self.press(Some(&c), over(0.0, 0.30), &glam::Affine3A::IDENTITY);
+        self.apply();
+        vdict! { "mid" => conv::v3(c.room.translation.into()), "now" => conv::v3(c.now), "half" => conv::v3(h), "nip" => c.nip.map_or(-9.0, |n| n.0) }
+    }
 }

@@ -33,6 +33,8 @@ const SMALL: f32 = 0.64;
 pub struct Palms {
     /// whom one has between one's hands
     pub id: Option<Id>,
+    /// one has hold of them, and whatever they were in has not let go yet: both hands are at it, and there is nothing between them (`heads.rs`)
+    pub yet: bool,
     /// and a piece of somebody, in one of them or in both
     pub part: Option<Lump>,
     /// as whom, and in which state, the doubles are dressed
@@ -89,12 +91,18 @@ impl Palms {
         let of = self.id.zip(cast).and_then(|(id, c)| {
             let rig = c.doll_in_hand(id)?.0.bind();
             let q = rig.anim.as_ref()?;
-            Some(if q.has_trunk() { (2.0 * q.shape.torso(3.0).hw + 1.0, true) } else { (q.shape.head_w, false) })
+            Some(if q.has_trunk() { (2.0 * q.shape.torso(3.0).hw + 1.0, true, None) } else { (q.shape.head_w, false, q.shape.block.map(|eyes| (q.shape.h, eyes))) })
         });
         match (of, &self.part) {
-            (Some((wide, trunk)), _) => {
+            (Some((wide, trunk, block)), _) => {
                 // (while one talks to it there is a window across the lower part of the picture: over that)
-                let mid = Vec3::new(0.0, h - (if trunk { 11.0 - 7.0 * u } else { 3.6 - 5.6 * u }) * k, -21.0 * k);
+                let low = match block {
+                    // (a block is held so that one sees over it; and while one talks to whoever is in there, so that their eyes are before one's own)
+                    Some((tall, eyes)) => { let (at, up) = (2.4 + tall * 0.5 * SMALL, (eyes - tall * 0.5) * SMALL); (at + (up - at) * u) / k }
+                    None if trunk => 11.0 - 7.0 * u,
+                    None => 3.6 - 5.6 * u,
+                };
+                let mid = Vec3::new(0.0, h - low * k, -21.0 * k);
                 for side in [-1.0f32, 1.0] {
                     a.present(side > 0.0, mid + Vec3::new(side * (wide * 0.5 * SMALL + 0.6), -1.3 * k, 0.8), w, 0.10);
                 }
@@ -127,6 +135,9 @@ impl Palms {
     /// `look` is where one is looking, `vel` how one is going; `rides`: one's hands are on the reins, and it is in one's lap.
     #[allow(clippy::too_many_arguments)]
     pub fn show(&mut self, dt: f32, arms: &mut Gd<NpcRig>, full: &mut Gd<NpcRig>, cast: &mut Cast, look: Vec3, vel: Vec3, rides: bool, light: &Lit) {
+        // (a thing that has been pressed is taken by its sides, whatever it was)
+        let broad = self.part.as_ref().filter(|l| l.pressed.is_some()).map_or(0.0, |l| { let (lo, hi) = l.bulk(); (hi.x - lo.x) * 16.0 + 0.5 });
+        if let Some(a) = &mut full.bind_mut().anim { a.broad = broad; }
         for (i, (on, inset, layer)) in [(&mut *arms, Vector2::new(ARM_LENS, 0.92), 1), (&mut *full, Vector2::new(1.0, 0.0), 2)].into_iter().enumerate() {
             let held = on.bind().anim.as_ref().map(|a| ([a.grip(false), a.grip(true)], a.eye_pos()));
             let l = self.part.as_ref().filter(|_| !rides);
@@ -137,7 +148,7 @@ impl Palms {
             }
         }
 
-        let Some(id) = self.id else {
+        let Some(id) = self.id.filter(|_| !self.yet) else {
             self.let_go();
             cast.palmed = None;
             return;
@@ -173,6 +184,9 @@ impl Palms {
         let tall = rig.bind().anim.as_ref().map_or(13.0, |a| a.shape.h);
         // (in the arms that one sees oneself it looks at where one is looking from, and that does not lean)
         let near_by = arms.bind().anim.as_ref().map(|a| { let eye = Vec3::new(0.0, a.shape.h * 0.925, 0.0); (metres(looks_up(between(a, tall), eye, tall)), eye / 32.0) });
+        // (and in those that everybody else sees it is as broad as it is)
+        let broad = rig.bind().anim.as_ref().filter(|a| a.shape.block.is_some()).map_or(0.0, |a| a.shape.head_w * 0.5 + 0.5);
+        if let Some(a) = &mut full.bind_mut().anim { a.broad = broad; }
         let sits = full.bind().anim.as_ref().map(|a| (metres(a.cradle(tall)), a.frames.pos(B::Pelvis) / 32.0, a.shape.s));
         let (Some((at, eyes)), Some((body, hips, s))) = (near_by, sits) else { return };
         self.at = at;

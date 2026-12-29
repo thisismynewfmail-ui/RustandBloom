@@ -1,11 +1,11 @@
 # The windows about androids
 
 **Code:** what one may tell an android and what it makes of itself, `life/bidding.rs`; everything the pages ask, `bloom_godot/src/droids.rs`.
-The pages: `godot/scripts/ui/droid.gd` (one of them), `godot/scripts/ui/works.gd` (a machine at a works), `godot/scripts/ui/showroom.gd`,
-`godot/scripts/ui/yard.gd`. What they have in common, `godot/scripts/ui/droid_page.gd`; a part in a slot and the card about it,
+The pages: `godot/scripts/ui/droid.gd` (one of them), `godot/scripts/ui/works.gd` (a machine at a factory), `godot/scripts/ui/showroom.gd`,
+`godot/scripts/ui/another.gd` (somebody made a second time). What they have in common, `godot/scripts/ui/droid_page.gd`; a part in a slot and the card about it,
 `godot/scripts/ui/droid_card.gd`; the page F2 has for them, `godot/scripts/ui/droid_leaf.gd`; the overseer's tool, `godot/scripts/ui/droid_bench.gd`.
-**Seen in the game:** the right button at any android, with nothing in one's hand, or F; *Parts* in the talk window and in F2; the machines, plinths, racks and the press of the
-[two houses](androids-places.md); F6, *Androids*.
+**Seen in the game:** the right button at any android, with nothing in one's hand, or F; *Parts* in the talk window and in F2; the machines, plinths and racks of the
+[two houses](androids-places.md); F6, *Androids*. The four pages of the scrap works are with [the scrap works](scrap-works.md), and stand on the same `DroidPage`.
 
 ## The idea
 
@@ -79,8 +79,8 @@ is how a works shows what one would get. Pictures are drawn from the part's own 
 
 ### The two houses
 
-`Stage::opens` says which piece of furniture opens which page, and with which verb: benches, frames and booths of a works *See what can be mended*, plinths *See who is for sale*, racks, heaps and
-the press of a yard *See what there is*. It is always the first of the verbs there. The others (`Verb`) are still to be had with the second key.
+`Stage::opens` says which piece of furniture opens which page, and with which verb: benches, frames and booths of a factory *See what can be mended*, plinths *See who is for sale*, racks and
+bins *See what there is*; and in a scrap works a desk *Stand to the levers* (`counter_at`). It is always the first of the verbs there. The others (`Verb`) are still to be had with the second key.
 
 * **A machine** finds what is in one's bag, and on whoever is with one (`Stage::bench_parts`). What each could be made here, and for how much, is `Bench::comes_to`: a house can be no better than whoever stands at its
   benches, and the page says so before one pays (`best`, `rough`, `busy`). Nothing is mended by a window. What one pays for is a ticket ([parts](androids-parts.md)), it takes the hours it takes, and whoever it is
@@ -89,7 +89,9 @@ the press of a yard *See what there is*. It is always the first of the verbs the
   becomes of them at the hands of whoever has them (`Society::turns_the_governor`, [people and androids](androids-and-people.md)), and tightening it asks twice.
 * **The showroom** has whoever stands there with a ticket on, seen as they are; and out of the book, whatever can be made. For those `Stand` keeps a plinth of its own, where a new one is put together and turns.
   Whoever has been ordered is begun at once and is somebody from the first hour; how far they have got stands under the glass, and a press takes one through to the bench.
-* **The yard** has loose parts, heads that look back, what it is short of this week (`Stage::wanted_here`, the same as on the board by the gate), and the belt.
+* **Twice.** Where they are made another one is made of somebody as well: the last tab of a machine's page leads to a form (`godot/scripts/ui/another.gd`, `bloom_godot/src/another.rs`), on which stands whose it is, what is wanted and what
+  that costs; one can ask her what she makes of it, which nobody has to; and while it is being done one looks on and sees what is on the wire. What it is, and what becomes of the two: [machines that run on somebody's head](machines-with-heads.md).
+* **The racks and bins** open the Store, in the factory as over the scrap works (`godot/scripts/ui/works_store.gd`): what hangs there, whose it was, heads that look back, and what the house is short of this week (`Stage::wanted_here`, the same as on the board by the gate).
 
 Selling one is the same everywhere: `Stage::bid_for` says what the house one is standing in would give, or why it would not, and `sell_off` hands it over (`Stage::part_with`).
 
@@ -115,7 +117,7 @@ and sleep, and gives orders through `droid_bid`; below those who walk along are 
 * put words into the mouth of somebody who is switched off. There is nobody in.
 * give an id with a stroke in it to anything but a place for a thing: those answer when the button goes down, and can be dropped on.
 * ask the stage for a picture. They are drawn without it.
-* reckon a price on a page. What a grade costs, what a yard gives and what a house pays is asked of the library each time, so that the page and the counter cannot differ (`as_the_page_has_it`).
+* reckon a price on a page. What a grade costs, what a scrap works gives and what a house pays is asked of the library each time, so that the page and the counter cannot differ (`as_the_page_has_it`).
 
 ## Tests
 
@@ -129,5 +131,5 @@ And look at them, each by itself, with somebody of any kind set down for it (`ma
 
 ```bash
 tools/shot.sh out.png 1280x720 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 screen=droid make=class:nandroid,lose:right_arm,mine:1
-tools/shot.sh out.png 1280x720 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 screen=yard page=1
+tools/shot.sh out.png 1280x720 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 screen=works page=1
 ```

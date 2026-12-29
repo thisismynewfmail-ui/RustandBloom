@@ -15,6 +15,7 @@ mod cut;
 mod ground;
 mod run;
 mod paper;
+mod soot;
 mod wild;
 use cut::{ramp, ramp_hard, ramp_soft, tones};
 use run::Way;
@@ -2105,7 +2106,7 @@ fn rail(x: i32, y: i32, w: i32) -> Option<i32> {
 
 /// Every painting there is: the first ones here, then what is built with and what grows.
 fn every() -> impl Iterator<Item = &'static (&'static str, Paint)> {
-    LIST.iter().chain(build::LIST).chain(wild::LIST).chain(paper::LIST)
+    LIST.iter().chain(build::LIST).chain(wild::LIST).chain(paper::LIST).chain(soot::LIST)
 }
 
 /// All textures in layer order. After the paintings come the lamps among them once more, as they look when they are out.
@@ -2159,6 +2160,7 @@ pub fn shuffles(layer: u16) -> bool {
             "grass_top", "grass_side", "dirt", "coarse_dirt", "gravel", "mud", "sand", "red_sand", "clay", "moss", "snow", "stone", "deepstone", "granite", "basalt", "limestone",
             "chalk", "marble", "black_marble", "slate_rock", "moss_rock", "lichen_rock", "obsidian", "cinder", "cinder_red", "magma", "ash", "salt_crust", "cracked_earth", "peat", "podzol", "litter",
             "needles", "glacier", "frost_soil", "glow_moss", "mycelium", "green_wall", "concrete", "concrete_dark", "concrete_white", "asphalt", "terrazzo", "carpet_office", "hedge", "bio_flesh", "bio_vein", "bio_bone",
+            "umber", "hide_black",
         ];
         names().map(|n| set.contains(&n) || n.starts_with("plaster_") || n.starts_with("leaves_") || n.starts_with("ore_")).collect()
     })

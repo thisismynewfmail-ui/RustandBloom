@@ -68,7 +68,7 @@ pub enum Ask {
     Fit(Lump),
     /// put together
     Make,
-    /// and taken apart
+    /// and taken apart: so it stands in worlds from before there was a works for that (`mill::fitted`)
     Undo,
 }
 /// A ticket: whose it is, what is to be done, and how far that has got.
@@ -284,7 +284,7 @@ impl Society {
     }
     /// Has that been left somewhere already?
     pub(super) fn being_seen_to(&self, id: Id, at: Option<Seat>) -> bool {
-        self.works.jobs.iter().any(|j| !j.ready() && match j.what { Held::On(i, s) => i == id && at.is_none_or(|a| a == s || a == Seat::Torso || s == Seat::Torso), Held::New(i, _) => i == id, Held::Part(_) => false })
+        self.being_copied(id).is_some() || at.is_none() && self.p(id).droid.as_ref().is_some_and(|d| d.berth.line().is_some()) || self.works.jobs.iter().any(|j| !j.ready() && match j.what { Held::On(i, s) => i == id && at.is_none_or(|a| a == s || a == Seat::Torso || s == Seat::Torso), Held::New(i, _) => i == id, Held::Part(_) => false })
     }
     /// Something of its own make for a place where there is none, with nothing made of it yet: a frame, and a number.
     pub(super) fn one_like_it(&self, id: Id, at: Seat) -> Option<Limb> {
@@ -314,9 +314,8 @@ impl Society {
     /// Somewhere to lay them: a bench that nobody is on, or a frame, for whoever is too long for one.
     fn free_stand(&self, l: Place, id: Id) -> Option<Prop> {
         let d = self.p(id).droid.as_deref()?;
-        let yard = self.arch(l) == RECYCLER;
         let long = d.torso.is_some() && d.tall() > LONG;
-        let kinds: &[u16] = if yard { &[p::CONVEYOR] } else if long { &[p::DIAGNOSTIC_FRAME, p::CHARGING_POST] } else { &[p::ASSEMBLY_BENCH, p::DIAGNOSTIC_FRAME] };
+        let kinds: &[u16] = if long { &[p::DIAGNOSTIC_FRAME, p::CHARGING_POST] } else { &[p::ASSEMBLY_BENCH, p::DIAGNOSTIC_FRAME] };
         let mut taken: Vec<u32> = self.works.jobs.iter().filter(|j| j.lot == l).map(|j| j.stand).collect();
         taken.extend(self.towns[l.0 as usize].folk.iter().filter_map(|i| match self.p(*i).droid.as_ref()?.berth { Berth::Set(q, _) => Some(q), _ => None }));
         let door = Vec3::from(self.entry(l));
@@ -395,11 +394,8 @@ impl Society {
         }
         while now - self.works.seen >= QUARTER {
             self.works.seen += QUARTER;
-            for (l, makes) in &v {
+            for (l, _) in &v {
                 self.at_the_benches(*l, (QUARTER / HOUR) as f32);
-                if !makes {
-                    self.in_the_yard(*l);
-                }
             }
         }
     }
@@ -632,10 +628,6 @@ impl Society {
         let j = &self.works.jobs[k];
         let done = 1.0 - (j.left / j.hours).clamp(0.0, 1.0);
         let (f, stand) = (j.hands, j.prop());
-        if j.ask == Ask::Undo {
-            self.comes_apart(k, done);
-            return;
-        }
         let Held::New(id, _) = j.what else { return };
         let fitted = self.p(id).droid.as_ref().map_or(0, |d| d.all().count() - 1);
         let mut on = fitted;
@@ -686,10 +678,8 @@ impl Society {
         let rough = self.bench_of(j.lot).is_some_and(|b| b.rough);
         let mut r = Rng::new(hash(self.seed, &[j.id as i64, 0xD0E]));
         match (&j.what, &j.ask) {
-            (_, Ask::Undo) => {
-                self.works.jobs.remove(k);
-                self.comes_to_the_end(&j);
-            }
+            // (nobody is taken to pieces on a bench any more: `mill`)
+            (_, Ask::Undo) => { self.works.jobs.remove(k); }
             (Held::Part(x), ask) => {
                 let mut x = *x;
                 worked(&mut x.limb, ask, rough, &mut r);
@@ -716,6 +706,10 @@ impl Society {
                 let boss = self.p(id).droid.as_ref().map_or(0, |d| d.owner);
                 let by = if j.who != 0 && j.who != id { j.who } else if boss != 0 { boss } else { j.hands };
                 let how = if by == j.hands { Leave::Trust } else { Leave::Papers };
+                if self.p(id).droid.as_ref().is_some_and(|d| d.pressed.is_some()) {
+                    // (whatever it was that one asked for: they are cut out of the block first)
+                    self.is_opened(id, by);
+                }
                 match ask {
                     Ask::Fit(x) => {
                         // what was there goes into the bin for it, and is theirs to sell
@@ -800,7 +794,7 @@ impl Society {
         let s = Stack { owner: 0, ..s };
         let left = match self.lots.get_mut(&l) { Some(f) => f.stock.add(s), None => Some(s) };
         if let Some(x) = left.and_then(|s| s.lump) {
-            self.pressed(l, &x);
+            self.is_thrown_away(l, *x);
         }
     }
 
@@ -1095,6 +1089,11 @@ impl Stage {
             let Some(d) = q.droid.as_ref().filter(|_| q.alive()) else { continue };
             let free = |s: &Seat| !self.soc.being_seen_to(id, Some(*s));
             v.extend(d.all().filter(|(s, _)| free(s)).map(|(s, l)| OnBench { which: Which::Fitted(id, s), limb: *l, whose: q.given.clone(), there: true }));
+            if let Some(b) = d.block() {
+                // (whatever is in the block they cut out of it before they mend it: the trunk first, and the rest hangs on that)
+                v.extend(b.ruins().into_iter().filter(|(s, _)| makes && *s == Seat::Torso && free(s)).map(|(s, l)| OnBench { which: Which::Fitted(id, s), limb: l, whose: format!("{}, {}", q.given, b.how.inside()), there: true }));
+                continue;
+            }
             v.extend(d.lacks().filter(|s| makes && free(s)).filter_map(|s| Some(OnBench { which: Which::Fitted(id, s), limb: self.soc.one_like_it(id, s)?, whose: q.given.clone(), there: false })));
         }
         v
@@ -1102,7 +1101,7 @@ impl Stage {
     /// What would have to be made for a place where there is nothing, if that is what is meant.
     fn to_be_made(&self, w: Which) -> Option<Limb> {
         let Which::Fitted(id, s) = w else { return None };
-        self.soc.p(id).droid.as_ref().filter(|d| d.lacks().any(|q| q == s))?;
+        self.soc.p(id).droid.as_ref().filter(|d| d.pressed.is_none() && d.lacks().any(|q| q == s))?;
         self.soc.one_like_it(id, s)
     }
     /// The part itself, wherever it is, and whether it may be left there.
@@ -1112,7 +1111,8 @@ impl Stage {
             Which::Slot(i) => self.soc.p(by).bag.slots.get(i).and_then(|s| s.as_ref()).and_then(|s| s.lump.as_ref()).map(|l| l.limb).filter(|l| l.soul == 0).ok_or_else(gone),
             Which::Fitted(id, s) => {
                 let q = self.soc.p(id);
-                let l = q.droid.as_ref().and_then(|d| d.limb(s)).copied().or_else(|| self.to_be_made(w)).ok_or_else(gone)?;
+                let inside = || q.droid.as_ref()?.block()?.ruins().into_iter().find(|r| r.0 == s).map(|r| r.1);
+                let l = q.droid.as_ref().and_then(|d| d.limb(s)).copied().or_else(|| self.to_be_made(w)).or_else(inside).ok_or_else(gone)?;
                 if self.soc.being_seen_to(id, Some(s)) {
                     return Err(format!("They have that written down already: {}'s {}.", q.given, s.name()));
                 }
@@ -1170,6 +1170,10 @@ impl Stage {
         if new && bench.rough {
             return Err(format!("They mend what there is, here. For a new {} one would have to go to a works.", part.seat.kind()));
         }
+        let block = match what { Which::Fitted(id, _) => self.soc.p(id).droid.as_ref().is_some_and(|d| d.pressed.is_some()), _ => false };
+        if block && bench.rough {
+            return Err("They have nothing here to cut that open with. For that one would have to go to a works.".into());
+        }
         if !new && !bench.takes(&part) {
             return Err(TOO_FAR_GONE.into());
         }
@@ -1182,6 +1186,8 @@ impl Stage {
             return Err("There is nothing the matter with it.".into());
         }
         let coins = if bench.rough { (coins * ROUGH).max(1.0) } else { coins };
+        // (and first they have to be got out of it)
+        let (coins, hours) = if block { (coins + 18.0, hours + 6.0) } else { (coins, hours) };
         let ask = if new { Ask::Fit(Lump::from(Limb { grade: best.max(1), ..part })) } else { Ask::Mend(best) };
         let bill = self.leave_it(by, l, what, ask, Bill { coins, hours })?;
         if by == PLAYER && best < to {
@@ -1205,7 +1211,7 @@ impl Stage {
         self.leave_it(by, l, what, Ask::Spray(coat), Bill { coins: 6.0, hours: 0.5 })
     }
     /// Somebody is handed over the counter, by whoever has the papers for them, for what they bring. In a works they stand in the window from now
-    /// on; in a yard they are taken to pieces when it is their turn, and are a head on a shelf. (`scrap_droid` is the end of them.)
+    /// on; in a scrap works they are told to stand over there, and what comes after that is not to be seen from the counter (`mill`).
     pub fn part_with(&mut self, by: Id, l: Place, id: Id) -> Result<f32, String> {
         let q = self.soc.p(id);
         let given = q.given.clone();
@@ -1418,8 +1424,8 @@ impl Stage {
         if self.soc.works.jobs.is_empty() {
             return;
         }
-        let v: Vec<(Id, Prop, Id, Place, bool, bool)> = self.soc.works.jobs.iter().filter(|j| !j.ready()).filter_map(|j| Some((j.whom()?, j.prop(), j.hands, j.lot, matches!(j.what, Held::New(..)), j.ask == Ask::Undo))).collect();
-        for (id, q, hands, l, new, undo) in v {
+        let v: Vec<(Id, Prop, Id, Place, bool)> = self.soc.works.jobs.iter().filter(|j| !j.ready()).filter_map(|j| Some((j.whom()?, j.prop(), j.hands, j.lot, matches!(j.what, Held::New(..))))).collect();
+        for (id, q, hands, l, new) in v {
             let Some(a) = self.get(id) else { continue };
             let (pos, moves) = (a.pos, !a.put && a.bound == super::live::Bound::Free && !matches!(a.react, React::Down { .. }));
             // (the books want to know whether they are still there)
@@ -1441,15 +1447,6 @@ impl Stage {
                 }
                 let was = j.way;
                 j.way += dt;
-                if undo && was <= 0.0 && moves && on && self.soc.walks_out(id) {
-                    // (it has seen the belt, and there is nothing in it any more that would make it go there)
-                    if let Some(a) = self.get_mut(id) {
-                        a.halt();
-                        a.react = React::Flee { from: foot, t: 14.0 };
-                        a.feel("fear", 0.8);
-                    }
-                    continue;
-                }
                 // over there on their own feet; and whoever cannot get through to it is lifted across in the end
                 if moves && on && !new && far > 1.3 && was < 50.0 {
                     // (told once, and again if anything has come between)
@@ -1866,7 +1863,8 @@ pub(super) mod tests {
         }
         until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands != 0 && j.left < j.hours)).expect("somebody has begun");
         s.put_android(ids[0], Berth::Free, away);
-        until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[1]) && j.hands != 0)).expect("and goes on with the next");
+        // (there may be two smiths, and then the next one has been begun long ago)
+        until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[1]) && j.hands != 0) && s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands == 0)).expect("and goes on with the next");
         assert!(s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands == 0 && j.left < j.hours));
     }
 
@@ -1963,7 +1961,8 @@ pub(super) mod tests {
         }
         let d = droid(&s, id);
         assert!(d.price.is_none() && d.firm != Some(w) && (d.firm == Some(y) || d.firm.is_none()), "{:?}", d.firm);
-        assert!(d.firm.is_none() || s.works.jobs.iter().any(|j| j.has(id) && j.ask == Ask::Undo && j.lot == y));
+        // (they stand in the hall of the scrap works then, and wait to be called)
+        assert!(d.firm.is_none() || d.berth.line().is_some());
         in_order(&s);
     }
 

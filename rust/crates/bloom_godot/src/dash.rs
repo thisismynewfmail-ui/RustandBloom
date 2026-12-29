@@ -5,14 +5,15 @@ use crate::conv;
 use crate::world::BloomWorld;
 use bloom_core::anim::clip::Act;
 use bloom_core::civ::arch::Cat;
-use bloom_core::life::hands::{Box_, BELT};
-use bloom_core::life::item::{Tool, What};
+use bloom_core::life::hands::{Aim, Box_, BELT};
+use bloom_core::life::item::{self, Tool, What};
 use bloom_core::life::person::PLAYER;
 use bloom_core::life::space;
 use bloom_core::life::talk;
 use bloom_core::world::chart::{self, House, Layers, View};
 use bloom_core::world::chunk::Reader;
 use bloom_core::world::map::{mi, Biome, CELL};
+use bloom_core::world::props::{self, Use};
 use bloom_core::world::weather::Local;
 use godot::prelude::*;
 
@@ -157,10 +158,14 @@ impl BloomWorld {
     fn use_from(&mut self, i: i64) -> VarDictionary {
         let (i, slot) = (i.max(0) as usize, self.play.slot);
         let mut act = None;
+        let mut then = None;
         let d = self.stage(|st| {
             let mut d = VarDictionary::new();
             let Some(s) = st.me().bag.slots.get(i).cloned().flatten() else { return d };
+            let sheet = item::prop_of(s.id).is_some_and(|k| matches!(props::DEFS[k as usize].what, Use::Read(_)));
             match s.def().kind {
+                // (as when one has it in the hand: a ticket is a ticket, and no page out of a book; and a box with a voice in it says something)
+                _ if s.text.is_some() && (sheet || s.id == item::VOICE_BOX) => then = st.by_hand(i, &Aim::None, 0.0),
                 What::Food { .. } | What::Heal(_) => {
                     if let Some(m) = st.consume(i) {
                         d.set("say", m.as_str());
@@ -185,6 +190,9 @@ impl BloomWorld {
         });
         if let Some(a) = act {
             self.play.gesture(a, 1.0);
+        }
+        if let Some(t) = then {
+            return self.then(t);
         }
         d.unwrap_or_default()
     }

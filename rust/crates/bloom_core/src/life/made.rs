@@ -75,6 +75,8 @@ impl Droid {
         }
         if g == Goal::Charge || self.berth.fixed() {
             self.charge = (self.charge + FILLS * hours).min(1.0);
+        } else if self.berth.line().is_some() {
+            // (there is current in the hooks, as much as keeps somebody awake: `mill::run`)
         } else {
             self.charge = (self.charge - self.draw(g) * hours).max(0.0);
         }
@@ -98,6 +100,9 @@ impl Droid {
             re(&mut p.by);
             p.limb.iter_mut().for_each(|l| l.rename(re));
         }
+        self.twin.iter_mut().for_each(|t| t.rename(re));
+        self.pressed.iter_mut().for_each(|q| q.rename(re));
+        self.marks.iter_mut().for_each(|m| m.rename(re));
         if let Berth::Held(w) | Berth::Bagged(w) = &mut self.berth {
             re(w);
         }
@@ -122,6 +127,10 @@ impl Lump {
     /// The box it fills, metres, hanging as it does on a body, with the middle of it at nought. Near enough, and asked many
     /// times a second: what there is to see of it (`form::loose`) takes a good deal longer.
     pub fn bulk(&self) -> (Vec3, Vec3) {
+        if let Some(how) = self.pressed {
+            let half = crate::droid::pressed::bulk(self, how);
+            return (-half, half);
+        }
         let s = self.limb.shape();
         let k = s.s;
         let arm = |s: &crate::body::shape::Shape| Vec3::new(4.2 * s.s, s.shoulder - s.wrist + s.hand_len + 0.6 * s.s, 5.0 * s.s);
@@ -339,13 +348,12 @@ pub(super) const DREAMS: [&str; 18] = [
 
 /// Which of a class somebody there would have for such work. What nobody of that class was drawn for, any of them has to do.
 fn pick(c: Class, role: Role, culture: u8, r: &mut Rng) -> u8 {
-    let v = book::models(c);
-    let any = v.iter().any(|m| m.jobs.contains(&role));
+    let any = book::sold(c).any(|(_, m)| m.jobs.contains(&role));
     if !any {
         return book::pick(c, culture, r);
     }
-    let w: Vec<f32> = v.iter().map(|m| m.common * if m.homes.is_empty() { 0.8 } else if m.homes.contains(&culture) { 1.6 } else { 0.12 } * match m.jobs.iter().position(|j| *j == role) { Some(k) => 1.0 / (1.0 + 0.3 * k as f32), Option::None => 0.03 }).collect();
-    r.weighted(&w) as u8
+    let w: Vec<f32> = book::sold(c).map(|(_, m)| m.common * if m.homes.is_empty() { 0.8 } else if m.homes.contains(&culture) { 1.6 } else { 0.12 } * match m.jobs.iter().position(|j| *j == role) { Some(k) => 1.0 / (1.0 + 0.3 * k as f32), Option::None => 0.03 }).collect();
+    book::sold(c).nth(r.weighted(&w)).map_or(0, |v| v.0)
 }
 
 /// The years get at it. What it does all day has worn the part it does it with; what came off was not always found again; and
@@ -679,7 +687,7 @@ fn settle(land: &Land, ti: usize, folk: &[Id], all: &mut Vec<Person>, lots: &mut
             continue;
         }
         let c = Class::ALL[r.weighted(&Class::ALL.map(|c| c.share()))];
-        let w: Vec<f32> = open.iter().map(|o| o.pull * suits(c, o.role) * if book::models(c).iter().any(|m| m.jobs.contains(&o.role)) { 1.6 } else { 1.0 }).collect();
+        let w: Vec<f32> = open.iter().map(|o| o.pull * suits(c, o.role) * if book::sold(c).any(|(_, m)| m.jobs.contains(&o.role)) { 1.6 } else { 1.0 }).collect();
         if w.iter().sum::<f32>() <= 1e-4 {
             // nobody has work for that kind here
             lost += 1;
@@ -762,7 +770,7 @@ fn settle(land: &Land, ti: usize, folk: &[Id], all: &mut Vec<Person>, lots: &mut
 
 /// Which kind one would ask for, for work that somebody has set their heart on.
 fn for_the(role: Role, r: &mut Rng) -> Class {
-    Class::ALL[r.weighted(&Class::ALL.map(|c| suits(c, role) * c.share().sqrt() * if book::models(c).iter().any(|m| m.jobs.contains(&role)) { 3.0 } else { 0.35 }))]
+    Class::ALL[r.weighted(&Class::ALL.map(|c| suits(c, role) * c.share().sqrt() * if book::sold(c).any(|(_, m)| m.jobs.contains(&role)) { 3.0 } else { 0.35 }))]
 }
 
 /// Give it its place among the staff, at a bench of its own if there is one that is only the proprietor's by default. Nobody
@@ -843,6 +851,10 @@ pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> Strin
     let years = ((clock.t - p.born) / (clock.year_days() as f64 * DAY)).max(0.0) as i32;
     let long = match years { 0 => "not been about for a year yet".to_string(), 1 => "been about for a year".into(), n => format!("been about for {n} years") };
     let mut s = format!("{}, {} by {}: {}. {up} has {long}, and is {} in {place}.", p.name(), an(m.name), m.maker, d.describe(), if p.role == Role::None { "nobody's in particular".into() } else { an(p.role.title()) });
+    // (there are two of that number, and nobody has made a secret of it)
+    if let Some(o) = d.twin().filter(|t| t.second && t.kind != super::double::Kind::Moved).and_then(|t| people.get(*t.others.first()? as usize)) {
+        s += &format!(" {up} was made out of {}, and is somebody else.", o.name());
+    }
     if !p.tags.is_empty() {
         s += &format!(" {up} is {}.", folk::traits(&p.tags));
     }
@@ -933,6 +945,7 @@ impl Society {
         let (on, why) = (d.on, match () {
             _ if !d.on && d.charge <= 0.0 => "there is nothing left in the cell",
             _ if !d.on => "somebody has switched it off",
+            _ if d.berth.line().is_some() => "it hangs in the scrap works",
             _ if d.berth.fixed() => "it has been fitted there",
             _ if d.berth.bearer().is_some() => "it is being carried",
             _ if d.price.is_some() => "there is a ticket on it",
@@ -940,6 +953,8 @@ impl Society {
         });
         // (one that is off is not company)
         let lot = if on { self.land.lot_at(at[0].floor() as i32, at[2].floor() as i32) } else { None };
+        // (nor is one who hangs under the floor of a house company for whoever stands on it)
+        let lot = lot.filter(|_| self.p(id).droid.as_ref().is_none_or(|d| d.berth.line().is_none()));
         self.people[id as usize].at = at;
         self.set(id, Errand { goal: Goal::Rest, lot, spot: u16::MAX, with: 0, set_out: now, arrive: now, until, from: at, to: at, why: why.into(), task: 0, haste: false });
         self.people[id as usize].doing = if on { Doing::Idle } else { Doing::Unconscious };
@@ -1058,6 +1073,11 @@ impl Society {
         self.people[i].refitted();
         self.learns_from_the_hand(id);
         self.thinks_of(id);
+        self.a_night_as_two(id);
+        if self.p(id).droid.as_deref().is_some_and(|d| d.marks.is_some()) {
+            let mut r = Rng::new(hash(self.seed, &[id as i64, (self.clock.t / DAY).floor() as i64, 0xA0F7]));
+            self.a_night_after(id, &mut r);
+        }
     }
     /// Whoever it belongs to pays for having it mended, if they have it to spare and there is anybody who can.
     pub(super) fn have_seen_to(&mut self, id: Id, s: Seat, to: u8) {
@@ -1554,6 +1574,8 @@ impl Stage {
         if d.go() == droid::Go::Not {
             // whoever has nothing to stand on lies there, or is held, or rolls (`berth`)
             self.lies(a, dt);
+        } else if let Some(at) = berth.line() {
+            self.hangs(a, at, dt);
         } else if berth == Berth::Free && !a.anchored {
             self.drift(a, Vec3::ZERO, dt);
         } else {
@@ -1751,6 +1773,7 @@ pub mod tests {
             }
         }
         for p in everyone(s) {
+            // (whoever is in a scrap works is written down in its town like anybody else, and is there where its books say: `mill`)
             assert!(at.contains_key(&p.id) && s.people[p.id as usize].id == p.id, "{} is written down nowhere", p.name());
             let d = p.droid.as_ref().expect("made");
             assert_eq!(d.head.soul, p.id);

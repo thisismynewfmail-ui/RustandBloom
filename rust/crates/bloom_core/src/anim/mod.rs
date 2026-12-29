@@ -7,9 +7,12 @@ pub mod clip;
 pub mod cloth;
 pub mod expr;
 pub mod gait;
+pub mod grasp;
+pub mod held;
 pub mod ik;
 pub mod laid;
 pub mod links;
+pub mod mask;
 pub mod reel;
 pub mod servo;
 pub mod wield;
@@ -60,6 +63,8 @@ pub enum Stance {
     Trot,
     /// Only a head.
     Head,
+    /// Something stronger than they are has hold of them (`held`).
+    Held,
 }
 
 /// How this particular person moves, from body and temperament.
@@ -155,6 +160,7 @@ struct Clutch {
     t: f32,
 }
 
+#[derive(Clone)]
 pub struct Animator {
     pub shape: Shape,
     pub rest: Rest,
@@ -162,6 +168,9 @@ pub struct Animator {
     pub pose: Pose,
     pub frames: Frames,
     pub face: FaceState,
+    /// whatever has hold of that face, and is not whoever it belongs to (`mask`); and what else is to be seen of the state they are in
+    pub mask: Option<bloom_mill::body::Mask>,
+    signs_for_mask: expr::Signs,
     /// How far the body would have to turn for the neck to be comfortable.
     pub want_turn: f32,
     /// Set for one frame when a foot lands: (side, speed)
@@ -223,6 +232,11 @@ pub struct Animator {
     plan: servo::Plan,
     /// what makes whoever was put together move as they do. Nobody else has any
     works: Option<Box<servo::Works>>,
+    /// half as broad as what they have between their hands, texels: nought, as long as that is no broader than a head
+    pub broad: f32,
+    /// what has hold of them, if anything has; and how they were when it let go
+    grip: Option<Box<held::Grip>>,
+    let_go: Option<(Box<Pose>, f32)>,
 }
 
 fn deg(v: f32) -> f32 {
@@ -256,7 +270,7 @@ fn ease(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 fn is_special(s: Stance) -> bool {
-    matches!(s, Stance::Crawl | Stance::Climb | Stance::Swim | Stance::Lie | Stance::Side | Stance::Fall | Stance::Hang | Stance::Down | Stance::Haul | Stance::Trot | Stance::Head)
+    matches!(s, Stance::Crawl | Stance::Climb | Stance::Swim | Stance::Lie | Stance::Side | Stance::Fall | Stance::Hang | Stance::Down | Stance::Haul | Stance::Trot | Stance::Head | Stance::Held)
 }
 
 /// Where the wrists of somebody hung by them are, right hand (mirror it for the left), as
@@ -277,6 +291,8 @@ impl Animator {
             pose,
             frames,
             face: FaceState::default(),
+            mask: None,
+            signs_for_mask: Default::default(),
             fs: FaceState::default(),
             want_turn: 0.0,
             footfall: None,
@@ -326,6 +342,9 @@ impl Animator {
             reels: Default::default(),
             plan: Default::default(),
             works: None,
+            broad: 0.0,
+            grip: None,
+            let_go: None,
             rest,
             shape,
         }
@@ -335,6 +354,11 @@ impl Animator {
     pub fn hit(&mut self, bone: B, dir: Vec3, force: f32) {
         if self.reels.has() {
             // (whoever has been told what it was, and where, knows better)
+            return;
+        }
+        self.blink = 0.24;
+        // (a head by itself has no back for it to go through, and no hips for that to turn about: it shuts its eyes. That is asked of its shape: in its first picture nobody has said yet how it gets about)
+        if !self.has_trunk() || self.shape.shoulder < 1.0 {
             return;
         }
         let f = (force / 12.0).min(4.0);
@@ -350,7 +374,6 @@ impl Animator {
         }
         self.shift.v += dir.x * 14.0 * f;
         self.lean.v += Vec3::new(-dir.z * 60.0 * f, 0.0, 0.0);
-        self.blink = 0.24;
     }
 
     /// Press a hand to a wound for a while.
@@ -487,6 +510,18 @@ impl Animator {
         let long = dt.max(1e-4);
         let dt = long.min(0.1);
         self.clock += dt;
+        // whoever is held is where that has them, and stands on nothing
+        let held;
+        let d = if self.is_held() {
+            held = self.gripped(dt, d);
+            &held
+        } else if d.stance == Stance::Held {
+            // (by something that nobody has said anything of yet: until then they stand there)
+            held = Drive { stance: Stance::Stand, ..*d };
+            &held
+        } else {
+            d
+        };
         // whoever was put together does whatever they do with what they are put together out of
         let (own, seen);
         let d = match d.make { Some(m) => { own = self.made(dt, d, m); &own } None => { self.born(); d } };
@@ -531,6 +566,11 @@ impl Animator {
             Some(w) => {
                 self.special = Follow::at(w);
                 w
+            }
+            // (there is no standing up in that, not even on the way into it)
+            None if self.is_held() => {
+                self.special = Follow::at(1.0);
+                1.0
             }
             None => self.special.to(if sp { 1.0 } else { 0.0 }, self.unhurried(), dt).clamp(0.0, 1.0),
         };
@@ -584,8 +624,13 @@ impl Animator {
         if let Some(m) = d.make {
             self.geared(&mut pose, dt, d, m);
         }
+        if d.stance == Stance::Held {
+            self.fastened(&mut pose, dt, d);
+        }
+        self.slackens(&mut pose, dt);
         self.pose = pose;
         self.frames = Frames::solve(&self.rest, &self.pose);
+        self.head_held();
         self.wheels(d);
         self.close_fists();
         self.secondary(long, d);
@@ -593,6 +638,10 @@ impl Animator {
         self.own_arm(0);
         self.own_arm(1);
         self.last_vel = d.vel;
+        // (every picture goes by the one before it. Whatever once came to no number at all would be nowhere to be seen for good: they begin again, as if they had only just come into sight)
+        if !(self.pose.shift.is_finite() && self.frames.0[B::Head.i()].is_finite() && self.frames.0[B::Pelvis.i()].is_finite()) {
+            *self = Animator::new(self.shape.clone(), self.style, true, self.shape.h.to_bits() as u64);
+        }
     }
 
     fn advance_phase(&mut self, v: f32, dt: f32, d: &Drive) {
@@ -1642,6 +1691,7 @@ impl Animator {
                 fr = Frames::solve(&self.rest, q);
                 self.look(q, &fr, dt, d, [if tug { -6.0 } else { 20.0 }, 0.0, 0.0], Vec3::ZERO);
             }
+            Stance::Held => self.held_pose(q, dt, d),
             _ => self.goes(q, st, dt, d, v),
         }
         if d.make.is_some() && matches!(st, Stance::Lie | Stance::Side) {
@@ -1676,11 +1726,11 @@ impl Animator {
         if let Some(c) = &mut self.cloth {
             let bed = d.seat * 32.0;
             let on = match d.stance {
-                Stance::Sit if self.sit.x > 0.5 => Under { floor: 0.0, seat: Some((bed, frames.pos(B::ShinL).z.max(frames.pos(B::ShinR).z) + 5.0 * k, 9.0 * k)), laid: 1.0 },
+                Stance::Sit if self.sit.x > 0.5 => Under { floor: 0.0, seat: Some((bed, frames.pos(B::ShinL).z.max(frames.pos(B::ShinR).z) + 5.0 * k, 9.0 * k)), laid: 1.0, held: false },
                 Stance::Floor => Under { laid: 1.0, ..Default::default() },
-                Stance::Lie => Under { floor: bed, laid: 1.0, seat: None },
+                Stance::Lie => Under { floor: bed, laid: 1.0, seat: None, held: false },
                 Stance::Side | Stance::Down => Under { floor: bed, ..Default::default() },
-                Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang => Under { floor: -999.0, ..Default::default() },
+                Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Held => Under { floor: -999.0, held: d.stance == Stance::Held, ..Default::default() },
                 _ => Under::default(),
             };
             c.step(rest, frames, &on, d.pos, yaw, d.vel, d.wind, dt);
@@ -1856,6 +1906,9 @@ impl Animator {
                 self.face.power = if (t * 7.1).fract() < 0.20 { 0.25 } else { 1.72 + 0.28 * (t * 23.0).sin() };
             }
         }
+        self.cries(d);
+        self.signs_for_mask = d.signs;
+        self.masked();
     }
 }
 
@@ -1972,7 +2025,7 @@ mod tests {
     fn every_action_solves_in_every_stance() {
         let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
         let mut a = someone();
-        for st in [Stance::Stand, Stance::Crouch, Stance::Crawl, Stance::Climb, Stance::Swim, Stance::Sit, Stance::Floor, Stance::Kneel, Stance::Lie, Stance::Side, Stance::Fall, Stance::Hang, Stance::Down, Stance::Haul, Stance::Trot, Stance::Head] {
+        for st in [Stance::Stand, Stance::Crouch, Stance::Crawl, Stance::Climb, Stance::Swim, Stance::Sit, Stance::Floor, Stance::Kneel, Stance::Lie, Stance::Side, Stance::Fall, Stance::Hang, Stance::Down, Stance::Haul, Stance::Trot, Stance::Head, Stance::Held] {
             for act in Act::ALL {
                 let mut d = drive(&g);
                 d.stance = st;

@@ -13,7 +13,9 @@ theirs: a lane one stove wide, a chapel roofed with ribs, a stair down to water.
 draws it, and a line in a table that says what the rest of the world needs to know.
 
 The tenth table is not one people's: `civ/own/machina.rs` has the two houses that Meridian and Kurogane both have, each in
-its own manner ([where androids are made, kept and taken apart](androids-places.md)). It comes after the other nine
+its own manner ([where androids are made, kept and taken apart](androids-places.md)). One of the two goes down under the street as far
+as others go up, is full of machines, and is drawn in files of its own, beginning with `civ/own/mill.rs`: how that is done, and how
+something is changed in it, is on the page about [the scrap works](scrap-works.md). The table comes after the other nine
 because the numbers of the others are in saved worlds. For the same reason what a people has been given since stands in a second
 table of its own (`since`, at the top of its file), and all of these come after `machina`: seven peoples have their watch houses and their seat
 of government there. **A new line goes to the end of the last table there is** (`TABLES` in `civ/own/mod.rs`; `ledger/buildings.txt` holds you to it).

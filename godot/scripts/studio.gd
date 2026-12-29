@@ -7,6 +7,7 @@ const Strip := preload("res://scripts/studio_strip.gd")
 const Arms := preload("res://scripts/studio_arms.gd")
 const Reels := preload("res://scripts/studio_reels.gd")
 const Droids := preload("res://scripts/studio_droids.gd")
+const Mill := preload("res://scripts/studio_mill.gd")
 
 var args := {}
 var shots := 0
@@ -37,6 +38,11 @@ func _ready() -> void:
 		"reels": Reels.fill(self, args)
 		"watch": _watch()
 		"droids": Droids.fill(self, args)
+		"mill": Mill.fill(self, args)
+		"pressed": await preload("res://scripts/studio_pressed.gd").fill(self, args)
+		"noise": await preload("res://scripts/studio_noise.gd").run(self, args)
+		"hall": await preload("res://scripts/studio_hall.gd").fill(self, args)
+		"works": await preload("res://scripts/studio_works.gd").fill(self, args)
 		"parts", "icons", "lying", "held", "shelf": await preload("res://scripts/studio_parts.gd").fill(self, args)
 	for i in 6:
 		await get_tree().process_frame

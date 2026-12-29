@@ -58,6 +58,12 @@ A hundred models are more than anybody can keep in one file. Each trade has its 
 | labour robots | `droid/labor.rs` | `droid/yard.rs`: plate, rams, chain, cages, tread | with the drawings | `droid/gang.rs`, `droid/relief.rs`, `droid/nights.rs` |
 | service machines | `droid/misc.rs`, `droid/trade.rs` | the same two | with the drawings | `droid/rovers.rs` (wheels), `droid/crawlers.rs` (scrap, pipes, a lamp that goes about), `droid/paws.rs` (four legs), `droid/trade_street.rs`, `droid/trade_hall.rs`, `droid/trade_night.rs` |
 
+**Those who work in the scrap works** are of no trade that sells anything: three makes (`droid/knackers.rs`), of which the trunk and the head are the works' own and the limbs whoever's they were, whole, in their own colours, with
+what it took to make them fit. They stand in the lists of the labour robots and the basic humanoids, and none of them is ever seen in a street (`book::sold`).
+
+**Somebody who is not in one piece.** `droid/pressed.rs` draws whoever has been between two walls: the same parts and the same clothes, folded, pushed in upon one another and driven into the mould, with their own face where it has got to.
+`droid/pieces.rs` has a head in the pieces that it is put together from, a skull, two eyes, the shell, the face, the hair in bunches, for [the machine that makes a second one](machines-with-heads.md).
+
 ## Adding to it
 
 * **A model:** a line at the END of its class's `MODELS` (saved worlds know them by their place), and whatever only it has:

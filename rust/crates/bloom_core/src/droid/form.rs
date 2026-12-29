@@ -19,8 +19,10 @@ use crate::body::skeleton::*;
 use crate::body::wardrobe::*;
 use crate::color::{Canvas, Rgb};
 use crate::rng::Rng;
-use glam::{Quat, Vec2, Vec3};
+use glam::{Affine3A, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
+
+pub use super::pieces::{kit_of, HeadKit, Strokes};
 
 /// What there is to see of an android, or of a piece of one: enough to build it from on another thread.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -32,16 +34,19 @@ pub struct Figure {
     pub on: bool,
     pub charge: f32,
     pub dread: f32,
+    /// all of it is one block, or a plate (`pressed.rs`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<Box<super::pressed::Pressed>>,
 }
 
 impl Figure {
     pub fn of(d: &Droid, cast: Cast, charge: f32) -> Figure {
-        Figure { head: Some(d.head), torso: d.torso, limbs: d.limbs, cast, on: d.on, charge, dread: d.dread }
+        Figure { head: Some(d.head), torso: d.torso, limbs: d.limbs, cast, on: d.on, charge, dread: d.dread, pressed: d.pressed.clone() }
     }
     /// Something with nobody in it. (A head may have, and then one sees that: the lamps behind its eyes are lit.)
     pub fn lump(l: &Lump) -> Figure {
         let awake = l.limb.soul != 0;
-        let mut f = Figure { head: None, torso: None, limbs: [None; 4], cast: Cast::plain(), on: awake, charge: awake as u8 as f32, dread: 0.0 };
+        let mut f = Figure { head: None, torso: None, limbs: [None; 4], cast: Cast::plain(), on: awake, charge: awake as u8 as f32, dread: 0.0, pressed: None };
         match l.limb.seat {
             Seat::Head => f.head = Some(l.limb),
             Seat::Torso => (f.torso, f.limbs) = (Some(l.limb), l.on),
@@ -54,12 +59,16 @@ impl Figure {
     }
     /// Changes when it has to be built again.
     pub fn key(&self) -> u64 {
-        Seat::ALL.into_iter().fold(self.on as u64 | ((self.charge < 0.16) as u64) << 1, |k, s| crate::rng::splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())))
+        let k = Seat::ALL.into_iter().fold(self.on as u64 | ((self.charge < 0.16) as u64) << 1, |k, s| crate::rng::splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())));
+        self.pressed.as_ref().map_or(k, |q| crate::rng::splitmix(k ^ q.key()))
     }
     /// The measurements of the whole.
     pub fn shape(&self) -> Shape {
         let own = |s: Seat| self.limb(s).map(|l| l.shape());
         let head = own(Seat::Head);
+        if let (Some(h), Some(q)) = (&head, &self.pressed) {
+            return super::pressed::outline(h.clone(), self.head.as_ref().map_or(Class::Basic, |l| l.class), q);
+        }
         let Some(torso) = own(Seat::Torso) else {
             return match head {
                 Some(h) => h.only_head(),
@@ -107,10 +116,10 @@ pub fn goes_on(f: &Figure, s: Slot) -> bool {
     }
 }
 
-fn draw(k: &mut Kit) {
+pub(super) fn draw(k: &mut Kit) {
     match k.l.class { Class::Basic => basic::part(k), Class::Fembot => fem::part(k), Class::Nandroid => nan::part(k), Class::Labor => labor::part(k), Class::Misc => misc::draw(k) }
 }
-fn colour(c: &mut Canvas, q: &Coat, seat: Seat) {
+pub(super) fn colour(c: &mut Canvas, q: &Coat, seat: Seat) {
     match q.l.class { Class::Basic => basic::paint(c, q, seat), Class::Fembot => fem::paint(c, q, seat), Class::Nandroid => nan::paint(c, q, seat), Class::Labor => labor::paint(c, q, seat), Class::Misc => misc::colour(c, q, seat) }
 }
 /// The wig on a head, if it has one: which, and its colour.
@@ -120,18 +129,18 @@ fn hair(l: &Limb, cast: &Cast) -> Option<(&'static wig::Wig, Rgb)> {
 }
 
 /// Every face of an android catches the light by itself: they are cut, not grown. Degrees, as `Builder::finish` takes them.
-const FACET: f32 = 2.0;
+pub(super) const FACET: f32 = 2.0;
 
-struct Made {
-    body: Builder,
-    face: Builder,
-    atlas: Canvas,
-    shape: Shape,
-    rest: Rest,
+pub(super) struct Made {
+    pub body: Builder,
+    pub face: Builder,
+    pub atlas: Canvas,
+    pub shape: Shape,
+    pub rest: Rest,
 }
 
 /// Build whatever there is of it, in whatever it has on.
-fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
+pub(super) fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
     let none = Outfit::default();
     let o = look.map_or(&none, |p| &p.outfit);
     let shown = |s: Slot| o.get(s).filter(|_| goes_on(f, s));
@@ -217,7 +226,7 @@ fn mask(f: &Figure, seed: u64) -> Option<Box<Mask>> {
     f.head.map(|head| Box::new(Mask { head, cast: f.cast, on: f.on, charge: f.charge, dread: f.dread, seed: seed ^ head.seed as u64 }))
 }
 /// A `FaceLook` that is all mask.
-fn face_of(f: &Figure, seed: u64) -> FaceLook {
+pub(super) fn face_of(f: &Figure, seed: u64) -> FaceLook {
     FaceLook {
         skin: Rgb::hex(0xD9D6D5), hair: Rgb::BLACK, iris: [Rgb::BLACK; 2], male: false, age: 26.0, eye_w: 1.0, eye_h: 1.0, eye_gap: 0.0, tilt: 0.0, lash: 0.0, brow: 0.0, arch: 0.0, nose: 0.0, lip: 0.0, freckle: 0.0, liner: 0.0,
         shadow: None, lipstick: None, stubble: 0.0, mole: None, marks: vec![], seed, mask: mask(f, seed),
@@ -226,6 +235,9 @@ fn face_of(f: &Figure, seed: u64) -> FaceLook {
 
 /// The whole of somebody, as `body::build::build` gives it.
 pub fn build(p: &PersonLook, f: &Figure) -> PersonMesh {
+    if let Some(q) = &f.pressed {
+        return super::pressed::build(p, f, q);
+    }
     let m = make(f, Some(p), p.seed);
     let scale = 1.0 / PX;
     PersonMesh { body: m.body.finish(FACET, scale, Vec2::splat(ATLAS as f32)), face: m.face.finish(FACET, scale, Vec2::splat(FACE as f32)), atlas: m.atlas, look: face_of(f, p.seed), rest: m.rest, shape: m.shape }
@@ -244,6 +256,9 @@ pub struct Loose {
     pub hi: Vec3,
     /// and where that middle is on the body it was cut to
     pub mid: Vec3,
+    /// where the joint is that it was on by, as it lies there, and how that is turned: x to their right, y up along it, z behind it. Of a head it is the end of the neck,
+    /// of a trunk the chest. Whatever has it in its grip measures from there
+    pub root: Affine3A,
 }
 
 /// How whatever there is of it hangs, when what held it straight is not holding it any more. `shut`: how far something in it is
@@ -278,6 +293,10 @@ fn hung(l: &Lump, f: &Figure, shut: f32) -> Pose {
 /// Something in it has not heard yet. Where every corner of `q.body` is when it has closed its hand, or drawn up its foot, as far as it
 /// goes, and which way the skin looks there: for a while it goes to and fro between the two (`life::spark`, `Stage::quick`).
 pub fn clenched(l: &Lump, q: &Loose) -> Vec<(Vec3, Vec3)> {
+    if l.pressed.is_some() {
+        // (there is nothing in it any more that could)
+        return q.body.pos.iter().zip(&q.body.nrm).map(|(p, n)| (Vec3::from(*p), Vec3::from(*n))).collect();
+    }
     let f = Figure::lump(l);
     let rest = Rest::new(&f.shape());
     let [a, b] = [0.0, 1.0].map(|shut| Frames::solve(&rest, &hung(l, &f, shut)));
@@ -297,11 +316,22 @@ pub fn clenched(l: &Lump, q: &Loose) -> Vec<(Vec3, Vec3)> {
     }).collect()
 }
 
+/// How each joint of a part is turned that nobody has touched for a while.
+pub fn slack(l: &Lump) -> Pose {
+    hung(l, &Figure::lump(l), 0.0)
+}
+/// A part as it lies there when nobody has touched it for a while.
 pub fn loose(l: &Lump) -> Loose {
+    loose_as(l, &slack(l))
+}
+/// The same in any other pose: with its elbow as it was when it came off somebody, say.
+pub fn loose_as(l: &Lump, pose: &Pose) -> Loose {
+    if let Some(how) = l.pressed {
+        return super::pressed::loose(l, how);
+    }
     let f = Figure::lump(l);
     let m = make(&f, None, l.limb.seed as u64);
-    let pose = hung(l, &f, 0.0);
-    let fr = Frames::solve(&m.rest, &pose);
+    let fr = Frames::solve(&m.rest, pose);
     let skin: Vec<glam::Affine3A> = (0..NB).map(|i| fr.skin(&m.rest, i)).collect();
     let bake = |b: &Builder, tex: f32| {
         let mut b = b.clone();
@@ -323,9 +353,11 @@ pub fn loose(l: &Lump) -> Loose {
     for p in body.pos.iter_mut().chain(face.pos.iter_mut()) {
         *p = (Vec3::from(*p) - mid).into();
     }
+    let on = match l.limb.seat { Seat::Head => fr.0[B::Head.i()] * Affine3A::from_translation(-m.rest.at(B::Head)), Seat::Torso => fr.0[B::Chest.i()], s => fr.0[s.bone().i()] };
+    let root = Affine3A { translation: on.translation / PX - glam::Vec3A::from(mid), ..on };
     let look = face_of(&f, l.limb.seed as u64);
     let mien = if f.head.is_some() { crate::body::face::paint(&look, &Default::default()) } else { Canvas::filled(1, 1, Rgb::BLACK) };
-    Loose { body, face, atlas: m.atlas, mien, lo: lo - mid, hi: hi - mid, mid }
+    Loose { body, face, atlas: m.atlas, mien, lo: lo - mid, hi: hi - mid, mid, root }
 }
 
 #[cfg(test)]
@@ -359,6 +391,34 @@ mod tests {
                     let still = far.iter().filter(|f| f.0 > q.hi.y - 0.05).map(|f| f.1).fold(0.0, f32::max);
                     assert!(v.iter().all(|a| a.0.is_finite() && (a.1.length() - 1.0).abs() < 0.01) && most > 0.015 && most < 0.60 * (q.hi - q.lo).length() && still < 0.012 + 0.2 * most, "{} {}: {most:.3} at the most, {still:.3} at the top", m.id, s.name());
                 }
+            }
+        }
+    }
+
+    /// A limb is seen in the bend it has been given, and measured from the joint it was on by: hung up by that it is where it was on them, corner for corner.
+    #[test]
+    fn a_part_in_any_bend() {
+        let mut r = Rng::new(3);
+        for c in [Class::Nandroid, Class::Fembot, Class::Basic, Class::Labor] {
+            let d = Droid::new(c, 1, &mut r);
+            let whole = make(&Figure::of(&d, Cast::plain(), 1.0), None, 1);
+            for s in Seat::LIMBS {
+                let l = Lump::from(*d.limb(s).unwrap());
+                let mut p = Pose::default();
+                let (a, b) = if s.arm() { let [_, u, f, ..] = B::arm(s.side()); (u, f) } else { let [t, k, ..] = B::leg(s.side()); (t, k) };
+                (p.rot[a.i()], p.rot[b.i()]) = (Quat::from_rotation_z(0.7), Quat::from_rotation_x(if s.arm() { 1.3 } else { -1.1 }));
+                let (q, was) = (loose_as(&l, &p), loose(&l));
+                // (where a bend has an edge to it there is a corner more to draw: that is all the difference there may be)
+                assert!(q.body.pos.len().abs_diff(was.body.pos.len()) <= 1 + was.body.pos.len() / 100, "{c:?} {}: {} corners, and {} when it hangs", s.name(), q.body.pos.len(), was.body.pos.len());
+                // hung by its joint where that joint is on them, its far end is where theirs is in that pose
+                let fr = Frames::solve(&whole.rest, &p);
+                let on = fr.0[a.i()];
+                let to = Affine3A { translation: on.translation / PX, ..on } * q.root.inverse();
+                let end = |f: &dyn Fn(Vec3) -> Vec3| q.body.pos.iter().map(|v| f((*v).into())).map(|v| v.distance(fr.pos(a) / PX)).fold(0.0, f32::max);
+                let mine = (0..whole.body.v.len()).filter(|i| build::descends(B::from_index(whole.body.v[*i].w.0.iter().fold((0u8, 0.0f32), |m, w| if w.1 > m.1 { *w } else { m }).0 as usize), a)).map(|i| { let v = &whole.body.v[i]; v.w.0.iter().filter(|w| w.1 > 0.0).map(|(b, w)| fr.skin(&whole.rest, *b as usize).transform_point3(v.p) * *w).sum::<Vec3>().distance(fr.pos(a)) / PX }).fold(0.0, f32::max);
+                assert!((end(&|v| to.transform_point3(v)) - mine).abs() < 0.012, "{c:?} {}: it reaches {:.3} m from its joint, and on them {mine:.3}", s.name(), end(&|v| to.transform_point3(v)));
+                // (a big one has a plate over the shoulder that stands higher than the joint)
+                assert!((q.root.translation.y - q.hi.y).abs() < if c == Class::Labor { 0.27 } else { 0.12 } * (q.hi.y - q.lo.y) + 0.05 || s.leg(), "{c:?} {}: {:?} in {:?}", s.name(), q.root.translation, q.hi);
             }
         }
     }

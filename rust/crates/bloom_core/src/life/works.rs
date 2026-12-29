@@ -110,6 +110,11 @@ pub struct Works {
     /// what is on its way to the press, at which yard
     pub belt: Vec<(Place, super::scrap::Load)>,
     pub unfelt: Vec<Unfelt>,
+    /// who is being made a second time, and how far that has got (`double`)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<super::double::Copying>,
+    /// the scrap works, and everybody and everything in them (`mill`)
+    pub mills: super::mill::Mills,
     /// when the benches were last looked at
     pub seen: f64,
     /// those in sight whom something has been done to in the books, for the stage to see to; and what went through them
@@ -120,6 +125,12 @@ pub struct Works {
     /// what there is to tell the player
     #[serde(skip)]
     pub word: Vec<(Tone, String)>,
+    /// what is said while somebody is made a second time: by whom, to whom, and how loud
+    #[serde(skip)]
+    pub aloud: Vec<(Id, Id, String, f32)>,
+    /// and when anything was last heard of the work itself, stage seconds
+    #[serde(skip)]
+    pub hummed: f32,
 }
 impl Works {
     /// Somebody has changed places with somebody else in the books: every number in it that is a person's.
@@ -131,6 +142,8 @@ impl Works {
         for (_, l) in &mut self.belt {
             l.rename(re);
         }
+        self.copies.iter_mut().for_each(|c| c.rename(re));
+        self.mills.rename(re);
         for u in &mut self.unfelt {
             [&mut u.id, &mut u.by].into_iter().for_each(re);
             u.limb.rename(re);
@@ -463,6 +476,22 @@ impl Society {
                 (like, trust, fear) = (0.10 * own, 0.08 * own, -0.04 * own);
                 told = (how != Leave::Own).then_some((Deed::Healed, 0.2 + 0.1 * own));
             }
+            // (everything at once, and they were there for all of it: `life::pressed`)
+            Change::Pressed => {
+                (h.fear, h.surprise, h.grief) = ((0.75 * nerve).min(1.0), 0.6, 0.45);
+                h.anger = if how == Leave::Force { 0.2 + 0.6 * q.aggro } else { 0.05 };
+                (p.need.safety, p.need.comfort, p.need.purpose) = (0.0, 0.0, (p.need.purpose - 0.5).max(0.0));
+                d.dread = (d.dread + 0.50 * nerve).clamp(0.0, 1.0);
+                (like, trust, fear) = (-0.45 * k, -0.45 * k, 0.55 * k * nerve);
+                told = (how != Leave::Own).then_some((Deed::Unmade, -0.95));
+            }
+            Change::Opened => {
+                (h.joy, h.surprise, h.fear) = (0.45, 0.5, 0.15 * nerve);
+                (p.need.safety, p.need.comfort) = ((p.need.safety + 0.3).min(1.0), (p.need.comfort + 0.2).min(1.0));
+                d.dread = (d.dread - 0.30).max(0.0);
+                (like, trust, fear) = (0.35, 0.30, -0.10);
+                told = (how != Leave::Own).then_some((Deed::Healed, 0.85));
+            }
             _ => {}
         }
         // what goes through them now, and what is left of it by the evening
@@ -481,7 +510,8 @@ impl Society {
             }
         }
         if let Some((act, feel)) = told {
-            p.remember(Memory { when: now, act, by, to: id, place: town, feel, sure: 1.0, from: 0, note: l.plain() });
+            let note = p.droid.as_ref().and_then(|d| d.block()).filter(|_| what == Change::Pressed).map_or_else(|| l.plain(), |q| q.how.done().into());
+            p.remember(Memory { when: now, act, by, to: id, place: town, feel, sure: 1.0, from: 0, note });
         }
         if let Some((text, weight)) = words {
             p.note(now, text, weight, if by > PLAYER && by != id { vec![by] } else { vec![] });
@@ -498,6 +528,9 @@ impl Society {
         // (whoever had it before, if that can be told from the number on it)
         let of = Some(l.first).filter(|f| *f != 0 && !mine).and_then(|f| self.people.get(f as usize)).map_or(String::new(), |q| format!(" It was {}'s before.", q.given));
         let kind = l.model().name;
+        if let (Change::Pressed | Change::Opened, Some(d)) = (what, self.p(id).droid.as_deref()) {
+            return Some((super::pressed::written(d, what, &hand, self.p(id).genome.dev), 0.95));
+        }
         Some(match (what, how) {
             (Change::Lost, Leave::Own) => (format!("I took the {part} off myself. It takes one hand, and one has to look."), 0.45),
             (Change::Lost, _) if !mine => (format!("{hand} has the {part} that I had on. It was a {kind}. I had only just stopped looking at it."), 0.4),
@@ -894,6 +927,7 @@ impl Stage {
         if let Some(p) = self.get(id).map(|a| a.eye()) {
             self.events.push(Event::Sound { name: "click", at: p, loud: 0.45 });
         }
+        self.switched_in_there(by, id, on);
         if by == PLAYER {
             self.soc.p_mut(id).keep_word(now, Voice::Deed, format!("You switch {given} {}.", if on { "on" } else { "off" }));
         }
@@ -965,7 +999,13 @@ impl Stage {
                     }
                 }
                 (Berth::Free, None) => self.refit(id),
-                _ => self.put_android(id, berth, at),
+                _ => {
+                    let was = self.get(id).and_then(|a| a.lay.as_ref().map(|l| l.berth()));
+                    self.put_android(id, berth, at);
+                    if let Berth::Set(prop, place) = berth {
+                        if was.is_some_and(|w| w != berth) { self.is_there_all_at_once(id, prop, place) }
+                    }
+                }
             }
             if let Some(at) = changed {
                 self.events.push(Event::Sound { name: "servo", at, loud: 0.45 });
@@ -976,6 +1016,7 @@ impl Stage {
         for (tone, line) in std::mem::take(&mut self.soc.works.word) {
             self.toast(tone, line);
         }
+        self.said_at_the_copyist();
         if !self.soc.let_go.is_empty() {
             self.let_out_in_sight();
         }

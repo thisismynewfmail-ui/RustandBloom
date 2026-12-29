@@ -25,7 +25,7 @@ void fragment() {
 	c *= 1.0 - 0.3 * weather.x * lit.a * lit.a;
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
-	EMISSION = c * light_on(lit, n, 1.0);
+	EMISSION = c * light_by(lit, n, vec3(0.0), at);
 }
 
 void light() {

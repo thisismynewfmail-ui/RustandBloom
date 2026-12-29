@@ -175,7 +175,7 @@ impl Society {
     }
     /// Whoever may be anywhere, because they have been carried there: not only near the place whose people they are.
     pub(super) fn strays(&self) -> Vec<Id> {
-        let mut v: Vec<Id> = self.heads.last.iter().filter(|(_, b)| !matches!(b, Berth::Bagged(_))).map(|(i, _)| *i).collect();
+        let mut v: Vec<Id> = self.heads.last.iter().filter(|(_, b)| !matches!(b, Berth::Bagged(_) | Berth::Line(..))).map(|(i, _)| *i).collect();
         v.sort_unstable();
         v
     }
@@ -210,6 +210,8 @@ pub struct Lay {
     pub sees: f32,
     /// where they were, when last looked at
     was: Berth,
+    /// how large the head is: across, from the end of the neck to the crown, and from front to back
+    pub size: Vec3,
     /// where the eyes are, from the end of the neck
     brow: Vec3,
     /// what everybody else has been told: where they are, and where they are off to
@@ -220,8 +222,6 @@ pub struct Lay {
     met: Vec<Id>,
     /// against whose boot they have come to lie; 0 for nobody's
     against: Id,
-    /// for how many seconds they have gone up with a belt and hardly stirred
-    rides: f32,
 }
 impl Lay {
     pub fn eye(&self) -> Vec3 {
@@ -247,6 +247,10 @@ impl Lay {
     /// In something, or in somebody's hands.
     pub fn kept(&self) -> bool {
         self.was != Berth::Free
+    }
+    /// Where they were when last looked at.
+    pub(super) fn berth(&self) -> Berth {
+        self.was
     }
     /// How high the highest of them is.
     pub fn top(&self) -> f32 {
@@ -283,17 +287,6 @@ impl Live {
             self.lie = Some(l.fall.lie());
         }
     }
-    /// And there are bars across it, behind whoever lies there: however round they are, they do not roll down again, and as soon as they have found
-    /// a corner between two of them that is where they lie until they are at the top.
-    pub(super) fn held_by_the_bars(&mut self, up: Vec3, dt: f32) {
-        let Some(l) = self.lay.as_mut().filter(|l| !l.rest) else { return };
-        l.fall.vel -= up * l.fall.vel.dot(up).min(0.0);
-        l.fall.spin *= 0.8;
-        l.rides = if l.fall.vel.length() < 0.35 && l.fall.spin.length() < 2.0 { l.rides + dt } else { 0.0 };
-        if l.rides > 0.3 {
-            (l.fall.vel, l.fall.spin, l.rest, l.rides) = (Vec3::ZERO, Vec3::ZERO, true, 0.0);
-        }
-    }
     /// They have been laid there just so, by somebody who will see to it that they stay: the lowest of them at that place.
     pub(super) fn laid_down(&mut self, pos: Vec3, turn: Quat) {
         let Some(l) = &mut self.lay else { return };
@@ -326,12 +319,12 @@ impl Stage {
             foot: pos.y,
             sees: 1.0,
             was: d.berth,
-            brow: Vec3::new(0.0, s.head_h * 0.50 / PX, -(s.head_d * 0.5 - 0.3) / PX),
+            size: crate::anim::laid::size(&s),
+            brow: Vec3::new(0.0, s.block.unwrap_or(s.head_h * 0.50) / PX, -(s.head_d * 0.5 - 0.3) / PX),
             told: (pos, Vec3::ZERO),
             wet: false,
             met: vec![],
             against: 0,
-            rides: 0.0,
         });
         l.stand_at(pos);
         Some(l)
@@ -432,6 +425,12 @@ impl Stage {
                     (l.fall.at, l.fall.turn, l.foot, l.rest) = (at, turn, v.pos.y, true);
                 }
             }
+            // (in a scrap works: wherever the cup is by now, or the belt)
+            Berth::Line(k, t) => {
+                if let Some((at, yaw)) = self.soc.where_they_are_there(a.id, (k, t)) {
+                    (l.fall.at, l.fall.turn, l.foot, l.rest) = (at, Quat::from_rotation_y(yaw), at.y, true);
+                }
+            }
             Berth::Free => {
                 // somebody has moved it along, or put a foot to it
                 if moved.length_squared() > 1e-6 {
@@ -475,6 +474,10 @@ impl Stage {
 
     /// Somebody is walking into it where it lies. (Most people see it, and step over. One does not always look.)
     fn stumbled_over(&self, l: &Lay, id: Id) -> bool {
+        if self.soc.p(id).droid.as_ref().is_some_and(|d| d.pressed.is_some()) {
+            // (nobody moves a block of steel by not looking)
+            return false;
+        }
         let c = l.fall.at + l.fall.turn * l.stone.heavy;
         self.near(c, 0.8).any(|s| s.id != id && !s.head && !s.kept && s.vel.length_squared() > 0.25 && (s.pos.y - c.y).abs() < 0.6 && {
             let d = Vec3::new(c.x - s.pos.x, 0.0, c.z - s.pos.z);
@@ -507,7 +510,7 @@ impl Stage {
             v.extend(q.told.iter().filter(|b| b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y).copied());
         }
         for q in self.about(c, far + 1.7, 4.5, |q| q.fill > props::AWAY) {
-            if let Some(bed) = super::scrap::bed_of(&q, self.time) {
+            if let Some(bed) = super::scrap::bed_of(&q) {
                 // (what is thrown on a belt lies on the belt, and not on the crate it was delivered in)
                 v.extend(bed.into_iter().filter(|b| b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y));
                 continue;
@@ -532,6 +535,29 @@ impl Stage {
         v
     }
 
+    /// Whoever has been pressed, and whatever has been, lies there as hard as a crate, and another will stand on it: those that have come to lie near a point, as boxes.
+    /// (`but`: a thing that is not to stand on itself.)
+    pub(super) fn blocks(&self, c: Vec3, far: f32, but: Option<u32>) -> Vec<[f32; 6]> {
+        use crate::droid::pressed::box_of;
+        let mut v: Vec<[f32; 6]> = self.near(c, far + 1.2).filter(|s| s.head && !s.kept).filter_map(|s| {
+            let size = self.soc.p(s.id).droid.as_ref()?.block()?.size();
+            let l = self.get(s.id)?.lay.as_deref().filter(|l| l.rest)?;
+            Some(box_of(size, l.fall.turn, l.fall.at + l.fall.turn * Vec3::Y * size.y * 0.5))
+        }).collect();
+        v.extend(self.things.iter().filter(|t| t.rest && Some(t.id) != but && (t.pos - c).length_squared() < (far + 1.2).powi(2)).filter_map(|t| {
+            let l = t.stack.lump.as_deref().filter(|l| l.pressed.is_some())?;
+            t.turn.map(|(q, up)| box_of(l.bulk().1 * 2.0, q, t.pos + Vec3::Y * up))
+        }));
+        v
+    }
+    /// The top of whatever lies there that is a block, if that is what somebody is.
+    pub(super) fn top_of(&self, id: Id) -> Option<Vec3> {
+        self.soc.p(id).droid.as_ref()?.block()?;
+        let l = self.get(id)?.lay.as_deref().filter(|l| l.rest)?;
+        let mid = l.fall.at + l.fall.turn * l.stone.heavy;
+        Some(Vec3::new(mid.x, l.fall.at.y + l.stone.high(l.fall.turn), mid.z))
+    }
+
     /// It falls, rolls, floats, and in the end lies there.
     fn falls(&mut self, a: &mut Live, l: &mut Lay, dt: f32) {
         let store = self.store.clone();
@@ -548,7 +574,8 @@ impl Stage {
             return;
         }
         let far = l.stone.reach() + l.fall.vel.length() * dt + 0.2;
-        let boxes = self.hard(&mut r, c, far);
+        let mut boxes = self.hard(&mut r, c, far);
+        boxes.extend(self.blocks(c, far, None));
         // (whoever threw it does not get it in the back of the hand)
         let posts: Vec<Post> = self.near(c, 2.2).filter(|s| s.id != a.id && !s.kept && (s.id != l.by || l.t > 0.7)).map(|s| Post { id: s.id, at: s.pos, vel: s.vel, wide: s.wide * 0.8, tall: s.tall }).collect();
         let mut knocks = vec![];
@@ -650,6 +677,10 @@ impl Stage {
         }
         self.soc.put_android(a.id, Berth::Free, a.pos.into());
         self.events.push(Event::Sound { name: "click", at: a.pos, loud: 0.6 });
+        if let Berth::Set(q, i) = b {
+            // (out of what had hold of it, and not as that is meant to let go)
+            if let Some(q) = self.the_thing(q, a.pos) { self.torn_from(&q, i, a.id, by) }
+        }
     }
     /// A wheel has gone over it, or has knocked it on ahead.
     pub(super) fn run_over(&mut self, id: Id, by: Id, dir: Vec3, into: f32, mass: f32) {
@@ -732,7 +763,7 @@ impl Stage {
             self.soc.ticket_gone(by, id);
             return true;
         }
-        let Some(head) = self.soc.p(id).droid.as_ref().map(|d| d.head) else { return false };
+        let Some(ticket) = self.soc.p(id).droid.as_ref().map(|d| d.ticket()) else { return false };
         let (hand, sync) = (self.you.slot, by == PLAYER);
         let bag = &mut self.soc.p_mut(by).bag;
         let had = bag.slots.iter().position(|s| soul_of(s.as_ref()) == Some(id));
@@ -742,7 +773,7 @@ impl Stage {
             sync.then_some(hand).filter(free).or_else(|| (0..bag.slots.len()).find(free))
         }) else { return false };
         // (what it says on it is what is so now)
-        bag.slots[i] = Some(Stack::part(Lump::from(head)));
+        bag.slots[i] = Some(Stack::part(ticket));
         if sync && hand < bag.slots.len() && i != hand {
             bag.slots.swap(i, hand);
         }
@@ -808,6 +839,10 @@ impl Stage {
             return Err("There is no room left in the bag.".into());
         }
         self.put_android(id, Berth::Held(by), at);
+        if self.soc.p(id).droid.as_ref().is_some_and(|d| d.pressed.is_some()) {
+            // (whatever stood on them does not any more)
+            self.unsettle(at, 1.6);
+        }
         self.on_stage(id);
         let k = self.soc.p_mut(id).perch_mut();
         k.quiet = 0.0;
@@ -848,7 +883,8 @@ impl Stage {
         let store = self.store.clone();
         let mut r = Reader::new(&store);
         let (wide, tall) = (0.13, l.stone.high(l.fall.turn) - l.stone.low(l.fall.turn));
-        let v = self.hard(&mut r, at + Vec3::Y * tall * 0.5, tall + 0.5);
+        let mut v = self.hard(&mut r, at + Vec3::Y * tall * 0.5, tall + 0.5);
+        v.extend(self.blocks(at + Vec3::Y * tall * 0.5, tall + 0.5, None));
         let over = |b: &[f32; 6], y: f32| b[0] < at.x + wide && b[3] > at.x - wide && b[2] < at.z + wide && b[5] > at.z - wide && b[1] < y + tall - 0.02 && b[4] > y + 0.02;
         // (up out of whatever is there, if it is only a little; or it hangs in the air, and will come down by itself)
         let mut y = at.y;
@@ -886,6 +922,9 @@ impl Stage {
         let near = self.stands_at(by);
         let name = self.soc.p(id).given.clone();
         let Some(q) = self.the_thing(prop, near) else { return Err("That is out of reach.".into()) };
+        if let Some(b) = self.soc.p(id).droid.as_ref().and_then(|d| d.block()) {
+            return Err(format!("{name} has no neck any more that a collar would close on. {} is {}, and can only be stood somewhere.", name, b.how.name()));
+        }
         let trunk = self.soc.p(id).droid.as_ref().is_some_and(|d| d.torso.is_some());
         let straps = berths::how_held(q.kind) == Some(Hold::Strapped);
         if berths::sockets(q.kind) == 0 && !straps {
@@ -893,6 +932,9 @@ impl Stage {
         }
         if trunk != straps {
             return Err(if trunk { format!("There is only room for a head in it, and there is more to {name} than that.") } else { format!("There is nothing to strap {name} in by.") });
+        }
+        if !trunk && self.soc.p(id).droid.as_deref().is_some_and(|d| !berths::takes(q.kind, super::doing::head_size(d))) {
+            return Err(format!("{name} is too wide for it. Somebody would have to take something off, and there is nothing left to take off."));
         }
         let Some(i) = self.room_in(&q, place) else { return Err("There is somebody in it.".into()) };
         let Some(m) = self.seat_in(&q, i, id) else { return Err(format!("{name} would not stay in that.")) };
@@ -922,13 +964,18 @@ impl Stage {
                 a.pos = l.told.0;
             }
         }
-        self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
+        if berths::make_of(q.kind).is_none() {
+            self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
+        }
         self.put_to_use(by, id, q);
     }
 
     /// Out of the hands into the bag, where it is dark.
     pub fn stow(&mut self, by: Id, id: Id) -> Result<(), String> {
         self.carried_by(by, id)?;
+        if let Some(q) = self.soc.p(id).droid.as_ref().and_then(|d| d.block()) {
+            return Err(format!("There is no bag that {} goes into.", q.how.name()));
+        }
         if by == PLAYER && !self.soc.p(by).bag.iter().any(|s| soul_of(Some(s)) == Some(id)) && !self.ticket_for(by, id, true) {
             return Err("There is no room left in the bag.".into());
         }
@@ -1176,7 +1223,9 @@ impl Stage {
             if fresh && f.spin == Vec3::ZERO {
                 f.spin = Vec3::Y.cross(f.vel) * 1.1;
             }
-            let boxes = self.hard(&mut r, pos, s.reach() + f.vel.length() * dt + 0.2);
+            let far = s.reach() + f.vel.length() * dt + 0.2;
+            let mut boxes = self.hard(&mut r, pos, far);
+            boxes.extend(self.blocks(pos, far, Some(t.id)));
             let posts: Vec<Post> = self.near(pos, 2.2).filter(|q| !q.kept && q.vel.length() > 0.4).map(|q| Post { id: q.id, at: q.pos, vel: q.vel, wide: q.wide * 0.6, tall: q.tall }).collect();
             let mut knocks = vec![];
             let done = {
@@ -1235,6 +1284,7 @@ impl Stage {
             }
         }
         self.mind_attended(dt);
+        self.mind_doing(dt);
     }
 
     /// What is in the player's hand is what the belt says is in it: whoever's ticket that is comes out of the bag, and goes back into
@@ -1298,10 +1348,13 @@ impl Stage {
             }
             // (there is nobody left in it. What lies there is a shell, and whoever wants it may have it)
             let turn = a.lay.as_ref().map(|l| l.fall.turn);
+            if let Some(Berth::Set(q, i)) = self.soc.p(id).droid.as_deref().map(|d| d.berth) {
+                if let Some(q) = self.the_thing(q, at) { self.does(&q, i, "torn", 0, 0.0, Vec3::ZERO); }
+            }
             if let Some(d) = self.soc.p(id).droid.as_deref().cloned() {
                 let mut v = vec![Lump::from(crate::droid::Limb { soul: 0, ..d.head })];
                 if let Some(t) = d.torso {
-                    v.push(Lump { limb: t, on: d.limbs });
+                    v.push(Lump { limb: t, on: d.limbs, pressed: None });
                 }
                 for l in v {
                     self.drop_at(Stack::part(l), at + Vec3::Y * 0.02, Vec3::ZERO);
@@ -1323,6 +1376,7 @@ impl Stage {
         // (and whatever stood on it, or lay against it, looks what it is lying on now)
         self.unsettle(q.pos.into(), 1.8);
         if berths::sockets(q.kind) > 0 || berths::holds_body(q.kind) {
+            self.not_there_any_more(q.id);
             if !self.whoever_is_in(q.id).is_empty() {
                 self.heads.adrift.push((q.id, q.pos.into(), self.time));
             }
@@ -1368,6 +1422,8 @@ pub struct Minding {
     pub(super) read: usize,
     /// signals with somebody in them: may one cross, and until when
     pub(super) signals: FxHashMap<u32, super::attended::Signal>,
+    /// what everything that runs on a head is about just now
+    pub(super) busy: super::doing::Busy,
 }
 
 /// What somebody means to do with a head that has nobody to carry it.

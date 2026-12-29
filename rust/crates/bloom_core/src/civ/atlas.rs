@@ -36,6 +36,9 @@ struct Atlas {
     /// the bit of road nearest each town
     #[serde(default)]
     doors: Vec<u32>,
+    /// as which of their drawings the scrap works stood there when this was written (`own::mill::numbers::DRAWN`)
+    #[serde(default)]
+    mills: u16,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -208,6 +211,7 @@ pub fn write(v: &Survey) -> Result<Vec<u8>, String> {
         towns: sheets,
         roads: v.links.iter().map(|l| (l.a as u32, l.b as u32, l.half, l.culture, l.ya, l.yb)).collect(),
         doors: v.doors.iter().map(|d| *d as u32).collect(),
+        mills: super::own::mill::numbers::DRAWN,
     };
     Ok(lz4_flex::compress_prepend_size(&serde_json::to_vec(&a).map_err(|e| e.to_string())?))
 }
@@ -263,6 +267,8 @@ pub fn read(b: &[u8]) -> Result<Read, String> {
                     })
                 })
                 .collect::<Result<Vec<Lot>, String>>()?;
+            let mut lots = lots;
+            super::own::mill::afresh(&mut lots, a.mills);
             let mut town = Town {
                 place: t.place,
                 culture: t.culture,

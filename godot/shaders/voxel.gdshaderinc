@@ -51,6 +51,7 @@ varying vec3 lit;       // everything but the sun
 varying vec4 cell;
 varying vec3 wpos;
 varying vec3 wnrm;
+varying float nook;    // how deep in a corner it is, 0..1
 varying vec4 ground_now; // snow, wet, cloud over this spot; how far the shadows still reach
 // worked out in fragment(), wanted again in light()
 varying float sunny;
@@ -91,17 +92,41 @@ void vertex() {
 #endif
 	wpos = w;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	cell = kindled(cell, w);
 	ground_now = textureLod(ground_state, w.xz / map_size, 0.0);
 	float dist = length((VIEW_MATRIX * vec4(w, 1.0)).xyz);
 	ground_now.w = beyond(cell.a, dist);
 #ifdef LOOSE
 	lit = light_round(cell, wnrm, lamp_from.xyz);
+	nook = 1.0;
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	POSITION.xy *= inset.x;
 	POSITION.z = mix(POSITION.z, POSITION.w, inset.y);
 #else
 	lit = light_on(cell, wnrm, CUSTOM0.w);
+	nook = CUSTOM0.w;
 #endif
+}
+
+// What the fires of a works throw on it besides. (Asked for each dot: a wall may be one face as wide as the hall. Where there are none it is one question.)
+vec3 fires(vec3 n) {
+	return fire_on(wpos, n) * (0.35 + 0.65 * nook);
+}
+
+// What that air has left on walls and floors in all those years: soot under every ceiling, that runs down in streaks, and grease where boots go by; in patches, and here and there one has been wiped. In
+// squares, as everything here is painted. (Nobody has ever cleaned higher than an arm reaches.)
+vec3 sooted(vec3 c, vec3 w, vec3 n) {
+	if (works_dusk.y <= 0.0 || !by_the_fire(w)) return c;
+	bool lies = abs(n.y) > 0.5;
+	vec2 q = lies ? w.xz : vec2(w.x * abs(n.z) + w.z * abs(n.x), w.y);
+	q = (floor(q * 16.0 + 0.01) + 0.5) / 16.0;
+	float high = fract((w.y - hearth_slab.x - 0.5) / 7.0) * 7.0;
+	float patchy = soft_noise(q * 0.55 + 7.3) * 0.62 + soft_noise(q * 2.1) * 0.38;
+	float much = patchy * 0.85 - 0.10;
+	if (lies) much += n.y < 0.0 ? 0.40 : 0.10;
+	else much += smoothstep(1.6, 5.4, high) * 0.62 + (1.0 - smoothstep(0.0, 1.1, high)) * 0.34 + (soft_noise(vec2(q.x * 5.0, q.y * 0.22 + 3.0)) - 0.5) * 0.55 * smoothstep(0.6, 3.0, high);
+	much = clamp(floor(much * 6.0 + hash12(q * 16.0) * 0.8) / 6.0, 0.0, 1.0);
+	return c * mix(vec3(1.0), mix(vec3(0.20, 0.135, 0.085), vec3(0.150, 0.130, 0.135), works_hue.w), much);
 }
 
 // A texel is a square with hard edges, however near one stands. Where one looks along a surface and many of them fall into one

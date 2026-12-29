@@ -92,6 +92,9 @@ purpose; the notation is on the page about [props](systems/props.md). Name it in
 
 **A structure only one people builds:** [own structures](systems/own-structures.md).
 
+**Something in the scrap works: a station, something else a station can do, a way, a lamp, a page:** [the scrap works](systems/scrap-works.md).
+**Another machine with somebody's head in it, or something else that one can do:** [machines with heads](systems/machines-with-heads.md).
+
 **A people.** The largest job there is: palette and habits in `civ/style.rs`, outsides in `civ/face/mod.rs`, names in
 `civ/names.rs`, where they settle in `civ/history.rs`, looks and genes in `life/folk.rs`, a voice in `VOICE` in `llm/prompt.rs`, greetings
 and folkways in `life/talk.rs` and `life/patter.rs`, manners in `life/passion.rs`, wardrobe tags, music in

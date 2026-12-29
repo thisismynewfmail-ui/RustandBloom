@@ -17,6 +17,7 @@ use super::stage::*;
 use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::rng::Rng;
+use crate::world::berths;
 use crate::world::props::{self, p, Prop, Use, AWAY};
 use glam::Vec3;
 
@@ -56,6 +57,8 @@ impl Stage {
         for x in self.about(a.pos, r, 3.2, |x| x.fill > AWAY && x.kind != p::BLOSSOM && ok(x.def().what) && (adult || !props::grown(x.kind))) {
             let (d, u) = (x.def(), x.def().what);
             let ready = match u {
+                // (it is lit by whoever is in it, and by nobody else)
+                Use::Light if berths::make_of(x.kind).is_some() => false,
                 Use::Eat(_) | Use::Drink(..) => x.fill > 0.4 && (!d.carry || fed && x.owner != PLAYER),
                 Use::Tool | Use::Kick | Use::Spout | Use::Relieve => false,
                 Use::Chore(_) | Use::Table | Use::Dish | Use::Store(_) | Use::Launder | Use::Bin | Use::Cook(_) | Use::Bench(_) | Use::Write => own,
@@ -130,6 +133,7 @@ impl Stage {
         let d = &props::DEFS[kind as usize];
         let (act, secs) = gesture(kind);
         let near = (a.pos - self.you.pos).length() < SEEN;
+        let attended = berths::make_of(kind).is_some();
         if a.t - dt <= 0.0 {
             let Some(q) = self.find_prop(a.pos, 3.4, |q| q.id == id && q.fill > AWAY) else { return true };
             a.sub = 0.4;
@@ -142,6 +146,7 @@ impl Stage {
                     self.mount(a, at + side, yaw, props::rest_height(kind, q.culture, q.tier), Stance::Sit);
                 }
                 Use::Sleep(_) => self.mount(a, at, yaw, props::rest_height(kind, q.culture, q.tier), Stance::Lie),
+                _ if attended => {}
                 Use::Light => self.flick(&q),
                 // into the hand with it
                 Use::Eat(_) | Use::Drink(..) | Use::Read(_) | Use::Music(_) | Use::Play(_) | Use::Smoke(_) | Use::Groom(_) | Use::Dish | Use::Scent(_) if d.carry => {
@@ -157,13 +162,28 @@ impl Stage {
         }
         (a.act, a.rate) = (act, 1.0);
         a.tgt = (!d.carry && !a.anchored).then(|| at + Vec3::Y * (d.size[1] / 32.0 * 0.62).clamp(0.3, 1.15));
-        if a.sub <= 0.0 && near {
+        if attended {
+            // it is asked one thing after another, for as long as they stand there; and they do not walk off while it is about the last of them
+            a.sub -= dt;
+            if a.sub <= 0.0 && a.t < secs - 0.5 {
+                let more = self.find_prop(a.pos, 3.4, |q| q.id == id).and_then(|q| { let (what, much, of) = self.would_put(a, &q); self.asks_for(a.id, &q, what, much, of) });
+                a.sub = more.unwrap_or(secs).min(20.0) + 0.4;
+            }
+            if a.t > 2.2 && !matches!(kind, p::HEAD_CRADLE | p::WAKING_FRAME) {
+                // (and then one waits for it)
+                (a.act, a.tgt) = (Act::None, None);
+            }
+            a.focus = Focus { at: at + Vec3::Y * 1.35, who: 0, pull: 1.0, until: self.time + 0.3 };
+            if a.sub > 0.0 && a.t < 40.0 {
+                return false;
+            }
+        } else if a.sub <= 0.0 && near {
             // what one hears of it: a phrase at a time, or once
             let again = matches!(d.what, Use::Music(_) | Use::Chore(_) | Use::Train(_) | Use::Write | Use::Paint);
             a.sub = if again { a.rng.range(2.6, 4.2) } else { 1e6 };
             self.events.push(Event::Sound { name: sound_of(kind), at: at + Vec3::Y * 0.6, loud: 0.45 });
         }
-        a.sub -= dt;
+        if !attended { a.sub -= dt }
         if a.t < secs {
             return false;
         }

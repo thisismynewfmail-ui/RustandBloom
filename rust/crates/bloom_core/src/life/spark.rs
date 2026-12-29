@@ -1595,6 +1595,11 @@ impl Stage {
         let eyes = at + Vec3::Y * 1.1;
         let till = self.time + 5.0;
         a.focus = Focus { at: eyes, who, pull: 1.4, until: self.time + 2.0 };
+        if let Some(r) = self.soc.relish(a.id) {
+            // (whoever does that for a living, in a scrap works, looks at it as one looks at somebody else's work: `mill::crew`)
+            a.feel("joy", 0.2 * r);
+            return;
+        }
         if let Some(c) = made {
             // ---- one of their own. They do not look away
             a.feel("fear", 0.15 + 0.5 * t.neuro);

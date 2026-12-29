@@ -147,6 +147,9 @@ impl Stage {
                 return Some(Err(format!("There is only room for a head in it, and there is more to {} than that.", self.soc.p(who).given)));
             }
             Aim::Prop { prop, at, dist } if who != 0 && *dist < REACH && berths::sockets(prop.kind) > 0 => {
+                if !self.soc.goes_into(who, prop.kind) {
+                    return Some(Err(format!("{} is too wide for it. Somebody would have to take something off, and there is nothing left to take off.", self.soc.p(who).given)));
+                }
                 let there = self.whoever_is_in(prop.id);
                 let far = |i: &u8| (Vec3::from(berths::placed(prop, *i).translation) + Vec3::Y * berths::HEAD.y * 0.5 - *at).length();
                 let free = (0..berths::sockets(prop.kind) as u8).filter(|i| there.iter().all(|(j, _)| i != j)).min_by(|a, b| far(a).total_cmp(&far(b)));
@@ -161,6 +164,8 @@ impl Stage {
                     return Some(d.would(body, Seat::Torso).map(|_| Onto::Crown(*id)).map_err(|w| w.text().into()));
                 }
             }
+            // (whoever is a block lies there as a crate does: something may stand on them)
+            Aim::Person { id, dist, .. } if *dist < REACH && self.top_of(*id).is_some() => return self.top_of(*id).map(|at| Ok(Onto::Down(at))),
             Aim::Person { id, dist, side, .. } if who == 0 && *dist < REACH => {
                 let d = self.soc.p(*id).droid.as_ref()?;
                 return Some(meant(d, l, *side).map(|s| Onto::Fit(*id, s)).map_err(|w| w.text().into()));
@@ -241,7 +246,7 @@ impl Stage {
         self.into_the_hand(|st| st.off_the_peg(PLAYER, prop, peg))
     }
     /// Whatever somebody takes who has nothing in their hand is in their hand, and not at the bottom of the bag.
-    fn into_the_hand<T>(&mut self, take: impl FnOnce(&mut Stage) -> T) -> T {
+    pub(super) fn into_the_hand<T>(&mut self, take: impl FnOnce(&mut Stage) -> T) -> T {
         let had: Vec<bool> = self.soc.p(PLAYER).bag.slots.iter().map(|s| s.is_some()).collect();
         let done = take(self);
         let slot = self.you.slot;
@@ -257,7 +262,7 @@ impl Stage {
     /// Does something lie there that one could put one's boot to: a head with nothing under it, or a piece of somebody?
     pub fn bootable(&self, a: &Aim) -> bool {
         match a {
-            Aim::Person { id, dist, .. } if *dist < BOOT => { let p = self.soc.p(*id); p.alive() && p.droid.as_ref().is_some_and(|d| d.torso.is_none() && d.berth == Berth::Free) }
+            Aim::Person { id, dist, .. } if *dist < BOOT => { let p = self.soc.p(*id); p.alive() && p.droid.as_ref().is_some_and(|d| d.torso.is_none() && d.pressed.is_none() && d.berth == Berth::Free) }
             Aim::Thing { id, dist } if *dist < BOOT => self.things.iter().any(|t| t.id == *id && t.stack.lump.is_some()),
             _ => false,
         }

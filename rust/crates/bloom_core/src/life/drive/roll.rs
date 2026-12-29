@@ -292,6 +292,7 @@ impl Stage {
         if self.yard_t <= 0.0 {
             self.yard_t = 0.5;
             self.yard();
+            self.set_up_the_machines();
         }
         // two at a time, so that nobody driving into a town is held up by what stands there; but
         // all of them before anybody has looked
@@ -498,6 +499,9 @@ impl Stage {
             return;
         }
         self.jolts_heads(v, speed);
+        if let Bang::Wall { at, .. } = worst {
+            self.has_not_stopped_for_it(at, speed, by);
+        }
         let k = ((speed - 2.2) / 15.0).clamp(0.0, 1.0).powf(1.25);
         match worst {
             Bang::Ground { .. } => {

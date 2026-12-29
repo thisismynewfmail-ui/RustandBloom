@@ -24,6 +24,7 @@ pub(super) fn gesture(k: u16) -> Option<(Act, f32)> {
         p::PART_HEAP | p::PART_BLANKET => (Act::Gather, 6.0),
         p::DOOR_NICHE | p::HEAD_KIOSK => (Act::Explain, 5.0),
         p::WAKING_FRAME | p::DIAGNOSTIC_FRAME | p::HEAD_CRADLE => (Act::Operate, 14.0),
+        p::WORKS_DESK => (Act::Operate, 6.0),
         _ => return None,
     })
 }
@@ -36,6 +37,9 @@ pub(super) fn sound(k: u16) -> Option<&'static str> {
         p::HUNG_TRUNK | p::HUNG_LIMBS | p::TRUNK_RAIL | p::STRAPPED_RIG => "chain",
         p::HEAD_CRADLE | p::HEAD_TILL | p::HEAD_KIOSK | p::HEAD_SIGNAL | p::HEAD_LAMP | p::CELL_RACK => "click",
         p::OIL_PUMP => "pour",
+        p::WORKS_DESK => "click",
+        p::PEG_FRAME => "metal",
+        p::BELONGINGS => "cloth",
         p::FORTUNE_BOX => "ding",
         _ => return None,
     })
@@ -123,6 +127,22 @@ pub(super) fn wanted(s: &Society, q: &Prop) -> Page {
     ]);
     let head = if q.culture == 3 { "BUYING" } else { "WANTED, for ready money" };
     Page { paper: Paper::Prices, title: "The wanted-parts board".into(), text: format!("{head}\n\n{}\n\n{last}", lines.join("\n")), when: s.clock.t, ..Default::default() }
+}
+/// What it costs to give somebody up in a particular way, as it hangs beside the scales (`mill::desk::BOARD`), and what has been written under it by hand since Monday.
+pub(super) fn prices(s: &Society, q: &Prop) -> Page {
+    let week = (s.clock.t / (7.0 * crate::time::DAY)).floor() as i64;
+    let mut r = Rng::new(hash(q.seed as u64, &[week, 0x9A1C]));
+    let list: Vec<String> = super::mill::desk::BOARD.iter().map(|b| format!("{}: {:.0} {}", b.1, b.2, if b.2 == 1.0 { "coin" } else { "coins" })).collect();
+    let last = r.pick(&[
+        "It is not necessary to say goodbye. Most do not.",
+        "Please do not call after them. It holds up the lane.",
+        "The scales have been tested. So has the clerk.",
+        "What is in their pockets is ours. You may ask for it at the shop.",
+        "If you have changed your mind, say so before the curtain.",
+        "Nobody under age, not even to look.",
+    ]);
+    let head = if q.culture == 3 { "BY THE KILO, WHOEVER IT IS" } else { "WE PAY BY THE KILO" };
+    Page { paper: Paper::Prices, title: "The list of prices".into(), text: format!("{head}\n\nOn request, and against payment:\n{}\n\n{last}", list.join("\n")), when: s.clock.t, ..Default::default() }
 }
 fn capital(s: &str) -> String {
     let mut c = s.chars();

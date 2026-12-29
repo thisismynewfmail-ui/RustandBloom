@@ -20,6 +20,7 @@ pub mod kit;
 pub mod kuro;
 pub mod machina;
 pub mod metro;
+pub mod mill;
 pub mod ossu;
 pub mod salt;
 pub mod yuki;

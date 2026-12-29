@@ -19,7 +19,7 @@ void fragment() {
 	// what has fallen on it, by texels that stay with it
 	if (weathered.x + weathered.y + weathered.z > 0.01) lie_on(c, wnrm, floor(UV * 32.0) + float(layer) * 7.0, weathered.xyz);
 	ALBEDO = c;
-	EMISSION = c * (lit + shine * 2.0);
+	EMISSION = c * (lit + fires(wnrm) + shine * 2.0);
 }
 
 void light() {

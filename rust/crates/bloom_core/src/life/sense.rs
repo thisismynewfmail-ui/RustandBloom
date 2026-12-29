@@ -89,8 +89,10 @@ impl Stage {
         a.felt.retain(|f| f.t < 6.0);
         let asleep = matches!(a.plan.front(), Some(Step::Stay(Stay::Bed))) && a.anchored;
         // ---- ears
+        // (whoever works in a scrap works has it in their ears all day, and does not look up for it: `mill::crew`)
+        let deaf = self.soc.works_there(a.id).is_some();
         for n in noises {
-            if n.by == a.id {
+            if n.by == a.id || deaf && n.plea == Plea::None {
                 continue;
             }
             let d = (n.at - a.pos).length();
@@ -741,13 +743,22 @@ impl Stage {
         self.live[i] = Some(a);
     }
 
+    /// Whoever hangs in a scrap works, or has a lever there, does not say what anybody in the street would say to that: nobody calls "Hold on, I'm coming!" out of an iron frame. (What they do say stands with
+    /// the works: `mill/talk.rs`, `mill/words.rs`.)
+    fn has_other_words(&self, id: Id, t: &Topic) -> bool {
+        matches!(t, Topic::Blood | Topic::Answer | Topic::Naked | Topic::Halt | Topic::Raiders | Topic::Calm | Topic::Comfort | Topic::Shock)
+            && (self.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.line().is_some()) || self.soc.works_there(id).is_some())
+    }
+
     /// The same, at so many decibels.
     pub fn utter_at(&mut self, a: &mut Live, to: Id, t: &Topic, loud: f32) {
+        if self.has_other_words(a.id, t) { return; }
         let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
         self.speak(a, to, text, loud);
     }
     /// Say something aloud.
     pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
+        if self.has_other_words(a.id, t) { return; }
         let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
         let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, Topic::Arms(k, _) => say::loud(*k), Topic::Droid(k, _) => clockwork::loud(*k), _ => 0.5 };
         self.speak(a, to, text, loud);
@@ -756,6 +767,8 @@ impl Stage {
         }
     }
     pub fn speak(&mut self, a: &mut Live, to: Id, text: String, loud: f32) {
+        // (out of a block of steel it comes as if from the next room)
+        let loud = loud * self.soc.p(a.id).droid.as_ref().and_then(|d| d.block()).map_or(1.0, |q| q.lets_out());
         let secs = 0.9 + text.chars().count() as f32 * 0.052;
         a.say = Some(Line { text: text.clone(), to, t: 0.0, secs, loud });
         if to == PLAYER {
@@ -1045,6 +1058,12 @@ impl Stage {
     pub fn stay(&mut self, a: &mut Live, k: Stay, dt: f32) -> Vec3 {
         let mut want = Vec3::ZERO;
         a.sub -= dt;
+        // (whoever is on the staff of a scrap works has a lever: `mill::crew`)
+        if !matches!(k, Stay::Bed) {
+            if let Some(v) = self.at_the_lever(a, dt) {
+                return v;
+            }
+        }
         if matches!(k, Stay::Serve | Stay::Bench | Stay::Mill | Stay::Teach | Stay::Tend) {
             self.last_orders(a);
         }

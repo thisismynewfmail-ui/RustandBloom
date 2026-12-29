@@ -1,10 +1,11 @@
 # Parts: what comes off, what goes on, and who has it done
 
 **Code:** `life/works.rs` (taking off and putting on, with whose leave, what that is like, and what is asked for a part), `life/bay.rs`
-(the works: benches, tickets, new ones, the window), `life/scrap.rs` (the yard: scales, shelves, belt and press),
+(the house that makes and mends them: benches, tickets, new ones, the window), `life/scrap.rs` (the shop over the scrap works: what is given for
+a part and asked for one, the pegs, the shelves; what goes on below it has [a page of its own](scrap-works.md)),
 `life/owners.rs` (what everybody else has to do with it). What a part is: `droid/mod.rs`. The board by the gate:
 `life/fitter.rs`.
-**Seen in the game:** at the android works and the recycling yard of every town and capital of Meridian and Kurogane; in a
+**Seen in the game:** at the android factory and the scrap works of every town and capital of Meridian and Kurogane; in a
 poor street, at whichever garage or pawnbroker has somebody with a soldering iron; and on everybody who was made. (Nobody may be at work there
 yet, or any more: whoever asks for one, `house_in`, has to be able to do without.)
 
@@ -95,33 +96,35 @@ window has all been bought in before anybody buys any of it.
 **The window** is a row of people on round lights. They are on, they know each other, and every night the ticket is written
 again and is a little lower (`window_at_night`). They can read. When a light is free whoever is next is had out of the packing case, or off the
 post; when there is nobody left who could be, and money, one is made (`on_its_own_account`). At half of what they are worth they are sent to the
-yard. Who buys them: whoever has money and has none, and whoever comes home to nobody (`would_like_one`); and any shop, school or office for
+scrap works. Who buys them: whoever has money and has none, and whoever comes home to nobody (`would_like_one`); and any shop, school or office for
 whatever it would have one for (`a_place_would_like_one`, by the same table that settled the town, `made::calls_for`).
 
-### The yard
+### Where they go in the end
 
-A yard gives money for anything and does not ask. Somebody whose papers were handed over the counter (`sent_to_the_yard`) is laid on the
-sorting belt and taken to pieces, awake if they were awake. What can still be sold is hung up, the rest goes on the belt
-(`kept_or_not`), and the head is put on a shelf with a price on it, because it is worth more than the rest and there is somebody in
-it. There it waits, facing the press. Somebody may buy it, and has bought somebody (`Stage::buy_droid`): it is fetched down for them and put
-into their hands. The town takes one now and then for a lamp or a signal (`one_for_the_town`), and some shop or office for its till, its
-terminal or its door (`one_for_a_house`); and when the shelves are full the ones that would bring least go up (`in_the_yard`). Whoever is
-still on the shelves has seen it (`seen_from_the_shelves`), and it was the one from the next place but two.
+The scrap works gives money for anything and does not ask. What it gives for a part is always less than half of what that is worth (`gives_for`), a little more for what it
+is short of this week, and that is what the board by the gate says (`short_of`). Somebody whose papers are handed over the counter (`is_scrapped` for the player, `sent_to_the_yard` for
+anybody) stands in the hall until the scales are free, awake if they were awake; one in whom nothing does as it is told any more may be gone before
+anybody has turned round. What becomes of them after that is not to be seen from up there: [the scrap works](scrap-works.md).
 
-In sight the belt and the press are what they look like (`belts`). A belt has a bed and two cheeks, and the press is open at the top (`bed_of`):
-things fall on the one as they fall on anything (`life/tumble.rs`), come to lie, and are carried to the other, whoever put them there; and what comes
-over the top falls in. The slope is a stair that goes up with the bars, so that what is round is carried as well, and does not roll down again. A
-head too: as soon as it has found a corner between two bars it lies there until it is at the top (`held_by_the_bars`), a quarter of a minute later. If it was somebody's hand that laid it there, then that is who did it, to whoever saw it and to the watch
-(`put_into_it`). The switch stops them, and what lies in the hopper lies there until it is thrown again.
+What comes up again comes up here. A part that can still be sold is hung on a peg, and the rest goes down the mouth (`kept_or_not`). A head that is worth the room is put on a shelf
+with a price on it (`onto_a_shelf`), and there is somebody in it. There it waits. Somebody may buy it, and has bought somebody (`Stage::buy_droid`): it is fetched down for them and put
+into their hands. When the shelves are full it goes down again.
 
-One in whom nothing does as it is told any more may be gone before anybody has turned round, and in sight it runs when it sees whose turn it is
-(`walks_out`). And whoever is out of work and not too proud goes through the heap by hand (`heap_for`, `gleaned`; the player: `through_the_heap`).
+At midnight (`yard_at_night`) whoever has lain in the street with nobody in them, and is nobody's, may be fetched in; the two best pieces go over to the factory in the
+same town, that asks twice as much for them; the cart brings what else has come to an end somewhere; the town orders somebody for a lamp or a till that nobody is in
+(`the_town_orders`); and every ticket on the shelves is written again and is a little lower. What is still good about anybody who was made and has died somewhere is hung up as well (`gather_the_fallen`).
+
+A belt is what it looks like, wherever there is one (`Stage::belts`): it has a bed and two cheeks (`bed_of`), things fall on it as they fall on anything (`life/tumble.rs`), come to
+lie between two of its bars, and are carried to the end of it and off, whoever put them there. The switch stops it. (The belts below the street are the works' own.)
+
+And whoever is out of work and not too proud goes through the heap by hand (`heap_for`, `gleaned`; the player: `through_the_heap`).
 
 ### Everybody else
 
 At midnight whoever has the papers looks at the state it is in, and whoever is their own looks at themselves (`thinks_of`). What
 comes of that is a `Want`: to have something mended, to have one put on, to swap a good one for a bad one and keep the
-difference, to be rid of somebody, to buy one, to sell what is in the bag, or to lift an arm off somebody at night. It goes by money,
+difference, to be rid of somebody, to give an old one for a new one, to have somebody back from the scrap works, to have one made a second time,
+to buy one, to sell what is in the bag, or to lift an arm off somebody at night (`Aim`). It goes by money,
 by how fond they are of them, and by temper; and what is bought goes by who is buying (`best_buy`): a poor house takes what is cheap, and a good one
 what is good, and what goes with the rest. Whoever has not got the money saves up, and the want is there meanwhile and says so (`much`,
 under a half). Then somebody has to go: `Goal::Refit` is an errand like any other, and what is agreed on at its end is agreed on in one place,
@@ -131,7 +134,7 @@ Some are put out in the night (`put_out`), and some are left where they stopped,
 
 ### Money
 
-Every coin goes out of one purse and into another. What the works takes in is in its till; the yard belongs to the town, and the
+Every coin goes out of one purse and into another. What the factory takes in is in its till; the scrap works belongs to the town, and the
 town pays. There is no way to make any by carrying a part about:
 
 * a house asks `ASKS` of what a part is worth, or more, by the season (`tide`: legs in winter, a builder's arms at harvest);
@@ -162,7 +165,7 @@ town pays. There is no way to make any by carrying a part about:
 ## Tests
 
 `cargo test -p bloom_core -- life::works life::bay life::scrap life::owners`. `somebody_is_on_the_bench_and_can_be_watched` does it in a real
-house with somebody standing beside it, `whatever_lies_on_it_goes_in` runs a belt, `what_one_has_less_another_has_more` counts
+house with somebody standing beside it, `whatever_lies_on_a_belt_goes_along` runs a belt, `what_one_has_less_another_has_more` counts
 the money, and `forty_days_of_it` leaves three towns to themselves and looks what has become of them: with `-- --nocapture` it says what was in the
 tills, who stood in the window and how many hours nobody had anything to do. `what_is_not_there_is_made`, `the_smith_does_it_for_one_as_well`
 and `in_a_good_house_everything_matches` are the three ways to a new arm.

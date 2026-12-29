@@ -56,6 +56,9 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [how each people dresses a wall](systems/facades.md) ·
 [what only one people builds](systems/own-structures.md) ·
 [where androids are made, kept and taken apart](systems/androids-places.md) ·
+[the scrap works: who comes in, what is done to them, and where they come out again](systems/scrap-works.md) ·
+[machines that run on somebody's head, and somebody made a second time](systems/machines-with-heads.md) ·
+[machines that move, and take hold of somebody](systems/machines-that-move.md) ·
 [places that grow, and new ones](systems/settlements.md) ·
 [explorers](systems/explorers.md) ·
 [lost cities, and who lives there](systems/lost-cities.md) ·
@@ -73,7 +76,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [furniture, goods and what they are for](systems/props.md) ·
 [the collar, the chain and ropes](systems/collar-and-chain.md) ·
 [how the interface looks: the page, metal, glass and icons](systems/interface.md) ·
-[the windows about androids: one of them, the works, the showroom, the yard](systems/androids-windows.md) ·
+[the windows about androids: one of them, the factory, the showroom](systems/androids-windows.md) ·
 [screens, keys, sounds and the bridge to the engine](systems/screens-and-bridge.md)
 
 ## How each page is laid out

@@ -764,6 +764,8 @@ impl Society {
         self.roll_on();
         self.postman();
         self.the_two_houses();
+        self.the_copyists();
+        self.the_mills();
     }
 
     /// The council of a place is to sit next.
@@ -820,6 +822,10 @@ impl Society {
         }
         if let Some(at) = p.droid.as_ref().and_then(|d| if let crate::droid::Berth::Rig(v, i) = d.berth { self.rides_along(v, i) } else { None }) {
             // (on a cart: wherever that is)
+            return at.into();
+        }
+        if let Some((at, _)) = p.droid.as_ref().and_then(|d| d.berth.line()).and_then(|b| self.where_they_are_there(id, b)) {
+            // (in a scrap works: wherever the frame is by now, or the cup)
             return at.into();
         }
         let Some(e) = &self.errands[id as usize] else { return p.at };
@@ -894,6 +900,10 @@ impl Society {
             return;
         }
         if self.march(id) {
+            return;
+        }
+        // (whoever is on the staff of a scrap works is there, by day and by night: `mill::crew`)
+        if self.is_at_the_lever(id) {
             return;
         }
         // (whoever has just seen something dreadful does not keep an appointment first, nor go to work)
@@ -1318,7 +1328,7 @@ impl Society {
         let mut best: Option<(f32, (u16, u16))> = None;
         for h in q.haunts.iter().filter(|h| h.what == super::recall::About::Place) {
             let Some(l) = h.lot.filter(|l| l.0 == town) else { continue };
-            if !serves(self.arch(l)).contains(&g) || !self.land.stands(l) || self.dead_ends.get(&(id, l)).is_some_and(|t| now < *t) {
+            if !serves(self.arch(l)).contains(&g) || !self.land.stands(l) || !self.is_let_in(id, l) || self.dead_ends.get(&(id, l)).is_some_and(|t| now < *t) {
                 continue;
             }
             let firm = h.firm(now);
@@ -1338,7 +1348,7 @@ impl Society {
         }
         let nose = 0.03 + 0.03 * new.max(-0.8) + 0.07 * bored;
         if best.is_none_or(|b| b.0 < -1.1) || self.rng.chance(nose) {
-            if let Some(l) = self.look_for(id, g) {
+            if let Some(l) = self.look_for(id, g).filter(|l| self.is_let_in(id, *l)) {
                 return Some(l);
             }
         }
@@ -1471,6 +1481,10 @@ impl Society {
         let i = id as usize;
         let town = self.people[i].town;
         self.used_up(id, e, hours);
+        // (whoever has had a lever in their hand in a scrap works has done nothing else, and it is in the books of the works: `mill::crew`)
+        if e.goal == Goal::Work && self.works_there(id).is_some() {
+            return;
+        }
         // (whoever is in sight has done it with their own hands: `pastime`)
         if !self.live.contains(&id) {
             self.dabble(id, e, hours);
@@ -1934,6 +1948,9 @@ impl Society {
             // whose arm is that?
             let _ = self.give_back(a, b) || self.own_on_another(a, b) | self.own_on_another(b, a);
         }
+        // (somebody they have known for years, and it is not she)
+        self.sees_double(a, b);
+        self.sees_double(b, a);
         if self.p(a).stand != 0.0 || self.p(b).stand != 0.0 {
             // (one of them has had to do with somebody who was made, and it comes up)
             self.of_one_mind(a, b, 0.03 * hours.min(2.0));
@@ -2214,6 +2231,8 @@ impl Society {
             Deed::Beast => p.mood.fear = (p.mood.fear + if m.to != 0 { 0.18 } else { 0.08 } * m.sure).min(1.0),
             Deed::Died | Deed::Killed if care > 0.3 => p.mood.grief = (p.mood.grief + care * 0.7).min(1.0),
             Deed::Wed | Deed::Born if care > 0.2 => p.mood.joy = (p.mood.joy + 0.2).min(1.0),
+            // (whoever was made hears of it, and looks at their own hands)
+            Deed::Copied if p.made() => p.need.safety = (p.need.safety - 0.08 * m.sure).max(0.0),
             _ => {}
         }
         p.remember(Memory { feel: m.feel * much, ..m.clone() });
@@ -2313,7 +2332,17 @@ impl Society {
             Deed::Unlimbed => format!("{x} took {} off {y} in {place}", if m.note.is_empty() { "a limb".into() } else { format!("the {}", m.note) }),
             Deed::Stilled => format!("{x} switched {y} off in {place}, and {y} did not want to be"),
             Deed::Balked => format!("{x} was told by {y} to {}, in {place}, and said no", if m.note.is_empty() { "do something" } else { &m.note }),
-            Deed::Unmade if m.by == 0 => format!("{y} went up the belt in {place}"),
+            Deed::Copied if m.note == "moved" => format!("{x} had {y} moved into a new head in {place}"),
+            Deed::Copied if m.by == 0 => format!("{y} was made a second time in {place}"),
+            Deed::Copied => format!("{x} had {y} made a second time in {place}"),
+            // (whoever has been in there says it otherwise than whoever has only heard of it)
+            Deed::Hung if m.by == 0 => format!("{y} hung on the Line in {place}{}", if m.note.is_empty() { String::new() } else { format!(" for {}", m.note) }),
+            Deed::Hung => format!("{x} took {y} to the scrap works in {place}"),
+            Deed::Fetched => format!("{x} fetched {y} back from the scrap works in {place}"),
+            Deed::Relished => format!("{x} took their time over {y}{} in {place}, and liked it", if m.note.is_empty() { String::new() } else { format!(" at {}", m.note) }),
+            Deed::Escaped if m.note == "the Line" => format!("{x} got away out of the scrap works in {place}"),
+            Deed::Unmade if crate::droid::pressed::How::ALL.iter().any(|h| h.done() == m.note) => if m.by == 0 { format!("{y} was {} in {place}", m.note) } else { format!("{x} had {y} {} in {place}", m.note) },
+            Deed::Unmade if m.by == 0 => format!("{y} was taken to pieces in {place}"),
             Deed::Unmade => format!("{x} had {y} taken to pieces in {place}"),
             Deed::Worn => format!("{x} was going about {place} with a {} on that had been somebody else's: {y} knew it", if m.note.is_empty() { "limb" } else { &m.note }),
             _ => format!("{x} {} {y} in {place}", m.act.verb()),

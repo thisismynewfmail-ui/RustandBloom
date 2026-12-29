@@ -37,7 +37,7 @@ Five pages (`PAGES` in `godot/scripts/ui/map.gd`), each a list of kinds with how
 is that kind alone. The entries come from the same lists the map is drawn from, so a count cannot be wrong without the map being wrong.
 
 On the page *Places* stands what lies about in the country (`map_finds`), and with every town one has heard of its reclamation areas, where androids are taken apart (`yards_known`): each at its door, under the
-name that is written over it.
+name that is written over it. Whoever has been inside one has its [works](scrap-works.md) drawn beside it, floor by floor as far as they have been (`works_known`, `godot/scripts/ui/works_house.gd`).
 
 ## Going there
 

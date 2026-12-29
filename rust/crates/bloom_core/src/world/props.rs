@@ -1367,7 +1367,7 @@ props! {
     PACKING_CASE "case for sending somebody in" Store(2), false true [38.0 85.0 30.0] 30.0 -0.1 ["packing"] {MODERN 0 4} goods::fitter::packing_case;
     // ---- and what is left of them -------------------------------------------------------------
     PART_HEAP "heap of arms and legs" Bin, false true [66.0 34.0 62.0] 20.0 -0.7 ["partheap"] {MODERN 0 4} goods::limbs::part_heap;
-    HEAD_HEAP "heap of heads" Dread(0.5), false true [62.0 30.0 54.0] 30.0 -0.9 ["partheap"] {MODERN 0 4} goods::limbs::head_heap;
+    HEAD_HEAP "heap of heads" Dread(0.5), false true [62.0 30.0 54.0] 30.0 -0.9 ["partheap"] {MODERN 0 4} goods::heads::head_heap;
     PART_BIN "bin of parts" Store(6), false true [36.0 40.0 27.0] 18.0 -0.4 ["partbin"] {MODERN 0 4} goods::limbs::part_bin;
     SCRAP_BALE "pressed bale" Dread(0.25), false true [28.0 23.0 23.0] 9.0 -0.5 ["bale"] {MODERN 0 4} goods::limbs::scrap_bale;
     PART_BLANKET "cloth with parts laid out on it" Bin, false false [54.0 6.0 40.0] 6.0 -0.2 ["partcloth"] {MODERN 0 2} goods::limbs::part_blanket;
@@ -1381,6 +1381,17 @@ props! {
     HAND_BOARD "hands to choose from" Admire(0.3), false false [47.0 34.0 6.0] 90.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::hand_board;
     FACE_BOARD "faces to choose from" Admire(0.4), false false [58.0 34.0 5.0] 130.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::face_board;
     WALL_CHART "chart of what is in one" Study(0.25), false false [32.0 44.0 2.0] 14.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::wall_chart;
+    // ---- in the scrap works ---------------------------------------------------------------------
+    WORKS_DESK "station desk" Tool, false true [34.0 51.0 22.0] 420.0 -0.2 ["workspulpit"] {MODERN 0 4} goods::mill::works_desk;
+    PEG_FRAME "frame of pegs" Dread(0.2), false true [69.0 80.0 17.0] 60.0 -0.4 ["pegframe"] {MODERN 0 4} goods::mill::peg_frame;
+    BELONGINGS "shelf of belongings" Store(8), false true [52.0 68.0 16.0] 40.0 -0.2 ["belongings"] {MODERN 0 4} goods::mill::belongings;
+    PRICE_LIST "list of prices" Read(0.2), false false [32.0 42.0 2.0] 6.0 0.0 ["onwall"] {MODERN 0 4} goods::mill::price_list;
+    // ---- and what is printed there: one is handed it, or finds it on the floor
+    WORKS_TICKET "half of a ticket" Read(0.15), true false [5.6 0.6 8.4] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::ticket;
+    WORKS_DOCKET "docket on a wire" Read(0.15), true false [6.0 0.9 9.4] 0.2 0.0 ["worksslip"] {MODERN 0 4} goods::slips::docket;
+    WORKS_FORM "third copy of a form" Read(0.15), true false [8.8 0.7 11.6] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::form;
+    WORKS_DUES "list of dues" Read(0.15), true false [8.8 0.9 12.4] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::dues;
+    DESK_SLIP "slip off a desk" Read(0.1), true false [3.6 1.6 13.0] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::slip;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {

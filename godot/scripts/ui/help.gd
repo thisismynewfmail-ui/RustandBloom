@@ -70,7 +70,8 @@ const PAGES := [
 		["toolbox", "The android factory", "Press {use} at a machine there and it finds every part you have brought, in your bag or on whoever is with you. Mending costs coins, and hours. On the plinths are those who are for sale; others are made to order. And somebody there has a key to the plate at the back of a neck."],
 		["palm", "Heads", "With no limbs one has to be carried: pick it up from its page, or when you talk to it. It sees where you go. {alt} puts it down, or into anything that has a place for one, and {drop} throws it."],
 		["cell", "What they run on", "A cell lasts a day and a half, and a head by itself some weeks. At the end of it they stop where they are. There are sockets where they live and work, and a power cell from your bag will do for a while."],
-		["press", "The yard", "Loose parts are cheap there, and so are heads. Everybody on those shelves is awake, unless somebody has been kind. What goes onto the belt does not come back."],
+		["press", "The scrap works", "At the Intake one gives somebody up: for money, for a new one, for a fortnight. Keep your half of the ticket. In the Store everything has a number on it, and everything came through that door."],
+		["cog", "Below the street", "It goes down a long way, and every machine has a desk. {use} it, and you have the levers: what is done, how slowly, and the red one, which stops the floor. Whoever is in it can see who pulls. In the counting-house one asks where somebody is; and it is told, when the wall has turned."],
 	]],
 	["Dangers", "poison", [
 		["omen", "The Husbandry", "Machines. They come between nine in the evening and half past four, and take whoever is out of doors. If the crickets stop, or something large passes overhead without a sound, go inside."],

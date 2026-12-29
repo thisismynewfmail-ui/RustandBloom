@@ -12,10 +12,11 @@ extends Node
 ##
 ## Its world is written down in a folder of its own, which it takes away again at the end; the
 ## settings are played with as they come with the game, and put back as they were found. What there is
-## to try about weapons is in `drill_arms.gd`, and about androids in `drill_droids.gd` and `drill_palms.gd`. (`patience=900`: so many seconds may
+## to try about weapons is in `drill_arms.gd`, about androids in `drill_droids.gd` and `drill_palms.gd`, and in a scrap works in `drill_mill.gd` (with nothing but one's hands), `drill_desks.gd` (every page of it) and `drill_house.gd` (on foot), and about whatever runs on a head out in the towns in `drill_attended.gd`. (`patience=900`: so many seconds may
 ## go by before the world has to be there, and as many more before all of it is done, on a machine that is busy with something else; and
 ## everything it waits for in between has that much longer as well.)
 
+const Pad := preload("res://scripts/pad.gd")
 const LONGEST := 1200.0  # seconds. Whatever is still going on then has got stuck
 const WRITTEN := "The world is written down."
 const WATCH := ["guard", "captain of the watch", "soldier"]  # who comes for one
@@ -53,7 +54,7 @@ func _ready() -> void:
 		await _wait(3.0)
 		_shelf = Worlds.free_name("drill %d" % OS.get_process_id())
 		game.folder = _shelf
-		var all: Array[Callable] = [_keys, _consoles, _edges, _lines, _frames, _pack, _menu, _iron, _jar, _wings, _words, _aloud, _things, _wreck, _rides, _rod, _wheels, _switches, _gardener, _glass, _papers, _town, _lost, _air, _map, _gun, _cell, _keep]
+		var all: Array[Callable] = [_keys, _pad, _consoles, _edges, _lines, _frames, _pack, _menu, _iron, _jar, _wings, _words, _aloud, _things, _wreck, _rides, _rod, _wheels, _switches, _gardener, _glass, _papers, _town, _lost, _air, _map, _gun, _cell, _keep]
 		var more: RefCounted = preload("res://scripts/drill_arms.gd").new(self)
 		var made: RefCounted = preload("res://scripts/drill_droids.gd").new(self)
 		for part: Callable in more.parts() + made.parts():
@@ -61,6 +62,20 @@ func _ready() -> void:
 		var held: RefCounted = preload("res://scripts/drill_palms.gd").new(self)
 		for part: Callable in held.parts():
 			all.insert(all.find(_cell), part)
+		var under: RefCounted = preload("res://scripts/drill_mill.gd").new(self)
+		var desks: RefCounted = preload("res://scripts/drill_desks.gd").new(self)
+		if String(game.args.get("drill", "")).contains("mill"):
+			# (under the ground of a town with a scrap works in it: a day out of its own)
+			for part: Callable in under.parts() + desks.parts():
+				all.append(part)
+		if String(game.args.get("drill", "")).contains("house"):
+			var house: RefCounted = preload("res://scripts/drill_house.gd").new(self)
+			for part: Callable in house.parts():
+				all.append(part)
+		if String(game.args.get("drill", "")).contains("attended"):
+			var out: RefCounted = preload("res://scripts/drill_attended.gd").new(self)
+			for part: Callable in out.parts():
+				all.append(part)
 		all.insert(all.find(_gun), _arrivals)
 		all.insert(all.find(_gun), _afar)
 		var some := all.filter(func(c): return String(c.get_method()).substr(1) in (String(game.args.get("only", "")) + "," + String(game.args.get("drill", ""))).split(","))
@@ -222,6 +237,75 @@ func _keys() -> void:
 			odd.append("%s does not shut" % Prefs.hint(c))
 		game.shut_all()
 	_check("and so it is with every other window (%d of them) %s" % [n, ", ".join(odd)], odd.is_empty() and n > 6)
+
+
+## And whoever has a pad in their hands, and neither keys nor a mouse, walks and looks and opens the same windows with that; and is told which button it is, and not which key.
+func _pad() -> void:
+	var w: BloomWorld = game.world
+	var p: Player = game.player
+	await _outside()
+	_stick(JOY_AXIS_RIGHT_X, 0.9)
+	var yaw := p.yaw
+	await _wait(0.4)
+	_stick(JOY_AXIS_RIGHT_X, 0.0)
+	_check("the right stick turns one's head", absf(wrapf(p.yaw - yaw, -PI, PI)) > 0.2)
+	var from: Vector3 = w.player_spot()
+	for go in 4:
+		_stick(JOY_AXIS_LEFT_Y, -1.0)
+		await _wait(0.8)
+		_stick(JOY_AXIS_LEFT_Y, 0.0)
+		if from.distance_to(w.player_spot()) > 0.8:
+			break
+		p.yaw += 1.6
+	_check("the left one walks (%.1f m)" % from.distance_to(w.player_spot()), from.distance_to(w.player_spot()) > 0.8)
+	_check("and it is a button that the hints speak of", Prefs.hint("use") == Prefs.BUTTONS["use"])
+	var slot: int = game.hud.me["slot"]
+	await _joy(JOY_BUTTON_RIGHT_SHOULDER)
+	_check("the shoulders go along the belt", await _until(func(): return game.hud.me["slot"] == posmod(slot + 1, 9), 1.0))
+	await _by_pad("bag")
+	_check("a button opens the bag", await _until(_shows.bind("bag"), 2.0))
+	await _wait(0.4)
+	_stick(JOY_AXIS_LEFT_X, 1.0)
+	var at: Vector2 = game.screen.mouse
+	await _wait(0.4)
+	_stick(JOY_AXIS_LEFT_X, 0.0)
+	_check("in it the left stick takes the pointer about", game.screen.mouse.x > at.x + 20.0 or game.screen.pointer != Vector2.INF)
+	game.screen.pointer = Vector2.INF
+	await _joy(JOY_BUTTON_B)
+	_check("and the right-hand button puts it away", await _until(_shows.bind(""), 2.0))
+	await _press("crouch")
+	_check("whoever touches a key is told of keys again", Prefs.hint("use") != Prefs.BUTTONS["use"])
+
+
+## The button of a pad that is for the same as a key.
+func _by_pad(a: String, secs := 0.08) -> void:
+	var b: Variant = Pad.KEYS.find_key(a)
+	if b != null:
+		await _joy(b, secs)
+		return
+	var x: Variant = Pad.PULLS.find_key(a)
+	if not _check("there is a button for \"%s\"" % a, x != null):
+		return
+	_stick(x, 1.0)
+	await _wait(secs)
+	_stick(x, 0.0)
+	await _wait(0.15)
+
+
+func _joy(b: int, secs := 0.08) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = b as JoyButton
+		e.pressed = down
+		Input.parse_input_event(e)
+		await _wait(secs if down else 0.15)
+
+
+func _stick(axis: int, k: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = axis as JoyAxis
+	e.axis_value = k
+	Input.parse_input_event(e)
 
 
 ## What is let into the consoles can be pressed, while the pointer is free.

@@ -121,7 +121,7 @@ impl Stage {
     /// Does something get the better of them? Then the next few seconds belong to it.
     pub(super) fn overflow(&mut self, a: &mut Live, secs: f32) {
         a.show_t -= secs;
-        if a.show_t > 0.0 || !a.react.is_none() || a.chat.is_some() || a.busy_with_you || a.posed || matches!(a.stance, Stance::Swim | Stance::Climb | Stance::Fall | Stance::Hang | Stance::Down | Stance::Lie | Stance::Side) || !a.touch.ground && !a.anchored {
+        if a.show_t > 0.0 || !a.react.is_none() || a.chat.is_some() || a.busy_with_you || a.posed || matches!(a.stance, Stance::Swim | Stance::Climb | Stance::Fall | Stance::Hang | Stance::Held | Stance::Down | Stance::Lie | Stance::Side) || !a.touch.ground && !a.anchored {
             return;
         }
         let ph = self.soc.p_mut(a.id).pheno();

@@ -30,12 +30,15 @@ pub mod fem_work;
 pub mod form;
 pub mod gang;
 pub mod kit;
+pub mod knackers;
 pub mod labor;
 pub mod misc;
 pub mod names;
 pub mod nan;
 pub mod nights;
 pub mod paws;
+pub mod pieces;
+pub mod pressed;
 pub mod relief;
 pub mod rovers;
 pub mod shell;
@@ -342,13 +345,16 @@ pub struct Lump {
     /// arms and legs, in the order of `Seat::LIMBS`
     #[serde(default, skip_serializing_if = "bare")]
     pub on: [Option<Limb>; 4],
+    /// it has been pressed, rolled out or torn up, and what is `on` it is in it (`pressed.rs`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<pressed::How>,
 }
 fn bare(v: &[Option<Limb>; 4]) -> bool {
     v.iter().all(|l| l.is_none())
 }
 impl From<Limb> for Lump {
     fn from(limb: Limb) -> Lump {
-        Lump { limb, on: [None; 4] }
+        Lump { limb, on: [None; 4], pressed: None }
     }
 }
 impl Lump {
@@ -363,12 +369,16 @@ impl Lump {
         self.all().map(|l| l.mass()).sum()
     }
     pub fn worth(&self) -> f32 {
-        self.all().map(|l| l.worth()).sum()
+        self.all().map(|l| l.worth()).sum::<f32>() * self.pressed.map_or(1.0, |h| h.worth())
     }
     pub fn key(&self) -> u64 {
-        self.on.iter().fold(self.limb.key(), |k, l| splitmix(k.rotate_left(7) ^ l.map_or(1, |l| l.key())))
+        let k = self.on.iter().fold(self.limb.key(), |k, l| splitmix(k.rotate_left(7) ^ l.map_or(1, |l| l.key())));
+        self.pressed.map_or(k, |h| splitmix(k ^ (0x9E55 << (h as u32 * 8))))
     }
     pub fn label(&self) -> String {
+        if let Some(h) = self.pressed {
+            return h.label(self);
+        }
         let n = self.on.iter().flatten().count();
         match (self.limb.seat, n) {
             (Seat::Torso, 4) => format!("{} {} body, without a head", self.limb.grade_name(), self.limb.model().name),
@@ -396,6 +406,8 @@ pub enum Wont {
     Wrong,
     /// there is somebody in that head
     Somebody,
+    /// one of the two has been pressed: there is no socket left in it
+    Pressed,
 }
 impl Wont {
     pub fn text(self) -> &'static str {
@@ -406,6 +418,7 @@ impl Wont {
             Wont::NoHips => "That body has no hips: it goes about on something else.",
             Wont::Wrong => "It is not made to go there.",
             Wont::Somebody => "There is somebody in that head.",
+            Wont::Pressed => "It has been pressed. There is no socket left in it that anything would close on, until an android factory has cut it open.",
         }
     }
 }
@@ -424,6 +437,8 @@ pub enum Berth {
     Set(u32, u8),
     /// the same, on something that goes about: which vehicle (`life::drive::Vid`)
     Rig(u32, u8),
+    /// in a scrap works: hung up, in a cup, on a belt, in something's hands. Which works (`life::mill::key`), and under which docket
+    Line(u32, u32),
 }
 impl Berth {
     /// Who has it, if somebody has.
@@ -434,11 +449,15 @@ impl Berth {
     pub fn fixed(self) -> bool {
         matches!(self, Berth::Set(..) | Berth::Rig(..))
     }
+    /// Is it in a scrap works, and under which docket?
+    pub fn line(self) -> Option<(u32, u32)> {
+        match self { Berth::Line(k, t) => Some((k, t)), _ => None }
+    }
 }
 
 /// Something that has been done to its body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped }
+pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped, /** another one has been made of it, or it out of another (`life::double`) */ Copied, /** pressed, rolled out or half melted (`pressed.rs`), and cut open again */ Pressed, Opened }
 
 /// How an android remembers that.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -496,6 +515,15 @@ pub struct Droid {
     /// hours since it last did what it is for
     #[serde(default)]
     pub away: f32,
+    /// there is another one of it: who, and what it knows of that
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<Box<crate::life::double::Twin>>,
+    /// it has hung in the scrap works, and has come out: what is left of that (`life::mill::victims`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<Box<crate::life::mill::victims::Marks>>,
+    /// what there was of its body has been pressed into a block or a plate, and its head with it: what, and out of what (`pressed.rs`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<Box<pressed::Pressed>>,
 }
 fn full() -> f32 {
     1.0
@@ -572,7 +600,7 @@ impl Droid {
         for (i, s) in Seat::LIMBS.into_iter().enumerate() {
             limbs[i] = (if s.arm() { arms } else { hips }).then(|| mk(s, r));
         }
-        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0 }
+        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0, pressed: None, twin: None, marks: None }
     }
 
     pub fn class(&self) -> Class {
@@ -615,6 +643,9 @@ impl Droid {
 
     /// Would that go in there?
     pub fn would(&self, l: &Lump, socket: Seat) -> Result<(), Wont> {
+        if self.pressed.is_some() || l.pressed.is_some() {
+            return Err(Wont::Pressed);
+        }
         if socket == Seat::Head || !l.limb.seat.goes(socket) {
             return Err(if l.limb.soul != 0 { Wont::Somebody } else { Wont::Wrong });
         }
@@ -671,7 +702,7 @@ impl Droid {
         let mut out = match s {
             Seat::Head => return None,
             Seat::Torso => {
-                let l = Lump { limb: self.torso.take()?, on: std::mem::take(&mut self.limbs) };
+                let l = Lump { limb: self.torso.take()?, on: std::mem::take(&mut self.limbs), pressed: None };
                 self.own = [0.0; 5];
                 l
             }
@@ -717,14 +748,14 @@ impl Droid {
         self.go() == Go::Not && self.mass() < 110.0
     }
     pub fn mass(&self) -> f32 {
-        self.all().map(|(_, l)| l.mass()).sum()
+        self.all().map(|(_, l)| l.mass()).sum::<f32>() + self.pressed.as_ref().map_or(0.0, |q| q.mass())
     }
     /// Metres, from the soles to the crown, as it stands or lies.
     pub fn tall(&self) -> f32 {
         form::tall(self)
     }
     pub fn worth(&self) -> f32 {
-        self.all().map(|(_, l)| l.worth()).sum()
+        self.all().map(|(_, l)| l.worth()).sum::<f32>() + self.pressed.as_ref().map_or(0.0, |q| q.worth())
     }
     /// How well the whole of it is, 0..1. The head counts for most.
     pub fn health(&self) -> f32 {
@@ -736,7 +767,7 @@ impl Droid {
                 n += w;
             }
         }
-        v / n
+        v / n * if self.pressed.is_some() { 0.5 } else { 1.0 }
     }
     pub fn able(&self) -> Able {
         let of = |s: Seat| self.limb(s).filter(|l| l.grade > 0);
@@ -758,7 +789,7 @@ impl Droid {
         let lift = sum(&|l| 0.5 * l.model().can.lift * (0.35 + 0.65 * l.sound())).min(self.torso.map_or(0.0, |t| t.model().can.lift * 1.6));
         let guard = self.torso.map_or(0.0, |t| t.model().can.guard * t.sound());
         let h = &self.head;
-        let sense = 0.35 + 0.65 * h.sound();
+        let sense = (0.35 + 0.65 * h.sound()) * self.pressed.as_ref().map_or(1.0, |q| q.lets_in());
         Able {
             speed,
             lift,
@@ -815,11 +846,16 @@ impl Droid {
     }
     /// Changes when the body has to be built again.
     pub fn key(&self) -> u64 {
-        Seat::ALL.into_iter().fold(self.on as u64, |k, s| splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())))
+        let k = Seat::ALL.into_iter().fold(self.on as u64, |k, s| splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())));
+        self.pressed.as_ref().map_or(k, |q| splitmix(k ^ q.key()))
     }
     /// Its body in one line: "a Clementine head on a Yellowback body, one arm missing".
     pub fn describe(&self) -> String {
         let h = self.head.model();
+        if let Some(q) = &self.pressed {
+            let who = crate::civ::phrase::an(h.name);
+            return if q.how == pressed::How::Slag { format!("{who}, {}", q.about()) } else { format!("{}, with {who} in it: {}", q.about(), q.holds()) };
+        }
         let Some(t) = &self.torso else { return format!("only a {} head, {}", h.name, self.head.grade_name()) };
         let mut s = if t.same_make(&self.head) { format!("a {} {}", self.head.grade_name(), h.name) } else { format!("a {} head on a {} body", h.name, t.model().name) };
         let odd: Vec<String> = Seat::LIMBS.into_iter().filter_map(|q| self.limb(q).filter(|l| !l.same_make(t) || l.seat != q).map(|l| format!("a {} {}", l.model().name, if l.seat == q { q.name().to_string() } else { format!("{} where the {} should be", l.seat.name(), q.name()) }))).collect();

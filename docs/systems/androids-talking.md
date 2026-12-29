@@ -85,7 +85,7 @@ The other way about: `of_people` is what one of them expects of people, going by
 
 * **Its own arm on somebody else** (`Cog::Mine`): `works` knows it, `sees_its_own` says it, and whoever has it on answers.
 * **A part in the player's hand**: its own, or one that it is short of (`Cog::Spies`). Once for each part.
-* **Where it is being taken**: past the last lamp for the first time (`Cog::Abroad`), or down the street with the yard at the end of it (`Cog::Yard`).
+* **Where it is being taken**: past the last lamp for the first time (`Cog::Abroad`), or down the street with the yard at the end of it (`Cog::Yard`). What is said in there is another matter: [the scrap works](scrap-works.md) has words of its own (`life/mill/words.rs`).
 * **That it would not take much** (`Cog::Door`): whoever would say yes says something about the road, or about one's shoes. That is how the player can tell.
 
 ### Promises

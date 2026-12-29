@@ -414,8 +414,11 @@ fn style(culture: u8) -> Style {
 
 /// A piece of music in a people's manner, some thirty seconds that lead back into
 /// themselves. `kind`: piano harpsichord guitar oud koto fiddle harp flute squeezebox organ
-/// musicbox synth drum radio arcade, or empty for a small band.
+/// musicbox synth drum radio arcade, or empty for a small band. (10 is nobody's: what there is for music in the works.)
 pub fn tune(culture: u8, seed: u64, kind: &str) -> Vec<i16> {
+    if culture == 10 {
+        return arms::mill::tune(seed);
+    }
     let st = style(culture);
     let mut r = Rng::new(seed ^ hash_str(0, "tune") ^ (culture as u64) << 50);
     let bpm = st.bpm * r.range(0.94, 1.06) * if kind == "arcade" { 1.7 } else { 1.0 };
@@ -611,8 +614,8 @@ mod tests {
     #[test]
     fn every_people_has_its_music() {
         let t = std::time::Instant::now();
-        let v: Vec<Vec<i16>> = (0..10).map(|c| tune(c, 5, "")).collect();
-        eprintln!("ten tunes in {:?}", t.elapsed());
+        let v: Vec<Vec<i16>> = (0..11).map(|c| tune(c, 5, "")).collect();
+        eprintln!("eleven tunes in {:?}", t.elapsed());
         for (i, a) in v.iter().enumerate() {
             let s = a.len() as f32 / RATE;
             assert!((14.0..40.0).contains(&s), "tune {i} lasts {s}");

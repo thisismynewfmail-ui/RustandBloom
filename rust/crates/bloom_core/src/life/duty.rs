@@ -1142,9 +1142,13 @@ impl Stage {
                 let d = self.front_door(l).map_or(to, |c| Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 1.0, c.2 as f32 + 0.5));
                 s.push_back(Step::Hold { right: basket, left: 0 });
                 s.push_back(Step::Go { to, ok: 1.0, pace: Pace::Brisk });
+                // (where there is somebody in a box beside the door it is they who say whether anybody is in, and one of them knows the other)
+                let rings = self.steps_to_the_bell(a, l);
+                let knocks = rings.is_empty();
+                s.extend(rings);
                 s.push_back(Step::Face(d));
                 if main {
-                    s.push_back(Step::Do { act: Act::Open, secs: 1.2, at: Some(d) });
+                    if knocks { s.push_back(Step::Do { act: Act::Open, secs: 1.2, at: Some(d) }); }
                     s.push_back(Step::Do { act: Act::Place, secs: 1.4, at: Some(d - Vec3::Y * 0.8) });
                 }
                 s.push_back(Step::Hold { right: 0, left: 0 });
@@ -1158,6 +1162,7 @@ impl Stage {
                 if of != 0 && of != a.id {
                     let what = self.soc.lots.get(&l).and_then(|f| f.stock.iter().find(|s| chores::feeds(s) > 0.03).map(|s| s.id)).unwrap_or(goods(p::BREAD));
                     s.push_back(Step::Order { of, what });
+                    s.extend(self.steps_to_the_till(at, super::item::def(what).value * 1.3));
                 }
                 if main {
                     s.push_back(Step::Do { act: Act::PickUp, secs: 1.3, at: None });

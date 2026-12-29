@@ -74,6 +74,8 @@ pub enum Order {
     Say(Id),
     /// go and see where somebody has got to, and bring them home
     Fetch(Id),
+    /// to somebody in the box beside the door: whoever rings is to be told that there is nobody in (`doing`)
+    NotIn,
 }
 impl Order {
     /// Is it done with a hand, and not only said?
@@ -85,7 +87,7 @@ impl Order {
     }
     /// As one would tell somebody else what it was that it would not do.
     pub fn told(self) -> &'static str {
-        match self { Order::Along => "come along", Order::Stay => "stay where it was", Order::Home => "go home", Order::Off => "be switched off", Order::On => "wake up", Order::Fill => "see to its own cell", Order::Food => "go to the shop", Order::Say(_) => "take a message", Order::Fetch(_) => "go and look for somebody" }
+        match self { Order::Along => "come along", Order::Stay => "stay where it was", Order::Home => "go home", Order::Off => "be switched off", Order::On => "wake up", Order::Fill => "see to its own cell", Order::Food => "go to the shop", Order::Say(_) => "take a message", Order::Fetch(_) => "go and look for somebody", Order::NotIn => "say that there is nobody in" }
     }
 }
 
@@ -156,6 +158,11 @@ impl Society {
             if there(l) {
                 return Rank::House;
             }
+        }
+        // (whoever sits beside a front door says there what they are told to say by whoever lives behind it, whoever has the papers)
+        let roof = |p: &Person| p.home.map(|h| (h.town, h.lot));
+        if w.home.is_some() && self.trade_there(id) == Some(crate::world::berths::Trade::Door) && (roof(q) == roof(w) || self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) == roof(w)) {
+            return if w.adult(&self.clock) { Rank::House } else { Rank::Work };
         }
         // (somebody's own four walls are not a place where one works)
         let stands = |l: &Place| self.land.towns.get(l.0 as usize).is_some_and(|t| (l.1 as usize) < t.lots.len()) && ARCHES[self.arch(*l) as usize].cat != Cat::Home;
@@ -405,7 +412,7 @@ impl Society {
                 to(self, Goal::Stroll, theirs, is, 0.15, w, why)
             }
             // (whoever is on again is on; and one that has been sent home is on its way)
-            Order::Off | Order::On | Order::Home => None,
+            Order::Off | Order::On | Order::Home | Order::NotIn => None,
         }
     }
     fn tried(&mut self, id: Id) {
@@ -799,6 +806,7 @@ impl Stage {
             Order::Home => self.could_bid(by, id, Bid::Home),
             // (a head in a lamp has a switch like anybody)
             Order::Off => Ok(()),
+            Order::NotIn => if self.soc.trade_there(id) == Some(crate::world::berths::Trade::Door) { Ok(()) } else { Err(format!("Nobody rings where {name} is.")) },
             _ if d.berth != Berth::Free => gone(),
             _ if self.soc.with_the_watch(id).is_some() => Err(format!("{name} is with the watch. Nobody there opens a door because somebody says so.")),
             Order::Fill if d.charge > 0.9 => Err(format!("{name} is as full as it goes.")),
@@ -855,6 +863,8 @@ impl Stage {
                 self.throw_switch(by, id, true)?;
                 self.soc.books_the_switch(by, id, true);
             }
+            // (it stays where it is, and says what it has been told to say)
+            Order::NotIn => self.soc.p_mut(id).told = told(o, String::new()),
             _ => {
                 let words = match o { Order::Say(w) if words.trim().is_empty() => { let mut r = Rng::new(hash(self.soc.seed, &[by as i64, w as i64, now as i64, 0x3A7])); self.soc.what_to_say(by, w, &mut r) } Order::Say(_) => words.trim().chars().take(280).collect(), _ => String::new() };
                 let q = self.soc.p_mut(id);
@@ -1194,6 +1204,12 @@ fn words(o: Order) -> [Lines; 4] {
             &["Morning. There's work.", "Up you come, {name}.", "Right. {name}. Are you with me?"],
             &["I knew that I'd forgotten something.", "Is it. Come on. There we go.", "How long's that been off?"],
             &["On. The floor won't do itself.", "Right. You've had your rest.", "Up."],
+        ],
+        Order::NotIn => [
+            &["If anybody rings, {name}, I'm not in. I'm sorry to ask it of you.", "Could you say that there's nobody here? Only for tonight."],
+            &["I'm not in to anybody, {name}.", "Whoever it is, we've gone out."],
+            &["Nobody's here. All right? If they ask. Nobody.", "Tell them something. Tell them that I've gone to sea."],
+            &["You say that there's nobody in. And you say it so that they believe it.", "One word that I'm in here, and you'll be saying it to the wall."],
         ],
         Order::Fill => [
             &["Your lamps have gone yellow, {name}. Go and stand by the wall, now. Never mind the rest.", "When did you last have a lead in you? Go on. I'll manage."],

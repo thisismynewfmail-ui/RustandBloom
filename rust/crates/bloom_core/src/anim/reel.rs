@@ -1385,8 +1385,8 @@ impl Animator {
         let mut arm = [Arm::Free; 2];
         (arm[near], arm[1 - near]) = (o.arm[0], o.arm[1]);
         let rigid = arm.map(|a| matches!(a, Arm::Stiff(..)));
-        let hangs = matches!(e.stance, Stance::Climb | Stance::Hang | Stance::Crawl | Stance::Swim | Stance::Haul | Stance::Trot | Stance::Head);
-        let tied = e.stance == Stance::Hang;
+        let hangs = matches!(e.stance, Stance::Climb | Stance::Hang | Stance::Held | Stance::Crawl | Stance::Swim | Stance::Haul | Stance::Trot | Stance::Head);
+        let tied = matches!(e.stance, Stance::Hang | Stance::Held);
         let two = d.arm.is_some_and(|g| matches!(g.what, wield::Do::Load | wield::Do::Clear | wield::Do::Fire | wield::Do::Swing(_) | wield::Do::Block | wield::Do::Draw | wield::Do::Stow) || g.what == wield::Do::Aim && since > 1.4);
         let spare = [0, 1].map(|i| main != Some(i) && !(two && main.is_some()) && d.hold[i] == 0 && d.hurt[2 + i] < 0.97 && !hangs && !(doing(i) && since > 0.5));
         // (a lick of flame goes out by itself; and the first thing anybody does is what they do about the blow)
@@ -1714,7 +1714,7 @@ impl Animator {
 impl Animator {
     /// Climbing, swimming, falling, hanging there, on all fours: the back and the head take it all the same.
     pub(super) fn jarred(&self, q: &mut Pose, st: Stance) {
-        if !self.reels.on || !matches!(st, Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Crawl | Stance::Haul | Stance::Trot) {
+        if !self.reels.on || !matches!(st, Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Held | Stance::Crawl | Stance::Haul | Stance::Trot) {
             return;
         }
         let g = &self.reels.take;
@@ -1795,7 +1795,7 @@ impl Animator {
 
     /// The ground under a point of the body's own space, there: texels.
     pub(super) fn floor_at(&self, p: Vec3, d: &Drive) -> f32 {
-        if d.view.is_some() {
+        if d.view.is_some() || d.stance == Stance::Held {
             return -999.0;
         }
         if matches!(d.stance, Stance::Lie | Stance::Side) {
@@ -2257,7 +2257,7 @@ impl Animator {
     }
 
     /// A hand whose fingers point along `fingers` and whose palm looks along `palm`.
-    fn palmed(&self, fingers: Vec3, palm: Vec3, side: f32) -> Quat {
+    pub(super) fn palmed(&self, fingers: Vec3, palm: Vec3, side: f32) -> Quat {
         let y = -fingers.normalize_or(Vec3::NEG_Y);
         let x = palm * -side;
         let x = (x - y * x.dot(y)).normalize_or(y.any_orthonormal_vector());

@@ -39,6 +39,7 @@ version = "0.1.0"
 dependencies = [
  "bincode",
  "bloom_arms",
+ "bloom_mill",
  "glam 0.30.10",
  "lz4_flex",
  "parking_lot",
@@ -54,12 +55,22 @@ version = "0.1.0"
 dependencies = [
  "bloom_arms",
  "bloom_core",
+ "bloom_mill",
  "crossbeam-channel",
  "glam 0.30.10",
  "godot",
  "parking_lot",
  "rustc-hash",
  "serde_json",
+]
+
+[[package]]
+name = "bloom_mill"
+version = "0.1.0"
+dependencies = [
+ "glam 0.30.10",
+ "rustc-hash",
+ "serde",
 ]
 
 [[package]]

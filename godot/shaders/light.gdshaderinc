@@ -19,6 +19,8 @@ global uniform vec4 shade_at;    // where that picture begins, before the clouds
 global uniform float finery;     // 0 plain, 1 good, 2 fine; 3 also mirrors in water
 global uniform float shadow_far; // how far off things still have a shadow
 
+#include "res://shaders/hearth.gdshaderinc"
+
 float hash12(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);
@@ -39,12 +41,13 @@ vec3 lamp_light(vec3 l) {
 // How much sun the clouds let through here: read where a line to the sun would meet them, so the shadow on a hill belongs to
 // the cloud above it.
 float under_clouds(vec3 w) {
-	if (sun_state.y < 0.06) return 1.0;
+	float open_ = day_in(1.0, w); // (under the street, in a house of the works, there is neither)
+	if (sun_state.y < 0.06 || open_ <= 0.0) return open_;
 	vec2 p = w.xz + sun_state.xz / max(sun_state.y, 0.22) * (cloud_state.w - w.y);
 	vec2 u = (p - cloud_state.xy - shade_at.xy) * cloud_state.z;
 	// (beyond it, as much as there is of it on the whole)
 	vec2 rim = min(u, 1.0 - u);
-	return mix(shade_at.z, textureLod(cloud_shade, u, 0.0).r, smoothstep(0.0, 0.10, min(rim.x, rim.y)));
+	return open_ * mix(shade_at.z, textureLod(cloud_shade, u, 0.0).r, smoothstep(0.0, 0.10, min(rim.x, rim.y)));
 }
 
 // Farther off than `shadow_far` nothing keeps the sun away any more, not even a roof. How much open sky there is over a place stands in
@@ -76,6 +79,18 @@ vec3 light_round(vec4 cell, vec3 n, vec3 from) {
 	vec3 lamp = lamp_light(cell.rgb) / (1.0 + dot(sky_ambient, vec3(1.0)) * s * 1.9);
 	float side = dot(n, from / max(length(from), 1e-4));
 	return all + lamp * sure * (0.50 * max(side, 0.0) - 0.40 * max(-side, 0.0) - 0.06);
+}
+
+// The same where there may be fires about that a whole hall answers to (`hearth.gdshaderinc`): theirs too, and from their side.
+vec3 light_by(vec4 cell, vec3 n, vec3 from, vec3 w) {
+	return light_round(kindled(cell, w), n, from) + fire_on(w, n);
+}
+
+// In a house of the works nobody's face is lost in the dark: what little there is comes from where one stands who looks at them (`view`: toward one's eyes, as far as they are), and no farther than a room goes.
+vec3 before_one(vec3 n, vec3 view, vec3 w) {
+	float far = length(view);
+	if (works_dusk.y <= 0.0 || far > 15.0 || !by_the_fire(w)) return vec3(0.0);
+	return mix(vec3(0.95, 0.92, 0.88), works_hue.rgb, 0.45) * (0.018 + 0.062 * max(dot(n, view) / max(far, 0.01), 0.0)) * (1.0 - smoothstep(6.0, 15.0, far));
 }
 
 // Colour that living things take from climate and season. Textures carry only value.

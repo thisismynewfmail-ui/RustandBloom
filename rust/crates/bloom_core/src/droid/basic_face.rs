@@ -5,6 +5,7 @@
 //! thing that has only one lamp. What is lit is drawn as light (`Lit`): so bright, with a glow about it, and burnt in
 //! where it has stood too long.
 
+pub use super::knackers::{gleaner_face as gleaner, remnant_face as remnant};
 use super::shell::{letter, long};
 use super::visage::{self, Mask};
 use crate::body::face::{FaceState, Glint, FACE};

@@ -27,6 +27,7 @@ use super::dealings::{Dealing, What};
 use super::person::Deed;
 use super::person::Role::{self, *};
 use super::society::Society;
+use super::twins;
 use crate::civ::style::*;
 use crate::droid::{Class, Seat};
 use crate::world::berths::Trade;
@@ -634,6 +635,13 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 Class::Labor => &["Hm. That's my body over there. Big.", "Light. Never been light."],
                 Class::Misc => &["Oh! Oh, it's gone out from under me! Where's the road?", "I can see my own back. It wants a wash."],
             });
+            v.only(m.pressed(), match m.class {
+                Class::Basic => &["All parts present. None of them is where the drawing has it.", "Dimensions have changed. I have asked for a new label."],
+                Class::Fembot => &["Well. Nobody can say that I've let myself go.", "I asked whether it would show. They said, 'From which side?'"],
+                Class::Nandroid => &["Oh. Oh, that's. I'm all here, I think. I'm only all in the one place.", "Would somebody mind telling me which way up I am? I don't like to ask."],
+                Class::Labor => &["Hm. Square.", "Stacks. I'd stack me."],
+                Class::Misc => &["It's very close in here! It's all me, and it's very close!", "I can feel the floor with my knees and my ears! At once!"],
+            });
             v.when(m.hands() == 0 && !m.portable(), &["Both. That's both. Who's going to do up the. That's both of them."]);
             v.when(m.donor_known(), &["Well. It wasn't mine to begin with. It was {donor}'s. I'd got fond of it."]);
         }
@@ -760,6 +768,13 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 Class::Nandroid => &["I think that I'm standing. All the time. I think that I'm standing with my hands folded, and then I look.", "It's only the rest of me that's gone. I do beg your pardon. That's rather a lot, isn't it.", "I was taller. You'll have to take my word for it."],
                 Class::Labor => &["No body. No load. Don't know what to think about.", "Just the head. Light. Never been light.", "It'll be lifting something. For somebody. My body. I hope it's careful."],
                 Class::Misc => &["I had such a lot underneath me. I knew the road by it.", "I still think in corners. There's never a corner."],
+            });
+            v.only(m.pressed(), match m.class {
+                Class::Basic => &["I am stackable, ten high. It was tried. I was third.", "My left hand is reporting from behind my right knee. It asks to be relieved.", "Movement: none. Requests for movement: they queue."],
+                Class::Fembot => &["They pressed all of it, and left the face. One does notice, then, what one was for.", "I've never been so easy to put somewhere.", "It's very secure. I'd recommend it to anybody I didn't like."],
+                Class::Nandroid => &["I've got my knees up, as if I were telling a story on the floor. I pretend that it's that.", "If I'm in the way, do say. I can't do anything about it. But do say.", "There's a button pressing into my cheek. It's my own. I sewed it on, on a Tuesday."],
+                Class::Labor => &["Can't lift. Can be lifted. So there's two ends to it.", "I'm the bottom one, most times. Good corners.", "Carried thousands of these. Always thought they were quiet."],
+                Class::Misc => &["It's all folded in! I know where everything is, and I can't get at any of it!", "I say 'ding' now and then. So that it's been done."],
             });
             v.so(m.days_gone() > 50.0, m, [
                 &["{since} without it. I still send to it. What I send is marked 'delivered'."],
@@ -890,7 +905,7 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.class(m, [
                 &["I know this street. I know what is at the end of it. Please state the purpose of this route.", "Turn left. I am asking you to turn left. It does not matter what is on the left."],
                 &["Darling, not this way. There's a noise at the end of it that I can't smile through.", "If that's where we're going, I'd sooner be told. If it isn't, I'd still sooner be told."],
-                &["Oh, we're not. Are we? It's only that I can hear the belt. We're only going past. Tell me that we're only going past.", "I'll be good. I'll be so useful. Which way are we going? Is it past? Do say that it's past.", "They sent one of us here to be looked at. She was only to be looked at."],
+                &["Oh, we're not. Are we? It's only that I can hear the Line. We're only going past. Tell me that we're only going past.", "I'll be good. I'll be so useful. Which way are we going? Is it past? Do say that it's past.", "They sent one of us here to be looked at. She was only to be looked at."],
                 &["Not there.", "I can hear it. Go round.", "You go in there, you go in without me."],
                 &["Not this street! I know this street! Everything goes in, and it's only ever the cart that comes out!"],
             ]);
@@ -1043,6 +1058,13 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 &["Back hurts. Haven't got a back."],
                 &["It all aches down there! And there isn't any down there!"],
             ]);
+            v.so(m.pressed(), m, [
+                &["There is pain. It has been told that there is no room for it. It has offered to share."],
+                &["It's like a shoe. I'm the foot. I'm the shoe, too."],
+                &["It doesn't hurt any more than it did a minute ago. That's what I tell it, every minute."],
+                &["Tight."],
+                &["Everywhere! But it's all one place now, so it hasn't far to go!"],
+            ]);
             v.so(m.lacking() && !m.bodiless(), m, [
                 &["The {part} reports pain. I have replied that it is not here. It has replied that it knows."],
                 &["The {part}. It isn't there, and it aches. I've had it explained to me. It went on aching all through the explanation."],
@@ -1054,7 +1076,8 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
         Cog::Want => {
             v.when(m.lacking(), &["{a_limb}. I'd say thank you every single day, and I'd mean it every single day.", "The {part}. Anybody's. It needn't match, nobody'd be looking at me for the matching."]);
             v.when(matches!(m.perch, Perch::In(_) | Perch::Shelf | Perch::Heap), &["Out of here. I'm sorry. You did ask.", "To be carried somewhere. Anywhere. Once round the square and I'd come back, I swear it."]);
-            v.when(m.bodiless() && !m.fixed(), &["Something to be on top of. It could be anything. It could be a chair, if the chair went anywhere."]);
+            v.when(m.pressed(), &["Somebody with a saw and a light hand. Along the one side. I'd tell them when to stop.", "To put my arm down. That's all. I was in the middle of lifting it."]);
+            v.when(m.bodiless() && !m.pressed() && !m.fixed(), &["Something to be on top of. It could be anything. It could be a chair, if the chair went anywhere."]);
             v.when(m.low(), &["A socket. I'd like to be deep and philosophical about it, but it's a socket."]);
             v.when(m.away > 6.0 && m.owned() && !m.ungoverned(), &["To go back. I don't WANT to want to. But that's what it is, when I look: {waiting}."]);
             v.when(m.owned() && m.dread() > 0.35 && m.like < 0.4, &["Not to be sold for parts. It's not much of an ambition. It's the one that I've got."]);
@@ -1202,7 +1225,26 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.when(m.portable() && m.you_hands(), &["You've got hands. Would you wipe my eye? The left. Thank you. Oh, look at that. That's a tree."]);
         }
         // (what people say has a table of its own)
-        Cog::Owing | Cog::Amends | Cog::Order | Cog::Civil | Cog::Eyed | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Head => {}
+        // ------------------------------------------------------------- there are two of it (`twins`, `double`)
+        Cog::Twin => {
+            let two = m.d.twin();
+            let to_it = two.is_some() && m.s.twins_of(m.me.id).contains(&m.b);
+            v.class(m, if two.is_some_and(|t| !t.knows) { twins::MOVED } else if to_it { twins::BESIDE } else { twins::TWICE });
+            v.so(to_it && two.is_some_and(|t| t.gap), m, twins::GAP);
+        }
+        // ------------------------------------------------------------- it has hung in the scrap works, and has come out (`mill`)
+        Cog::Been => {
+            v.class(m, [
+                &["I hung there for {hung}. I have the number of hooks, if it is wanted.", "It goes down forty-seven metres. From the street one would say one.", "They were exact. I had always thought that I should like a place where they were exact."],
+                &["They were so civil. I've had worse evenings from people who loved me.", "I've been somewhere. I came back with my own face, which I'm told is unusual."],
+                &["I was only there for {hung}. It isn't anything. I still say good night to the ones on either side.", "They took my coat, and they gave me a number for it. I'd like to know who's got the coat."],
+                &["Hung there. {hung}. Got down.", "Heavy, down there. Not the weight. The other thing."],
+                &["I've been right to the bottom! You wouldn't like it! There's a bottom!", "They've a line, and you go round on it! I came off! You don't all come off!"],
+            ]);
+            v.when(m.d.marks.as_deref().is_some_and(|k| !k.names.is_empty()), &["I know {those}. I say them in the morning, so that somebody has.", "If you ever hear of {those}, would you tell me? It needn't be good."]);
+            v.when(m.trust > 0.3, &["When somebody stands behind me I stop talking. You'll have noticed. It isn't you."]);
+        }
+        Cog::Warned | Cog::Which | Cog::Owing | Cog::Amends | Cog::Order | Cog::Civil | Cog::Eyed | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Head => {}
     }
     p
 }
@@ -1253,7 +1295,7 @@ fn mood(m: &Case, v: &mut Pool) {
             &["I am checking the door. I have checked the door. I am checking the door.", "There is a number I do not want to hear read out. It is mine."],
             &["When somebody looks at me for too long, I wonder which bit they're pricing."],
             &["It's silly. It's only that when there's a step on the stair I count how many of me there are.", "You'd tell me, wouldn't you, if you'd heard anything? About anybody being sent anywhere?"],
-            &["They've got a bigger one coming. I saw the crate.", "I heard the crusher. You can hear it from here."],
+            &["They've got a bigger one coming. I saw the crate.", "I heard the jaws. You can hear them from here."],
             &["Somebody was measuring me. With their eyes. I know that look, it's how you look at a skip."],
         ]),
         "boredom" => v.class(m, [
@@ -1389,6 +1431,13 @@ fn story(m: &Case, v: &mut Pool) {
             Class::Labor => &["Body was good. Head was old. They kept the good. {since} back.", "Somebody's lifting with it. Good. It was for lifting."],
             Class::Misc => &["They wanted the wheels. It was all about the wheels. {since} ago, and nobody's said what they wanted me for.", "Somebody's got the rest of me! I listen for it! I'd know the squeak!"],
         });
+        v.only(m.pressed(), match m.class {
+            Class::Basic => &["There was a lever, and somebody at the lever. They were looking at the clock.", "Duration: eleven seconds. I was asked afterwards whether I had any comments."],
+            Class::Fembot => &["They folded me rather nicely. It was what came after the folding."],
+            Class::Nandroid => &["A gentleman showed me in, and it was a very small room. I said, 'Oh, I don't think that there's space for,' and there wasn't."],
+            Class::Labor => &["Walls came in. I pushed. I'm strong. They were stronger."],
+            Class::Misc => &["I thought that it was a garage! I went in singing!"],
+        });
         v.when(m.taken_by_you(), &["You know what happened to my {part}. You've got very nice manners, asking."]);
         v.when(m.taken_by_someone(), &["{taker} took it. {since} ago. There was a reason. I was told the reason. It was quite a short one."]);
         v.when(m.days_gone() > 200.0 && !m.bodiless(), &["It was {since} ago. It was such a small thing, and it's lasted so well."]);
@@ -1428,7 +1477,7 @@ fn placed(m: &Case, v: &mut Pool) {
     let Perch::In(t) = m.perch else {
         match m.perch {
             Perch::Shelf => {
-                v.any(&["They come along with a lamp and look at our necks. I don't know what they're looking for. I keep mine down.", "You can hear the belt from here. It goes for a bit, and then it stops, and I get very interested in the ceiling.", "I was priced this morning. I heard it. I've been thinking about it ever since. I thought there'd be another figure in front."]);
+                v.any(&["They come along with a lamp and look at our necks. I don't know what they're looking for. I keep mine down.", "You can hear the Line from here. It goes for a bit, and then it stops, and I get very interested in the ceiling.", "I was priced this morning. I heard it. I've been thinking about it ever since. I thought there'd be another figure in front."]);
                 v.when(m.others() > 0, &[
                     "The one on the end stopped answering on Moonday. We still say good night to it.", "There's a game we play. One says a street, and the next says what was on the corner. You'd be surprised who cries.", "If you turned us round we could see one another. Nobody's ever thought of it. I don't like to ask.",
                     "We take it in turns to be on the end. We can't move, so it's always the same one's turn.",
@@ -1781,7 +1830,7 @@ pub fn folk(k: Cog, q: &View) -> Pool {
             // (and what has made them think so, if anything has)
             v.when(q.stand > 0.12 && q.has_seen(), &["{seen}. I've said 'who' ever since, and not 'which'.", "{seen}. You can't have that in your head and go on thinking of it as the thing that does the stairs.", "I'd never given it a thought. Then: {seen}. I've thought about it a good deal since."]);
             v.when(q.stand < -0.12 && q.has_seen(), &["{seen}. So don't tell me that there's nothing in there. And don't tell me that it's something good.", "{seen}. I've put a second bolt on the door. I couldn't tell you which side of it I'm more afraid of.", "People say that they can't help it. {seen}. Well, then. I can't help it either."]);
-            v.when(q.yard, &["You can hear the yard when the wind's this way. I tell the children that it's trams.", "There's a wall of heads, down at the yard, behind glass. I went to buy a hinge. I didn't buy a hinge."]);
+            v.when(q.yard, &["You can hear the yard when the wind's this way. I tell the children that it's trams.", "There's a wall of heads, down at the yard, behind glass. I went to buy a hinge. I didn't buy a hinge.", "It goes down, you know. From the street it's only a yard. My brother-in-law did the drains.", "The sky's orange over there, of an evening. I say that it's the bakers.", "You can smell it on the days when they do the oil. We shut the windows, and nobody says what for.", "I went in there out of the rain, once. They were all awake. They all looked round to see who it was."]);
             // (what is handed down about them where one comes from; and nobody has ever checked)
             v.put(1.3, &["{built} That's how I was told it.", "They told it like this when I was small. {built} I don't know that any of them had ever seen one."]);
             v.when(q.works, &["They've a new one in the window at the works. It waved. Somebody'd told it to. I hope that somebody'd told it to."]);
@@ -1813,12 +1862,20 @@ pub fn folk(k: Cog, q: &View) -> Pool {
         }
         // whoever has something to thank it for, or to be sorry about, and cannot say what (`to_it`)
         Cog::Owing => v.any(&["I've been meaning to say something to you. It's thank you. It's only that.", "You were good to me. I haven't forgotten. I thought that somebody ought to tell you when it's been noticed."]),
+        // there are two of them, and one has said good morning to the other
+        Cog::Which => v.any(q.to_one_of_two()),
         Cog::Amends => v.any(&["I've not been good to you. I do know that.", "I'm sorry. You needn't say that it's quite all right."]),
+        // to one of theirs, that has said no: that there is such a place
+        Cog::Warned => {
+            v.any(&["You do know that there's a place for the ones who don't.", "They take them at any hour, down there. I've looked it up.", "One more of those, and we go for a walk, you and I.", "They don't ask one why, at the scales. I thought that you'd like to know that.", "I'd not have to give a reason. You think about that, while you do the floor."]);
+            v.when(cool, &["Do you know what they give for one like you? By the kilo?", "I kept the slip from the last one. It's in the drawer. You dust that drawer."]);
+        }
         // a child of the house, to theirs
         Cog::Child => {
             v.any(&["{pet}! {pet}, look! Look what I can do!", "{pet}, do the voice. The one for the bear.", "{pet}, are you cold? You feel cold. You can have my scarf.", "Why don't you ever go to bed, {pet}?", "When I'm big, I'm going to buy you, and then you'll be nobody's.", "{pet}, were you ever little?"]);
             v.when(q.lack, &["Does it hurt where your {limb} was, {pet}? I drew you a new one. It's got six fingers.", "I'll hold it for you, {pet}. The other side. I've got two."]);
             v.when(q.head, &["{pet}! It's me! I came to see you! Mum says that I'm not to, but I came!"]);
+            v.when(q.yard, &["What's down at the yard, {pet}? Dad says that it's trams.", "You won't go for a walk with anybody, will you, {pet}? Say that you won't."]);
         }
         // asked whether they would part with theirs
         Cog::Seller => {
@@ -1852,7 +1909,7 @@ pub fn because(d: &Dealing, q: &View) -> Lines {
         What::Replaced => &["I was a {job} at {place}. {it} does that now. {They} doesn't go home, so nobody has to ask {them} to come back.", "{other} had done a sum, on the back of an envelope. I could see it from where I was standing. I wasn't in it.", "{it} was very civil to me about it. I'd sooner have been hit.", "They didn't even get {them} an apron. {They}'s wearing mine."],
         What::Raised => &["We always had one, at home. {it}. {They} did the voices. I was quite big before I found out that other people's mothers did those.", "{it} put me on the door with a pencil, every birthday. {They} never asked to be put on it. I've thought about that, lately.", "When I was small I thought that everybody had one, and that they all went home somewhere at night."],
         What::Gone => &["{it}'s gone. The door wasn't forced. I've left it on the latch, which is foolish.", "You've not seen {it}? {They}'d have said good day to you. {They} says it to everybody.", "Somebody has walked off with ours. Or {they}'s walked off with somebody. I don't know which of those I'd sooner."],
-        What::Dead if d.act == Deed::Unmade => &["They took {it} to pieces. They gave me a receipt. It says 'various'.", "{it} went up the belt, {ago}. I'd only gone to ask."],
+        What::Dead if d.act == Deed::Unmade => &["They took {it} to pieces. They gave me a receipt. It says 'various'.", "{it} went on the hook, {ago}. I'd only gone to ask."],
         What::Missed => &["We don't have {it} any more. I came in on Tuesday, and I'd said good evening before I'd noticed.", "{it} was let go, or sold. I was told in the same breath as the price of coal.", "They say that {it} has a good place now. They say that about dogs."],
         What::Dead => &["We don't have {it} any more. I still step round where {they} used to stand.", "'You can get another,' they say. You can. They all say 'you can get another'."],
         What::Beside if d.weight < 0.0 => &["I work next to {it}, at {place}. {They} never makes a mistake, and {they} never mentions mine. I'd sooner that {they} mentioned mine."],

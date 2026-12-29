@@ -18,3 +18,5 @@ sower
 rime
 flatpack
 meridian
+remnant
+gleaner

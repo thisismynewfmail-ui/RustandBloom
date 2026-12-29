@@ -333,6 +333,8 @@ pub struct Stage {
     pub pens: FxHashMap<(u16, u16), Vec<Id>>,
     /// squares of country already given their animals
     pub cells: rustc_hash::FxHashSet<(i32, i32)>,
+    /// the scrap works near by, corner to corner: no beast sets a foot in there (`beast.rs`)
+    pub(super) shuns: Vec<[i32; 4]>,
     pub next_beast: u32,
     /// was it day when the country was last looked over, and which squares of it are still changing shifts
     pub(super) daylit: Option<bool>,
@@ -536,6 +538,7 @@ impl Stage {
             herd: vec![],
             pens: FxHashMap::default(),
             cells: Default::default(),
+            shuns: vec![],
             next_beast: 0,
             daylit: None,
             shift: vec![],
@@ -609,6 +612,7 @@ impl Stage {
         }
         let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
         self.time += dt;
+        self.minds_the_mill();
         self.soc.advance(self.soc.clock.t + (dt * self.soc.pace) as f64);
         self.stirred();
         t.lap(0);
@@ -663,6 +667,9 @@ impl Stage {
         self.strewn(dt);
         self.mind_heads(dt);
         self.at_the_works(dt);
+        self.in_the_mill(dt);
+        self.on_the_way_there();
+        self.it_comes_back(dt);
         self.wind_down();
         self.keep_you(dt);
         t.lap(6);
@@ -834,7 +841,7 @@ impl Stage {
     pub fn puppets(&self) -> Vec<Puppet> {
         self.live.iter().flatten().map(|a| self.puppet(a)).collect()
     }
-    fn puppet(&self, a: &Live) -> Puppet {
+    pub(super) fn puppet(&self, a: &Live) -> Puppet {
         let q = self.soc.p(a.id);
         let b = &q.body;
         // what is felt now, over what is felt in general
@@ -934,7 +941,7 @@ impl Stage {
                 }
                 let w = self.soc.whereabouts(*id);
                 let d = (w[0] - c.x).hypot(w[2] - c.z);
-                if d < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
+                if d < REACH && self.store.loaded(w[0] as i32, w[2] as i32) && !self.soc.is_down_there(*id, w, c) {
                     v.push((d, *id));
                 }
             }
@@ -1517,6 +1524,8 @@ impl Stage {
                         if of != 0 {
                             s.push_back(Step::Order { of, what: goods(what) });
                         }
+                        // (and where there is a till with somebody in it, that is where one pays)
+                        s.extend(self.steps_to_the_till(at, item::def(goods(what)).value * 1.3));
                         s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: None });
                     }
                 } else if let Some(q) = &laid {
@@ -1550,6 +1559,9 @@ impl Stage {
                 s.push_back(Step::Stay(Stay::Still));
             }
             Goal::Chat | Goal::Visit | Goal::Court => {
+                if let Some(l) = e.lot.filter(|l| !there && ARCHES[self.soc.arch(*l) as usize].cat == Cat::Home) {
+                    s.extend(self.steps_to_the_bell(a, l));
+                }
                 s.push_back(Step::Go { to, ok: 2.2, pace: Pace::Walk });
                 if e.with > 1 {
                     s.push_back(Step::Talk { who: e.with, turns: if e.goal == Goal::Chat { 6 } else { 9 } });
@@ -1603,11 +1615,12 @@ impl Stage {
                     s.push_back(Step::Go { to: at, ok: 2.6, pace: Pace::Walk });
                     s.push_back(Step::Do { act: Act::LookAround, secs: 3.4, at: None });
                     s.push_back(Step::Go { to: at, ok: 0.7, pace: Pace::Stroll });
+                    let l = e.lot.expect("matched above");
+                    let what = self.soc.lots.get(&l).and_then(|f| f.stock.iter().next().map(|s| s.id)).unwrap_or(goods(p::BREAD));
                     if of != 0 {
-                        let l = e.lot.expect("matched above");
-                        let what = self.soc.lots.get(&l).and_then(|f| f.stock.iter().next().map(|s| s.id)).unwrap_or(goods(p::BREAD));
                         s.push_back(Step::Order { of, what });
                     }
+                    s.extend(self.steps_to_the_till(at, item::def(what).value * 1.3));
                     s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: None });
                 } else {
                     s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Walk });
@@ -1676,6 +1689,8 @@ impl Stage {
                         s.push_back(Step::Face(q.pos.into()));
                         s.push_back(Step::Do { act: Act::Think, secs: 3.4, at: Some(Vec3::from(q.pos) + Vec3::Y * 1.4) });
                     }
+                    // (whoever has come for one of those on the rack has them come forward, one after another)
+                    s.extend(self.steps_to_the_rack(a, l, to));
                 }
                 match self.counter(l) {
                     Some((at, _)) => s.push_back(Step::Go { to: at, ok: 0.8, pace: Pace::Walk }),
@@ -1756,6 +1771,12 @@ impl Stage {
                 s.push_back(Step::Stay(Stay::Hide));
             }
             Goal::Charge => s = self.steps_to_the_wall(a, to, e.lot),
+        }
+        // whoever has been told where that is by somebody in a post on the corner has it pointed out to them first
+        if let Some(l) = e.lot.filter(|_| !there) {
+            for k in self.steps_to_the_post(a, l).into_iter().rev() {
+                s.push_front(k);
+            }
         }
         // a full house has a line outside it
         if let Some(l) = e.lot.filter(|l| !there && matches!(e.goal, Goal::Drinkup | Goal::Fun) && matches!(self.soc.arch(*l), CLUB | CASINO | MUSIC_HALL | THEATRE | TAVERN | INN | NOODLES)) {
@@ -2316,6 +2337,8 @@ impl Stage {
             Step::Tells { who, what } => done = self.tells_it(a, *who, *what, dt),
             Step::Regain { thing } => (want, done) = self.regains(a, *thing, dt),
             Step::Refit { leg } => done = self.puts_on(a, *leg),
+            Step::Ask { prop, at, what, of } => done = self.puts_to(a, *prop, *at, what, *of, dt),
+            Step::Pay { prop, at, price } => done = self.pays_at(a, *prop, *at, *price, dt),
             Step::Board(id) => done = self.board(a, *id),
             Step::Drive(_) => {
                 // (one does that sitting in it)
@@ -2644,6 +2667,8 @@ impl Stage {
         let guest = e.filter(|e| matches!(e.goal, Goal::Visit | Goal::Court | Goal::Steal | Goal::Work | Goal::Guard | Goal::Sleep | Goal::Heal | Goal::Build)).and_then(|e| e.lot);
         // a bolt keeps people out, not in: whoever is inside can let themselves out
         let inside = self.soc.land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32);
+        // (but whoever has only come into a works to buy something gets out again, and no further)
+        let (inside, looks_in) = match inside { Some(l) if self.soc.only_looks_in(a.id, l, a.pos) => (None, Some(l)), l => (l, None) };
         let mut keys = [[0; 4]; 4];
         for (k, l) in keys.iter_mut().zip([q.home.map(|h| (h.town, h.lot)), q.post.map(|h| (h.town, h.lot)), guest, inside]) {
             if let Some(l) = l.and_then(|l| self.soc.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)) {
@@ -2651,6 +2676,7 @@ impl Stage {
                 *k = [l.stand.x - 2, l.stand.z - 2, l.stand.x + w + 2, l.stand.z + d + 2];
             }
         }
+        if let Some(l) = looks_in { keys[3] = self.soc.way_out(l); }
         let climbs = q.droid.as_ref().map_or_else(|| q.body.arms().iter().any(|a| *a > 0.45), |d| d.able().ladders);
         let v = Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && loose, arms: loose && climbs, drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, stairs: true, rungs: true, squeeze: false, scout: false };
         let Some(d) = &q.droid else { return v };
@@ -2702,14 +2728,19 @@ impl Stage {
                 return Reach::Going(Vec3::ZERO);
             }
             self.paths -= 1;
-            if a.far.is_empty() && flat(to - a.pos).length() > 40.0 && a.tries == 0 {
-                a.far = self.streets(a.pos, to).into();
+            if a.far.is_empty() && a.tries == 0 {
+                // (down into a works, and up out of it, from landing to landing)
+                let stairs = self.soc.by_the_stairs(a.pos, to);
+                let first = stairs.first().copied().unwrap_or(to);
+                if flat(first - a.pos).length() > 40.0 { a.far = self.streets(a.pos, first).into(); }
+                a.far.extend(stairs);
             }
-            // the next bend in the street, or the thing itself
-            while a.far.front().is_some_and(|f| flat(*f - a.pos).length() < 5.0) {
+            // the next bend in the street, or the next landing, or the thing itself
+            let landing = |f: &Vec3| self.soc.on_a_landing(*f);
+            while a.far.front().is_some_and(|f| { let d = flat(*f - a.pos).length(); if landing(f) { d < 1.3 && (f.y - a.pos.y).abs() < 1.3 } else { d < 5.0 } }) {
                 a.far.pop_front();
             }
-            let (at, near) = match a.far.front() { Some(f) => (*f, 3.0), None => (to, ok) };
+            let (at, near) = match a.far.front() { Some(f) => (*f, if landing(f) { 0.9 } else { 3.0 }), None => (to, ok) };
             let legs = self.legs(a);
             let last = a.far.is_empty();
             let most = match (last, a.tries) { (true, 0..=3) => 9000, (true, _) => 20_000, _ => 4500 };
@@ -3075,6 +3106,9 @@ impl Stage {
         let mut r = Reader::new(&store);
         self.sol.over = a.over >= self.time;
         self.sol.gather(&mut r, spans.as_ref().filter(|_| a.over < self.time), lo, hi);
+        // (and whoever has been pressed lies there as hard as a crate: `droid::pressed`)
+        let hard = self.blocks(a.pos, 0.9, None);
+        self.sol.b.extend(hard);
         // a swimmer finds the shallows with their knees
         let step = if wet { 0.8 } else if a.touch.ground || a.stance == Stance::Climb { 0.62 } else { 0.35 };
         let mut t = Touch::default();

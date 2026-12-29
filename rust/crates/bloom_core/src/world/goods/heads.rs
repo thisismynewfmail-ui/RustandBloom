@@ -1,14 +1,20 @@
-//! Furniture with a place in it for somebody's head.
+//! What stands in the room of a thing that runs on somebody's head: its foot.
 //!
 //! It was thought of as thrift. A head thinks, sees, hears and speaks, runs for a month on what a kettle uses in a
 //! morning, and there were a great many of them left over; so they were put where one had wanted a clerk, a clock or a
-//! pair of eyes. Every piece here works by itself as badly as such a thing always has, and has a collar in it, with
-//! contacts, at the height at which one talks to somebody. Where the collars are is in the tables beside the shapes:
-//! `world/berths.rs` reads them, and whoever is in one is drawn there by whoever draws people. Nothing here has a face.
+//! pair of eyes. That was a shelf with a collar on it, and a lamp. Since then it has grown on to them: whoever is in one has been given back the one
+//! limb that the work wants, and all that moves of it is a machine (`bloom_mill::station`, one for each of these: `world/berths.rs` says which), and is
+//! drawn as one by whoever draws machines.
 //!
-//! Round every collar there is room for a head and its hair: eighteen texels across and twenty high.
+//! What is here is all that never moves: the trunk, the back, the mast. It is built into the ground like any other piece of furniture, one walks into it,
+//! and from the far end of a street, or before anybody has had the time to put the rest together, it is what there is to be seen. So it is
+//! as large as the whole, in the same stuff (iron that has gone black, and what looks like bone), and everywhere a finger's breadth inside what the
+//! machine has there itself: near by nothing of it shows. Where the necks end is in the tables beside the shapes, and `berths.rs` reads them.
+//! Nothing here has a face.
+//!
+//! Round every collar there is room for a head and its hair: eighteen texels across and twenty high. Lengths here are metres, as the machines have them.
 
-use super::limbs::RUB;
+use super::limbs;
 use super::*;
 
 /// Where the end of a neck comes to rest, and which way whoever it is looks: texels, and degrees about x, y and z.
@@ -34,473 +40,237 @@ pub const FORTUNE: [Seat; 1] = [seat(0.0, 33.0, 0.6)];
 /// Among the others, wherever somebody was thrown who was still switched on: on a cheek, on the crown, and upright.
 pub const HEAP: [Seat; 3] = [Seat { at: [-13.0, 12.6, -20.0], turn: [0.0, 8.0, 78.0] }, Seat { at: [19.4, 13.4, -14.6], turn: [0.0, -24.0, -84.0] }, Seat { at: [2.0, 21.0, -7.0], turn: [-14.0, 12.0, 6.0] }];
 
-/// What a neck goes into: a ring, a plate of contacts in it, and a lamp that says there is current. `y` is where the
-/// neck ends.
-fn collar(m: &mut M, at: Seat, on: bool) {
-    let [x, y, z] = at.at;
-    m.drum(x, y - 1.6, z, 3.7, 1.2, "steel_dark", "brushed", W);
-    m.drum(x, y - 0.5, z, 2.3, 0.42, "copper", "copper", W);
-    m.ring(4, 3.5, |m, a, b, _| m.b(x + a, y - 0.5, z + b, 0.9, 0.9, 0.9, "steel_dark"));
-    m.b(x + 3.0, y - 1.5, z - 3.6, 1.6, 0.9, 1.0, "steel_dark");
-    m.glow(x + 3.0, y - 1.3, z - 4.15, 0.9, 0.5, 0.2, "lamp_white", if on { hx(0x60FF90) } else { hx(0xFF5038) });
+// ---------------------------------------------------------------- what they are made of
+
+/// A stuff, and a colour over it.
+type Of = (&'static str, Rgb);
+struct Dress {
+    /// what carries it, what covers it, and what it has for bones
+    iron: Of,
+    case: Of,
+    bone: Of,
+    /// what somebody has polished
+    trim: Of,
 }
-/// A strip of screen with a line going across it for as long as there is somebody to draw it.
-fn trace(m: &mut M, x: f32, y: f32, z: f32, w: f32, h: f32, turn: f32, on: bool) {
-    m.r(x, y + h * 0.5, z, w, h, 1.3, [0.0, turn, 0.0], "steel_dark", W);
-    let (n, c) = turn.to_radians().sin_cos();
-    if on {
-        m.lit(x - n * 0.72, y + 0.8, z - c * 0.72, w - 1.6, h - 1.6, [0.0, turn, 0.0], "oled", W);
-    } else {
-        m.pic(x - n * 0.72, y + 0.8, z - c * 0.72, w - 1.6, h - 1.6, [0.0, turn, 0.0], "glass_dark", W);
+/// The pale house's, and the black one's; and rust, where nobody has paid for anything else.
+fn dress(s: &Look) -> Dress {
+    let (kuro, poor) = (s.culture == 3, s.tier <= 1);
+    Dress {
+        iron: ("steel_dark", if kuro { hx(0x8A8A96) } else { hx(0x9C948C) }),
+        case: if poor { ("rust_plate", hx(0x8C7668)) } else if kuro { ("cladding_black", W) } else { ("steel_dark", hx(0xBEB8AE)) },
+        bone: ("porcelain", if kuro { hx(0x3A3840) } else { hx(0xAC9E80) }),
+        trim: if kuro { ("steel_dark", W) } else if poor { ("rust_plate", W) } else { ("brass", hx(0xB89C66)) },
     }
 }
-/// The stuff a thing of the street or an office is made of here: its case, what is dark on it, and its light.
-fn case(s: &Look) -> (&'static str, Rgb, &'static str) {
-    match (s.culture, s.tier) {
-        (3, 0) => ("rust_plate", W, "neon_bar_pink"),
-        (3, _) => ("cladding_black", W, s.one(700, &["neon_bar_cyan", "neon_bar_pink", "neon_bar_violet"])),
-        (_, 0) => ("rust_plate", W, "lamp_warm"),
-        (_, 1) => ("plastic", hx(0x8E9A92), "lamp_white"),
-        (_, 2) => ("plastic", s.one(700, &[hx(0x5E7A6E), hx(0x6A7C90), hx(0xA8A498)]), "lamp_white"),
-        _ => ("cladding_white", W, "lamp_white"),
-    }
+const K: f32 = 32.0;
+/// A box on its foot.
+fn stand(m: &mut M, at: [f32; 3], s: [f32; 3], of: Of) {
+    m.t(at[0] * K, at[1] * K, at[2] * K, s[0] * K, s[1] * K, s[2] * K, of.0, of.1);
+}
+/// Something round on its foot, so far from its middle to its side.
+fn round(m: &mut M, at: [f32; 3], r: f32, h: f32, of: Of) {
+    m.drum(at[0] * K, at[1] * K, at[2] * K, r * K, h * K, of.0, of.0, of.1);
+}
+/// From one point to the next: a rib, a mast, whatever holds the rest.
+fn along(m: &mut M, v: &[[f32; 3]], w: f32, of: Of) {
+    for p in v.windows(2) { m.bar(p[0].map(|c| c * K), p[1].map(|c| c * K), w * K, of.0, of.1); }
+}
+/// The same on either side.
+fn both(m: &mut M, v: &[[f32; 3]], w: f32, of: Of) {
+    for q in LR { along(m, &v.iter().map(|p| [p[0] * q, p[1], p[2]]).collect::<Vec<_>>(), w, of); }
 }
 
-/// Shelves with a collar at every place and a number under it. They face the room, all of them, because whoever put
-/// them up wanted to be able to read the labels.
-pub fn head_shelf(m: &mut M, s: &Look, f: f32) {
-    let on = f > 0.5;
-    let poor = s.tier <= 1;
-    let metal = if s.tier == 0 { "rust_plate" } else if poor { "steel_dark" } else { "steel" };
-    m.four(30.6, 8.0, |m, x, z| m.b(x, 0.0, z, 1.8, 70.0, 1.8, metal));
-    // the foot of it: what they are fed from, and the drawers with the tags
-    m.b(0.0, 1.0, 0.6, 59.4, 17.6, 14.4, if s.culture == 3 { "cladding_black" } else { "cladding_white" });
-    for i in 0..3 {
-        let x = -19.6 + i as f32 * 19.6;
-        m.b(x, 4.0, -7.0, 17.6, 11.6, 1.0, metal);
-        m.b(x, 11.0, -7.8, 7.0, 2.6, 0.5, "paper");
-        m.b(x, 7.0, -8.0, 5.4, 1.0, 0.9, "brushed");
+// ---------------------------------------------------------------- the eleven of them
+
+/// The rack: a chest, open in front, for six. Its drawers, its ribs and its places are the machine's; here are the box they stand on, the back, and the bones that
+/// carry the two rows.
+pub fn head_shelf(m: &mut M, s: &Look, _: f32) {
+    let w = dress(s);
+    stand(m, [0.0, 0.0, 0.02], [1.99, 0.04, 0.51], w.iron);
+    stand(m, [0.0, 0.04, 0.035], [1.87, 0.045, 0.42], w.case);
+    stand(m, [0.0, 0.46, 0.035], [1.87, 0.040, 0.42], w.case);
+    stand(m, [0.0, 0.085, 0.175], [1.84, 0.375, 0.09], w.iron);
+    for q in LR { stand(m, [q * 0.925, 0.085, 0.035], [0.03, 0.375, 0.40], w.case); }
+    along(m, &[[0.0, 0.48, 0.235], [0.0, 0.95, 0.262], [0.0, 1.45, 0.240], [0.0, 1.85, 0.250], [0.0, 2.10, 0.165]], 0.055, w.bone);
+    for y in [0.632f32, 1.363] {
+        along(m, &[[-0.95, y - 0.02, 0.10], [-0.60, y - 0.005, 0.115], [-0.14, y + 0.01, 0.175], [0.14, y + 0.01, 0.175], [0.60, y - 0.005, 0.115], [0.95, y - 0.02, 0.10]], 0.032, w.bone);
+        along(m, &[[0.0, y + 0.01, 0.170], [0.0, y + 0.02, 0.250]], 0.030, w.bone);
     }
-    m.b(0.0, 1.6, 8.2, 60.0, 67.0, 0.7, if poor { "grate" } else { "vent" });
-    for (r, y) in [22.0f32, 45.4].into_iter().enumerate() {
-        m.b(0.0, y, 0.0, 62.6, 1.6, 17.0, metal);
-        m.b(0.0, y + 1.6, -8.2, 62.6, 1.0, 0.8, "steel_dark");
-        // over each row a light that does not go out at night
-        let up = if r == 0 { 44.4 } else { 67.4 };
-        m.b(0.0, up, -5.0, 58.0, 0.9, 3.0, "steel_dark");
-        if on {
-            m.glow(0.0, up - 0.5, -5.0, 54.0, 0.5, 1.8, "lamp_tube", if s.culture == 3 { hx(0xC0E8FF) } else { W });
-        }
-        for i in 0..3 {
-            let q = SHELF[r * 3 + i];
-            collar(m, q, on);
-            m.swag([q.at[0], q.at[1] - 1.0, q.at[2] + 3.4], [q.at[0] + 4.0, q.at[1] + 7.0, 7.8], 2.4, 0.8, "rubber", RUB);
-            // whose it was is a question for the ledger
-            m.b(q.at[0], y - 2.6, -8.7, 8.4, 2.4, 0.4, "paper");
-            for k in 0..3 {
-                m.b(q.at[0] - 2.4 + k as f32 * 1.9, y - 2.1, -9.0, 0.5 + 0.7 * s.h(20 + (r * 9 + i * 3 + k) as i64), 1.4, 0.2, "steel_dark");
-            }
-        }
-        for q in LR {
-            m.b(q * 10.3, y + 1.6, 1.0, 0.7, 6.0, 12.0, "steel_dark");
-        }
-    }
-    m.b(0.0, 68.4, 0.0, 62.6, 1.6, 17.0, metal);
-    if s.tier == 0 {
-        // it has been moved, and one end of it let down on somebody's foot
-        m.r(24.0, 69.9, -3.0, 13.0, 1.2, 9.0, [0.0, 12.0, 0.0], "crate", W);
-        m.bar([-31.0, 23.0, 7.0], [-31.0, 46.0, -7.0], 1.0, "rope", W);
-    }
+    both(m, &[[0.985, 0.49, -0.215], [0.985, 2.10, -0.262]], 0.014, w.iron);
+    both(m, &[[0.90, 0.49, 0.225], [0.90, 2.09, 0.13], [0.985, 2.09, -0.262]], 0.016, w.iron);
+    both(m, &[[0.0, 2.085, 0.170], [0.20, 2.120, 0.120], [0.52, 2.165, 0.035], [0.82, 2.185, -0.070], [0.985, 2.145, -0.278]], 0.034, w.bone);
+    along(m, &[[-1.01, 2.135, -0.285], [1.01, 2.135, -0.285]], 0.030, w.iron);
 }
 
-/// Where they are switched on for the first time, three at once, with a lamp in their eyes. It takes four minutes, and
-/// what they say first is written down.
-pub fn waking_frame(m: &mut M, s: &Look, f: f32) {
-    let on = f > 0.5;
-    let (t, c, l) = case(s);
-    m.t(0.0, 0.0, 2.0, 68.0, 27.0, 19.0, t, c);
-    m.b(0.0, 27.0, 0.6, 71.0, 1.8, 23.0, "steel_dark");
-    m.t(0.0, 27.8, -8.6, 62.0, 1.2, 4.4, "rubber", RUB);
-    for q in LR {
-        m.b(q * 34.0, 27.0, 10.4, 2.0, 46.0, 2.0, "steel_dark");
+/// The table at which they are switched on for the first time, three at once, on three windpipes. What bends over them is not here; behind it all is a rail with what has
+/// been written down already.
+pub fn waking_frame(m: &mut M, s: &Look, _: f32) {
+    let w = dress(s);
+    stand(m, [0.0, 0.0, 0.03], [2.08, 0.04, 0.58], w.iron);
+    for q in WAKING {
+        let x = q.at[0] / K;
+        round(m, [x, 0.04, 0.06], 0.112, 0.50, w.bone);
+        round(m, [x, 0.54, 0.06], 0.145, 0.13, w.bone);
+        round(m, [x, 0.67, 0.06], 0.180, 0.125, w.bone);
+        // the forms that have been filled in, one on another
+        stand(m, [x, 1.985, 0.375], [0.44, 0.25, 0.065], w.case);
+        stand(m, [x, 2.06, 0.340], [0.35, 0.10, 0.010], ("paper", hx(0xC8BC9C)));
+        stand(m, [x + 0.05, 2.010, 0.341], [0.20, 0.03, 0.010], w.trim);
     }
-    m.b(0.0, 70.6, 8.8, 70.0, 3.4, 5.2, "steel_dark");
-    m.b(0.0, 29.0, 11.0, 66.0, 41.0, 0.8, "vent");
-    for (i, q) in WAKING.into_iter().enumerate() {
-        let x = q.at[0];
-        m.b(x, 28.8, q.at[2], 9.4, 3.6, 9.4, "steel_dark");
-        collar(m, q, on);
-        // a hood to come down over it, a lamp on either side of a lens
-        m.bar([x, 71.0, 7.4], [x, 62.4, -1.0], 1.6, "brushed", W);
-        m.quick(Motion::Bob { to: Vec3::new(0.0, -2.0, 0.0), every: 7.0 + i as f32 * 1.3 }, [x, 60.0, -1.0], |m| {
-            m.b(x, 59.4, -0.4, 13.0, 2.6, 13.0, "cladding_white");
-            m.b(x, 58.0, -3.4, 3.4, 1.8, 3.4, "steel_dark");
-            m.b(x, 57.4, -3.4, 1.8, 0.8, 1.8, "glass_dark");
-            for q in LR {
-                if on { m.glow(x + q * 4.2, 58.9, -1.0, 2.6, 0.6, 7.0, "lamp_white", W) } else { m.b(x + q * 4.2, 58.9, -1.0, 2.6, 0.6, 7.0, "glass_dark") }
-            }
-        });
-        // (behind the head, and in under it)
-        m.swag([x + 4.8, 70.4, 9.0], [x + 3.0, 31.6, 9.0], 1.0, 0.9, "rubber", RUB);
-        m.bar([x + 3.0, 31.6, 9.0], [x + 3.0, 31.6, 4.0], 0.9, "rubber", RUB);
-        m.swag([x - 4.8, 70.4, 9.2], [x - 3.0, 31.6, 9.2], 1.0, 0.7, "copper", hx(0xD0B0A0));
-        m.bar([x - 3.0, 31.6, 9.2], [x - 3.0, 31.6, 4.0], 0.7, "copper", hx(0xD0B0A0));
-        // what goes on in there meanwhile
-        trace(m, x, 10.0, -8.2, 17.0, 12.0, 0.0, on);
-        if on {
-            m.quick(Motion::Bob { to: Vec3::new(11.0, 0.0, 0.0), every: 2.2 + i as f32 * 0.4 }, [x - 5.5, 16.0, -9.4], |m| m.glow(x - 5.5, 14.4 + i as f32, -9.3, 1.2, 1.6, 0.3, l, W));
-        }
-        for k in 0..4 {
-            m.b(x - 6.0 + k as f32 * 4.0, 5.4, -7.9, 2.0, 2.0, 0.8, ["fruit_red", "brushed", "brushed", "fruit_yellow"][k as usize]);
-        }
-    }
-    // the form it is written down on
-    m.r(11.4, 29.3, -8.6, 6.4, 0.5, 4.0, [0.0, 9.0, 0.0], "ledger_page", W);
-    m.r(16.4, 29.4, -8.2, 4.6, 0.5, 0.5, [0.0, 34.0, 0.0], "fruit_yellow", W);
+    stand(m, [0.0, 0.795, 0.02], [2.15, 0.072, 0.66], ("brushed", hx(0x8E9294)));
+    stand(m, [0.0, 0.866, 0.305], [2.10, 0.056, 0.10], w.iron);
+    both(m, &[[1.04, 0.86, 0.330], [1.06, 1.60, 0.385], [1.06, 2.28, 0.385]], 0.040, w.iron);
+    along(m, &[[-1.09, 2.262, 0.385], [1.09, 2.262, 0.385]], 0.046, w.iron);
+    along(m, &[[-1.07, 1.972, 0.385], [1.07, 1.972, 0.385]], 0.026, w.iron);
 }
 
-/// A reckoning machine with the part that reckons on a stand in the middle of it, where a person would have put the
-/// screen. One asks it things. It has a very good memory, and no hands.
-pub fn head_cradle(m: &mut M, s: &Look, f: f32) {
-    let busy = f < 0.5;
-    let (t, c, l) = case(s);
-    // the desk of it, and the tower at its back
-    m.b(0.0, 0.0, 1.0, 40.0, 1.4, 25.0, "steel_dark");
-    if s.tier == 0 {
-        for q in LR {
-            m.b(q * 13.4, 1.4, 1.0, 11.0, 19.6, 17.0, "crate");
-        }
-    } else {
-        for q in LR {
-            m.t(q * 15.0, 1.4, 1.0, 9.0, 19.6, 20.0, t, c);
-            m.b(q * 15.0, 5.0, -9.3, 6.4, 12.0, 0.7, "vent");
-        }
-    }
-    m.b(0.0, 21.0, -0.4, 42.0, 1.8, 26.0, if s.tier >= 3 { "black_marble" } else { "steel_dark" });
-    m.t(0.0, 1.4, 11.4, 26.0, 58.6, 5.4, t, c);
-    m.b(0.0, 60.0, 10.4, 28.0, 1.8, 7.6, "steel_dark");
-    for i in 0..5 {
-        let y = 33.0 + i as f32 * 5.0;
-        for q in LR {
-            m.b(q * 9.4, y, 8.5, 5.4, 3.6, 0.7, "steel_dark");
-            // (two that are never both lit)
-            let k = s.h(30 + i + 7 * (q > 0.0) as i64);
-            m.quick(Motion::Flicker { on: 0.35 + 0.5 * k }, [q * 9.4, y, 8.0], |m| m.glow(q * 9.4 + (k - 0.5) * 3.0, y + 1.2, 8.05, 0.9, 0.9, 0.3, "lamp_white", if k < 0.6 { hx(0x70FFA0) } else { hx(0xFFB040) }));
-        }
-    }
-    for q in LR {
-        m.moves(true, Motion::Spin { axis: Vec3::Z, rate: if busy { 2.1 } else { 0.7 } }, [q * 6.4, 10.4, 8.3], |m| {
-            for a in 0..3 {
-                m.r(q * 6.4, 10.4, 8.3, 7.4, 1.3, 0.4, [0.0, 0.0, a as f32 * 60.0 + 8.0], "steel_dark", W);
-            }
-        });
-    }
-    // the stand, and what goes up into the neck
-    let at = CRADLE[0].at;
-    m.drum(0.0, 22.8, at[2], 5.4, 1.4, "steel_dark", "brushed", W);
-    m.b(0.0, 24.2, at[2], 2.8, 9.4, 2.8, "brushed");
-    for (i, x) in [-2.6f32, -1.0, 1.0, 2.6].into_iter().enumerate() {
-        let t = ["rubber", "copper", "plastic", "rubber"][i];
-        // (out from under it, and up behind)
-        let c = if i == 2 { hx(0x3A62A8) } else if t == "rubber" { RUB } else { W };
-        m.bar([x, 33.0, at[2] + 2.2], [x * 2.0, 32.6, 9.2], 1.0, t, c);
-        m.bar([x * 2.0, 32.4, 9.2], [x * 2.7, 45.0 + (i % 2) as f32 * 6.0, 8.9], 1.0, t, c);
-    }
-    collar(m, CRADLE[0], !busy);
-    // two arms with a pad at the end, that keep it from looking round
-    for q in LR {
-        m.bar([q * 12.6, 52.0, 9.0], [q * 11.0, 45.0, 2.0], 1.1, "brushed", W);
-        m.t(q * 10.4, 43.4, 1.6, 1.2, 3.6, 3.6, "rubber", RUB);
-    }
-    trace(m, -16.4, 25.6, -2.0, 11.0, 14.0, -26.0, true);
-    trace(m, 16.4, 25.6, -2.0, 11.0, 14.0, 26.0, true);
-    for q in LR {
-        m.b(q * 16.0, 22.8, -1.4, 2.0, 3.4, 2.0, "brushed");
-    }
-    m.r(0.0, 23.7, -8.4, 19.0, 1.0, 6.4, [-6.0, 0.0, 0.0], "steel_dark", W);
-    m.r(0.0, 24.3, -8.4, 17.4, 0.7, 5.0, [-6.0, 0.0, 0.0], "keys", W);
-    if s.tier >= 2 {
-        m.glow(0.0, 20.3, -13.2, 38.0, 0.6, 0.4, l, W);
-    } else {
-        m.r(-8.0, 58.0, 8.5, 6.0, 4.0, 0.3, [0.0, 0.0, 6.0], "paper", W);
-    }
+/// A desk on a windpipe, and a back to it. Its lungs, its jaw and its drawers are not here.
+pub fn head_cradle(m: &mut M, s: &Look, _: f32) {
+    let w = dress(s);
+    let top: Of = ("brushed", if s.culture == 3 { hx(0x6A6E74) } else { hx(0x8E9294) });
+    stand(m, [0.0, 0.0, 0.05], [0.96, 0.046, 0.56], w.iron);
+    round(m, [0.0, 0.04, 0.02], 0.080, 0.48, w.bone);
+    round(m, [0.0, 0.52, 0.02], 0.118, 0.11, w.bone);
+    round(m, [0.0, 0.63, 0.02], 0.170, 0.130, w.bone);
+    stand(m, [0.0, 0.754, 0.11], [1.24, 0.038, 0.54], top);
+    stand(m, [0.0, 0.754, -0.275], [0.86, 0.038, 0.23], top);
+    stand(m, [0.0, 0.040, 0.365], [0.36, 0.76, 0.085], w.iron);
+    stand(m, [0.0, 0.785, 0.397], [0.58, 0.81, 0.050], w.iron);
+    stand(m, [0.0, 1.590, 0.395], [0.36, 0.22, 0.044], w.iron);
+    stand(m, [0.0, 1.805, 0.382], [0.14, 0.080, 0.036], w.iron);
 }
 
-/// A street light with somebody in the lantern, who sees to it. It comes on when it gets dark because there is somebody
-/// up there who knows that it is dark.
+/// The lamp: a root with five claws that hold on to the pavement, and a crook that stays upright whatever the neck does, and goes round behind and over. The neck is not here,
+/// and neither is what shuts over the head.
 pub fn head_lamp(m: &mut M, s: &Look, f: f32) {
-    let on = f > 0.5;
-    let kuro = s.culture == 3;
-    let bad = s.tier <= 1;
-    let post = if s.tier == 0 { "rust_plate" } else { "steel_dark" };
-    m.drum(0.0, 0.0, 0.0, 6.4, 3.0, post, post, W);
-    m.drum(0.0, 3.0, 0.0, 4.4, 9.0, post, post, W);
-    m.b(0.0, 5.0, -4.6, 5.0, 5.4, 0.6, "steel_dark");
-    m.drum(0.0, 12.0, 0.0, 2.1, 68.0, post, post, W);
-    for y in [14.0, 58.0] {
-        m.drum(0.0, y, 0.0, 2.8, 1.6, if s.tier >= 3 { "brass" } else { "brushed" }, if s.tier >= 3 { "brass" } else { "brushed" }, W);
-    }
-    // a button, and a grille to say it into
-    m.b(0.0, 36.0, -2.6, 5.0, 9.0, 2.0, if kuro { "cladding_black" } else { "steel" });
-    m.b(0.0, 40.6, -3.8, 3.6, 3.4, 0.4, "grate");
-    m.b(0.0, 37.4, -3.8, 1.6, 1.6, 0.6, "fruit_red");
-    // the lantern: a floor with a collar in it, four posts, and a hat over them with the light in
-    m.drum(0.0, 80.0, 0.0, 4.0, 4.0, post, post, W);
-    m.b(0.0, 84.0, 0.0, 15.0, 1.8, 15.0, post);
-    m.b(0.0, 85.8, 0.0, 22.4, 2.0, 22.4, post);
-    m.b(0.0, 87.8, 0.0, 8.0, 0.8, 8.0, "steel_dark");
-    collar(m, LAMP[0], on);
-    m.four(10.6, 10.6, |m, x, z| m.b(x, 87.8, z, 1.1, 20.4, 1.1, post));
-    m.b(0.0, 108.0, 0.0, 24.0, 1.8, 24.0, post);
-    m.b(0.0, 109.8, 0.0, 17.0, 2.0, 17.0, post);
-    m.b(0.0, 111.8, 0.0, 9.0, 2.2, 9.0, post);
-    if on {
-        m.glow(0.0, 107.2, 0.0, 17.0, 0.8, 17.0, "lamp_white", if kuro { hx(0xC0E8FF) } else { hx(0xFFF2D8) });
-    } else {
-        m.b(0.0, 107.2, 0.0, 17.0, 0.8, 17.0, "glass_dark");
-    }
-    if bad {
-        // the panes went the first winter. The wire is to keep the boys off
-        for y in [92.0, 97.0, 102.0] {
-            for q in LR {
-                m.b(0.0, y, q * 10.7, 20.4, 0.5, 0.5, "steel_dark");
-                m.b(q * 10.7, y, 0.0, 0.5, 0.5, 20.4, "steel_dark");
-            }
-        }
-        m.r(-6.2, 97.6, 10.4, 7.4, 17.0, 0.5, [0.0, 0.0, 4.0], "crate", hx(0xB8A890));
-        m.swag([2.0, 60.0, 1.6], [7.0, 85.0, 7.0], 5.0, 0.9, "rubber", RUB);
-    } else {
-        for q in LR {
-            m.b(0.0, 88.4, q * 10.8, 20.0, 19.4, 0.4, "glass");
-            m.b(q * 10.8, 88.4, 0.0, 0.4, 19.4, 20.0, "glass");
-        }
-    }
-    if kuro {
-        m.glow(3.0, 24.0, -0.6, 0.9, 54.0, 0.9, s.one(701, &["neon_bar_cyan", "neon_bar_pink", "neon_bar_violet"]), W);
-        m.b(-7.0, 62.0, 0.0, 9.6, 14.0, 1.6, "cladding_black");
-        m.lit(-7.0, 62.8, -0.86, 8.4, 12.4, [0.0; 3], "poster_neon", W);
-    } else {
-        // the number of it, on an enamel plate
-        m.t(0.0, 64.0, -2.5, 6.6, 8.0, 0.6, "porcelain", if bad { hx(0xC8C4B4) } else { W });
-        m.t(0.0, 69.6, -2.9, 5.0, 1.4, 0.3, "plastic", hx(0x2E5AA8));
-        for i in 0..3 {
-            m.b(-1.7 + i as f32 * 1.7, 65.6, -2.9, 0.9, 2.6, 0.3, "steel_dark");
-        }
-        if s.tier >= 3 {
-            m.finial(0.0, 114.0, 0.0, 2.6);
-        }
+    let w = dress(s);
+    round(m, [0.0, 0.0, 0.0], 0.088, 0.12, w.iron);
+    round(m, [0.0, 0.12, 0.0], 0.072, 0.46, w.iron);
+    round(m, [0.0, 0.58, 0.0], 0.046, 0.31, w.iron);
+    m.ring(5, 1.0, |m, x, z, _| {
+        let at = |r: f32, y: f32| [-x * r, y, -z * r];
+        along(m, &[at(0.055, 0.60), at(0.105, 0.44), at(0.150, 0.27), at(0.225, 0.185), at(0.285, 0.075)], 0.036, w.iron);
+        along(m, &[at(0.280, 0.080), at(0.342, 0.008)], 0.018, w.iron);
+    });
+    let crook = [[0.040, 0.62, 0.060], [0.066, 1.10, 0.090], [0.070, 1.95, 0.096], [0.110, 2.42, 0.200], [0.176, 2.72, 0.372], [0.182, 3.14, 0.392], [0.140, 3.44, 0.290], [0.052, 3.545, 0.090]];
+    let bent: Vec<[f32; 3]> = bloom_mill::shapes::curve(&crook.map(Vec3::from), 2).into_iter().map(|p| p.into()).collect();
+    along(m, &bent, 0.026, w.iron);
+    // the arc behind the skull is the machine's. From far off this is all that one sees of it
+    if f > 0.5 {
+        along(m, &[[0.180, 3.06, 0.390], [0.060, 3.05, 0.285]], 0.012, w.iron);
+        along(m, &[[0.062, 3.05, 0.285], [0.0, 3.05, 0.270]], 0.012, w.iron);
+        m.glow(0.0, 3.020 * K, 0.262 * K, 1.3, 2.0, 1.3, "lamp_white", if s.culture == 3 { hx(0xC0E8FF) } else { hx(0xFFE8C0) });
     }
 }
 
-/// A post one asks the way of. There is a map on it as well, for those who would rather not.
-pub fn head_kiosk(m: &mut M, s: &Look, f: f32) {
-    let on = f > 0.5;
-    let (t, c, l) = case(s);
-    m.b(0.0, 0.0, 0.4, 28.0, 2.4, 23.0, "steel_dark");
-    m.t(0.0, 2.4, 0.4, 24.0, 36.6, 20.0, t, c);
-    m.b(0.0, 39.0, 0.4, 25.6, 1.6, 21.6, "steel_dark");
-    // the window, with sides, a back and a lid to it
-    for q in LR {
-        m.t(q * 11.6, 40.6, 1.0, 1.8, 22.4, 19.0, t, c);
-    }
-    m.t(0.0, 40.6, 9.8, 22.0, 22.4, 1.4, t, c.scale(0.8));
-    collar(m, KIOSK[0], on);
-    m.t(0.0, 63.0, -0.4, 26.0, 8.4, 22.4, t, c);
-    if on {
-        m.glow(0.0, 62.4, -4.0, 18.0, 0.6, 6.0, "lamp_white", if s.culture == 3 { hx(0xC0E8FF) } else { W });
-    }
-    // the letter that means one may ask
-    m.b(0.0, 71.4, -0.4, 12.0, 11.0, 3.0, "steel_dark");
-    if on { m.glow(0.0, 72.4, -2.0, 10.0, 9.0, 0.4, l, if s.culture == 3 { W } else { hx(0x70A8FF) }) } else { m.b(0.0, 72.4, -2.0, 10.0, 9.0, 0.4, "glass_dark") }
-    m.b(0.0, 73.4, -2.45, 2.2, 4.8, 0.4, "milk");
-    m.b(0.0, 79.0, -2.45, 2.2, 1.6, 0.4, "milk");
-    m.b(0.0, 12.0, -9.9, 20.6, 22.0, 0.9, "steel_dark");
-    m.pic(0.0, 13.0, -10.4, 18.6, 20.0, [0.0; 3], if s.tier == 0 { "poster_neon" } else { "map" }, W);
-    m.b(0.0, 35.4, -10.0, 9.0, 2.6, 0.8, "grate");
-    if s.tier <= 1 {
-        // what somebody thought of the answer
-        m.bar([-6.0, 65.0, -11.8], [5.0, 69.4, -11.8], 0.7, "asphalt", W);
-        m.bar([-5.0, 69.4, -11.85], [6.0, 65.4, -11.85], 0.7, "asphalt", W);
-        m.r(8.0, 27.0, -10.5, 7.0, 9.0, 0.3, [0.0, 0.0, -9.0], "paper", W);
-    } else {
-        m.b(0.0, 5.0, -9.9, 20.0, 1.2, 0.8, "brushed");
-    }
+/// The post on the corner: a case that grows narrower the higher it gets, the edges that go up past its shoulders, and at the back the wire that it is fed by. What is folded over its
+/// roof, and what one sees of it by night, are not here.
+pub fn head_kiosk(m: &mut M, s: &Look, _: f32) {
+    let w = dress(s);
+    stand(m, [0.0, 0.0, 0.01], [0.83, 0.045, 0.67], w.iron);
+    stand(m, [0.0, 0.045, 0.02], [0.68, 0.060, 0.54], w.case);
+    stand(m, [0.0, 0.105, 0.035], [0.48, 0.32, 0.39], w.case);
+    stand(m, [0.0, 0.425, 0.042], [0.40, 0.32, 0.34], w.case);
+    stand(m, [0.0, 0.745, 0.050], [0.33, 0.29, 0.29], w.case);
+    both(m, &[[0.350, 0.05, -0.250], [0.300, 0.48, -0.225], [0.200, 1.02, -0.130], [0.300, 1.28, -0.075], [0.345, 1.55, -0.045], [0.265, 1.86, -0.020]], 0.030, w.iron);
+    both(m, &[[0.200, 1.00, -0.130], [0.130, 0.98, -0.060]], 0.026, w.iron);
+    along(m, &[[0.0, 0.92, 0.190], [0.0, 0.95, 0.250], [0.0, 1.15, 0.300], [0.0, 1.42, 0.390], [0.0, 1.66, 0.392], [0.0, 1.90, 0.325]], 0.036, w.bone);
+    along(m, &[[0.0, 1.89, 0.330], [0.105, 1.99, 0.385], [0.120, 2.385, 0.385]], 0.013, w.iron);
 }
 
-/// It stands where two streets cross and lifts one arm and then the other. The arms were left on because people do as
-/// they are told by a white glove, and not by a lamp.
-pub fn head_signal(m: &mut M, s: &Look, f: f32) {
-    let on = f > 0.5;
-    let kuro = s.culture == 3;
-    let post = if s.tier == 0 { "rust_plate" } else { "steel_dark" };
-    m.drum(0.0, 0.0, 0.0, 5.6, 3.0, post, post, W);
-    m.drum(0.0, 3.0, 0.0, 2.2, 56.0, post, post, W);
-    m.b(2.8, 28.0, 0.0, 2.4, 7.0, 4.4, "fruit_yellow");
-    m.glow(4.1, 30.4, 0.0, 0.3, 1.8, 1.8, "lamp_white", hx(0xFF5050));
-    // a box where there might have been a chest, with a lamp to each street
-    m.b(0.0, 59.0, 0.0, 12.0, 17.0, 9.0, if kuro { "cladding_black" } else { "plastic" });
-    for z in LR {
-        m.b(0.0, 60.6, z * 4.7, 10.0, 14.0, 0.6, "steel_dark");
-        for (i, y) in [61.4f32, 68.4].into_iter().enumerate() {
-            let c = if i == 0 { hx(0x50FF90) } else { hx(0xFF4030) };
-            // (never the two together)
-            if on {
-                m.quick(Motion::Flicker { on: 0.94 }, [0.0, y + 2.4, z * 5.2], |m| if (i == 0) == (z > 0.0) { m.glow(0.0, y, z * 5.2, 4.8, 4.8, 0.5, "lamp_white", c) } else { m.b(0.0, y, z * 5.2, 4.8, 4.8, 0.5, "glass_dark") });
-            } else {
-                m.b(0.0, y, z * 5.2, 4.8, 4.8, 0.5, "glass_dark");
-            }
-            m.b(0.0, y + 5.0, z * 6.0, 6.4, 0.7, 2.4, "steel_dark");
-        }
+/// The signal: a boot of iron, a shin, the bar across on which its blades are laid down by night, and a chest.
+pub fn head_signal(m: &mut M, s: &Look, _: f32) {
+    let w = dress(s);
+    round(m, [0.0, 0.0, 0.0], 0.180, 0.036, w.iron);
+    round(m, [0.0, 0.036, 0.0], 0.084, 0.19, w.iron);
+    stand(m, [0.0, 0.22, 0.0], [0.070, 0.62, 0.064], w.bone);
+    stand(m, [0.0, 0.84, -0.005], [0.062, 0.62, 0.070], w.bone);
+    stand(m, [0.0, 1.46, 0.0], [0.075, 0.33, 0.080], w.bone);
+    both(m, &[[0.0, 1.165, -0.070], [0.30, 1.165, -0.080], [0.86, 1.185, -0.095]], 0.023, w.iron);
+    both(m, &[[0.855, 1.183, -0.094], [0.900, 1.235, -0.105]], 0.014, w.iron);
+    along(m, &[[0.0, 1.165, -0.070], [0.0, 1.165, 0.0]], 0.030, w.iron);
+    stand(m, [0.0, 1.785, 0.0], [0.140, 0.10, 0.120], w.case);
+    stand(m, [0.0, 1.880, 0.0], [0.230, 0.17, 0.180], w.case);
+    stand(m, [0.0, 2.045, 0.0], [0.330, 0.22, 0.225], w.case);
+    stand(m, [0.0, 2.260, 0.0], [0.170, 0.10, 0.140], w.case);
+}
+/// The bell: three claws, a column that is open in the middle, so that one sees it breathe, and a table. Behind it a staff goes up with a small looking-glass on it, for the back of
+/// her head. (The glass, the lung, and the table that turns are the machine's.)
+pub fn head_bell(m: &mut M, s: &Look, _: f32) {
+    let w = dress(s);
+    let wood: Of = if s.culture == 3 { w.iron } else { ("hide", hx(0x8A6A54)) };
+    let at = |deg: f32, r: f32, y: f32| { let (s, c) = deg.to_radians().sin_cos(); [s * r, y, -c * r] };
+    for deg in [58.0f32, -58.0, 180.0] {
+        along(m, &[at(deg, 0.030, 0.328), at(deg, 0.094, 0.317), at(deg, 0.176, 0.261), at(deg, 0.225, 0.178)], 0.026, w.bone);
+        along(m, &[at(deg, 0.226, 0.182), at(deg, 0.226, 0.112), at(deg, 0.242, 0.076), at(deg, 0.262, 0.036), at(deg, 0.262, 0.003)], 0.018, w.bone);
     }
-    m.b(0.0, 76.0, 0.0, 9.0, 2.6, 9.0, post);
-    collar(m, SIGNAL[0], on);
-    let k = super::limbs::Make::kind(s, 260, if s.tier >= 3 { 2 } else { 0 }).whole();
-    for q in LR {
-        m.b(q * 6.8, 72.0, 0.0, 2.4, 4.4, 4.4, "steel_dark");
-        // out across the road, and down again
-        let (rest, by) = (q * 58.0, 32.0);
-        m.moves(on, Motion::Swing { axis: Vec3::Z, by: q * by, every: 13.0 }, [q * 9.4, 74.2, 0.0], |m| {
-            let a = super::limbs::Bit::at([q * 9.4, 74.2, 0.0], [0.0, 0.0, rest]);
-            super::limbs::arm(m, a, &k, 0.0, 0.0);
-            let g = a.on([0.0, -18.8, 0.0], [0.0; 3]);
-            g.b(m, [0.0, -2.0, 0.0], [2.3, 4.4, 3.7], "cloth", W);
-            g.b(m, [0.0, 0.6, 0.0], [3.2, 1.2, 4.0], "cloth", hx(0xE8E4DC));
-        });
+    for (y, r, h) in [(0.262f32, 0.030f32, 0.088f32), (0.349, 0.052, 0.027), (0.734, 0.048, 0.068), (0.801, 0.088, 0.085), (0.885, 0.200, 0.026)] { round(m, [0.0, y, 0.0], r, h, wood); }
+    for deg in [25.7f32, 128.6, 282.9] {
+        along(m, &[at(deg, 0.064, 0.366), at(deg, 0.094, 0.440), at(deg, 0.106, 0.540), at(deg, 0.097, 0.650), at(deg, 0.062, 0.745)], 0.013, wood);
     }
-    if kuro {
-        m.glow(0.0, 58.2, 0.0, 12.6, 0.7, 9.6, s.one(701, &["neon_bar_cyan", "neon_bar_pink"]), W);
-    }
+    round(m, [0.0, 0.902, 0.0], 0.255, 0.014, w.trim);
+    for (y, h, x, z) in [(0.903f32, 0.0125f32, 0.600f32, 0.090f32), (0.9035, 0.0115, 0.090, 0.600)] { stand(m, [0.0, y, 0.0], [x, h, z], w.trim); }
+    // (it stands behind all that turns)
+    along(m, &[[0.0, 0.180, 0.226], [0.0, 0.310, 0.330], [0.0, 0.400, 0.358], [0.0, 1.560, 0.358]], 0.012, w.trim);
+    for (x, h) in [(0.116f32, 0.110f32), (0.080, 0.158)] { m.r(0.0, 1.632 * K, 0.356 * K, x * K, h * K, 0.010 * K, [9.0, 0.0, 0.0], w.trim.0, w.trim.1); }
+    for (x, h) in [(0.096f32, 0.092f32), (0.066, 0.138)] { m.r(0.0, 1.632 * K, 0.350 * K, x * K, h * K, 0.006 * K, [9.0, 0.0, 0.0], "packed_ice", hx(0x8E9CA0)); }
 }
 
-/// For the drawing-room: a foot of good wood, a brass plate, and a glass bell to keep the dust off whoever it is.
-pub fn head_bell(m: &mut M, s: &Look, f: f32) {
-    let on = f > 0.5;
-    let foot = if s.tier >= 4 { "black_marble" } else { s.panel };
-    let gilt = if s.tier >= 4 { "gold" } else { "brass" };
-    m.b(0.0, 0.0, 0.0, 19.0, 2.4, 19.0, foot);
-    m.b(0.0, 2.4, 0.0, 15.0, 1.4, 15.0, gilt);
-    m.drum(0.0, 3.8, 0.0, 5.0, 21.0, foot, if s.tier >= 4 { "marble" } else { s.wood2 }, W);
-    m.drum(0.0, 11.0, 0.0, 5.6, 1.2, gilt, gilt, W);
-    m.drum(0.0, 24.6, 0.0, 7.6, 1.6, foot, foot, W);
-    m.drum(0.0, 26.2, 0.0, 11.0, 2.0, "velvet", foot, W);
-    m.t(0.0, 28.1, 0.0, 14.0, 0.4, 14.0, "velvet", s.cloth.scale(0.8));
-    m.drum(0.0, 28.2, 0.0, 4.6, 3.6, gilt, gilt, W);
-    collar(m, BELL[0], on);
-    m.b(0.0, 16.0, -5.3, 7.4, 4.4, 0.6, gilt);
-    for i in 0..2 {
-        m.b(0.0, 17.2 + i as f32 * 1.6, -5.7, 5.4 - i as f32 * 1.4, 0.5, 0.2, "steel_dark");
-    }
-    if on {
-        m.ring(6, 9.6, |m, x, z, _| m.glow(x, 28.3, z, 1.0, 0.5, 1.0, "lamp_warm", W));
-    }
-    // the bell itself, and a knob to lift it by
-    m.drum(0.0, 28.2, 0.0, 10.4, 20.0, "glass", "glass", W);
-    m.drum(0.0, 48.2, 0.0, 8.4, 2.6, "glass", "glass", W);
-    m.drum(0.0, 50.8, 0.0, 5.0, 1.6, "glass", "glass", W);
-    m.b(0.0, 52.4, 0.0, 1.6, 1.4, 1.6, gilt);
-    m.b(0.0, 53.8, 0.0, 2.8, 2.4, 2.8, gilt);
+/// A length of counter on something dark, with ribs round it that are not here; and behind whoever keeps the till, what goes on up and over them.
+pub fn head_till(m: &mut M, s: &Look, _: f32) {
+    let w = dress(s);
+    let top: Of = ("brushed", if s.culture == 3 { hx(0x6A6E74) } else { hx(0x7E9086) });
+    stand(m, [0.0, 0.0, 0.03], [0.80, 0.058, 0.62], w.iron);
+    stand(m, [0.0, 0.058, 0.07], [0.27, 0.33, 0.23], w.iron);
+    stand(m, [0.0, 0.388, 0.075], [0.35, 0.32, 0.30], w.iron);
+    stand(m, [-0.20, 0.708, 0.06], [0.515, 0.157, 0.675], w.iron);
+    stand(m, [0.28, 0.706, 0.06], [0.42, 0.018, 0.675], w.iron);
+    stand(m, [0.476, 0.724, 0.06], [0.018, 0.141, 0.675], w.iron);
+    stand(m, [0.26, 0.724, 0.400], [0.41, 0.141, 0.010], w.iron);
+    stand(m, [0.0, 0.865, 0.02], [0.965, 0.044, 0.79], top);
+    along(m, &[[-0.06, 0.89, 0.372], [-0.13, 1.06, 0.405], [-0.169, 1.26, 0.415], [-0.16, 1.46, 0.370], [-0.12, 1.59, 0.245]], 0.036, w.bone);
 }
 
-/// A length of counter with a till in it that knows what everything costs, and who has been in before.
-pub fn head_till(m: &mut M, s: &Look, f: f32) {
-    let open = f < 0.5;
-    let (t, c, l) = case(s);
-    m.b(0.0, 0.0, 1.0, 31.6, 28.0, 25.0, s.panel);
-    m.b(0.0, 1.0, -11.8, 28.0, 2.4, 0.8, "steel_dark");
-    m.b(0.0, 28.0, 0.0, 32.0, 1.6, 28.0, s.wood2);
-    // the till: a drawer, keys that nobody has to press, and what it comes to
-    m.t(9.4, 29.6, 1.0, 11.4, 5.4, 15.0, t, c);
-    m.b(9.4, 30.2, if open { -12.6 } else { -6.8 }, 10.0, 3.6, if open { 11.6 } else { 0.8 }, "steel_dark");
-    if open {
-        for i in 0..3 {
-            m.b(6.4 + i as f32 * 3.0, 33.8, -13.0, 2.2, 0.5, 3.6, "coin");
-        }
-    }
-    m.r(9.4, 36.2, 1.4, 10.4, 1.0, 9.0, [-24.0, 0.0, 0.0], "keys", W);
-    m.b(9.4, 35.0, 7.6, 2.0, 6.0, 2.0, "brushed");
-    m.b(9.4, 40.6, 7.0, 13.0, 6.4, 2.0, "steel_dark");
-    m.glow(9.4, 41.6, 5.8, 11.4, 4.4, 0.4, "neon_bar_green", if open { hx(0xFFC0A0) } else { W });
-    m.b(TILL[0].at[0], 29.6, TILL[0].at[2], 9.6, 1.4, 9.6, "steel_dark");
-    collar(m, TILL[0], true);
-    m.swag([TILL[0].at[0] + 3.6, 31.6, TILL[0].at[2] + 2.0], [4.0, 33.0, 4.0], 0.8, 0.9, "rubber", RUB);
-    // somebody hit it once, so there is a screen
-    if s.tier >= 1 {
-        for q in LR {
-            m.b(TILL[0].at[0] + q * 9.6, 29.6, -7.0, 0.9, 20.6, 0.9, "brushed");
-        }
-        m.b(TILL[0].at[0], 30.0, -7.0, 18.4, 20.0, 0.4, "glass");
-    } else {
-        for i in 0..4 {
-            m.b(TILL[0].at[0] - 7.8 + i as f32 * 5.2, 29.6, -7.0, 0.7, 19.0, 0.7, "steel_dark");
-        }
-        m.b(TILL[0].at[0], 48.4, -7.0, 18.6, 0.8, 0.8, "steel_dark");
-    }
-    m.b(-12.4, 29.6, -10.4, 4.4, 4.0, 3.4, "tin");
-    m.r(-3.0, 29.9, -10.6, 6.0, 0.4, 4.0, [0.0, 8.0, 0.0], "ledger_page", W);
-    if s.tier >= 2 {
-        m.glow(0.0, 27.2, -12.7, 30.0, 0.6, 0.4, l, W);
-    }
+/// Beside a front door: a plate on the wall, a sill, and the arch over it, like something's collar bones. The ribs before it are not here.
+pub fn door_niche(m: &mut M, s: &Look, _: f32) {
+    let w = dress(s);
+    stand(m, [0.0, 0.005, 0.267], [0.665, 0.80, 0.022], w.case);
+    stand(m, [0.0, 0.003, 0.03], [0.50, 0.012, 0.46], w.iron);
+    stand(m, [0.0, 0.004, -0.205], [0.545, 0.013, 0.070], w.iron);
+    stand(m, [0.0, 0.010, -0.176], [0.520, 0.074, 0.012], w.iron);
+    both(m, &[[0.255, 0.045, -0.170], [0.265, 0.045, 0.262]], 0.040, w.iron);
+    both(m, &[[0.280, 0.012, -0.190], [0.325, 0.16, -0.050], [0.330, 0.42, -0.020], [0.275, 0.65, -0.020], [0.135, 0.775, -0.030], [0.0, 0.812, -0.040]], 0.036, w.iron);
 }
 
-/// Beside a front door, behind a grille: it asks who is there, and goes on asking.
-pub fn door_niche(m: &mut M, s: &Look, f: f32) {
-    let on = f > 0.5;
-    let (t, c, l) = case(s);
-    m.t(0.0, 0.0, 8.2, 23.0, 27.0, 1.8, t, c);
-    m.t(0.0, 0.0, 0.4, 23.0, 2.4, 17.4, t, c);
-    m.t(0.0, 23.0, 0.4, 23.0, 4.0, 17.4, t, c);
-    for q in LR {
-        m.t(q * 10.6, 2.4, 0.6, 1.6, 20.6, 15.6, t, c);
-    }
-    collar(m, NICHE[0], on);
-    if on {
-        m.glow(0.0, 22.4, -2.0, 14.0, 0.6, 5.0, "lamp_white", if s.culture == 3 { hx(0xC0E8FF) } else { hx(0xFFF0D0) });
-    }
-    // bars, or a pane, as the street is
-    if s.tier <= 2 {
-        for i in 0..4 {
-            m.b(-7.5 + i as f32 * 5.0, 2.4, -8.0, 0.6, 20.6, 0.6, "steel_dark");
-        }
-    } else {
-        m.b(0.0, 2.4, -8.0, 19.6, 20.6, 0.4, "glass");
-    }
-    m.b(-6.4, 23.8, -8.6, 7.4, 2.4, 0.5, "paper");
-    m.b(6.0, 24.0, -8.6, 2.0, 2.0, 0.8, "brass");
-    m.glow(0.0, 0.7, -8.6, 15.0, 0.8, 0.4, l, W);
+/// A pulpit the colour of old blood with a table of brass, and the bone that goes up behind it and bends over. The hands that hold it, and what turns behind her head like the glory
+/// behind a saint, are not here.
+pub fn fortune_box(m: &mut M, s: &Look, _: f32) {
+    let w = dress(s);
+    let red: Of = ("red_lacquer", if s.culture == 3 { hx(0x5A3A48) } else { hx(0x9A5A50) });
+    stand(m, [0.0, 0.0, 0.02], [0.75, 0.055, 0.63], w.iron);
+    stand(m, [0.0, 0.05, 0.02], [0.350, 0.25, 0.290], red);
+    stand(m, [0.0, 0.30, 0.02], [0.335, 0.46, 0.278], red);
+    stand(m, [0.0, 0.76, 0.02], [0.405, 0.10, 0.338], red);
+    stand(m, [0.0, 0.848, -0.004], [0.62, 0.032, 0.74], w.trim);
+    stand(m, [0.0, 0.848, 0.018], [0.83, 0.032, 0.50], w.trim);
+    along(m, &[[0.0, 0.80, 0.340], [0.0, 1.06, 0.362], [0.0, 1.30, 0.366], [0.0, 1.62, 0.366], [0.0, 1.80, 0.350], [0.0, 1.98, 0.240], [0.0, 2.075, 0.050], [0.0, 2.060, -0.085]], 0.034, w.bone);
 }
 
-/// A coin, and it tells you something. It used to have to work a lever from inside.
-pub fn fortune_box(m: &mut M, s: &Look, f: f32) {
-    let on = f > 0.5;
-    let c = s.one(702, &[hx(0x7A2438), hx(0x2C3C78), hx(0x3E2A5C)]);
-    m.t(0.0, 0.0, 0.6, 25.0, 29.0, 22.0, "red_lacquer", c.mix(W, 0.35));
-    m.b(0.0, 0.0, 0.4, 27.0, 2.6, 23.4, "dark_planks");
-    m.b(0.0, 28.4, 0.4, 27.0, 1.6, 23.4, "brass");
-    m.four(12.0, 10.4, |m, x, z| m.b(x, 30.0, z + 0.6, 1.4, 25.6, 1.4, "brass"));
-    // curtains at the back and the sides of it, drawn for good
-    m.drape(0.0, 30.0, 10.6, 22.0, 25.0, 9, "velvet", c);
-    for q in LR {
-        m.drape_side(q * 11.8, 30.0, 4.6, 11.0, 25.0, 5, "velvet", c);
-        m.b(q * 11.9, 30.0, -4.4, 0.4, 25.4, 9.0, "glass");
+/// Nobody meant this for a machine. A mound of rust with what is left of a great many people in it who are not there any more, and four legs with their knees out, put up over it by
+/// somebody who could not listen to it, or who sold the current. Those who are still somebody, those who are not, and all that has hold of them, are not here.
+pub fn head_heap(m: &mut M, s: &Look, _: f32) {
+    let w = dress(s);
+    let rust: Of = ("rust_heavy", hx(0xB0A090));
+    round(m, [0.02, 0.0, -0.06], 0.70, 0.036, rust);
+    round(m, [0.02, 0.0, -0.06], 0.47, 0.096, rust);
+    round(m, [0.02, 0.0, -0.06], 0.24, 0.118, rust);
+    // those that have lain at the bottom of it for longest
+    for (at, e) in [([-0.515f32, -0.010f32, -0.375f32], [36.6f32, 19.6, 2.2]), ([-0.226, -0.010, 0.625], [7.5, 160.3, -0.2]), ([0.252, 0.058, 0.397], [-0.9, -156.1, 31.0]), ([0.280, 0.066, -0.396], [8.6, -39.6, -49.5])] {
+        let c = limbs::Bit::at(at.map(|v| v * K), e).p([0.0, 6.0, 0.0]);
+        m.r(c[0], 3.4, c[2], 4.8, 4.8, 4.8, e, w.case.0, w.case.1);
     }
-    m.b(0.0, 30.0, -10.0, 22.6, 25.4, 0.4, "glass");
-    m.drum(0.0, 30.0, 0.6, 7.4, 1.4, "velvet", "brass", W);
-    collar(m, FORTUNE[0], on);
-    // cards on the cloth, one of them face up
-    for i in 0..3 {
-        m.r(-6.0 + i as f32 * 3.0, 30.2, -7.0, 2.4, 0.3, 3.4, [0.0, (i as f32 - 1.0) * 12.0, 0.0], if i == 1 { "ledger_page" } else { "carpet_red" }, W);
+    // (the ring that they hold up is over all this, and is the machine's)
+    for (x, z, bent) in [(0.84f32, -0.66f32, 1.059f32), (-0.86, -0.62, 0.959), (0.82, 0.68, 1.059), (-0.80, 0.70, 1.059)] {
+        along(m, &[[x + 0.060 * x.signum(), 0.010, z + 0.060 * z.signum()], [x, 0.050, z], [x * 1.04, 0.34, z * 1.04], [x * bent, 0.888, z * 0.964]], 0.026, w.iron);
     }
-    m.b(0.0, 55.6, 0.4, 28.0, 2.4, 24.4, "brass");
-    m.t(0.0, 58.0, 0.0, 26.0, 9.0, 20.0, "red_lacquer", c.mix(W, 0.35));
-    if on {
-        m.quick(Motion::Flicker { on: 0.92 }, [0.0, 62.0, -10.4], |m| m.lit(0.0, 58.8, -10.3, 22.0, 7.4, [0.0; 3], if s.culture == 3 { "neon_pink" } else { "neon_yellow" }, W));
-        m.glow(0.0, 54.8, -4.0, 12.0, 0.6, 5.0, "lamp_warm", W);
-        m.across(6, 24.0, |m, i, x| m.quick(Motion::Flicker { on: 0.45 + 0.08 * i as f32 }, [x, 67.6, -10.2], |m| m.glow(x, 67.0, -9.0, 1.4, 1.4, 1.4, "lamp_warm", W)));
-    } else {
-        m.pic(0.0, 58.8, -10.3, 22.0, 7.4, [0.0; 3], "poster_neon", hx(0x606060));
-    }
-    m.b(6.0, 16.0, -10.8, 5.0, 8.0, 0.8, "brass");
-    m.b(6.0, 20.6, -11.3, 0.7, 2.2, 0.4, "steel_dark");
-    m.b(-5.0, 11.0, -10.8, 7.0, 4.0, 0.8, "steel_dark");
-    m.r(-5.0, 12.4, -12.0, 4.4, 0.3, 2.4, [14.0, 6.0, 0.0], "ledger_page", W);
 }
