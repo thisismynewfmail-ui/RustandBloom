@@ -958,6 +958,11 @@ impl Works {
         let all = h.plan.machines.iter().map(|m| (format!("{}/{}", m.id, m.make), h.room.transform_point3(m.spot([0.0; 3])), h.room.transform_vector3(m.at.transform_vector3(Vec3::NEG_Z)))).collect();
         Some((h.room, all))
     }
+    /// Whoever is being made a second time in that house: how many pieces there are of them, how many of those are at home, how much of the five coats of paint is on, and whether it is they themselves by now.
+    pub fn second(&self, lot: (u16, u16)) -> Option<(usize, usize, f32, bool)> {
+        let h = self.houses.iter().find(|h| h.lot == lot)?;
+        h.all.iter().find_map(|o| { let q = o.second.as_ref()?.stands(); Some((q.0, q.1, q.2, o.waits.is_none() && q.0 == 0 && o.held.len() > 1)) })
+    }
     pub fn count(&self) -> (usize, usize) {
         (self.houses.len(), self.houses.iter().map(|h| h.all.iter().filter(|o| o.it.is_some()).count()).sum())
     }

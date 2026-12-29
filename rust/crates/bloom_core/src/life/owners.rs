@@ -205,7 +205,7 @@ impl Society {
     }
     /// How much it is on their mind just now, 0..1, for whoever is deciding what to do next.
     pub(super) fn part_pull(&self, id: Id) -> f32 {
-        if self.works.jobs.is_empty() && self.works.wants.is_empty() && self.works.copies.is_empty() {
+        if self.works.jobs.is_empty() && self.works.wants.is_empty() && self.works.copies.is_empty() && self.works.mills.all.is_empty() {
             return 0.0;
         }
         if self.waits_for_a_copy(id).is_some_and(|l| l.0 == self.p(id).town) || self.works.jobs.iter().any(|j| j.has(id) && !j.ready() && j.lot.0 == self.p(id).town) {

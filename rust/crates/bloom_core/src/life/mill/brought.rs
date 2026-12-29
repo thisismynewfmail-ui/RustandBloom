@@ -7,8 +7,9 @@
 use super::{Arrival, Id, Order, Place, Step};
 use crate::droid::Berth;
 use crate::life::double::{Copying, Form, Left, Run};
+use crate::life::person::PLAYER;
 use crate::life::society::Society;
-use crate::time::DAY;
+use crate::time::{DAY, HOUR};
 use bloom_mill::works::{Docket, Errand, Letter};
 
 impl Society {
@@ -28,6 +29,12 @@ impl Society {
         }
         self.stands_in_the_hall(l, Arrival { who: of, by, at: now, letter: Letter::K, ..Arrival::default() });
         self.orders_there(l, Order { what: Errand::Copy, lot, by, paid: coins, how: form.kind.id().into(), form: Some(Box::new(form)), ..Order::default() })
+    }
+    /// Somebody has given one of their own in there, and she has not come up again: for some hours they stand about in the hall for it.
+    pub(in crate::life) fn has_handed_her_in(&self, id: Id) -> Option<Place> {
+        if id <= PLAYER { return None; }
+        let now = self.clock.t;
+        self.works.mills.all.iter().find(|m| m.1.orders.iter().any(|o| o.what == Errand::Copy && o.by == id && o.form.is_some() && now - o.since < 3.0 * HOUR)).map(|m| m.0)
     }
     /// She is in the cradle, and what she was on is in the book from now on (`Copying::left`), and not on the slip.
     pub(super) fn is_off_the_slip(&mut self, l: Place, order: u32) {
@@ -83,8 +90,12 @@ impl Society {
     }
     /// What of somebody's is on its way there, and has not been begun with: what is written on the form, what has been paid for it, and where she is just now.
     pub fn copies_on_the_way(&self, l: Place, who: Id) -> Vec<(Form, f32, String)> {
+        self.all_on_the_way(l).into_iter().filter(|x| x.0 == who).map(|x| (x.1, x.2, x.3)).collect()
+    }
+    /// The same of everybody, and who it is that has given them in.
+    pub fn all_on_the_way(&self, l: Place) -> Vec<(Id, Form, f32, String)> {
         let Some(m) = self.works.mills.at(l) else { return vec![] };
-        let on = |o: &&Order| o.what == Errand::Copy && o.by == who && o.lot != 0;
-        m.orders.iter().filter(on).filter_map(|o| Some((o.form.as_deref()?.clone(), o.paid))).filter(|x| x.0.of != 0 && self.being_copied(x.0.of).is_none() && !self.works.copies.iter().any(|c| c.lot == l && c.form.of == x.0.of)).map(|(f, n)| { let at = self.asks_after(l, f.of).and_then(|x| x.state.rsplit("; ").next().map(str::to_string)).unwrap_or_default(); (f, n, at) }).collect()
+        let on = |o: &&Order| o.what == Errand::Copy && o.lot != 0;
+        m.orders.iter().filter(on).filter_map(|o| Some((o.by, o.form.as_deref()?.clone(), o.paid))).filter(|x| x.1.of != 0 && self.being_copied(x.1.of).is_none() && !self.works.copies.iter().any(|c| c.lot == l && c.form.of == x.1.of)).map(|(by, f, n)| { let at = self.asks_after(l, f.of).and_then(|x| x.state.rsplit("; ").next().map(str::to_string)).unwrap_or_default(); (by, f, n, at) }).collect()
     }
 }

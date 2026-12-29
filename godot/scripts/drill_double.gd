@@ -1,0 +1,573 @@
+extends RefCounted
+## The part of the self-test (`drill.gd`) about somebody of whom there are two afterwards. It is done as somebody does it who has brought one of their own: at the desk the form, line by line; and then one
+## stands there for as long as it takes, sees what there is to be seen, hears what is said, and goes home with whoever has come of it. After every step the world is asked whether it has really happened.
+##   `drill=double_house`   where androids are made: each of the seven, once; the first at its own pace, second by second
+##   `drill=double_below`   the same in a scrap works: handed in at the desk of the copyist, down on a cup, piece by piece, and up again in the hoist
+##   `drill=double_half`    the lever up and down, the pad, the wire; half of it taken out from under their hands; and the rest of it, another day
+##   `drill=double_kept`    the world is put away in the middle of it, and opened again; and once more when there are two
+##   `drill=double_others`  the nights go by, and somebody of the town has it done with one of their own, for whom it is no game
+## `kinds=true,moved` only those of the seven; `fast=8` so many times as fast as life, all but the first; `culture=2` the municipal works, `culture=3` the black one.
+##   bin/room timeout 1500 godot --headless --path godot -- play open=works5 drill=double_house,double_below seed=5 culture=2 patience=400
+
+const KINDS := ["true", "gentle", "knows", "other", "voice", "part", "moved"]
+const CLASS := ["nandroid", "basic", "fembot", "misc", "nandroid", "labor", "nandroid"]
+
+var d: Node  # `drill.gd`
+var game: Node
+var w: BloomWorld
+var desks: RefCounted
+var lot := Vector2i.ZERO
+var below := false  # is it a works that does it, or a house in which androids are made?
+var entry := Vector3.ZERO
+var heard := {}  # what has been said since it began: by whom, and the words
+var steps := []  # as they are read at the desk, one after the other
+var seen := {}  # how much of the second one there was to be seen, by the step
+
+
+func _init(drill: Node) -> void:
+	d = drill
+	game = drill.game
+	desks = preload("res://scripts/drill_desks.gd").new(drill)
+
+
+func parts() -> Array[Callable]:
+	return [_double_house, _double_below, _double_half, _double_kept, _double_others]
+
+
+# ------------------------------------------------------------- getting there
+
+func _fast() -> float:
+	return float(game.args.get("fast", "8"))
+
+
+## To the door of a house in which androids are made, at ten in the morning.
+func _to_the_house() -> bool:
+	w = game.world
+	below = false
+	var l := {}
+	for n in ["android factory", "android works"]:
+		if l.is_empty():
+			l = w.lot_near(n, int(game.args.get("of", "-1")))
+	if not d._check("somebody makes androids: %s, %s" % [l.get("name", "nobody"), l.get("place", "nowhere")], not l.is_empty()):
+		return false
+	await _at_the_door(l)
+	return true
+
+
+## And to that of a scrap works.
+func _to_the_works() -> bool:
+	w = game.world
+	desks.lot = Vector2i.ZERO
+	if not await desks._come():
+		return false
+	below = true
+	lot = desks.lot
+	entry = desks.house["entry"]
+	return true
+
+
+func _at_the_door(l: Dictionary) -> void:
+	entry = l["entry"]
+	lot = Vector2i(l["town"], l["lot"])
+	w.creative(false)
+	w.god(true)
+	w.live(true, 1.0)
+	w.player_at(w.settle(entry))
+	await d._until(w.player_ready, 60.0)
+	var h: float = fposmod(10.0 - d._hour(), 24.0)
+	if h > 0.5 and h < 22.0:
+		w.sleep(h)
+	await d._wait(0.6)
+
+
+## One of one's own, that has been about for some years, and goes with one.
+func _mine(k: String, o := {}) -> int:
+	w.player_at(w.settle(entry) if not below else entry + Vector3(0, 0.6, 0))
+	await d._until(w.player_ready, 30.0)
+	var id: int = await desks._mine({"class": CLASS[KINDS.find(k)], "model": 0, "grade": 3, "worn": 2.0}.merged(o, true))
+	await d._until(func(): return w.droid(id).get("in_sight", false), 6.0)
+	return id
+
+
+# ------------------------------------------------------------- what is known of it
+
+## What is written down in that house about whoever it is.
+func _of(id: int) -> Dictionary:
+	for q: Dictionary in w.copy_state(lot):
+		if int(q["of"]) == id:
+			return q
+	return {}
+
+
+func _gone(id: int) -> int:
+	return Array(_of(id).get("beads", [])).filter(func(b): return b["gone"]).size()
+
+
+func _name(id: int) -> String:
+	return w.person(id).get("name", "nobody")
+
+
+func _parts(id: int) -> int:
+	return Array(w.droid(id).get("parts", {}).values()).filter(func(q): return q is Dictionary).size()
+
+
+## Somebody, in one line, for whoever reads this.
+func _how(id: int) -> String:
+	var q: Dictionary = w.droid(id)
+	return "%s: %s, %s, %s, %s" % [_name(id), "awake" if q.get("on", false) else "dark", q.get("whose", "?"), "%d parts" % _parts(id), q.get("where", "?")]
+
+
+## Whoever says something near by has it over their head: it is read off there. And what the desk says, and how much there is to be seen.
+func _listens(id: int) -> void:
+	for l: Dictionary in game.hud._bubbles:
+		heard["%d: %s" % [l["who"], l["text"]]] = l["who"]
+	var q := _of(id)
+	if q.is_empty() or q["waits"]:
+		return
+	if steps.is_empty() or steps.back() != q["words"]:
+		steps.append(q["words"])
+	if below:
+		var s: Dictionary = w.works_second(lot)
+		if not s.is_empty():
+			seen[q["words"]] = [s["pieces"], s["home"], snappedf(s["paint"], 0.1), s["theirs"]]
+
+
+## Until that is so, with one's ears open. How long it has taken, seconds; below nought: it never came to that.
+func _until(id: int, f: Callable, secs: float) -> float:
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < secs * 1000.0:
+		_listens(id)
+		if f.call():
+			return (Time.get_ticks_msec() - t) * 0.001
+		await game.get_tree().process_frame
+	return -1.0
+
+
+# ------------------------------------------------------------- the form
+
+## The page on which it is written down, from wherever one comes to it in that house. Null: it does not open.
+func _page() -> Screen:
+	game.shut_all()
+	if below:
+		var s: Screen = await desks._page("copyist")
+		if s == null:
+			return null
+		await d._click("form")
+	else:
+		game.open("works", {"lot": lot})
+		await d._until(func(): return game.screen != null and String(game.screen.name) == "works" and game.screen.age > 0.35, 3.0)
+		await d._click("t3")
+	if not await d._until(func(): return game.screen != null and String(game.screen.name) == "another" and game.screen.age > 0.35, 4.0):
+		return null
+	return game.screen
+
+
+## Whose, what, how, and what it costs; she is asked, and it is signed. False: nothing has come of it.
+func _signs(id: int, k: String, o := {}) -> bool:
+	var s := await _page()
+	if not d._check("%s: the form lies there" % k, s != null):
+		return false
+	var no: int = s.necks.find_custom(func(q): return int(q["id"]) == id)
+	if not d._check("%s: %s can be put on it" % [k, _name(id)], no >= 0):
+		return false
+	if s.id != id:
+		await d._click("whose%d" % no)
+	await d._click("kind%d" % KINDS.find(k))
+	if k == "part":
+		await d._click("n%d" % int(o.get("notch", 2)))
+	elif k == "other" and o.has("mine"):
+		await d._click("mine")
+	elif o.has("rest"):
+		await d._click("mint2")
+	elif k != "moved" and k != "other":
+		await d._click("mint%d" % int(o.get("mint", 0)))
+	d._check("%s: that is what is written there now: %s" % [k, _offer(s)], s.kind == k and s.id == id)
+	if o.get("ask", true):
+		await d._click("ask")
+		d._check("%s: nobody has to ask %s, and there is an answer: %s" % [k, _name(id), s.answer], s.answer != "" and s.asked)
+	await d._click("told%d" % (KINDS.find(k) % 3))
+	var had: float = desks._coins()
+	var costs := _price(s)
+	await d._click("sign")
+	await d._wait(0.25)
+	await d._click("sign")
+	var ok: bool = await d._until(func(): return not _of(id).is_empty(), 3.0)
+	d._check("%s: it is signed, and it has cost what stood there: %.2f of %.2f (%s)" % [k, had - desks._coins(), costs, s.said], ok and absf(had - desks._coins() - costs) < 0.02)
+	if ok:
+		var f: Array = _of(id)["form"]
+		d._check("%s: five lines: %s" % [k, "; ".join(f.map(func(l): return "%s: %s" % [l[0], l[1]]))], f.size() == 5)
+	return ok
+
+
+func _offer(s: Screen) -> String:
+	var o: Dictionary = s._offer()
+	return "%s, %.0f as it is and %.0f as it was, %.0f seconds" % [o.get("name", "nothing"), o.get("price", 0.0), o.get("mint", 0.0), o.get("secs", 0.0)]
+
+
+func _price(s: Screen) -> float:
+	var o: Dictionary = s._offer()
+	if s.kind == "true" and s.rest and int(o["rest"]) > 0:
+		return o["rest_price"]
+	if s.kind == "other" and s.into >= 0:
+		return s.brought.filter(func(h): return int(h["slot"]) == s.into)[0]["price"]
+	return o["mint"] if s.mint or s.kind == "moved" else o["price"]
+
+
+## Until somebody has begun with it. One goes and stands where one can see it.
+func _begins(id: int, k: String) -> bool:
+	heard.clear()
+	steps.clear()
+	seen.clear()
+	var from: float = desks._clock()
+	w.live(true, 20.0 if below else 4.0)
+	if below:
+		d._check("%s: she has gone in over the scales: %s" % [k, _of(id).get("way", "nothing is written down")], _of(id).get("way", "") != "")
+	var ok: bool = await _until(id, func(): return _of(id).get("hands", "") != "" and not _of(id)["waits"], 240.0) >= 0.0
+	w.live(true, 1.0)
+	d._check("%s: somebody is at the lever (%s), %.1f hours after it was signed" % [k, _of(id).get("hands", "nobody"), (desks._clock() - from) / 3600.0], ok)
+	if ok:
+		game.shut_all()
+		await _goes_and_looks(id)
+	return ok
+
+
+## Before it, with one's eyes on whoever is being held there.
+func _goes_and_looks(id: int) -> void:
+	if below:
+		await desks._before("copyist")
+	else:
+		var h: Vector3 = w.head_of(id)
+		if h != Vector3.ZERO:
+			var out: Vector3 = (entry - h) * Vector3(1, 0, 1)
+			w.player_at(w.settle(h + out.normalized() * 1.8 + Vector3(0, 0.3, 0)))
+			await d._until(w.player_ready, 20.0)
+			game.player.look_at_point(h)
+
+
+# ------------------------------------------------------------- one of the seven
+
+## The whole way with one of them. Whoever has come of it: the first, and the second.
+func _whole_way(k: String, own_pace: bool, o := {}) -> Array:
+	var id := await _mine(k)
+	if not await _signs(id, k, o) or not await _begins(id, k):
+		return [id, 0]
+	var q := _of(id)
+	var long := float(q["long"])
+	# ---- at its own pace a second of it is a second
+	if own_pace:
+		var a := float(_of(id)["t"])
+		var t := Time.get_ticks_msec()
+		await _until(id, func(): return false, 12.0)
+		var real := (Time.get_ticks_msec() - t) * 0.001
+		var by := float(_of(id)["t"]) - a
+		d._check("%s: in %.1f seconds it has got on by %.1f; all of it is %.0f" % [k, real, by, long], absf(by - real) < 2.5)
+	else:
+		w.live(true, _fast())
+	# ---- it is done, step by step
+	var took := await _until(id, func(): return _of(id).get("opened", false) or _of(id).get("over", true), long * 1.6 + 60.0)
+	q = _of(id)
+	var it := int(q.get("copy", 0))
+	if k == "voice":
+		d._check("%s: nine sentences, and nobody over there" % k, it == 0)
+	else:
+		d._check("%s: %s has opened its eyes, after %.0f seconds" % [k, q.get("second", "nobody"), float(q.get("t", 0.0))], took >= 0.0 and it > 0 and w.droid(it).get("on", false))
+	await _until(id, func(): return _of(id).is_empty() or _of(id)["over"], 90.0)
+	q = _of(id) if not _of(id).is_empty() else q
+	d._check("%s: there were %d steps to it: %s" % [k, steps.size(), "; ".join(steps)], steps.size() >= 3)
+	_what_was_said(k, id, it)
+	if below:
+		_what_was_seen(k)
+	_what_is_on_the_wire(k, q)
+	w.live(true, 1.0)
+	return [id, it]
+
+
+func _what_was_said(k: String, id: int, it: int) -> void:
+	var by := {}
+	for l: String in heard:
+		var who := int(heard[l])
+		by[who] = by.get(who, 0) + 1
+	d._check("%s: %d lines were to be heard over there: %d hers, %d of the other one, and %d of those round it" % [k, heard.size(), by.get(id, 0), by.get(it, 0) if it > 0 else 0, heard.size() - by.get(id, 0) - (by.get(it, 0) if it > 0 else 0)], by.get(id, 0) > 0 and (it == 0 or k == "moved" or by.get(it, 0) > 0))
+	for l: String in heard:
+		d._because(l)
+
+
+func _what_was_seen(k: String) -> void:
+	var v := []
+	for n: String in seen:
+		v.append("%s: %d pieces, %d of them at home, paint %.1f%s" % [n, seen[n][0], seen[n][1], seen[n][2], ", and it is themselves" if seen[n][3] else ""])
+	if k == "voice":
+		return
+	d._check("%s: there was more of the other one from step to step: %s" % [k, "; ".join(v)], seen.size() >= 3 and seen.values().any(func(q): return q[1] >= 4))
+
+
+func _what_is_on_the_wire(k: String, q: Dictionary) -> void:
+	var beads: Array = q.get("beads", [])
+	var gone := beads.filter(func(b): return b["gone"])
+	var cut := beads.filter(func(b): return b["cut"])
+	d._check("%s: %d of %d have gone over, %d were cut out, %d are lost" % [k, gone.size(), beads.size(), cut.size(), beads.filter(func(b): return b["lost"]).size()], beads.size() == 11 and gone.size() > 0 and (cut.size() > 0) == (k == "gentle"))
+	if k == "true":
+		for b: Dictionary in beads:
+			d._because("%s: %s%s" % [b["ago"], b["text"], " (somebody's face goes with it)" if int(b["face"]) > 1 else ""])
+
+
+## They are up again, or out of the frames: whoever has come of it is somebody, is one's own, and is where one is.
+func _is_somebody(k: String, id: int, it: int, o := {}) -> void:
+	if below:
+		game.shut_all()
+		w.player_at(entry + Vector3(0, 0.6, 0))
+		await d._until(w.player_ready, 60.0)
+		w.live(true, 20.0)
+		var up := await _until(id, func(): return _of(id).is_empty() or not _of(id)["below"], 300.0)
+		w.live(true, 1.0)
+		d._check("%s: they have come up again (%.0f s)" % [k, up], up >= 0.0)
+		await d._wait(1.0)
+	var a: Dictionary = w.droid(id)
+	if k == "moved":
+		d._check("%s: %s has her name, her feet, and is one's own" % [k, _how(it)], w.droid(it)["on"] and _parts(it) == 6 and int(w.droid(it)["owner"]) == 1 and not _name(it).contains("/"))
+		d._check("%s: and she is nobody's, and dark: %s" % [k, _how(id)], not a["on"] and int(a["owner"]) != 1 and _name(id).ends_with("/1"))
+		return
+	d._check("%s: she has what she came on: %s" % [k, _how(id)], a["on"] and _parts(id) == 6 and int(a["owner"]) == 1)
+	if k == "voice":
+		var n: int = d._slot("voice box")
+		d._check("%s: there is a box in one's bag" % k, n >= 0)
+		if n >= 0:
+			game.open("bag")
+			await d._until(func(): return game.screen != null and game.screen.age > 0.35, 3.0)
+			await d._click("me/%d" % n, 2)
+			await d._wait(0.6)
+			d._because("it says: %s" % "; ".join(game.hud.notes.lines.slice(-2).map(func(l): return str(l))) if "lines" in game.hud.notes else "it has been used")
+			game.shut_all()
+		return
+	var b: Dictionary = w.droid(it)
+	d._check("%s: and there is another one: %s" % [k, _how(it)], b["on"] and int(b["owner"]) == 1 and _parts(it) == 1 and _name(it) == _name(id) + "/2" or b["on"] and _name(it).begins_with(_name(id)))
+	match k:
+		"true", "gentle":
+			d._check("%s: %s" % [k, "as she is, so good and no better" if int(o.get("mint", 0)) == 0 else "as she was on the first day"], int(b["parts"]["head"]["grade"]) == (int(a["parts"]["head"]["grade"]) if int(o.get("mint", 0)) == 0 else 5) or b["parts"]["head"]["grade"] < 5)
+		"knows":
+			d._check("%s: it does what it is told (%.2f)" % [k, b["govern"]], b["govern"] > 0.9)
+		"other":
+			d._check("%s: a %s, and she is a %s" % [k, b["parts"]["head"]["model"], a["parts"]["head"]["model"]], b["parts"]["head"]["model"] != a["parts"]["head"]["model"])
+		"part":
+			d._check("%s: as far as was asked: %s" % [k, b["parts"]["head"]["grade_name"]], int(b["parts"]["head"]["grade"]) <= int(o.get("notch", 2)))
+
+
+## Out with them into the street: she walks, and the other one goes under one's arm, and is set down there. Two people, whom one can talk to.
+func _into_the_street(k: String, id: int, it: int) -> void:
+	game.shut_all()
+	if it == 0:
+		return
+	var head := it if _parts(it) == 1 else id
+	var walks := id if head == it else it
+	var at: Vector3 = w.feet_of(head)
+	if at == Vector3.ZERO:
+		at = w.head_of(head)
+	if at != Vector3.ZERO and _parts(head) == 1:
+		w.player_at(w.settle(at + (entry - at).normalized() * 0.9 + Vector3(0, 0.4, 0)))
+		await d._until(w.player_ready, 20.0)
+		var why: String = w.droid_lift(head)
+		d._check("%s: %s is taken up (%s)" % [k, _name(head), why], await d._until(func(): return w.droid(head)["berth"] == "held", 3.0))
+	w.droid_bid(walks, "follow")
+	w.player_at(w.settle(entry))
+	await d._until(w.player_ready, 20.0)
+	await d._outside()
+	if w.droid(head)["berth"] == "held":
+		w.droid_down(head)
+		d._check("%s: and is set down in the street" % k, await d._until(func(): return w.droid(head)["berth"] == "free" and w.feet_of(head).distance_to(w.player_spot()) < 4.0, 4.0))
+	d._check("%s: %s has come along on her own feet" % [k, _name(walks)], await d._until(func(): return w.feet_of(walks) != Vector3.ZERO and w.feet_of(walks).distance_to(w.player_spot()) < 9.0, 25.0))
+	var two: Array = [w.person(id), w.person(it)]
+	d._check("%s: they are two in the books: %s, %s" % [k, two[0].get("name", "?"), two[1].get("name", "?")], id != it and two[0].get("name", "") != two[1].get("name", "") and two.all(func(q): return not q.is_empty()))
+	for i: int in [head, walks]:
+		if w.droid(i)["on"]:
+			game.meet(i)
+			var there: bool = await d._until(func(): return game.screen != null and game.screen.age > 0.4, 4.0)
+			d._check("%s: one can talk with %s" % [k, _name(i)], there)
+			game.shut_all()
+			await d._wait(0.3)
+
+
+func _done_with(v: Array) -> void:
+	for id: int in v:
+		if id > 1 and not w.droid(id).is_empty():
+			w.tweak(id, "kill", 1.0)
+	await d._wait(0.3)
+
+
+func _which() -> Array:
+	return Array(String(game.args.get("kinds", ",".join(KINDS))).split(",")).filter(func(k): return k in KINDS)
+
+
+func _all_of_them() -> void:
+	w.tweak(1, "coins", 20000.0)
+	for k: String in _which():
+		var o := {"mint": 1} if k == "gentle" else {}
+		var two := await _whole_way(k, k == "true" and not game.args.has("fast"), o)
+		if two[1] > 0 or k == "voice":
+			await _is_somebody(k, two[0], two[1], o)
+			await _into_the_street(k, two[0], two[1])
+		await _done_with(two)
+
+
+func _double_house() -> void:
+	if await _to_the_house():
+		await _all_of_them()
+
+
+func _double_below() -> void:
+	if await _to_the_works():
+		await _all_of_them()
+
+
+# ------------------------------------------------------------- whoever stands there has their hands free
+
+func _double_half() -> void:
+	for down in [false, true]:
+		if not await (_to_the_works() if down else _to_the_house()):
+			continue
+		w.tweak(1, "coins", 20000.0)
+		var where := "in the works" if down else "in the frames"
+		var id := await _mine("true")
+		if not await _signs(id, "true", {"ask": false}) or not await _begins(id, "true"):
+			continue
+		var s := await _page()
+		if not d._check("%s: the page shows how far it is" % where, s != null and not s.under.is_empty()):
+			continue
+		# ---- the lever
+		await d._click("lever")
+		await d._until(func(): return _of(id)["stopped"], 3.0)
+		await d._wait(0.8)
+		var t := float(_of(id)["t"])
+		await d._wait(3.0)
+		d._check("%s: with the lever up nothing goes on (%.1f, %.1f), and she is awake" % [where, t, float(_of(id)["t"])], _of(id)["stopped"] and absf(float(_of(id)["t"]) - t) < 0.6 and w.droid(id)["on"])
+		await d._click("lever")
+		d._check("%s: and with the lever down it does" % where, await d._until(func(): return float(_of(id)["t"]) > t + 1.0, 8.0))
+		# ---- the pad
+		await d._click("do_pad")
+		d._check("%s: a pad is opened, and she says: %s" % [where, s.said], await d._until(func(): return _of(id)["pad"], 3.0) and s.said.length() > 6 and not s.bad)
+		await d._click("do_pad")
+		d._check("%s: it opens once" % where, not d._lit("do_pad"))
+		if down:
+			await d._click("do_turn")
+			d._check("%s: the table is to go round when it is over: %s" % [where, s.said], await d._until(func(): return _of(id)["turn"], 3.0))
+		# ---- the wire, as soon as there is something on it
+		w.live(true, _fast())
+		await _until(id, func(): return _gone(id) >= 2 or _of(id)["opened"], 240.0)
+		w.live(true, 1.0)
+		await d._click("do_wire")
+		d._check("%s: one can put a finger on the wire: %s" % [where, s.said], s.said != "" and not s.bad)
+		# ---- and half of it is taken out from under their hands
+		await _until(id, func(): return _gone(id) >= 4 or _of(id)["opened"], 60.0)
+		var it := int(_of(id)["copy"])
+		game.shut_all()
+		var h: Vector3 = w.head_of(it)
+		if h == Vector3.ZERO:
+			h = w.head_of(id)
+		if not down:
+			w.player_at(w.settle(h + ((entry - h) * Vector3(1, 0, 1)).normalized() * 0.8 + Vector3(0, 0.3, 0)))
+			await d._until(w.player_ready, 20.0)
+		var why: String = w.droid_lift(it)
+		var got: bool = await d._until(func(): return w.droid(it).get("berth", "") == "held", 3.0)
+		d._check("%s: the other one can be taken out of there with what it has got: %s (%s)" % [where, _how(it), why], got and not w.droid(it)["on"] and int(w.droid(it)["owner"]) == 1)
+		if not got:
+			await _done_with([id, it])
+			continue
+		w.live(true, 20.0 if down else 1.0)
+		d._check("%s: and she has what she came on again: %s" % [where, _how(id)], await d._until(func(): return _parts(id) == 6 and w.droid(id)["on"], 200.0))
+		w.live(true, 1.0)
+		if down:
+			w.droid_down(it)
+			await _done_with([id, it])
+			continue
+		# ---- and the rest of it, another day
+		w.droid_bid(id, "follow")
+		w.player_at(w.settle(entry))
+		await d._until(w.player_ready, 20.0)
+		await d._until(func(): return _of(id).is_empty(), 100.0)
+		await d._until(func(): return w.feet_of(id).distance_to(w.player_spot()) < 8.0, 20.0)
+		var n: int = _parts(it)
+		if await _signs(id, "true", {"rest": true, "ask": false}) and await _begins(id, "true"):
+			w.live(true, _fast())
+			await _until(id, func(): return _of(id).is_empty() or _of(id)["over"], 120.0)
+			w.live(true, 1.0)
+			d._check("the rest of it has gone over, and it is awake, and the same one: %s" % _how(it), w.droid(it)["on"] and _parts(it) == n and _name(it) == _name(id) + "/2")
+		await _done_with([id, it])
+
+
+# ------------------------------------------------------------- put away, and opened again
+
+## Away with the world, and out with it again.
+func _again() -> bool:
+	game.shut_all()
+	await d._until(func(): return not game._keeping, 60.0)
+	game.folder = Worlds.free_name("Two of them")
+	var shelf: String = game.folder
+	var wrong: String = await game.keep(true)
+	var old := w.get_instance_id()
+	w = null
+	desks.w = null
+	game.resume(shelf)
+	var ok: bool = await d._until(func(): return game.playing and game.world.get_instance_id() != old, 300.0)
+	d._check("the world is put away and opened again%s" % ("" if wrong == "" else ": " + wrong), wrong == "" and ok)
+	w = game.world
+	desks.w = w
+	w.god(true)
+	await d._until(w.player_ready, 60.0)
+	game.folder = d._shelf
+	Worlds.remove(shelf)
+	return ok and wrong == ""
+
+
+func _double_kept() -> void:
+	for down in [false, true]:
+		if not await (_to_the_works() if down else _to_the_house()):
+			continue
+		w.tweak(1, "coins", 20000.0)
+		var where := "in the works" if down else "in the frames"
+		var id := await _mine("true")
+		if not await _signs(id, "true", {"ask": false}) or not await _begins(id, "true"):
+			continue
+		w.live(true, _fast())
+		await _until(id, func(): return _gone(id) >= 4 or _of(id)["opened"], 240.0)
+		w.live(false, 1.0)
+		var was := _of(id)
+		var it := int(was["copy"])
+		var before := [_gone(id), _name(id), _name(it), was["beads"].map(func(b): return b["text"])]
+		if not await _again():
+			return
+		var now := _of(id)
+		d._check("%s: it goes on from where it was: %d of eleven, and %d now" % [where, before[0], _gone(id)], not now.is_empty() and _gone(id) >= int(before[0]) and int(now["copy"]) == it and now["beads"].map(func(b): return b["text"]) == before[3])
+		w.live(true, _fast())
+		await _until(id, func(): return _of(id).get("over", true), 240.0)
+		w.live(true, 1.0)
+		d._check("%s: and comes to its end: %s; %s" % [where, _how(id), _how(it)], w.droid(it)["on"] and w.droid(id)["on"])
+		await _is_somebody("true", id, it)
+		# ---- and now that there are two
+		var two := [_how(id), _how(it), w.person(id).get("tags", ""), w.person(it).get("tags", "")]
+		if not await _again():
+			return
+		d._check("%s: two of them, as they were: %s; %s" % [where, _how(id), _how(it)], [_name(id), _name(it)] == [before[1], before[2]] and w.droid(id)["on"] and w.droid(it)["on"] and int(w.droid(it)["owner"]) == 1)
+		d._because("before: %s; %s" % [two[0], two[1]])
+		await _done_with([id, it])
+
+
+# ------------------------------------------------------------- somebody of the town
+
+func _double_others() -> void:
+	if not await _to_the_house():
+		return
+	var town := lot.x
+	var said := {}
+	var days := 0.0
+	var from: float = desks._clock()
+	var most := float(game.args.get("nights", "40"))
+	while days < most:
+		w.sleep(6.0)
+		await d._wait(0.4)
+		days = (desks._clock() - from) / 86400.0
+		for q: Dictionary in w.copies_about(town):
+			var k := "%d" % int(q["no"])
+			var line := "%s, for %s (%s), %s: %s%s" % [q["first"], q["who"], q["name"], q["where"], q["words"], "; and there is " + String(q["second"]) if q["opened"] else ""]
+			if said.get(k, "") != line:
+				said[k] = line
+				d._because("after %.1f days: %s" % [days, line])
+	d._check("in %.0f nights %d of the town have had it done with one of their own, and nobody has asked them to" % [days, said.size()], said.size() > 0)

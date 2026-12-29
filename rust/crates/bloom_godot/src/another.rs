@@ -66,10 +66,15 @@ impl BloomWorld {
         })
         .unwrap_or_default()
     }
-    /// Heads that one has with one and nobody is in: each of them a `part`, and which `slot` of the bag it is in. Somebody could be put into one of those.
+    /// Heads that one has with one and nobody is in: each of them a `part`, which `slot` of the bag it is in, and the `price` for putting that one into it a second time.
     #[func]
-    fn copy_heads(&self) -> VarArray {
-        self.stage(|st| empty_heads(st).into_iter().map(|(i, l)| vdict! { "slot" => i as i64, "part" => &part_dict(Lump::from(l)) }.to_variant()).collect()).unwrap_or_default()
+    fn copy_heads(&self, id: i64) -> VarArray {
+        let of = id.max(0) as Id;
+        self.stage(|st| {
+            let price = |l: Limb| st.soc.copy_price(&Form { of, kind: Kind::Other, into: Some(l), ..Form::default() });
+            empty_heads(st).into_iter().map(|(i, l)| vdict! { "slot" => i as i64, "part" => &part_dict(Lump::from(l)), "price" => price(l) }.to_variant()).collect()
+        })
+        .unwrap_or_default()
     }
     /// The form is signed, and paid for: `no`, or why nothing comes of it (`word`). `o` has `id kind`, and `mint told asked notch` as they have been filled in (`told`: 1 yes, 0 no, -1 not
     /// required); and `rest`, if somebody is only to have what is still missing (`copy_offers`), and `into`, if they are to have a head that one has brought (`copy_heads`: the slot).
@@ -100,9 +105,38 @@ impl BloomWorld {
     fn copy_state(&self, lot: Vector2i) -> VarArray {
         let l = lot_of(lot);
         self.stage(|st| {
-            let begun: Vec<VarDictionary> = st.soc.works.copies.iter().rev().filter(|c| c.lot == l && c.who == PLAYER).map(|c| shown(st, c, "")).collect();
-            let on = st.soc.copies_on_the_way(l, PLAYER).into_iter().map(|(form, coins, at)| shown(st, &Copying { lot: l, who: PLAYER, coins, form, station: true, ..Copying::default() }, &at));
-            begun.into_iter().chain(on).map(|d| d.to_variant()).collect()
+            // (what is under way first; and those that are over last)
+            let (over, begun): (Vec<&Copying>, Vec<&Copying>) = st.soc.works.copies.iter().rev().filter(|c| c.lot == l && c.who == PLAYER).partition(|c| c.run == Run::Over);
+            let on: Vec<VarDictionary> = st.soc.copies_on_the_way(l, PLAYER).into_iter().map(|(form, coins, at)| shown(st, &Copying { lot: l, who: PLAYER, coins, form, station: true, ..Copying::default() }, &at)).collect();
+            let all = |v: Vec<&Copying>| v.into_iter().map(|c| shown(st, c, "")).collect::<Vec<_>>();
+            all(begun).into_iter().chain(on).chain(all(over)).map(|d| d.to_variant()).collect()
+        })
+        .unwrap_or_default()
+    }
+    /// How much there is to be seen of whoever is being made just now, in a works that is near: how many `pieces`, how many of them at `home`, how much `paint` (0 .. 5), and whether it is they themselves by
+    /// now (`theirs`). Nothing: nobody is.
+    #[func]
+    fn works_second(&self, lot: Vector2i) -> VarDictionary {
+        self.works.second(lot_of(lot)).map_or(VarDictionary::new(), |q| vdict! { "pieces" => q.0 as i64, "home" => q.1 as i64, "paint" => q.2, "theirs" => q.3 })
+    }
+    /// Those in that town of whom there is to be another one, and it is nothing of one's own: the same as in `copy_state`, and `who` has it done, by their `called` and by what they are, and in which house (`where`).
+    #[func]
+    fn copies_about(&self, town: i64) -> VarArray {
+        self.stage(|st| {
+            let s = &st.soc;
+            let named = |c: &Copying, way: &str| {
+                let mut d = shown(st, c, way);
+                let q = s.people.get(c.who as usize).filter(|_| c.who != 0);
+                d.set("who", c.who as i64);
+                d.set("called", q.map_or("the house".to_string(), |q| q.name()).as_str());
+                d.set("where", s.lots.get(&c.lot).map_or("", |f| f.name.as_str()));
+                d.to_variant()
+            };
+            let mut v: Vec<Variant> = s.works.copies.iter().rev().filter(|c| c.lot.0 as i64 == town && c.who != PLAYER).map(|c| named(c, "")).collect();
+            for l in s.works.mills.all.iter().map(|m| m.0).filter(|l| l.0 as i64 == town) {
+                v.extend(s.all_on_the_way(l).into_iter().filter(|x| x.0 != PLAYER).map(|(who, form, coins, at)| named(&Copying { lot: l, who, coins, form, station: true, ..Copying::default() }, &at)));
+            }
+            v.into_iter().collect()
         })
         .unwrap_or_default()
     }

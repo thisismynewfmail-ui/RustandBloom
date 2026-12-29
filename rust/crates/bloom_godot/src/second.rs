@@ -146,13 +146,19 @@ pub struct Second {
     asked: Option<(Limb, Receiver<Cut>)>,
     cut: Option<Arc<Cut>>,
     up: Option<Up>,
+    /// how many pieces of it there are at all, how many of those are at home, and how much of the paint is on
+    much: (usize, usize, f32),
 }
 impl Second {
     /// Whoever is being made in that job. None: nobody is, and nothing of anybody lies about.
     pub fn of(turn: u64, option: &str, score: &Score) -> Option<Second> {
         if !BUILDS.contains(&option) || score.things() < COATS + 5 { return None; }
         let opens = score.cues.iter().find(|c| c.what == What::Deed(Deed::Copy)).map_or(f32::MAX, |c| c.t);
-        Some(Second { turn, opens, asked: None, cut: None, up: None })
+        Some(Second { turn, opens, asked: None, cut: None, up: None, much: (0, 0, 0.0) })
+    }
+    /// How much of it there is to be seen just now, for whoever has to see to it that there is something.
+    pub fn stands(&self) -> (usize, usize, f32) {
+        self.much
     }
     pub fn turn(&self) -> u64 {
         self.turn
@@ -171,7 +177,7 @@ impl Second {
     }
     /// It is not to be seen any more.
     pub fn is_gone(&mut self) {
-        self.up = None;
+        (self.up, self.much) = (None, (0, 0, 0.0));
     }
     /// Every piece of it is where the station has it at this moment, and the face is as far as it is.
     pub fn shows(&mut self, s: &Table, dt: f32, on: &mut Gd<Node3D>) {
@@ -190,7 +196,10 @@ impl Second {
         let state = looks(&held, &seat, &c.kit, s.hers);
         // ---- the pieces
         let mut rs = RenderingServer::singleton();
-        for (i, at) in where_they_are(s, &seat, &c.kit, stop, &state).into_iter().enumerate() { rs.skeleton_bone_set_transform(up.skel, i as i32, conv::xf(&at, 1.0)); }
+        let all = where_they_are(s, &seat, &c.kit, stop, &state);
+        for (i, at) in all.iter().enumerate() { rs.skeleton_bone_set_transform(up.skel, i as i32, conv::xf(at, 1.0)); }
+        let there = |a: &&Affine3A| a.matrix3.x_axis.length() > 0.05;
+        self.much = (all.iter().filter(there).count(), all.iter().filter(there).filter(|a| a.translation.length() < 0.012 && a.matrix3.x_axis.length() > 0.95).count(), coats.iter().sum());
         // ---- and the face
         up.age += dt;
         let key = coats.iter().fold(state.key(), |k, v| splitmix(k ^ (*v * 200.0) as u64));

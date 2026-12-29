@@ -12,7 +12,7 @@ extends Node
 ##
 ## Its world is written down in a folder of its own, which it takes away again at the end; the
 ## settings are played with as they come with the game, and put back as they were found. What there is
-## to try about weapons is in `drill_arms.gd`, about androids in `drill_droids.gd` and `drill_palms.gd`, and in a scrap works in `drill_mill.gd` (with nothing but one's hands), `drill_desks.gd` (every page of it) and `drill_house.gd` (on foot), and about whatever runs on a head out in the towns in `drill_attended.gd`. (`patience=900`: so many seconds may
+## to try about weapons is in `drill_arms.gd`, about androids in `drill_droids.gd` and `drill_palms.gd`, and in a scrap works in `drill_mill.gd` (with nothing but one's hands), `drill_desks.gd` (every page of it) and `drill_house.gd` (on foot), about whatever runs on a head out in the towns in `drill_attended.gd`, and about somebody of whom there are two afterwards in `drill_double.gd`. (`patience=900`: so many seconds may
 ## go by before the world has to be there, and as many more before all of it is done, on a machine that is busy with something else; and
 ## everything it waits for in between has that much longer as well.)
 
@@ -71,6 +71,10 @@ func _ready() -> void:
 		if String(game.args.get("drill", "")).contains("house"):
 			var house: RefCounted = preload("res://scripts/drill_house.gd").new(self)
 			for part: Callable in house.parts():
+				all.append(part)
+		if String(game.args.get("drill", "")).contains("double"):
+			var two: RefCounted = preload("res://scripts/drill_double.gd").new(self)
+			for part: Callable in two.parts():
 				all.append(part)
 		if String(game.args.get("drill", "")).contains("attended"):
 			var out: RefCounted = preload("res://scripts/drill_attended.gd").new(self)
