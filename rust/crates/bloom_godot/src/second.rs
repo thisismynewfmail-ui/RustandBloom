@@ -4,11 +4,14 @@
 //! whose head that is going to be, and in what state, the simulation (`life::mill::look::TO_BE`). Here that head is taken apart (`droid::pieces`), on a thread of its own, and drawn in as many
 //! places as there are pieces of it: an iron skull that comes up out of the pot, two eyes, the shell, plate by plate, the hair in bunches, and a face that is painted little by little.
 //!
+//! Where androids are made there is no such station: there somebody does it by hand, in the frames in which heads are woken, and it comes together in the next place to hers ([`Frames`]).
+//!
 //! When all of it is at home it is the head itself, to the last corner. So nobody sees the moment at which their own doll is there in its place, and that is the one at which they open their
 //! eyes ([`Second::is_theirs`]). Until then what this one does with its eyes is what the other one does with hers.
 
 use crate::conv;
 use crate::rig::skins;
+use crate::works::Moment;
 use bloom_core::anim::expr::Signs;
 use bloom_core::anim::mask::lay_over;
 use bloom_core::body::face::FaceState;
@@ -17,6 +20,7 @@ use bloom_core::color::Canvas;
 use bloom_core::droid::code::Cast as Boards;
 use bloom_core::droid::pieces::{self, HeadKit, Strokes, CAP, CHEEKS, CROWN, EYES, FRAME, JAW, LOCKS, PIECES, PLATE};
 use bloom_core::droid::Limb;
+use bloom_core::life::double::Half;
 use bloom_core::rng::splitmix;
 use bloom_core::world::parts;
 use bloom_mill::body::{Body, Held};
@@ -181,22 +185,30 @@ impl Second {
     }
     /// Every piece of it is where the station has it at this moment, and the face is as far as it is.
     pub fn shows(&mut self, s: &Table, dt: f32, on: &mut Gd<Node3D>) {
-        if let Some(c) = self.asked.as_ref().and_then(|a| a.1.try_recv().ok()) { (self.cut, self.up) = (Some(Arc::new(c)), None); }
-        let Some(c) = self.cut.clone() else { return };
+        let Some(c) = self.is_cut() else { return };
         if s.frame.things.len() < COATS + 5 { self.up = None; return; }
-        let up = self.up.get_or_insert_with(|| Up::new(&c, on));
         // ---- where the end of its neck is, or will be
         let seat = s.rig.sockets.iter().find(|q| q.name == "neck.1").map_or(Affine3A::IDENTITY, |q| s.frame.bones[q.bone as usize] * Affine3A::from_translation(q.at));
-        let node = *s.room * seat;
-        up.node.set_transform(conv::xf(&node, 1.0));
-        up.node.set_instance_shader_parameter("cell_light", &s.cell.to_variant());
         let held = s.score.held(s.rig, s.pose, s.frame, s.who, s.t).into_iter().nth(1).unwrap_or_default();
         let stop = if s.option == "part" { Order::read(s.job.much, &mut Dice::new(0)).stop } else { 4 };
         let coats = if stop < 4 { [1.0; 5] } else { std::array::from_fn(|i| s.pose.things.get(COATS + i).map_or(1.0, |r| r.grow.clamp(0.0, 1.0))) };
         let state = looks(&held, &seat, &c.kit, s.hers);
+        let all = where_they_are(s, &seat, &c.kit, stop, &state);
+        self.draws(&c, &(*s.room * seat), s.cell, &all, &state, coats, dt, on);
+    }
+    /// What has been ordered last, as soon as it is there.
+    fn is_cut(&mut self) -> Option<Arc<Cut>> {
+        if let Some(c) = self.asked.as_ref().and_then(|a| a.1.try_recv().ok()) { (self.cut, self.up) = (Some(Arc::new(c)), None); }
+        self.cut.clone()
+    }
+    /// So it stands in the world: where the end of its neck is, where from there each piece is, and what there is on its face.
+    #[allow(clippy::too_many_arguments)]
+    fn draws(&mut self, c: &Arc<Cut>, node: &Affine3A, cell: Vector4, all: &[Affine3A; PIECES], state: &FaceState, coats: [f32; 5], dt: f32, on: &mut Gd<Node3D>) {
+        let up = self.up.get_or_insert_with(|| Up::new(c, on));
+        up.node.set_transform(conv::xf(node, 1.0));
+        up.node.set_instance_shader_parameter("cell_light", &cell.to_variant());
         // ---- the pieces
         let mut rs = RenderingServer::singleton();
-        let all = where_they_are(s, &seat, &c.kit, stop, &state);
         for (i, at) in all.iter().enumerate() { rs.skeleton_bone_set_transform(up.skel, i as i32, conv::xf(at, 1.0)); }
         let there = |a: &&Affine3A| a.matrix3.x_axis.length() > 0.05;
         self.much = (all.iter().filter(there).count(), all.iter().filter(there).filter(|a| a.translation.length() < 0.012 && a.matrix3.x_axis.length() > 0.95).count(), coats.iter().sum());
@@ -205,9 +217,55 @@ impl Second {
         let key = coats.iter().fold(state.key(), |k, v| splitmix(k ^ (*v * 200.0) as u64));
         if key != up.key && up.age > 0.045 {
             (up.key, up.age) = (key, 0.0);
-            if let Some(t) = &mut up.face { t.update(&conv::image(&c.strokes.paint_by(&c.kit.look, &state, coats), true)); }
+            if let Some(t) = &mut up.face { t.update(&conv::image(&c.strokes.paint_by(&c.kit.look, state, coats), true)); }
         }
     }
+}
+
+/// Those who are being put together where there is no station for it: in the frames of a house in which androids are made, piece by piece, by hand (`life::double::Half`).
+#[derive(Default)]
+pub struct Frames {
+    all: Vec<(u32, Second)>,
+}
+impl Frames {
+    /// Once a picture, before people are drawn. Until it opens its eyes the doll that is there already is not seen.
+    pub fn show(&mut self, v: &[Half], m: &mut Moment) {
+        self.all.retain(|a| v.iter().any(|h| h.no == a.0));
+        for h in v {
+            if h.id != 0 { m.cast.unseen.insert(h.id); }
+            if !self.all.iter().any(|a| a.0 == h.no) { self.all.push((h.no, Second { turn: h.no as u64, opens: f32::MAX, asked: None, cut: None, up: None, much: (0, 0, 0.0) })); }
+            let Some((_, q)) = self.all.iter_mut().find(|a| a.0 == h.no) else { continue };
+            q.is_to_be(h.head, h.cast);
+            let Some(c) = q.is_cut() else { continue };
+            if h.at.distance(m.eye) > 26.0 { q.is_gone(); continue; }
+            // (as soon as there is somebody the frame has them by the neck, and says where that is)
+            let node = m.cast.set.get(&h.id).filter(|_| h.id != 0).map_or(Affine3A::from_rotation_translation(Quat::from_rotation_y(h.yaw), h.at), |s| s.0);
+            let mut state = FaceState::default();
+            if let Some(her) = m.cast.mien(h.of).filter(|_| h.like) { (state.gaze, state.lid, state.squint) = (her.gaze, her.lid, her.squint); }
+            let all = out_of_a_hand(&c.kit, &h.pieces, &state);
+            let cell = m.cell(node.transform_point3(Vec3::new(0.0, 0.25, -0.3)));
+            q.draws(&c, &node, cell, &all, &state, h.paint, m.dt, m.on);
+        }
+    }
+    /// The same as [`Second::stands`], of whichever is the first in sight.
+    pub fn stands(&self) -> Option<(usize, usize, f32)> {
+        self.all.first().map(|a| a.1.stands())
+    }
+}
+/// Where each of its pieces is if somebody puts them on by hand: from a little way off, from the side on which it belongs, straight to where it stays.
+fn out_of_a_hand(kit: &HeadKit, pieces: &[f32; PIECES - 1], face: &FaceState) -> [Affine3A; PIECES] {
+    let none = Affine3A::from_scale(Vec3::splat(NOT_THERE));
+    let mid = kit.mid[FRAME].unwrap_or(Vec3::Y * 0.25);
+    let mut at = [none; PIECES];
+    for (i, at) in at.iter_mut().enumerate().take(PIECES - 1).filter(|(i, _)| kit.has(*i) && pieces[*i] > 0.0) {
+        let k = pieces[i].clamp(0.0, 1.0);
+        let far = (1.0 - k * k * (3.0 - 2.0 * k)) * match i { FRAME => 0.30, 1 | 2 => 0.22, CAP.. => 0.10, _ => 0.24 };
+        // (an eye goes in from in front, and everything else from where it looks to)
+        let way = match i { FRAME => Vec3::Y, 1 | 2 => Vec3::NEG_Z, _ => (kit.mid[i].unwrap_or(mid) - mid).normalize_or(Vec3::Y) };
+        *at = Affine3A::from_translation(way * far);
+    }
+    the_last_of_it(&mut at, kit, face, false);
+    at
 }
 
 /// What its face is doing: what hers does, as long as it does that; and over it whatever is being done to it.
@@ -282,6 +340,12 @@ fn where_they_are(s: &Table, seat: &Affine3A, kit: &HeadKit, stop: u8, face: &Fa
             m * Affine3A::from_translation((book - own) * (k * k * (3.0 - 2.0 * k)))
         } else { m };
     }
+    the_last_of_it(&mut at, kit, face, whole);
+    at
+}
+/// What is the same however it is put together.
+fn the_last_of_it(at: &mut [Affine3A; PIECES], kit: &HeadKit, face: &FaceState, whole: bool) {
+    let none = Affine3A::from_scale(Vec3::splat(NOT_THERE));
     // ---- its eyes turn about their own middle, and go where it looks
     for (k, i) in EYES.into_iter().enumerate() {
         let Some(c) = kit.mid[i] else { continue };
@@ -294,7 +358,6 @@ fn where_they_are(s: &Table, seat: &Affine3A, kit: &HeadKit, stop: u8, face: &Fa
         let home = |i: usize| at[i].translation.length() < 0.012 && at[i].matrix3.x_axis.length() > 0.9;
         if whole || home(PLATE) { for i in [FRAME, EYES[0], EYES[1]] { at[i] = none; } }
     }
-    at
 }
 
 const _: () = assert!(copyist::PIECES == PIECES - 1 && *LOCKS.end() == copyist::PIECES - 1 && CHEEKS[0] == 5 && JAW == 7);

@@ -2139,14 +2139,14 @@ impl BloomWorld {
     #[func]
     fn happenings(&mut self) -> VarArray {
         // names and voices come from the living. If they are busy the words can wait a frame
-        let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. }));
+        let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. } | Event::Call { .. }));
         let mut heard: FxHashMap<Id, (String, f32, f32, Vec3, bool)> = FxHashMap::default();
         if talk {
             match self.sim.as_ref().and_then(|s| s.stage.try_lock()) {
                 Some(mut st) => {
                     self.late = 0;
                     for e in &self.news {
-                        if let Event::Say { who, .. } = e {
+                        if let Event::Say { who, .. } | Event::Call { whose: who, .. } = e {
                             heard.entry(*who).or_insert_with(|| {
                                 let pitch = voice_of(&mut st, *who);
                                 let p = st.soc.p(*who);
@@ -2175,6 +2175,11 @@ impl BloomWorld {
                         let (name, pitch, broken, bag, dull) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO, false));
                         let at = Some(place(&self.cast, who)).filter(|p| *p != Vector3::ZERO).unwrap_or(conv::v3(bag));
                         vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "dull" => dull, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => at }
+                    }
+                    Event::Call { whose, at, text, loud } => {
+                        // (it is a voice that one may know, and there is nobody there)
+                        let (_, pitch, ..) = heard.get(&whose).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO, false));
+                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => 0.0, "dull" => true, "who" => 0, "to" => 0, "name" => "A box on the wall", "text" => text.as_str(), "secs" => 2.6, "loud" => loud, "at" => conv::v3(at) }
                     }
                     Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
                     Event::Blood { at, dir, amount } => vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &drops(&self.terrain, at, dir, amount) },

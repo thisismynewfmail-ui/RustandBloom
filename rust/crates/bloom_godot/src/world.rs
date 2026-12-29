@@ -382,6 +382,7 @@ impl BloomWorld {
                 (cast.makes, cast.borne, cast.bears) = (std::mem::take(&mut o.makes), std::mem::take(&mut o.borne), std::mem::take(&mut o.bears));
                 self.heads.hear(std::mem::take(&mut o.doing), std::mem::take(&mut o.seated), std::mem::take(&mut o.states));
                 let mills = std::mem::take(&mut o.mills);
+                self.works.halves = std::mem::take(&mut o.halves);
                 let w: Vec<_> = o.wheels.drain().map(|w| w.1).collect();
                 let (all, ride) = (std::mem::take(&mut o.yard), o.ride);
                 drop(o);

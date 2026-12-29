@@ -2834,7 +2834,51 @@ pub struct Offer {
     pub rest: Option<(Id, f32)>,
 }
 
+/// Somebody who is being put together by hand, in the frames of a house, for whoever draws it: where, what is to become of them, and how far they are.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Half {
+    pub no: u32,
+    /// whoever is across from it; and who it is itself (nought, as long as it is nobody)
+    pub of: Id,
+    pub id: Id,
+    /// where the end of the neck goes, and which way whoever it is looks
+    pub at: Vec3,
+    pub yaw: f32,
+    pub head: Limb,
+    pub cast: Cast,
+    /// how far each of its pieces has come to where it belongs (`droid::pieces`), 0 .. 1; nought, and it is not there yet
+    pub pieces: [f32; crate::droid::pieces::PIECES - 1],
+    /// how much of each of the five coats of paint is on
+    pub paint: [f32; 5],
+    /// does it do with its eyes what she does with hers?
+    pub like: bool,
+}
+/// So long a hand takes with a piece, seconds.
+const A_PIECE: f32 = 1.5;
+
 impl Stage {
+    /// Whoever is being put together by hand just now, where somebody can see it. (What a station does its own score says.)
+    pub fn halves(&self) -> Vec<Half> {
+        use crate::droid::pieces::{CROWN, FRAME};
+        let there = |c: &&Copying| c.run == Run::Bench && c.opened <= 0.0 && c.form.kind.somebody() && c.form.rest == 0 && self.soc.live.contains(&c.form.of);
+        self.soc.works.copies.iter().filter(there).filter_map(|c| {
+            let k = c.cradles[1]?;
+            let all = steps(c);
+            let come = |at: f32| ((c.t - at + A_PIECE) / A_PIECE).clamp(0.0, 1.0);
+            let of = |p: usize| all.iter().find(|s| s.1 == Step::Fit(p as u8)).map(|s| come(s.0));
+            // (one out of the magazine has everything on. And of one that is not to be finished there is what there is all at once)
+            let pieces = std::array::from_fn(|p| if c.form.kind == Kind::Other { come(5.0) } else { of(p).or_else(|| of(if p > CROWN { CROWN } else { FRAME })).or_else(|| of(FRAME)).unwrap_or(0.0) });
+            let (mut t, mut paint) = (0.0, [1.0; 5]);
+            for b in Beat::ALL {
+                let long = c.secs(b);
+                if b == Beat::Painted && long > 0.0 {
+                    paint = std::array::from_fn(|i| ((c.t - t) / (long / 5.0) - i as f32).clamp(0.0, 1.0));
+                }
+                t += long;
+            }
+            Some(Half { no: c.no, of: c.form.of, id: c.copy, at: k.at.into(), yaw: k.yaw, head: self.soc.head_to_be(c)?, cast: Cast::of(&self.soc.p(c.form.of).genome), pieces, paint, like: c.form.kind == Kind::Other || c.has & 0b110 == 0b110 })
+        }).collect()
+    }
     /// What could be done with that one in such a house, and what is asked for it.
     pub fn copies_offered(&self, of: Id) -> Vec<Offer> {
         let one = |kind: Kind, mint: bool| Form { of, kind, mint, notch: 3, ..Form::default() };
@@ -2988,6 +3032,7 @@ impl Stage {
             }
         }
         self.they_look_at_each_other();
+        self.the_box_calls();
         self.hum_of_the_frames();
         for (who, to, text, loud) in std::mem::take(&mut self.soc.works.aloud) {
             let Some(i) = self.at.get(&who).copied() else { continue };
@@ -4436,5 +4481,76 @@ mod tests {
         for k in 0..2 {
             assert!(first[k] > 0.5 && hours[k] < first[k] && (0.1..0.62).contains(&hours[k]) && fond[k] > 0.3 && afraid[k] < 0.2 && afraid[k] < fond[k] * 0.5);
         }
+    }
+
+    /// Where there is no station for it somebody does it by hand, and it can be looked at: the skull, the eyes, one plate after the other, the hair, and then the paint, coat by coat. What is there does not go
+    /// away again, and in the second in which it opens its eyes all of it is where it belongs.
+    #[test]
+    fn in_the_frames_it_comes_together_piece_by_piece() {
+        let (mut st, w, _) = visit();
+        let h = st.soc.fitters(w)[0];
+        let k = st.soc.places_in(w).iter().find(|q| matches!(q.kind, p::WAKING_FRAME | p::HEAD_SHELF)).map(cradle).expect("a place for a head");
+        for (kind, notch) in [(Kind::True, 4), (Kind::Part, 1), (Kind::Part, 3), (Kind::Other, 4)] {
+            let (of, _) = her(&mut st.soc, w, Class::Nandroid);
+            let no = st.soc.copying_for(w, 0, Form { notch, ..plain(of, kind) }, 0.0, Run::Bench);
+            st.soc.at_that(no, |_, c| c.cradles = [Some(k); 2]);
+            st.soc.double_is_seated(no, h, false);
+            assert!(st.halves().is_empty(), "nobody looks on");
+            st.soc.live.insert(of);
+            let (mut was, mut stages) = (None::<Half>, BTreeSet::new());
+            for t in 0..400 {
+                st.soc.at_that(no, |_, c| c.t = t as f32 * 0.5);
+                st.soc.does_what_is_due(no);
+                let v = st.halves();
+                let Some(q) = v.first().cloned() else { break };
+                if let Some(o) = &was {
+                    assert!(q.pieces.iter().zip(&o.pieces).chain(q.paint.iter().zip(&o.paint)).all(|(a, b)| a >= b), "{kind:?}, after {} s something has come off again", t as f32 * 0.5);
+                }
+                stages.insert(q.pieces.iter().filter(|p| **p >= 1.0).count());
+                was = Some(q);
+            }
+            let (q, c) = (was.expect("there was something to be seen"), st.soc.copying(no).expect("in the book").clone());
+            assert!(c.opened > 0.0 && st.halves().is_empty(), "now it is itself");
+            assert!(q.pieces.iter().chain(&q.paint).all(|p| *p >= 1.0) && q.id == c.copy && q.of == of && q.like, "{kind:?}: {q:?}");
+            let hers = droid(&st.soc, c.copy).head;
+            assert!((q.head.class, q.head.model, q.head.grade, q.head.wear, q.head.seed) == (hers.class, hers.model, hers.grade, hers.wear, hers.seed), "{kind:?}: and it has the head that one has seen: {:?} {hers:?}", q.head);
+            assert!(stages.len() >= match (kind, notch) { (Kind::True, _) => 18, (Kind::Part, 3) => 18, _ => 2 }, "{kind:?} {notch}: {stages:?}");
+            st.soc.works.copies.clear();
+        }
+    }
+
+    /// It is worn, and it is dear to them. Some night or other it crosses their mind, and on one of the days after that they go there with it on their own feet, have it done, and take home whoever comes of it. Nobody has
+    /// asked them to, and nobody looks on; and it is they who pay for it.
+    #[test]
+    fn somebody_of_the_town_thinks_of_it_by_themselves() {
+        let (mut s, w, y) = both();
+        let v: Vec<(Id, Id)> = (0..6).map(|k| {
+            let (of, [owner, ..]) = her(&mut s, w, Class::ALL[k % 5]);
+            let h = &mut s.people[of as usize].droid.as_deref_mut().expect("made").head;
+            (h.grade, h.wear) = (2, 70);
+            let now = s.clock.t;
+            let t = s.people[owner as usize].tie_mut(of, now);
+            (t.like, t.known) = (0.95, 1.0);
+            s.people[owner as usize].coins = 4000.0;
+            let at = s.entry(s.p(owner).home.map(|h| (h.town, h.lot)).expect("a home"));
+            s.put_android(of, Berth::Free, at);
+            (of, owner)
+        }).collect();
+        let wants: Vec<Option<(Kind, f32)>> = v.iter().map(|x| s.would_have_another(x.0)).collect();
+        eprintln!("tonight: {wants:?}");
+        let done = |s: &Society| v.iter().find_map(|(of, o)| s.twins_of(*of).first().copied().filter(|i| droid(s, *i).on).map(|i| (*of, *o, i)));
+        let mut thought = None;
+        let took = until(&mut s, 40.0, |s| {
+            if thought.is_none() { thought = v.iter().find(|x| s.works.wants.get(&x.1).is_some_and(|w| matches!(w.aim, Aim::Copy(_)))).map(|x| (x.1, s.clock.t)); }
+            done(s).is_some()
+        }).expect("it crosses nobody's mind");
+        let (of, owner, id) = done(&s).expect("just now");
+        let (thinker, when) = thought.expect("somebody has thought of it first");
+        eprintln!("{} has thought of it, and {:.1} hours after that {} looks at {}", s.p(thinker).name(), (s.clock.t - when) / HOUR, s.p(of).name(), s.p(id).name());
+        assert!(took > 1.0 && s.p(owner).coins < 3950.0 && s.p(of).memory.iter().any(|m| m.act == Deed::Copied && m.by == owner), "it was they who had it done, and they have paid for it");
+        until(&mut s, 3.0, |s| s.works.copies.iter().all(|c| c.form.of != of)).unwrap_or_else(|| panic!("it is not cleared away: {}", how_it_stands(&s, y, of)));
+        let mine = [of, id].into_iter().filter(|i| droid(&s, *i).owner == owner).count();
+        assert!(mine >= 1 && droid(&s, id).owner == owner && s.is_in(id, s.p(owner).home.map(|h| (h.town, h.lot)).expect("a home")) || droid(&s, id).torso.is_some(), "whoever has come of it is theirs, and has gone home with them: {}", how_it_stands(&s, y, of));
+        in_order(&s);
     }
 }

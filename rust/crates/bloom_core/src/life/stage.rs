@@ -82,6 +82,8 @@ impl Default for You {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Say { who: Id, to: Id, text: String, secs: f32, loud: f32 },
+    /// a box on a wall says something, in somebody's voice, and there is nobody in it
+    Call { whose: Id, at: Vec3, text: String, loud: f32 },
     Sound { name: &'static str, at: Vec3, loud: f32 },
     Block { x: i32, y: i32, z: i32 },
     /// a door moved: the light is the same but the picture is not

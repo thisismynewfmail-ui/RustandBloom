@@ -24,7 +24,7 @@ use crate::works_cage::Cage;
 use crate::milled::Milled;
 use crate::pressed::Due;
 use crate::rig::NpcRig;
-use crate::second::{Second, Table};
+use crate::second::{Frames, Second, Table};
 use crate::works_goods::Goods;
 use crate::works_ways::Ways;
 use bloom_core::anim::held::Hold;
@@ -35,6 +35,7 @@ use bloom_core::civ::land::Land;
 use bloom_core::civ::own::mill::course::{self, Layout, Machine};
 use bloom_core::droid::form::Figure as Shell;
 use bloom_core::droid::{Lump, Seat};
+use bloom_core::life::double::Half;
 use bloom_core::life::mill::look::{Doing, Look, Piece, Seen, Station, TO_BE};
 use bloom_core::life::person::Id;
 use bloom_core::life::space;
@@ -754,6 +755,9 @@ pub struct Works {
     houses: Vec<House>,
     /// what the fronts of all of them stand on that are in sight, whether they have anything to say or not
     fronts: Fronts,
+    /// whoever is being put together in the frames of a house, where there is no station for it: what was said of them last, and what there is of them
+    pub halves: Vec<Half>,
+    frames: Frames,
     /// the last word about houses whose plans are not done yet
     late: Vec<Arc<Look>>,
     hands: Hands,
@@ -874,7 +878,7 @@ impl Works {
         }
         for h in &self.houses { self.fronts.has(h.lot, h.house, h.room); }
         crate::laps::lap("works: fronts", || self.fronts.show(floor, on, store));
-        let Works { houses, hands, goods, said, clock, heard, hums, soon, jolts, writer, .. } = self;
+        let Works { houses, hands, goods, said, clock, heard, hums, soon, jolts, writer, halves, frames, .. } = self;
         let w = writer.get_or_insert_with(Writer::default);
         while let Ok((key, turn, score)) = w.done.try_recv() { if let Some(o) = houses.iter_mut().flat_map(|h| &mut h.all).find(|o| o.key == key) { o.came = Some((turn, score)); } }
         let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, hands, goods, said, asks: &w.jobs };
@@ -890,6 +894,7 @@ impl Works {
             crate::laps::lap("works: ways, before", || ways.before(&here, &mut m));
             (h.all, h.ways) = (all, ways);
         }
+        frames.show(halves, &mut m);
         // ---- nobody falls between two hands: whoever has not been spoken of in this picture stays where they were for a moment, for as a rule the next one is about to have them
         let Moment { cast, hands, said, .. } = m;
         cast.milled.retain(|id, m| {
@@ -960,6 +965,7 @@ impl Works {
     }
     /// Whoever is being made a second time in that house: how many pieces there are of them, how many of those are at home, how much of the five coats of paint is on, and whether it is they themselves by now.
     pub fn second(&self, lot: (u16, u16)) -> Option<(usize, usize, f32, bool)> {
+        if let Some(q) = self.frames.stands() { return Some((q.0, q.1, q.2, false)); }
         let h = self.houses.iter().find(|h| h.lot == lot)?;
         h.all.iter().find_map(|o| { let q = o.second.as_ref()?.stands(); Some((q.0, q.1, q.2, o.waits.is_none() && q.0 == 0 && o.held.len() > 1)) })
     }

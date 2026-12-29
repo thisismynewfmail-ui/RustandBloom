@@ -4,13 +4,21 @@
 
 use super::look::{Piece, Plate, Seen, TO_BE};
 use super::{Cargo, Id, It, Place, Step};
-use crate::droid::Lump;
+use crate::civ::own::mill::numbers;
+use crate::droid::{Class, Lump};
+use crate::life::clockwork;
 use crate::life::double::{Form, Kind, Run};
+use crate::life::handle::capital;
 use crate::life::society::Society;
+use crate::life::stage::{Event, Stage};
+use crate::life::twins;
+use crate::rng::{hash, Rng};
 use bloom_mill::flow::{Graph, St, Tok, Where};
+use bloom_mill::plan;
 use bloom_mill::score::Deed;
 use bloom_mill::station::Job;
 use bloom_mill::works::{Docket, Errand, Offer, What};
+use glam::Vec3;
 
 impl Society {
     /// Which copy it is that somebody is being used for, at the station of a works.
@@ -123,6 +131,11 @@ impl Society {
         let order = m.task(s).map_or(0, |t| t.order);
         m.orders.retain(|o| o.no != order || order == 0);
     }
+    /// Whose voice it is that calls in the press hall and in the lift: hers who had it taken off her for a machine (`Kind::Voice`), and who hangs on the wall there. As long as she does it is hers.
+    pub fn whose_voice_it_is(&self, l: Place) -> Option<Id> {
+        let (m, g) = (self.works.mills.at(l)?, self.works.mills.plans.get(&l)?);
+        m.works.flow.kept(g.st("vault")).filter_map(|(_, t)| t.c.who()).filter(|i| self.p(*i).made()).min_by_key(|i| hash(self.seed, &[*i as i64, 0x501C]))
+    }
     /// The house has had one of its own made a second time: the other one is for sale, with a ticket on it that says so.
     pub(super) fn the_house_has_two(&mut self, l: Place, id: Id) {
         self.works.copies.retain(|c| !(c.lot == l && c.copy == id));
@@ -137,5 +150,89 @@ impl Society {
         self.double_goes_home(no);
         self.works.copies.retain(|c| c.no != no);
         true
+    }
+}
+
+/// So long the same thing is not called again in the same place, seconds.
+const CALLED: f32 = 25.0;
+impl Stage {
+    /// A voice without anybody, in two boxes on two walls. The one minds other people's hands whenever a press begins, and the other says in the lift which floor it is. Whoever it was taken off hears it, if she is
+    /// near enough, and now and then she says something to that.
+    pub(in crate::life) fn the_box_calls(&mut self) {
+        let Some(l) = self.soc.works.mills.watched else { return };
+        let (Some(m), Some(g), Some(room)) = (self.soc.works.mills.at(l), self.soc.works.mills.plans.get(&l), self.soc.the_house_there(l)) else { return };
+        let (you, mut calls) = (self.you.pos, vec![]);
+        for (s, _) in g.posts.iter().enumerate().filter(|(_, p)| matches!(p.make, "jaws" | "shredder" | "cuber" | "mangle")) {
+            if m.works.flow.posts[s].run.as_ref().is_none_or(|r| r.t > 1500) { continue; }
+            let Some(at) = self.soc.room_of(l, s as St).map(|r| r.transform_point3(Vec3::new(0.0, 2.4, 1.2))) else { continue };
+            if at.distance(you) < 15.0 { calls.push((s as i64, at, "Mind your hands.".to_string())); }
+        }
+        let q = numbers::house(m.house);
+        if let Some(((x0, z0, x1, z1), ..)) = q.cage() {
+            // (it has only just come to a stand)
+            let now = m.works.flow.now as f64 / 1000.0;
+            let (y, goes, _) = q.caged(now);
+            let (p, mid) = (room.inverse().transform_point3(you), Vec3::new((x0 + x1 + 1) as f32 * 0.5, y, (z0 + z1 + 1) as f32 * 0.5));
+            if goes == 0.0 && q.caged(now - 1.4).1 != 0.0 && (p - mid).abs().cmplt(Vec3::new(3.6, 2.4, 3.6)).all() {
+                let floor = plan::floor_name((y - 1.0).round() as i8);
+                calls.push((1000 + y as i64, room.transform_point3(mid + Vec3::Y * 2.2), format!("{}.", capital(floor))));
+            }
+        }
+        let t = self.time;
+        self.soc.works.called.retain(|c| t - c.1 < CALLED && t >= c.1);
+        calls.retain(|c| self.soc.works.called.iter().all(|k| k.0 != c.0));
+        if calls.is_empty() { return; }
+        let Some(of) = self.soc.whose_voice_it_is(l) else { return };
+        let ear = self.get(of).map(|a| a.pos);
+        for (key, at, text) in calls {
+            self.soc.works.called.push((key, t));
+            self.events.push(Event::Call { whose: of, at, text, loud: 0.8 });
+            let mut r = Rng::new(hash(self.soc.seed, &[of as i64, key, t as i64, 0x501D]));
+            if self.soc.p(of).wakeful() && ear.is_some_and(|e| e.distance(at) < 16.0) && r.chance(0.3) {
+                let class = self.soc.p(of).droid.as_deref().map_or(Class::Basic, |d| d.class());
+                let said = clockwork::voice(r.pick(twins::of(&twins::MY_VOICE, class)).to_string(), self.soc.p(of), &mut r);
+                self.soc.works.aloud.push((of, 0, said, 0.45));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::lives::{a_mill, in_there};
+    use super::*;
+    use crate::life::bay::tests::both;
+
+    /// Whenever a press begins a box on the wall says that one is to mind one's hands, and in the lift another one says which floor it is. It is one voice, and it is hers who hangs on the wall there. It does not
+    /// say it twice within the same breath, and where nobody stands it says nothing.
+    #[test]
+    fn a_voice_out_of_a_box_minds_other_peoples_hands() {
+        let (mut s, _, y) = both();
+        a_mill(&mut s, y);
+        let of = s.whose_voice_it_is(y).expect("somebody hangs on the wall");
+        assert!(s.p(of).made() && s.works.mills.at(y).is_some_and(|m| m.token_of(of).is_some()));
+        let cage = numbers::house(s.works.mills.at(y).expect("a works").house).cage();
+        let mut st = in_there(s, y, "jaws");
+        fn said(st: &mut Stage, secs: f32) -> Vec<(Id, String, f32)> {
+            let mut v = vec![];
+            for _ in 0..(secs / 0.1) as usize {
+                st.tick(0.1);
+                let t = st.time;
+                v.extend(st.events.drain(..).filter_map(|e| if let Event::Call { whose, text, .. } = e { Some((whose, text, t)) } else { None }));
+            }
+            v
+        }
+        let v = said(&mut st, 200.0);
+        eprintln!("{v:?}");
+        assert!(v.iter().any(|x| x.1 == "Mind your hands.") && v.iter().all(|x| x.0 == of), "{v:?}");
+        // ---- and in the lift, if they have one
+        if let Some(((x0, z0, x1, z1), ..)) = cage {
+            let at = st.soc.the_house_there(y).expect("a house").transform_point3(Vec3::new((x0 + x1 + 1) as f32 * 0.5, 1.0, (z0 + z1 + 1) as f32 * 0.5));
+            (st.you.pos, st.you.eye) = (at, at + Vec3::Y * 1.6);
+            let v = said(&mut st, 240.0);
+            eprintln!("{v:?}");
+            let street: Vec<f32> = v.iter().filter(|x| x.1 == "The street.").map(|x| x.2).collect();
+            assert!(!street.is_empty() && street.windows(2).all(|w| w[1] - w[0] >= CALLED), "{v:?}");
+        }
     }
 }

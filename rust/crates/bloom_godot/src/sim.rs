@@ -10,6 +10,7 @@ use bloom_core::droid::code::Cast as Boards;
 use bloom_core::droid::{Berth, Lump};
 use bloom_core::life::beast::Shape;
 use bloom_core::life::doing::{Doing, Seated};
+use bloom_core::life::double::Half;
 use bloom_core::life::drive::{Shape as Vehicle, Vid};
 use bloom_core::life::item::seat_of;
 use bloom_core::life::leash::Tether;
@@ -53,6 +54,8 @@ pub struct Out {
     pub states: Vec<(u32, f32)>,
     /// everything there is to be seen of the scrap works that is near (`life::mill::look`)
     pub mills: Vec<Arc<Look>>,
+    /// and whoever is being put together by hand, as far as they are (`life::double`)
+    pub halves: Vec<Half>,
     /// vehicles that have moved or changed since they were last fetched, and all that are there
     pub wheels: FxHashMap<Vid, Vehicle>,
     pub yard: Vec<Vid>,
@@ -201,7 +204,7 @@ impl Sim {
         }
         let ride = st.ridden();
         let heads = (st.doings(), st.seated_heads(), st.how_they_stand());
-        let mills = crate::works::looks(st);
+        let (mills, halves) = (crate::works::looks(st), st.halves());
         // (a works to try things in has people of its own, whom nobody in the books knows)
         let mut v = v;
         crate::works_trial::folk(&mut v, &mut looks);
@@ -230,7 +233,7 @@ impl Sim {
         o.tethers = st.tethers();
         (o.kept, o.makes, o.borne, o.bears) = (kept, makes, borne, bears);
         (o.doing, o.seated, o.states) = heads;
-        o.mills = mills;
+        (o.mills, o.halves) = (mills, halves);
         o.ms += (ms - o.ms) * 0.05;
     }
 }
