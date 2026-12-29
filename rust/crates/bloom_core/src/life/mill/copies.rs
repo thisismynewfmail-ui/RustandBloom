@@ -386,15 +386,16 @@ mod tests {
     #[test]
     fn whoever_has_been_moved_can_be_taken_up_there() {
         let (mut st, y, of, lever, face) = before_it();
-        let no = st.orders_a_copy(PLAYER, y, Form { of, kind: Kind::Moved, ..Form::default() }).expect("it is signed");
-        goes(&mut st, 460.0, |s| s.copying(no).is_none_or(|c| c.stays != 0.0));
-        let c = st.soc.copying(no).cloned().expect("just now");
+        st.orders_a_copy(PLAYER, y, Form { of, kind: Kind::Moved, ..Form::default() }).expect("it is signed");
+        let mine = |s: &Society| s.works.copies.iter().find(|c| c.form.of == of).cloned();
+        goes(&mut st, 460.0, |s| mine(s).is_some_and(|c| c.stays != 0.0)).expect("nobody looks at anybody");
+        let c = mine(&st.soc).expect("just now");
         assert!(c.out && c.stays > 0.0 && c.left.is_some(), "{:?} {}", c.run, c.stays);
         (st.you.pos, st.you.eye) = (Vec3::from(st.soc.whereabouts(c.copy)) - Vec3::Y, Vec3::from(st.soc.whereabouts(c.copy)) + (face - lever).with_y(0.0).normalize_or(Vec3::X) * -0.6);
         st.soc.works.word.clear();
         st.lift(PLAYER, c.copy).expect("one can take her out of there");
-        goes(&mut st, 20.0, |s| s.copying(no).is_none_or(|c| c.left.is_none()));
-        assert!(st.soc.copying(no).is_none_or(|c| c.left.is_none() && !c.station), "it is not over: {:?}", st.soc.copying(no).map(|c| (c.run, c.stays, c.station)));
+        goes(&mut st, 20.0, |s| mine(s).is_none_or(|c| c.left.is_none()));
+        assert!(mine(&st.soc).is_none_or(|c| c.left.is_none() && !c.station), "it is not over: {:?}", mine(&st.soc).map(|c| (c.run, c.stays, c.station)));
         let d = st.soc.p(c.copy).droid.as_deref().expect("made");
         assert!(d.berth == Berth::Held(PLAYER) && d.on && d.owner == PLAYER);
         assert!(st.tickets(PLAYER, y).iter().any(|t| t.left <= 0.0), "what she was on lies at the counter");
