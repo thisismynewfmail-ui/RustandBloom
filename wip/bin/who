@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+# what every helper of a workflow last said and did
+import json,glob,os,time,sys
+D='/root/.claude/projects/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/subagents/workflows'
+n=int(sys.argv[2]) if len(sys.argv)>2 else 3
+for w in sys.argv[1].split(','):
+    for f in sorted(glob.glob(f'{D}/{w}/agent-*.jsonl')):
+        out=[]; first=''
+        for l in open(f):
+            try: j=json.loads(l)
+            except: continue
+            m=j.get('message',{}); c=m.get('content')
+            if not first and m.get('role')=='user': first=(c if isinstance(c,str) else ' '.join(x.get('text','') for x in c if x.get('type')=='text'))
+            if isinstance(c,list):
+                for x in c:
+                    if x.get('type')=='text' and m.get('role')=='assistant': out.append('» '+x['text'][:700])
+                    if x.get('type')=='tool_use':
+                        i=x.get('input',{}); out.append('  $ '+(i.get('description') or json.dumps(i))[:200])
+        i=first.find('YOUR PART'); 
+        print('==',os.path.basename(f)[6:14],'|',int(time.time()-os.path.getmtime(f)),'s ago |',first[i if i>=0 else 0:][:90].replace('\n',' ')); print('\n'.join(out[-n:]))
