@@ -2,7 +2,7 @@
 
 **Code:** `world/sight.rs` (what can be seen from where), `world/mesh.rs`, `world/far.rs`; `crew.rs` (threads that keep out of
 the way); in the bridge `bloom_godot/src/terrain.rs`, `bloom_godot/src/laps.rs` (the clock), `bloom_godot/src/cast.rs` and
-`bloom_godot/src/flock.rs` (who is worth drawing); `godot/scripts/smooth.gd` (*Keep it smooth*), `godot/scripts/bench.gd`
+`bloom_godot/src/flock.rs` (who is worth drawing), `bloom_godot/src/works_many.rs` (many of a kind, drawn as one); `godot/scripts/smooth.gd` (*Keep it smooth*), `godot/scripts/bench.gd`
 (the measuring), `godot/scripts/prefs.gd` (what is asked for to begin with).
 **Seen in the game:** Settings, *Picture*; F7.
 
@@ -48,6 +48,13 @@ behind a wall. (`Cast::show` and `Flocks::show` look for them along a few lines,
 goes about their business all the same, and is only not animated. Faces are painted again when their look changes, and no oftener
 than one could tell from where one stands.
 
+**A scrap works** has some thirty-five machines in it, a hundred and seventy ways with something on them, forty people on the rail, a wall of heads and a stack of cubes, and
+costs what can be seen of it. A machine of which nothing is to be seen (one looks for its corners a few times a second, and believes the second time that there is nothing)
+goes on in its own time, and nobody works out where its arms are. All machines are drawn from **one sheet of numbers**, a line to each part, and only those pages of it go to the
+card on which something has changed. Many of a kind are one model: all ways of a floor with everything on them that is alike, and from a dozen metres off a dozen heads, bodies, arms or cubes
+(`bloom_godot/src/works_many.rs`, put together on a thread; whoever comes near has a doll of their own again in the same picture). Nothing that flies is touched again after
+it has set out: the card works out the rest. And what has gone to the card is not kept a second time beside it; that was seven hundred megabytes.
+
 **The thread that draws waits for nobody.** The simulation has the stage to itself for a while, twenty times a second. What is
 asked for over and over uses `BloomWorld::glance`, which takes what it last heard if the stage is busy. The plans of houses come
 from `Land::at_hand`, sounds from `BloomArt.noise`: each of them says *not yet* and has it made on another thread.
@@ -83,6 +90,12 @@ for: one sort after another is left out.
 | a picture, drawn by a processor in place of a card | 1370 ms | 310 ms |
 
 (On four threads of a server, without a graphics card. What counts is how the two columns compare.)
+
+**In a scrap works** `tour descent cost=1` goes down through all of it on foot and says floor by floor what it has taken, and which picture took longest and over what
+(the head of `godot/scripts/studio_descent.gd`). In the municipal house, full of people, the works itself took 3.8 to 5.7 ms of a picture in walking and 4.1 to 4.8 ms in standing on the gallery, the longest 9 to 11 ms, with a
+library that was only half optimised (`--profile quick`); the machines are some 1.7 times as fast in a finished one, and how fast all of it is in that has not been measured yet. The fronts, what has grown there and the lamps are
+0.04, 0.18 and 0.25 ms of it. The people in it come on top, as people do everywhere, and here there are more of them in sight than in any street. Compare such numbers only with `tune=laps.own:1`, which counts what the
+thread itself has worked and not how long it was kept waiting. For the simulation twenty works cost next to nothing: a test holds them to half a millisecond a picture (`twenty_works_cost_next_to_nothing`).
 
 **Memory.** A world takes about 1.3 GB, and the next one no more than that: `drill=keep again=3` puts it away and opens it three times
 more, says how much there is in use each time, and of how many worlds something is still there (`BloomWorld.leftovers`: three noughts).

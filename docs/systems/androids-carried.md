@@ -4,7 +4,7 @@
 (what one's own hands can do with one), `life/attended.rs` (what they do where they have been put, and what it does to them), `life/finders.rs` (what other people do about them),
 `life/comedown.rs` (who is there in the first place, and how they came to it), `life/aboard.rs` (on a cart, a bicycle or a boat), `life/plaint.rs` (what they say). What the button for the hand does with whoever is in it is decided in
 `life/carry.rs` ([on the screen and in the hand](androids-on-screen.md)), and `life/porter.rs` asks it: the key and the button cannot come to differ.
-**Seen in the game:** any town of Meridian or Kurogane after dark. The lamps that burn are the ones with somebody in them. In the recycling centre there is a wall of them. F6, *People*, from
+**Seen in the game:** any town of Meridian or Kurogane after dark. The lamps that burn are the ones with somebody in them. In the [scrap works](scrap-works.md) there is a wall of them, three floors down. F6, *People*, from
 "an android" on; take the body off one with a wrench.
 
 ## The idea
@@ -68,7 +68,8 @@ There is a seat beside whoever drives, boards in the back, a rack behind the sad
 
 ## What they do there
 
-`Society::trade_there` is what they are to a place, by the kind of thing they are in (`world/berths.rs`):
+They have been given back the one limb that the work wants, and one sees them do it: [machines that run on somebody's head](machines-with-heads.md) says how
+a use of one goes. What it comes to is here. `Society::trade_there` is what they are to a place, by the kind of thing they are in (`world/berths.rs`):
 
 * **Light.** An attended lamp burns when somebody is in it, awake, who thinks it is dark: a frightened one lights up early. With nobody in it it is dark (`sees_to`, `seen_to`; `life/lamps.rs` leaves them alone).
 * **Signal.** Says when one may cross. Carts wait for it (`held_up`), and people on foot go (`waved_across`).
@@ -111,7 +112,7 @@ At midnight `heads_by_night` does all of this for those nobody is looking at, wi
 
 `people_the_places` runs after everybody else is made (`folk::populate`), and for a world saved before there were any (`heads` in `save.rs`): as many as there are
 people to have used them up: some thirty in a great capital, five to a dozen and a half in a town, a few in a village, one or two abroad. Half the lamps, tills and signals have somebody in them; the others are for whoever the player finds.
-And the yard of a town has its own: eight to fourteen, and twenty to thirty in a capital, one rack after another from the door on, so that whoever comes in is looked at. Each is an android like any other who has come down to a head (`come_down_to`), mostly those
+The scrap works of a town has its own, those on the shelves of the Store and those on the wall below (`life/mill/fitted.rs`). Each is an android like any other who has come down to a head (`come_down_to`), mostly those
 who were bought for the house, with a past that says when the body went. A glass bell always has somebody under it: they are found when one first looks (`under_glass`).
 
 ## Going about on what there is
@@ -121,7 +122,7 @@ fallen in. There is no chair for whoever goes on tracks or is over two metres te
 
 ## Adding to it
 
-* **A thing with a place for a head:** `spots` and `trade_of` in `world/berths.rs`. If it is something new they do there: a `Trade`, a line in `at_it` (`life/plaint.rs`), and what comes of it.
+* **A thing with a place for a head:** [machines that run on somebody's head](machines-with-heads.md) has the recipe. If it is something new they do there: a `Trade` in `world/berths.rs`, a line in `at_it` (`life/plaint.rs`), and what comes of it.
 * **Something else people do with one:** a `Bear`, its weight in `designs_on`, `whither` and `delivers` in sight, `brings` out of it.
 * **Something else they say:** a `Cue`, and its lines.
 * **Another heavy thing that rolls:** a `Stone`, and `tumble` it.

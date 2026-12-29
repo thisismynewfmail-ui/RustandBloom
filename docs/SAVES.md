@@ -8,7 +8,7 @@ A world is a folder. Everything a person might want to read is plain text.
 |---|---|---|
 | `world.json` | the title page's card, the seed, `version` | name |
 | `history.json` | six centuries | name |
-| `society.json` | the `Books`: clock, towns, minds, errands, ropes, leashes, capsules, switches, the places one has been to; every letter there is (`desk`), and whatever has been read (`library`)... | name |
+| `society.json` | the `Books`: clock, towns, minds, errands, ropes, leashes, capsules, switches, the places one has been to; every letter there is (`desk`), and whatever has been read (`library`); every [scrap works](systems/scrap-works.md) as it stands, with everybody in it and its ledger... | name |
 | `economy.json` | every business and home | name |
 | `npcs/<town>/<id> <name>.json` | one person each; the dead lie in `graves` | name |
 | `towns.lz4` | streets, plots and benches as they were first laid out | name |
@@ -51,7 +51,7 @@ through `re` there. Forget one, and somebody's sworn enemy becomes the player. A
 in them: `Droid::rename`, `Lump::rename`, and `Stage::inhabit` for whatever is lying about.
 
 **5. What a world was never given, it is given once.** An old one is opened with everything in it that it had, and `Books` in `save.rs` says
-what that was: `armed` for weapons that are one in particular, `droids` for androids. Where that is not set, they are made on opening, with dice that go by the
+what that was: `armed` for weapons that are one in particular, `droids` for androids, `heads` for whoever is in a lamp, `mills` for the scrap works under what used to be a yard (`life/mill/once.rs`). Where that is not set, they are made on opening, with dice that go by the
 seed, so that it is the same ones every time until the world has been put away with them in it.
 
 ## Minds
@@ -77,6 +77,11 @@ known by **where it comes in the list**: whoever sits in a lamp there is in "num
   furnished again with one (`rooms::furnish_home`); any other comes out as it always did;
 * `cargo run --profile quick -p bloom_core --example fingerprint` says which drawings have changed, and
   `civ::lately::tests::an_old_house_is_the_house_it_was` holds a few of them to it.
+
+**One house is drawn anew in every world.** The scrap works is the same in every town, and full of machines and ways that have to fit it, so a world does not keep an old drawing of it. `DRAWN` in `civ/own/mill/numbers.rs` says which drawing this
+is; a world that was saved with another number has the newest one put in its place when it is opened, once, and everybody and everything that was there is somewhere afterwards (`the_works_are_drawn_anew` in `life/mill/once.rs`). Whoever moves a wall, a stair,
+a machine or a piece of furniture in it adds one. What goes on in it is saved by the **names** of stations, ways and options, never by their numbers (`Mill::names`): those names are for ever. A way that is shorter than it was when somebody
+was put away on it has them at its end.
 
 Where a number does move on, it is put right when the world is opened, or when somebody comes near: people's beds and benches are kept
 by their number in the building, and `Society::mend_places` gives anybody whose bed has become a chair the nearest bed in the same house;

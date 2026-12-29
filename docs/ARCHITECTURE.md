@@ -13,6 +13,7 @@ and people. The people do not know. Some have started to notice.
 |---|---|---|
 | Simulation | `rust/crates/bloom_core` | No engine types. Deterministic from a seed. Unit tested. |
 | Gunsmith | `rust/crates/bloom_arms` | No engine and no people. Any weapon follows from a handful of numbers. |
+| Millwright | `rust/crates/bloom_mill` | No engine and no people. Machines that move and take hold of somebody, and the clockwork of a scrap works. |
 | Binding | `rust/crates/bloom_godot` | Thin. Converts core data to Godot meshes, textures, events. |
 | Presentation | `godot/` | Input, camera, UI, shaders, sound. Never owns game state. |
 | Hero assets | `tools/blender/` | Python scripts that build the Husbandry's machines and export GLB. |
@@ -88,6 +89,9 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/council.rs`, `life/yard.rs`, `life/build.rs`, `life/groundwork.rs`, `life/settle.rs`, `civ/growth.rs` | what a place wants, what it has to build with, the crews that put it up together, and new villages | [settlements](systems/settlements.md) |
 | `life/trek.rs` | explorers: going to see what is there, and telling | [explorers](systems/explorers.md) |
 | `life/elders.rs`, `civ/fallen.rs` | cities older than anybody, and the few of them that were never empty | [lost cities](systems/lost-cities.md) |
+| `droid/`, `life/made.rs`, `life/works.rs`, `life/bay.rs` | those who were made: what one is, whose, its parts, and who mends them | [androids](systems/androids.md), [parts](systems/androids-parts.md) |
+| `life/mill/mod.rs` and beside it, `civ/own/mill.rs` | the scrap works: who is in it, what is done to them, what is written down about it; and the building | [the scrap works](systems/scrap-works.md) |
+| `life/doing.rs`, `life/attended.rs`, `life/double.rs` | whatever runs on somebody's head; and somebody made a second time | [machines with heads](systems/machines-with-heads.md) |
 | `life/bearings.rs`, `world/chart.rs`, `world/seals.rs` | what the player knows of the country; the map; going there | [the map](systems/map.md) |
 | `civ/annals.rs`, `civ/telling.rs`, `civ/creed.rs`, `civ/phrase.rs` | what is remembered of those six centuries, and by whom | [what is remembered](systems/lore.md) |
 | `life/pen.rs`, `life/inkwell.rs`, `life/post.rs`, `life/papers.rs` | everything that can be read, who wrote it and why; letters; what hangs on walls | [whatever is written](systems/written-things.md) |

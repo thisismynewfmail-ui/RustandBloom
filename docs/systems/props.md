@@ -6,7 +6,8 @@ has), `world/goods/purse.rs`, `world/goods/small.rs` (poor, middling and rich), 
 `world/goods/metro.rs`, `world/goods/kuro.rs`, `world/goods/grau.rs`, `world/goods/yuki.rs`, `world/goods/deep.rs`,
 `world/goods/salt.rs`, `world/goods/ossu.rs` (one people's own), `world/goods/husk.rs` (the sheds), `world/goods/odd.rs` (what
 nobody remembers buying), `world/goods/found.rs` (what stands where nobody lives), `world/goods/heads.rs`,
-`world/goods/fitter.rs`, `world/goods/limbs.rs` ([what came with the androids](androids-places.md)); who does what with it, `life/handle.rs` (the player), `life/closely.rs` (the words),
+`world/goods/fitter.rs`, `world/goods/limbs.rs` ([what came with the androids](androids-places.md)), `world/goods/mill.rs` (desks, pegs and
+shelves of the [scrap works](scrap-works.md)), `world/goods/slips.rs` (what is printed there); who does what with it, `life/handle.rs` (the player), `life/closely.rs` (the words),
 `life/pastime.rs` (everybody else); rooms, `civ/rooms.rs` and `ROOMS` in `civ/arch.rs`; what moves, on screen,
 `rust/crates/bloom_godot/src/quick.rs`.
 **To look at them:** `cargo run -p bloom_core --example goods -- sheet.ppm 5 3 fits` draws everything Yukimori's rich would
@@ -56,6 +57,9 @@ picked up is put down again on the nearest table. Lamps are lit at dusk by whoev
 **What moves** is left out of the ground's mesh (`still`) and drawn part by part near the player (`quick` in the core, and
 `rust/crates/bloom_godot/src/quick.rs`), the nearest hundred or so pieces for their size. `Motion::pose` says where a part is at
 any moment: no mesh is built twice for a pendulum.
+
+**What runs on somebody's head** is only a foot here (`world/goods/heads.rs`). All of it that moves is a machine that has been grown on to it, with a
+rig and a score, and is used in another way than furniture: [machines that run on somebody's head](machines-with-heads.md).
 
 ## Adding to it
 

@@ -12,7 +12,8 @@ One number names any item: blocks keep their own, furniture is 1000 and up, thin
 are what is saved: [the ledger](../SAVES.md).
 
 A `Stack` is some of one thing: how many, its grade (1 fine to 5 ruined), `data` (rounds in a gun, fill of a cup, seed of a
-flower, what a sapling was bred from, how much better a bench has been made, whose neck a collar is round), a garment, words written
+flower, what a sapling was bred from, how much better a bench has been made, whose neck a collar is round, which lot a slip of paper from the
+[scrap works](scrap-works.md) is about: half a ticket is enough to find somebody by), a garment, words written
 on it, and whose it was before it was stolen; or a part of an [android](androids.md) (`lump`), which is one in particular, like a weapon. A
 stack that is `locked` cannot leave the bag.
 
