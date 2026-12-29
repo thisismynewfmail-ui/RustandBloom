@@ -262,7 +262,7 @@ pub fn in_street(t: &Town) -> Vec<Place> {
         let Some(j) = t.ix(x.floor() as i32, z.floor() as i32).filter(|j| !t.wet.at(*j) && t.tile.at(*j) != LOT) else { continue };
         let id = (hash(0x51DE, &[(x * 8.0) as i64, (z * 8.0) as i64, *kind as i64]) & 0x7FFF_FFFF) as u32 | 1;
         let tier = t.tier_of(x.floor() as i32, z.floor() as i32).round().clamp(0.0, 4.0) as u8;
-        each(&Prop { id, kind: *kind, pos: [*x, t.h2.at(j) as f32 * 0.5 + 1.0, *z], yaw: -face * std::f32::consts::FRAC_PI_2, culture: t.culture, tier, seed: 0, fill: 1.0, owner: 0 }, None, &mut out);
+        each(&Prop { id, kind: *kind, pos: [*x, t.stands_at(*kind, j), *z], yaw: -face * std::f32::consts::FRAC_PI_2, culture: t.culture, tier, seed: 0, fill: 1.0, owner: 0 }, None, &mut out);
     }
     out
 }

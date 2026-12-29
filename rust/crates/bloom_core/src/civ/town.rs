@@ -1576,6 +1576,12 @@ impl Town {
     pub fn tile_at(&self, x: i32, z: i32) -> u8 {
         self.ix(x, z).map_or(WILD, |i| self.tile.at(i))
     }
+    /// How high a thing of the street stands that has been put there (`kit`). Pavement goes up by half steps. A lawn, and ground that is nobody's, goes up by whole ones: a heap lies on that, and does not hang
+    /// half a step above it.
+    pub fn stands_at(&self, kind: u16, i: usize) -> f32 {
+        let h = self.h2.at(i) as i32;
+        if matches!(kind, props::p::HEAD_HEAP | props::p::PART_HEAP) && matches!(self.tile.at(i), GREEN | WILD) { h.div_euclid(2) as f32 + 1.0 } else { h as f32 * 0.5 + 1.0 }
+    }
     /// A letter for each tile, two metres to a character.
     pub fn sketch(&self) -> String {
         let mut s = String::new();

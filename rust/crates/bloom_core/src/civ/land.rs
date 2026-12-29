@@ -1222,6 +1222,14 @@ impl Land {
         // ---- things in the street
         for (k, (kind, x, z, face)) in t.kit.iter().enumerate() {
             let (lx, lz) = (x.floor() as i32 - ox, z.floor() as i32 - oz);
+            // (where a heap lies no sheet of iron lies as well, and no grass grows: whoever is at the edge of it would be in there. As far as it goes, also where that is into the next column)
+            if matches!(*kind, props::p::HEAD_HEAP | props::p::PART_HEAP) {
+                for (a, b) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (lx + a, lz + b))).filter(|(a, b)| (0..CS).contains(a) && (0..CS).contains(b)) {
+                    if let Some(j) = t.ix(ox + a, oz + b).filter(|j| t.tile.at(*j) == GREEN) {
+                        col.set(a, (t.h2.at(j) as i32).div_euclid(2) + 1, b, AIR);
+                    }
+                }
+            }
             if !(0..CS).contains(&lx) || !(0..CS).contains(&lz) {
                 continue;
             }
@@ -1229,7 +1237,7 @@ impl Land {
             if t.wet.at(j) || t.tile.at(j) == LOT {
                 continue;
             }
-            let y = t.h2.at(j) as f32 * 0.5 + 1.0;
+            let y = t.stands_at(*kind, j);
             let tier = t.tier_of(x.floor() as i32, z.floor() as i32).round().clamp(0.0, 4.0) as u8;
             push_prop(col, *kind, [*x, y, *z], -face * std::f32::consts::FRAC_PI_2, c, tier, hash(t.seed, &[k as i64]));
         }
@@ -1537,6 +1545,32 @@ mod tests {
         assert_eq!(s.land.lot_at(mid.0, mid.1), Some((t, l)));
         s.land.gone.lock().insert((t, l));
         assert_ne!(s.land.lot_at(mid.0, mid.1), Some((t, l)), "it is still said to stand there");
+    }
+
+    /// On ground that is nobody's there lies a sheet of iron here, and dry grass grows there; but not in a heap, or whoever lies at the edge of it would lie in the iron. And a heap lies on the ground and
+    /// not above it.
+    #[test]
+    fn nothing_lies_in_a_heap() {
+        let s = crate::life::society::tests::world(5);
+        let (land, mut cols) = (s.land.clone(), FxHashMap::<(i32, i32), Column>::default());
+        let g = Generator { map: land.map.clone(), over: Some(land.clone()) };
+        let (mut n, mut hangs) = (0, vec![]);
+        for t in land.towns.iter().filter(|t| matches!(t.culture, METRO | KURO)) {
+            for (kind, x, z, _) in t.kit.iter().filter(|k| matches!(k.0, props::p::HEAD_HEAP | props::p::PART_HEAP)) {
+                let (x, z) = (x.floor() as i32, z.floor() as i32);
+                let j = t.ix(x, z).expect("in the town");
+                if t.wet.at(j) || t.tile.at(j) == LOT { continue }
+                n += 1;
+                let foot = (t.stands_at(*kind, j) * 2.0) as i32;
+                let mut at = |x: i32, y: i32, z: i32| cols.entry((x >> 5, z >> 5)).or_insert_with(|| g.column(x >> 5, z >> 5)).get(x & 31, y, z & 31);
+                for (wx, wz) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (x + a, z + b))).filter(|q| t.tile_at(q.0, q.1) == GREEN) {
+                    assert_eq!(at(wx, foot.div_euclid(2), wz), AIR, "at {wx} {wz}");
+                }
+                if at(x, (foot - 1).div_euclid(2), z) == AIR { hangs.push((x, z, t.tile.at(j), foot)) }
+            }
+        }
+        eprintln!("{n} heaps, {} of them above the ground: {hangs:?}", hangs.len());
+        assert!(n > 6 && hangs.is_empty(), "{n}, {hangs:?}");
     }
 
     /// Whoever digs there first, a road that is laid afterwards has no holes in it.
