@@ -1,0 +1,90 @@
+y 8 z 22: - | - | - | - | - | - | - | chain/0 | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 23: - | - | chain/0 | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 24: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 25: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 26: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 27: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 28: - | - | chain/0 | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 29: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 30: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 31: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 32: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 33: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 34: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 35: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 8 z 36: weeping plate/0 | weeping plate/0 | weeping plate/0 | weeping plate/0 | weeping plate/0 | weeping plate/0 | weeping plate/0 | weeping plate/0 | weeping plate/0 | weeping plate/0 | weeping plate/0 | - | - | - | - | - | -
+y 7 z 22: - | - | - | - | - | - | - | chain/0 | - | - | brick that has run/0 | - | - | - | - | - | -
+y 7 z 23: - | - | chain/0 | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 7 z 24: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 7 z 25: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 7 z 26: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 7 z 27: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 7 z 28: - | - | chain/0 | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 7 z 29: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 7 z 30: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 7 z 31: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 7 z 32: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 7 z 33: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 7 z 34: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 7 z 35: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 7 z 36: brick that has run/0 | burnt brick/0 | weeping plate/0 | burnt brick/0 | burnt brick/0 | burnt brick/0 | weeping plate/0 | burnt brick/0 | burnt brick/0 | brick that has run/0 | weeping plate/0 | - | - | - | - | - | -
+y 6 z 22: - | - | - | - | - | - | - | chain/0 | - | - | brick that has run/0 | - | - | - | - | - | -
+y 6 z 23: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 6 z 24: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 6 z 25: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 6 z 26: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 6 z 27: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 6 z 28: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 6 z 29: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 6 z 30: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 6 z 31: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 6 z 32: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 6 z 33: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 6 z 34: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 6 z 35: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 6 z 36: brick that has run/0 | burnt brick/0 | weeping plate/0 | burnt brick/0 | burnt brick/0 | burnt brick/0 | plate with the oldest numbers/0 | brick that has run/0 | burnt brick/0 | brick that has run/0 | weeping plate/0 | - | - | - | - | - | -
+y 5 z 22: - | - | - | - | - | - | - | lamplight/0 | - | - | brick that has run/0 | - | - | - | - | - | -
+y 5 z 23: - | - | lamplight/0 | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 5 z 24: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 5 z 25: - | - | - | - | - | - | - | - | - | - | plate with old numbers/0 | - | - | - | - | - | -
+y 5 z 26: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 5 z 27: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 5 z 28: - | - | lamplight/0 | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 5 z 29: - | - | - | - | - | - | - | - | - | - | patched plate/0 | - | - | - | - | - | -
+y 5 z 30: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 5 z 31: - | - | - | - | - | rusted wire mesh/31 | rusted wire mesh/28 | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 5 z 32: - | - | - | - | - | rusted wire mesh/30 | rusted wire mesh/29 | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 5 z 33: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 5 z 34: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 5 z 35: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 5 z 36: brick that has run/0 | brick that has run/0 | weeping plate/0 | burnt brick/0 | burnt brick/0 | burnt brick/0 | plate with old numbers/0 | burnt brick/0 | burnt brick/0 | brick that has run/0 | plate with older numbers/0 | - | - | - | - | - | -
+y 4 z 22: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 4 z 23: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 4 z 24: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 4 z 25: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 4 z 26: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 4 z 27: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 4 z 28: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 4 z 29: - | - | - | - | - | - | - | - | - | - | patched plate/0 | - | - | - | - | - | -
+y 4 z 30: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 4 z 31: - | - | - | - | worn hazard plate/23 | rusted wire mesh/31 | rusted wire mesh/28 | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 4 z 32: - | - | - | - | worn hazard plate/23 | rusted wire mesh/30 | rusted wire mesh/29 | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 4 z 33: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 4 z 34: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 4 z 35: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 4 z 36: brick that has run/0 | brick that has run/0 | patched plate/0 | brick that has run/0 | burnt brick/0 | burnt brick/0 | patched plate/0 | burnt brick/0 | burnt brick/0 | brick that has run/0 | weeping plate/0 | - | - | - | - | - | -
+y 3 z 22: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 3 z 23: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 3 z 24: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 3 z 25: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 3 z 26: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 3 z 27: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 3 z 28: - | - | - | - | - | - | - | - | - | - | brick that has run/0 | - | - | - | - | - | -
+y 3 z 29: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 3 z 30: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 3 z 31: - | - | - | - | - | rusted wire mesh/22 | rusted wire mesh/28 | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 3 z 32: - | - | - | - | - | rusted wire mesh/24 | rusted wire mesh/29 | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 3 z 33: - | - | - | - | - | - | - | - | - | - | weeping plate/0 | - | - | - | - | - | -
+y 3 z 34: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 3 z 35: - | - | - | - | - | - | - | - | - | - | burnt brick/0 | - | - | - | - | - | -
+y 3 z 36: brick that has run/0 | brick that has run/0 | weeping plate/0 | brick that has run/0 | burnt brick/0 | burnt brick/0 | weeping plate/0 | burnt brick/0 | burnt brick/0 | burnt brick/0 | weeping plate/0 | - | - | - | - | - | -

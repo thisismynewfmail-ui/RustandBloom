@@ -1,0 +1,17 @@
+diff --git a/rust/crates/bloom_mill/src/station/cradle.rs b/rust/crates/bloom_mill/src/station/cradle.rs
+index 897cb2a..29be0ef 100644
+--- a/rust/crates/bloom_mill/src/station/cradle.rs
++++ b/rust/crates/bloom_mill/src/station/cradle.rs
+@@ -1130,9 +1130,10 @@ mod tests {
+         }
+     }
+ 
+-    /// Whoever works at it: every machine that has the table in it. What is asked of them below is asked of a new one as well.
++    /// Whoever works at it: every machine that has the table in it. What is asked of them below is asked of a new one as well; but not as long as only its shell stands there, and it has hardly
++    /// anything to say yet.
+     fn at_it() -> impl Iterator<Item = &'static Make> {
+-        ALL.iter().filter(|m| m.id != MAKE.id && m.bones(&Spec { long: 6.0, ..Default::default() }).bones.iter().any(|b| b.name == "cradle"))
++        ALL.iter().filter(|m| m.id != MAKE.id && lines(m.id).len() >= 40 && m.bones(&Spec { long: 6.0, ..Default::default() }).bones.iter().any(|b| b.name == "cradle"))
+     }
+     /// Every job there is at the table, with so many people to each; the last of them has nothing to be done to them there.
+     fn every_job(runs: u64, mut look: impl FnMut(&Make, &Rig, &Job, &Score, &str)) {

@@ -1,0 +1,103 @@
+== wf_5405509d-675 finished: 0
+  build:sound  a309f3fa5472b2efc   18943k, 76 s ago
+        DOES Record a machine that is stopped by the lever and started again
+        DOES Record the street sixty metres off, and somebody talking beside a press
+        DOES /tmp/claude-0/s/988394540130/scratchpad/mill/sound/pic/play2.png
+  build:air  a3ca2dd38fea19f88   17388k, 75 s ago
+        DOES Wait for the library
+        DOES Wait for the library
+        DOES Wait for the library
+  build:pressed  afb1b21956c96070e   30058k, 75 s ago
+        DOES Run the crate's tests of pressing, in the background
+        DOES How their loose bits go in, and the builds
+        DOES Read what the laboratory's tests say
+  build:held  afcb04162bfd52941   14866k, 75 s ago
+        DOES Go on asking for builds for as long as it takes
+        DOES Rebuild the lab's machines in the background while waiting
+        DOES Wait on
+== wf_841afac5-032 finished: 0
+  heads:door  a07c8c41ac57b0cae   16552k, 74 s ago
+        DOES See whether that one is mended in the tree
+        DOES Wait for the library
+        DOES Wait for the bridge
+  heads:double  a23374ee33af63174   13001k, 74 s ago
+        DOES See whether anything new has been written for us, and wait
+        DOES Wait for the build
+        DOES Wait for the build
+  heads:throat  a60ca3cfe2edd0df9   28974k, 75 s ago
+        SAYS Only a few rare cases are left. Two moments late in `hit` still flip an elbow, and at night the blades turn by 50 to 70 degrees as she's put in or taken out. I trace one of each.
+        DOES Trace the last few turns
+        DOES Show the blade's flat side in the trace, and read the end of the blow
+  heads:indoors  a70a308a01d085509   35206k, 74 s ago
+        DOES See who is building the core just now
+        DOES See where kindness, omission and tell are in each of the four
+        DOES Whoever has given up leaves out the same as whoever is quiet; build, and wait
+  heads:copyist  a8b14ec34cb0aa09d   21806k, 74 s ago
+        SAYS It compiles in the tree with my station in it (what stopped that build was somebody else's line in `bargain.rs`). Now the batch.
+        DOES Look up the axes there are, the struggle, and the green pen
+        DOES Write the batch: voices in the glass, pilot flame, eyes that look, her struggle; compile
+  heads:rows  ad7149ffbfe0492b0   39530k, 74 s ago
+        DOES Hand the words in; see what the shared builds say
+        DOES Wait for the core and the library
+        DOES See who is building the core just now
+== wf_f9e49461-3de finished: 0
+  stations:veins  a22dfae474054f8e5   34395k, 75 s ago
+        DOES Check the last details of the kit before writing
+        SAYS Now I'll write the new scullery out in full.
+        DOES Write the first half of the new scullery: words and geometry
+  stations:apart  a3fdc500c89af6e13   18573k, 74 s ago
+        DOES Read the tables at the end of the list of stations
+        DOES Stop my own slow build, cut my copy down to the few stations needed, and check it
+        DOES Fill the last gaps of the slim copy and check again
+  stations:hands  a49e58168bc334191   22625k, 74 s ago
+        DOES Make two sorts of people run the crop, let somebody hold a hand, and check
+        DOES Build, and check both the theatre and the crop
+        DOES Trace the arm where it jumps
+  stations:break  a625c1e2acaf6540d   30321k, 75 s ago
+        DOES See how idle acts are written, to give Grandfather one
+        DOES Read the feeding scores of both, and the hand phrases there are
+        DOES Look up how a joint goes along with a tool, and which sounds exist
+  stations:entry  aa8e50238df3cc158   25462k, 74 s ago
+        DOES Black house, and bodies that lack something
+        DOES /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+  stations:skulls  abb90f665b89c92c0   22767k, 74 s ago
+        DOES See how a word finds whoever says it
+        DOES Read how the core is to be built and the task's fields
+        DOES Give every word on the roundabout to whoever it belongs to, and build the core's tests
+  stations:street  af6995c56182779e7   22042k, 74 s ago
+        SAYS Now it is an opera: floor after floor falls dark until one row is left, and the head goes along it on its neck. I'll look at the details and all other options in one batch.
+        DOES Render close-ups of the search and all other options
+        DOES /tmp/claude-0/s/988394540130/scratchpad/mill/front/pics/t3.png
+  stations:fire  afca873d1f79982d9   21159k, 74 s ago
+        DOES Find which few functions of them the shared files use
+        DOES Read those functions, to stand in for them in my copy
+        DOES Stand-ins for two modules I do not need; build again
+== wf_b4689944-a7e finished: 0
+  works:flow  a07cad5ccc02ddeac   9553k, 74 s ago
+        DOES Date everything by the works' own clock, however long the step is
+        DOES Wait on
+        DOES Wait on
+  works:house  a882ce86994fa22c1   14766k, 74 s ago
+        DOES Who holds the compiler
+        DOES Ask the questions of the tests here, while the core is being compiled
+        DOES Again, with the names told apart
+== wf_afb5c75e-5f0 finished: 0
+  works:iron  a67c838d354be5674   16792k, 74 s ago
+        DOES Clear the view onto the tray; look at the hand from below, and at a fetching
+  works:people  a98f18ac980ea7bda   12390k, 74 s ago
+        DOES See what others have changed in my files, and wait for the library
+        DOES See how often a station asks what there is to do
+        DOES See how the library build gets on
+== wf_28d56606-446 finished: 0
+  world:screens  a0e93797174788e04   12894k, 74 s ago
+        DOES Tell where one stands at a desk, and write the first orders for the running game
+        DOES Remove the old yard's bridge functions, which nothing calls any more
+        DOES Tidy what the removal leaves behind
+  world:ways  a29550b46b0ebc21d   6957k, 74 s ago
+        DOES Write the module that draws many as one
+        DOES Fix imports, add two functions to the sheet
+        DOES Check on the build again
+  world:stage  a7c48d47e3a9e1e32   7274k, 74 s ago
+        DOES A tour through the works of a real town, with the same camera places as in the studio
+        DOES Check the library build
+        DOES Check the library build

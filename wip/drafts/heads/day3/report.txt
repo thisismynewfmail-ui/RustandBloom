@@ -1,0 +1,57 @@
+# heads · somebody in the machines, and people who make use of them (29 December, @TIME@)
+
+**All six points are done and in the shared tree.** Two of three tills, terminals, answering boxes, posts, fortune boxes and signals now have somebody awake in them, in new worlds and, once on opening, in old ones; people use them by themselves. The second upload (made from 3a447a6) has all of it but the last piece, a25ab62, which goes out with the next one.
+
+@STATE@
+
+Commits: fe8c692, 84c0304, a50ab65, c720393, 6262b37, 8876fca, 3a447a6 (in the upload); a25ab62 (not in it). Paths below without a beginning are under `mill/heads/day3/`.
+
+## 1. How many there are, before and after
+
+Seed 5, a new world (`counts2.log`; every town is in there, seed 8 as well). There / with somebody in them before / now. All of them are awake but whoever lies in a heap in the house of the scrap works.
+
+| | till | terminal | box at a door | post | fortune box | signal | bell | frame | lamp | rack | heap |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Meridian | 9 / 2 / 5 | 16 / 1 / 9 | 1 / 0 / 1 | 6 / 0 / 4 | 4 / 0 / 3 | 9 / 4 / 5 | 4 / 2 / 2 | 1 / 0 / 1 | 58 / 16 / 16 | 44 / 7 / 7 | 3 / 1 / 1 |
+| Kurogane | 14 / 1 / 9 | 16 / 0 / 10 | 9 / 0 / 6 | 6 / 0 / 4 | 5 / 2 / 3 | 10 / 2 / 6 | 8 / 1 / 2 | 6 / 1 / 2 | 97 / 23 / 23 | 36 / 9 / 9 | 3 / 2 / 2 |
+| all capitals | 23 / 3 / 14 | 32 / 1 / 19 | 10 / 0 / 7 | 12 / 0 / 8 | 9 / 2 / 6 | 19 / 6 / 11 | 12 / 3 / 4 | 7 / 1 / 3 | 155 / 39 / 39 | 80 / 16 / 16 | 6 / 3 / 3 |
+| all towns | 81 / 6 / 38 | 87 / 5 / 34 | 10 / 1 / 8 | 65 / 10 / 43 | 32 / 6 / 22 | 101 / 21 / 45 | 44 / 7 / 31 | 54 / 0 / 28 | 390 / 100 / 100 | 675 / 58 / 58 | 29 / 7 / 7 |
+| all villages | 44 / 8 / 35 | 16 / 3 / 14 | 39 / 1 / 27 | 64 / 19 / 40 | 7 / 1 / 7 | 32 / 10 / 31 | 35 / 6 / 6 | 0 | 341 / 104 / 104 | 8 / 0 / 0 | 0 |
+| seed 8, capitals | 19 / 2 / 11 | 30 / 1 / 18 | 13 / 1 / 9 | 12 / 5 / 8 | 10 / 3 / 7 | 19 / 1 / 11 | 12 / 0 / 4 | 7 / 0 / 3 | 155 / 41 / 41 | 79 / 16 / 16 | 6 / 3 / 3 |
+
+- **361 people more** in seed 5 (17053 instead of 16692), 183 in seed 8. They come last of all with dice of their own, so nobody else is touched by it.
+- **The limit:** one to every eight who are in a town at the most, and nowhere more who were made than were born. That is why the towns have about half and not two of three (Shinmachi with its 33 born got 7). In the capitals it does not bite.
+- **The old world works5** (17008 people), Kurogane on opening in the running game (`old3.log`): till 9 of 14, terminal 10 of 16, box 6 of 9, post 4 of 6, fortune box 3 of 5, signal 7 of 10, bell 2 of 8, frame 2 of 6. Before, all towns of both peoples together had 17 tills, 9 terminals and 3 boxes with somebody in them.
+- **Nobody comes where somebody has been taken out**: such a place is written down in the world for good. In a world from before that was written down, no house is filled out of which somebody who belongs there is gone.
+
+## 2. What it costs
+
+Seed 5, measured without the game on the loaded machine (`costs.log`):
+
+| | without them | with them |
+|---|---|---|
+| a day of everybody out of sight | 57.9 and 61.6 s | 76.0 and 65.5 s |
+| putting the world away | 5.3 and 4.1 s | 4.3 and 4.9 s |
+| opening it | 4.3 and 4.1 s | 3.4 and 4.3 s |
+| having them come, once in the life of a world | | 14.7 s of work, 47 s on the clock |
+
+The day costs about a sixth more, and that is spread over 24 minutes of play. By sampling, most of the difference is explorers who take other ways, not the heads. The 47 seconds were on a machine with thirty other programs; it is the opening of an old world for the first time that they are added to.
+
+## 3. A day, 7 in the morning to midnight, without the game
+
+@DAY@
+
+## 4. Tests
+
+@TESTS@
+
+## 5. What is still not so
+
+@NOT@
+
+## 6. For whoever goes on
+
+- The self-test `drill=attended_day` now asks for nine sorts of eleven, and that tills, terminals and boxes are used many times (at least half as often as there are hours, less where hardly any stands). It counts every use, also those of people who were there already.
+- The same day without the game, in 7 to 15 minutes: `mill/heads/day3/core_day.sh <a build of the tests> <2|3> <log> [folder of a world]`.
+- Two sentences for docs/systems/androids-carried.md, which is not mine, lie in `androids_carried.diff`.
+- `docs/systems/machines-with-heads.md` says what is so now: who is in them, the limit, old worlds, who uses them and when.

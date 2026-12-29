@@ -1,0 +1,54 @@
+diff --git a/godot/scripts/drill_band.gd b/godot/scripts/drill_band.gd
+index 4c15325..03355fe 100644
+--- a/godot/scripts/drill_band.gd
++++ b/godot/scripts/drill_band.gd
+@@ -90,9 +90,14 @@ func _walk() -> void:
+ 			continue
+ 		had[make] = true
+ 		await _is_at(name, Vector3(q["at"]) + Vector3(q["size"]).normalized() * 2.4 + Vector3(0, 0.1, 0), secs)
+-	# ---- somebody is after one; and nobody is any more
++	# ---- somebody looks for one; somebody is after one; and nobody is any more. And what is heard once
+ 	if only == "":
+-		print("band: %s" % band.tells())
++		for q in [["looked for", {"seen": 0.8, "crouch": true}], ["hunted", {"foes": 2}], ["left alone", {}]]:
++			band.instead = q[1]
++			await _says(q[0], secs)
++		for what in ["ended", "bought", "fetched", "out"]:
++			band.hears(what, 77)
++			await _says(what, 6.0)
+ 	if _tape:
+ 		_tape.set_recording_active(false)
+ 		var wav := _tape.get_recording()
+@@ -109,6 +114,10 @@ func _is_at(what: String, at: Vector3, secs: float) -> void:
+ 	w.player_at(at)
+ 	await _until(func(): return w.frame(0.0, game.player.cam.global_position) == 0, 60.0)
+ 	w.player_at(at)
++	await _says(what, secs)
++
++
++func _says(what: String, secs: float) -> void:
+ 	await _wait(secs)
+ 	var t: Dictionary = band.tells()
+ 	if t.is_empty():
+diff --git a/godot/scripts/works_band.gd b/godot/scripts/works_band.gd
+index bf6dbad..5245dae 100644
+--- a/godot/scripts/works_band.gd
++++ b/godot/scripts/works_band.gd
+@@ -15,6 +15,8 @@ const LIFT := 5.0
+ var game: Node
+ ## who plays. (Whoever goes on with a library from before there was a band has none, and nothing else is wrong)
+ var _band: RefCounted = ClassDB.instantiate("MillBand") if ClassDB.class_exists("MillBand") else null
++## for whoever tries it out: what is to be taken for true instead of what is known of one (`foes`, `seen`, `crouch`)
++var instead := {}
+ var _flat: Array[AudioStreamPlayer] = []
+ var _mouths: Array[AudioStreamPlayer3D] = []
+ var _tapes: Array[AudioStreamGeneratorPlayback] = []
+@@ -129,7 +131,7 @@ func _process(dt: float) -> void:
+ 	if word == "0":
+ 		return
+ 	var world: Node = game.world if game and game.playing else null
+-	var me: Dictionary = game.hud.me if world else {}
++	var me: Dictionary = instead if not instead.is_empty() else game.hud.me if world else {}
+ 	# (whoever goes about as anybody does is not looked for)
+ 	var sure: float = me.get("seen", 0.0) if me.get("crouch", false) else 0.0
+ 	var does: int = _band.goes_on(dt, world, _tapes, int(me.get("foes", 0)), sure, _house if world == null and _band.towns else -1)

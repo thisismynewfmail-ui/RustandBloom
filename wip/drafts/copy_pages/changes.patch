@@ -1,0 +1,263 @@
+diff --git a/godot/scripts/studio_parts.gd b/godot/scripts/studio_parts.gd
+index 693ad4c..7fa2450 100644
+--- a/godot/scripts/studio_parts.gd
++++ b/godot/scripts/studio_parts.gd
+@@ -20,7 +20,7 @@ extends RefCounted
+ ## `pieces=labor:0:left_arm:4` on the ground, `bear=misc:4` somebody between the player's own hands, `bear=labor:0:left_arm` a piece of
+ ## somebody, `good=lantern:nandroid:0:4` (sort, class, model, grade) something that somebody has been made into in the player's hand, `given=` the same in the hand of
+ ## somebody who stands there, `laid=` the same on the ground, `goods=attended_light,head_rack` furniture two steps ahead, `shelve=12` so many into whatever furniture is near that has a
+-## place for them, `look=1` at the first of them, `talk=1` to them.
++## place for them, `look=1` at the first of them, `talk=1` to them, or to whoever is in what `good=` has put into one's hand.
+ ##
+ ## A world takes minutes to make on a machine without a graphics card, and a picture some seconds. So: `album=/abs/list.txt`, a line to a
+ ## picture, its name and then the same words as above (and `hour= yaw= pitch= dx= dz= third= bare= for=`); each is saved beside `shot`. With
+@@ -454,6 +454,12 @@ static func _set_out(game: Node, args: Dictionary) -> PackedInt64Array:
+ 	if args.has("talk") and not all.is_empty():
+ 		game.open("meet", {"id": all[-1], "talk": true})
+ 		await game._linger(2.0)
++	elif args.has("talk") and args.has("good"):
++		# (whoever is in the thing in one's own hand)
++		var who := int(game.player._held().get("who", 0))
++		if who > 0:
++			game.meet(who)
++			await game._linger(2.0)
+ 	return all
+ 
+ 
+diff --git a/rust/crates/bloom_core/src/droid/husk.rs b/rust/crates/bloom_core/src/droid/husk.rs
+index 75e758f..a02ab3b 100644
+--- a/rust/crates/bloom_core/src/droid/husk.rs
++++ b/rust/crates/bloom_core/src/droid/husk.rs
+@@ -77,8 +77,8 @@ fn all_over(q: [Vec3; 3], apart: f32, mut f: impl FnMut(Vec3)) {
+ }
+ 
+ /// A shell without all that is only fastened to it, and where that was. What the shell is, is what goes round the line from the one of those two points to the other: of several about the same stretch the largest; for a ring or a vest over
+-/// it is smaller, and so is whatever is inside. Nothing, where there is nothing of that sort: there are those who are a frame with things on it.
+-fn stripped(s: &Surf, from: Vec3, to: Vec3, limb: bool) -> Option<(Surf, Vec<Gone>)> {
++/// it is smaller, and so is whatever is inside. Of each triangle that is left it says whether that is shell. Nothing, where there is nothing of that sort: there are those who are a frame with things on it.
++fn stripped(s: &Surf, from: Vec3, to: Vec3, limb: bool) -> Option<(Surf, Vec<Gone>, Vec<bool>)> {
+     let along = (to - from).normalize_or(Vec3::Y);
+     let long = (to - from).length().max(0.01);
+     let side = along.any_orthonormal_vector();
+@@ -149,7 +149,9 @@ fn stripped(s: &Surf, from: Vec3, to: Vec3, limb: bool) -> Option<(Surf, Vec<Gon
+     let mut holes: Vec<Gone> = vec![];
+     for g in gone { if holes.len() < 7 && holes.iter().all(|h| (h.at - g.at).length() > 0.035) { holes.push(g) } }
+     keep.sort_unstable();
+-    Some((only(s, &keep), holes))
++    let mut own = vec![false; s.idx.len() / 3];
++    shell.iter().flat_map(|i| &v[*i].of).for_each(|t| own[*t] = true);
++    Some((only(s, &keep), holes, keep.iter().map(|t| own[*t]).collect()))
+ }
+ /// The same for an arm or a leg, stretch by stretch: each of those is a bone, and goes from there to there. What hangs on any other bone, a hand or a foot, stays as it is; and so do pistons, hoses and joints.
+ pub fn of_a_limb(s: &Surf, v: &[(u8, Vec3, Vec3)]) -> (Surf, Vec<Gone>) {
+@@ -163,11 +165,18 @@ pub fn of_a_limb(s: &Surf, v: &[(u8, Vec3, Vec3)]) -> (Surf, Vec<Gone>) {
+     }
+     rest.sort_unstable();
+     let mut out = only(s, &rest);
++    // (of a hand whatever is a good part of it is the hand)
++    let area = |s: &Surf, t: usize| { let q = [0, 1, 2].map(|k| Vec3::from(s.pos[s.idx[t * 3 + k] as usize])); (q[1] - q[0]).cross(q[2] - q[0]).length() };
++    let all: f32 = (0..rest.len()).map(|t| area(&out, t)).sum();
++    let mut firm = vec![false; rest.len()];
++    for p in islands(&out) { if p.iter().map(|t| area(&out, *t)).sum::<f32>() > 0.06 * all { p.iter().for_each(|t| firm[*t] = true) } }
+     let mut holes = vec![];
+     for (q, mut tris) in v.iter().zip(own) {
+         tris.sort_unstable();
+         let own = only(s, &tris);
+-        let (a, h) = stripped(&own, q.1, q.2, true).unwrap_or((own, vec![]));
++        let n = tris.len();
++        let (a, h, shell) = stripped(&own, q.1, q.2, true).unwrap_or((own, vec![], vec![true; n]));
++        firm.extend(shell);
+         let base = out.pos.len() as u32;
+         out.pos.extend(a.pos);
+         out.nrm.extend(a.nrm);
+@@ -178,18 +187,17 @@ pub fn of_a_limb(s: &Surf, v: &[(u8, Vec3, Vec3)]) -> (Surf, Vec<Gone>) {
+         out.idx.extend(a.idx.iter().map(|i| i + base));
+         holes.extend(h);
+     }
+-    (in_one_piece(&out), holes)
++    (in_one_piece(&out, &firm), holes)
+ }
+ /// A shell of somebody's trunk, or of a stretch of a limb, for a plate: nothing stays on it.
+ pub fn bare(s: &Surf, from: Vec3, to: Vec3) -> Option<(Surf, Vec<Gone>)> {
+-    stripped(s, from, to, false).map(|(s, holes)| (in_one_piece(&s), holes))
++    stripped(s, from, to, false).map(|(s, holes, shell)| (in_one_piece(&s, &shell), holes))
+ }
+-/// Without what hangs in the air, now that what it was fastened to is gone: whatever does not touch anything that touches the largest piece of it, at a finger's breadth.
+-fn in_one_piece(s: &Surf) -> Surf {
++/// Without what hangs in the air, now that what it was fastened to is gone: whatever does not touch anything that touches what is firm, at a finger's breadth.
++fn in_one_piece(s: &Surf, firm: &[bool]) -> Surf {
+     const CELL: f32 = 0.009;
+     let v = islands(s);
+     let corner = |t: usize| [0, 1, 2].map(|k| Vec3::from(s.pos[s.idx[t * 3 + k] as usize]));
+-    let area = |of: &Vec<usize>| of.iter().map(|t| { let q = corner(*t); (q[1] - q[0]).cross(q[2] - q[0]).length() }).sum::<f32>();
+     let mut there: rustc_hash::FxHashMap<glam::IVec3, Vec<usize>> = Default::default();
+     let mut on: Vec<Vec<glam::IVec3>> = vec![vec![]; v.len()];
+     for (i, of) in v.iter().enumerate() {
+@@ -201,10 +209,8 @@ fn in_one_piece(s: &Surf) -> Surf {
+             });
+         }
+     }
+-    let Some(first) = (0..v.len()).max_by(|a, b| area(&v[*a]).total_cmp(&area(&v[*b]))) else { return s.clone() };
+-    let mut held = vec![false; v.len()];
+-    held[first] = true;
+-    let mut todo = vec![first];
++    let mut held: Vec<bool> = v.iter().map(|of| of.iter().any(|t| firm[*t])).collect();
++    let mut todo: Vec<usize> = (0..v.len()).filter(|i| held[*i]).collect();
+     while let Some(i) = todo.pop() {
+         for c in &on[i] {
+             for x in -1..=1 { for y in -1..=1 { for z in -1..=1 {
+@@ -331,7 +337,7 @@ pub fn marked(s: &mut Surf, c: &Canvas, seed: u64, from: Vec3, to: Vec3, seam: O
+     over(s, &mut own, |p, n| {
+         // ---- chalk lies on top
+         for t in chalk {
+-            if n.dot(t.out) < 0.35 { continue }
++            if n.dot(t.out) < 0.55 { continue }
+             let (r, d) = (t.up.cross(t.out), p - t.at);
+             let q = t.high / 5.0;
+             let wide = shell::long(&t.text);
+diff --git a/rust/crates/bloom_core/src/droid/wrought.rs b/rust/crates/bloom_core/src/droid/wrought.rs
+index 6770405..37d817d 100644
+--- a/rust/crates/bloom_core/src/droid/wrought.rs
++++ b/rust/crates/bloom_core/src/droid/wrought.rs
+@@ -1549,7 +1549,7 @@ fn shellback(w: &mut Work) {
+             let s = halved(&s, Vec3::Y * (lo.y + high * 0.94), Vec3::Y);
+             (halved(&s, Vec3::Z * (line(0.0).z + (hi.z - line(0.0).z) * 0.12), Vec3::NEG_Z), holes)
+         });
+-        plate = plate.filter(|(s, _)| { let (lo, hi) = boxed(s); !s.idx.is_empty() && hi.x - lo.x > 0.16 && hi.y - lo.y > 0.12 && hi.z - lo.z > 0.02 && husk::covers(s, Vec3::Z) > 0.5 });
++        plate = plate.filter(|(s, _)| { let (lo, hi) = boxed(s); !s.idx.is_empty() && hi.x - lo.x > 0.16 && hi.y - lo.y > 0.20 && hi.z - lo.z > 0.02 && husk::covers(s, Vec3::Z) > 0.68 });
+         let (h, d);
+         match plate {
+             Some((mut s, holes)) => {
+@@ -1557,7 +1557,7 @@ fn shellback(w: &mut Work) {
+                 wide = ((hi.x - lo.x) * 0.5).clamp(0.10, 0.5);
+                 (h, d) = ((hi.y - lo.y) * 0.5, (hi.z - lo.z) * 0.5);
+                 let mid = (lo + hi) * 0.5;
+-                let chalk = [Chalk { text: format!("{:04}", w.d.no % 10_000), at: mid + Vec3::new(-wide * 0.34, h * 0.52, 0.0), out: Vec3::Z, up: Vec3::new(0.12, 1.0, 0.0).normalize(), high: 0.050 }, Chalk { text: "X".into(), at: mid + Vec3::new(wide * 0.52, -h * 0.40, 0.0), out: Vec3::Z, up: Vec3::Y, high: 0.060 }];
++                let chalk = [Chalk { text: format!("{:04}", w.d.no % 10_000), at: mid + Vec3::new(-wide * 0.30, h * 0.16, 0.0), out: Vec3::Z, up: Vec3::new(0.12, 1.0, 0.0).normalize(), high: 0.050 }, Chalk { text: "X".into(), at: mid + Vec3::new(wide * 0.52, -h * 0.40, 0.0), out: Vec3::Z, up: Vec3::Y, high: 0.060 }];
+                 let atlas = husk::marked(&mut s, &q.atlas, hash(w.d.no as u64, &[0x5C2A]), line(lo.y), line(hi.y), Some(Vec3::new(0.30, 0.0, 0.95)), &chalk);
+                 // its outside looks to whoever is before one
+                 let to = back * Affine3A::from_translation(-mid);
+diff --git a/rust/crates/bloom_core/src/life/wrought/acts.rs b/rust/crates/bloom_core/src/life/wrought/acts.rs
+index d0688e1..58a5a1a 100644
+--- a/rust/crates/bloom_core/src/life/wrought/acts.rs
++++ b/rust/crates/bloom_core/src/life/wrought/acts.rs
+@@ -7,6 +7,7 @@ use super::wares::{Does, Way};
+ use super::*;
+ use crate::life::hands::Then;
+ use crate::life::item::{CELL, HAND_LANTERN, OIL, WEAR0, WIRE};
++use crate::life::live::{Focus, React};
+ use crate::life::person::Voice;
+ use crate::life::plaint::Cue;
+ use crate::life::stage::{Event, Noise, Plea, Stage};
+@@ -265,6 +266,32 @@ impl Stage {
+         }
+     }
+ 
++    /// They are known. Whoever knew her, and sees what has become of her in somebody's hand or on their back, stops and looks, and says so; whoever signed for it looks somewhere else, and says something about the weather. One at a time, and each of them once in a quarter of an hour.
++    pub(super) fn they_are_known(&mut self) {
++        let here = self.you.pos;
++        let held: Vec<(u32, Id, Id, Id, Vec3)> = self.soc.wrought.values().filter(|w| w.last.1 != 0 && w.ware().way != Way::Body && (w.who != 0 || w.of != 0) && (Vec3::from(w.last.0) - here).length() < 30.0)
++            .filter(|w| matches!(self.how_they_have_it(w.no, w.last.1), Kept::Hand | Kept::Worn))
++            .filter_map(|w| Some((w.no, if w.who != 0 { w.who } else { w.of }, w.by, w.last.1, self.where_is_it(w.no)?.0))).collect();
++        for (no, her, signed, by, at) in held {
++            let v: Vec<Id> = self.live.iter().flatten().filter(|a| a.id != by && a.id != her && a.react.is_none() && !a.busy_with_you && a.chat.is_none() && a.say.is_none() && !a.anchored && (a.pos - at).length() < 7.5)
++                .filter(|a| a.seen.iter().any(|s| s.id == by && s.sure > 0.4 && s.t < 2.5) && !self.soc.too_young(a.id))
++                .filter(|a| a.id == signed || self.soc.p(a.id).tie(her).is_some_and(|t| t.known > 0.45) || self.soc.of_its_house(a.id, her)).map(|a| a.id).collect();
++            let Some(id) = v.into_iter().find(|i| self.unsaid.told(i ^ 0x2C17_0000 ^ no << 8, self.time, 900.0)) else { continue };
++            let p = whereis::chance(self.soc.seed, no, self.soc.clock.t, id as i64);
++            let text = if id == signed { words::WEATHER[(p * words::WEATHER.len() as f32) as usize % words::WEATHER.len()].to_string() } else { words::known(self.soc.page(no).map_or(&wares::WARES[0], |w| w.ware()), &self.soc.p(her).given, p) };
++            let now = self.time;
++            let Some(a) = self.get_mut(id) else { continue };
++            let eye = a.pos + Vec3::Y * 1.5;
++            if id == signed {
++                // (anywhere but there)
++                a.focus = Focus { at: a.pos * 2.0 - at + Vec3::Y * 2.2, who: 0, pull: 1.4, until: now + 3.0 };
++            } else {
++                a.react = React::Gawk { at: at + Vec3::Y, who: by, t: 3.5 };
++            }
++            self.speak_from(id, by, eye, text, 0.55);
++            return;
++        }
++    }
+     /// On the first of the month somebody who knows what everything is worth says what she would fetch herself now, to whoever has her by them. It has never been more.
+     pub(super) fn says_what_she_would_fetch(&mut self, no: u32, by: Id) -> Option<String> {
+         let c = &self.soc.clock;
+@@ -286,7 +313,10 @@ impl Stage {
+     /// One step of all of those near by who are awake in something: the lights that are carried, and one at a time has something to say.
+     pub(super) fn they_go_on(&mut self, dt: f32, turn: u32) {
+         self.unsaid.hush -= dt;
+-        if turn % 40 == 13 && !self.soc.wrought.is_empty() { self.they_know_one_another() }
++        if turn % 40 == 13 && !self.soc.wrought.is_empty() {
++            self.they_know_one_another();
++            self.they_are_known();
++        }
+         if turn % 10 != 3 {
+             return;
+         }
+diff --git a/rust/crates/bloom_core/src/life/wrought/tried.rs b/rust/crates/bloom_core/src/life/wrought/tried.rs
+index 3258b90..a8dd5f4 100644
+--- a/rust/crates/bloom_core/src/life/wrought/tried.rs
++++ b/rust/crates/bloom_core/src/life/wrought/tried.rs
+@@ -456,6 +456,40 @@ fn she_notices_what_is_done_with_her() {
+     assert!(st.soc.will(no, PLAYER) > cold + 0.3 && st.soc.page(no).is_some_and(|w| w.spoken > late) && who != 0);
+ }
+ 
++/// Whoever knew her stops and looks, and says so; whoever signed for it speaks of the weather; and whoever has never seen her goes on. Each of them once.
++#[test]
++fn whoever_knew_her_says_so_and_whoever_signed_speaks_of_the_weather() {
++    for (kind, c) in [("lantern", Class::Nandroid), ("helve", Class::Labor), ("lodestar", Class::Fembot)] {
++        let mut st = stage();
++        let v = grown(&st.soc, 3);
++        let (no, _) = in_hand(&mut st, kind, c);
++        let her = st.soc.page(no).map_or(0, |w| if w.who != 0 { w.who } else { w.of });
++        assert!(her != 0, "{kind} is of somebody");
++        st.soc.page_mut(no).expect("a page").by = v[1];
++        likes(&mut st.soc, v[0], her, 0.4);
++        for (i, id) in v.iter().enumerate() {
++            beside(&mut st, *id, Vec3::new(3.0 + i as f32, 64.0, 7.0));
++            let (at, a) = (st.you.pos, st.get_mut(*id).expect("there"));
++            a.seen.push(crate::life::live::Seen { id: PLAYER, at, sure: 1.0, clear: 1.0, t: 0.0 });
++        }
++        for _ in 0..12 { st.time += 0.05; st.look_about_for_them(0.05); }
++        st.events.clear();
++        st.unsaid.spoken.clear();
++        for a in st.live.iter_mut().flatten() { a.react = React::None; a.say = None; }
++        let mut says = vec![];
++        for _ in 0..6 {
++            st.time += 5.0;
++            st.they_are_known();
++            says.extend(st.events.drain(..).filter_map(|e| if let Event::Say { who, text, .. } = e { Some((who, text)) } else { None }));
++            for a in st.live.iter_mut().flatten() { a.react = React::None; a.say = None; }
++        }
++        assert_eq!(says.len(), 2, "{kind}: {says:?}");
++        for (who, text) in says {
++            assert!(who == v[0] && !words::WEATHER.contains(&text.as_str()) || who == v[1] && words::WEATHER.contains(&text.as_str()), "{kind}: {text}");
++        }
++    }
++}
++
+ /// Whoever is out of doors in the dark has it in their hand, whoever is in the rain is under it, and whoever is lame leans on it; and it goes back into the bag when their hands are wanted. Nobody has told
+ /// them to, and it is the same thing that does the same for the player.
+ #[test]
+diff --git a/rust/crates/bloom_core/src/life/wrought/words.rs b/rust/crates/bloom_core/src/life/wrought/words.rs
+index 1591bf6..0f48d89 100644
+--- a/rust/crates/bloom_core/src/life/wrought/words.rs
++++ b/rust/crates/bloom_core/src/life/wrought/words.rs
+@@ -11,6 +11,17 @@ use crate::time::HOUR;
+ 
+ type Lines = &'static [&'static str];
+ 
++/// What somebody says who knew her, and sees in whose hand she is now: something about a hand, a pair of eyes, or a back. And what those say who signed for it: that is about the weather.
++pub(super) const WEATHER: Lines = &["Mild, for the time of the year.", "It will rain before evening. Does it not look like rain?", "The evenings are drawing in.", "They say that it will turn by the end of the week.", "There is a wind getting up."];
++pub(super) fn known(w: &Ware, her: &str, p: f32) -> String {
++    const HANDS: Lines = &["That is {her}'s hand. I have shaken it.", "I know that hand. It used to hold the door for me.", "Those are {her}'s. Nobody else has hands like that.", "{her} had hold of me with that once, on the ice. I did not fall."];
++    const EYES: Lines = &["I know those eyes. That is {her}.", "That is {her}, looking.", "{her} always looked at one like that.", "There. I have been seen."];
++    const BACK: Lines = &["That is {her}'s back. I have walked behind it for years.", "{her} always stood like that.", "One shoulder a little higher than the other. That is {her}.", "I only ever saw {her} from behind. I ought to have said something."];
++    const COAT: Lines = &["Whose coat is that? I know that coat.", "That is {her}'s coat. I helped to choose it."];
++    let v = match w.id { "brolly" => COAT, "lodestar" | "valuer" | "hindsight" => EYES, "shellback" | "backbone" => BACK, "lantern" if p > 0.5 => EYES, _ => HANDS };
++    v[((p * 2.0).fract() * v.len() as f32) as usize % v.len()].replace("{her}", her)
++}
++
+ /// What anybody says on such an occasion: basic, fembot, nandroid, labour, service.
+ pub fn lines(c: Cue, k: Class) -> Lines {
+     let all: [Lines; 5] = match c {

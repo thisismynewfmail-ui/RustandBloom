@@ -1,0 +1,19 @@
+func go() -> void:
+	var m = l.mill()
+	w.sky.tune("laps.own", 1.0)
+	if not await m._down(Vector3(9.4, -13.0, 18.0)): return
+	var a := Vector3(9.6, -11.4, 17)
+	var b := Vector3(16, -11, 19)
+	await l.ready_there(a, b, 90.0)
+	print("bodies ", w.cast_size(), " ", w.heads_ready())
+	await l.goes_on(4.0, a, b)
+	w.laps()
+	var t := Time.get_ticks_msec()
+	await l.goes_on(8.0, a, b)
+	print("160 pictures in %.1f s" % ((Time.get_ticks_msec() - t) * 0.001))
+	l.costs(160)
+	var by := {}
+	for q in w.works_there():
+		var k := "%s %s %s" % [q["what"], q["how"], q["where"]]
+		by[k] = by.get(k, 0) + 1
+	print(by)

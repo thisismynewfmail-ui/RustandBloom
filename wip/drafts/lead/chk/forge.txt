@@ -1,0 +1,10 @@
+forge: hook, 1: at 27.53 arm "mark" stays 7 cm short: its foot is at [-2.10, 2.10, -0.52], its tool got to [-0.24, 3.65, -0.93], and it is 2.00 long without that
+    hook, 1: at 27.57 arm "mark" stays 17 cm short: its foot is at [-2.10, 2.10, -0.52], its tool got to [-0.23, 3.64, -0.90], and it is 2.00 long without that
+    hook, 1: at 27.60 arm "mark" stays 24 cm short: its foot is at [-2.10, 2.10, -0.52], its tool got to [-0.21, 3.62, -0.88], and it is 2.00 long without that
+    true, 0: at 29.27 arm "mark" stays 13 cm short: its foot is at [-2.10, 2.10, -0.52], its tool got to [-0.17, 3.56, -0.93], and it is 2.00 long without that
+    true, 0: at 29.30 arm "mark" stays 23 cm short: its foot is at [-2.10, 2.10, -0.52], its tool got to [-0.17, 3.56, -0.90], and it is 2.00 long without that
+    true, 0: at 29.33 arm "mark" stays 31 cm short: its foot is at [-2.10, 2.10, -0.52], its tool got to [-0.17, 3.57, -0.88], and it is 2.00 long without that
+    true, 3: at 30.20 arm "mark" stays 10 cm short: its foot is at [-2.10, 2.10, -0.52], its tool got to [0.03, 3.26, -0.90], and it is 2.00 long without that
+    true, 3: at 30.27 arm "mark" stays 18 cm short: its foot is at [-2.10, 2.10, -0.52], its tool got to [-0.04, 3.37, -0.89], and it is 2.00 long without that
+    true, 3: at 30.33 arm "mark" stays 25 cm short: its foot is at [-2.10, 2.10, -0.52], its tool got to [-0.09, 3.46, -0.88], and it is 2.00 long without that
+ended 1

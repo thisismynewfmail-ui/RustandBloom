@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+# mem: the ledger of memory. Whoever needs a lot of it says so beforehand and waits until there is room; so nothing is killed in the middle.
+#   mem run <MB> <kind> <command ..>    waits for room, then becomes that command; what it had is free again when it ends
+#   mem take <MB> <kind> <pid>          the same for a script that goes on itself;  mem free <pid>   it is done with that
+#   mem set <pid> <MB>                 it needs so much, and not what was said
+#   mem show
+# kinds, in the order in which they are served: lead (small things for the user's questions) handin build test game. Among the same kind whoever came first; and whoever has waited for long moves up.
+import os,sys,time,json,fcntl,glob
+D='/tmp/claude-0/s/988394540130/scratchpad/tb/mem'; ALL=13674; SPARE=400; ORDER={'lead':-3,'handin':-2,'build':1,'test':2,'game':3}; GAMES=1
+def alive(p): return os.path.exists(f'/proc/{p}')
+def read():
+    v=[]
+    for f in glob.glob(D+'/*.json'):
+        try: j=json.load(open(f))
+        except Exception: continue
+        if not alive(j['pid']):
+            try: os.remove(f)
+            except OSError: pass
+            continue
+        j['file']=f; v.append(j)
+    return v
+def trees():
+    """how much each program that is running has just now, with all that it has started, MB"""
+    kids,rss={},{}
+    for d in os.listdir('/proc'):
+        if not d.isdigit(): continue
+        try: q=open(f'/proc/{d}/stat').read(); q=q[q.rindex(')')+2:].split()
+        except (OSError,ValueError): continue
+        kids.setdefault(int(q[1]),[]).append(int(d)); rss[int(d)]=int(q[21])*4096//1048576
+    def of(p):
+        todo,n=[p],0
+        while todo: x=todo.pop(); n+=rss.get(x,0); todo+=kids.get(x,[])
+        return n
+    return of
+def room(v):
+    """what is really free, less what those who are at work have been promised and have not used yet"""
+    free=int(next(l for l in open('/proc/meminfo') if l.startswith('MemAvailable')).split()[1])//1024
+    # (all of us together may have less than the machine has: whoever goes beyond that is killed, however much is free otherwise)
+    try:
+        d='/sys/fs/cgroup/memory'+next(l for l in open('/proc/self/cgroup') if ':memory:' in l).strip().split(':',2)[2]
+        st=dict(l.split() for l in open(d+'/memory.stat'))
+        kernel=int(open(d+'/memory.kmem.usage_in_bytes').read())  # (what the system keeps in its own books about all of us counts as well)
+        free=min(free,(int(st['hierarchical_memory_limit'])-int(st['total_rss'])-int(st['total_shmem'])-kernel)//1048576)
+    except (OSError,StopIteration,KeyError,ValueError): pass
+    # (a test or a game has fetched most of what it will ever need when it has run for a minute and a quarter: what it has not taken by then it hardly takes any more. A build comes to its worst at the end)
+    now=time.time(); of=trees()
+    return free-sum(int(max(0,j['mb']-of(j['pid']))*(0.6 if j['kind'] in ('test','game') and now-j['since']>100 else 1)) for j in v if j['has'])
+def write(j):
+    f=f"{D}/{j['pid']}.json"; open(f+'.tmp','w').write(json.dumps({k:j[k] for k in ('pid','mb','kind','since','has','who')})); os.replace(f+'.tmp',f)
+def lock():
+    f=open(D+'/lock','w'); fcntl.flock(f,fcntl.LOCK_EX); return f
+def take(mb,kind,pid,who):
+    me=dict(pid=pid,mb=mb,kind=kind,since=time.time(),has=False,who=who[:60]); told=False
+    # (whoever waits while these rules are changed takes the new ones on, and keeps their place in the line)
+    self_=os.path.abspath(__file__); rules=os.path.getmtime(self_)
+    with lock():
+        try:
+            was=json.load(open(f'{D}/{pid}.json'))
+            if not was['has'] and was['mb']==mb and was['kind']==kind: me['since']=was['since']
+        except Exception: pass
+        write(me)
+    while True:
+        try:
+            if os.path.getmtime(self_)!=rules: os.execv(self_,[self_]+sys.argv[1:])
+        except OSError: pass
+        with lock():
+            v=read(); used=sum(j['mb'] for j in v if j['has'])
+            # (whoever has waited for long moves up, a step for every four minutes: a game after four before a test, after twelve before everybody)
+            now=time.time(); turn=lambda j:(ORDER[j['kind']]-(now-j['since'])/240,j['since'])
+            # (one hand-in, one build and one game with a window at a time; whoever waits for their like to end holds nobody up)
+            ALONE=('handin','build','game'); at={k:any(j['has'] and j['kind']==k for j in v) for k in ORDER}
+            # (a hand-in, and a small thing of the lead's, goes before everybody else and waits only for its like)
+            QUICK=('lead','handin')
+            def before(j):
+                if j['has'] or j['pid']==pid or (j['kind'] in ALONE and at[j['kind']]): return False
+                if (j['kind'] in QUICK)!=(kind in QUICK): return j['kind'] in QUICK
+                # (something small, that is over soon, need not stand behind a game or a test that has not got the room anyway: for a quarter of an hour, then that one's turn comes first)
+                if mb<=1600 and j['kind'] in ('test','game') and j['mb']+SPARE>space and now-j['since']<900+(600 if j['kind']=='game' else 0): return False
+                return turn(j)<turn(me)
+            space=room(v)
+            if not any(before(j) for j in v) and not (kind in ALONE and at[kind]) and space>=mb+(100 if kind=='build' else SPARE):
+                me['has']=True; me['since']=time.time(); write(me); break
+        if not told and time.time()-me['since']>20: told=True; print(f"(waiting for memory: {used} MB are promised, {mb} wanted)",file=sys.stderr,flush=True)
+        time.sleep(1.5)
+def free(pid):
+    with lock():
+        try: os.remove(f'{D}/{pid}.json')
+        except OSError: pass
+a=sys.argv[1:]
+if a[:1]==['run']:
+    take(int(a[1]),a[2],os.getpid(),' '.join(os.path.basename(x) for x in a[3:9])); (a[2]!='build' and os.environ.setdefault('GLIBC_TUNABLES','glibc.malloc.arena_max=3:glibc.malloc.mmap_threshold=2097152:glibc.malloc.trim_threshold=33554432')); os.execvp(a[3],a[3:])
+elif a[:1]==['take']: take(int(a[1]),a[2],int(a[3]),a[4] if len(a)>4 else '')
+elif a[:1]==['free']: free(int(a[1]))
+elif a[:1]==['set']:
+    # (what somebody has turns out to be more or less than was thought)
+    with lock():
+        for j in read():
+            if j['pid']==int(a[1]): j['mb']=int(a[2]); write(j)
+else:
+    try: print(open(D+'/../banner.txt').read().rstrip()+'\n')
+    except OSError: pass
+    v=sorted(read(),key=lambda j:(not j['has'],ORDER[j['kind']],j['since'])); print(f"{sum(j['mb'] for j in v if j['has'])} MB are promised; there is room for {max(0,room(v)-SPARE)} more")
+    of=trees()
+    for j in v: print(f"  {'has  ' if j['has'] else 'waits'} {j['mb']:5} MB{' (uses '+str(of(j['pid']))+')' if j['has'] else ''} {j['kind']:6} {int(time.time()-j['since']):5} s  {j['pid']}  {j['who']}")
