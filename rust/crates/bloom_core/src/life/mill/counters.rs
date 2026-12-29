@@ -197,7 +197,8 @@ fn there_is_somebody_for_every_lever() {
                         assert_eq!((d.stands, d.option), (Stands::Works, Some(c.id)), "{what}");
                         went += 1;
                         let mut t = 0.0;
-                        while (told || !one) && mill(&st, l).works.flow.posts[s as usize].run.is_some() && t < d.long + 40.0 {
+                        // (and those where two are one afterwards, or one is two)
+                        while (told || !one || matches!(c.id, "rejoin" | "pair" | "give" | "moved" | "likeness")) && mill(&st, l).works.flow.posts[s as usize].run.is_some() && t < d.long + 40.0 {
                             if mill(&st, l).works.flow.posts[s as usize].stuck { st.unjams_there(l, post.id, "bar").expect("it lets go"); }
                             st.has_hold_of(l, post.id, true);
                             seconds(&mut st, l, 1.0);

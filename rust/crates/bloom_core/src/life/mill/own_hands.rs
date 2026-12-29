@@ -794,6 +794,11 @@ impl Stage {
         let v = needs(st, option);
         if v.is_empty() { return Err("It does that by itself, when it has the time.".into()); }
         let first = self.soc.brings_to_it(l, &g, s, option, &v);
+        // (whatever lies where its work would go has to go first)
+        if !self.soc.could_begin(l, &g, s).iter().any(|o| o.option == option) {
+            let lies: Vec<Tok> = self.soc.works.mills.at(l).map_or(vec![], |m| g.ways_out(s).flat_map(|w| m.works.flow.lanes[w as usize].q.iter().map(|q| q.0)).collect());
+            for t in lies { self.soc.stands_aside(l, &g, t); }
+        }
         if self.soc.could_begin(l, &g, s).iter().any(|o| o.option == option) { Ok(first) } else { Err(format!("Not even with {}.", v.iter().map(|n| format!("{:?}", n.0).to_lowercase()).collect::<Vec<_>>().join(" and "))) }
     }
 }

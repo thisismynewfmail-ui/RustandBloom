@@ -89,7 +89,7 @@ func _before(st: String) -> bool:
 				# (what one has looked at last is in one's eyes for a moment longer)
 				if i < 2:
 					game.player.aimed = {}
-				elif _is_a_desk():
+				elif _is_a_desk() and (st in PAGES or String(game.player.aimed["name"]).ends_with(k["name"])):
 					return true
 			by = game.player.aimed.get("name", "nothing")
 	d._because("before the desk of %s one sees only %s" % [st, by])
@@ -575,6 +575,10 @@ func _station(st: String) -> void:
 			return
 		n += int(await _lever(s, st, o, n))
 	d._check("%s: %d of its %d levers have been down" % [st, n, all.size()], n > 0)
+	if st == "copyist":
+		# (who is to be made a second time is written on a form of its own)
+		await d._click("form")
+		d._check("the form for a second one lies under the levers", await d._until(func(): return game.screen != null and String(game.screen.name) == "another" and game.screen.age > 0.3, 4.0))
 	await _shuts("the desk of %s" % st)
 	if d._slot("slip off a desk") >= 0:
 		await _reads("slip off a desk")
@@ -642,6 +646,8 @@ func _lever(s: Screen, st: String, o: String, n: int) -> bool:
 		await _on(8.0, func(): return s.d.get("state", "") != "stuck")
 		await _on(long + 20.0, over)
 	var after := _how(int(it.get("lot", 0)))
+	if not over.call():
+		d._because("%s: %s, %.0f of %.0f s: %s" % [st, s.d["state"], s.d["t"], s.d["long"], s.d["words"]])
 	d._check("%s, %s: %.0f s; %s%s" % [st, l["name"], long, it.get("name", "nobody"), "" if after == "" else "\n             before: %s\n             after:  %s" % [before, after]], over.call() and absf(_coins() - had) < 0.01)
 	return true
 
