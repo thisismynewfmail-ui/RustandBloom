@@ -38,7 +38,7 @@ use bloom_core::world::far::Mass;
 use bloom_core::world::gen::Overlay;
 use bloom_core::world::map::{Biome, Map, MAP};
 use bloom_mill::dice::soft;
-use bloom_mill::fall::{self, Leg, Stroke};
+use bloom_mill::fall::{self, Leg, Stroke, Wall};
 use bloom_mill::flow::{End, Kind, Runs, St, Tok, Tr};
 use bloom_mill::hall::Hearth;
 use bloom_mill::lights::Fixture;
@@ -161,7 +161,7 @@ pub fn block(house: u8, a: i32, y: i32, b: i32) -> Option<State> {
     if pier && t < GALLERY - 1 + i { return Some(if h == 6 { RIVETED } else if h <= 3 { s.low } else if worn(a, y, b, 0.8) { UMBER_RUN } else { s.high }); }
     if h == 1 && t == EDGE + i - 1 && y > FLOOR { return Some(st(s.rail, shape::PLATE + if left { W as u16 } else { E as u16 })); }
     // (light for whoever only sees it from the other side: a lamp over every box, in the blocks)
-    if h == 5 && t == BOX + 3 + i && (b - ROW.0) % BAY == 4 { return Some(if left { LAMPLIGHT } else { st(LAMP_TUBE, shape::BEAM_Z) }); }
+    if h == 5 && t == BOX + 3 + i && (b - ROW.0) % BAY == 4 { return Some(if left { LAMPLIGHT } else { LIMELIGHT }); }
     Some(AIR)
 }
 /// Does the row that falls in this hall hang, or come home, under the edge of the floor at this height, so far from the street?
@@ -242,7 +242,7 @@ pub fn at(a: f32, b: f32, y: f32) -> Vec3 {
 }
 fn solid(house: u8, p: Vec3) -> bool {
     let q = p.floor().as_ivec3();
-    match block(house, LOT - 1 - q.x, q.y, q.z) { Some(s) if s == AIR || id(s) == LAMPLIGHT => false, Some(s) => full_opaque(s) || { let mut v = vec![]; boxes(s, 0, &mut v); let f = p - p.floor(); v.iter().any(|b| f.x >= b[0] && f.y >= b[1] && f.z >= b[2] && f.x <= b[3] && f.y <= b[4] && f.z <= b[5]) }, None => p.y < 0.0 }
+    match block(house, LOT - 1 - q.x, q.y, q.z) { Some(s) if s == AIR || matches!(id(s), LAMPLIGHT | LIMELIGHT) => false, Some(s) => full_opaque(s) || { let mut v = vec![]; boxes(s, 0, &mut v); let f = p - p.floor(); v.iter().any(|b| f.x >= b[0] && f.y >= b[1] && f.z >= b[2] && f.x <= b[3] && f.y <= b[4] && f.z <= b[5]) }, None => p.y < 0.0 }
 }
 
 struct Ground { o: IVec3, house: u8 }
@@ -385,7 +385,7 @@ fn rounds(house: u8, plan: &Layout) -> Rounds {
     for f in [14, 7, 0] {
         let q = at(LINE + inset(house, f - 7) as f32, 42.0, f as f32 + RAIL);
         let to = node();
-        let w = lay(&mut ways, format!("drop.pier3.{f}"), Kind::Lift, last, to, f - 7, &[q, q - Vec3::Y * fall::STOREY], (WALL, WALL));
+        let w = lay(&mut ways, format!("drop.pier3.{f}"), Kind::Drop, last, to, f - 7, &[q, q - Vec3::Y * fall::STOREY], (WALL, WALL));
         last = to;
         steps.push(Step { leg: Leg { edge: 0.0, foot: fall::STOREY, long: fall::STOREY }, ways: vec![w], to: None });
     }
@@ -409,7 +409,7 @@ fn rounds(house: u8, plan: &Layout) -> Rounds {
         }
         if n < boxes.len() {
             let foot = node();
-            own.push(lay(&mut ways, format!("drop.row3.{f}"), Kind::Lift, a, foot, f, &[edge, edge - Vec3::Y * fall::STOREY], if n == 0 { (WALL, WALL) } else { (HALL, HALL) }));
+            own.push(lay(&mut ways, format!("drop.row3.{f}"), Kind::Drop, a, foot, f, &[edge, edge - Vec3::Y * fall::STOREY], if n == 0 { (WALL, WALL) } else { (HALL, HALL) }));
             let to = of(n).unwrap_or(foot);
             own.push(lay(&mut ways, format!("row3.{f}.in"), Kind::Rail, foot, to, f, &[edge - Vec3::Y * fall::STOREY, gate(n, -2.6)], if n == 0 { (WALL, WALL) } else { (HALL, HALL + std::f32::consts::PI) }));
         }
@@ -433,9 +433,9 @@ fn lamps(house: u8, plan: &Layout) -> Vec<Lamp> {
     let mut v: Vec<Lamp> = plan.machines.iter().enumerate().filter(|(_, m)| !matches!(m.id, "lantern" | "regulator" | "points" | "old" | "ladle.a" | "two")).map(|(n, m)| {
         let known = town.iter().find_map(|l| { let q = &laid.machines[l.of? as usize]; (q.make == m.make).then(|| (l.is, q.at.inverse() * l.hook)) });
         let (is, hook) = known.unwrap_or((if k == 1 { Fixture::Carbide } else { Fixture::Shade }, Affine3A::from_translation(Vec3::new(0.0, 5.6, -2.4))));
-        // (on the left they are amber, and on the right white: so one knows where one is)
-        let right = m.at.translation.x < LOT as f32 * 0.5 - 15.0 && m.floor > FLOOR as i8;
-        lamp(if right && is == Fixture::Shade { Fixture::Carbide } else { is }, m.at * hook, Some(n as u8))
+        // (on the left they are amber, and on the right white: so one knows where one is. Only where somebody is taken apart it is as light as day, on either side)
+        let is = match is { Fixture::Shade | Fixture::Carbide => if m.at.translation.x > LOT as f32 * 0.5 { Fixture::Shade } else { Fixture::Carbide }, _ => is };
+        lamp(is, m.at * hook, Some(n as u8))
     }).collect();
     // ---- and the bells, two by two, over the hall
     for (y, b, a) in BELLS { for a in a { v.push(lamp(Fixture::Hood, Affine3A::from_translation(at(a, b as f32 + 0.5, y as f32 + 2.35)), None)); } }
@@ -762,9 +762,12 @@ impl Trial {
             let at = self.room.transform_point3(at);
             self.puppets.push(somebody(id, &d, at, self.secs, &mut self.sent, &mut self.looks));
         }
-        let speed = |w: Tr| self.ways.rings.iter().find(|r| r.ways.contains(&w)).map_or(0.0, |r| r.speed);
+        // (whatever goes with the wall is as fast as whoever hangs in it, at every moment)
+        let falls = |w: Tr| self.ways.steps.iter().find(|s| s.ways.contains(&w)).map(|s| s.leg.speed(&self.stroke, u));
+        let speed = |w: Tr| self.ways.rings.iter().find(|r| r.ways.contains(&w)).map(|r| r.speed).or_else(|| falls(w)).unwrap_or(0.0);
+        let row = Wall { ways: self.ways.steps.iter().flat_map(|s| s.ways.iter().copied()).collect(), since: n as f64 * every, next: (n + 1) as f64 * every };
         let ways = on.into_iter().enumerate().map(|(i, mut q)| { q.sort_by(|a, b| b.0.total_cmp(&a.0)); Way { tr: i as Tr, id: self.names[i].clone(), long: net.ways[i].long(), speed: speed(i as Tr), on: q } }).collect();
-        Look { lot: (0, 0), house: self.house, now, stations, ways, kept: vec![], with: vec![], yours: vec![], does: vec![], next: vec![], power: if dark { 0 } else { 0xFF }, still: vec![], tank: [120.0; 8], board: [900.0, 340.0], hooter: 900.0 }
+        Look { lot: (0, 0), house: self.house, now, stations, ways, kept: vec![], with: vec![], yours: vec![], walls: vec![row], does: vec![], next: vec![], power: if dark { 0 } else { 0xFF }, still: vec![], tank: [120.0; 8], board: [900.0, 340.0], hooter: 900.0 }
     }
     /// One that has nobody in it just now.
     fn idle(&self, i: usize, m: &Machine, mind: impl Fn(u32) -> Mind) -> Station {

@@ -4,11 +4,13 @@
 //! In a town the simulation says what goes on in a works (`life/mill/look.rs`); here, where there is no town, `works.rs` hears of it from [`looks`]. It is only there for whoever looks at a machine, a lamp
 //! or a floor, and would not wait for a whole world.
 
+use crate::great;
 use bloom_core::anim::servo::Make as Built;
 use bloom_core::anim::Stance;
 use bloom_core::body::build::PersonLook;
 use bloom_core::body::wardrobe::{Garment, Pattern};
 use bloom_core::civ::canvas::{Canvas, Stand};
+use bloom_core::civ::own::great::{draw, GREAT_WORKS, GREAT_YARD};
 use bloom_core::civ::own::kit::Work;
 use bloom_core::civ::own::mill::{self, course, course::Layout, numbers};
 use bloom_core::civ::place::Placed;
@@ -32,6 +34,7 @@ use bloom_core::world::far::Mass;
 use bloom_core::world::gen::Overlay;
 use bloom_core::world::map::{Biome, Map, MAP};
 use bloom_mill::body::{Ask, Part};
+use bloom_mill::fall;
 use bloom_mill::flow::{circuit, Ms, Run, Runs, St, Tok, Where};
 use bloom_mill::plan;
 use bloom_mill::station::{from, Job, Mind, Thing, THINGS};
@@ -148,13 +151,13 @@ impl Overlay for Meadow {
     fn paint(&self, _: f32, _: f32) -> Option<State> { None }
 }
 
-/// Put one up, if that is asked for: `mill` metro or kuro; `try` stations and what they are to do, over and over (`undoer.a:whole,header:clean`; with `weigh` there is
+/// Put one up, if that is asked for: `mill` metro or kuro, or one of the great ones, great2 (Meridian's) or great3 (Kurogane's); `try` stations and what they are to do, over and over (`undoer.a:whole,header:clean`; with `weigh` there is
 /// always somebody at the door who comes in next); `halt` which stand still at which
 /// second (`undoer.a:21`); `alone=1`: nothing else goes on there; `ahead` so many seconds have gone by when it begins.
 #[allow(clippy::type_complexity)]
 pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A, Vec<(String, Vec3, Vec3)>)> {
     let words = |k: &str| o.get(k).map(|v| v.to_string()).unwrap_or_default();
-    let house = (words("mill") == "kuro") as u8;
+    let house = match words("mill").as_str() { "kuro" => 1, "great2" => 2, "great3" => 3, _ => 0 };
     let h = numbers::house(house);
     let i = (0..(MAP * MAP) as usize)
         .filter(|i| map.biome[*i] == Biome::Meadow as u8 && map.near[*i].is_empty() && map.lake[*i] == 0.0)
@@ -162,10 +165,11 @@ pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A
     let (x, z) = (i % MAP * 32, i / MAP * 32);
     let y = (map.ground(x as f32, z as f32).0 as i32 + 3).max(62);
     let stand = Stand { x, y, z, rot: 0, w: h.w, d: h.d };
-    let order = Order { arch: if house == 1 { 301 } else { 299 }, culture: if house == 1 { KURO } else { METRO }, tier: 2, seed: 7, attached: [false; 4], w: h.w, d: h.d, look: 0, wear: 0, fit: None };
+    let arch = [299, 301, GREAT_WORKS, GREAT_YARD][house as usize];
+    let order = Order { arch, culture: if great::black(house) == 1 { KURO } else { METRO }, tier: 2, seed: 7, attached: [false; 4], w: h.w, d: h.d, look: 0, wear: 0, fit: None };
     let (mut r, style) = (Rng::new(5), style_as(order.culture, 2, 0, 3));
     let mut k = Work::new(&order, &style, h.w, h.d, &mut r);
-    mill::draw(&mut k, h);
+    if great::is(house) { draw(&mut k, house); } else { mill::draw(&mut k, h); }
     let c: Canvas = k.c;
     let plan = Arc::new(Plan { order, c, bulk: vec![], storeys: 1 });
     let (room, laid) = (course::in_the_world(&stand), course::layout(house));
@@ -173,14 +177,16 @@ pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A
     let names = g.ways.iter().map(|w| w.id.as_str().into()).collect();
     let n = g.posts.len();
     let list = |k: &str| words(k).split(',').filter(|w| !w.is_empty()).map(|w| { let (a, b) = w.split_once(':').unwrap_or((w, "")); (a.to_string(), b.to_string()) }).collect::<Vec<_>>();
-    let mut toy = Toy::with(g, house, 11, if words("busy").is_empty() { Trade::TOWN } else { Trade::CAPITAL }, Rules::default(), made);
+    let mut toy = Toy::with(g, house, 11, if words("busy").is_empty() && !great::is(house) { Trade::TOWN } else { Trade::CAPITAL }, Rules::default(), made);
     toy.goods = thing;
     if !words("alone").is_empty() { for p in &mut toy.w.flow.posts { p.not_before = Ms::MAX; } }
     let (ahead, tries) = (words("ahead").parse::<f64>().unwrap_or(0.0), list("try"));
     // (whoever is to have come in by then has come in)
     if tries.iter().any(|t| t.0 == "weigh") { for i in 0..ahead as Ms { toy.tries("weigh", ""); toy.run(i * 1000); } }
-    toy.run((ahead * 1000.0) as Ms);
-    *IT.lock() = Some(Trial { house, room, plan: laid, toy, seen: -1.0, ms: ahead * 1000.0, tries, halts: list("halt").into_iter().map(|(a, b)| (a, b.parse().unwrap_or(5.0))).collect(), names, idle: vec![-99.0; n], told: Default::default(), sent: Default::default(), puppets: vec![], looks: vec![], stand: stand.clone() });
+    // (a great house has been running for two days when one first looks at it, so that the clock of its beat has a number)
+    let ms = if great::is(house) { toy.w.flow.now as f64 } else { 0.0 } + ahead * 1000.0;
+    toy.run(ms as Ms);
+    *IT.lock() = Some(Trial { house, room, plan: laid, toy, seen: -1.0, ms, tries, halts: list("halt").into_iter().map(|(a, b)| (a, b.parse().unwrap_or(5.0))).collect(), names, idle: vec![-99.0; n], told: Default::default(), sent: Default::default(), puppets: vec![], looks: vec![], stand: stand.clone() });
     let all = laid.machines.iter().map(|m| (format!("{}/{}", m.id, m.make), room.transform_point3(m.spot([0.0; 3])), room.transform_vector3(m.at.transform_vector3(Vec3::NEG_Z)))).collect();
     Some((Arc::new(Meadow(Placed { stand, plan })), room, all))
 }
@@ -269,7 +275,7 @@ impl Trial {
             Station { st: i as St, id: p.id, make: p.make, empty: if q.run.is_some() { -1.0 } else { ((self.ms - self.idle[i]) / 1000.0) as f32 }, doing, halt: q.halt, stuck: q.stuck, dark: p.circuit != circuit::CHUTES && f.power >> p.circuit & 1 == 0, still: f.still.contains(&p.floor), heads, state: kept.clamp(0.0, 1.0) }
         }).collect();
         let ways: Vec<Way> = g.ways.iter().enumerate().map(|(i, w)| Way {
-            tr: i as bloom_mill::flow::Tr, id: self.names[i].clone(), long: w.um as f32 / 1e6, speed: if f.moves(g, i) { w.mm_s as f32 / 1000.0 } else { 0.0 },
+            tr: i as bloom_mill::flow::Tr, id: self.names[i].clone(), long: w.um as f32 / 1e6, speed: fall::with_a_wall(g, f, i).unwrap_or(if f.moves(g, i) { w.mm_s as f32 / 1000.0 } else { 0.0 }),
             on: f.lanes[i].q.iter().filter_map(|(t, um)| Some((*um as f32 / 1e6, self.piece(*t)?))).collect(),
         }).collect();
         let kept: Vec<(St, u16, Piece)> = f.toks.iter().filter_map(|t| match t.at { Where::Kept(s, n) => Some((s, n, self.piece(t.id)?)), _ => None }).collect();
@@ -290,7 +296,7 @@ impl Trial {
         let world = |p: Vec3| self.room.transform_point3(p);
         for t in &f.toks {
             let d = &t.c.0;
-            if !d.some || !matches!(d.what, What::Body | What::Head | What::Cube) { continue; }
+            if !d.some || !matches!(d.what, What::Body | What::Head | What::Cube | What::Work) { continue; }
             let at = match t.at {
                 Where::On(w) => { let q = &self.plan.ways[w as usize].track; let s = f.along(t.id).map_or(0.0, |a| a.1 as f32 / g.ways[w as usize].um.max(1) as f32); q.at(s * q.long()).0 }
                 Where::In(s) | Where::Kept(s, _) => self.plan.machines[s as usize].spot([0.0, 1.5, -0.8]),
@@ -330,6 +336,6 @@ impl Trial {
         const ASKS: [Ask; 12] = [Ask::Pull(0), Ask::Pull(1), Ask::Plead, Ask::Bargain, Ask::Talk, Ask::Warn, Ask::Names, Ask::Sing, Ask::Count, Ask::Friend(0), Ask::Friend(1), Ask::GiveUp];
         let does = f.toks.iter().filter(|t| matches!(t.at, Where::On(_))).map(|t| { let n = (self.ms / 10_000.0 + hash01(t.id as u64, &[5]) as f64) as i64; (t.id, ASKS[(hash01(t.id as u64, &[n, 6]) * 11.99) as usize], n) }).collect();
         let next = f.posts.iter().enumerate().filter_map(|(s, q)| { let r = q.run.as_ref().filter(|r| !r.over && f.runs(g, s))?; r.due.get(r.done as usize).filter(|d| **d > r.t).map(|d| (s as St, (d - r.t) as f32 / 1000.0)) }).collect();
-        Look { lot: (0, 0), house: self.house, now: self.ms / 1000.0, stations, ways, kept, with, yours: vec![], power: f.power, still: f.still.clone(), tank: [120.0; 8], board: [900.0, 340.0], hooter: (clock % 900.0) as f32, does, next }
+        Look { lot: (0, 0), house: self.house, now: self.ms / 1000.0, stations, ways, kept, with, yours: vec![], walls: fall::walls(g, f), power: f.power, still: f.still.clone(), tank: [120.0; 8], board: [900.0, 340.0], hooter: (clock % 900.0) as f32, does, next }
     }
 }

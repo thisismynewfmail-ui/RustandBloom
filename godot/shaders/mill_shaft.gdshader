@@ -69,9 +69,10 @@ void fragment() {
 	float from = max(max(max(n.x, n.y), n.z), 0.15), to = min(min(min(f.x, f.y), f.z), far);
 	if (to <= from) discard;
 	float long_ = to - from, sum = 0.0;
-	// (looked at in a few places along the line, each picture dot a little farther on than the next: so the bars do not stand in steps)
-	float jitter = rnd(floor(FRAGCOORD.xy * 0.5));
-	int steps = finery > 2.5 ? 7 : 4;
+	// (looked at in a few places along the line, each picture dot a little farther on than the next, and in such an order that no two neighbours are nearly the same: so the bars do not stand in steps, and there is no
+	// grain in it either)
+	float jitter = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
+	int steps = finery > 2.5 ? 9 : 6;
 	for (int i = 0; i < steps; i++) {
 		float on = mix(from, to, (float(i) + jitter) / float(steps));
 		vec3 q = p + w * on;

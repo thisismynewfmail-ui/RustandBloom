@@ -25,7 +25,7 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 	w.time_scale = 0.0
 	w.budget_ms = 400.0
 	var opts := {"seed": 5, "view": int(num.call("view", 3)), "wild": 1, "beasts": 1}
-	# (the two great ones are only a hall so far: `mill_hall.rs`)
+	# (`great2` and `great3` are the two great houses; these two are the hall to try such things in: `mill_hall.rs`)
 	opts["hall" if ["meridian", "kurogane"].has(str(a.get("house", ""))) else "mill"] = str(a.get("house", "metro"))
 	for k in ["try", "halt", "alone", "busy", "ahead", "beat", "every", "falls", "home", "in", "plinths", "out"]:
 		if a.has(k): opts[k] = str(a[k])

@@ -170,7 +170,9 @@ pub fn rows(net: &Net, which: &[Tr], house: u8, solid: &dyn Fn(Vec3) -> bool) ->
         let w = net.way(*t);
         if w.long() < 0.05 { continue; }
         match w.kind {
-            Kind::Rail | Kind::Drop => y.rail(*t),
+            Kind::Rail => y.rail(*t),
+            // (a rail would go through the middle of whoever goes down it: one girder, over them on the way out and behind their back on the way down)
+            Kind::Drop => y.mast(*t),
             Kind::Cups => y.guides(*t),
             Kind::Belt => y.belt(*t),
             Kind::Chute => if long_throat(w) { y.cage(*t) } else { y.slide(*t) },

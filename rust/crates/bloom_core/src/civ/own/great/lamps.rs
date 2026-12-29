@@ -43,7 +43,8 @@ impl List {
         let deep = match is { Fixture::Hood => -2.3, Fixture::Basket => 1.5, Fixture::Cage => -0.22, _ => -0.42 };
         let p = hook.transform_point3(Vec3::Y * deep);
         let way = if is == Fixture::Basket { Vec3::ZERO } else { hook.transform_vector3(Vec3::NEG_Y) };
-        self.v.push(Lamp { make, floor, of, at: p, way, shine: make.shine(self.kuro), blocks: vec![(p.floor().as_ivec3(), LAMPLIGHT)], why, fixture: Some((is, hook)) });
+        let light = if matches!(is, Fixture::Carbide | Fixture::Eyes) { LIMELIGHT } else { LAMPLIGHT };
+        self.v.push(Lamp { make, floor, of, at: p, way, shine: make.shine(self.kuro), blocks: vec![(p.floor().as_ivec3(), light)], why, fixture: Some((is, hook)) });
     }
     /// One that hangs plumb.
     fn hangs(&mut self, make: Make, floor: i32, is: Fixture, p: Vec3, why: &'static str) {
@@ -65,6 +66,8 @@ impl List {
     /// The lamp over a machine that stands in a box: as near as may be to where one stands who sees the face of whoever is in it, and turned to them.
     fn over_it(&mut self, m: &Machine) {
         let (is, why) = over(m.make, self.kuro);
+        // (the left wall is warm and the right one cold, in either house: so one knows at a glance on which side of the scales one is)
+        let is = match is { Fixture::Shade | Fixture::Carbide => if m.at.translation.x > WIDE * 0.5 { Fixture::Shade } else { Fixture::Carbide }, _ => is };
         let top = m.floor as f32 + 7.0;
         let mut tries: Vec<(f32, f32)> = (-11..=11).flat_map(|i| (-10..=4).map(move |j| (i as f32 * 0.3, j as f32 * 0.3 - 0.9))).collect();
         let (x0, z0) = if is == Fixture::Cage { (-2.7, -2.6) } else { (0.0, -2.3) };

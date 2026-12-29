@@ -6,6 +6,8 @@
 //!
 //! The one thing that must never happen is that one of them comes home a hair later than the next. So nobody asks how fast somebody falls: one asks where they are ([`Leg::along`]), and the answer is the same for all.
 
+use crate::flow::{Flow, Graph, Tr};
+use crate::gears;
 use crate::pulse::{gear, LONG};
 use crate::track::Track;
 
@@ -46,6 +48,8 @@ fn ease(u: f32) -> f32 {
     u * u * (3.0 - 2.0 * u)
 }
 impl Stroke {
+    /// The same for a road on which tables rise, in beats of its own: it sets out four beats after the rows; hangs, goes up and is there in the same beats as they; and has less far to go.
+    pub const ROAD: Stroke = Stroke { out: 4.0, falls: 8.0, home: 10.0, within: 12.0, beat: LONG as f32 / 1000.0 };
     /// How much of the way out to the edge is behind them, 0 .. 1: `u` beats into the stroke.
     pub fn out(&self, u: f32) -> f32 {
         ease(u / self.out.max(0.01))
@@ -120,10 +124,55 @@ impl Leg {
     }
 }
 
+/// A wall of a great house as its clockwork has it, a row that falls or a road on which tables rise, for whoever draws it: they all go on in the same moment, and one has to know which moment that was.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wall {
+    /// the ways that go with it
+    pub ways: Vec<Tr>,
+    /// with which beat of the house its last stroke has begun (long ago, if it has never gone yet), and with which it is due again
+    pub since: f64,
+    pub next: f64,
+}
+/// All of them. In a town there are none.
+pub fn walls<C>(g: &Graph, f: &Flow<C>) -> Vec<Wall> {
+    g.gears.iter().flat_map(|q| q.gangs.iter().zip(&f.gangs)).map(|(a, m)| Wall { ways: a.ways.clone(), since: if m.moving || m.gone > 0 { m.since as f64 } else { -1e9 }, next: m.next as f64 }).collect()
+}
+/// How fast it goes just now on a way that goes with one of them, metres a second. (Nothing: it does not go with any.)
+pub fn with_a_wall<C>(g: &Graph, f: &Flow<C>, t: usize) -> Option<f32> {
+    let q = g.gears.as_ref()?;
+    let k = q.goes_with(t as Tr)?;
+    let m = f.gangs.get(k)?;
+    let u = f.pulse.at(f.now) - m.since as f64;
+    let at = |u: f64| gears::along(&g.ways[t], u, q.gangs[k].road) as f32 / 1e6;
+    Some(if m.moving { (at(u + 0.02) - at(u - 0.02)) / (0.04 * LONG as f32 / 1000.0) } else { 0.0 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan;
     use glam::Vec3;
+
+    /// The clockwork moves people by its own hand (`gears.rs`), the picture hears the bell and the knock from here: at every tenth of a beat both have them in the same place, on the rows and on the roads.
+    #[test]
+    fn the_clockwork_and_the_picture_agree_about_the_fall() {
+        for n in [2, 3] {
+            let g = plan::graph(n, &|_| None);
+            let q = g.gears.as_ref().expect("a great house has walls");
+            assert_eq!(q.gangs.len(), 11, "four rows and seven roads");
+            for a in &q.gangs { for t in &a.ways {
+                let w = &g.ways[*t as usize];
+                if w.fall[1] == 0 { continue; }
+                let [edge, far, long] = [w.fall[0], w.fall[1], w.um].map(|m| m as f32 / 1e6);
+                let (leg, s) = (Leg { edge, foot: edge + far, long }, if a.road { Stroke::ROAD } else { Stroke::default() });
+                for i in 0..=260 {
+                    let u = i as f32 * 0.1;
+                    let (here, there) = (leg.along(&s, u), gears::along(w, u as f64, a.road) as f32 / 1e6);
+                    assert!((here - there).abs() < 0.06, "house {n}, {}: {here} and {there} on beat {u}", w.id);
+                }
+            } }
+        }
+    }
 
     fn way(a: f32, b: f32) -> Leg {
         // (out of a box, down a storey, into the next one)

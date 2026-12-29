@@ -14,6 +14,7 @@ use crate::life::stage::Stage;
 use crate::world::berths;
 use crate::world::props::p;
 use bloom_mill::body::Ask;
+use bloom_mill::fall;
 use bloom_mill::flow::{circuit, End, Graph, Kind, Ms, St, Tok, Token, Tr, Where};
 use bloom_mill::station::{self, Job, Mind};
 use bloom_mill::works::{Errand, Letter, What, ASIDE, ROW};
@@ -160,6 +161,8 @@ pub struct Look {
     pub with: Vec<With>,
     /// and those of them whom the one who is looking on has brought there: they know who that is
     pub yours: Vec<Tok>,
+    /// in a great house: its walls, that move all at once (`bloom_mill::fall`)
+    pub walls: Vec<fall::Wall>,
     /// a bit for every circuit that has current (`flow::circuit`), and the floors that have been stopped
     pub power: u8,
     pub still: Vec<i8>,
@@ -239,7 +242,7 @@ impl Society {
             }
         }).collect();
         let ways = g.ways.iter().zip(&f.lanes).enumerate().map(|(t, (w, q))| Way {
-            tr: t as Tr, id: w.id.as_str().into(), long: w.um as f32 / 1e6, speed: if f.moves(g, t) { f.mm_s(w) as f32 / 1000.0 } else { 0.0 },
+            tr: t as Tr, id: w.id.as_str().into(), long: w.um as f32 / 1e6, speed: fall::with_a_wall(g, f, t).unwrap_or(if f.moves(g, t) { f.mm_s(w) as f32 / 1000.0 } else { 0.0 }),
             on: q.q.iter().filter_map(|(t, um)| Some((*um as f32 / 1e6, piece(*t)?))).collect(),
         }).collect();
         let kept = f.toks.iter().filter_map(|t| if let Where::Kept(s, n) = t.at { Some((s, n, of(t))) } else { None }).collect();
@@ -256,7 +259,7 @@ impl Society {
         let next = |w: &bloom_mill::flow::Stretch| if let End::At(s) = w.to { ROW.iter().position(|r| *r == g.posts[s as usize].id) } else { None };
         let with = g.ways.iter().zip(&f.lanes).filter(|(w, _)| w.kind == Kind::Plate).filter_map(|(w, q)| Some((next(w)?, q))).flat_map(|(i, q)| q.q.iter().filter_map(move |(t, _)| self.what_they_carry(l, m, *t, i))).collect();
         Some(Look {
-            lot: l, house: m.house, now: f.now as f64 / 1000.0, stations, ways, kept, with, yours, power: f.power, still: f.still.clone(), tank: m.tank.map(|g| g as f32 / 1000.0),
+            lot: l, house: m.house, now: f.now as f64 / 1000.0, stations, ways, kept, with, yours, walls: fall::walls(g, f), power: f.power, still: f.still.clone(), tank: m.tank.map(|g| g as f32 / 1000.0),
             board: [m.quota() as f32 / 1000.0, m.shift.1 as f32 / 1000.0], hooter: secs(f.now.saturating_sub(m.hooter)), does, next: due,
         })
     }

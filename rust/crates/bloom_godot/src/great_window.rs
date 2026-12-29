@@ -18,7 +18,8 @@ const SHADES: usize = 16;
 /// The middle of whoever hangs in a frame, under its rail, metres.
 const MIDDLE: f32 = 1.85;
 
-/// A window: its middle, in the house's own room, as one sees it from the street; half as wide and as high as it is; is it round? How far it is from bar to bar.
+/// A window: its middle, in the house's own room, as one sees it from the street; half as wide and as high as it is; is it round? How far it is from bar to bar: nought, if it stands behind panes and bars that the house has already; and
+/// less than that, if there is no glass at all and it burns behind it: then one sees nothing but whoever goes by before that.
 #[derive(Clone, Copy, Debug)]
 pub struct Window { pub at: Vec3, pub half: Vec2, pub round: bool, pub bars: f32 }
 

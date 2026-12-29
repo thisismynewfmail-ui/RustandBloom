@@ -139,7 +139,7 @@ Nothing hides anything in there, so everything has to be cheap from afar, and ev
 **Which house it is.** `great::black` is what a house looks like, `great::is` whether it is a great one. Whoever makes a lamp, a rail or a machine for it asks for the first; only the names of models have the whole number.
 
 **Who knows it.** Whatever draws a works asks the tables of the town houses (`civ/own/mill/numbers.rs`). Of a great one somebody says it all at once, `great::tells`: what stands in it, its
-ways, where it is solid, its lamps, what it is to the air, which fire burns behind which door, where its great lamp hangs, and how often its walls move. From then on `works.rs`, `works_ways.rs`,
+ways, where it is solid, its lamps, what it is to the air, which fire burns behind which door, and where its great lamp hangs. From then on `works.rs`, `works_ways.rs`,
 `mill_lamps.rs` and `mill_air.rs` go by that.
 
 **How far one sees** is a matter of the house as well (`Sight`): in a town machines are drawn to 62 metres, in a great hall to its end.
@@ -152,11 +152,17 @@ near has a doll in the next picture. Four of them are asked for in one picture, 
 At every hook there is a small lamp, before and over the head of whoever hangs there: from far off it is a point of light with a face under it, and lights nothing else (`Floor::hooked` in `mill.rs`, `godot/shaders/mill.gdshaderinc`);
 from near by it is a lamp. So a row that comes down is a string of faces.
 
+**The left wall is warm and the right one cold.** Over the boxes on the left hang lamps that burn amber, on the right such as burn white, in either house; only where somebody is taken apart it is as light as day on both
+sides. In the hall one sees them from the one end to the other, and the engine has not got as many lamps as that: so each of them is besides a block that is nothing but light (`LAMPLIGHT`, `LIMELIGHT`), which floods its box
+and costs nothing in a picture.
+
 **Distance ends in black.** The smoke in there is seen only where a lamp or a fire stands in it; between two lights it is dark (`Dusk::MERIDIAN`, `Dusk::KUROGANE`: `haze` and `column` are a tenth of what they are in a town).
 
 **The stroke.** `fall.rs` has it in beats of the house (`rust/crates/bloom_mill/src/pulse.rs`): a bell at -4; out to the edge by 8; there they hang until 12, and nothing is done; at 14 they are all home, seven
 metres lower, with one knock; in by 22. Nobody asks how fast somebody falls, only where they are (`Leg::along`): so none of them comes home a hair later than the next.
 What it is like (`great_stroke.rs`): in the four beats before it the whole house holds its breath, and with the knock the lamps over their boxes go out and come up again one by one.
+Every wall goes by itself: `Look::walls` says with which beat each of them has set out last, so one that is late is heard when it moves, and not when it ought to have. A road of tables is a small thing beside a row of people:
+its lamps hardly sink, and it comes home with a click.
 
 **Eight fires** in place of four, two of which are carried about (`Air::carries`): a ladle that goes over the hall lights storey after storey. The shaders take the second four only where there are any
 (`hearth_far_too` in `godot/shaders/hearth.gdshaderinc`). Half way up hangs a bank of smoke (`works_bank`), lit from underneath.
@@ -178,8 +184,9 @@ back they come up again the other way round (`Walls::dark` in `great_stroke.rs`)
 **In a glass case** stands one of the machines once more, a twentieth as large (`Great::cases`, `Floor::twin` in `mill.rs`). It reads the numbers of the great one, and so does in the same moment what that one does,
 with the same person in it; it is not worked out, and costs one thing more to draw.
 
-**To look at it:** `tools/shot.sh /abs/out.png 1280x720 -- mode=hall at=v3` looks at it from one of the great views (`v3` to `v13` in `godot/scripts/studio_hall.gd`); `beats=-4,6,11,12.6,13.3,14.1` shows the stroke
-beat by beat; `cost=1` says what a picture costs; `live=/abs/folder` keeps it open (`godot/scripts/studio_live.gd`).
+**To look at it:** `tools/shot.sh /abs/out.png 1280x720 -- mode=hall house=great2 at=v3` puts the house of Meridian into a meadow (`great3` is Kurogane's), with everything that goes on in it, and looks at it from one of the
+great views (`v3` to `v13` in `godot/scripts/studio_hall.gd`); `house=meridian` is a hall of the same size with old machines in it and one row that falls, to try things in (`mill_hall.rs`). `beats=-4,6,11,12.6,13.3,14.1` shows the
+stroke beat by beat; `out=112` takes the current from all of that hall with that beat; `cost=1` says what a picture costs; `live=` and a folder keeps it open (`godot/scripts/studio_live.gd`).
 
 ## Adding to it
 
@@ -226,4 +233,6 @@ whoever comes there for ever.
 And by the hour, with the real machines or without: `cargo run --profile quick -p bloom_mill --example balance -- hours 2 1 60 8` (sixty houses, eight hours each), `hands` (the same, and every ten minutes
 somebody stops something), `holds 3` (every single station, row, road and way, and some of them together, held for two hours), `walls 2 1` (beat by beat, and what a wall waits for).
 
-`cargo test -p bloom_mill -- fall:: hall:: coarse::`: a storey in two beats, all at once; the great houses have the colours of their people; from afar a machine is a fraction of itself, and its rails are still there. `cargo test -p bloom_godot great_lamp`: it is in one place at a time.
+`cargo test -p bloom_mill -- fall:: hall:: coarse::`: a storey in two beats, all at once; the great houses have the colours of their people; from afar a machine is a fraction of itself, and its rails are still there; the fires go on the beat.
+`cargo test -p bloom_godot great`: every machine has its turn, and never more than fourteen in one picture; the dark comes
+down the hall from the street; a road by itself is a small thing; whoever goes by on the window is larger the nearer they are to the lamp; the great lamp is in one place at a time.

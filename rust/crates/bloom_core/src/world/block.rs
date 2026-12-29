@@ -799,6 +799,8 @@ blocks! {
     TUBE_S "tubes: S" Mat ["iron_weep" "tube_s" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
     TUBE_O "tubes: O" Mat ["iron_weep" "tube_o" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
     TUBE_R "tubes: R" Mat ["iron_weep" "tube_r" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+    // ---- the same as lamplight, of a lamp that burns white
+    LIMELIGHT "limelight" Air ["stone" "stone" "stone"] (12, 13, 13) 0.0 0, 0.0 0.0;
 }
 
 #[inline]

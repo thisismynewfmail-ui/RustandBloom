@@ -6,7 +6,7 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 #include "res://shaders/light.gdshaderinc"
 #include "res://shaders/lid.gdshaderinc"
 
-// half as wide and as high as it is, metres; round (1) or a slit (0); and how many metres from bar to bar
+// half as wide and as high as it is, metres; round (1) or a slit (0); and how many metres from bar to bar (nought: it stands behind panes and bars that are there; less: there is no glass, and only whoever goes by is seen)
 uniform vec4 size = vec4(7.0, 7.0, 1.0, 3.0);
 // whoever goes by: where the middle of them falls on it, metres from its own middle, how many times as large as they are, and how dark (nought: nobody)
 uniform vec4 shades[16];
@@ -45,7 +45,7 @@ void fragment() {
 	float r = size.z > 0.5 ? length(p) / size.x : 0.0;
 	if (r > 1.0 || abs(p.x) > size.x || abs(p.y) > size.y) discard;
 	// ---- the glass: one pane lets through more than the next, and in the corners there is dirt
-	vec2 n = p / size.w + 0.5, cell = floor(n), f = abs(fract(n) - 0.5) * 2.0;
+	vec2 n = p / (size.w > 0.0 ? size.w : 3.0) + 0.5, cell = floor(n), f = abs(fract(n) - 0.5) * 2.0;
 	float pane = 0.72 + 0.28 * hash12(cell + 7.0) - 0.30 * pow(max(f.x, f.y), 6.0) - 0.10 * hash12(floor(p * 16.0));
 	// (the lamp stands behind it as a round light, and the fires come up from under it)
 	float glow = 0.42 + 0.58 * exp(-dot(p, p) / (size.x * size.x * 0.9));
@@ -62,10 +62,14 @@ void fragment() {
 		float d = somebody((p - shades[i].xy) / k);
 		dark = max(dark, shades[i].w * (1.0 - smoothstep(-soft, soft, d)));
 	}
+	if (size.w < 0.0) {
+		if (dark < 0.5) discard;
+		c = vec3(0.006, 0.003, 0.002);
+	}
 	c *= 1.0 - 0.94 * dark;
 	// ---- and the bars before it
-	float bar = step(1.0 - 0.17 / size.w * 2.0, max(f.x, f.y));
-	if (size.z > 0.5) bar = max(bar, step(0.955, r));
+	float bar = size.w > 0.0 ? step(1.0 - 0.17 / size.w * 2.0, max(f.x, f.y)) : 0.0;
+	if (size.z > 0.5 && size.w > 0.0) bar = max(bar, step(0.955, r));
 	vec3 iron = vec3(0.030, 0.022, 0.020) * (0.6 + 0.8 * hash12(floor(p * 16.0) + 3.0));
 	ALBEDO = mix(c, iron, bar);
 }

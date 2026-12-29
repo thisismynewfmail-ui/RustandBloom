@@ -1,10 +1,11 @@
 extends RefCounted
-## One of the great halls, to try things in before a wall of the real house is drawn (`mill_hall.rs`): forty metres by sixty-four and eighty high, with a machine in every box, seventy people on the wheels under the
-## roof, and one row that falls.
-## tools/shot.sh /abs/out.png 1400x800 -- mode=hall [house=meridian] [at=v3|v7] [t=2,6] [beats=-4,6,11,12.6,13.3,14.1] [cols=3] [finery=2] [cost=1] [live=/abs/folder] ..
+## One of the great halls: forty metres by sixty-four and eighty high. `house=great2` is the real one of Meridian and `house=great3` that of Kurogane, each in a meadow, with everything that goes on in it
+## (`works_trial.rs`); `house=meridian` and `house=kurogane` are the same hall to try things in, with a machine in every box, seventy people on the wheels under the roof, and one row that falls (`mill_hall.rs`).
+## tools/shot.sh /abs/out.png 1400x800 -- mode=hall [house=great2] [at=v3|v7] [t=2,6] [beats=-4,6,11,12.6,13.3,14.1] [cols=3] [finery=2] [cost=1] [live=/abs/folder] ..
 ## Everything else is as in `studio_works.gd`, which does the work. `at` is one of the great views, `v3` to `v13` ([VIEWS]), a station (`at=undoer.c`), or a place in the room of the house, and `v3|v4|v7` several of them.
-## `beats`: at these moments of the stroke; it begins with the 108th beat of one, the next is 23 seconds away (`beat=` another one, `every=` so many beats from one to the next).
-## `falls=12 home=16` other beats for the fall itself (`bloom_mill/src/fall.rs`); `plinths=1` nothing in place of machines that have not been built.
+## `beats`: at these moments of the stroke; it begins with the 108th beat of one, the next is 23 seconds away (`beat=` another one, `every=` so many beats from one to the next). In a real house so many seconds have
+## gone by before one looks (`ahead=100`: then it is the 110th; with the 24th it begins).
+## In the hall to try things in, `falls=12 home=16` are other beats for the fall itself (`bloom_mill/src/fall.rs`); `plinths=1` nothing in place of machines that have not been built.
 
 const BEAT := 1.165
 ## From where, and at what, in the room of the house: x = 92 - a, height, z = b, as the drawings have a (from the left wall) and b (from the street).
@@ -28,8 +29,13 @@ const VIEWS := {
 
 static func fill(st: Node3D, a: Dictionary) -> void:
 	var words := a.duplicate()
-	if not VIEWS.has(String(a.get("house", ""))) and not ["meridian", "kurogane"].has(String(a.get("house", ""))):
-		words["house"] = "meridian"
+	if not ["meridian", "kurogane", "great2", "great3"].has(String(a.get("house", ""))):
+		words["house"] = "great2"
+	# (with which beat it begins)
+	var first := float(a.get("beat", "108"))
+	if String(words["house"]).begins_with("great"):
+		words["ahead"] = String(a.get("ahead", "100"))
+		first = fposmod(24.17 + float(words["ahead"]) / BEAT, 128.0)
 	var at := []
 	for q in String(a.get("at", "v3")).split("|"):
 		at.append(VIEWS.get(q, q))
@@ -37,7 +43,7 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 	if a.has("beats"):
 		var t := []
 		for u in String(a["beats"]).split(","):
-			t.append(str(snappedf((128.0 - float(a.get("beat", "108")) + float(u)) * BEAT, 0.05)))
+			t.append(str(snappedf((128.0 - first + float(u)) * BEAT, 0.05)))
 		words["t"] = ",".join(t)
 		words["cols"] = a.get("cols", str(mini(3, t.size())))
 	if not a.has("fov"):

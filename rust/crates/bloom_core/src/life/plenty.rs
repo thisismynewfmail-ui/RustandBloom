@@ -254,7 +254,7 @@ const SORTED: &[Page] = &[
 
 /// Whatever there is no having: nothing at all, and the light of a lamp.
 fn is_nothing(id: u16) -> bool {
-    matches!(id, block::AIR | block::LAMPLIGHT)
+    matches!(id, block::AIR | block::LAMPLIGHT | block::LIMELIGHT)
 }
 /// What a name says of the thing itself, before it says what has become of it: "bile-green tile", of all six of them.
 fn stem(name: &str) -> &str {

@@ -7,6 +7,7 @@ render_mode unshaded, blend_add, cull_disabled, skip_vertex_transform, depth_tes
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 global uniform float works_clock;
+global uniform vec4 works_bank; // (w: it is one of the great houses)
 float hash12(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);
@@ -52,6 +53,12 @@ void fragment() {
 		float inside = smoothstep(own.y - 0.02, own.y + 0.05, c) * (0.45 + 0.75 * smoothstep(own.y, 1.0, c));
 		float smoke = 0.55 + 0.90 * soft(vec2(past.x + past.z, past.y * 1.3 + works_clock * 0.17) * 1.15 + mid.xz);
 		much = much * (exp(-off * 7.0) + 0.02) + 1.5 * round_ / (0.75 + near) * k * inside * smoke;
+	}
+	// (in a great hall one stands under lamps that are as large as a house: whoever is in the light of one sees what it falls on, and not the light)
+	if (works_bank.w > 0.0) {
+		vec3 out_ = eye - mid;
+		float in_it = max(1.0 - length(out_) / own.x, 0.0) * (own.y > -0.99 ? 0.35 + 0.65 * smoothstep(own.y - 0.05, own.y + 0.15, dot(out_, way) / max(length(out_), 1e-3)) : 1.0);
+		much *= 1.0 - 0.9 * smoothstep(0.0, 0.5, in_it);
 	}
 	ALBEDO = hue * own.z * much;
 }

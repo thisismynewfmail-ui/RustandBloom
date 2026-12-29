@@ -143,9 +143,9 @@ impl Dusk {
     };
     /// The great works of Meridian: one hall, three times as wide as that shaft and twice as high, with eight fires in it. What glowed over ten metres would be a wall of orange over sixty: so there the smoke is black, and
     /// seen only where a lamp or a fire stands in it, and what lies between two lights is dark. Distance ends in black. Lamps keep a colour of their own, for its left wall is amber and its right one white.
-    pub const MERIDIAN: Dusk = Dusk { wet: 0.85, swarm: 1.0, rays: 1.0, own: 0.35, feet: 0.012, shaft: 0.50, climbs: 28.0, column: 0.0012, haze: [0.0016, 0.0006, 0.0002], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 1.0, hides: 0.008, shade: 12.0, ..Dusk::METRO };
+    pub const MERIDIAN: Dusk = Dusk { flood: 1.2, steep: 0.8, wet: 0.85, swarm: 1.0, rays: 1.0, own: 0.35, feet: 0.005, shaft: 0.50, climbs: 28.0, column: 0.0002, haze: [0.0016, 0.0006, 0.0002], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 0.4, hides: 0.008, shade: 12.0, ..Dusk::METRO };
     /// And that of Kurogane.
-    pub const KUROGANE: Dusk = Dusk { wet: 1.0, swarm: 0.7, rays: 1.0, own: 0.45, feet: 0.020, shaft: 0.42, climbs: 24.0, column: 0.0010, haze: [0.0010, 0.0004, 0.0004], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 1.0, hides: 0.008, shade: 12.0, ..Dusk::KURO };
+    pub const KUROGANE: Dusk = Dusk { flood: 1.1, steep: 0.8, wet: 1.0, swarm: 0.7, rays: 1.0, own: 0.45, feet: 0.006, shaft: 0.42, climbs: 24.0, column: 0.0002, haze: [0.0010, 0.0004, 0.0004], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 0.4, hides: 0.008, shade: 12.0, ..Dusk::KURO };
     /// By the number of the house: 0 and 1 in a town, 2 and 3 the great ones.
     pub fn of(house: u8) -> Dusk {
         match house { 0 => Dusk::METRO, 1 => Dusk::KURO, h if h & 1 == 0 => Dusk::MERIDIAN, _ => Dusk::KUROGANE }
@@ -364,7 +364,10 @@ mod tests {
     fn a_great_house_has_the_colours_of_its_people() {
         for (n, town) in [(2u8, 0u8), (3, 1)] {
             let (g, t) = (Dusk::of(n), Dusk::of(town));
-            assert_eq!((g.hue, g.haze, g.fire, g.lamp), (t.hue, t.haze, t.fire, t.lamp));
+            assert_eq!((g.hue, g.fire, g.lamp), (t.hue, t.fire, t.lamp));
+            assert!(g.haze.iter().zip(t.haze).all(|(a, b)| *a < b * 0.35), "distance ends in black");
+            // (`lamp_light` has no end at 1.4: a lamp may not be brighter than that in the cell it hangs in, or what is beside it turns green)
+            assert!(g.flood < 1.3 && t.flood < 1.3);
             assert!(g.column < t.column * 0.5 && g.hides < t.hides && g.climbs > t.climbs && g.bank > 0.0 && t.bank == 0.0 && t.reaches == 0.0);
         }
         assert_ne!(Dusk::of(2).hue, Dusk::of(3).hue);

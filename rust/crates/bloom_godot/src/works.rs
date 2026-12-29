@@ -432,6 +432,8 @@ impl One {
         let every = self.every(m);
         self.owed += m.dt;
         self.beat = self.beat.wrapping_add(1);
+        // (whoever runs it sits in its collars, and as long as it has not come there are none: in a great hall one would see their heads hang in the dark by themselves, from the one end to the other)
+        if self.it.is_none() && great::is(h.house) { self.within = s.map_or(vec![], |s| s.heads.iter().map(|q| q.0).collect()); }
         let first = self.run.as_ref().is_some_and(|r| !r.begun);
         // (what it did before has come to an end: that is seen, or heard to stop, once, even from round the corner)
         let turned = self.turned && self.dist < m.sight.machines;
@@ -984,7 +986,7 @@ impl Works {
             crate::laps::lap("works: ways, after", || ways.after(&here, &mut m));
             if let Some(g) = great::known(h.house) {
                 let mut walls = std::mem::take(&mut h.walls);
-                walls.show(&h.here(), &g.stroke, g, &mut m);
+                walls.show(&h.here(), g, &mut m);
                 h.walls = walls;
                 let mut glass = std::mem::take(&mut h.glass);
                 glass.show(&h.here(), g, &mut m);

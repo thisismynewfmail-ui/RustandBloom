@@ -8,9 +8,12 @@
 
 use crate::conv;
 use crate::great::{self, Great};
+use crate::mill::Kind;
 use crate::mill_air::Cone;
-use crate::works::{Here, Moment};
+use crate::mill_lamps::LAMP;
+use crate::works::{light_of, Here, Moment};
 use bloom_mill::pulse::{gear, Pulse};
+use bloom_mill::station::{self, Now};
 use glam::{Affine3A, Mat3, Vec3};
 use godot::classes::light_3d::Param;
 use godot::classes::viewport::PositionalShadowAtlasQuadrantSubdiv as Tiles;
@@ -42,9 +45,14 @@ pub fn up_there(beat: f64) -> f32 {
     where_it_is(beat)[0]
 }
 
+/// The lantern that one sees burn there, on an arm beside her neck; for the time of the tap it shuts its leaves. It is nobody's station (`station/old.rs`), and so it is hung up here.
+const LANTERN: &str = "lantern";
+
 #[derive(Default)]
 pub struct Shade {
     light: Option<Gd<SpotLight3D>>,
+    /// pictures since its leaves were turned last
+    turned: u32,
     /// the picture whose first quarter it has taken for itself
     of: Option<Gd<Viewport>>,
 }
@@ -55,8 +63,25 @@ impl Drop for Shade {
     }
 }
 impl Shade {
+    /// The lantern itself.
+    fn hangs(&mut self, h: &Here, g: &Great, m: &mut Moment) {
+        // (in the hall to try things in it is one of the machines)
+        if h.plan.machines.iter().any(|q| q.make == LANTERN) { return; }
+        let Some(make) = station::by_id(LANTERN) else { return };
+        let key = LAMP | h.no << 32 | 0xFF00;
+        let kind = Kind { make: LANTERN, variant: 0, house: great::black(h.house), long: 100 };
+        if !m.floor.put_under(key, kind, h.room * Affine3A::from_translation(g.shade(0).from + Vec3::Z * 0.1), None, light_of(h), m.on, false) { return; }
+        self.turned += 1;
+        if self.turned % 3 != 0 { return; }
+        let Some(rig) = m.floor.rig(key) else { return };
+        let mut pose = rig.still();
+        (make.habit)(&rig, &kind.spec(), &mut pose, &Now { clock: m.clock, run: m.clock, rate: 1.0, awake: 1.0, seed: h.no as u32, beat: beat(h), ..Default::default() });
+        let frame = rig.solve(&pose, &[]);
+        m.floor.pose(key, &pose, &frame);
+    }
     /// Once in every picture, in a great house. Says whether it burns: then whatever hangs, and the ways, throw a shadow.
     pub fn show(&mut self, h: &Here, m: &mut Moment) -> bool {
+        if let Some(g) = great::known(h.house) { self.hangs(h, g, m); }
         let Some(g) = great::known(h.house).filter(|_| m.air.fine() >= 2) else {
             if let Some(l) = &mut self.light { l.set_visible(false); }
             return false;
