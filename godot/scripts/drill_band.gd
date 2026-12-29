@@ -3,6 +3,8 @@ extends Node
 ## is the beat of the house; and all of it as a file, if one says where that is to go.
 ##   godot --headless --path godot -- play band=drill seed=5 culture=2 hour=14 [secs=12] [only=undoer,furnace] [tape=/abs/out.wav]
 ## `culture=2` is the municipal house, `culture=3` the black one.
+##   godot --headless --path godot -- title band=drill [secs=30] [tape=/abs/out.wav]
+## is the page before the game: for that nobody has to open a world, so it is the quickest way to see whether the band plays at all, keeps step, and never runs out of tape.
 
 ## Before which machines one stands, from above. (One of each sort is enough.)
 const BEFORE := ["tally", "porter", "locks", "strip", "interview", "undoer", "header", "exam", "drain", "lamps", "unwind", "graft", "copyist", "cuber", "jaws", "furnace", "ladle"]
@@ -43,7 +45,34 @@ func _until(f: Callable, secs: float, how := Callable()) -> bool:
 	return false
 
 
+## Whatever is heard from here on is to be on a tape, if one has been asked for.
+func _records() -> void:
+	if game.args.has("tape"):
+		# (without a window nobody has made the sliders their buses: then it is all there is to be heard)
+		_tape = AudioEffectRecord.new()
+		AudioServer.add_bus_effect(maxi(AudioServer.get_bus_index("Music"), 0), _tape)
+		_tape.set_recording_active(true)
+
+
+func _ends() -> void:
+	if _tape:
+		_tape.set_recording_active(false)
+		var wav := _tape.get_recording()
+		if wav:
+			wav.save_to_wav(String(game.args["tape"]))
+			print("band: %.1f s are in %s" % [wav.get_length(), game.args["tape"]])
+	var t: Dictionary = band.tells()
+	print("band: it has had to break off %d times, and a tape has run empty in %d pictures" % [t.get("broke", 0), t.get("empty", 0)])
+	get_tree().quit()
+
+
 func _walk() -> void:
+	if game.args.has("title"):
+		_records()
+		for i in maxi(int(float(game.args.get("secs", "30")) / 5.0), 1):
+			await _says("before the game", 5.0)
+		_ends()
+		return
 	var t0 := Time.get_ticks_msec()
 	var patience := float(game.args.get("patience", "900"))
 	if not await _until(func(): return game.playing and game.world != null, patience):
@@ -66,11 +95,7 @@ func _walk() -> void:
 	w.player_at(door)
 	await _until(func(): w.player_at(door); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, patience, func(): return "%d things to be seen of it, %d pieces of ground are still to come, %d pictures a second" % [w.exhibits().size(), w.frame(0.0, game.player.cam.global_position), Engine.get_frames_per_second()])
 	print("band: before %s in %s, after %d s" % [l["name"], l["place"], (Time.get_ticks_msec() - t0) / 1000])
-	if game.args.has("tape"):
-		# (without a window nobody has made the sliders their buses: then it is all there is to be heard)
-		_tape = AudioEffectRecord.new()
-		AudioServer.add_bus_effect(maxi(AudioServer.get_bus_index("Music"), 0), _tape)
-		_tape.set_recording_active(true)
+	_records()
 	var secs := float(game.args.get("secs", "12"))
 	var only := String(game.args.get("only", ""))
 	# ---- from the street: three streets away, one, and before the door
@@ -98,15 +123,7 @@ func _walk() -> void:
 		for what in ["ended", "bought", "fetched", "out"]:
 			band.hears(what, 77)
 			await _says(what, 6.0)
-	if _tape:
-		_tape.set_recording_active(false)
-		var wav := _tape.get_recording()
-		if wav:
-			wav.save_to_wav(String(game.args["tape"]))
-			print("band: %.1f s are in %s" % [wav.get_length(), game.args["tape"]])
-	var t: Dictionary = band.tells()
-	print("band: it has had to break off %d times, and a tape has run empty in %d pictures" % [t.get("broke", 0), t.get("empty", 0)])
-	get_tree().quit()
+	_ends()
 
 
 func _is_at(what: String, at: Vector3, secs: float) -> void:

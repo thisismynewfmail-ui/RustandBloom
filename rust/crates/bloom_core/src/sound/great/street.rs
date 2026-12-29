@@ -314,11 +314,20 @@ fn on_the_scales(p: &mut Page) {
 /// grating; and it is warm. *It is the only place in the house where one could think of going out again, and it sounds like that.*
 pub(super) fn under_the_square(p: &mut Page) {
     by_turns(p, &[softly_all, from_upstairs, round_and_round, for_four_bars, somebody_tells_it, a_draught], hums_along);
-    hum(p, 0.65, 0.2);
-    heart(p, 0.36);
+    // what one hears of those overhead: as always; something heavy drives across the square, and when it has gone nobody is humming for a moment; or it is late, and one hears hardly the heart
+    let way = turn(p, p.which.n as usize, 3, 11);
+    hum(p, [0.65, 0.65, 0.40][way], 0.2);
+    heart(p, [0.36, 0.30, 0.14][way]);
+    if way == 1 {
+        let n = p.one(Drums, Felt, 3.0, 5.5, -9.0, 0.10); (n.to, n.how) = (-9.0, 0.2);
+        for i in 0..11 { let at = 3.0 + i as f32 * 0.5; let k = 1.0 - ((at - 6.4) / 3.6).abs(); let n = p.one(Drums, Felt, at, 0.7, -9.0 - (i % 2) as f32, 0.40 * k.max(0.1)); (n.how, n.side) = (0.1, (at - 6.0) * 0.25); }
+        for (at, l) in [(6.2, 0.30), (6.55, 0.24)] { p.one(Iron_, Plate, at, 0.6, -2.0, l).how = 0.2; }
+        p.hush(9.0, 10.5, &[Ground, Heart_]);
+    }
+    if way == 2 { for n in p.notes.iter_mut().filter(|n| n.on == Pipes || n.on == On::Box) { n.loud *= 0.6; } }
     // (steps, over one's head)
     let from = p.r.range(1.0, 9.0);
-    for i in 0..7 { let n = p.one(Points, Clap, from + i as f32 * 0.46, 0.05, 9.0 + (i % 2) as f32, 0.09); n.side = -0.8 + 0.25 * i as f32; }
+    for i in 0..if way == 2 { 0 } else { 7 } { let n = p.one(Points, Clap, from + i as f32 * 0.46, 0.05, 9.0 + (i % 2) as f32, 0.09); n.side = -0.8 + 0.25 * i as f32; }
     next_door(p, 0.8);
 }
 fn soft(p: &Page) -> (super::hands::Hand, super::hands::Hand) {
@@ -437,10 +446,16 @@ pub(super) fn below(p: &mut Page) {
     p.stands_on(ground::DEEP);
     let by = p.pick(&[0i8, -1, 2, -3, 4]);
     p.lifted(by);
-    hum(p, 1.0, 1.0);
-    heart(p, 0.6);
+    // how it is down there this time: as always; hollow, and the heart only now and then; without a heart, until there is one again, and nearer; or hardly anything but one voice that sinks
+    let way = turn(p, p.which.n as usize, 4, 10);
+    hum(p, [1.0, 0.6, 1.0, 0.45][way], [1.0, 0.5, 1.2, 0.3][way]);
+    heart(p, [0.60, 0.46, 0.78, 0.0][way]);
+    p.notes.retain(|n| n.on != Heart_ || match way { 1 => n.at.rem_euclid(5.0) < 0.5, 2 => n.at >= 10.0, 3 => false, _ => true });
     let hand = p.or(Bow, Rim);
-    p.lays(Bow_, hand, Lay { many: 2, mid: 2.0, wide: 1, loud: 0.24, how: 0.15, ..LAY });
+    match way {
+        3 => { let n = p.one(Bow_, p.or(Lone, Rim), 1.0, 13.5, 11.0, 0.24); (n.to, n.how, n.side) = (4.0, 0.1, -0.4); }
+        _ => p.lays(Bow_, hand, Lay { from: if way == 1 { 8.0 } else { 0.0 }, many: 2, mid: 2.0, wide: 1, loud: [0.24, 0.17, 0.27][way], how: 0.15, ..LAY }),
+    }
     for _ in 0..3 { let at = p.r.range(0.5, 14.0); let (h, s) = (p.pick(&[40.0, 44.0, 48.0, 38.0]), p.r.range(-0.9, 0.9)); let n = p.one(On::Box, Glass, at, 1.0, h, 0.20); (n.side, n.how) = (-s, 0.9); let n = p.one(On::Box, Glass, at + 0.42, 1.0, h - 4.0, 0.09); n.side = s; }
     let at = p.r.range(2.0, 9.0);
     let n = p.one(Bow_, Saw, at, 4.0, -5.0, 0.22); (n.to, n.how) = (-9.0, 0.8);

@@ -108,6 +108,8 @@ pub struct Mood {
     pub hook: bool,
     /// it is the works of an ordinary town (`Band::of_a_town`)
     pub town: bool,
+    /// the walls of the house go (somebody at the levers can see to it that they do not: then there is a hole in the piece where they would be heard)
+    pub walls: bool,
     /// the floor one is on stands still; the staff has its dinner
     pub still: bool,
     pub dinner: bool,
@@ -127,7 +129,7 @@ pub struct Mood {
 }
 impl Default for Mood {
     fn default() -> Mood {
-        Mood { hall: Hall::Nave, deep: 0.5, far: 0.0, runs: 1.0, noise: 0.0, seen: 0.0, hunted: 0.0, alone: 0.0, night: 0.0, hook: false, town: false, still: false, dinner: false, beat: LONG, lame: false, blows: vec![], rooms: vec![], hangs: vec![], yours: None, has: vec![] }
+        Mood { hall: Hall::Nave, deep: 0.5, far: 0.0, runs: 1.0, noise: 0.0, seen: 0.0, hunted: 0.0, alone: 0.0, night: 0.0, hook: false, town: false, walls: true, still: false, dinner: false, beat: LONG, lame: false, blows: vec![], rooms: vec![], hangs: vec![], yours: None, has: vec![] }
     }
 }
 
@@ -414,7 +416,9 @@ impl Levels {
         }
         // ---- a whole beat of nothing before the greatest of all blows, and after the walls have moved
         let waits = mood.blows.iter().any(|b| b.heavy * b.near > 0.72 && beat >= b.at - 1.0 && beat < b.at - 0.02);
-        let to = if mood.still { 0.12 } else if waits || !mood.town && halls::silence(mood.hall, beat) { 0.10 } else { 1.0 };
+        let into = beat.rem_euclid(128.0);
+        let hole = !mood.walls && !mood.town && if mood.hall.open() { into < 14.94 } else { (13.9..14.94).contains(&into) };
+        let to = if mood.still { 0.12 } else if hole || waits || !mood.town && halls::silence(mood.hall, beat) { 0.10 } else { 1.0 };
         // (where somebody has pulled the red one one hears it run down first)
         let k = if to >= self.breath { dt / 0.05 } else if mood.still { dt / 3.5 } else { dt / 0.16 };
         self.breath += (to - self.breath).clamp(-k, k);

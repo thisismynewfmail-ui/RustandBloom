@@ -97,13 +97,18 @@ comes in with the next bar. When the world stands still because a window is open
 Whoever knows of something that has to be heard once says so: `mill_band::says(Has::Bought)` in Rust, `ears.band.hears("fetched", who)` in a script. Everything belongs to the slider for music. Where the band
 plays nobody else does: not the people's tunes (`godot/scripts/sounds.gd`), and not the great heart, the hum and the choir that the works of a town have as noises (`godot/scripts/mill_noise.gd`).
 
+Which clock a house goes by is asked in one place (`clock_of` in `mill_band.rs`). If somebody has seen to it that the walls of a great one do not go (`Mood::walls`), there is a hole in the piece where they would be heard.
+
 In the works of a town no walls move. There the band plays the same halls by the machine one stands beside (`beside` in `sound/great/place.rs`), without the stroke, and the house stays in its key (`Band::of_a_town`).
 
 `band=drill` walks through a works by itself and says in every place which voices sound there, how loud, and how far beside the beat (`godot/scripts/drill_band.gd`):
 
 ```
 godot --headless --path godot -- play band=drill seed=5 culture=2 hour=14
+godot --headless --path godot -- title band=drill tape=/tmp/out.wav
 ```
+
+The second is the page before the game: for that nobody has to open a world. What is on the tape can be looked at as everything else can: `band hear /tmp/out.wav out.png`.
 
 ## Who sings, and what
 

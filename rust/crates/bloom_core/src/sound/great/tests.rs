@@ -212,6 +212,15 @@ fn it_follows_what_happens() {
     assert!(l.goes(0.05, 37.0, &m)[On::Pipes as usize] < before * 0.2);
     for _ in 0..8 { l.goes(0.05, 37.5, &m); }
     assert!(l.goes(0.05, 37.5, &m)[On::Pipes as usize] > before * 0.8);
+    // somebody has seen to it that the walls do not go: there is a hole where they would be heard, and after it everything goes on
+    let mut l = Levels::default();
+    let m = Mood { hall: Hall::Necks, walls: false, ..Mood::default() };
+    for _ in 0..200 { l.goes(0.05, 120.0, &m); }
+    let before = l.goes(0.05, 127.0, &m)[On::Pipes as usize];
+    for _ in 0..8 { l.goes(0.05, 128.5, &m); }
+    assert!(l.goes(0.05, 136.0, &m)[On::Pipes as usize] < before * 0.2);
+    for _ in 0..8 { l.goes(0.05, 144.0, &m); }
+    assert!(l.goes(0.05, 144.0, &m)[On::Pipes as usize] > before * 0.8);
     // the semitone
     let mut band = Band::new(1, 5);
     let m = Mood { hall: Hall::Nave, ..Mood::default() };

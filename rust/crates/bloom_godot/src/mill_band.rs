@@ -24,6 +24,7 @@ use bloom_core::sound::great::page::{LAYERS, NAMES};
 use bloom_core::sound::great::strands::RATE;
 use bloom_core::sound::great::tunes::{self, Chord};
 use bloom_core::sound::great::{place, tuned, Band, Blow, Half, Has, Levels, Mood, Yours, MOUTHS};
+use bloom_mill::plan::is_great;
 use bloom_mill::pulse::{self, Pulse};
 use bloom_mill::score::What;
 use crossbeam_channel::{unbounded, Receiver, Sender};
@@ -35,7 +36,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::VecDeque;
 
 /// So many seconds of music lie on the tapes before they are heard; and so much more has been asked for by then. (Less, and one hears it when a picture takes long; more, and it knows too late what has happened.)
+/// Where a tape has run empty all the same it is a little more from then on, up to [`MOST`].
 const AHEAD: f64 = 0.50;
+const MOST: f64 = 1.20;
 const ASKED: f64 = 0.25;
 /// So much of nothing lies on every tape at the beginning: a player that finds its tape empty takes it for the end.
 const STILL: f64 = 0.30;
@@ -101,9 +104,9 @@ fn fitted<T: Copy>(v: &[T], long: usize, of: impl Fn(T) -> Vector2) -> Vec<Vecto
     let k = (n - 1) as f64 / (long - 1) as f64;
     (0..long).map(|i| { let x = i as f64 * k; let j = (x as usize).min(n - 2); of(v[j]).lerp(of(v[j + 1]), (x - j as f64) as f32) }).collect()
 }
-/// The thread of the band: it lets everything that draws the picture go first, and goes home when nobody asks for anything any more.
+/// The thread of the band, which goes home when nobody asks for anything any more. (It does not stand back as others do that have a good deal to do: it has next to nothing to do, a thirtieth of a second in every second, but that has
+/// to be done in time.)
 fn plays(house: u8, great: bool, seed: u64, jobs: Receiver<Asked>, done: Sender<Came>) {
-    bloom_core::crew::humble();
     let mut band = if great { Band::new(house, seed) } else { Band::of_a_town(house, seed) };
     let mut last = 0;
     while let Ok(q) = jobs.recv() {
@@ -170,7 +173,7 @@ fn heavy(name: &str) -> f32 {
 }
 /// The clock that house goes by. (In a town nobody has ever been at the wheel, for there is none. As soon as a great house says in its `Look` how its own stands, it is that one: this is the only place.)
 fn clock_of(h: &crate::works::Here) -> Pulse {
-    if h.house >= 2 { Pulse::default() } else { Pulse::new(TOWN) }
+    if is_great(h.house) { Pulse::default() } else { Pulse::new(TOWN) }
 }
 impl BloomWorld {
     /// How things stand with whoever is near a works: `foes` are after them, and somebody who looks for them is so `sure`. Nothing: there is none near for which there is a band (`towns`: also one of an ordinary town).
@@ -339,8 +342,9 @@ pub struct MillBand {
     /// how high something rings that is struck in there, if it has a height
     rings: FxHashMap<InstanceId, Option<f32>>,
     at: [Vec3; MOUTHS],
-    /// in how many pictures a tape has been empty
+    /// in how many pictures a tape has been empty; and how much lies on them besides [`AHEAD`] because of that, in seconds
     empty: i64,
+    more: f64,
 }
 #[godot_api]
 impl MillBand {
@@ -468,8 +472,11 @@ impl MillBand {
         while let Ok(c) = done.try_recv() { if c.round == self.round { self.came.push_back(c); } }
         let Some(room) = self.room else { return };
         let mut on = (room - tapes.at(0).get_frames_available() as i64).max(0);
-        if on == 0 && self.laid > 0 { self.empty += 1; }
-        let ahead = (AHEAD * RATE as f64) as i64;
+        if on == 0 && self.laid > 0 {
+            self.empty += 1;
+            self.more = (self.more + 0.05).min(MOST - AHEAD);
+        }
+        let ahead = ((AHEAD + self.more) * RATE as f64) as i64;
         if on < ahead && !self.came.is_empty() {
             // (all of them at once, or one would be a moment before the others for ever)
             let mut hand = AudioServer::singleton();

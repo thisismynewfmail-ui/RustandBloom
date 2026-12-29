@@ -5,6 +5,7 @@
 //!                 [only=bow,mouths: nobody but those is heard]
 //!                 from which phrase on, so many of them; an eighth of a stroke each, 18.6 seconds
 //!   band sheet out.png [the same words] [wide=1000]     what one would hear, as a picture and in numbers (`ear.rs`)
+//!   band hear in.wav out.png [beat=1165]     the same for a file that somebody else has made: what the game has played, for one (`band=drill tape=..`)
 //!   band all <folder> [the same words] [halls=nave,fires,..]    a picture for each hall, and a line of numbers for each
 //!   band hands <folder>          every instrument by itself, so that one can measure how loud it is
 //!   band notes out.csv [the same words as for play]   what stands on the page: phrase, beat, how long, how high, where it goes, how loud, layer, instrument, side
@@ -106,6 +107,30 @@ impl Lid {
         let y = std::mem::replace(&mut self.line[self.at], x);
         self.at = (self.at + 1) % self.line.len();
         [y[0] * self.g, y[1] * self.g]
+    }
+}
+
+/// A file as others make them: sixteen bits, one ear or two, however many values a second.
+fn heard_in(b: &[u8]) -> Option<Vec<[f32; 2]>> {
+    let four = |i: usize| b.get(i..i + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+    let two = |i: usize| b.get(i..i + 2).map(|x| i16::from_le_bytes([x[0], x[1]]));
+    if b.get(..4)? != b"RIFF" { return None; }
+    let (mut at, mut ears, mut rate) = (12, 2, RATE);
+    loop {
+        let (name, long) = (b.get(at..at + 4)?, four(at + 4)? as usize);
+        at += 8;
+        if name == b"fmt " {
+            if two(at + 14)? != 16 { return None; }
+            (ears, rate) = (two(at + 2)?.clamp(1, 2) as usize, four(at + 4)? as f32);
+        }
+        if name == b"data" {
+            let v: Vec<f32> = b[at..(at + long).min(b.len())].chunks_exact(2).map(|x| i16::from_le_bytes([x[0], x[1]]) as f32 / 32768.0).collect();
+            let n = v.len() / ears;
+            let k = rate / RATE;
+            // (laid out anew, for as many values as everything here is reckoned in)
+            return Some((0..(n as f32 / k) as usize).map(|i| { let x = i as f64 * k as f64; let (j, f) = ((x as usize).min(n.saturating_sub(2)), x.fract() as f32); [0, ears - 1].map(|e| v[j * ears + e] * (1.0 - f) + v[(j + 1) * ears + e] * f) }).collect());
+        }
+        at += long + (long & 1);
     }
 }
 
@@ -267,6 +292,13 @@ fn main() {
         Some("sheet") => {
             println!("{}", ear::Heard::HEAD);
             println!("{}", drawn(&w, &moods, plain[1]));
+        }
+        Some("hear") => {
+            let v = std::fs::read(plain[1]).ok().and_then(|b| heard_in(&b)).expect("a wave of sixteen bits");
+            let beat = w.get("beat").and_then(|v| v.parse::<f32>().ok()).unwrap_or(1165.0) / 1000.0;
+            let h = ear::hear(&v, beat);
+            println!("{}\n{}", ear::Heard::HEAD, h.line("tape"));
+            if let Some(out) = plain.get(2) { std::fs::write(out, ear::sheet(&v, &h, &[], &[], &[], beat, plain[1].rsplit('/').next().unwrap_or(""), w.get("wide").and_then(|v| v.parse().ok()).unwrap_or(1000)).png()).expect("written"); }
         }
         Some("all") => {
             std::fs::create_dir_all(plain[1]).expect("a folder");
