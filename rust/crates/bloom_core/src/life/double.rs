@@ -2267,6 +2267,30 @@ impl Society {
             }
         }
     }
+    /// Who would do it, and in which two places; or why nobody has begun with it yet, for whoever stands there and waits.
+    fn who_and_where(&mut self, c: &Copying) -> Result<(Id, berths::Place, berths::Place), String> {
+        for id in [c.form.of, c.form.rest].into_iter().filter(|i| *i != 0) {
+            let given = &self.p(id).given;
+            if self.p(id).droid.as_deref().is_some_and(|d| d.berth.bearer().is_some_and(|w| w == PLAYER || id == c.form.rest)) {
+                return Err(format!("They wait until somebody lets go of {given}."));
+            }
+            if !self.is_in(id, c.lot) {
+                return Err(format!("They wait for {given}, who is not there."));
+            }
+        }
+        let busy: Vec<Id> = self.works.copies.iter().filter(|o| o.run == Run::Bench).map(|o| o.hands).collect();
+        let all = self.at_work(c.lot);
+        let hands = all.iter().copied().find(|i| *i != c.form.of && !busy.contains(i)).ok_or(if all.is_empty() { "Nobody is at work there just now who could do it. They will begin with it as soon as somebody is." } else { "Whoever could do it has their hands full with another one. They come to it after that." })?;
+        let free: Vec<berths::Place> = self.places_in(c.lot).iter().filter(|q| matches!(q.kind, p::WAKING_FRAME | p::HEAD_SHELF) && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied().collect();
+        let pair = free.iter().find_map(|a| free.iter().find(|b| b.prop == a.prop && b.place > a.place).map(|b| (*a, *b)));
+        let (a, b) = pair.ok_or("There are no two places side by side in the frames just now. They will begin with it as soon as there are.")?;
+        Ok((hands, a, b))
+    }
+    /// Why nobody has begun with it yet. None: it is under way, or is about to be.
+    pub fn why_it_waits(&mut self, no: u32) -> Option<String> {
+        let c = self.copying(no).filter(|c| c.run == Run::Waits)?.clone();
+        self.who_and_where(&c).err()
+    }
     /// There is somebody at the lever, and there are two places side by side.
     fn is_begun(&mut self, no: u32) {
         let Some(c) = self.copying(no).cloned() else { return };
@@ -2280,20 +2304,8 @@ impl Society {
             self.works.copies.retain(|o| o.no != no);
             return;
         }
-        let busy: Vec<Id> = self.works.copies.iter().filter(|o| o.run == Run::Bench).map(|o| o.hands).collect();
-        let held = self.p(of).droid.as_deref().is_some_and(|d| d.berth.bearer().is_some_and(|w| w == PLAYER));
-        if held || !self.is_in(of, c.lot) {
-            return;
-        }
-        let Some(hands) = self.at_work(c.lot).into_iter().find(|i| *i != of && !busy.contains(i)) else { return };
-        let all = self.places_in(c.lot);
-        let free: Vec<berths::Place> = all.iter().filter(|q| matches!(q.kind, p::WAKING_FRAME | p::HEAD_SHELF) && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied().collect();
-        let pair = free.iter().find_map(|a| free.iter().find(|b| b.prop == a.prop && b.place > a.place).map(|b| (*a, *b)));
-        let Some((a, b)) = pair else { return };
+        let Ok((hands, a, b)) = self.who_and_where(&c) else { return };
         let rest = c.form.rest;
-        if rest != 0 && (!self.is_in(rest, c.lot) || self.p(rest).droid.as_deref().is_none_or(|d| d.berth.bearer().is_some())) {
-            return;
-        }
         // ---- they open the collar, and what she was on stands by the wall
         let Some(d) = self.people[of as usize].droid.as_deref_mut() else { return };
         let left = Left::off(d);
@@ -4571,5 +4583,37 @@ mod tests {
         let mine = [of, id].into_iter().filter(|i| droid(&s, *i).owner == owner).count();
         assert!(mine >= 1 && droid(&s, id).owner == owner && s.is_in(id, s.p(owner).home.map(|h| (h.town, h.lot)).expect("a home")) || droid(&s, id).torso.is_some(), "whoever has come of it is theirs, and has gone home with them: {}", how_it_stands(&s, y, of));
         in_order(&s);
+    }
+
+    /// Wherever androids are made somebody could begin with it on any working day, all over the world: there are two places side by side in the frames there, and by eleven in the morning there is somebody at work who
+    /// can do it. Whoever has signed for it is not kept waiting until the money is given back.
+    #[test]
+    fn every_house_that_makes_them_can_make_another() {
+        let mut s = super::super::society::tests::world(5);
+        let mut houses: Vec<Place> = s.lots.keys().copied().filter(|l| s.arch(*l) == ANDROID_FACTORY && s.land.stands(*l) && !s.fitters(*l).is_empty()).collect();
+        houses.sort_unstable();
+        assert!(!houses.is_empty());
+        let mut good: std::collections::BTreeMap<Place, [bool; 2]> = houses.iter().map(|l| (*l, [false; 2])).collect();
+        for _ in 0..2 * 24 {
+            let t = s.clock.t + HOUR;
+            s.advance(t);
+            if !(10.0..16.0).contains(&s.clock.hour()) { continue }
+            for l in &houses {
+                let at = !s.at_work(*l).is_empty();
+                let free: Vec<berths::Place> = s.places_in(*l).iter().filter(|q| matches!(q.kind, p::WAKING_FRAME | p::HEAD_SHELF) && s.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied().collect();
+                let two = free.iter().any(|a| free.iter().any(|b| b.prop == a.prop && b.place > a.place));
+                let g = good.get_mut(l).expect("one of them");
+                (g[0], g[1]) = (g[0] || at, g[1] || two);
+            }
+        }
+        let mut bad = vec![];
+        for l in &houses {
+            let all = s.places_in(*l);
+            let n = |k: u16| (all.iter().filter(|q| q.kind == k).count(), all.iter().filter(|q| q.kind == k && s.whoever_is_in(q.prop).iter().any(|o| o.0 == q.place)).count());
+            let line = format!("{:?} {}: {} who could, frames {:?}, shelves {:?}; {:?}", l, s.lots[l].name, s.fitters(*l).len(), n(p::WAKING_FRAME), n(p::HEAD_SHELF), good[l]);
+            eprintln!("{line}");
+            if good[l] != [true; 2] { bad.push(line) }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 }

@@ -267,7 +267,7 @@ func _watch_it(r: Rect2) -> void:
 	if under["way"] != "":
 		line = "%s has gone in over the scales: %s." % [String(under["first"]).get_slice(" ", 0), under["way"]]
 	elif under["waits"]:
-		line = "They wait until there is somebody at the lever, and two places side by side."
+		line = under["why"] if under["why"] != "" else "They are about to begin."
 	elif under["over"]:
 		line = "It is done, and they are on their way up." if under["below"] else "They both look at you."
 	z += para(Vector2(x, z), line, w, 18, INK, 2) + 8.0

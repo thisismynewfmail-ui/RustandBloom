@@ -229,7 +229,7 @@ func _begins(id: int, k: String) -> bool:
 		d._check("%s: she has gone in over the scales: %s" % [k, _of(id).get("way", "nothing is written down")], _of(id).get("way", "") != "")
 	var ok: bool = await _until(id, func(): return _of(id).get("hands", "") != "" and not _of(id)["waits"], 240.0) >= 0.0
 	w.live(true, 1.0)
-	d._check("%s: somebody is at the lever (%s), %.1f hours after it was signed" % [k, _of(id).get("hands", "nobody"), (desks._clock() - from) / 3600.0], ok)
+	d._check("%s: somebody is at the lever (%s), %.1f hours after it was signed%s" % [k, _of(id).get("hands", "nobody"), (desks._clock() - from) / 60.0, "" if ok else ". It says: " + str(_of(id).get("why", ""))], ok)
 	if ok:
 		game.shut_all()
 		await _goes_and_looks(id)
@@ -568,7 +568,7 @@ func _double_others() -> void:
 	while days < most:
 		w.sleep(6.0)
 		await d._wait(0.4)
-		days = (desks._clock() - from) / 86400.0
+		days = (desks._clock() - from) / 1440.0
 		for q: Dictionary in w.copies_about(town):
 			var k := "%d" % int(q["no"])
 			var line := "%s, for %s (%s), %s: %s%s" % [q["first"], q["who"], q["name"], q["where"], q["words"], "; and there is " + String(q["second"]) if q["opened"] else ""]

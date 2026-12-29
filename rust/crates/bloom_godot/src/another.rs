@@ -29,7 +29,7 @@ fn not(r: Result<(), String>) -> String {
 
 /// One of them, for whoever looks on: `no of copy kind name words t long waits stopped over hands`, both of them by name, `beads` in the order in which they go over
 /// (`text ago feel vivid cut lost gone face`), and the five lines of the `form`. In a works: `way`, where she is as long as nothing has been begun; and `below`, as long as they have not come up again.
-/// And what can be done there by whoever only stands by: `no_pad no_wire no_turn` say why not, and nothing if it can be (`copy_hand`).
+/// And what can be done there by whoever only stands by: `no_pad no_wire no_turn` say why not, and nothing if it can be (`copy_hand`). As long as nobody has begun with it: `why`.
 fn shown(st: &Stage, c: &Copying, way: &str) -> VarDictionary {
     let s = &st.soc;
     let name = |i: Id| if i == 0 || i as usize >= s.people.len() { String::new() } else { s.p(i).name() };
@@ -47,7 +47,7 @@ fn shown(st: &Stage, c: &Copying, way: &str) -> VarDictionary {
         "no" => c.no as i64, "of" => c.of() as i64, "copy" => c.copy as i64, "kind" => c.form.kind.id(), "name" => c.form.kind.name(), "words" => c.beat.words(s.p(c.of())).as_str(),
         "t" => c.t, "long" => c.long(), "waits" => c.run == Run::Waits, "stopped" => c.stopped, "over" => c.run == Run::Over, "opened" => c.opened > 0.0, "hands" => name(c.hands).as_str(),
         "first" => name(c.of()).as_str(), "second" => name(c.copy).as_str(), "beads" => &beads, "form" => &form, "way" => way, "below" => c.station,
-        "no_pad" => not(s.may_open_a_pad(c)).as_str(), "no_wire" => not(s.may_touch_the_wire(c)).as_str(), "no_turn" => not(s.may_have_them_turned(c)).as_str(), "pad" => c.pad, "turn" => c.turn,
+        "no_pad" => not(s.may_open_a_pad(c)).as_str(), "no_wire" => not(s.may_touch_the_wire(c)).as_str(), "no_turn" => not(s.may_have_them_turned(c)).as_str(), "pad" => c.pad, "turn" => c.turn, "why" => "",
     }
 }
 
@@ -108,8 +108,10 @@ impl BloomWorld {
             // (what is under way first; and those that are over last)
             let (over, begun): (Vec<&Copying>, Vec<&Copying>) = st.soc.works.copies.iter().rev().filter(|c| c.lot == l && c.who == PLAYER).partition(|c| c.run == Run::Over);
             let on: Vec<VarDictionary> = st.soc.copies_on_the_way(l, PLAYER).into_iter().map(|(form, coins, at)| shown(st, &Copying { lot: l, who: PLAYER, coins, form, station: true, ..Copying::default() }, &at)).collect();
-            let all = |v: Vec<&Copying>| v.into_iter().map(|c| shown(st, c, "")).collect::<Vec<_>>();
-            all(begun).into_iter().chain(on).chain(all(over)).map(|d| d.to_variant()).collect()
+            let all = |v: Vec<&Copying>| v.into_iter().map(|c| (c.no, shown(st, c, ""))).collect::<Vec<_>>();
+            let (begun, over) = (all(begun), all(over));
+            let begun = begun.into_iter().map(|(no, mut d)| { d.set("why", st.soc.why_it_waits(no).unwrap_or_default().as_str()); d });
+            begun.chain(on).chain(over.into_iter().map(|o| o.1)).map(|d| d.to_variant()).collect()
         })
         .unwrap_or_default()
     }
