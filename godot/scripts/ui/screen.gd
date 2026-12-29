@@ -510,26 +510,26 @@ func _gui_input(e: InputEvent) -> void:
 				return
 			var alt: Callable = hit[3]
 			if e.button_index == MOUSE_BUTTON_RIGHT and alt.is_valid():
-				_press(String(hit[1]) + " (right)", alt)
+				_carry_out(String(hit[1]) + " (right)", alt)
 			elif e.button_index == MOUSE_BUTTON_LEFT and String(hit[1]).contains("/") and hit[2].is_valid():
 				if e.double_click and twice(hit[1]):
 					accept_event()
 					return
-				_press(hit[1], hit[2])
+				_carry_out(hit[1], hit[2])
 		else:
 			var was := _down
 			_down = ""
 			if hit and hit[1] == was and e.button_index == MOUSE_BUTTON_LEFT and hit[2].is_valid() and not String(hit[1]).contains("/"):
 				game.sound("click", 0.5)
-				_press(hit[1], hit[2])
+				_carry_out(hit[1], hit[2])
 			elif not held.is_empty() and mouse.distance_to(_down_at) > 24.0 and hit and hit[2].is_valid() and String(hit[1]).contains("/"):
 				# dragged across rather than clicked twice
-				_press(hit[1], hit[2])
+				_carry_out(hit[1], hit[2])
 		accept_event()
 
 
 ## Do what that key is there for; and have it written down first, for whoever's game ends in the middle of it.
-func _press(id: String, fn: Callable) -> void:
+func _carry_out(id: String, fn: Callable) -> void:
 	BlackBox.note("%s: %s" % [name, id])
 	fn.call()
 
