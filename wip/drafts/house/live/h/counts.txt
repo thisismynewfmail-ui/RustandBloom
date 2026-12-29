@@ -1,0 +1,7 @@
+23:16:08  engine 243 MB  objects 4858  resources 96  nodes 707  orphans 0  | MeshInstance3D 262, Node3D 123, AudioStreamPlayer3D 105, NpcRig 50, Node2D 42, AudioStreamPlayer 28, MultiMeshInstance3D 22
+23:18:38  engine 519 MB  objects 4813  resources 96  nodes 678  orphans 0  | MeshInstance3D 243, Node3D 111, AudioStreamPlayer3D 105, NpcRig 50, Node2D 42, AudioStreamPlayer 28, MultiMeshInstance3D 22
+23:20:08  engine 603 MB  objects 4875  resources 96  nodes 708  orphans 0  | MeshInstance3D 273, Node3D 111, AudioStreamPlayer3D 105, NpcRig 50, Node2D 42, AudioStreamPlayer 28, MultiMeshInstance3D 22
+23:21:38  engine 603 MB  objects 4875  resources 96  nodes 708  orphans 0  | MeshInstance3D 273, Node3D 111, AudioStreamPlayer3D 105, NpcRig 50, Node2D 42, AudioStreamPlayer 28, MultiMeshInstance3D 22
+23:23:06  engine 603 MB  objects 4876  resources 96  nodes 708  orphans 0  | MeshInstance3D 273, Node3D 111, AudioStreamPlayer3D 105, NpcRig 50, Node2D 42, AudioStreamPlayer 28, MultiMeshInstance3D 22
+23:24:52  engine 604 MB  objects 4893  resources 96  nodes 708  orphans 0  | MeshInstance3D 273, Node3D 111, AudioStreamPlayer3D 105, NpcRig 50, Node2D 42, AudioStreamPlayer 28, MultiMeshInstance3D 22
+23:25:26  engine 604 MB  objects 4893  resources 96  nodes 708  orphans 0  | MeshInstance3D 273, Node3D 111, AudioStreamPlayer3D 105, NpcRig 50, Node2D 42, AudioStreamPlayer 28, MultiMeshInstance3D 22

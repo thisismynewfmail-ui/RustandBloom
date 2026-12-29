@@ -1,0 +1,76 @@
+0 weigh        weigh        14.6    1.0    5.6
+0 store                     27.0    1.0    8.0
+0 yard                       3.5    1.0   24.0
+0 receive      receive      12.5   -6.0    6.0
+0 hang         hang         20.5   -6.0    6.0
+0 strip        strip        29.0   -6.0   15.5
+0 sorter       sorter       29.0   -6.0   23.0
+0 gills        gills        22.0   -6.0   33.0
+0 interview    interview     5.2   -6.0   24.5
+0 tally        tally         5.2   -6.0   17.0
+0 undoer.a     undoer        5.2  -13.0   24.5
+0 undoer.b     undoer        5.2  -13.0   17.0
+0 pull         pull         12.5  -13.0    6.0
+0 header       header       20.5  -13.0    6.0
+0 drain        drain        29.0  -13.0   15.5
+0 lamps        lamps        29.0  -13.0   23.0
+0 unwind       unwind       22.0  -13.0   33.0
+0 headline     headline     20.5  -20.0    6.0
+0 exam         exam         29.0  -20.0   15.5
+0 wipe         wipe         29.0  -20.0   23.0
+0 quiet        quiet        22.0  -20.0   33.0
+0 vault        vault         5.2  -20.0   20.8
+0 scullery     scullery     12.5  -27.0    6.0
+0 pegs                      20.5  -27.0    6.0
+0 rebuild      rebuild      29.0  -27.0   15.5
+0 graft        graft        29.0  -27.0   23.0
+0 copyist      copyist      22.0  -27.0   33.0
+0 hopper       hopper        5.2  -27.0   17.0
+0 shredder     shredder      5.2  -39.0   24.5
+0 jaws         jaws          5.2  -39.0   17.0
+0 book         book         12.5  -39.0    6.0
+0 mangle       mangle       20.5  -39.0    6.0
+0 cuber        cuber        29.0  -39.0   15.5
+0 furnace      furnace       5.6  -46.0   28.9
+0 ladle        ladle        16.5  -46.0   27.5
+0 cast         cast         18.2  -46.0   31.6
+0 forge        forge        28.9  -46.0   22.0
+0 stacker      stacker      18.0  -47.0    4.2
+0 magnet       magnet       16.5  -46.0   16.0
+1 weigh        weigh        15.4    1.0    5.6
+1 store                     22.5    1.0    7.5
+1 yard                       3.0    1.0   22.0
+1 receive      receive      12.9   -6.0    5.0
+1 hang         hang         23.0   -6.0   11.3
+1 strip        strip        23.0   -6.0   18.5
+1 sorter       sorter       17.0   -6.0   29.0
+1 gills        gills         4.0   -6.0   21.7
+1 interview    interview    12.9  -27.0    5.0
+1 tally        tally         4.0   -6.0   14.5
+1 undoer.a     undoer        4.0  -13.0   21.7
+1 pull         pull          4.0  -13.0   14.5
+1 header       header       12.9  -13.0    5.0
+1 drain        drain        23.0  -13.0   11.3
+1 lamps        lamps        23.0  -13.0   18.5
+1 unwind       unwind       17.0  -13.0   29.0
+1 headline     headline     23.0  -20.0   11.3
+1 exam         exam         23.0  -20.0   18.5
+1 wipe         wipe         19.6  -20.0   28.6
+1 quiet        quiet        15.2  -20.0   29.0
+1 vault        vault         5.0  -20.0   18.1
+1 scullery     scullery      4.0  -27.0   14.5
+1 pegs                       4.0  -27.0   21.7
+1 rebuild      rebuild      23.0  -27.0   11.3
+1 graft        graft        23.0  -27.0   18.5
+1 copyist      copyist      17.0  -27.0   29.0
+1 hopper       hopper        4.0  -34.0   14.5
+1 shredder     shredder      4.0  -40.0   21.7
+1 jaws         jaws          4.0  -40.0   14.5
+1 mangle       mangle       12.9  -40.0    5.0
+1 cuber        cuber        23.0  -40.0   18.5
+1 furnace      furnace       5.5  -46.0   26.6
+1 ladle        ladle        13.5  -46.0   24.5
+1 cast         cast         21.6  -46.0   18.2
+1 forge        forge        17.6  -46.0   28.8
+1 stacker      stacker      13.6  -47.0    4.2
+1 magnet       magnet       13.5  -46.0   14.5

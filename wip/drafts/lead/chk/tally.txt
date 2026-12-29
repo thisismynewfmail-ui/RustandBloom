@@ -1,0 +1,20 @@
+tally: something of "base" hangs in the air at [0.00, 4.40, 1.85] ([0.62, 0.24, 0.04] large)
+    find, 0: at 16.57 arm "right" stays 9 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.51, 1.42], and it is 1.26 long without that
+    find, 0: at 16.60 arm "right" stays 11 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    find, 0: at 16.63 arm "right" stays 11 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    find, 1: at 16.63 arm "right" stays 10 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    find, 1: at 16.67 arm "right" stays 11 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    find, 1: at 16.70 arm "right" stays 11 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    find, 2: at 22.63 arm "right" stays 10 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    find, 2: at 22.67 arm "right" stays 11 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    find, 2: at 22.70 arm "right" stays 11 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    find, 3: at 18.77 arm "right" stays 10 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    find, 3: at 18.80 arm "right" stays 11 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    find, 3: at 18.83 arm "right" stays 11 cm short: its foot is at [0.34, 1.30, 0.81], its tool got to [-0.98, 1.50, 1.42], and it is 1.26 long without that
+    quota, 1: at 1.07 arm "right" stays 8 cm short: its foot is at [-0.31, 1.30, 0.81], its tool got to [-0.60, 2.50, 1.72], and it is 1.26 long without that
+    quota, 1: at 1.10 arm "right" stays 10 cm short: its foot is at [-0.31, 1.30, 0.81], its tool got to [-0.59, 2.51, 1.71], and it is 1.26 long without that
+    quota, 1: at 1.13 arm "right" stays 12 cm short: its foot is at [-0.31, 1.30, 0.81], its tool got to [-0.59, 2.52, 1.70], and it is 1.26 long without that
+    quota, 2: at 1.07 arm "right" stays 8 cm short: its foot is at [-0.31, 1.30, 0.81], its tool got to [-0.60, 2.50, 1.72], and it is 1.26 long without that
+    quota, 2: at 1.10 arm "right" stays 10 cm short: its foot is at [-0.31, 1.30, 0.81], its tool got to [-0.59, 2.51, 1.71], and it is 1.26 long without that
+    quota, 2: at 1.13 arm "right" stays 12 cm short: its foot is at [-0.31, 1.30, 0.81], its tool got to [-0.59, 2.52, 1.70], and it is 1.26 long without that
+ended 1

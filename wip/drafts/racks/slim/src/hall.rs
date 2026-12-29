@@ -1,0 +1,201 @@
+//! The light and the air of the works: what the shaders of the game do with them (`godot/shaders/hearth.gdshaderinc`, `mill_haze.gdshader`), in the same words
+//! and with the same numbers, so that a picture made here is lit as the machine will be, and nobody tunes to a light that will not be there.
+//!
+//! Three things make it. Lamps and fires that are blocks flood their light from cell to cell, a level less for every metre round every corner: it lies
+//! the same on every side of a thing, and never moves. Up to four *hearths* ([`Hearth`]) are fires that live: they light what looks at them, waver, blaze up when
+//! something is poured and sink when a door shuts, and what the flood brought from them wavers with them. And the air is full of soot, which shines round every
+//! hearth and takes away whatever is behind it ([`Haze`]).
+
+use crate::dice::stir;
+use glam::Vec3;
+
+/// The colour of a furnace, near by and far off: the red carries farther.
+pub const NEAR: [f32; 3] = [1.0, 0.50, 0.15];
+pub const AFAR: [f32; 3] = [1.0, 0.33, 0.032];
+
+/// A fire that the whole hall answers to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hearth {
+    pub at: Vec3,
+    /// how far it is felt, in metres
+    pub reach: f32,
+    /// 1 a furnace mouth that a man could walk into
+    pub power: f32,
+    /// how far its door stands open, 0..1
+    pub open: f32,
+    /// how much is being poured in front of it just now, 0..1
+    pub pour: f32,
+    pub seed: u32,
+}
+impl Default for Hearth {
+    fn default() -> Hearth {
+        Hearth { at: Vec3::ZERO, reach: 34.0, power: 1.0, open: 1.0, pour: 0.0, seed: 1 }
+    }
+}
+impl Hearth {
+    /// How much of its light there is just now: 1 as the hall was flooded with, .22 with the door shut, 1.35 with metal running. `calm`: it does not waver.
+    pub fn gain(&self, clock: f32, calm: bool) -> f32 {
+        let s = self.seed as u64;
+        let waver = if calm { 0.0 } else { stir(clock * 2.6, s) * 0.075 + stir(clock * 6.3, s ^ 91) * 0.045 + stir(clock * 0.45, s ^ 17) * 0.05 };
+        // (the whole house breathes with one beat: the blowers)
+        let beat = if calm { 0.0 } else { (clock * std::f32::consts::TAU / 1.1).sin() * 0.018 };
+        ((0.94 + waver + beat) * (0.22 + 0.78 * self.open) + 0.40 * self.pour * (1.0 + waver)).max(0.0)
+    }
+}
+
+/// What the air of a hall is full of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Haze {
+    /// where the hall is: only in there
+    pub lo: Vec3,
+    pub hi: Vec3,
+    /// how much of it to the metre
+    pub thick: f32,
+    /// and how much more under the roof, and how deep that hangs down
+    pub roof: f32,
+    pub hangs: f32,
+    /// what colour it is where no fire is near
+    pub hue: [f32; 3],
+    /// how brightly it shines round a hearth
+    pub glow: f32,
+}
+impl Default for Haze {
+    fn default() -> Haze {
+        Haze { lo: Vec3::splat(-1e3), hi: Vec3::splat(1e3), thick: 0.016, roof: 0.0, hangs: 5.0, hue: [0.020, 0.0066, 0.0007], glow: 10.0 }
+    }
+}
+
+/// Levels fall off by one a metre; the eye wants something nearer to what a lamp does. (`light.gdshaderinc`)
+pub fn lamp_light(l: f32) -> f32 {
+    l / (3.4 - 2.4 * l)
+}
+/// What a face has of the light of its cell by which way it looks: up, before, beside, down.
+pub fn face(n: Vec3) -> f32 {
+    let a = n * n;
+    a.x * 0.74 + a.z * 0.87 + a.y * if n.y > 0.0 { 1.0 } else { 0.52 }
+}
+/// The light of a cell on a face, where there is no sky.
+pub fn light_on(cell: [f32; 3], n: Vec3) -> [f32; 3] {
+    let f = face(n);
+    let dark = [0.0095, 0.0098, 0.0115];
+    [0, 1, 2].map(|i| lamp_light(cell[i]) * (0.74 + 0.26 * f) * 1.05 + dark[i] * f)
+}
+fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The flood of a cell near hearths, as much of it as there is just now. (Only what is warm wavers; a cold lamp beside it does not.)
+pub fn kindle(l: [f32; 3], w: Vec3, fires: &[(Hearth, f32)]) -> [f32; 3] {
+    let mut g = 1.0;
+    for (h, gain) in fires.iter().take(4) {
+        let k = 1.0 - smooth(h.reach * 0.25, h.reach * 0.6, h.at.distance(w));
+        g *= 1.0 + (gain - 1.0) * k;
+    }
+    let warm = ((l[0] - l[2]) * 3.0).clamp(0.0, 1.0);
+    l.map(|v| (v * (1.0 + (g - 1.0) * warm)).min(1.2))
+}
+/// What the hearths throw on a face that looks that way: more on whatever is turned to them, and a little round the corner.
+pub fn fire_on(w: Vec3, n: Vec3, fires: &[(Hearth, f32)]) -> [f32; 3] {
+    let mut sum = [0.0; 3];
+    for (h, gain) in fires.iter().take(4) {
+        let d = h.at - w;
+        let r = d.length();
+        let k = (1.0 - r / h.reach).max(0.0);
+        let side = n.dot(d / r.max(0.05));
+        let much = h.power * gain * k * k / (0.35 + 0.16 * r) * (side.max(0.0) * 0.88 + 0.12 * (1.0 + side.min(0.0)));
+        let far = (r / h.reach * 1.6).min(1.0);
+        for i in 0..3 { sum[i] += much * (NEAR[i] + (AFAR[i] - NEAR[i]) * far); }
+    }
+    sum
+}
+/// The glint of them on something polished (0..1), for whoever looks along `look`: in three steps, as everything here is painted, and which step a square of the
+/// paint takes is a matter of how it lies (`grain`, 0..1, one to a square): or there would be a ring on every floor.
+pub fn glint(w: Vec3, n: Vec3, look: Vec3, polish: f32, grain: f32, fires: &[(Hearth, f32)]) -> [f32; 3] {
+    let mut sum = [0.0; 3];
+    if polish < 0.3 { return sum; }
+    let back = look - n * 2.0 * look.dot(n);
+    for (h, gain) in fires.iter().take(4) {
+        let d = h.at - w;
+        let r = d.length();
+        let k = (1.0 - r / h.reach).max(0.0);
+        let s = back.dot(d / r.max(0.05)).max(0.0).powf(10.0 + 34.0 * polish);
+        let s = ((s * 3.0 + 0.9 * grain).floor() / 3.0) * polish * polish * h.power * gain * k * 1.1;
+        for i in 0..3 { sum[i] += s * (NEAR[i] + (AFAR[i] - NEAR[i]) * 0.3); }
+    }
+    sum
+}
+
+/// So far off haze begins, in metres.
+pub const CLEAR: f32 = 3.0;
+/// So much of a line from `p` along `d` lies between two corners: from where, to where.
+pub fn inside(p: Vec3, d: Vec3, lo: Vec3, hi: Vec3, far: f32) -> (f32, f32) {
+    let inv = d.map(|v| 1.0 / if v.abs() < 1e-5 { 1e-5 } else { v });
+    let (a, b) = ((lo - p) * inv, (hi - p) * inv);
+    let (near, end) = (a.min(b).max_element().max(0.0), a.max(b).min_element().min(far));
+    (near, end.max(near))
+}
+/// What the air does to something of the colour `c` that is `far` away, seen from `eye` along `d`.
+pub fn through(c: [f32; 3], eye: Vec3, d: Vec3, far: f32, fires: &[(Hearth, f32)], z: &Haze) -> [f32; 3] {
+    let (a, b) = inside(eye, d, z.lo, z.hi, far);
+    // (right before one's face there is nothing to be seen of it)
+    let a = a.max(CLEAR);
+    if b <= a { return c; }
+    let mut thick = z.thick * (b - a);
+    if z.roof > 0.0 {
+        let (p, q) = inside(eye, d, Vec3::new(z.lo.x, z.hi.y - z.hangs, z.lo.z), z.hi, far);
+        thick += z.roof * (q - p.max(CLEAR)).max(0.0);
+    }
+    let left = (-thick).exp();
+    let mut sum = [0, 1, 2].map(|i| c[i] * left + z.hue[i] * (1.0 - left));
+    // round every fire it shines: as much as there is of the light all along the line, which one can work out
+    for (h, gain) in fires.iter().take(4) {
+        let t0 = (h.at - eye).dot(d);
+        let off2 = (eye + d * t0 - h.at).length_squared();
+        let near = (off2 + 0.5 + 0.5 * h.power).sqrt();
+        let k = (1.0 - off2.sqrt() / h.reach).max(0.0);
+        let along = (((b - t0) / near).atan() - ((a - t0) / near).atan()) / near;
+        let much = z.glow * z.thick * h.power * gain * along * k * k * k * (-z.thick * (t0.clamp(a, b) - a)).exp();
+        let far = (near / h.reach * 2.4).min(1.0);
+        for i in 0..3 { sum[i] += much * (NEAR[i] + (AFAR[i] - NEAR[i]) * far); }
+    }
+    sum
+}
+
+/// A lamp in air that is full of soot: where, which way it shines, its colour, how strong, how far one sees of that, and how wide it is (the cosine of half its cone;
+/// -1 all round).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cone {
+    pub at: Vec3,
+    pub way: Vec3,
+    pub hue: [f32; 3],
+    pub power: f32,
+    pub reach: f32,
+    pub wide: f32,
+}
+impl Cone {
+    /// Round a lamp that sits on a machine and is felt so far: a halo no larger than a head, or nobody could see what it is there to show.
+    pub fn small(at: Vec3, hue: [f32; 3], reach: f32) -> Cone {
+        Cone { at, way: Vec3::NEG_Y, hue, power: 0.20, reach: (reach * 0.35).min(1.8), wide: -1.0 }
+    }
+    /// What one sees of it on a line from `eye` along `d` that ends after `far` metres, where there is so much soot to the metre: the same sum as round a fire
+    /// ([`through`]), and the cone by which side of the lamp the line goes past it. (`mill_halo.gdshader`)
+    pub fn seen(&self, eye: Vec3, d: Vec3, far: f32, thick: f32) -> [f32; 3] {
+        let h = self.at - eye;
+        let t0 = h.dot(d);
+        let off2 = (h.length_squared() - t0 * t0).max(0.0);
+        let off = off2.sqrt();
+        let (a, b) = ((t0 - self.reach).max(0.3), (t0 + self.reach).min(far));
+        if b <= a || off >= self.reach { return [0.0; 3]; }
+        let near = (off2 + 0.012).sqrt();
+        let along = (((b - t0) / near).atan() - ((a - t0) / near).atan()) / near;
+        let cone = if self.wide > -0.99 {
+            let past = eye + d * t0.clamp(a, b) - self.at;
+            let c = smooth(self.wide - 0.10, self.wide + 0.16, past.dot(self.way) / past.length().max(1e-3));
+            c + (1.0 - c) * (-off * 9.0).exp() + 0.06
+        } else { 1.0 };
+        let k = 1.0 - off / self.reach;
+        self.hue.map(|v| v * self.power * thick * 9.0 * along * k * k * cone)
+    }
+}
+
