@@ -428,6 +428,10 @@ impl Copying {
     pub fn may_be_turned(&self) -> bool {
         matches!(self.form.kind, Kind::True | Kind::Gentle) && self.form.rest == 0
     }
+    /// Who sits there when it is over, in the order in which a station knows them: both of them; or, if it said "moved" on the form, only the new one.
+    pub(super) fn who_looks(&self) -> Vec<Id> {
+        if self.out { vec![self.copy] } else if self.copy != 0 { vec![self.form.of, self.copy] } else { vec![] }
+    }
     /// Which of its pieces it has makes it as good as that, if it is stopped here.
     fn grade_so_far(&self) -> u8 {
         let any = |v: std::ops::RangeInclusive<u32>| v.into_iter().any(|k| self.has >> k & 1 == 1);
@@ -2972,7 +2976,8 @@ impl Stage {
     }
     /// Has one got her with one, before the very machine that is to do it?
     fn stands_before_it_with(&mut self, l: Place, id: Id) -> bool {
-        let with = self.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.bearer() == Some(PLAYER)) || self.get(id).is_some_and(|a| a.pos.distance(self.you.pos) < 12.0);
+        let at = self.get(id).map_or_else(|| Vec3::from(self.soc.whereabouts(id)), |a| a.pos);
+        let with = self.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.bearer() == Some(PLAYER)) || at.distance(self.you.pos) < 14.0;
         with && self.soc.has_a_copyist(l) && self.at_a_desk(l, "copyist").is_ok()
     }
     /// What is on the pane while a bead is in the gate, besides the words: a face, as she has kept it, and the look that it had. Nothing, if it is about nobody.

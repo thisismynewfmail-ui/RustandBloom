@@ -335,9 +335,10 @@ func _what_is_on_the_wire(k: String, q: Dictionary) -> void:
 func _is_somebody(k: String, id: int, it: int, o := {}) -> void:
 	if below:
 		game.shut_all()
+		if it > 0:
+			# ---- they sit there, and there is no menu: whichever one takes is the answer. (Whoever has been moved sits there by herself)
+			d._check("%s: %s" % [k, "she sits there by herself, and looks at one" if k == "moved" else "both of them sit there and look at one"], await d._until(func(): return _of(id).get("stays", false) or _of(it).get("stays", false), 12.0))
 		if it > 0 and k != "moved":
-			# ---- they sit there, and there is no menu: whichever one takes is the answer
-			d._check("%s: both of them sit there and look at one" % k, await d._until(func(): return _of(id).get("stays", false) or _of(it).get("stays", false), 12.0))
 			var why := await _takes(it)
 			d._check("%s: one takes %s out of there%s" % [k, _name(it), "" if why == "" else " (%s)" % why], await d._until(func(): return w.droid(it)["berth"] == "held", 3.0))
 		# ---- and whoever is left there comes up by themselves
@@ -628,6 +629,8 @@ func _double_film() -> void:
 	if DisplayServer.get_name() == "headless":
 		d._because("without a window there is nothing to be looked at")
 		return
+	# (nobody looks before it has begun)
+	game.get_viewport().disable_3d = true
 	if not await _to_the_works():
 		return
 	w.tweak(1, "coins", 200000.0)
@@ -651,6 +654,7 @@ func _double_film() -> void:
 func _pictures(k: String, kind_of: String, times: Array) -> Array:
 	var tour: GDScript = preload("res://scripts/studio_tour.gd")
 	w.live(true, 1.0)
+	game.get_viewport().disable_3d = true
 	var id := await _mine(k, {"class": kind_of, "worn": 0.0, "grade": 4})
 	if not await _signs(id, k, {"ask": false}) or not await _begins(id, k):
 		return []

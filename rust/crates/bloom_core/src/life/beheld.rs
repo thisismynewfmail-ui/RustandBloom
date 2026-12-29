@@ -841,9 +841,18 @@ pub(super) mod tests {
         stand(&mut st, v[0], AT + Vec3::Z * 1.2, AT);
         st.soc.p_mut(v[0]).crowded = 0.3;
         st.soc.pace = 1.0;
-        until(&mut st, 20.0, |_| false);
-        let (c, a) = (st.soc.p(v[0]).crowded, st.get(v[0]).expect("there").elbow);
-        assert!(c > 0.3 && a.is_some(), "it is all the same to them: {c}, {a:?}");
+        // (whichever of the two makes room for the other: afterwards nobody stands too near any more. So it is asked all the while, and not at the end)
+        let mut near = vec![];
+        let mut n = 0;
+        until(&mut st, 20.0, |st| {
+            let (a, b) = (st.get(v[0]).expect("there"), st.get(id).expect("there"));
+            if n % 20 == 0 { near.push(((n as f32 * 0.05).round(), (a.pos - b.pos).length(), a.elbow.is_some(), a.pos - AT, b.pos - AT, a.act, b.act)); }
+            n += 1;
+            false
+        });
+        let c = st.soc.p(v[0]).crowded;
+        eprintln!("{}: {c}\n{near:?}", st.soc.p(v[0]).name());
+        assert!(c > 0.3 && near.iter().any(|q| q.2), "it is all the same to them: {c}");
         // where there is none nothing is any different
         st.dismiss(id);
         until(&mut st, 20.0, |_| false);

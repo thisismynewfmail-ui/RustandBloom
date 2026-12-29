@@ -56,17 +56,16 @@ impl Society {
     pub(super) fn wait_to_be_chosen(&mut self, l: Place, g: &Graph, s: St) -> bool {
         if g.posts[s as usize].id != "copyist" || !self.is_looked_at(l, s) { return false; }
         let there = self.who_sits_there(l, s);
-        let [of, id] = there[..] else { return false };
-        let Some(no) = self.copy_of(l, of).filter(|no| self.copying(*no).is_some_and(|c| c.copy == id && c.run == Run::Over && c.who == PLAYER && c.stays == 0.0)) else { return false };
+        let Some(no) = there.first().and_then(|i| self.copy_of(l, *i)).filter(|no| self.copying(*no).is_some_and(|c| c.who_looks() == there && c.run == Run::Over && c.who == PLAYER && c.stays == 0.0)) else { return false };
         self.look_at_whoever_it_is(no, true);
         true
     }
     /// He has chosen, or has gone away, or has had his time: whoever is still in it is let go of.
     pub(in crate::life) fn are_let_go_of(&mut self, no: u32) {
-        let Some((l, of, id, since)) = self.copying(no).map(|c| (c.lot, c.form.of, c.copy, c.stays)) else { return };
+        let Some((l, both, since)) = self.copying(no).map(|c| (c.lot, c.who_looks(), c.stays)) else { return };
         let Some(s) = self.works.mills.plans.get(&l).and_then(|g| g.find("copyist")) else { return };
         let there = self.who_sits_there(l, s);
-        if there == [of, id] && self.is_looked_at(l, s) && self.clock.t - since < 30.0 * self.pace as f64 { return; }
+        if there == both && self.is_looked_at(l, s) && self.clock.t - since < 30.0 * self.pace as f64 { return; }
         self.look_at_whoever_it_is(no, false);
         if let Some(m) = self.works.mills.at_mut(l) { m.works.flow.cut_short(s); }
     }
@@ -267,10 +266,8 @@ mod tests {
     use crate::life::made::Draft;
     use crate::life::person::{Deed as Did, Role};
 
-    /// One has come all the way down with one of one's own, and signs at the machine itself: she is in its cradle within two minutes, and nobody has sent her up to the scales. When it is over both of them sit there and look
-    /// at one. Whoever is picked up is the answer, and both of them know it; and the other one is let go of, comes up by herself, and has what she came on.
-    #[test]
-    fn one_hands_her_in_at_the_machine_and_chooses_there() {
+    /// Somebody has come all the way down with one of their own, and stands before the machine with her. Who she is, where that is, and which way it looks.
+    fn before_it() -> (Stage, Place, Id, Vec3, Vec3) {
         let (mut s, _, y) = both();
         assert!(s.has_a_works(y));
         let mut st = in_there(s, y, "copyist");
@@ -283,17 +280,36 @@ mod tests {
         st.put_here(of, at);
         st.embody(of);
         assert!(st.whom_to_copy(PLAYER, y).contains(&of));
+        (st, y, of, lever, face)
+    }
+    /// So many seconds, or until that is so: how many it took.
+    fn goes(st: &mut Stage, secs: f32, over: impl Fn(&Society) -> bool) -> Option<f32> {
+        for k in 0..(secs / 0.2) as usize {
+            if over(&st.soc) { return Some(k as f32 * 0.2) }
+            st.tick(0.2);
+            st.events.clear();
+        }
+        None
+    }
+    /// Whoever is left in there comes up by herself, within a day.
+    fn comes_up(st: &mut Stage, y: Place, id: Id) {
+        let from = st.soc.clock.t;
+        while st.soc.p(id).droid.as_deref().is_some_and(|d| d.torso.is_none()) && st.soc.clock.t < from + 1440.0 {
+            let t = st.soc.clock.t + 0.5;
+            st.soc.clock.t = t;
+            st.soc.runs_on(y, t);
+            st.soc.the_copyists();
+        }
+    }
+
+    /// One has come all the way down with one of one's own, and signs at the machine itself: she is in its cradle within two minutes, and nobody has sent her up to the scales. When it is over both of them sit there and look
+    /// at one. Whoever is picked up is the answer, and both of them know it; and the other one is let go of, comes up by herself, and has what she came on.
+    #[test]
+    fn one_hands_her_in_at_the_machine_and_chooses_there() {
+        let (mut st, y, of, lever, face) = before_it();
         st.orders_a_copy(PLAYER, y, Form { of, ..Form::default() }).expect("it is signed");
         assert!(matches!(st.soc.p(of).droid.as_deref().map(|d| (d.berth, d.torso.is_some())), Some((Berth::Line(_, t), false)) if t != super::super::GATE), "she is on the cup already");
         let mine = |s: &Society| s.works.copies.iter().find(|c| c.form.of == of).cloned();
-        fn goes(st: &mut Stage, secs: f32, over: impl Fn(&Society) -> bool) -> Option<f32> {
-            for k in 0..(secs / 0.2) as usize {
-                if over(&st.soc) { return Some(k as f32 * 0.2) }
-                st.tick(0.2);
-                st.events.clear();
-            }
-            None
-        }
         let took = goes(&mut st, 120.0, |s| mine(s).is_some_and(|c| c.run == Run::Works)).expect("nobody begins with her");
         let c = mine(&st.soc).expect("just now");
         eprintln!("she sat in it after {took:.0} seconds, and {} minds it", if c.hands == 0 { "nobody".into() } else { st.soc.p(c.hands).name() });
@@ -310,16 +326,35 @@ mod tests {
         goes(&mut st, 6.0, |_| false);
         assert!(mine(&st.soc).is_some_and(|c| c.stays < 0.0));
         // ---- and she goes up by herself
-        let from = st.soc.clock.t;
-        while st.soc.p(of).droid.as_deref().is_some_and(|d| d.torso.is_none()) && st.soc.clock.t < from + 1440.0 {
-            let t = st.soc.clock.t + 0.5;
-            st.soc.clock.t = t;
-            st.soc.runs_on(y, t);
-            st.soc.the_copyists();
-        }
+        comes_up(&mut st, y, of);
         let (a, b) = (st.soc.p(of).droid.as_deref().expect("made"), st.soc.p(id).droid.as_deref().expect("made"));
         assert!(a.torso.is_some() && a.on && a.owner == PLAYER && a.berth == Berth::Free && st.soc.is_in(of, y), "{:?} {:?}", a.berth, mine(&st.soc));
         assert!(b.on && b.owner == PLAYER && b.berth == Berth::Held(PLAYER));
+    }
+
+    /// It says "moved" on the form, and there is one who looks at one when it is over, and not two: the old one is dark by then, and has gone where such heads go. She is there for as long as one stands before her, and no
+    /// longer than half a minute; and then she comes up on the feet on which the other one went in.
+    #[test]
+    fn whoever_has_been_moved_looks_at_one_by_herself() {
+        let (mut st, y, of, ..) = before_it();
+        // (nobody is there in the flesh just then: where she is stands in the books as well)
+        st.dismiss(of);
+        assert!(st.get(of).is_none());
+        let no = st.orders_a_copy(PLAYER, y, Form { of, kind: Kind::Moved, ..Form::default() }).expect("it is signed");
+        assert!(matches!(st.soc.p(of).droid.as_deref().map(|d| d.berth), Some(Berth::Line(_, t)) if t != super::super::GATE), "she is on the cup already, and nobody has sent her up to the scales");
+        let mine = |s: &Society| s.copying(no).cloned();
+        goes(&mut st, 120.0, |s| mine(s).is_some_and(|c| c.run == Run::Works)).expect("nobody begins with her");
+        goes(&mut st, 320.0, |s| mine(s).is_none_or(|c| c.stays != 0.0)).unwrap_or_else(|| panic!("nobody looks at anybody: {:?}", mine(&st.soc)));
+        let c = mine(&st.soc).expect("just now");
+        assert!(c.out && c.stays > 0.0 && c.who_looks() == [c.copy], "{c:?}");
+        let s = st.soc.works.mills.plans.get(&y).and_then(|g| g.find("copyist")).expect("it stands there");
+        assert_eq!(st.soc.who_sits_there(y, s), [c.copy], "there is nobody beside her");
+        assert!(!st.soc.p(of).wakeful() && st.soc.p(c.copy).wakeful());
+        // ---- nobody says anything, and nobody takes her: then she goes up by herself
+        goes(&mut st, 60.0, |s| mine(s).is_none_or(|c| c.stays < 0.0)).expect("she is let go of");
+        comes_up(&mut st, y, c.copy);
+        let b = st.soc.p(c.copy).droid.as_deref().expect("made");
+        assert!(b.torso.is_some() && b.on && b.owner == PLAYER && st.soc.is_in(c.copy, y), "{:?} {:?}", b.berth, mine(&st.soc));
     }
 
     /// Whenever a press begins a box on the wall says that one is to mind one's hands, and in the lift another one says which floor it is. It is one voice, and it is hers who hangs on the wall there. It does not
