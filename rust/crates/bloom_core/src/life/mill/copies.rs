@@ -344,10 +344,24 @@ mod tests {
         assert!(matches!(st.soc.p(of).droid.as_deref().map(|d| d.berth), Some(Berth::Line(_, t)) if t != super::super::GATE), "she is on the cup already, and nobody has sent her up to the scales");
         let mine = |s: &Society| s.copying(no).cloned();
         goes(&mut st, 120.0, |s| mine(s).is_some_and(|c| c.run == Run::Works)).expect("nobody begins with her");
-        goes(&mut st, 320.0, |s| mine(s).is_none_or(|c| c.stays != 0.0)).unwrap_or_else(|| panic!("nobody looks at anybody: {:?}", mine(&st.soc)));
+        let s = st.soc.works.mills.plans.get(&y).and_then(|g| g.find("copyist")).expect("it stands there");
+        // (how it stands there: how far the job is, who is in it and where each of them is, and whether somebody looks on)
+        let how = |s_: &Society| {
+            let m = s_.works.mills.at(y).expect("a works");
+            let p = &m.works.flow.posts[s as usize];
+            let run = p.run.as_ref().map(|r| (r.t, r.long, r.over, r.toks.iter().map(|t| m.works.flow.get(*t).map(|x| (*t, x.at, x.c.who()))).collect::<Vec<_>>(), r.owes.clone()));
+            format!("{run:?} stuck {} looked at {} there {:?} stays {:?}", p.stuck, s_.is_looked_at(y, s), s_.who_sits_there(y, s), mine(s_).map(|c| (c.run, c.stays, c.out)))
+        };
+        let mut was = vec![];
+        for _ in 0..1600 {
+            if mine(&st.soc).is_none_or(|c| c.stays != 0.0) { break; }
+            st.tick(0.2);
+            st.events.clear();
+            if mine(&st.soc).is_some_and(|c| c.out) { was.push(how(&st.soc)); was.dedup(); }
+        }
+        assert!(mine(&st.soc).is_some_and(|c| c.stays != 0.0), "nobody looks at anybody:\n{}", was.iter().rev().step_by(1).take(60).rev().cloned().collect::<Vec<_>>().join("\n"));
         let c = mine(&st.soc).expect("just now");
         assert!(c.out && c.stays > 0.0 && c.who_looks() == [c.copy], "{c:?}");
-        let s = st.soc.works.mills.plans.get(&y).and_then(|g| g.find("copyist")).expect("it stands there");
         assert_eq!(st.soc.who_sits_there(y, s), [c.copy], "there is nobody beside her");
         assert!(!st.soc.p(of).wakeful() && st.soc.p(c.copy).wakeful());
         // ---- nobody says anything, and nobody takes her: then she goes up by herself

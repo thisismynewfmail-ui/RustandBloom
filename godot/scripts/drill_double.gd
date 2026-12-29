@@ -23,6 +23,7 @@ var entry := Vector3.ZERO
 var heard := {}  # what has been said since it began: by whom, and the words
 var steps := []  # as they are read at the desk, one after the other
 var seen := {}  # how much of the second one there was to be seen, by the step
+var came_on := 6  # how many parts there were to whoever has been brought
 
 
 func _init(drill: Node) -> void:
@@ -96,6 +97,8 @@ func _mine(k: String, o := {}) -> int:
 		await d._until(w.player_ready, 30.0)
 	var id: int = await desks._mine({"class": CLASS[KINDS.find(k)], "model": 0, "grade": 3, "worn": 2.0}.merged(o, true))
 	await d._until(func(): return w.droid(id).get("in_sight", false), 6.0)
+	# (there are makes that have one arm, or none)
+	came_on = _parts(id)
 	return id
 
 
@@ -230,7 +233,7 @@ func _signs(id: int, k: String, o := {}) -> bool:
 
 func _offer(s: Screen) -> String:
 	var o: Dictionary = s._offer()
-	return "%s, %.0f as it is and %.0f as it was, %.0f seconds%s" % [o.get("name", "nothing"), o.get("price", 0.0), o.get("mint", 0.0), o.get("secs", 0.0), "; and as far as each notch %s" % [o["steps"]] if o.get("kind", "") == "part" else ""]
+	return "%s, %.0f as it is and %.0f as it was, %.0f seconds%s" % [o.get("name", "nothing"), o.get("price", 0.0), o.get("mint", 0.0), o.get("secs", 0.0), "; and as far as each notch %s" % [o.get("steps", [])] if o.get("kind", "") == "part" else ""]
 
 
 func _price(s: Screen) -> float:
@@ -357,10 +360,10 @@ func _is_somebody(k: String, id: int, it: int, o := {}) -> void:
 		await _comes_up(k, it if k == "moved" else id)
 	var a: Dictionary = w.droid(id)
 	if k == "moved":
-		d._check("%s: %s has her name, her feet, and is one's own" % [k, _how(it)], w.droid(it)["on"] and _parts(it) == 6 and int(w.droid(it)["owner"]) == 1 and not _name(it).contains("/"))
+		d._check("%s: %s has her name, her feet, and is one's own" % [k, _how(it)], w.droid(it)["on"] and _parts(it) == came_on and int(w.droid(it)["owner"]) == 1 and not _name(it).contains("/"))
 		d._check("%s: and she is nobody's, and dark: %s" % [k, _how(id)], not a["on"] and int(a["owner"]) != 1 and _name(id).ends_with("/1"))
 		return
-	d._check("%s: she has what she came on: %s" % [k, _how(id)], a["on"] and _parts(id) == 6 and int(a["owner"]) == 1)
+	d._check("%s: she has what she came on: %s" % [k, _how(id)], a["on"] and _parts(id) == came_on and int(a["owner"]) == 1)
 	if k == "voice":
 		var n: int = d._slot("voice box")
 		d._check("%s: there is a box in one's bag" % k, n >= 0)
@@ -391,11 +394,11 @@ func _comes_up(k: String, whole: int) -> void:
 	await d._until(w.player_ready, 60.0)
 	var from: float = desks._clock()
 	for go in 12:
-		if _parts(whole) == 6:
+		if _parts(whole) == came_on:
 			break
 		w.sleep(1.0)
 		await d._wait(1.0)
-	d._check("%s: %s has come up again, %.1f hours later, and has what she came on: %s" % [k, _name(whole), (desks._clock() - from) / 60.0, _how(whole)], _parts(whole) == 6 and w.droid(whole)["on"])
+	d._check("%s: %s has come up again, %.1f hours later, and has what she came on: %s" % [k, _name(whole), (desks._clock() - from) / 60.0, _how(whole)], _parts(whole) == came_on and w.droid(whole)["on"])
 	await d._wait(1.0)
 
 
@@ -406,10 +409,13 @@ func _into_the_street(k: String, id: int, it: int) -> void:
 		return
 	var head := it if _parts(it) == 1 else id
 	var walks := id if head == it else it
+	if k == "moved":
+		# (the old one is the property of the house, and has gone the way that is meant for her)
+		head = 0
 	var at: Vector3 = w.feet_of(head)
 	if at == Vector3.ZERO:
 		at = w.head_of(head)
-	if at != Vector3.ZERO and _parts(head) == 1 and w.droid(head)["berth"] != "held":
+	if head > 0 and at != Vector3.ZERO and _parts(head) == 1 and w.droid(head)["berth"] != "held":
 		w.player_at(w.settle(at + (entry - at).normalized() * 0.9 + Vector3(0, 0.4, 0)))
 		await d._until(w.player_ready, 20.0)
 		var why: String = await _takes(head)
@@ -418,14 +424,14 @@ func _into_the_street(k: String, id: int, it: int) -> void:
 	w.player_at(w.settle(entry))
 	await d._until(w.player_ready, 20.0)
 	await d._outside()
-	if w.droid(head)["berth"] == "held":
+	if head > 0 and w.droid(head)["berth"] == "held":
 		w.droid_down(head)
 		d._check("%s: and is set down in the street" % k, await d._until(func(): return w.droid(head)["berth"] == "free" and w.feet_of(head).distance_to(w.player_spot()) < 4.0, 4.0))
 	d._check("%s: %s has come along on her own feet" % [k, _name(walks)], await d._until(func(): return w.feet_of(walks) != Vector3.ZERO and w.feet_of(walks).distance_to(w.player_spot()) < 9.0, 25.0))
 	var two: Array = [w.person(id), w.person(it)]
 	d._check("%s: they are two in the books: %s, %s" % [k, two[0].get("name", "?"), two[1].get("name", "?")], id != it and two[0].get("name", "") != two[1].get("name", "") and two.all(func(q): return not q.is_empty()))
 	for i: int in [head, walks]:
-		if w.droid(i)["on"]:
+		if i > 0 and w.droid(i)["on"]:
 			game.meet(i)
 			var there: bool = await d._until(func(): return game.screen != null and game.screen.age > 0.4, 4.0)
 			d._check("%s: one can talk with %s" % [k, _name(i)], there)
@@ -537,7 +543,7 @@ func _double_half() -> void:
 			w.droid_down(it)
 			await _done_with([id, it])
 			continue
-		d._check("%s: and she has what she came on again: %s" % [where, _how(id)], await d._until(func(): return _parts(id) == 6 and w.droid(id)["on"], 60.0))
+		d._check("%s: and she has what she came on again: %s" % [where, _how(id)], await d._until(func(): return _parts(id) == came_on and w.droid(id)["on"], 60.0))
 		# ---- and the rest of it, another day
 		w.droid_bid(id, "follow")
 		w.player_at(w.settle(entry))
@@ -639,7 +645,7 @@ func _double_others() -> void:
 ## it takes to draw (`SHOT_FPS=20`).
 ##   `kinds=true class=nandroid`  what is done, and with whom. Several (`kinds=true,part class=nandroid,fembot`): one after the other, the first with the first, each on a sheet of their own
 ##   `t=40,52,64`                 at which seconds of it (without that: [constant MOMENTS])
-##   `from=1.8:0:0:52,1.4:0:0.2:62`  from where: so many metres before them, so far to the side, so much higher than their eyes, and how wide one's own are open. The sheet is made from the first of these
+##   `from=1.4:0:0:62,1.8:0:0.2:52`  from where: so many metres before them, so far to the side, so much higher than their eyes, and how wide one's own are open. The sheet is made from the first of these
 ##   `into=/abs/folder`           and every picture by itself, to choose from
 func _double_film() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -683,6 +689,8 @@ func _pictures(k: String, kind_of: String, name: String) -> Array:
 func _looks_on(id: int, name: String) -> Array:
 	var wide: float = Prefs.v["fov"]
 	game.hud.visible = false
+	# (whatever one has in one's hand is not what one has come to see)
+	game.player.hand.scale = Vector3.ONE * 0.001
 	w.live(false, 1.0)
 	# (she sits a metre to the left of the middle, and the other one a metre to the right)
 	var room: Dictionary = {}
@@ -691,7 +699,7 @@ func _looks_on(id: int, name: String) -> Array:
 			room = e
 	var way: Vector3 = room["size"].normalized()
 	var mid: Vector3 = room["at"] + way * 0.45 + Vector3(0, 1.65, 0)
-	var stands: Array = Array(String(game.args.get("from", "1.8:0:0:52")).split(",")).map(func(q): return Array(q.split_floats(":")))
+	var stands: Array = Array(String(game.args.get("from", "1.4:0:0:62")).split(",")).map(func(q): return Array(q.split_floats(":")))
 	var times: Array = Array(String(game.args.get("t", "")).split(",", false)).map(func(q): return float(q))
 	var into := String(game.args.get("into", ""))
 	var pics := []
@@ -732,6 +740,7 @@ func _looks_on(id: int, name: String) -> Array:
 		await game.get_tree().process_frame
 	RenderingServer.render_loop_enabled = true
 	Prefs.v["fov"] = wide
+	game.player.hand.scale = Vector3.ONE
 	for l: String in heard:
 		d._because(l)
 	game.hud.visible = true
