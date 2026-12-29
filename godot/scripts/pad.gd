@@ -59,7 +59,9 @@ func _input(e: InputEvent) -> void:
 	elif e.button_index == JOY_BUTTON_LEFT_STICK:
 		_runs = true
 	elif e.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
-		_send(e.button_index, _wheel(-1 if e.button_index == JOY_BUTTON_LEFT_SHOULDER else 1))
+		# (by the number of the place, and not with the wheel: where no pointer can be caught, that is somebody pointing at something)
+		var way := -1 if e.button_index == JOY_BUTTON_LEFT_SHOULDER else 1
+		_does(e.button_index, "slot%d" % (posmod(int(game.hud.me.get("slot", 0)) + way, 9) + 1), true)
 	elif KEYS.has(e.button_index):
 		_does(e.button_index, KEYS[e.button_index], true)
 

@@ -85,6 +85,8 @@ you fly: Space up, Ctrl down, Shift faster. **J** draws the person you look at i
 capsules at the right (Shift+J picks another capsule), and J again sets them down where you
 point. They will want to know what happened.
 
+![Everything there is, sorted: what is behind the corner of the rifles](docs/img/everything.jpg)
+
 ![Creative mode, with four people in capsules](docs/img/creative.jpg)
 
 **The NPC collar** is in slot 8. Right mouse on a grown person closes it round their neck; the

@@ -1658,10 +1658,16 @@ impl Stage {
 
     // ------------------------------------------------------------- making
 
-    /// Everything a bench offers, and whether the bag can supply it.
+    /// Everything a bench offers, and whether the bag can supply it. At a counter, an altar or a till there is nothing to be made; but in creative
+    /// mode nobody asks for a trade, and there one can make whatever is made at any bench.
     pub fn recipes(&self, bench: block::Id) -> Vec<(usize, bool)> {
         let bag = &self.soc.p(PLAYER).bag;
-        RECIPES.iter().enumerate().filter(|(_, r)| r.station == bench || r.station == 0 && bench == 0).map(|(i, r)| (i, r.take.iter().all(|(id, n)| bag.enough(*id) >= *n as u32))).collect()
+        let any = self.creative && bench != 0 && item::made_at(bench).next().is_none();
+        RECIPES.iter().enumerate().filter(|(_, r)| r.station == bench || any && r.station != 0).map(|(i, r)| (i, r.take.iter().all(|(id, n)| bag.enough(*id) >= *n as u32))).collect()
+    }
+    /// How well the player does something of the sort at a bench: in creative mode, like a master of it.
+    fn deft(&mut self, s: Skill) -> f32 {
+        if self.creative { 1.0 } else { self.me().skill(s) }
     }
     pub fn make(&mut self, recipe: usize) -> bool {
         if recipe >= MEND {
@@ -1674,7 +1680,7 @@ impl Stage {
         for (id, n) in r.take {
             self.me().bag.spend(*id, *n);
         }
-        let skill = self.me().skill(r.skill);
+        let skill = self.deft(r.skill);
         let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c)) as f32 };
         let mut s = Stack::new(r.make.0, r.make.1);
         if let Some(c) = class_of(s.id) {
@@ -1720,7 +1726,7 @@ impl Stage {
         for (id, n) in &need {
             self.me().bag.take(*id, *n);
         }
-        let skill = self.me().skill(Skill::Metal);
+        let skill = self.deft(Skill::Metal);
         let g = self.at_bench.filter(|_| bench).map_or(0, |c| self.grade(c)) as f32;
         if let Some(s) = self.me().bag.slots[slot].as_mut() {
             let was = wear(s);
@@ -1761,7 +1767,7 @@ impl Stage {
         for (i, n) in [(CLOTH, cloth), (LEATHER, leather), (THREAD, 1)] {
             self.me().bag.take(i, n);
         }
-        let k = self.me().skill(Skill::Craft);
+        let k = self.deft(Skill::Craft);
         let q = (3.2 - k * 2.6 + self.rng.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
         let g = crate::body::wardrobe::Garment::make(def, q, &mut self.rng);
         self.me().practise(Skill::Craft, 1.0);

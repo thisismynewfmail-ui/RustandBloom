@@ -4,6 +4,7 @@ extends RefCounted
 
 var d: Node  # `drill.gd`
 var game: Node
+var _bag := []  # as it was before
 
 
 func _init(drill: Node) -> void:
@@ -17,6 +18,7 @@ func parts() -> Array[Callable]:
 
 func _plenty() -> void:
 	var w: BloomWorld = game.world
+	_bag = w.slots("me")
 	await d._press("bag")
 	await d._until(d._shows.bind("bag"), 2.0)
 	d._check("there is no page with everything on it out of creative mode", game.screen.all == null and game.screen.page != game.screen.ALL)
@@ -43,6 +45,23 @@ func _plenty() -> void:
 			d._because("%s has %d places on it: more than one sees at once" % [all.sorts[i]["name"], all.things.size()])
 	d._check("%d sorts of things have %d places between them %s" % [all.sorts.size(), n, bare], bare.is_empty() and n > 500)
 	d._check("there are pictures of what lies there", await d._until(func(): return all.things.all(func(t): return UI.pic(t, w, 40.0) != null), 20.0))
+	# ---- and every drawer there is
+	var drawers := 0
+	var longest := [0.0, ""]
+	bare = []
+	for i in all.sorts.size():
+		for t: Dictionary in w.plenty_laid({"sort": i})["things"].filter(func(q): return q.has("deep")):
+			var from := Time.get_ticks_usec()
+			var v: Dictionary = w.plenty_laid({"sort": t["sort"], "row": t["row"], "ask": t["ask"], "seed": 7})
+			var took := (Time.get_ticks_usec() - from) * 0.001
+			if took > longest[0]:
+				longest = [took, t["called"]]
+			drawers += 1
+			if v["things"].size() < 2:
+				bare.append(t["called"])
+		await d.get_tree().process_frame
+	d._check("behind %d folded corners there is something to choose from %s" % [drawers, bare], bare.is_empty() and drawers > 200)
+	d._because("(what takes longest to lay out is \"%s\": %.1f ms)" % [longest[1], longest[0]])
 	# ---- having it
 	await _empty()
 	await _turn("Timber")
@@ -98,10 +117,22 @@ func _plenty() -> void:
 	await d._click("all:0")
 	var mine: Array = w.slots("me").filter(func(q): return q is Dictionary and q["name"] == it["name"])
 	d._check("a chair of %s is one of theirs in the bag as well" % by["of"][-1][1], mine.size() == 1 and mine[0]["look"] == it["look"] and it["look"] != 0)
+	# ---- a flower, which is bred and not made, and a tree
+	await _turn("Plants")
+	await d._click("all:%d" % _find("flower seed"))
+	d._check("there are flowers in %d colours" % (all.lists[0]["of"].size() if all.lists.size() == 3 else 0), all.lists.size() == 3 and all.lists[0]["any"] == "Any colour" and all.things.size() >= all.lists[0]["of"].size())
+	it = all.things[-1]
+	await d._click("all:%d" % (all.things.size() - 1))
+	d._check("a packet of seed is seed of that very flower: %s" % it["info"], w.slots("me").any(func(q): return q is Dictionary and q["name"] == "flower seed" and q["info"] == it["info"] and q["look"] != 0))
+	await _turn("Plants")
+	await d._click("all:%d" % _find("sapling"))
+	d._check("and there is a sapling of every tree", all.things.size() == 7 and all.things.any(func(t): return t["info"] == "Cherry sapling"))
 	# ---- by its name
 	all.seek("cinderlock rifle")
 	await d._wait(0.2)
 	d._check("a rifle of a certain maker is found by saying so", all.things.size() > 0 and all.things[0]["called"].contains("rifles"))
+	all.seek("cherry tree")
+	d._check("and a tree by what somebody else might call it", all.things.size() > 0 and all.things[0]["info"] == "Cherry sapling")
 	all.seek("no such thing at all")
 	d._check("and what there is not is not", all.things.is_empty())
 	all.seek("")
@@ -110,6 +141,7 @@ func _plenty() -> void:
 	for i in 40:
 		w.plenty_take(all.things[0]["laid"], 0, -1)
 	game.hud.notes.rows.clear()
+	d._check("there is no room left in the bag", w.slots("me").all(func(q): return q is Dictionary))
 	await _turn("Tools")
 	await d._click("all:0")
 	d._check("a full bag takes nothing more, and one is told", await d._until(func(): return game.hud.notes.rows.any(func(q): return "full" in q["text"]), 1.0))
@@ -117,6 +149,7 @@ func _plenty() -> void:
 	d._check("and without creative mode the page is gone", await d._until(func(): return s.all == null and s.page != s.ALL, 1.0))
 	await d._press("bag")
 	await _empty()
+	d._check("and the bag is as it was", w.slots("me").map(func(q): return [q["id"], q["n"]] if q is Dictionary else null) == _bag.map(func(q): return [q["id"], q["n"]] if q is Dictionary else null))
 	await _chest()
 
 
@@ -139,17 +172,26 @@ func _chest() -> void:
 	d._check("and a key back to the chest", await d._until(func(): return s.page != s.ALL and d._lit("plenty"), 1.0))
 	await d._press("bag")
 	w.erase()
+	# ---- and at a till there is something to be made for once
+	d._check("nobody asks for a trade at a till", _id("till") > 0 and w.recipes(_id("till")).size() > 100)
 	await _empty()
 	game.creative(false)
+	d._check("out of creative mode nothing is made there", w.recipes(_id("till")).is_empty())
 
 
-## Nothing in the bag but what is on the belt already.
+## Nothing in the bag but what has been in it all along.
 func _empty() -> void:
-	game.world.creative(true)
-	for i in range(8, 36):
-		game.world.plenty_back(i, 0)
+	d._make_room(_bag)
 	game.world.creative(game.hud.me.get("creative", false))
 	await d._wait(0.3)
+
+
+## The number of a thing, by its name.
+func _id(name: String) -> int:
+	for t: Dictionary in game.world.plenty_laid({"find": name})["things"]:
+		if t["name"] == name:
+			return t["id"]
+	return -1
 
 
 func _sort(name: String) -> int:

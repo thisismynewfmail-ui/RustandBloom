@@ -10,6 +10,10 @@
 else changes: people still see you, remember you, and send for the watch. On the page the gauges go dark behind the word
 CREATIVE, the window over them shuts, and the capsules slide in at the right.
 
+**Benches.** Nobody asks for a trade. Whatever is made or put right turns out as it would for a master (`Stage::deft`), the tailor's table has what androids wear
+as well, and a bench at which nothing is made otherwise (a counter, a till, an altar) offers whatever is made at any of them (`Stage::recipes`). What goes into a thing is
+still needed: the bag has all of it.
+
 **Flying.** The jump key twice within a third of a second takes the player off the ground, and back to it (`aloft` in
 `godot/scripts/player.gd`); jump and crouch are up and down, and whoever comes down to the ground stands on it. In
 `player_move` (`bloom_godot/src/play.rs`) these are the modes 4 and 5: no weight, but walls are walls. Mode 3 is the
@@ -40,11 +44,14 @@ plank. A press opens its drawer; the other button gives one as it comes. In the 
 | part of an android | class, model, grade, paint | one or two of every class; then every model; then every paint |
 | something to wear | which, how worn | one of each; then that one in every colour and pattern it is cut from |
 | furniture and goods | which, whose make, how fine | one of each as they make it at home; then as each people makes it; then for a poor house and for a rich one |
+| flowers, and their seed | colour, shape, petals | one of every colour that breeds true, and whatever has been raised in this world already |
+| a sapling | the tree, whose leaves | every tree; then that one crossed with every other |
 | a block | | all of them |
 
 *Others* lays out others that are alike in all that has been said. What is taken is the very one that lay there, down to its paint: whose make it is, for
 which house and which copy goes into the bag with it (`Stack::make`), and out again when it is set down, and the bag shows it like that.
-A weapon comes with something to feed it with.
+A weapon comes with something to feed it with. A flower is laid out by its genes (`plant::ordered`), and is entered in the register of the world the moment
+somebody has it (`Society::raised`): from then on it is a strain like any other, and can be crossed.
 
 **Words.** Every word has to say something: what a thing is called, what stands on its place or its page, or what one could ask of it. "cinderlock rifle",
 "yukimori chair", "porcelain nandroid arm", "ragged kimono" and "rifle ammo" all find something. `ALSO` has what else people call things.
