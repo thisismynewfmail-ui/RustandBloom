@@ -1230,7 +1230,7 @@ impl Land {
                     let y = (t.h2.at(j) as i32).div_euclid(2) + 1;
                     match t.tile.at(j) {
                         GREEN => col.set(a, y, b, AIR),
-                        WILD => for q in y - 4..=y + 4 {
+                        WILD => for q in y - 16..=y + 16 {
                             if matches!(fast()[id(col.get(a, q, b)) as usize].kind, crate::world::block::Kind::Plant) { col.set(a, q, b, AIR) }
                         },
                         _ => {}
@@ -1247,7 +1247,9 @@ impl Land {
             let mut y = t.stands_at(*kind, j);
             if heap && t.tile.at(j) == WILD {
                 // (out at the edge of a town the ground is as high as it has always been, and not as high as the town would have it)
-                if let Some(q) = (y as i32 - 4..=y as i32 + 4).rev().find(|q| full_opaque(col.get(lx, q - 1, lz)) && passable(col.get(lx, *q, lz))) { y = q as f32 }
+                let (from, free) = (y as i32, |q: i32| passable(col.get(lx, q, lz)));
+                let on = if free(from) { (from - 16..=from).rev().find(|q| full_opaque(col.get(lx, q - 1, lz))) } else { (from..=from + 16).find(|q| free(*q)) };
+                y = on.unwrap_or(from) as f32;
             }
             let tier = t.tier_of(x.floor() as i32, z.floor() as i32).round().clamp(0.0, 4.0) as u8;
             push_prop(col, *kind, [*x, y, *z], -face * std::f32::consts::FRAC_PI_2, c, tier, hash(t.seed, &[k as i64]));
@@ -1576,7 +1578,9 @@ mod tests {
                 let Some(q) = cols[&(wx >> 5, wz >> 5)].props.iter().find(|q| q.kind == *kind && (q.pos[0] - x).abs() + (q.pos[2] - z).abs() < 0.01) else { hangs.push(format!("none at {wx} {wz}")); continue };
                 n += 1;
                 let (foot, by_the_books) = (q.pos[1], t.stands_at(*kind, j));
-                if (foot - by_the_books).abs() > 4.0 || passable(at(wx, foot.ceil() as i32 - 1, wz)) || !passable(at(wx, foot.floor() as i32, wz)) && foot.fract() == 0.0 {
+                // (whoever lies in one is looked for so far above and below where they are by the books: `Stage::the_thing`)
+                let far = if *kind == props::p::HEAD_HEAP { 7.0 } else { 16.0 };
+                if (foot - by_the_books).abs() > far || passable(at(wx, foot.ceil() as i32 - 1, wz)) || !passable(at(wx, foot.floor() as i32, wz)) && foot.fract() == 0.0 {
                     hangs.push(format!("at {wx} {foot} {wz}, by the books {by_the_books}, tile {}, held {}", t.tile.at(j), t.hold.at(j)));
                 }
                 for (a, b) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (wx + a, wz + b))).filter(|q| matches!(t.tile_at(q.0, q.1), GREEN | WILD)) {
