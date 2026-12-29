@@ -250,7 +250,7 @@ func _mill_limbs() -> void:
 	_look(took["at"])
 	d._check("the belt says that it could hang there again", await d._until(func(): return p.aimed.get("hand", "") == "Hang it up", 2.0))
 	await _press("alt")
-	d._check("and there it hangs", await d._until(func(): return not p._held().get("part", false), 2.0) and _there("limb", "kept", "pegs").size() == v.size())
+	d._check("and there it hangs", await d._until(func(): return not p._held().get("part", false) and _there("limb", "kept", "pegs").any(func(q): return q["at"].distance_to(took["at"]) < 0.6), 3.0))
 	# ---- off a belt, if anything lies on one
 	await _to(Vector3(6.6, -13.0, 21.7) if _black else Vector3(9.0, -13.0, 20.0))
 	await _empty()
@@ -414,6 +414,9 @@ func _off_the_wall(but: Array, talk: bool) -> int:
 		w.player_at(w.works_spot(Vector3(own.x, -46.0, own.z + 2.2), false))
 		await d._wait(0.3)
 		if not await _on(q["tok"], q["id"], 4.0) or p.aimed.get("dist", 9.0) >= 3.2:
+			continue
+		# (one that is awake, if there is any: the others have nothing to say)
+		if not "awake" in p.aimed["sub"] and q != v.back():
 			continue
 		d._check("one of them: %s, %s" % [p.aimed["name"], p.aimed["sub"]], "pressed" in p.aimed["sub"])
 		if talk:

@@ -267,6 +267,8 @@ struct Rider {
     blind: u8,
     peek: f32,
     dist: f32,
+    /// it was one of many in the last picture: whether those are to be seen is asked for all of them at once (`works_many.rs`)
+    among: bool,
     tick: u32,
     owed: f32,
     /// what holds it, and how, as it was worked out last
@@ -302,7 +304,7 @@ impl Rider {
         let seed = mix(tok as u64 ^ 0x71DE);
         let r = |n: u32| (seed >> n & 255) as f32 / 255.0;
         Rider {
-            beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, tick: seed as u32, owed: 0.0,
+            beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, among: false, tick: seed as u32, owed: 0.0,
             held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None, mouth: None,
         }
     }
@@ -313,9 +315,11 @@ impl Rider {
     /// Is anything of it to be seen? One looks for its middle and its top, a few times a second, and believes the second time that there is nothing.
     fn looked_for(&mut self, m: &Moment, mid: Vec3, high: f32, dt: f32) {
         self.dist = mid.distance(m.eye);
+        if self.among { (self.shown, self.blind, self.peek) = (true, 0, 0.0); return; }
         self.peek -= dt;
         if self.peek > 0.0 { return; }
-        self.peek = if self.dist < 18.0 { 0.11 } else { 0.24 } + (self.seed % 7) as f32 * 0.01;
+        // (of what is far off and behind something it is enough to know it a moment later)
+        self.peek = if self.dist < 18.0 { 0.11 } else if self.shown { 0.24 } else { 0.38 } + (self.seed % 7) as f32 * 0.01;
         let behind = self.dist > 6.0 && (mid - m.eye).dot(m.facing) < -0.2 * self.dist;
         let open = !behind && self.dist < FAR && (self.dist < 2.5 || [0.0, high, -high].iter().any(|y| m.shows(mid + Vec3::Y * *y)));
         self.blind = if open { 0 } else { (self.blind + 1).min(9) };
@@ -629,7 +633,8 @@ impl Ways {
         let up = (tall / 1.65 - 1.0) * 0.26;
         let every = r.every();
         // (across the shaft one sees that somebody hangs there, and whose colours they have; and when the frame swings, they swing)
-        if r.shown && self.is_far_across(h, m, p, who, r) {
+        r.among = r.shown && self.is_far_across(h, m, p, who, r);
+        if r.among {
             if r.tick % every == 0 {
                 let (owed, shakes, yaw) = (std::mem::take(&mut r.owed), rough(r), yaw_of(r.at.transform_vector3(Vec3::NEG_Z)));
                 r.swing.step(owed, r.at.translation.into(), yaw, 1.35, 0.38, shakes);
@@ -725,7 +730,8 @@ impl Ways {
         let seat = r.at * Affine3A::from_translation(Vec3::Y * 0.08) * Affine3A::from_quat(lean) * Affine3A::from_translation(Vec3::Y * (cup::NECK - 0.08));
         if let Some(q) = self.parts.get(yard.of[r.tr as usize] as usize).and_then(|p| p.as_ref()) {
             let of = works_many::Place { no: yard.of[r.tr as usize] as u32, lo: q.lo, hi: q.hi, mid: 0.12 };
-            if self.is_one_of_many(h, m, of, id, r.dist, &seat) { return; }
+            r.among = self.is_one_of_many(h, m, of, id, r.dist, &seat);
+            if r.among { return; }
         }
         m.holds(id, h.key(2) | WAY, Milled { room: h.room, held: Held { seat, neck: true, fight: 0.25, sees: sees.map(|q| h.room.inverse().transform_point3(q)), ..Default::default() }, every: r.every(), ..Default::default() });
     }
@@ -846,7 +852,8 @@ impl Ways {
         let of = self.room_of(h, st);
         if let Some(id) = who {
             // (whoever lies there with arms and legs moves them, however far off)
-            if matches!(p.what, What::Head | What::Cube) && self.is_one_of_many(h, m, of, id, r.dist, &at) { return; }
+            r.among = matches!(p.what, What::Head | What::Cube) && self.is_one_of_many(h, m, of, id, r.dist, &at);
+            if r.among { return; }
             let on = m.cast.told(id).is_some_and(|q| q.make.is_some_and(|k| k.on));
             if p.what == What::Head {
                 // (on a shelf nothing about them changes but their face)
@@ -871,7 +878,8 @@ impl Ways {
         };
         let key = mix(key ^ (p.tok as u64) << 32);
         let far = r.asks.is_none() && r.dist > if self.many.has(key) { works_many::NEAR } else { works_many::FAR };
-        if far && self.many.far(key, of, || look, &(at * own), m.floor) {
+        r.among = far && self.many.far(key, of, || look, &(at * own), m.floor);
+        if r.among {
             if r.held.take().is_some() { m.gone(h, p); }
             r.drawn = None;
             return;
