@@ -689,7 +689,13 @@ impl Rig {
         let long = upto[M];
         let mut k = 0;
         let mut d = (line[1] - line[0]).normalize_or(Vec3::Y);
-        let mut side = across(d).0;
+        // (a neck that may not turn over on the way lies by the left and right of the place it grows out of, all along: or its joints would turn about themselves whenever it is bent another way)
+        let own = self.arms.iter().enumerate().find(|(k, a)| a.foot == c.a.0 && a.tool == c.b.0 && self.shortest.contains(k)).map(|_| {
+            let foot = &self.bones[c.a.0 as usize];
+            (bones[foot.on as usize] * foot.rest).transform_vector3(Vec3::NEG_X)
+        });
+        let lies = |d: Vec3, side: Vec3| own.map_or(side, |x| (x - d * x.dot(d)).normalize_or(side));
+        let mut side = lies(d, across(d).0);
         let live = c.live * p.rate + now.live;
         // (its links keep their size, and come out of the drum one after the other)
         let pitch = (c.long / n as f32).max(long / n as f32);
@@ -703,14 +709,14 @@ impl Rig {
             while k + 1 < M && s > upto[k + 1] {
                 k += 1;
                 d = (line[k + 1] - line[k]).normalize_or(d);
-                side = (side - d * side.dot(d)).normalize_or(across(d).0);
+                side = lies(d, (side - d * side.dot(d)).normalize_or(across(d).0));
             }
             let mut q = line[k] + d * (s - upto[k]);
             // (which way it lies goes over from one piece of the line to the next: or it would turn with a jerk as it comes past a corner)
             let u = ((s - upto[k]) / (upto[k + 1] - upto[k]).max(1e-5)).clamp(0.0, 1.0);
             let next = if u > 0.5 && k + 1 < M { line[k + 2] - line[k + 1] } else if u < 0.5 && k > 0 { line[k] - line[k - 1] } else { d };
             let d = d.lerp(next.normalize_or(d), (u - 0.5).abs()).normalize_or(d);
-            let side = (side - d * side.dot(d)).normalize_or(side);
+            let side = lies(d, (side - d * side.dot(d)).normalize_or(side));
             let t = (s / long.max(0.01)).clamp(0.0, 1.0);
             if now.wave[1] != 0.0 {
                 let u = 1.0 - ((t - now.wave[0]) / 0.16).abs();

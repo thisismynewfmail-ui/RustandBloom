@@ -36,8 +36,9 @@ struct Glove {
     q: Quat,
     roll: f32,
     at: Vec3,
-    /// it goes round with the rail; if not, it is about something in the room, and the rail has to wait
+    /// it goes round with the rail; if not, it is about something in the room, and the rail has to wait. And how far round that was when it was said where it is
     rides: bool,
+    ring: f32,
     /// what it has
     has: Option<(u8, Grip)>,
 }
@@ -57,8 +58,12 @@ struct Porter<'a> {
     /// how far it has been let down, or drawn up
     wheel: f32,
     him: Id,
-    /// how far he leans to their right and over them just now
+    /// how far he leans to their right and over them just now; how he is turned with that; and both of them before he began to, and when that was and how long it took
     lean: Vec3,
+    bent: Quat,
+    was: (Vec3, Quat, f32, f32),
+    /// the last time the rail went round: when, for how long, from where to where, and how
+    round: (f32, f32, [f32; 2], Ease),
     /// which of their things are in their left hand, in their right, and in the bag
     hand: [Option<u8>; 2],
     bag: Vec<u8>,
@@ -78,6 +83,8 @@ struct Porter<'a> {
     next: f32,
     /// the last time anybody said anything, so that nobody talks into it
     said: std::cell::Cell<f32>,
+    /// until when his cap turns to what it is turned to; and where that is
+    eyes: std::cell::Cell<(f32, Vec3)>,
 }
 
 /// What somebody has with them when they come to him, and how they have it: which of the things in the left hand, which in the right, which of them in the bag; the bag itself, if it is one of the things; which
@@ -183,6 +190,10 @@ fn world(at: Vec3, q: Quat) -> Affine3A {
 fn yaw(deg: f32) -> Quat {
     Quat::from_rotation_y(deg.to_radians())
 }
+fn soft(u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
 
 impl<'a> Porter<'a> {
     // ------------------------------------------------------------- how it begins
@@ -200,7 +211,7 @@ impl<'a> Porter<'a> {
             let (o, q) = rests(i);
             let x = if i < 6 { Affine3A::from_rotation_translation(yaw(STANDS[i]), RAIL.into()) } else { Affine3A::from_translation(WAIST.into()) } * Affine3A::from_rotation_translation(q, o);
             let (_, q, at) = x.to_scale_rotation_translation();
-            Glove { h: s.hand(a), tool: rig.arms[a].tool, f, side: if WHOSE[i].1 { 1.0 } else { -1.0 }, big: rig.arms[a].l3 / hands::HOLD, q, roll, at, rides: i < 6, has: None }
+            Glove { h: s.hand(a), tool: rig.arms[a].tool, f, side: if WHOSE[i].1 { 1.0 } else { -1.0 }, big: rig.arms[a].l3 / hands::HOLD, q, roll, at, rides: i < 6, ring: 0.0, has: None }
         }).collect();
         for b in CAR { s.mine(rig.bone(b)); }
         for b in BAG.into_iter().chain(LINING).chain(["brush", "tag"]) { let b = rig.bone(b); s.mine(b); s.shown(b, 0.0, 0.0, false); }
@@ -211,7 +222,7 @@ impl<'a> Porter<'a> {
         // ---- what they have, and where
         let Brings { hand, bag, whole, kind, has_bag, wrist } = Brings::of(j, &mut s.dice);
         let slow = 0.74 + 0.36 * j.cruel;
-        Porter { rig, j, p, k, slow, g, ring: 0.0, wheel: 0.0, him, lean: Vec3::ZERO, hand, bag, whole, kind, has_bag, deg: 0.0, wrist, fights: if j.awake { j.fight } else { 0.0 }, stoop: (1.02 * k - Plate::low(j) * k + 0.14 - 1.12).clamp(-0.62, 0.0) * 0.92, next: 0.0, said: std::cell::Cell::new(-9.0) }
+        Porter { rig, j, p, k, slow, g, ring: 0.0, wheel: 0.0, him, lean: Vec3::ZERO, bent: Quat::IDENTITY, was: (Vec3::ZERO, Quat::IDENTITY, -9.0, 1.0), round: (-9.0, 1.0, [0.0; 2], Ease::Line), hand, bag, whole, kind, has_bag, deg: 0.0, wrist, fights: if j.awake { j.fight } else { 0.0 }, stoop: (1.02 * k - Plate::low(j) * k + 0.14 - 1.12).clamp(-0.62, 0.0) * 0.92, next: 0.0, said: std::cell::Cell::new(-9.0), eyes: std::cell::Cell::new((-9.0, plate::AT.into())) }
     }
 
     // ------------------------------------------------------------- where things are
@@ -259,6 +270,74 @@ impl<'a> Porter<'a> {
     fn shoulder(&self, a: usize) -> Vec3 {
         if a < 6 { self.round_at(STANDS[a] + self.ring, ROUND, -0.09) } else { let x = if a == R { 1.0 } else { -1.0 }; Vec3::from(WAIST) + self.lean + Vec3::from(SHOULDER) * Vec3::new(x, 1.0, 1.0) }
     }
+    /// How far round the rail is at that moment.
+    fn ring_at(&self, t: f32) -> f32 {
+        let (t0, secs, [a, b], e) = self.round;
+        a + (b - a) * e.at((t - t0) / secs.max(0.02))
+    }
+    /// How a shoulder hangs at that moment: an arm turns about the up and down of it, and one of his own hangs from him, however he leans.
+    fn hung_in(&self, a: usize, t: f32) -> Affine3A {
+        let down = Quat::from_rotation_x(PI);
+        if a < 6 { let phi = yaw(STANDS[a] + self.ring_at(t)); return world(self.rail() + phi * Vec3::new(0.0, -0.090, -ROUND), phi * down); }
+        let (lean, bent, t0, secs) = self.was;
+        let k = soft((t - t0) / secs.max(0.02));
+        world(Vec3::from(WAIST) + lean.lerp(self.lean, k), bent.slerp(self.bent, k)) * world(Vec3::from(SHOULDER) * Vec3::new(if a == R { 1.0 } else { -1.0 }, 1.0, 1.0), down)
+    }
+    /// How far its elbow goes in one picture at the most, and its hand; and how much of the way they are where they should not be: if its wrist goes there from where it is (`car`: to a place
+    /// that goes round with the rail) on that bow.
+    #[allow(clippy::too_many_arguments)]
+    fn swing(&self, a: usize, secs: f32, e: Ease, to: Vec3, car: bool, bow: Vec3) -> [f32; 3] {
+        let q = &self.rig.arms[self.g[a].h.arm];
+        let (from, rides, on, t0) = (self.g[a].at, self.g[a].rides && a < 6, self.g[a].ring, self.t(a));
+        let pictures = (secs * 30.0).max(1.0);
+        let n = (pictures.round() as usize).clamp(4, 15);
+        let mut was: Option<(Vec3, Vec3)> = None;
+        let (mut elbow, mut hand, mut ill) = (0.0f32, 0.0f32, 0.0f32);
+        for i in 0..=n {
+            let u = i as f32 / n as f32;
+            let m = e.at(u);
+            let hung = self.hung_in(a, t0 + u * secs);
+            let ring = if a < 6 { self.ring_at(t0 + u * secs) } else { 0.0 };
+            let there = |p: Vec3, goes: bool, on: f32| if goes { self.rail() + yaw(ring - on) * (p - self.rail()) } else { p };
+            let w = there(from, rides, on).lerp(there(to, car, self.ring), m) + bow * (4.0 * m.clamp(0.0, 1.0) * (1.0 - m.clamp(0.0, 1.0)));
+            let l = hung.inverse().transform_point3(w);
+            let (r, y) = (l.x.hypot(l.z) - q.lead, l.y - q.lift);
+            let far = r.hypot(y).clamp((q.l1 - q.l2).abs() + 0.01, q.l1 + q.l2 - 0.004);
+            let k = y.atan2(r) + q.bend * ((q.l1 * q.l1 + far * far - q.l2 * q.l2) / (2.0 * q.l1 * far)).clamp(-1.0, 1.0).acos();
+            let e = hung.transform_point3(Quat::from_rotation_y((-l.x).atan2(-l.z)) * Vec3::new(0.0, q.lift + k.sin() * q.l1, -q.lead - k.cos() * q.l1));
+            if let Some((b, v)) = was { (elbow, hand) = (elbow.max((e - b).length()), hand.max((w - v).length())); }
+            was = Some((e, w));
+            // (before them, as far as one can still think that it is about them; or in his chest. His own two have to do with them, and are told each time how they go)
+            for (p, k) in [(w, 1.0f32), (e, 1.0), (w.lerp(e, 0.5), 0.7)].into_iter().take(if a < 6 { 3 } else { 0 }) {
+                let d = p - Vec3::from(plate::AT);
+                if d.x.abs() < 0.42 * self.k && d.z > -1.45 && d.z < 0.30 && p.y > 0.45 * self.k && p.y < self.j.tall + 0.30 { ill += k * if d.z > -0.32 { 4.0 } else if d.z > -0.65 { 1.5 } else { 0.4 }; }
+                let d = p - Vec3::from(WAIST) - self.lean;
+                if d.x.abs() < 0.34 && d.z.abs() < 0.24 && (-0.05..1.30).contains(&d.y) { ill += k * 0.6; }
+            }
+        }
+        [elbow * n as f32 / pictures, hand * n as f32 / pictures, ill / n as f32]
+    }
+    /// Whoever goes by right under their own shoulder with a hand has the elbow on the other side of them within a blink; and nobody passes with a hand before whoever stands there, but over
+    /// them. So a hand goes round the one and over the other: this is the bow on which it does, the one it was to go on, or the nearest to it that will do.
+    fn round_itself(&self, a: usize, secs: f32, e: Ease, to: Vec3, car: bool, bow: P3) -> P3 {
+        let bow = Vec3::from(bow);
+        // (a hand's breadth is no way)
+        if (to - self.g[a].at).length() < 0.30 && !(car && a < 6) { return bow.into(); }
+        let was @ [elbow, hand, ill] = self.swing(a, secs, e, to, car, bow);
+        // (whoever is quick may swing it quickly)
+        let easy = (1.3 / (secs * 30.0).max(1.0)).max(0.11);
+        if elbow < easy && ill < 0.03 { return bow.into(); }
+        let much = |v: [f32; 3], by: Vec3| (v[0] - easy).max(0.0) * 6.0 + (v[1] - hand.max(0.20)).max(0.0) * 9.0 + v[2] * 5.0 + by.length() * 0.35;
+        let mut best = (much(was, Vec3::ZERO), Vec3::ZERO);
+        let mut tries = |by: Vec3| { let m = much(self.swing(a, secs, e, to, car, bow + by), by); if m < best.0 { best = (m, by); } best.1 };
+        let mut over = Vec3::ZERO;
+        if ill >= 0.03 { for up in [0.35f32, 0.70, 1.05] { over = tries(Vec3::Y * up); } }
+        // (first which way, and then how far)
+        let mut round = over;
+        for i in 0..8 { let q = i as f32 * PI / 4.0; round = tries(over + Vec3::new(q.cos(), 0.0, q.sin()) * 0.42); }
+        for k in [0.5f32, 1.6] { tries(over + (round - over) * k); }
+        (bow + best.1).into()
+    }
     /// A place on the round of the rail: so many degrees, so far out, so much over it.
     fn round_at(&self, deg: f32, r: f32, y: f32) -> Vec3 {
         self.rail() + yaw(deg) * Vec3::new(0.0, y, -r)
@@ -285,6 +364,7 @@ impl<'a> Porter<'a> {
     fn goes(&mut self, s: &mut Score, a: usize, secs: f32, x: Affine3A, e: Ease, arc: P3) {
         let l3 = self.rig.arms[self.g[a].h.arm].l3;
         let (_, q, at) = x.to_scale_rotation_translation();
+        let arc = self.round_itself(a, secs, e, at, false, arc);
         let (d, r) = aim(q);
         let g = &mut self.g[a];
         // (it never goes the long way round)
@@ -309,7 +389,6 @@ impl<'a> Porter<'a> {
     fn waits(&mut self, s: &mut Score, a: usize, secs: f32) {
         s.wait(&mut self.g[a].h, secs);
     }
-    /// How it would stand to have hold of something that is there, like that: the best of the ways there are, for an arm that comes from where this one comes from.
     /// How something comes to lie on the grating, `deg` round or otherwise: so that a hand gets at it from where that arm comes from, and with its elbow out to the side, and not before whoever stands there.
     fn lies_there(&self, i: u8, at: Vec3, turn: Quat, deg: f32) -> Quat {
         let a = self.who(0);
@@ -318,6 +397,7 @@ impl<'a> Porter<'a> {
         let d = [deg + 180.0, deg - 62.0, deg + 62.0, deg].into_iter().max_by(|a, b| wrist(*a).total_cmp(&wrist(*b))).expect("there are four");
         yaw(d) * turn
     }
+    /// How it would stand to have hold of something that is there, like that: the best of the ways there are, for an arm that comes from where this one comes from.
     fn holds(&self, a: usize, i: u8, x: Affine3A) -> (Grip, Affine3A) {
         let from = self.shoulder(a);
         let q = self.thing(i);
@@ -395,6 +475,7 @@ impl<'a> Porter<'a> {
     fn folds(&mut self, s: &mut Score, a: usize, secs: f32, arc: P3) {
         let (at, way, roll) = rest_of(self.rig, a);
         let (o, q) = rests(a);
+        let arc = self.round_itself(a, secs, Ease::Soft, Vec3::from(WAIST) + o, false, arc);
         let g = &mut self.g[a];
         let r = roll + 360.0 * ((g.roll - roll) / 360.0).round();
         let t = g.h.t;
@@ -409,6 +490,7 @@ impl<'a> Porter<'a> {
 
     /// The rail goes on by a sixth (or by `n` of them): all six with it. Says when it stands.
     fn turns(&mut self, s: &mut Score, t: f32, secs: f32, n: f32, e: Ease) -> f32 {
+        self.round = (t, secs, [self.ring, self.ring - 60.0 * n], e);
         self.ring -= 60.0 * n;
         for b in CAR { s.go(self.part(b), Dof::RY, t, secs, self.ring, e); }
         let rail = self.rail();
@@ -418,6 +500,7 @@ impl<'a> Porter<'a> {
             // (a glove that goes round turns with its arm)
             g.q = yaw(-60.0 * n) * g.q;
             g.at = rail + yaw(-60.0 * n) * (g.at - rail);
+            g.ring -= 60.0 * n;
             let r = aim(g.q).1;
             g.roll = r + 360.0 * ((g.roll + 60.0 * n - r) / 360.0).round();
             s.roll(&s.hand_at(g.h.arm, t), g.roll, secs, e);
@@ -435,12 +518,13 @@ impl<'a> Porter<'a> {
         let l3 = self.rig.arms[self.g[a].h.arm].l3;
         let (phi, rail) = (yaw(STANDS[a] + self.ring), self.rail());
         let (d, r) = aim(q);
+        let bow = self.round_itself(a, secs, e, rail + phi * at, true, [0.0; 3]);
         let g = &mut self.g[a];
         let r = r + 360.0 * ((g.roll - r) / 360.0).round();
         s.point(&g.h, Way::With(car, phi.inverse() * d), secs);
         s.roll(&g.h, r, long, Ease::Soft);
-        s.to(&mut g.h, Spot::On(car, at + phi.inverse() * (q * (Vec3::NEG_Y * l3))), secs, e);
-        (g.q, g.roll, g.at, g.rides) = (q, r, rail + phi * at, true);
+        s.over(&mut g.h, Spot::On(car, at + phi.inverse() * (q * (Vec3::NEG_Y * l3))), secs, e, bow);
+        (g.q, g.roll, g.at, g.rides, g.ring) = (q, r, rail + phi * at, true, self.ring);
     }
     /// It hangs as it does when nothing is asked of it, wherever the rail has got to.
     fn hangs(&mut self, s: &mut Score, a: usize, secs: f32) {
@@ -477,12 +561,29 @@ impl<'a> Porter<'a> {
         let y = if z < -0.05 && x.abs() < 0.30 { self.stoop } else { 0.0 };
         for (d, v) in [(Dof::X, x), (Dof::Y, y), (Dof::Z, z), (Dof::RX, -bow), (Dof::RZ, tilt), (Dof::RY, round)] { s.go(self.him, d, t, secs, v, e); }
         s.sound(t + secs * 0.3, "arm.mill.joint", Spot::On(self.him, Vec3::ZERO), 0.30, 0.8);
+        self.was = (self.lean, self.bent, t, secs);
         self.lean = Vec3::new(x, y, z);
+        self.bent = yaw(round) * Quat::from_rotation_z(tilt.to_radians()) * Quat::from_rotation_x((-bow).to_radians());
     }
-    /// The cap turns to something.
+    /// The cap turns to something: as soon as it has done with the last, and from behind him to before him, or the other way, round by the side.
     fn minds(&self, s: &mut Score, t: f32, at: Spot) {
-        s.heeds(self.part("peg"), t, 0.4, Some(at), 95.0, 16.0);
-        s.heeds(self.part("horn"), t + 0.1, 0.4, Some(at), 60.0, 20.0);
+        let (last, was) = self.eyes.get();
+        let to = match at {
+            Spot::At(p) => p,
+            Spot::Limb(j, _) => self.body().pos(j),
+            Spot::Thing(i, _) => (0..8).find(|a| self.g[*a].has.is_some_and(|h| h.0 == i)).map_or(if self.hand.contains(&Some(i)) { plate::AT.into() } else { TRAY.into() }, |a| self.g[a].at),
+            _ => plate::AT.into(),
+        };
+        let mut t = t.max(last);
+        let turns = |s: &mut Score, t: f32, secs: f32, at: Spot| { s.heeds(self.part("peg"), t, secs, Some(at), 95.0, 16.0); s.heeds(self.part("horn"), t + 0.1, secs, Some(at), 60.0, 20.0); };
+        let behind = |p: Vec3| p.z > WAIST[2] - 0.15;
+        if behind(was) != behind(to) {
+            let x = if behind(was) { was.x } else { to.x };
+            turns(s, t, 0.26, Spot::At(Vec3::new(1.7f32.copysign(x), 1.8, 0.0)));
+            t += 0.27;
+        }
+        turns(s, t, 0.40, at);
+        self.eyes.set((t + 0.41, to));
     }
     /// He says something: the bellows go, and the cap nods to it. (Not into what somebody else is saying.)
     fn says(&self, s: &mut Score, t: f32, about: &'static str) {
@@ -582,29 +683,39 @@ impl<'a> Porter<'a> {
     fn in_hand(&self, b: &Body, w: usize, i: u8) -> Affine3A {
         held_in(&self.thing(i), b.pos([J::HandL, J::HandR][w]), self.deg)
     }
-    /// The cap is taken off to them, and one sees what is under it; and it is put on again.
+    /// The cap is lifted to them, and one sees what is under it; and it is put on again.
     fn greets(&mut self, s: &mut Score, t: f32) {
         let a = R;
         self.until(a, t);
         let (peg, cap) = (self.part("peg"), self.part("cap"));
-        // (by the brim: the hand comes from the side)
-        let at = Vec3::from(WAIST) + self.lean + Vec3::new(0.175, 1.36, 0.01);
-        let hold = world(at + Vec3::new(0.135, -0.02, 0.0), stands(Vec3::new(-1.0, 0.10, -0.1), Vec3::new(0.0, 0.2, -1.0)));
+        let l3 = self.rig.arms[self.g[a].h.arm].l3;
+        // (by the brim, half way from its side to the front: so his elbow goes out to the side and behind him, and not through where his head would be. From then on the hand is where the
+        // cap is, however he bows)
+        let q = yaw(50.0) * stands(Vec3::new(-1.0, 0.10, -0.1), Vec3::new(0.0, 0.2, -1.0));
+        let hold = Vec3::new(0.198, 0.045, -0.238);
+        let peg_at = Vec3::new(0.0, 1.06 + 0.235, 0.010);
+        let at = |v: &Self, by: Vec3| Vec3::from(WAIST) + v.lean + v.bent * (peg_at + by + hold);
         self.shape(s, a, t + 0.2, 0.4, &pinch(0.05), Ease::Soft);
-        self.goes(s, a, 0.75, hold, Ease::Soft, [0.25, 0.0, -0.15]);
+        let secs = 0.75;
+        let bow = self.round_itself(a, secs, Ease::Soft, at(self, Vec3::ZERO), false, [-0.05, 0.0, -0.22]);
+        let (d, r) = aim(q);
+        let here = at(self, Vec3::ZERO);
+        let g = &mut self.g[a];
+        let r = r + 360.0 * ((g.roll - r) / 360.0).round();
+        s.point(&g.h, Way::With(cap, d), secs);
+        s.roll(&g.h, r, secs, Ease::Soft);
+        s.over(&mut g.h, Spot::On(cap, hold + q * (Vec3::NEG_Y * l3)), secs, Ease::Soft, bow);
+        (g.q, g.roll, g.at, g.rides) = (q, r, here, false);
         self.shape(s, a, self.t(a) - 0.05, 0.14, &pinch(0.0), Ease::Snap);
         self.waits(s, a, 0.12);
-        // up, to the side, and back
+        // up, a little to the front, and back
         let t = self.t(a);
         let long = 0.55 * self.slow;
-        for (d, v) in [(Dof::X, 0.30f32), (Dof::Y, 0.13), (Dof::RZ, -34.0)] { s.go(cap, d, t, 0.46, v, Ease::Soft); s.go(cap, d, t + 0.46 + long, 0.42, 0.0, Ease::Soft); }
-        let off = world(Vec3::from(hold.translation) + Vec3::new(0.30, 0.13, 0.0), Quat::from_rotation_z((-34.0f32).to_radians()) * self.g[a].q);
-        self.goes(s, a, 0.46, off, Ease::Soft, [0.0; 3]);
-        self.waits(s, a, long);
-        self.goes(s, a, 0.42, hold, Ease::Soft, [0.0; 3]);
+        for (d, v) in [(Dof::X, -0.03f32), (Dof::Y, 0.30), (Dof::Z, -0.07), (Dof::RZ, 15.0)] { s.go(cap, d, t, 0.46, v, Ease::Soft); s.go(cap, d, t + 0.46 + long, 0.42, 0.0, Ease::Soft); }
+        self.waits(s, a, 0.46 + long + 0.42);
         s.sound(self.t(a), "arm.mill.felt", Spot::On(peg, Vec3::Y * 0.24), 0.4, 1.2);
         self.shape(s, a, self.t(a), 0.2, &REST, Ease::Soft);
-        self.goes(s, a, 0.5, self.beside(a), Ease::Soft, [0.2, 0.0, -0.1]);
+        self.goes(s, a, 0.6, self.beside(a), Ease::Soft, [0.2, 0.0, -0.1]);
     }
     /// Where one of his own waits when it is about to be wanted: beside him, a little before him, open.
     fn beside(&self, a: usize) -> Affine3A {
@@ -775,7 +886,7 @@ impl<'a> Porter<'a> {
             }
             sort::WEAPON => {
                 // at arm's length, and he looks the other way
-                self.minds(s, self.t(a), Spot::At(self.shoulder(a) - away * 2.0));
+                self.minds(s, self.t(a), Spot::At(Vec3::new(-1.8f32.copysign(away.x), 2.7, -0.5)));
                 self.shifts(s, a, 0.55, away * 0.10 + Vec3::Y * 0.05, about(away, 12.0), Ease::Stalk);
                 self.waits(s, a, long);
                 back(self, s, was, 0.30);
@@ -817,6 +928,7 @@ impl<'a> Porter<'a> {
         self.brings(s, a, 0.72 * self.slow, show, Ease::Line, [0.22 * x, 0.0, 0.0]);
         self.brings(s, a, 0.55 * self.slow, Affine3A::from_translation(Vec3::Y * 0.16) * down, Ease::Out, [0.10 * x, 0.05, 0.0]);
         self.brings(s, a, 0.20, down, Ease::Soft, [0.0; 3]);
+        self.eyes.set((self.eyes.get().0, at));
         let t = self.puts_down(s, a, i, down);
         self.leans(s, t + 0.2, 1.0, 0.0, 0.0, 4.0, 0.0, 0.0);
         self.goes(s, a, 0.9, self.beside(a), Ease::Soft, [0.35 * x, 0.1, 0.0]);
@@ -1386,6 +1498,7 @@ impl<'a> Porter<'a> {
         for b in CAR { let b = self.part(b); s.go(b, Dof::RY, start, one * sixths, went - 60.0 * sixths, Ease::Line); }
         s.hum_to(start, one * sixths, "arm.on.mill.ringgear", Spot::at([RAIL[0], RAIL[1] + 0.75, RAIL[2]]), [0.5, 0.6], [1.0, 1.35]);
         let ring = |t: f32| went - 60.0 * ((t - start) / one).clamp(0.0, sixths);
+        self.round = (start, one * sixths, [went, went - 60.0 * sixths], Ease::Line);
         let mut first = vec![];
         for (m, (i, at, lie, _)) in lies.iter().copied().enumerate() {
             let a = (0..6).find(|a| (((-(STANDS[*a] + went) - 30.0) / 60.0).round() as i32 + m as i32).rem_euclid(6) == 0).expect("there is always one next");
@@ -1393,7 +1506,7 @@ impl<'a> Porter<'a> {
             first.push((a, m));
             // ---- it reaches out before it gets there
             self.ring = ring(come + 0.10);
-            self.until(a, come - 0.30);
+            self.until(a, come - 0.50);
             let (g, to) = self.holds(a, i, world(at, lie));
             let back = to.transform_vector3(Vec3::Y) * 0.09 + Vec3::Y * 0.10;
             let u = self.t(a);
@@ -1429,7 +1542,7 @@ impl<'a> Porter<'a> {
             let r1 = r1 + 360.0 * ((r0 + turned - r1) / 360.0).round();
             s.roll(&g_.h, r1, away - up, Ease::Line);
             g_.h.t = away;
-            (g_.q, g_.roll, g_.at, g_.rides) = (phi(away) * hang, r1, rail + phi(away) * local, true);
+            (g_.q, g_.roll, g_.at, g_.rides, g_.ring) = (phi(away) * hang, r1, rail + phi(away) * local, true, ring(away));
             // ---- over the belt it opens, and does not look after it
             let q = self.thing(i);
             let (turn, high) = laid(&q);
@@ -1459,6 +1572,7 @@ impl<'a> Porter<'a> {
             let r = r + 360.0 * ((g.roll + was - ring(end) - r) / 360.0).round();
             s.roll(&g.h, r, (end - from).max(0.05), Ease::Line);
             g.at = rail + yaw(ring(end) - was) * (g.at - rail);
+            g.ring = ring(end);
             (g.q, g.roll, g.rides) = (q, r, true);
             g.h.t = end;
         }
@@ -1960,7 +2074,7 @@ impl<'a> Porter<'a> {
                     let l = yaw(STANDS[a] + self.ring).inverse() * (w - self.rail());
                     self.goes_with(s, a, secs * 0.96, l, q, secs, Ease::Soft);
                     self.sees(s, t + secs * 0.5, Spot::Thing(i, Vec3::ZERO));
-                    self.minds(s, t + secs * 0.5, Spot::Thing(i, Vec3::ZERO));
+                    if self.place(a) == 1 { self.minds(s, t + secs * 0.5, Spot::Thing(i, Vec3::ZERO)); }
                 } else { self.hangs(s, a, 0.62); }
             }
             t = end;
@@ -2056,24 +2170,26 @@ impl<'a> Porter<'a> {
         self.leans(s, t, 0.9, 0.0, 0.0, 3.0, 0.0, 0.0);
         self.dismisses(s, t + 0.5);
     }
-    /// They are brushed down with two strokes, over the shoulders, and wheeled on; the rail runs home, and he lays one glove over the other.
+    /// The rail runs home, they are wheeled on beside the last of it, and he lays one glove over the other.
     fn dismisses(&mut self, s: &mut Score, t: f32) {
         self.says(s, t, "next");
         self.minds(s, t, Spot::Limb(J::Head, Vec3::ZERO));
         self.sees(s, t + 0.4, Spot::on(self.p.plate, [-1.2, 1.5, -1.6]));
-        let end = self.p.goes(s, self.rig, self.j, t + 0.2);
         // ---- home: the shorter way round
         let r = self.ready(t);
         let gone = (-self.ring / 60.0).round() as i32;
         let more = (6 - gone.rem_euclid(6)) % 6;
         let n = if more <= 3 { more } else { more - 6 };
+        let round = if n != 0 { 0.55 + 0.42 * n.abs() as f32 } else { 0.0 };
+        // (nobody walks out through arms that are still going round: whoever is let go comes to where these hang when the rail stands)
+        let end = self.p.goes(s, self.rig, self.j, (t + 0.2).max(r + round - 1.5));
         for a in 0..6 { self.until(a, r); }
-        if n != 0 { self.turns(s, r, 0.55 + 0.42 * n.abs() as f32, n as f32, Ease::Soft); }
+        if n != 0 { self.turns(s, r, round, n as f32, Ease::Soft); }
         for a in 0..6 {
             let (o, q) = rests(a);
             let phi = yaw(STANDS[a]);
             let t0 = self.t(a);
-            self.goes_with(s, a, 0.9 + 0.3 * n.abs() as f32, o, phi * q, 0.55 + 0.42 * n.abs() as f32, Ease::Soft);
+            self.goes_with(s, a, 0.9 + 0.3 * n.abs() as f32, o, phi * q, round.max(0.55), Ease::Soft);
             self.shape(s, a, t0 + 0.2, 0.5, &REST, Ease::Soft);
         }
         self.after_you(s, 4, (end - 2.9).max(self.t(self.who(4))), end - 0.5);
@@ -2136,6 +2252,7 @@ impl Porter<'_> {
         self.rings(s, t + 1.6);
         self.minds(s, t + 3.0, Spot::at(BELL));
         self.leans(s, t + 3.4, 1.4, 0.0, 0.0, 0.0, 0.0, 0.0);
+        self.until(R, t + 4.2);
     }
     /// One glove counts the fingers of the other. There are five. It counts them again.
     fn counts(&mut self, s: &mut Score, t0: f32) {
@@ -2199,7 +2316,8 @@ impl Porter<'_> {
             let t = self.t(R);
             self.minds(s, t + 0.1, Spot::at([2.3 * x, 1.40, -0.55]));
             self.leans(s, t, 1.3, 0.15 * x, 0.05, 3.0, -7.0 * x, -18.0 * x);
-            let brim = Vec3::from(WAIST) + self.lean + Vec3::new(0.24 + 0.02 * x, 1.31, -0.17);
+            // (before the brim, and not beside it: there it would be right over his own shoulder)
+            let brim = Vec3::from(WAIST) + self.lean + self.bent * Vec3::new(0.10 + 0.02 * x, 1.31, -0.27);
             self.goes(s, R, if n == 0 { 1.2 } else { 1.3 }, world(brim, Quat::from_rotation_y((-14.0f32 * x).to_radians()) * q), Ease::Soft, [0.12, 0.0, -0.12]);
             self.waits(s, R, 1.5);
         }

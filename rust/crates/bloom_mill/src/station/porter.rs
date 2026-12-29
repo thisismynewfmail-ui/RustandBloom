@@ -15,7 +15,7 @@ use crate::arm::{Make as Look, Size, Tool};
 use crate::dice::stir;
 use crate::kit::{F, Id, P3};
 use crate::paint::{Ramp, Stuff, Weave};
-use crate::rig::{Reach, Spot, Way};
+use crate::rig::{Join, Reach, Spot, Way};
 use crate::score::Voice;
 use crate::stuff as S;
 use glam::{Affine3A, Quat};
@@ -585,7 +585,10 @@ fn himself(k: &mut Bench, s: &Spec, bone: Stuff, brass: Stuff) {
         k.arms[last].bend = -1.0;
     }
     // ---- the spine he stands on, out of the bed of the trolley
-    k.arm("spine", [0.0, 0.28, 0.86], [0.0, 0.0, 0.0], Size { upper: 1.02, fore: 1.02, heft: 0.205 }, Look::Spine, Tool::Bare(0.02));
+    let n = k.arm("spine", [0.0, 0.28, 0.86], [0.0, 0.0, 0.0], Size { upper: 1.02, fore: 1.02, heft: 0.205 }, Look::Spine, Tool::Bare(0.02));
+    // (whose joints do not turn about themselves when he leans over; it goes up in a bow to the back, and the lower he stoops the rounder that is)
+    k.shortest.push(n);
+    if let Some(Join::Cord(c)) = k.joins.last_mut() { (c.a.2, c.b.2, c.long) = (Vec3::new(0.0, 0.94, 0.34), Vec3::new(0.0, 0.94, 0.34), 1.86); }
     k.lathe([0.0, 0.275, 0.86], [0.0, 1.0, 0.0], &[[0.30, 0.0], [0.30, 0.02], [0.24, 0.035]], 12, brass);
 }
 /// His cap: a page's in the one house, with a strap under a chin that is not there; in the other a railwayman's, with a peak.
@@ -756,10 +759,7 @@ fn habit(rig: &Rig, s: &Spec, p: &mut Pose, n: &Now) {
     }
     p.turn(rig.bone("weight"), Vec3::Z, -135.0 + 1.5 * stir(c * 0.8, seed ^ 17));
     // ---- what he is about, if nobody asks anything of him; and what he does when somebody has come
-    if n.t.is_none() {
-        idle::acts(rig, s, p, n, "porter", super::porter_score::ACT, &|q, i| super::porter_score::act(q, rig, i));
-        idle::notices(rig, s, p, n, "porter", &|q| super::porter_score::notice(q, rig));
-    }
+    super::porter_idle::plays(rig, s, p, n, "porter", super::porter_score::ACT, &|q, i| super::porter_score::act(q, rig, i), &|q| super::porter_score::notice(q, rig));
     // ---- and what never stops
     let him = rig.bone("him");
     p.turn(him, Vec3::X, 1.4 * stir(c * 0.21, seed ^ 11));

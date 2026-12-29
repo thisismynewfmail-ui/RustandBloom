@@ -593,8 +593,9 @@ fn bird(k: &mut Bench, s: &Spec, bone: Stuff, brass: Stuff) {
     let h = k.bone("head", HEAD);
     k.on(h, |k| k.within(big, |k| head(k, s, bone, brass)));
     k.on(b, |k| k.arm("neck", NAPE, [-14.0, 0.0, 0.0], Size { upper: 1.10, fore: 1.10, heft: 0.150 }, Look::Spine, Tool::Bare(0.01)));
-    // (as it is made it goes to the head already)
+    // (as it is made it goes to the head already; and it is a neck, whose joints do not turn about themselves)
     let n = k.arms.len() - 1;
+    k.shortest.push(n);
     let f = k.rest_of(k.arms[n].foot).inverse();
     k.at_home(n, f.transform_point3(Vec3::from(HEAD) + Vec3::new(0.0, -0.016, 0.080)).into(), f.transform_vector3(Vec3::new(0.0, 0.60, -0.80)).into());
 }
@@ -691,10 +692,7 @@ fn habit(rig: &Rig, s: &Spec, p: &mut Pose, n: &Now) {
     let q = Quat::IDENTITY;
     p.rides.push((rig.bone("head"), Rests { from: (Spot::at(HEAD), q), to: (Spot::at(HEAD), q), mix: 1.0, arc: Vec3::ZERO, grow: 1.0 }));
     // ---- what it is about when nobody asks anything of it; and when somebody has come
-    if n.t.is_none() {
-        idle::acts(rig, s, p, n, "magpie", super::magpie_score::ACT, &|q, i| super::magpie_score::act(q, rig, i));
-        idle::notices(rig, s, p, n, "magpie", &|q| super::magpie_score::notice(q, rig));
-    }
+    super::porter_idle::plays(rig, s, p, n, "magpie", super::magpie_score::ACT, &|q, i| super::magpie_score::act(q, rig, i), &|q| super::magpie_score::notice(q, rig));
     follows(rig, p);
 }
 /// How its feathers lie when it is about nothing: the wings shut, the tail nearly.

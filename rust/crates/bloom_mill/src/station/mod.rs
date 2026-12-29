@@ -53,6 +53,7 @@ pub mod mangle;
 pub mod plain;
 pub mod porter;
 pub mod porter_hands;
+pub mod porter_idle;
 pub mod porter_score;
 pub mod pull;
 pub mod quiet;

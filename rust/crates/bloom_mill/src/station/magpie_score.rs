@@ -177,7 +177,7 @@ impl<'a> Bird<'a> {
         // (it is quick, but not so quick that nobody sees it; and with something in its beak it takes a little more care)
         let most = if matches!(e, Ease::Snap | Ease::In | Ease::Out) { 4.2 } else { 5.6 } * if self.has.is_some() || self.own.is_some() { 0.86 } else { 1.0 };
         let round = if self.has.is_some() || self.own.is_some() { self.q.angle_between(q) * 0.5 } else { 0.0 };
-        let secs = secs.max(0.05).max(((at - self.at).length() + Vec3::from(arc).length() + round) / most);
+        let secs = secs.max(0.05).max(((at - self.at).length() + Vec3::from(arc).length() + round) / most).max(self.q.angle_between(q) / 15.0);
         s.rides(self.rig, self.head, self.t, secs, Spot::At(at), q, e, arc);
         // (as much of the neck comes out of it as that needs, a joint at a time; the rest stays where it keeps it)
         let far = (at - self.nape()).length().max((self.at.lerp(at, 0.5) + Vec3::from(arc) - self.nape()).length() - 0.15);
@@ -262,6 +262,7 @@ impl<'a> Bird<'a> {
         if (deg - self.round).abs() < 2.0 { return; }
         let t = t.max(self.sits);
         let other = (deg.abs() > 90.0) != (self.round.abs() > 90.0);
+        let secs = secs.max((deg - self.round).abs() / 480.0);
         self.round = deg;
         s.go(self.bird, Dof::RY, t, secs, deg, Ease::Soft);
         s.go(self.bird, Dof::Y, t, secs * 0.5, 0.07, Ease::Out);
@@ -826,6 +827,7 @@ impl<'a> Bird<'a> {
     fn finds_nothing(&mut self, s: &mut Score) {
         for (n, w) in [1usize, 0].into_iter().enumerate() {
             self.comes_round(s, w);
+            self.down(s, self.t + 0.2, w);
             self.spots(s, w, 0.9);
             if n == 1 {
                 let x = [-1.0f32, 1.0][w];
