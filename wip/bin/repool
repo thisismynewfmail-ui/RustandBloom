@@ -1,0 +1,6 @@
+#!/bin/bash
+# waits until a batch is over, and then has the new pool take over from the old one (the other batch begins again)
+S=/tmp/claude-0/s/988394540130/scratchpad; n=$(ls $S/tb/res/*/*.out | sort | md5sum)
+for i in $(seq 1 120); do [ "$(ls $S/tb/res/*/*.out | sort | md5sum)" != "$n" ] && break; sleep 1; done
+pkill -f "bin/pool$"; sleep 0.3; for q in $(pgrep -f "\-\-exact"); do [ "$(cat /proc/$q/comm 2>/dev/null | cut -c1-4)" = "bin." ] && kill $q; done; rm -f $S/tb/res/*/*.out $S/tb/res/*/*.again
+nohup $S/bin/pool > $S/tb/pool.log 2>&1 &

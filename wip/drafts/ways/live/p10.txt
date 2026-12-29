@@ -1,0 +1,16 @@
+func pic(name: String, a: Vector3, b: Vector3, secs := 0.4) -> void:
+	await l.ready_there(a, b, 25.0)
+	await l.goes_on(secs, a, b)
+	await l.shot(a, b)
+	l.save(name, 1)
+
+
+func go() -> void:
+	d._late = 300.0
+	game.hud.visible = false
+	await pic("m13_store", Vector3(24.2, 2.65, 10.0), Vector3(29.0, 1.6, 4.0))
+	await pic("m13_store2", Vector3(30.0, 2.65, 3.6), Vector3(24.0, 1.5, 9.0))
+	await pic("m12_yard2", Vector3(6.2, 2.7, 21.0), Vector3(3.0, 1.1, 25.0))
+	await pic("m15_hall", Vector3(14.0, 2.65, 9.5), Vector3(6.0, 1.6, 5.0))
+	await pic("m16_shaft_up", Vector3(24.2, -38.6, 20), Vector3(15, -24, 19))
+	await pic("m17_roundabout", Vector3(9.0, -11.4, 24.0), Vector3(4.0, -12.0, 30.0))

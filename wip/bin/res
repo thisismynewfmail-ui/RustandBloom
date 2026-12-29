@@ -1,0 +1,13 @@
+#!/bin/bash
+# res [n]: what the pool has done with the newest n builds; failures by name
+S=/tmp/claude-0/s/988394540130/scratchpad
+for r in $S/tb/res/$(basename $(readlink -f $S/tb/current))/; do
+  l=$(find $r -type f ! -name "*.out" ! -name "*.tmp" ! -name "*.again")
+  [ -z "$l" ] && continue
+  echo "$(basename $r): $(echo "$l" | wc -l) run, $(head -qn1 $l | grep -c '^ok') ok"
+  for f in $l; do h=$(head -n1 $f); case "$h" in ok*) ;; *) echo "   $h  $(basename $f)  $(grep -am1 -A1 'panicked at' $f | tail -1 | cut -c1-150)";; esac; done
+done
+echo "asked for and not run yet: $(for w in $S/tb/want/*.json; do [ -f $w ] && python3 -c "
+import json,os
+w=json.load(open('$w')); D='$S/tb/res/'+os.path.basename(w['bin'])+'/'
+print(sum(not os.path.exists(D+t.replace('::','.')+w['flag']) for t in w['tests']))"; done | paste -sd+ | bc)"

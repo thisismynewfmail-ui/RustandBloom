@@ -1,0 +1,3 @@
+# how far the eye is open
+dusk.eye 1.9
+laps.own 1

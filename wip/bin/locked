@@ -1,0 +1,9 @@
+#!/bin/bash
+# locked: once: everybody who was born, as they are in the version the user has approved (9b61704): bodies, faces, movements, who there is. Left in $S/h_lock
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; C=$S/copy/locked; H=$S/h_lock
+[ -d $C ] || git -C $R worktree add -q --detach $C 9b61704
+cd $C/rust && export CARGO_TARGET_DIR=$C/target CARGO_PROFILE_QUICK_LTO=off
+nice -n 3 cargo build --profile quick -p bloom_core --example people > $H/build.log 2>&1 || { tail -5 $H/build.log; exit 1; }
+cp $CARGO_TARGET_DIR/quick/examples/people $H/people; cd $C/rust/crates/bloom_core
+for w in folk looks faces moves; do timeout 2400 nice -n 4 $H/people $H $w > $H/run_$w.log 2>&1 && touch $H/$w.done || { echo "$w broke off"; tail -3 $H/run_$w.log; }; done
+ls $H | tr '\n' ' '; cd $S && git -C $R worktree remove --force $C && echo "(the copy is gone again)"

@@ -1,0 +1,1 @@
+fn main() { use civ::own::mill::*; for n in 0..2u8 { for m in &course::layout(n).machines { let p = m.spot([0.0; 3]); println!("{n} {:12} {:10} {:6.1} {:6.1} {:6.1}", m.id, m.make, p.x, p.y, p.z); } } }
