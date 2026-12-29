@@ -21,6 +21,7 @@ use super::talk::compass;
 use crate::civ::arch::{self, *};
 use crate::civ::history::{History, Kind as Size, Settlement};
 use crate::civ::land::{node, unbend, Land};
+use crate::civ::own::machina;
 use crate::civ::style::*;
 use crate::civ::town::{PLAZA_T, ROAD, WALK};
 use crate::time::HOUR;
@@ -126,6 +127,18 @@ impl Bearings {
         }
         true
     }
+}
+
+/// Where androids are taken apart, as it stands on the map: a recycling centre in one town, a reclamation yard in another.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Yard {
+    pub lot: (u16, u16),
+    /// its door
+    pub at: [f32; 2],
+    /// what is written over it
+    pub name: String,
+    /// and what there is to say about it
+    pub note: String,
 }
 
 // ------------------------------------------------------------- what sort of place
@@ -401,6 +414,31 @@ impl Society {
         let mut v: Vec<&Find> = self.told.iter().chain(mine.iter().flat_map(|t| self.towns.get(*t as usize)).flat_map(|t| t.finds.iter())).collect();
         v.sort_by_key(|f| (f.cell, f.sort as u8));
         v.dedup_by_key(|f| (f.cell, f.sort as u8));
+        v
+    }
+
+    /// Everywhere that androids are taken apart, in every town the player has heard of; with `all`, in every town there is. The map asks again
+    /// every second: this is one look at each house of a town, and nothing is laid out for it.
+    pub fn yards_known(&self, all: bool) -> Vec<Yard> {
+        let mut v = vec![];
+        for t in self.land.towns.iter() {
+            let ken = self.bearings.of(t.place);
+            if ken == Ken::Not && !all {
+                continue;
+            }
+            for (i, l) in t.lots.iter().enumerate().filter(|(_, l)| machina::unmakes(l.order.works_as())) {
+                let lot = (t.place, i as u16);
+                if !self.land.stands(lot) {
+                    continue;
+                }
+                let firm = self.lots.get(&lot);
+                let name = firm.map(|f| f.name.as_str()).filter(|n| !n.is_empty()).unwrap_or(arch::title(l.order.works_as(), l.order.culture));
+                let been = match ken { Ken::Been => ", where you have been", Ken::Seen => ", which you have seen from a way off", Ken::Told => ", which you have only been told of", Ken::Not => "" };
+                let hours = firm.map(super::hours::board).map_or(String::new(), |h| if h.starts_with(char::is_numeric) { format!(" Open {h}.") } else { format!(" {}.", super::talk::cap(&h)) });
+                let e = self.entry(lot);
+                v.push(Yard { lot, at: [e[0], e[2]], name: super::talk::cap(name), note: format!("Androids are taken apart here, in {}{been}.{hours}", self.land.history.places[t.place as usize].name) });
+            }
+        }
         v
     }
 }
@@ -874,6 +912,42 @@ mod tests {
             b.book(page(Some(i + 100), 0.0));
         }
         assert!(b.pins.len() == PINS && b.books.len() == PAGES);
+    }
+
+    /// Whoever has heard of a town has everywhere on their map that androids are taken apart in it: each such house at its door, and under the name
+    /// that is written over that. Of a town nobody has told them of there is nothing; and whoever may see everything sees them all.
+    #[test]
+    fn every_reclamation_area_of_a_town_one_knows_is_on_the_map() {
+        let mut s = world(5);
+        let land = s.land.clone();
+        // (by what such a house is called, and not by what the map takes it for)
+        let mut all: Vec<(u16, u16)> = vec![];
+        for t in land.towns.iter() {
+            all.extend(t.lots.iter().enumerate().filter(|(_, l)| matches!(l.arch().name, "recycling centre" | "reclamation yard")).map(|(i, _)| (t.place, i as u16)).filter(|l| land.stands(*l)));
+        }
+        let lots = |v: &[Yard]| v.iter().map(|y| y.lot).collect::<Vec<_>>();
+        assert!(s.yards_known(false).is_empty(), "nobody has told one of anything yet");
+        s.first_bearings(land.history.capital(HEARTH).expect("a capital").id);
+        let known = s.yards_known(false);
+        assert_eq!(lots(&known), all.iter().copied().filter(|l| s.bearings.of(l.0) >= Ken::Told).collect::<Vec<_>>());
+        assert_eq!(lots(&s.yards_known(true)), all);
+        assert!(known.len() < all.len() && [METRO, KURO].iter().all(|c| known.iter().any(|y| land.towns[y.lot.0 as usize].culture == *c)), "{} of {}", known.len(), all.len());
+        for y in s.yards_known(true) {
+            let (p, l) = (&land.history.places[y.lot.0 as usize], &land.towns[y.lot.0 as usize].lots[y.lot.1 as usize]);
+            assert_eq!(y.at, [l.entry[0] as f32 + 0.5, l.entry[2] as f32 + 0.5], "that is not its door");
+            assert_eq!(y.name.to_lowercase(), s.lots[&y.lot].name.to_lowercase());
+            assert!(y.note.contains(&p.name) && y.note.contains("only been told") == (s.bearings.of(p.id) == Ken::Told), "{}", y.note);
+        }
+        // one hears of a town, and what stands in it is there; it is pulled down, and is not
+        let new = *all.iter().find(|l| s.bearings.of(l.0) == Ken::Not).expect("a town nobody has spoken of");
+        s.hear_of(new.0);
+        assert!(lots(&s.yards_known(false)).contains(&new));
+        land.gone.lock().insert(new);
+        assert!(!lots(&s.yards_known(false)).contains(&new) && !lots(&s.yards_known(true)).contains(&new));
+        // the map asks every second, so it has to go by in no time
+        let took = (0..40).map(|_| { let t = std::time::Instant::now(); std::hint::black_box(s.yards_known(true)); t.elapsed() }).min().expect("forty times");
+        eprintln!("{} of {} known, in {took:?} for {} houses in {} towns", known.len(), all.len(), land.towns.iter().map(|t| t.lots.len()).sum::<usize>(), land.towns.len());
+        assert!(took.as_secs_f32() < 0.002, "{took:?}");
     }
 
     /// There and back again: to every capital, to a village, to a hamlet, to a ruin and to somewhere that did not
