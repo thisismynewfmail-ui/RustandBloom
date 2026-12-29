@@ -1595,6 +1595,7 @@ fn lands(what: u8) -> (&'static str, f32, f32) {
         sort::BOTTLE => ("arm.mill.ring1", 0.7, 0.8),
         sort::BOOK => ("arm.mill.drop", 0.6, 1.3),
         sort::STUFF | sort::BAG => ("arm.mill.dropload", 0.7, 1.0),
+        sort::SOMEBODY => ("arm.mill.felt", 0.8, 0.65),
         _ => ("arm.mill.drop", 0.7, 0.9),
     }
 }

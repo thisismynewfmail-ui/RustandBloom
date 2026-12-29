@@ -867,6 +867,8 @@ impl<'a> Smith<'a> {
         for (i, t) in j.things.iter().enumerate() {
             let q = Vec3::from(t.size);
             let (lies, half, wide) = if q.y <= q.x.min(q.z) { (Quat::IDENTITY, q.y, q.x.max(q.z)) } else if q.x <= q.z { (Quat::from_rotation_z(FRAC_PI_2), q.x, q.y.max(q.z)) } else { (Quat::from_rotation_x(FRAC_PI_2), q.z, q.y.max(q.x)) };
+            // (somebody is not laid on her side, whatever is the flattest of her)
+            let (lies, half, wide) = if t.sort == sort::SOMEBODY { (Quat::IDENTITY, q.y, q.x.max(q.z)) } else { (lies, half, wide) };
             let big = q.max_element() > 0.23 || half > 0.075;
             let side = match t.from { from::HAND_L | from::POCKET_L | from::ARM_L | from::SHIN_L => 0, from::HAND_R | from::POCKET_R | from::ARM_R | from::SHIN_R => 1, _ => d.below(2) };
             let side = if arm(side) { side } else { 1 - side };
@@ -1448,6 +1450,7 @@ fn lands(what: u8) -> (&'static str, f32, f32) {
         sort::BOTTLE => ("arm.mill.ring1", 0.7, 0.8),
         sort::BOOK => ("arm.mill.drop", 0.6, 1.3),
         sort::STUFF | sort::BAG => ("arm.mill.dropload", 0.7, 1.0),
+        sort::SOMEBODY => ("arm.mill.felt", 0.8, 0.65),
         _ => ("arm.mill.drop", 0.7, 0.9),
     }
 }

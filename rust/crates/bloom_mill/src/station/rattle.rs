@@ -408,7 +408,7 @@ fn tower(k: &mut Bench, s: &Spec, z: &Dress) {
     });
     for q in [-0.075f32, 0.075] { k.taper([1.03, 0.0, 0.72 + q], [0.16, 0.030], [1.03, 0.150, 0.72 + q], [0.06, 0.026], S::IRON); }
     // ---- what it asks for, on a plate of enamel
-    k.cube([t[0], 1.60, t[2] - 0.275], [0.74, 0.26, 0.016], if s.house == 1 { S::PLATE_DARK } else { S::ENAMEL }).draw(F::Front, |p, _| { p.frame(0, -1.2); let c = if s.house == 1 { [196, 204, 208, 255] } else { [70, 20, 16, 255] }; p.write((p.w - 19) / 2 + 1, (p.h - 5) / 2, "QUIET", 1, c); });
+    k.cube([t[0], 1.60, t[2] - 0.275], [0.74, 0.26, 0.016], if s.house == 1 { S::PLATE_DARK } else { throat::clean(S::ENAMEL, 0.0).soot(-0.6) }).draw(F::Front, |p, _| { p.frame(0, -1.2); let c = if s.house == 1 { [196, 204, 208, 255] } else { [70, 20, 16, 255] }; p.write((p.w - 19) / 2 + 1, (p.h - 5) / 2, "QUIET", 1, c); });
     for x in [-0.24f32, 0.24] { k.tube([t[0] + x, 1.60, t[2] - 0.27], [t[0] + x * 1.08, 1.60, t[2] - 0.20], 0.010, 5, S::STEEL); }
 }
 
@@ -812,6 +812,8 @@ impl<'a> Ear<'a> {
             let q = Vec3::from(t.size);
             // (it lies on its flattest side)
             let (lies, half, wide) = if q.y <= q.x.min(q.z) { (Quat::IDENTITY, q.y, q.x.max(q.z)) } else if q.x <= q.z { (Quat::from_rotation_z(FRAC_PI_2), q.x, q.y.max(q.z)) } else { (Quat::from_rotation_x(FRAC_PI_2), q.z, q.y.max(q.x)) };
+            // (somebody is not laid on her side, whatever is the flattest of her)
+            let (lies, half, wide) = if t.sort == sort::SOMEBODY { (Quat::IDENTITY, q.y, q.x.max(q.z)) } else { (lies, half, wide) };
             let big = q.max_element() > 0.30 || half > 0.13;
             // (which side it is on, if the game says)
             let x = match t.from { from::HAND_L | from::POCKET_L | from::ARM_L | from::SHIN_L => -1.0, from::HAND_R | from::POCKET_R | from::ARM_R | from::SHIN_R => 1.0, _ => d.sign() };
@@ -1219,12 +1221,15 @@ impl<'a> Ear<'a> {
     /// begins to be seen, at `t` it goes. Says when it lies on the fan: from then on it is not theirs.
     fn lets_go(&mut self, s: &mut Score, b: &Bit, from: f32, t: f32) -> f32 {
         let on = |p: Vec3| Spot::On(self.p.plate, p * self.k);
+        // (a head is somebody: it is not thrown about, comes down slowly, and stands, with its back to whoever had it)
+        let head = b.sort == sort::SOMEBODY;
+        let calm = if head { 0.12 } else { 1.0 };
         s.size(b.i, from, 0.05, 1.0, Ease::Line);
         let mut q = from;
         while q + 0.09 < t {
             let u = (q - from) / (t - from).max(0.1);
             let o = b.out * (0.012 + 0.055 * u * s.dice.f()) + Vec3::Y * s.dice.range(-0.004, 0.022);
-            let turn = Quat::from_rotation_z(s.dice.range(-0.35, 0.35)) * b.lies;
+            let turn = Quat::from_rotation_z(s.dice.range(-0.35, 0.35) * calm) * b.lies;
             s.lay(b.i, q, 0.075, on(b.at + o / self.k), turn, Ease::Line, [0.0; 3]);
             q += 0.08;
         }
@@ -1243,12 +1248,12 @@ impl<'a> Ear<'a> {
         let deg = { let d = side + s.dice.range(-26.0, 26.0); let d = d.abs().clamp(66.0, 176.0); if side < 0.0 { -d } else { d } };
         let r = s.dice.range(0.68, 0.88 - (b.wide * 0.6).min(0.10));
         let over = b.at * self.k + b.out * (0.14 + b.wide * 0.7);
-        let tips = Quat::from_rotation_x(s.dice.range(-0.8, 0.8)) * b.lies;
+        let tips = Quat::from_rotation_x(s.dice.range(-0.8, 0.8) * calm) * b.lies;
         let q = s.lay(b.i, t, 0.10, Spot::On(self.p.plate, over), tips, Ease::Line, [0.0, 0.03, 0.0]);
-        let fall = (2.0 * (over.y + plate::HIGH - FLOOR - b.half).max(0.05) / 9.81).sqrt() * if b.sort == sort::PAPER { 2.4 } else { 1.0 };
-        let turn = Quat::from_rotation_y(s.dice.range(-3.0, 3.0)) * b.lies;
+        let fall = (2.0 * (over.y + plate::HIGH - FLOOR - b.half).max(0.05) / 9.81).sqrt() * if b.sort == sort::PAPER || head { 2.4 } else { 1.0 };
+        let turn = if head { outward(deg) } else { Quat::from_rotation_y(s.dice.range(-3.0, 3.0)) * b.lies };
         let arc = if b.sort == sort::PAPER { [s.dice.range(-0.14, 0.14), 0.06, s.dice.range(-0.10, 0.10)] } else { [0.0, 0.0, 0.0] };
-        let e = s.lay(b.i, q, fall, self.on_fan(deg, r, b.half), turn, if b.sort == sort::PAPER { Ease::Soft } else { Ease::Drop }, arc);
+        let e = s.lay(b.i, q, fall, self.on_fan(deg, r, b.half), turn, if b.sort == sort::PAPER || head { Ease::Soft } else { Ease::Drop }, arc);
         let (n, loud, high) = lands(b.sort);
         s.sound(e, n, self.on_fan(deg, r, 0.0), loud, high);
         s.deed(e, Deed::Take(b.i));
@@ -1283,6 +1288,7 @@ impl<'a> Ear<'a> {
                 f.r = (f.r + d.range(-0.03, 0.03)).clamp(0.66 + (f.b.wide * 0.3).min(0.08), 0.90 - (f.b.wide * 0.5).min(0.12));
                 let over = !f.b.big && f.b.sort != sort::PAPER && d.chance(0.30);
                 let turn = Quat::from_rotation_y(d.range(-3.0, 3.0)) * if over { Quat::from_rotation_x(PI) } else { Quat::IDENTITY } * f.b.lies;
+                let turn = if f.b.sort == sort::SOMEBODY { outward(f.deg) } else { turn };
                 s.lay(f.b.i, t, long, self.on_fan(f.deg, f.r, f.b.half + 0.002), turn, Ease::Line, [0.0, h, 0.0]);
                 if d.chance(0.30) { let (n, loud, high) = lands(f.b.sort); s.sound(t + long, n, self.on_fan(f.deg, f.r, 0.0), loud * 0.22, high * d.range(0.95, 1.12)); }
                 t += long;
@@ -1361,6 +1367,8 @@ impl<'a> Ear<'a> {
 /// Which of its lamps is on that part.
 fn light(rig: &Rig, part: &str) -> usize { let b = rig.bone(part); rig.lamps.iter().position(|l| l.bone == b).unwrap_or(0) }
 /// Degrees, -180 .. 180.
+/// Upright on the fan at such a place of it, and looking away from the middle.
+fn outward(deg: f32) -> Quat { Quat::from_rotation_y((deg + 180.0).to_radians()) }
 fn turned(deg: f32) -> f32 { (deg + 180.0).rem_euclid(360.0) - 180.0 }
 /// Does it reach further forward and back than from left to right, as it lies?
 fn long_side(j: &Job, b: &Bit) -> bool {
@@ -1378,6 +1386,7 @@ fn lands(what: u8) -> (&'static str, f32, f32) {
         sort::BOTTLE => ("arm.mill.ring1", 0.7, 0.8),
         sort::BOOK => ("arm.mill.drop", 0.6, 1.3),
         sort::STUFF | sort::BAG => ("arm.mill.dropload", 0.7, 1.0),
+        sort::SOMEBODY => ("arm.mill.felt", 0.8, 0.65),
         _ => ("arm.mill.drop", 0.7, 0.9),
     }
 }
@@ -1665,11 +1674,13 @@ impl Ear<'_> {
         let over = b.at * self.k + b.out * (0.13 + b.wide * 0.7);
         let q = s.lay(b.i, t, 0.05, Spot::On(self.p.plate, over), b.lies, Ease::Line, [0.0; 3]);
         let turn = Quat::from_euler(glam::EulerRot::XYZ, s.dice.range(-2.5, 2.5), s.dice.range(-3.0, 3.0), 0.0) * b.lies;
+        let head = b.sort == sort::SOMEBODY;
+        let turn = if head { outward(deg) } else { turn };
         let half = long * 0.5;
         let mid = Vec3::new(over.x + (deg.to_radians().sin() * r - over.x) * 0.5, (over.y + high).max(FLOOR + 0.3), over.z + (deg.to_radians().cos() * r - over.z) * 0.5);
         let q = s.lay(b.i, q, half, Spot::On(self.cage, mid + Vec3::Y * plate::HIGH), turn, Ease::Out, [0.0; 3]);
-        let lies = Quat::from_rotation_y(s.dice.range(-3.0, 3.0)) * b.lies;
-        let e = s.lay(b.i, q, half * if b.sort == sort::PAPER { 2.2 } else { 1.0 }, self.on_fan(deg, r, b.half), lies, if b.sort == sort::PAPER { Ease::Soft } else { Ease::Drop }, if b.sort == sort::PAPER { [0.10, 0.10, -0.08] } else { [0.0; 3] });
+        let lies = if head { outward(deg) } else { Quat::from_rotation_y(s.dice.range(-3.0, 3.0)) * b.lies };
+        let e = s.lay(b.i, q, half * if b.sort == sort::PAPER || head { 2.2 } else { 1.0 }, self.on_fan(deg, r, b.half), lies, if b.sort == sort::PAPER || head { Ease::Soft } else { Ease::Drop }, if b.sort == sort::PAPER { [0.10, 0.10, -0.08] } else { [0.0; 3] });
         let (n, loud, pitch) = lands(b.sort);
         s.sound(e, n, self.on_fan(deg, r, 0.0), loud, pitch);
         s.deed(e, Deed::Take(b.i));
