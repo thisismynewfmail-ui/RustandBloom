@@ -4,7 +4,8 @@
 //! All places are in the house's own room (`numbers.rs`); [`in_the_world`] says how that room lies on a lot.
 //!
 //! Rails and the two rings of cups are drawn with a ruler (`rails.rs`). Everything else has been laid by whoever knows best how to get through a full building, once for all, and stands in
-//! `courses.txt`: `cargo run --example courses` lays it anew when a machine has been given its mouth somewhere else. The last metre at either end is fitted to the machines as they are.
+//! `courses.txt`: [`lay_all`] lays it anew, through the bare house, when a machine has been given its mouth somewhere else, and gives back the lines for that file. The last metre at either end is
+//! fitted to the machines as they are.
 
 use super::inside;
 use super::numbers::*;

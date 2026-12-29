@@ -1,8 +1,8 @@
 //! A works to try things in: the house by itself in a meadow, with the real clockwork in it (`bloom_mill::toy`) and real androids under its dockets, who belong to nobody and
 //! live in no town. `BloomWorld.open({"mill": "metro", "wild": 1, "beasts": 1})`, and `godot/scripts/studio_works.gd` to look at it.
 //!
-//! As long as the simulation does not say itself what goes on in a works, this is where `works.rs` hears of it ([`looks`]). When it does, everything here can go, and with it what
-//! speaks of `works_trial` in `sim.rs`, `works.rs` and `world.rs`.
+//! In a town the simulation says what goes on in a works (`life/mill/look.rs`); here, where there is no town, `works.rs` hears of it from [`looks`]. It is only there for whoever looks at a machine, a lamp
+//! or a floor, and would not wait for a whole world.
 
 use bloom_core::anim::servo::Make as Built;
 use bloom_core::anim::Stance;

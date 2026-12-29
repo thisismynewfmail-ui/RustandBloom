@@ -1,8 +1,8 @@
 //! A works as it stood on the first morning.
 //!
 //! It has stood there for a good many years, and nobody in it has only just come. So every works begins with some who hang there ([`Society::is_built`]), and runs from that hour on; and as
-//! soon as anybody comes near enough to look, it is as full as it has always been ([`Society::is_full_of_people`]): those who work in it, and those whose heads run its stations; fifteen to
-//! twenty on the Line, a wall of faces, their arms and legs on the pegs next door, a stack of cubes with somebody in most of them. Each of them was somebody's, has a name, and was given up
+//! soon as anybody comes near enough to look, it is as full as it has always been ([`Society::is_full_of_people`]): those who work in it, and those whose heads run its stations; forty
+//! and more on the Line (in a small house thirty), a wall of faces, their arms and legs on the pegs next door, a stack of cubes with somebody in most of them. Each of them was somebody's, has a name, and was given up
 //! on a certain day for a reason that was written down; and whoever signed goes about in the town.
 //!
 //! What there was before that, in a world that is older than this, is carried over: whoever stood on the shelves, whoever lay on the belt.

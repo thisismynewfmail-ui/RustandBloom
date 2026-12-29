@@ -1,7 +1,7 @@
 //! The ways of a works as one sees them: the girder that frames hang from with the chain on it, the guides that cups go up and down in, belts, slides, cages, hoists, the wire for the
 //! baskets and the rope for the washing; and what goes on them when nobody is in it: trays, baskets, pegs, tubs.
 //!
-//! A house has a hundred and twenty ways. All that belong together are one model here ([`Rows`], [`rows`]), in the house's own room, so that a floor is one thing to draw and
+//! A house has a hundred and seventy ways. All that belong together are one model here ([`Rows`], [`rows`]), in the house's own room, so that a floor is one thing to draw and
 //! not thirty. Whatever runs on them (links, teeth, slats) sits in short straight pieces, each on a part of its own that never moves; and the card is told
 //! once in every picture how far it has run ([`crate::rig::RUNS`]), for each way by itself, because each may stand by itself. So a hall full of belts costs a number to a belt.
 //!

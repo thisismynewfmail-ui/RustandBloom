@@ -113,7 +113,8 @@ At midnight `heads_by_night` does all of this for those nobody is looking at, wi
 `people_the_places` runs after everybody else is made (`folk::populate`), and for a world saved before there were any (`heads` in `save.rs`): as many as there are
 people to have used them up: some thirty in a great capital, five to a dozen and a half in a town, a few in a village, one or two abroad. Half the lamps, tills and signals have somebody in them; the others are for whoever the player finds.
 The scrap works of a town has its own, those on the shelves of the Store and those on the wall below (`life/mill/fitted.rs`). Each is an android like any other who has come down to a head (`come_down_to`), mostly those
-who were bought for the house, with a past that says when the body went. A glass bell always has somebody under it: they are found when one first looks (`under_glass`).
+who were bought for the house, with a past that says when the body went. A glass bell always has somebody under it: they are found when one first looks (`under_glass`). So has the first post,
+the first till and the first box that tells fortunes that one comes to in a town of those who build them, if there is nobody in any other there.
 
 ## Going about on what there is
 

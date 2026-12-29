@@ -8,7 +8,7 @@ Everything here runs without a graphics card.
 cd rust && cargo test -p bloom_core
 ```
 
-Some twelve hundred tests; allow an hour for them on four cores, and two gigabytes for the world that most of them stand in. They need no engine. Name a part to run only that:
+Some twelve hundred tests. All of them together take more than an hour on four cores, and two gigabytes for the world that most of them stand in; so one seldom runs them all. They need no engine. Name a part to run only that:
 `cargo test -p bloom_core life::law`; or several, after two dashes: `cargo test -p bloom_core -- life::law life::med`. A
 change to anything people do should also survive `life::society`, `life::board` and `life::trade`, which live through days
 at a time. What moves in a scrap works has a crate of its own with a hundred tests, and those take half a minute:

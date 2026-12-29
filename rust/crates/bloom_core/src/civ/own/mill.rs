@@ -7,7 +7,7 @@
 //! * `mill/rails.rs`: the rail with the frames; `mill/course.rs`: every way through the building, and [`layout`], which everybody asks who wants to know where anything is;
 //! * here: the building itself, from the bottom up; `mill/street.rs`: what one sees of it from outside, and the rooms people are let into; `mill/inside.rs`: what stands in it and is no machine;
 //! * `mill/cut.rs`: the holes for everything that goes through a wall or a floor, and what the ways hang from; `mill/lamps.rs`: every light there is, and why it is there; `mill/decay.rs`: what has
-//!   become of all this since.
+//!   become of all this since; `mill/growth.rs`: where something has grown through it.
 //!
 //! What to know before changing anything here. Whoever has a head in a rack is remembered by the number of the rack, which is how many pieces of furniture were set down before it: all that has a
 //! place for a head comes first, and new ones go after the last of them. A bench (`ST_*`) is somebody's post, and who has which post comes of their order: the benches of the ground floor stay as many as

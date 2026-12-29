@@ -2,7 +2,7 @@ extends DroidPage
 ## What the pages of a scrap works have in common: the house they stand in, whoever is on them behind glass, one's eyes on the machine while the page lies beside it,
 ## one line at the foot that says what came of it, and a way through all of it for whoever has neither a mouse nor a keyboard in their hands.
 ##
-## Nothing is decided on any of them. What can be had there, what it costs and why not is worked out in the library (`life/mill/lever.rs`, `desk.rs`, `shop.rs`,
+## Nothing is decided on any of them. What can be had there, what it costs and why not is worked out in the library (`life/mill/own_hands.rs`, `desk.rs`, `shop.rs`,
 ## `wall.rs`), and whatever comes back as words is a whole sentence: no words, and it has been done.
 
 const Iron := preload("res://scripts/ui/works_iron.gd")

@@ -10,7 +10,7 @@
 //! ([`Society::double_opens_its_eyes`]) it was sitting over there a moment ago. From then on they are two: with a number each in the books, with dice of
 //! their own, and with nothing in common but everything that has ever happened to them. The copy has all her ties, and nobody has one to it.
 //!
-//! Whoever runs the station calls these at its cues, one after the other, and need know nothing else about it. Until there is one, a house in which
+//! Whoever runs the station calls these at its cues, one after the other, and need know nothing else about it. Where a town has none, the house in which
 //! androids are made does it in the frames where heads are woken ([`Society::the_copyists`]), by the clock and by the same functions.
 //!
 //! Nobody asks her. If somebody does all the same, she answers ([`Society::asks_her`]); and at two of the lines on the form that counts.

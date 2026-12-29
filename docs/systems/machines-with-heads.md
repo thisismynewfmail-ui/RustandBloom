@@ -79,8 +79,9 @@ contacts is anybody's to do (`SEEN_TO`), if they can reach that high.
 **Everybody else** does it on foot. A customer goes up to the till and pays there (`pays_at`), somebody who does not know the way asks at the post (`steps_to_the_post`), whoever
 visits rings (`steps_to_the_bell`), a buyer has them come forward on the rack, one after the other, and says which (`has_them_come_forward`). Whoever comes past stops at one now
 and then without wanting anything (`somebody_stops_at_it`), somebody finds the switch of a lamp at three in the morning, a till has seen a hand in the drawer, a signal holds up a
-cart that has not stopped for it. And they do things of their own: a lamp looks after somebody as far as the corner, and a pace further. Out of sight none of that is played: the
-same comes of it by arithmetic, as with everything ([carried](androids-carried.md)).
+cart that has not stopped for it. And they do things of their own: a lamp looks after somebody as far as the corner, and a pace further. Whoever waits in a waking frame is put
+out when the house shuts, and somebody wakes them when it opens. Out of sight none of that is played: the same comes of it by arithmetic, as with everything
+([carried](androids-carried.md)).
 
 **The words** are each machine's own (`LINES` in its file) and otherwise those of `life/doing.rs`. She says what is so, and now and then something of her own after it, which is
 never against what she has just said. A fortune is one of eight plates. There is a ninth. It is black, and one time in thirty it comes, and what stands on it is true

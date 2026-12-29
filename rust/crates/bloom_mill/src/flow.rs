@@ -7,7 +7,7 @@
 //! What keeps it from locking, each found by a lock:
 //! * nothing begins that cannot end: whoever begins a job first bespeaks room for everything that will come out of it ([`Flow::owe`]);
 //! * belts have a gate and not a brake: what is on them slides up to the gate and lies against the next. Only chains of cups and lifts stand as a whole;
-//! * a siding is entered only if there is room in it; otherwise one goes on round. The Line is a ring with four places for every frame;
+//! * a siding is entered only if there is room in it; otherwise one goes on round. The Line is a ring with two places for every frame;
 //! * whoever comes in from the side waits for a gap, and the ring does not wait for them.
 
 use serde::{Deserialize, Serialize};
