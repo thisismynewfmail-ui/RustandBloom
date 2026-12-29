@@ -152,10 +152,22 @@ pub fn station(m: &Make) -> Vec<String> {
 pub fn quick(m: &Make) -> Vec<String> {
     looked_at(m, &[], 3.0)
 }
+/// How many heavy sounds there are in all it does with somebody, and how many of them fall on a beat or half way between two.
+pub fn strikes(m: &Make) -> (usize, usize) {
+    let spec = Spec { long: 6.0, ..Default::default() };
+    let rig = m.rig(&spec);
+    let of = |o: usize, seed: u64| crate::pulse::kept(&(m.score)(&rig, &spec, &Job { option: o as u8, seed, has: WHOLE, tall: 1.65, grade: 4, awake: true, much: 0.5, ..Default::default() }).cues);
+    (0..m.options.len()).flat_map(|o| (0..2).map(move |k| (o, k))).map(|(o, k)| of(o, k)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+}
 fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
     let spec = Spec { long: 6.0, ..Default::default() };
     let rig = m.rig(&spec);
     let mut bad = floating(&rig);
+    // (what has been written for a great house strikes with it: eight in ten of what one waits for)
+    if crate::pulse::GREAT.contains(&m.id) {
+        let (all, on) = strikes(m);
+        if all >= 5 && on * 10 < all * 8 { bad.push(format!("only {on} of {all} heavy sounds fall on the beat or half way between two (`pulse::on_beat`)")); }
+    }
     if m.sort == crate::station::Sort::Head {
         for k in 0..8 {
             let (_, f, _) = moment(m, &spec, &rig, None, &Figure::new(1.65), k as f32 * 3.7);

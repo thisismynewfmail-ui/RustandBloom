@@ -12,6 +12,7 @@
 //! * `plan.rs`, `flow.rs`, `works.rs`: which machines stand where in a works, by which ways everything gets from one to the next, what happens next, and to whom;
 //! * `ways.rs`, `ride.rs`: those ways as one sees them, and where whoever goes along them is between two words from there, and how they swing;
 //! * `hall.rs`, `lights.rs`, `growth.rs`, `cage.rs`: the light and the air of a whole house, the lamps it hangs up, what has grown in it, and the cage in which one goes up and down there;
+//! * `pulse.rs`: the one clock by which everything in a great house strikes, moves and is heard;
 //! * `lay.rs`, `toy.rs`: how a way is laid through a room; and a whole works to play with, which the tests do.
 
 pub mod arm;
@@ -34,6 +35,7 @@ pub mod line;
 pub mod paint;
 pub mod phrases;
 pub mod plan;
+pub mod pulse;
 pub mod ride;
 pub mod rig;
 pub mod score;
