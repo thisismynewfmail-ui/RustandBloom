@@ -379,11 +379,10 @@ fn cage(k: &mut Bench, s: &Spec, bone: Stuff, brass: Stuff) {
         k.lathe([0.0, -0.32, 0.0], [0.0, -1.0, 0.0], &[[0.056, 0.0], [0.050, 0.020], [0.010, 0.045]], 6, brass);
         k.lamp([0.0, -0.36, 0.0], if black { [0.66, 0.80, 1.0] } else { [1.0, 0.74, 0.40] }, 3.4);
     });
-    let _ = black;
 }
 
 /// A row of vertebrae along a line, for where there are many of them and one stands three metres off: a body, a spur, two wings.
-fn column(k: &mut Bench, line: &[P3], back: P3, from: f32, to: f32, m: Stuff) {
+pub(super) fn column(k: &mut Bench, line: &[P3], back: P3, from: f32, to: f32, m: Stuff) {
     let one = k.cast(|k| {
         k.lathe([0.0, -0.42, 0.0], [0.0, 1.0, 0.0], &[[0.44, 0.0], [0.30, 0.40], [0.44, 0.84]], 6, m);
         k.cone([0.0, 0.02, 0.24], [0.0, -0.26, 1.02], 0.19, 0.004, 4, m);
@@ -588,8 +587,6 @@ fn himself(k: &mut Bench, s: &Spec, bone: Stuff, brass: Stuff) {
     // ---- the spine he stands on, out of the bed of the trolley
     k.arm("spine", [0.0, 0.28, 0.86], [0.0, 0.0, 0.0], Size { upper: 1.02, fore: 1.02, heft: 0.205 }, Look::Spine, Tool::Bare(0.02));
     k.lathe([0.0, 0.275, 0.86], [0.0, 1.0, 0.0], &[[0.30, 0.0], [0.30, 0.02], [0.24, 0.035]], 12, brass);
-    // the plate on his chest: what one is to call him
-    let _ = black;
 }
 /// His cap: a page's in the one house, with a strap under a chin that is not there; in the other a railwayman's, with a peak.
 fn cap(k: &mut Bench, s: &Spec, coat: Stuff, brass: Stuff) {

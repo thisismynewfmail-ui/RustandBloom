@@ -741,6 +741,8 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.draught(3600.0, 0.8, 0.05, (3.333, 0.7));
             a.round(-20.0)
         }
+        // three watches, and no two of them agree. It has them where others have a heart
+        "watches" => { let mut a = r(3.0); for (n, f, w) in [(15, 2650.0, 0.55), (12, 1900.0, 0.45), (18, 3300.0, 0.30)] { for i in 0..n { let q = 0.01 + 3.0 * i as f32 / n as f32; a.struck(q, f * if i % 2 == 0 { 1.0 } else { 0.94 }, 0.22, BRASS, 0.00006, w); a.tic(q, 0.75, w * 0.35); } } a.folded(3.0).round(-26.5) }
         _ => return None,
     })
 }

@@ -615,7 +615,7 @@ impl<'a> Porter<'a> {
         for _ in 0..s.dice.int(1, 2) {
             self.goes(s, a, 0.10, over(0.0), Ease::In, [0.0; 3]);
             let t = self.t(a);
-            s.sound(t, "arm.mill.ring1", Spot::at(BELL), 0.75, 1.5);
+            s.sound(t, "arm.mill.desk_bell", Spot::at(BELL), 0.75, 1.0);
             let b = self.part("bell");
             s.go(b, Dof::Y, t - 0.02, 0.03, -0.010, Ease::Line);
             s.go(b, Dof::Y, t + 0.06, 0.10, 0.0, Ease::Snap);
@@ -1105,7 +1105,7 @@ impl<'a> Porter<'a> {
         s.go(l, Dof::Size, t - 0.02, 0.02, 0.0, Ease::Line);
         s.set(l, Dof::Long, -0.9);
         s.go(l, Dof::Long, t, 0.30, 0.0, Ease::Snap);
-        s.sound(t + 0.05, "arm.mill.flapdown", x, 0.4, 1.0);
+        s.sound(t - 0.05, "arm.mill.lining", x, 0.6, 1.0);
         s.fx(t + 0.2, 0.3, Fx::Dust, Spot::On(bag, Vec3::Y * 0.1), [0.0, -0.8, 0.0], 0.3);
         self.waits(s, a, 0.35 + 0.25 * self.slow);
         self.says(s, self.t(a) - 0.2, "all");
@@ -1184,7 +1184,7 @@ impl<'a> Porter<'a> {
         self.goes(s, a, 0.25, under, Ease::Soft, [0.0; 3]);
         self.shape(s, a, self.t(a) - 0.04, 0.20, &claw(0.055), Ease::Soft);
         self.waits(s, a, 0.2);
-        s.sound(self.t(a), "arm.mill.felt", Spot::Limb(jw, Vec3::ZERO), 0.35, 1.0);
+        s.sound(self.t(a), "arm.mill.glove", Spot::Limb(jw, Vec3::ZERO), 0.35, 1.0);
         // ---- his own comes from above, past their shoulder
         let qo = stands(Vec3::new(-0.12 * x, -0.95, -0.20), Vec3::new(-0.35 * x, -0.15, 1.0));
         let p = pinch(0.018);
@@ -1210,7 +1210,7 @@ impl<'a> Porter<'a> {
             self.goes(s, o, hard, at(n, Vec3::new(0.045 * x, 0.026, -0.030)), Ease::Stalk, [0.0; 3]);
             let t = self.t(o);
             s.fist(0, w, t - hard * 0.8, hard * 0.8, Some(1.0 - 0.2 * (n + 1) as f32));
-            s.sound(t, "arm.mill.finger", Spot::Limb(jh, Vec3::ZERO), 0.42, 0.9 + 0.08 * n as f32);
+            s.sound(t - 0.26, "arm.mill.prise", Spot::Limb(jh, Vec3::ZERO), 0.55, 0.9 + 0.08 * n as f32);
             s.cue(t, What::Hurt(0.03 + 0.05 * self.fights));
             self.says(s, t + 0.04, say[n]);
             self.shape(s, o, t, 0.12, &pinch(0.045), Ease::Out);
@@ -1304,7 +1304,7 @@ impl<'a> Porter<'a> {
     }
     /// What a hand of his own has goes over his shoulder, without his looking, and comes down on the belt.
     fn throws(&mut self, s: &mut Score, a: usize, x: f32) -> f32 {
-        let (i, g) = self.g[a].has.expect("it has something");
+        let i = self.g[a].has.expect("it has something").0;
         let q = self.thing(i);
         let (turn, high) = laid(&q);
         let at = self.belt(s, 0.70 * x);
@@ -1317,7 +1317,6 @@ impl<'a> Porter<'a> {
         let t = self.t(a);
         self.shape(s, a, t - 0.05, 0.10, &WIDE, Ease::Out);
         self.g[a].has = None;
-        let _ = g;
         let end = Vec3::new(at.x, at.y + high * 0.5, at.z);
         let far = s.lay(i, t - 0.03, 0.56, Spot::At(end), yaw(-58.0 * x) * turn, Ease::Line, [0.0, 0.62, 0.0]);
         s.sound(t, "arm.mill.whip", Spot::At(up.translation.into()), 0.25, 1.4);
@@ -1661,7 +1660,7 @@ impl<'a> Porter<'a> {
             self.goes(s, g, 0.55, world(at + l * Vec3::new(2.2, 1.0, 1.0), q), Ease::Soft, [0.0, 0.05, 0.0]);
             for n in 0..3 {
                 self.goes(s, g, 0.13, world(at + l * Vec3::new(0.52, 1.0, 1.0), q), Ease::In, [0.0; 3]);
-                if x > 0.0 { s.sound(self.t(g), "arm.mill.felt", Spot::At(at), 0.42, 1.25 + 0.05 * n as f32); }
+                if x > 0.0 { s.sound(self.t(g), "arm.mill.glove", Spot::At(at), 0.55, 1.0 + 0.04 * n as f32); }
                 self.goes(s, g, 0.17, world(at + l * Vec3::new(1.9, 1.0, 1.0), q), Ease::Out, [0.0; 3]);
             }
             self.hangs(s, g, 0.8);
@@ -1810,8 +1809,6 @@ impl<'a> Porter<'a> {
         self.hand[w] = Some(i);
         let in_hand = self.in_hand(&b, w, i);
         // (it is brought there as it is held; and by whichever of his is on that side of them)
-        let gr = self.g[f].has.expect("it has it").1;
-        let _ = gr;
         self.brings(s, f, 0.80 * self.slow, Affine3A::from_translation(Vec3::Y * 0.12) * in_hand, Ease::Soft, [0.08 * from, 0.05, -0.08]);
         self.brings(s, f, 0.28, in_hand, Ease::Soft, [0.0; 3]);
         let u = self.t(f);
@@ -1853,7 +1850,7 @@ impl<'a> Porter<'a> {
         self.shape(s, f, v + 0.6, 0.4, &REST, Ease::Soft);
         // two pats on it
         self.shape(s, c, v, 0.2, &FLAT, Ease::Soft);
-        for _ in 0..2 { self.goes(s, c, 0.16, at(2, Vec3::new(0.05 * x, 0.12, 0.0)), Ease::Out, [0.0; 3]); self.goes(s, c, 0.12, at(2, Vec3::new(0.01 * x, 0.062, 0.0)), Ease::In, [0.0; 3]); s.sound(self.t(c), "arm.mill.felt", Spot::Limb(joint, Vec3::ZERO), 0.35, 1.2); }
+        for _ in 0..2 { self.goes(s, c, 0.16, at(2, Vec3::new(0.05 * x, 0.12, 0.0)), Ease::Out, [0.0; 3]); self.goes(s, c, 0.12, at(2, Vec3::new(0.01 * x, 0.062, 0.0)), Ease::In, [0.0; 3]); s.sound(self.t(c), "arm.mill.glove", Spot::Limb(joint, Vec3::ZERO), 0.35, 1.2); }
         self.shifts(s, c, 0.45, Vec3::new(0.34 * x, 0.06, -0.02), Quat::IDENTITY, Ease::Soft);
         self.hangs(s, c, 0.7);
         self.t(c) - 0.8
@@ -1917,13 +1914,12 @@ impl<'a> Porter<'a> {
             }
             // ---- at the hook: in with it
             let a = self.who(0);
-            if let Some((i, g)) = self.g[a].has {
+            if let Some((i, _)) = self.g[a].has {
                 let q = self.thing(i);
                 let mouth = hook + Vec3::new(0.0, high * 0.5 - deep, 0.0);
                 let up = upright(&q);
                 let tall = if up == Quat::IDENTITY { q.size[1] } else { q.size[2] };
                 let over = self.shown_at(a, mouth + Vec3::new(0.0, 0.05 + tall * 0.5, -0.02), Vec3::new(1.4, 1.5, -4.0));
-                let _ = g;
                 self.brings(s, a, 0.45 * self.slow + 0.08, over, Ease::Soft, [0.0, 0.06, 0.0]);
                 self.brings(s, a, 0.26, Affine3A::from_translation(Vec3::Y * -(0.04 + tall * 0.4)) * over, Ease::Soft, [0.0; 3]);
                 let u = self.t(a);
@@ -2115,10 +2111,10 @@ impl Porter<'_> {
         let door = Spot::at([2.3, 1.45, -0.55]);
         self.rings(s, t0 + 0.6);
         self.minds(s, t0 + 1.2, door);
-        self.leans(s, t0 + 1.8, 1.0, 0.06, -0.06, 12.0, 0.0, -14.0);
+        self.leans(s, t0 + 1.8, 1.0, 0.09, 0.06, 5.0, -4.0, -10.0);
         self.greets(s, t0 + 2.0);
         let t = self.t(R);
-        self.leans(s, t, 1.0, 0.0, 0.0, 2.0, 0.0, -14.0);
+        self.leans(s, t, 1.0, 0.0, 0.0, 2.0, 0.0, -10.0);
         self.rings(s, t + 1.6);
         self.minds(s, t + 3.0, Spot::at(BELL));
         self.leans(s, t + 3.4, 1.4, 0.0, 0.0, 0.0, 0.0, 0.0);
@@ -2128,7 +2124,7 @@ impl Porter<'_> {
         self.until(L, t0);
         self.until(R, t0 + 0.4);
         let palm = stands(Vec3::new(0.10, 0.98, -0.12), Vec3::new(0.15, 0.05, -1.0));
-        let at = Vec3::new(-0.16, 2.20, -0.10);
+        let at = Vec3::new(-0.14, 2.22, 0.03);
         self.minds(s, t0 + 0.2, Spot::At(at));
         self.leans(s, t0, 1.2, 0.0, 0.0, 10.0, 0.0, 0.0);
         self.shape(s, L, t0 + 0.1, 0.6, &FLAT, Ease::Soft);
@@ -2198,7 +2194,7 @@ impl Porter<'_> {
         self.goes(s, R, 0.7, world(top + Vec3::new(-0.10, 0.06, -0.10), flat), Ease::Soft, [0.0, 0.05, 0.0]);
         s.go(cap, Dof::RZ, self.t(R), 0.8, 0.0, Ease::Soft);
         for x in [0.16f32, -0.16, 0.10] { self.shifts(s, R, 0.45, Vec3::X * x, Quat::IDENTITY, Ease::Soft); }
-        s.sound(self.t(R), "arm.mill.felt", Spot::At(top), 0.35, 1.1);
+        s.sound(self.t(R), "arm.mill.glove", Spot::At(top), 0.35, 1.1);
         self.waits(s, R, 1.2);
         self.leans(s, self.t(R), 1.4, 0.0, 0.0, 0.0, 0.0, 0.0);
     }
@@ -2274,7 +2270,7 @@ impl Porter<'_> {
             self.shape(s, b, self.t(b) - 0.04, 0.12, &pinch(0.010), Ease::Snap);
             self.waits(s, b, 0.14);
             let far = q * Vec3::NEG_Y * 0.045;
-            s.sound(self.t(b), "arm.mill.felt", Spot::At(x), 0.25, 1.3);
+            s.sound(self.t(b), "arm.mill.glove", Spot::At(x), 0.25, 1.3);
             self.shifts(s, b, 0.30, far, Quat::IDENTITY, Ease::Oil);
             for m in 0..2 { let f = self.g[a].f[n][m]; let t = self.t(b); s.go(f, Dof::RX, t - 0.3, 0.3, -4.0, Ease::Soft); s.go(f, Dof::RX, t, 0.12, FLAT[n][m] + 8.0, Ease::Snap); }
             self.shape(s, b, self.t(b), 0.12, &pinch(0.05), Ease::Out);
@@ -2333,32 +2329,4 @@ fn touch(q: &Thing) -> &'static str {
 }
 fn lands(q: &Thing) -> &'static str {
     match q.sort { sort::PAPER => "arm.mill.leaf", sort::BOOK | sort::CLOTH => "arm.mill.felt", sort::MONEY => "arm.mill.coins", sort::TRINKET => "arm.mill.coin", sort::TOOL | sort::WEAPON => "arm.mill.clang", sort::BOTTLE => "arm.mill.set", _ if q.mass > 8.0 => "arm.mill.dropload", _ => "arm.mill.drop" }
-}
-/// They come, whatever they have for this machine leaves them one after another and goes to the belt (or the other way round), and they go on to the next.
-pub(super) fn first(rig: &Rig, j: &Job, gives: bool) -> Score {
-    let mut s = Score::new(rig, j.seed);
-    let p = plate::Plate::of(rig);
-    let k = plate::Plate::big(j);
-    let mut t = p.comes(&mut s, rig, j) + 0.6;
-    if j.awake { s.say(t, Voice::Victim, "here"); }
-    let n = j.things.iter().rposition(|q| q.there()).map_or(0, |i| i + 1);
-    let belt = |i: usize| rig.at("out.1").off([0.0, j.things[i].size[1] * 0.5, 0.0]);
-    let held = |i: usize| Spot::on(p.plate, [if i % 2 == 0 { 0.28 } else { -0.28 }, 0.86 * k, -0.06]);
-    for i in 0..n { s.thing(if gives { belt(i) } else { held(i) }, Quat::IDENTITY); }
-    let mut end = t;
-    for i in (0..n).filter(|i| j.things[*i].there()) {
-        let g = i as u8;
-        if gives {
-            end = s.lay(g, t, 1.2, held(i), Quat::IDENTITY, Ease::Soft, [0.0, 0.5, 0.0]);
-            s.deed(end, Deed::Fit(g));
-        } else {
-            s.deed(t, Deed::Take(g));
-            end = s.lay(g, t, 1.2, belt(i), Quat::IDENTITY, Ease::Soft, [0.0, 0.5, 0.0]);
-            s.deed(end, Deed::Out(g, 1));
-            s.size(g, end, 0.05, 0.0, Ease::Line);
-        }
-        t += 0.7;
-    }
-    p.goes(&mut s, rig, j, end + 0.3);
-    s.done()
 }

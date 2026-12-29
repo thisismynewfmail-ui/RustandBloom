@@ -48,6 +48,7 @@ pub mod ladle;
 pub mod lamps;
 pub mod magnet;
 pub mod magpie;
+pub mod magpie_score;
 pub mod mangle;
 pub mod plain;
 pub mod porter;

@@ -43,6 +43,7 @@ const REACH := {
 	"burst": 7.5, "clank": 8.0, 
 	"tin": 5.0, "alarm": 8.0, "crackle": 3.0, "label": 2.0, "switch": 3.0, "bell_one": 5.0, "crumble": 6.0, "cut": 5.0,
 	"glass": 2.0, "hose": 8.0, "squelch": 3.0, "neck": 3.0, "cord": 3.0, "slide": 5.0, "lung": 3.0, "hums": 2.5,
+	"desk_bell": 9.0, "glove": 2.4, "prise": 2.8, "lining": 3.0, "chatter": 6.5, "peck": 3.0, "glint": 1.8, "knives": 4.5, "caught": 8.0, "perch": 3.5, "hoard": 4.0, "watches": 1.6,
 	"heart": 15.0, "furnace": 13.0, "pour": 11.0, "jaws": 15.0, "shredder": 13.0, "shake": 10.0, "crane": 12.0, "bridge": 13.0, "water": 9.0, "wash": 7.5, "grind": 8.0, "saw": 7.0, "weld": 7.0, "pump": 6.0, "fan": 7.5, "belt": 5.0,
 	"rail": 5.0, "chainrun": 6.0, "magnet": 11.0, "flywheel": 9.0, "growl": 9.0, "shafts": 9.0, "capstan": 7.0, "winch": 6.0, "steamwait": 8.0, "choir": 16.0, "organ": 8.0,
 }
