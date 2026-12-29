@@ -369,7 +369,7 @@ func _dials(r: Rect2) -> void:
 		for k in 3:
 			var x := r.position.x + r.size.x * (0.30 + 0.05 * k)
 			draw_line(Vector2(x + 26.0, r.position.y + 1.0), Vector2(x, r.end.y - 1.0), Color(1, 1, 1, 0.07), 5.0 - k, true)
-		var h := Vector2(r.end.x - 11.0, r.get_center().y)
+		var h := Vector2(r.end.x - 10.0, r.position.y + 11.0)
 		draw_circle(h, 6.0, m["edge"].darkened(0.2), true, -1.0, true)
 		draw_circle(h - Vector2(0, 1.2), 1.7, Color.BLACK, true, -1.0, true)
 		draw_line(h, h + Vector2(0, 3.4), Color.BLACK, 1.6, true)
