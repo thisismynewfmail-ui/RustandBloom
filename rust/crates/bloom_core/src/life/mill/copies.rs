@@ -181,8 +181,19 @@ impl Society {
         }
         if !over { self.double_is_done(no); }
         // (whoever has brought one of their own has both of them: `brought`)
-        if self.goes_up_again(l, no) { return; }
+        if self.goes_up_again(l, no) { self.nobody_else_comes_up(l, s, no); return; }
         self.is_all_that_was_wanted(l, s, no);
+    }
+    /// Whoever has had it done has taken up with their own hands whoever was still there, and there is nobody else who would come up. Then it is over now, and not in the hall; and what she came on can be called for
+    /// at the counter.
+    fn nobody_else_comes_up(&mut self, l: Place, s: St, no: u32) {
+        let Some(c) = self.copying(no).filter(|c| c.run == Run::Over && c.station) else { return };
+        let both = if c.out { [0, c.copy] } else { [c.form.of, c.copy] };
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        if both.iter().any(|i| *i != 0 && m.token_of(*i).is_some()) { return; }
+        let order = m.task(s).map_or(0, |t| t.order);
+        m.orders.retain(|o| o.no != order || order == 0);
+        self.they_have_come_up(no);
     }
     /// Of some there is nobody who would come up: it was a voice in a box. That order has been carried out.
     fn is_all_that_was_wanted(&mut self, l: Place, s: St, no: u32) {
@@ -370,6 +381,24 @@ mod tests {
         comes_up(&mut st, y, c.copy);
         let b = st.soc.p(c.copy).droid.as_deref().expect("made");
         assert!(b.torso.is_some() && b.on && b.owner == PLAYER && st.soc.is_in(c.copy, y), "{:?} {:?}", b.berth, mine(&st.soc));
+    }
+    /// And if one takes her up there with one's own hands nobody comes up in the hoist: what she was on lies at the counter, and one is told so.
+    #[test]
+    fn whoever_has_been_moved_can_be_taken_up_there() {
+        let (mut st, y, of, lever, face) = before_it();
+        let no = st.orders_a_copy(PLAYER, y, Form { of, kind: Kind::Moved, ..Form::default() }).expect("it is signed");
+        goes(&mut st, 460.0, |s| s.copying(no).is_none_or(|c| c.stays != 0.0));
+        let c = st.soc.copying(no).cloned().expect("just now");
+        assert!(c.out && c.stays > 0.0 && c.left.is_some(), "{:?} {}", c.run, c.stays);
+        (st.you.pos, st.you.eye) = (Vec3::from(st.soc.whereabouts(c.copy)) - Vec3::Y, Vec3::from(st.soc.whereabouts(c.copy)) + (face - lever).with_y(0.0).normalize_or(Vec3::X) * -0.6);
+        st.soc.works.word.clear();
+        st.lift(PLAYER, c.copy).expect("one can take her out of there");
+        goes(&mut st, 20.0, |s| s.copying(no).is_none_or(|c| c.left.is_none()));
+        assert!(st.soc.copying(no).is_none_or(|c| c.left.is_none() && !c.station), "it is not over: {:?}", st.soc.copying(no).map(|c| (c.run, c.stays, c.station)));
+        let d = st.soc.p(c.copy).droid.as_deref().expect("made");
+        assert!(d.berth == Berth::Held(PLAYER) && d.on && d.owner == PLAYER);
+        assert!(st.tickets(PLAYER, y).iter().any(|t| t.left <= 0.0), "what she was on lies at the counter");
+        assert!(st.soc.works.word.iter().any(|w| w.1.contains("lies at the counter for you")), "{:?}", st.soc.works.word);
     }
 
     /// Whenever a press begins a box on the wall says that one is to mind one's hands, and in the lift another one says which floor it is. It is one voice, and it is hers who hangs on the wall there. It does not
