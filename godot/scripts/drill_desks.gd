@@ -267,10 +267,15 @@ func _mill_door() -> void:
 	# ---- from the pavement to the scales
 	var desk: Vector3 = w.works_spot(w.works_desk(lot, "weigh")["stand"], true)
 	var door: Vector3 = w.works_spot(house["entry"], true)
-	w.player_at(w.settle(w.works_spot(Vector3(door.x, 1.7, door.z - 3.0), false)))
-	await d._until(w.player_ready, 30.0)
-	await d._wait(0.3)
-	var off := await _walk([Vector3(door.x, 1.0, door.z + 2.0), Vector3(door.x, 1.0, 4.5), Vector3(desk.x, 1.0, desk.z - 1.1)])
+	var off := 99.0
+	# (by the one half of the door; and whoever finds something standing behind that goes out again, and in by the other)
+	for x: float in [door.x, door.x + 1.0]:
+		w.player_at(w.settle(w.works_spot(Vector3(x, 1.7, door.z - 3.0), false)))
+		await d._until(w.player_ready, 30.0)
+		await d._wait(0.3)
+		off = await _walk([Vector3(x, 1.0, door.z + 2.0), Vector3(x, 1.0, 4.5), Vector3(desk.x, 1.0, desk.z - 1.1)])
+		if off < 0.6:
+			break
 	for i in 4:
 		game.player.look_at_point(w.works_spot(Vector3(desk.x, 2.0, desk.z - 0.4), false))
 		await d._wait(0.15)
@@ -1158,6 +1163,10 @@ func _by_hand(what: String, steer: Callable, enter: Callable, press: Callable) -
 		s._look()
 		d._check("sets a lever", await _steer_to(s, "lever:ring", steer) and await _pressed(enter, func(): return s.chosen == "ring"))
 		w.creative(true)
+		if not await d._until(func(): return d._lit("go"), 4.0):
+			d._because("it cannot be pulled: %s; %s" % [s.d["words"], _lever_of(s, "ring").get("why", "")])
+			w.works_try_out(lot, "header", "ring")
+			s._look()
 		d._check("and pulls", await _steer_to(s, "go", steer) and await _pressed(enter, func(): return s.d["state"] == "work" and s.d["option"] == "ring"))
 		w.creative(false)
 	game.shut_all()
@@ -1309,7 +1318,7 @@ func _somebody_goes() -> void:
 		# (a moment later the house may have begun with the next one)
 		var over := [false]
 		await _on(90.0, func(): over[0] = over[0] or s.d["state"] in ["idle", "waits"] or int(s.d.get("slip", {}).get("turn", 0)) != turn; return over[0])
-		d._check("it comes to an end: %s" % s.d["words"], over[0])
+		d._check("it comes to an end: %s (%s, %.0f of %.0f seconds)" % [s.d["words"], s.d["state"], s.d["t"], s.d["long"]], over[0])
 	game.shut_all()
 	# ---- in the Store
 	await _at_the_counter()

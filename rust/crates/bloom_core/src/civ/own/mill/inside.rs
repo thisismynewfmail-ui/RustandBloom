@@ -103,7 +103,8 @@ fn municipal(k: &mut Work) {
     put(k, p::PRICE_LIST, (15.6, 2.06, 7.93), N);
     put(k, p::CLOCK, (18.6, 3.3, 7.92), N);
     put(k, p::BENCH, (20.7, 1.0, 4.0), W);
-    put(k, p::TRASH, (17.2, 1.0, 3.35), S);
+    // (beside the posts, and not behind the one half of the door)
+    put(k, p::TRASH, (16.6, 1.0, 3.35), S);
     put(k, p::DOOR_BOARD, (19.5, 2.4, 1.95), N);
     k.place("intake", (14, 3, 20, 7), 1);
     // ================ the shop
