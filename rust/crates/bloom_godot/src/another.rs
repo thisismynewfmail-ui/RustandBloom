@@ -66,6 +66,11 @@ impl BloomWorld {
         })
         .unwrap_or_default()
     }
+    /// Of whom one could have another one made in that house: whoever is with one, and whoever is one's own and stands about in it.
+    #[func]
+    fn copy_whom(&self, lot: Vector2i) -> PackedInt64Array {
+        self.stage(|st| st.whom_to_copy(PLAYER, lot_of(lot)).into_iter().map(|i| i as i64).collect()).unwrap_or_default()
+    }
     /// Heads that one has with one and nobody is in: each of them a `part`, which `slot` of the bag it is in, and the `price` for putting that one into it a second time.
     #[func]
     fn copy_heads(&self, id: i64) -> VarArray {

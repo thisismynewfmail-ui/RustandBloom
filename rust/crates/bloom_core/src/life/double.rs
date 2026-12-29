@@ -27,7 +27,7 @@ use super::society::{News, Society};
 use super::stage::{Event, Stage};
 use super::tidings::Tone;
 use super::twins::{self, Desk, Hand, Seen};
-use super::works::{daily, Bill};
+use super::works::{daily, Bill, Which};
 use crate::body::face::FaceState;
 use crate::civ::arch::*;
 use crate::color::Canvas;
@@ -2898,8 +2898,31 @@ impl Stage {
         let half = self.soc.left_in_the_middle(of).map(|id| (id, self.soc.copy_price(&Form { rest: id, ..one(Kind::True, false) })));
         Kind::ALL.into_iter().map(|k| Offer { kind: k, name: k.name(), about: k.about(), price: [self.soc.copy_price(&one(k, false)), self.soc.copy_price(&one(k, true))], secs: Copying { form: one(k, true), beads: vec![Bead::default(); BEADS], ..Copying::default() }.long(), rest: half.filter(|_| k == Kind::True) }).collect()
     }
+    /// Of whom one could have another one made in that house: whoever is with one; and whoever is one's own and stands about somewhere in it. (It is a long way down to some of these desks, and she can wait in the hall.)
+    pub fn whom_to_copy(&mut self, by: Id, l: Place) -> Vec<Id> {
+        let with: Vec<Id> = self.bench_parts(by, l).into_iter().filter_map(|o| if let Which::Fitted(id, _) = o.which { Some(id) } else { None }).collect();
+        let mine = self.soc.androids_of(by);
+        self.are_where_they_stand(&mine);
+        let there = mine.into_iter().filter(|i| self.soc.is_in(*i, l) && self.soc.p(*i).droid.as_deref().is_some_and(|d| d.price.is_none() && d.berth.line().is_none()));
+        let mut v: Vec<Id> = vec![];
+        for i in with.into_iter().chain(there) {
+            if i > PLAYER && self.soc.p(i).alive() && !v.contains(&i) {
+                v.push(i);
+            }
+        }
+        v
+    }
+    /// The books go by where people are, and whoever goes about where one can see them is where one sees them.
+    fn are_where_they_stand(&mut self, who: &[Id]) {
+        for id in who {
+            if let Some(at) = self.get(*id).map(|a| a.pos) {
+                self.soc.p_mut(*id).at = at.into();
+            }
+        }
+    }
     /// Somebody fills in the form, and pays. Whose head it is stands there. The number of it, or why not.
     pub fn orders_a_copy(&mut self, who: Id, l: Place, form: Form) -> Result<u32, String> {
+        self.are_where_they_stand(&[form.of, form.rest].into_iter().filter(|i| *i > PLAYER && (*i as usize) < self.soc.people.len()).collect::<Vec<_>>());
         self.soc.copy_is_possible(who, l, &form)?;
         if !self.soc.is_in(form.of, l) {
             return Err(format!("They would have to have {} here.", self.soc.p(form.of).given));

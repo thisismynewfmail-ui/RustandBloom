@@ -14,7 +14,7 @@ const HAND := [["pad", "Open the pad", "She need not look any more. It is the ki
 
 var lot := Vector2i.ZERO
 var d := {}
-var necks := []  # whoever is with one and was made
+var necks := []  # whoever is with one and was made, and whoever of one's own stands about in that house
 var id := 0
 var offers := []
 var kind := "moved"
@@ -60,9 +60,8 @@ func _look() -> void:
 		other = false
 		said = ""
 	var ids := {}
-	for p: Dictionary in d.get("parts", []):
-		if int(p["id"]) > 1:
-			ids[int(p["id"])] = true
+	for i: int in world.copy_whom(lot):
+		ids[i] = true
 	necks = ids.keys().map(func(i): return world.droid(i)).filter(func(w): return not w.is_empty())
 	if not under.is_empty():
 		var who: Dictionary = world.droid(int(under["copy"] if other and under["opened"] else under["of"]))
@@ -116,7 +115,7 @@ func paint() -> void:
 
 func _whose(r: Rect2) -> void:
 	if necks.is_empty():
-		nothing(r, "part_head", "There is nobody with you who was made. They would have to have a head here.")
+		nothing(r, "part_head", "There is nobody here of your own who was made. They would have to have a head here.")
 		return
 	rows("whose", r, necks.size(), 62.0, func(i: int, b: Rect2):
 		var who: Dictionary = necks[i]
