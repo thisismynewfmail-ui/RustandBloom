@@ -375,7 +375,12 @@ fn what_nobody_is_in_at_all_is_ordered_first() {
     let many = |k: u16| all.iter().filter(|q| q.kind == k).count();
     // ---- the rarest thing there is, and everybody out of it
     let rare = all.iter().map(|q| q.kind).min_by_key(|k| (many(*k), *k)).expect("there is a street with something in it");
-    for q in all.iter().filter(|q| q.kind == rare) { for (_, id) in s.whoever_is_in(q.prop) { s.is_out_of_it(id); } }
+    for q in all.iter().filter(|q| q.kind == rare) {
+        for (_, id) in s.whoever_is_in(q.prop) {
+            s.people[id as usize].droid.as_deref_mut().expect("made").berth = Berth::Free;
+            s.noted(id);
+        }
+    }
     let bare = |s: &Society, k: u16| all.iter().filter(|q| q.kind == k).all(|q| s.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place));
     assert!(bare(&s, rare) && all.len() > many(rare), "{} of {}", many(rare), all.len());
     let (mut r, mut n) = (Rng::new(9), 0);

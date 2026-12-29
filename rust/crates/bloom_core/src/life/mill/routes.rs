@@ -560,7 +560,7 @@ impl Society {
         }
     }
     /// Whoever is not in the works any more: they are nowhere in it by the books either.
-    pub(super) fn is_out_of_it(&mut self, id: Id) {
+    fn is_out_of_it(&mut self, id: Id) {
         let q = &mut self.people[id as usize];
         if let Some(d) = q.droid.as_deref_mut().filter(|d| d.berth.line().is_some()) { d.berth = Berth::Free; }
         self.noted(id);
