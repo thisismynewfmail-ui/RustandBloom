@@ -87,6 +87,11 @@ pub mod hat;
 pub mod stand;
 pub mod cradle;
 pub mod cradle_asks;
+pub mod husk;
+pub mod last;
+pub mod rasp;
+pub mod harp;
+pub mod saddler;
 
 /// So small is a part that is not there just now.
 pub const GONE: f32 = 1e-4;
@@ -450,6 +455,7 @@ pub const ALL: &[Make] = &[
     // ---- the great ones of the metropolis
     regulator::MAKE, tower::MAKE, two::MAKE, points::MAKE, old::MAKE, hat::MAKE, stand::MAKE, old::LANTERN,
     cradle::MAKE,
+    husk::MAKE, last::MAKE, rasp::MAKE, harp::MAKE, saddler::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
@@ -510,6 +516,11 @@ pub const SAID: &[(&str, &[Line])] = &[
     ("old", old::LINES),
     ("hat", hat::LINES),
     ("stand", stand::LINES),
+    ("husk", husk::LINES),
+    ("last", last::LINES),
+    ("rasp", rasp::LINES),
+    ("harp", harp::LINES),
+    ("saddler", saddler::LINES),
 ];
 pub fn lines(id: &str) -> &'static [Line] {
     SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)
