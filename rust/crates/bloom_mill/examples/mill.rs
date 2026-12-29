@@ -110,7 +110,7 @@ impl Stage<'_> {
         for _ in 0..4 {
             held = self.score.as_ref().map(|s| s.held(&self.rig, &p, &f, &who, t)).unwrap_or_default();
             let has = self.score.as_ref().map_or(self.figure.has, |s| s.left(self.figure.has, t));
-            who = if self.make.sort == Sort::Head { self.company(&f, &held, t) } else { held.iter().enumerate().map(|(i, h)| Figure { has, ..self.nth(&None, if h.iron.is_some() { 0 } else { i }).map_or(self.figure.clone(), |d| d.figure.clone()) }.pose(h, t)).collect() };
+            who = if self.make.sort == Sort::Head { self.company(&f, &held, t) } else { held.iter().enumerate().map(|(i, h)| Figure { has: h.there(has), ..self.nth(&None, if h.iron.is_some() { 0 } else { i }).map_or(self.figure.clone(), |d| d.figure.clone()) }.pose(h, t)).collect() };
             f = self.rig.solve(&p, &who);
         }
         (p, f, who, held)
@@ -149,8 +149,17 @@ const COOLED: [f32; 4] = [1.0, 0.90, 0.78, 0.66];
 /// The rail that the house brings to whatever has a dock.
 fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
     use bloom_mill::station::dock::*;
-    if rig.sockets.iter().all(|s| s.name != "dock") { return vec![]; }
+    use bloom_mill::station::cradle;
     let v = |p: [f32; 3]| Vec3::from(p);
+    // (the one for tables, to where one stands in this machine)
+    if let (true, Some(b)) = (rig.sockets.iter().any(|s| s.name == "in" && s.at.distance(v(cradle::GATE)) < 0.01), rig.has("cradle")) {
+        let at: [f32; 3] = rig.bones[b as usize].rest.translation.into();
+        let (mut i, mut o) = (cradle::way_in(at), cradle::way_out(at));
+        (i[0][2], o[2][2]) = (-6.0, -6.0);
+        i[2] = [o[0][0] - 0.05, i[2][1], i[2][2]];
+        return [i, o].iter().map(|p| bloom_mill::line::build(&bloom_mill::track::Track::new(&p.map(v), 1.0, false), bloom_mill::line::Way::Rail, house)).collect();
+    }
+    if rig.sockets.iter().all(|s| s.name != "dock") { return vec![]; }
     let (i, o) = (way_in(), way_out());
     let a = [Vec3::new(i[0][0], RAIL, -6.0), v(i[1]), v(i[2]) + Vec3::X * PIECE];
     let b = [v(o[0]) - Vec3::X * PIECE, v(o[1]), Vec3::new(o[2][0], RAIL, -6.0)];
@@ -225,13 +234,29 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
                 (Some(d), Some(c)) if c.fill > 0.999 && c.nip.is_none() && c.heat <= 0.0 => dolls.push(st.baled(d, b.has, h.seat, c)),
                 (Some(d), Some(c)) => { let p = bloom_mill::squash::Press::of(c, 7, Some(st.far())); dolls.push(st.fine().unwrap_or(d).rig(&b, Some(&|q| p.at(q)))); }
                 // (what is done to their face is seen here as well)
-                (Some(_), None) => { let d = st.nth(doll, i).expect("there is one"); let mut r = d.rig_with(&b, fist, None); d.faced(&mut r, &b, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
-                _ => loose.extend(st.figure.boxes(&b)),
+                (Some(_), None) => { let d = st.nth(doll, i).expect("there is one"); let mut r = d.rig_held(&b, h); d.faced(&mut r, &b, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
+                _ => loose.extend(Figure { has: b.has, ..st.figure.clone() }.boxes(&b)),
+            }
+            // (a head that is theirs and stands somewhere else)
+            if let Some(q) = st.figure.head_of(h, t).filter(|_| h.has.unwrap_or(st.score.as_ref().map_or(63, |s| s.left(st.figure.has, 0.0))) & 1 != 0) {
+                // (in the game it has the face of how they feel. Here they all have one that smiles a little, and nobody does that there)
+                let h = &Held { mask: bloom_mill::body::Mask { smile: h.mask.smile.or(Some(-0.3)), ..h.mask }, ..h.clone() };
+                match st.nth(doll, i) { Some(d) => { let q = d.figure.head_of(h, t).unwrap_or(q); let mut r = d.rig(&q, None); d.faced(&mut r, &q, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); } None => loose.extend(Figure { has: 1, ..st.figure.clone() }.boxes(&q)) }
             }
         }
         // whatever it handles that was a part of somebody
         for (i, x) in f.things.iter().enumerate() {
             let Some(part) = st.score.as_ref().and_then(|s| if s.apart(t).iter().any(|q| q.1 == i as u8) { None } else { s.part_of(i as u8, t) }) else { continue };
+            // (a head that has come off somebody who is still there in two halves has been drawn already)
+            if part == bloom_mill::body::Part::Head && held.first().is_some_and(|h| h.apart.is_some()) { continue; }
+            let s = st.score.as_ref().expect("there is something it handles");
+            if let Some(l) = s.limb_of(i as u8) {
+                let (bend, right) = (s.bent(l, t), part == bloom_mill::body::Part::ArmR);
+                if bend.iter().any(|b| b.is_some()) || s.share_of(i as u8) != bloom_mill::score::Share::All {
+                    match doll { Some(_) => dolls.push(st.fine().expect("there is one").arm(right, &bend, s.share_of(i as u8), *x)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&st.figure.arm_bent(right, &bend).moved(*x))) }
+                    continue;
+                }
+            }
             let b = st.figure.piece(part).moved(*x);
             match doll { Some(d) => dolls.push(d.rig(&b, None)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&b)) }
         }
@@ -322,7 +347,7 @@ fn main() {
             let mut things = [station::Thing::default(); station::THINGS];
             for (q, w) in things.iter_mut().zip(o.get("things").copied().unwrap_or("").split(',')) { *q = station::Thing::common(w); }
             for (i, q) in things.iter_mut().enumerate() { (q.to, q.from, q.dear) = (at(i)("to", 1.0) as u8, at(i)("in", 0.0) as u8, at(i)("dear", 0.0) as u8); }
-            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things };
+            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things, temper: n("temper", 0.0) as u8, asked: n("asked", 0.0) as u8 };
             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
             let (lo, hi) = rig.bounds();

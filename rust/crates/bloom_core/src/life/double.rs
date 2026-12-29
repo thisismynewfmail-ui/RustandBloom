@@ -2637,7 +2637,7 @@ impl Society {
         let (i, l) = match (who, step?) {
             (V::Second, Beat::Opens) => (c.copy, pair.0),
             (V::Victim | V::Head, Beat::Opens) => (of, pair.1),
-            (V::Second, _) => return None,
+            (V::Second | V::Owner, _) => return None,
             (V::Victim | V::Head, b) => (of, *r.pick(&twins::said_at(b, class, worn && !c.form.mint))),
             (V::Staff, b) => { let v = if c.hands != 0 { twins::at_the_lever(hand_of(self.p(c.hands)), b) } else { &[] }; if v.is_empty() { return None } (c.hands, *r.pick(v)) }
             (V::Watcher, b) => (c.who, *r.pick(twins::customer(Desk::Waits(b), c.form.kind))),

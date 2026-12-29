@@ -42,6 +42,10 @@ to their shape (`Crush`). The game bends the real person accordingly and hands b
 reach for that. Nobody is ever swapped for a prop: a limb in a gripper is the limb, and whoever has been pressed into a cube is in
 it, by the same function for every corner of them (`Press::inside`).
 
+A hand of theirs shuts as far as it is told to, joint by joint, and so does one that lies on a tray by itself (`Score::shuts`, `Score::bends`). A part of them may be somewhere else without
+ceasing to be theirs (`Score::parted`, `Score::joins`). And they may have been put on another body than the one they came with, on four legs, on wheels or on nothing: that is stood somewhere, the ground is
+drawn away under it, and its feet come after by themselves (`Score::goes`, `Score::paces`). All of that was made for [the table for two](table-for-two.md), and any machine may do it.
+
 Their left is at -x when they look along -z, and that is how they stand in nearly everything.
 
 They are as good or as bad as the real one is: a grade, a class, how frightened, how awake. How a machine holds somebody becomes a pose in `anim/grasp.rs` and `anim/held.rs`

@@ -77,6 +77,8 @@ pub mod rattle_plate;
 pub mod rattle;
 pub mod locks;
 pub mod broker;
+pub mod cradle;
+pub mod cradle_asks;
 
 /// So small is a part that is not there just now.
 pub const GONE: f32 = 1e-4;
@@ -359,6 +361,23 @@ pub struct Job {
     pub kind: u8,
     /// what they have about them, or what lies there to be judged: the n-th of them is the n-th thing of the score ([`crate::score::Deed::Take`])
     pub things: [Thing; THINGS],
+    /// how whoever is in it takes what is done to them, for whatever has to be asked of them: 1 pleads, 2 bargains, 3 fights, 4 talks, 5 warns, 6 is proud, 7 has given up ([`Temper`]); 0: nobody
+    /// has said, and the dice say it
+    pub temper: u8,
+    /// who asks, where they are asked to do something themselves: 0 the house; 1 whoever has signed for them, and stands there (`at`); 2 the same had wanted to come, and has not
+    pub asked: u8,
+}
+impl Job {
+    /// How whoever is in it takes it; `throw`, 0 .. 1, if nobody has said.
+    pub fn temper(&self, throw: f32) -> Temper {
+        use Temper::*;
+        let all = [Pleads, Bargains, Fights, Talks, Warns, Proud, Numb];
+        if self.temper > 0 { return all[(self.temper as usize - 1) % 7]; }
+        // (whoever fights hard as it begins is somebody who fights; whoever has given up is numb)
+        if self.fight > 0.8 { return Fights; }
+        if self.mind.mute > 0.8 { return Numb; }
+        all[((throw * 7.0) as usize).min(6)]
+    }
 }
 
 /// How whoever says something is made: the victims' tempers, and the hands'.
@@ -416,6 +435,7 @@ pub const ALL: &[Make] = &[
     picker::MAKE,
     porter::MAKE, magpie::MAKE,
     rattle::MAKE, locks::MAKE, broker::MAKE,
+    cradle::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[

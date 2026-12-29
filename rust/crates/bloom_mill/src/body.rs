@@ -120,6 +120,64 @@ pub struct Held {
     pub numb: u8,
     /// how high the floor is that they have under their feet, if there is one: a foot that is pinned close to it stands on it, flat; any other hangs
     pub floor: Option<f32>,
+    /// how their arms are bent, joint by joint, theirs left and right; that goes before `fist`. (An elbow whose wrist is held somewhere bends as it must.)
+    pub bent: [Bend; 2],
+    /// They are in two halves: their head is not on them any more but stands there, by the end of its neck, and looks out from there at `sees`. The face is that head's; seat, pins, hands and
+    /// all the rest are said of what is left of them, and as far as that is not `numb` it goes on doing what the head wants.
+    pub apart: Option<Affine3A>,
+    /// where the palms of their hands are turned to, theirs left and right: a direction, and how much of the way there, 0 .. 1. The forearm turns with it. `None`: as they hang, one to the other
+    pub palm: [Option<(Vec3, f32)>; 2],
+    /// they sit on something, 0 .. 1: their thighs go out level before them and their skirt lies over their knees
+    pub sits: f32,
+    /// nobody holds them: they stand there on their own feet, and go
+    pub goes: Option<Goes>,
+    /// what there is of them (`Part::bit`), if it is not what the job says: a body, say, that nobody has yet
+    pub has: Option<u8>,
+}
+impl Held {
+    /// What there is of them in the place where they are held, of all that the job says there is of them by now: a head that stands somewhere else is not on them.
+    pub fn there(&self, left: u8) -> u8 {
+        let has = self.has.unwrap_or(left);
+        if self.apart.is_some() { has & !Part::Head.bit() } else { has }
+    }
+}
+
+/// How an arm is bent, in degrees: at the elbow (0 straight), at the wrist (towards the palm; below nought, back), the four fingers together, and the thumb (0 open .. 88 shut). What is `None` is
+/// left to whoever's arm it is.
+pub type Bend = [Option<f32>; 4];
+pub const ELBOW: usize = 0;
+pub const WRIST: usize = 1;
+pub const FINGERS: usize = 2;
+pub const THUMB: usize = 3;
+/// How a hand hangs that nobody asks anything of.
+pub const HANGS: [f32; 4] = [8.0, 0.0, 14.0, 10.0];
+
+/// What somebody goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Gait {
+    #[default]
+    Legs,
+    /// hands and feet
+    Fours,
+    Wheels,
+    /// and nothing at all: it hangs in the air
+    Rotors,
+}
+/// Somebody who goes by themselves in the middle of a machine, on the spot: rollers, or a wheel of planks, come towards them as fast as they go. Whoever draws the game lets them do it by the gait
+/// they have in the street; a [`Figure`] has one of its own that goes by the same numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Goes {
+    /// the ground between their feet: y up, and they look along -z
+    pub at: Affine3A,
+    pub gait: Gait,
+    /// metres a second over that ground (below nought: backwards), and how many metres they have gone
+    pub speed: f32,
+    pub gone: f32,
+    /// how many strides they have made: at a whole number the left foot comes down
+    pub strides: f32,
+    /// 1: they have sat down; -1 and 1: they lie on their left side, or on their right
+    pub sits: f32,
+    pub falls: f32,
 }
 
 /// A feeling that is put on a face from outside.
@@ -231,6 +289,7 @@ impl Figure {
             }
             return b;
         }
+        if let Some(g) = &h.goes { return self.goes(g, h, now); }
         let b = &self.build;
         let t = b.tall / 1.65;
         let mut out = Body { at: [Affine3A::IDENTITY; NJ], has: self.has, tall: b.tall };
@@ -278,6 +337,11 @@ impl Figure {
             let end = pin(wr).map(|(p, w)| free.lerp(p, w)).unwrap_or(free);
             let (e, w) = two(root, end, u, f, back + right * s * 0.4 - up * 0.2);
             let e = pin(el).map(|(p, k)| root + (e.lerp(p, k) - root).normalize_or(hangs) * u).unwrap_or(e);
+            let i = (s > 0.0) as usize;
+            if h.palm[i].is_some() || h.bent[i].iter().any(|b| b.is_some()) || h.sits > 0.0 {
+                arm(&mut out, [sh, el, wr, ha], [root, e, w], [right, back], s, (h.palm[i], &h.bent[i]), [f, b.long(wr, ha)], pin(wr).map_or(0.0, |p| p.1));
+                continue;
+            }
             limb(&mut out, [sh, el, wr], [root, e, w], back);
             let m = out.at(wr);
             out.at[ha as usize] = m * Affine3A::from_translation(Vec3::new(0.0, -b.long(wr, ha), 0.0));
@@ -292,8 +356,29 @@ impl Figure {
             let end = pin(an).map(|(p, w)| free.lerp(p, w)).unwrap_or(free);
             let (k, a) = two(root, end, u, f, -back + right * s * 0.2 + up * h.fold);
             let k = pin(kn).map(|(p, w)| root + (k.lerp(p, w) - root).normalize_or(hangs) * u).unwrap_or(k);
-            limb(&mut out, [hi, kn, an], [root, k, a], back);
+            // (of whoever sits the thigh goes out level, and what is behind when they stand is under it)
+            limb(&mut out, [hi, kn, an], [root, k, a], if h.sits > 0.0 { (back - up * 1.2 * h.sits).normalize_or(back) } else { back });
         }
+        if let Some(q) = self.head_of(h, now) { for j in [J::Head, J::Face] { out.at[j as usize] = q.at(j); } }
+        out
+    }
+    /// The head of somebody who is in two halves ([`Held::apart`]), by itself: where it stands, and how it has turned to what it looks at. (On [`Figure::pose`]'s body its place is known as well;
+    /// but `J::Neck` is there where it was on.)
+    pub fn head_of(&self, h: &Held, now: f32) -> Option<Body> {
+        let at = h.apart?;
+        let f = Figure { build: self.build, has: Part::Head.bit() };
+        Some(f.pose(&Held { seat: at, neck: true, sees: h.sees, fight: h.fight, ..Default::default() }, now))
+    }
+    /// An arm by itself, bent like that, about the joint it was on by, hanging down with its palm to where they were: what has been taken off somebody and goes on holding what it held.
+    pub fn arm_bent(&self, right: bool, bend: &Bend) -> Body {
+        let p = if right { Part::ArmR } else { Part::ArmL };
+        let (b, s) = (&self.build, if right { 1.0 } else { -1.0 });
+        let [sh, el, wr, ha] = if right { [J::ShoulderR, J::ElbowR, J::WristR, J::HandR] } else { [J::ShoulderL, J::ElbowL, J::WristL, J::HandL] };
+        let mut out = Figure { build: self.build, has: p.bit() }.piece(p);
+        let (u, f) = (b.long(sh, el), b.long(el, wr));
+        let e = Vec3::NEG_Y * u;
+        let d: Bend = std::array::from_fn(|i| Some(bend[i].unwrap_or(HANGS[i])));
+        arm(&mut out, [sh, el, wr, ha], [Vec3::ZERO, e, e + Vec3::NEG_Y * f], [Vec3::X, Vec3::Z], s, (None, &d), [f, b.long(wr, ha)], 0.0);
         out
     }
 
@@ -358,6 +443,136 @@ impl Figure {
         b
     }
 }
+// ---- whoever goes by themselves ([`Goes`]): the numbers are those by which people and androids go in the street (`bloom_core/src/anim/mod.rs`, `gait.rs`)
+
+fn ease(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+impl Gait {
+    /// How many strides a second somebody makes who is so tall and goes so fast.
+    pub fn strides(self, speed: f32, tall: f32) -> f32 {
+        let (v, k) = (speed.abs(), tall / 1.65);
+        if v < 0.03 { return 0.0; }
+        let way = speed.signum();
+        match self {
+            Gait::Legs => {
+                let run = ease((v - 1.9) / 1.2);
+                let (walk, runs) = (0.96 * (v / 1.35).max(0.05).powf(0.45), 1.34 * (v / 3.5).max(0.05).powf(0.3));
+                way * (walk + (runs - walk) * run) * (0.85 / (0.735 * k).max(0.2)).sqrt()
+            }
+            Gait::Fours => {
+                let leg = 0.735 * k;
+                let long = (2.3 * leg * (v * v / (9.81 * leg)).max(0.012).powf(0.30)).max(leg * 0.5);
+                way * (v / long).clamp(0.33, 4.5)
+            }
+            Gait::Wheels | Gait::Rotors => 0.0,
+        }
+    }
+    /// How much of a stride a foot is down, and how far before and behind them it is when it comes down and when it is taken up.
+    fn bears(self, speed: f32, tall: f32) -> (f32, f32) {
+        let v = speed.abs();
+        let duty = match self {
+            Gait::Fours => 0.68 - 0.18 * ease((v * v / (9.81 * 0.735 * tall / 1.65) - 0.25) / 0.35),
+            _ => 0.62 - 0.27 * ease((v - 1.9) / 1.2) - 0.05 * ease((v - 1.2) / 0.8),
+        };
+        let f = self.strides(v, tall);
+        (duty, if f > 0.01 { v * duty / f * 0.5 } else { 0.0 })
+    }
+}
+impl Figure {
+    /// Somebody who stands there on their own feet, and goes, on the spot.
+    fn goes(&self, g: &Goes, h: &Held, now: f32) -> Body {
+        let b = &self.build;
+        let k = b.tall / 1.65;
+        let mut out = Body { at: [Affine3A::IDENTITY; NJ], has: self.has, tall: b.tall };
+        let going = ease(g.speed.abs() / 0.35);
+        let (duty, reach) = g.gait.bears(g.speed, b.tall);
+        // ---- where a foot is that is so far ahead of the stride: down on the ground, which carries it back, or on its way
+        let foot = |ahead: f32, lift: f32| -> (f32, f32) {
+            let p = (g.strides + ahead).rem_euclid(1.0);
+            if g.speed.abs() < 0.03 { return (0.0, 0.0); }
+            let (z, y) = if p < duty { (-reach + 2.0 * reach * p / duty, 0.0) } else { let u = (p - duty) / (1.0 - duty); let e = ease(u); (reach - 2.0 * reach * e, lift * (std::f32::consts::PI * u.powf(0.8)).sin()) };
+            (z * g.speed.signum(), y * going)
+        };
+        let ph = g.strides * std::f32::consts::TAU;
+        let sits = g.sits.clamp(0.0, 1.0);
+        let lies = g.falls.clamp(-1.0, 1.0);
+        let fours = g.gait == Gait::Fours;
+        let stir = |q: u64, r: f32| crate::dice::stir(now * r, q);
+        // ---- the trunk
+        let (arm_long, trunk) = (b.long(J::ShoulderL, J::ElbowL) + b.long(J::ElbowL, J::WristL), b.pos(J::ShoulderL).y - b.pos(J::HipL).y);
+        let texel = k / 32.0;
+        let (seat, spine) = if fours {
+            let shoulder = arm_long * (0.94 - 0.04 * going) + 0.028 * k;
+            let quick = ease((g.speed * g.speed / (9.81 * 0.735 * k) - 0.25) / 0.35);
+            let hip = (0.735 * k * (0.90 - 0.05 * going)).min(shoulder + trunk * 0.12) * (1.0 - 0.55 * sits);
+            let rake = ((shoulder - hip) / trunk).clamp(-0.72, 0.92).asin();
+            let bob = (2.0 * ph + 0.6).sin() * (0.35 + 0.65 * quick) * texel * going;
+            (Vec3::new(0.35 * texel * ph.sin() * going, hip + 0.037 * k * rake.sin() + bob, trunk * 0.5), Quat::from_rotation_y((3.0 * ph.cos() * going).to_radians()) * Quat::from_rotation_x(rake - std::f32::consts::FRAC_PI_2) * Quat::from_rotation_y((2.4 * ph.sin() * going).to_radians()))
+        } else {
+            let run = ease((g.speed.abs() - 1.9) / 1.2);
+            let bob = if run > 0.5 { -(2.0 * ph + 0.5).cos() * 1.35 * run } else { (2.0 * ph - 0.6).cos() * -0.55 * going } * texel;
+            let up = 0.766 * k - reach * reach / (1.5 * k) - 0.012 * k * going + bob;
+            let up = up + (0.11 * k - up) * sits;
+            let x = -(ph - 0.35).sin() * going * 0.75 * texel;
+            let floats = if g.gait == Gait::Rotors { 0.35 * k + 0.02 * stir(3, 0.7) } else { 0.0 };
+            (Vec3::new(x, up + floats, 0.0), Quat::from_rotation_x(-(2.0 * going + 9.0 * run + 5.0 * sits).to_radians()) * Quat::from_rotation_z((1.6 * ph.sin() * going).to_radians()))
+        };
+        // (whoever has fallen lies on that side of them, about where they stood)
+        let falls = Affine3A::from_translation(Vec3::Y * 0.16 * k * lies.abs()) * Affine3A::from_quat(Quat::from_rotation_z(-lies * 1.45));
+        let ground = g.at * falls;
+        let m = ground * Affine3A::from_rotation_translation(spine, seat);
+        out.at[J::Seat as usize] = m;
+        let on = |p: Vec3| m * Affine3A::from_translation(p);
+        out.at[J::Chest as usize] = on(b.from(J::Seat, J::Chest));
+        // ---- where a head goes on, as it would stand there: upright, whatever the trunk does
+        let front = ground.transform_vector3(Vec3::NEG_Z);
+        let level = { let up = if fours { ground.transform_vector3(Vec3::Y) } else { m.transform_vector3(Vec3::Y) }; let z = -(front - up * front.dot(up)).normalize_or(Vec3::NEG_Z); Mat3::from_cols(up.cross(z), up, z) };
+        let neck = m.transform_point3(b.from(J::Seat, J::Neck)) + if fours { level * Vec3::new(0.0, 0.035 * k, 0.0) } else { Vec3::ZERO };
+        out.at[J::Neck as usize] = Affine3A::from_mat3_translation(level, neck);
+        let head = Figure { build: self.build, has: Part::Head.bit() }.pose(&Held { seat: out.at(J::Neck), neck: true, sees: h.sees, fight: h.fight, ..Default::default() }, now);
+        for j in [J::Head, J::Face] { out.at[j as usize] = head.at(j); }
+        // ---- arms: before legs on the ground, or going to and fro
+        let (right, back, up) = (m.transform_vector3(Vec3::X), m.transform_vector3(Vec3::Z), m.transform_vector3(Vec3::Y));
+        for (i, (s, sh, el, wr, ha)) in [(-1.0f32, J::ShoulderL, J::ElbowL, J::WristL, J::HandL), (1.0, J::ShoulderR, J::ElbowR, J::WristR, J::HandR)].into_iter().enumerate() {
+            let root = m.transform_point3(b.from(J::Seat, sh));
+            let (u, f) = (b.long(sh, el), b.long(el, wr));
+            if fours {
+                let (z, y) = foot(if g.speed * g.speed / (9.81 * 0.735 * k) > 0.42 { [0.5, 0.0] } else { [0.75, 0.25] }[i], 0.735 * k * 0.13);
+                let to = ground.transform_point3(Vec3::new(s * b.pos(J::ShoulderR).x * 0.86, y + 0.030 * k, seat.z - trunk - 0.025 * k + z));
+                let (e, w) = two(root, to, u, f, ground.transform_vector3(Vec3::new(s * 0.15, 0.0, 1.0)));
+                limb(&mut out, [sh, el, wr], [root, e, w], back);
+                // (a hand flat on the ground, its fingers ahead, and weight on it: the palm looks to the other hand when it hangs, and down now)
+                let flat = ground.transform_vector3(Vec3::NEG_Y);
+                let ahead = (front - flat * front.dot(flat)).normalize_or(front);
+                let x = flat * -s;
+                let hand = Mat3::from_cols(x, -ahead, x.cross(-ahead));
+                out.at[wr as usize] = Affine3A::from_mat3_translation(hand, w);
+                out.at[ha as usize] = Affine3A::from_mat3_translation(hand, w + ahead * b.long(wr, ha));
+            } else {
+                let wave = (ph + if i == 0 { std::f32::consts::PI } else { 0.0 } + 0.15).cos() * going * (15.0 + 17.0 * ease((g.speed.abs() - 1.9) / 1.2));
+                let d = Quat::from_axis_angle(right, wave.to_radians()) * (-up + right * s * 0.13).normalize_or(-up);
+                let e = root + d * u;
+                let fore = Quat::from_axis_angle(right, (12.0 + 7.0 * going).to_radians()) * d;
+                arm(&mut out, [sh, el, wr, ha], [root, e, e + fore * f], [right, back], s, (h.palm[i], &h.bent[i]), [f, b.long(wr, ha)], 0.0);
+            }
+        }
+        // ---- legs
+        for (i, (s, hi, kn, an)) in [(-1.0f32, J::HipL, J::KneeL, J::AnkleL), (1.0, J::HipR, J::KneeR, J::AnkleR)].into_iter().enumerate() {
+            let root = m.transform_point3(b.from(J::Seat, hi));
+            let (u, f) = (b.long(hi, kn), b.long(kn, an));
+            let (z, y) = foot([0.0, 0.5][i], if fours { 0.735 * k * 0.13 } else { 0.10 * k });
+            let stands = Vec3::new(s * b.pos(J::HipR).x * if g.gait == Gait::Legs || fours { 1.0 } else { 0.6 }, y + 0.081 * k, seat.z + z);
+            let sat = if fours { Vec3::new(s * 0.13 * k, 0.081 * k, seat.z - 0.16 * k) } else { Vec3::new(s * 0.09 * k, 0.081 * k, seat.z - 0.50 * k) };
+            let to = ground.transform_point3(stands.lerp(sat, sits));
+            let pole = if fours { ground.transform_vector3(Vec3::new(s * (0.10 + 0.6 * sits), 0.5 * sits, -1.0)) } else { ground.transform_vector3(Vec3::new(s * 0.10, 1.2 * sits, -1.0)) };
+            let (n, a) = two(root, if g.gait == Gait::Rotors { root - up * (u + f) * 0.98 } else { to }, u, f, pole);
+            limb(&mut out, [hi, kn, an], [root, n, a], ground.transform_vector3(Vec3::Z));
+        }
+        out
+    }
+}
 impl Body {
     /// All of them somewhere else.
     pub fn moved(&self, x: Affine3A) -> Body {
@@ -403,6 +618,36 @@ fn limb(out: &mut Body, j: [J; 3], p: [Vec3; 3], back: Vec3) {
     out.at[j[0] as usize] = Affine3A::from_mat3_translation(m(p[0], p[1]), p[0]);
     out.at[j[1] as usize] = Affine3A::from_mat3_translation(m(p[1], p[2]), p[1]);
     out.at[j[2] as usize] = Affine3A::from_mat3_translation(m(p[1], p[2]), p[2]);
+}
+/// The same for an arm whose hand is told how to lie: it folds in the elbow as forearms do, about an axis that goes across, and turns about itself until its palm looks where it ought to. `p`: shoulder,
+/// elbow, wrist as they are without that; `across`: to their right, and behind them; `s`: -1 the left one; `long`: forearm, and wrist to knuckles; `firm`: how fast the wrist is held where it is.
+#[allow(clippy::too_many_arguments)]
+fn arm(out: &mut Body, j: [J; 4], p: [Vec3; 3], across_: [Vec3; 2], s: f32, hand: (Option<(Vec3, f32)>, &Bend), long: [f32; 2], firm: f32) {
+    let [right, back] = across_;
+    let [root, e, w] = p;
+    let y = (root - e).normalize_or(Vec3::Y);
+    // (the way the elbow folds, if it is bent already; otherwise as an arm hangs)
+    let fold = (w - e).normalize_or(-y) + y;
+    let x = if fold.length() > 0.12 { y.cross((fold - y * fold.dot(y)).normalize_or(-back) * -1.0) } else { right };
+    let x = (x - y * x.dot(y)).normalize_or(across(y).0);
+    let x = if x.dot(right) < -0.2 { -x } else { x };
+    out.at[j[0] as usize] = Affine3A::from_mat3_translation(Mat3::from_cols(x, y, x.cross(y)), root);
+    // ---- the elbow, so far as nothing has the wrist
+    let w = match hand.1[ELBOW] { Some(deg) => { let free = e + Quat::from_axis_angle(x, deg.to_radians()) * -y * long[0]; e + (free.lerp(w, firm) - e).normalize_or(-y) * long[0] } None => w };
+    let y = (e - w).normalize_or(y);
+    let x = (x - y * x.dot(y)).normalize_or(across(y).0);
+    let z = x.cross(y);
+    // ---- the palm looks to the other hand, or where it is told; and what it turns by is shared by all of the forearm
+    let rests = x * -s;
+    let palm = hand.0.map_or(rests, |(d, _)| (d - y * d.dot(y)).normalize_or(rests));
+    let turn = rests.cross(palm).dot(y).atan2(rests.dot(palm)) * hand.0.map_or(0.0, |h| h.1.clamp(0.0, 1.0));
+    let half = Mat3::from_axis_angle(y, turn * 0.5) * Mat3::from_cols(x, y, z);
+    let whole = Mat3::from_axis_angle(y, turn) * Mat3::from_cols(x, y, z);
+    out.at[j[1] as usize] = Affine3A::from_mat3_translation(half, e);
+    // (towards the palm: about what lies across it)
+    let m = whole * Mat3::from_rotation_z((-s * hand.1[WRIST].unwrap_or(0.0)).to_radians());
+    out.at[j[2] as usize] = Affine3A::from_mat3_translation(m, w);
+    out.at[j[3] as usize] = Affine3A::from_mat3_translation(m, w - m.y_axis * long[1]);
 }
 /// For whoever wants somebody turned: about an upright axis, so many degrees.
 pub fn facing(deg: f32) -> Quat {

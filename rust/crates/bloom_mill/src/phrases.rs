@@ -568,3 +568,86 @@ pub fn hand_for(rig: &Rig, arm: usize, lies: Affine3A, at: Affine3A, from: Vec3)
     let (p, q) = (x.transform_vector3(Vec3::X), tool.transform_vector3(Vec3::X));
     (tip, d, p.cross(q).dot(d).atan2(p.dot(q)).to_degrees(), thing)
 }
+
+// ------------------------------------------------------------------------------------------------ what is a part of the machine, and is handled
+
+/// Where a part is in the room while nothing has moved.
+pub fn made_at(rig: &Rig, b: Id) -> Affine3A {
+    let mut x = rig.bones[b as usize].rest;
+    let mut on = rig.bones[b as usize].on;
+    while on != crate::kit::BASE { x = rig.bones[on as usize].rest * x; on = rig.bones[on as usize].on; }
+    x
+}
+/// How a tool stands while something that lies in it like that (`lies`, measured from the tool) is in such a place: where its business end is, which way it points, and how far it is turned
+/// about that. (The arm's foot has to be where it was made.)
+pub fn tool_for(rig: &Rig, arm: usize, lies: Affine3A, at: Affine3A) -> (Vec3, Vec3, f32) {
+    let tool = at * lies.inverse();
+    let d = tool.transform_vector3(Vec3::NEG_Y).normalize_or(Vec3::NEG_Y);
+    let tip = Vec3::from(tool.translation) + d * rig.arms[arm].l3;
+    let (p, q) = (tool_at(rig, arm, tip, d, 0.0).transform_vector3(Vec3::X), tool.transform_vector3(Vec3::X));
+    (tip, d, p.cross(q).dot(d).atan2(p.dot(q)).to_degrees())
+}
+/// How a thing lies in a tool that has it by such a place (`at`, measured as the thing is), the tool pointing along `way`; `x`: which way of the thing's is then the tool's own x (for a hand: what
+/// runs across its palm). `long`: from the wrist to the business end.
+pub fn lies_in(long: f32, at: Vec3, way: Vec3, x: Vec3) -> Affine3A {
+    let d = way.normalize_or(Vec3::NEG_Y);
+    stood(at - d * long, -d, x).inverse()
+}
+/// A directed place: `y` runs up along it, `x` as nearly as it can like that.
+pub fn stood(at: Vec3, y: Vec3, x: Vec3) -> Affine3A {
+    let y = y.normalize_or(Vec3::Y);
+    let x = (x - y * x.dot(y)).normalize_or(across(y).0);
+    Affine3A::from_mat3_translation(Mat3::from_cols(x, y, x.cross(y)), at)
+}
+impl Score {
+    /// An arm is somewhere at a given second: it sets out `long` before that, or as soon as it has done its last.
+    pub fn by(&mut self, h: &mut Hand, t: f32, long: f32, at: Spot, e: Ease, arc: [f32; 3]) {
+        h.t = h.t.max(t - long);
+        let long = (t - h.t).max(0.06);
+        self.over(h, at, long, e, arc);
+    }
+    /// What an arm has in its hand is at `at` at a given second: `lies` is how it lies there, measured from the tool.
+    #[allow(clippy::too_many_arguments)]
+    pub fn carries(&mut self, rig: &Rig, h: &mut Hand, lies: Affine3A, at: Affine3A, t: f32, long: f32, e: Ease, arc: [f32; 3]) {
+        let (tip, way, roll) = tool_for(rig, h.arm, lies, at);
+        h.t = h.t.max(t - long);
+        let long = (t - h.t).max(0.06);
+        self.point(h, Way::Dir(way), long * 0.92);
+        // (round by the shorter way)
+        let was = self.rolled_to(h.arm);
+        let roll = was + (roll - was + 180.0).rem_euclid(360.0) - 180.0;
+        self.roll(h, roll, long * 0.92, Ease::Soft);
+        self.over(h, Spot::At(tip), long, e, arc);
+    }
+    /// It goes to a part of the machine that stands where it was made, or where it was put last (`from`), and has it in its hand at that second: from then on the part goes with the tool.
+    #[allow(clippy::too_many_arguments)]
+    pub fn fetches(&mut self, rig: &Rig, h: &mut Hand, b: Id, lies: Affine3A, from: Affine3A, t: f32, long: f32, sound: &'static str) {
+        let (tip, way, _) = tool_for(rig, h.arm, lies, from);
+        let near = Affine3A::from_translation(-way * 0.16) * from;
+        self.open(h, 0.9, 0.3, Ease::Out);
+        self.carries(rig, h, lies, near, t - 0.42, long - 0.42, Ease::Soft, [0.0, 0.06, 0.0]);
+        self.carries(rig, h, lies, from, t - 0.12, 0.30, Ease::Oil, [0.0; 3]);
+        self.open(h, 0.12, 0.14, Ease::Hit);
+        self.sound(t, sound, Spot::At(tip), 0.45, 1.0);
+        self.holds(rig, h.arm, b, lies, t);
+        h.t = h.t.max(t + 0.04);
+    }
+    /// From that second on a part is in the hand of an arm.
+    pub fn holds(&mut self, rig: &Rig, arm: usize, b: Id, lies: Affine3A, t: f32) {
+        let (_, q, at) = lies.to_scale_rotation_translation();
+        self.rides(rig, b, t, 0.08, Spot::On(rig.arms[arm].tool, at), q, Ease::Soft, [0.0; 3]);
+    }
+    /// It puts what it has down in such a place, and lets go of it at that second; and draws back a little.
+    #[allow(clippy::too_many_arguments)]
+    pub fn puts_back(&mut self, rig: &Rig, h: &mut Hand, b: Id, lies: Affine3A, to: Affine3A, t: f32, long: f32, sound: &'static str) {
+        let (tip, way, _) = tool_for(rig, h.arm, lies, to);
+        self.carries(rig, h, lies, Affine3A::from_translation(-way * 0.10) * to, t - 0.25, long - 0.25, Ease::Soft, [0.0, 0.05, 0.0]);
+        self.carries(rig, h, lies, to, t, 0.24, Ease::Oil, [0.0; 3]);
+        let (_, q, at) = to.to_scale_rotation_translation();
+        self.rides(rig, b, t, 0.06, Spot::At(at), q, Ease::Soft, [0.0; 3]);
+        self.sound(t, sound, Spot::At(tip), 0.4, 0.95);
+        self.open(h, 0.9, 0.16, Ease::Out);
+        h.t = h.t.max(t + 0.10);
+        self.to(h, Spot::At(tip - way * 0.20), 0.3, Ease::Out);
+    }
+}
