@@ -3654,12 +3654,16 @@ mod tests {
             let no = s.copying_for(w, owner, plain(of, Kind::True), 0.0, Run::Bench);
             let h = s.fitters(w)[0];
             s.double_is_seated(no, h, true);
+            // (whoever has the lever may ask her first, and hear her: how much is to go over, and how long that takes, is settled with that)
+            s.at_that(no, |_, c| c.t = 0.05);
+            s.does_what_is_due(no);
             // (so far that five of them are over there)
             let at = steps(s.copying(no).expect("in the book")).iter().find(|x| matches!(x.1, Step::Bead(4) | Step::Cut(4))).expect("the fifth").0;
             s.at_that(no, |_, c| c.t = at + 0.05);
             s.does_what_is_due(no);
             let id = s.copying(no).expect("in the book").copy;
-            assert!(id != 0 && s.copying(no).expect("in the book").gone == 5 && !droid(&s, id).on);
+            let c = s.copying(no).expect("in the book");
+            assert!(id != 0 && c.gone == 5 && !droid(&s, id).on, "{id}: {} of them are over, {:?}, {:?}", c.gone, c.form.kind, c.ills);
             if saved {
                 let works = serde_json::to_string(&s.works).expect("written");
                 let (a, b) = (serde_json::to_string(s.p(of)).expect("written"), serde_json::to_string(s.p(id)).expect("written"));
