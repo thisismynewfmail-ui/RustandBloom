@@ -1041,24 +1041,48 @@ func _mill_follow() -> void:
 
 # ------------------------------------------------------------- without a mouse
 
-## The arrows, or the cross, until the pointer is on that. (It goes from one thing to the next, whichever lies in that direction.)
+## Where the pointer goes from there in that direction, as the page has it (`droid_page.gd`).
+func _next_from(s: Screen, at: Vector2, way: Vector2) -> Vector2:
+	var best := INF
+	var to := at
+	for h: Array in s._hot:
+		if not h[2].is_valid() or h[0].has_point(at):
+			continue
+		var by: Vector2 = h[0].get_center() - at
+		var on := by.dot(way)
+		if on >= 4.0 and on + 2.6 * absf(by.dot(way.orthogonal())) < best:
+			best = on + 2.6 * absf(by.dot(way.orthogonal()))
+			to = h[0].get_center()
+	return to
+
+
+## The arrows, or the cross, until the pointer is on that: by the shortest way there is, as somebody goes who sees the whole page.
 func _steer_to(s: Screen, k: String, press: Callable) -> bool:
-	for go in 60:
+	for go in 4:
 		if s.over == k:
 			return true
-		var at: Vector2 = s.pointer if s.pointer != Vector2.INF else s.size * 0.5
-		var to := Vector2(-1, -1)
-		for h: Array in s._hot:
-			if h[1] == k:
-				to = h[0].get_center()
-		if to.x < 0.0:
+		var from: Vector2 = s.pointer if s.pointer != Vector2.INF else s.size * 0.5
+		var todo := [[from, []]]
+		var been := {from.round(): true}
+		var ways := []
+		while not todo.is_empty() and ways.is_empty():
+			var q: Array = todo.pop_front()
+			for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+				var to := _next_from(s, q[0], way)
+				if been.has(to.round()):
+					continue
+				been[to.round()] = true
+				if s._hot.any(func(h): return h[1] == k and h[2].is_valid() and h[0].has_point(to)):
+					ways = q[1] + [way]
+					break
+				todo.append([to, q[1] + [way]])
+		if ways.is_empty():
+			d._because("there is no way to \"%s\" with the arrows from %s; it can%s be pressed" % [k, s.over, "" if d._lit(k) else "not"])
 			return false
-		var by := to - at
-		var way := Vector2(signf(by.x), 0) if absf(by.x) > absf(by.y) * (1.0 if go % 3 < 2 else 0.2) else Vector2(0, signf(by.y))
-		if way == Vector2.ZERO:
-			way = Vector2.RIGHT
-		await press.call(way)
-		await d._wait(0.1)
+		d._because("%d steps to \"%s\"" % [ways.size(), k])
+		for way in ways:
+			await press.call(way)
+			await d._wait(0.1)
 	return s.over == k
 
 

@@ -725,6 +725,25 @@ fn what_comes_next_comes_next() {
     assert_eq!(n.lamps.len(), h.machines.len());
 }
 
+/// Whatever letter somebody has, and in either house: of what comes next no place is named twice running. (Whoever was to go to the pull in the black one was told so six times.)
+#[test]
+fn nobody_is_told_the_same_thing_twice() {
+    for house in 0..2 {
+        let (mut st, l, g) = at(house, "tally");
+        let who = somebody(&mut st.soc, l.0, Class::Nandroid);
+        let way = g.ways.iter().map(|w| w.id.clone()).find(|w| w.starts_with("loop7.")).expect("a loop");
+        hung(&mut st.soc, l, &g, &way, &[who], 0);
+        let (lot, k) = (mill(&st, l).page_of(who).expect("a page").no, mill(&st, l).token_of(who).expect("in it"));
+        for letter in [Letter::A, Letter::B, Letter::C, Letter::D, Letter::H, Letter::S, Letter::W, Letter::X] {
+            let d = &mut st.soc.works.mills.at_mut(l).expect("a works").works.flow.tok_mut(k).c.docket;
+            (d.letter, d.begun) = (letter, true);
+            has_been(d);
+            let c = st.soc.card_of(l, lot).expect("a card");
+            assert!(c.next.windows(2).all(|w| w[0].st != w[1].st), "house {house}, {letter:?}: {:?}", c.next.iter().map(|n| n.name.as_str()).collect::<Vec<_>>());
+        }
+    }
+}
+
 /// They are had back for what is on the card, once; whoever has not got that keeps what they have; and whoever comes too late is told so.
 #[test]
 fn they_are_had_back_or_it_is_too_late() {
