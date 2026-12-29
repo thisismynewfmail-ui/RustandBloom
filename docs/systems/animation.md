@@ -60,8 +60,10 @@ A third of it is what only this one does (`Effort::Own`). Some of the rest anybo
 leaning out to see past the one before them.
 
 **What a machine can ask for** (`bloom_mill::body::Held`): `asks` wants something of them, once (`Ask`: plead, warn, sing, reach for the one beside them, nod, raise a hand ..), and whatever they are in the middle of has to wait: each does it in their own way, and once. It is also how what stands
-in the books is seen: whoever is said to be learning the names of the others by heart does that. `play` is how far a cuff lets a hand go, metres: nought is one that is bolted on; within that it is their own. `lifts` is how far their seat gives when they draw themselves up by the wrists. `bent` sets an arm joint by joint, and there it stays, off them as
+in the books is seen: whoever is said to be learning the names of the others by heart does that. `play` is how far a cuff lets a hand go, metres: nought is one that is bolted on; within that it is their own. (A score says the two with `Score::asks` and `Score::gives`.) `lifts` is how far their seat gives when they draw themselves up by the wrists. `bent` sets an arm joint by joint, and there it stays, off them as
 well (`Shed::holds`); `palm` turns the palm of a hand somewhere, by the forearm; and with `sits` they sit, level, the knees together, the skirt over them.
+`floor` is the top of whatever they have been put on, and nothing of them goes through it: whoever lies on a belt has their head on it, however large it is, some on their back and some on their side (`Habit::lies`); on the tray of a hoist one draws
+one's knees up, and whoever wears a skirt kneels there and sits on their heels.
 
 **What a machine hears of them**: `Animator::tug`. Whoever pulls at a cuff has it give, whoever throws their weight about has the frame swing, and whoever swings it far enough holds against it.
 

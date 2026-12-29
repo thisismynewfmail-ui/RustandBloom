@@ -22,6 +22,7 @@ use super::held::Effort;
 use super::own::Own;
 use super::servo::{Bearing, Make, BEARINGS};
 use crate::droid::{book, Class};
+use glam::{Affine3A, Quat, Vec3};
 use std::sync::OnceLock;
 
 /// What fear makes of them.
@@ -128,7 +129,20 @@ pub struct Habit {
     pub winds: f32,
     /// something is just about to happen: do they begin with it then?
     pub sees_it_coming: bool,
+    /// there is a skirt on them that is a part of their body, and does not give: whatever is under it goes no further than under one of cloth, and they kneel up in it and do not sit on their heels
+    pub skirted: bool,
     pub own: fn(&mut Own),
+}
+impl Habit {
+    /// How somebody lies who has been put down on something flat, by a throw of 0 .. 1: 0 on their back, -1 on their left side, 1 on their right. On their side are those who would like to be
+    /// smaller than they are.
+    pub fn lies(&self, dice: f32) -> f32 {
+        if !matches!(self.fear, Fear::Shakes | Fear::Pleads) || dice > 0.7 { 0.0 } else if dice < 0.35 { -1.0 } else { 1.0 }
+    }
+    /// The seat of whoever lies like that, with their feet ahead (-z), on something whose top is at nought. `tall`: against somebody of the usual height.
+    pub fn laid(side: f32, tall: f32) -> Affine3A {
+        Affine3A::from_translation(Vec3::Y * (0.13 + 0.05 * tall * side.abs())) * Affine3A::from_quat(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_y(1.36 * side))
+    }
 }
 
 /// Nothing out of the ordinary, about how they hang.
@@ -138,7 +152,7 @@ pub(super) const UPRIGHT: Stands = Stands { hips: [0.0; 3], back: [0.0; 3], head
 pub(super) const OUT: Dark = Dark { late: [0.0; 5], slow: 1.0, back: [0.0; 3], head: [0.0; 3] };
 /// As the class has it, in everything.
 pub(super) const AS: Habit = Habit {
-    id: "", pace: [1.0; 3], size: [1.0; 2], does: &[], hangs: EASY, still: 0.0, eyes: SEES, fear: Fear::Usual, walk: [1.0; 5], stands: UPRIGHT, idles: &[], blink: [1.0; 3], dark: OUT, frame: [1.0; 2], often: 1.0, winds: 0.0, sees_it_coming: false, own: nothing,
+    id: "", pace: [1.0; 3], size: [1.0; 2], does: &[], hangs: EASY, still: 0.0, eyes: SEES, fear: Fear::Usual, walk: [1.0; 5], stands: UPRIGHT, idles: &[], blink: [1.0; 3], dark: OUT, frame: [1.0; 2], often: 1.0, winds: 0.0, sees_it_coming: false, skirted: false, own: nothing,
 };
 fn nothing(_: &mut Own) {}
 

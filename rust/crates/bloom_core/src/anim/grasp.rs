@@ -7,13 +7,14 @@
 //! Both are measured alike. A joint of a machine (`J`) is a joint of theirs; only the head and the face are places on a head. If somebody is nothing but a
 //! head, the rest of them is where it would be if they had it.
 
+use super::gait::Way;
 use super::held::{Hold, Pin};
 use super::Animator;
 use crate::body::build::PersonMesh;
 use crate::body::skeleton::B;
 use crate::droid::form::Figure;
 use bloom_mill::body::{Body, Build, Held, Mask, J, NJ};
-use glam::{Affine3A, Vec3};
+use glam::{Affine3A, Quat, Vec3};
 
 /// How high over the joint it turns on the middle of a head is, of all its height. (`bloom_mill::doll` has the same.)
 const MIDDLE: f32 = 0.48;
@@ -74,7 +75,9 @@ impl Hold {
         let mut up = if only_head && !h.neck { 0.436 * k } else { 0.0 };
         // whoever stands there stands on their own soles, whatever their legs are like
         let own = |b: B| a.rest.at(b).y / 32.0;
-        let stands = h.pins.iter().filter(|p| h.floor.is_some() && matches!(p.0, J::AnkleL | J::AnkleR)).map(|p| p.2).fold(0.0, f32::max);
+        // (but not whoever sits on that floor with their knees drawn up)
+        let high = h.floor.is_some_and(|y| h.seat.translation.y - y > 0.45 * k);
+        let stands = h.pins.iter().filter(|p| high && matches!(p.0, J::AnkleL | J::AnkleR)).map(|p| p.2).fold(0.0, f32::max);
         let sole = own(B::FootL).max(own(B::FootR)) - 0.081 * k;
         if stands > 0.0 && !only_head {
             up += (own(B::Pelvis) - 0.772 * k) * stands;
@@ -84,8 +87,17 @@ impl Hold {
             let p = if h.floor.is_some() && matches!(j, J::AnkleL | J::AnkleR) { *p + Vec3::Y * sole } else { *p };
             Pin { on, off, at: world(p), firm: *w }
         });
+        let mut seat = *room * h.seat * Affine3A::from_translation(Vec3::Y * up);
+        // whoever goes about on wheels, on brushes or in the air is not laid on their back: they stand where they have been put, and face the way their feet would have gone
+        if let Some(y) = h.floor.filter(|_| !only_head && a.way() == Way::Roll) {
+            let along = seat.transform_vector3(Vec3::NEG_Y);
+            if along.y.abs() < 0.5 {
+                let at = Vec3::from(seat.translation).with_y(world(Vec3::Y * y).y + own(B::Pelvis) - a.floats());
+                seat = Affine3A::from_rotation_translation(Quat::from_rotation_y((-along.x).atan2(-along.z)), at);
+            }
+        }
         Hold {
-            seat: *room * h.seat * Affine3A::from_translation(Vec3::Y * up),
+            seat,
             neck: h.neck || only_head,
             pins: pins.collect(),
             fight: h.fight,

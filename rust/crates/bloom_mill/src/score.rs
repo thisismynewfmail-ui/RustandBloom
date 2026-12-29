@@ -9,7 +9,7 @@
 //! another ([`Score::take`], [`Score::give`]); what flies, drips and glows ([`Score::fx`]); and cues ([`Cue`]): the moments at which something
 //! is heard, or really done to somebody by the game.
 
-use crate::body::{Bend, Body, Crush, Feeling, Gait, Goes, Held, Mask, Part, HANGS, J};
+use crate::body::{Ask, Bend, Body, Crush, Feeling, Gait, Goes, Held, Mask, Part, HANGS, J};
 use crate::dice::{stir, Dice};
 use crate::kit::Id;
 use crate::rig::{Frame, Heeds, Pose, Reach, Rests, Rig, Spot, Way};
@@ -334,6 +334,9 @@ struct HoldPart {
     joined: f32,
     goes: Option<Box<GoPart>>,
     has: Vec<(f32, u8)>,
+    /// what is wanted of them, and from when on so much play there is in what has their wrists and ankles
+    asks: Vec<(f32, Ask)>,
+    play: Vec<(f32, [f32; 4])>,
 }
 /// How an arm is bent: elbow, wrist, fingers, thumb, each by itself, and each only from its first word on.
 #[derive(Clone, Debug, Default)]
@@ -1012,6 +1015,14 @@ impl Score {
     pub fn fight(&mut self, who: u8, t: f32, long: f32, to: f32) {
         if let Some(h) = self.of(who) { h.fight.go(t, long, to, Ease::Soft); }
     }
+    /// Something is wanted of them at that moment, once: a nod, a hand held out, what only this one does ([`Ask`]). Whoever it is does it in a way of their own.
+    pub fn asks(&mut self, who: u8, t: f32, what: Ask) {
+        if let Some(h) = self.of(who) { h.asks.push((t, what)); }
+    }
+    /// From then on there is so much play in what has hold of their wrists, left and right, and of their ankles, metres: a cuff on a chain, and no clamp.
+    pub fn gives(&mut self, who: u8, t: f32, play: [f32; 4]) {
+        if let Some(h) = self.of(who) { h.play.push((t, play)); }
+    }
     /// How far they are folded up, 0..1, from then on: what a press does with whoever is in it.
     pub fn fold(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
         if let Some(h) = self.of(who) { h.fold.go(t, long, to, e); }
@@ -1308,6 +1319,8 @@ impl Score {
         let at = |s: Spot| rig.frame(s, p, who, &f.bones, 0);
         self.holds.iter().map(|h| {
             let mut out = Held { fight: h.fight.at(t), fold: h.fold.at(t), sits: h.sits.at(t).clamp(0.0, 1.0), ..Default::default() };
+            out.asks = h.asks.iter().filter(|q| q.0 <= t && t < q.0 + 0.9).max_by(|a, b| a.0.total_cmp(&b.0)).map(|q| q.1);
+            out.play = h.play.iter().filter(|q| q.0 <= t).max_by(|a, b| a.0.total_cmp(&b.0)).map_or([0.0; 4], |q| q.1);
             let lies = |keys: &[Key<Lay>]| {
                 let k = keys.partition_point(|k| k.t <= t).max(1);
                 let get = |l: &Lay| { let (_, q, p) = at(l.at).to_scale_rotation_translation(); (q * l.turn, p) };

@@ -16,7 +16,7 @@ use crate::mill::{Cooked, Floor, Kind};
 use crate::milled::Milled;
 use crate::works::{light_of, Here, Moment, WAY};
 use crate::works_many::{self, as_drawn, as_hung, Look, Many};
-use bloom_core::anim::habit::habit;
+use bloom_core::anim::habit::{habit, Habit};
 use bloom_core::anim::held::Tug;
 use bloom_core::anim::own::About;
 use bloom_core::civ::canvas::KEEP;
@@ -29,7 +29,7 @@ use bloom_core::droid::Seat;
 use bloom_core::life::mill::look::{theirs, Piece, Seen};
 use bloom_core::life::mill::Ware;
 use bloom_core::life::person::Id;
-use bloom_core::rng::Rng;
+use bloom_core::rng::{hash01, Rng};
 use bloom_core::world::block::{boxes, AIR};
 use bloom_core::world::chunk::Reader;
 use bloom_mill::body::{Ask, Held, Mask, J};
@@ -891,10 +891,15 @@ impl Ways {
                 }
                 _ if how == Mount::Tray => {
                     held.seat = Affine3A::from_translation(Vec3::new(0.0, 0.10, 0.14));
+                    held.floor = Some(0.0);
                     held.pins = vec![(J::AnkleL, Vec3::new(-0.055, 0.08, -0.24), 0.8), (J::AnkleR, Vec3::new(0.055, 0.08, -0.24), 0.8)];
                 }
-                // (on their backs, feet first)
-                _ => held.seat = Affine3A::from_translation(Vec3::new(d.range(-0.06, 0.06), 0.13, 0.0)) * Affine3A::from_quat(Quat::from_rotation_y(d.range(-0.10, 0.10)) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                // (feet first, on their backs; or on their side, whoever is one to make themselves small)
+                _ => {
+                    let (t, side) = m.cast.told(id).map_or((1.0, 0.0), |q| (q.tall / 1.65, q.make.map_or(0.0, |k| k.lies(hash01(r.seed, &[41])))));
+                    held.floor = Some(0.0);
+                    held.seat = Affine3A::from_translation(Vec3::X * d.range(-0.06, 0.06)) * Affine3A::from_rotation_y(d.range(-0.10, 0.10)) * Habit::laid(side, t);
+                }
             }
             m.holds(id, h.key(3) | WAY, Milled { room: bed, held, every: r.every(), ..Default::default() });
             return;

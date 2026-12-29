@@ -145,6 +145,9 @@ impl Tread {
     }
 }
 
+/// What the one that was made to float has under it to stand on: a corner of that, in its own space (`droid/trade_street.rs`, `bead`).
+const SKID: Vec3 = Vec3::new(4.2, 35.8, 4.0);
+const BEAD: (Class, u8) = (Class::Misc, 13);
 /// How something rides on what it stands on.
 #[derive(Clone, Debug, Default)]
 struct Hull {
@@ -160,6 +163,8 @@ struct Hull {
     turn: Follow<f32>,
     /// how far each side has gone, metres
     gone: [f32; 2],
+    /// how far whatever floats has come down since there is nothing left that holds it up, texels, and how fast it does
+    sunk: [f32; 2],
     fresh: bool,
 }
 
@@ -562,6 +567,11 @@ impl Animator {
 
     // ------------------------------------------------------------------------------------ rolling
 
+    /// How far over the ground they are who touch it with nothing, as long as something holds them up there: metres.
+    pub(super) fn floats(&self) -> f32 {
+        let gear = self.works.as_ref().map_or(Gear::None, |w| w.gear);
+        if gear == Gear::Hover { SKID.y * self.shape.s / 32.0 } else { 0.0 }
+    }
     /// The ground under something that rolls, how the body goes over it, and how far each side of it has run.
     pub(super) fn rides(&mut self, dt: f32, d: &Drive) {
         let (Some(m), Some(mut w)) = (d.make, self.works.take()) else { return };
@@ -577,11 +587,18 @@ impl Animator {
         let at = |x: f32, z: f32| { let p = d.pos + yawq * Vec3::new(x * wide, 0.0, z * long); (d.ground)(p.x, p.z, d.pos.y + 0.45).0 };
         let c = [at(-1.0, -1.0), at(1.0, -1.0), at(-1.0, 1.0), at(1.0, 1.0)];
         let floats = m.gear == Gear::Hover;
+        // (as they were seen last: how much air there is under them)
+        let lands = floats && m.parts[1].is_some_and(|p| (p.class, p.model) == BEAD);
+        let under = if lands && live < 0.999 {
+            let on = [B::ThighL, B::ThighR].map(|b| self.frames.skin(&self.rest, b.i()));
+            [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].iter().map(|(x, z)| { let p = Vec3::new(SKID.x * x, SKID.y, SKID.z * z) * k; (on[0].transform_point3(p).y + on[1].transform_point3(p).y) * 0.5 }).fold(f32::MAX, f32::min)
+        } else { 0.0 };
         // (no further than what it stands on can follow)
         let mid = (c.iter().sum::<f32>() / 4.0).clamp(d.pos.y - 0.30, d.pos.y + 0.30);
         let slope = [((c[0] + c[1] - c[2] - c[3]) * 0.5 / (2.0 * long)).atan(), ((c[1] + c[3] - c[0] - c[2]) * 0.5 / (2.0 * wide)).atan()].map(|a| a.clamp(-0.42, 0.42));
         let y = (mid - d.pos.y) * 32.0;
-        if !h.fresh {
+        let begins = !h.fresh;
+        if begins {
             *h = Hull { y: Follow::at(y), tilt: slope.map(Follow::at), last: d.vel, yaw: d.yaw, fresh: true, ..Hull::default() };
         }
         let half = if floats { 0.16 } else { 0.05 };
@@ -636,6 +653,21 @@ impl Animator {
                 a.tip[2] += 2.2 * drifts(clock * 0.9, 2.0) * live;
                 a.tip[0] += (1.8 * drifts(clock * 0.8, 5.0) + 4.0 * speed.clamp(-1.0, 1.8)) * live;
                 a.hips.x += 0.8 * drifts(clock * 0.7, 7.0) * live;
+                // the rotors run out: it comes down as fast as they let it, stands on what it has to stand on with a bump, and rocks. And when they turn again it goes up as it always does
+                let [sunk, falls] = &mut h.sunk;
+                if lands && live < 0.999 {
+                    let room = (under - h.y.x + *sunk).max(0.0);
+                    *falls += (300.0 * (1.0 - live) - 6.5 * *falls) * dt;
+                    *sunk += *falls * dt;
+                    // (whoever comes into sight dark has been down there for a while)
+                    if begins && live < 0.01 { (*sunk, *falls) = (room, 0.0); }
+                    if *sunk >= room {
+                        (*sunk, *falls) = (room, if *falls > 9.0 { h.lean.kick(Vec3::new(0.05, 0.0, -0.09) * *falls); -0.28 * *falls } else { 0.0 });
+                    }
+                } else {
+                    (*sunk, *falls) = (*sunk * (-1.5 * dt).exp(), 0.0);
+                }
+                a.drop += *sunk / k;
             }
             // to and fro, as whoever sweeps does
             Gear::Skirt => {
@@ -1267,7 +1299,7 @@ impl Animator {
     pub(super) fn clip_head(&self, n: usize) -> f32 {
         let one = |a: Act, t: f32, w: f32| a.clip().map_or(0.0, |c| (clip::body(c, t.min(c.len)).head[n] + 0.4 * clip::body(c, t.min(c.len)).spine[n]) * w);
         let turned = if n > 0 && self.turned(false) { -1.0 } else { 1.0 };
-        (one(self.act, self.act_t, self.act_w) + self.old.map_or(0.0, |(a, t, w)| one(a, t, w))) * turned
+        (one(self.act, self.felt(), self.act_w) + self.old.map_or(0.0, |(a, t, w)| one(a, t, w))) * turned
     }
 
     /// Whatever is neither standing nor sitting nor any of the things a person does.
@@ -1783,6 +1815,33 @@ pub(super) mod tests {
             if m.gear != Gear::Hover {
                 assert!((up.z - 0.196).abs() < 0.05, "{what}: what it stands on does not lie on the hill: {up}");
             }
+        }
+    }
+
+    /// What floats comes down when there is nothing left in it that turns its rotors: not like a stone, and not into the ground; and it goes up again with the first of them.
+    #[test]
+    fn nothing_dark_stays_in_the_air() {
+        for (class, model) in Class::ALL.into_iter().flat_map(|c| (0..crate::droid::book::models(c).len()).map(move |m| (c, m))) {
+            let (mut an, mut m) = one(&Droid::new(class, model as u8, &mut Rng::new(3)), &Cast::plain(), 4);
+            if m.gear != Gear::Hover { continue; }
+            assert_eq!((class, model as u8), BEAD, "somebody else floats who has something else to stand on");
+            let d = drive(&FLAT, &m, Stance::Stand);
+            let low = |an: &Animator| [B::ThighL, B::ThighR].map(|b| an.frames.skin(&an.rest, b.i()).transform_point3(Vec3::Y * SKID.y * an.shape.s).y).iter().sum::<f32>() * 0.5;
+            for _ in 0..120 { an.update(1.0 / 60.0, &d); }
+            let high = low(&an);
+            assert!(high > 25.0, "it floats {high} texels over the ground");
+            m.on = false;
+            let (mut was, mut most) = (high, 0.0f32);
+            for _ in 0..480 {
+                an.update(1.0 / 60.0, &drive(&FLAT, &m, Stance::Stand));
+                let now = low(&an);
+                (most, was) = (most.max((was - now) * 60.0 / 32.0), now);
+                assert!(now > -1.2, "into the ground, {now}");
+            }
+            assert!(was.abs() < 1.5 && most < 2.2 && most > 0.5, "{was} texels over the ground, and it came down at {most} metres a second");
+            m.on = true;
+            for _ in 0..900 { an.update(1.0 / 60.0, &drive(&FLAT, &m, Stance::Stand)); }
+            assert!((low(&an) - high).abs() < 5.0, "up again: {} of {high}", low(&an));
         }
     }
 

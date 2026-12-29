@@ -17,12 +17,13 @@
 //! `[ruined=0,1] [at=head]` an eye behind which the lamp has gone.
 //!
 //! Somebody who is held (`anim/held.rs`), as the ways of a scrap works have them: `hold=rail` in a frame on the Line, `hold=cup` a head on the chain, `hold=rack` a head on a shelf,
-//! `hold=belt` on their back, `hold=tray` sitting in a hoist, `hold=free` by the hips and nothing else. `[who=clementine,kestrel,prompt]` whoever it is, of any class, one under the other;
+//! `hold=belt` on their back or on their side (`[lies=0]`), `hold=tray` sitting in a hoist, `hold=free` by the hips and nothing else. `[who=clementine,kestrel,prompt]` whoever it is, of any class, one under the other;
 //! `[tries=Wrench]` what they do about it from the first picture on (the names of `Effort`), `[side=-1]` which way, `[takes=3]` for so many seconds; `[fight=0.5]`, or as much as goes with
 //! what they feel. `[sees=1,0.4,-2]` what they have before their eyes, from the middle of their seat; `[warm=2,1,-3]` where the fire is; `[soon=1.5]` something comes in so many seconds; `[gate=1]` they have been called. `[again=1]` over and over, as often as they like, and
 //! `[told=1]` says in numbers how far each of them goes.
 //! `droids out.ppm hold=rail who=prompt,vesper,clementine,yellowback,gutterbrush tries=Own frames=10 span=4 mood=fear:0.4`
 use bloom_core::anim::grasp::Measure;
+use bloom_core::anim::habit::Habit;
 use bloom_core::anim::held::Hold;
 use bloom_core::anim::own::About;
 use bloom_core::anim::reel::{Reel, Woe};
@@ -38,7 +39,7 @@ use bloom_core::color::Canvas;
 use bloom_core::droid::{book, code, form, founder, Class, Droid, Gear, Go, Limb, Lump, Seat};
 use bloom_core::life::med::Part;
 use bloom_core::mood::Mood;
-use bloom_core::rng::Rng;
+use bloom_core::rng::{hash01, Rng};
 use bloom_mill::body::{Held, J};
 use bloom_mill::ride::Swing;
 use bloom_mill::station::hanger;
@@ -297,8 +298,8 @@ impl Turn<'_> {
                     (Affine3A::from_translation(along), held, v)
                 }
                 "cup" => (Affine3A::from_translation(Vec3::Y * 0.4), Held { seat: Affine3A::from_quat(Quat::from_rotation_y(0.05 * (t * 0.7).sin()) * Quat::from_rotation_z(0.04 * (t * 1.9).sin())), neck: true, fight: raw, ..Default::default() }, vec![Bar { a: Vec3::NEG_Y * 0.10, b: Vec3::NEG_Y * 0.005, thick: 0.22, c: BONE }]),
-                "belt" => (Affine3A::from_translation(Vec3::Y * 0.8), Held { seat: Affine3A::from_translation(Vec3::Y * 0.13) * Affine3A::from_rotation_x(std::f32::consts::FRAC_PI_2), fight: raw, ..Default::default() }, vec![Bar { a: Vec3::new(0.0, -0.04, -1.1), b: Vec3::new(0.0, -0.04, 1.1), thick: 0.07, c: IRON }]),
-                "tray" => (Affine3A::from_translation(Vec3::Y * 0.5), Held { seat: Affine3A::from_translation(Vec3::new(0.0, 0.10, 0.14)), pins: vec![(J::AnkleL, Vec3::new(-0.055, 0.08, -0.24), 0.8), (J::AnkleR, Vec3::new(0.055, 0.08, -0.24), 0.8)], fight: raw, ..Default::default() }, vec![Bar { a: Vec3::new(-0.4, -0.02, 0.0), b: Vec3::new(0.4, -0.02, 0.0), thick: 0.04, c: IRON }]),
+                "belt" => (Affine3A::from_translation(Vec3::Y * 0.8), Held { seat: Habit::laid(self.n("lies", self.make.lies(hash01(seed, &[41]))), of.tall / 1.65), floor: Some(0.0), fight: raw, ..Default::default() }, vec![Bar { a: Vec3::new(0.0, -0.04, -1.1), b: Vec3::new(0.0, -0.04, 1.1), thick: 0.07, c: IRON }]),
+                "tray" => (Affine3A::from_translation(Vec3::Y * 0.5), Held { seat: Affine3A::from_translation(Vec3::new(0.0, 0.10, 0.14)), floor: Some(0.0), pins: vec![(J::AnkleL, Vec3::new(-0.055, 0.08, -0.24), 0.8), (J::AnkleR, Vec3::new(0.055, 0.08, -0.24), 0.8)], fight: raw, ..Default::default() }, vec![Bar { a: Vec3::new(-0.4, -0.02, 0.0), b: Vec3::new(0.4, -0.02, 0.0), thick: 0.04, c: IRON }]),
                 _ => (Affine3A::from_translation(Vec3::Y * 1.4), Held { fight: raw, ..Default::default() }, vec![]),
             };
             let eyes = self.v("sees").map(|g| g + Vec3::from(held.seat.translation));

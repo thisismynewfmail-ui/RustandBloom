@@ -14,7 +14,7 @@ pub(super) const ROWS: &[Habit] = &[
         idles: &[(Act::None, 4.0, 5.0), (Act::LookAround, 1.6, 3.6), (Act::Nod, 0.5, 1.2)], blink: [1.2, 0.8, 1.0], dark: Dark { late: [0.5, 0.6, 0.2, 0.9, 0.3], slow: 0.9, back: [-6.0, -10.0, -17.0], head: [-4.0, -12.0, -26.0] }, ..AS
     },
     Habit {
-        id: "rosalind", pace: [0.8, 0.9, 1.4], size: [0.75, 0.8], does: &[(Hark, 2.6), (Arch, 0.4), (Wrench, 0.6), (Shudder, 0.6)], fear: Fear::GoesOn, own: rosalind,
+        id: "rosalind", pace: [0.8, 0.9, 1.4], size: [0.75, 0.8], does: &[(Hark, 2.6), (Arch, 0.4), (Wrench, 0.6), (Shudder, 0.6)], fear: Fear::GoesOn, skirted: true, own: rosalind,
         hangs: Hangs { back: [5.0, 0.0, 0.0], head: [8.0, 0.0, -4.0], up: [2.0; 2], fist: [0.1; 2], wrist: [[-16.0, 0.0, 0.0]; 2], ..EASY }, eyes: Eyes { down: 1.8, hands: 1.4, you: 0.7, secs: [0.8, 2.8], ..SEES },
         walk: [0.55, 0.6, 0.90, 0.5, 0.9], stands: Stands { back: [6.0, 0.0, 0.0], head: [8.0, -4.0, -6.0], up: 3.0, open: -8.0, arms: [-6.0, 14.0, 52.0, -14.0, 8.0], shift: 0.4, ..UPRIGHT },
         idles: &[(Act::None, 4.0, 5.0), (Act::Think, 1.0, 5.0), (Act::CheckNails, 0.5, 3.0), (Act::Write, 0.9, 4.2)], dark: Dark { late: [0.0, 0.0, -0.3, -0.1, 0.0], slow: 0.8, back: [8.0, -10.0, -10.0], head: [22.0, -12.0, -22.0] }, ..AS
@@ -38,7 +38,7 @@ pub(super) const ROWS: &[Habit] = &[
         idles: &[(Act::None, 3.0, 3.6), (Act::HandsOnHips, 1.8, 6.0), (Act::WipeBrow, 1.0, 1.7), (Act::LookAround, 1.0, 3.6)], dark: Dark { late: [0.2, 0.2, 0.4, 0.2, 0.2], slow: 1.0, back: [2.0, 0.0, -28.0], head: [8.0, -24.0, -44.0] }, ..AS
     },
     Habit {
-        id: "juno", pace: [1.2, 1.3, 0.8], size: [0.75, 0.7], does: &[(Wrench, 0.4), (Kick, 0.1), (Shudder, 0.1), (Reach, 2.0), (Hark, 1.8)], still: 0.4, fear: Fear::Calm, own: juno,
+        id: "juno", pace: [1.2, 1.3, 0.8], size: [0.75, 0.7], does: &[(Wrench, 0.4), (Kick, 0.1), (Shudder, 0.1), (Reach, 2.0), (Hark, 1.8)], still: 0.4, fear: Fear::Calm, skirted: true, own: juno,
         hangs: Hangs { back: [-1.0, 0.0, 0.0], head: [4.0, 0.0, 0.0], up: [-3.0; 2], fist: [-0.05; 2], ..EASY }, eyes: Eyes { next: 3.0, you: 1.2, up: 0.3, secs: [1.8, 4.2], ..SEES },
         walk: [0.45, 0.5, 1.04, 0.55, 1.4], stands: Stands { hips: [2.0, 0.0, 0.0], back: [3.0, 0.0, 0.0], head: [4.0, -4.0, -5.0], open: -4.0, arms: [-5.0, 8.0, 38.0, -20.0, 8.0], shift: 0.25, ..UPRIGHT },
         idles: &[(Act::None, 6.0, 7.0), (Act::CrossArms, 1.2, 7.0), (Act::LookAround, 1.4, 3.6)], blink: [1.2, 0.8, 1.0], frame: [1.8, 0.6], dark: Dark { late: [0.3, 0.2, 0.1, 0.5, 0.4], slow: 1.0, back: [0.0, -20.0, -17.0], head: [4.0, -18.0, -26.0] }, ..AS
