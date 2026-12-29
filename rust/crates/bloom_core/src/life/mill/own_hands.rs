@@ -321,11 +321,13 @@ impl Society {
     }
     fn why_not(&self, m: &Mill, g: &Graph, s: St, c: &Choice, door: Option<&Docket>, other: &mut Option<Works<Cargo>>) -> (String, bool) {
         let no = |t: &str| (t.to_string(), false);
+        let make = g.posts[s as usize].make;
+        if make == "furnace" && c.id != "tap" && m.works.offers_to(g, s, true).iter().any(|o| o.option == "tap") { return no("There is as much in it as goes in. It has to be tapped first."); }
         let Some(d) = door else {
             return if c.takes == takes::NOTHING { no("It does that by itself, when it has the time.") } else { no("There is nobody at the gate.") };
         };
         if c.takes != takes::NOTHING && c.takes & d.what.takes() == 0 { return (wants(c.takes).into(), true); }
-        if g.posts[s as usize].make == "hang" && matches!(c.id, "upright" | "narrow" | "basket") && !m.works.flow.kept(s).any(|k| k.1.c.docket.what == What::Frame) { return no("There is no empty frame on the wheel."); }
+        if make == "hang" && matches!(c.id, "upright" | "narrow" | "basket") && !m.works.flow.kept(s).any(|k| k.1.c.docket.what == What::Frame) { return no("There is no empty frame on the wheel."); }
         let w = other.get_or_insert_with(|| m.works.clone());
         let Some(t) = m.works.flow.at_door(g, s).first().map(|t| t.1) else { return no("There is nobody at the gate.") };
         let mut would = |change: &dyn Fn(&mut Docket)| {
@@ -351,6 +353,7 @@ impl Society {
         *other = None;
         if yes { return no("There is no room for what would come out of it. Something has to go first."); }
         if matches!(c.id, "give" | "pair") { return no("It wants two of them, one behind the other."); }
+        if (make, c.id) == ("furnace", "tap") { return no("There is not enough in it yet."); }
         ("Not with this one.".into(), true)
     }
 
@@ -807,6 +810,11 @@ impl Stage {
         if self.soc.could_begin(l, &g, s).iter().any(|o| o.option == option) { return Ok(self.whoever_is_first(l, s).unwrap_or(0)); }
         let v = needs(st, option);
         if v.is_empty() { return Err("It does that by itself, when it has the time.".into()); }
+        // (and what is in the belly already has been tapped)
+        if st == "furnace" && option != "tap" {
+            let bath: Vec<Tok> = self.soc.works.mills.at(l).map_or(vec![], |m| m.works.flow.kept(s).map(|k| k.1.id).collect());
+            for t in bath { self.soc.stands_aside(l, &g, t); }
+        }
         let first = self.soc.brings_to_it(l, &g, s, option, &v);
         // (whatever lies where its work would go has to go first)
         if !self.soc.could_begin(l, &g, s).iter().any(|o| o.option == option) {

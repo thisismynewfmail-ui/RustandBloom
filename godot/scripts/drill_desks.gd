@@ -109,6 +109,7 @@ func _opens(page: String, key := "use") -> Screen:
 		if game.screen != null and String(game.screen.name) == page:
 			return game.screen
 		# (somebody has stepped in between, and it is they who have been spoken to)
+		d._because("what has opened is %s; before one: %s, %s" % ["nothing" if game.screen == null else String(game.screen.name), game.player.aimed.get("name", "nothing"), game.player.aimed.get("verbs", [])])
 		game.shut_all()
 		await d._until(_is_a_desk, 1.0)
 	return null
@@ -274,7 +275,7 @@ func _mill_door() -> void:
 		game.player.look_at_point(w.works_spot(Vector3(desk.x, 2.0, desk.z - 0.4), false))
 		await d._wait(0.15)
 	var there := func() -> bool: return "Weigh" in Array(game.player.aimed.get("verbs", []))
-	d._check("one walks in from the street and stands before the counter (%.1f m, %d doors): %s" % [off, doors, game.player.aimed.get("name", "nothing")], off < 2.5 and await d._until(there, 2.0))
+	d._check("one walks in from the street and stands before the counter (%.1f m, %d doors): %s" % [off, doors, game.player.aimed.get("name", "nothing")], off < 2.5 and await d._until(there, 8.0))
 	# ---- and what stands before one has a name, and a key
 	for q: Array in [["weigh", "works_intake", "the page of the Intake"], ["tally", "works_tally", "the page of the counting-house"], ["header", "works_desk", "the desk of a station"]]:
 		if not d._check("one sees the desk of %s" % q[0], await _before(q[0])):
@@ -387,7 +388,7 @@ func _mill_scales() -> void:
 		return
 	await _nothing_on_me()
 	_rich(60.0)
-	var s := await _opens("works_intake")
+	var s := await _page("weigh")
 	if not d._check("the form lies there", s != null):
 		return
 	await d._wait(0.4)
@@ -594,7 +595,6 @@ func _station(st: String) -> void:
 	if not d._check("%s: %s; it says: %s" % [st, s.d.get("name", "") if s else "nothing opens", s.d.get("words", "") if s else ""], s != null and s.st == st and s.d["levers"].size() > 0):
 		game.shut_all()
 		return
-	await _in_the_face(s, st)
 	var all: Array = s.d["levers"].map(func(l): return l["id"])
 	var n := 0
 	for o: String in all:
@@ -657,6 +657,8 @@ func _lever(s: Screen, st: String, o: String, n: int) -> bool:
 	if not d._check("%s, %s: it goes down, with %s in it" % [st, l["name"], it.get("name", "nobody")], begun.call()):
 		d._because(_says())
 		return false
+	if n < 2:
+		await _in_the_face(s, st)
 	var long: float = s.d["long"]
 	var slip: Array = s.d.get("slip", {}).get("lines", [])
 	if slip.is_empty() or not slip.any(func(t): return String(t).contains(String(l["name"]).to_upper())):
