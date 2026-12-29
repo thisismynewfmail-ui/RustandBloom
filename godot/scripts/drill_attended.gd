@@ -615,7 +615,9 @@ func _attended_far() -> void:
 		for q: Dictionary in all:
 			by[q["make"]] = by.get(q["make"], 0) + 1
 		d._because("people %d: %s %s" % [c, all[0]["town"] if not all.is_empty() else "nothing", by])
-		d._check("nothing stands there that belongs to those who build them", by.keys().all(func(k): return k in ["bell", "fortune"]))
+		# (in a quarter where people from Meridian or Kurogane live, and have built, their houses have what houses have there)
+		var odd := all.filter(func(q): return not q["make"] in ["bell", "fortune"] and not int(q["built"]) in [2, 3])
+		d._check("nothing stands there that belongs to those who build them%s" % ("" if odd.is_empty() else ", but %s" % ", ".join(odd.map(func(q): return "%s at %s" % [q["make"], q["at"]]))), odd.is_empty())
 		for make: String in by:
 			if n >= int(game.args.get("most", "4")):
 				break
