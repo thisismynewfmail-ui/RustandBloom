@@ -436,7 +436,7 @@ impl Society {
                 let been = match ken { Ken::Been => ", where you have been", Ken::Seen => ", which you have seen from a way off", Ken::Told => ", which you have only been told of", Ken::Not => "" };
                 let hours = firm.map(super::hours::board).map_or(String::new(), |h| if h.starts_with(char::is_numeric) { format!(" Open {h}.") } else { format!(" {}.", super::talk::cap(&h)) });
                 let e = self.entry(lot);
-                v.push(Yard { lot, at: [e[0], e[2]], name: super::talk::cap(name), note: format!("Androids are taken apart here, many floors down, in {}{been}.{hours}", self.land.history.places[t.place as usize].name) });
+                v.push(Yard { lot, at: [e[0], e[2]], name: super::talk::cap(name), note: format!("Androids are taken apart here, deep under {}{been}.{hours}", self.land.history.places[t.place as usize].name) });
             }
         }
         v
