@@ -1,0 +1,35 @@
+diff --git a/godot/scripts/drill_attended.gd b/godot/scripts/drill_attended.gd
+index ba16d43..da2fd0c 100644
+--- a/godot/scripts/drill_attended.gd
++++ b/godot/scripts/drill_attended.gd
+@@ -249,7 +249,8 @@ func _attended() -> void:
+ 
+ ## Everything it can do, by name.
+ func _all_of(make: String) -> Array:
+-	var v: Array = ["in", "out", "dark", "wake", "torn"] + REST[make]
++	# (on to a heap somebody is thrown)
++	var v: Array = (["out"] if make == "heap" else ["in", "out"]) + ["dark", "wake", "torn"] + REST[make]
+ 	for k: Array in KEYS[make]:
+ 		if k[1].size() == 1:
+ 			v.append(k[1][0])
+@@ -466,7 +467,7 @@ func _known(id: int) -> float:
+ ## Up to whoever is in it, and what there is on the chips in the window: everything it can be asked for, one after another.
+ func _by_word(make: String, q: Dictionary, id: int) -> void:
+ 	var done := {}
+-	for go in 16:
++	for go in 18:
+ 		await _still(q["prop"])
+ 		if go % 5 == 4:
+ 			await _before(q)
+@@ -502,6 +503,11 @@ func _by_word(make: String, q: Dictionary, id: int) -> void:
+ 		if not d._check("\"%s\": the window shuts, so that one sees it" % c["text"], await d._until(func(): return game.screen == null, 2.0)):
+ 			game.shut_all()
+ 		var r := await _through(q["prop"], id)
++		if r["then"] in ["in", "out", "thrown"] and r["took"] < r["long"] - 0.3:
++			# (a rack has six places, and a town brings and fetches: that goes before)
++			d._because("(%s: after %.1f s somebody was put in or taken out beside them. Once more)" % [c["text"], r["took"]])
++			done.erase(c["text"])
++			continue
+ 		d._check("%s: %s, %.1f s, at %.1f \"%s\"" % [c["text"], r["what"], r["took"], r["said"], r["words"]], _as_it_says(make, r, []) and (r["by"] == 1 or r["what"] == "price"))
+ 		d._check("and nobody has paid twice", purse - _coins() in [0.0, 1.0] or absf(purse - _coins() - 1.0) < 0.01)
+ 

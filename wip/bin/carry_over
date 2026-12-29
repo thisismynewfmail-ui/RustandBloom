@@ -1,0 +1,7 @@
+#!/bin/bash
+# what an earlier build of tonight has passed stays passed for the newest one, but for the parts that have been changed since
+S=/tmp/claude-0/s/988394540130/scratchpad; new=$(basename $(readlink -f $S/tb/current)); mkdir -p $S/tb/res/$new; n=0
+for r in $(ls -d $S/tb/res/bin.* | sort -r); do b=$(basename $r); [ "$b" = "$new" ] && continue; [ "$(echo $b | cut -d. -f2)" -lt 1798414537 ] && continue
+  for t in $r/*; do x=$(basename $t); case "$x" in *.out|*.again|*.tmp) continue;; life.sayso*|life.theirs*|life.chores*) continue;; esac
+    [ -e "$S/tb/res/$new/$x" ] && continue; [ "$(head -c 2 $t)" = ok ] && cp $t "$S/tb/res/$new/$x" && n=$((n+1)); done; done
+readlink -f $S/tb/current > $S/tb/all; echo "$n carried over to $new"

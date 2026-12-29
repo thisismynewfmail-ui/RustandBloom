@@ -1,0 +1,55 @@
+## One of them along the Line, seen from before them, a picture every so many metres.
+func go() -> void:
+	var m = l.mill()
+	d._late = 300.0
+	if not await m._down(Vector3(9.4, -13.0, 18.0)): return
+	game.hud.visible = false
+	w.live(false, 1.0)
+	var v: Array = m._there("body", "on").filter(func(q): return String(q["where"]) in ["down.7", "by.14", "down.14", "by.28", "down.28", "by.7"])
+	if v.is_empty():
+		v = m._there("body", "on")
+	var tok: int = v[0]["tok"]
+	print("follows ", v[0])
+	var from := Vector3.ZERO
+	var way := Vector3(0, 0, 1)
+	var gone := 9.0
+	var n := 0
+	var lines := {}
+	w.works_seams(0.05)
+	for i in 6000:
+		var q: Dictionary = m._again(tok)
+		if q.is_empty():
+			print("they are not there any more"); break
+		var at: Vector3 = q["at"]
+		if at == Vector3.ZERO:
+			w.live_on(0.05); await game.get_tree().process_frame; continue
+		if from != Vector3.ZERO:
+			var by := at - from
+			if by.length() > 0.002: way = way.slerp((by * Vector3(1, 0, 1)).normalized() if (by * Vector3(1, 0, 1)).length() > 0.001 else way, 0.06).normalized()
+			gone += by.length()
+		from = at
+		var eye := at + way * 2.3 + way.cross(Vector3.UP) * 0.7 + Vector3(0, 0.05, 0)
+		w.player_at(eye - Vector3.UP * clampf(game.player.cam.global_position.y - w.player_spot().y, 0.4, 2.2))
+		game.player.look_at_point(at + Vector3(0, -0.35, 0))
+		w.live_on(0.05)
+		await game.get_tree().process_frame
+		for line: String in w.works_seams(0.05):
+			var key := " ".join(line.split(" ").slice(0, 1)) + line.get_slice(" at once,", 1).get_slice(" (", 0) + line.get_slice(" to ", 1).get_slice(" (", 0).get_slice(" ", 1)
+			lines[key] = lines.get(key, 0) + 1
+			if lines[key] == 1: print("  ", line)
+		if gone > 3.0:
+			gone = 0.0
+			var eyes: Viewport = game.get_viewport()
+			game.get_window().size = Vector2i(400, 400)
+			eyes.disable_3d = false
+			for k in 3: await game.get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			l.pics.append(eyes.get_texture().get_image())
+			eyes.disable_3d = true
+			print("%d: %s %s %.1f" % [n, q["how"], q["where"], q["far"]])
+			n += 1
+			if n % 12 == 0:
+				l.save("strip_%d" % (n / 12), 4)
+			if n >= 36: break
+	l.save("strip_last", 4)
+	print(lines.size(), " sorts of seams")

@@ -1,0 +1,13 @@
+func go() -> void:
+	w.garden(false)
+	w.god(true)
+	var e := Vector3(26232.5, 63.0, 15235.5)
+	w.player_at(e + Vector3(0, 0.6, 0))
+	var t := Time.get_ticks_msec()
+	await d._until(func(): w.player_at(e + Vector3(0, 0.6, 0)); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, 60.0)
+	print("there after ", (Time.get_ticks_msec() - t) * 0.001, " s; exhibits ", w.exhibits().size())
+	print("own ", w.works_spot(w.player_spot(), true), " world of (15,1,3) ", w.works_spot(Vector3(15, 1, 3), false))
+	var desk: Dictionary = w.works_desk(Vector2i(2, 40), "weigh")
+	print(desk.keys())
+	print("stand ", desk.get("stand"), " own ", w.works_spot(desk.get("stand", Vector3.ZERO), true), " eye own ", w.works_spot(desk.get("eye", Vector3.ZERO), true))
+	print(w.works_desk(Vector2i(2, 40), "weigh"))

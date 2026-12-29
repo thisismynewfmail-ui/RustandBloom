@@ -1,0 +1,19 @@
+func go() -> void:
+	d._late = 300.0
+	game.args["culture"] = "3"
+	var t0 := Time.get_ticks_msec()
+	var n := 0
+	var was: int = -1
+	var changes := 0
+	for i in 200:
+		w.player_at(w.player_spot())
+		game.player.yaw += 0.15
+		await game.get_tree().process_frame
+		n += 1
+		var a: int = int(game.player.aimed.get("id", 0)) + hash(str(game.player.aimed.get("name", "")))
+		if a != was: changes += 1
+		was = a
+	print(">> 200 pictures in ", Time.get_ticks_msec() - t0, " ms; what one aims at changed ", changes, " times")
+	for q in w.laps():
+		if String(q[0]).begins_with("life") or String(q[0]).begins_with("sim") or String(q[0]).begins_with("- "): print(">> ", q)
+	print(">> ", w.sim_stats() if w.has_method("sim_stats") else "")
