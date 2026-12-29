@@ -389,12 +389,12 @@ impl Cast {
     pub fn top(&self, id: Id) -> Option<f32> {
         self.dolls.get(&id).map(|d| d.rig.bind().top)
     }
-    /// Which way somebody looks, round the upright axis. (Whoever is only a head and goes round in a cup, or is in a machine, has been turned by that: then it is the way the face points.)
     pub fn yaw(&self, id: Id) -> Option<f32> {
-        let d = self.dolls.get(&id)?;
-        let face = self.milled.contains_key(&id) && d.now.make.is_some_and(|m| m.only_head());
-        let way = self.head(id).filter(|_| face).map(|t| -conv::g3(t.basis.col_c())).filter(|w| w.x.hypot(w.z) > 0.2 * w.length());
-        Some(way.map_or(d.yaw, |w| (-w.x).atan2(-w.z)))
+        self.dolls.get(&id).map(|d| d.yaw)
+    }
+    /// Which way their face points, a metre of it. It need not be the way they stand: whoever hangs their head, looks round, lies in a machine or goes past in a cup has it somewhere else.
+    pub fn faces(&self, id: Id) -> Option<Vec3> {
+        (-conv::g3(self.head(id)?.basis.col_c())).try_normalize()
     }
     pub fn near(&self, at: Vec3, r: f32) -> impl Iterator<Item = (Vec3, Id)> + '_ {
         self.dolls.iter().filter(move |(i, d)| !is_nobody(**i) && (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(i, d)| (d.pos, *i))

@@ -493,6 +493,11 @@ impl BloomWorld {
         .flatten()
         .unwrap_or_default()
     }
+    /// Which way somebody's face points, for the glass on those pages; nothing, if they are nowhere to be seen.
+    #[func]
+    fn face_way(&self, id: i64) -> Vector3 {
+        self.cast.as_ref().and_then(|c| c.faces(id as Id)).map_or(Vector3::ZERO, conv::v3)
+    }
 }
 impl BloomWorld {
     /// One of those pages is to be opened: `mill` (which), `lot`, and at which station or which board.
