@@ -426,9 +426,9 @@ the building (`civ/own/mill.rs`) walk through it on foot.
 In the real game, with real keys and nobody looking:
 
 ```bash
-godot --headless --path godot -- play drill=mill_line,mill_cups,mill_limbs,mill_feet,mill_cubes,mill_sold,mill_seams seed=5 culture=2
-godot --headless --path godot -- play drill=mill_door,mill_map,mill_keeper,mill_scales,mill_levers,mill_shelves,mill_wall,mill_follow,mill_keys,mill_pads,mill_odd seed=5 culture=2
-godot --headless --path godot -- play drill=house_cage seed=5 culture=2
+godot --headless --path godot -- play drill=mill_line,mill_cups,mill_limbs,mill_feet,mill_cubes,mill_sold,mill_seams seed=5 culture=2 patience=400
+godot --headless --path godot -- play drill=mill_door,mill_map,mill_keeper,mill_scales,mill_levers,mill_shelves,mill_wall,mill_follow,mill_keys,mill_pads,mill_odd seed=5 culture=2 patience=400
+godot --headless --path godot -- play drill=house_cage seed=5 culture=2 patience=400
 ```
 
 `culture=3` is the black house. The first row is what the hands do and whether anything jumps (`godot/scripts/drill_mill.gd`), the second is the counters and the desks

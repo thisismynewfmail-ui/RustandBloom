@@ -94,8 +94,8 @@ What they say is in `life/plaint.rs`, by what has happened (`Cue`), by class, an
 ## Other people
 
 Somebody who makes out that there is a head there (`meets_a_head`) mostly walks on. `designs_on` weighs what else they might do, by temper, purse, trade and whose it is: a word, home with it, into the nearest empty
-lamp, to the yard for a few coins, back to whoever has the papers, out of the way, or a boot. It is a step in their plan like any other (`Step::Bear`, `bears`): they go there, bend down, carry it, and it is
-theirs, or the yard's, or in the lamp, or on the heap when they get there. If somebody else was quicker they are left standing. Whoever takes one home, or back to where it belongs, has done a kindness, and is remembered and talked of for it
+lamp, to the scrap works for a few coins, back to whoever has the papers, out of the way, or a boot. It is a step in their plan like any other (`Step::Bear`, `bears`): they go there, bend down, carry it, and it is
+theirs, or the works', or in the lamp, or on the heap when they get there. If somebody else was quicker they are left standing. Whoever takes one home, or back to where it belongs, has done a kindness, and is remembered and talked of for it
 (`Deed::Kind`).
 
 **Whoever was made** does not look away, and does none of the worst of that (`fellow_feeling`): they stop for a word far more often than people do, carry it home to wherever they are kept themselves, or bring it back to whoever has the papers, and the more

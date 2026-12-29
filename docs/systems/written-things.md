@@ -12,6 +12,9 @@ house, and the letter is from somebody, to somebody, about something they both r
 
 ## How it works
 
+**What the [scrap works](scrap-works.md) prints** is written by the works and not by anybody at a desk (`life/mill/slips.rs`): the half of a ticket, a docket, form nine, the list of dues, the strip that comes out of the side of a desk. Each is about
+one lot, whose number it carries with it, so that it is as good as a name to whoever finds it. How such a sheet looks is said by marks at the beginning of its lines.
+
 **A page** (`Page`) is a title, a text, whose hand it is in, when, and three things that make it matter: `gives`, a ruin it gives away;
 `finds`, what it tells the way to; and `must`, the names and numbers that have to be in it however it is said.
 

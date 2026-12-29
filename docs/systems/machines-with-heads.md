@@ -27,17 +27,17 @@ Three rules hold for all of them (`bloom_mill/src/station/throat.rs`).
 
 | | where it stands | what it has been given back | what is its own (besides the seven they all share) |
 |---|---|---|---|
-| `lamp`, *attended light* | a street lamp | a neck, and lids. The light is struck behind her skull and comes out through her eyes and between the leaves that shut over her | `lit` Light · `dawn` Out at dawn · `pull` Pull the chain · `after` Look after somebody · `keys` Look for something · `warn` Warn · `thief` Unscrewed |
+| `lamp`, *attended light* | one street lamp in five or so | a neck, and lids. The light is struck behind her skull and comes out through her eyes and between the leaves that shut over her | `lit` Light · `dawn` Out at dawn · `pull` Pull the chain · `after` Look after somebody · `keys` Look for something · `warn` Warn · `thief` Unscrewed |
 | `signal`, *attended signal* | where two streets cross | two arms with blades at the end of them, folded before the chest when nobody comes | `stop` Stop · `go` Go · `hold` Hold · `slow` See somebody over · `hit` Run into · `pull` Pull the lever · `empty` Nobody in it |
 | `post`, *question post* | markets, squares | one finger, that tells the truth, and a needle that goes over a map | `way` Ask the way · `hour` Ask the time · `map` Look at the map · `lost` Something it does not know · `twice` Ask again · `always` Is it always like this? · `empty` Ask, and there is nobody |
 | `terminal`, *attended terminal* | libraries, offices, banks, the watch | a mouth: forty type bars for teeth. What they strike comes out under her chin | `sum` What has been taken? · `way` Is it a good house? · `staff` Who is on the books? · `find` Look for somebody · `none` Look for nobody · `print` Have it printed · `file` File · `empty` Nobody in it |
 | `till`, *attended till* | shops | one hand, that turns things over, rings a coin and counts change. The drawer goes right through her every time it opens | `price` What is it worth? · `naught` Hold out an empty hand · `sale` Pay · `short` Pay too little · `refuse` Be refused · `thief` Take something · `count` Cash up · `empty` Nobody in it |
-| `niche`, *answering box* | beside a front door | a face that is let see out: ribs that open when somebody rings, two ears, a flap for everybody who may be at home | `answer` Ring · `nobody` Ring, and nobody comes · `refuse` Not to you · `lie` Nobody, it has been told to say · `friend` Somebody it knows · `night` At night · `empty` Ring, and it is empty |
+| `niche`, *answering box* | beside a front door, of whoever can afford it | a face that is let see out: ribs that open when somebody rings, two ears, a flap for everybody who may be at home | `answer` Ring · `nobody` Ring, and nobody comes · `refuse` Not to you · `lie` Nobody, it has been told to say · `friend` Somebody it knows · `night` At night · `empty` Ring, and it is empty |
 | `fortune`, *fortune box* | arcades, casinos, the pavement of a night street | two hands that hold her from behind and shut her eyes for her; and a card | `tell` A coin · `ninth` The ninth · `broke` No coin · `stuck` The coin sticks · `small` For a child · `empty` Nobody in it |
 | `bell`, *glass bell* | rich houses, museums, any people | breath, so that the glass mists; and two wires to the corners of her mouth, drawn for as long as somebody looks | `look` Look at it · `close` Put your ear to it · `tap` Tap the glass · `dust` Dust it · `guest` Show it to a guest · `witness` Do something before it · `wind` Wind it · `empty` Nobody in it |
-| `rack`, *head rack* | the houses of androids, evidence rooms | none of theirs. What runs along before them with a lamp and one long finger is the house's. Six to a chest | `read` Look them over · `chosen` That one · `passed` Not that one · `price` Mark down · `sold` Sold · `look` The drawers |
+| `rack`, *head rack* | the factory, the scrap works, evidence rooms, pawnbrokers | none of theirs. What runs along before them with a lamp and one long finger is the house's. Six to a chest | `read` Look them over · `chosen` That one · `passed` Not that one · `price` Mark down · `sold` Sold · `look` The drawers |
 | `frame`, *waking frame* | where they are made | none either. Something like a heron stands behind each of the three and lifts their lids | `again` Once more · `test` Try the face · `study` Read the last one |
-| `heap`, *heap of heads* | yards | none. Eight leads look for whichever neck they can find | `thrown` Throw one on · `look` Look closely · `settle` It settles |
+| `heap`, *heap of heads* | the yard of a scrap works, behind a pawnbroker's, on ground that is nobody's | none. Eight leads look for whichever neck they can find | `thrown` Throw one on · `look` Look closely · `settle` It settles |
 
 What stands in the room is only its **foot** (`world/goods/heads.rs`): the trunk, the mast, whatever never moves. It is built into the ground like any furniture, is what one sees
 from the far end of the street, and lies everywhere a finger's breadth inside what the machine has there itself. `make_of` in `world/berths.rs` says which machine has been grown
@@ -157,7 +157,7 @@ heads into it, the Gardener has to know its pot (`Job::kind` in `bloom_mill/src/
 
 ```bash
 cargo test -p bloom_core -- life::doing life::attended life::double life::twins world::berths
-godot --headless --path godot -- play drill=attended,attended_far,attended_by,attended_day,attended_cost seed=5 culture=2
+godot --headless --path godot --fixed-fps 20 -- play drill=attended,attended_far,attended_by,attended_day,attended_cost seed=5 culture=2 patience=900 view=3
 ```
 
 The first goes through everything that can be asked of any of them, by anybody: it is paid for at once and said at its second, whoever walks off has nothing, a customer is

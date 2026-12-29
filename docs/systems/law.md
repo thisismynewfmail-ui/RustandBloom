@@ -56,7 +56,7 @@ to them (`Step::Claim`, `claims`), or to the watch. One on its own feet is calle
 
 **What one of them does** it has done itself, but it has no purse. `take_in` asks `takes_one_in` first. One that belongs to somebody goes into the cell as a `Custody`, and stays there however much there is to do at home (`behind_bars`, asked by `stays_put`). Whoever has the
 papers is sent word, over a handset, by a letter that it writes in there, or at midnight; and pays, or comes for it, or thinks of what another would cost (`wants_it_back`, `comes_for_it`). If nobody comes the bill goes after them and it is let out. For the worst of it (`GRAVE`, twenty
-coins and more) somebody puts a hand to the back of its neck, and in three days it goes to the yard, unless whoever speaks for it is believed (`believed`); then it comes home, with its governor screwed down. The player does the same over the desk: `Ask::Bail`,
+coins and more) somebody puts a hand to the back of its neck, and in three days it goes to the yard, as they call the [scrap works](scrap-works.md), unless whoever speaks for it is believed (`believed`); then it comes home, with its governor screwed down. The player does the same over the desk: `Ask::Bail`,
 `Ask::Plead`. One that is its own answers for itself, like anybody.
 
 **One face to a model.** Whoever has never had to do with it cannot tell it from the others in that town that were made to the same drawing and have the same thing on (`alike`). They name the one that they have seen about, and are surer of it than they have any right to be (`as_seen_by`).

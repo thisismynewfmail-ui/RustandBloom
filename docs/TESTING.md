@@ -8,10 +8,11 @@ Everything here runs without a graphics card.
 cd rust && cargo test -p bloom_core
 ```
 
-About 340 tests; ten or fifteen minutes on four cores. They need no engine. Name a part to run only that:
+Some twelve hundred tests; allow an hour for them on four cores, and two gigabytes for the world that most of them stand in. They need no engine. Name a part to run only that:
 `cargo test -p bloom_core life::law`; or several, after two dashes: `cargo test -p bloom_core -- life::law life::med`. A
 change to anything people do should also survive `life::society`, `life::board` and `life::trade`, which live through days
-at a time.
+at a time. What moves in a scrap works has a crate of its own with a hundred tests, and those take half a minute:
+`cargo test --profile quick -p bloom_mill`.
 
 The rule for a new system: a test for the plain case, one for the case where it must *not* happen, and one
 that would have caught the bug you just fixed.
@@ -61,6 +62,11 @@ cargo run --profile quick -p bloom_core --example look -- out.ppm arch=bakery,ta
 (see the head of `godot/scripts/view.gd`): `biome=savanna beasts=60 beast=lion off=3`, or `herd=zebra` for all of them.
 `--example voices -- folder howl,bugle` writes voices as files, to listen to.
 
+### Looking at machines
+
+`mill`, in the crate of the machines, draws any of them at any moment of whatever it does, with somebody in it, and says what is wrong with it: [machines that move](systems/machines-that-move.md). Nothing has to be started for that.
+What is heard of them: `hear` as above, with names that begin with `arm.mill.`.
+
 ### Looking at places
 
 `tools/shot.sh out.png 1280x720 res://scenes/view.tscn -- biome=redwood_forest up=3` shows a country, `sight=natural_arch dx=-40 dz=40` a
@@ -85,6 +91,9 @@ Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep
 A part of the drill at a time: `drill=map`, or several with commas (`keys`, `consoles`, `edges`, `lines`, `frames`, `pack`, `menu`,
 `iron`, `jar`, `wings`, `words`, `aloud`, `things`, `wreck`, `rides`, `rod`, `wheels`, `switches`, `gardener`, `glass`, `papers`, `town`, `lost`,
 `air`, `map`, `arrivals`, `afar`, `gun`, `bench`, `arms`, `blaze`, `droids`, `heads`, `works`, `workbench`, `palms`, `limbs`, `pegs`, `heads_up`, `cell`, `keep`).
+Three sets of it are only gone through if one asks for them, with `culture=2` or `3`, for each is a day out: down in a [scrap works](systems/scrap-works.md) with one's bare hands (`mill_line`, `mill_cups`, `mill_limbs`, `mill_feet`, `mill_cubes`,
+`mill_sold`, `mill_seams`) and at its desks and counters (`mill_door`, `mill_map`, `mill_keeper`, `mill_scales`, `mill_levers`, `mill_shelves`, `mill_wall`, `mill_follow`, `mill_keys`, `mill_pads`, `mill_odd`), and in its cage (`house_cage`); and about the
+towns, to everything that [runs on somebody's head](systems/machines-with-heads.md) (`attended`, `attended_far`, `attended_by`, `attended_day`, `attended_cost`, `attended_album`).
 Everything that asks a language model can be tried without one: `tools/stand_in.py`, see [the language model](systems/language-model.md).
 
 ## Budgets
@@ -118,9 +127,10 @@ tools/shot.sh out.png 1600x900 -- mode=parts class=all            # pieces of an
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 near=1 screen=meet
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 bear=nandroid:0  # somebody between one's own hands
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 hour=3 lot=library back=-5 live work=  # one of them at its work (`studio_work.gd`)
+SHOT_FPS=20 tools/shot.sh out.png 960x540 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 hour=14 tour at=undoer.a t=0,5,10 cols=3  # down in a scrap works (`studio_tour.gd`)
 ```
 
-The last three start a world, and the first of those walks up to somebody and opens a screen. Other things they know: `hour=22`,
+The last four start a world, and the first of those walks up to somebody and opens a screen. Other things they know: `hour=22`,
 `lot=tavern back=9`, `bench=baker's_oven back=9` (one is carried into the nearest house first), `collar=1`, `capsules=4`, `creative=1`, `cell=stone`, `crouch=1`, `give=rope:3,pistol` (into the
 bag), `arm=rifle:cinderlock:3:7` (a weapon in the bag, by its sort, maker, grade and number), `lay=8` (as many of all sorts
 on the ground), `slot=2` (the third on the belt: they are counted from nought), `tweak=relief:0,wanted:60,coins:120` (how one is),
@@ -148,13 +158,14 @@ console, which must not move when one ducks; every window and every page of it; 
 walls; a town by day and by night, its quarters, its shops and what one has on in it; a city that is on nobody's map; weather
 coming and going; a pistol; the Shock Stick, and a rifle aimed,
 fired, loaded, thrown down, looked at where it lies and fetched back; the gunsmith's bench; every spark that weapons can
-throw, and what that costs; an android taken to pieces and put together, a head carried about, a works, a showroom and a yard; a cell; the map and everything on
+throw, and what that costs; an android taken to pieces and put together, a head carried about, a factory, a showroom and the shop over a scrap works; a cell; the map and everything on
 it, and journeys, in company; and the world put away, opened again and compared. An error in a script counts as a failure
 too. It takes some minutes and ends with `drilled: 0 failed`. With `drill=map,jar` it does only those parts of it, with
 `tell` it says how long each took, with `patience=900` it gives a machine that is busy with something else more time, and if
 it gets stuck, it says where. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is where
 things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`** (what there is to try
-about weapons is in `godot/scripts/drill_arms.gd`, and about androids in `godot/scripts/drill_droids.gd`), and spoil what you have added once, to see that the line notices.
+about weapons is in `godot/scripts/drill_arms.gd`, about androids in `godot/scripts/drill_droids.gd` and `godot/scripts/drill_palms.gd`, about scrap works in `godot/scripts/drill_mill.gd`, `godot/scripts/drill_desks.gd` and
+`godot/scripts/drill_house.gd`, about machines with heads in `godot/scripts/drill_attended.gd`), and spoil what you have added once, to see that the line notices.
 
 The pointer cannot be seen without a screen. To have that looked at as well:
 
