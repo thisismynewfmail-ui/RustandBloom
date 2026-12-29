@@ -192,6 +192,9 @@ The kit on that glass: `button` (`tone` green, amber, red or metal; `on`, `off`,
 
 Lines about what has just happened stay on top whatever is open.
 
+**A page that is somebody else's.** What is too much for one script keeps its own things and paints on the window it is given, with that window's kit: `godot/scripts/ui/plenty.gd` in the
+bag, `godot/scripts/ui/arms_bench.gd` in the overseer's view. A rack with more on it than one sees has arrows and a grip at its side, and the keys in the side of the window turn it as well (`pager`).
+
 **A bag is a rack like the belt.** With `moves = true` a press on the belt picks up or puts down, as in the window
 (`belted`). Override `twice` for what a double click does, and `miss` for a click on nothing.
 

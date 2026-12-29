@@ -88,7 +88,7 @@ seconds pass before the picture. `folk=10 near=0` puts somebody in front of the 
 
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
 
-A part of the drill at a time: `drill=map`, or several with commas (`keys`, `consoles`, `edges`, `lines`, `frames`, `pack`, `menu`,
+A part of the drill at a time: `drill=map`, or several with commas (`keys`, `consoles`, `edges`, `lines`, `frames`, `pack`, `plenty`, `menu`,
 `iron`, `jar`, `wings`, `words`, `aloud`, `things`, `wreck`, `rides`, `rod`, `wheels`, `switches`, `gardener`, `glass`, `papers`, `town`, `lost`,
 `air`, `map`, `arrivals`, `afar`, `gun`, `bench`, `arms`, `blaze`, `droids`, `heads`, `works`, `workbench`, `palms`, `limbs`, `pegs`, `heads_up`, `cell`, `keep`).
 Three sets of it are only gone through if one asks for them, with `culture=2` or `3`, for each is a day out: down in a [scrap works](systems/scrap-works.md) with one's bare hands (`mill_line`, `mill_cups`, `mill_limbs`, `mill_feet`, `mill_cubes`,

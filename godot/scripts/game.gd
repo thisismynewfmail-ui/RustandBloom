@@ -3,7 +3,7 @@ extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
 ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
-const EDITION := "bloom-bridge-e00010af"
+const EDITION := "bloom-bridge-e158d4a1"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
@@ -604,7 +604,7 @@ func creative(on: bool) -> void:
 	hud.me["creative"] = on
 	sound("open" if on else "close", 0.7)
 	if on:
-		hud.toast("Creative mode: your needs and health stay full. Look at someone and press %s to catch them in a capsule; %s again sets them down. Press %s twice to fly." % [Prefs.hint("capsule"), Prefs.hint("capsule"), Prefs.hint("jump")])
+		hud.toast("Creative mode: your needs and health stay full, and your bag (%s) has everything there is in it. Look at someone and press %s to catch them in a capsule; %s again sets them down. Press %s twice to fly." % [Prefs.hint("bag"), Prefs.hint("capsule"), Prefs.hint("capsule"), Prefs.hint("jump")])
 	else:
 		var n: int = hud.me.get("kept", 0)
 		hud.toast("Survival mode: you are flesh and blood again.%s" % (" Whoever is in a capsule stays there until you come back to creative mode." if n > 0 else ""), "word", "pain")

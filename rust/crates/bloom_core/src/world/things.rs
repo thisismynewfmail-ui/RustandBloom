@@ -630,9 +630,12 @@ pub fn model(id: u16, culture: u8, tier: u8) -> Vec<Quad> {
             m.q
         }
         block::Kind::Plant | block::Kind::Crop | block::Kind::Ladder | block::Kind::Vine | block::Kind::Chain | block::Kind::Rail | block::Kind::Flat | block::Kind::Door => {
-            // flat things are shown flat
+            // flat things are shown flat, and what takes its green from the country it grows in is as green as anywhere
             let mut q = Vec::new();
             card(&mut q, tex::id(b.tex[1]), 0.0);
+            if b.flags & (block::f::GRASS | block::f::FOLIAGE) != 0 {
+                q.iter_mut().for_each(|q| q.tint = [0x86, 0xB4, 0x5A]);
+            }
             q
         }
         _ => {
@@ -928,6 +931,20 @@ pub fn icon(id: u16, culture: u8, size: i32) -> Canvas {
         return portrait(&q, size, 0.0, 0.10);
     }
     portrait(&q, size, 2.55, 0.50)
+}
+
+/// A piece of furniture as those make it who made it, for a house like that, and that very copy of it.
+pub fn goods_icon(kind: u16, culture: u8, tier: u8, seed: u32, size: i32) -> Canvas {
+    portrait(&props::posed(kind, culture, tier, if seed == 0 { 3 } else { seed }, 1.0), size, 2.55, 0.50)
+}
+/// Whatever it is, as it is: the garment in its own colours, the chair out of the workshop it comes from, the board as it has been cut.
+pub fn likeness(s: &item::Stack, size: i32) -> Canvas {
+    match (&s.wear, item::prop_of(s.id), s.make) {
+        (Some(g), ..) => wear_icon(g, size),
+        (_, Some(k), Some([c, t, n])) => goods_icon(k, c as u8, t as u8, n, size),
+        _ if s.id < PROP0 && s.cut != 0 => cut_icon(s.id, s.cut, size),
+        _ => icon(s.id, 1, size),
+    }
 }
 
 /// Things worn on the face are painted there; in the hand they need a shape.

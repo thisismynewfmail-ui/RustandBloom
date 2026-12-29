@@ -77,7 +77,10 @@ them are somebody's.
 
 ![On the box of a coach](docs/img/coach.jpg)
 
-**F4, creative mode.** Hunger, thirst, stamina, health and the rest stay full. Space twice, and
+**F4, creative mode.** Hunger, thirst, stamina, health and the rest stay full. Your bag (Tab) opens on a
+page with everything there is in it, sorted into twenty-five types, and somewhere to write what you are looking for: a click is a stack, a right click is
+one, and a folded corner has more behind it: every maker's rifles, every model's left arm, a chair as each people makes
+it. Drag a thing where you want it; drag it back, and it is gone. Space twice, and
 you fly: Space up, Ctrl down, Shift faster. **J** draws the person you look at into one of six
 capsules at the right (Shift+J picks another capsule), and J again sets them down where you
 point. They will want to know what happened.

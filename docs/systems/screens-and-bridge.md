@@ -10,6 +10,7 @@
 | `sim.rs` | the simulation's thread, and the snapshot it leaves (`Out`) |
 | `play.rs` | the player: feet, eyes, hands, arms, conversation |
 | `powers.rs` | creative mode, capsules, the collar, the switches, hugs and thoughts |
+| `plenty.rs` | everything there is, on the page the bag has in creative mode: [what lies there, and having it](creative-and-switches.md) |
 | `dash.rs` | what the instruments at the edges go by: where one is and what one is there, the weather's picture, whose faces can be seen, the small map; the bag put in order; travelling |
 | `gard.rs`, `lid.rs` | F6 and F7; and the roofs, taken off for F6 |
 | `ask.rs`, `mind.rs` | everything screens ask; the board, the handset, the language model's page |

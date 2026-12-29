@@ -121,12 +121,17 @@ pub fn good_for(id: u16) -> &'static str {
 
 /// Which picture: of what, how wide and how high.
 type Ask = (u64, i32, i32);
-/// How much is kept, in bytes of paint, and how many are hung in one frame.
+/// How much is kept, in bytes of paint, and how many are hung in one frame (one that is larger than a slot counts as three).
 const ROOM: usize = 24 << 20;
-const A_FRAME: u8 = 4;
+const A_FRAME: i8 = 12;
 
+/// Who sits for it: a weapon, or whatever else takes a moment to draw (`plenty.rs`; with what a flower looks like).
+enum Sitter {
+    Arm(Piece),
+    Thing(Box<Stack>, u32),
+}
 struct Easel {
-    jobs: Sender<(Ask, Piece)>,
+    jobs: Sender<(Ask, Sitter)>,
     done: Receiver<(Ask, Canvas)>,
     asked: FxHashSet<Ask>,
     /// painted, and not hung yet
@@ -135,14 +140,14 @@ struct Easel {
     hung: FxHashMap<Ask, (Gd<ImageTexture>, u64)>,
     bytes: usize,
     frame: u64,
-    left: u8,
+    left: i8,
 }
 impl Easel {
     fn new() -> Easel {
-        let (jobs, rx) = unbounded::<(Ask, Piece)>();
+        let (jobs, rx) = unbounded::<(Ask, Sitter)>();
         let (tx, done) = unbounded();
         bloom_core::crew::run("engraver", move || {
-            let mut pile: Vec<(Ask, Piece)> = vec![];
+            let mut pile: Vec<(Ask, Sitter)> = vec![];
             // (one is often wanted small and large, one after the other)
             let mut last: Vec<(u64, bloom_arms::Model)> = vec![];
             loop {
@@ -152,7 +157,16 @@ impl Easel {
                 loop {
                     match rx.try_recv() { Ok(j) => pile.push(j), Err(TryRecvError::Empty) => break, Err(_) => return }
                 }
-                let Some((ask, p)) = pile.pop() else { continue };
+                let Some((ask, who)) = pile.pop() else { continue };
+                let p = match who {
+                    Sitter::Arm(p) => p,
+                    Sitter::Thing(s, bloom) => {
+                        if tx.send((ask, crate::plenty::draw(&s, bloom, ask.1))).is_err() {
+                            return;
+                        }
+                        continue;
+                    }
+                };
                 let k = last.iter().position(|m| m.0 == ask.0).unwrap_or_else(|| {
                     if last.len() > 5 {
                         last.remove(0);
@@ -180,7 +194,7 @@ impl Easel {
         }
         while self.left > 0 {
             let Some((ask, c)) = self.dry.pop() else { break };
-            self.left -= 1;
+            self.left -= if ask.1 * ask.2 > 160 * 160 { 3 } else { 1 };
             self.asked.remove(&ask);
             self.bytes += c.px.len() * 4;
             self.hung.insert(ask, (conv::texture(&c, true), now));
@@ -208,7 +222,14 @@ pub fn give_back() {
 /// A picture of one, `w` by `h`: across the corner of a square, along anything wider. Nothing, for as long as it takes to
 /// draw: ask again.
 pub fn picture(p: &Piece, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
-    let ask = (p.look_key(), w.clamp(16, 1400), h.clamp(16, 900));
+    hung((p.look_key(), w.clamp(16, 1400), h.clamp(16, 900)), || Sitter::Arm(*p))
+}
+/// The same of anything else, by a number that is its own, in a square.
+pub fn likeness(key: u64, s: Stack, bloom: u32, px: i32) -> Option<Gd<ImageTexture>> {
+    let px = px.clamp(16, 160);
+    hung((key, px, px), || Sitter::Thing(Box::new(s), bloom))
+}
+fn hung(ask: Ask, who: impl FnOnce() -> Sitter) -> Option<Gd<ImageTexture>> {
     EASEL.with(|r| {
         let mut r = r.borrow_mut();
         let e = r.get_or_insert_with(Easel::new);
@@ -218,7 +239,7 @@ pub fn picture(p: &Piece, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
             return Some(q.0.clone());
         }
         if e.asked.insert(ask) {
-            let _ = e.jobs.send((ask, *p));
+            let _ = e.jobs.send((ask, who()));
         }
         None
     })
@@ -398,27 +419,14 @@ fn number(d: &VarDictionary, k: &str) -> usize {
 /// One made as it was asked for: `class maker grade load`, each one more than its place in its list, and 0 for any; and
 /// `worn`, 0 .. 100.
 fn rolled(o: &VarDictionary, d: &mut Dice) -> Option<Piece> {
-    let (c, m, g, l) = (number(o, "class"), number(o, "maker"), number(o, "grade"), number(o, "load"));
-    let class = (c > 0).then(|| Class::ALL[(c - 1).min(Class::ALL.len() - 1)]);
-    let maker = (m > 0).then(|| Maker::ALL[(m - 1).min(Maker::ALL.len() - 1)]);
-    let mut p = if g == GRADES.len() {
-        // those that are told of exist already
-        let v: Vec<usize> = STORIES.iter().enumerate().filter(|(_, s)| s.grade == 5 && class.is_none_or(|c| s.class == c) && maker.is_none_or(|m| s.maker == m)).map(|s| s.0).collect();
-        (!v.is_empty()).then(|| Piece::storied(v[d.below(v.len())], d))?
-    } else {
-        // (what a workshop makes much of turns up more often)
-        let v: Vec<(Maker, Class, f32)> = Maker::ALL.iter().filter(|m| maker.is_none_or(|q| q == **m)).flat_map(|m| m.makes().iter().filter(|k| class.is_none_or(|c| c == k.0)).map(|k| (*m, k.0, k.1.sqrt()))).collect();
-        if v.is_empty() {
-            return None;
-        }
-        let w: Vec<f32> = v.iter().map(|q| q.2).collect();
-        let (m, c, _) = v[d.weighted(&w)];
-        let g = if g > 0 { g as u8 - 1 } else { [0, 1, 1, 2, 2, 2, 3, 3, 4][d.below(9)] };
-        Piece::forge(m, c, g, d)
-    };
-    if l > 0 {
-        p.load = Load::ALL[(l - 1).min(Load::ALL.len() - 1)];
-    }
+    let nth = |k: &str| number(o, k).checked_sub(1);
+    let mut p = bloom_core::life::plenty::armed(
+        nth("class").map(|i| Class::ALL[i.min(Class::ALL.len() - 1)]),
+        nth("maker").map(|i| Maker::ALL[i.min(Maker::ALL.len() - 1)]),
+        nth("grade").map(|i| i.min(5) as u8),
+        nth("load").map(|i| Load::ALL[i.min(Load::ALL.len() - 1)]),
+        d,
+    )?;
     p.worn = number(o, "worn").min(100) as u8;
     Some(p)
 }

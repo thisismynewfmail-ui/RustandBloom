@@ -1,8 +1,8 @@
 # Creative mode, capsules, the switches, and the overseer's view
 
-**Code:** `life/capsule.rs`, `life/garden.rs` (`SWITCHES`, `ordain`), `life/person.rs` (`Fate`),
-`bloom_godot/src/powers.rs`, `bloom_godot/src/gard.rs`, `bloom_godot/src/lid.rs`; on the screen,
-`godot/scripts/ui/canister.gd` (the capsules) and `godot/scripts/ui/admin.gd` (the overseer's view).
+**Code:** `life/plenty.rs` (everything there is, sorted), `life/capsule.rs`, `life/garden.rs` (`SWITCHES`, `ordain`), `life/person.rs` (`Fate`),
+`bloom_godot/src/plenty.rs`, `bloom_godot/src/powers.rs`, `bloom_godot/src/gard.rs`, `bloom_godot/src/lid.rs`; on the screen,
+`godot/scripts/ui/plenty.gd` (the page in the bag), `godot/scripts/ui/canister.gd` (the capsules) and `godot/scripts/ui/admin.gd` (the overseer's view).
 
 ## Creative mode (F4)
 
@@ -15,6 +15,46 @@ CREATIVE, the window over them shuts, and the capsules slide in at the right.
 `player_move` (`bloom_godot/src/play.rs`) these are the modes 4 and 5: no weight, but walls are walls. Mode 3 is the
 overseer's FLY, through everything. However it ends, by a key, with creative mode or by taking hold of a chain, the fall
 after it hurts nobody (`Play::soft`); the next one does.
+
+## Everything there is (the bag, in creative mode)
+
+In creative mode the bag opens on a page that is there at no other time: CREATIVE. Somewhere to write what one is looking for; a key for
+every sort of thing (Ground, Masonry, Timber ... Clothing, Weapons, Androids, Husbandry, Scrap works, Strange); and a rack with what there is of
+it. The other pages are behind the three signs at the right.
+
+| | |
+|---|---|
+| a press | a whole stack, onto a pile of its like that is not full yet, or into the first empty place |
+| the other button | one |
+| dragged | into a certain place, on the belt under the window as well; what is there already moves over. A garment can be dragged onto the figure |
+| 1 to 9, with the pointer on it | to that place on the belt |
+| something out of the bag, dragged there | it is gone |
+
+**A folded corner.** Whatever comes in many ways has one place, or a page would be a mile long: a rifle, somebody's left arm, a hat, a chair, a
+plank. A press opens its drawer; the other button gives one as it comes. In the drawer one says what it is to be, the way the
+[gardener's bench](#the-gunsmiths-bench-f6-weapons) has always done it for weapons, and leaves open what one does not care about:
+
+| | One says | Laid out, while nothing is said |
+|---|---|---|
+| a weapon | maker, grade, load | one from every maker; then one of every grade; then one with every load |
+| part of an android | class, model, grade, paint | one or two of every class; then every model; then every paint |
+| something to wear | which, how worn | one of each; then that one in every colour and pattern it is cut from |
+| furniture and goods | which, whose make, how fine | one of each as they make it at home; then as each people makes it; then for a poor house and for a rich one |
+| a block | | all of them |
+
+*Others* lays out others that are alike in all that has been said. What is taken is the very one that lay there, down to its paint: whose make it is, for
+which house and which copy goes into the bag with it (`Stack::make`), and out again when it is set down, and the bag shows it like that.
+A weapon comes with something to feed it with.
+
+**Words.** Every word has to say something: what a thing is called, what stands on its place or its page, or what one could ask of it. "cinderlock rifle",
+"yukimori chair", "porcelain nandroid arm", "ragged kimono" and "rifle ammo" all find something. `ALSO` has what else people call things.
+
+**What goes where** is the table `SORTED` in `life/plenty.rs`: a page, its icon, and its places in order, by the names of things. A new thing needs no line in it.
+What nobody has named goes by its tags (`@seat` stands on the line of the chairs), and what has no tag that is known there by its flags and what it is
+for (`stray`); several that are called the same as far as the first comma share a place. Write it down if it ought to be somewhere else, or behind
+the same corner as something. A page should have no more than 42 places: that is what one sees at once.
+
+`Stage::help_yourself` and `Stage::be_rid_of` do nothing out of creative mode, and nobody has there what they are too young for.
 
 ## Capsules (J, in creative mode)
 
@@ -110,6 +150,9 @@ What it does belongs in the core.
 **A new shader for something out in the world:** include `lid.gdshaderinc` and leave out what is `cut_off`, or it will
 hang in the air where a house used to be.
 
+**A sort of thing on the page in the bag:** a line in `SORTED` in `life/plenty.rs`, with a painted icon of its own (`EMBLEMS` in `world/emblem.rs`). **Something
+else one could ask of a thing:** a list in `Row::choices`, and what it does in `Row::one`; the drawer shows whatever lists there are.
+
 **More capsules:** `ROOM` in `life/capsule.rs`, and `SIZE` in `godot/scripts/ui/canister.gd`: 33 units for each.
 
 ## Do not
@@ -121,4 +164,5 @@ hang in the air where a house used to be.
 
 ## Tests
 
-`cargo test -p bloom_core -- life::garden life::capsule life::med life::mind`.
+`cargo test -p bloom_core -- life::plenty life::garden life::capsule life::med life::mind`: everything has its place and no two; whatever can be asked for
+can be had, and is what was asked for; everything is found by its name. In the game, `drill=plenty,jar,wings,switches`.
