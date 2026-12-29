@@ -48,6 +48,8 @@ func parts() -> Array[Callable]:
 ## So many seconds go by; or fewer, if that is enough.
 func _go(secs: float, enough := Callable()) -> float:
 	var t := 0.0
+	# (whenever a window is shut, the world is let go on by itself)
+	game.world.live(false, 1.0)
 	while t < secs - 0.001:
 		game.world.live_on(beat)
 		await game.get_tree().process_frame
@@ -63,6 +65,11 @@ func _one(prop: int) -> Dictionary:
 		if o["prop"] == prop:
 			return o
 	return {}
+
+
+## That very one does that now, and not whichever happens to be nearest. How long it will take; nought, if it is not to be had.
+func _tries(q: Dictionary, what: String, by: int) -> float:
+	return game.world.head_tries("%s#%d" % [what, q["prop"]], by)
 
 
 ## Before it, a step and a half off, with everything round it there.
@@ -94,8 +101,9 @@ func _on_the_foot(q: Dictionary, name: String) -> bool:
 
 ## And on whoever is in it.
 func _on_the_face(id: int) -> bool:
-	for y: float in [0.0, -0.06, 0.08, -0.12]:
-		game.player.look_at_point(game.world.head_of(id) + Vector3(0, y, 0))
+	game.world.live(false, 1.0)
+	for y: float in [0.0, 0.06, -0.06, 0.14, -0.12]:
+		game.player.look_at_point(game.world.face_of(id) + Vector3(0, y, 0))
 		await d._wait(0.12)
 		if d._sees(id):
 			return true
@@ -287,7 +295,7 @@ func _try(make: String, q: Dictionary, last: bool) -> bool:
 	for o: String in REST[make]:
 		await _before(q)
 		await _still(prop)
-		var long: float = w.head_tries(o, 1)
+		var long: float = _tries(q, o, 1)
 		var r := await _through(prop, id)
 		d._check("the %s: %s, %.1f s" % [make, o, r["took"]], long > 0.0 and _as_it_says(make, r, [o]))
 	await _still(prop)
@@ -450,7 +458,7 @@ func _in_the_middle(make: String, q: Dictionary, id: int) -> void:
 	var o: String = MIDDLE[make]
 	await _before(q)
 	await _still(q["prop"])
-	w.head_tries(o, 1)
+	_tries(q, o, 1)
 	await _go(1.0)
 	var was := _one(q["prop"])
 	var at: Vector3 = w.player_spot()
@@ -461,7 +469,7 @@ func _in_the_middle(make: String, q: Dictionary, id: int) -> void:
 	w.player_at(at)
 	await _go(0.4)
 	await _still(q["prop"])
-	w.head_tries(o, 1)
+	_tries(q, o, 1)
 	await _go(0.8)
 	d._check("and come back to it", _one(q["prop"]).get("what", "") == o)
 	var no: String = w.droid_switch(id, false)
@@ -566,7 +574,7 @@ func _attended_by() -> void:
 				d._because("nobody is about there who could be asked")
 				continue
 			await _still(v[0]["prop"])
-			var long: float = w.head_tries(q[1], id)
+			var long: float = _tries(v[0], q[1], id)
 			var t := await _go(24.0, func(): return _one(v[0]["prop"]).get("by", -1) == id)
 			var o := _one(v[0]["prop"])
 			var r := await _through(v[0]["prop"], int(v[0]["who"]))
@@ -744,7 +752,7 @@ func _attended_album() -> void:
 			var ready: bool = await d._until(func(): return w.head_of(id) != Vector3.ZERO, 60.0)
 			await _still(q["prop"], 12.0)
 			game.hud.visible = false
-			var long: float = w.head_tries("%s#%d" % [MIDDLE[make], q["prop"]], 1)
+			var long: float = _tries(q, MIDDLE[make], 1)
 			var o := _one(q["prop"])
 			await _go(maxf(o.get("serves", 1.0) + 0.35, long * 0.45))
 			o = _one(q["prop"])

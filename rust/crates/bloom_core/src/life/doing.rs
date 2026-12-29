@@ -1482,11 +1482,13 @@ impl Stage {
         for (id, prop, place, at) in v {
             let trade = self.soc.trade_there(id);
             self.has_gone_out_or_come_on(id, prop, place);
+            self.is_put_out_for_the_night(id, at);
             if !self.soc.p(id).wakeful() {
                 let frame = self.soc.p(id).perch.as_ref().is_some_and(|k| k.kind == Some(p::WAKING_FRAME));
                 if frame || trade.is_some_and(|t| t.work()) { self.somebody_finds_the_switch(id, prop, at, hour) }
                 continue;
             }
+            self.somebody_stops_at_it(prop, at);
             match trade {
                 Some(Trade::Light) if self.is_about(prop).is_none() => self.looks_after_somebody(id, prop, place, at),
                 Some(Trade::Door) => self.is_in_to_nobody(id, at),
@@ -1651,6 +1653,70 @@ impl Stage {
             a.plan.push_front(Step::Ask { prop, at: q.pos.into(), what: "wake", of: Vec3::ZERO });
             a.plan.push_front(Step::Go { to, ok: 0.8, pace: Pace::Walk });
             a.t = 0.0;
+        }
+    }
+    /// Whoever waits in one of the frames of a house is put out when it shuts, and somebody wakes them in the morning, when it opens again (`somebody_finds_the_switch`). (Only those that are the
+    /// house's own.)
+    fn is_put_out_for_the_night(&mut self, id: Id, at: Vec3) {
+        let q = self.soc.p(id);
+        let own = q.perch.as_ref().is_some_and(|k| k.kind == Some(p::WAKING_FRAME)) && q.droid.as_ref().is_some_and(|d| d.on && d.owner == 0 && d.firm.is_some());
+        let shut = own && self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32).is_some_and(|l| !self.soc.keeps_open(l, self.soc.clock.t));
+        if shut && !self.soc.being_seen_to(id, None) && self.get(id).is_some_and(|a| a.chat.is_none() && a.say.is_none() && !a.busy_with_you) {
+            self.soc.switch_android(id, false, 0);
+        }
+    }
+    /// Whoever comes past one of these and has a moment may stop at it: to ask in a post what time it is, to hear for a coin what will become of them, to see who that is under the glass. Whoever works there
+    /// looks through those on a rack, or tries a face in the frame once more; and whoever knows the people of a house asks at the door whether they are in. Everybody thinks of it once in passing, and most of
+    /// them go on. (How they go about it, and what comes of it, is what it is for anybody who has nothing better to do: `pastime`.)
+    fn somebody_stops_at_it(&mut self, prop: u32, at: Vec3) {
+        if self.is_about(prop).is_some() || self.heads.busy.next.iter().any(|n| n.0.id == prop) {
+            return;
+        }
+        let Some(q) = self.the_thing(prop, at) else { return };
+        let far = match q.kind { p::HEAD_KIOSK => 5.0, p::FORTUNE_BOX | p::DOOR_NICHE => 4.5, p::HEAD_BELL | p::HEAD_CRADLE | p::WAKING_FRAME | p::HEAD_SHELF => 4.0, _ => return };
+        let foot = Vec3::from(q.pos);
+        let by: Vec<Id> = self.near(foot, far).filter(|s| s.kind == Being::Person && !s.head && !s.down && (s.pos.y - foot.y).abs() < 2.0 && !self.heads.busy.minded.contains_key(&(prop, s.id))).map(|s| s.id).collect();
+        for who in by {
+            let Some(mut a) = self.at.get(&who).copied().and_then(|i| self.live[i].take()) else { continue };
+            let mut stops = false;
+            if self.has_a_moment(&a) {
+                self.heads.busy.minded.insert((prop, who), self.time + 180.0);
+                let dice = hash01(self.soc.seed ^ 0x570B5, &[prop as i64, who as i64, (self.soc.clock.t / 60.0) as i64]);
+                if dice < self.would_stop(who, &q) && !self.live.iter().flatten().any(|o| o.plan.iter().any(|s| matches!(s, Step::Handle { id, .. } | Step::Ask { prop: id, .. } if *id == prop))) {
+                    let to = self.before(&q);
+                    stops = !self.near(to, 0.75).any(|s| s.id != who && !s.kept && !s.head) && self.within_reach(&a, to, 0.8, 500);
+                    if stops {
+                        a.halt();
+                        self.take_up(&mut a, &q);
+                    }
+                }
+            }
+            let i = self.at[&who];
+            self.live[i] = Some(a);
+            if stops { break }
+        }
+    }
+    /// Somebody who is on their way somewhere, and not in a hurry; who is about nothing, and in nobody's hands.
+    fn has_a_moment(&self, a: &Live) -> bool {
+        let q = self.soc.p(a.id);
+        let free = a.lay.is_none() && a.ride.is_none() && !a.anchored && !a.posed && a.bound == Bound::Free && a.react.is_none() && a.chat.is_none() && a.say.is_none() && !a.busy_with_you;
+        free && q.plight.is_none() && q.role != Role::Stock && !q.role.law() && matches!(a.plan.front(), Some(Step::Go { pace: Pace::Walk | Pace::Stroll, .. })) && !a.plan.iter().take(2).any(|s| s.firm())
+    }
+    /// How likely it is that somebody stops at one of these who comes past it.
+    fn would_stop(&self, who: Id, q: &Prop) -> f32 {
+        let p = self.soc.p(who);
+        let l = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32);
+        let staff = l.is_some_and(|l| self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&who)));
+        let new_here = |s: &Self| s.soc.land.town_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32).is_some_and(|t| t.place != p.town);
+        match q.kind {
+            p::HEAD_KIOSK => if new_here(self) { 0.5 } else { 0.16 },
+            p::FORTUNE_BOX => if p.coins < 1.0 { 0.03 } else if p.has_tag("sceptical") { 0.05 } else { 0.14 },
+            p::HEAD_BELL => if p.has_tag("curious") { 0.3 } else { 0.15 },
+            p::HEAD_CRADLE => 0.14,
+            p::WAKING_FRAME => if staff { 0.4 } else { 0.1 },
+            p::HEAD_SHELF => if staff { 0.2 } else { 0.1 },
+            p::DOOR_NICHE => if l.is_some_and(|l| p.home.is_none_or(|h| (h.town, h.lot) != l) && p.ties.iter().any(|t| t.known > 0.2 && t.who != q.id && self.soc.p(t.who).home.is_some_and(|h| (h.town, h.lot) == l) && !self.soc.p(t.who).prone())) { 0.4 } else { 0.0 },
+            _ => 0.0,
         }
     }
     fn wakes_whoever_is_in(&mut self, a: &mut Live, q: &Prop) -> f32 {
@@ -2874,6 +2940,98 @@ mod tests {
         let other: Vec<Id> = s.people.iter().filter(|q| q.alive() && q.perch.as_ref().is_some_and(|k| k.kind == Some(p::HEAD_SHELF)) && q.home.is_some_and(|h| s.arch((h.town, h.lot)) != crate::civ::arch::RECYCLER)).map(|q| q.id).collect();
         for i in &other { let n = s.on_their_ticket(*i); assert!(n == n.trunc() && (0.0..10000.0).contains(&n)) }
         eprintln!("{} for sale, {} who are not", racked.len(), other.len());
+    }
+
+    /// Whoever goes past somebody who answers questions stops there now and then, has what they came for, and goes on to where they were going. Most of them go on without that; whoever runs does not stop
+    /// at all; and nobody thinks of it twice in passing.
+    #[test]
+    fn whoever_comes_past_stops_at_it_now_and_then() {
+        let mut st = room();
+        let (q, id) = put(&mut st, p::HEAD_KIOSK, Class::Nandroid);
+        (st.you.here, st.you.pos) = (false, Vec3::new(4.5, 64.0, 5.0));
+        let to = Vec3::new(9.0, 64.0, 4.5);
+        let mut had: Vec<Id> = vec![id];
+        let mut goes_by = |st: &mut Stage, pace: Pace| {
+            let who = somebody(st, Vec3::new(2.5, 64.0, 4.5), &had);
+            had.push(who);
+            let a = st.get_mut(who).expect("there");
+            a.plan.clear();
+            a.plan.push_back(Step::Go { to, ok: 1.0, pace });
+            st.glance_for_test();
+            st.somebody_stops_at_it(q.id, q.pos.into());
+            (who, st.get(who).expect("there").plan.iter().any(|s| matches!(s, Step::Handle { id, .. } if *id == q.id)))
+        };
+        let (mut stopped, mut last) = (0, 0);
+        for _ in 0..60 {
+            let (who, stops) = goes_by(&mut st, Pace::Walk);
+            if stops {
+                assert!(matches!(st.get(who).expect("there").plan.back(), Some(Step::Go { to: t, .. }) if *t == to), "they are on their way");
+                (stopped, last) = (stopped + 1, who);
+            } else {
+                st.somebody_stops_at_it(q.id, q.pos.into());
+                assert_eq!(st.get(who).expect("there").plan.len(), 1, "they have thought of it already");
+            }
+            if stopped < 3 || !stops { st.dismiss(who) } else { break }
+        }
+        assert!(stopped == 3, "{stopped} of {}", had.len());
+        // ---- one of them does what they have stopped for
+        let mut asked = vec![];
+        st.get_mut(last).expect("there").pos = st.before(&q);
+        until_over(&mut st, last, 60.0, |st, a| {
+            let over = st.handling(a, q.id, q.kind, q.pos.into(), q.yaw, 0.05);
+            if let Some(d) = st.is_about(q.id).filter(|d| d.by == last) { asked.push(d.what) }
+            over
+        });
+        asked.dedup();
+        assert!(!asked.is_empty() && asked.iter().all(|a| matches!(*a, "hour" | "map" | "always")), "{asked:?}");
+        st.dismiss(last);
+        go_on(&mut st, 6.0);
+        assert!((0..40).all(|_| { let (who, stops) = goes_by(&mut st, Pace::Run); st.dismiss(who); !stops }), "somebody who runs has not got the time");
+    }
+
+    /// Whoever waits in a frame is put out when the house shuts, and in the morning somebody of the house comes and wakes them. Somebody of whom one has the papers is left as they are.
+    #[test]
+    fn whoever_is_in_the_frame_sleeps_when_the_house_does() {
+        use super::super::bay::tests::both;
+        use super::super::hours::tests::lay;
+        let (s, w, _) = both();
+        let mut st = Stage::new(s, Default::default());
+        st.you.here = false;
+        let e = st.soc.entry(w);
+        lay(&st, e, 2);
+        let q = st.soc.furniture(w, |k| k == p::WAKING_FRAME).into_iter().next().expect("no works without a frame");
+        for v in st.soc.whoever_is_in(q.id) { st.soc.put_android(v.1, Berth::Free, e); }
+        let culture = st.soc.land.towns[w.0 as usize].culture;
+        let at = Vec3::from(berths::placed(&q, 0).translation);
+        let id = st.soc.make_android(&super::super::made::Draft::new(Class::Fembot, Role::None, w.0, culture), at.into());
+        st.soc.p_mut(id).droid.as_mut().expect("made").take(crate::droid::Seat::Torso);
+        st.soc.refit(id);
+        st.soc.put_android(id, Berth::Set(q.id, 0), at.into());
+        st.soc.p_mut(id).perch_mut().kind = Some(p::WAKING_FRAME);
+        st.embody(id);
+        let on = |st: &Stage| st.soc.p(id).droid.as_ref().is_some_and(|d| d.on);
+        let hour = |st: &Stage, open: bool| (0..48).map(|h| st.soc.clock.t + h as f64 * crate::time::HOUR * 0.5).find(|t| st.soc.keeps_open(w, *t) == open);
+        let Some(night) = hour(&st, false) else { eprintln!("they never shut"); return };
+        // ---- somebody's own is left alone
+        st.soc.clock.t = night;
+        for (owner, firm) in [(PLAYER, None), (0, Some(w))] {
+            let d = st.soc.p_mut(id).droid.as_mut().expect("made");
+            (d.owner, d.firm, d.on, d.charge) = (owner, firm, true, 1.0);
+            st.is_put_out_for_the_night(id, at);
+            assert_eq!(on(&st), owner != 0);
+        }
+        // ---- and in the morning there is somebody who has the lead in their hand
+        st.soc.clock.t = hour(&st, true).expect("they open again");
+        let who = st.soc.lots[&w].staff.iter().copied().find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&st.soc.clock) && !p.prone() }).expect("somebody works there");
+        let before = st.before(&q);
+        st.put_here(who, before);
+        st.get_mut(who).expect("there").plan.clear();
+        st.glance_for_test();
+        let h = st.soc.clock.hour();
+        st.somebody_finds_the_switch(id, q.id, at, h);
+        assert!(st.get(who).is_some_and(|a| a.plan.iter().any(|s| matches!(s, Step::Ask { what: "wake", prop, .. } if *prop == q.id))), "{:?}", st.get(who).map(|a| a.plan.clone()));
+        until_over(&mut st, who, 30.0, |st, a| st.puts_to(a, q.id, q.pos.into(), "wake", Vec3::ZERO, 0.05));
+        assert!(on(&st));
     }
 
     /// Six of them in one street, each about something all the time, and with somebody who asks for more: that is not to be felt. (A step is fifty thousandths of a second. What is measured is the best

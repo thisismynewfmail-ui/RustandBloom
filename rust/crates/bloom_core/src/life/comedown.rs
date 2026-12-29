@@ -234,15 +234,18 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
 /// lamps than there is of anything else; whoever would have been in one of those is in that instead, and there are no more of them for it.
 fn one_of_each(there: &[berths::Place], chosen: &mut [berths::Place]) {
     let serves = |k: u16| berths::trade_of(k).is_some_and(|t| t != Trade::Wait) || k == p::WAKING_FRAME;
+    let street = |k: u16| matches!(k, p::HEAD_LAMP | p::HEAD_KIOSK | p::HEAD_SIGNAL | p::FORTUNE_BOX);
     let mut many: BTreeMap<u16, usize> = BTreeMap::new();
     for q in chosen.iter() { *many.entry(q.kind).or_default() += 1; }
     let mut lacks: Vec<berths::Place> = vec![];
     for q in there {
         if serves(q.kind) && !many.contains_key(&q.kind) && lacks.iter().all(|o| o.kind != q.kind) { lacks.push(*q) }
     }
+    // (in the street anybody can walk up to them, so that comes first)
+    lacks.sort_by_key(|q| !street(q.kind));
     for q in lacks {
         // (from the end, of whatever there is most of: so that as many as can be are who they were)
-        let Some((kind, _)) = many.iter().filter(|m| *m.1 > 2).max_by_key(|m| *m.1).map(|m| (*m.0, *m.1)) else { break };
+        let Some((kind, _)) = many.iter().filter(|m| *m.1 > 1 || *m.1 == 1 && street(q.kind) && !street(*m.0)).max_by_key(|m| *m.1).map(|m| (*m.0, *m.1)) else { break };
         let Some(i) = chosen.iter().rposition(|o| o.kind == kind) else { break };
         *many.entry(kind).or_default() -= 1;
         *many.entry(q.kind).or_default() += 1;
