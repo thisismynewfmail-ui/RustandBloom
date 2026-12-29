@@ -130,7 +130,12 @@ impl Draft<'_> {
             Kind::Wire => (0.7, false, c::LIFTS),
             Kind::Line => (1.1, false, c::LIFTS),
         };
-        let m = (self.long)(id).unwrap_or(m * self.k).max(0.5);
+        let usual = (m * self.k).max(0.5);
+        let m = (self.long)(id).unwrap_or(usual).max(0.5);
+        // (how far round a belt has to go the house decides. One that goes a long way round goes faster and holds more than was meant for a short one: or the press would stand there with a finished cube until the
+        // sixth before it has got to the other end)
+        let far = if matches!(kind, Kind::Belt | Kind::Lift) { m / usual } else { 1.0 };
+        let (v, cap) = if far > 1.5 { (v * (far / 1.5).min(2.2), cap.saturating_add(((m - usual) / 10.0) as u8)) } else { (v, cap) };
         const OUT: [&str; 6] = ["out.0", "out.1", "out.2", "out.3", "out.4", "out.5"];
         const IN: [&str; 4] = ["in", "in.1", "in.2", "in.3"];
         let first = outs.trailing_zeros().min(5) as usize;
