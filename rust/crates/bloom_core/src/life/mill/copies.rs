@@ -9,6 +9,7 @@ use crate::droid::{Class, Lump};
 use crate::life::clockwork;
 use crate::life::double::{Copying, Form, Kind, Run};
 use crate::life::handle::capital;
+use crate::life::person::PLAYER;
 use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
 use crate::life::twins;
@@ -39,8 +40,9 @@ impl Society {
         if g.posts[s as usize].id != "copyist" { return false; }
         let Some(m) = self.works.mills.at(l) else { return false };
         let Some(r) = m.works.flow.posts[s as usize].run.as_ref().filter(|r| r.t >= r.long) else { return false };
-        let there: Vec<Id> = r.toks.iter().filter_map(|t| m.works.flow.get(*t).filter(|x| x.at == Where::In(s))?.c.who()).collect();
+        if r.toks.len() != 2 { return false; }
         let hand = m.task(s).map_or(0, |t| t.hands);
+        let there = self.who_sits_there(l, s);
         let [of, id] = there[..] else { return false };
         let Some(no) = self.copy_of(l, of).filter(|no| self.copying(*no).is_some_and(|c| c.copy == id && c.is_to_be_turned())) else { return false };
         if ![of, id].iter().all(|i| self.p(*i).alive() && self.p(*i).wakeful()) { return false; }
@@ -50,11 +52,44 @@ impl Society {
         self.has_begun(l, g, s, Offer { option: "turn", toks: r.toks, owes: r.owes, weight: 1.0, ..Offer::default() }, hand);
         true
     }
+    /// Whoever has had it done stands before it: both of them look at him, and nobody goes anywhere before he has chosen, or has had half a minute for it. True: they stay.
+    pub(super) fn wait_to_be_chosen(&mut self, l: Place, g: &Graph, s: St) -> bool {
+        if g.posts[s as usize].id != "copyist" || !self.is_looked_at(l, s) { return false; }
+        let there = self.who_sits_there(l, s);
+        let [of, id] = there[..] else { return false };
+        let Some(no) = self.copy_of(l, of).filter(|no| self.copying(*no).is_some_and(|c| c.copy == id && c.run == Run::Over && c.who == PLAYER && c.stays == 0.0)) else { return false };
+        self.look_at_whoever_it_is(no, true);
+        true
+    }
+    /// He has chosen, or has gone away, or has had his time: whoever is still in it is let go of.
+    pub(in crate::life) fn are_let_go_of(&mut self, no: u32) {
+        let Some((l, of, id, since)) = self.copying(no).map(|c| (c.lot, c.form.of, c.copy, c.stays)) else { return };
+        let Some(s) = self.works.mills.plans.get(&l).and_then(|g| g.find("copyist")) else { return };
+        let there = self.who_sits_there(l, s);
+        if there == [of, id] && self.is_looked_at(l, s) && self.clock.t - since < 30.0 * self.pace as f64 { return; }
+        self.look_at_whoever_it_is(no, false);
+        if let Some(m) = self.works.mills.at_mut(l) { m.works.flow.cut_short(s); }
+    }
+    /// Does somebody stand before that station who has come in from the street?
+    fn is_looked_at(&self, l: Place, s: St) -> bool {
+        self.works.mills.watched == Some(l) && self.works.mills.eye.zip(self.room_of(l, s)).is_some_and(|(e, r)| r.transform_point3(Vec3::new(0.0, 1.5, 1.2)).distance(e) < 7.0)
+    }
+    /// Who is still in it, in the order in which its score knows them.
+    fn who_sits_there(&self, l: Place, s: St) -> Vec<Id> {
+        let Some(m) = self.works.mills.at(l) else { return vec![] };
+        m.works.flow.posts[s as usize].run.as_ref().map_or(vec![], |r| r.toks.iter().filter_map(|t| m.works.flow.get(*t).filter(|x| x.at == Where::In(s))?.c.who()).collect())
+    }
+    /// Nobody has its lever for good, it runs by itself. But whoever stands at the next bench on that floor minds it as long as somebody sits in it, and goes about it as they are.
+    fn who_minds_it(&self, l: Place) -> Id {
+        let Some(g) = self.works.mills.plans.get(&l) else { return 0 };
+        ["graft", "rebuild"].into_iter().filter_map(|p| g.find(p)).map(|s| self.has_the_lever(l, s, g)).find(|i| *i != 0).unwrap_or(0)
+    }
     /// They sit in the left cradle, awake; what is on the wire is read off now. Says what is to be played, which is not always what is written on the form.
     pub(super) fn is_in_the_cradle(&mut self, l: Place, t: Tok, option: &str, hand: Id) -> Option<&'static str> {
         let (who, order) = self.works.mills.at(l).and_then(|m| m.works.flow.get(t)).and_then(|t| Some((t.c.who()?, t.c.docket.order)))?;
         let kind = Kind::by_id(option)?;
         if self.copy_of(l, who).is_some() { return None; }
+        let hand = if hand != 0 { hand } else { self.who_minds_it(l) };
         let o = self.works.mills.at(l).and_then(|m| m.orders.iter().find(|o| o.no == order && order != 0)).cloned().unwrap_or_default();
         let form = o.form.map_or_else(Form::default, |f| *f);
         self.is_off_the_slip(l, order);
@@ -68,6 +103,8 @@ impl Society {
         let f = feels.iter().rev().fold(0u32, |n, f| n * 3 + (f.signum() + 1) as u32);
         j.much = (4 + (stop.clamp(1, 4) as u32 - 1) + 4 * was as u32 + 8 * f) as f32;
         j.kind = c.form.into.map_or(j.mind.class, |l| l.class as u8);
+        // (it is played as whoever minds it would have it played)
+        if c.hands > PLAYER { j.cruel = c.cruel; }
     }
     /// One of its cues.
     pub(super) fn at_the_copyist(&mut self, l: Place, s: St, d: Deed) {
@@ -216,7 +253,65 @@ impl Stage {
 mod tests {
     use super::super::lives::in_there;
     use super::*;
+    use crate::droid::Berth;
     use crate::life::bay::tests::both;
+    use crate::life::made::Draft;
+    use crate::life::person::{Deed as Did, Role};
+
+    /// One has come all the way down with one of one's own, and signs at the machine itself: she is in its cradle within two minutes, and nobody has sent her up to the scales. When it is over both of them sit there and look
+    /// at one. Whoever is picked up is the answer, and both of them know it; and the other one is let go of, comes up by herself, and has what she came on.
+    #[test]
+    fn one_hands_her_in_at_the_machine_and_chooses_there() {
+        let (mut s, _, y) = both();
+        assert!(s.has_a_works(y));
+        let mut st = in_there(s, y, "copyist");
+        let (lever, face, _) = st.soc.lever_of(y, "copyist").expect("it stands somewhere");
+        (st.you.pos, st.you.eye) = (lever, lever + Vec3::Y * 1.6);
+        st.me().coins = 5000.0;
+        let at = st.step_off(lever, 3, |q| (q - lever).length()).unwrap_or(lever);
+        let of = st.soc.make_android(&Draft { years: 4.0, means: 2.0, ..Draft::new(Class::Nandroid, Role::Servant, y.0, 5) }, at.into());
+        st.soc.give_android(of, PLAYER);
+        st.put_here(of, at);
+        st.embody(of);
+        assert!(st.whom_to_copy(PLAYER, y).contains(&of));
+        st.orders_a_copy(PLAYER, y, Form { of, ..Form::default() }).expect("it is signed");
+        assert!(matches!(st.soc.p(of).droid.as_deref().map(|d| (d.berth, d.torso.is_some())), Some((Berth::Line(_, t), false)) if t != super::super::GATE), "she is on the cup already");
+        let mine = |s: &Society| s.works.copies.iter().find(|c| c.form.of == of).cloned();
+        fn goes(st: &mut Stage, secs: f32, over: impl Fn(&Society) -> bool) -> Option<f32> {
+            for k in 0..(secs / 0.2) as usize {
+                if over(&st.soc) { return Some(k as f32 * 0.2) }
+                st.tick(0.2);
+                st.events.clear();
+            }
+            None
+        }
+        let took = goes(&mut st, 120.0, |s| mine(s).is_some_and(|c| c.run == Run::Works)).expect("nobody begins with her");
+        let c = mine(&st.soc).expect("just now");
+        eprintln!("she sat in it after {took:.0} seconds, and {} minds it", if c.hands == 0 { "nobody".into() } else { st.soc.p(c.hands).name() });
+        goes(&mut st, 260.0, |s| mine(s).is_some_and(|c| c.stays > 0.0)).unwrap_or_else(|| panic!("they do not look at anybody: {:?}", mine(&st.soc)));
+        let c = mine(&st.soc).expect("just now");
+        let id = c.copy;
+        let sit = |s: &Society| [of, id].iter().all(|i| s.p(*i).droid.as_deref().is_some_and(|d| d.berth.line().is_some()));
+        goes(&mut st, 12.0, |_| false);
+        assert!(sit(&st.soc) && mine(&st.soc).is_some_and(|c| c.run == Run::Over && c.stays > 0.0), "they wait");
+        // ---- one picks up the other one
+        (st.you.pos, st.you.eye) = (Vec3::from(st.soc.whereabouts(id)) - Vec3::Y, Vec3::from(st.soc.whereabouts(id)) + (face - lever).with_y(0.0).normalize_or(Vec3::X) * -0.6);
+        st.lift(PLAYER, id).expect("one can take it out of there");
+        assert!(st.soc.p(id).memory.iter().any(|m| m.act == Did::Kind && m.by == PLAYER) && st.soc.p(of).memory.iter().any(|m| m.act == Did::Refused && m.by == PLAYER), "they have both seen it");
+        goes(&mut st, 6.0, |_| false);
+        assert!(mine(&st.soc).is_some_and(|c| c.stays < 0.0));
+        // ---- and she goes up by herself
+        let from = st.soc.clock.t;
+        while st.soc.p(of).droid.as_deref().is_some_and(|d| d.torso.is_none()) && st.soc.clock.t < from + 1440.0 {
+            let t = st.soc.clock.t + 0.5;
+            st.soc.clock.t = t;
+            st.soc.runs_on(y, t);
+            st.soc.the_copyists();
+        }
+        let (a, b) = (st.soc.p(of).droid.as_deref().expect("made"), st.soc.p(id).droid.as_deref().expect("made"));
+        assert!(a.torso.is_some() && a.on && a.owner == PLAYER && a.berth == Berth::Free && st.soc.is_in(of, y), "{:?} {:?}", a.berth, mine(&st.soc));
+        assert!(b.on && b.owner == PLAYER && b.berth == Berth::Held(PLAYER));
+    }
 
     /// Whenever a press begins a box on the wall says that one is to mind one's hands, and in the lift another one says which floor it is. It is one voice, and it is hers who hangs on the wall there. It does not
     /// say it twice within the same breath, and where nobody stands it says nothing.

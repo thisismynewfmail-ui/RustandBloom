@@ -28,7 +28,8 @@ fn not(r: Result<(), String>) -> String {
 }
 
 /// One of them, for whoever looks on: `no of copy kind name words t long waits stopped over hands`, both of them by name, `beads` in the order in which they go over
-/// (`text ago feel vivid cut lost gone face`), and the five lines of the `form`. In a works: `way`, where she is as long as nothing has been begun; and `below`, as long as they have not come up again.
+/// (`text ago feel vivid cut lost gone face`), and the five lines of the `form`. In a works: `way`, where she is as long as nothing has been begun; and `below`, as long as they have not come up again;
+/// and `stays`, while they sit there and look at whoever has had it done, and wait for him to choose.
 /// And what can be done there by whoever only stands by: `no_pad no_wire no_turn` say why not, and nothing if it can be (`copy_hand`). As long as nobody has begun with it: `why`.
 fn shown(st: &Stage, c: &Copying, way: &str) -> VarDictionary {
     let s = &st.soc;
@@ -48,7 +49,7 @@ fn shown(st: &Stage, c: &Copying, way: &str) -> VarDictionary {
     vdict! {
         "no" => c.no as i64, "of" => c.of() as i64, "copy" => c.copy as i64, "kind" => c.form.kind.id(), "name" => c.form.kind.name(), "words" => c.beat.words(s.p(c.of())).as_str(),
         "t" => t, "long" => long, "waits" => c.run == Run::Waits, "stopped" => stands, "over" => c.run == Run::Over, "opened" => c.opened > 0.0, "hands" => name(c.hands).as_str(),
-        "first" => name(c.of()).as_str(), "second" => name(c.copy).as_str(), "beads" => &beads, "form" => &form, "way" => way, "below" => c.station,
+        "first" => name(c.of()).as_str(), "second" => name(c.copy).as_str(), "beads" => &beads, "form" => &form, "way" => way, "below" => c.station, "stays" => c.stays > 0.0,
         "no_pad" => not(s.may_open_a_pad(c)).as_str(), "no_wire" => not(s.may_touch_the_wire(c)).as_str(), "no_turn" => not(s.may_have_them_turned(c)).as_str(), "pad" => c.pad, "turn" => c.turn, "why" => "",
     }
 }

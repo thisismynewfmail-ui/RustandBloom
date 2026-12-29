@@ -4,13 +4,14 @@
 //! her docket, and by the cups to where it is done. Afterwards both of them come up in the hoist, one after the other, and they are handed over together: she has what she came on again, and
 //! the other one goes home under somebody's arm. If it said "moved" on the form only one of them comes up.
 
-use super::{Arrival, Id, Order, Place, Step};
+use super::{Arrival, Cargo, Id, It, Order, Place, Step};
 use crate::droid::Berth;
 use crate::life::double::{Copying, Form, Left, Run};
 use crate::life::person::PLAYER;
 use crate::life::society::Society;
 use crate::time::{DAY, HOUR};
-use bloom_mill::works::{Docket, Errand, Letter};
+use bloom_mill::flow::Where;
+use bloom_mill::works::{Docket, Errand, Letter, What};
 
 impl Society {
     /// Is there a station for it in that house?
@@ -18,7 +19,34 @@ impl Society {
         self.works.mills.at(l).is_some() && bloom_mill::station::by_id("copyist").is_some()
     }
     /// She is given in at the desk. The number of the order.
-    pub(in crate::life) fn is_handed_in_for_it(&mut self, l: Place, by: Id, mut form: Form, coins: f32) -> u32 {
+    pub(in crate::life) fn is_handed_in_for_it(&mut self, l: Place, by: Id, form: Form, coins: f32) -> u32 {
+        let (of, now) = (form.of, self.clock.t);
+        let no = self.is_written_down_for_it(l, by, form, coins);
+        self.stands_in_the_hall(l, Arrival { who: of, by, at: now, letter: Letter::K, ..Arrival::default() });
+        no
+    }
+    /// The same at the desk of the station itself. Whoever has come all the way down with her does not send her up to the scales again: she is set on the cup that goes in there, and is in the cradle within the minute,
+    /// unless somebody else is before her. The number of the order.
+    pub(in crate::life) fn is_handed_in_there(&mut self, l: Place, by: Id, form: Form, coins: f32) -> u32 {
+        let Some(w) = self.plan_at(l).and_then(|g| g.find_way("in.copyist")) else { return self.is_handed_in_for_it(l, by, form, coins) };
+        let (of, now, how) = (form.of, self.clock.t, form.kind.id());
+        let no = self.is_written_down_for_it(l, by, form, coins);
+        let lot = self.works.mills.at(l).and_then(|m| m.orders.iter().find(|o| o.no == no)).map_or(0, |o| o.lot);
+        let mut d = Docket { lot, order: no, errand: Errand::Copy, how: how.into(), letter: Letter::K, begun: true, ..Docket::default() };
+        self.reads_the_scales(&It::Soul(of), &mut d);
+        d.what = What::Head;
+        // (nobody has to look her over any more, or to ask her anything)
+        for c in ["strip", "sorter", "headline", "exam", "quiet", "wipe"] { d.clip(c); }
+        let Some(m) = self.works.mills.at_mut(l) else { return no };
+        (d.since, d.looked) = (m.works.flow.now, m.works.flow.now);
+        let t = m.works.flow.add(Where::Floor, None, Cargo { docket: d, it: It::Soul(of) });
+        m.works.flow.put(t, w);
+        m.inside_mut(of, now);
+        self.is_there_now(l, t);
+        no
+    }
+    /// They open the collar, and what she was on stands by the wall; there is a page about her, and an order.
+    fn is_written_down_for_it(&mut self, l: Place, by: Id, mut form: Form, coins: f32) -> u32 {
         let (of, now) = (form.of, self.clock.t);
         let Some(d) = self.people[of as usize].droid.as_deref_mut() else { return 0 };
         form.left = Left::off(d);
@@ -27,7 +55,6 @@ impl Society {
         if let Some(p) = self.works.mills.at_mut(l).and_then(|m| m.page_mut(lot)) {
             p.kept = now + 9.0 * DAY;
         }
-        self.stands_in_the_hall(l, Arrival { who: of, by, at: now, letter: Letter::K, ..Arrival::default() });
         self.orders_there(l, Order { what: Errand::Copy, lot, by, paid: coins, how: form.kind.id().into(), form: Some(Box::new(form)), ..Order::default() })
     }
     /// Somebody has given one of their own in there, and she has not come up again: for some hours they stand about in the hall for it.

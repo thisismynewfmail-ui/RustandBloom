@@ -247,6 +247,9 @@ pub struct Form {
 fn is_nobody(id: &Id) -> bool {
     *id == 0
 }
+fn nil(t: &f64) -> bool {
+    *t == 0.0
+}
 
 /// Who has it in hand.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -346,6 +349,9 @@ pub struct Copying {
     pub turn: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub turned: bool,
+    /// since when both of them have been looking at whoever has had it done and stands before them; below nought: that is over, and they have been let go of
+    #[serde(skip_serializing_if = "nil")]
+    pub stays: f64,
     /// how many of the beads were over there before this was begun, if it is somebody who had been left in the middle of it (`Form::rest`)
     #[serde(skip_serializing_if = "nought")]
     pub had: u8,
@@ -1462,6 +1468,11 @@ impl Society {
     pub(super) fn is_being_turned(&mut self, no: u32) {
         self.at_that(no, |_, c| c.turned = true);
     }
+    /// They sit there and look at somebody, or have done so for long enough.
+    pub(super) fn look_at_whoever_it_is(&mut self, no: u32, on: bool) {
+        let now = self.clock.t;
+        self.at_that(no, |_, c| c.stays = if on { now } else { -1.0 });
+    }
 
     /// Something has gone wrong, for good. (The house's own dice, or the station's.)
     pub fn double_went_wrong(&mut self, no: u32, ill: Ill) {
@@ -2266,6 +2277,7 @@ impl Society {
                 Run::Waits => self.is_begun(no),
                 Run::Bench => self.gets_on_with_it(no),
                 Run::Works => {}
+                Run::Over if c.station && c.stays > 0.0 => self.are_let_go_of(no),
                 // (out of a station it is a long way up)
                 Run::Over if c.station => if now - c.opened.max(c.seen) > 2.0 * DAY { self.is_cleared(no) },
                 Run::Over => if now - c.opened.max(c.seen) > 90.0 || c.opened <= 0.0 { self.is_cleared(no) },
@@ -2941,6 +2953,8 @@ impl Stage {
         if self.soc.p(who).coins < price {
             return Err(format!("They want \u{a4}{price:.0} for that, and you have not got it."));
         }
+        // (whoever has come down to it with her does not send her up to the scales again)
+        let there = who == PLAYER && self.stands_before_it_with(l, form.of);
         self.soc.p_mut(who).coins -= price;
         self.soc.into_the_till(l, price);
         if let Some(k) = brought {
@@ -2954,7 +2968,12 @@ impl Stage {
                 self.put_android(id, Berth::Free, at);
             }
         }
-        Ok(self.soc.copying_for(l, who, form, price, Run::Waits))
+        Ok(if there { self.soc.is_handed_in_there(l, who, form, price) } else { self.soc.copying_for(l, who, form, price, Run::Waits) })
+    }
+    /// Has one got her with one, before the very machine that is to do it?
+    fn stands_before_it_with(&mut self, l: Place, id: Id) -> bool {
+        let with = self.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.bearer() == Some(PLAYER)) || self.get(id).is_some_and(|a| a.pos.distance(self.you.pos) < 12.0);
+        with && self.soc.has_a_copyist(l) && self.at_a_desk(l, "copyist").is_ok()
     }
     /// What is on the pane while a bead is in the gate, besides the words: a face, as she has kept it, and the look that it had. Nothing, if it is about nobody.
     pub fn face_on_the_bead(&mut self, no: u32, k: usize) -> Option<Canvas> {

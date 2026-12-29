@@ -252,7 +252,7 @@ impl Society {
             Hap::Idle(s) => self.takes_in_hand(l, g, s),
             Hap::Deed(s, n) => self.does(l, g, s, n),
             Hap::Jammed(s) => self.sticks(l, s),
-            Hap::Over(s) => if !self.turns_them_round(l, g, s) { self.lets_go(l, g, s) },
+            Hap::Over(s) => if !self.turns_them_round(l, g, s) && !self.wait_to_be_chosen(l, g, s) { self.lets_go(l, g, s) },
         }
     }
     fn five_seconds(&mut self, l: Place, g: &Graph) {

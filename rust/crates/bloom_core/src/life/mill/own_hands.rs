@@ -484,7 +484,7 @@ impl Stage {
         Some((format!("the desk of {}", make.name), how.into()))
     }
     /// Which station that is, and whether one stands near enough to its desk to have a hand on it. Err: why one has not.
-    fn at_a_desk(&mut self, l: Place, st: &str) -> Result<St, String> {
+    pub(in crate::life) fn at_a_desk(&mut self, l: Place, st: &str) -> Result<St, String> {
         let Some(g) = self.soc.plan_at(l) else { return Err("There is no works here.".into()) };
         let Some(s) = g.find(st).filter(|s| station::by_id(g.posts[*s as usize].make).is_some()) else { return Err("Nothing stands here that has a desk.".into()) };
         let house = self.soc.works.mills.at(l).map_or(0, |m| m.house);

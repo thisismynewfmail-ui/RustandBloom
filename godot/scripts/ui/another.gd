@@ -264,11 +264,11 @@ func _watch_it(r: Rect2) -> void:
 	var z := r.position.y + 382.0
 	var line := String(under["words"]) + "."
 	if under["way"] != "":
-		line = "%s has gone in over the scales: %s." % [String(under["first"]).get_slice(" ", 0), under["way"]]
+		line = "%s is on the way to it: %s." % [String(under["first"]).get_slice(" ", 0), under["way"]]
 	elif under["waits"]:
 		line = under["why"] if under["why"] != "" else "They are about to begin."
 	elif under["over"]:
-		line = "It is done, and they are on their way up." if under["below"] else "They both look at you."
+		line = "They both look at you." if under["stays"] or not under["below"] else "It is done, and they are on their way up."
 	z += para(Vector2(x, z), line, w, 18, INK, 2) + 8.0
 	if under["hands"] != "" and not under["over"]:
 		UI.text(self, Vector2(x, z + 12), "%s is at the lever." % under["hands"], 14, SUB, "text", 0, w)
@@ -294,7 +294,7 @@ func _watch_it(r: Rect2) -> void:
 			button("do_" + h[0], Rect2(x + i * (w / 3.0), z + 54.0, w / 3.0 - 8.0, 34), h[1], func(): _lay_a_hand(h[0]), {"size": 14, "off": not_so != "", "tip": not_so if not_so != "" else h[2]})
 		if said != "":
 			para(Vector2(x, z + 98.0), said, w, 15, UI.CYAN if not bad else UI.AMBER, 2)
-	elif under["over"] and not under["below"]:
+	elif under["over"] and (under["stays"] or not under["below"]):
 		para(Vector2(x, z), "Whichever of them you pick up first is the one you meant. They both know that.", w, 15, SUB, 2)
 
 

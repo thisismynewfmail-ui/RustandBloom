@@ -2,10 +2,11 @@ extends RefCounted
 ## The part of the self-test (`drill.gd`) about somebody of whom there are two afterwards. It is done as somebody does it who has brought one of their own: at the desk the form, line by line; and then one
 ## stands there for as long as it takes, sees what there is to be seen, hears what is said, and goes home with whoever has come of it. After every step the world is asked whether it has really happened.
 ##   `drill=double_house`   where androids are made: each of the seven, once; the first at its own pace, second by second
-##   `drill=double_below`   the same in a scrap works: handed in at the desk of the copyist, down on a cup, piece by piece, and up again in the hoist
+##   `drill=double_below`   the same in a scrap works: handed in at the machine itself, piece by piece; both of them look at one until one has chosen; and the other one comes up in the hoist
 ##   `drill=double_half`    the lever up and down, the pad, the wire; half of it taken out from under their hands; and the rest of it, another day
 ##   `drill=double_kept`    the world is put away in the middle of it, and opened again; and once more when there are two
 ##   `drill=double_others`  the nights go by, and somebody of the town has it done with one of their own, for whom it is no game
+##   `drill=double_film out=/abs/strip.png`  in a window: twelve moments of the first of them, down there (`t=` other seconds than those)
 ## `kinds=true,moved` only those of the seven; `fast=8` so many times as fast as life, all but the first; `culture=2` the municipal works, `culture=3` the black one.
 ##   bin/room timeout 1500 godot --headless --path godot -- play open=works5 drill=double_house,double_below seed=5 culture=2 patience=400
 
@@ -31,7 +32,7 @@ func _init(drill: Node) -> void:
 
 
 func parts() -> Array[Callable]:
-	return [_double_house, _double_below, _double_half, _double_kept, _double_others]
+	return [_double_house, _double_below, _double_half, _double_kept, _double_others, _double_film]
 
 
 # ------------------------------------------------------------- getting there
@@ -87,8 +88,12 @@ func _at_the_door(l: Dictionary) -> void:
 
 ## One of one's own, that has been about for some years, and goes with one.
 func _mine(k: String, o := {}) -> int:
-	w.player_at(w.settle(entry) if not below else entry + Vector3(0, 0.6, 0))
-	await d._until(w.player_ready, 30.0)
+	if below:
+		# (all the way down with her, to where it stands)
+		await desks._before("copyist")
+	else:
+		w.player_at(w.settle(entry))
+		await d._until(w.player_ready, 30.0)
 	var id: int = await desks._mine({"class": CLASS[KINDS.find(k)], "model": 0, "grade": 3, "worn": 2.0}.merged(o, true))
 	await d._until(func(): return w.droid(id).get("in_sight", false), 6.0)
 	return id
@@ -227,12 +232,12 @@ func _begins(id: int, k: String) -> bool:
 	steps.clear()
 	seen.clear()
 	var from: float = desks._clock()
-	w.live(true, 20.0 if below else 4.0)
+	w.live(true, 2.0 if below else 4.0)
 	if below:
-		d._check("%s: she has gone in over the scales: %s" % [k, _of(id).get("way", "nothing is written down")], _of(id).get("way", "") != "")
-	var ok: bool = await _until(id, func(): return _of(id).get("hands", "") != "" and not _of(id)["waits"], 240.0) >= 0.0
+		d._check("%s: she is on the cup that goes in there: %s" % [k, _of(id).get("way", "nothing is written down")], _of(id).get("way", "") != "" or not _of(id).get("waits", true))
+	var ok: bool = await _until(id, func(): return not _of(id).get("waits", true), 200.0) >= 0.0
 	w.live(true, 1.0)
-	d._check("%s: somebody is at the lever (%s), %.1f hours after it was signed%s" % [k, _of(id).get("hands", "nobody"), (desks._clock() - from) / 60.0, "" if ok else ". It says: " + str(_of(id).get("why", ""))], ok)
+	d._check("%s: it has begun (%s at the lever), %.1f hours after it was signed%s" % [k, _of(id).get("hands", "") if _of(id).get("hands", "") != "" else "nobody", (desks._clock() - from) / 60.0, "" if ok else ". It says: %s %s" % [_of(id).get("why", ""), _of(id).get("way", "")]], ok)
 	if ok:
 		game.shut_all()
 		await _goes_and_looks(id)
@@ -326,12 +331,22 @@ func _what_is_on_the_wire(k: String, q: Dictionary) -> void:
 func _is_somebody(k: String, id: int, it: int, o := {}) -> void:
 	if below:
 		game.shut_all()
+		if it > 0 and k != "moved":
+			# ---- they sit there, and there is no menu: whichever one takes is the answer
+			d._check("%s: both of them sit there and look at one" % k, await d._until(func(): return _of(id).get("stays", false) or _of(it).get("stays", false), 12.0))
+			var why := await _takes(it)
+			d._check("%s: one takes %s out of there%s" % [k, _name(it), "" if why == "" else " (%s)" % why], await d._until(func(): return w.droid(it)["berth"] == "held", 3.0))
+		# ---- and whoever is left there comes up by themselves. (It is a long way: one sleeps on it)
 		w.player_at(entry + Vector3(0, 0.6, 0))
 		await d._until(w.player_ready, 60.0)
-		w.live(true, 20.0)
-		var up := await _until(id, func(): return _of(id).is_empty() or not _of(id)["below"], 300.0)
-		w.live(true, 1.0)
-		d._check("%s: they have come up again (%.0f s)" % [k, up], up >= 0.0)
+		var whole := it if k == "moved" else id
+		var from: float = desks._clock()
+		for go in 10:
+			if _parts(whole) == 6:
+				break
+			w.sleep(1.0)
+			await d._wait(1.0)
+		d._check("%s: %s has come up again, %.1f hours later" % [k, _name(whole), (desks._clock() - from) / 60.0], _parts(whole) == 6)
 		await d._wait(1.0)
 	var a: Dictionary = w.droid(id)
 	if k == "moved":
@@ -373,7 +388,7 @@ func _into_the_street(k: String, id: int, it: int) -> void:
 	var at: Vector3 = w.feet_of(head)
 	if at == Vector3.ZERO:
 		at = w.head_of(head)
-	if at != Vector3.ZERO and _parts(head) == 1:
+	if at != Vector3.ZERO and _parts(head) == 1 and w.droid(head)["berth"] != "held":
 		w.player_at(w.settle(at + (entry - at).normalized() * 0.9 + Vector3(0, 0.4, 0)))
 		await d._until(w.player_ready, 20.0)
 		var why: String = await _takes(head)
@@ -591,3 +606,50 @@ func _double_others() -> void:
 				said[k] = line
 				d._because("after %.1f days: %s" % [days, line])
 	d._check("in %.0f nights %d of the town have had it done with one of their own, and nobody has asked them to" % [days, said.size()], said.size() > 0)
+
+
+# ------------------------------------------------------------- to be looked at
+
+## Twelve moments of it, on one sheet, from where one stands who looks on. Every frame is a twentieth of a second, however long it takes to draw (`SHOT_FPS=20`).
+func _double_film() -> void:
+	if DisplayServer.get_name() == "headless":
+		d._because("without a window there is nothing to be looked at")
+		return
+	if not await _to_the_works():
+		return
+	w.tweak(1, "coins", 20000.0)
+	var works: GDScript = preload("res://scripts/studio_works.gd")
+	var tour: GDScript = preload("res://scripts/studio_tour.gd")
+	var id := await _mine("true")
+	if not await _signs(id, "true", {"ask": false}) or not await _begins(id, "true"):
+		return
+	game.shut_all()
+	game.hud.visible = false
+	w.live(false, 1.0)
+	var eye: Viewport = game.get_viewport()
+	var place: Array = works.places_of(w, {"at": "copyist", "far": game.args.get("far", "4.4"), "yaw": game.args.get("yaw", "0")})[0]
+	var times := Array(String(game.args.get("t", "12,34,48,60,72,86,100,114,128,140,147,158")).split(",")).map(func(s): return float(s))
+	var pics := []
+	for t: float in times:
+		eye.disable_3d = true
+		for n in 6000:
+			tour._stand(game, place[0], place[1])
+			var q := _of(id)
+			if q.is_empty() or q["over"] or float(q["t"]) >= t:
+				break
+			w.live_on(0.05)
+			_listens(id)
+			await game.get_tree().process_frame
+		eye.disable_3d = false
+		for k in 6:
+			tour._stand(game, place[0], place[1])
+			await game.get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		pics.append(eye.get_texture().get_image())
+		d._because("a picture at %.1f s: %s; %s" % [float(_of(id).get("t", -1.0)), _of(id).get("words", "it is over"), w.works_second(lot)])
+	works.sheet_of(pics, 1, 4).save_png(String(game.args.get("out", "/tmp/double.png")))
+	for l: String in heard:
+		d._because(l)
+	game.hud.visible = true
+	w.live(true, 1.0)
+	d._check("there is a sheet with %d of them" % pics.size(), pics.size() == times.size())
