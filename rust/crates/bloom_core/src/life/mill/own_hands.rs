@@ -690,9 +690,14 @@ impl Society {
 }
 
 /// Is there a lever for it in this house? (What is taken off anybody in the careful bay is gone by the belt at once: there is nothing there to put them together out of. That is done at the bench, two
-/// floors down. And a likeness is poured into the book, where there is one.)
+/// floors down. A likeness is poured into the book, where there is one. And what can happen to a head in any machine that runs on one is done to the copyist's own by hand, and not from her desk.)
 pub(super) fn has_a_lever(g: &Graph, make: &str, option: &str) -> bool {
-    match (make, option) { ("undoer", "remake") => false, ("ladle", "likeness") => g.find("book").is_some(), _ => true }
+    match (make, option) {
+        ("undoer", "remake") => false,
+        ("ladle", "likeness") => g.find("book").is_some(),
+        ("copyist", o) => !station::throat::SHARED.iter().any(|c| c.id == o),
+        _ => true,
+    }
 }
 
 // ------------------------------------------------------------------------------------------ for whoever goes from desk to desk with a list, and tries every lever there is
