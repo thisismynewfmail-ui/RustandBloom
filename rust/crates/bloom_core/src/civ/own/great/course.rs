@@ -20,8 +20,8 @@ pub fn lay(n: u8) -> Layout {
             Some(m) => m.bones(&spec).sockets.iter().map(|s| (s.name.clone(), at.transform_point3(s.at), at.transform_vector3(s.way).normalize_or_zero())).collect(),
             None => vec![],
         };
-        // (the desk stands beside it, before the pier, as everywhere)
-        let desk = at * Affine3A::from_translation(Vec3::new(-2.7, 0.0, -2.7));
+        let q = numbers::desk(n, p.id);
+        let desk = at * Affine3A::from_translation(Vec3::new(q[0], 0.0, q[1]));
         Machine { id: p.id, make: p.make, floor: p.floor, bay: p.bay, at, dir: s.dir, spec, places, desk }
     }).collect();
     let g = plan::graph(n, &|_| None);

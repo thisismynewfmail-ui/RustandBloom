@@ -125,9 +125,9 @@ pub fn layout(n: u8) -> &'static Layout {
 }
 /// Every cell of a house in which something goes by, or stands: whoever hangs a pipe there will be sorry.
 pub fn busy(n: u8) -> &'static FxHashSet<IVec3> {
-    static BOTH: [OnceLock<FxHashSet<IVec3>>; 2] = [const { OnceLock::new() }; 2];
-    let n = n.min(1);
-    BOTH[n as usize].get_or_init(|| {
+    static ALL: [OnceLock<FxHashSet<IVec3>>; plan::HOUSES as usize] = [const { OnceLock::new() }; plan::HOUSES as usize];
+    let n = n.min(plan::HOUSES - 1);
+    ALL[n as usize].get_or_init(|| {
         let l = layout(n);
         let mut v = FxHashSet::default();
         super::cut::through(l, |c, _, _, _| { v.insert(c); });
@@ -156,9 +156,9 @@ pub fn busy(n: u8) -> &'static FxHashSet<IVec3> {
 }
 /// What is solid of all the machines of a house, in its own room, and of the belts, chutes and lifts between them where they go by no higher than somebody's chest: nobody walks through that.
 pub fn solid(n: u8) -> &'static [[f32; 6]] {
-    static BOTH: [OnceLock<Vec<[f32; 6]>>; 2] = [const { OnceLock::new() }; 2];
-    let n = n.min(1);
-    BOTH[n as usize].get_or_init(|| {
+    static ALL: [OnceLock<Vec<[f32; 6]>>; plan::HOUSES as usize] = [const { OnceLock::new() }; plan::HOUSES as usize];
+    let n = n.min(plan::HOUSES - 1);
+    ALL[n as usize].get_or_init(|| {
         let (h, l) = (house(n), layout(n));
         let mut v: Vec<[f32; 6]> = l.machines.iter().filter_map(|m| station::by_id(m.make).map(|k| (m, k.bones(&m.spec)))).flat_map(|(m, r)| r.solid.iter().map(|b| boxed(&m.at, b)).collect::<Vec<_>>()).collect();
         let floors: Vec<f32> = h.decks.iter().chain(h.hung).chain([&h.hall]).map(|f| *f as f32 + 1.0).collect();

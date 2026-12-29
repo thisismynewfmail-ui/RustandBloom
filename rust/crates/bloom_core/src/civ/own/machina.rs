@@ -47,9 +47,9 @@ pub const LINES: [Arch; SIZE] = {
 pub fn makes(a: u16) -> bool {
     matches!(a, ANDROID_FACTORY | ANDROID_WORKS)
 }
-/// Is it where they are taken apart?
+/// Is it where they are taken apart? (The two great ones in the capitals are that as well: `great.rs`.)
 pub fn unmakes(a: u16) -> bool {
-    matches!(a, RECYCLER | RECLAIM_YARD)
+    matches!(a, RECYCLER | RECLAIM_YARD) || super::great::is_great(a)
 }
 /// What a town of a modern people is not to be without.
 pub fn both(who: u8) -> [u16; 2] {

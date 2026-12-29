@@ -9,7 +9,7 @@ use crate::mill::{Cooked, Floor, Kind};
 use crate::mill_lamps::LAMP;
 use crate::works::{Here, Moment};
 use bloom_core::civ::land::Land;
-use bloom_core::civ::own::machina::{unmakes, RECLAIM_YARD};
+use bloom_core::civ::own::{great::is_great, machina::{unmakes, RECLAIM_YARD}};
 use bloom_core::civ::own::mill::{course, growth, numbers};
 use bloom_core::world::chunk::{Reader, Store};
 use glam::{Affine3A, Vec3};
@@ -104,7 +104,7 @@ impl Fronts {
         let mut there = vec![];
         for (i, t) in land.towns.iter().enumerate() {
             if ((t.x0 + t.n / 2) as f32 - eye.x).hypot((t.z0 + t.n / 2) as f32 - eye.z) > t.radius + FAR + 40.0 { continue; }
-            for (j, l) in t.lots.iter().enumerate().filter(|(_, l)| unmakes(l.order.arch)) {
+            for (j, l) in t.lots.iter().enumerate().filter(|(_, l)| unmakes(l.order.arch) && !is_great(l.order.arch)) {
                 let lot = (i as u16, j as u16);
                 let (w, d) = l.stand.span();
                 let off = (l.stand.x as f32 - eye.x).max(eye.x - (l.stand.x + w) as f32).max(0.0).hypot((l.stand.z as f32 - eye.z).max(eye.z - (l.stand.z + d) as f32).max(0.0));

@@ -52,7 +52,7 @@ impl Over {
             let (ox, oz) = (c.cx * CS, c.cz * CS);
             for wz in s.z.max(oz)..(s.z + d).min(oz + CS) { for wx in s.x.max(ox)..(s.x + w).min(ox + CS) {
                 let (x, z) = s.uncell(wx, wz);
-                for y in 1..72 { if p.plan.c.get(x, y, z) == KEEP && c.get(wx - ox, s.y + y, wz - oz) != AIR { c.set(wx - ox, s.y + y, wz - oz, AIR); } }
+                for y in 1..p.plan.c.h.max(72) { if p.plan.c.get(x, y, z) == KEEP && c.get(wx - ox, s.y + y, wz - oz) != AIR { c.set(wx - ox, s.y + y, wz - oz, AIR); } }
             } }
             let theirs: FxHashSet<u32> = (0..MANY).map(|i| (hash(0x9A0B, &[s.x as i64, s.z as i64, i]) & 0x7FFF_FFFF) as u32 | 1).collect();
             let (there, rest): (Vec<Prop>, Vec<Prop>) = std::mem::take(&mut c.props).into_iter().partition(|q| inside(p, q.pos[0], q.pos[2]));

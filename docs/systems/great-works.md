@@ -4,6 +4,9 @@
 by the beat: `bloom_mill/src/gears.rs`, on the clock of `bloom_mill/src/pulse.rs`. What becomes of whom: `bloom_mill/src/works_great.rs`. What stands in a box until there is a machine for it:
 `bloom_mill/src/plinth.rs`. A house of that size with nobody in it, to try things out: `bloom_mill/src/toy_great.rs` and `bloom_mill/examples/balance.rs`.
 Where all of it stands: `civ/own/great.rs`, with `civ/own/great/numbers.rs`, `civ/own/great/rails.rs` and `civ/own/great/course.rs` beside it, and every way as points in `civ/own/great/ways.txt`.
+What it is built of: `civ/own/great/hall.rs` (the hall with its two walls, and what hangs in it), `civ/own/great/back.rs` (the second house behind the boxes: alleys, towers, stairs), `civ/own/great/under.rs`,
+`civ/own/great/roof.rs`, `civ/own/great/front.rs`, `civ/own/great/black.rs` (roof and front in Kurogane), `civ/own/great/rooms.rs` (racks, counters, desks), `civ/own/great/lamps.rs`. How one gets about in it: `civ/own/great/walk.rs`.
+Its two lines in the table of all buildings, and who has one: `civ/own/great/kinds.rs`. What has to hold of all that: `civ/own/great/tests.rs`.
 How it looks: `rust/crates/bloom_godot/src/great.rs` (what is known of such a house), `rust/crates/bloom_godot/src/great_stroke.rs` (the moment in which its walls move, heard and felt),
 `rust/crates/bloom_godot/src/great_shade.rs` (its great lamp), `rust/crates/bloom_mill/src/fall.rs` (when who falls), `Dusk` in `rust/crates/bloom_mill/src/hall.rs` (its light), `rust/crates/bloom_mill/src/coarse.rs` (what is seen of a
 machine from afar). To try that in: `rust/crates/bloom_godot/src/mill_hall.rs`, `godot/scripts/studio_hall.gd`.
@@ -48,6 +51,29 @@ away from the street, the roads slant up towards it. The black house is the same
 * **A way goes** through the points that stand under its name in `ways.txt`, and its ends are led to the mouths of the machines as they are (`rails::lies`): a frame that comes off a dock goes along it, round the
   corner and out to its gate, as in a town works. Where one goes straight up or down on it says `rails::falls`.
 * **All together** is `course::lay`, in the same shape as the layout of a town works. `mill::layout(2)` and `mill::layout(3)` hand it out.
+
+## The building
+
+`great::draw(k, 2)` and `draw(k, 3)` draw it, and there is one drawing for both, not four: one says everything of the left wall, in metres from there (`Pen`), and draws the right one as in a mirror (`Pen::side`); in the black house
+every storey stands further in by `Pen::inset`. Only the roof and the front are two (`roof.rs` and `front.rs`, `black.rs`). It goes in this order, and that matters: first whatever has a place for a head in it, because whoever is in a
+rack is remembered by its number; rock everywhere; what lies under the floor; the second house; the hall; roof and front; the stairs, which go through floors that are there; what stands in the hall; then the holes for whatever goes
+through a wall or a floor (`pierce`: where that takes away a floor on which people walk there is a grating in its place); then lamps and furniture.
+
+From the street Meridian's is a pair of scales: its beam lies on the ridge and nods once in sixteen beats, its hand hangs before the round window, and from either end a rod goes down into a tower (`beam`, `rods` in `front.rs`). The
+word over the long window is a row of holes with fire behind them. Kurogane's is a black slab with a slit in it, and behind the slit it burns from the plinth to the roof. Nothing on a roof there is pale: tar, cinders, soot (`tar`).
+
+It is a kind of building of its own, `GREAT_WORKS` in Meridian and `GREAT_YARD` in Kurogane, and counts as a `RECYCLER` for everybody who asks what a house is good for (`kin`). `house_of` says which of the four houses a lot is. A
+capital has it **in place of** the works that every town has, never beside it, and it chooses its ground before anybody else (`Planner::great_yard`, `civ/lately.rs`): it takes as much as fifteen houses, and so the two capitals are a
+little larger than they were (`radius`, `civ/town.rs`). Nobody ever builds a second one.
+
+## How one gets about
+
+There are four stairs, two to a wall: one at the back, one by the street, and all four go from the lowest floor to the street. From one wall to the other one gets on five floors only: through the front rooms, round under the
+square or over the Knife Edge, over two bridges, and over the floor before the fires. Nobody finds that out by trying every square metre of eight storeys, and a path in this world is only looked for over a few thousand of them;
+so whoever wants to get somewhere in there is told the landings they come by (`walk::route`, which `Society::by_the_stairs` hands on), and looks for a way only from one of those to the next. A test walks to every desk and says how
+many places had to be tried at the most.
+
+Whoever lays a belt anew should look at that test as well: a belt at the height of one's chest is a wall for whoever walks. Where one has to cross an alley it goes over people's heads, or it lies in the floor.
 
 ## Who goes where
 
@@ -194,6 +220,8 @@ whoever comes there for ever.
   there, each line with its reason.
 * `nobody_touches_anybody_in_a_stroke`: all that hangs on both walls, at every eighth of a beat.
 * `everything_has_its_place`, `every_way_is_written_down`, `whoever_goes_with_a_wall_falls_seven_metres`.
+* The house as it is built: `everything_is_open_that_goes_by`, `every_machine_stands_on_a_floor_and_in_no_wall`, `whatever_stands_about_is_in_nobodys_way`, `one_gets_to_every_desk_on_foot_and_knows_the_way`. (And
+  `FLOOR=-49 cargo test -p bloom_core a_plan_of_a_floor -- --ignored --nocapture` draws where one can stand on a floor, and what is in one's way there.)
 
 And by the hour, with the real machines or without: `cargo run --profile quick -p bloom_mill --example balance -- hours 2 1 60 8` (sixty houses, eight hours each), `hands` (the same, and every ten minutes
 somebody stops something), `holds 3` (every single station, row, road and way, and some of them together, held for two hours), `walls 2 1` (beat by beat, and what a wall waits for).

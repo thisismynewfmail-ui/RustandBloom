@@ -18,6 +18,8 @@ use std::sync::OnceLock;
 
 /// What grows in one of the houses, floor by floor: the hall on the street first, the foundry last. Worked out the first time somebody asks, and that takes a moment: not on the thread that draws.
 pub fn storeys(n: u8) -> &'static [Storey] {
+    // (in the great ones it has not grown yet)
+    if bloom_mill::plan::is_great(n) { return &[]; }
     static BOTH: [OnceLock<Vec<Storey>>; 2] = [const { OnceLock::new() }; 2];
     let n = n.min(1);
     BOTH[n as usize].get_or_init(|| {

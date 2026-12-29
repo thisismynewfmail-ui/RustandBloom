@@ -94,10 +94,10 @@ pub const OTHERS: &[(&str, f32, &str)] = &[
         up.header.d header.d.1>header.d@cup 17.09 f-21 cap5"),
     ("Plate", 0.55, "\
         slot.a weigh.a>R.row 15.35|18.15 f0 ; slot.b weigh.b>R.row 16.92|24.92 f0 ; slot.1 R.row>porter 3.66 f0 ; porter.magpie porter>magpie 3.4 f0 ; magpie.rattle magpie>rattle 3.4 f0 ; \
-        rattle.locks rattle>locks 3.4 f0 ; locks.receive locks>receive 15.95 f0 ; hang.b.store hang.b.2>store 26.16|29.66 f0"),
+        rattle.locks rattle>locks 3.4 f0 ; locks.receive locks>receive 15.95 f0 ; hang.b.store hang.b.2>store 26.6|29.13 f0"),
     ("Belt", 0.3, "\
         receive.hang receive>hang.a 1.5 f0 ; arms.a undoer.a.1>A1 1.75|9.75 f-14 ; arms.b undoer.b.1>A2 1.75|9.75 f-14 ; arms.c undoer.c.1>A3 1.75|9.75 f-14 ; arms.1 A1>A2 8 f-14 ; arms.2 A2>A3 8 f-14 ; \
-        arms.3 A3>A4 16.65 f-14 ; limbs.1 L1>L2 8 f-21 ; limbs.2 L2>L3 8 f-21 ; limbs.3 L3>L4 2.71 f-21 ; limbs.4 L4>SL 3.23 f-21 ; wash.in S.foot>WA 6.6 f-42 ; wash.a WA>scullery.a 6.6 f-42 ; \
+        arms.3 A3>A4 16.65 f-14 ; limbs.1 L1>L2 8 f-21 ; limbs.2 L2>L3 8 f-21 ; limbs.3 L3>L4 2.71 f-21 ; limbs.4 L4>SL 3.23 f-21 ; wash.in S.foot>WA 7.68 f-42 ; wash.a WA>scullery.a 6.6 f-42 ; \
         wash.b WA>scullery.b 5.4 f-42 ; wash.crop scullery.b.1>hopper.a.2 9.03 f-42 ; cubes.1 C1>C2 7.8 f-49 ; cubes.2 C2>TW 5.1 f-56 ; brick.out press.w.1>TW 14.06 f-56 ; ingots.a cast.a>TM 34.26 f-56 ; \
         ingots.b cast.b>TM 19.61 f-56 ; book.out book.1>TM 27.05 f-56 ; forge.out forge.b.1>TM 12.29 f-56 ; oil tank>TW 21.04 f-56 ; hooks.c J.i7>hang.c.2 3.03|11.03 f-7 ; trunks lane>hang.c 12.79|20.79 f-7 ; \
         bar.1 press.e.1>stand.1 2.2 f-49 ; bar.2 stand.1>stand.2 1.6 f-49 ; bar.3 stand.2>stand.3 1.6 f-49 ; bar.4 stand.3>stand.4 1.6 f-49 ; bar.5 stand.4>stand.5 1.6 f-49 ; plates stand.5>J46 56.09 f-49 ; \
@@ -128,7 +128,7 @@ pub const OTHERS: &[(&str, f32, &str)] = &[
     ("Belt", 0.45, "\
         crop.b hopper.b>KN0 6.38 f-49 ; crop.a hopper.a>KS0 6.38 f-49 ; crop.n1 KN0>KN1 8 f-42 ; crop.n2 KN1>KN2 5.6 f-42 ; crop.s1 KS0>KS1 8 f-42 ; crop.s2 KS1>KS2 2.6 f-42 ; crop.jaws KN1>jaws.1 3.8 f-42 ; \
         crop.shredder KN2>shredder.1 5.31 f-42 ; crop.heap KN2>H0 23.61 f-49 ; tunnel.1 TW>TM 33.25 f-56 ; tunnel.2 TM>TE 28.6 f-56 ; tunnel.3 TE>J49 22.8 f-56 ; to.lorry D0>lorry 3.39 f0 ; \
-        to.store J7>store 39.09|88.54 f-7 ; store.14 E14>J14 49.41 f-14 ; arm.clasp.c E28>clasp.c.1 33.48|37.12 f-28 ; trunk.n X42>X42n 4.95 f-42 ; trunk.husk.a X42n>husk.a.2 20.29 f-42 ; blank.1 Y3>Y2 7.7 f-21 ; \
+        to.store J7>store 39.09|89.07 f-7 ; store.14 E14>J14 49.41 f-14 ; arm.clasp.c E28>clasp.c.1 33.48|37.12 f-28 ; trunk.n X42>X42n 4.95 f-42 ; trunk.husk.a X42n>husk.a.2 20.29 f-42 ; blank.1 Y3>Y2 7.7 f-21 ; \
         blank.2 Y2>Y1 16.3 f-21 ; blank.3 Y1>J21 21.05 f-21 ; rest.b7 Z7>Z6 8 f-14 ; rest.b6 Z6>Z5 8 f-14 ; rest.b5 Z5>Z1 8 f-14 ; rest.b1 Z1>Z2 7 f-14 ; limbs.rebuild E14>rebuild.a.2 11.44|19.44 f-14 ; \
         graft.store graft.b.1>J28 8.05|12.04 f-28 ; goods.proof.a proof.a.1>G1 2.4|10.4 f0 ; goods.G1 G1>G2 12 f0 ; goods.proof.b proof.b.1>G2 2.4|10.4 f0 ; goods.G2 G2>G3 8 f0 ; \
         goods.round round.1>G3 2.4|10.4 f0 ; goods.G3 G3>D0 20.7 f0"),

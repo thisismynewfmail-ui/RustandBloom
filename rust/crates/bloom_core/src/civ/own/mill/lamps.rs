@@ -131,7 +131,7 @@ pub struct Lamp {
 }
 
 /// Which lamp hangs over a machine, and why.
-fn over(make: &str, kuro: bool) -> (Fixture, &'static str) {
+pub(in crate::civ::own) fn over(make: &str, kuro: bool) -> (Fixture, &'static str) {
     let plain = if kuro { Fixture::Carbide } else { Fixture::Shade };
     match make {
         // (here something is taken off somebody, or out of them: as light as day, and there without mercy)
@@ -180,8 +180,9 @@ const ROOMS: [&[(i32, f32, f32, bool, &str)]; 2] = [
     &[(-21, 14.5, 4.4, false, "the hatch where heads come in that come alone")],
 ];
 
-/// The whole list for one house, 0 the municipal one, 1 the black one.
+/// The whole list for one house, 0 the municipal one, 1 the black one. (Those of the two great ones are written down elsewhere: `civ/own/great/lamps.rs`.)
 pub fn lamps(house: u8) -> &'static [Lamp] {
+    if bloom_mill::plan::is_great(house) { return crate::civ::own::great::lamps::lamps(house); }
     static BOTH: [OnceLock<Vec<Lamp>>; 2] = [const { OnceLock::new() }; 2];
     let n = house.min(1);
     BOTH[n as usize].get_or_init(|| { let (h, walls) = (super::house(n), walls(n)); let walked = super::course::on_foot(h, &walls, layout(n)).into_iter().collect(); let mut l = List { h, v: vec![], walls, walked }; l.below(); l.fires(); l.rooms(); l.gloom(); l.front(); l.row(); l.v })
@@ -190,6 +191,7 @@ pub fn lamps(house: u8) -> &'static [Lamp] {
 /// a shaft that there is hardly a place in it where nothing crosses from the pit to the lid: it goes up where there is the longest way up without anything in it, as near to the middle as that is. Nothing, if
 /// no way is long enough to be worth a chain.
 pub fn slag(house: u8) -> Option<(Vec3, f32)> {
+    if bloom_mill::plan::is_great(house) { return None; }
     static BOTH: [OnceLock<Option<(Vec3, f32)>>; 2] = [const { OnceLock::new() }; 2];
     let n = house.min(1);
     *BOTH[n as usize].get_or_init(|| {

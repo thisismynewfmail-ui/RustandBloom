@@ -125,7 +125,8 @@ pub struct Town {
 
 pub(super) fn radius(s: &Settlement) -> f32 {
     match s.kind {
-        Kind::Capital => if matches!(s.culture, METRO | KURO) { 205.0 } else { 220.0 },
+        // (the two whose houses are the highest once had less ground than the others; now one of those houses takes a fifth of it)
+        Kind::Capital => if matches!(s.culture, METRO | KURO) && !super::own::great::stand() { 205.0 } else { 220.0 },
         Kind::Town => 128.0,
         Kind::Village => 80.0,
         Kind::Hamlet => 48.0,
@@ -738,6 +739,7 @@ impl Planner<'_> {
                 self.precinct(a);
             }
         }
+        self.great_yard();
         let (own, odd) = self.specialities();
         for (a, site) in odd {
             match site {
