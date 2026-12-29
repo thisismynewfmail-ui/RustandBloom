@@ -158,9 +158,13 @@ const HEAVY: &[&str] = &[
     "press", "press_home", "stroke", "ram", "bitebig", "hammer", "blow", "anvil", "roll", "stamp", "stampdown", "platen", "blade", "ram4", "door_steel", "gate", "clang", "cube_drop", "dropload", "drop", "bars",
     "trial", "heart", "clamp", "rivet", "crack", "strike", "breaker_on", "breaker_off", "jaw", "toggle", "hook_home", "monday", "tuesday",
 ];
+/// Is it one of those? (The band of a great house falls with them.)
+pub fn heavy(sound: &str) -> bool {
+    sound.strip_prefix("arm.mill.").is_some_and(|n| HEAVY.contains(&n))
+}
 /// How many heavy sounds there are in a score (its cues), and how many of them fall on a beat of it or half way between two.
 pub fn kept(cues: &[Cue]) -> (usize, usize) {
-    let mut v: Vec<f32> = cues.iter().filter(|c| matches!(c.what, What::Sound(n, _, loud, _) if loud >= 0.5 && n.strip_prefix("arm.mill.").is_some_and(|n| HEAVY.contains(&n)))).map(|c| c.t).collect();
+    let mut v: Vec<f32> = cues.iter().filter(|c| matches!(c.what, What::Sound(n, _, loud, _) if loud >= 0.5 && heavy(n))).map(|c| c.t).collect();
     // (what falls in one blow is one blow)
     v.dedup_by(|b, a| *b - *a < 0.05);
     let on = v.iter().filter(|t| { let u = **t / (score::BEAT * 0.5); (u - u.round()).abs() * score::BEAT * 0.5 <= 0.06 }).count();

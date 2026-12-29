@@ -29,11 +29,16 @@ func _wait(secs: float) -> void:
 	await get_tree().create_timer(secs).timeout
 
 
-func _until(f: Callable, secs: float) -> bool:
+func _until(f: Callable, secs: float, how := Callable()) -> bool:
 	var t := Time.get_ticks_msec()
+	var said := t
 	while Time.get_ticks_msec() - t < secs * 1000.0:
 		if f.call():
 			return true
+		# (whoever waits for a slow machine wants to know what for)
+		if how.is_valid() and Time.get_ticks_msec() - said > 20000:
+			said = Time.get_ticks_msec()
+			print("band: %d s, %s" % [(said - t) / 1000, how.call()])
 		await get_tree().process_frame
 	return false
 
@@ -46,6 +51,7 @@ func _walk() -> void:
 		get_tree().quit(1)
 		return
 	var w: BloomWorld = game.world
+	print("band: the world is open after %d s" % ((Time.get_ticks_msec() - t0) / 1000))
 	var l := {}
 	for n in ["recycling centre", "reclamation yard"]:
 		if l.is_empty():
@@ -58,11 +64,12 @@ func _walk() -> void:
 	w.god(true)
 	var door: Vector3 = l["entry"] + Vector3(0, 0.6, 0)
 	w.player_at(door)
-	await _until(func(): w.player_at(door); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, patience)
+	await _until(func(): w.player_at(door); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, patience, func(): return "%d things to be seen of it, %d pieces of ground are still to come, %d pictures a second" % [w.exhibits().size(), w.frame(0.0, game.player.cam.global_position), Engine.get_frames_per_second()])
 	print("band: before %s in %s, after %d s" % [l["name"], l["place"], (Time.get_ticks_msec() - t0) / 1000])
 	if game.args.has("tape"):
+		# (without a window nobody has made the sliders their buses: then it is all there is to be heard)
 		_tape = AudioEffectRecord.new()
-		AudioServer.add_bus_effect(AudioServer.get_bus_index("Music"), _tape)
+		AudioServer.add_bus_effect(maxi(AudioServer.get_bus_index("Music"), 0), _tape)
 		_tape.set_recording_active(true)
 	var secs := float(game.args.get("secs", "12"))
 	var only := String(game.args.get("only", ""))

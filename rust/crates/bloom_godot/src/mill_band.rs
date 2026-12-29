@@ -22,7 +22,7 @@ use bloom_core::sound::great::keeps::{Keeps, Next};
 use bloom_core::sound::great::page::{LAYERS, NAMES};
 use bloom_core::sound::great::strands::RATE;
 use bloom_core::sound::great::{place, Band, Blow, Half, Has, Levels, Mood, Yours, MOUTHS};
-use bloom_mill::pulse::Pulse;
+use bloom_mill::pulse::{self, Pulse};
 use bloom_mill::score::What;
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use glam::Vec3;
@@ -150,8 +150,10 @@ fn heavy(name: &str) -> f32 {
         "monday" | "tuesday" => 1.0,
         "press" | "bitebig" | "hammer" | "ram" | "door_steel" | "cube_drop" | "blade" | "clang" => 0.8,
         "anvil" | "gate" | "crack" | "strike" | "breaker_on" | "breaker_off" | "ram4" | "roll" => 0.6,
-        "stamp" | "clamp" | "jaw" | "rivet" | "hook_home" => 0.4,
-        _ => 0.0,
+        // (the great heart beats in the band already)
+        "heart" => 0.0,
+        // (and whatever else somebody has written down as heavy for a machine of theirs)
+        _ => if pulse::heavy(name) { 0.4 } else { 0.0 },
     }
 }
 /// The clock that house goes by. (In a town nobody has ever been at the wheel, for there is none. As soon as a great house says in its `Look` how its own stands, it is that one: this is the only place.)
@@ -159,12 +161,13 @@ fn clock_of(h: &crate::works::Here) -> Pulse {
     if h.house >= 2 { Pulse::default() } else { Pulse::new(TOWN) }
 }
 impl BloomWorld {
-    /// How things stand with whoever is near a works: `foes` are after them, and somebody who looks for them is so `sure`. Nothing: there is none near, or nobody has built one yet.
-    pub(crate) fn band_stands(&self, dt: f32, foes: i64, sure: f32, had: &mut Had) -> Option<Stands> {
+    /// How things stand with whoever is near a works: `foes` are after them, and somebody who looks for them is so `sure`. Nothing: there is none near for which there is a band (`towns`: also one of an ordinary town).
+    pub(crate) fn band_stands(&self, dt: f32, foes: i64, sure: f32, towns: bool, had: &mut Had) -> Option<Stands> {
         let (pos, eye) = (self.play.pos, self.play.eye);
         let (mid, far, within, arch) = self.mill_by(eye)?;
         // (the two great ones are numbered one after the other, as those of the towns are: `civ/own/machina.rs`)
         let great = !matches!(arch, machina::RECYCLER | machina::RECLAIM_YARD);
+        if !great && !towns { return None; }
         let black = if great { arch % 2 == 0 } else { arch == machina::RECLAIM_YARD };
         let hour = self.clock.hour();
         let mut m = Mood { hall: Hall::Street, runs: self.works.runs().map_or(1.0, |r| r.0), night: ((hour - 1.0) / 24.0 * std::f32::consts::TAU).cos() * 0.5 + 0.5, beat: TOWN, town: !great, ..Mood::default() };
@@ -336,7 +339,7 @@ impl MillBand {
         if self.due <= 0.0 {
             let past = (0.1 - self.due).clamp(0.0, 1.0);
             self.due = 0.1;
-            let now = match &world { Some(w) => w.bind().band_stands(past, foes, sure as f32, &mut self.had).filter(|s| s.great || self.towns), None if house >= 0 => Some(Stands::title(house as u8 & 1, house as u64 / 2 + 1)), None => None };
+            let now = match &world { Some(w) => w.bind().band_stands(past, foes, sure as f32, self.towns, &mut self.had), None if house >= 0 => Some(Stands::title(house as u8 & 1, house as u64 / 2 + 1)), None => None };
             // (nobody near any more, or another house: this one is heard to its end first)
             self.leaves = now.as_ref().is_none_or(|s| self.is.is_some_and(|i| i != (s.house, s.seed)));
             if !self.leaves { self.stands = now; }
