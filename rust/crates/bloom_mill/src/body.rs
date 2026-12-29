@@ -133,6 +133,13 @@ pub struct Held {
     pub goes: Option<Goes>,
     /// what there is of them (`Part::bit`), if it is not what the job says: a body, say, that nobody has yet
     pub has: Option<u8>,
+    /// how much play there is in what has their wrists and their ankles, metres: left and right wrist, left and right ankle. A cuff on a chain, and not one that is bolted on: so far from its
+    /// place a pinned joint can be, wherever they want it to be
+    pub play: [f32; 4],
+    /// how far their seat gives when they draw themselves up, or let themselves down, metres: a hand's breadth for whoever hangs by the wrists. Nothing has the seat then but themselves
+    pub lifts: f32,
+    /// something is wanted of them ([`Ask`])
+    pub asks: Option<Ask>,
 }
 impl Held {
     /// What there is of them in the place where they are held, of all that the job says there is of them by now: a head that stands somewhere else is not on them.
@@ -178,6 +185,43 @@ pub struct Goes {
     /// 1: they have sat down; -1 and 1: they lie on their left side, or on their right
     pub sits: f32,
     pub falls: f32,
+}
+
+/// What a machine can ask somebody for, or somebody of the staff; or what they are said to be doing just now in the books. They do it at once, whatever they are in the
+/// middle of, each in a way of their own, a head by itself too, and once: whoever wants it again asks for something else in between, or for nothing. New ones at the end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Ask {
+    /// what only this one does
+    Own,
+    /// at the cuff on that side: 0 the left one, 1 the right
+    Pull(u8),
+    Plead,
+    Bargain,
+    Talk,
+    Warn,
+    /// goes over the names of those before and after them
+    Names,
+    Sing,
+    Count,
+    /// turns to the one beside them: 0 whoever hangs before them, 1 whoever comes after
+    Friend(u8),
+    /// has somebody tell somebody something
+    Word,
+    GiveUp,
+    /// a hand towards the one beside them, as in `Friend`
+    Reach(u8),
+    Behind,
+    Hush,
+    Slack,
+    Hark,
+    Brace,
+    Crane,
+    Nod,
+    No,
+    /// a hand: 0 left, 1 right
+    Raise(u8),
+    /// shuts one eye: theirs, 0 left, 1 right
+    Wink(u8),
 }
 
 /// A feeling that is put on a face from outside.

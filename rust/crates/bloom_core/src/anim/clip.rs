@@ -439,6 +439,8 @@ clips! {
     // the wrist, all the way round: a person's stops half way (`servo`)
     WristRound 2.4 once 0.0 free { [s(0.0, N3, N3), s(0.5, [2.0, 3.0, 0.0], [2.0, 2.0, 5.0]), s(1.9, [2.0, 3.0, 0.0], [2.0, 2.0, 5.0]), s(2.4, N3, N3)] }
         R { [h(0.0, Free, 0.0, 0.0, 0.0, Auto, 0.2), h(0.5, Sh, 0.08, -0.22, 0.70, Down, 0.25), h(1.7, Sh, 0.08, -0.22, 0.70, Down, 0.25), h(2.0, Sh, 0.08, -0.22, 0.70, Down, 0.9), h(2.4, Free, 0.0, 0.0, 0.0, Auto, 0.2)] } L { [] }
+    // what only this one does, whoever it is: nothing of it is written down here, but beside the row of each model (`habit`), and it is told anew every time (`own`)
+    Own 4.4 once 0.0 free { [s(0.0, N3, N3)] } R { [] } L { [] }
 }
 
 /// Where a clip takes the feet, off the spot they stand on: out, up and forward in texels,

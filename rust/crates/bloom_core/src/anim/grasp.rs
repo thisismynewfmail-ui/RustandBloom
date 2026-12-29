@@ -95,6 +95,12 @@ impl Hold {
             fist: h.fist,
             numb: h.numb,
             mask: Mask { gaze: h.mask.gaze.map(world), ..h.mask },
+            play: h.play,
+            lifts: h.lifts,
+            asks: h.asks,
+            bent: h.bent,
+            palm: h.palm.map(|p| p.map(|(way, much)| (room.transform_vector3(way), much))),
+            sits: h.sits,
         }
     }
 }

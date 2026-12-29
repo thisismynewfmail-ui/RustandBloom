@@ -16,12 +16,15 @@
 //! A limb that has come off goes on hanging from whatever took it (`Shed`): in the turn and the bend it had on them, and then as such a thing hangs.
 
 use super::gait::Way;
+use super::habit::{self, bearing, Fear, Habit};
 use super::ik::{clamp_rot, folds, limb};
+use super::common;
+use super::own::{self, Place, Told};
 use super::servo::{drifts, Fuse, Make};
 use super::*;
 use crate::droid::{Class, Lump, Seat};
 use crate::rng::hash01;
-use bloom_mill::body::Mask;
+use bloom_mill::body::{Ask, Mask};
 use glam::Affine3A;
 
 // ------------------------------------------------------------------------------------------ what one is told
@@ -51,6 +54,10 @@ pub struct Hold {
     pub sees: Option<Vec3>,
     /// how far they have been folded up, 0 .. 1: that is done to them, and not by them
     pub fold: f32,
+    /// how much play there is in what has their wrists and their ankles, metres, in the order of `Seat::LIMBS`: so far from where it is held a joint can be. None: a cuff that is bolted on
+    pub play: [f32; 4],
+    /// how far the seat gives when they draw themselves up, or let themselves down, metres
+    pub lifts: f32,
     /// how high the floor is that they have under their feet, if there is one: a foot that is held close to it stands on it
     pub floor: Option<f32>,
     /// how far their hands are shut, left and right, whatever they want with them: 0 open .. 1 a fist
@@ -59,6 +66,15 @@ pub struct Hold {
     pub numb: u8,
     /// what is done to their face (`mask`); where it turns their eyes to is in the world as well
     pub mask: Mask,
+    /// something that somebody wants of them, or that they have been said to be doing: they do that next, and it is seen
+    pub asks: Option<Ask>,
+    /// how their arms are bent, joint by joint, theirs left and right: elbow, wrist (towards the palm), fingers, thumb, degrees. That is done to them, it stays as it is, and it goes before `fist`; an
+    /// elbow whose wrist is held bends as it must. What is `None` is theirs
+    pub bent: [[Option<f32>; 4]; 2],
+    /// where the palms of their hands are turned to, left and right: that way, in the world, and how much of the way there; the forearm goes along with it
+    pub palm: [Option<(Vec3, f32)>; 2],
+    /// they sit on something, 0 .. 1: their thighs lie on it, level, the knees together, and their skirt over their knees
+    pub sits: f32,
 }
 impl Hold {
     fn numb(&self, s: Seat) -> bool {
@@ -67,7 +83,7 @@ impl Hold {
 }
 impl Default for Hold {
     fn default() -> Hold {
-        Hold { seat: Affine3A::from_translation(Vec3::Y), neck: false, pins: vec![], fight: 0.0, sees: None, fold: 0.0, floor: None, fist: [None; 2], numb: 0, mask: Mask::default() }
+        Hold { seat: Affine3A::from_translation(Vec3::Y), neck: false, pins: vec![], fight: 0.0, sees: None, fold: 0.0, play: [0.0; 4], lifts: 0.0, floor: None, fist: [None; 2], numb: 0, mask: Mask::default(), asks: None, bent: [[None; 4]; 2], palm: [None; 2], sits: 0.0 }
     }
 }
 
@@ -76,7 +92,7 @@ impl Default for Hold {
 /// One thing that somebody does who is held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
-enum Effort {
+pub enum Effort {
     /// hangs still and listens
     Listen,
     /// throws the whole of its weight against one cuff, and again
@@ -96,13 +112,53 @@ enum Effort {
     Pry,
     /// holds a hand out against what is coming
     Ward,
+    // ---- (from here on they are told, and told anew every time: `common`)
+    /// what only this one does (`habit`)
+    Own,
+    /// a hand towards whoever hangs next to them
+    Reach,
+    /// tries to see what is behind them
+    Behind,
+    /// does not breathe, before a gate
+    Hush,
+    /// goes slack all at once, and comes back with a start
+    Slack,
+    /// hears something, and would like to know where that was
+    Hark,
+    /// makes itself fast, everywhere it can
+    Brace,
+    /// leans out to see past the one before them
+    Crane,
+    /// something that has been asked of them (`Hold::asks`). Nobody does that by themselves
+    Asked,
 }
-const EFFORTS: [Effort; 10] = [Effort::Listen, Effort::Wrench, Effort::Arch, Effort::Curl, Effort::Kick, Effort::Run, Effort::Twist, Effort::Shudder, Effort::Pry, Effort::Ward];
+const EFFORTS: [Effort; KINDS] = [
+    Effort::Listen, Effort::Wrench, Effort::Arch, Effort::Curl, Effort::Kick, Effort::Run, Effort::Twist, Effort::Shudder, Effort::Pry, Effort::Ward,
+    Effort::Own, Effort::Reach, Effort::Behind, Effort::Hush, Effort::Slack, Effort::Hark, Effort::Brace, Effort::Crane, Effort::Asked,
+];
+const KINDS: usize = 19;
+impl Effort {
+    /// Those that are told, and by whom. (Of its own: whoever is asked.)
+    fn told(self) -> Option<Option<Told>> {
+        use super::common as c;
+        Some(match self {
+            Effort::Own | Effort::Asked => None,
+            Effort::Reach => Some(c::reach),
+            Effort::Behind => Some(c::behind),
+            Effort::Hush => Some(c::hush),
+            Effort::Slack => Some(c::slack),
+            Effort::Hark => Some(c::hark),
+            Effort::Brace => Some(c::brace),
+            Effort::Crane => Some(c::crane),
+            _ => return None,
+        })
+    }
+}
 
 /// How those of a class go about it.
 struct Manner {
     /// how likely each of `EFFORTS` is (the first is seen to by `rest`)
-    does: [f32; 10],
+    does: [f32; KINDS],
     /// seconds one of them takes, and seconds from one to the next when they are doing all they can
     long: f32,
     rest: f32,
@@ -127,15 +183,18 @@ fn under_the_hem(base: Quat, side: f32, way: Vec3, most: &[f32; 3]) -> Vec3 {
 /// In the order of `Class`.
 const MANNERS: [Manner; 5] = [
     // one thing after another, each at one speed, each to its end: it is trying them all
-    Manner { does: [0.0, 3.0, 0.3, 0.4, 0.9, 0.1, 1.3, 0.0, 2.2, 1.0], long: 1.5, rest: 0.8, hz: 1.0, far: [0.85, 0.9], shiver: 0.0, limb: [7.0, 1.0, 190.0] },
+    Manner { does: [0.0, 3.0, 0.3, 0.4, 0.9, 0.1, 1.3, 0.0, 2.2, 1.0, 0.0, 0.3, 0.7, 0.1, 0.4, 0.8, 0.8, 0.5, 0.0], long: 1.5, rest: 0.8, hz: 1.0, far: [0.85, 0.9], shiver: 0.0, limb: [7.0, 1.0, 190.0] },
     // in no hurry; and then with everything there is, all of a piece
-    Manner { does: [0.0, 2.0, 1.8, 0.6, 0.7, 0.1, 2.0, 0.4, 2.4, 0.9], long: 1.8, rest: 1.1, hz: 0.9, far: [1.15, 0.95], shiver: 0.5, limb: [2.8, 0.95, 460.0] },
+    Manner { does: [0.0, 2.0, 1.8, 0.6, 0.7, 0.1, 2.0, 0.4, 2.4, 0.9, 0.0, 0.8, 1.0, 0.5, 0.9, 0.6, 0.3, 1.1, 0.0], long: 1.8, rest: 1.1, hz: 0.9, far: [1.15, 0.95], shiver: 0.5, limb: [2.8, 0.95, 460.0] },
     // everything at once, quick, and over before it has done any good
-    Manner { does: [0.0, 1.3, 0.8, 1.6, 2.0, 2.2, 1.3, 1.6, 1.6, 2.0], long: 0.95, rest: 0.40, hz: 2.4, far: [1.0, 1.1], shiver: 1.5, limb: [5.4, 0.62, 900.0] },
+    Manner { does: [0.0, 1.3, 0.8, 1.6, 2.0, 2.2, 1.3, 1.6, 1.6, 2.0, 0.0, 1.0, 1.1, 0.8, 0.4, 0.9, 0.9, 0.8, 0.0], long: 0.95, rest: 0.40, hz: 2.4, far: [1.0, 1.1], shiver: 1.5, limb: [5.4, 0.62, 900.0] },
     // slow to begin, and then the whole machine hears of it
-    Manner { does: [0.0, 3.6, 1.3, 0.4, 1.0, 0.0, 2.4, 0.0, 0.8, 0.4], long: 2.4, rest: 1.0, hz: 0.65, far: [1.0, 0.8], shiver: 0.0, limb: [1.6, 0.66, 170.0] },
-    Manner { does: [0.0, 1.5, 0.3, 0.6, 1.3, 0.8, 2.4, 1.0, 1.0, 0.9], long: 1.1, rest: 0.6, hz: 1.7, far: [0.9, 1.0], shiver: 0.7, limb: [5.0, 0.85, 300.0] },
+    Manner { does: [0.0, 3.6, 1.3, 0.4, 1.0, 0.0, 2.4, 0.0, 0.8, 0.4, 0.0, 0.2, 0.4, 0.0, 1.2, 0.3, 1.2, 0.3, 0.0], long: 2.4, rest: 1.0, hz: 0.65, far: [1.0, 0.8], shiver: 0.0, limb: [1.6, 0.66, 170.0] },
+    Manner { does: [0.0, 1.5, 0.3, 0.6, 1.3, 0.8, 2.4, 1.0, 1.0, 0.9, 0.0, 0.4, 1.3, 0.1, 0.4, 1.1, 0.5, 1.2, 0.0], long: 1.1, rest: 0.6, hz: 1.7, far: [0.9, 1.0], shiver: 0.7, limb: [5.0, 0.85, 300.0] },
 ];
+
+/// Of something that is told: that nobody has begun with it yet. (`Bout::much`)
+const TOLD: f32 = -1.0;
 
 /// What they are in the middle of.
 #[derive(Clone, Copy, Debug)]
@@ -167,6 +226,26 @@ struct Want {
     flare: [f32; 4],
     /// shaking, degrees
     jitter: f32,
+    /// shoulders ahead, degrees; how each hand is turned (`own::wrist_of`); a thumb that does something else than the fingers, and how much of that is so
+    round: [f32; 2],
+    wrist: [[f32; 3]; 2],
+    thumb: [(f32, f32); 2],
+    /// how far down they let themselves, texels; or up
+    sinks: f32,
+    /// how much each leg makes of what gives in a strap round an ankle, 0 .. 1
+    kicks: [f32; 2],
+    /// what whatever they hang in hears of it
+    tug: Tug,
+}
+/// What whoever hangs there does to whatever they hang in, at this moment: whoever draws the frame has it give and swing as this says. So a cuff is pulled at when they pull at it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Tug {
+    /// how hard at each of their cuffs, 0 .. 1, left and right
+    pub cuff: [f32; 2],
+    /// how they throw their weight about, ahead and to their right: metres a second squared (`bloom_mill::ride::Swing` takes it as it is)
+    pub weight: [f32; 2],
+    /// how far round they have turned themselves, frame and all: degrees, to their right
+    pub turn: f32,
 }
 
 /// A limb, between one picture and the next: where its weights are in the world, and what its works have made of what it was told.
@@ -185,6 +264,8 @@ struct Swing {
     /// a hand that has been sent somewhere, on its way there
     to: Follow<Vec3>,
     sent: Follow<f32>,
+    /// which way its two bones went a moment ago, against what it is on
+    way: [Vec3; 2],
 }
 
 /// All that is remembered of it.
@@ -224,6 +305,11 @@ pub(super) struct Grip {
     pain: f32,
     /// a look at something else: until when, and what
     glance: (f32, usize),
+    /// they have heard that something comes, and have done something about it
+    warned: bool,
+    asked: Option<Ask>,
+    /// how many other things they have done since they last did what only they do
+    others: u8,
 }
 
 /// The joints that give when somebody is held who has not the measurements for it: the back, and the two shoulders.
@@ -339,6 +425,18 @@ fn laid_out(i: usize, a: &[f32; 4]) -> (Quat, Quat) {
     if i < 2 { (rz(side * a[0]) * rx(a[1]) * ry(side * a[2]), rx(a[3])) } else { (rz(side * a[0]) * rx(a[1]) * ry(-side * a[2]), rx(-a[3])) }
 }
 
+impl Grip {
+    /// Is there a seat under them?
+    pub(super) fn sits(&self) -> bool {
+        self.hold.sits > 0.5
+    }
+    /// What is wanted of them, once: until something else is wanted, or for a while nothing.
+    pub(super) fn asked_now(&mut self) -> Option<Ask> {
+        if self.hold.asks == self.asked { return None; }
+        self.asked = self.hold.asks;
+        self.asked
+    }
+}
 impl Swing {
     /// What the works of the part make of where it is told to be.
     fn motor(&mut self, goal: &[f32; 4], [hz, damp, fast]: [f32; 3], ill: f32, dt: f32) {
@@ -468,7 +566,7 @@ impl Animator {
         let bout = Bout { what: Effort::Listen, n: 0, t: 0.0, long: 0.2, side: 1.0, much: 0.0 };
         self.grip = Some(Box::new(Grip {
             node: h.seat, seat: h.seat.translation.into(), hold: h, fresh: true, clock: 0.0, seed: 0, bout, tone: Follow::default(), vigour: Follow::default(), want: Want::default(), limb: [Swing::default(); 4], near: Vec3::ZERO, sag: Wobble::default(), nod: Wobble::default(),
-            speed: Vec3::ZERO, yaw: 0.0, back: [Quat::IDENTITY; 7], gave: [Quat::IDENTITY; 7], slip: Vec3::ZERO, from: None, since: 0.0, alone: None, ache: (0.0, 9.0), pain: 0.0, glance: (0.0, 0),
+            speed: Vec3::ZERO, yaw: 0.0, back: [Quat::IDENTITY; 7], gave: [Quat::IDENTITY; 7], slip: Vec3::ZERO, from: None, since: 0.0, alone: None, ache: (0.0, 9.0), pain: 0.0, glance: (0.0, 0), warned: false, asked: None, others: (self.phase.fract().abs() * 4.0) as u8,
         }));
     }
     /// Out of what had them, into whatever comes next.
@@ -496,13 +594,22 @@ impl Animator {
     pub fn doing(&self) -> String {
         self.grip.as_ref().map_or(String::new(), |g| format!("{:?} {:.1} of {:.1} s, {} much {:.2}, tone {:.2}", g.bout.what, g.bout.t, g.bout.long, if g.bout.side < 0.0 { "left" } else { "right" }, g.bout.much, g.tone.x))
     }
+    /// What they are in the middle of, by its name, and the how manieth thing that is.
+    pub fn bout(&self) -> (String, i64) {
+        self.grip.as_ref().map_or_else(Default::default, |g| (format!("{:?}", g.bout.what), g.bout.n))
+    }
     /// Have them do one particular thing about it, by its name, from now on and for so long: for pictures, and for whoever tries things out. False, if there is no such thing.
     pub fn tries(&mut self, what: &str, side: f32, secs: f32) -> bool {
         let e = EFFORTS.into_iter().find(|e| format!("{e:?}").eq_ignore_ascii_case(what));
         match (e, &mut self.grip) {
-            (Some(what), Some(g)) => { g.bout = Bout { what, n: g.bout.n + 1, t: 0.0, long: secs, side, much: 1.05 }; true }
+            (Some(_), Some(_)) if self.plan.way == Way::Head => { if let Some(w) = &mut self.works { (w.own, w.due) = (None, 0.0); } true }
+            (Some(what), Some(g)) => { g.bout = Bout { what, n: g.bout.n + 1, t: 0.0, long: secs, side, much: if what.told().is_some() { TOLD } else { 1.05 } }; true }
             _ => false,
         }
+    }
+    /// What they do to whatever they hang in, at this moment. (Nothing, if nothing has hold of them.)
+    pub fn tug(&self) -> Tug {
+        self.grip.as_ref().map_or(Tug::default(), |g| g.want.tug)
     }
     /// Something has just been done to them that hurts, 0 .. 1: whoever is held feels it all over.
     pub fn hurts(&mut self, much: f32) {
@@ -545,6 +652,8 @@ impl Animator {
             let hips = was.transform_point3(self.frames.pos(B::Pelvis) / 32.0);
             if self.clock > dt * 1.5 && !head_only && (hips - g.seat).length() < 0.9 {
                 g.from = Some((Box::new(self.pose.clone()), was));
+                // (and for a moment that is all that there is)
+                g.bout.long = 0.95;
             }
         }
         // (whose head has come off in it is that head from then on)
@@ -592,7 +701,7 @@ impl Animator {
         g.ache.1 += dt;
         // ---- what they look at
         let first = d.gaze;
-        let look = g.hold.mask.gaze.or(self.glances(&mut g, d, dt)).or(g.hold.sees).or(first);
+        let look = g.hold.mask.gaze.or(self.own_look(&node, g.hold.sees.or(first))).or(self.glances(&mut g, d)).or(g.hold.sees).or(first);
         let (gaze, wind) = laid::askew(&node, node.translation.into(), g.yaw, look.unwrap_or(node.transform_point3(self.rest.at(B::Head) / 32.0 + Vec3::NEG_Z * 4.0)), d.wind);
         (e.pos, e.yaw, e.vel) = (node.translation.into(), g.yaw, g.speed.clamp_length_max(3.0));
         (e.gaze, e.wind) = (look.map(|_| gaze), wind);
@@ -602,19 +711,25 @@ impl Animator {
         e
     }
 
-    /// Now and then they look at something else: at the hand that is held, at whoever stands there, up to where the chains go, and back to it again.
-    fn glances(&self, g: &mut Grip, d: &Drive, dt: f32) -> Option<Vec3> {
-        let _ = dt;
+    /// Now and then they look at something else: at the hand that is held, at whoever stands there, up to where the chains go, at the next one, and back to it again. What, and for how
+    /// long, is a matter of what they have eyes for (`habit::Eyes`).
+    fn glances(&self, g: &mut Grip, d: &Drive) -> Option<Vec3> {
         let (t, awake) = (g.clock, d.make.is_none_or(|m| m.on) && !d.signs.dead);
         if !awake {
             return None;
         }
+        let eyes = d.make.map_or(&habit::SEES, |m| &habit::habit(m.class, m.model).eyes);
         if t > g.glance.0 {
             let n = (t * 7.0) as i64;
             let r = |k: i64| hash01(g.seed, &[n, k, 31]);
             // (the more there is to be afraid of, the less long they look at any one thing)
             let quick = 1.0 + 1.6 * d.mood.fear;
-            g.glance = if g.glance.1 != 0 || g.fresh { (t + (0.9 + 3.6 * r(0)) / quick, 0) } else { (t + 0.30 + 0.75 * r(1), 1 + (r(2) * 5.0) as usize) };
+            let [least, most] = [eyes.secs[0] / 1.1, eyes.secs[1] / 4.6];
+            g.glance = if g.glance.1 != 0 || g.fresh { (t + (0.9 * least + 3.6 * most * r(0)) / quick, 0) } else {
+                let w = [eyes.hands, eyes.hands, eyes.you, eyes.up, eyes.down, 0.5 * eyes.next, 0.5 * eyes.next, 0.6 * eyes.work * self.about.work.is_some() as i32 as f32];
+                let mut x = r(2) * w.iter().sum::<f32>();
+                (t + (0.30 + 0.75 * r(1)) * least.max(0.6), 1 + w.iter().position(|w| { x -= w; x < 0.0 }).unwrap_or(0))
+            };
         }
         let bone = |b: B| g.node.transform_point3(self.frames.pos(b) / 32.0);
         match (g.bout.what, g.glance.1) {
@@ -625,22 +740,26 @@ impl Animator {
             }
             (_, 0) => None,
             (_, k @ (1 | 2)) if self.has_arm(k - 1) => Some(bone(bones(k - 1)[3])),
-            (_, 3) => d.gaze,
+            (_, 3) => self.about.you.or(d.gaze),
             (_, 4) => Some(bone(B::Head) + g.node.transform_vector3(Vec3::new(0.3, 1.0, -0.6))),
+            (_, k @ (6 | 7)) => self.about.next[k - 6].or_else(|| Some(bone(B::Head) + g.node.transform_vector3(Vec3::new(0.5, 0.0, if k == 6 { -2.4 } else { 0.4 })))),
+            (_, 8) => self.about.work,
             _ => Some(bone(B::Head) + g.node.transform_vector3(Vec3::new(-0.2, -0.8, -0.8))),
         }
     }
 
     // ------------------------------------------------------------------------------------ what they would do, if they could
 
-    /// The next thing they do.
-    fn next_bout(&self, g: &mut Grip, m: &Manner, d: &Drive, free: [bool; 4]) {
+    /// The next thing they do. `now`: they have been asked for it, or something is just about to happen, and it cannot wait.
+    #[allow(clippy::too_many_arguments)]
+    fn next_bout(&self, g: &mut Grip, m: &Manner, h: &Habit, d: &Drive, free: [bool; 4], now: Option<(Effort, f32)>) {
         let fight = g.vigour.x.clamp(0.0, 1.0);
         let n = g.bout.n + 1;
         let r = |k: i64| hash01(g.seed, &[n, k]);
         let rested = g.bout.what == Effort::Listen;
         let f = &d.mood;
         let mut w = m.does;
+        for (e, k) in h.does { w[*e as usize] *= k; }
         // what there is to do it with
         let pinned = [0, 1].map(|i| self.has_arm(i) && !free[i]);
         let (arms, legs) = (free[0] || free[1], free[2] || free[3]);
@@ -649,56 +768,143 @@ impl Animator {
         if !arms { (w[Effort::Pry as usize], w[Effort::Ward as usize]) = (0.0, 0.0); }
         if !(pinned[0] || pinned[1]) { w[Effort::Wrench as usize] *= 0.35; }
         if g.hold.sees.is_none() { w[Effort::Ward as usize] = 0.0; }
-        if !self.has_trunk() { w = [0.0; 10]; }
-        // what they feel
-        for (e, k) in [(Effort::Run, f.fear), (Effort::Kick, f.fear * 0.6 + f.anger * 0.6), (Effort::Shudder, f.fear * 1.4 + f.sadness), (Effort::Ward, f.fear * 1.2), (Effort::Curl, f.pain * 1.6 + f.sadness * 0.6), (Effort::Wrench, f.anger * 1.2), (Effort::Arch, f.anger * 0.7 + f.pain), (Effort::Twist, f.anger * 0.6)] {
+        // what they feel, and what goes on about them
+        let (soon, voice) = (self.about.soon.is_some_and(|s| s.0 < 2.5) as i32 as f32, self.about.voice.is_some() as i32 as f32);
+        for (e, k) in [
+            (Effort::Run, f.fear), (Effort::Kick, f.fear * 0.6 + f.anger * 0.6), (Effort::Shudder, f.fear * 1.4 + f.sadness), (Effort::Ward, f.fear * 1.2), (Effort::Curl, f.pain * 1.6 + f.sadness * 0.6), (Effort::Wrench, f.anger * 1.2), (Effort::Arch, f.anger * 0.7 + f.pain), (Effort::Twist, f.anger * 0.6),
+            (Effort::Reach, f.sadness + 0.5 * f.love), (Effort::Behind, f.fear), (Effort::Hush, f.fear + 4.0 * soon), (Effort::Slack, 1.6 * f.sadness), (Effort::Hark, 3.0 * voice), (Effort::Brace, 0.5 * f.fear + 4.0 * soon), (Effort::Crane, 0.4 * f.fear),
+        ] {
             w[e as usize] *= 1.0 + k;
         }
+        match h.fear {
+            Fear::Fights => for e in [Effort::Wrench, Effort::Twist, Effort::Kick] { w[e as usize] *= 1.0 + f.fear },
+            Fear::Shakes => w[Effort::Shudder as usize] = (w[Effort::Shudder as usize] + 0.8 * f.fear) * (1.0 + f.fear),
+            Fear::Calm => for e in [Effort::Wrench, Effort::Twist, Effort::Kick, Effort::Shudder, Effort::Run] { w[e as usize] *= 1.0 - 0.7 * f.fear.min(1.0) },
+            _ => {}
+        }
+        // (what only this one does is a third of all that there is to do, and the likelier the longer it has not been done: whoever stands before them for half a minute is to have seen it; and it is the
+        // last thing they give up)
+        let gone = match h.fear { Fear::GoesOn => 1.0 + 1.2 * f.fear, Fear::Freezes => 1.0 - 0.6 * f.fear.min(1.0), _ => 1.0 };
+        w[Effort::Own as usize] = if d.make.is_some() { 0.5 * h.often * gone * (0.6 + 0.4 * g.others.min(9) as f32) * w.iter().sum::<f32>() } else { 0.0 };
+        if !self.has_trunk() { w = [0.0; KINDS]; }
         // (never the same twice running)
         w[g.bout.what as usize] *= 0.12;
         let all: f32 = w.iter().sum();
         let rests = !rested && r(0) > 0.10 + 0.55 * fight * fight || all < 1e-3 || fight < 0.03;
-        let what = if rests { Effort::Listen } else {
+        let what = if let Some((e, _)) = now { e } else if rests { Effort::Listen } else {
             let mut x = r(1) * all;
             EFFORTS.into_iter().find(|e| { x -= w[*e as usize]; x < 0.0 }).unwrap_or(Effort::Twist)
         };
-        let long = if what == Effort::Listen { m.rest * (0.35 + 1.5 * r(2)) * (1.0 + 5.0 * (1.0 - fight).powi(2)) } else { m.long * (0.6 + 0.9 * r(2)) * if what == Effort::Pry { 1.6 } else { 1.0 } };
+        let quiet = match h.fear { Fear::Freezes => 1.0 + 1.4 * f.fear, Fear::Calm => 1.0 + 0.8 * f.fear, Fear::Fights => 1.0 / (1.0 + 0.6 * f.fear), _ => 1.0 };
+        let long = if what == Effort::Listen { m.rest * h.pace[1] * quiet * (0.35 + 1.5 * r(2)) * (1.0 + 5.0 * (1.0 - fight).powi(2)) } else { m.long * h.pace[0] * (0.6 + 0.9 * r(2)) * if what == Effort::Pry { 1.6 } else { 1.0 } };
         let to = |ok: [bool; 2]| match ok { [true, false] => -1.0, [false, true] => 1.0, _ => if r(3) < 0.5 { -1.0f32 } else { 1.0 } };
         let side = match what { Effort::Wrench => to(pinned), Effort::Kick => to([free[2], free[3]]), Effort::Pry | Effort::Ward => to([free[0], free[1]]), _ => if r(3) < 0.5 { -1.0 } else { 1.0 } };
-        g.bout = Bout { what, n, t: 0.0, long, side, much: (0.34 + 0.66 * fight) * (0.75 + 0.45 * r(4)) };
+        let side = now.map_or(side, |n| if n.1 == 0.0 { side } else { n.1 });
+        g.others = match what { Effort::Own => 0, Effort::Listen => g.others, _ => g.others.saturating_add(1) };
+        g.bout = Bout { what, n, t: 0.0, long, side, much: if what.told().is_some() { TOLD } else { (0.34 + 0.66 * fight) * (0.75 + 0.45 * r(4)) } };
+    }
+    /// Is there something that cannot wait: what they have been asked for, or what they see coming?
+    fn called(&self, g: &mut Grip, h: &Habit) -> Option<(Effort, f32)> {
+        let side = |n: u8| if n == 0 { -1.0 } else { 1.0 };
+        // ---- somebody wants something of them
+        if let Some(a) = g.asked_now() {
+            return Some(match a { Ask::Own => (Effort::Own, 0.0), Ask::Pull(n) => (Effort::Wrench, side(n)), Ask::Reach(n) => (Effort::Reach, side(n)), Ask::Behind => (Effort::Behind, 0.0), Ask::Hush => (Effort::Hush, 0.0), Ask::Slack => (Effort::Slack, 0.0), Ask::Hark => (Effort::Hark, 0.0), Ask::Brace => (Effort::Brace, 0.0), Ask::Crane => (Effort::Crane, 0.0), _ => (Effort::Asked, common::side_of(a)) });
+        }
+        // ---- and those who see it coming
+        let soon = self.about.soon.is_some_and(|s| s.0 < 1.7);
+        if !soon { g.warned = false; }
+        if soon && !g.warned {
+            g.warned = true;
+            if h.sees_it_coming { return Some((Effort::Own, 0.0)); }
+            // (of the others one in three holds their breath, or holds tight, if they are not in the middle of something)
+            let r = |k: i64| hash01(g.seed, &[g.bout.n, k, 21]);
+            if g.bout.what == Effort::Listen && r(0) < 0.34 && h.fear != Fear::GoesOn { return Some((if r(1) < 0.5 || h.fear == Fear::Freezes { Effort::Hush } else { Effort::Brace }, 0.0)); }
+        }
+        None
     }
 
     /// What it comes to: how they hang there, and on top of that what they are in the middle of.
-    fn efforts(&self, g: &Grip, m: &Manner, d: &Drive, free: [bool; 4]) -> Want {
+    fn efforts(&self, g: &Grip, m: &Manner, h: &Habit, d: &Drive, free: [bool; 4]) -> Want {
         let (t, f, b) = (g.clock, &d.mood, &g.bout);
-        let (fear, sad) = (f.fear.clamp(0.0, 1.0), f.sadness.max(f.grief).clamp(0.0, 1.0));
+        // (as much of it as gets out of somebody like that: whoever has no face for it has what they do)
+        let shows = 0.45 + 0.55 * d.make.map_or(1.0, |m| bearing(m).shows).min(1.0);
+        let (fear, sad) = (f.fear.clamp(0.0, 1.0) * shows, f.sadness.max(f.grief).clamp(0.0, 1.0) * shows);
         let vig = g.vigour.x.clamp(0.0, 1.0);
         let mut w = Want::default();
         let add = |a: &mut [f32], v: &[f32], k: f32| a.iter_mut().zip(v).for_each(|(a, v)| *a += v * k);
         // ---- how anybody hangs there who is awake
-        let slow = |k: f32| drifts(t * (0.55 + 0.5 * vig), k);
+        let still = (h.still + if h.fear == Fear::Freezes { 0.7 * fear } else { 0.0 }).clamp(0.0, 1.0);
+        let slow = |k: f32| drifts(t * (0.55 + 0.5 * vig), k) * (1.0 - still);
         w.back = [3.0 + 9.0 * sad + 6.0 * f.pain - 3.0 * vig + 1.6 * slow(1.0), 2.4 * slow(2.0), 2.2 * slow(3.0)];
         w.hips = [1.2 * slow(4.0), 2.2 * slow(5.0), 1.8 * slow(6.0)];
         w.head = [6.0 * sad + 3.0 * f.pain, 0.0, 3.0 * slow(7.0)];
-        w.shrug = [6.0 * fear + 3.0 * f.pain; 2];
+        w.shrug = [(6.0 * fear) * if h.fear == Fear::Calm { 0.0 } else { 1.0 } + 3.0 * f.pain; 2];
         for i in 0..2 {
             // (hands that have nothing to hold come up before them, the higher the more there is to be afraid of)
             w.limb[i] = [13.0 + 5.0 * slow(8.0 + i as f32), 10.0 + 34.0 * fear + 6.0 * slow(10.0 + i as f32), 12.0 + 20.0 * fear, 26.0 + 62.0 * fear + 8.0 * slow(12.0 + i as f32)];
-            w.end[i] = 0.25 + 0.35 * f.anger + 0.25 * fear + 0.15 * slow(14.0 + i as f32);
+            w.end[i] = 0.25 + 0.35 * f.anger * shows + 0.25 * fear + 0.15 * slow(14.0 + i as f32);
             // (and legs that have nothing to stand on look for it)
             w.limb[2 + i] = [3.0 + 2.0 * slow(16.0 + i as f32), 8.0 + 13.0 * fear + (5.0 + 7.0 * vig) * slow(18.0 + i as f32), 0.0, 14.0 + 20.0 * fear + (6.0 + 10.0 * vig) * slow(20.0 + i as f32)];
             w.end[2 + i] = 26.0 + 9.0 * slow(22.0 + i as f32);
             w.flare[i] = 0.35 * slow(24.0 + i as f32);
             w.flare[2 + i] = 0.35 * slow(26.0 + i as f32);
         }
-        w.jitter = m.shiver * (0.25 * fear + 0.4 * (fear - 0.5).max(0.0) * (0.5 + 0.5 * slow(28.0)));
+        w.jitter = (m.shiver + if h.fear == Fear::Shakes { 1.1 } else { 0.0 }) * (0.25 * fear + 0.4 * (fear - 0.5).max(0.0) * (0.5 + 0.5 * slow(28.0))) * if h.fear == Fear::Calm { 0.0 } else { 1.0 - still };
+        // ---- and how this one does
+        let q = &h.hangs;
+        add(&mut w.back, &q.back, 1.0);
+        add(&mut w.hips, &q.hips, 1.0);
+        add(&mut w.head, &q.head, 1.0);
+        for i in 0..2 {
+            w.shrug[i] += q.up[i];
+            w.round[i] += q.ahead;
+            w.end[i] = (w.end[i] + q.fist[i]).clamp(0.0, 1.0);
+            w.wrist[i] = q.wrist[i];
+            w.end[2 + i] += q.feet;
+            add(&mut w.limb[2 + i], &[0.0, 0.8 * q.knees, 0.0, 1.6 * q.knees], 1.0);
+        }
+        // ---- something that is told: what only this one does, or what anybody does. It is thrown on top of that
+        if let Some(n) = self.own_now() {
+            // (whoever has both hands in cuffs has to go further for the same; and with hardly anything left in them they do hardly any of it)
+            let more = if free[0] || free[1] { 1.0 } else { 1.3 } * (0.55 + 0.45 * ease(vig / 0.30));
+            add(&mut w.back, &n.back(), more);
+            add(&mut w.hips, &n.hips(), more);
+            add(&mut w.head, &n.head(), more.min(1.0));
+            for i in 0..2 {
+                let (up, ahead) = n.shoulder(i);
+                (w.shrug[i], w.round[i]) = (w.shrug[i] + up, w.round[i] + ahead);
+                let (shut, k) = n.fist(i);
+                w.end[i] += (shut - w.end[i]) * k;
+                w.thumb[i] = n.thumb(i);
+                add(&mut w.wrist[i], &n.wrist(i), 1.0);
+                add(&mut w.limb[i], &n.arm(i), 1.0);
+                add(&mut w.limb[2 + i], &n.leg(i), 1.0);
+                w.kicks[i] = (n.leg(i).iter().map(|v| v.abs()).sum::<f32>() / 14.0).min(1.0);
+                w.end[2 + i] += n.toes(i);
+                w.tug.cuff[i] = n.pull(i).clamp(0.0, 1.0);
+                // (a hand that is free, and has been sent somewhere)
+                let side = side_of(i);
+                let back = g.node.inverse();
+                if let Some((p, k, palm, grip, _)) = Some(i).filter(|i| self.has_arm(*i) && (free[*i] || g.hold.play[*i] > 0.1)).and_then(|i| self.own_hand(i, &self.frames, d, &|p| back.transform_point3(p) * 32.0)) {
+                    let way = (p - self.frames.pos(bones(i)[1])).normalize_or(Vec3::NEG_Y);
+                    let ch = self.frames.rot(B::Chest);
+                    let palm = match palm { P::Auto | P::In => ch * Vec3::new(-side, 0.0, 0.0), P::Down => ch * Vec3::NEG_Y, P::Up => ch * Vec3::Y, P::Out => ch * Vec3::NEG_Z, P::Me => ch * Vec3::Z };
+                    w.sent[i] = Some((p - way * self.hand_len(i == 1) * 0.42, way, palm, k));
+                    w.end[i] += (grip - w.end[i]) * k;
+                }
+            }
+            (w.tug.weight, w.tug.turn, w.sinks) = (n.weight(), n.turn(), n.drop().clamp(-3.0, 2.2));
+        }
         // ---- and what they are in the middle of
         let (u, s) = ((b.t / b.long.max(0.1)).clamp(0.0, 1.0), b.side);
+        let b = &Bout { much: b.much.max(0.0) * h.size[0], ..*b };
         let (i, o) = ((s > 0.0) as usize, (s < 0.0) as usize);
-        let (k, kl) = (b.much * m.far[0], b.much * m.far[1]);
+        let (k, kl) = (b.much * m.far[0], b.much * m.far[1] * h.size[1] / h.size[0]);
+        let m = &Manner { hz: m.hz * h.pace[2], ..*m };
         let beat = (b.t * m.hz * TAU).sin();
         match b.what {
-            Effort::Listen => {}
+            // (whatever is told is in there already)
+            Effort::Listen | Effort::Own | Effort::Reach | Effort::Behind | Effort::Hush | Effort::Slack | Effort::Hark | Effort::Brace | Effort::Crane | Effort::Asked => {}
             Effort::Wrench => {
                 // away from it, and again, and once more
                 let e = swell(u, 0.16, 0.22);
@@ -711,12 +917,17 @@ impl Animator {
                 w.flare[i] += 0.9 * j * (b.t * m.hz * 1.7).sin();
                 w.limb[2 + i] = [6.0, 24.0 + 22.0 * j * kl, 0.0, 34.0 + 34.0 * j * kl];
                 add(&mut w.limb[2 + o], &[4.0, -12.0, 0.0, -12.0], j * kl);
+                // (the cuff gives, and the frame goes with it: that is one and the same thing)
+                w.tug.cuff[i] = (j * (0.25 + b.much)).min(1.0);
+                w.tug.weight = [-1.0 * j * b.much, -s * 3.4 * j * b.much];
+                w.tug.turn = s * 9.0 * j * b.much;
             }
             Effort::Arch => {
                 let j = swell(u, 0.20, 0.30) * (0.82 + 0.18 * beat);
                 add(&mut w.back, &[-29.0, s * 5.0, 0.0], j * k);
                 add(&mut w.hips, &[-10.0, 0.0, s * 3.0], j * k);
                 add(&mut w.head, &[-27.0, s * 5.0, s * 7.0], j * k);
+                (w.tug.cuff, w.tug.weight) = ([0.45 * j * b.much; 2], [-2.6 * j * b.much, 0.0]);
                 for n in 0..2 {
                     w.limb[n] = [30.0 + 12.0 * j, -26.0 * j * kl, 10.0, 24.0];
                     w.limb[2 + n] = [5.0, -15.0 * j * kl, 0.0, 10.0 + 14.0 * j * (n == i) as i32 as f32];
@@ -744,6 +955,7 @@ impl Animator {
                 add(&mut w.back, &[-9.0, -s * 8.0, s * 6.0], out * e * k);
                 add(&mut w.hips, &[-6.0, -s * 6.0, -s * 6.0], out * e * k);
                 add(&mut w.head, &[-8.0, 0.0, 0.0], out * e * k);
+                w.tug.weight = [2.4 * out * e * b.much, 0.5 * s * out * e * b.much];
             }
             Effort::Run => {
                 let e = swell(u, 0.12, 0.25);
@@ -762,6 +974,8 @@ impl Animator {
                 add(&mut w.back, &[-3.0, 27.0, 7.0], j * k);
                 add(&mut w.hips, &[0.0, -10.0, -4.0], j * k);
                 add(&mut w.head, &[-3.0, -17.0, 9.0], j * k);
+                w.tug.cuff[(j < 0.0) as usize] = 0.4 * j.abs() * b.much;
+                (w.tug.weight, w.tug.turn) = ([0.0, 1.8 * j * b.much], 6.0 * j * b.much);
                 for n in 0..2 {
                     add(&mut w.limb[2 + n], &[4.0, 12.0 * side_of(n), 0.0, 14.0], j * kl);
                     w.flare[n] += 0.8 * j;
@@ -827,6 +1041,8 @@ impl Animator {
                 w.shrug[n] += 12.0 * j;
             }
             w.jitter += 4.0 * much * ease(since / 0.10) * (-since / 0.55).exp();
+            for c in &mut w.tug.cuff { *c = c.max(0.7 * j); }
+            w.tug.weight[0] -= 2.5 * j;
         }
         // ---- current, that asks nobody
         let zap = if d.signs.current > 0.5 { d.signs.current } else { 0.7 * d.shock * d.shock };
@@ -839,6 +1055,14 @@ impl Animator {
             }
             add(&mut w.back, &[-16.0, 0.0, 0.0], zap);
             add(&mut w.head, &[-14.0, 0.0, 0.0], zap);
+        }
+        // ---- whoever has the frame swing has it swing as far as they mean to, and holds against it from there: there is somebody before them and somebody after them
+        let up = g.node.inverse().transform_vector3(Vec3::Y).normalize_or(Vec3::Y);
+        if up.y > 0.8 {
+            for (v, at) in w.tug.weight.iter_mut().zip([-up.z, up.x]) {
+                let far = (at * v.signum() / (0.12 + 0.03 * v.abs())).max(0.0);
+                *v *= 1.0 - (far * far).min(2.6);
+            }
         }
         w
     }
@@ -860,6 +1084,7 @@ impl Animator {
     pub(super) fn held_pose(&mut self, q: &mut Pose, dt: f32, d: &Drive) {
         let Some(mut g) = self.grip.take() else { return };
         let m = &MANNERS[d.make.map_or(Class::Nandroid, |m| m.class) as usize];
+        let h = d.make.map_or(&habit::AS, |m| habit::habit(m.class, m.model));
         let there = if d.signs.dead { 0.0 } else { 1.0 - d.signs.dazed.clamp(0.0, 1.0) * 0.8 };
         let fuses = [Fuse::Waist, Fuse::Arms, Fuse::Neck].map(|f| self.works.as_ref().map_or(1.0, |w| w.live(f)) * there);
         // ---- how much there is in them
@@ -876,10 +1101,25 @@ impl Animator {
         g.vigour.to(vigour, 0.16, dt);
         let free = self.unheld(&g.hold);
         g.bout.t += dt;
-        if g.bout.t > g.bout.long {
-            self.next_bout(&mut g, m, d, free);
+        let now = self.called(&mut g, h).filter(|_| tone > 0.3);
+        if now.is_some() || g.bout.t > g.bout.long {
+            self.next_bout(&mut g, m, h, d, free, now);
         }
-        let mut w = self.efforts(&g, m, d, free);
+        // (whatever is told is told now, and takes as long as it takes)
+        if let (Some(mut works), Some(make)) = (self.works.take(), d.make) {
+            match g.bout.what.told() {
+                Some(f) if g.bout.much == TOLD => {
+                    let f = if g.bout.what == Effort::Asked { g.asked.and_then(common::asked) } else { f };
+                    let theirs = [0, 1, 2, 3].map(|i| free[i] || g.hold.play[i] > 0.1);
+                    let place = self.placed_in(&g, free);
+                    (g.bout.much, g.bout.long) = (0.0, self.tells(&mut works, make, f, d, place, theirs, g.bout.side));
+                }
+                None => if let Some(o) = &mut works.own { o.breaks_off(); },
+                _ => {}
+            }
+            self.works = Some(works);
+        }
+        let mut w = self.efforts(&g, m, h, d, free);
         if !self.has_trunk() {
             g.want = w;
             self.grip = Some(g);
@@ -895,17 +1135,19 @@ impl Animator {
         let down = Quat::from_mat3a(&g.node.matrix3).inverse() * Vec3::NEG_Y;
         let r = |k: i64| hash01(g.seed, &[0, k]) - 0.5;
         let up = (-down.y).clamp(0.0, 1.0);
-        let limp = [56.0 * up + 34.0 * (-down.z).max(0.0) * (1.0 - up), 14.0 * r(1), 26.0 * down.x + 16.0 * r(2) * up];
+        // (and each of them in a way of its own: that is how it was made)
+        let own = h.dark;
+        let limp = [56.0 * up + 34.0 * (-down.z).max(0.0) * (1.0 - up) + (0.3 * own.back[0] * up).max(-12.0), 14.0 * r(1) + 0.5 * own.back[1], 26.0 * down.x + 16.0 * r(2) * up + 0.5 * own.back[2] * up];
         let to = |a: [f32; 3], b: [f32; 3], k: f32| [0, 1, 2].map(|n| a[n] + (b[n] - a[n]) * k);
-        let breath = self.breath_of(d, dt) * tone;
+        let breath = self.breath_of(d, dt) * tone * (1.0 - h.still) * self.own_now().map_or(1.0, |n| n.airs());
         let back = to(limp, w.back, tone);
         let sag = g.sag.step(0.85 + 1.7 * tone, 0.24 + 0.30 * tone, dt).clamp_length_max(0.55);
         q.rot[B::Pelvis.i()] = euler(to([3.0, 0.0, 0.0], w.hips, tone));
         let half = Quat::from_scaled_axis(sag * 0.5) * Quat::IDENTITY.slerp(euler([back[0] - 1.2 * breath, back[1], back[2]]), 0.5);
         (q.rot[B::Spine.i()], q.rot[B::Chest.i()]) = (half, half);
         let droop = -7.0 * (1.0 - tone);
-        q.rot[B::ClavL.i()] = rz(-(w.shrug[0] * tone + droop + breath * 0.8));
-        q.rot[B::ClavR.i()] = rz(w.shrug[1] * tone + droop + breath * 0.8);
+        q.rot[B::ClavL.i()] = ry(w.round[0] * tone) * rz(-(w.shrug[0] * tone + droop + breath * 0.8));
+        q.rot[B::ClavR.i()] = ry(-w.round[1] * tone) * rz(w.shrug[1] * tone + droop + breath * 0.8);
         // ---- the head: to what they cannot help looking at, or wherever it falls
         let fr = Frames::solve(&self.rest, q);
         let nod = g.nod.step(1.0 + 2.2 * tone, 0.26 + 0.24 * tone, dt).clamp_length_max(0.6);
@@ -918,7 +1160,7 @@ impl Animator {
             let here = fr.rot(B::Chest).inverse() * down;
             let up = (-here.y).clamp(0.0, 1.0);
             let lies = here.z.clamp(0.0, 1.0);
-            let falls = euler([(54.0 * up + 36.0 * (-here.z).max(0.0)) * (1.0 - 0.6 * lies), 60.0 * r(3).signum() * lies + 22.0 * r(3), (34.0 * here.x + 26.0 * r(4) * up).clamp(-36.0, 36.0)]) * Quat::from_scaled_axis(nod);
+            let falls = euler([((54.0 + (0.4 * own.head[0]).max(-14.0)) * up + 36.0 * (-here.z).max(0.0)) * (1.0 - 0.6 * lies), 60.0 * r(3).signum() * lies + 22.0 * r(3) + 0.6 * own.head[1] * up, (34.0 * here.x + (26.0 * r(4) + 0.7 * own.head[2]) * up).clamp(-36.0, 36.0)]) * Quat::from_scaled_axis(nod);
             let half = Quat::IDENTITY.slerp(falls, 0.42);
             for (b, to) in [(B::Neck, half), (B::Head, half.inverse() * falls)] {
                 q.rot[b.i()] = to.slerp(q.rot[b.i()], neck);
@@ -931,6 +1173,10 @@ impl Animator {
         }
         g.want = w;
         self.grip = Some(g);
+    }
+    /// How whatever has them has them, for whoever tells what they do.
+    fn placed_in(&self, g: &Grip, free: [bool; 4]) -> Place {
+        if !self.has_trunk() { Place::Head } else if g.hold.sits > 0.5 { Place::Sits } else if self.lies_flat() { Place::Lies } else if g.hold.floor.is_some() { Place::Stands } else if (free[0] || free[1]) && !(free[2] && free[3]) { Place::Sits } else { Place::Hangs }
     }
     /// Ribs that go up and down for as long as there is somebody to look at them, -1 .. 1.
     fn breath_of(&mut self, d: &Drive, dt: f32) -> f32 {
@@ -961,10 +1207,11 @@ impl Animator {
     }
 
     /// Bend the back and the shoulders, as little as will do, until all that has to be somewhere is there; and what is still missing after that, the seat gives.
-    /// `was_of`, `gave` and `slip`: how all of that was a moment ago, and how far it had to give. That is where this begins, and nothing springs back all at once.
+    /// `up`: how far they have drawn themselves up. `was_of`, `gave` and `slip`: how all of that was a moment ago, and how far it had to give. That is where this begins, and nothing springs back all at once.
     #[allow(clippy::too_many_arguments)]
-    fn settle(&self, r: &mut [Quat; 7], was_of: &mut [Quat; 7], gave: &mut [Quat; 7], slip: &mut Vec3, aims: &mut [Aim], dt: f32, fresh: bool) {
-        let local = BACK.map(|b| self.rest.local(b.i()));
+    fn settle(&self, r: &mut [Quat; 7], was_of: &mut [Quat; 7], gave: &mut [Quat; 7], slip: &mut Vec3, up: Vec3, aims: &mut [Aim], dt: f32, fresh: bool) {
+        let mut local = BACK.map(|b| self.rest.local(b.i()));
+        local[0] += up;
         let laid = |r: &[Quat; 7], slip: Vec3| {
             let (mut p, mut q) = ([Vec3::ZERO; 7], [Quat::IDENTITY; 7]);
             (p[0], q[0]) = (local[0] + slip, r[0]);
@@ -1074,16 +1321,20 @@ impl Animator {
                 let on = BACK.iter().position(|x| *x == par).unwrap_or(0);
                 let off = self.rest.at(a) - self.rest.at(par);
                 let [l1, l2] = long[i];
+                // (a cuff on a chain gives so far)
+                let play = h.play[i] * 32.0;
                 let (least, most) = if p.on == a { (0.0, 0.0) } else if p.on == b { (l1 * 0.996, l1) } else if p.on == c { ((l1 - l2).abs() + 0.06 * l1, (l1 + l2) * 0.9985) } else if i < 2 && p.on == B::arm(side_of(i))[4] { ((l1 - l2).abs() * 0.5, (l1 + l2) * 0.9985 + (self.rest.at(c) - self.rest.at(p.on)).length()) } else { continue };
-                aims.push(Aim { on, off, at, least, most, firm });
+                aims.push(Aim { on, off, at, least: if p.on == c { (least - play).max(0.0) } else { least }, most: if p.on == c { most + play } else { most }, firm });
             }
         }
         let mut r = BACK.map(|b| pose.rot[b.i()]);
-        self.settle(&mut r, &mut g.back, &mut g.gave, &mut g.slip, &mut aims, dt, g.fresh);
+        // (whoever draws themselves up by what has their wrists comes up as far as that; and the arms have to do it)
+        let up = Vec3::Y * (-g.want.sinks * k * tone).clamp(-h.lifts * 32.0, h.lifts * 32.0);
+        self.settle(&mut r, &mut g.back, &mut g.gave, &mut g.slip, up, &mut aims, dt, g.fresh);
         for (b, q) in BACK.into_iter().zip(r) {
             pose.rot[b.i()] = q;
         }
-        pose.shift = g.slip;
+        pose.shift = g.slip + up;
         if fold > 0.0 {
             for b in BACK {
                 if let Some(q) = ball(b) { pose.rot[b.i()] = pose.rot[b.i()].slerp(q, fold); }
@@ -1117,6 +1368,8 @@ impl Animator {
             let might = if h.numb(Seat::Torso) { ease(h.fight / 0.13) } else { tone }.min(fuse).max((d.signs.current > 0.5) as i32 as f32) * works as i32 as f32 * heard * (1.0 - d.woe.limp[i].clamp(0.0, 1.0)) * (1.0 - 0.45 * ill);
             // ---- as its works have it
             let mut goal = g.want.limb[i];
+            // (whoever sits there has their legs before them, and little to do with them)
+            if !arm && h.sits > 0.0 { goal = [goal[0] * 0.2, goal[1] * 0.25, 0.0, goal[3] * 0.25]; }
             for (n, a) in goal.iter_mut().enumerate() {
                 *a += shakes(g.clock, 8.2, (i * 5 + n) as f32) * (g.want.jitter * 1.4 + 2.2 * ill * ill);
             }
@@ -1195,19 +1448,24 @@ impl Animator {
             let mut firm = 0.0f32;
             if let Some(p) = pin(c) {
                 (to, firm) = (own(p.at), p.firm.clamp(0.0, 1.0));
+                // (a strap gives, for whoever makes something of it; a clamp does not, the less the further it has shut)
+                if !arm { firm *= 1.0 - 0.6 * g.want.kicks[i - 2] * (1.0 - ease((firm - 0.70) / 0.28)); }
             }
             if let (true, Some((at, w, long))) = (arm, hands.get(i).copied().flatten()) {
                 (to, firm) = (at - (at - root).normalize_or(Vec3::NEG_Y) * long, w.clamp(0.0, 1.0));
             }
             let joint = pin(b).map(|p| (own(p.at), p.firm.clamp(0.0, 1.0)));
             let before = q.p;
-            if firm < 0.999 {
+            // (what has them by a chain has them only as far as that goes: within it a hand is their own)
+            let play = h.play[i];
+            if firm < 0.999 || play > 0.0 {
                 // (whoever is first seen there has been hanging there for a while)
                 let warm = if g.fresh && g.from.is_none() { 14 } else { 0 };
                 for _ in 0..warm { f.step(q, 0.1); }
                 f.step(q, dt);
             }
             let (mid, end) = (from(q.p[0]), from(q.p[1]));
+            if play > 0.0 && firm > 0.0 { to += (end - to).clamp_length_max(play * 32.0); }
 
             // ---- which way it is bent: as it falls, or as it would be with its end held; and that does not change all at once
             let there_ = end.lerp(to, firm);
@@ -1256,10 +1514,20 @@ impl Animator {
             }
             // (under a skirt legs stay together, and under it, whatever has hold of them and whatever they do about it: nobody's skirt goes up in here)
             let hem = !arm && self.cloth.is_some();
-            if hem { u = under_the_hem(base, side, u, &HEM[0]); }
+            let sits = if arm { 0.0 } else { ease(h.sits) };
+            // (on a seat a thigh lies on that, level, one beside the other; and what is below the knee hangs, as far as nothing has it)
+            if sits > 0.0 { u = part_way(u, base * Vec3::new(0.0, -0.06, -1.0).normalize(), sits); }
+            if hem { u = under_the_hem(base, side, u, &[HEM[0][0], HEM[0][1] + (1.51 - HEM[0][1]) * sits, HEM[0][2]]); }
+            // (torn at by something that has only half got hold of it a limp arm flies about; but no faster than that)
+            let (was, reined) = (q.way.map(|w| base * w), arm && !begins && !g.fresh && firm < 0.98 && joint.is_none());
+            if reined { u = towards(was[0], u, 22.0 * dt); }
             let mid = root + u * ru.length();
             v = part_way(v, (there_ - mid).normalize_or(v), if firm > 0.0 { ease(firm) } else { 0.0 });
+            // (an elbow that has been set stays as it has been set, as far as nothing has the wrist)
+            if let Some(e) = Some(i).filter(|_| arm).and_then(|i| h.bent[i][0]) { v = part_way(v, Quat::from_axis_angle(hinge.normalize_or(base * Vec3::X), e.to_radians()) * u, 1.0 - ease(firm)); }
             if hem { v = under_the_hem(base, side, v, &HEM[1]); }
+            if reined { v = towards(was[1], v, 26.0 * dt); }
+            q.way = [base.inverse() * u, base.inverse() * v];
             let end = mid + v * rl.length();
             let l = {
                 let f = beside(hinge.cross(u), u).normalize_or(folds_to(u));
@@ -1289,7 +1557,7 @@ impl Animator {
             if arm {
                 let [_, _, _, ha, fi, tb] = B::arm(side);
                 let shut = g.want.end[i].clamp(0.0, 1.0);
-                let mut hand = rx(10.0 * drifts(g.clock * 1.7, 50.0 + i as f32) + jit) * rz(-side * 6.0);
+                let mut hand = rx(10.0 * drifts(g.clock * 1.7, 50.0 + i as f32) + jit) * rz(-side * 6.0) * own::wrist_of(g.want.wrist[i], side);
                 if let Some((_, fingers, palm, _)) = sent.filter(|_| on > 0.01) {
                     hand = hand.slerp(clamp_rot(l.lower.inverse() * self.palmed(fingers, palm, side), 1.35), on);
                 }
@@ -1303,7 +1571,24 @@ impl Animator {
                     pose.rot[ha.i()] = pose.rot[ha.i()].slerp((l.lower.inverse() * to * own).normalize(), w.clamp(0.0, 1.0));
                 }
                 let shut = h.fist[i].unwrap_or(shut * might);
-                pose.rot[tb.i()] = rz(-side * grip * 0.45) * ry(side * 30.0 * shut);
+                let (own, k) = g.want.thumb[i];
+                let thumb = rz(-side * grip * 0.45) * ry(side * 30.0 * shut);
+                pose.rot[tb.i()] = if h.fist[i].is_some() { thumb } else { thumb.slerp(rz(-side * (8.0 + 78.0 * own) * 0.45) * ry(side * 30.0 * own), k * might) };
+                // ---- one that has been set, joint by joint, and one whose palm is turned somewhere
+                let set = &h.bent[i];
+                if let Some(w) = set[1] { pose.rot[ha.i()] = rz(-side * w); }
+                if let Some(f) = set[2] { pose.rot[fi.i()] = rz(-side * f); }
+                if let Some(t) = set[3] { pose.rot[tb.i()] = rz(-side * t) * ry(side * 30.0 * t / 40.0); }
+                if let Some((to, much)) = h.palm[i] {
+                    let to = (turn.inverse() * to).normalize_or(Vec3::NEG_Y);
+                    let fingers = (way - to * way.dot(to) * 0.96).normalize_or(base * Vec3::NEG_Z);
+                    let q = pose.rot[ha.i()].slerp(clamp_rot(l.lower.inverse() * self.palmed(fingers, to, side), 2.6), much.clamp(0.0, 1.0));
+                    // (most of that is a matter of the forearm, and not of the wrist)
+                    let twist = { let t = 2.0 * q.y.atan2(q.w); (t + PI).rem_euclid(TAU) - PI } * 0.8;
+                    let set = set[1].map_or(Quat::IDENTITY, |w| rz(-side * w));
+                    pose.rot[b.i()] *= Quat::from_rotation_y(twist);
+                    pose.rot[ha.i()] = Quat::from_rotation_y(-twist) * q * set;
+                }
             } else {
                 let [_, _, ft, toe] = B::leg(side);
                 let limp = clamp_rot(falls, 0.35) * rx(-34.0);
@@ -1383,7 +1668,7 @@ impl Make {
         if l.limb.seat == Seat::Torso {
             for (p, o) in parts[2..].iter_mut().zip(&l.on) { *p = o.as_ref().map(|o| o.into()); }
         }
-        Make { class: l.limb.class, go: crate::droid::Go::Not, gear: l.limb.model().gear, parts, servo: 0.0, poise: 0.0, tempo: 0.0, ghost: false, charge: 0.0, on: false, boot: 0.0, dread: 0.0, left: false, held: false, turn: None }
+        Make { class: l.limb.class, model: l.limb.model, go: crate::droid::Go::Not, gear: l.limb.model().gear, parts, servo: 0.0, poise: 0.0, tempo: 0.0, ghost: false, charge: 0.0, on: false, boot: 0.0, dread: 0.0, left: false, held: false, turn: None }
     }
 }
 
@@ -1404,6 +1689,10 @@ pub struct Shed {
     was: Option<(Vec3, Vec3)>,
     /// seconds since
     pub t: f32,
+    /// what its hand was in the habit of doing, if it was one of those that are never quite still
+    on: Option<Box<own::Doing>>,
+    /// which of its joints have been set, and stay so
+    set: [bool; 4],
 }
 impl Shed {
     /// Its bones after the one it was on by: elbow, wrist, fingers, thumb; knee, ankle and toes.
@@ -1415,7 +1704,14 @@ impl Shed {
     pub fn of(a: &Animator, seat: Seat, lies: &Pose) -> Shed {
         let b = Shed::bones(seat);
         let of = |p: &Pose| [1, 2, 3, 4].map(|n| p.rot[b[n].i()]);
-        Shed { seat, rest: [a.rest.at(b[1]) - a.rest.at(b[0]), a.rest.at(b[2]) - a.rest.at(b[1])], rot: of(&a.pose), goal: of(lies), bent: 0.0, speed: 0.0, was: None, t: 0.0 }
+        Shed { seat, rest: [a.rest.at(b[1]) - a.rest.at(b[0]), a.rest.at(b[2]) - a.rest.at(b[1])], rot: of(&a.pose), goal: of(lies), bent: 0.0, speed: 0.0, was: None, t: 0.0, on: a.hand_goes_on(seat).map(Box::new), set: [false; 4] }
+    }
+    /// It goes on holding what it held: bent like that and shut like that, as in [`Hold::bent`]. What nobody says anything of lies as it would have.
+    pub fn holds(&mut self, bent: &[Option<f32>; 4]) {
+        if !self.seat.arm() { return; }
+        let side = self.seat.side();
+        let of = [bent[0].map(rx), bent[1].map(|w| rz(-side * w)), bent[2].map(|f| rz(-side * f)), bent[3].map(|t| rz(-side * t) * ry(side * 30.0 * t / 40.0))];
+        for (n, q) in of.into_iter().enumerate() { if let Some(q) = q { self.goal[n] = q; self.set[n] = true; } }
     }
     /// It came off long ago, and lies as it lies.
     pub fn settle(&mut self) {
@@ -1445,20 +1741,31 @@ impl Shed {
             let next = self.rot[0] * Quat::from_rotation_x(step);
             let bend = fold_of(next);
             let (lo, hi) = if arm { (0.02, 2.4) } else { (-2.5, -0.02) };
-            if bend < lo && step < 0.0 || bend > hi && step > 0.0 { self.speed *= -0.15; } else { self.rot[0] = next; }
+            if self.set[0] || bend < lo && step < 0.0 || bend > hi && step > 0.0 { self.speed *= -0.15; } else { self.rot[0] = next; }
         }
         let k = 1.0 - (-dt / 0.45).exp();
         // (sideways it is only as it will be)
         let q1 = self.rot[0];
-        self.rot[0] = Quat::from_rotation_x(fold_of(q1)).slerp(q1, (-dt / 0.6).exp()).normalize();
+        self.rot[0] = if self.set[0] { q1.slerp(self.goal[0], k) } else { Quat::from_rotation_x(fold_of(q1)).slerp(q1, (-dt / 0.6).exp()).normalize() };
         for n in 1..4 {
             self.rot[n] = self.rot[n].slerp(self.goal[n], k);
         }
-        // there is something left in it that has not heard yet: the hand opens and shuts
+        // there is something left in it that has not heard yet: the hand opens and shuts, or does what it has always done
         let late = ease((self.t - 0.7) / 0.5) * (1.0 - ease((self.t - 6.5) / 2.0));
-        if late > 0.0 && arm {
-            let s = (self.t * 1.9).sin().max(0.0).powi(2) * late;
-            self.rot[2] = self.rot[2].slerp(rz(-self.seat.side() * 82.0), s * 0.6);
+        if late > 0.0 && arm && !self.set[2] {
+            let (side, i) = (self.seat.side(), (self.seat == Seat::ArmR) as usize);
+            if let Some(o) = &mut self.on {
+                // (slower and slower)
+                o.step(dt * (1.15 - 0.09 * self.t).max(0.4));
+                let n = o.now();
+                let ((f, k), (t, l)) = (n.fist(i), n.thumb(i));
+                self.rot[1] = self.rot[1].slerp(own::wrist_of(n.wrist(i), side), (late * 0.5).min(1.0));
+                self.rot[2] = self.rot[2].slerp(rz(-side * (8.0 + 78.0 * f)), k * late);
+                self.rot[3] = self.rot[3].slerp(rz(-side * (8.0 + 78.0 * t) * 0.45) * ry(side * 30.0 * t), l * late);
+            } else {
+                let s = (self.t * 1.9).sin().max(0.0).powi(2) * late;
+                self.rot[2] = self.rot[2].slerp(rz(-side * 82.0), s * 0.6);
+            }
         }
     }
     /// Where its two joints are, in the world: elbow and wrist, knee and ankle.
@@ -1491,17 +1798,17 @@ fn between(a: Quat, b: Quat) -> Vec3 {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::super::gait::tests::{drive, one, sorts, whole, FLAT};
     use super::*;
     use crate::droid::code::Cast;
     use crate::droid::form::{self, Figure};
     use crate::droid::{book, Droid};
 
-    const DT: f32 = 1.0 / 60.0;
+    pub const DT: f32 = 1.0 / 60.0;
 
     /// Every model there is, whole.
-    fn everybody() -> Vec<(String, Droid)> {
+    pub fn everybody() -> Vec<(String, Droid)> {
         let mut r = Rng::new(612);
         let mut v = vec![];
         for c in Class::ALL {
@@ -1512,11 +1819,11 @@ mod tests {
         v
     }
     /// Some place in the world, turned any way, for a machine to stand in.
-    fn somewhere(n: usize) -> Affine3A {
+    pub fn somewhere(n: usize) -> Affine3A {
         Affine3A::from_rotation_translation(Quat::from_rotation_y(n as f32 * 1.7), Vec3::new(12.0 + n as f32, 66.0, -7.0))
     }
     /// Where a joint of theirs is in the world.
-    fn at(a: &Animator, b: B) -> Vec3 {
+    pub fn at(a: &Animator, b: B) -> Vec3 {
         a.node().expect("held").transform_point3(a.frames.pos(b) / 32.0)
     }
     /// Clamps on whatever there is of them that can be clamped, where it would be if they hung there quietly: `how` picks which, and which way the arms are.
@@ -1539,7 +1846,7 @@ mod tests {
         if a.has_trunk() && how % 4 == 2 { v.push(pin(B::Neck, a.rest.at(B::Neck))) }
         v
     }
-    fn go(a: &mut Animator, m: &Make, secs: f32, hold: &mut dyn FnMut(f32) -> Hold, feel: &dyn Fn(&mut Drive), see: &mut dyn FnMut(&Animator, f32)) {
+    pub fn go(a: &mut Animator, m: &Make, secs: f32, hold: &mut dyn FnMut(f32) -> Hold, feel: &dyn Fn(&mut Drive), see: &mut dyn FnMut(&Animator, f32)) {
         let mut d = drive(&FLAT, m, Stance::Stand);
         feel(&mut d);
         for n in 0..(secs / DT) as i32 {
@@ -1653,16 +1960,22 @@ mod tests {
             let x = if t > 4.0 { ((t - 4.0) * 5.0).sin() * 1.2 } else { 0.0 };
             Affine3A::from_rotation_translation(Quat::from_rotation_z((t - 5.5).clamp(0.0, 1.0) * 3.1) * Quat::from_rotation_y((t - 4.0).max(0.0) * 3.0), start + Vec3::new(x, y, 0.0))
         };
-        let (mut up, mut n) = ((0.0f32, 0.0f32), 0);
-        go(&mut a, &m, 8.0, &mut |t| Hold { seat: falls(t), fight: 0.8, ..Default::default() }, &|d| d.mood.fear = 0.8, &mut |a, t| {
-            let (hips, back) = (a.frames.pos(B::Pelvis), a.frames.rot(B::Pelvis).inverse());
-            for k in (0..crate::body::drape::COLS).map(|c| B::knot(c, crate::body::drape::ROWS)) {
-                let share = (back * (a.frames.pos(k) - hips)).y / (a.rest.at(k) - a.rest.at(B::Pelvis)).y;
-                n += 1;
-                if 1.0 - share > up.0 { up = (1.0 - share, t); }
-            }
-        });
-        assert!(n > 1000 && up.0 < 0.4, "the hem comes up {:.0} hundredths of the way to the hips after {:.1} s", up.0 * 100.0, up.1);
+        // (from near by, and so far off that nobody sees how it falls)
+        for far in [false, true] {
+            a.far = far;
+            a.held_by(None);
+            let (mut up, mut n) = ((0.0f32, 0.0f32), 0);
+            go(&mut a, &m, 8.0, &mut |t| Hold { seat: falls(t), fight: 0.8, ..Default::default() }, &|d| d.mood.fear = 0.8, &mut |a, t| {
+                let (hips, back) = (a.frames.pos(B::Pelvis), a.frames.rot(B::Pelvis).inverse());
+                for k in (0..crate::body::drape::COLS).map(|c| B::knot(c, crate::body::drape::ROWS)) {
+                    let share = (back * (a.frames.pos(k) - hips)).y / (a.rest.at(k) - a.rest.at(B::Pelvis)).y;
+                    n += 1;
+                    if 1.0 - share > up.0 { up = (1.0 - share, t); }
+                }
+            });
+            assert!(n > 1000 && up.0 < 0.4, "the hem comes up {:.0} hundredths of the way to the hips after {:.1} s; far off: {far}", up.0 * 100.0, up.1);
+        }
+        a.far = false;
         let mut apart = 0.0f32;
         go(&mut a, &m, 5.0, &mut |_| Hold { seat: falls(0.0), fight: 1.0, fold: 0.7, ..Default::default() }, &|d| d.mood.fear = 0.8, &mut |a, t| if t > 0.5 {
             let way = |side: f32| { let [t, k, ..] = B::leg(side); a.frames.pos(k) - a.frames.pos(t) };
@@ -1746,8 +2059,8 @@ mod tests {
             let (mut a, m) = one(&d, &Cast::plain(), 3);
             let seat = somewhere(1);
             let pins: Vec<Pin> = if a.has_arm(0) { a.held_by(Some(Hold { seat, ..Default::default() })); a.update(DT, &drive(&FLAT, &m, Stance::Stand)); clamps(&a, &seat, 2).into_iter().filter(|p| p.on == B::HandL).collect() } else { vec![] };
-            let (mut had, mut last, mut busy, mut all) = ([0usize; 10], (-1i64, Effort::Listen), 0.0f32, 0.0f32);
-            go(&mut a, &m, 60.0, &mut |_| Hold { seat, pins: pins.clone(), fight: 1.0, sees: Some(Vec3::from(seat.translation) + Vec3::new(0.4, 0.6, -0.6)), ..Default::default() }, &|d| d.mood.fear = 0.6, &mut |a, _| {
+            let (mut had, mut last, mut busy, mut all) = ([0usize; KINDS], (-1i64, Effort::Listen), 0.0f32, 0.0f32);
+            go(&mut a, &m, 240.0, &mut |_| Hold { seat, pins: pins.clone(), fight: 1.0, sees: Some(Vec3::from(seat.translation) + Vec3::new(0.4, 0.6, -0.6)), ..Default::default() }, &|d| d.mood.fear = 0.6, &mut |a, _| {
                 let b = a.grip.as_ref().unwrap().bout;
                 all += DT;
                 if b.what != Effort::Listen { busy += DT; }
@@ -1759,11 +2072,14 @@ mod tests {
             });
             assert!(had.iter().filter(|n| **n > 0).count() >= 6, "{class:?}: {had:?}");
             assert!(busy > 0.45 * all, "{class:?} fights with all it has for {busy:.0} s of {all:.0}");
-            ways.push(had.map(|n| n as f32 / had.iter().sum::<usize>() as f32));
+            // (how often they rest, and how often each does what only that one does, is another matter: of the rest of it)
+            let of = |k: usize| k != Effort::Listen as usize && k != Effort::Own as usize;
+            let all = (0..KINDS).filter(|k| of(*k)).map(|k| had[k]).sum::<usize>().max(1) as f32;
+            ways.push((0..KINDS).map(|k| if of(k) { had[k] as f32 / all } else { 0.0 }).collect::<Vec<f32>>());
         }
         for i in 0..5 {
             for j in 0..i {
-                let far = (0..10).map(|k| (ways[i][k] - ways[j][k]).abs()).sum::<f32>();
+                let far = (0..KINDS).map(|k| (ways[i][k] - ways[j][k]).abs()).sum::<f32>();
                 assert!(far > 0.35, "{:?} and {:?} go about it alike: {:.2?} {:.2?}", Class::ALL[i], Class::ALL[j], ways[i], ways[j]);
             }
         }
@@ -1772,20 +2088,81 @@ mod tests {
     /// The less there is left in them the less they move, down to nothing.
     #[test]
     fn as_much_as_there_is_in_them() {
-        let d = Droid::new(Class::Nandroid, 0, &mut Rng::new(8));
-        let much = |fight: f32| {
-            let (mut a, m) = one(&d, &Cast::plain(), 3);
+        // (four of them: what each happens to be in the middle of is not the point)
+        let much = |fight: f32| (0..4u64).map(|k| {
+            let d = Droid::new(Class::Nandroid, 0, &mut Rng::new(8 + k));
+            let (mut a, m) = one(&d, &Cast::plain(), 3 + k);
             let seat = somewhere(1);
             let (mut way, mut was) = (0.0f32, None::<[Vec3; 4]>);
-            go(&mut a, &m, 20.0, &mut |_| Hold { seat, fight, ..Default::default() }, &|d| d.mood.fear = 0.6, &mut |a, t| if t > 4.0 {
+            go(&mut a, &m, 28.0, &mut |_| Hold { seat, fight, ..Default::default() }, &|d| d.mood.fear = 0.6, &mut |a, t| if t > 4.0 {
                 let now = [B::HandL, B::HandR, B::FootL, B::FootR].map(|b| at(a, b));
                 if let Some(w) = was { way += (0..4).map(|i| (now[i] - w[i]).length()).sum::<f32>() }
                 was = Some(now);
             });
-            way / 64.0
-        };
+            way / 96.0
+        }).sum::<f32>() / 4.0;
         let v = [0.0, 0.15, 0.5, 1.0].map(much);
         assert!(v[0] < 0.02 && v[1] > 0.04 && v[2] > 1.4 * v[1] && v[3] > 1.15 * v[2], "metres a second for each hand and foot: {v:.3?}");
+    }
+
+    /// An arm that has been set, joint by joint, stays as it has been set however they fight it, and goes on holding when it is off; and a palm lies the way it has been turned.
+    #[test]
+    fn a_hand_that_has_been_set_stays_so() {
+        for (k, class) in [Class::Nandroid, Class::Basic, Class::Labor].into_iter().enumerate() {
+            let d = Droid::new(class, 0, &mut Rng::new(8));
+            let (mut a, m) = one(&d, &Cast::plain(), 3);
+            let seat = somewhere(k);
+            let bent = [[Some(70.0), Some(20.0), Some(88.0), Some(40.0)], [None; 4]];
+            let mut most = 0.0f32;
+            go(&mut a, &m, 6.0, &mut |_| Hold { seat, bent, fight: 0.9, ..Default::default() }, &|d| d.mood.fear = 0.7, &mut |a, t| if t > 0.8 {
+                let (sh, el, wr) = (a.frames.pos(B::UArmL), a.frames.pos(B::FArmL), a.frames.pos(B::HandL));
+                let off = (el - sh).angle_between(wr - el).to_degrees() - 70.0;
+                most = most.max(off.abs()).max((a.pose.rot[B::FingL.i()].to_axis_angle().1.to_degrees() - 88.0).abs()).max((a.pose.rot[B::HandL.i()].to_axis_angle().1.to_degrees() - 20.0).abs());
+                // (an elbow folds ahead, and not back)
+                let ahead = a.frames.rot(B::UArmL).inverse() * (wr - el);
+                assert!(ahead.z < 0.0, "{class:?} at {t:.2}: {ahead:.1}");
+            });
+            assert!(most < 1.0, "{class:?}: {most:.1} degrees off");
+            // ---- off, and it goes on holding
+            let l = d.limbs[0].clone().expect("an arm");
+            let mut s = Shed::of(&a, Seat::ArmL, &form::slack(&l.into()));
+            s.holds(&bent[0]);
+            for n in 0..300 { s.step(&Affine3A::from_translation(Vec3::new((n as f32 * 0.05).sin() * 0.3, 60.0, 0.0)), DT); }
+            assert!((s.rot[0].to_axis_angle().1.to_degrees() - 70.0).abs() < 1.0 && (s.rot[2].to_axis_angle().1.to_degrees() - 88.0).abs() < 1.0, "{class:?}: {:?}", s.rot);
+            // ---- and flat on a table, the wrist held there
+            let down = Vec3::NEG_Y;
+            let on = Vec3::from(seat.translation) + seat.transform_vector3(Vec3::new(-0.20, 0.12, -0.42) * a.shape.s);
+            go(&mut a, &m, 3.0, &mut |_| Hold { seat, pins: vec![Pin { on: B::HandL, off: Vec3::ZERO, at: on, firm: 1.0 }], palm: [Some((down, 1.0)), None], fight: 0.4, ..Default::default() }, &|_| {}, &mut |a, t| if t > 1.0 {
+                let r = a.frames.rot(B::HandL);
+                let palm = a.node().unwrap().transform_vector3(r * Vec3::X);
+                assert!(palm.dot(down) > 0.9, "{class:?} at {t:.2}: the palm looks {palm:.2}");
+            });
+        }
+    }
+
+    /// Whoever sits in a machine sits as one does: their thighs before them, level and side by side, their feet under their knees, and what they wear lies over that and hangs down before it.
+    #[test]
+    fn whoever_has_a_seat_sits_on_it() {
+        for skirt in [false, true] {
+            let mut r = Rng::new(31);
+            let (c, d) = (Cast::of(&crate::droid::founder(Class::Nandroid, &mut r)), Droid::new(Class::Nandroid, 0, &mut r));
+            let mut s = Figure::of(&d, c, 1.0).shape();
+            if skirt { s.drape = Some(crate::body::drape::Drape { from: 13.0, len: 14.0, flare: 0.7, stiff: 0.4, under: [0.0; 2], bell: false }); }
+            let (mut a, m) = (Animator::new(s, Style::of(false, 0.5, 0.4, 0.6), true, 5), Make::of(&d, &c));
+            let seat = somewhere(1);
+            go(&mut a, &m, 4.0, &mut |_| Hold { seat, sits: 1.0, fight: 0.6, ..Default::default() }, &|d| d.mood.fear = 0.5, &mut |a, t| if t > 0.8 {
+                let back = a.frames.rot(B::Pelvis).inverse();
+                let of = |b: B| back * a.frames.pos(b);
+                let k = [B::ShinL, B::ShinR].map(of);
+                let h = [B::ThighL, B::ThighR].map(of);
+                for i in 0..2 { let w = (k[i] - h[i]).normalize(); assert!(w.z < -0.95 && w.y.abs() < 0.25, "{skirt} at {t:.2}: a thigh goes {w:.2}"); }
+                assert!((k[0].x - k[1].x).abs() < (h[0].x - h[1].x).abs() + 1.0, "{skirt}: the knees are {:.1} apart, the hips {:.1}", (k[0].x - k[1].x).abs(), (h[0].x - h[1].x).abs());
+                if skirt {
+                    // (the hem hangs before the knees, and not above them)
+                    for c in 0..crate::body::drape::COLS { let q = of(B::knot(c, crate::body::drape::ROWS)); assert!(q.y < k[0].y + 3.5 * a.shape.s, "at {t:.2} the hem is {:.1} over the knee", q.y - k[0].y); }
+                }
+            });
+        }
     }
 
     /// A limb that comes off is where it was, in the turn and the bend it had, corner for corner; and goes on from there without a jump.
@@ -1946,8 +2323,8 @@ mod tests {
                 a.update(DT, &e);
                 assert!(whole(&a));
                 let now = all(&a, &a.node().unwrap());
-                let far = was.iter().zip(&now).map(|(a, b)| (*a - *b).length()).fold(0.0, f32::max);
-                assert!(far < 0.16 * a.shape.s.max(1.0), "{class:?}: {:.0} cm in a picture, {t:.2} s after", far * 100.0);
+                let (far, which) = was.iter().zip(&now).enumerate().map(|(i, (a, b))| ((*a - *b).length(), i)).fold((0.0, 0), |a, b| if b.0 > a.0 { b } else { a });
+                assert!(far < 0.16 * a.shape.s.max(1.0), "{class:?}: {:?} goes {:.0} cm in a picture, {t:.2} s after, {}", B::from_index(which + 1), far * 100.0, a.doing());
                 if n == 0 { assert!(far < 0.07 * a.shape.s.max(1.0), "{class:?}: {:.1} cm in the very first", far * 100.0); }
                 (most, was) = (most.max(far), now);
             }
@@ -2065,5 +2442,25 @@ mod tests {
         let (plain, held) = (time(false), time(true));
         eprintln!("{plain:.1} us for one who hangs by the wrists, {held:.1} for one who is held");
         assert!(held < 2.6 * plain + 60.0, "{held:.0} against {plain:.0}");
+        // ---- and whoever wears a skirt, near by, and so far off that nobody sees how it falls
+        let mut r = Rng::new(31);
+        let (c, d) = (Cast::of(&crate::droid::founder(Class::Nandroid, &mut r)), Droid::new(Class::Nandroid, 0, &mut r));
+        let mut s = Figure::of(&d, c, 1.0).shape();
+        s.drape = Some(crate::body::drape::Drape { from: 13.0, len: 14.0, flare: 0.7, stiff: 0.4, under: [0.0; 2], bell: false });
+        let time = |far: bool| {
+            let (mut a, m) = (Animator::new(s.clone(), Style::of(false, 0.5, 0.4, 0.6), true, 5), Make::of(&d, &c));
+            a.far = far;
+            (0..40).map(|_| {
+                let t = std::time::Instant::now();
+                for _ in 0..25 {
+                    a.held_by(Some(Hold { seat, fight: 0.5, ..Default::default() }));
+                    a.update(DT, &drive(&FLAT, &m, Stance::Stand));
+                }
+                t.elapsed().as_secs_f32() * 1e6 / 25.0
+            }).fold(f32::MAX, f32::min)
+        };
+        let (near, far) = (time(false), time(true));
+        eprintln!("{near:.1} us for one in a skirt, {far:.1} beyond eight metres");
+        assert!(far < 0.6 * near, "{far:.0} against {near:.0}");
     }
 }

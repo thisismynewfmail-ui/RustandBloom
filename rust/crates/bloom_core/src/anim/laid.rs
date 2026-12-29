@@ -163,9 +163,10 @@ mod tests {
                     let m = told(&m, lie);
                     let mut d = drive(&FLAT, &m, Stance::Stand);
                     (d.pos, d.yaw) = (Vec3::new(12.0, 65.0, -7.0), yaw);
-                    // (it looks straight ahead, so that there is nothing to lean to)
+                    // (it looks straight ahead, so that there is nothing to lean to; and has nothing of its own to do)
                     d.gaze = Some(d.pos + Vec3::Y * 0.2 + turn_of(lie) * Vec3::NEG_Z * 4.0);
                     for _ in 0..40 {
+                        a.leaves_it(9.0);
                         a.update(1.0 / 60.0, &d);
                     }
                     let at = drawn(&a, &node(&a, lie, yaw));

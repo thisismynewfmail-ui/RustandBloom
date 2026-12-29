@@ -1009,8 +1009,9 @@ impl Animator {
         fr = Frames::solve(&self.rest, q);
         // the head held up, to see where they are going; and let down again between one pull and the next
         let lie = w.live(Fuse::Neck);
+        let nod = w.own.as_ref().map_or([0.0; 3], |o| o.now().head());
         self.works = Some(w);
-        self.look(q, &fr, dt, d, [-10.0 + 6.0 * (1.0 - up) + 2.0 * (t * 1.1).sin(), 0.0, 5.0 * round], Vec3::ZERO);
+        self.look(q, &fr, dt, d, [-10.0 + 6.0 * (1.0 - up) + 2.0 * (t * 1.1).sin() + nod[0], nod[1], 5.0 * round + nod[2]], Vec3::ZERO);
         if lie < 0.99 {
             // (on its cheek)
             for (b, e) in [(B::Neck, [-12.0, 24.0, 4.0]), (B::Head, [-6.0, 42.0, 6.0])] {
@@ -1063,8 +1064,12 @@ impl Animator {
         let zh = trunk * 0.5;
         q.shift = Vec3::new(0.35 * k * ph.sin() * going, hip + (rest.y - self.rest.at(B::ThighL).y) + bob - rest.y, zh - rest.z - 4.0 * k * sit);
         q.rot[B::Pelvis.i()] = euler([90.0 - rake + 5.0 * sit, 3.0 * ph.cos() * going, 2.4 * ph.sin() * going]);
-        q.rot[B::Spine.i()] = euler([-3.0 + 3.0 * (2.0 * ph).sin() * quick * going + 9.0 * sit, -3.0 * ph.cos() * going, 0.0]);
+        // (and what only this one does: as much of it as a back has that bears on both ends)
+        let own = w.own.as_ref().map_or(Default::default(), |o| *o.now());
+        let (back, nod) = (own.back().map(|v| 0.4 * v), own.head());
+        q.rot[B::Spine.i()] = euler([-3.0 + 3.0 * (2.0 * ph).sin() * quick * going + 9.0 * sit + back[0], -3.0 * ph.cos() * going + back[1], back[2]]);
         q.rot[B::Chest.i()] = euler([-4.0 - ribs + 8.0 * sit, -2.0 * ph.cos() * going, -2.0 * ph.sin() * going]);
+        q.shift.y -= own.drop() * 0.7 * k;
         let mut fr = Frames::solve(&self.rest, q);
         // ---- four feet
         let flat = Vec3::new(d.vel.x, 0.0, d.vel.z);
@@ -1138,7 +1143,7 @@ impl Animator {
         fr = Frames::solve(&self.rest, q);
         let neck = w.live(Fuse::Neck);
         self.works = Some(w);
-        self.look(q, &fr, dt, d, [-8.0 * (1.0 - sit), 0.0, 0.0], Vec3::ZERO);
+        self.look(q, &fr, dt, d, [-8.0 * (1.0 - sit) + nod[0], nod[1], nod[2]], Vec3::ZERO);
         if neck < 0.99 {
             // (its chin on the ground, and its head a little to one side)
             let to = clamp_rot(Frames::solve(&self.rest, q).rot(B::Chest).inverse() * euler([13.0, 12.0, 14.0]), 1.9);
@@ -1169,6 +1174,7 @@ impl Animator {
         let round = (hx + hy + hz) / 3.0 / 32.0;
         // (and what something has hold of has only so much play)
         let live = w.live(Fuse::Neck) * self.head_free();
+        let own = w.own.as_ref().map_or(Vec3::ZERO, |o| Vec3::from(o.now().head())) * live;
         let g = &mut w.gait;
         // ---- thrown, kicked, or set down: how it lies
         let was = g.was.replace(d.pos).unwrap_or(d.pos);
@@ -1224,6 +1230,9 @@ impl Animator {
         cock.x += 9.0 * (1.0 - w.power[Fuse::Neck as usize]) * stands as i32 as f32;
         let nod = [self.clip_head(0), self.clip_head(1), self.clip_head(2)];
         cock += Vec3::new(nod[0], nod[1], nod[2]) * 0.30 * live;
+        // (and what only this one does, that is written for as much as a neck like that can do; and one that has come to lie on its cheek can do little enough of it)
+        let own = Vec3::new(own.x, own.y.clamp(-34.0, 34.0), own.z);
+        cock += if stands { own } else { (own * 0.35).clamp_length_max(7.0) };
         let shake = self.reels.take;
         cock += Vec3::new(shake.head[0], shake.head[1], shake.head[2]) * 0.35;
         if stands {

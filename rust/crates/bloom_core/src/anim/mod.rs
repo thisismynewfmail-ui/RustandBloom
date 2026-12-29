@@ -5,14 +5,17 @@ pub mod beast;
 pub mod chain;
 pub mod clip;
 pub mod cloth;
+pub mod common;
 pub mod expr;
 pub mod gait;
 pub mod grasp;
+pub mod habit;
 pub mod held;
 pub mod ik;
 pub mod laid;
 pub mod links;
 pub mod mask;
+pub mod own;
 pub mod reel;
 pub mod servo;
 pub mod wield;
@@ -232,6 +235,10 @@ pub struct Animator {
     plan: servo::Plan,
     /// what makes whoever was put together move as they do. Nobody else has any
     works: Option<Box<servo::Works>>,
+    /// what goes on about them, as far as anybody has said (`own::About`)
+    pub about: own::About,
+    /// whoever hangs there is so far off that nobody sees how their skirt falls: it is only kept off their legs
+    pub far: bool,
     /// half as broad as what they have between their hands, texels: nought, as long as that is no broader than a head
     pub broad: f32,
     /// what has hold of them, if anything has; and how they were when it let go
@@ -342,6 +349,8 @@ impl Animator {
             reels: Default::default(),
             plan: Default::default(),
             works: None,
+            about: Default::default(),
+            far: false,
             broad: 0.0,
             grip: None,
             let_go: None,
@@ -707,6 +716,15 @@ impl Animator {
         if let Some((a, t, w)) = self.old {
             add(a, t, w, true);
         }
+        // (and what only this one does, if it is in the middle of that)
+        let own = self.own_now().unwrap_or_default();
+        for i in 0..3 {
+            let round = own.turn() * [0.0, 0.5, 0.0][i];
+            bk.pel[i] += own.hips()[i] + round;
+            bk.spine[i] += own.back()[i] + round;
+            bk.head[i] += own.head()[i];
+        }
+        (bk.drop, bk.fwd) = (bk.drop + own.drop(), bk.fwd + own.ahead());
 
         // ---- pelvis ----
         let ph = self.phase * TAU;
@@ -724,7 +742,7 @@ impl Animator {
         let mut af = self.aff;
         // what the blow has to say about it, and what they are made of
         let re = self.worked();
-        af.toes += re.toes * (1.0 - sit);
+        af.toes += (re.toes + own.tiptoe()) * (1.0 - sit);
         // left foot leads the phase, so the body rides over it in the first half
         let side_wave = (ph - 0.35).sin();
         let x_walk = -side_wave * walk * (0.75 * st.sway) * k * (1.0 - 0.5 * run);
@@ -761,6 +779,7 @@ impl Animator {
                 add(a, t, w, true);
             }
         }
+        for (i, q) in kick.iter_mut().enumerate() { q.iter_mut().zip(own.foot(i)).for_each(|(a, b)| *a += b); }
         let kick = kick.map(|q| q.map(|v| v * (1.0 - sit)));
         let high = {
             let g = (d.ground)(d.pos.x, d.pos.z, d.pos.y + 0.3).0;
@@ -843,7 +862,7 @@ impl Animator {
 
         // ---- spine ----
         self.breath += dt * TAU * (0.22 + 0.55 * d.signs.exertion + 0.35 * m.arousal());
-        let br = self.breath.sin() * (0.8 + 1.8 * d.signs.exertion + 0.8 * m.fear) * air;
+        let br = self.breath.sin() * (0.8 + 1.8 * d.signs.exertion + 0.8 * m.fear) * air * own.airs();
         // (a clip with a shape of its own is not bent out of it by the mood it is for)
         let mild = 1.0 - 0.6 * self.act_w * (bk.spine[0].abs() + bk.pel[0].abs() > 9.0) as i32 as f32;
         let post = st.slouch * 5.0 + af.curl * mild + 6.0 * d.signs.tired + d.hurt[1] * 16.0;
@@ -862,9 +881,9 @@ impl Animator {
         let fl_q = Quat::from_scaled_axis(flin * 0.5 + re.jolt * 0.42);
         pose.rot[B::Spine.i()] = fl_q * half;
         pose.rot[B::Chest.i()] = fl_q * half;
-        let shrug = [0, 1].map(|i| af.shrug + br * 0.5 + re.shrug[i]);
-        pose.rot[B::ClavL.i()] = ry(-af.open + re.round) * rz(-shrug[0]);
-        pose.rot[B::ClavR.i()] = ry(af.open - re.round) * rz(shrug[1]);
+        let shrug = [0, 1].map(|i| af.shrug + br * 0.5 + re.shrug[i] + own.shoulder(i).0);
+        pose.rot[B::ClavL.i()] = ry(-af.open + re.round + own.shoulder(0).1) * rz(-shrug[0]);
+        pose.rot[B::ClavR.i()] = ry(af.open - re.round - own.shoulder(1).1) * rz(shrug[1]);
 
         // ---- legs ----
         let mut fr = Frames::solve(&self.rest, pose);
@@ -993,6 +1012,7 @@ impl Animator {
         }
         if let Some(m) = d.make {
             self.loose_arms(pose, d, m, ph, walk, run);
+            self.own_arms(pose, &own);
         }
         fr = Frames::solve(&self.rest, pose);
         // the clip has the head, and what is felt has whatever the clip leaves
@@ -1331,6 +1351,10 @@ impl Animator {
                 apply(a, t, w, self, true);
             }
             apply(self.act, self.act_t, self.act_w, self, false);
+            if let Some((p, w, palm, grip, a)) = self.own_hand(i, fr, d, local) {
+                let (q, v) = goal.map_or((p, 0.0), |g| (g.0, g.1 * (1.0 - w)));
+                goal = Some((q.lerp(p, w / (w + v).max(1e-3)), (w + v).min(1.0), palm, grip, a));
+            }
             if let Some(c) = self.clutch {
                 if c.side == i && d.hurt[2 + i] < 0.75 {
                     let w = ease(((c.t + 0.4) / 0.4).min(1.0)).min(1.0);
@@ -1721,16 +1745,19 @@ impl Animator {
             caps.push(Cap { a: fr.pos(sh), b: fr.pos(f), r: s.leg(side, 16.0).hf + 0.9 * k });
         }
         let yaw = Quat::from_rotation_y(d.yaw);
+        let sits = self.grip.as_ref().is_some_and(|g| g.sits());
         let (rest, pose, frames) = (&self.rest, &mut self.pose, &mut self.frames);
         self.chains.step(rest, pose, frames, d.pos, yaw, &caps, d.wind, dt);
         if let Some(c) = &mut self.cloth {
             let bed = d.seat * 32.0;
             let on = match d.stance {
-                Stance::Sit if self.sit.x > 0.5 => Under { floor: 0.0, seat: Some((bed, frames.pos(B::ShinL).z.max(frames.pos(B::ShinR).z) + 5.0 * k, 9.0 * k)), laid: 1.0, held: false },
+                Stance::Sit if self.sit.x > 0.5 => Under { floor: 0.0, seat: Some((bed, frames.pos(B::ShinL).z.max(frames.pos(B::ShinR).z) + 5.0 * k, 9.0 * k)), laid: 1.0, ..Default::default() },
                 Stance::Floor => Under { laid: 1.0, ..Default::default() },
-                Stance::Lie => Under { floor: bed, laid: 1.0, seat: None, held: false },
+                Stance::Lie => Under { floor: bed, laid: 1.0, ..Default::default() },
                 Stance::Side | Stance::Down => Under { floor: bed, ..Default::default() },
-                Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Held => Under { floor: -999.0, held: d.stance == Stance::Held, ..Default::default() },
+                // (in a machine as well, if there is a seat there)
+                Stance::Held if sits => Under { floor: -999.0, seat: Some((frames.pos(B::Pelvis).y - s.torso(18.0).hb * 0.55 - 1.2 * k, frames.pos(B::ShinL).z.max(frames.pos(B::ShinR).z) + 5.0 * k, 9.0 * k)), laid: 1.0, held: true, far: self.far },
+                Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Held => Under { floor: -999.0, held: d.stance == Stance::Held, far: self.far, ..Default::default() },
                 _ => Under::default(),
             };
             c.step(rest, frames, &on, d.pos, yaw, d.vel, d.wind, dt);
@@ -1906,6 +1933,7 @@ impl Animator {
                 self.face.power = if (t * 7.1).fract() < 0.20 { 0.25 } else { 1.72 + 0.28 * (t * 23.0).sin() };
             }
         }
+        self.own_face();
         self.cries(d);
         self.signs_for_mask = d.signs;
         self.masked();
