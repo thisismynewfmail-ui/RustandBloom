@@ -1447,7 +1447,8 @@ mod tests {
         }
         eprintln!("{first} of them in the first town, and {} now; on the benches: {asked:?}, {done} of them done; on their minds: {minds:?}; gone: {gone:?}", kinds(&s));
         in_order(&s);
-        assert!(asked.len() >= 4 && done > 20, "{asked:?} {done}");
+        // (somebody is mended there, a part is mended, and one is fitted. Another colour, or somebody new, is wanted in some forty days and in others not; and nobody is taken apart there any more: that is the scrap works)
+        assert!(asked.len() >= 3 && done > 20, "{asked:?} {done}");
         assert!(minds.len() >= 4, "{minds:?}");
         for (l, makes) in s.houses() {
             if s.lots[&l].staff.is_empty() {

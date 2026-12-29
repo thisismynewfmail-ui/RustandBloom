@@ -155,7 +155,7 @@ func _form(r: Rect2) -> void:
 		if on:
 			UI.icon(self, Vector2(c.position.x + 13, c.get_center().y), "check", 12.0)
 		UI.text(self, Vector2(c.position.x + 28, c.get_center().y + 5), p["name"], 15, UI.GLOW if on else NAME, "label", 0, w - 130.0)
-		UI.text(self, Vector2(c.end.x - 10, c.get_center().y + 5), _coins(p["mint"] if mint else p["price"]), 14, UI.COIN, "label", 2)
+		UI.text(self, Vector2(c.end.x - 10, c.get_center().y + 5), _coins(_asked_for(p)), 14, UI.COIN, "label", 2)
 		hot("kind%d" % i, c, func(): kind = p["kind"]; said = "", p["about"])
 		y += 29.0
 	y += 6.0
@@ -187,7 +187,7 @@ func _form(r: Rect2) -> void:
 	for n in 3:
 		button("told%d" % n, Rect2(x + 120.0 + n * ((w - 120.0) / 3.0), y, (w - 120.0) / 3.0 - 5.0, 28), TOLD[n][0], func(): told = TOLD[n][1], {"on": told == TOLD[n][1], "size": 13})
 	y += 40.0
-	var price: float = o["mint"] if mint or kind == "moved" else o["price"]
+	var price := _asked_for(o)
 	if half and rest:
 		price = o["rest_price"]
 	elif kind == "other" and into >= 0:
@@ -199,6 +199,13 @@ func _form(r: Rect2) -> void:
 	_twice_over("sign", Rect2(x + w - 210.0, y + 10.0, 210.0, 44.0), "Sign", "Signed, then?", _sign, {"emblem": "doc", "tone": "amber", "size": 18, "off": short, "tip": "You have not got that" if short else ""})
 	if said != "":
 		para(Vector2(x, y + 66.0), said, w, 14, UI.AMBER if bad else UI.GLOW, 3)
+
+
+## What is asked for that, as it has been filled in so far.
+func _asked_for(o: Dictionary) -> float:
+	if o["kind"] == "part":
+		return o["steps"][notch - 1]
+	return o["mint"] if mint or o["kind"] == "moved" else o["price"]
 
 
 func _asks(x: float, y: float, w: float, line: String, what: String) -> float:

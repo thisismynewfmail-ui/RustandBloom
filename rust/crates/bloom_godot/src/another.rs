@@ -56,8 +56,8 @@ fn shown(st: &Stage, c: &Copying, way: &str) -> VarDictionary {
 
 #[godot_api(secondary)]
 impl BloomWorld {
-    /// What they would do with that one at the desk of such a house: a list of `kind name about price mint secs`, as it is and as it was. If there is another one of them already who was left in the
-    /// middle of it: `rest`, who that is, and `rest_name rest_price`.
+    /// What they would do with that one at the desk of such a house: a list of `kind name about price mint secs`, as it is and as it was; and `steps`, what one that is not to be finished costs, as far
+    /// as each of the four notches. If there is another one of them already who was left in the middle of it: `rest`, who that is, and `rest_name rest_price`.
     #[func]
     fn copy_offers(&self, id: i64) -> VarArray {
         self.stage(|st| {
@@ -65,7 +65,7 @@ impl BloomWorld {
                 return varray![];
             }
             let half = |o: &Offer| o.rest.map_or((0, String::new(), 0.0), |r| (r.0 as i64, st.soc.p(r.0).name(), r.1));
-            st.copies_offered(id as Id).into_iter().map(|o| { let r = half(&o); vdict! { "kind" => o.kind.id(), "name" => o.name, "about" => o.about, "price" => o.price[0], "mint" => o.price[1], "secs" => o.secs, "rest" => r.0, "rest_name" => r.1.as_str(), "rest_price" => r.2 }.to_variant() }).collect()
+            st.copies_offered(id as Id).into_iter().map(|o| { let r = half(&o); vdict! { "kind" => o.kind.id(), "name" => o.name, "about" => o.about, "price" => o.price[0], "mint" => o.price[1], "steps" => &PackedFloat32Array::from(o.steps.as_slice()), "secs" => o.secs, "rest" => r.0, "rest_name" => r.1.as_str(), "rest_price" => r.2 }.to_variant() }).collect()
         })
         .unwrap_or_default()
     }

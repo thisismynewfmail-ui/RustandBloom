@@ -2863,6 +2863,8 @@ pub struct Offer {
     pub about: &'static str,
     /// as it is, and as it was
     pub price: [f32; 2],
+    /// and of one that is not to be finished: as far as each of the four notches (`Form::notch`)
+    pub steps: [f32; 4],
     pub secs: f32,
     /// there is one of them already who was left in the middle of it: who that is, and what is asked for the rest
     pub rest: Option<(Id, f32)>,
@@ -2917,7 +2919,8 @@ impl Stage {
     pub fn copies_offered(&self, of: Id) -> Vec<Offer> {
         let one = |kind: Kind, mint: bool| Form { of, kind, mint, notch: 3, ..Form::default() };
         let half = self.soc.left_in_the_middle(of).map(|id| (id, self.soc.copy_price(&Form { rest: id, ..one(Kind::True, false) })));
-        Kind::ALL.into_iter().map(|k| Offer { kind: k, name: k.name(), about: k.about(), price: [self.soc.copy_price(&one(k, false)), self.soc.copy_price(&one(k, true))], secs: Copying { form: one(k, true), beads: vec![Bead::default(); BEADS], ..Copying::default() }.long(), rest: half.filter(|_| k == Kind::True) }).collect()
+        let steps = std::array::from_fn(|n| self.soc.copy_price(&Form { notch: n as u8 + 1, ..one(Kind::Part, false) }));
+        Kind::ALL.into_iter().map(|k| Offer { kind: k, name: k.name(), about: k.about(), price: [self.soc.copy_price(&one(k, false)), self.soc.copy_price(&one(k, true))], steps, secs: Copying { form: one(k, true), beads: vec![Bead::default(); BEADS], ..Copying::default() }.long(), rest: half.filter(|_| k == Kind::True) }).collect()
     }
     /// Of whom one could have another one made in that house: whoever is with one; and whoever is one's own and stands about somewhere in it. (It is a long way down to some of these desks, and she can wait in the hall.)
     pub fn whom_to_copy(&mut self, by: Id, l: Place) -> Vec<Id> {
@@ -3901,6 +3904,9 @@ mod tests {
         st.soc.put_android(of, Berth::Free, at);
         let o = st.copies_offered(of);
         assert!(o.len() == 7 && o.iter().all(|o| o.price[0] >= 18.0 && o.price[1] >= o.price[0] * 0.9 && o.secs >= 40.0 && !o.about.is_empty()), "{o:?}");
+        // (what stands there is what is paid for it, whichever notch it is to go to)
+        let steps: Vec<f32> = (1..=4).map(|n| st.soc.copy_price(&Form { notch: n, ..plain(of, Kind::Part) })).collect();
+        assert!(o[5].kind == Kind::Part && o[5].steps.as_slice() == steps && steps.windows(2).all(|w| w[0] < w[1]), "{:?}", o[5]);
         let form = plain(of, Kind::Knows);
         st.me().coins = 5.0;
         assert!(st.orders_a_copy(PLAYER, w, form.clone()).is_err_and(|e| e.contains("have not got it")) && st.soc.works.copies.is_empty());

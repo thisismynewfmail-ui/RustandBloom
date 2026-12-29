@@ -90,13 +90,22 @@ func _at_the_door(l: Dictionary) -> void:
 func _mine(k: String, o := {}) -> int:
 	if below:
 		# (all the way down with her, to where it stands)
-		await desks._before("copyist")
+		await _before_it()
 	else:
 		w.player_at(w.settle(entry))
 		await d._until(w.player_ready, 30.0)
 	var id: int = await desks._mine({"class": CLASS[KINDS.find(k)], "model": 0, "grade": 3, "worn": 2.0}.merged(o, true))
 	await d._until(func(): return w.droid(id).get("in_sight", false), 6.0)
 	return id
+
+
+## Before the desk of it, down there. (Whoever has the world in hand just now says nothing about it: then one asks again.)
+func _before_it() -> bool:
+	for go in 4:
+		await d._until(func(): return not w.works_desk(lot, "copyist").is_empty(), 10.0)
+		if await desks._before("copyist"):
+			return true
+	return false
 
 
 # ------------------------------------------------------------- what is known of it
@@ -162,7 +171,10 @@ func _until(id: int, f: Callable, secs: float) -> float:
 func _page() -> Screen:
 	game.shut_all()
 	if below:
-		var s: Screen = await desks._page("copyist")
+		var s: Screen = null
+		for go in 3:
+			if s == null and await _before_it():
+				s = await desks._page("copyist")
 		if s == null:
 			return null
 		await d._click("form")
@@ -218,7 +230,7 @@ func _signs(id: int, k: String, o := {}) -> bool:
 
 func _offer(s: Screen) -> String:
 	var o: Dictionary = s._offer()
-	return "%s, %.0f as it is and %.0f as it was, %.0f seconds" % [o.get("name", "nothing"), o.get("price", 0.0), o.get("mint", 0.0), o.get("secs", 0.0)]
+	return "%s, %.0f as it is and %.0f as it was, %.0f seconds%s" % [o.get("name", "nothing"), o.get("price", 0.0), o.get("mint", 0.0), o.get("secs", 0.0), "; and as far as each notch %s" % [o["steps"]] if o.get("kind", "") == "part" else ""]
 
 
 func _price(s: Screen) -> float:
@@ -227,7 +239,7 @@ func _price(s: Screen) -> float:
 		return o["rest_price"]
 	if s.kind == "other" and s.into >= 0:
 		return s.brought.filter(func(h): return int(h["slot"]) == s.into)[0]["price"]
-	return o["mint"] if s.mint or s.kind == "moved" else o["price"]
+	return s._asked_for(o)
 
 
 ## Until somebody has begun with it. One goes and stands where one can see it.
@@ -251,7 +263,7 @@ func _begins(id: int, k: String) -> bool:
 ## Before it, with one's eyes on whoever is being held there.
 func _goes_and_looks(id: int) -> void:
 	if below:
-		await desks._before("copyist")
+		await _before_it()
 	else:
 		var h: Vector3 = w.head_of(id)
 		if h != Vector3.ZERO:
@@ -623,8 +635,12 @@ func _double_others() -> void:
 
 # ------------------------------------------------------------- to be looked at
 
-## Twelve moments of it, on one sheet, from where one stands who has brought her: less than two metres from the two of them, and as large the one as the other. Every frame is a twentieth of a second, however long it
-## takes to draw (`SHOT_FPS=20`). `kinds=true class=nandroid` whom; `classes=1` one more sheet, with one of every class in the second in which they look at one another.
+## Moments of it on one sheet, from where one stands who has brought her: less than two metres from the two of them, and as large the one as the other. Every frame is a twentieth of a second, however long
+## it takes to draw (`SHOT_FPS=20`).
+##   `kinds=true class=nandroid`  what is done, and with whom. Several (`kinds=true,part class=nandroid,fembot`): one after the other, the first with the first, each on a sheet of their own
+##   `t=40,52,64`                 at which seconds of it (without that: [constant MOMENTS])
+##   `from=1.8:0:0:52,1.4:0:0.2:62`  from where: so many metres before them, so far to the side, so much higher than their eyes, and how wide one's own are open. The sheet is made from the first of these
+##   `into=/abs/folder`           and every picture by itself, to choose from
 func _double_film() -> void:
 	if DisplayServer.get_name() == "headless":
 		d._because("without a window there is nothing to be looked at")
@@ -635,70 +651,110 @@ func _double_film() -> void:
 		return
 	w.tweak(1, "coins", 200000.0)
 	var out := String(game.args.get("out", "/tmp/double.png"))
-	var k: String = _which()[0]
-	var times := Array(String(game.args.get("t", "30,38,48,58,70,82,94,106,118,132,143,150")).split(",")).map(func(s): return float(s))
-	var pics := await _pictures(k, String(game.args.get("class", CLASS[KINDS.find(k)])), times)
 	var works: GDScript = preload("res://scripts/studio_works.gd")
-	if not pics.is_empty():
-		works.sheet_of(pics, 1, 4).save_png(out)
-	d._check("there is a sheet with %d of them" % pics.size(), pics.size() == times.size())
-	if game.args.has("classes"):
-		var all := []
-		for c: String in ["basic", "misc", "fembot", "labor"]:
-			all += await _pictures(k, c, [64.0, 100.0, 149.0])
-			works.sheet_of(all, 1, 3).save_png(out.get_basename() + "_classes.png")
-		d._check("and one with somebody of every class", all.size() == 12)
+	var what: Array = _which() if game.args.has("kinds") else ["true"]
+	var whom := Array(String(game.args.get("class", "")).split(",", false))
+	for n in maxi(whom.size(), what.size()):
+		var k: String = what[mini(n, what.size() - 1)]
+		var c: String = CLASS[KINDS.find(k)] if whom.is_empty() else whom[mini(n, whom.size() - 1)]
+		var name := "%s_%s" % [k, c]
+		var pics := await _pictures(k, c, name)
+		d._check("there is a sheet with %d moments of it: %s" % [pics.size(), name], not pics.is_empty())
+		if not pics.is_empty():
+			works.sheet_of(pics, 1, int(game.args.get("cols", "3"))).save_png(out if n == 0 else "%s_%s.png" % [out.get_basename(), name])
 
 
-## Somebody of that class, and a picture at each of these seconds.
-func _pictures(k: String, kind_of: String, times: Array) -> Array:
-	var tour: GDScript = preload("res://scripts/studio_tour.gd")
+## What there is to be seen on such a sheet: so many seconds into which of the steps, or when that one is over. (How long each of them takes is not the same twice.)
+const MOMENTS := [["There is a lamp behind", 5.0], ["Something comes up", 4.0], ["Something comes up", 99.0], ["It has eyes", 6.0], ["It has eyes", 99.0], ["Wherever something is bolted", 8.0], ["A card is held up", 5.0],
+	["It is given hair", 6.0], ["It is given hair", 99.0], ["It is painted", 6.0], ["There is a wire", 12.0], ["It has opened its eyes", 4.0]]
+
+
+## Somebody of that class, and a picture at each of those moments.
+func _pictures(k: String, kind_of: String, name: String) -> Array:
 	w.live(true, 1.0)
 	game.get_viewport().disable_3d = true
 	var id := await _mine(k, {"class": kind_of, "worn": 0.0, "grade": 4})
-	if not await _signs(id, k, {"ask": false}) or not await _begins(id, k):
+	if not await _signs(id, k, {"ask": false, "notch": 3}) or not await _begins(id, k):
 		return []
 	game.shut_all()
+	return await _looks_on(id, name)
+
+
+func _looks_on(id: int, name: String) -> Array:
+	var wide: float = Prefs.v["fov"]
 	game.hud.visible = false
 	w.live(false, 1.0)
-	var eye: Viewport = game.get_viewport()
 	# (she sits a metre to the left of the middle, and the other one a metre to the right)
 	var room: Dictionary = {}
 	for e: Dictionary in w.exhibits():
 		if String(e["name"]).get_slice("/", 0) == "copyist":
 			room = e
 	var way: Vector3 = room["size"].normalized()
-	var mid: Vector3 = room["at"] + way * 0.45 + Vector3(0, 1.52, 0)
-	var side := way.cross(Vector3.UP).normalized()
-	var from := mid + way * float(game.args.get("far", "1.75")) + side * float(game.args.get("side", "0.0")) + Vector3(0, float(game.args.get("high", "0.10")), 0)
-	var cam: Camera3D = game.player.cam
-	var fov := cam.fov
+	var mid: Vector3 = room["at"] + way * 0.45 + Vector3(0, 1.65, 0)
+	var stands: Array = Array(String(game.args.get("from", "1.8:0:0:52")).split(",")).map(func(q): return Array(q.split_floats(":")))
+	var times: Array = Array(String(game.args.get("t", "")).split(",", false)).map(func(q): return float(q))
+	var into := String(game.args.get("into", ""))
 	var pics := []
-	for t: float in times:
-		eye.disable_3d = true
-		for n in 6000:
-			tour._stand(game, from, mid)
-			var q := _of(id)
-			if q.is_empty() or q["over"] or float(q["t"]) >= t:
-				break
-			w.live_on(0.05)
-			_listens(id)
-			await game.get_tree().process_frame
-		eye.disable_3d = false
-		for i in 6:
-			tour._stand(game, from, mid)
-			cam.fov = float(game.args.get("fov", "62"))
-			await game.get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		pics.append(eye.get_texture().get_image())
-		d._because("a picture at %.1f s: %s; %s" % [float(_of(id).get("t", -1.0)), _of(id).get("words", "it is over"), w.works_second(lot)])
-	cam.fov = fov
+	var had := {}  # which of the moments have been
+	var begun := {}  # at which second which step began
+	while true:
+		var q := _of(id)
+		if q.is_empty() or q["over"]:
+			break
+		var t := float(q["t"])
+		var step: String = q["words"]
+		if not begun.has(step):
+			begun[step] = t
+		# ---- is this one of them?
+		var now := false
+		for i in (MOMENTS.size() if times.is_empty() else times.size()):
+			if had.has(i) or not times.is_empty() and t < times[i]:
+				continue
+			if times.is_empty():
+				var its := Array(begun.keys()).filter(func(n): return n.begins_with(MOMENTS[i][0]))
+				if its.is_empty() or its[0] == step and t - begun[step] < MOMENTS[i][1]:
+					continue
+			had[i] = true
+			now = true
+		for n in (stands.size() if now else 0):
+			var img := await _picture(mid + way * stands[n][0] + way.cross(Vector3.UP).normalized() * stands[n][1] + Vector3(0, stands[n][2], 0), mid, stands[n][3])
+			if n == 0:
+				pics.append(img)
+				d._because("a picture at %.1f s (%.1f of this step): %s; %s" % [t, t - float(begun[step]), step, w.works_second(lot)])
+			if into != "":
+				DirAccess.make_dir_recursive_absolute(into)
+				img.save_png("%s/%s_%05.1f_%d.png" % [into, name, t, n])
+		# (nothing is drawn on the way from the one to the next)
+		RenderingServer.render_loop_enabled = false
+		_stands_there(mid + way * stands[0][0], mid)
+		w.live_on(0.2)
+		_listens(id)
+		await game.get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+	Prefs.v["fov"] = wide
 	for l: String in heard:
 		d._because(l)
 	game.hud.visible = true
-	w.live(true, _fast())
-	await _until(id, func(): return _of(id).is_empty() or _of(id)["over"], 60.0)
-	var it := int(_of(id).get("copy", 0))
 	w.live(true, 1.0)
-	await _done_with([id, it])
+	await _done_with([id, int(_of(id).get("copy", 0))])
 	return pics
+
+
+func _stands_there(from: Vector3, to: Vector3) -> void:
+	preload("res://scripts/studio_tour.gd")._stand(game, from, to)
+
+
+## What one sees from there, with one's eyes so wide open.
+func _picture(from: Vector3, to: Vector3, fov: float) -> Image:
+	var eye: Viewport = game.get_viewport()
+	Prefs.v["fov"] = fov
+	RenderingServer.render_loop_enabled = true
+	eye.disable_3d = false
+	for i in 4:
+		_stands_there(from, to)
+		game.player.cam.fov = fov
+		await game.get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img := eye.get_texture().get_image()
+	eye.disable_3d = true
+	return img
