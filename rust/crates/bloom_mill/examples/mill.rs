@@ -12,6 +12,8 @@
 //!   mill all out.png [ids..] [cols=7] [size=300x260] [at=0.4] [option=0] [house=0] [idle=1]    every machine side by side
 //!   mill check [station]        what is wrong with them
 //!
+//! Whoever is put into them comes out of a folder: `cargo run --profile quick -p bloom_core --example doll -- dolls` makes it. If it is not called `dolls`, say so in `DOLLS`.
+//!
 //! Without `t` it is shown at `n` moments from beginning to end. Dolls are real androids; `cargo run -p bloom_core --example doll -- folder` writes them, and
 //! they are looked for in `$DOLLS`.
 
@@ -279,7 +281,7 @@ fn main() {
             let m = station::by_id(words[1]).unwrap_or_else(|| panic!("there is no {:?}; `mill list` says what there is", words[1]));
             let spec = Spec { variant: n("variant", 0.0) as u8, long: n("long", 6.0), house: n("house", 0.0) as u8 };
             let rig = m.rig(&spec);
-            let doll = match o.get("doll").copied().unwrap_or("nan") { "boxes" => None, d => Doll::load(&format!("{}/{d}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into()))) };
+            let doll = match o.get("doll").copied().unwrap_or("nan") { "boxes" => None, d => Doll::load(&format!("{}/{d}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "dolls".into()))) };
             let mut figure = doll.as_ref().map(|d| d.figure.clone()).unwrap_or_else(|| Figure::new(1.7));
             figure.has = n("has", 63.0) as u8;
             // (by its number or by its name)
@@ -289,7 +291,7 @@ fn main() {
             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
             let (lo, hi) = rig.bounds();
             println!("{}: {} triangles, {} parts, {} arms, painting {}x{}, {:.1} x {:.1} x {:.1} m; {:.1} s", m.name, rig.triangles(), rig.bones.len(), rig.arms.len(), rig.w, rig.h, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, long);
-            let dir = std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into());
+            let dir = std::env::var("DOLLS").unwrap_or_else(|_| "dolls".into());
             let places = rig.sockets.iter().filter(|s| s.name.starts_with("neck.")).count();
             let who: Vec<&str> = o.get("heads").copied().unwrap_or("nan,basic,fem,nan_grey,labor,fem_worn").split(',').collect();
             let heads: Vec<Doll> = who.iter().take(places).filter_map(|d| Doll::load(&format!("{dir}/{d}.doll"))).collect();
@@ -362,7 +364,7 @@ fn main() {
             let cols = (n("cols", 7.0) as i32).min(ids.len() as i32).max(1);
             let next = std::sync::atomic::AtomicUsize::new(0);
             let out = std::sync::Mutex::new(Picture::new(w * cols, h * ((ids.len() as i32 + cols - 1) / cols), [0, 0, 0, 255]));
-            let doll = Doll::load(&format!("{}/{}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into()), o.get("doll").copied().unwrap_or("nan")));
+            let doll = Doll::load(&format!("{}/{}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "dolls".into()), o.get("doll").copied().unwrap_or("nan")));
             std::thread::scope(|sc| for _ in 0..3 { sc.spawn(|| loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(m) = ids.get(i) else { return };
@@ -435,7 +437,7 @@ fn main() {
             let rows = dolls.len() * has.len();
             let mut out = Picture::new(w * ks.len() as i32, h * rows as i32, [0, 0, 0, 255]);
             for (r, (d, hs)) in dolls.iter().flat_map(|d| has.iter().map(move |h| (d, h))).enumerate() {
-                let doll = Doll::load(&format!("{}/{d}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into()))).expect("no such doll").finer(0.035);
+                let doll = Doll::load(&format!("{}/{d}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "dolls".into()))).expect("no such doll").finer(0.035);
                 let has: u8 = hs.parse().unwrap();
                 let flat = o.contains_key("plate") || o.contains_key("strips");
                 let lying = if flat {

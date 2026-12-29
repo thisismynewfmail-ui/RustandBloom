@@ -218,10 +218,16 @@ fn wav(v: &[u8], round: bool, rate: f32) -> Gd<AudioStreamWav> {
     let mut w = AudioStreamWav::new_gd();
     w.set_format(Format::FORMAT_16_BITS);
     w.set_mix_rate(rate as i32);
-    w.set_data(&PackedByteArray::from(v));
     if round {
+        // (The engine reads one value more than there is before it goes back to the beginning: 4.8, `_mix_internal`. Where a sound ends with a page of memory, and nothing comes after that, the game
+        // ends there. So what goes round has its beginning laid behind its end, and goes back before that)
+        let mut long = v.to_vec();
+        long.extend_from_slice(&v[..v.len().min(32)]);
+        w.set_data(&PackedByteArray::from(long.as_slice()));
         w.set_loop_mode(LoopMode::FORWARD);
         w.set_loop_end(v.len() as i32 / 2);
+    } else {
+        w.set_data(&PackedByteArray::from(v));
     }
     w
 }

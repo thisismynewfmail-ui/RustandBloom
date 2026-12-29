@@ -95,7 +95,7 @@ fn hall(a: &[String]) {
     for (i, e) in vents.iter().enumerate() { fly::births(e, i as u64 * 91 + 5, 10.0, 20.0, 1.0, &mut |q, w, _| (match q { Spot::At(p) => p, _ => Vec3::ZERO }, w), &mut |_| (1.0, 18.0), &mut born); }
     let mut motes = fly::shown(&born, 20.0);
     // two machines at work, and somebody in the one of them
-    let dolls = std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into());
+    let dolls = std::env::var("DOLLS").unwrap_or_else(|_| "dolls".into());
     let doll = Doll::load(&format!("{dolls}/nan.doll"));
     let mut kept = vec![];
     let mut lamps = vec![];
