@@ -401,7 +401,7 @@ fn they_are_at_their_levers() {
     let floor = st.floor_there(y, st.you.pos);
     assert_eq!(floor, -14);
     let g = st.soc.works.mills.plans.get(&y).expect("a plan").clone();
-    let mut seen = 0;
+    let (mut seen, mut late) = (0, Vec::<(Id, String)>::new());
     for (id, post) in &crew {
         // (whoever has gone to lend a hand has another lever before them just now)
         let now = st.soc.works.mills.at(y).and_then(|m| m.hand(*id)?.at).map_or(post.as_str(), |s| g.posts[s as usize].id);
@@ -413,9 +413,19 @@ fn they_are_at_their_levers() {
             let e = st.soc.errands[*id as usize].as_ref().map_or_else(|| "nothing".into(), |e| format!("{:?}, {:?}", e.goal, e.why));
             eprintln!("{:<10} is at {:.1}, and the lever at {at:.1}; is about: {e}; works there: {}; loose are {:?}", "", a.pos, st.soc.works_there(*id) == Some(y), st.soc.works.mills.ear.loose.iter().map(|x| (st.soc.p(x.who).given.clone(), x.held, x.after == *id)).collect::<Vec<_>>());
         }
-        if st.floor_there(y, at) == floor { assert!(far < 16.0 && (a.pos.y - at.y).abs() < 1.2, "{} is not on the floor", st.soc.p(*id).given); seen += 1; }
+        if st.floor_there(y, at) == floor { if far < 16.0 && (a.pos.y - at.y).abs() < 1.2 { seen += 1; } else { late.push((*id, post.clone())); } }
     }
     assert!(seen >= 2, "there is nobody at the levers of that floor");
+    // ---- (everybody sees to two of them, and whoever has just gone from the one to the other is on their way: on foot, and in the black house that is up one stair and down another. But they get there)
+    for _ in 0..2400 {
+        if late.is_empty() { break; }
+        st.tick(1.0 / 12.0);
+        late.retain(|(id, post)| {
+            let now = st.soc.works.mills.at(y).and_then(|m| m.hand(*id)?.at).map_or(post.as_str(), |s| g.posts[s as usize].id);
+            st.soc.lever_of(y, now).zip(st.get(*id)).is_some_and(|(x, a)| (a.pos - x.0).length() > 4.0)
+        });
+    }
+    assert!(late.is_empty(), "never got to their levers: {:?}", late.iter().map(|q| st.soc.p(q.0).given.clone()).collect::<Vec<_>>());
 }
 
 /// Somebody undoes somebody's cuffs, and there they stand on their own feet, and everybody who hangs there has seen it. Whoever works on that floor and likes it comes after them, has them by the
