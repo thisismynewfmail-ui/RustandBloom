@@ -67,7 +67,7 @@ Townspeople have a word for theirs in the course of a day, most of them.
 She says something when she is handed over, lent, put on, put away or used, and when somebody comes by with whom she had lived (`Stage::notices`). Whoever takes her without having been given her hears it for eight seconds, and so does the street; and whenever she sees whose she is she calls them by
 their name, unless she would rather stay where she is (`calls_for_whose_she_is`). What the owner makes of it stands in `whose.rs`, as with anybody who is carried off. A language model is told what she is by `told_what_it_is_in`, in the place of her body and of the day's work.
 
-They are known. Whoever knew her, and sees in whose hand she is now, stops and says so, and whoever signed for it says something about the weather (`they_are_known`). And everybody who has been given up has eight notes of their own (`sound::great::tunes::eight`), which go on being theirs: the next of them is heard
+They are known. Whoever knew her, and sees in whose hand she is now, stops and says so, and whoever signed for it says something about the weather (`they_are_known`); whoever never knew her has a word for it now and then as well, and `words::about` has two lines to each of the twenty-two for whoever sells it, for whoever has bought it, and for whoever meets it in the street. And everybody who has been given up has eight notes of their own (`sound::great::tunes::eight`), which go on being theirs: the next of them is heard
 whenever the thing moves, a lid, a hinge, a reel, the foot of a stick on the pavement (`one_of_her_notes`), and whoever is awake in one, and has a full cell and nothing to do, hums all eight (`hums_them`), so that whoever knew her knows in the next room.
 
 ## What they do

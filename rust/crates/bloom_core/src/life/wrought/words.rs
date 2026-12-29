@@ -94,6 +94,81 @@ pub(super) fn just_now(w: &Ware, how: &[When]) -> Vec<&'static str> {
     of_the_five(w.id).into_iter().zip(w.says).filter(|q| so(&[q.0])).map(|q| q.1).chain(besides(w.id).iter().filter(|q| so(q.0)).map(|q| q.1)).collect()
 }
 
+/// What people have to say of each of the twenty-two: two lines for whoever sells it, two for whoever has bought it, two for whoever meets it in the street and never knew her.
+pub fn about(kind: &str) -> [[&'static str; 2]; 3] {
+    match kind {
+        "hound" => [["It follows whoever holds the ticket. One need not call.", "A guard that has been a guard. One pays for the habit, and gets it."],
+            ["It lies down by the door. I have not told it to.", "The neighbours ask what it is called. I say that it has a number."],
+            ["It looked at me as if I had asked it something.", "Did you see the hands? It walks on its hands."]],
+        "burden" => [["Twenty-four places, and it takes the stairs. We do not do a larger one.", "It wants no feeding. It likes to be told when one has arrived."],
+            ["It thanked me. I had only taken the bread out.", "I used to have a cart. One does not talk to a cart."],
+            ["It stepped aside for me, with all that on its back.", "There are hands on the lids. They let go when the right one comes."]],
+        "scout" => [["Sixty metres, and back within the minute. It tells you what it has seen, and not what you hoped.", "Not over the works. It has been asked. It prefers not to."],
+            ["It told me how my own roof looks. I have had it mended.", "I send it up when I cannot sleep. It says that everybody is in."],
+            ["Something up there said good evening to me, by my name.", "It hung before the window for a while. Then it said that it had the wrong house."]],
+        "orderly" => [["It comes out of a house where there was always somebody to practise on.", "It writes everything down. One may read it afterwards."],
+            ["My mother will not have anybody else near her now.", "It goes round once at nine. In the morning it knows who has coughed."],
+            ["It stood at the bottom of our stairs and asked who was ill.", "It has very clean hands. One notices the hands."]],
+        "post" => [["The same post as before, only lower down, and no evenings off.", "It does what it has always done. We have only changed what it stands on."],
+            ["It knew the work. There was nothing to show it.", "It asked me on the first day where it was to sit."],
+            ["I gave it my letter, and it read the address out to me, twice.", "I know that face. I could not tell you from where."]],
+        "shellback" => [["The back is worn in front. People get used to that.", "Every hole has a ring round it, so that one knows where one ought not to be hit."],
+            ["It ticks when I come in from the cold, one piece after the other, always in the same order.", "I do not turn it to the wall at night. It has been turned to enough walls."],
+            ["Is that a back? That is somebody's back.", "He is safer than I am. I should not like to change with him."]],
+        "brolly" => [["It opens by itself, before one knows that one wants it.", "One does not have to hold on. That is the whole of it."],
+            ["I put it into the stand, and it would not let go at once.", "It is only an umbrella. I tell everybody so."],
+            ["She did not open it. I was looking. It opened.", "It has him by the hand, and not he it."]],
+        "hindsight" => [["It looks the other way. One is told only what one ought to know.", "The eyes stay open at night. It says so on the label."],
+            ["Nobody has come up behind me since the spring.", "I walk more slowly now. It likes to finish looking."],
+            ["I was behind him, and something looked at me.", "One does not know where to look, behind that."]],
+        "doorward" => [["It lets in whom you like. After a while it lets in whom it likes.", "It shakes hands. People find that they wipe theirs first."],
+            ["We have not been disturbed once since. One begins to listen for it.", "It told my brother that I was out. I was standing beside it."],
+            ["I gave it my hand, and it kept it for as long as it was thinking.", "It knew that I had been there on Monday."]],
+        "nightwatch" => [["It does not sleep, and it rings for others and never for itself.", "An iron post, and a hand on the rope. One puts it where one is afraid."],
+            ["I tell it every morning that it is morning. I do not know what happens if one forgets.", "I sleep. I had forgotten what that is."],
+            ["It was quite alone out there, and it said the hour.", "Somebody has put flowers there. It is not a grave."]],
+        "journeyman" => [["Five orders at a time, and it does not talk while one measures.", "It is clamped to the bench. It has asked for the one by the window."],
+            ["In the morning the work is done, and it is better than mine.", "It pushes back what I have cut badly. It has been right every time."],
+            ["There was light in the shop all night, and only hands to be seen.", "I heard it plane. It planes like somebody I used to know."]],
+        "wireless" => [["The news at seven, the names at five past nine. One can turn it down. It goes on.", "It hums in between. That is not a fault."],
+            ["I leave it on when I go out. It is not for my sake.", "We turn it down at nine, and then we turn it up again."],
+            ["They read out a name, and the woman in front of me put her basket down.", "Somebody was singing in there, quite quietly, with the window shut."]],
+        "roadster" => [["It goes home by itself at night. After a week or so that is where you live.", "Two wheels, a lamp, and somebody who knows the town."],
+            ["It told me that the street was up. It was right, too.", "I used to have a bell. Now it says excuse me."],
+            ["It lights its lamp itself. I saw it look round first.", "There were two hands on the steering, and both of his were in his pockets."]],
+        "backbone" => [["Fourteen pieces, and they have never been apart.", "It hangs anyhow until somebody comes into the room."],
+            ["The cattle turn before I have lifted it.", "I have hung it up by the door. It hangs straight when my wife comes in."],
+            ["I heard that crack, and stood up straight myself.", "Count them. Fourteen. I have counted them twice."]],
+        "sidearm" => [["It has to agree. We say so to everybody, and it stands on the form.", "One holds it by the hand. Most people take their glove off for that."],
+            ["It would not. I was angry for a day. He is my neighbour.", "On a cold morning it is the warmer of the two hands."],
+            ["He had somebody by the hand, under his coat.", "It looked at me before he did."]],
+        "longeye" => [["It says who that is, every time, before. One cannot have it without.", "Somebody who used to read small print. To an eye that is all one."],
+            ["I have had it for a year, and there are eleven people more whom I know by name.", "I have sold the old one. It never told me anything."],
+            ["Up on that roof somebody said my name, and then nothing happened.", "There is a glass up there. It goes from one of us to the next."]],
+        "helve" => [["One holds it where it was thickest. There is leather there.", "The head can be changed. The rest stays."],
+            ["I have dug for thirty years. It digs better than I do, and I can feel by how much.", "When I put it down it goes on holding. One has to wait a little."],
+            ["Whose is that? No. I mean, whose was it?", "There were three hands on that shovel."]],
+        "lantern" => [["Nine metres, and one is not alone in the dark. People come back for a second one.", "It goes on seeing when one puts it down. Put it where there is something to see."],
+            ["In the first week I had it on all night. Now I ask.", "It told me that there was nobody there. I had not asked aloud."],
+            ["That light has looked at me.", "There goes somebody with a light, talking to it."]],
+        "lodestar" => [["Whom it has once met it finds. We do not ask what for.", "It is not north that it shows. Everybody asks that."],
+            ["It has been pointing at the same house since Monday. I walk past on the other side.", "I only wanted to know that they were still there."],
+            ["She looked into her palm, and then she looked at me.", "That is an eye. I had thought that it was a watch."]],
+        "valuer" => [["One click, two, or three. One learns it in an afternoon, and has paid for it in a week.", "Do not hold it up to people. It could, and it does not like to be asked."],
+            ["I have not been cheated since. I have not been surprised either.", "It clicked before I had said what I wanted."],
+            ["He turned his wrist to my ring, and I put my hand in my pocket.", "Something ticked at me, and he put his money away again."]],
+        "latchkey" => [["Up to four doors. They stand on the paper, and nobody upstairs gets up.", "Not to be copied. It says so on the plate, and it could not be done."],
+            ["They called down that I was late. I said that I was sorry.", "I only go in and stand there. I have never taken anything."],
+            ["The hand opened before he was at the door.", "That is a key? It has had a ring on it. One can see where."]],
+        "stitch" => [["It is never used up, and it does not mind for whom.", "Leave it something at night. It does not like to sit."],
+            ["The seam is red. Everything that I have on has a red seam now.", "It has mended a coat that I had given up. It does not know how one does that."],
+            ["It was going round and round the tablecloth when I looked in.", "That is no tailor's stitch. A tailor gets tired."]],
+        _ => [["It has you by the hand on the stairs, and one does not fall.", "This is a left one. We take a coin off for that."],
+            ["It wants to go by the park. I have stopped arguing.", "I was never out so much while I could walk."],
+            ["There goes the old man again, hand in hand.", "It squeezed. I saw it. He had not noticed the step."]],
+    }
+}
+
 /// What somebody says who knew her, and sees in whose hand she is now: something about a hand, a pair of eyes, or a back. And what those say who signed for it: that is about the weather.
 pub(super) const WEATHER: Lines = &["Mild, for the time of the year.", "It will rain before evening. Does it not look like rain?", "The evenings are drawing in.", "They say that it will turn by the end of the week.", "There is a wind getting up."];
 pub(super) fn known(w: &Ware, her: &str, p: f32) -> String {
@@ -307,8 +382,9 @@ mod tests {
         for w in WARES {
             w.says.iter().for_each(|l| look(l, &["{name}", "{her}"]));
             besides(w.id).iter().for_each(|l| look(l.1, &[]));
+            about(w.id).iter().flatten().for_each(|l| look(l, &[]));
         }
-        assert_eq!(n, 13 * 5 * 4 + WARES.iter().map(|w| 5 + besides(w.id).len()).sum::<usize>());
+        assert_eq!(n, 13 * 5 * 4 + WARES.iter().map(|w| 5 + 6 + besides(w.id).len()).sum::<usize>());
     }
     /// Of their own accord nobody says anything that is not so just then: nothing of the rain indoors, of the night by day, or of nobody in a crowd; and there is always something to be said, wherever one is.
     #[test]

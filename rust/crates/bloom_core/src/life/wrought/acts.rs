@@ -287,7 +287,10 @@ impl Stage {
             let v: Vec<Id> = self.live.iter().flatten().filter(|a| a.id != by && a.id != her && a.react.is_none() && !a.busy_with_you && a.chat.is_none() && a.say.is_none() && !a.anchored && (a.pos - at).length() < 7.5)
                 .filter(|a| a.seen.iter().any(|s| s.id == by && s.sure > 0.4 && s.t < 2.5) && !self.soc.too_young(a.id))
                 .filter(|a| a.id == signed || self.soc.p(a.id).tie(her).is_some_and(|t| t.known > 0.45) || self.soc.of_its_house(a.id, her)).map(|a| a.id).collect();
-            let Some(id) = v.into_iter().find(|i| self.unsaid.told(i ^ 0x2C17_0000 ^ no << 8, self.time, 900.0)) else { continue };
+            let Some(id) = v.into_iter().find(|i| self.unsaid.told(i ^ 0x2C17_0000 ^ no << 8, self.time, 900.0)) else {
+                if self.people_have_something_to_say_of_it(no, her, by, at) { return }
+                continue;
+            };
             let p = whereis::chance(self.soc.seed, no, self.soc.clock.t, id as i64);
             let text = if id == signed { words::WEATHER[(p * words::WEATHER.len() as f32) as usize % words::WEATHER.len()].to_string() } else { words::known(self.soc.page(no).map_or(&wares::WARES[0], |w| w.ware()), &self.soc.p(her).given, p) };
             let now = self.time;
@@ -302,6 +305,24 @@ impl Stage {
             self.speak_from(id, by, eye, text, 0.55);
             return;
         }
+    }
+    /// And whoever never knew her has something to say of it now and then: whoever has it, to the player; and whoever sees it go by.
+    fn people_have_something_to_say_of_it(&mut self, no: u32, her: Id, by: Id, at: Vec3) -> bool {
+        let p = whereis::chance(self.soc.seed, no, self.soc.clock.t, 0x57E1);
+        if p > 0.05 || self.unsaid.hush > 0.0 { return false }
+        let free = |a: &crate::life::live::Live| a.react.is_none() && !a.busy_with_you && a.chat.is_none() && a.say.is_none() && !a.anchored;
+        let near = |a: &crate::life::live::Live, far: f32| (a.pos - at).length() < far && !self.soc.too_young(a.id);
+        let own = by != PLAYER && self.you.here && (self.you.pos - at).length() < 4.0 && self.get(by).is_some_and(|a| free(a) && near(a, 1.0));
+        let (id, row) = if own && p < 0.02 { (by, 1) } else {
+            let other = self.live.iter().flatten().find(|a| a.id != by && a.id != her && free(a) && near(a, 5.0) && a.seen.iter().any(|s| s.id == by && s.sure > 0.4 && s.t < 2.5)).map(|a| a.id);
+            let Some(id) = other else { return false };
+            (id, 2)
+        };
+        if !self.unsaid.told(id ^ 0x3D40_0000 ^ no << 8, self.time, 1500.0) { return false }
+        let line = words::about(self.soc.page(no).map_or("", |w| w.ware().id))[row][(p * 1000.0) as usize % 2];
+        let Some(eye) = self.get(id).map(|a| a.pos + Vec3::Y * 1.5) else { return false };
+        self.speak_from(id, if row == 1 { PLAYER } else { by }, eye, line.to_string(), 0.5);
+        true
     }
     /// On the first of the month somebody who knows what everything is worth says what she would fetch herself now, to whoever has her by them. It has never been more.
     pub(super) fn says_what_she_would_fetch(&mut self, no: u32, by: Id) -> Option<String> {

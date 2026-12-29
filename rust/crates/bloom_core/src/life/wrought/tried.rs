@@ -475,6 +475,8 @@ fn whoever_knew_her_says_so_and_whoever_signed_speaks_of_the_weather() {
         for _ in 0..12 { st.time += 0.05; st.look_about_for_them(0.05); }
         st.events.clear();
         st.unsaid.spoken.clear();
+        // (whoever never knew her has something to say now and then as well: not in here)
+        st.unsaid.hush = 99.0;
         for a in st.live.iter_mut().flatten() { a.react = React::None; a.say = None; }
         let mut says = vec![];
         for _ in 0..6 {

@@ -1163,7 +1163,7 @@ func _good_for() -> Array:
 	if it.has("good") and aim.get("hand", "") == "":
 		var v := [[Prefs.hint("alt"), it["use"]]] if it.get("use", "") != "" else []
 		if int(it.get("who", 0)) > 0 and aim.get("kind", "none") != "person" and aim.get("verbs", PackedStringArray()).is_empty():
-			v.append([Prefs.hint("use"), "talk to it"])
+			v.append([Prefs.hint("use"), "talk"])
 		return v
 	if it["name"] != "NPC collar":
 		return [[Prefs.hint("alt"), aim["hand"]]] if aim.get("hand", "") != "" else []
