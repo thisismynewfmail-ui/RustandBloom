@@ -29,6 +29,28 @@ var _mute := {}  # who has no breath left for words, and until when
 var arms: Node3D = preload("res://scripts/arms_noise.gd").new()
 ## the band of the great works, that plays by what happens there: as long as it does nobody else plays
 var band: Node3D = preload("res://scripts/works_band.gd").new()
+## Whatever is heard from somewhere has its turn in this order among all that lives in the world: after everything else, and one right after the other (`Door`).
+const TURN := 10000
+
+
+## The engine has a hole in it, and this is what is put into it. How loud somebody is who is playing stands on a slip of paper. Whoever mixes takes the slip and copies it; whoever says that it is to be louder writes a
+## new one, and the old one is thrown away two pictures later, whether that copy is finished or not (`audio_server.cpp`, `_mix_step` and `update`). It only wants a processor that has too much to do and holds up whoever
+## mixes just then, and the game is gone without a word. So a new slip is only ever written while nobody mixes. We do that ourselves wherever we write one (`_so_loud`); but for whatever is heard from somewhere the engine
+## writes one by itself, sixty times a second. So all of those come last, one after the other; right before them this shuts the door on whoever mixes, and right after them the other one opens it.
+class Door extends Node:
+	var _opens := false
+
+	func _init(opens: bool) -> void:
+		_opens = opens
+		# (whether the world stands still or not: a door that only shuts would be the end of all sound)
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		process_physics_priority = TURN + 1 if opens else TURN - 1
+
+	func _physics_process(_dt: float) -> void:
+		if _opens:
+			AudioServer.unlock()
+		else:
+			AudioServer.lock()
 
 
 func _ready() -> void:
@@ -39,6 +61,7 @@ func _ready() -> void:
 		p.unit_size = 5.0
 		p.max_distance = 70.0
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
+		p.process_physics_priority = TURN
 		add_child(p)
 		_pool.append(p)
 	for i in 8:
@@ -56,7 +79,10 @@ func _ready() -> void:
 	_song.bus = "Music"
 	_song.unit_size = 8.0
 	_song.max_distance = 60.0
+	_song.process_physics_priority = TURN
 	add_child(_song)
+	add_child(Door.new(false))
+	add_child(Door.new(true))
 	arms.ears = self
 	arms.game = game
 	add_child(arms)
@@ -120,7 +146,7 @@ func flat(n: String, v := 1.0, wait := 0.5) -> void:
 	var a := _flat[_j]
 	_j = (_j + 1) % _flat.size()
 	a.stream = s
-	a.volume_db = linear_to_db(clampf(v, 0.02, 1.2) * 0.7)
+	_so_loud(a, linear_to_db(clampf(v, 0.02, 1.2) * 0.7))
 	a.pitch_scale = randf_range(0.96, 1.04)
 	a.play()
 
@@ -251,7 +277,7 @@ func _bed(n: String, v: float, dt: float) -> void:
 	if now < 0.002 and v < 0.002:
 		if p.playing:
 			p.stop()
-		p.volume_db = -60.0
+		_so_loud(p, -60.0)
 		return
 	if not p.playing:
 		if not _cache.has(n):
@@ -264,10 +290,12 @@ func _bed(n: String, v: float, dt: float) -> void:
 	_so_loud(p, linear_to_db(maxf(now, 0.001)))
 
 
-## (Every word about how loud a player is that is playing is laid aside by the engine, and thrown away two pictures later, whether whoever mixes has read it to the end or not: so it is only told what has changed.)
+## Only what has changed is said, and while nobody mixes: why, stands at `Door`.
 static func _so_loud(p: AudioStreamPlayer, db: float) -> void:
 	if absf(p.volume_db - db) > 0.0005:
+		AudioServer.lock()
 		p.volume_db = db
+		AudioServer.unlock()
 
 
 ## Weather, insects, the hum of a crowd, and one's own heart.
@@ -334,6 +362,7 @@ func _rolling(dt: float) -> void:
 						p.max_distance = 90.0
 						p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
 						p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+						p.process_physics_priority = TURN
 						p.volume_db = -60.0
 						p.stream = _cache[s[0]]
 						add_child(p)
@@ -388,5 +417,5 @@ func _score(dt: float) -> void:
 
 func _begin(_w: String, s: AudioStream) -> void:
 	_music.stream = s
-	_music.volume_db = -40.0
+	_so_loud(_music, -40.0)
 	_music.play()

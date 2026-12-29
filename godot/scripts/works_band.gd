@@ -60,6 +60,7 @@ func _ready() -> void:
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 		p.panning_strength = 0.8
+		p.process_physics_priority = 10000  # (`Sounds.TURN`)
 		p.volume_db = -80.0
 		add_child(p)
 		_mouths.append(p)
