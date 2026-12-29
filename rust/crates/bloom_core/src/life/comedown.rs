@@ -17,7 +17,7 @@ use super::made::{self, Draft};
 use super::person::*;
 use super::society::Society;
 use super::stage::*;
-use crate::civ::arch::ARCHES;
+use crate::civ::arch::{Cat, ARCHES};
 use crate::civ::history::Kind as Size;
 use crate::civ::land::Land;
 use crate::civ::own::machina;
@@ -29,7 +29,7 @@ use crate::time::{Clock, DAY};
 use crate::world::berths::{self, Trade};
 use crate::world::props::p;
 use glam::{Quat, Vec3};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 /// One place for one head, and how well off whoever put it there was.
 struct Placeholder {
@@ -201,29 +201,143 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
             chosen.push(q);
         }
         for q in chosen {
-            let id = all.len() as Id;
-            let slot = Placeholder { prop: q.prop, place: q.place, kind: q.kind, at: q.at, yaw: q.yaw, tier: q.tier };
-            let culture = q.lot.map_or(t.culture, |l| t.lots[l as usize].order.culture);
-            let mut m = come_down_to(id, &slot, ti as u16, culture, t.wealth, clock, &mut r);
-            for _ in 0..12 {
-                // (there are heads that do not go into a lantern, and nobody has tried it with a saw)
-                if m.droid.as_deref().is_none_or(|d| berths::takes(q.kind, super::doing::head_size(d))) { break }
-                m = come_down_to(id, &slot, ti as u16, culture, t.wealth, clock, &mut r);
+            settles_in(land, all, lots, ti as u16, &q, yard, &folk, clock, &mut r);
+        }
+    }
+}
+/// Somebody for one such place, as if they had been there for years: whose they are, and who knows them.
+#[allow(clippy::too_many_arguments)]
+fn settles_in(land: &Land, all: &mut Vec<Person>, lots: &super::folk::Lots, ti: u16, q: &berths::Place, yard: Option<u16>, folk: &[Id], clock: &Clock, r: &mut Rng) {
+    let t = &land.towns[ti as usize];
+    let id = all.len() as Id;
+    let slot = Placeholder { prop: q.prop, place: q.place, kind: q.kind, at: q.at, yaw: q.yaw, tier: q.tier };
+    let culture = q.lot.map_or(t.culture, |l| t.lots[l as usize].order.culture);
+    let mut m = come_down_to(id, &slot, ti, culture, t.wealth, clock, r);
+    for _ in 0..12 {
+        // (there are heads that do not go into a lantern, and nobody has tried it with a saw)
+        if m.droid.as_deref().is_none_or(|d| berths::takes(q.kind, super::doing::head_size(d))) { break }
+        m = come_down_to(id, &slot, ti, culture, t.wealth, clock, r);
+    }
+    let home = q.lot.filter(|l| (*l as usize) < t.lots.len()).unwrap_or_else(|| town_house(land, ti));
+    m.home = Some(Post { town: ti, lot: home, spot: u16::MAX });
+    let boss = lots.get(&(ti, home)).map_or(0, |f| f.owner);
+    let private = q.lot.is_some() && ARCHES[t.lots[home as usize].order.arch as usize].cat == Cat::Home;
+    if let Some(d) = &mut m.droid {
+        let boss = all.get(boss as usize).filter(|p| p.id > PLAYER && p.alive() && !p.made()).map(|p| p.id);
+        (d.owner, d.firm) = match boss.filter(|_| private) { Some(o) => (o, None), None => (0, Some((ti, home))) };
+    }
+    m.house = Some(q.tier.min(4));
+    all.push(m);
+    // ---- whom it knows: whoever goes past, and whoever put it there
+    let near: Vec<Id> = lots.get(&(ti, home)).map(|f| f.staff.iter().copied().chain([f.owner]).filter(|i| *i > PLAYER && all.get(*i as usize).is_some_and(|p| p.alive())).take(if Some(home) == yard { 1 } else { 4 }).collect()).unwrap_or_default();
+    let by = if near.is_empty() { *r.pick(folk) } else { *r.pick(&near) };
+    faces(all, id, by, &near, folk, clock, r);
+}
+
+/// Of these there is somebody in two of three wherever there are people about who want something of them: in a shop that has somebody to keep it, in an office, beside a door behind which somebody lives, and along
+/// the streets.
+pub const AT_WORK: [u16; 6] = [p::HEAD_TILL, p::HEAD_CRADLE, p::DOOR_NICHE, p::HEAD_KIOSK, p::FORTUNE_BOX, p::HEAD_SIGNAL];
+const OF_THREE: f32 = 2.0;
+/// And of these in two at the least, in any place that is larger than a village.
+pub const TO_BE_SEEN: [u16; 2] = [p::HEAD_BELL, p::WAKING_FRAME];
+/// So many of a hundred who live in a town may come to it for that, and no more: whatever is thought or written down is thought and written down for each of them.
+const AT_MOST: usize = 20;
+
+/// Every such thing in a town where there is a trade or an office going on, or a door with somebody behind it (`lived`: the houses in which somebody lives). A house has to be drawn before one knows what is in it: those in which
+/// there can be nothing of the kind are left out.
+pub fn wanted_there(land: &Land, ti: u16, lots: &super::folk::Lots, lived: &FxHashSet<u16>) -> Vec<berths::Place> {
+    let t = &land.towns[ti as usize];
+    let mut out: Vec<berths::Place> = berths::in_street(t).into_iter().filter(|q| AT_WORK.contains(&q.kind)).collect();
+    for (i, l) in t.lots.iter().enumerate().map(|(i, l)| (i as u16, l)) {
+        let o = &l.order;
+        if !land.stands((ti, i)) || !book::MAKERS.contains(&o.culture) || machina::unmakes(o.arch) {
+            continue;
+        }
+        let home = ARCHES[o.arch as usize].cat == Cat::Home;
+        if home {
+            if lived.contains(&i) && (o.tier >= 3 || crate::civ::lately::is_answered(o)) {
+                out.extend(berths::in_house(&land.raise(ti, i), i).into_iter().filter(|q| matches!(q.kind, p::DOOR_NICHE | p::HEAD_BELL)));
             }
-            let home = q.lot.filter(|l| (*l as usize) < t.lots.len()).unwrap_or_else(|| town_house(land, ti as u16));
-            m.home = Some(Post { town: ti as u16, lot: home, spot: u16::MAX });
-            let boss = lots.get(&(ti as u16, home)).map_or(0, |f| f.owner);
-            let private = q.lot.is_some() && ARCHES[t.lots[home as usize].order.arch as usize].cat == crate::civ::arch::Cat::Home;
-            if let Some(d) = &mut m.droid {
-                let boss = all.get(boss as usize).filter(|p| p.id > PLAYER && p.alive() && !p.made()).map(|p| p.id);
-                (d.owner, d.firm) = match boss.filter(|_| private) { Some(o) => (o, None), None => (0, Some((ti as u16, home))) };
+        } else if lots.get(&(ti, i)).is_some_and(|f| !f.staff.is_empty()) {
+            out.extend(berths::in_house(&land.raise(ti, i), i).into_iter().filter(|q| AT_WORK.contains(&q.kind) || TO_BE_SEEN.contains(&q.kind)));
+        }
+    }
+    out
+}
+
+/// Whoever is in the tills, the terminals and the boxes beside the doors where people go in and out all day: once in the life of a world, after everybody there is, whoever stands in a window with a ticket on as well, and with
+/// dice of its own. Nobody who was there before is any different for it, but for knowing a face or two more. Worlds put away before there were so many have them when they are next opened (`save.rs`); and there nobody is put
+/// where somebody has been taken out: `left` are the places of which that is known, `looked` those by which whoever plays has been.
+pub fn and_more(land: &Land, all: &mut Vec<Person>, lots: &super::folk::Lots, clock: &Clock, seed: u64, left: &[(u32, u8)], looked: &[u32]) {
+    let towns: Vec<u16> = land.history.places.iter().enumerate().filter(|(ti, s)| s.ended.is_none() && !s.kept() && !matches!(s.kind, Size::Ruin | Size::Works) && book::MAKERS.contains(&land.towns[*ti].culture) && !land.towns[*ti].lots.is_empty()).map(|(ti, _)| ti as u16).collect();
+    // ---- who lives where, who is in what, and which of these houses have lost somebody
+    let mut lived: FxHashMap<u16, FxHashSet<u16>> = FxHashMap::default();
+    let mut folk: FxHashMap<u16, Vec<Id>> = FxHashMap::default();
+    let mut souls: FxHashMap<u16, usize> = FxHashMap::default();
+    let mut has: FxHashMap<u32, bool> = FxHashMap::default();
+    let mut lost: FxHashSet<Place> = FxHashSet::default();
+    for q in all.iter().skip(2) {
+        if let Some(d) = &q.droid {
+            match d.berth {
+                Berth::Set(k, _) if q.alive() => *has.entry(k).or_default() |= d.on,
+                // (whoever was in something once, and is not now: there it belongs, by the papers or by where it was kept)
+                _ => if q.perch.as_ref().is_some_and(|k| k.since > 0.0) { lost.extend(d.firm.or(q.home.map(|h| (h.town, h.lot)))) }
             }
-            m.house = Some(q.tier.min(4));
-            all.push(m);
-            // ---- whom it knows: whoever goes past, and whoever put it there
-            let near: Vec<Id> = lots.get(&(ti as u16, home)).map(|f| f.staff.iter().copied().chain([f.owner]).filter(|i| *i > PLAYER && all.get(*i as usize).is_some_and(|p| p.alive())).take(if Some(home) == yard { 1 } else { 4 }).collect()).unwrap_or_default();
-            let by = if near.is_empty() { *r.pick(&folk) } else { *r.pick(&near) };
-            faces(all, id, by, &near, &folk, clock, &mut r);
+        }
+        if !q.alive() || q.role == Role::Stock { continue }
+        *souls.entry(q.town).or_default() += 1;
+        if q.made() { continue }
+        folk.entry(q.town).or_default().push(q.id);
+        if let Some(h) = q.home { lived.entry(h.town).or_default().insert(h.lot); }
+    }
+    let left: FxHashSet<u32> = left.iter().map(|q| q.0).collect();
+    let looked: FxHashSet<u32> = looked.iter().copied().collect();
+    // ---- what there is: by four hands at once, for every house has to be drawn for it
+    let none = FxHashSet::default();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let found: Vec<parking_lot::Mutex<Vec<berths::Place>>> = towns.iter().map(|_| Default::default()).collect();
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8) {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(ti) = towns.get(i).copied() else { return };
+                if folk.contains_key(&ti) { *found[i].lock() = wanted_there(land, ti, lots, lived.get(&ti).unwrap_or(&none)) }
+            });
+        }
+    });
+    let mut room = all.len() / 8;
+    for (ti, v) in towns.into_iter().zip(found) {
+        let (Some(folk), v) = (folk.get(&ti), v.into_inner()) else { continue };
+        let mut r = Rng::new(hash(seed, &[ti as i64, 0x7_EA4D5]));
+        let large = matches!(land.history.places[ti as usize].kind, Size::Capital | Size::Town);
+        let keeper = (ti, town_house(land, ti));
+        // (what stands in the street belongs to the house that keeps the town. If somebody of those is gone it may have been out of any of them that somebody has been by)
+        let bare = |q: &berths::Place| {
+            let kept = match q.lot {
+                // (where they are made they come and go)
+                Some(l) => !lost.contains(&(ti, l)) || machina::makes(land.towns[ti as usize].lots[l as usize].order.arch),
+                None => !lost.contains(&keeper) || !looked.is_empty() && !looked.contains(&q.prop),
+            };
+            kept && !has.contains_key(&q.prop) && !left.contains(&q.prop)
+        };
+        // ---- of each sort how many there are to be, how many there are, and those that are free
+        let mut sorts: Vec<(usize, usize, Vec<berths::Place>)> = AT_WORK.iter().chain(&TO_BE_SEEN).map(|k| {
+            // (one thing is one, however many it has places for)
+            let one: Vec<&berths::Place> = v.iter().filter(|q| q.kind == *k && q.place == 0).collect();
+            let want = if AT_WORK.contains(k) { (one.len() as f32 * OF_THREE / 3.0).round() as usize } else if large { one.len().min(2) } else { 0 };
+            let mut free: Vec<berths::Place> = one.iter().filter(|q| bare(q)).map(|q| **q).collect();
+            r.shuffle(&mut free);
+            (want, one.iter().filter(|q| has.get(&q.prop) == Some(&true)).count(), free)
+        }).collect();
+        // ---- first of whichever sort lacks most
+        let most = (souls.get(&ti).copied().unwrap_or(0) * AT_MOST / 100).min(room);
+        for _ in 0..most {
+            let short = |x: &(usize, usize, Vec<berths::Place>)| x.1 as f32 / x.0.max(1) as f32;
+            let Some(i) = (0..sorts.len()).filter(|i| sorts[*i].1 < sorts[*i].0 && !sorts[*i].2.is_empty()).min_by(|a, b| short(&sorts[*a]).total_cmp(&short(&sorts[*b])).then(a.cmp(b))) else { break };
+            let Some(q) = sorts[i].2.pop() else { break };
+            sorts[i].1 += 1;
+            room -= 1;
+            settles_in(land, all, lots, ti, &q, None, folk, clock, &mut r);
         }
     }
 }
@@ -278,7 +392,7 @@ impl Society {
         m.house = Some(q.tier.min(4));
         m.fate = self.decree;
         // (what stands in a shop or in the street is the house's, and not that of whoever happens to keep it)
-        let private = q.kind == p::HEAD_BELL || ARCHES[t.lots[l.1 as usize].order.arch as usize].cat == crate::civ::arch::Cat::Home;
+        let private = q.kind == p::HEAD_BELL || ARCHES[t.lots[l.1 as usize].order.arch as usize].cat == Cat::Home;
         let boss = self.lots.get(&l).map(|f| f.owner).filter(|o| private && *o > PLAYER && self.p(*o).alive() && !self.p(*o).made());
         if let Some(d) = &mut m.droid {
             (d.owner, d.firm) = match boss { Some(o) => (o, None), None => (0, Some(l)) };
@@ -321,7 +435,7 @@ impl Stage {
             // (what stands in the street is the town's, and is kept by the house that keeps the town)
             let in_street = || { let t = self.soc.land.town_at(x, z)?; Some((t.place, town_house(&self.soc.land, t.place))).filter(|l| (l.1 as usize) < t.lots.len()) };
             let Some(l) = self.soc.land.lot_at(x, z).or_else(in_street) else { continue };
-            if !self.whoever_is_in(q.id).is_empty() || self.soc.land.towns[l.0 as usize].culture >= HUSK || !self.soc.land.stands(l) {
+            if !self.whoever_is_in(q.id).is_empty() || self.soc.land.towns[l.0 as usize].culture >= HUSK || !self.soc.land.stands(l) || self.soc.has_been_emptied(q.id) {
                 continue;
             }
             if q.kind != p::HEAD_BELL {
@@ -346,6 +460,7 @@ mod tests {
     use crate::civ::history::NOW;
     use crate::civ::style::{KURO, METRO};
     use std::collections::BTreeMap;
+    use std::sync::Arc;
 
     /// Whoever is in something because it has a place for a head. (Those who stand in a window with a ticket on them have come there by
     /// another door.)
@@ -368,7 +483,9 @@ mod tests {
         let mut taken = std::collections::HashSet::new();
         for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && s.souls(h.id as usize) > 0) {
             let n = towns.get(&h.id).map_or(0, |v| v.len());
-            let ok = match h.kind { Size::Capital => (20..=74).contains(&n), Size::Town => (10..=31).contains(&n), Size::Village => n <= 7, _ => n <= 1 };
+            // (and as many again as a fifth of those who live there, at the most, in the tills, terminals and boxes)
+            let more = s.towns[h.id as usize].folk.len() * AT_MOST / 100;
+            let ok = match h.kind { Size::Capital => (20..=74 + more).contains(&n), Size::Town => (10..=31 + more).contains(&n), Size::Village => n <= 7 + more, _ => n <= 1 + more };
             assert!(ok, "{} ({:?}) has {n}", h.name, h.kind);
         }
         for i in &v {
@@ -398,17 +515,24 @@ mod tests {
         let (with, lots) = folk::populate(&s.land, &clock, 5, &|_, _| {});
         // (whoever stands in a window with a ticket on has been stood there by somebody as well)
         let put = |p: &Person| p.perch.is_some() && p.droid.as_ref().is_some_and(|d| d.price.is_none());
-        let (first, last) = (with.iter().position(put).expect("some"), with.iter().rposition(put).expect("some"));
-        assert!(with[first..=last].iter().all(put), "they come after everybody else");
-        // (and after them nobody but whoever stands in a window with a ticket on: `bay::open_houses`)
-        assert!(with[last + 1..].iter().all(|p| p.droid.as_ref().is_some_and(|d| d.price.is_some())));
+        let first = with.iter().position(put).expect("some");
+        let last = first + with[first..].iter().take_while(|p| put(p)).count() - 1;
+        // (they come after everybody else; after them whoever stands in a window with a ticket on, `bay::open_houses`; and then the rest of them)
+        let shown = last + 1 + with[last + 1..].iter().take_while(|p| p.droid.as_ref().is_some_and(|d| d.price.is_some())).count();
+        assert!(shown > last + 1 && with.len() > shown && with[shown..].iter().all(put), "{last} {shown} of {}", with.len());
         let mut again = with[..first].to_vec();
         people_the_places(&s.land, &mut again, &lots, &clock, 5);
         assert_eq!(again.len(), last + 1);
         for (a, b) in with.iter().zip(&again).skip(first) {
             assert!(a.given == b.given && a.droid == b.droid && a.perch == b.perch && a.at == b.at);
         }
-        assert!(v.len() < 1200, "{}", v.len());
+        again.extend(with[last + 1..shown].iter().cloned());
+        and_more(&s.land, &mut again, &lots, &clock, 5, &[], &[]);
+        assert_eq!(again.len(), with.len());
+        for (a, b) in with.iter().zip(&again).skip(shown) {
+            assert!(a.given == b.given && a.droid == b.droid && a.perch == b.perch && a.at == b.at);
+        }
+        assert!(v.len() < 2000, "{}", v.len());
         // ---- and whoever goes into a yard is looked at: the racks nearest the door are the full ones
         let (mut halls, mut row) = (0, 0);
         for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && matches!(h.kind, Size::Capital | Size::Town)) {
@@ -429,7 +553,15 @@ mod tests {
     /// known to somebody. And there is nobody in the next one for it.
     #[test]
     fn whoever_looks_for_one_finds_somebody_in_it() {
-        let s = world(5);
+        let mut s = world(5);
+        // (there is hardly a town left in which there is nobody in any of a sort: so whoever is in the posts, the boxes and the signals has never been there)
+        let there: Vec<Id> = within(&s).into_iter().filter(|i| s.p(*i).perch.as_ref().is_some_and(|k| matches!(k.kind, Some(p::HEAD_KIOSK | p::FORTUNE_BOX | p::HEAD_SIGNAL)))).collect();
+        for i in there {
+            let at = s.p(i).at;
+            s.put_android(i, Berth::Free, at);
+            s.p_mut(i).perch_mut().kind = None;
+        }
+        s.have_been_emptied(vec![]);
         let mut lacks: Vec<(u16, berths::Place, Option<berths::Place>)> = vec![];
         for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && matches!(h.kind, Size::Capital | Size::Town) && s.souls(h.id as usize) > 0) {
             let has: Vec<u16> = within(&s).into_iter().filter(|i| s.p(*i).town == h.id).filter_map(|i| s.p(i).perch.as_ref()?.kind).collect();
@@ -461,6 +593,137 @@ mod tests {
                 assert!(m.droid.as_ref().is_some_and(|d| d.owner == 0 && d.firm.is_some_and(|f| f.0 == ti) && d.torso.is_none() && d.price.is_none()));
                 assert!(m.perch.as_ref().is_some_and(|k| k.since < st.soc.clock.t - DAY) && st.get(id).is_some(), "for years, and to be seen");
             }
+            // ---- and when they have been taken out of it there is nobody else in it who has been there for years, however often one comes by
+            let id = st.soc.whoever_is_in(q.prop)[0].1;
+            (st.you.pos, st.you.eye) = (q.at.into(), q.at.into());
+            st.put_android(id, Berth::Free, q.at.into());
+            assert!(st.soc.emptied().iter().any(|x| x.0 == q.prop) && st.soc.has_been_emptied(q.prop));
+            st.soc.look_into_bells(vec![]);
+            for _ in 0..24 { st.under_glass() }
+            assert!(st.soc.whoever_is_in(q.prop).is_empty(), "somebody else has been in there for years");
         }
+    }
+
+    /// The houses of a town in which somebody lives who was born.
+    fn lived_in(s: &Society, ti: u16) -> FxHashSet<u16> {
+        s.mortals(ti as usize).filter_map(|i| s.p(i).home).filter(|h| h.town == ti).map(|h| h.lot).collect()
+    }
+    /// Whoever came last of all, for the tills and the terminals: from which number on they are.
+    fn last_to_come(s: &Society) -> Id {
+        1 + s.people.iter().rposition(|p| p.droid.as_ref().is_some_and(|d| d.price.is_some())).expect("there are windows with somebody in them") as Id
+    }
+    fn modern(s: &Society) -> Vec<(u16, String, Size)> {
+        let mut v: Vec<(u16, String, Size)> = s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && s.souls(h.id as usize) > 0 && !matches!(h.kind, Size::Works)).map(|h| (h.id, h.name.clone(), h.kind)).collect();
+        v.sort_by_key(|x| (x.2 != Size::Capital, x.2 != Size::Town, x.0));
+        v
+    }
+    /// Of such things: how many there are, how many had somebody in them before the last ones came, how many have now, and how many of those are awake.
+    fn counted(s: &Society, v: &[berths::Place], k: u16, before: Id) -> [usize; 4] {
+        let props: FxHashSet<u32> = v.iter().filter(|q| q.kind == k).map(|q| q.prop).collect();
+        let of = |ok: &dyn Fn(Id) -> bool| props.iter().filter(|q| s.whoever_is_in(**q).iter().any(|w| ok(w.1))).count();
+        [props.len(), of(&|i| i < before), of(&|_| true), of(&|i| s.p(i).wakeful())]
+    }
+
+    /// Wherever something is sold or written down, or a door has somebody behind it, there is somebody awake in two of three of the tills, the terminals, the boxes and whatever else people want something of; and in a
+    /// larger place in two glasses and two frames. In two worlds. No town has more of them for it than a fifth of those who live there, and all the books together are not an eighth longer.
+    #[test]
+    fn there_is_somebody_in_two_of_three_tills() {
+        for seed in [5, 8] {
+            let s = world(seed);
+            let before = last_to_come(&s);
+            let new = s.people.len() - before as usize;
+            assert!(new > 200 && new * 8 < s.people.len(), "{new} of {}", s.people.len());
+            let mut all: BTreeMap<u16, [usize; 4]> = BTreeMap::new();
+            for (ti, name, size) in modern(&s) {
+                let v = wanted_there(&s.land, ti, &s.lots, &lived_in(&s, ti));
+                let come = s.towns[ti as usize].folk.iter().filter(|i| **i >= before).count();
+                let there = s.towns[ti as usize].folk.len();
+                assert!(come * 100 <= there * (AT_MOST + 1), "{name}: {come} of {there}");
+                for k in AT_WORK.into_iter().chain(TO_BE_SEEN) {
+                    let n = counted(&s, &v, k, before);
+                    let sum = all.entry(k).or_default();
+                    for i in 0..4 { sum[i] += n[i] }
+                    if TO_BE_SEEN.contains(&k) {
+                        assert!(size == Size::Village || n[3] >= n[0].min(2) || come * 100 > there * (AT_MOST - 2), "{name} has {n:?} of {}", berths::make_of(k).unwrap_or("?"));
+                    } else if size == Size::Capital {
+                        assert!(n[3] * 100 >= n[0] * 55, "{name} has {n:?} of {}", berths::make_of(k).unwrap_or("?"));
+                    }
+                }
+            }
+            eprintln!("seed {seed}: {} people, {new} of them the last to come", s.people.len());
+            for (k, n) in &all { eprintln!("    {:<9} {:4} where there are people about who want something of it; {:4} had somebody in them, {:4} have, {:4} of those awake", berths::make_of(*k).unwrap_or("?"), n[0], n[1], n[2], n[3]) }
+            for k in AT_WORK {
+                let n = all[&k];
+                assert!(n[3] * 100 >= n[0] * 50, "{seed}: {n:?} of {}", berths::make_of(k).unwrap_or("?"));
+            }
+        }
+    }
+
+    /// How many of each sort there are in every town of theirs, wherever they stand: there / with somebody in before the last ones came / with somebody in now / awake. Of two worlds. (Every house has to be drawn for it:
+    /// a minute or two.)
+    #[test]
+    #[ignore = "it only counts"]
+    fn how_many_there_are_in_every_town() {
+        const SORTS: [u16; 11] = [p::HEAD_TILL, p::HEAD_CRADLE, p::DOOR_NICHE, p::HEAD_KIOSK, p::FORTUNE_BOX, p::HEAD_SIGNAL, p::HEAD_BELL, p::WAKING_FRAME, p::HEAD_LAMP, p::HEAD_SHELF, p::HEAD_HEAP];
+        for seed in [5, 8] {
+            let s = world(seed);
+            let before = last_to_come(&s);
+            println!("seed {seed}: {} people, {} of them the last to come. {}", s.people.len(), s.people.len() - before as usize, SORTS.map(|k| berths::make_of(k).unwrap_or("?")).join("  "));
+            let mut all: BTreeMap<&str, [[usize; 4]; 11]> = BTreeMap::new();
+            for (ti, name, size) in modern(&s) {
+                let v = berths::of_town(&s.land, ti, usize::MAX);
+                let n = SORTS.map(|k| counted(&s, &v, k, before));
+                let come = s.towns[ti as usize].folk.iter().filter(|i| **i >= before).count();
+                println!("{:<22} {:<8} {:4} born {:4} made {:3} new  {}", name, format!("{size:?}"), s.souls(ti as usize), s.towns[ti as usize].folk.len() - s.souls(ti as usize), come, n.map(|n| format!("{}/{}/{}/{}", n[0], n[1], n[2], n[3])).join("  "));
+                let sum = all.entry(match size { Size::Capital => "capitals", Size::Town => "towns", _ => "villages" }).or_default();
+                for i in 0..11 { for j in 0..4 { sum[i][j] += n[i][j] } }
+            }
+            for (k, n) in all { println!("{k:<10} {}", n.iter().zip(SORTS).map(|(n, k)| format!("{} {}/{}/{}/{}", berths::make_of(k).unwrap_or("?"), n[0], n[1], n[2], n[3])).collect::<Vec<_>>().join("  ")) }
+        }
+    }
+
+    /// What it costs to have them: a day of everybody out of sight, putting the world away, and opening it again, without them and with them. (Seconds of this process, so that it does not matter who else is at work.)
+    #[test]
+    #[ignore = "it only measures"]
+    fn what_it_costs_to_have_them() {
+        use crate::save::{copy, Keeper};
+        let secs = || -> f64 {
+            let t = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+            let v: Vec<f64> = t.rsplit(')').next().unwrap_or("").split_whitespace().filter_map(|x| x.parse().ok()).collect();
+            // (what stands before it has a letter in it, which is not a number: the eleventh and the twelfth of what is left)
+            v.get(10).zip(v.get(11)).map_or(0.0, |(a, b)| (a + b) / 100.0)
+        };
+        let s = world(5);
+        let (land, clock, lots, before) = (s.land.clone(), s.clock, s.lots.clone(), last_to_come(&s) as usize);
+        for with in [false, true, false, true] {
+            let mut people = s.people.clone();
+            if !with {
+                people.truncate(before);
+                people.iter_mut().for_each(|p| p.ties.retain(|t| (t.who as usize) < before));
+            }
+            let n = people.len();
+            let mut q = Society::new(Arc::new(land.twin()), clock, people, lots.clone(), 5);
+            let t = secs();
+            let steps = q.advance(q.clock.t + DAY);
+            let day = secs() - t;
+            let dir = std::env::temp_dir().join(format!("bloom-cost-{}-{with}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let st = Stage::new(q, Default::default());
+            let t = secs();
+            let c = copy(&st, "Oakacre", false);
+            Keeper::new(&dir).write(&c).expect("written");
+            let put = secs() - t;
+            let t = secs();
+            let again = Keeper::new(&dir).open(st.soc.land.clone(), Default::default()).expect("opened");
+            let open = secs() - t;
+            assert_eq!(again.soc.people.len(), st.soc.people.len());
+            println!("{} ({n} people): a day {day:.2} s in {steps} steps, {:.3} ms a step; put away {put:.2} s; opened {open:.2} s", if with { "with them   " } else { "without them" }, day * 1000.0 / steps.max(1) as f64);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        let mut people = s.people[..before].to_vec();
+        people.iter_mut().for_each(|p| p.ties.retain(|t| (t.who as usize) < before));
+        let (t, wall) = (secs(), std::time::Instant::now());
+        and_more(&land, &mut people, &lots, &clock, 5, &[], &[]);
+        println!("and to have them come, once in the life of a world: {:.2} s of work, {:.2} s on the clock, {} of them", secs() - t, wall.elapsed().as_secs_f32(), people.len() - before);
     }
 }

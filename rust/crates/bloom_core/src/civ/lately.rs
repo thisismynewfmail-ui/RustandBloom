@@ -405,6 +405,13 @@ fn lost(c: &Canvas) -> usize {
     n
 }
 
+/// Is there to be a box beside its front door in which somebody asks who is there? (They are the dice of `arrive`: so one knows it without having to draw the house.)
+pub(crate) fn is_answered(o: &Order) -> bool {
+    let (a, tier) = (kin(o.arch), o.tier.min(4) as usize);
+    let mut dice = Rng::new(hash(o.seed, &[0x1A7E, 1000]));
+    let yes = ANSWERED.iter().fold(false, |yes, (who, odds)| dice.chance(odds[tier] as f32 / 100.0) && who.contains(&a) || yes);
+    yes && matches!(o.culture, METRO | KURO) && o.wear <= 45
+}
 /// Set down in a finished house whatever has come into it since. Nothing in it is moved, and nothing is in anybody's way.
 pub(super) fn arrive(c: &mut Canvas, o: &Order) {
     let modern = matches!(o.culture, METRO | KURO);
