@@ -580,7 +580,9 @@ mod tests {
         eprintln!("{} sorts of them with nobody in, in all the towns", lacks.len());
         // (one of each sort, and of those towns first in which there is another one)
         lacks.sort_by_key(|x| (x.2.is_none(), x.1.kind));
-        lacks.dedup_by_key(|x| x.1.kind);
+        // (and each in a town of its own: whoever stands before a post finds somebody in the signal beside it as well)
+        let mut had: Vec<(u16, u16)> = vec![];
+        lacks.retain(|x| { let new = had.iter().all(|h| h.0 != x.0 && h.1 != x.1.kind); if new { had.push((x.0, x.1.kind)) } new });
         assert!(!lacks.is_empty());
         let mut st = Stage::new(s, Default::default());
         // (where a box stands beside a post there is somebody in both of them by the time that one gets to the second)
