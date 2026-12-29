@@ -86,6 +86,18 @@ fn levers() {
                 let off = Vec3::new((b[0] - at.x).max(at.x - b[3]).max(0.0), 0.0, (b[2] - at.z).max(at.z - b[5]).max(0.0)).length();
                 if off < 1.6 { println!("            {off:.2} m from it: x {:.2} .. {:.2}, y {:.2} .. {:.2}, z {:.2} .. {:.2}", b[0] - at.x, b[3] - at.x, b[1] - at.y, b[4] - at.y, b[2] - at.z, b[5] - at.z); }
             }
+            // (and where one could stand instead, in the machine's own room, for the table `BESIDE` in `crew.rs`: the nearest first)
+            let h = crate::civ::own::mill::layout(black as u8);
+            let Some(m) = h.machine(o).or_else(|| h.machines.iter().find(|q| q.make == o)) else { continue };
+            let house = crate::civ::own::mill::in_the_world(&st.soc.land.towns[l.0 as usize].lots[l.1 as usize].stand);
+            let mut v: Vec<(f32, [f32; 2])> = vec![];
+            for x in -9..=9 { for z in -12..=2 {
+                let p = [x as f32 * 0.5, z as f32 * 0.5];
+                let q = house.transform_point3(m.spot([p[0], 0.0, p[1]]));
+                if (q - at).length() < 4.0 && st.standable(q) && st.space.path(&store, q, to, 1.0, &legs, 20_000).1 { v.push(((q - at).length(), p)); }
+            } }
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            println!("            one could at {:?}", v.iter().take(14).map(|p| (p.1, (p.0 * 10.0).round() / 10.0)).collect::<Vec<_>>());
         }
     }
 }
