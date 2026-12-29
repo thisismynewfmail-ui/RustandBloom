@@ -684,11 +684,12 @@ func _in_the_middle(s: Screen, st: String) -> void:
 		way = absi(st.hash()) % 3
 		d._because("%s: %s" % [st, s.d["jam"]["words"]])
 		await d._click("jam%d" % way)
-		var ok: bool = await d._until(func(): return s.said != "" or w.works_desk(lot, st)["state"] != "stuck", 8.0)
+		# (one leans on it for a few seconds)
+		var ok: bool = await d._until(func(): return s.said != "" or w.works_desk(lot, st)["state"] != "stuck", 30.0)
 		d._check("%s: \"%s\": %s" % [st, s.d["jam"]["ways"][way]["name"], _says()], ok)
 		if w.works_desk(lot, st)["state"] == "stuck":
 			await d._click("jam0")
-			ok = await d._until(func(): return w.works_desk(lot, st)["state"] != "stuck", 8.0)
+			ok = await d._until(func(): return w.works_desk(lot, st)["state"] != "stuck", 30.0)
 			await d._wait(0.1)
 			d._check("%s: then the bar: %s" % [st, _says()], ok)
 

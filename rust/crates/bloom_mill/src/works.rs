@@ -1409,7 +1409,8 @@ impl<C: Slip + Default> Works<C> {
                 // (what the score calls passing on is, where somebody goes through a machine, only the frame going home)
                 if let Some(t) = who {
                     let d = self.flow.tok(t).c.slip();
-                    let stays = matches!(post.id, "headline" | "weigh" | "cast" | "vault" | "stacker") || post.id == "rebuild" && d.how == "staff";
+                    // (and whoever has their head back goes when it is over: what hung in the frame until then is part of them)
+                    let stays = matches!(post.id, "headline" | "weigh" | "cast" | "vault" | "stacker") || post.id == "rebuild" && d.how == "staff" || post.make == "header" && option == "rejoin";
                     if post.id == "hopper" { self.unframes(g, s, t); }
                     // (over the top of the wheel they go, in the frame that has been hung round them)
                     if post.id == "hang" { self.frames_them(s, t); }
@@ -1419,7 +1420,6 @@ impl<C: Slip + Default> Works<C> {
             }
             Deed::Crush(x) | Deed::Shred(x) | Deed::Melt(x) if x >= 0.999 => {
                 let Some(t) = who else { return Did::Nothing };
-                let _ = option;
                 Did::Through(t)
             }
             _ => Did::Nothing,

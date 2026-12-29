@@ -559,18 +559,26 @@ impl Stage {
             self.soc.p_mut(PLAYER).coins -= costs;
             self.soc.into_the_till(l, costs);
             self.soc.orders_there(l, Order { what: Errand::Rebuild, lot, by: PLAYER, paid: costs, ..Order::default() });
+            self.hands_in_the_half(lot);
             let now = self.soc.clock.t;
             if let Some(m) = self.soc.works.mills.at_mut(l) { if let Some(t) = m.page_mut(lot) { t.kept = now + FORTNIGHT; } let i = m.inside_mut(who, now); i.hope = 1.0; }
             return Ok(format!("{name} is taken down off the wall and put on the bench. It takes as long as it takes."));
         }
         let shelf = self.soc.works.mills.at(l).is_some_and(|m| m.token_of(who).is_none());
         self.soc.fetches_back(PLAYER, l, who).map_err(|f| format!("{}: {}.", f.name, f.state))?;
+        self.hands_in_the_half(lot);
         // (whoever stands on a shelf upstairs, or in the hall yet, is handed over there and then: if one is up there as well)
         let them = super::desk::pronouns(self.soc.p(who))[1];
         if !shelf { return Ok(format!("A bell rings, a long way down. {name} comes up over the scales when the Line has brought {them} round.")); }
         if (self.you.pos.y - self.soc.entry(l)[1]).abs() < 3.0 { self.comes_along(who); return Ok(format!("{name} is handed to you over the counter.")); }
         self.soc.p_mut(who).follows = PLAYER;
         Ok(format!("{name} is upstairs yet, before the scales, and has been told to wait there for you."))
+    }
+    /// Whoever has paid for somebody has no more use for their half of the ticket: it is kept there, on a nail, with the other one.
+    fn hands_in_the_half(&mut self, lot: u32) {
+        for s in &mut self.soc.p_mut(PLAYER).bag.slots {
+            if s.as_ref().is_some_and(|s| s.id == crate::life::item::goods(crate::world::props::p::WORKS_TICKET) && slips::lot_on(s) == Some(lot)) { *s = None; }
+        }
     }
     /// Form nine. True: it is stopped, for three days. The third copy is in one's bag; and what whoever it is about had to say to it stands on it.
     pub fn objects_to(&mut self, l: Place, lot: u32, grounds: &str) -> Result<bool, String> {

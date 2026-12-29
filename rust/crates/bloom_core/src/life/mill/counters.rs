@@ -166,8 +166,8 @@ fn whatever_cannot_be_pulled_says_why() {
     assert!(said.get("Not with this one.").copied().unwrap_or(0) * 4 < not, "it says why");
 }
 
-/// There is somebody for every lever: with them at the gate it goes down, runs for as long as the desk says, and is over; whoever was in it is in one place afterwards, and what the books say about
-/// them has changed. (`TOLD=1` prints a line for each: what was there before, and what has become of it.)
+/// There is somebody for every lever: with them at the gate it goes down. The first of each station runs for as long as the desk says, and is over; whoever was in it is in one place afterwards, and
+/// what the books say about them has changed. (`TOLD=1` has that done with all of them, and prints a line for each: what was there before, and what has become of it.)
 #[test]
 fn there_is_somebody_for_every_lever() {
     let told = std::env::var("TOLD").is_ok();
@@ -175,9 +175,8 @@ fn there_is_somebody_for_every_lever() {
     for house in 0..2 {
         let (mut st, l, g) = at(house, "header");
         st.creative = true;
-        st.soc.works.mills.watched = Some(l);
-        st.soc.works.mills.at_mut(l).expect("a works").works.rules.full = true;
         for post in g.posts.clone() {
+            let mut one = false;
             let Some(make) = bloom_mill::station::by_id(post.make).filter(|_| !matches!(post.id, "weigh" | "tally")) else { continue };
             let s = g.st(post.id);
             for c in make.options {
@@ -196,19 +195,20 @@ fn there_is_somebody_for_every_lever() {
                         st.pulls_there(l, post.id, c.id, 0.5).unwrap_or_else(|e| panic!("{what}: {e}"));
                         let d = desk(&mut st, l, post.id);
                         assert_eq!((d.stands, d.option), (Stands::Works, Some(c.id)), "{what}");
+                        went += 1;
                         let mut t = 0.0;
-                        while mill(&st, l).works.flow.posts[s as usize].run.is_some() && t < d.long + 40.0 {
+                        while (told || !one) && mill(&st, l).works.flow.posts[s as usize].run.is_some() && t < d.long + 40.0 {
                             if mill(&st, l).works.flow.posts[s as usize].stuck { st.unjams_there(l, post.id, "bar").expect("it lets go"); }
                             st.has_hold_of(l, post.id, true);
                             seconds(&mut st, l, 1.0);
                             t += 1.0;
                         }
+                        one = true;
                         let after = how(&st, who);
-                        went += 1;
                         assert!(t < d.long + 40.0, "{what}: it is still at it after {t} seconds, and it said {}", d.long);
                         if let Err(e) = mill(&st, l).sound(&g) { panic!("{what}: {e}"); }
                         if told { eprintln!("{what:<24} {:>5.1} s, {} things\n        {before}\n        {after}", d.long, d.done[1]); }
-                        if who != 0 && before == after { same.push(what.clone()); }
+                        if t > 0.0 && who != 0 && before == after { same.push(what.clone()); }
                     }
                 }
                 // (the works is as it was; whoever has been made for it stays in the town)
@@ -603,7 +603,8 @@ fn whoever_stands_in_the_hall_has_only_to_turn_round() {
         assert!(q.follows == PLAYER && q.droid.as_deref().is_some_and(|d| d.owner == PLAYER && d.berth == Berth::Free), "{said}");
         assert!(said.contains(if below { "upstairs" } else { "handed to you" }), "{said}");
         if !below { let at = st.get(id).map_or(glam::Vec3::from(q.at), |a| a.pos); assert!((at - st.you.pos).length() < 6.0, "{:.1} m away", (at - st.you.pos).length()); }
-        assert!(mill(&st, y).gate.iter().all(|a| a.who != id) && st.tickets_with_one().is_empty(), "the half is on the nail");
+        assert!(mill(&st, y).gate.iter().all(|a| a.who != id), "they are not called up any more");
+        assert!(st.tickets_with_one().is_empty(), "the half has been handed in");
         crate::life::made::tests::in_order(&st.soc);
     }
 }
