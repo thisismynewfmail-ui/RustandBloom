@@ -1,0 +1,23 @@
+use civ::own::mill::{numbers::house, layout};
+use world::block::*;
+use civ::canvas::KEEP;
+fn main() {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    let n = (a[0] == "kuro") as u8;
+    let o = civ::plan::Order { arch: if n == 1 { 301 } else { 299 }, culture: if n == 1 { civ::style::KURO } else { civ::style::METRO }, tier: 2, seed: 7, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None };
+    let p = civ::plan::build(&o);
+    let nm = |x: i32, y: i32, z: i32| { let s = p.c.get(x, y, z); if s == KEEP { "keep".to_string() } else if s == AIR { "-".into() } else { format!("{}/{}", BLOCKS[id(s) as usize].name, meta(s)) } };
+    if a.len() > 3 { // a level as a plan: kuro plan y x0 z0 x1 z1
+        let v: Vec<i32> = a[2..].iter().map(|q| q.parse().unwrap()).collect();
+        let w = civ::ways::Walk::among(&p.c, &life::space::Legs { tall: std::env::var("TALL").ok().and_then(|v| v.parse().ok()).unwrap_or(1.7), swim: false, crawl: false, jump: false, arms: false, rungs: false, key: true, drop: 1.2, ..Default::default() }, civ::own::mill::course::solid(n as u8));
+        for z in v[2]..=v[4] { let s: String = (v[1]..=v[3]).map(|x| { let g = p.c.get(x, v[0], z); let (fx, fy, fz) = (x as f32 + 0.5, v[0] as f32, z as f32 + 0.5); if civ::own::mill::course::solid(n).iter().any(|b| b[0] < fx + 0.2 && b[3] > fx - 0.2 && b[2] < fz + 0.2 && b[5] > fz - 0.2 && b[1] < fy + 1.3 && b[4] > fy + 0.3) { return 'X'; } if g == KEEP { '?' } else if g == AIR { if w.near(x, v[0], z) { '.' } else { ' ' } } else { let m = meta(g) & 31; match (m, passable(g)) { (0, _) => '#', (22, _) => '^', (23, _) => ']', (24, _) => '_', (25, _) => '[', (26, _) => '~', (3..=6, _) => 's', (7..=10, _) => 'S', (1, _) => 'l', (19, _) => 'o', _ => '+' } } }).collect(); println!("{z:02} {s}"); }
+        return;
+    }
+    let w = civ::ways::Walk::among(&p.c, &life::space::Legs { tall: std::env::var("TALL").ok().and_then(|v| v.parse().ok()).unwrap_or(1.7), swim: false, crawl: false, jump: false, arms: false, rungs: false, key: true, drop: 1.2, ..Default::default() }, civ::own::mill::course::solid(n as u8));
+    let l = layout(n);
+    for ((x, y, z), d) in w.falls(&p.c, 1.4) {
+        let to: Vec<String> = (0..4).filter(|k| { let (a, b) = (x + DIR[*k].0, z + DIR[*k].1); let f = |y: i32| { let s = p.c.get(a, y, b); s == KEEP || passable(s) }; f(y - 1) && f(y) }).map(|k| format!("{}: {} | {} | {}", ["N", "E", "S", "W"][k], nm(x + DIR[k].0, y + 1, z + DIR[k].1), nm(x + DIR[k].0, y, z + DIR[k].1), nm(x + DIR[k].0, y - 1, z + DIR[k].1))).collect();
+        let near: Vec<&str> = l.ways.iter().filter(|w| w.drawn && w.track.points().windows(2).any(|q| { let n = 6; (0..=n).any(|i| { let p = q[0].lerp(q[1], i as f32 / n as f32); (p.x - x as f32 - 0.5).abs() < 1.6 && (p.z - z as f32 - 0.5).abs() < 1.6 && (p.y - y as f32).abs() < 2.4 }) })).map(|w| w.id.as_str()).collect();
+        println!("{x} {y} {z} falls {d:.0}: on {} in {}; to {to:?}; ways {near:?}", nm(x, y - 1, z), nm(x, y, z));
+    }
+}

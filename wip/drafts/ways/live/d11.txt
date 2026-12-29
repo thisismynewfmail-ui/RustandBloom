@@ -1,0 +1,31 @@
+func pushes(m) -> void:
+	# whoever hangs there and comes by where one stands
+	var p: Player = game.player
+	var n := 0
+	for go in 40:
+		var v: Array = m._there("body", "on").filter(func(q): return q["id"] > 0)
+		for q in v:
+			var own: Vector3 = w.works_spot(q["at"], true)
+			var floors := [0.0, -7.0, -14.0, -21.0, -28.0, -35.0, -41.0, -47.0] if m._black else [0.0, -7.0, -14.0, -21.0, -28.0, -40.0, -47.0]
+			var y: float = floors.filter(func(f): return own.y > f + 0.9).max() + 1.0
+			if own.y - y > 2.3: continue
+			var at := w.works_spot(Vector3(own.x, y, own.z), false)
+			w.player_at(at + Vector3(0.12, 0.05, 0.08))
+			await d._wait(0.3)
+			var a: Vector3 = w.player_spot()
+			var most := 0.0
+			for i in 30:
+				await d._wait(0.1)
+				most = maxf(most, (w.player_spot() - a).length())
+			print(">> ", q["where"], " %.2f " % q["far"], w.person(q["id"]).get("name"), " face ", own.snapped(Vector3.ONE * 0.01), " floor ", y, " one was moved by %.2f m; one's feet %s" % [most, w.works_spot(w.player_spot(), true).snapped(Vector3.ONE * 0.01)])
+			n += 1
+			if n > 5: return
+			break
+		await d._wait(1.0)
+
+func go() -> void:
+	d._late = 300.0
+	game.args["culture"] = "3"
+	var m = l.mill()
+	if not await m._down(Vector3(6.6, -13.0, 21.7)): return
+	await pushes(m)
