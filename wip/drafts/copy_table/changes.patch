@@ -1,0 +1,333 @@
+diff --git a/rust/crates/bloom_core/src/life/mill/taste.rs b/rust/crates/bloom_core/src/life/mill/taste.rs
+index 3b8f725..bc0c661 100644
+--- a/rust/crates/bloom_core/src/life/mill/taste.rs
++++ b/rust/crates/bloom_core/src/life/mill/taste.rs
+@@ -63,6 +63,11 @@ pub static TASTES: &[Taste] = tastes! {
+     "wipe" { "days" -2 0 0 3; "name" 7 3 3 3; "trade" 5 3 2 4; "all" 9 7 5 2; "show" 6 5 10 0; "back" -7 4 2 7; }
+     "quiet" { "sleep" -3 0 2 4; "key" -1 -5 0 2; "doze" 8 0 1 1; "wake" 4 1 3 0; "tell" 9 3 6 0; }
+     "vault" { "put" 0 0 0 3; "fetch" 0 0 1 3; "call" 4 4 7 3; "part" 8 2 2 3; "wall" 6 1 1 2; "dark" -2 2 0 3; }
++    "clasp" { "grip" 5 3 6 6; "open" 1 5 5 7; "fold" 5 6 8 6; "blade" 6 2 5 1; "pinch" 2 -2 4 7; "bolt" 1 3 7 5; "shelter" 3 4 8 6; "cuff" -1 -2 2 7; }
++    "usher" { "sit" 4 4 9 7; "slow" 8 8 9 5; "asleep" -7 3 -3 5; "brisk" 8 -6 6 -7; "back" -9 2 6 5; "again" 5 0 7 3; }
++    "crossing" { "one" 5 5 8 7; "both" 7 6 9 6; "oil" 5 5 7 7; "but" 8 4 6 3; "dark" -6 0 -2 -1; "home" -8 2 6 7; }
++    "fitting" { "hers" 4 4 9 7; "ordered" 3 1 6 4; "try" 5 9 10 1; "back" -5 0 3 4; }
++    "round" { "walk" 2 3 5 4; "ride" 4 3 6 4; "load" 6 3 4 2; "fly" 2 2 9 3; "tire" 9 9 4 1; }
+     "graft" { "pot" 4 3 4 6; "works" 5 4 4 6; "two" 9 4 8 2; "out" 2 3 2 5; }
+     "copyist" { "true" 1 4 4 6; "gentle" -4 5 3 8; "knows" 4 4 5 5; "other" 5 2 4 2; "voice" 6 -4 2 1; "part" 8 1 6 -4; "moved" -1 5 4 7; "turn" 6 0 9 0; }
+     "rebuild" { "own" -5 5 0 9; "odd" 4 1 4 -2; "limb" -2 2 0 5; "offer" 3 6 10 1; }
+diff --git a/rust/crates/bloom_core/src/sound/arms/mill.rs b/rust/crates/bloom_core/src/sound/arms/mill.rs
+index 5e6d0de..783fae9 100644
+--- a/rust/crates/bloom_core/src/sound/arms/mill.rs
++++ b/rust/crates/bloom_core/src/sound/arms/mill.rs
+@@ -45,6 +45,7 @@ pub const ONCE: &[&str] = &[
+     "bell_one", "paper", "crumble", "cut", "glass", "heart", "hose", "root_in", "squelch", "vein",
+     "ear", "jolted", "pocket", "lastone", "sounding", "wrongkey", "rightkey", "unfolds", "toad", "weighed", "tongue",
+     "desk_bell", "glove", "prise", "lining", "chatter", "peck", "glint", "knives", "caught", "perch", "hoard",
++    "grasp", "kilos", "pinned", "torch", "nine", "across", "lampdown", "stands", "sits",
+ ];
+ /// The same from a long way off, at half the rate.
+ pub const FAR: &[&str] = &[
+@@ -61,6 +62,7 @@ pub const ON: &[&str] = &[
+     "cord", "hums", "lift", "screw", "brush", "pitch", "neck",
+     "tremble", "keys", "riddle",
+     "watches",
++    "planks", "revolve",
+ ];
+ /// Other words for the same.
+ const ALSO: &[(&str, &str)] = &[
+diff --git a/rust/crates/bloom_core/src/sound/arms/mill/going.rs b/rust/crates/bloom_core/src/sound/arms/mill/going.rs
+index 0f20c33..136b0ba 100644
+--- a/rust/crates/bloom_core/src/sound/arms/mill/going.rs
++++ b/rust/crates/bloom_core/src/sound/arms/mill/going.rs
+@@ -741,6 +741,27 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
+             a.draught(3600.0, 0.8, 0.05, (3.333, 0.7));
+             a.round(-20.0)
+         }
++        // a mill wheel, and somebody in it: forty-four planks go by under them, and one of those is a door
++        "planks" => {
++            let mut a = r(4.4);
++            for i in 0..44 { let q = 0.1 * i as f32; a.struck(q, [208.0, 224.0, 196.0, 240.0, 214.0][i % 5], 1.0, WOOD, 0.0016, if i % 4 == 0 { 0.42 } else { 0.20 }); if i == 8 { a.struck(q, 132.0, 1.3, PLATE, 0.0014, 0.55); a.struck(q + 0.02, 980.0, 0.5, LINK, 0.0004, 0.25); } }
++            for (q, l) in [(0.62, 0.5), (2.71, 0.7)] { a.creak(q, &[(0.0, 14.0), (l * 0.6, 31.0), (l, 12.0)], 232.0, 1.4, WOOD, 0.35, &[(0.0, 0.0), (l * 0.4, 0.55), (l, 0.0)]); }
++            let mut a = a.folded(4.4);
++            a.draught(118.0, 0.9, 0.34, (0.909, 0.35));
++            a.turns(31.4, 0.5, 0.12, (0.227, 0.4), OFF);
++            a.cased_round(1.60, 0.45);
++            a.round(-19.5)
++        }
++        // a door that goes round: four brushes along a rim, glass in lead, and a pillar that carries all of it
++        "revolve" => {
++            let mut a = r(3.3);
++            for i in 0..4 { let q = 0.825 * i as f32; a.air(q, &[(0.0, 2100.0), (0.35, 3400.0), (0.75, 2000.0)], 0.6, &[(0.0, 0.0), (0.2, 0.42), (0.5, 0.36), (0.78, 0.0)]); a.struck(q + 0.41, 560.0 + 40.0 * i as f32, 0.7, &[(1.0, 0.05, 1.0), (2.3, 0.03, 0.6), (4.1, 0.02, 0.3)], 0.0008, 0.35); }
++            let mut a = a.folded(3.3);
++            a.turns(58.3, 0.6, 0.26, (1.2121, 0.35), OFF);
++            a.draught(150.0, 0.8, 0.30, (1.2121, 0.35));
++            a.cased_round(1.80, 0.50);
++            a.round(-20.5)
++        }
+         // three watches, and no two of them agree. It has them where others have a heart
+         "watches" => { let mut a = r(3.0); for (n, f, w) in [(15, 2650.0, 0.55), (12, 1900.0, 0.45), (18, 3300.0, 0.30)] { for i in 0..n { let q = 0.01 + 3.0 * i as f32 / n as f32; a.struck(q, f * if i % 2 == 0 { 1.0 } else { 0.94 }, 0.22, BRASS, 0.00006, w); a.tic(q, 0.75, w * 0.35); } } a.folded(3.0).round(-26.5) }
+         _ => return None,
+diff --git a/rust/crates/bloom_core/src/sound/arms/mill/once.rs b/rust/crates/bloom_core/src/sound/arms/mill/once.rs
+index 630ba9c..aa830a4 100644
+--- a/rust/crates/bloom_core/src/sound/arms/mill/once.rs
++++ b/rust/crates/bloom_core/src/sound/arms/mill/once.rs
+@@ -1725,6 +1725,58 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
+             a.told(-18.5)
+         }
+ 
++        // ------------------------------------------------- the table for two, and whoever works at it
++        // a hand of iron goes round somebody's wrist, finger by finger; and then it leans on it a little
++        "grasp" => {
++            let mut a = t(0.8);
++            let q = [0.055, 0.045, 0.066, 0.050][way];
++            for i in 0..4 { let u = 0.03 + q * i as f32; a.servo(u - 0.03, &[(0.0, 0.7), (0.03, 1.3)], 0.6, &[(0.0, 0.0), (0.01, 0.3), (0.034, 0.0)]); a.struck(u, 388.0 - 34.0 * i as f32, 1.1, SHELL, 0.0006, 0.6 + 0.12 * i as f32); a.tic(u + 0.014, 1.25, 0.20); }
++            let u = 0.05 + q * 4.0;
++            a.thump(u, 152.0, 84.0, 0.009, 0.030, 1.0);
++            a.creak(u + 0.02, &[(0.0, 58.0), (0.22, 21.0)], 318.0, 1.0, SHELL, 0.35, &[(0.0, 0.5), (0.24, 0.0)]);
++            a.told(-18.0)
++        }
++        // the needle goes up by a kilo at a time, and stays there, and quivers
++        "kilos" => { let mut a = t(0.9); for i in 0..7 { a.tic(0.034 * i as f32 * (1.0 + 0.05 * i as f32), 0.80, 0.30); } for i in 0..5 { a.struck(0.300 + 0.052 * i as f32, 1244.0, 0.5, TIN, 0.0002, 0.75f32.powi(i)); } a.tone(0.02, &[(0.0, 196.0), (0.26, 294.0)], 0.2, (0.0, 0.0), &[(0.0, 0.0), (0.05, 0.16), (0.26, 0.20), (0.40, 0.0)]); a.told(-22.0) }
++        // through it, and through what is under it, with one blow; and the bench has something to say to that
++        "pinned" => {
++            let mut a = t(1.3);
++            a.struck(0.0, 1108.0, 0.55, STEEL, 0.00006, 1.0);
++            a.clack(0.0, 236.0, 0.0006, 1.2);
++            a.thump(0.0, 158.0, 62.0, 0.010, 0.055, 1.6);
++            a.tear(0.004, 2900.0, 900.0, 0.7, 0.0005, 0.020, 0.9);
++            a.struck(0.008, 128.0, 1.1, WOOD, 0.0009, 1.3);
++            for (q, w) in [(0.094, 0.26), (0.150, 0.13)] { a.struck(q, 1660.0, 0.35, STEEL, 0.00008, w); }
++            a.house(0.30);
++            a.told(-14.5)
++        }
++        // the shade is turned, and there is a face
++        "torch" => { let mut a = t(0.7); a.creak(0.0, &[(0.0, 90.0), (0.10, 130.0)], 1130.0, 0.6, TIN, 0.05, &[(0.0, 0.4), (0.10, 0.5), (0.105, 0.0)]); a.struck(0.112, 942.0, 0.7, TIN, 0.0002, 0.9); a.tic(0.116, 0.95, 0.4); for (f, w) in [(300.0, 0.10), (600.0, 0.07), (1200.0, 0.03)] { a.tone(0.12, &[(0.0, f), (0.5, f)], 0.3, (0.0, 0.0), &[(0.0, 0.0), (0.03, w), (0.12, w * 0.4), (0.52, 0.0)]); } a.told(-22.5) }
++        // nine leads are stroked into a groove. The ninth is the shortest
++        "nine" => { let mut a = t(1.5); for i in 0..9 { let q = 0.62 * i as f32 / 8.0; let f = [146.8, 164.8, 174.6, 196.0, 220.0, 233.1, 261.6, 293.7, 349.2][i]; a.pluck(q, f, 0.16 + if i == 8 { 0.20 } else { 0.0 }, 0.45, if i == 8 { 1.0 } else { 0.62 }); a.blob(q + 0.004, 0.018, 260.0, 480.0, 0.22); } a.air(0.0, &[(0.0, 900.0), (0.66, 1700.0)], 0.5, &[(0.0, 0.0), (0.06, 0.20), (0.6, 0.22), (0.68, 0.0)]); a.told(-20.0) }
++        // one of the eleven has gone over. For as long as this lasts there are two who know it
++        "across" => {
++            let mut a = t(1.9);
++            a.struck(0.0, 1568.0, 1.0, &[(1.0, 0.34, 1.0), (2.76, 0.12, 0.35), (5.4, 0.05, 0.15)], 0.00008, 0.9);
++            a.struck(0.045, 1561.0, 1.0, &[(1.0, 0.46, 1.0), (2.76, 0.16, 0.35)], 0.00012, 0.8);
++            a.arcs(0.0, 0.7, &[(0.0, 0.0), (0.01, 0.55), (0.07, 0.10), (0.10, 0.0)]);
++            for (f, w) in [(392.0, 0.12), (395.4, 0.12)] { a.tone(0.03, &[(0.0, f), (1.3, f)], 0.1, (0.0, 0.0), &[(0.0, 0.0), (0.10, w), (0.7, w * 0.6), (1.35, 0.0)]); }
++            a.thump(0.0, 176.0, 108.0, 0.006, 0.020, 0.6);
++            a.told(-17.5)
++        }
++        // a storey lower, and the next lamp; behind a face
++        "lampdown" => { let mut a = t(1.4); a.tone(0.0, &[(0.0, 740.0), (0.55, 415.0), (0.9, 392.0)], 0.35, (6.0, 0.004), &[(0.0, 0.0), (0.03, 0.20), (0.5, 0.14), (0.92, 0.0)]); a.tone(0.0, &[(0.0, 100.0), (0.9, 100.0)], 0.7, (0.0, 0.0), &[(0.0, 0.22), (0.4, 0.09), (0.9, 0.0)]); a.struck(0.0, 415.0, 0.6, BRASS, 0.0003, 0.5); for (q, w) in [(0.42, 0.5), (0.70, 0.3), (1.06, 0.18)] { a.tic(q, 0.8, w); } a.told(-22.5) }
++        // it is put on its feet, and takes its own weight. Whoever is meant to be on it is not on it yet
++        "stands" => {
++            let mut a = t(1.1);
++            for (i, q) in [0.0f32, 0.026, 0.058, 0.071].into_iter().enumerate() { a.thump(q, 142.0 - 7.0 * i as f32, 72.0, 0.012, 0.036, 0.9 - 0.12 * i as f32); a.struck(q, 268.0 + 21.0 * i as f32, 0.8, WOOD, 0.0012, 0.7); }
++            a.servo(0.10, &[(0.0, 0.9), (0.18, 0.4), (0.34, 0.35)], 1.1, &[(0.0, 0.0), (0.02, 0.45), (0.2, 0.30), (0.36, 0.0)]);
++            for q in [0.300, 0.334] { a.tic(q, 1.3, 0.4); a.struck(q, 612.0, 0.6, SHELL, 0.0004, 0.5); }
++            a.told(-17.5)
++        }
++        // down on the planks; and the planks were not expecting it
++        "sits" => { let mut a = t(1.1); a.thump(0.0, 128.0, 58.0, 0.016, 0.060, 1.4); a.struck(0.0, 176.0, 1.6, WOOD, 0.0018, 1.2); a.struck(0.012, 420.0, 1.0, SHELL, 0.0010, 0.5); a.struck(0.085, 238.0, 1.0, WOOD, 0.0012, 0.45); a.creak(0.10, &[(0.0, 34.0), (0.30, 70.0), (0.46, 24.0)], 455.0, 1.2, WOOD, 0.5, &[(0.0, 0.0), (0.1, 0.42), (0.3, 0.35), (0.47, 0.0)]); a.told(-16.5) }
++
+         // ------------------------------------------------- from a long way off: out in the street, or eight floors further down
+         // the hammer. In the feet first
+         "far.thud" => afar(seed, 2.2, -17.0, |a| { a.thump(0.0, 78.0, 34.0, 0.045, 0.170, 2.0); a.struck(0.0, 94.4, 1.3, CAST, 0.0030, 0.9); a.tear(0.0, 500.0, 180.0, 0.9, 0.002, 0.05, 1.0); }),
+diff --git a/rust/crates/bloom_mill/examples/mill.rs b/rust/crates/bloom_mill/examples/mill.rs
+index b20a021..298d515 100644
+--- a/rust/crates/bloom_mill/examples/mill.rs
++++ b/rust/crates/bloom_mill/examples/mill.rs
+@@ -261,6 +261,26 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
+             match doll { Some(d) => dolls.push(d.rig(&b, None)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&b)) }
+         }
+     }
++    // what is being made of them. (The game draws it as far as it has got: here one sees the limbs it is made of, bent as they are going to be, and nothing of the iron)
++    if let (Some(s), Some(d)) = (st.score.as_ref(), st.fine().filter(|_| !nobody)) {
++        use bloom_mill::{score::{Deed, Limb, Share, What}, station::cradle};
++        let gone = |k: u8| s.cues.iter().any(|c| c.t <= t && matches!(c.what, What::Deed(Deed::Out(n, _)) if n == k));
++        let fits = |k: u8| s.cues.iter().any(|c| c.t <= t && matches!(c.what, What::Deed(Deed::Fit(n)) if n == k));
++        for (i, x) in f.things.iter().enumerate().filter(|(i, _)| p.things[*i].grow > 0.05 && !gone(*i as u8)) {
++            let k = i as u8;
++            if let Some(l) = s.limb_of(k).filter(|_| fits(k) && s.work.is_some()) {
++                let right = matches!(l, Limb::On(_, 1)) || s.part_of(k, 0.0) == Some(bloom_mill::body::Part::ArmR);
++                dolls.push(d.arm(right, &s.bent(l, t), s.share_of(k), *x));
++            } else if s.work == Some(k) && s.limb_of(k).is_none() && !matches!(st.make.id, "fitting" | "usher") {
++                let kind = if st.job.kind == 0 { cradle::kind_of(match (st.make.id, st.job.option) { ("clasp", 2) => "", ("clasp", _) => "latchkey", ("crossing", 1) => "lantern", ("crossing", 0 | 3 | 4 | 5) => "sidearm", _ => "" }) } else { st.job.kind };
++                let l = cradle::lies(kind);
++                for h in 0..l.hands {
++                    let y = *x * if h == 0 { Affine3A::IDENTITY } else { let q = Affine3A::from_quat(l.turn); q.inverse() * Affine3A::from_translation(Vec3::new(0.0, 0.0, -2.0 * l.at[2])) * q };
++                    dolls.push(d.arm(h == 0, &l.bend.map(Some), if l.hands == 0 { Share::Hand } else { l.share }, y));
++                }
++            }
++        }
++    }
+     // what they had about them, for as long as there is anything to be seen of it
+     if st.score.is_some() {
+         for (i, x) in f.things.iter().enumerate().filter(|(i, _)| p.things[*i].grow > 0.05) {
+@@ -347,7 +367,7 @@ fn main() {
+             let mut things = [station::Thing::default(); station::THINGS];
+             for (q, w) in things.iter_mut().zip(o.get("things").copied().unwrap_or("").split(',')) { *q = station::Thing::common(w); }
+             for (i, q) in things.iter_mut().enumerate() { (q.to, q.from, q.dear) = (at(i)("to", 1.0) as u8, at(i)("in", 0.0) as u8, at(i)("dear", 0.0) as u8); }
+-            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things };
++            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things, temper: n("temper", 0.0) as u8, asked: n("asked", 0.0) as u8 };
+             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
+             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
+             let (lo, hi) = rig.bounds();
+diff --git a/rust/crates/bloom_mill/src/heard.rs b/rust/crates/bloom_mill/src/heard.rs
+index e2e3a16..5d3ff70 100644
+--- a/rust/crates/bloom_mill/src/heard.rs
++++ b/rust/crates/bloom_mill/src/heard.rs
+@@ -317,6 +317,11 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
+         "quiet" => &[("arm.on.mill.lampgas", [-0.8, 2.0, 0.2], 0.7, 1.0)],
+         "vault" => &[("arm.on.mill.murmur", [-1.6, 1.8, 1.6], 0.9, 1.0), ("arm.on.mill.whisper", [1.7, 3.0, 1.6], 0.6, 1.0)],
+         "graft" => &[("arm.on.mill.gasring", [1.5, 0.9, 0.6], 0.8, 0.9), ("arm.on.mill.stir", [1.5, 0.9, 0.6], 0.5, 1.0)],
++        "clasp" => &[("arm.on.mill.clockwork", [0.05, 0.97, 1.2], 0.35, 0.8), ("arm.on.mill.lungs", [0.0, 3.4, 0.8], 0.18, 0.7)],
++        "usher" => &[("arm.on.mill.lampgas", [-0.25, 2.95, -0.1], 0.30, 1.1), ("arm.on.mill.lungs", [-0.35, 3.0, 1.8], 0.22, 0.6)],
++        "crossing" => &[("arm.on.mill.whisper", [0.0, 3.2, 0.4], 0.35, 0.8), ("arm.on.mill.ticker", [1.3, 1.3, 0.6], 0.25, 0.8)],
++        "fitting" => &[("arm.on.mill.lungs", [0.0, 1.4, 0.6], 0.30, 0.9), ("arm.on.mill.rollers", [0.0, 0.1, -0.9], 0.12, 0.7)],
++        "round" => &[("arm.on.mill.wheel", [0.0, 2.8, 0.4], 0.25, 0.6)],
+         "copyist" => &[("arm.on.mill.copy.stir", [-1.05, 0.9, -0.45], 0.5, 1.0), ("arm.on.mill.copy.lungs", [0.0, 2.6, 1.9], 0.5, 1.1)],
+         "rebuild" => &[("arm.on.mill.mains", [-1.8, 1.0, 1.4], 0.4, 1.0)],
+         "scullery" => &[("arm.on.mill.boil", [0.0, 0.9, 0.8], 0.8, 1.0)],
+diff --git a/rust/crates/bloom_mill/src/phrases.rs b/rust/crates/bloom_mill/src/phrases.rs
+index 43f77bb..54120e9 100644
+--- a/rust/crates/bloom_mill/src/phrases.rs
++++ b/rust/crates/bloom_mill/src/phrases.rs
+@@ -587,6 +587,12 @@ pub fn tool_for(rig: &Rig, arm: usize, lies: Affine3A, at: Affine3A) -> (Vec3, V
+     let (p, q) = (tool_at(rig, arm, tip, d, 0.0).transform_vector3(Vec3::X), tool.transform_vector3(Vec3::X));
+     (tip, d, p.cross(q).dot(d).atan2(p.dot(q)).to_degrees())
+ }
++/// How a thing lies in a tool that has it by such a place (`at`, measured as the thing is), the tool pointing along `way`; `x`: which way of the thing's is then the tool's own x (for a hand: what
++/// runs across its palm). `long`: from the wrist to the business end.
++pub fn lies_in(long: f32, at: Vec3, way: Vec3, x: Vec3) -> Affine3A {
++    let d = way.normalize_or(Vec3::NEG_Y);
++    stood(at - d * long, -d, x).inverse()
++}
+ /// A directed place: `y` runs up along it, `x` as nearly as it can like that.
+ pub fn stood(at: Vec3, y: Vec3, x: Vec3) -> Affine3A {
+     let y = y.normalize_or(Vec3::Y);
+diff --git a/rust/crates/bloom_mill/src/pulse.rs b/rust/crates/bloom_mill/src/pulse.rs
+index 427c901..5541de5 100644
+--- a/rust/crates/bloom_mill/src/pulse.rs
++++ b/rust/crates/bloom_mill/src/pulse.rs
+@@ -156,7 +156,7 @@ pub const GREAT: &[&str] = &[
+ /// What comes down so heavily that one waits for it. (Whoever gives a new machine a heavy sound of its own writes it down here as well.)
+ const HEAVY: &[&str] = &[
+     "press", "press_home", "stroke", "ram", "bitebig", "hammer", "blow", "anvil", "roll", "stamp", "stampdown", "platen", "blade", "ram4", "door_steel", "gate", "clang", "cube_drop", "dropload", "drop", "bars",
+-    "trial", "heart", "clamp", "rivet", "crack", "strike", "breaker_on", "breaker_off", "jaw", "toggle", "hook_home",
++    "trial", "heart", "clamp", "rivet", "crack", "strike", "breaker_on", "breaker_off", "jaw", "toggle", "hook_home", "pinned",
+ ];
+ /// How many heavy sounds there are in a score (its cues), and how many of them fall on a beat of it or half way between two.
+ pub fn kept(cues: &[Cue]) -> (usize, usize) {
+diff --git a/rust/crates/bloom_mill/src/station/clasp.rs b/rust/crates/bloom_mill/src/station/clasp.rs
+index e1ee786..e4b9b76 100644
+--- a/rust/crates/bloom_mill/src/station/clasp.rs
++++ b/rust/crates/bloom_mill/src/station/clasp.rs
+@@ -247,8 +247,7 @@ fn hand(k: &mut Bench, name: &str, at: P3, deg: P3, size: f32, m: Stuff, shank:
+ /// How a thing lies in one of its hands that has it by such a place (`at`, measured as the thing is), the hand coming from where `way` points away from; `x`: which way the thing runs there that lies
+ /// across its palm.
+ pub fn held(at: P3, way: P3, x: P3) -> Affine3A {
+-    let d = Vec3::from(way).normalize();
+-    crate::phrases::stood(Vec3::from(at) - d * HAND, -d, x.into()).inverse()
++    crate::phrases::lies_in(HAND, at.into(), way.into(), x.into())
+ }
+ /// By a bar that lies along x, so high over the foot of the thing: from above.
+ pub fn bar(high: f32) -> Affine3A {
+@@ -683,15 +682,15 @@ pub const LINES: &[Line] = &[
+     l(Head, "to the light, again", Any, "Up to the light, please. One cannot see the eye of it down there."),
+     l(Head, "to the light, last", Any, "To the light, please. I have asked twice."),
+     l(Head, "it holds", Any, "It holds."),
+-    l(Head, "open", Any, "Open."),
+-    l(Head, "open", Soft, "Open, please."),
+-    l(Head, "open", Any, "And open."),
+-    l(Head, "open", Exact, "Open. All of it."),
+-    l(Head, "open", Fond, "Open. As if you had dropped something."),
+-    l(Head, "shut", Any, "Shut."),
+-    l(Head, "shut", Soft, "And shut, please."),
+-    l(Head, "shut", Any, "And shut."),
+-    l(Head, "shut", Exact, "Shut. Thumb last."),
++    l(Head, "=open", Any, "Open."),
++    l(Head, "=open", Soft, "Open, please."),
++    l(Head, "=open", Any, "And open."),
++    l(Head, "=open", Exact, "Open. All of it."),
++    l(Head, "=open", Fond, "Open. As if you had dropped something."),
++    l(Head, "=shut", Any, "Shut."),
++    l(Head, "=shut", Soft, "And shut, please."),
++    l(Head, "=shut", Any, "And shut."),
++    l(Head, "=shut", Exact, "Shut. Thumb last."),
+     l(Head, "good", Any, "Good. And once more."),
+     l(Head, "good", Fond, "Good. It is quicker than most."),
+     l(Head, "the draught", Any, "There is a draught. Would you mind?"),
+diff --git a/rust/crates/bloom_mill/src/station/clasp_score.rs b/rust/crates/bloom_mill/src/station/clasp_score.rs
+index 3cb2017..96fa0e6 100644
+--- a/rust/crates/bloom_mill/src/station/clasp_score.rs
++++ b/rust/crates/bloom_mill/src/station/clasp_score.rs
+@@ -1318,7 +1318,7 @@ impl Work<'_> {
+             let t = self.b(n);
+             let opens = i % 3 != 1;
+             let nobody_says = i >= 6;
+-            if !nobody_says { s.say(t - 0.15, Voice::Head, if opens { "open" } else { "shut" }); if self.house == 1 { s.sound(t - 0.1, "arm.mill.tap3", self.q.on([-0.2, 0.8, 0.1]), 0.35, if opens { 1.2 } else { 0.9 }); } }
++            if !nobody_says { s.say(t - 0.15, Voice::Head, if opens { "=open" } else { "=shut" }); if self.house == 1 { s.sound(t - 0.1, "arm.mill.tap3", self.q.on([-0.2, 0.8, 0.1]), 0.35, if opens { 1.2 } else { 0.9 }); } }
+             // (the first time it is she who does it, a little late; the second time it is quicker than she is; the third time she only looks)
+             let late = [0.45, 0.45, 0.40, 0.16, 0.10, 0.06, 0.0, 0.0, 0.0][i];
+             for b in &v {
+diff --git a/rust/crates/bloom_mill/src/station/cradle.rs b/rust/crates/bloom_mill/src/station/cradle.rs
+index a5ceaf6..61c48da 100644
+--- a/rust/crates/bloom_mill/src/station/cradle.rs
++++ b/rust/crates/bloom_mill/src/station/cradle.rs
+@@ -42,8 +42,8 @@ pub const MAKE: Make = Make {
+ 
+ // ------------------------------------------------------------------------------------------------ where, and how long
+ 
+-/// A beat of the great houses, and so many of them in seconds: everything heavy is written to it.
+-pub const BEAT: f32 = 1.165;
++/// A beat of the scores, and so many of them in seconds: everything heavy is written to it. (In a great house a beat is a little longer, and every job is drawn out to fit: `pulse.rs`.)
++pub const BEAT: f32 = crate::score::BEAT;
+ pub const fn beats(n: f32) -> f32 {
+     n * BEAT
+ }
+@@ -850,6 +850,7 @@ impl Table {
+         self.is_drawn_up(s, rig, t, Deed::Frame(0))
+     }
+     fn is_drawn_up(&self, s: &mut Score, rig: &Rig, t: f32, deed: Deed) -> f32 {
++        let t = crate::pulse::on_beat(t);
+         let wires = [rig.bone("cradle.wire.a.0"), rig.bone("cradle.wire.b.0")];
+         let up = GATE[1] - UNDER;
+         // ---- the ring is over it before they rise (it set out while the last of the work was being done)
+@@ -867,8 +868,8 @@ impl Table {
+             s.sound(t0 + beats(1.1), "arm.mill.finger", Spot::On(self.ring, Vec3::ZERO), 0.35, 0.9 + 0.04 * n as f32);
+         }
+         // ---- up, and out over the edge
+-        let lifts = t + beats(1.45);
+-        s.sound(lifts - 0.1, "arm.mill.hook_home", Spot::On(self.ring, Vec3::ZERO), 0.6, 0.95);
++        let lifts = t + beats(1.5);
++        s.sound(lifts, "arm.mill.hook_home", Spot::On(self.ring, Vec3::ZERO), 0.6, 0.95);
+         const M: usize = 10;
+         let secs = beats(1.6);
+         for i in 1..=M {
+diff --git a/rust/crates/bloom_mill/src/station/mod.rs b/rust/crates/bloom_mill/src/station/mod.rs
+index 9157fc3..297e29d 100644
+--- a/rust/crates/bloom_mill/src/station/mod.rs
++++ b/rust/crates/bloom_mill/src/station/mod.rs
+@@ -82,6 +82,8 @@ pub mod cradle_asks;
+ pub mod clasp;
+ pub mod clasp_score;
+ pub mod usher;
++pub mod crossing;
++pub mod fitting;
+ 
+ /// So small is a part that is not there just now.
+ pub const GONE: f32 = 1e-4;
+@@ -438,7 +440,7 @@ pub const ALL: &[Make] = &[
+     picker::MAKE,
+     porter::MAKE, magpie::MAKE,
+     rattle::MAKE, locks::MAKE, broker::MAKE,
+-    cradle::MAKE, clasp::MAKE, usher::MAKE,
++    cradle::MAKE, clasp::MAKE, usher::MAKE, crossing::MAKE, fitting::MAKE,
+ ];
+ /// What is said at a station.
+ pub const SAID: &[(&str, &[Line])] = &[
+@@ -494,6 +496,7 @@ pub const SAID: &[(&str, &[Line])] = &[
+     ("broker", broker::LINES),
+     ("clasp", clasp::LINES),
+     ("usher", usher::LINES),
++    ("crossing", crossing::LINES),
+ ];
+ pub fn lines(id: &str) -> &'static [Line] {
+     SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)

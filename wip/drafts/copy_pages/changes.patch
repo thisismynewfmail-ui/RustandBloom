@@ -1,0 +1,2662 @@
+diff --git a/docs/README.md b/docs/README.md
+index 539bf11..8260ca7 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -58,6 +58,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
+ [where androids are made, kept and taken apart](systems/androids-places.md) ·
+ [the scrap works: who comes in, what is done to them, and where they come out again](systems/scrap-works.md) ·
+ [machines that run on somebody's head, and somebody made a second time](systems/machines-with-heads.md) ·
++[things with somebody in them, and things that were a part of somebody](systems/things-with-somebody-in-them.md) ·
+ [machines that move, and take hold of somebody](systems/machines-that-move.md) ·
+ [places that grow, and new ones](systems/settlements.md) ·
+ [explorers](systems/explorers.md) ·
+diff --git a/rust/crates/bloom_arms/src/coats/mod.rs b/rust/crates/bloom_arms/src/coats/mod.rs
+index da2c65c..b701b12 100644
+--- a/rust/crates/bloom_arms/src/coats/mod.rs
++++ b/rust/crates/bloom_arms/src/coats/mod.rs
+@@ -44,6 +44,7 @@ pub mod visitor;
+ pub mod husbandry;
+ pub mod elder;
+ pub mod nobody;
++pub mod works;
+ /// blades, whoever makes them
+ pub mod steel;
+ 
+@@ -87,6 +88,7 @@ pub fn of(m: Maker) -> &'static Coat {
+         Maker::Husbandry => &husbandry::COAT,
+         Maker::Elder => &elder::COAT,
+         Maker::Nobody => &nobody::COAT,
++        Maker::Works => &works::COAT,
+     }
+ }
+ /// Those of one maker, by the name of its file.
+diff --git a/rust/crates/bloom_arms/src/finish.rs b/rust/crates/bloom_arms/src/finish.rs
+index 0c63c31..5e0eef7 100644
+--- a/rust/crates/bloom_arms/src/finish.rs
++++ b/rust/crates/bloom_arms/src/finish.rs
+@@ -502,6 +502,8 @@ finishes! {
+     "off the merry-go-round" Nobody 0.4 4 (value 2.0, cool 0.16) nobody::off_the_merry_go_round;
+     "a bit of the piano" Nobody 0.4 4 (value 2.1, cool 0.18) nobody::a_bit_of_the_piano;
+     // ---- (so much for Nobody)
++    // ---- the great works
++    "in their own colours" Works 1.0 0 () works::their_own;
+ }
+ 
+ #[cfg(test)]
+diff --git a/rust/crates/bloom_arms/src/kit.rs b/rust/crates/bloom_arms/src/kit.rs
+index 423572c..cf108cd 100644
+--- a/rust/crates/bloom_arms/src/kit.rs
++++ b/rust/crates/bloom_arms/src/kit.rs
+@@ -186,7 +186,8 @@ impl Bench {
+         f(self);
+         self.bone = was;
+     }
+-    fn within(&mut self, xf: Affine3A, f: impl FnOnce(&mut Bench)) {
++    /// What is made inside is made in a space of its own, and that lies like this in the one outside.
++    pub fn within(&mut self, xf: Affine3A, f: impl FnOnce(&mut Bench)) {
+         let was = self.xf;
+         self.xf = was * xf;
+         f(self);
+@@ -442,6 +443,15 @@ impl Bench {
+         self.lay([o, o + d, o + d + a, o + a], a.cross(-d).normalize_or(Vec3::X), [Vec2::ZERO, Vec2::new(0.0, fh), Vec2::new(fw, fh), Vec2::new(fw, 0.0)], tile, true);
+         Cut { b: self, of: vec![(F::R, tile)] }
+     }
++    /// A painting that is there already, thin as paper, and seen from both sides: where its first corner is, one square along, and one square down. (The squares may be
++    /// as small as one likes.)
++    pub fn sheet_at(&mut self, at: P3, along: P3, down: P3, t: Tile) {
++        let (fw, fh) = (t.w as f32, t.h as f32);
++        let tile = self.sheet(t);
++        let (o, a, d) = (v(at), v(along) * fw, v(down) * fh);
++        self.lump([o, o + d, o + d + a, o + a]);
++        self.lay([o, o + d, o + d + a, o + a], a.cross(-d).normalize_or(Vec3::X), [Vec2::ZERO, Vec2::new(0.0, fh), Vec2::new(fw, fh), Vec2::new(fw, 0.0)], tile, true);
++    }
+ }
+ 
+ impl Cut<'_> {
+diff --git a/rust/crates/bloom_arms/src/lib.rs b/rust/crates/bloom_arms/src/lib.rs
+index b06f498..c1e9d9e 100644
+--- a/rust/crates/bloom_arms/src/lib.rs
++++ b/rust/crates/bloom_arms/src/lib.rs
+@@ -18,6 +18,7 @@ pub mod mark;
+ pub mod mech;
+ pub mod model;
+ pub mod name;
++pub mod of;
+ pub mod paint;
+ pub mod parts;
+ pub mod piece;
+diff --git a/rust/crates/bloom_arms/src/maker.rs b/rust/crates/bloom_arms/src/maker.rs
+index a54403a..2d1cea2 100644
+--- a/rust/crates/bloom_arms/src/maker.rs
++++ b/rust/crates/bloom_arms/src/maker.rs
+@@ -1,5 +1,8 @@
+ //! Whose work it is. Every people has a workshop or two of its own; and then there are those who are
+ //! not a people.
++//!
++//! And there is one that makes nothing for a shelf: what comes out of the great works has been somebody, and is made of that somebody, to order. Nobody ever finds such a piece among those
++//! that are made up by chance, so it stands outside of [`Maker::ALL`].
+ 
+ use crate::class::{Class, Era};
+ use serde::{Deserialize, Serialize};
+@@ -11,7 +14,10 @@ macro_rules! makers {
+         #[repr(u8)]
+         pub enum Maker { $($(#[$doc])* $id),* }
+         impl Maker {
+-            pub const ALL: &'static [Maker] = &[$(Maker::$id),*];
++            /// all of them, and the last is the one that makes nothing by chance
++            pub const EVERY: &'static [Maker] = &[$(Maker::$id),*];
++            /// those that anybody might have something from
++            pub const ALL: &'static [Maker] = Maker::EVERY.split_at(16).0;
+             /// as it is stamped on the frame
+             pub fn name(self) -> &'static str { match self { $(Maker::$id => $name),* } }
+             /// "a pistol out of the Cinderlock works"
+@@ -60,6 +66,8 @@ makers! {
+     Elder "the ones before" "from before anybody" None, Star, "(it is heavier when one is afraid)", "breaks what is not there";
+     /// whatever was lying about
+     Nobody "nobody in particular" "made by nobody in particular" None, Plain, "It was a fence.", "costs nothing";
++    /// out of somebody, to order (`parts/great.rs`)
++    Works "the great works" "out of the great works" None, Common, "Give me your hand.", "has been somebody";
+ }
+ 
+ impl Maker {
+@@ -102,6 +110,8 @@ impl Maker {
+             Maker::Visitor => &[(Ray, 1.0), (Rail, 0.6), (Long, 0.6), (Curved, 0.15), (Spear, 0.2), (Emitter, 0.2), (Arc, 0.2), (Baton, 0.1)],
+             Maker::Husbandry => &[(Prod, 1.0), (Emitter, 0.6), (Arc, 0.3), (Baton, 0.3), (Knife, 0.3), (Whip, 0.2), (Bill, 0.2), (Rotary, 0.05)],
+             Maker::Elder => &[(Great, 1.0), (Mace, 0.8), (Spear, 0.8), (Sword, 0.8), (Emitter, 0.4), (Knife, 0.4)],
++            // (to order, and by hand: never by chance)
++            Maker::Works => &[],
+             Maker::Nobody => &[(Board, 1.0), (Cudgel, 1.0), (Knife, 0.4), (Spear, 0.4), (Bow, 0.2), (Hatchet, 0.2), (Mace, 0.2), (Whip, 0.2)],
+         }
+     }
+diff --git a/rust/crates/bloom_arms/src/name.rs b/rust/crates/bloom_arms/src/name.rs
+index a954e6b..e359f06 100644
+--- a/rust/crates/bloom_arms/src/name.rs
++++ b/rust/crates/bloom_arms/src/name.rs
+@@ -288,6 +288,8 @@ fn rules(m: Maker) -> &'static [Rule] {
+             (3.0, Own, Any, "What {was} {under}"), (2.0, Own, Any, "The {first} {stone}"), (2.0, Own, Any, "{door} Without {house}"), (1.6, Own, Any, "Older Than {rain}"), (1.2, Own, Any, "Heavier Than {rain}"), (1.4, Own, Any, "The {stone} {under}"), (2.0, Own, Any, "{high} {under}"),
+             (3.0, Own, Any, "What {burn} {under}"), (2.2, Own, Any, "The {eff} {stone}"), (1.4, Own, Any, "The {eff} {stone} {under}"), (1.2, Own, Any, "{eff} {door} Without {house}"),
+         ],
++        // (what they are called stands on their page, and until somebody has read that they are called what they are)
++        Maker::Works => &[(1.0, One, Any, "{noun}")],
+         Maker::Nobody => &[
+             (3.4, One, Any, "{noun}, {retired}"), (1.4, Own, Any, "Somebody's {noun}"), (1.2, One, Any, "{noun}, {retired} and {retired}"), (1.0, One, Any, "Former {noun}"), (1.0, One, Any, "{nearly} {noun}"), (1.0, Own, Any, "What's Left of the {noun}"), (1.8, Own, Any, "The Good {noun}"),
+             (2.4, One, Any, "{eff} {noun}"), (2.0, One, Any, "{eff} {noun}, {retired}"), (1.0, Own, Any, "Somebody's {eff} {noun}"),
+@@ -299,6 +301,9 @@ fn rules(m: Maker) -> &'static [Rule] {
+ fn nouns(m: Maker, c: Class) -> Words {
+     use Class::*;
+     match (m, c) {
++        (Maker::Works, Whip) => &["Backbone"],
++        (Maker::Works, Long) => &["Longeye"],
++        (Maker::Works, _) => &["Sidearm"],
+         (Maker::Hob, Scatter) => &["Fowler", "Goose Gun", "Duck Gun", "Crow-Scarer", "Blunderbuss"],
+         (Maker::Hob, Shotgun) => &["Rook Gun", "Barn Gun", "Fox Gun", "Bird Gun"],
+         (Maker::Hob, Rifle) => &["Deer Gun", "Stalker", "Rabbit Gun", "Hill Rifle"],
+diff --git a/rust/crates/bloom_arms/src/parts/mod.rs b/rust/crates/bloom_arms/src/parts/mod.rs
+index acc3edf..03b0e01 100644
+--- a/rust/crates/bloom_arms/src/parts/mod.rs
++++ b/rust/crates/bloom_arms/src/parts/mod.rs
+@@ -142,6 +142,7 @@ pub mod neat;
+ pub mod tarnish;
+ pub mod gilt;
+ pub mod union;
++pub mod great;
+ 
+ const NO: &[Slot] = &[];
+ macro_rules! table {
+@@ -1970,4 +1971,9 @@ table! {
+     "calling card" Charm string::calling_card, [Crossbow], [Verrier 0.8], 0, (cool 0.02);
+     "house number" Charm string::house_number, [Bow], [Nobody 0.7], 0, (cool 0.02);
+     "spare jar" Under string::spare_jar, [Flamer Emitter], [Sethar 0.7], 0, (reload 0.8, weight 1.05);
++    // ---- the great works: of somebody, and to order
++    "handle bound for one" Frame great::bound_handle, [Whip], [Works 1.0], 0, ();
++    "ball of a shoulder" Stock great::shoulder_ball, [Whip], [Works 1.0], 0, ();
++    "fourteen bones" Barrel great::backbone, [Whip], [Works 1.0], 0, (reach 1.158);
++    "fourteen great bones" Barrel great::great_backbone, [Whip], [Works 1.0], 0, (damage 1.375, pace 1.263, reach 1.158, weight 2.4);
+ }
+diff --git a/rust/crates/bloom_arms/src/piece.rs b/rust/crates/bloom_arms/src/piece.rs
+index ea1d7c9..19f7867 100644
+--- a/rust/crates/bloom_arms/src/piece.rs
++++ b/rust/crates/bloom_arms/src/piece.rs
+@@ -29,6 +29,9 @@ fn none() -> [u16; SLOTS] {
+ fn is_zero(v: &u8) -> bool {
+     *v == 0
+ }
++fn has_none(v: &u32) -> bool {
++    *v == 0
++}
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+ pub struct Piece {
+@@ -56,6 +59,10 @@ pub struct Piece {
+     /// lives it has taken; somebody has been keeping count
+     #[serde(default, skip_serializing_if = "is_zero")]
+     pub tally: u8,
++    /// it has been made out of somebody, and this is the number on it: there is a page about it elsewhere (`bloom_core::life::wrought`).
++    /// Nought for every weapon that is only a weapon
++    #[serde(default, skip_serializing_if = "has_none")]
++    pub wrought: u32,
+ }
+ 
+ /// Where a part stands in the table, by its name.
+@@ -101,7 +108,22 @@ impl Piece {
+         if quirk[0] == quirk[1] {
+             quirk[1] = 0;
+         }
+-        Piece { maker, class, grade, seed: d.next() as u32, part, finish, load, quirk, story: 0, worn: 0, tally: 0 }
++        Piece { maker, class, grade, seed: d.next() as u32, part, finish, load, quirk, story: 0, worn: 0, tally: 0, wrought: 0 }
++    }
++    /// What the great works make of somebody: a weapon of that kind, this good (0 to 4). `print` says which limb it was, `no` is its number, and `heavy` if they were built to lift.
++    pub fn great(class: Class, heavy: bool, grade: u8, print: u32, no: u32) -> Piece {
++        let mut d = Dice::new(print as u64 ^ (no as u64) << 32 ^ 0x6EA7);
++        let grade = grade.min(4);
++        let mut part = none();
++        if class == Class::Whip {
++            for id in ["handle bound for one", "ball of a shoulder", if heavy { "fourteen great bones" } else { "fourteen bones" }] {
++                if let Some(n) = part_no(id) { part[PARTS[n as usize - 1].slot as usize] = n; }
++            }
++        } else {
++            // (a barrel is a barrel: what there is round it is what the service puts there, and that in their own colours)
++            part = Piece::forge(Maker::Union, class, grade, &mut d).part;
++        }
++        Piece { maker: Maker::Works, class, grade, seed: print, part, finish: finish::no("in their own colours").unwrap_or(0), load: Load::Plain, quirk: [0; 2], story: 0, worn: 0, tally: 0, wrought: no }
+     }
+     /// One of those that people tell each other about: always the same parts.
+     pub fn storied(k: usize, d: &mut Dice) -> Piece {
+@@ -113,7 +135,7 @@ impl Piece {
+             }
+         }
+         let quirk = [0, 1].map(|i| s.quirks.get(i).and_then(|q| crate::quirk::no(q)).unwrap_or(0));
+-        Piece { maker: s.maker, class: s.class, grade: s.grade, seed: if s.seed != 0 { s.seed } else { d.next() as u32 }, part, finish: finish::no(s.finish).unwrap_or(0), load: s.load, quirk, story: k as u16 + 1, worn: 0, tally: 0 }
++        Piece { maker: s.maker, class: s.class, grade: s.grade, seed: if s.seed != 0 { s.seed } else { d.next() as u32 }, part, finish: finish::no(s.finish).unwrap_or(0), load: s.load, quirk, story: k as u16 + 1, worn: 0, tally: 0, wrought: 0 }
+     }
+     pub fn story(&self) -> Option<&'static crate::story::Story> {
+         STORIES.get((self.story as usize).checked_sub(1)?)
+@@ -146,7 +168,9 @@ impl Piece {
+         for p in self.part {
+             k = crate::dice::mix(k ^ p as u64);
+         }
+-        crate::dice::mix(k ^ self.load as u64 ^ (self.worn as u64 / 25) << 8 ^ (self.tally.min(12) as u64) << 16)
++        let k = crate::dice::mix(k ^ self.load as u64 ^ (self.worn as u64 / 25) << 8 ^ (self.tally.min(12) as u64) << 16);
++        // (whose it was is to be seen on it, and that is said by its number)
++        if self.wrought == 0 { k } else { crate::dice::mix(k ^ (self.wrought as u64) << 24 ^ crate::of::known(self.wrought).map_or(0, |o| o.key())) }
+     }
+ 
+     /// Put it together.
+@@ -157,6 +181,9 @@ impl Piece {
+         if self.load != Load::Plain {
+             look.glow = self.load.mat();
+         }
++        if let Some(o) = crate::of::known(self.wrought) {
++            look = o.laid_over(look);
++        }
+         let mut b = Bench::new(look.sorted(), self.dice("paint"));
+         let mut w = self.dice("whim");
+         let spec = Spec { class: self.class, action: self.action(), maker: self.maker, grade: self.grade, long: long(self.class) * w.range(0.86, 1.16), load: self.class.base().load, kind: self.load, whim: [w.f(), w.f(), w.f(), w.f()] };
+@@ -183,6 +210,11 @@ impl Piece {
+             return None;
+         }
+         let whole = self.build();
++        if self.maker == Maker::Works {
++            let mut b = Bench::new(whole.look, self.dice("lash"));
++            crate::parts::great::unrolled(&mut b, &whole.look, long / LASH as f32, self.part.contains(&part_no("fourteen great bones").unwrap_or(0)));
++            return Some(Model::of(b));
++        }
+         let mut hues: Vec<[u8; 4]> = whole.faces.iter().filter(|f| f.bone == Bone::Cover).flat_map(|f| whole.tiles[f.tile as usize].px.iter().copied()).filter(|p| p[3] > 200).collect();
+         if hues.is_empty() {
+             return None;
+@@ -319,6 +351,7 @@ fn pick_load(maker: Maker, class: Class, grade: u8, d: &mut Dice) -> Load {
+         Maker::Husbandry => &[(Marrow, 1.6), (Spark, 2.0), (Hum, 1.0), (Sting, 1.0)],
+         Maker::Elder => &[(Shove, 1.6), (Hum, 1.6), (Rime, 1.0)],
+         Maker::Nobody => &[(Ember, 0.6)],
++        Maker::Works => return Plain,
+     };
+     // what fell with the star is never ordinary
+     if maker == Maker::Visitor || class == Class::Ray || d.chance(p) {
+@@ -393,7 +426,9 @@ impl Piece {
+         let mut d = self.dice("numbers");
+         let g = self.grade.min(5) as usize;
+         let (good, dear) = ([0.80, 0.94, 1.03, 1.14, 1.28, 1.46][g], [0.35, 0.85, 1.4, 2.6, 5.5, 16.0][g]);
+-        let mut off = |w: f32| d.near(1.0, w);
++        // (made to measure: of these one is as good as the next of its grade)
++        let loose = if self.maker == Maker::Works { 0.0 } else { 1.0 };
++        let mut off = |w: f32| d.near(1.0, w * loose);
+         let old = self.worn.min(100) as f32 / 100.0;
+         let action = self.action();
+         let mut harm = b.harm;
+diff --git a/rust/crates/bloom_arms/src/quirk.rs b/rust/crates/bloom_arms/src/quirk.rs
+index 344692b..0c46b9e 100644
+--- a/rust/crates/bloom_arms/src/quirk.rs
++++ b/rust/crates/bloom_arms/src/quirk.rs
+@@ -75,7 +75,7 @@ impl Maker {
+             Maker::Visitor => Trick::Fills,
+             Maker::Husbandry => Trick::Tame,
+             Maker::Elder => Trick::Dread,
+-            Maker::Nobody => Trick::None,
++            Maker::Nobody | Maker::Works => Trick::None,
+         }
+     }
+     pub fn mods(self) -> Mods {
+@@ -96,6 +96,7 @@ impl Maker {
+             Maker::Husbandry => mods!(damage 0.72, value 1.3, cool -0.10),
+             Maker::Elder => mods!(damage 1.35, weight 1.5, pace 1.15, value 4.0, cool 0.30, odd 0.05),
+             Maker::Nobody => mods!(damage 0.92, value 0.3, cool -0.25),
++            Maker::Works => mods!(),
+         }
+     }
+ }
+diff --git a/rust/crates/bloom_core/ledger/garments.txt b/rust/crates/bloom_core/ledger/garments.txt
+index a8d2ecb..ea7b8b0 100644
+--- a/rust/crates/bloom_core/ledger/garments.txt
++++ b/rust/crates/bloom_core/ledger/garments.txt
+@@ -151,3 +151,7 @@ librarygown
+ wardgown
+ foldedcap
+ dutytrousers
++backplate
++shinplates
++armplates
++hindsight
+diff --git a/rust/crates/bloom_core/ledger/gun_finishes.txt b/rust/crates/bloom_core/ledger/gun_finishes.txt
+index b2bdba9..32af9bb 100644
+--- a/rust/crates/bloom_core/ledger/gun_finishes.txt
++++ b/rust/crates/bloom_core/ledger/gun_finishes.txt
+@@ -421,3 +421,4 @@ fairy lights
+ his good cue
+ off the merry-go-round
+ a bit of the piano
++in their own colours
+diff --git a/rust/crates/bloom_core/ledger/gun_parts.txt b/rust/crates/bloom_core/ledger/gun_parts.txt
+index 149d48a..d2ef093 100644
+--- a/rust/crates/bloom_core/ledger/gun_parts.txt
++++ b/rust/crates/bloom_core/ledger/gun_parts.txt
+@@ -1717,3 +1717,7 @@ silk bow
+ calling card
+ house number
+ spare jar
++handle bound for one
++ball of a shoulder
++fourteen bones
++fourteen great bones
+diff --git a/rust/crates/bloom_core/ledger/things.txt b/rust/crates/bloom_core/ledger/things.txt
+index df847b1..be13a41 100644
+--- a/rust/crates/bloom_core/ledger/things.txt
++++ b/rust/crates/bloom_core/ledger/things.txt
+@@ -170,3 +170,14 @@ android torso
+ android arm
+ android leg
+ voice box
++latchkey
++helve pick
++helve shovel
++helve axe
++helve hammer
++stitch
++walking stick
++brolly
++hand lantern
++lodestar
++valuer
+diff --git a/rust/crates/bloom_core/src/body/wardrobe.rs b/rust/crates/bloom_core/src/body/wardrobe.rs
+index a0016d1..780f1c5 100644
+--- a/rust/crates/bloom_core/src/body/wardrobe.rs
++++ b/rust/crates/bloom_core/src/body/wardrobe.rs
+@@ -335,6 +335,11 @@ defs! {
+     wardgown "ward sister's gown" OuterTop Cloth [top 0.0, hem 11.2, sleeve 8.0, skirt 19.8, flare 0.38, ease 0.0, neck N::High, front Fr::Ward, extra X::Ward] Canvas WARDS STARCH [Solid] F ["nandroid"] 0.75 0.35 0.0 48.0;
+     foldedcap "folded cap" Hat Folded [ease 0.0] Cotton STARCH STARCH [Solid] F ["nandroid"] 0.7 0.05 0.0 8.0;
+     dutytrousers "duty trousers" OuterBottom Cloth [top 11.5, hem 20.0, legs 24.0, ease 0.3] Wool DUTY DUTY [Solid] Any ["watch0" "watch1" "watch2" "watch3" "watch4" "watch5" "watch6" "watch7" "watch8" "fire"] 0.5 0.45 0.08 30.0;
++    // ---- made out of somebody, in the great works: nobody is dealt these. (Here is only the leather that goes under them; what one sees of whoever it was is hung on it: `droid::wrought::worn_at`.) What one of them keeps off goes by whose it was (`life::wrought`)
++    backplate "shellback" Jacket Cloth [top 0.0, hem 12.5, ease 0.35, neck N::High] Leather HIDES METAL [Solid] Any ["wrought"] 0.3 0.05 0.70 4.0;
++    shinplates "shin plates" FeetOuter TallBoot [legs 14.0] Leather HIDES METAL [Solid] Any ["wrought"] 0.2 0.3 0.60 4.0;
++    armplates "forearm plates" Hands Gauntlet [sleeve 11.0] Leather HIDES METAL [Solid] Any ["wrought"] 0.2 0.1 0.50 4.0;
++    hindsight "hindsight" Hat Helmet [ease 0.0] Leather HIDES METAL [Solid] Any ["wrought"] 0.3 0.3 0.50 12.0;
+ }
+ 
+ pub fn def(id: &str) -> Option<u16> {
+@@ -356,6 +361,12 @@ pub struct Garment {
+     /// what has gone through it while somebody was in it: it stays there, whoever wears it next
+     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+     pub torn: Vec<super::build::Mark>,
++    /// the number on it, if it was made out of somebody (`life::wrought`)
++    #[serde(default, skip_serializing_if = "has_none")]
++    pub wrought: u32,
++}
++fn has_none(v: &u32) -> bool {
++    *v == 0
+ }
+ 
+ impl Garment {
+@@ -376,10 +387,11 @@ impl Garment {
+             seed: rng.next_u64() as u32,
+             blood: 0.0,
+             torn: vec![],
++            wrought: 0,
+         }
+     }
+     pub fn named(id: &str, a: u32, b: u32, pat: Pattern, quality: u8) -> Garment {
+-        Garment { def: def(id).expect("known garment"), a: Rgb::hex(a), b: Rgb::hex(b), pat, quality, seed: 7, blood: 0.0, torn: vec![] }
++        Garment { def: def(id).expect("known garment"), a: Rgb::hex(a), b: Rgb::hex(b), pat, quality, seed: 7, blood: 0.0, torn: vec![], wrought: 0 }
+     }
+     /// Changing hands costs one grade, down to rags.
+     pub fn trade(&mut self) {
+@@ -505,7 +517,7 @@ impl Def {
+     }
+     /// Kept for one occasion or one calling, and not dealt to anybody without it.
+     pub fn private(&self) -> bool {
+-        self.tags.iter().any(|t| matches!(*t, "stock" | "bed" | "bath" | "mourning" | "fire") || t.starts_with("watch"))
++        self.tags.iter().any(|t| matches!(*t, "stock" | "bed" | "bath" | "mourning" | "fire" | "wrought") || t.starts_with("watch"))
+     }
+ }
+ 
+diff --git a/rust/crates/bloom_core/src/droid/mod.rs b/rust/crates/bloom_core/src/droid/mod.rs
+index df9871c..5190c1b 100644
+--- a/rust/crates/bloom_core/src/droid/mod.rs
++++ b/rust/crates/bloom_core/src/droid/mod.rs
+@@ -48,6 +48,8 @@ pub mod trade_night;
+ pub mod trade_street;
+ pub mod visage;
+ pub mod wig;
++pub mod of;
++pub mod wrought;
+ pub mod yard;
+ 
+ use crate::body::skeleton::B;
+@@ -439,6 +441,8 @@ pub enum Berth {
+     Rig(u32, u8),
+     /// in a scrap works: hung up, in a cup, on a belt, in something's hands. Which works (`life::mill::key`), and under which docket
+     Line(u32, u32),
++    /// made into something that is carried or worn: the number on it (`life::wrought`). Where that is, there she is; the page says who has it
++    Wrought(u32),
+ }
+ impl Berth {
+     /// Who has it, if somebody has.
+@@ -453,11 +457,15 @@ impl Berth {
+     pub fn line(self) -> Option<(u32, u32)> {
+         match self { Berth::Line(k, t) => Some((k, t)), _ => None }
+     }
++    /// Has it been made into something small, and what is the number on that?
++    pub fn wrought(self) -> Option<u32> {
++        match self { Berth::Wrought(n) => Some(n), _ => None }
++    }
+ }
+ 
+ /// Something that has been done to its body.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+-pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped, /** another one has been made of it, or it out of another (`life::double`) */ Copied, /** pressed, rolled out or half melted (`pressed.rs`), and cut open again */ Pressed, Opened }
++pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped, /** another one has been made of it, or it out of another (`life::double`) */ Copied, /** pressed, rolled out or half melted (`pressed.rs`), and cut open again */ Pressed, Opened, /** made into something (`life::wrought`) */ Wrought }
+ 
+ /// How an android remembers that.
+ #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+@@ -524,6 +532,10 @@ pub struct Droid {
+     /// what there was of its body has been pressed into a block or a plate, and its head with it: what, and out of what (`pressed.rs`)
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub pressed: Option<Box<pressed::Pressed>>,
++    /// it has been made into something in the great works, and this is the number on that: a lamp, a weapon, a pair of wheels, a box by a
++    /// door, or a body that is not its own (`life::wrought` has the page)
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub into: Option<u32>,
+ }
+ fn full() -> f32 {
+     1.0
+@@ -600,7 +612,7 @@ impl Droid {
+         for (i, s) in Seat::LIMBS.into_iter().enumerate() {
+             limbs[i] = (if s.arm() { arms } else { hips }).then(|| mk(s, r));
+         }
+-        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0, pressed: None, twin: None, marks: None }
++        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0, pressed: None, twin: None, marks: None, into: None }
+     }
+ 
+     pub fn class(&self) -> Class {
+diff --git a/rust/crates/bloom_core/src/life/arms.rs b/rust/crates/bloom_core/src/life/arms.rs
+index 3d0a3db..5a94900 100644
+--- a/rust/crates/bloom_core/src/life/arms.rs
++++ b/rust/crates/bloom_core/src/life/arms.rs
+@@ -398,6 +398,7 @@ fn manner(m: Maker) -> (&'static [&'static str], f32) {
+         Maker::Visitor => (&["kuro", "tech", "scholar"], 0.5),
+         Maker::Husbandry => (&["husk", "tech", "goth"], 0.2),
+         Maker::Elder => (&["goth", "priest", "scholar"], 0.6),
++        Maker::Works => (&["metro", "kuro", "guard", "noble"], 0.6),
+         Maker::Nobody => (&["farm", "rags", "wander"], 0.0),
+     }
+ }
+diff --git a/rust/crates/bloom_core/src/life/attended.rs b/rust/crates/bloom_core/src/life/attended.rs
+index 9ba9b21..647e849 100644
+--- a/rust/crates/bloom_core/src/life/attended.rs
++++ b/rust/crates/bloom_core/src/life/attended.rs
+@@ -123,6 +123,7 @@ impl Society {
+             Berth::Bagged(w) => format!("in {} bag, where it is dark", if w == PLAYER { "your".to_string() } else { format!("{}'s", self.p(w).given) }),
+             Berth::Rig(v, _) => format!("on {}: {whole}", self.fleet.get(v).map_or("something with wheels".to_string(), |v| if v.owner == PLAYER { format!("your {}", v.spec().name) } else { format!("somebody's {}", v.spec().name) })),
+             Berth::Line(..) => self.where_it_hangs(id).unwrap_or_else(|| "in the scrap works".into()),
++            Berth::Wrought(n) => self.how_it_is_in(n),
+             Berth::Free => {
+                 let l = self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32);
+                 let home = l.is_some() && l == q.home.map(|h| (h.town, h.lot));
+@@ -178,6 +179,8 @@ impl Society {
+             (Berth::Bagged(_) | Berth::Line(..), _) => 0.0,
+             (Berth::Held(_), _) => 1.0,
+             (Berth::Rig(..), _) => 0.6,
++            // (whoever has them about them has a word for them now and then; and in a drawer there is nobody)
++            (Berth::Wrought(n), _) => if self.page(n).is_some_and(|w| w.last.1 != 0) { 0.45 } else { 0.0 },
+             (_, Some(_)) => (folk.len() as f32 * 0.35).min(1.2),
+             // (in the street)
+             _ if self.land.town_at(at[0] as i32, at[2] as i32).is_some() => if day { 0.9 } else { 0.18 },
+diff --git a/rust/crates/bloom_core/src/life/berth.rs b/rust/crates/bloom_core/src/life/berth.rs
+index 6ee29b8..1860882 100644
+--- a/rust/crates/bloom_core/src/life/berth.rs
++++ b/rust/crates/bloom_core/src/life/berth.rs
+@@ -193,7 +193,7 @@ impl Society {
+     }
+     /// Whoever may be anywhere, because they have been carried there: not only near the place whose people they are.
+     pub(super) fn strays(&self) -> Vec<Id> {
+-        let mut v: Vec<Id> = self.heads.last.iter().filter(|(_, b)| !matches!(b, Berth::Bagged(_) | Berth::Line(..))).map(|(i, _)| *i).collect();
++        let mut v: Vec<Id> = self.heads.last.iter().filter(|(_, b)| !matches!(b, Berth::Bagged(_) | Berth::Line(..) | Berth::Wrought(_))).map(|(i, _)| *i).collect();
+         v.sort_unstable();
+         v
+     }
+@@ -1294,6 +1294,8 @@ impl Stage {
+                             }
+                         }
+                     }
++                    // (whoever is in there for good is taken along with it, wherever it goes)
++                    None if self.soc.goes_along(id) => self.leaves_the_stage(id),
+                     None => {
+                         let mut r = self.rng.fork("adrift");
+                         self.falls_out(id, Vec3::new(r.range(-0.9, 0.9), 0.3, r.range(-0.9, 0.9)));
+diff --git a/rust/crates/bloom_core/src/life/bidding.rs b/rust/crates/bloom_core/src/life/bidding.rs
+index 57b2240..e088e37 100644
+--- a/rust/crates/bloom_core/src/life/bidding.rs
++++ b/rust/crates/bloom_core/src/life/bidding.rs
+@@ -461,6 +461,7 @@ impl Stage {
+             }
+             Berth::Rig(..) => "on top of something that goes about".into(),
+             Berth::Line(..) => self.soc.where_it_hangs(id).unwrap_or_else(|| "in the scrap works".into()),
++            Berth::Wrought(n) => self.soc.how_it_is_in(n),
+             Berth::Free if d.go() == Go::Not => "lying there".into(),
+             Berth::Free => String::new(),
+         }
+@@ -602,6 +603,7 @@ impl Society {
+                     Change::Scrapped => format!("Taken to pieces{}", by(p.by, "by")),
+                     Change::Pressed => format!("{}{}", capital(d.block().filter(|q| q.when == p.when).map_or("pressed", |q| q.how.done())), by(p.by, "by")),
+                     Change::Opened => format!("Cut open again{}", by(p.by, "by the leave of")),
++                    Change::Wrought => format!("Made into something{}", by(p.by, "for")),
+                     // (of the one who was there it is said that there is another; and of that one, out of whom it was made)
+                     Change::Copied => match d.twin().filter(|t| t.second && (p.when - t.when).abs() < 60.0).and_then(|t| t.others.first()) {
+                         Some(o) => format!("Made, out of {}{}", self.people.get(*o as usize).map_or("somebody".into(), |q| q.name()), by(p.by, "for")),
+diff --git a/rust/crates/bloom_core/src/life/chores.rs b/rust/crates/bloom_core/src/life/chores.rs
+index c1860b8..3ebb915 100644
+--- a/rust/crates/bloom_core/src/life/chores.rs
++++ b/rust/crates/bloom_core/src/life/chores.rs
+@@ -933,6 +933,8 @@ impl Stage {
+         a.tend.sees_to(who, self.time);
+         self.it_says(a, who, Says::Nurse, &Slots { you: self.soc.p(who).given.clone(), ..Default::default() }, 0.4);
+         let k = self.soc.p(a.id).skill(super::item::Skill::Medicine) + 0.1;
++        // (or somebody else's hand, that they have with them)
++        let k = self.soc.helped(a.id, super::wrought::wares::Does::Close).map_or(k, |h| k.max(h.much));
+         if self.soc.p(who).body.plight() > 0.12 && !self.soc.p(who).made() {
+             self.soc.mend(who, a.id, k);
+         }
+diff --git a/rust/crates/bloom_core/src/life/clockwork.rs b/rust/crates/bloom_core/src/life/clockwork.rs
+index 13f26fc..661b372 100644
+--- a/rust/crates/bloom_core/src/life/clockwork.rs
++++ b/rust/crates/bloom_core/src/life/clockwork.rs
+@@ -166,6 +166,8 @@ pub enum Perch {
+     Bag(Id),
+     /// on something that drives
+     Rig,
++    /// made into something: the number on it (`wrought`)
++    Wrought(u32),
+ }
+ /// Whom it is talking to.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -447,6 +449,7 @@ pub fn perch(p: &Person) -> Perch {
+         Berth::Held(w) => Perch::Hand(w),
+         Berth::Bagged(w) => Perch::Bag(w),
+         Berth::Rig(..) | Berth::Line(..) => Perch::Rig,
++        Berth::Wrought(n) => Perch::Wrought(n),
+         Berth::Set(..) => match set_in(p) {
+             prop::HEAD_SHELF => Perch::Shelf,
+             prop::HEAD_HEAP => Perch::Heap,
+@@ -1229,6 +1232,14 @@ fn pick(p: &Pool, ok: impl Fn(&'static str) -> Option<&'static str>, r: &mut Rng
+ 
+ /// Whatever somebody has thought it would say: is it so? If not, the next thing that is.
+ fn apt(m: &Case, k: Cog) -> Cog {
++    // (whoever is in a thing has no limb to miss: what was theirs is what the thing is made of)
++    if matches!(m.perch, Perch::Wrought(_)) {
++        match k {
++            Cog::Story => return Cog::Before,
++            Cog::Missing | Cog::Strange | Cog::Limp | Cog::Mended | Cog::Shed | Cog::Fitted | Cog::Astride | Cog::Worn | Cog::Spies => return Cog::Placed,
++            _ => {}
++        }
++    }
+     let whole = !m.lacking() && !m.strange();
+     let ok = match k {
+         Cog::Missing | Cog::Shed => m.lacking(),
+@@ -1559,6 +1570,7 @@ fn of_itself(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
+         Perch::Hand(_) => add(1.8 * talk, Cog::InHand, None),
+         Perch::Bag(_) => add(2.2 * talk, Cog::InBag, None),
+         Perch::Rig => add(1.0, Cog::Astride, None),
++        Perch::Wrought(_) => add(3.0 * talk, Cog::Placed, None),
+         Perch::About => {}
+     }
+     if d.torso.is_some_and(|t| t.class != d.head.class) {
+@@ -1963,6 +1975,7 @@ impl Society {
+             Perch::In(t) => add(1.0, if t.work() { "Four panes. Eleven bricks. Somebody with a dog. Four panes.".into() } else { "They are looking. Be worth looking at. No. Be somewhere else.".into() }),
+             Perch::Shelf | Perch::Heap => add(1.4, "Was that the Line? That was the Line. That was only somebody's foot.".into()),
+             Perch::Left => add(1.0, "There was a step. No. There will be a step. Somebody always comes.".into()),
++            Perch::Wrought(_) => add(1.6, "My hand is there. It is there, and it is not where I left it. Leave it. It is holding something.".into()),
+             _ => {}
+         }
+         add(d.dread * 1.1, "If I'm useful they won't. If I'm useful. What haven't I done yet?".into());
+@@ -2028,6 +2041,7 @@ impl Stage {
+             Perch::Shelf => "on a shelf, awake".into(),
+             Perch::Heap => "on the heap, awake".into(),
+             Perch::In(_) => format!("in the {}, awake", thing(set_in(q))),
++            Perch::Wrought(n) => format!("in the {}, awake", self.soc.page(n).map_or("thing", |w| w.ware().name)),
+             Perch::Left if d.pressed.is_some() => format!("{}, awake", d.block().map_or("", |q| q.how.inside())),
+             Perch::Left => if d.torso.is_none() { "a head, awake" } else { "lying there, awake" }.into(),
+             _ if self.goal_of(id) == Some(Goal::Charge) && self.get(id).is_some_and(|a| a.arrived) => "charging".into(),
+diff --git a/rust/crates/bloom_core/src/life/coax.rs b/rust/crates/bloom_core/src/life/coax.rs
+index 10f62ca..819e8ae 100644
+--- a/rust/crates/bloom_core/src/life/coax.rs
++++ b/rust/crates/bloom_core/src/life/coax.rs
+@@ -95,6 +95,8 @@ pub fn pull(m: &Case) -> f32 {
+     let at = match m.perch {
+         // a lamp has to be a lamp
+         Perch::In(w) => if w.work() { 0.65 } else { 0.1 },
++        // (whoever is in something is what it is for)
++        Perch::Wrought(_) => 0.9,
+         _ if m.portable() => 0.05,
+         _ if m.me.role == Role::None => 0.12,
+         // whoever has the papers is what it is for
+@@ -324,7 +326,7 @@ impl Parley {
+             if new(Ask::Set) {
+                 add(Ask::Set, if matches!(m.perch, Perch::Bag(_)) { "Shall I let you out of there?" } else { "Shall I set you down here?" }.into(), None);
+             }
+-        } else if self.here() && ask && !matches!(m.perch, Perch::Hand(_) | Perch::Bag(_)) {
++        } else if self.here() && ask && !matches!(m.perch, Perch::Hand(_) | Perch::Bag(_) | Perch::Wrought(_)) {
+             let l = lean(s, self.with, PLAYER).map_or(0.05, |l| (l.odds + self.coax.sway).clamp(0.02, 0.97));
+             let sure = Some((Skill::Talk, l));
+             if m.portable() {
+@@ -439,7 +441,7 @@ impl Parley {
+             _ if d.charge < super::made::LOW && r.chance(0.6) => Cog::Low,
+             Perch::Bag(_) => Cog::InBag,
+             Perch::Hand(_) if r.chance(0.5) => Cog::InHand,
+-            Perch::Shelf | Perch::Heap | Perch::Left if r.chance(0.5) => Cog::Placed,
++            Perch::Shelf | Perch::Heap | Perch::Left | Perch::Wrought(_) if r.chance(0.5) => Cog::Placed,
+             _ if q.gist().is_some_and(|g| g.vows.iter().any(|v| v.by == PLAYER && s.clock.t - v.when > 0.5 * DAY)) && r.chance(0.5) => Cog::Owed,
+             _ => Cog::Hello,
+         };
+diff --git a/rust/crates/bloom_core/src/life/cogs.rs b/rust/crates/bloom_core/src/life/cogs.rs
+index 55bb4e7..20e6fe3 100644
+--- a/rust/crates/bloom_core/src/life/cogs.rs
++++ b/rust/crates/bloom_core/src/life/cogs.rs
+@@ -178,6 +178,7 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
+                 Perch::Heap => v.when(true, &["Down here. No. Under that one. Hello."]),
+                 Perch::Hand(_) => v.when(m.held_by_you(), &["Hello. From here you're mostly chin.", "Hello, {you}. You've steady hands. I'd say if you hadn't."]),
+                 Perch::Bag(_) => v.when(true, &["Hello? Is it {day}? In here it's always the same time."]),
++                Perch::Wrought(_) => v.when(true, &["Good {day}. Yes. It is me who said that. It is this, that I am.", "Hello. You may look. People do, before they answer."]),
+                 Perch::Left => v.when(true, &["Down here. Mind where you tread.", "Hello. I'd get up, but there's nothing to do it with."]),
+                 _ => {}
+             }
+@@ -240,6 +241,7 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
+                 Perch::Shelf => v.only(true, &["Nothing. I wait. You'd be surprised how much there is to it.", "I'm between positions. The position is this shelf.", "I used to. I had a whole day, with things in it."]),
+                 Perch::Heap => v.only(true, &["Nothing. I'm what's left over.", "I used to. I had a whole day, with things in it."]),
+                 Perch::Hand(_) | Perch::Bag(_) => v.only(true, &["At the moment I'm being carried. I'm finding my way into it.", "I did have work. I was good at it. I don't know who's seeing to it.", "I look out for you. Nobody's asked me to. There's a step."]),
++                Perch::Wrought(_) => v.only(true, &["What one does with it. It is not hard. It is only always.", "It's all written down on the other half of the ticket. I have never seen it.", "I had a whole day, with things in it. Now I'm what somebody has need of at the time."]),
+                 Perch::Left => v.only(m.portable(), &["I don't do anything, at present. It takes all day.", "I did have work. I was good at it. I don't know who's seeing to it."]),
+                 _ => {}
+             }
+@@ -1491,6 +1493,10 @@ fn placed(m: &Case, v: &mut Pool) {
+                 v.when(m.others() > 0, &["The one under me is still on. I can feel it talking. It thinks that it's at home.", "Don't be sorry for us. Be careful, though. Some of us bite. We don't mean it. It's just what's left.", "There's one fewer of us than there was. We don't talk about how we know."]);
+             }
+             Perch::Left => v.any(&["Somebody will be along. Somebody dropped me, so somebody was here.", "I've been looking at that stone since {hour}. It's quite a good stone.", "Dogs are the worst. No. Dogs are the second worst.", "From down here everybody has such purposeful feet."]),
++            Perch::Wrought(n) => {
++                v.any(m.s.page(n).map_or(&["This is what I am. I'm getting to know it."][..], |w| &w.ware().says[..]));
++                v.when(m.days_there() > 30.0, &["{long} of it. One forgets for an hour, and then somebody says what a good one it is."]);
++            }
+             _ => v.any(&["This is where I am. I'm getting to know it."]),
+         }
+         return;
+@@ -1813,7 +1819,7 @@ pub fn folk(k: Cog, q: &View) -> Pool {
+                 v.when(warm, &["I stop for a minute, when nobody's about. I tell it what's on at the theatre.", "It asked me what day it was. I've gone past that thing for six years, and it's never known what day it was."]);
+                 v.when(spooked, &["I heard two of them talking. In the street, at night, from one lamp to the next. I ran."]);
+             }
+-            Perch::About | Perch::Rig => {
++            Perch::About | Perch::Rig | Perch::Wrought(_) => {
+                 v.any(&["They use the heads, you know, for the lamps. They're awake. They're always awake.", "There's a lamp down our way that says good evening. I put my scarf round it in the winter. It said thank you. I've not walked down there since.", "There's one in the till at the shop that knows my name. I shop somewhere else now.", "They say that a head doesn't feel anything. Who asked it?"]);
+                 v.when(cool, &["It's cheaper than a bulb. I don't see the harm.", "What did you want them to do with the heads? Throw them away?"]);
+                 v.when(warm, &["There's one on our corner, in the signal. I tell it what's on at the theatre. It likes to know who dies.", "I asked one of the lamps what it did all day. It looks forward to people. That's what it said. It looks forward to people."]);
+diff --git a/rust/crates/bloom_core/src/life/double.rs b/rust/crates/bloom_core/src/life/double.rs
+index aa44e8f..3b4ca45 100644
+--- a/rust/crates/bloom_core/src/life/double.rs
++++ b/rust/crates/bloom_core/src/life/double.rs
+@@ -644,6 +644,7 @@ impl Society {
+                 Change::Copied => ("they made another of me, and I watched".into(), -0.3),
+                 Change::Pressed => (format!("the walls came, from all sides{by}, and were not in any hurry"), -0.95),
+                 Change::Opened => ("somebody cut along one side, and let the light in".into(), 0.6),
++                Change::Wrought => ("I was told what I was to be, and somebody read out the number".into(), -0.5),
+                 Change::Scrapped => continue,
+             };
+             put(Bead { when: p.when, face: p.by, text: short(&text), feel, vivid: 0.4, ..Bead::default() });
+@@ -1155,6 +1156,7 @@ impl Society {
+             charge: 1.0,
+             away: 0.0,
+             pressed: None,
++            into: None,
+             twin: Some(Box::new(Twin { others: vec![c.form.of], second: true, kind: c.form.kind, when: now, told: c.form.kind == Kind::Knows, ..Twin::default() })),
+             // (whoever has hung in the scrap works has hung there twice now)
+             marks: old.marks.clone(),
+diff --git a/rust/crates/bloom_core/src/life/drive/fleet.rs b/rust/crates/bloom_core/src/life/drive/fleet.rs
+index bf6cc15..3d2a558 100644
+--- a/rust/crates/bloom_core/src/life/drive/fleet.rs
++++ b/rust/crates/bloom_core/src/life/drive/fleet.rs
+@@ -70,6 +70,9 @@ pub struct Vehicle {
+     /// moved, used or changed since the world was made
+     #[serde(default, skip_serializing_if = "no")]
+     pub touched: bool,
++    /// the number on it, if it was made out of somebody (`life::wrought`)
++    #[serde(default, skip_serializing_if = "none")]
++    pub wrought: u32,
+     /// whoever built the ground under it has been asked whether it fits there
+     #[serde(skip)]
+     pub placed: bool,
+@@ -134,7 +137,7 @@ impl Vehicle {
+         let harm = Harm { front: if h(1) < worn { h(2) * 0.4 } else { 0.0 }, left: if h(3) < worn { h(4) * 0.4 } else { 0.0 }, right: if h(5) < worn { h(6) * 0.35 } else { 0.0 }, rear: if h(7) < worn { h(8) * 0.35 } else { 0.0 }, works: h(9) * worn * 0.6, lamps: (h(10) < worn * 0.4) as u8, ..Harm::default() };
+         Vehicle {
+             id, make, culture, tier, seed, pos, yaw, owner: 0, house: None, harm, dirt: 0.05 + 0.3 * h(12) * (1.0 - tier as f32 * 0.18), blood: 0.0, lit: false, cargo: Bag::default(),
+-            spot: (pos, yaw), thief: 0, lent: None, back_t: 0.0, far: 0.0, down: false, horses: make.spec().team as u8, touched: false, placed: false, m: Motion::default(), crew: [0; 6], team: vec![], want: Want::default(), open: [0.0; 3], ajar: [0.0; 3], bell: 0.0,
++            spot: (pos, yaw), thief: 0, lent: None, back_t: 0.0, far: 0.0, down: false, horses: make.spec().team as u8, touched: false, wrought: 0, placed: false, m: Motion::default(), crew: [0; 6], team: vec![], want: Want::default(), open: [0.0; 3], ajar: [0.0; 3], bell: 0.0,
+             told: vec![], news: true, auto: None, hush: 0.0,
+         }
+     }
+diff --git a/rust/crates/bloom_core/src/life/fight.rs b/rust/crates/bloom_core/src/life/fight.rs
+index 889fa60..9744070 100644
+--- a/rust/crates/bloom_core/src/life/fight.rs
++++ b/rust/crates/bloom_core/src/life/fight.rs
+@@ -34,7 +34,8 @@ pub fn armour(p: &Person, part: Part) -> f32 {
+         2 | 3 => &[Slot::Jacket, Slot::Hands, Slot::OuterTop],
+         _ => &[Slot::OuterBottom, Slot::FeetOuter],
+     };
+-    slots.iter().filter_map(|s| p.wear.get(*s)).map(|g| g.def().armor * (1.15 - 0.15 * g.quality as f32)).fold(0.0, f32::max)
++    // (what was somebody's back has a number of its own, and covers what it covers)
++    slots.iter().filter_map(|s| p.wear.get(*s)).map(|g| if g.wrought != 0 { super::wrought::helps::covers(g, part) } else { g.def().armor * (1.15 - 0.15 * g.quality as f32) }).fold(0.0, f32::max)
+ }
+ 
+ /// The best thing to hand for hurting someone, or for stopping them.
+diff --git a/rust/crates/bloom_core/src/life/handle.rs b/rust/crates/bloom_core/src/life/handle.rs
+index c0b7982..530fa55 100644
+--- a/rust/crates/bloom_core/src/life/handle.rs
++++ b/rust/crates/bloom_core/src/life/handle.rs
+@@ -389,6 +389,10 @@ impl Stage {
+         }
+         // (one apple is as good as another)
+         s.make = Some([q.culture as u32, q.tier as u32, if food || matches!(d.what, Use::Dish) { 0 } else { q.seed }]);
++        if let Some(w) = self.soc.page(s.no()) {
++            // (how good it is stands on its page, and whose name is on the plate)
++            (s.q, s.text) = (super::wrought::wares::scales(w.grade).q, (!w.plate.is_empty()).then(|| w.plate.clone()));
++        }
+         s
+     }
+     /// And out of it again.
+diff --git a/rust/crates/bloom_core/src/life/hands.rs b/rust/crates/bloom_core/src/life/hands.rs
+index f4af0d2..24d2bf6 100644
+--- a/rust/crates/bloom_core/src/life/hands.rs
++++ b/rust/crates/bloom_core/src/life/hands.rs
+@@ -111,8 +111,8 @@ impl Thing {
+     /// somebody comes by who wants it.
+     fn lasts(&self) -> f32 {
+         match self.stack.piece {
+-            // (nothing in the weather has any use for it)
+-            _ if self.stack.lump.is_some() => f32::INFINITY,
++            // (nothing in the weather has any use for it; and what has a number on it was somebody, or has somebody in it)
++            _ if self.stack.lump.is_some() || self.stack.no() != 0 => f32::INFINITY,
+             Some(p) if p.grade >= 3 || p.story != 0 => f32::INFINITY,
+             Some(_) => 5400.0,
+             None => 1800.0,
+@@ -684,7 +684,7 @@ impl Stage {
+             return false;
+         }
+         let Some(s) = self.open_box(from.0).slots.get_mut(from.1).and_then(|s| s.take()) else { return false };
+-        let young = matches!(to.0, Box_::Person(i) if !self.may_have(i, s.id));
++        let young = matches!(to.0, Box_::Person(i) if !self.may_have(i, s.id) || s.no() != 0 && self.soc.too_young(i)) || to.0 == Box_::Me && s.no() != 0 && self.soc.too_young(PLAYER);
+         if (s.locked() || young) && to.0 != from.0 {
+             self.open_box(from.0).slots[from.1] = Some(s);
+             return false;
+@@ -736,6 +736,8 @@ impl Stage {
+             }
+         }
+         if theirs != 0 && to.0 == Box_::Me {
++            // (whoever is in it knows whose it is, and goes on saying so)
++            if s.no() != 0 { if let Some(t) = self.me().bag.slots.get_mut(to.1).and_then(|t| t.as_mut()) { t.owner = theirs } }
+             self.caught(theirs, s.value() * k as f32);
+         }
+         if let Some(o) = back.filter(|_| robbed != 0) {
+@@ -796,9 +798,11 @@ impl Stage {
+         // (as it happened to fall)
+         let yaw = (self.next_thing as f32 * 2.399).rem_euclid(std::f32::consts::TAU);
+         self.things.push(Thing { id: self.next_thing, stack, pos, vel, age: 0.0, rest: false, yaw, turn: None, spin: Vec3::ZERO, still: 0.0 });
+-        if self.things.len() > 400 {
++        // (whatever has a number on it is not counted, and never makes room for anything)
++        let numbered = if self.soc.wrought.is_empty() { 0 } else { self.things.iter().filter(|t| t.stack.no() != 0).count() };
++        if self.things.len() - numbered > 400 {
+             // the oldest that nobody would miss
+-            let k = self.things.iter().position(|t| t.lasts().is_finite()).or_else(|| self.things.iter().position(|t| t.stack.lump.is_none()));
++            let k = self.things.iter().position(|t| t.lasts().is_finite()).or_else(|| self.things.iter().position(|t| t.stack.lump.is_none() && t.stack.no() == 0));
+             if let Some(k) = k {
+                 self.things.remove(k);
+             }
+@@ -859,6 +863,10 @@ impl Stage {
+     /// Into the bag with it. Says whether there was room for all of it.
+     fn bagged_up(&mut self, id: u32) -> bool {
+         let Some(i) = self.things.iter().position(|t| t.id == id) else { return true };
++        if self.things[i].stack.no() != 0 && self.soc.too_young(PLAYER) {
++            self.toast(Tone::Warn, super::wrought::NOT_FOR_YOU);
++            return true;
++        }
+         let t = self.things.swap_remove(i);
+         let pos = t.pos;
+         let left = self.me().bag.add(t.stack.clone());
+@@ -890,6 +898,8 @@ impl Stage {
+             _ => false,
+         };
+         let k = match kind {
++            // (with an arm for a handle: every fourth stroke counts for two, and that is in it)
++            Some((What::Use(t), _)) if fast_at(t) && tool.is_some_and(|s| s.wrought != 0) => tool.and_then(|s| super::wrought::helps::digs(s)).unwrap_or(1.0),
+             Some((What::Use(t), q)) if fast_at(t) => 7.0 - q as f32 * 0.6,
+             Some((What::Weapon(_), _)) if b.flags & f::WOOD != 0 => 1.6,
+             _ => 1.0,
+@@ -1155,6 +1165,10 @@ impl Stage {
+             q.id = self.next_prop;
+         }
+         let at = q.pos;
++        if q.seed != 0 && super::wrought::wares::is_fixture_prop(q.kind) {
++            // (whoever is in it is in that from now on, and can be spoken to where it stands)
++            self.soc.stands_there_now(q.seed, q.id, at);
++        }
+         if super::drive::is_vehicle(q.kind) {
+             // set down as furniture, it stands on its own wheels from then on
+             c.write().wheels.push(q);
+@@ -1366,8 +1380,16 @@ impl Stage {
+             Verb::Search => Then::OpenBox(Box_::Person(id)),
+             Verb::Patch => Then::Say(self.patch(PLAYER, id).unwrap_or_else(|e| e)),
+             Verb::Tend => {
+-                let k = self.me().skill(Skill::Medicine);
++                let mut k = self.me().skill(Skill::Medicine);
+                 let mut used = 0;
++                // (a hand that has sewn all its life does it better than most, and wants no kit for it)
++                if let Some(h) = self.helped(PLAYER, super::wrought::wares::Does::Close) {
++                    k = k.max(h.much);
++                    if self.soc.p_mut(id).body.treat(Med::Suture, k, None, None) {
++                        used += 1;
++                        self.soc.is_used(h.no, PLAYER);
++                    }
++                }
+                 for m in [TOURNIQUET, ANTISEPTIC, SUTURES, BANDAGE, SPLINT, PAINKILLER, HERBS] {
+                     if self.me().bag.count(m) > 0 {
+                         if let What::Heal(d) = item::def(m).kind {
+@@ -1559,7 +1581,8 @@ impl Stage {
+         let me = self.soc.p(PLAYER);
+         let mine = self.soc.lots.get(&l).is_some_and(|f| f.owner == PLAYER) || [me.home, me.post].iter().flatten().any(|h| (h.town, h.lot) == l);
+         let y = self.you.pos;
+-        mine || self.soc.land.lot_at(y.x.floor() as i32, y.z.floor() as i32) == Some(l) && self.roofed(y) && (!self.soc.only_looks_in(PLAYER, l, y) || { let k = self.soc.way_out(l); c.0 >= k[0] && c.2 >= k[1] && c.0 < k[2] && c.2 < k[3] })
++        // (and what somebody's hand has opened for years it opens still, at any hour)
++        mine || self.soc.opens_that(PLAYER, l).is_some() || self.soc.land.lot_at(y.x.floor() as i32, y.z.floor() as i32) == Some(l) && self.roofed(y) && (!self.soc.only_looks_in(PLAYER, l, y) || { let k = self.soc.way_out(l); c.0 >= k[0] && c.2 >= k[1] && c.0 < k[2] && c.2 < k[3] })
+     }
+     fn with_block(&mut self, v: Verb, c: (i32, i32, i32), s: State) -> Then {
+         let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5);
+@@ -1571,6 +1594,7 @@ impl Stage {
+                     }
+                     super::space::latch(&self.store, c.0, c.1, c.2, false);
+                     self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
++                    self.a_door_it_knows(c);
+                 }
+                 self.swing(c, v == Verb::Open);
+                 Then::Nothing
+@@ -1597,11 +1621,17 @@ impl Stage {
+                 Then::Say(if inside.is_some() { "Footsteps, somewhere inside.".into() } else { "Nobody answers.".into() })
+             }
+             Verb::Pick => {
+-                if self.me().bag.count(LOCKPICK) == 0 {
++                let hand = self.soc.helped(PLAYER, super::wrought::wares::Does::Pick);
++                if self.me().bag.count(LOCKPICK) == 0 && hand.is_none() {
+                     return Then::Say("You would need a lockpick.".into());
+                 }
+                 let k = self.me().skill(Skill::Stealth);
+-                let ok = self.rng.chance(0.35 + 0.6 * k);
++                let own = 0.35 + 0.6 * k;
++                // (a thumb that has been filed thin does not snap)
++                if let Some(h) = hand.filter(|h| h.much > own || self.soc.p(PLAYER).bag.count(LOCKPICK) == 0) {
++                    return self.a_thumb_in_the_lock(c, at, h);
++                }
++                let ok = self.rng.chance(own);
+                 self.me().practise(Skill::Stealth, 1.0);
+                 self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
+                 if !ok {
+@@ -1675,7 +1705,7 @@ impl Stage {
+             self.me().bag.spend(*id, *n);
+         }
+         let skill = self.me().skill(r.skill);
+-        let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c)) as f32 };
++        let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c) + self.lent_a_hand(c)) as f32 };
+         let mut s = Stack::new(r.make.0, r.make.1);
+         if let Some(c) = class_of(s.id) {
+             s = self.smithed(c, skill, g);
+@@ -1707,7 +1737,8 @@ impl Stage {
+     pub fn mends(&self, bench: block::Id) -> Vec<(usize, usize, Vec<(u16, u16)>, bool)> {
+         let bag = &self.soc.p(PLAYER).bag;
+         let base = MEND + if bench == 0 { 0 } else { AT_BENCH };
+-        let v = bag.slots.iter().enumerate().filter_map(|(i, s)| mending(s.as_ref()?, bench != 0).filter(|_| matches!(bench, 0 | ST_WORKBENCH | ST_ANVIL)).map(|need| (i, need)));
++        // (what was somebody is mended at any bench there is)
++        let v = bag.slots.iter().enumerate().filter_map(|(i, s)| { let s = s.as_ref()?; mending(s, bench != 0).filter(|_| matches!(bench, 0 | ST_WORKBENCH | ST_ANVIL) || s.no() != 0).map(|need| (i, need)) });
+         v.map(|(i, need)| { let can = need.iter().all(|(id, n)| bag.count(*id) >= *n as u32); (base + i, i, need, can) }).collect()
+     }
+     fn mend_arm(&mut self, k: usize) -> bool {
+@@ -1717,11 +1748,14 @@ impl Stage {
+         if !need.iter().all(|(id, n)| bag.count(*id) >= *n as u32) {
+             return false;
+         }
++        if let Some(no) = bag.slots[slot].as_ref().map(|s| s.no()).filter(|n| *n != 0) {
++            return match self.soc.is_mended_at_a_bench(no, PLAYER) { Ok(t) => { self.toast(Tone::Word, t); true } Err(_) => false };
++        }
+         for (id, n) in &need {
+             self.me().bag.take(*id, *n);
+         }
+         let skill = self.me().skill(Skill::Metal);
+-        let g = self.at_bench.filter(|_| bench).map_or(0, |c| self.grade(c)) as f32;
++        let g = self.at_bench.filter(|_| bench).map_or(0, |c| self.grade(c) + self.lent_a_hand(c)) as f32;
+         if let Some(s) = self.me().bag.slots[slot].as_mut() {
+             let was = wear(s);
+             let now = if bench { was.saturating_sub(38 + (40.0 * skill + 8.0 * g) as u8) } else { was.saturating_sub(14 + (14.0 * skill) as u8).max(LAP) };
+@@ -1785,16 +1819,21 @@ impl Stage {
+             return self.soc.part_price(id, l, selling);
+         }
+         let town = self.soc.p(id).town as usize;
+-        let local = self.soc.towns[town].market.price(s.id) / s.def().value.max(0.01);
++        // (there is one of it, and no market in it)
++        let local = if s.no() != 0 { 1.0 } else { self.soc.towns[town].market.price(s.id) / s.def().value.max(0.01) };
+         let like = self.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.like);
+-        let k = self.soc.p(PLAYER).skill(Skill::Trade);
++        let mut k = self.soc.p(PLAYER).skill(Skill::Trade);
++        if let Some(h) = self.soc.helped(PLAYER, super::wrought::wares::Does::Worth).filter(|h| h.will > super::wrought::acts::UNWILLING) {
++            // (she clicks on one's wrist: take it, leave it, he is lying)
++            k = (k + super::wrought::helps::haggles(&h)).min(1.0);
++        }
+         let greed = if self.soc.p(id).has_tag("greedy") { 0.12 } else { 0.0 };
+         let base = s.value() * local.clamp(0.4, 3.5);
+         if selling { (base * (0.52 + 0.22 * k + 0.12 * like - greed)).max(0.1) } else { (base * (1.32 - 0.26 * k - 0.16 * like + greed)).max(0.2) }
+     }
+     /// Is that something to hand to somebody of their age? (Drink, tobacco, weapons and the odd things are for the grown, whoever gives them.)
+     pub fn may_have(&self, id: Id, item: u16) -> bool {
+-        self.soc.p(id).adult(&self.soc.clock) || !(item::prop_of(item).is_some_and(crate::world::props::grown) || matches!(item::def(item).kind, What::Weapon(_) | What::Ammo) || matches!(item::def(item).kind, What::Food { drunk, .. } if drunk > 0.02))
++        self.soc.p(id).adult(&self.soc.clock) || !(super::wrought::wares::is_ware(item) || item::prop_of(item).is_some_and(crate::world::props::grown) || matches!(item::def(item).kind, What::Weapon(_) | What::Ammo) || matches!(item::def(item).kind, What::Food { drunk, .. } if drunk > 0.02))
+     }
+     pub const TOO_YOUNG: &'static str = "That is not for somebody their age.";
+ 
+@@ -1809,8 +1848,8 @@ impl Stage {
+         if matches!(s.def().kind, What::Weapon(_) | What::Ammo) && !self.soc.p(PLAYER).adult(&self.soc.clock) {
+             return Err("Not to somebody your age.".into());
+         }
+-        if !self.may_have(if selling { id } else { PLAYER }, s.id) {
+-            return Err(Self::TOO_YOUNG.into());
++        if !self.may_have(if selling { id } else { PLAYER }, s.id) || s.no() != 0 && self.soc.too_young(if selling { id } else { PLAYER }) {
++            return Err(if s.no() != 0 { super::wrought::NOT_FOR_YOU } else { Self::TOO_YOUNG }.into());
+         }
+         if !selling && self.soc.p(id).on_loan(&s) {
+             return Err(format!("That is the town's. {} would have to answer for it.", self.soc.p(id).given));
+@@ -1871,10 +1910,14 @@ impl Stage {
+     /// A present. They remember who gave it and what it was worth.
+     pub fn gift(&mut self, id: Id, slot: usize) -> Option<String> {
+         let s = self.me().bag.slots.get(slot)?.as_ref()?;
+-        let (locked, item) = (s.locked(), s.id);
++        let (locked, item, no) = (s.locked(), s.id, s.no());
+         if locked {
+             return None;
+         }
++        if no != 0 && self.soc.too_young(id) {
++            self.toast(Tone::Warn, "Not to a child.");
++            return None;
++        }
+         if !self.may_have(id, item) {
+             if matches!(item::def(item).kind, What::Weapon(_) | What::Ammo) {
+                 self.toast(Tone::Warn, "Not to a child.");
+@@ -1925,6 +1968,9 @@ fn wear(s: &Stack) -> u8 {
+ }
+ /// What it takes to put a weapon right, if there is anything to be done about it.
+ fn mending(s: &Stack, bench: bool) -> Option<Vec<(u16, u16)>> {
++    if s.no() != 0 {
++        return (bench && s.q > 1).then(|| vec![(WIRE, 1), (OIL, 1)]);
++    }
+     let c = class_of(s.id)?;
+     let worn = wear(s);
+     if worn <= if bench { 2 } else { LAP } {
+diff --git a/rust/crates/bloom_core/src/life/item.rs b/rust/crates/bloom_core/src/life/item.rs
+index e7badd6..f2cf861 100644
+--- a/rust/crates/bloom_core/src/life/item.rs
++++ b/rust/crates/bloom_core/src/life/item.rs
+@@ -5,6 +5,7 @@
+ 
+ use crate::body::wardrobe::{self, Garment};
+ use crate::droid::{self, Limb, Lump, Seat};
++use crate::life::wrought;
+ use crate::rng::Rng;
+ pub use bloom_arms::{Action, Class, Harm as How, Hold, Maker, Piece, Trick};
+ use crate::world::block::{self, *};
+@@ -36,7 +37,7 @@ pub enum What {
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+-pub enum Tool { Axe, Pick, Shovel, Hoe, Hammer, Saw, Sickle, Shears, Needle, Rod, Lockpick, Lighter, Compass, Map, Cuffs, Rope, Phone, Scanner, Collar }
++pub enum Tool { Axe, Pick, Shovel, Hoe, Hammer, Saw, Sickle, Shears, Needle, Rod, Lockpick, Lighter, Compass, Map, Cuffs, Rope, Phone, Scanner, Collar, /** opens what its hand has opened before (`life::wrought`) */ Latchkey, /** to lean on */ Cane, Brolly, Lamp }
+ 
+ /// What a weapon does, as a fight reckons with it. For one in particular, `Stack::arm`.
+ #[derive(Clone, Copy, Debug, PartialEq)]
+@@ -317,6 +318,18 @@ things! {
+     DROID_LEG "android leg" Part, 1 40.0 8.0 (0xD8D4CC 0x3A3E48);
+     // nine sentences of somebody's, and nobody (`life::double`)
+     VOICE_BOX "voice box" Material, 1 12.0 0.6 (0x2E2A28 0xC89A48);
++    // ---- made out of somebody, in the great works. What each of them really is stands on the page of its number (`life::wrought`)
++    LATCHKEY "latchkey" Use(Tool::Latchkey), 1 8.0 0.7 (0xD8D4CC 0x2E2A28);
++    HELVE_PICK "helve pick" Use(Tool::Pick), 1 7.0 3.1 (0xD8D4CC 0x2E2A28);
++    HELVE_SHOVEL "helve shovel" Use(Tool::Shovel), 1 7.0 2.9 (0xD8D4CC 0x2E2A28);
++    HELVE_AXE "helve axe" Use(Tool::Axe), 1 7.0 3.0 (0xD8D4CC 0x2E2A28);
++    HELVE_HAMMER "helve hammer" Use(Tool::Hammer), 1 7.0 2.8 (0xD8D4CC 0x2E2A28);
++    STITCH "stitch" Use(Tool::Needle), 1 8.0 0.8 (0xD8D4CC 0xC89A48);
++    WALKING_STICK "walking stick" Use(Tool::Cane), 1 5.0 2.4 (0xD8D4CC 0xC89A48);
++    BROLLY "brolly" Use(Tool::Brolly), 1 9.0 1.3 (0x4A5A78 0x2E2A28);
++    HAND_LANTERN "hand lantern" Use(Tool::Lamp), 1 10.0 1.6 (0xF0C878 0xC89A48);
++    LODESTAR "lodestar" Use(Tool::Compass), 1 11.0 0.3 (0xC89A48 0x3A8AA0);
++    VALUER "valuer" Use(Tool::Scanner), 1 12.0 0.2 (0xC89A48 0x3A8AA0);
+ }
+ 
+ fn table() -> &'static HashMap<u16, Def> {
+@@ -407,7 +420,7 @@ pub fn seat_of(id: u16) -> Option<Seat> {
+ /// What stays where it fell until somebody bends down for it, and is not walked into the bag like a lump of coal: a weapon, and
+ /// anything that was a piece of somebody.
+ pub fn stays(id: u16) -> bool {
+-    class_of(id).is_some() || seat_of(id).is_some()
++    class_of(id).is_some() || seat_of(id).is_some() || wrought::wares::is_ware(id)
+ }
+ 
+ /// Which kind of weapon an item is.
+@@ -458,6 +471,10 @@ pub struct Stack {
+     /// Of a block: how it has been cut (`block::cut`), and it goes down the way it is cut. Nought is whole.
+     #[serde(default, skip_serializing_if = "whole")]
+     pub cut: u8,
++    /// The number on it, if it was made out of somebody: there is a page about it (`life::wrought`). A garment and a weapon carry
++    /// theirs themselves, and a piece of furniture has it for the number of its copy: ask `no`.
++    #[serde(default, skip_serializing_if = "is_zero")]
++    pub wrought: u32,
+ }
+ fn whole(v: &u8) -> bool {
+     *v == 0
+@@ -478,12 +495,12 @@ impl Stack {
+         let data = match def(id).kind { What::Weapon(_) => class_of(id).map_or(0, |c| Piece::plain(c).facts().load as u32), What::Food { .. } => 100, _ => 0 };
+         // (and an arm that nobody has said anything more about is as plain an arm as there is)
+         let lump = seat_of(id).map(|s| Box::new(Lump::from(Limb::new(droid::Class::Basic, 0, s, id as u32))));
+-        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, piece: None, lump, cut: 0 }
++        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, piece: None, lump, cut: 0, wrought: 0 }
+     }
+     /// A piece of an android, with whatever is still fitted to it.
+     pub fn part(l: Lump) -> Stack {
+         let id = match l.limb.seat { Seat::Head => DROID_HEAD, Seat::Torso => DROID_TORSO, s if s.arm() => DROID_ARM, _ => DROID_LEG };
+-        Stack { id, n: 1, q: 6 - l.limb.grade.clamp(1, 5), data: 0, wear: None, text: None, owner: 0, make: None, piece: None, lump: Some(Box::new(l)), cut: 0 }
++        Stack { id, n: 1, q: 6 - l.limb.grade.clamp(1, 5), data: 0, wear: None, text: None, owner: 0, make: None, piece: None, lump: Some(Box::new(l)), cut: 0, wrought: 0 }
+     }
+     /// A weapon out of the smith's hands, with as much in it as it holds.
+     pub fn armed(p: Piece) -> Stack {
+@@ -503,11 +520,15 @@ impl Stack {
+         Some(Arm { how: w.harm, damage: w.damage, reach: w.reach, pace: w.pace, ammo: feed(p.class), load: w.load, spread: w.spread, pellets: w.pellets, two: p.class.two(), noise: w.noise, flies: p.class.flies(), speed: w.speed, kick: w.kick, reload: w.reload, extra: w.extra, jam: w.jam, knack: w.knack, brawn: w.brawn, piece: Some(p) })
+     }
+     pub fn garment(g: Garment) -> Stack {
+-        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, piece: None, lump: None, cut: 0 }
++        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, piece: None, lump: None, cut: 0, wrought: 0 }
+     }
+     pub fn def(&self) -> &'static Def {
+         def(self.id)
+     }
++    /// The number of what was made out of somebody, whichever way it is carried; nought is anything else.
++    pub fn no(&self) -> u32 {
++        [self.wrought, self.wear.as_ref().map_or(0, |g| g.wrought), self.piece.map_or(0, |p| p.wrought), self.make.filter(|_| wrought::wares::is_fixture(self.id)).map_or(0, |m| m[2])].into_iter().find(|n| *n != 0).unwrap_or(0)
++    }
+     /// A collar that is round somebody's neck, and a head with somebody in it: the things in a bag that cannot leave it like
+     /// any other. (Whoever is in that head has gone nowhere: `Droid::berth` says where they are.)
+     pub fn locked(&self) -> bool {
+@@ -528,6 +549,8 @@ impl Stack {
+             None if self.ticket().is_some() => self.text.clone().unwrap_or_default(),
+             None if self.piece.is_some() => self.facts().map_or_else(String::new, |w| w.name.clone()),
+             None if self.lump.is_some() => self.lump.as_ref().map_or_else(String::new, |l| l.label()),
++            // (what stands on the plate goes with it wherever it goes)
++            None if self.wrought != 0 => match &self.text { Some(t) => format!("{} \"{t}\"", self.def().name), None => format!("{} No. {}", self.def().name, self.wrought) },
+             None if self.drained() => props::empty(self.def().name),
+             None => match CUTS.get(self.cut as usize) {
+                 // (a carpet is one already)
+@@ -556,6 +579,9 @@ impl Stack {
+         if let Some((_, v)) = self.ticket() {
+             return v;
+         }
++        if self.no() != 0 {
++            return wrought::wares::resale(self);
++        }
+         if let Some(w) = self.facts().filter(|_| self.piece.is_some()) {
+             return w.value;
+         }
+@@ -567,6 +593,10 @@ impl Stack {
+     }
+     /// Goods lose a grade every time they change hands.
+     pub fn trade(&mut self) {
++        // (what was somebody wears by being used, and not by being sold)
++        if self.no() != 0 {
++            return;
++        }
+         if matches!(self.def().kind, What::Goods | What::Use(_) | What::Weapon(_) | What::Wear) {
+             self.q = (self.q + 1).min(5);
+             if let Some(p) = &mut self.piece {
+@@ -583,7 +613,7 @@ impl Stack {
+     }
+     /// Will it go on the same pile?
+     pub fn joins(&self, o: &Stack) -> bool {
+-        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.lump.is_none() && o.lump.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.piece == o.piece && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
++        self.wrought == 0 && o.wrought == 0 && self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.lump.is_none() && o.lump.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.piece == o.piece && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
+     }
+ }
+ 
+@@ -600,7 +630,7 @@ impl Bag {
+         self.slots.iter().flatten()
+     }
+     pub fn count(&self, id: u16) -> u32 {
+-        self.iter().filter(|s| s.id == id).map(|s| s.n as u32).sum()
++        self.iter().filter(|s| s.id == id && s.no() == 0).map(|s| s.n as u32).sum()
+     }
+     pub fn find(&self, f: impl Fn(&Stack) -> bool) -> Option<usize> {
+         self.slots.iter().position(|s| s.as_ref().is_some_and(&f))
+@@ -640,7 +670,7 @@ impl Bag {
+         let mut left = n;
+         for t in &mut self.slots {
+             if let Some(s) = t {
+-                if s.id == id {
++                if s.id == id && s.no() == 0 {
+                     let k = s.n.min(left);
+                     s.n -= k;
+                     left -= k;
+@@ -662,7 +692,7 @@ impl Bag {
+             if left == 0 {
+                 break;
+             }
+-            let Some(s) = t.as_mut().filter(|s| s.id == id) else { continue };
++            let Some(s) = t.as_mut().filter(|s| s.id == id && s.no() == 0) else { continue };
+             let k = s.n.min(left);
+             out.push(Stack { n: k, ..s.clone() });
+             s.n -= k;
+@@ -720,9 +750,10 @@ pub fn will_do(want: u16, have: u16) -> bool {
+     want == have || want == OAK && BOARDS.contains(&have)
+ }
+ impl Bag {
+-    /// How many there are of what a recipe asks for, and of whatever would do instead.
++    /// How many there are of what a recipe asks for, and of whatever would do instead. (Here, in `count` and in whatever takes by
++    /// kind, a thing with a number on it is not one of its kind: nobody pays with it by accident, and no recipe eats it.)
+     pub fn enough(&self, want: u16) -> u32 {
+-        self.iter().filter(|s| will_do(want, s.id)).map(|s| s.n as u32).sum()
++        self.iter().filter(|s| will_do(want, s.id) && s.no() == 0).map(|s| s.n as u32).sum()
+     }
+     /// Take what a recipe asks for: the very thing first, then what would do instead.
+     pub fn spend(&mut self, want: u16, n: u16) -> u16 {
+diff --git a/rust/crates/bloom_core/src/life/keep.rs b/rust/crates/bloom_core/src/life/keep.rs
+index 6eadb69..f3bc87b 100644
+--- a/rust/crates/bloom_core/src/life/keep.rs
++++ b/rust/crates/bloom_core/src/life/keep.rs
+@@ -127,7 +127,9 @@ impl Stage {
+         let open = (self.store.light(at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32) >> 12) as f32 / 15.0;
+         // a house is never quite as cold as the street, nor quite as hot
+         let t = 18.0 + (outdoors(self.soc.cold) - 18.0) * (0.35 + 0.65 * open);
+-        let wet = self.you.wet.max(self.soc.rain * open).min(1.0);
++        // (under somebody's coat, cut in eight, it does not rain)
++        let rain = if self.under_a_brolly() { 0.0 } else { self.soc.rain };
++        let wet = self.you.wet.max(rain * open).min(1.0);
+         let wear = &self.soc.p(PLAYER).wear;
+         let warm: f32 = wear.items.iter().filter(|g| !wear.off.contains(&g.slot())).map(|g| g.def().warm).sum();
+         // what is soaked is only half a coat
+@@ -165,7 +167,7 @@ impl Stage {
+         // alone, in the dark
+         let friend = |a: &super::live::Live| (a.pos - c).length() < 14.0 && self.soc.p(a.id).tie(PLAYER).is_some_and(|t| t.like > 0.15);
+         if self.soc.clock.is_night() && self.you.lit < 0.25 && !self.live.iter().flatten().any(|a| friend(a)) {
+-            t += if town { 0.3 } else { 0.5 };
++            t += if town { 0.3 } else { 0.5 } * self.not_alone_in_the_dark(town);
+         }
+         if town && self.bounty() > 0.5 {
+             t += 0.2;
+@@ -246,6 +248,11 @@ impl Stage {
+     /// Close one's eyes and let the hours go by. Whoever goes about with the player is there
+     /// when they wake. Returns how many hours it came to: blood wakes one before morning.
+     pub fn sleep(&mut self, hours: f32) -> f32 {
++        // (whoever has a pair of eyes at the back of their head, or somebody across their door, does not go to sleep before whoever means them harm)
++        if self.somebody_stays_awake() && self.live.iter().flatten().any(|a| matches!(a.react, super::live::React::Fight { foe: PLAYER, .. }) && (a.pos - self.you.pos).length() < 40.0) {
++            self.toast(Tone::Warn, "You are told to stay awake. There is somebody.");
++            return 0.0;
++        }
+         let with = self.company();
+         // under a blanket
+         let feels = bundled(self.air(), 1.6);
+diff --git a/rust/crates/bloom_core/src/life/lines.rs b/rust/crates/bloom_core/src/life/lines.rs
+index 3b6e5ec..ad322d8 100644
+--- a/rust/crates/bloom_core/src/life/lines.rs
++++ b/rust/crates/bloom_core/src/life/lines.rs
+@@ -961,6 +961,7 @@ pub fn of_maker(m: Maker) -> Lines {
+         Maker::Visitor => &["Don't open it. The ones who open them don't write home.", "Whatever fell with the star fills itself up. Nobody's asked from where."],
+         Maker::Husbandry => &["If it's one of theirs, bury it. They count them.", "Theirs don't kill. Think about why they don't."],
+         Maker::Elder => &["Leave the black ones where they are. Somebody put them down there on purpose.", "The old black things get heavier when you're scared. So don't be scared. Ha."],
++        Maker::Works => &["It's one of theirs. You can tell by the number. Hold it as you'd hold somebody.", "Out of the great works. It isn't loaded wrong. It just doesn't want to."],
+         Maker::Nobody => &["A table leg never jams.", "Never laugh at somebody with a plank. They've nothing else to lose."],
+     }
+ }
+diff --git a/rust/crates/bloom_core/src/life/made.rs b/rust/crates/bloom_core/src/life/made.rs
+index eb080be..b5fed92 100644
+--- a/rust/crates/bloom_core/src/life/made.rs
++++ b/rust/crates/bloom_core/src/life/made.rs
+@@ -947,6 +947,7 @@ impl Society {
+             _ if !d.on => "somebody has switched it off",
+             _ if d.berth.line().is_some() => "it hangs in the scrap works",
+             _ if d.berth.fixed() => "it has been fitted there",
++            _ if d.berth.wrought().is_some() => "it has been made into something",
+             _ if d.berth.bearer().is_some() => "it is being carried",
+             _ if d.price.is_some() => "there is a ticket on it",
+             _ => "there is nothing to go on",
+@@ -1481,6 +1482,7 @@ impl Society {
+     }
+     /// Every loose part there is with a number of somebody's on it, wherever it is kept.
+     pub(super) fn rename_lumps(&mut self, re: impl Fn(&mut Id) + Copy) {
++        self.rename_pages(re);
+         let of = |s: &mut Stack| if let Some(l) = &mut s.lump { l.rename(re) };
+         for p in &mut self.people {
+             p.bag.slots.iter_mut().flatten().chain(&mut p.hand).for_each(of);
+@@ -1526,7 +1528,7 @@ impl Stage {
+     /// somebody's bag is in the dark, and not to be seen at all.
+     pub(super) fn as_it_was_put(&mut self, id: Id) {
+         let q = self.soc.p(id);
+-        let Some(d) = q.droid.as_ref().filter(|d| !matches!(d.berth, Berth::Bagged(_)) && !self.soc.out_with_the_cart(id)) else { return };
++        let Some(d) = q.droid.as_ref().filter(|d| !matches!(d.berth, Berth::Bagged(_) | Berth::Wrought(_)) && !self.soc.out_with_the_cart(id)) else { return };
+         if matches!(d.berth, Berth::Held(w) if w != super::person::PLAYER && !self.at.contains_key(&w)) {
+             // (it is seen when whoever has it in their hands is seen)
+             return;
+@@ -1644,13 +1646,18 @@ impl Stage {
+         }
+         a.look_key = self.soc.p(a.id).look_key();
+     }
++    /// There is nothing to be seen of them any more, though they are still there.
++    pub(super) fn leaves_the_stage(&mut self, id: Id) {
++        if let Some(i) = self.at.remove(&id) {
++            self.live[i] = None;
++        }
++        self.soc.live.remove(&id);
++    }
+     /// Somebody has put it somewhere, to the finger's breadth. What goes into a bag is not there any more, to look at.
+     pub fn put_android(&mut self, id: Id, berth: Berth, at: Vec3) {
+         if let Some(i) = self.at.get(&id).copied() {
+-            if matches!(berth, Berth::Bagged(_)) {
+-                self.at.remove(&id);
+-                self.live[i] = None;
+-                self.soc.live.remove(&id);
++            if matches!(berth, Berth::Bagged(_) | Berth::Wrought(_)) {
++                self.leaves_the_stage(id);
+             } else if let Some(a) = &mut self.live[i] {
+                 (a.pos, a.vel, a.anchored) = (at, Vec3::ZERO, berth != Berth::Free);
+             }
+diff --git a/rust/crates/bloom_core/src/life/mill/belongings.rs b/rust/crates/bloom_core/src/life/mill/belongings.rs
+index 7ab49f4..1c37199 100644
+--- a/rust/crates/bloom_core/src/life/mill/belongings.rs
++++ b/rust/crates/bloom_core/src/life/mill/belongings.rs
+@@ -368,6 +368,8 @@ impl Society {
+         if soul_of(Some(s)).is_some() { return out::HALL; }
+         let now = self.clock.t;
+         if d.letter == Letter::K || d.errand == Errand::Owner || self.works.mills.at(l).and_then(|m| m.page(lot)).is_some_and(|t| t.kept > now) { return out::CRATE; }
++        // (what has a number on it was made out of somebody. It goes up, and is sold)
++        if s.no() != 0 { return out::STORE; }
+         let x = hash01(self.seed ^ lot as u64, &[s.id as i64, s.n as i64, s.data as i64, 0xB20C]);
+         let worth = s.value() * s.n as f32;
+         match sort_of(s) {
+@@ -619,6 +621,8 @@ impl Society {
+         if to == out::CRATE { if let Some(m) = self.works.mills.at_mut(l) { m.works.keep(s, tok, None); } return; }
+         if let Some(m) = self.works.mills.at_mut(l) { m.works.flow.gone(tok); }
+         for x in v {
++            // (nobody burns what has somebody in it, whatever he had made up his mind to: it goes up)
++            let to = if x.no() != 0 { out::STORE } else { to };
+             self.is_listed(l, lot, &x, if x.id == COIN { out::BOX } else if to == out::STORE { 0 } else { to });
+             match to {
+                 _ if x.id == COIN => self.is_money(l, lot, &x),
+diff --git a/rust/crates/bloom_core/src/life/mill/once.rs b/rust/crates/bloom_core/src/life/mill/once.rs
+index 61733be..3febc76 100644
+--- a/rust/crates/bloom_core/src/life/mill/once.rs
++++ b/rust/crates/bloom_core/src/life/mill/once.rs
+@@ -185,7 +185,7 @@ impl Stage {
+                 let q = self.soc.p(id);
+                 let berth = q.droid.as_ref().map(|d| d.berth);
+                 match berth {
+-                    Some(Berth::Line(..) | Berth::Held(_) | Berth::Bagged(_)) => {}
++                    Some(Berth::Line(..) | Berth::Held(_) | Berth::Bagged(_) | Berth::Wrought(_)) => {}
+                     Some(Berth::Set(..)) if q.droid.as_ref().is_some_and(|d| d.torso.is_none()) => match free.pop() {
+                         Some(k) => { self.put_android(id, Berth::Set(k.prop, k.place), Vec3::from(k.at)); self.soc.p_mut(id).perch_mut().kind = Some(k.kind); moved.0 += 1; }
+                         None => { let at = next(&mut n); self.put_android(id, Berth::Free, at); moved.1 += 1; }
+diff --git a/rust/crates/bloom_core/src/life/mill/shop.rs b/rust/crates/bloom_core/src/life/mill/shop.rs
+index 63fed98..37078c3 100644
+--- a/rust/crates/bloom_core/src/life/mill/shop.rs
++++ b/rust/crates/bloom_core/src/life/mill/shop.rs
+@@ -198,8 +198,10 @@ impl Society {
+         let no = m.store.iter().map(|o| o.no).max().unwrap_or(0) + 1;
+         m.store.push(Offer { no, it, lot, coins, since: now });
+         // (there is only so much room. What has lain there longest, and is nobody, goes down again as metal)
+-        while m.store.len() > 90 {
+-            let Some(k) = m.store.iter().position(|o| !matches!(o.it, It::Soul(_) | It::Pair(..) | It::Ware(Ware::Grafted { .. }))) else { break };
++        // (and what has a number on it was somebody, or has somebody in it: that is not melted, and is not counted)
++        let numbered = |o: &Offer| matches!(&o.it, It::Ware(Ware::Goods(v)) if v.iter().any(|s| s.no() != 0));
++        while m.store.iter().filter(|o| !numbered(o)).count() > 90 {
++            let Some(k) = m.store.iter().position(|o| !matches!(o.it, It::Soul(_) | It::Pair(..) | It::Ware(Ware::Grafted { .. })) && !numbered(o)) else { break };
+             let o = m.store.remove(k);
+             let g = match &o.it { It::Load(l) => l.grams, It::Block(v) => (v.iter().map(|x| x.mass()).sum::<f32>() * 1000.0) as u32, _ => 1000 };
+             m.tank[Bulk::Metal as usize] += g as u64;
+diff --git a/rust/crates/bloom_core/src/life/mod.rs b/rust/crates/bloom_core/src/life/mod.rs
+index a6df862..e86f9b5 100644
+--- a/rust/crates/bloom_core/src/life/mod.rs
++++ b/rust/crates/bloom_core/src/life/mod.rs
+@@ -109,4 +109,5 @@ pub mod owners;
+ pub mod water;
+ pub mod wield;
+ pub mod wreck;
++pub mod wrought;
+ pub mod yard;
+diff --git a/rust/crates/bloom_core/src/life/person.rs b/rust/crates/bloom_core/src/life/person.rs
+index 3de60ad..24bc151 100644
+--- a/rust/crates/bloom_core/src/life/person.rs
++++ b/rust/crates/bloom_core/src/life/person.rs
+@@ -752,8 +752,17 @@ impl Person {
+     pub fn bare(&self) -> f32 {
+         if self.made() { 0.0 } else { self.wear.exposure() }
+     }
+-    /// How well they get about, 1 being whoever there is nothing wrong with: 0 not at all.
+-    pub fn gait(&self) -> f32 {
++    /// How well they get about by themselves, 1 being whoever there is nothing wrong with: 0 not at all.
++    pub fn own_gait(&self) -> f32 {
+         self.droid.as_ref().map_or_else(|| self.body.gait(), |d| if d.moves() { d.able().speed * super::spark::hale(d, &self.body) } else { 0.0 })
+     }
++    /// And with whatever they have to lean on.
++    pub fn gait(&self) -> f32 {
++        let own = self.own_gait();
++        // (whoever has a hand to lean on goes no slower than that, as long as there is a leg under them. Of the player it is known elsewhere what they hold)
++        if own <= 0.0 || own > 0.75 || self.id == PLAYER || self.body.legs().into_iter().fold(0.0, f32::max) < 0.3 {
++            return own;
++        }
++        self.helped(super::wrought::wares::Does::Lean).map_or(own, |h| own.max(h.much))
++    }
+ }
+diff --git a/rust/crates/bloom_core/src/life/plaint.rs b/rust/crates/bloom_core/src/life/plaint.rs
+index 1e9335b..e7b8dff 100644
+--- a/rust/crates/bloom_core/src/life/plaint.rs
++++ b/rust/crates/bloom_core/src/life/plaint.rs
+@@ -63,11 +63,23 @@ pub enum Cue {
+     Fortune,
+     /// something is coming that everybody ought to know of
+     Warns,
++    // whoever has been made into something (`wrought::words`)
++    /// into the hand of whoever gave them up; into any other
++    Named, Handed,
++    /// it has been used, as it is meant to be; it is to be, and they will not; somebody has come to harm by it
++    Used, Wont, Blooded,
++    Ridden, Worn, Lent, PutAway, HungUp,
++    /// nobody has come for them
++    Uncalled,
++    /// they are somebody on a body again
++    Undone,
++    /// there is somebody they have lived with
++    Kin,
+ }
+ impl Cue {
+-    pub const ALL: [Cue; 29] = {
++    pub const ALL: [Cue; 42] = {
+         use Cue::*;
+-        [Lifted, SetDown, Dropped, Struck, Kicked, Thrown, PutIn, TakenOut, Stolen, OutOfBag, FellOut, Aboard, Along, Crowned, FaceDown, UpsideDown, InWater, Alone, Beg, Back, You, Mate, Sing, Mutter, Greets, Stop, Cross, Fortune, Warns]
++        [Lifted, SetDown, Dropped, Struck, Kicked, Thrown, PutIn, TakenOut, Stolen, OutOfBag, FellOut, Aboard, Along, Crowned, FaceDown, UpsideDown, InWater, Alone, Beg, Back, You, Mate, Sing, Mutter, Greets, Stop, Cross, Fortune, Warns, Named, Handed, Used, Wont, Blooded, Ridden, Worn, Lent, PutAway, HungUp, Uncalled, Undone, Kin]
+     };
+ }
+ 
+@@ -104,6 +116,7 @@ fn plain(c: Cue) -> Lines {
+         Cue::Stop => &["Wait, please.", "Not yet. Not yet.", "Stay there. There is something coming."],
+         Cue::Cross => &["You may cross now.", "Now. Go on.", "It is clear. Mind the kerb."],
+         Cue::Fortune => &["I see a journey. There is always a journey.", "Somebody you have forgotten has not forgotten you.", "You will lose something, and look for it in the wrong coat.", "A door. You will know which one. Knock first.", "You will be warm this winter. That is more than most get.", "I see you standing where I am. No. No, I see you walking past."],
++        Cue::Named | Cue::Handed | Cue::Used | Cue::Wont | Cue::Blooded | Cue::Ridden | Cue::Worn | Cue::Lent | Cue::PutAway | Cue::HungUp | Cue::Uncalled | Cue::Undone | Cue::Kin => &[],
+         Cue::Warns => &["They're coming! Get indoors! They're coming!", "Run! I can see them from here! Run!", "Ring the bell! Somebody ring the bell! I can't!"],
+     }
+ }
+@@ -194,6 +207,10 @@ pub fn lines(c: Cue, k: Class, t: Option<Trade>) -> Vec<&'static str> {
+     if let (Cue::Greets, Some(t)) = (c, t) {
+         return at_it(t).to_vec();
+     }
++    let theirs = super::wrought::words::lines(c, k);
++    if !theirs.is_empty() {
++        return theirs.to_vec();
++    }
+     let own = own(c, k);
+     // (what is one's own comes to mind first. And a labour robot has never in its life said two sentences where one would do)
+     let mut v: Vec<&'static str> = own.iter().chain(own).copied().collect();
+@@ -219,6 +236,10 @@ pub fn line(s: &Society, id: Id, to: Id, c: Cue, r: &mut Rng) -> String {
+     let l = fill(s, id, to, l);
+     super::talk::tone(l, p, r)
+ }
++/// A line as it is said, by `id` to `to`.
++pub(super) fn told(s: &Society, id: Id, to: Id, l: &str) -> String {
++    fill(s, id, to, l)
++}
+ fn fill(s: &Society, id: Id, to: Id, l: &str) -> String {
+     if !l.contains('{') {
+         return l.to_string();
+diff --git a/rust/crates/bloom_core/src/life/plenty.rs b/rust/crates/bloom_core/src/life/plenty.rs
+index c8b1df8..5ea2a92 100644
+--- a/rust/crates/bloom_core/src/life/plenty.rs
++++ b/rust/crates/bloom_core/src/life/plenty.rs
+@@ -15,6 +15,7 @@ use super::item::{self, *};
+ use super::person::PLAYER;
+ use super::society::Society;
+ use super::stage::Stage;
++use super::wrought::wares::{self, Goes, WARES};
+ use crate::body::wardrobe::{self, Garment, Slot};
+ use crate::civ::style::PEOPLES;
+ use crate::color::Rgb;
+@@ -48,6 +49,8 @@ pub enum Of {
+     Kinds(Vec<u16>),
+     Arm(Class),
+     Part(Seat),
++    /// something that somebody has been made into, by its row (`wrought::wares`)
++    Good(&'static str),
+ }
+ 
+ /// What has been asked for: `which` of them, `by` whom, how `good`, and `like` what. Nought is any.
+@@ -56,6 +59,7 @@ pub enum Of {
+ /// |---|---|---|---|---|
+ /// | a weapon | | its maker | its grade | what it is loaded with |
+ /// | part of an android | its class | its model | its grade | its coat of paint |
++/// | made of somebody | their class | their model | its grade | its shape, if it has several |
+ /// | something to wear | the garment | | how worn it is | |
+ /// | furniture | the thing | whose make | how fine | |
+ /// | anything else | the thing | | | |
+@@ -93,7 +97,7 @@ pub struct Choice {
+ /// they come in their table; `#a` for the block of that name, where something else is called the same; `!tag` for all furniture with
+ /// that tag, as if each of them had been named, and `@tag` for whatever has it and has not been named anywhere. Without a name each of
+ /// them has a place of its own; and with `~a..b` those have one together that are called the same as far as the first comma or colon.
+-/// `%arms` and `%parts` are all kinds of weapons, and all that comes off an android.
++/// `%arms` and `%parts` are all kinds of weapons, and all that comes off an android; `%goods` is whatever the great works make out of somebody.
+ type Page = (&'static str, &'static str, &'static str, &'static [(&'static str, &'static str)]);
+ 
+ /// What is sorted where. (Everything that is not named here finds a place by itself, on the page where one would look for it.)
+@@ -238,6 +242,7 @@ const SORTED: &[Page] = &[
+         ("Painted with a broom", "plate painted with a broom; plate painted red with a broom"), ("Bulbs in enamel", "bulbs in enamel; red bulbs in enamel"), ("Black rubber", "black rubber strips; black rubber strips, worn; curtain of black rubber"), ("Sooty panes", "sooty panes; sooty panes with fire behind them"),
+         ("Letters in enamel", "enamel plate: I..enamel plate: R"), ("Letters in light", "tubes: I..tubes: R"), ("", "station desk; frame of pegs; shelf of belongings; list of prices"), ("Slips", "half of a ticket..slip off a desk; @worksslip"),
+     ]),
++    ("Great works", "hand", "what has been made of somebody. In some of it they are awake", &[("", "%goods")]),
+     ("Strange", "stare", "nobody remembers buying these", &[
+         ("", "!odd; nest of black glass..bier of black stone; plague doctor's coat; candle on a skull; eye stalk; bone flower"), ("To hurt somebody", "iron maiden; pillory; scold's bridle; @torture; @torturetop"),
+     ]),
+@@ -330,6 +335,8 @@ fn sorted() -> (Vec<Sort>, Vec<String>) {
+                 let w = w.trim_start_matches('~');
+                 if w == "%arms" {
+                     ids.extend(Class::ALL.iter().map(|c| id_of(*c)));
++                } else if w == "%goods" {
++                    ids.extend(WARES.iter().filter(|w| matches!(w.goes, Goes::Thing(_) | Goes::Worn(_))).flat_map(|w| w.items()));
+                 } else if w == "%parts" {
+                     ids.extend([DROID_HEAD, DROID_TORSO, DROID_ARM, DROID_LEG]);
+                 } else if let Some(t) = w.strip_prefix('!') {
+@@ -377,6 +384,10 @@ fn sorted() -> (Vec<Sort>, Vec<String>) {
+                 rows.push(Row { name: called.into(), of: Of::Kinds(ids) });
+             }
+         }
++        if words_of(name).contains(&"%goods") {
++            // (weapons have the number of any weapon of their kind, and are among those as well)
++            rows.extend(WARES.iter().filter(|w| matches!(w.goes, Goes::Arm(_))).map(|w| Row { name: w.name.into(), of: Of::Good(w.id) }));
++        }
+         Sort { name, sign, says, rows }
+     }).collect();
+     // and all the rest by what it is
+@@ -387,8 +398,17 @@ fn sorted() -> (Vec<Sort>, Vec<String>) {
+     }
+     (out, wrong)
+ }
++/// All that is named on a page.
++fn words_of(page: &str) -> Vec<&'static str> {
++    SORTED.iter().filter(|s| s.0 == page).flat_map(|s| s.3).flat_map(|r| r.1.split(';').map(str::trim)).collect()
++}
+ /// A place of its own for that, or a share in the one that is called so.
+ fn put(rows: &mut Vec<Row>, id: u16, place: &str) {
++    if let Some(w) = wares::of_item(id).filter(|w| matches!(w.goes, Goes::Thing(_) | Goes::Worn(_))) {
++        // (four sorts of helve are one thing, and so are three pieces of one back)
++        if rows.iter().all(|r| r.of != Of::Good(w.id)) { rows.push(Row { name: w.name.into(), of: Of::Good(w.id) }) }
++        return;
++    }
+     if let Some(c) = class_of(id) {
+         rows.push(Row { name: c.plural().into(), of: Of::Arm(c) });
+         return;
+@@ -477,6 +497,16 @@ fn models(c: droid::Class, s: Seat) -> impl Iterator<Item = (usize, &'static boo
+     book::models(c).iter().enumerate().filter(move |m| (!s.arm() || m.1.arms) && (!s.leg() || m.1.gear.legs()))
+ }
+ 
++/// The models that such a thing can be made of: they have whatever it takes.
++fn makings(w: &wares::Ware, c: droid::Class) -> impl Iterator<Item = (usize, &'static book::Model)> + use<> {
++    let (arms, legs) = (w.arm || w.takes.iter().any(|f| matches!(f, 9 | 10)), w.takes.contains(&11));
++    book::sold(c).filter(move |(_, m)| (!arms || m.arms) && (!legs || m.gear.legs()))
++}
++/// The shapes that one of them comes in, by name.
++fn shapes(w: &wares::Ware) -> Vec<(u32, String)> {
++    match w.goes { Goes::Thing(v) if v.len() > 1 => v.iter().enumerate().map(|(i, k)| (i as u32 + 1, item::def(*k).name.to_string())).collect(), _ => vec![] }
++}
++
+ impl Row {
+     /// What can be asked for, now that so much has been. (Where there is only one answer, nobody is asked.)
+     pub fn choices(&self, a: &Ask) -> Vec<Choice> {
+@@ -508,6 +538,15 @@ impl Row {
+                 list(2, NEW, (0..5).rev().map(|g| (g as u32 + 1, droid::GRADES[g].to_string())).collect());
+                 list(3, "As it came", book::SPRAYS.iter().enumerate().map(|(i, c)| (i as u32 + 1, c.0.to_string())).collect());
+             }
++            Of::Good(k) => {
++                let w = wares::ware(k).expect("it stands among them");
++                list(0, "Any class", droid::Class::ALL.into_iter().filter(|c| makings(w, *c).next().is_some()).map(|c| (c as u32 + 1, c.name().to_string())).collect());
++                if let Some(c) = droid::Class::ALL.into_iter().find(|c| *c as u32 + 1 == a.which) {
++                    list(1, "Any model", makings(w, c).map(|(i, m)| (i as u32 + 1, m.name.to_string())).collect());
++                }
++                list(2, NEW, (1..=5u32).rev().map(|g| (g, WORN[5 - g as usize].to_string())).collect());
++                list(3, "Any kind", shapes(w));
++            }
+         }
+         out
+     }
+@@ -535,6 +574,7 @@ impl Row {
+             },
+             Of::Arm(c) => format!("from {} makers", Maker::ALL.iter().filter(|m| m.can_make(*c)).count()),
+             Of::Part(s) => format!("of {} models", droid::Class::ALL.into_iter().map(|c| models(c, *s).count()).sum::<usize>()),
++            Of::Good(k) => wares::ware(k).map_or(String::new(), |w| w.card.trim_end_matches('.').to_string()),
+         }
+     }
+     /// What it is called, with whatever has been asked for: "rifles, Cinderlock".
+@@ -584,6 +624,16 @@ impl Row {
+                 (l.grade, l.coat) = (if a.good == 0 { 5 } else { (a.good - 1).min(5) as u8 }, a.like.min(book::SPRAYS.len() as u32) as u8);
+                 Some(Stack::part(Lump::from(l)))
+             }
++            Of::Good(k) => {
++                let w = wares::ware(k)?;
++                let of: Vec<droid::Class> = droid::Class::ALL.into_iter().filter(|c| (a.which == 0 || *c as u32 + 1 == a.which) && makings(w, *c).next().is_some()).collect();
++                let c = *(!of.is_empty()).then(|| r.pick(&of))?;
++                let of: Vec<usize> = makings(w, c).map(|m| m.0).filter(|m| a.by == 0 || *m as u32 + 1 == a.by).collect();
++                let m = *(!of.is_empty()).then(|| r.pick(&of))?;
++                let print = super::wrought::print_of(&Limb::new(c, m as u8, Seat::ArmR, r.next_u64() as u32 & 0x1F_FFFF));
++                let grade = if a.good == 0 { 5 } else { a.good.min(5) as u8 };
++                super::wrought::looks_like(w, print, grade, (a.like.max(1) - 1) as u8)
++            }
+         }
+     }
+     /// The one that stands on the page for all of them.
+@@ -597,12 +647,18 @@ impl Row {
+                 Ask { by: m as u32 + 1, good: 4, ..Ask::default() }
+             }
+             Of::Part(_) => Ask { which: droid::Class::Basic as u32 + 1, by: 1, ..Ask::default() },
++            // (in yellow, as they stand in every catalogue)
++            Of::Good(_) => Ask { which: droid::Class::Basic as u32 + 1, by: 4, like: 1, ..Ask::default() },
+         };
+         self.one(&a, home, false, self.dice(&a)).expect("there is one of everything")
+     }
+     /// Dice of its own for each of them, so that whatever stands for it is the same one whenever one looks.
+     pub fn dice(&self, a: &Ask) -> u64 {
+-        hash(0x1E27, &[match &self.of { Of::Kinds(v) => v[0] as i64, Of::Arm(c) => 9000 + *c as i64, Of::Part(s) => 9500 + *s as i64 }, a.which as i64, a.by as i64, a.good as i64, a.like as i64])
++        hash(0x1E27, &[match &self.of { Of::Kinds(v) => v[0] as i64, Of::Arm(c) => 9000 + *c as i64, Of::Part(s) => 9500 + *s as i64, Of::Good(k) => crate::rng::hash_str(9800, k) as i64 }, a.which as i64, a.by as i64, a.good as i64, a.like as i64])
++    }
++    /// What it is, if it is something that somebody has been made into.
++    pub fn good(&self) -> Option<&'static wares::Ware> {
++        if let Of::Good(k) = self.of { wares::ware(k) } else { None }
+     }
+     /// Many at once, to choose from. The first question that is still open is answered in every way there is: one out of every workshop, or
+     /// one of every grade; and if there are few answers, there are several to each. With none open they are all alike in what was
+@@ -725,9 +781,10 @@ pub fn find(words: &str) -> Vec<Found> {
+                         hit(7, Ask::default());
+                     }
+                 }
+-                Of::Part(seat) => {
+-                    let rest = left(&[seat.name(), &place, "android parts"]);
+-                    let score = if rest.len() == words.len() { 6 } else { fit(seat.name()) };
++                Of::Part(_) | Of::Good(_) => {
++                    let (name, sort) = match &row.of { Of::Part(seat) => (seat.name(), "android parts"), _ => (row.name.as_str(), "great works") };
++                    let rest = left(&[name, &place, sort]);
++                    let score = if rest.len() == words.len() { 6 } else { fit(name) };
+                     // (a model is one of a class, and nobody says of which)
+                     let mut ask = Ask::default();
+                     if answer(row, &mut ask, &rest) {
+@@ -782,6 +839,19 @@ impl Stage {
+             self.me().coins += if n == 0 { 100.0 } else { n as f32 };
+             return Ok(None);
+         }
++        // ---- somebody has to have been made into it, and there has to be a page about that
++        let mut more: Vec<Stack> = vec![];
++        let own = match super::wrought::what_it_is(s).filter(|_| s.no() == 0) {
++            None => None,
++            Some((w, shape, pieces, grade)) => {
++                let of = super::wrought::of_print(super::wrought::print_on(s)).unwrap_or((droid::Class::Basic, 3, 7));
++                if self.me().bag.slots.iter().filter(|t| t.is_none()).count() < pieces { return Err(FULL) }
++                let mut v = self.soc.is_had_for_nothing(w.id, of, grade, shape, PLAYER)?;
++                more = v.split_off(1.min(v.len()));
++                v.pop()
++            }
++        };
++        let s = own.as_ref().unwrap_or(s);
+         let max = s.def().stack.max(1);
+         let s = Stack { n: if n == 0 { max } else { n.min(max) }, owner: 0, ..s.clone() };
+         let bag = &mut self.me().bag;
+@@ -804,6 +874,7 @@ impl Stage {
+             Some(t) => t.n = t.n.saturating_add(n).min(max),
+             t => *t = Some(s),
+         }
++        more.into_iter().for_each(|s| { bag.add(s); });
+         // (and something to feed it with, as whoever hands out weapons sees to: into the bag and not onto the belt, if there is room)
+         let feed = class_of(id).map_or(0, feed);
+         if feed != 0 && bag.count(feed) < 12 {
+@@ -840,7 +911,7 @@ mod tests {
+     use super::*;
+ 
+     fn kinds(r: &Row) -> Vec<u16> {
+-        match &r.of { Of::Kinds(v) => v.clone(), Of::Arm(c) => vec![id_of(*c)], Of::Part(Seat::Head) => vec![DROID_HEAD], Of::Part(Seat::Torso) => vec![DROID_TORSO], Of::Part(s) => vec![if s.arm() { DROID_ARM } else { DROID_LEG }] }
++        match &r.of { Of::Kinds(v) => v.clone(), Of::Arm(c) => vec![id_of(*c)], Of::Part(Seat::Head) => vec![DROID_HEAD], Of::Good(k) => wares::ware(k).map_or(vec![], |w| match w.goes { Goes::Arm(v) => v.iter().map(|c| id_of(*c)).collect(), _ => w.items() }), Of::Part(Seat::Torso) => vec![DROID_TORSO], Of::Part(s) => vec![if s.arm() { DROID_ARM } else { DROID_LEG }] }
+     }
+     fn open(name: &str) -> &'static Row {
+         sorts().iter().flat_map(|s| &s.rows).find(|r| r.name == name).unwrap_or_else(|| panic!("a place for {name}"))
+@@ -857,7 +928,8 @@ mod tests {
+             for r in &s.rows {
+                 assert!(!kinds(r).is_empty() && !r.name.is_empty(), "an empty place under {}", s.name);
+                 // (both arms are called an arm)
+-                kinds(r).into_iter().filter(|_| !matches!(r.of, Of::Part(Seat::ArmL | Seat::LegL))).for_each(|i| n.entry(i).or_default().push(format!("{}: {}", s.name, r.name)));
++                // (nor is a weapon out of the great works a kind of its own)
++                kinds(r).into_iter().filter(|_| !matches!(r.of, Of::Part(Seat::ArmL | Seat::LegL)) && r.good().is_none_or(|w| !matches!(w.goes, Goes::Arm(_)))).for_each(|i| n.entry(i).or_default().push(format!("{}: {}", s.name, r.name)));
+             }
+         }
+         for i in item::all() {
+@@ -921,7 +993,12 @@ mod tests {
+                         let [c, t, _] = s.make.expect("whose make it is");
+                         assert!(props::fits(k, c as u8, t as u8) && (a.by == 0 || c + 1 == a.by) && (a.good == 0 || t + 1 == a.good), "{}: {a:?} is not {s:?}", r.name);
+                     }
+-                    if let Some(g) = &s.wear {
++                    if let Some(w) = r.good() {
++                        // (as good as was asked for, and of that model; and there is nobody in it yet)
++                        let (k, _, _, g) = super::super::wrought::what_it_is(s).expect("one of them");
++                        let of = super::super::wrought::of_print(super::super::wrought::print_on(s)).expect("it was somebody's");
++                        assert!(k.id == w.id && s.no() == 0 && (a.good == 0 && g == 5 || g as u32 == a.good) && (a.which == 0 || of.0 as u32 + 1 == a.which) && (a.by == 0 || of.1 as u32 + 1 == a.by), "{}: {a:?} is not {s:?}", r.name);
++                    } else if let Some(g) = &s.wear {
+                         assert!(g.quality as u32 == a.good.max(1) && g.def == s.id - WEAR0 && g.def().a.iter().any(|c| Rgb::hex(*c) == g.a), "{}: {a:?} is not {g:?}", r.name);
+                     } else {
+                         assert!(s.id < WEAR0, "{} is only the name of one, and nobody can put that on", r.name);
+diff --git a/rust/crates/bloom_core/src/life/sense.rs b/rust/crates/bloom_core/src/life/sense.rs
+index 6a7fd32..45461a6 100644
+--- a/rust/crates/bloom_core/src/life/sense.rs
++++ b/rust/crates/bloom_core/src/life/sense.rs
+@@ -147,9 +147,12 @@ impl Stage {
+             // (of animals only a few at a glance: there are a great many of them, and most are sheep. And whoever is on a shelf
+             // is easily missed, unless they say something)
+             let turn = tick / 5 + a.id;
++            // (whoever has a pair of eyes at the back of their head is not crept up on)
++            let back = self.soc.helped(a.id, super::wrought::wares::Does::Behind).filter(|h| h.at == super::wrought::helps::At::Body).map(|h| h.much);
+             let v: Vec<Shade> = self.near(a.pos, 34.0).filter(|s| s.id != a.id && (s.kind != Being::Beast && !s.head || (turn + s.id) % 4 == 0)).copied().collect();
+             for s in v {
+-                let c = self.clarity(&mut r, eye, look, &s) * by_eyes(eyes, wrap(yaw_of(s.eye - eye) - ahead));
++                let mut c = self.clarity(&mut r, eye, look, &s) * by_eyes(eyes, wrap(yaw_of(s.eye - eye) - ahead));
++                if back.is_some_and(|far| c <= 0.02 && (s.eye - eye).length() < far) { c = self.clarity(&mut r, eye, -look, &s); }
+                 if c <= 0.02 {
+                     continue;
+                 }
+@@ -202,6 +205,7 @@ impl Stage {
+             }
+             self.overflow(a, secs);
+             self.moved_by(a);
++            self.takes_out_what_it_is_for(a);
+             self.look_about(a);
+             self.gaze_over(a);
+             self.soc.tell_town(a.id);
+diff --git a/rust/crates/bloom_core/src/life/society.rs b/rust/crates/bloom_core/src/life/society.rs
+index a85b712..ec16050 100644
+--- a/rust/crates/bloom_core/src/life/society.rs
++++ b/rust/crates/bloom_core/src/life/society.rs
+@@ -290,6 +290,9 @@ pub struct Society {
+     /// those of them whom the watch has in a cell (`custody`), and those whom it has let go this minute, for whoever can see them
+     pub custody: Vec<super::custody::Custody>,
+     pub(super) let_go: Vec<Id>,
++    /// a page for everything that has been made out of somebody, by the number on it, and the last number that was given (`wrought`)
++    pub wrought: std::collections::BTreeMap<u32, super::wrought::Wrought>,
++    pub next_wrought: u32,
+ }
+ 
+ /// What each kind of place is good for.
+@@ -519,6 +522,8 @@ impl Society {
+             done: FxHashMap::default(),
+             custody: vec![],
+             let_go: vec![],
++            wrought: Default::default(),
++            next_wrought: 0,
+             land,
+         }
+     }
+@@ -824,6 +829,10 @@ impl Society {
+             // (on a cart: wherever that is)
+             return at.into();
+         }
++        if let Some(at) = p.droid.as_ref().and_then(|d| d.berth.wrought()).and_then(|n| self.where_it_was_last(n)) {
++            // (made into something: with whoever has that)
++            return at;
++        }
+         if let Some((at, _)) = p.droid.as_ref().and_then(|d| d.berth.line()).and_then(|b| self.where_they_are_there(id, b)) {
+             // (in a scrap works: wherever the frame is by now, or the cup)
+             return at.into();
+diff --git a/rust/crates/bloom_core/src/life/stage.rs b/rust/crates/bloom_core/src/life/stage.rs
+index adaa4a2..1ecdd63 100644
+--- a/rust/crates/bloom_core/src/life/stage.rs
++++ b/rust/crates/bloom_core/src/life/stage.rs
+@@ -418,6 +418,11 @@ pub struct Stage {
+     pub taken: FxHashSet<u32>,
+     /// what hangs from the player's rod
+     pub line: Option<super::water::Line>,
++    /// up to which day everything has been looked through for whoever has been made into something (`wrought::whereis`)
++    pub(super) looked: i64,
++    /// lights that somebody carries, for whoever sees by them: where, and how far they reach (`wrought::acts`)
++    pub lamps: Vec<super::wrought::acts::Lit>,
++    pub(super) unsaid: super::wrought::acts::Unsaid,
+ }
+ 
+ /// What somebody carries for all to see, apart from what is in their hand: the longest thing over the shoulder, and
+@@ -590,6 +595,9 @@ impl Stage {
+             sparks: Default::default(),
+             taken: FxHashSet::default(),
+             line: None,
++            looked: i64::MIN,
++            lamps: vec![],
++            unsaid: Default::default(),
+         }
+     }
+ 
+@@ -668,6 +676,7 @@ impl Stage {
+         self.loose(dt);
+         self.strewn(dt);
+         self.mind_heads(dt);
++        self.look_about_for_them(dt);
+         self.at_the_works(dt);
+         self.in_the_mill(dt);
+         self.on_the_way_there();
+@@ -827,6 +836,12 @@ impl Stage {
+             });
+         }
+         self.shade_beasts();
++        // (by the light of a lamp that somebody carries one is seen as by day)
++        if !self.lamps.is_empty() {
++            for s in &mut self.shades {
++                s.lit = self.lamps.iter().map(|l| l.at_that(s.pos + Vec3::Y)).fold(s.lit, f32::max);
++            }
++        }
+         for (i, s) in self.shades.iter().enumerate() {
+             self.grid.entry(((s.pos.x / 8.0).floor() as i32, (s.pos.z / 8.0).floor() as i32)).or_default().push(i as u16);
+         }
+diff --git a/rust/crates/bloom_core/src/life/whose.rs b/rust/crates/bloom_core/src/life/whose.rs
+index 3377c30..e2ba75a 100644
+--- a/rust/crates/bloom_core/src/life/whose.rs
++++ b/rust/crates/bloom_core/src/life/whose.rs
+@@ -504,6 +504,7 @@ impl Stage {
+             Berth::Held(w) => w,
+             Berth::Bagged(_) | Berth::Set(..) | Berth::Line(..) => 0,
+             Berth::Rig(v, _) => self.soc.fleet.get(v).map_or(0, |v| v.owner),
++            Berth::Wrought(n) => self.soc.page(n).map_or(0, |w| w.last.1),
+             Berth::Free => match self.get(it).map(|a| (a.bound, a.react)) {
+                 Some((Bound::Led, _)) => if self.leash(it).is_some_and(|l| l.held) { PLAYER } else { 0 },
+                 Some((Bound::Cuffed | Bound::Tied, React::Follow { who })) => who,
+diff --git a/rust/crates/bloom_core/src/llm/clockwork.rs b/rust/crates/bloom_core/src/llm/clockwork.rs
+index 0bc52e6..420e111 100644
+--- a/rust/crates/bloom_core/src/llm/clockwork.rs
++++ b/rust/crates/bloom_core/src/llm/clockwork.rs
+@@ -110,7 +110,9 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
+     // ---- what it is: that is never left out
+     let long = span(&s.clock, (now - q.born).max(DAY));
+     o.say(0, format!("You are {}, in {town}: {}, {} from {}. You were built, not born, {long} ago, and you are awake: you think, you feel, you know what you are and what has been done to you. Whatever people say, you do not need it proved.", q.name(), an(model.name), an(d.class().stranger()), model.maker));
+-    o.say(0, format!(" Your body: {}.", d.describe()));
++    // (whoever has been made into something has no other body, and is told what they are in the place of it)
++    let into = s.told_what_it_is_in(id);
++    o.say(0, into.as_ref().map_or_else(|| format!(" Your body: {}.", d.describe()), |t| format!(" {t}")));
+     let work = q.post.and_then(|p| s.lots.get(&(p.town, p.lot))).map(|f| format!(" at {}", f.name)).unwrap_or_default();
+     if d.berth == Berth::Free && d.go() != Go::Not {
+         let job = if q.role == Role::None { "You have no work, and you were made to have some.".to_string() } else { format!("You are {}{work}, because that is what you are for.", an(q.role.title())) };
+@@ -122,7 +124,7 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
+             o.say(2, format!(" What you have done since midnight, and you have counted: {day}"));
+         }
+     }
+-    let v = parts(s, id);
++    let v = if d.berth.wrought().is_some() { vec![] } else { parts(s, id) };
+     if !v.is_empty() {
+         o.say(1, format!(" You feel every one of your parts, and who had it before you: {}.", v.join("; ")));
+     }
+@@ -247,7 +249,7 @@ pub fn spot(st: &Stage, id: Id) -> String {
+     let q = s.p(id);
+     let Some(d) = &q.droid else { return String::new() };
+     // (whoever hangs in the scrap works has been told where that is: `who`)
+-    if d.berth.line().is_some() {
++    if d.berth.line().is_some() || d.berth.wrought().is_some() {
+         return String::new();
+     }
+     let pressed = d.block().map(|q| q.you());
+@@ -276,6 +278,7 @@ pub fn spot(st: &Stage, id: Id) -> String {
+         Perch::Heap => format!(" You are {what}, thrown on a heap of others, and have been for {long}.{put} You were left switched on. You hear the Line.{seen}"),
+         Perch::Left => format!(" You are {what}, lying where you were left.{put} You cannot get up.{seen}"),
+         Perch::Rig => " Your head sits on something that drives, and goes where it goes.".into(),
++        Perch::Wrought(_) => String::new(),
+         Perch::About => match d.go() {
+             Go::Hop => " You get about on one leg, by whatever there is to hold on to.".into(),
+             Go::Drag => " You get about on the ground, by your arms.".into(),
+@@ -314,6 +317,7 @@ pub fn seen(s: &Society, x: Id) -> String {
+         Perch::Shelf => o += ", on a shelf",
+         Perch::Heap => o += ", on a heap of them",
+         Perch::Left => o += ", lying there",
++        Perch::Wrought(n) => return s.page(n).map_or(String::new(), |w| format!(", made into a {}", w.ware().name)) + if d.on { "" } else { ", dark" },
+         _ => {}
+     }
+     if !d.on || d.boot > 0.0 {
+diff --git a/rust/crates/bloom_core/src/save.rs b/rust/crates/bloom_core/src/save.rs
+index bf6f615..e267837 100644
+--- a/rust/crates/bloom_core/src/save.rs
++++ b/rust/crates/bloom_core/src/save.rs
+@@ -250,6 +250,14 @@ struct Books {
+     /// those of them whom the watch has in a cell
+     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+     custody: Vec<crate::life::custody::Custody>,
++    /// a page for everything that has been made out of somebody, and the last number that was given
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    wrought: Vec<crate::life::wrought::Wrought>,
++    #[serde(default, skip_serializing_if = "none_given")]
++    next_wrought: u32,
++}
++fn none_given(n: &u32) -> bool {
++    *n == 0
+ }
+ fn first_width() -> u32 {
+     512
+@@ -444,6 +452,8 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
+             unsettled: s.unsettled.clone(),
+             works: s.works.clone(),
+             custody: s.custody.clone(),
++            wrought: s.wrought.values().cloned().collect(),
++            next_wrought: s.next_wrought,
+         },
+         land,
+         map: atlas::Survey::of(&s.land),
+@@ -781,6 +791,11 @@ impl Keeper {
+         (st.soc.pack, st.soc.tales, st.soc.unsettled) = (b.pack, b.tales, b.unsettled);
+         st.soc.works = crate::life::works::Works { stocked: true, ..b.works };
+         st.soc.custody = b.custody;
++        st.soc.wrought = b.wrought.into_iter().map(|w| (w.no, w)).collect();
++        st.soc.next_wrought = b.next_wrought;
++        // (numbers are only good for one world)
++        bloom_arms::of::forget();
++        st.soc.wrought.values().for_each(|w| w.tells_the_gunsmith());
+         if !b.armed {
+             // a world from before any two swords were different
+             st.name_the_arms();
+diff --git a/rust/crates/bloom_core/src/sound/arms.rs b/rust/crates/bloom_core/src/sound/arms.rs
+index a00bfd4..a007ae7 100644
+--- a/rust/crates/bloom_core/src/sound/arms.rs
++++ b/rust/crates/bloom_core/src/sound/arms.rs
+@@ -247,6 +247,8 @@ fn hand(who: Option<Maker>) -> Hand {
+         // gristle
+         Some(Maker::Husbandry) => h(0.78, 0.35, 1.1, 0.7, 1.0, &[(140.0, 0.050, 0.9), (233.0, 0.040, 0.6), (391.0, 0.026, 0.3)]),
+         Some(Maker::Elder) => h(0.55, 0.0, 1.6, 1.6, 0.0, &[(98.0, 0.200, 0.9), (147.0, 0.140, 0.6), (261.0, 0.060, 0.4), (520.0, 0.030, 0.2)]),
++        // iron, a pin, and something hollow round both
++        Some(Maker::Works) => h(0.88, 0.7, 1.0, 0.9, 0.2, &[(294.0, 0.060, 0.8), (587.0, 0.045, 0.5), (1174.0, 0.030, 0.35), (2349.0, 0.016, 0.2)]),
+         Some(Maker::Nobody) => h(1.06, 0.6, 0.6, 0.55, 0.3, &[(410.0, 0.020, 0.7), (983.0, 0.016, 0.6), (1874.0, 0.022, 0.5), (3310.0, 0.012, 0.4)]),
+     }
+ }
+@@ -683,6 +685,8 @@ fn manner(a: &mut Tape, x: usize, who: Option<Maker>, h: &Hand, k: f32, v: &mut
+         }
+         // the ground says it
+         Some(Maker::Elder) => { a.hold(0.0, 1.15, 41.0, 34.5, 0.0, 0.003, 1.05, (3.1, 0.015), 1.7 * k); a.hold(0.0, 0.9, 82.5, 69.0, 0.1, 0.003, 0.85, (3.1, 0.015), 0.6 * k); bell(a, 0.0, 1.3, 0.9); a.tear(0.0, 230.0, 90.0, 0.7, 0.002, 0.18, 1.1 * k); a.tear(0.05, 1200.0, 420.0, 0.8, 0.10, 0.12, 0.10 * k); }
++        // whatever it was before, it rings in it once
++        Some(Maker::Works) => a.chime(0.0, v(0.97, 1.03), 0.9, h.ring, 0.5 * k),
+         // a fence, a spring and a tin
+         Some(Maker::Nobody) => { a.chime(0.0, v(0.85, 1.2), 1.0, h.ring, 0.6 * k); a.patter(0.02, 0.28, 9, 500.0, 2800.0, 0.014, 0.42 * k); a.spring(v(0.03, 0.05), v(520.0, 760.0), 0.7 * k); }
+     }
+diff --git a/rust/crates/bloom_core/src/world/things.rs b/rust/crates/bloom_core/src/world/things.rs
+index a8bb2e7..3b14df8 100644
+--- a/rust/crates/bloom_core/src/world/things.rs
++++ b/rust/crates/bloom_core/src/world/things.rs
+@@ -22,6 +22,10 @@ use std::sync::OnceLock;
+ pub fn hold_at(id: u16) -> f32 {
+     match id {
+         AXE | PICKAXE | SHOVEL | HOE => 9.0,
++        // (one has it where the arm was thickest; a stick and an umbrella by the hand)
++        HELVE_PICK | HELVE_SHOVEL | HELVE_AXE | HELVE_HAMMER => 6.0,
++        WALKING_STICK => 27.0,
++        HAND_LANTERN => 10.4,
+         COLLAR => 5.0,
+         CHAIN_END => 0.0,
+         ROD => 4.0,
+@@ -255,6 +259,78 @@ fn thing(id: u16, m: &mut M) {
+                 m.t(q * 3.0, -0.8, 0.0, 3.2, 0.9, 3.2, "steel_dark", W);
+             }
+         }
++        // what the great works make of somebody, as anybody would draw it who has not got the very one in front of them (`droid::wrought` has)
++        LATCHKEY => {
++            m.drum(0.0, 0.0, 0.0, 2.4, 0.8, "steel_dark", "steel_dark", W);
++            m.t(0.0, 0.8, 0.0, 2.6, 3.4, 2.8, "plaster_white", a);
++            m.t(0.0, 4.2, 0.0, 3.0, 3.0, 1.6, "plaster_white", a);
++            for k in 0..4 {
++                let x = -1.1 + 0.74 * k as f32;
++                m.t(x, 7.2, 0.0, 0.6, 2.0, 0.9, "plaster_white", a);
++                m.t(x, 9.2, 0.0, 0.4, 1.0 + 0.3 * (k % 2) as f32, 0.5, "steel", W);
++            }
++            m.r(1.9, 5.8, 0.0, 0.8, 2.6, 0.8, [0.0, 0.0, -26.0], "plaster_white", a);
++        }
++        HELVE_PICK | HELVE_SHOVEL | HELVE_AXE | HELVE_HAMMER => {
++            m.t(0.0, 0.0, 0.0, 3.4, 3.0, 3.4, "steel_dark", W);
++            m.t(0.0, 3.0, 0.0, 3.0, 8.0, 3.2, "plaster_white", a);
++            m.t(0.0, 11.0, 0.0, 2.4, 1.8, 2.6, "plastic", b);
++            m.t(0.0, 12.8, 0.0, 2.8, 8.4, 3.0, "plaster_white", a);
++            m.t(0.0, 21.2, 0.0, 3.4, 3.0, 3.4, "plaster_white", a);
++            match id {
++                HELVE_PICK => { m.r(0.0, 22.8, -5.0, 1.4, 1.6, 8.0, [-14.0, 0.0, 0.0], "steel", W); m.r(0.0, 22.8, 5.0, 1.4, 1.6, 8.0, [14.0, 0.0, 0.0], "steel", W); }
++                HELVE_SHOVEL => { m.t(0.0, 24.2, 0.0, 1.6, 2.4, 1.6, "steel_dark", W); m.t(0.0, 26.2, 0.0, 6.4, 7.4, 1.0, "steel", W); }
++                HELVE_AXE => m.t(0.0, 20.6, -4.2, 1.2, 5.4, 6.0, "steel", W),
++                _ => { m.t(0.0, 21.0, -3.6, 3.0, 3.2, 4.2, "steel", W); m.t(0.0, 21.0, 3.2, 3.0, 3.2, 3.4, "steel", W); }
++            }
++        }
++        STITCH => {
++            m.drum(0.0, 0.0, 0.0, 2.6, 0.9, "brass", "brass", W);
++            m.t(0.0, 0.9, 0.0, 2.4, 2.4, 2.6, "plaster_white", a);
++            m.drum(1.9, 1.0, 0.0, 0.9, 2.0, "oak_planks", "cloth_rib", b);
++            m.r(0.0, 4.6, -0.6, 3.0, 3.0, 1.6, [22.0, 0.0, 0.0], "plaster_white", a);
++            m.r(0.0, 6.6, -2.4, 2.6, 2.2, 1.0, [64.0, 0.0, 0.0], "plaster_white", a);
++            m.r(0.0, 5.4, -4.4, 0.3, 4.2, 0.3, [30.0, 0.0, 0.0], "steel", W);
++        }
++        WALKING_STICK => {
++            m.t(0.0, 0.0, 0.0, 1.8, 2.4, 1.8, "steel_dark", W);
++            m.t(0.0, 2.4, 0.0, 2.8, 12.0, 3.0, "plaster_white", a);
++            m.drum(0.0, 14.4, 0.0, 1.7, 1.8, "brass", "brass", W);
++            m.t(0.0, 16.2, 0.0, 2.6, 9.6, 2.8, "plaster_white", a);
++            m.r(0.0, 26.8, -0.8, 3.0, 1.6, 3.4, [10.0, 0.0, 0.0], "plaster_white", a);
++            m.r(0.0, 27.0, -3.6, 2.8, 1.0, 2.8, [16.0, 0.0, 0.0], "plaster_white", a);
++        }
++        BROLLY => {
++            m.r(0.0, 1.8, 0.0, 3.0, 3.0, 1.8, [0.0, 0.0, 8.0], "plaster_white", W);
++            m.t(0.0, 3.4, 0.0, 1.0, 20.0, 1.0, "steel_dark", W);
++            m.t(0.0, 9.0, 0.0, 3.6, 13.0, 3.6, "cloth_rib", a);
++            m.t(0.0, 8.0, 0.0, 4.4, 1.6, 4.4, "cloth_rib", a);
++            m.t(0.0, 23.0, 0.0, 0.7, 2.6, 0.7, "steel", W);
++        }
++        HAND_LANTERN => {
++            m.drum(0.0, 0.0, 0.0, 2.6, 1.0, "brass", "brass", W);
++            m.glow(0.0, 1.8, 0.0, 3.0, 5.0, 3.0, "glass", a);
++            for q in [-1.0, 1.0] {
++                m.r(q * 2.5, 3.6, 0.0, 1.2, 5.4, 3.2, [0.0, 0.0, q * -8.0], "plaster_white", W);
++                m.r(q * 1.7, 7.0, 0.0, 1.2, 3.0, 2.8, [0.0, 0.0, q * 34.0], "plaster_white", W);
++            }
++            m.t(0.0, 8.8, 0.0, 0.8, 1.4, 0.8, "brass", W);
++            m.t(0.0, 10.2, 0.0, 3.4, 0.6, 0.6, "leather_dark", W);
++        }
++        LODESTAR => {
++            m.drum(0.0, 0.0, 0.0, 3.0, 1.6, "brass", "brass", W);
++            m.t(0.0, 1.6, 0.0, 3.4, 0.4, 3.4, "plaster_white", W);
++            m.t(0.0, 2.0, 0.0, 1.8, 0.3, 1.8, "glass", b);
++            m.t(0.0, 2.3, 0.0, 0.8, 0.2, 0.8, "plastic", hue(0x101014));
++            m.r(0.0, 3.4, 3.2, 5.4, 5.0, 0.6, [-22.0, 0.0, 0.0], "brass", W);
++        }
++        VALUER => {
++            m.t(0.0, 0.0, 0.0, 6.6, 1.0, 1.6, "leather_dark", W);
++            m.drum(0.0, 1.0, 0.0, 1.9, 1.4, "brass", "brass", W);
++            m.t(0.0, 2.4, 0.0, 2.2, 0.4, 0.9, "plaster_white", W);
++            m.t(0.0, 2.8, 0.0, 0.9, 0.2, 0.8, "glass", b);
++            for k in 0..3 { m.t(-2.7 + 0.7 * k as f32, 1.0, 0.0, 0.5, 0.7, 1.2, "brass", W); }
++        }
+         DROID_ARM => {
+             m.t(0.0, 0.0, 0.0, 3.6, 3.6, 3.6, "steel_dark", W);
+             m.t(0.0, 3.2, 0.0, 3.2, 6.6, 3.4, "plaster_white", a);
+@@ -939,6 +1015,10 @@ pub fn goods_icon(kind: u16, culture: u8, tier: u8, seed: u32, size: i32) -> Can
+ }
+ /// Whatever it is, as it is: the garment in its own colours, the chair out of the workshop it comes from, the board as it has been cut.
+ pub fn likeness(s: &item::Stack, size: i32) -> Canvas {
++    // (what somebody has been made into looks like them)
++    if let Some(d) = crate::life::wrought::drawn(s, None).filter(|_| s.piece.is_none()) {
++        return super::parts::drawn(&crate::droid::wrought::shape(&d), size, size);
++    }
+     match (&s.wear, item::prop_of(s.id), s.make) {
+         (Some(g), ..) => wear_icon(g, size),
+         (_, Some(k), Some([c, t, n])) => goods_icon(k, c as u8, t as u8, n, size),
+diff --git a/rust/crates/bloom_godot/src/ask.rs b/rust/crates/bloom_godot/src/ask.rs
+index b009f1b..4eacf9e 100644
+--- a/rust/crates/bloom_godot/src/ask.rs
++++ b/rust/crates/bloom_godot/src/ask.rs
+@@ -215,6 +215,10 @@ impl BloomWorld {
+             for a in st.live.iter().flatten().filter(|a| matches!(a.react, bloom_core::life::live::React::Fight { foe: PLAYER, .. })) {
+                 add("sword", a.pos.into(), Color::from_rgb(1.0, 0.4, 0.35), "");
+             }
++            // (whoever a pair of eyes at the back of one's head has just spoken of: `wrought/uses.rs`)
++            for (_, at) in st.behind_you() {
++                add("eye", at.into(), Color::from_rgb(1.0, 0.72, 0.30), "");
++            }
+             if let Some(f) = s.people.iter().skip(2).find(|p| p.favourite && p.alive()) {
+                 add("heart", s.whereabouts(f.id), Color::from_rgb(1.0, 0.55, 0.7), &f.given);
+             }
+diff --git a/rust/crates/bloom_godot/src/cast.rs b/rust/crates/bloom_godot/src/cast.rs
+index 3ad3554..0e2fdad 100644
+--- a/rust/crates/bloom_godot/src/cast.rs
++++ b/rust/crates/bloom_godot/src/cast.rs
+@@ -65,8 +65,9 @@ struct Doll {
+     /// from their own space to the world, metres: where they stand; or, of whoever is only a head, where the way that lies puts the
+     /// rest of them (`anim::laid`)
+     node: Affine3A,
+-    /// pieces of somebody in their hands
++    /// pieces of somebody in their hands; and what they have on that was somebody
+     bits: [Bit; 2],
++    plates: Vec<Bit>,
+     /// where they last left a rut, of whoever goes about on something that turns, or on their belly
+     rut: Option<Vec3>,
+     collar: Option<Gd<MeshInstance3D>>,
+@@ -90,7 +91,7 @@ impl Doll {
+         let node = Affine3A::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.pos);
+         // (spread, so that not everybody is due in the same frame)
+         let beat = if p.make.is_some() { p.id % 16 } else { p.id % 5 };
+-        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), room: Vec3::ZERO, freed: None, far: None, now: p }
++        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, plates: vec![], bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), room: Vec3::ZERO, freed: None, far: None, now: p }
+     }
+     /// Is this only a head, or a head on a trunk, that lies as it was put?
+     fn lies(&self) -> bool {
+@@ -208,6 +209,10 @@ pub struct Cast {
+     /// whoever is between somebody's hands, and whose; and which pieces of somebody people have in theirs, left and right
+     pub borne: FxHashMap<Id, Id>,
+     pub bears: FxHashMap<Id, [Option<Lump>; 2]>,
++    /// which things they have there that somebody has been made into; and where the lamps among those are seen to be, by their number
++    pub goods: FxHashMap<Id, crate::goods::Pair>,
++    pub plates: FxHashMap<Id, crate::goods::Worn>,
++    pub lamps: FxHashMap<u32, Vec3>,
+     /// what those in the canister are put together out of, who were put together
+     pub makes: FxHashMap<Id, Make>,
+     /// whom the player has between their own hands, and where they are seen to be: they are drawn with the arms (`palms.rs`)
+@@ -256,7 +261,7 @@ impl Cast {
+                 }
+             });
+         }
+-        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
++        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), goods: Default::default(), plates: Default::default(), lamps: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
+     }
+ 
+     /// The ring at the front of somebody's collar, wherever their neck has got to and however
+@@ -637,6 +642,7 @@ impl Cast {
+                 h.clear();
+             }
+             d.bits.iter_mut().for_each(|b| b.clear());
++            d.plates.clear();
+             let make = d.now.make.or_else(|| self.makes.get(id).copied()).map(|m| Make { held: true, turn: None, ..m });
+             let arrived = (d.pos - pos).length() > 3.0;
+             d.pos = pos;
+@@ -755,6 +761,7 @@ impl Cast {
+             let set = self.set.get(id).copied().filter(|_| mill.is_none());
+             let cradle = self.borne.get(id).filter(|_| set.is_none() && mill.is_none()).and_then(|by| self.cradle(*by, *id));
+             let burden = self.bears.get(id).copied().unwrap_or_default();
++            let made = self.goods.get(id).cloned().unwrap_or_default();
+             let carries = self.borne.values().any(|by| by == id) || burden.iter().flatten().any(parts::both_hands);
+             let broad = if carries { self.breadth(*id, &burden) } else { 0.0 };
+             let Some(d) = self.dolls.get_mut(id) else { continue };
+@@ -1091,6 +1098,7 @@ impl Cast {
+                 d.rig.set_transform(conv::xf(&node, 1.0));
+                 d.hands.iter_mut().for_each(|h| h.clear());
+                 d.bits.iter_mut().for_each(|b| b.clear());
++                d.plates.clear();
+                 d.slung.iter_mut().for_each(|a| a.clear());
+                 d.arm.clear();
+                 continue;
+@@ -1115,11 +1123,26 @@ impl Cast {
+                 d.slung[i].rest(&mut on, h.map(|h| h.0), h.map_or(Affine3A::IDENTITY, |h| h.1), conv::cell(&d.lit), layer, false);
+                 d.slung[i].lit(&d.lit);
+             }
++            // what they have on that was somebody
++            let v = self.plates.get(id).map_or(&[][..], |v| v.as_slice());
++            if dist < 45.0 && !v.is_empty() || !d.plates.is_empty() {
++                let rig = d.rig.clone();
++                let rig = rig.bind();
++                if let Some(a) = &rig.anim { crate::goods::wear(&mut d.plates, &mut on, if dist < 45.0 { v } else { &[] }, a, &d.lit, Vector2::new(1.0, 0.0), layer); }
++            }
+             for s in 0..2 {
+                 // (and nothing hangs in the air where a hand would be, if there were one)
+                 let what = p.hold[s];
+                 let want = if dist < 45.0 && p.arm.is_none() && there[s] && item::seat_of(what).is_none() { what } else { 0 };
+                 if let Some(g) = &grips {
++                    // (what somebody has been made into looks like them. Until that has been drawn it looks like any such thing)
++                    if let Some(own) = made[s].as_deref().filter(|_| want != 0) {
++                        if crate::goods::hold(&mut d.bits[s], &mut on, Some(own), &g[s], &d.lit, Vector2::new(1.0, 0.0), layer) {
++                            d.hands[s].clear();
++                            if let Some(p) = crate::goods::shines(&g[s], own) { self.lamps.insert(own.no, node.transform_point3(p)); }
++                            continue;
++                        }
++                    }
+                     d.hands[s].show(&mut d.rig, want as u32, &g[s], s == 1, terrain, &d.lit, Vector2::new(1.0, 0.0), layer);
+                     let l = burden[s].as_ref().filter(|_| dist < 45.0 && there[s]);
+                     d.bits[s].show(&mut on, l, &|lo, hi| held_so(l, g, s, eyes, lo, hi), Vector2::new(1.0, 0.0), layer);
+diff --git a/rust/crates/bloom_godot/src/droids.rs b/rust/crates/bloom_godot/src/droids.rs
+index 46422bf..de3833a 100644
+--- a/rust/crates/bloom_godot/src/droids.rs
++++ b/rust/crates/bloom_godot/src/droids.rs
+@@ -502,7 +502,7 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
+         "grade" => d.head.grade as i64, "grade_name" => d.head.grade_name(), "hue" => hue(GRADE_HUE[d.head.grade.min(5) as usize]), "on" => d.on, "boot" => d.boot, "charge" => d.charge, "dread" => d.dread, "govern" => d.govern, "bears" => bears(d.dread), "governed" => governed(d.govern),
+         "whose" => st.papers_words(id).as_str(), "owner" => d.owner as i64, "price" => d.price.unwrap_or(-1.0), "serves" => st.post_words(id).as_str(), "say" => st.speaks_of_itself(id).as_str(), "status" => s.status(id).as_str(), "able" => &able(d), "goes" => goes_about(d),
+         "parts" => &parts, "sockets" => &names(Seat::ALL.into_iter().filter(|s| d.socket(*s) && (!s.arm() || d.torso.is_some_and(|t| t.model().arms))).collect()), "lacks" => &names(d.lacks().collect()), "past" => &past, "portable" => d.portable(),
+-        "berth" => match d.berth { Berth::Free => "free", Berth::Held(_) => "held", Berth::Bagged(_) => "bagged", Berth::Set(..) => "set", Berth::Rig(..) => "rig", Berth::Line(..) => "line" }, "with" => d.berth.bearer().unwrap_or(0) as i64, "where" => st.berth_words(id).as_str(),
++        "berth" => match d.berth { Berth::Free => "free", Berth::Held(_) => "held", Berth::Bagged(_) => "bagged", Berth::Set(..) => "set", Berth::Rig(..) => "rig", Berth::Line(..) => "line", Berth::Wrought(_) => "wrought" }, "with" => d.berth.bearer().unwrap_or(0) as i64, "where" => st.berth_words(id).as_str(),
+     };
+     out.set("pressed", d.block().map_or("", |b| b.how.word()));
+     out.set("may", st.may_touch(PLAYER, id).err().unwrap_or_default().as_str());
+diff --git a/rust/crates/bloom_godot/src/lib.rs b/rust/crates/bloom_godot/src/lib.rs
+index 237d198..a9c46de 100644
+--- a/rust/crates/bloom_godot/src/lib.rs
++++ b/rust/crates/bloom_godot/src/lib.rs
+@@ -13,6 +13,7 @@ mod dash;
+ mod drive;
+ mod droids;
+ mod gard;
++mod goods;
+ mod flock;
+ mod heads;
+ mod herd;
+diff --git a/rust/crates/bloom_godot/src/parts.rs b/rust/crates/bloom_godot/src/parts.rs
+index 5c0f4a9..c688bc6 100644
+--- a/rust/crates/bloom_godot/src/parts.rs
++++ b/rust/crates/bloom_godot/src/parts.rs
+@@ -16,6 +16,7 @@ use bloom_core::anim::clip::Act;
+ use bloom_core::body::mesh::Surf;
+ use bloom_core::color::Canvas;
+ use bloom_core::droid::form::{self, Loose};
++use bloom_core::droid::wrought::{self, Drawn, Hold};
+ use bloom_core::droid::{book, Berth, Class, Droid, Limb, Lump, Seat, Soil, GRADE_HUE};
+ use bloom_core::life::carry;
+ use bloom_core::life::hands::{Box_, Thing};
+@@ -142,6 +143,20 @@ pub(crate) fn serve(c: Cut) -> Look {
+     Look { mesh, lo: c.lo, hi: c.hi, root: c.root }
+ }
+ 
++/// What is to be drawn: a piece of somebody, or a thing that has been made of pieces of somebody (`goods.rs`).
++enum What {
++    Part(Lump),
++    Good(Box<Drawn>),
++}
++impl What {
++    fn made(&self) -> (Loose, Hold) {
++        match self {
++            What::Part(l) => (form::loose(l), Hold::default()),
++            What::Good(d) => { let q = wrought::shaped(d); (q.loose, q.hold) }
++        }
++    }
++}
++
+ /// What is wanted of a part: its shape, or a picture of it so wide and so high.
+ #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+ enum Want {
+@@ -149,7 +164,7 @@ enum Want {
+     Picture(u64, i32, i32),
+ }
+ enum Made {
+-    Form(Box<Cut>),
++    Form(Box<Cut>, Hold),
+     Picture(Canvas),
+ }
+ /// How many shapes are kept, how many bytes of pictures, and how much is hung up in one frame (a shape counts as three pictures).
+@@ -158,12 +173,14 @@ const ROOM: usize = 20 << 20;
+ const A_FRAME: i32 = 4;
+ 
+ struct Bench {
+-    jobs: Sender<(Want, Lump)>,
++    jobs: Sender<(Want, What)>,
+     done: Receiver<(Want, Made)>,
+     asked: FxHashSet<Want>,
+     dry: Vec<(Want, Made)>,
+     /// and the last frame in which anybody had any use for each
+     forms: FxHashMap<u64, (Look, u64)>,
++    /// how one takes hold of those among them that are things
++    holds: FxHashMap<u64, Hold>,
+     hung: FxHashMap<Want, (Gd<ImageTexture>, u64)>,
+     bytes: usize,
+     frame: u64,
+@@ -171,12 +188,12 @@ struct Bench {
+ }
+ impl Bench {
+     fn new() -> Bench {
+-        let (jobs, rx) = unbounded::<(Want, Lump)>();
++        let (jobs, rx) = unbounded::<(Want, What)>();
+         let (tx, done) = unbounded();
+         bloom_core::crew::run("fitter", move || {
+-            let mut pile: Vec<(Want, Lump)> = vec![];
++            let mut pile: Vec<(Want, What)> = vec![];
+             // (one is often wanted small and large and in the round, one after the other)
+-            let mut last: Vec<(u64, Loose)> = vec![];
++            let mut last: Vec<(u64, (Loose, Hold))> = vec![];
+             loop {
+                 if pile.is_empty() {
+                     match rx.recv() { Ok(j) => pile.push(j), Err(_) => return }
+@@ -190,17 +207,17 @@ impl Bench {
+                     if last.len() > 4 {
+                         last.remove(0);
+                     }
+-                    last.push((key, form::loose(&l)));
++                    last.push((key, l.made()));
+                     last.len() - 1
+                 });
+-                let q = &last[i].1;
+-                let made = match want { Want::Form(_) => Made::Form(Box::new(cut(q.clone()))), Want::Picture(_, w, h) => Made::Picture(parts::drawn(q, w, h)) };
++                let (q, hold) = &last[i].1;
++                let made = match want { Want::Form(_) => Made::Form(Box::new(cut(q.clone())), *hold), Want::Picture(_, w, h) => Made::Picture(parts::drawn(q, w, h)) };
+                 if tx.send((want, made)).is_err() {
+                     return;
+                 }
+             }
+         });
+-        Bench { jobs, done, asked: Default::default(), dry: vec![], forms: Default::default(), hung: Default::default(), bytes: 0, frame: 0, left: 0 }
++        Bench { jobs, done, asked: Default::default(), dry: vec![], forms: Default::default(), holds: Default::default(), hung: Default::default(), bytes: 0, frame: 0, left: 0 }
+     }
+     /// Hang up what is finished, a little in every frame, and take down what nobody has looked at for longest.
+     fn turn(&mut self) {
+@@ -215,10 +232,11 @@ impl Bench {
+             let Some((want, made)) = self.dry.pop() else { break };
+             self.asked.remove(&want);
+             match made {
+-                Made::Form(c) => {
++                Made::Form(c, hold) => {
+                     self.left -= 3;
+                     if let Want::Form(k) = want {
+                         self.forms.insert(k, (serve(*c), now));
++                        self.holds.insert(k, hold);
+                     }
+                 }
+                 Made::Picture(c) => {
+@@ -234,6 +252,7 @@ impl Bench {
+             for (t, k) in v.into_iter().take(MOST / 4) {
+                 if t + 600 < now {
+                     self.forms.remove(&k);
++                    self.holds.remove(&k);
+                 }
+             }
+         }
+@@ -251,10 +270,29 @@ impl Bench {
+             }
+         }
+     }
+-    fn ask(&mut self, w: Want, l: &Lump) {
++    fn ask(&mut self, w: Want, l: impl FnOnce() -> What) {
+         if self.asked.insert(w) {
+-            let _ = self.jobs.send((w, *l));
++            let _ = self.jobs.send((w, l()));
++        }
++    }
++    /// What it looks like in the round, if that is ready; and if it is not, it is wanted.
++    fn form(&mut self, k: u64, l: impl FnOnce() -> What) -> Option<Look> {
++        self.turn();
++        if let Some(q) = self.forms.get_mut(&k) {
++            q.1 = self.frame;
++            return Some(q.0.clone());
++        }
++        self.ask(Want::Form(k), l);
++        None
++    }
++    fn picture(&mut self, want: Want, l: impl FnOnce() -> What) -> Option<Gd<ImageTexture>> {
++        self.turn();
++        if let Some(q) = self.hung.get_mut(&want) {
++            q.1 = self.frame;
++            return Some(q.0.clone());
+         }
++        self.ask(want, l);
++        None
+     }
+ }
+ thread_local! {
+@@ -278,17 +316,24 @@ fn which(l: &Lump) -> u64 {
+ }
+ /// What a part looks like in the round, if that is ready. Asking for it is asking for it to be made.
+ pub fn look(l: &Lump) -> Option<Look> {
+-    let k = which(l);
++    bench(|b| b.form(which(l), || What::Part(*l)))
++}
++/// The same for a thing that has been made of somebody, and how one takes hold of it.
++pub fn good(d: &Drawn) -> Option<(Look, Hold)> {
++    let k = d.key();
+     bench(|b| {
+-        b.turn();
+-        if let Some(q) = b.forms.get_mut(&k) {
+-            q.1 = b.frame;
+-            return Some(q.0.clone());
+-        }
+-        b.ask(Want::Form(k), l);
+-        None
++        let q = b.form(k, || What::Good(Box::new(d.clone())))?;
++        Some((q, *b.holds.get(&k)?))
+     })
+ }
++/// And at once, for the studio.
++pub fn good_now(d: &Drawn) -> (Look, Hold) {
++    let q = wrought::shaped(d);
++    (serve(cut(q.loose)), q.hold)
++}
++pub fn good_picture(d: &Drawn, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
++    bench(|b| b.picture(Want::Picture(d.key(), w.clamp(16, 1024), h.clamp(16, 1024)), || What::Good(Box::new(d.clone()))))
++}
+ /// The same for whoever cannot wait for it: the studio, which has only this one picture to take.
+ pub fn look_now(l: &Lump) -> Look {
+     let k = which(l);
+@@ -299,22 +344,16 @@ pub fn look_now(l: &Lump) -> Look {
+ }
+ /// A picture of it, `w` by `h`. Nothing, for as long as it takes to draw: ask again.
+ pub fn picture(l: &Lump, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
+-    let want = Want::Picture(which(l), w.clamp(16, 1024), h.clamp(16, 1024));
+-    bench(|b| {
+-        b.turn();
+-        if let Some(q) = b.hung.get_mut(&want) {
+-            q.1 = b.frame;
+-            return Some(q.0.clone());
+-        }
+-        b.ask(want, l);
+-        None
+-    })
++    bench(|b| b.picture(Want::Picture(which(l), w.clamp(16, 1024), h.clamp(16, 1024)), || What::Part(*l)))
+ }
+ /// Slots come in a dozen sizes, and the one that is chosen swells: they share a few pictures.
+ pub fn icon(l: &Lump, px: i32) -> Option<Gd<ImageTexture>> {
+-    let s = (px.clamp(16, 256) + 15) / 16 * 16;
++    let s = shared(px);
+     picture(l, s, s)
+ }
++pub fn shared(px: i32) -> i32 {
++    (px.clamp(16, 256) + 15) / 16 * 16
++}
+ 
+ // ------------------------------------------------------------------ in the world
+ 
+@@ -396,6 +435,15 @@ impl Bit {
+             conv::layers(n, layer);
+         }
+     }
++    /// Seen through that (`Held::show`): what is held right before the eye is drawn a little nearer than it is, and throws no shadow.
++    pub fn lens(&mut self, inset: Vector2) {
++        if let Some(n) = &mut self.node {
++            n.set_instance_shader_parameter("inset", &inset.to_variant());
++            if inset.y > 0.0 {
++                n.set_cast_shadows_setting(ShadowCastingSetting::OFF);
++            }
++        }
++    }
+     /// The box it fills in its own space, metres, and where in that the joint is that it was on by: as soon as there is anything to be seen of it.
+     pub fn fills(&self) -> Option<(Vec3, Vec3, Affine3A)> {
+         self.node.as_ref().map(|_| (self.lo, self.hi, self.root))
+@@ -597,17 +645,18 @@ impl BloomWorld {
+     /// to draw.
+     #[func]
+     fn part_icon(look: i64, px: i64) -> Option<Gd<ImageTexture>> {
+-        icon(&seen(look)?, px as i32)
++        match seen(look) { Some(l) => icon(&l, px as i32), None => crate::goods::icon(look, px as i32) }
+     }
+     /// The part itself, its middle at nought, hanging as it does on a body. Nothing, until it has been drawn.
+     #[func]
+     fn part_mesh(look: i64) -> Option<Gd<ArrayMesh>> {
+-        self::look(&seen(look)?).map(|q| q.mesh)
++        match seen(look) { Some(l) => self::look(&l).map(|q| q.mesh), None => good(&*crate::goods::seen(look)?).map(|q| q.0.mesh) }
+     }
+     /// The box it fills, metres.
+     #[func]
+     fn part_box(look: i64) -> Aabb {
+-        let (lo, hi) = seen(look).map_or((Vec3::ZERO, Vec3::ZERO), |l| self::look(&l).map_or_else(|| l.bulk(), |q| (q.lo, q.hi)));
++        let thing = || crate::goods::seen(look).and_then(|d| good(&d)).map_or((Vec3::ZERO, Vec3::ZERO), |q| (q.0.lo, q.0.hi));
++        let (lo, hi) = seen(look).map_or_else(thing, |l| self::look(&l).map_or_else(|| l.bulk(), |q| (q.lo, q.hi)));
+         Aabb::new(conv::v3(lo), conv::v3(hi - lo))
+     }
+     /// One part to order, as a slot would show it: `class model seat grade seed coat holes dirt rust soot oil`, `bare` for a body with nothing on
+diff --git a/rust/crates/bloom_godot/src/play.rs b/rust/crates/bloom_godot/src/play.rs
+index f8fe677..6b174d4 100644
+--- a/rust/crates/bloom_godot/src/play.rs
++++ b/rust/crates/bloom_godot/src/play.rs
+@@ -30,6 +30,7 @@ use bloom_core::life::space::{self, Bulk, Solid, Space, Touch};
+ use bloom_core::life::stage::{signs, Event, Stage, You};
+ use bloom_core::life::talk::{self, Parley, Upshot};
+ use bloom_core::life::tidings::Tone;
++use bloom_core::life::wrought::wares::Does;
+ use bloom_core::mood::Mood;
+ use bloom_core::rng::Rng;
+ use bloom_core::time::{Clock, DAY};
+@@ -102,6 +103,17 @@ pub struct Play {
+     /// where the double's eyes are: aside, up, and which way one faced a moment ago
+     glance: (f32, f32, f32),
+     held: [Held; 2],
++    /// a brolly in the hand; whether one is falling so fast that it ought to open, and whether it will rain within ten minutes
++    brolly: Option<Brolly>,
++    falls: bool,
++    rains: bool,
++    looked_up: f32,
++    /// what somebody has been made into, if that is what one holds; and how it is in each of one's hands (`goods.rs`)
++    thing: Option<std::sync::Arc<bloom_core::droid::wrought::Drawn>>,
++    made: [crate::parts::Bit; 2],
++    /// what one has on that was somebody, and how it hangs on the whole of one
++    worn: crate::goods::Worn,
++    plates: Vec<crate::parts::Bit>,
+     key: u64,
+     body: f32,
+     mood: Mood,
+@@ -157,6 +169,14 @@ pub struct Play {
+     shock: f32,
+ }
+ 
++/// An umbrella that has one by the hand: its number, whether it is up, and how fast one comes down under it, metres in a second.
++#[derive(Clone, Copy, Debug)]
++struct Brolly {
++    no: u32,
++    up: bool,
++    fall: f32,
++}
++
+ /// The arms are seen through a longer lens than the world, or they would stretch.
+ pub const ARM_LENS: f32 = 1.45;
+ 
+@@ -189,6 +209,10 @@ impl Play {
+         }
+         self.ride = r;
+     }
++    /// The number of the lantern in one's hand, if it is open.
++    pub fn lamp(&self) -> Option<u32> {
++        self.thing.as_ref().filter(|d| d.kind == "lantern" && d.awake && d.set > 0).map(|d| d.no)
++    }
+     /// Note what the gardener's pointer rests on.
+     pub fn pointed(&mut self, a: Aim) {
+         self.aimed = Some(a);
+@@ -428,6 +452,7 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
+ /// The same, by somebody who knows whose arm that was, and who is in that head.
+ pub fn told(st: &Stage, s: &Stack) -> VarDictionary {
+     let mut d = stack_dict(s);
++    crate::goods::tell(&st.soc, s, &mut d);
+     let Some(l) = s.lump.as_deref() else { return d };
+     let named = |i: Id| st.soc.people.get(i as usize).filter(|_| i != 0).map(|p| if i == PLAYER { "you".to_string() } else { p.name() });
+     if let Some(n) = named(l.limb.first) {
+@@ -1049,6 +1074,8 @@ impl BloomWorld {
+         }
+         let wet = q.touch.water > 0.45;
+         let gait = if q.gait > 0.0 { q.gait } else { 1.0 };
++        // (nobody runs under an umbrella that is up)
++        let mode = if mode == 1 && q.touch.ground && q.brolly.is_some_and(|b| b.up) { 0 } else { mode };
+         let speed = match mode { 3 => 16.0, _ if crouch => 1.5, 1 => 5.4, _ => 3.1 } * if fly { 1.0 } else { gait } * if wet { 0.62 } else { 1.0 };
+         if fly {
+             q.vel = wish * speed + Vec3::Y * if jump { 8.0 } else { 0.0 };
+@@ -1078,6 +1105,18 @@ impl BloomWorld {
+                     q.vel.y = if jump || wish.length() > 0.3 && q.look.y > -0.2 { 2.6 } else if mode == 2 { 0.0 } else if wish.length() > 0.3 { -2.6 } else { q.vel.y.max(-1.2) - 6.0 * dt };
+                 } else {
+                     q.vel.y -= 22.0 * dt;
++                    if let Some(b) = q.brolly.filter(|_| !q.touch.ground) {
++                        // it opens by itself, and from then on one comes down as slowly as that, from any height
++                        q.falls |= q.vel.y < -6.0;
++                        if (b.up || q.falls) && q.vel.y < -b.fall {
++                            q.vel.y += (-b.fall - q.vel.y) * (1.0 - (-dt * 8.0).exp());
++                            // (three metres across for every four down)
++                            let across = wish * b.fall * 0.75;
++                            let k = 1.0 - (-dt * 3.0).exp();
++                            q.vel.x += (across.x - q.vel.x) * k;
++                            q.vel.z += (across.z - q.vel.z) * k;
++                        }
++                    }
+                     if jump && q.touch.ground {
+                         q.vel.y = 7.35 * gait.sqrt();
+                         q.touch.ground = false;
+@@ -1512,6 +1551,14 @@ impl BloomWorld {
+             return out;
+         }
+         let mut out = VarDictionary::new();
++        // ---- something that somebody has been made into: that has a door of its own (`life/wrought/uses.rs`)
++        if let Some(u) = st.uses_a_ware(slot, &a) {
++            if !u.say.is_empty() { out.set("say", u.say.as_str()); }
++            if u.worn { out.set("worn", true); }
++            out.set("done", true);
++            self.play.act = u.act.or(self.play.act);
++            return out;
++        }
+         let mut used = false;
+         match s.def().kind {
+             What::Block => {
+@@ -1660,6 +1707,7 @@ impl BloomWorld {
+             Some(What::Use(Tool::Axe | Tool::Sickle | Tool::Shears | Tool::Saw)) => Arm { how: How::Edge, damage: 20.0, reach: 1.7, pace: 0.75, ..Arm::BARE },
+             Some(What::Use(Tool::Pick)) => Arm { how: How::Point, damage: 22.0, reach: 1.8, pace: 0.85, ..Arm::BARE },
+             Some(What::Use(Tool::Hammer | Tool::Shovel | Tool::Hoe)) => Arm { how: How::Club, damage: 20.0, reach: 1.8, pace: 0.8, ..Arm::BARE },
++            Some(What::Use(Tool::Cane)) => Arm { how: How::Club, damage: bloom_core::life::wrought::wares::ware("stick").map_or(12.0, |w| w.num("blow")), reach: 1.8, pace: 0.8, ..Arm::BARE },
+             Some(What::Use(_)) => Arm { damage: 12.0, reach: 1.6, pace: 0.7, ..Arm::BARE },
+             _ => Arm { damage: 7.0 + 8.0 * muscle, reach: 1.5, pace: 0.5, noise: 3.0, ..Arm::BARE },
+         };
+@@ -1774,6 +1822,13 @@ impl BloomWorld {
+         let coming = matches!(q.trig.wield.what, bloom_core::anim::wield::Do::Charge | bloom_core::anim::wield::Do::Swing(_));
+         if let Some(d) = q.dig.as_mut().filter(|_| !coming) { d.rest += dt }
+         q.dig = q.dig.filter(|d| d.rest < FORGET);
++        // (will it rain within ten minutes? Once a second, and only for whoever has a brolly in their hand)
++        q.looked_up -= dt;
++        if q.brolly.is_some() && q.looked_up <= 0.0 {
++            q.looked_up = 1.0;
++            let soon = bloom_core::time::Clock { t: self.clock.t + 600.0, ..self.clock };
++            q.rains = self.weather.as_ref().is_some_and(|w| { let l = w.at(q.pos.x, q.pos.y, q.pos.z, &soon); l.rain > 0.05 && !l.snowing });
++        }
+         if let Some(mut st) = sim.stage.try_lock() {
+             let clock = st.soc.clock;
+             // whoever's ticket lies in the place that is chosen is in one's hands
+@@ -1786,10 +1841,19 @@ impl BloomWorld {
+             let p = st.soc.p(PLAYER);
+             q.palms.part = p.bag.slots.get(q.slot).and_then(|s| s.as_ref()).and_then(|s| s.lump.as_deref().copied()).filter(|l| l.limb.soul == 0);
+             q.gait = p.gait() * if p.body.wind < 0.03 { 0.8 } else { 1.0 };
++            // (whoever leans on a stick that holds them goes no slower than that; and a brolly has them by the hand)
++            if q.holding(WALKING_STICK) { q.gait = q.gait.max(st.soc.helped(PLAYER, Does::Lean).map_or(0.0, |h| h.much)); }
++            q.brolly = st.brolly_in_hand().map(|(no, up)| Brolly { no, up, fall: st.soc.helped(PLAYER, Does::Fall).map_or(4.5, |h| h.much) });
++            if let Some(b) = q.brolly.as_mut().filter(|b| b.no != 0 && !b.up) {
++                if std::mem::take(&mut q.falls) || q.rains { b.up = st.brolly(b.no, Some(true)); }
++            }
++            let p = st.soc.p(PLAYER);
+             // (whoever one is by now may have been put together, and then the arms one sees of oneself are what they are)
+             q.make = p.droid.as_deref().map(|d| Make::of(d, &Boards::of(&p.genome)));
+             q.item = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| (s.id, s.data)));
+             q.look_of = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| s.look())).unwrap_or(0);
++            q.worn = if p.wear.items.iter().any(|g| g.wrought != 0) { crate::goods::worn_by(&st.soc, PLAYER) } else { vec![] };
++            q.thing = p.bag.slots.get(q.slot).and_then(|s| s.as_ref()).filter(|s| crate::goods::maybe(s.id)).and_then(|s| crate::goods::drawn(&st.soc, s)).and_then(|d| crate::goods::seen(crate::goods::note(&d)));
+             q.spare = q.item.and_then(|i| class_of(i.0)).map_or(0, |c| p.bag.count(feed(c)));
+             q.muscle = p.muscle;
+             q.signs = signs(p, 1.0);
+@@ -1935,8 +1999,10 @@ impl BloomWorld {
+         let (g, shown) = arms.bind().anim.as_ref().map_or((None, None), |a| (Some(a.grip(true)), a.weapon().cloned()));
+         if let Some(g) = g {
+             out.set("grip", conv::xf(&g, 1.0 / 32.0));
+-            q.held[0].show(arms, look, &g, true, &terrain, &light, Vector2::new(ARM_LENS, 0.92), 1);
+             let mut on = arms.clone().upcast::<Node3D>();
++            let own = q.thing.as_deref().filter(|_| id != 0 && !third);
++            let there = crate::goods::hold(&mut q.made[0], &mut on, own, &g, &light, Vector2::new(ARM_LENS, 0.92), 1);
++            q.held[0].show(arms, if there { 0 } else { look }, &g, true, &terrain, &light, Vector2::new(ARM_LENS, 0.92), 1);
+             q.arms[0].show(&mut on, shown.as_ref().filter(|_| !third), conv::cell(&light), Vector2::new(ARM_LENS, 0.92), 1, false);
+             q.arms[0].lit(&light);
+             if armed.is_some() && !third {
+@@ -2008,8 +2074,15 @@ impl BloomWorld {
+             rig.mimic(&fr);
+             drop(rig);
+             out.set("head", at * conv::xf(&fr.0[B::Head.i()], 1.0 / 32.0));
+-            q.held[1].show(full, if id == 0 { 0 } else { look }, &g, true, &terrain, &light, Vector2::new(1.0, 0.0), 2);
+             let mut on = full.clone().upcast::<Node3D>();
++            let own = q.thing.as_deref().filter(|_| id != 0);
++            let there = crate::goods::hold(&mut q.made[1], &mut on, own, &g, &light, Vector2::new(1.0, 0.0), 2);
++            if !q.worn.is_empty() || !q.plates.is_empty() {
++                let whole = full.clone();
++                let whole = whole.bind();
++                if let Some(a) = &whole.anim { crate::goods::wear(&mut q.plates, &mut on, &q.worn, a, &light, Vector2::new(1.0, 0.0), 2); }
++            }
++            q.held[1].show(full, if id == 0 || there { 0 } else { look }, &g, true, &terrain, &light, Vector2::new(1.0, 0.0), 2);
+             q.arms[1].show(&mut on, shown.as_ref(), conv::cell(&light), Vector2::new(1.0, 0.0), 2, false);
+             q.arms[1].lit(&light);
+             for (i, h) in hung.into_iter().enumerate() {
+@@ -2082,6 +2155,11 @@ impl BloomWorld {
+             // (that very one, as soon as it has been drawn)
+             return crate::parts::icon(&l, px * 4 / 3);
+         }
++        if crate::goods::is_one(id) {
++            // (the very one, as soon as it has been drawn, and a plain one for whoever only knows the sort; and until then what any of them is like)
++            let t = match look { 0 => crate::goods::plain(id).map(|d| crate::goods::note(&d)), _ => Some(look) }.and_then(|l| crate::goods::icon(l, px * 4 / 3));
++            if t.is_some() { return t; }
++        }
+         if px != self.play.icon_px || self.play.icons.len() > 4000 {
+             self.play.icons.clear();
+             self.play.icon_px = px;
+@@ -2151,12 +2229,18 @@ impl BloomWorld {
+         // names and voices come from the living. If they are busy the words can wait a frame
+         let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. } | Event::Call { .. }));
+         let mut heard: FxHashMap<Id, (String, f32, f32, Vec3, bool)> = FxHashMap::default();
++        // (whoever speaks out of what somebody has made them into, and what that is called)
++        let mut within: FxHashMap<Id, String> = FxHashMap::default();
+         if talk {
+             match self.sim.as_ref().and_then(|s| s.stage.try_lock()) {
+                 Some(mut st) => {
+                     self.late = 0;
+                     for e in &self.news {
+                         if let Event::Say { who, .. } | Event::Call { whose: who, .. } = e {
++                            if let Some(w) = st.soc.p(*who).droid.as_ref().and_then(|d| d.berth.wrought()).and_then(|n| st.soc.page(n)) {
++                                let p = st.soc.p(*who);
++                                within.insert(*who, if p.tie(PLAYER).is_some_and(|t| t.known > 0.0) { p.given.clone() } else { format!("The {}", w.ware().name) });
++                            }
+                             heard.entry(*who).or_insert_with(|| {
+                                 let pitch = voice_of(&mut st, *who);
+                                 let p = st.soc.p(*who);
+@@ -2188,8 +2272,9 @@ impl BloomWorld {
+                     }
+                     Event::Call { whose, at, text, loud } => {
+                         // (it is a voice that one may know, and there is nobody there)
+-                        let (_, pitch, ..) = heard.get(&whose).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO, false));
+-                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => 0.0, "dull" => true, "who" => 0, "to" => 0, "name" => "A box on the wall", "text" => text.as_str(), "secs" => 2.6, "loud" => loud, "at" => conv::v3(at) }
++                        let (_, pitch, broken, ..) = heard.get(&whose).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO, false));
++                        let own = within.get(&whose);
++                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => if own.is_some() { broken } else { 0.0 }, "dull" => true, "who" => 0, "to" => 0, "name" => own.map_or("A box on the wall", |n| n.as_str()), "text" => text.as_str(), "secs" => 2.6, "loud" => loud, "at" => conv::v3(at) }
+                     }
+                     Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
+                     Event::Blood { at, dir, amount } => vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &drops(&self.terrain, at, dir, amount) },
+@@ -2307,6 +2392,11 @@ impl BloomWorld {
+                     d.set("look", look);
+                     d.set("pose", conv::xf(&at, 1.0));
+                     d.set("rest", t.rest);
++                } else if let Some((at, look)) = crate::goods::lying(&st.soc, t) {
++                    d.set("part", true);
++                    d.set("look", look);
++                    d.set("pose", conv::xf(&at, 1.0));
++                    d.set("rest", t.rest);
+                 }
+                 d.to_variant()
+             })
+diff --git a/rust/crates/bloom_godot/src/sim.rs b/rust/crates/bloom_godot/src/sim.rs
+index 5812da8..1209a28 100644
+--- a/rust/crates/bloom_godot/src/sim.rs
++++ b/rust/crates/bloom_godot/src/sim.rs
+@@ -48,6 +48,10 @@ pub struct Out {
+     /// whoever is between somebody's hands, and whose; and which pieces of somebody anybody has in theirs, left and right
+     pub borne: FxHashMap<Id, Id>,
+     pub bears: FxHashMap<Id, [Option<Lump>; 2]>,
++    /// the same for things that somebody has been made into (`goods.rs`); and the lamps among them that are lit, near by
++    pub goods: FxHashMap<Id, crate::goods::Pair>,
++    pub plates: FxHashMap<Id, crate::goods::Worn>,
++    pub lamps: Vec<crate::goods::Lamp>,
+     /// what everything that runs on a head is about, who is in which of them and how they feel, and how it stands (`life::doing`)
+     pub doing: Vec<Doing>,
+     pub seated: Vec<Seated>,
+@@ -191,6 +195,10 @@ impl Sim {
+                 (p.id, p.hold.map(|h| seat_of(h).and_then(|_| bag.iter().find(|s| s.id == h && !s.locked())).and_then(|s| s.lump.as_deref().copied())))
+             })
+             .collect();
++        // (and which lantern, which brolly: that very one)
++        let goods = v.iter().filter(|p| p.hold.iter().any(|h| crate::goods::maybe(*h))).map(|p| (p.id, p.hold.map(|h| crate::goods::in_hand_of(&st.soc, p.id, h)))).collect();
++        let plates = v.iter().map(|p| p.id).chain([bloom_core::life::person::PLAYER]).filter(|i| st.soc.p(*i).wear.items.iter().any(|g| g.wrought != 0)).map(|i| (i, crate::goods::worn_by(&st.soc, i))).collect();
++        let lamps = crate::goods::lamps(st);
+         let near = st.soc.fleet.near.clone();
+         let mut wheels = vec![];
+         let mut yard = Vec::with_capacity(near.len());
+@@ -232,6 +240,7 @@ impl Sim {
+         o.clock = Some(clock);
+         o.tethers = st.tethers();
+         (o.kept, o.makes, o.borne, o.bears) = (kept, makes, borne, bears);
++        (o.goods, o.plates, o.lamps) = (goods, plates, lamps);
+         (o.doing, o.seated, o.states) = heads;
+         (o.mills, o.halves) = (mills, halves);
+         o.ms += (ms - o.ms) * 0.05;
+diff --git a/rust/crates/bloom_godot/src/world.rs b/rust/crates/bloom_godot/src/world.rs
+index 9073dae..26626e6 100644
+--- a/rust/crates/bloom_godot/src/world.rs
++++ b/rust/crates/bloom_godot/src/world.rs
+@@ -61,6 +61,8 @@ pub struct BloomWorld {
+     pub racks: crate::racks::Racks,
+     /// and pieces of androids on the racks of whoever deals in them
+     pub pegs: crate::parts::Pegs,
++    /// lights that somebody has in their hand
++    pub lanterns: crate::goods::Lanterns,
+     /// something that went less than well in the making, told once
+     slip: Arc<Mutex<String>>,
+     /// a storyteller is being listened to while the world waits; and: enough of that
+@@ -380,6 +382,8 @@ impl BloomWorld {
+                 self.grip.tethers.clone_from(&o.tethers);
+                 cast.kept.clone_from(&o.kept);
+                 (cast.makes, cast.borne, cast.bears) = (std::mem::take(&mut o.makes), std::mem::take(&mut o.borne), std::mem::take(&mut o.bears));
++                (cast.goods, cast.plates) = (std::mem::take(&mut o.goods), std::mem::take(&mut o.plates));
++                self.lanterns.hear(std::mem::take(&mut o.lamps));
+                 self.heads.hear(std::mem::take(&mut o.doing), std::mem::take(&mut o.seated), std::mem::take(&mut o.states));
+                 let mills = std::mem::take(&mut o.mills);
+                 self.works.halves = std::mem::take(&mut o.halves);
+@@ -456,6 +460,10 @@ impl BloomWorld {
+         if shaken > 0.03 && !frozen { self.news.push(Event::Jolt { force: shaken * 3.0 }); }
+         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
+         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
++        // (one's own: it is before the eye, a little to the right, and never in a wall)
++        if let (Some(no), false) = (self.play.lamp(), frozen) { cast.lamps.insert(no, self.play.eye + self.play.look * 0.34 + self.play.look.cross(glam::Vec3::Y).normalize_or_zero() * 0.22 - glam::Vec3::Y * 0.30); }
++        lap("- lanterns", || self.lanterns.show(dt, conv::g3(cam), night, &cast.lamps, &mut me));
++        cast.lamps.clear();
+         self.cast = Some(cast);
+         let c = conv::g3(cam);
+         lap("- animals", || self.herd.show(dt, c, conv::g3(look), &mut me, &store, frozen));

@@ -1,0 +1,424 @@
+diff --git a/docs/README.md b/docs/README.md
+index 539bf11..8a43f9e 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -59,6 +59,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
+ [the scrap works: who comes in, what is done to them, and where they come out again](systems/scrap-works.md) ·
+ [machines that run on somebody's head, and somebody made a second time](systems/machines-with-heads.md) ·
+ [machines that move, and take hold of somebody](systems/machines-that-move.md) ·
++[the great ones, that strike whether anybody is there or not](systems/great-machines.md) ·
+ [places that grow, and new ones](systems/settlements.md) ·
+ [explorers](systems/explorers.md) ·
+ [lost cities, and who lives there](systems/lost-cities.md) ·
+diff --git a/docs/systems/machines-that-move.md b/docs/systems/machines-that-move.md
+index 42528ce..1c81011 100644
+--- a/docs/systems/machines-that-move.md
++++ b/docs/systems/machines-that-move.md
+@@ -69,6 +69,8 @@ shoe of felt; and two posts with a cuff come up out of it if a machine wants the
+ eight things how large each is, how heavy, what sort (`station::sort`), where they have it (`station::from`), how much they mind, and where it goes from there. The n-th thing of a score is the n-th of those: `Deed::Take`
+ says from which second on it is not theirs any more, `Deed::Out` when it lies on the belt, or has gone where the broker sends it, and `Deed::Fit` when it is in their hand again. The score only knows how large it is. The game
+ draws the very thing, whatever it is, wherever the score has it.
++Seven are too large for a bay, and strike on the beat of the house whether anybody lies under them or not: [the great machines](great-machines.md).
++
+ `rust/crates/bloom_mill/src/station/plain.rs` stands in for a machine that nobody has built yet: a plinth that does what is owed and
+ nothing else, so that the works runs all the same.
+ 
+diff --git a/rust/crates/bloom_core/src/droid/pressed.rs b/rust/crates/bloom_core/src/droid/pressed.rs
+index 3446768..5880e09 100644
+--- a/rust/crates/bloom_core/src/droid/pressed.rs
++++ b/rust/crates/bloom_core/src/droid/pressed.rs
+@@ -219,9 +219,9 @@ pub fn size_of(f: &Figure, how: How, room: Vec3, much: f32, seed: u32) -> Vec3 {
+     let kilos: f32 = f.head.iter().chain(&f.torso).chain(f.limbs.iter().flatten()).map(|l| l.mass()).sum();
+     match how {
+         How::Cube => {
+-            // (whoever would rattle in it is pressed as small as they go)
++            // (whoever would rattle in it is pressed as small as they go. How much room there is counts for that, and not how long it is: a bar is no larger than a cube)
+             let own = mould(kilos);
+-            if room.min_element() > 0.0 && room.max_element() < own * 1.6 { room } else { Vec3::splat(own) }
++            if room.min_element() > 0.0 && (room.x * room.y * room.z).cbrt() < own * 1.6 { room } else { Vec3::splat(own) }
+         }
+         How::Plate | How::Strips => spread(f, seed, if room.min_element() > 0.0 { room.min_element() } else { THIN }),
+         How::Slag => ran(f, much),
+diff --git a/rust/crates/bloom_core/src/life/mill/taste.rs b/rust/crates/bloom_core/src/life/mill/taste.rs
+index 3b8f725..d643cf8 100644
+--- a/rust/crates/bloom_core/src/life/mill/taste.rs
++++ b/rust/crates/bloom_core/src/life/mill/taste.rs
+@@ -84,6 +84,13 @@ pub static TASTES: &[Taste] = tastes! {
+     "rattle" { "softly" 1 4 1 6; "quiet" 4 6 3 3; "blow" 8 -6 7 -7; "note" 5 5 8 4; "listen" -3 -2 0 3; }
+     "locks" { "keys" 3 5 3 6; "ear" 2 4 2 8; "bar" 8 -5 5 -8; "looked" 6 1 5 1; "shut" -7 1 1 5; }
+     "broker" { "piece" 1 3 2 6; "heap" 2 -7 1 -6; "aloud" 7 4 8 1; "whose" 5 6 8 2; "back" -8 1 1 3; }
++    "regulator" { "beat" 0 2 4 8; "on" 3 2 6 6; "off" -2 0 2 6; "slip" -8 -3 8 -8; "motor" 0 0 -2 1; }
++    "tower" { "brick" 4 2 5 7; "bar" 5 3 6 6; "rest" 0 -2 -2 3; "lean" 9 9 7 1; "egg" 2 4 9 -3; }
++    "two" { "hold" -4 6 3 8; "let" 2 -6 -3 -4; "look" 3 2 4 -2; }
++    "points" { "call" 1 1 3 6; "all" 4 -4 9 -3; "ask" 8 6 6 0; "bell" 1 0 7 2; "dial" 1 2 1 7; }
++    "old" { "slot" 4 0 3 5; "tap" 0 4 8 8; "blast" 2 2 9 -3; }
++    "hat" { "lid" 5 2 4 7; "turn" -5 1 2 -2; }
++    "stand" { "roll" 4 3 3 6; "twice" 8 7 4 1; "iron" 0 0 2 2; }
+ };
+ /// What one of them is like; nothing out of the ordinary, if nobody has thought about it. (A works has two of some: `undoer.a`.)
+ pub fn taste(make: &str, option: &str) -> Taste {
+diff --git a/rust/crates/bloom_core/src/sound/arms/mill.rs b/rust/crates/bloom_core/src/sound/arms/mill.rs
+index 5e6d0de..0b3fd71 100644
+--- a/rust/crates/bloom_core/src/sound/arms/mill.rs
++++ b/rust/crates/bloom_core/src/sound/arms/mill.rs
+@@ -45,6 +45,7 @@ pub const ONCE: &[&str] = &[
+     "bell_one", "paper", "crumble", "cut", "glass", "heart", "hose", "root_in", "squelch", "vein",
+     "ear", "jolted", "pocket", "lastone", "sounding", "wrongkey", "rightkey", "unfolds", "toad", "weighed", "tongue",
+     "desk_bell", "glove", "prise", "lining", "chatter", "peck", "glint", "knives", "caught", "perch", "hoard",
++    "tock", "monday", "tuesday", "teeth", "gulp",
+ ];
+ /// The same from a long way off, at half the rate.
+ pub const FAR: &[&str] = &[
+diff --git a/rust/crates/bloom_core/src/sound/arms/mill/once.rs b/rust/crates/bloom_core/src/sound/arms/mill/once.rs
+index 630ba9c..097fb34 100644
+--- a/rust/crates/bloom_core/src/sound/arms/mill/once.rs
++++ b/rust/crates/bloom_core/src/sound/arms/mill/once.rs
+@@ -1735,6 +1735,73 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
+         "far.chain" => afar(seed, 2.6, -21.0, |a| { let mut q = 0.0; for i in 0..14 { let f = a.r.range(600.0, 1300.0); a.struck(q, f, 1.6, LINK, 0.0002, 0.95f32.powi(i)); q += 0.05 * 1.06f32.powi(i); } }),
+         "far.vent" => afar(seed, 3.0, -21.0, |a| a.jet(0.0, &[(0.0, 0.0), (0.03, 1.0), (0.5, 0.6), (1.9, 0.1), (2.2, 0.0)], 2.2, 1.0)),
+         "far.door" => afar(seed, 2.8, -18.5, |a| { a.air(0.0, &[(0.0, 100.0), (0.7, 180.0)], 0.9, &[(0.0, 0.0), (0.2, 0.6), (0.72, 0.8), (0.75, 0.0)]); a.thump(0.78, 86.0, 38.0, 0.03, 0.13, 1.9); a.struck(0.78, 141.0, 0.8, PLATE, 0.0010, 1.2); }),
++        // ------------------------------------------------- what is too large for a bay
++        // an iron at somebody's heel, and a leaf of copper: that is all it is; and then the house has heard it, down there
++        "tock" => {
++            let mut a = t(1.0);
++            let f = [742.0, 754.0, 731.0, 748.0][way] * v(0.996, 1.004);
++            a.struck(0.0, f, 0.42, BRASS, 0.00016, 1.0);
++            a.struck(0.0, f * 2.74, 0.05, STEEL, 0.00005, 0.42);
++            a.clack(0.0, 187.0, 0.0008, 0.50);
++            a.tic(0.052, 1.1, 0.30);
++            a.thump(0.030, 76.0, 47.0, 0.020, 0.090, 0.55);
++            a.struck(0.090, 112.0, 0.8, CAST, 0.0030, 0.22);
++            a.house(0.7);
++            a.told(-17.0)
++        }
++        // eleven tons on a wet block: first the chin, then all the teeth; and the water that lay there
++        "monday" => {
++            let mut a = t(3.8);
++            a.clap(0.0, 0.0011, 0.9);
++            a.thump(0.0, 74.0, 35.0, 0.050, 0.155, 2.1);
++            a.struck(0.0, 74.9, 2.2, CAST, 0.0026, 1.3);
++            a.struck(0.004, 166.0, 1.3, PLATE, 0.0015, 0.75);
++            for i in 0..12 { a.struck(0.030 + i as f32 * v(0.009, 0.016), v(330.0, 610.0), 0.45, WOOD, 0.0003, 0.34 * 0.90f32.powi(i)); }
++            a.air(0.0, &[(0.0, 3400.0), (0.12, 1900.0), (0.7, 700.0)], 0.45, &[(0.0, 0.0), (0.020, 0.60), (0.16, 0.34), (0.75, 0.0)]);
++            for _ in 0..15 { let q: f32 = v(0.0, 1.0); a.blob(0.09 + q * 0.75, v(0.02, 0.05), v(420.0, 900.0), v(900.0, 2200.0), 0.16 * (1.0 - 0.7 * q)); }
++            // (and one of the bolts always says so)
++            a.struck(0.36, v(1180.0, 1230.0), 0.8, LINK, 0.0001, 0.16);
++            a.house(1.0);
++            a.press(1.7);
++            a.told(-9.2)
++        }
++        // the other one strikes on what is red: it gives, and there is no ring in it at all; and then the fire draws its breath
++        "tuesday" => {
++            let mut a = t(4.0);
++            a.thump(0.0, 62.0, 29.0, 0.070, 0.190, 2.2);
++            a.struck(0.0, 56.1, 1.7, CAST, 0.0052, 1.5);
++            a.struck(0.008, 118.0, 0.7, SHELL, 0.0040, 0.9);
++            a.crumble(0.0, &[(0.0, 420.0), (0.10, 260.0), (0.5, 40.0), (1.1, 8.0)], 900.0, 5200.0, 0.0020, &[(0.0, 0.9), (0.10, 0.6), (0.4, 0.22), (1.15, 0.0)]);
++            a.jet(0.10, &[(0.0, 0.0), (0.12, 0.50), (0.5, 0.36), (1.5, 0.0)], 1.7, 0.55);
++            a.air(0.12, &[(0.0, 190.0), (0.5, 330.0), (1.8, 150.0)], 0.75, &[(0.0, 0.0), (0.35, 0.60), (0.9, 0.40), (2.0, 0.0)]);
++            // (what flies off it comes down on the plates)
++            for i in 0..9 { a.struck(0.42 + i as f32 * v(0.05, 0.11), v(1900.0, 3400.0), 0.16, TIN, 0.00008, 0.14 * 0.86f32.powi(i)); }
++            a.house(1.0);
++            a.press(1.7);
++            a.told(-9.2)
++        }
++        // twenty-four teeth as long as an arm meet, not all at once
++        "teeth" => {
++            let mut a = t(1.4);
++            for i in 0..16 { let q = i as f32 * v(0.0035, 0.0085); a.struck(q, [268.0, 352.0, 311.0, 402.0][i % 4] * v(0.97, 1.03), 0.75, WOOD, 0.0006, 0.75 * 0.91f32.powi(i as i32)); }
++            a.struck(0.012, 147.0, 0.8, CAST, 0.0020, 0.85);
++            a.thump(0.010, 120.0, 58.0, 0.018, 0.060, 0.9);
++            a.creak(0.12, &[(0.0, 22.0), (0.35, 8.0)], 176.0, 0.9, CAST, 0.5, &[(0.0, 0.30), (0.2, 0.16), (0.4, 0.0)]);
++            a.house(0.8);
++            a.told(-14.5)
++        }
++        // a flap falls to; and something behind it goes down that is a good deal wider than a throat
++        "gulp" => {
++            let mut a = t(2.2);
++            a.clack(0.0, 158.0, 0.0012, 1.0);
++            a.struck(0.0, 236.0, 0.9, PLATE, 0.0008, 0.55);
++            a.blob(0.070, 0.34, 236.0, 66.0, 1.5);
++            a.blob(0.300, 0.16, 108.0, 214.0, 0.8);
++            a.thump(0.46, 82.0, 41.0, 0.040, 0.110, 1.2);
++            a.air(0.42, &[(0.0, 150.0), (0.4, 420.0), (1.2, 190.0)], 0.7, &[(0.0, 0.0), (0.22, 0.55), (0.6, 0.30), (1.3, 0.0)]);
++            a.house(0.9);
++            a.told(-13.5)
++        }
+         _ => return None,
+     })
+ }
+diff --git a/rust/crates/bloom_godot/src/heads.rs b/rust/crates/bloom_godot/src/heads.rs
+index f581173..0663a60 100644
+--- a/rust/crates/bloom_godot/src/heads.rs
++++ b/rust/crates/bloom_godot/src/heads.rs
+@@ -367,6 +367,7 @@ impl One {
+             heads: Default::default(),
+             clocks: Clocks { night, rain, ..self.clocks },
+             state: self.state,
++            beat: 0.0,
+         };
+         for (m, h) in now.heads.iter_mut().zip(&self.heads) {
+             if let Some(h) = h {
+diff --git a/rust/crates/bloom_godot/src/works.rs b/rust/crates/bloom_godot/src/works.rs
+index 26102c0..1c3f33e 100644
+--- a/rust/crates/bloom_godot/src/works.rs
++++ b/rust/crates/bloom_godot/src/works.rs
+@@ -428,7 +428,7 @@ impl One {
+         let mut now = Now {
+             clock: m.clock, run: self.ran, rate: self.rate, t: run.as_ref().map(|r| r.t),
+             eyes: nearest_eyes(self.at.translation.into(), m.you, m.cast).map(|e| self.back.transform_point3(e)),
+-            mood: 0.0, awake: 1.0, lean: [0.0; 2], seed: h.no as u32 * 97 + self.st as u32, heads: Default::default(), clocks: self.clocks, state: s.map_or(0.0, |s| s.state),
++            mood: 0.0, awake: 1.0, lean: [0.0; 2], seed: h.no as u32 * 97 + self.st as u32, heads: Default::default(), clocks: self.clocks, state: s.map_or(0.0, |s| s.state), beat: 0.0,
+         };
+         if let Some(s) = s {
+             for (k, (id, mind)) in s.heads.iter().enumerate().take(6) {
+diff --git a/rust/crates/bloom_mill/examples/mill.rs b/rust/crates/bloom_mill/examples/mill.rs
+index 799fc0e..ab8847d 100644
+--- a/rust/crates/bloom_mill/examples/mill.rs
++++ b/rust/crates/bloom_mill/examples/mill.rs
+@@ -322,7 +322,7 @@ fn main() {
+             let mut things = [station::Thing::default(); station::THINGS];
+             for (q, w) in things.iter_mut().zip(o.get("things").copied().unwrap_or("").split(',')) { *q = station::Thing::common(w); }
+             for (i, q) in things.iter_mut().enumerate() { (q.to, q.from, q.dear) = (at(i)("to", 1.0) as u8, at(i)("in", 0.0) as u8, at(i)("dear", 0.0) as u8); }
+-            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things };
++            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things, beat: n("beat", 0.0) as u32 };
+             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
+             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
+             let (lo, hi) = rig.bounds();
+diff --git a/rust/crates/bloom_mill/src/check.rs b/rust/crates/bloom_mill/src/check.rs
+index 5220f95..ed32128 100644
+--- a/rust/crates/bloom_mill/src/check.rs
++++ b/rust/crates/bloom_mill/src/check.rs
+@@ -144,13 +144,20 @@ pub fn about_them(seed: u64) -> [Thing; THINGS] {
+     for (q, (name, from, dear)) in out.iter_mut().zip(v) { *q = Thing { to: 1, from: *from, dear: *dear, ..Thing::common(name) }; }
+     out
+ }
++/// How a machine stands in a house. Most stand in one way; the great ones in either house, and those that are several (`Spec::long` says which) as each of them.
++pub fn stands(m: &Make) -> Vec<Spec> {
++    let longs: &[f32] = match m.id { "tower" => &[1.0, 2.0], "stand" => &[1.0, 5.0, 2.0, 3.0, 4.0], "regulator" | "two" | "points" | "old" | "hat" => &[6.0], _ => return vec![Spec { long: 6.0, ..Default::default() }] };
++    longs.iter().flat_map(|l| (0..2).map(move |house| Spec { long: *l, house, variant: house })).collect()
++}
+ /// Everything that is wrong with a station, in words.
+ pub fn station(m: &Make) -> Vec<String> {
+-    looked_at(m, &[0, 1, 2, 3], 1.0)
++    looked_at(m, &stands(m), &[0, 1, 2, 3], 1.0)
+ }
+ /// The same with one sort of person for each option, and three times as few looks: a twentieth of the work, for whoever asks after all of them at once.
+ pub fn quick(m: &Make) -> Vec<String> {
+-    looked_at(m, &[], 3.0)
++    let mut v = stands(m);
++    v.truncate(3);
++    looked_at(m, &v, &[], 3.0)
+ }
+ /// How many heavy sounds there are in all it does with somebody, and how many of them fall on a beat or half way between two.
+ pub fn strikes(m: &Make) -> (usize, usize) {
+@@ -159,18 +166,25 @@ pub fn strikes(m: &Make) -> (usize, usize) {
+     let of = |o: usize, seed: u64| crate::pulse::kept(&(m.score)(&rig, &spec, &Job { option: o as u8, seed, has: WHOLE, tall: 1.65, grade: 4, awake: true, much: 0.5, ..Default::default() }).cues);
+     (0..m.options.len()).flat_map(|o| (0..2).map(move |k| (o, k))).map(|(o, k)| of(o, k)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+ }
+-fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
+-    let spec = Spec { long: 6.0, ..Default::default() };
+-    let rig = m.rig(&spec);
+-    let mut bad = floating(&rig);
++fn looked_at(m: &Make, stands: &[Spec], seeds: &[u64], coarse: f32) -> Vec<String> {
++    let mut bad = vec![];
+     // (what has been written for a great house strikes with it: eight in ten of what one waits for)
+     if crate::pulse::GREAT.contains(&m.id) {
+         let (all, on) = strikes(m);
+         if all >= 5 && on * 10 < all * 8 { bad.push(format!("only {on} of {all} heavy sounds fall on the beat or half way between two (`pulse::on_beat`)")); }
+     }
++    for spec in stands {
++        let v = as_it_stands(m, spec, seeds, coarse);
++        bad.extend(if stands.len() > 1 { v.into_iter().map(|b| format!("house {}, {}: {b}", spec.house, spec.long)).collect() } else { v });
++    }
++    bad
++}
++fn as_it_stands(m: &Make, spec: &Spec, seeds: &[u64], coarse: f32) -> Vec<String> {
++    let rig = m.rig(spec);
++    let mut bad = floating(&rig);
+     if m.sort == crate::station::Sort::Head {
+         for k in 0..8 {
+-            let (_, f, _) = moment(m, &spec, &rig, None, &Figure::new(1.65), k as f32 * 3.7);
++            let (_, f, _) = moment(m, spec, &rig, None, &Figure::new(1.65), k as f32 * 3.7);
+             let v = heads(m, &rig, &f, &[], "left alone");
+             if !v.is_empty() { bad.extend(v); break; }
+         }
+@@ -182,13 +196,13 @@ fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
+         for seed in if seeds.is_empty() { &one[..] } else { seeds }.iter().copied() {
+             let fig = Figure { has: [WHOLE, WHOLE, 0b001111, 0b000011][seed as usize], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize]) };
+             let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), things: about_them(seed), ..Default::default() };
+-            let s = (m.score)(&rig, &spec, &j);
++            let s = (m.score)(&rig, spec, &j);
+             if !(0.5..=600.0).contains(&s.long) { bad.push(format!("{name}, {seed}: it takes {:.1} s", s.long)); }
+             if s.cues.windows(2).any(|w| w[0].t > w[1].t) { bad.push(format!("{name}, {seed}: its cues are not in order (`done` was not said)")); }
+             if m.sort == crate::station::Sort::Head && seed < 2 && m.options[o].takes != crate::station::takes::NOTHING {
+                 for k in 0..6 {
+                     let t = s.long * (k as f32 + 0.5) / 6.0;
+-                    let (_, f, who) = moment(m, &spec, &rig, Some(&s), &fig, t);
++                    let (_, f, who) = moment(m, spec, &rig, Some(&s), &fig, t);
+                     let v = heads(m, &rig, &f, &who, &format!("{name}, {seed}, at {t:.2}"));
+                     if !v.is_empty() { bad.extend(v); break; }
+                 }
+@@ -200,7 +214,7 @@ fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
+             let mut said = 0;
+             for i in 0..(s.long / step) as usize {
+                 let t = i as f32 * step;
+-                let (_, f, who) = moment(m, &spec, &rig, Some(&s), &fig, t);
++                let (_, f, who) = moment(m, spec, &rig, Some(&s), &fig, t);
+                 if f.bones.iter().chain(&f.things).any(|x| !x.is_finite()) { bad.push(format!("{name}, {seed}: at {t:.2} something is nowhere")); break; }
+                 for (k, short) in f.short.iter().enumerate().filter(|(_, d)| **d > 0.06) {
+                     if said < 3 { let a = &rig.arms[k]; let foot = Vec3::from(f.bones[a.foot as usize].translation); let at = f.bones[a.tool as usize].transform_point3(Vec3::NEG_Y * a.l3); bad.push(format!("{name}, {seed}: at {t:.2} arm \"{}\" stays {:.0} cm short: its foot is at {foot:.2}, its tool got to {at:.2}, and it is {:.2} long without that", a.name, short * 100.0, a.l1 + a.l2)); said += 1; }
+diff --git a/rust/crates/bloom_mill/src/heard.rs b/rust/crates/bloom_mill/src/heard.rs
+index e2e3a16..2300896 100644
+--- a/rust/crates/bloom_mill/src/heard.rs
++++ b/rust/crates/bloom_mill/src/heard.rs
+@@ -176,16 +176,19 @@ impl Ear {
+     }
+ }
+ 
+-/// What of a part is looked at: its size along one of its axes, or how far it has turned about one, in degrees.
++/// What of a part is looked at: its size along one of its axes, how far it has turned about one, in degrees, or how far it has slid along one.
+ #[derive(Clone, Copy, Debug)]
+ enum Of {
+     Size(usize),
+     Angle(usize),
++    /// how far it has slid along it, metres
++    Slide(usize),
+ }
+ impl Of {
+     fn look(self, p: &Pose, b: crate::kit::Id) -> f32 {
+         match self {
+             Of::Size(a) => p.grow[b as usize][a],
++            Of::Slide(a) => p.slide[b as usize][a],
+             Of::Angle(a) => { let q = p.turn[b as usize]; let d = (2.0 * [q.x, q.y, q.z][a].atan2(q.w)).to_degrees(); if d > 180.0 { d - 360.0 } else if d < -180.0 { d + 360.0 } else { d } }
+         }
+     }
+@@ -254,7 +257,24 @@ fn goes(id: &str) -> &'static [Goes] {
+         Goes { fills: DRAWS, pitch: [0.9, 0.9], ..it("fold.r0", Of::Size(1), When::Back(0.03), "arm.mill.breath", 0.5) },
+     ];
+     const BAG: &[Goes] = &[Goes { always: true, pitch: [1.25, 1.25], fills: Some(("arm.on.mill.head.lung", 0.26, 0.25)), ..it("bag0", Of::Size(2), When::Back(0.02), "arm.mill.head.breath", 0.34) }];
++    // ---- the great ones: what strikes there strikes whether there is anybody under it or not
++    const TONGUE: &[Goes] = &[
++        it("spark.l", Of::Angle(2), When::Under(-6.9), "arm.mill.tock", 0.62),
++        Goes { pitch: [0.89, 0.89], ..it("spark.r", Of::Angle(2), When::Under(-6.9), "arm.mill.tock", 0.62) },
++        Goes { pitch: [0.90, 1.10], ..it("prod", Of::Angle(2), When::Ends(2.2), "arm.mill.relay", 0.34) },
++    ];
++    const RAM: &[Goes] = &[
++        it("falls.1", Of::Slide(1), When::Under(-0.98), "arm.mill.monday", 0.85),
++        it("falls.2", Of::Slide(1), When::Under(-0.98), "arm.mill.tuesday", 0.85),
++        it("shuts", Of::Slide(1), When::Under(-0.5), "arm.mill.teeth", 0.5),
++    ];
++    const LUNG: &[Goes] = &[Goes { pitch: [0.82, 0.82], ..it("lung", Of::Size(2), When::Back(0.03), "arm.mill.breath", 0.30) }];
++    const HOOK: &[Goes] = &[it("hook", Of::Slide(1), When::Under(-0.5), "arm.mill.pawl", 0.42)];
+     match id {
++        "regulator" => TONGUE,
++        "tower" => RAM,
++        "two" => LUNG,
++        "points" => HOOK,
+         "drain" => HEART,
+         "quiet" => CLOCK,
+         "lamps" => LUNGS,
+@@ -332,6 +352,13 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
+         "cast" => &[("arm.on.mill.drip", [0.8, 0.5, 0.0], 0.9, 0.9), ("arm.on.mill.steam", [-0.8, 1.2, 0.4], 0.5, 0.95)],
+         "book" => &[("arm.on.mill.gasring", [0.6, 0.8, 0.4], 0.8, 0.8)],
+         "forge" => &[("arm.on.mill.steamwait", [0.0, 4.0, 0.4], 0.9, 1.0), ("arm.on.mill.oven", [1.9, 1.0, 1.0], 0.8, 1.0)],
++        "regulator" => &[("arm.on.mill.wires", [0.0, 4.4, 0.7], 0.25, 0.8)],
++        "tower" => &[("arm.on.mill.pump", [1.6, 17.0, 0.0], 0.8, 0.6)],
++        "two" => &[("arm.on.mill.lungs", [0.4, 2.0, 0.3], 0.30, 0.8)],
++        "points" => &[("arm.on.mill.wires", [0.0, 3.2, 0.0], 0.55, 1.1)],
++        "old" => &[("arm.on.mill.furnace", [0.0, 6.2, -4.2], 1.0, 0.8), ("arm.on.mill.breath", [0.0, 9.0, -4.2], 0.9, 0.6)],
++        "hat" => &[("arm.on.mill.roar", [0.0, 6.8, 2.4], 0.35, 1.2), ("arm.on.mill.throat", [0.0, 0.6, 0.0], 0.6, 0.7)],
++        "stand" => &[("arm.on.mill.flywheel", [1.0, 1.5, 2.2], 0.6, 0.9), ("arm.on.mill.rollers", [0.0, 1.4, 0.0], 0.30, 0.6)],
+         "lamp" => &[("arm.on.mill.lamp", [0.0, 2.0, 0.0], 0.35, 1.2)],
+         "signal" => &[("arm.on.mill.head.clockwork", [0.0, 2.4, 0.0], 0.20, 0.8)],
+         // ---- built round a head, or six: small, and close to one's ear
+diff --git a/rust/crates/bloom_mill/src/score.rs b/rust/crates/bloom_mill/src/score.rs
+index 597197b..2186758 100644
+--- a/rust/crates/bloom_mill/src/score.rs
++++ b/rust/crates/bloom_mill/src/score.rs
+@@ -43,6 +43,8 @@ pub enum Ease {
+     Drop,
+     /// It gives up half way: stops there from so many hundredths of its time to so many, and is then driven through the rest by something stronger.
+     Driven(u8, u8),
++    /// From the one side to the other, as a pendulum goes: slowest at both ends, and nothing pushes it.
++    Sway,
+ }
+ impl Ease {
+     pub fn at(self, x: f32) -> f32 {
+@@ -59,6 +61,7 @@ impl Ease {
+             Ease::Oil => { let r = 0.12; let v = 1.0 / (1.0 - r); if x < r { v * x * x / (2.0 * r) } else if x > 1.0 - r { 1.0 - v * (1.0 - x) * (1.0 - x) / (2.0 * r) } else { v * (x - r * 0.5) } }
+             Ease::Notch(n) => { let n = n.max(1) as f32; let i = (x * n).floor().min(n - 1.0); let u = x * n - i; (i + soft((u / 0.45).min(1.0))) / n }
+             Ease::Drop => x * x,
++            Ease::Sway => 0.5 - 0.5 * (x * std::f32::consts::PI).cos(),
+             Ease::Driven(a, b) => { let (a, b) = (a.clamp(5, 80) as f32 / 100.0, b.clamp(6, 95) as f32 / 100.0); if x < a { soft(x / a) * 0.5 } else if x < b { 0.5 } else { 0.5 + 0.5 * Ease::Hit.at((x - b) / (1.0 - b)) } }
+         }
+     }
+@@ -1156,7 +1159,7 @@ mod tests {
+ 
+     #[test]
+     fn every_way_of_going_somewhere_gets_there() {
+-        for e in [Ease::Line, Ease::Soft, Ease::In, Ease::Out, Ease::Snap, Ease::Hit, Ease::Stalk, Ease::Oil, Ease::Notch(4), Ease::Drop, Ease::Driven(30, 75)] {
++        for e in [Ease::Line, Ease::Soft, Ease::In, Ease::Out, Ease::Snap, Ease::Hit, Ease::Stalk, Ease::Oil, Ease::Notch(4), Ease::Drop, Ease::Driven(30, 75), Ease::Sway] {
+             assert!(e.at(0.0).abs() < 1e-4 && (e.at(1.0) - 1.0).abs() < 1e-3, "{e:?} {} {}", e.at(0.0), e.at(1.0));
+             for i in 0..200 {
+                 let (a, b) = (e.at(i as f32 / 200.0), e.at((i + 1) as f32 / 200.0));
+diff --git a/rust/crates/bloom_mill/src/station/mod.rs b/rust/crates/bloom_mill/src/station/mod.rs
+index 9937be3..0475b83 100644
+--- a/rust/crates/bloom_mill/src/station/mod.rs
++++ b/rust/crates/bloom_mill/src/station/mod.rs
+@@ -76,6 +76,14 @@ pub mod rattle_plate;
+ pub mod rattle;
+ pub mod locks;
+ pub mod broker;
++pub mod regulator;
++pub mod tower;
++pub mod tower_kit;
++pub mod two;
++pub mod points;
++pub mod old;
++pub mod hat;
++pub mod stand;
+ 
+ /// So small is a part that is not there just now.
+ pub const GONE: f32 = 1e-4;
+@@ -229,6 +237,8 @@ pub struct Now {
+     pub clocks: Clocks,
+     /// a number the game keeps for it: how a signal stands, how full a drawer is, how much there is on a stack
+     pub state: f32,
++    /// which beat of the house it is, to a hair ([`crate::pulse::Pulse::at_secs`]), for whatever strikes whether anybody is in it or not; nought: nobody has said, and it goes by how long it has run
++    pub beat: f64,
+ }
+ 
+ /// What sort of thing somebody has about them, for whatever takes things off people: a word in [`Thing::sort`]. New ones at the end.
+@@ -358,6 +368,8 @@ pub struct Job {
+     pub kind: u8,
+     /// what they have about them, or what lies there to be judged: the n-th of them is the n-th thing of the score ([`crate::score::Deed::Take`])
+     pub things: [Thing; THINGS],
++    /// the beat of the house on which it begins, for whatever strikes on the same beats whether anybody is in it or not
++    pub beat: u32,
+ }
+ 
+ /// How whoever says something is made: the victims' tempers, and the hands'.
+@@ -415,6 +427,8 @@ pub const ALL: &[Make] = &[
+     picker::MAKE,
+     porter::MAKE, magpie::MAKE,
+     rattle::MAKE, locks::MAKE, broker::MAKE,
++    // ---- the great ones of the metropolis
++    regulator::MAKE, tower::MAKE, two::MAKE, points::MAKE, old::MAKE, hat::MAKE, stand::MAKE, old::LANTERN,
+ ];
+ /// What is said at a station.
+ pub const SAID: &[(&str, &[Line])] = &[
+@@ -468,6 +482,13 @@ pub const SAID: &[(&str, &[Line])] = &[
+     ("rattle", rattle::LINES),
+     ("locks", locks::LINES),
+     ("broker", broker::LINES),
++    ("regulator", regulator::LINES),
++    ("tower", tower::LINES),
++    ("two", two::LINES),
++    ("points", points::LINES),
++    ("old", old::LINES),
++    ("hat", hat::LINES),
++    ("stand", stand::LINES),
+ ];
+ pub fn lines(id: &str) -> &'static [Line] {
+     SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)

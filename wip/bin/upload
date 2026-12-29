@@ -1,0 +1,33 @@
+#!/bin/bash
+# upload <commit> "message" [dry]: the whole of the work line as it stands at that commit, with both libraries made of exactly it (`bin/now <commit>` before), goes to the branch, on top of whatever stands there and of main.
+# From then on `save` goes on showing it, until main has it. With `dry` everything is looked at and put together, and nothing is sent.
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; B=claude/keen-planck-53i3h2; P=$S/pause; F=$S/final; bad=0
+c=$(git -C $R rev-parse "$1") || exit 1; no() { echo "NOT GOOD: $*"; bad=1; }
+# ---- 1. what is to go out
+for w in linux windows; do [ "$(git -C $R rev-parse $(cat $S/final_bin/commit_$w):rust)" = "$(git -C $R rev-parse $c:rust)" ] || no "the library for $w is made from another source than $1"; done
+m=$(git -C $R show $c:rust/crates/bloom_godot/src/lib.rs | grep -o 'bloom-bridge-[0-9a-f]*' | head -1); g=$(git -C $R show $c:godot/scripts/game.gd | grep -o 'bloom-bridge-[0-9a-f]*' | head -1)
+[ "$m" = "$g" ] || no "the scripts say $g, the library $m"
+[ "$m" != "$(git -C $R show origin/main:godot/scripts/game.gd | grep -o 'bloom-bridge-[0-9a-f]*' | head -1)" ] || no "the mark is still that of the last version: $m"
+for f in libbloom_godot.so bloom_godot.dll; do grep -aq "$m" $S/final_bin/$f || no "$f does not carry the mark $m"; [ $(stat -c %s $S/final_bin/$f) -lt 99000000 ] || no "$f is too large for GitHub"; done
+git -C $F checkout -q -f --detach $c && git -C $F clean -fdq || exit 1
+(cd $F/rust/crates/bloom_core && mkdir -p $S/tb/up && for t in bridge docs; do CARGO_MANIFEST_DIR=$PWD rustc --test --edition 2021 -A warnings -o $S/tb/up/$t tests/$t.rs 2> /dev/null && timeout 100 $S/tb/up/$t > $S/tb/up/$t.txt 2>&1; echo "tests/$t.rs: $(grep '^test result' $S/tb/up/$t.txt | cut -c1-60)"; done)
+grep -q "test result: ok" $S/tb/up/bridge.txt || no "scripts and library do not belong together: $(grep -A3 panicked $S/tb/up/bridge.txt | tail -2 | cut -c1-300)"
+for f in $(git -C $F ls-files 'godot/*.gd' 'godot/*.gdshader' 'godot/*.gdshaderinc'); do [ -f $F/$f.uid ] || no "$f has no number"; done
+[ -z "$(git -C $F ls-files | grep -E '^wip/|\.orig$|\.rej$|\.bak$')" ] || no "something is in there that does not belong there"
+python3 $P/look.py $F origin/main > $S/tb/up/plain.txt 2>&1 || no "something must not go out: $(head -5 $S/tb/up/plain.txt)"
+[ "$(git -C $F diff --stat HEAD -- rust/Cargo.lock)" = "" ] || no "Cargo.lock would change"
+[ $bad = 0 ] || exit 1
+# ---- 2. the libraries beside it, and main and the branch as they are
+exec 9>$P/lock; flock 9; cd $F && cp $S/final_bin/libbloom_godot.so $S/final_bin/bloom_godot.dll godot/bin/ && git add godot/bin && git commit -q -m "$2
+
+$(cat $P/by)" || exit 1
+git fetch -q origin main $B || exit 1
+[ "$(git rev-parse origin/main^{tree})" = "$(cat $P/seen_main)" ] || [ "$(git rev-parse origin/main^{tree})" = "$(git rev-parse $(cat $P/published)^{tree})" ] || git merge-base --is-ancestor origin/main HEAD || { echo "NOT GOOD: main shows something that has not been looked at"; exit 1; }
+for o in origin/main origin/$B; do git merge-base --is-ancestor $o HEAD || git merge -q -s ours --no-ff $o -m "Take in ${o#origin/}: everything in it is here already
+
+$(cat $P/by)" || exit 1; done
+mine=$(git rev-parse HEAD); echo "$(git diff --shortstat origin/main $mine)"; git merge-base --is-ancestor origin/main $mine && echo "can be merged into main as it is"
+[ "$3" = dry ] && { echo "(nothing has been sent)"; exit 0; }
+for i in 1 2 3 4; do timeout 300 git push -q origin $mine:refs/heads/$B 2>$P/push.log; [ "$(git ls-remote origin refs/heads/$B | cut -f1)" = "$mine" ] && ok=1 && break; sleep $((2**i)); done
+[ -n "$ok" ] || { echo "NOT SENT: $(tail -3 $P/push.log | cut -c1-300)"; exit 1; }
+git fetch -q origin $B; echo $mine > $P/published; echo "$(date -u +%H:%M:%S) on GitHub: $mine"

@@ -1,0 +1,5 @@
+fn main() { let a: Vec<String> = std::env::args().skip(1).collect(); let n = (a[0] == "kuro") as u8; let v: Vec<i32> = a[1..].iter().map(|q| q.parse().unwrap()).collect();
+ let o = civ::plan::Order { arch: if n == 1 { 301 } else { 299 }, culture: if n == 1 { civ::style::KURO } else { civ::style::METRO }, tier: 2, seed: 7, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None };
+ let p = civ::plan::build(&o); let l = civ::own::machina::tests::lit(&p);
+ for y in v[1] - 2..=v[1] + 3 { let s = p.c.get(v[0], y, v[2]); println!("{y}: {} light {:?} busy {}", if s == civ::canvas::KEEP { "keep".into() } else { format!("{}/{}", world::block::BLOCKS[world::block::id(s) as usize].name, world::block::meta(s)) }, l(v[0], y, v[2]), civ::own::mill::course::busy(n).contains(&glam::IVec3::new(v[0], y, v[2]))); }
+ for q in p.c.props.iter().filter(|q| (q.pos[0] - v[0] as f32 - 0.5).abs() < 1.5 && (q.pos[2] - v[2] as f32 - 0.5).abs() < 1.5 && (q.pos[1] - v[1] as f32).abs() < 3.0) { println!("prop {} at {:?}", world::props::DEFS[q.kind as usize].name, q.pos); } }

@@ -1,0 +1,65 @@
+#!/bin/bash
+# guard: after hand-ins, whatever has been green is run again; whatever is red now and was green before is told to everybody, with the hand-ins since; and everybody who was born is held
+# against the version the user has approved. One round at a time, a quarter of an hour apart at least. `guard once` for a single round; `guard show` says how things stand.
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; G=$S/tb/guard; mkdir -p $G; cd $R/rust/crates/bloom_core
+WORDS="life::mill:: civ::own::mill life::doing life::double life::twins life::pressed life::attended life::berth life::owners::tests::it_is_seen_to droid:: anim::held anim::grasp anim::mask world::berths world::props save:: ledger"
+[ "$1" = show ] && { cat $G/state.txt 2>/dev/null; exit; }
+exec 9>$G/lock; flock -n 9 || { echo "the guard is on its round already"; exit 0; }
+round() {
+  local head=$(git -C $R rev-parse HEAD) was=$(cat $G/commit 2>/dev/null); local t0=$(date +%s)
+  local b=$(readlink -f $S/tb/current); [ "$b" = "$(cat $G/bin_was 2>/dev/null)" ] && return 1; echo "$b" > $G/bin_was
+  # (what it was built from: the last hand-in before the build began)
+  head=$(git -C $R rev-list -1 --before="$(cat $S/tb/began)" HEAD); cp -f $b $G/bin.new && mv $G/bin.new $G/bin
+  $S/bin/mem run 3300 test nice -n 5 timeout 2400 $G/bin $WORDS --test-threads=3 > $G/core.txt 2>&1
+  # the machines by themselves
+  [ -d $S/copy/guard ] || git -C $R worktree add -q --detach $S/copy/guard $head; git -C $S/copy/guard checkout -q -f --detach $head
+  (cd $S/copy/guard/rust && CARGO_TARGET_DIR=$S/copy/guard/target nice -n 5 $S/bin/mem run 1500 test timeout 1500 cargo test --profile quick -p bloom_mill --lib -- --test-threads=3) > $G/mill.txt 2>&1
+  python3 - "$G" "$head" "$was" "$R" "$S" <<'P'
+import sys,re,json,os,subprocess,time
+G,head,was,R,S=sys.argv[1:]
+now={}
+for f in ('core','mill'):
+    s=open(f'{G}/{f}.txt',errors='replace').read()
+    for n,x in re.findall(r'^test (\S+)(?: - should panic)? \.\.\. (?:.*?)(ok|FAILED)$',s,re.M): now[f'{f}:{n}']=x
+    m=re.search(r'^running (\d+) test',s,re.M); k=sum(1 for q in now if q.startswith(f+':'))
+    if m and k<int(m[1])-40: print(f'({f}: only {k} of {m[1]} came to an end)')
+best=json.load(open(G+'/best.json')) if os.path.exists(G+'/best.json') else {}
+red=[]
+for n in sorted(now):
+    if now[n]=='FAILED' and n in best:
+        # (once more, by itself: a crowded machine is no fault)
+        f,t=n.split(':',1)
+        if f=='core':
+            r=subprocess.run([S+'/bin/mem','run','1500','test','timeout','900',G+'/bin','--exact',t],cwd=R+'/rust/crates/bloom_core',capture_output=True,text=True)
+            if r.returncode==0: now[n]='ok'; continue
+        red.append(n)
+for n,x in now.items():
+    if x=='ok': best[n]=head
+json.dump(best,open(G+'/best.json','w'))
+bad=sorted(n for n in now if now[n]=='FAILED')
+log=subprocess.run(['git','-C',R,'log','--format=%h %ad %s','--date=format:%H:%M',f'{was}..{head}'],capture_output=True,text=True).stdout.strip() if was else ''
+st=f"{time.strftime('%H:%M',time.gmtime())} at {head[:7]}: {sum(1 for x in now.values() if x=='ok')} green, {len(bad)} red ({len(red)} of them were green before)\n"
+st+='\n'.join('  RED AGAIN '+n for n in red)+('\n' if red else '')+'\n'.join('  never green yet '+n for n in bad if n not in red)+'\n'
+open(G+'/state.txt','w').write(st)
+if red:
+    with open(S+'/tb/news.txt','a') as f:
+        f.write(f"{time.strftime('%H:%M',time.gmtime())} (THE GUARD, to all) These were green before {was[:7]} and are red at {head[:7]}: "+', '.join(red)+". Handed in since:\n"+'\n'.join('  '+l[:150] for l in log.split('\n'))+"\n  Whoever handed in what did that mends it before anything else.\n")
+    open(G+'/alarm','w').write(st)
+print(st)
+P
+  echo $head > $G/commit; echo "(a round of $(( ($(date +%s)-t0)/60 )) minutes)" >> $G/state.txt
+}
+people() {
+  # everybody who was born, against the approved version
+  [ -f $S/h_lock/moves.done ] && [ -x $S/tb/people ] || return
+  local k=$(md5sum $S/tb/people | cut -c1-12); [ "$k" = "$(cat $G/people_key 2>/dev/null)" ] && return
+  local K=$G/people_now; mkdir -p $K; rm -f $K/*.txt; cp $S/tb/people $K/people
+  for w in looks faces moves folk; do $S/bin/mem run 1500 test nice -n 6 timeout 1500 $K/people $K $w > $K/run_$w.log 2>&1; done
+  python3 $S/bin/same.py $S/h_lock $K looks faces moves folk > $G/people.txt 2>&1; echo $k > $G/people_key; cat $G/people.txt | head -30
+}
+if [ "$1" = once ]; then round; people; exit; fi
+end=$(( $(date +%s) + ${1:-900}*60 ))
+while [ $(date +%s) -lt $end ]; do
+  if [ "$(git -C $R rev-parse HEAD)" != "$(cat $G/commit 2>/dev/null)" ] && [ -n "$(git -C $R diff --name-only $(cat $G/commit 2>/dev/null || echo 9b61704) HEAD -- rust | head -1)" ]; then round; people; sleep 600; fi
+  sleep 60
+done
