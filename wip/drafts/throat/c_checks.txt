@@ -1,0 +1,5 @@
+signal: nothing wrong
+lamp: lamp, out, 0, at 4.40: 316 corners of "lid6" and others are inside the head in place 0
+    lamp, out, 1, at 5.92: 143 corners of "lid6" and others are inside the head in place 0
+    lamp, thief, 0, at 10.44: 333 corners of "pull.0" and others are inside the head in place 0
+    lamp, thief, 1, at 10.65: 434 corners of "pull.0" and others are inside the head in place 0
