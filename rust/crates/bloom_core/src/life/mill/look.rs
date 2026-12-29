@@ -313,14 +313,19 @@ impl Stage {
         let tall = if only_head { 0.15 } else { q.droid.as_deref().map_or(1.6, |d| d.tall()) * 0.9 };
         let (ahead, eyes) = (crate::life::live::dir_of(yaw), soles + Vec3::Y * tall);
         let side = Vec3::new(ahead.z, 0.0, -ahead.x);
-        let (from, to, make) = match at {
+        // (there may be a wall between, or one stands in it: the hall is not as deep everywhere as one would like to stand off. Then from the other side, and from nearer by)
+        const FROM: [(f32, f32); 8] = [(1.0, 1.0), (1.0, -1.0), (0.8, 1.0), (0.8, -1.0), (0.62, 1.0), (0.62, -1.0), (0.45, 1.0), (0.45, -1.0)];
+        let (spots, to, make) = match at {
             Some(Where::In(s)) => {
                 let room = self.soc.room_of(l, s)?;
-                (room.transform_point3(Vec3::new(1.3, 1.9, -4.6)), room.transform_point3(Vec3::new(0.0, 1.75, 0.0)), g.posts[s as usize].id)
+                (FROM.map(|(k, x)| room.transform_point3(Vec3::new(1.3 * x * k, 1.9, -4.6 * k))), room.transform_point3(Vec3::new(0.0, 1.75, 0.0)), g.posts[s as usize].id)
             }
-            Some(Where::Kept(..)) => (eyes + ahead * 1.5 + side * 0.35 + Vec3::Y * 0.1, eyes, ""),
-            _ => (eyes + ahead * if only_head { 1.4 } else { 3.0 } + side * 0.9 + Vec3::Y * 0.1, eyes - Vec3::Y * 0.25, ""),
+            Some(Where::Kept(..)) => (FROM.map(|(k, x)| eyes + ahead * 1.5 * k + side * 0.35 * x + Vec3::Y * 0.1), eyes, ""),
+            _ => (FROM.map(|(k, x)| eyes + ahead * if only_head { 1.4 } else { 3.0 } * k + side * 0.9 * x + Vec3::Y * 0.1), eyes - Vec3::Y * 0.25, ""),
         };
+        let store = self.store.clone();
+        let mut r = crate::world::chunk::Reader::new(&store);
+        let from = spots.into_iter().find(|p| crate::life::space::sight(&mut r, *p, to) > 0.6).unwrap_or(spots[0]);
         Some(Followed { lot: t.no, who: t.who, name: t.name.clone(), from, to, words: f.state, at: make, there: q.alive() && (tok.is_some() || m.gate.iter().any(|a| a.who == t.who)) })
     }
     /// Somebody of the town makes up their mind, now, and is on the way there already, with one of theirs beside them: a few steps from the door. (For whoever would like to see how it begins, and has not got

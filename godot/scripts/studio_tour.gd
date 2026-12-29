@@ -118,15 +118,27 @@ static func _follow(game: Node, a: Dictionary, l: Dictionary, eye: Viewport) -> 
 	var two: PackedStringArray = world.works_bring(lot) if a["follow"] == "front" else PackedStringArray()
 	if a["follow"] == "front":
 		print("on the way there: ", two)
-	# (`busy`: whoever is being gone through or read just now, whole and awake: from there it is not far to wherever their letter sends them)
+	# (`busy`: whoever is being gone through or read just now, or is in one of the bays, whole and awake: from there it is not far to wherever their letter sends them)
 	if a["follow"] == "busy":
-		var last := int(world.works_follow(lot, 0).get("lot", 0))
-		for n in range(last, maxi(last - 120, 0), -1):
-			var f: Dictionary = world.works_follow(lot, n)
-			if f.get("there", false) and f.get("at", "") in ["strip", "sorter"] and String(f.get("words", "")).begins_with("whole, awake"):
-				no = n
-				print("lot %d: %s" % [n, f["name"]])
+		for k in 240:
+			for desk in ["strip", "sorter", "interview", "gills", "undoer.a", "undoer.b", "header", "pull"]:
+				var d: Dictionary = world.works_desk(lot, desk)
+				var last := int(world.works_follow(lot, 0).get("lot", 0))
+				if d.get("state", "") != "works" and d.get("option", "") == "":
+					continue
+				for n in range(last, maxi(last - 160, 0), -1):
+					var f: Dictionary = world.works_follow(lot, n)
+					if f.get("there", false) and f.get("at", "") == desk and String(f.get("words", "")).begins_with("whole, awake"):
+						no = n
+						print("lot %d: %s" % [n, f["name"]])
+						break
+				if no != 0:
+					break
+			if no != 0:
 				break
+			# (nobody is in there just now: one waits for a moment)
+			world.live_on(0.5)
+			await game.get_tree().process_frame
 	var scales: Dictionary = world.works_desk(lot, "weigh")
 	var pics := []
 	var most := int(a.get("pics", "12"))
