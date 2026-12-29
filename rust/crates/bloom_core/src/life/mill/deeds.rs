@@ -392,7 +392,9 @@ impl Society {
         let lot = self.works.mills.at(l).and_then(|m| m.works.docket(t)).map_or(0, |d| d.lot);
         self.keeps_the_coat(l, hand, lot, &mut v);
         self.is_touched(who);
-        if x > 0.8 { self.is_written(l, t, Step::Emptied); }
+        // (whoever has been through the row has been emptied already)
+        let upstairs = self.works.mills.at(l).and_then(|m| m.page(lot)).is_some_and(|q| q.steps.iter().any(|x| x.1 == Step::Emptied));
+        if x > 0.8 { self.is_written(l, t, if upstairs { Step::CoatOff } else { Step::Emptied }); }
         if v.is_empty() { return; }
         let k = 20 + self.in_it(l, s).1.len().min(60) as u8;
         let w = self.makes(l, s, k, lot, It::Ware(Ware::Goods(v)));

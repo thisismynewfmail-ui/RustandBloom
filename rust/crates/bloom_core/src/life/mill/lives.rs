@@ -403,8 +403,10 @@ fn they_are_at_their_levers() {
     let g = st.soc.works.mills.plans.get(&y).expect("a plan").clone();
     let mut seen = 0;
     for (id, post) in &crew {
+        // (whoever has been on the list meanwhile, and has gone up the Line themselves, is not one of them any more)
+        let Some(h) = st.soc.works.mills.at(y).and_then(|m| m.hand(*id)) else { eprintln!("{:<10} does not work there any more", st.soc.p(*id).given); continue };
         // (whoever has gone to lend a hand has another lever before them just now)
-        let now = st.soc.works.mills.at(y).and_then(|m| m.hand(*id)?.at).map_or(post.as_str(), |s| g.posts[s as usize].id);
+        let now = h.at.map_or(post.as_str(), |s| g.posts[s as usize].id);
         let Some(at) = st.soc.lever_of(y, now).map(|x| x.0) else { continue };
         let Some(a) = st.get(*id) else { continue };
         let far = (a.pos - at).length();

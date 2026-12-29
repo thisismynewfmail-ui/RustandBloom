@@ -200,7 +200,7 @@ fn one_of_them_from_beginning_to_end() {
     // ---- and it is all there, in the order in which it was
     let page = st.soc.works.mills.at(l).and_then(|m| m.page_of(id)).expect("a page").clone();
     let has = |f: &dyn Fn(&Step) -> bool| page.steps.iter().position(|s| f(&s.1));
-    let order = [has(&|s| matches!(s, Step::In(_))), has(&|s| *s == Step::Hung), has(&|s| *s == Step::Emptied), has(&|s| *s == Step::Sorted(Letter::A)), has(&|s| matches!(s, Step::Lost(_))), has(&|s| matches!(s, Step::Fetched(_)))];
+    let order = [has(&|s| matches!(s, Step::In(_))), has(&|s| *s == Step::Emptied), has(&|s| *s == Step::Hung), has(&|s| *s == Step::CoatOff), has(&|s| *s == Step::Sorted(Letter::A)), has(&|s| matches!(s, Step::Lost(_))), has(&|s| matches!(s, Step::Fetched(_)))];
     assert!(order.iter().all(|o| o.is_some()) && order.windows(2).all(|w| w[0] < w[1]), "{:?}", page.steps);
     assert!(d.lines.iter().filter(|t| t.contains(": \u{201c}")).count() >= 12, "hardly a word was said");
     // ================================================================ and the other one

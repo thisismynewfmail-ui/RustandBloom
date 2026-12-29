@@ -174,7 +174,7 @@ impl Mill {
 /// own room. (`TRIAL=levers`, `trial::levers`, says where one could.)
 const BESIDE: &[(u8, &str, [f32; 2])] = &[
     (0, "lamps", [-2.5, -1.5]), (0, "graft", [-2.5, -3.0]), (0, "pull", [-3.0, -3.0]), (0, "strip", [-3.0, -3.0]), (0, "ladle", [-3.0, -1.5]), (0, "unwind", [-2.5, -1.5]), (0, "rebuild", [-2.0, -1.5]), (0, "pegs", [-2.5, -1.5]),
-    (1, "ladle", [-3.0, -1.0]), (1, "rebuild", [-3.0, -1.0]), (1, "pegs", [-2.5, -1.5]), (1, "locks", [2.4, -2.9]),
+    (1, "ladle", [-3.0, -1.0]), (1, "rebuild", [-3.0, -1.0]), (1, "pegs", [-2.5, -1.5]), (1, "locks", [2.4, -2.9]), (1, "porter", [-3.0, -1.5]),
 ];
 
 impl Society {

@@ -238,6 +238,8 @@ pub enum Step {
     Ended(St),
     /// this house had not got the time for them: on a lorry, and to which other one
     Sent(Place),
+    /// hat, coat and shoes: what they had with them had been taken off them upstairs, in the row
+    CoatOff,
 }
 /// A page of the ledger.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

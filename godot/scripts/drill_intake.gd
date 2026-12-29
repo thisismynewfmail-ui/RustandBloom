@@ -217,18 +217,25 @@ func _intake_hands() -> void:
 			w.live(true, 1.0)
 		w.works_let_go(lot, st)
 	# ---- off the belt
-	var there: Array = under._there("ware", "on", "row.belt")
-	if there.is_empty():
-		w.works_try_out(lot, "broker", "piece")
-		await d._wait(0.5)
-		there = under._there("ware", "on", "row.belt")
-	if d._check("something lies on the belt", not there.is_empty()):
-		var q: Dictionary = there[0]
+	var got := {}
+	for go in 6:
+		var there: Array = under._there("ware", "on", "row.belt")
+		if there.is_empty():
+			w.works_try_out(lot, "broker", "piece")
+			await d._wait(0.5)
+			there = under._there("ware", "on", "row.belt")
+		if there.is_empty():
+			continue
+		# (what is farthest from him has the longest way to go yet)
+		var q: Dictionary = there.back()
 		var own: Vector3 = w.works_spot(q["at"], true)
 		# (from the side on which there is room)
 		var off := Vector3(0, 0, -1.3) if own.z > (30.5 if under._black else 34.5) else Vector3(-1.3, 0, 0)
 		await under._under(q, off)
-		if d._check("one has it before one's eyes: %s" % ", ".join(PackedStringArray(q.get("names", []))), await under._on(int(q["tok"]), 0, 6.0)):
-			await under._press("use")
-			d._check("and it is in one's bag", await d._until(func(): return under._again(int(q["tok"])).is_empty(), 3.0))
+		if await under._on(int(q["tok"]), 0, 6.0):
+			got = q
+			break
+	if d._check("one has something on the belt before one's eyes: %s" % ", ".join(PackedStringArray(got.get("names", []))), not got.is_empty()):
+		await under._press("use")
+		d._check("and it is in one's bag", await d._until(func(): return under._again(int(got["tok"])).is_empty(), 3.0))
 	d._because(under._told())

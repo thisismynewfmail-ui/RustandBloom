@@ -414,8 +414,8 @@ fn the_score_is_told_what_there_is() {
                     took.sort_unstable();
                     put.sort_unstable();
                     assert_eq!(took, put, "{r}: {} with {n} things puts down what it has taken", o.1.id);
-                    // (there is one that wants one thing and nothing else: the rest is for whoever comes next)
-                    if o.1.id == "note" { assert_eq!(took.len(), n.min(1), "{r}: {} with {n} things", o.1.id); } else { assert_eq!(took, (0..n as u8).collect::<Vec<_>>(), "{r}: {} with {n} things", o.1.id); }
+                    // (there are two that want one thing and nothing else: the rest is for whoever comes next, or goes with them in one heap when they are let go)
+                    if matches!(o.1.id, "note" | "looked") { assert_eq!(took.len(), n.min(1), "{r}: {} with {n} things", o.1.id); } else { assert_eq!(took, (0..n as u8).collect::<Vec<_>>(), "{r}: {} with {n} things", o.1.id); }
                 }
             }
         }

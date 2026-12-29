@@ -718,7 +718,8 @@ impl<C: Slip + Default> Works<C> {
         // (a lorry brings so many as there is time for: whoever finds the gate taken where they go through one's pockets, or before Auntie, is ten or twelve minutes on the way all round the house before they come
         // past it again, and nobody has so much as said a word to them)
         let new = |strip: bool| self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && d.some && d.letter == Letter::None && d.clipped("strip") == strip }).count();
-        let (pockets, letter) = (new(false) + coming, new(true));
+        // (it is three minutes longer to the hooks by way of the row than straight down: two of those who stand there are not counted, or there is nobody at the hooks in the meantime)
+        let (pockets, letter) = (new(false) + coming - row.min(2), new(true));
         let hung = self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && d.some }).count() + coming;
         let nobodys = self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && !d.some && matches!(d.what, What::Body | What::Trunk) && !d.begun }).count();
         Low {
