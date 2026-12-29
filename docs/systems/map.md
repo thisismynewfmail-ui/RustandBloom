@@ -36,6 +36,9 @@ Whoever picks a place is told what is told of it (`place_story`), and that inclu
 Five pages (`PAGES` in `godot/scripts/ui/map.gd`), each a list of kinds with how many of them are on the map. Nothing chosen shows everything; a click shows only that kind, more clicks add more, a double click
 is that kind alone. The entries come from the same lists the map is drawn from, so a count cannot be wrong without the map being wrong.
 
+On the page *Places* stands what lies about in the country (`map_finds`), and with every town one has heard of its reclamation areas, where androids are taken apart (`yards_known`): each at its door, under the
+name that is written over it.
+
 ## Going there
 
 `Stage::quote` says how far it is by road, how long on foot, riding or in a coach, what that costs, and why one cannot go, if one cannot. `set_off` begins a `Trip`: everybody who follows the player, or
@@ -48,7 +51,7 @@ Nothing is saved while one is on the road (`godot/scripts/game.gd`, `keep`): the
 ## Adding to it
 
 * **A sort of settlement:** at the end of `Sort`, its picture in `world/glyph.rs` and `picture`, how it is recognised in `sort_of`, its size in the key (`_entry`).
-* **Something to find:** a line in `PLACES` in `godot/scripts/ui/map.gd` and in `map_finds`.
+* **Something to find:** a line in `PLACES` in `godot/scripts/ui/map.gd` and in `map_finds`, and its name in `FINDS` (`bloom_godot/src/bearings.rs`), which the drill holds against the key.
 * **A reason not to travel:** a line in `kept_from`, in words one would say to somebody.
 
 ## Do not

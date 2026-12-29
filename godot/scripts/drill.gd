@@ -1593,6 +1593,29 @@ func _map() -> void:
 	_push("key:towns:%d" % some[1])
 	await _wait(0.5)
 	_check("and once more for everything", m.places.all(func(p): return m._place_shown(p)))
+	# ---- what there is to find besides, and of that only where androids are taken apart
+	m.page = 1
+	await _wait(0.5)
+	_check("whatever there is to find has its line in the key", Array(BloomWorld.map_kinds()) == m.PLACES.keys())
+	var yards: Array = m.finds.filter(func(f): return f["kind"] == "reclaim")
+	_check("the reclamation areas of the towns one has heard of are on it, and no others (%d)" % yards.size(), yards.size() > 0 and yards.all(func(f): return m.places.any(func(p): return p["name"] in f["note"])))
+	_push("key:places:reclaim")
+	await _wait(0.5)
+	_check("one can have only those", m.PLACES.keys().all(func(k): return m._shown("places", k) == (k == "reclaim")))
+	# (from close by: seen from far off, the sign of the town lies over it)
+	var yard: Dictionary = yards.back()
+	m._go(Vector2(yard["at"].x, yard["at"].z))
+	m.want = 24.0
+	await _wait(1.2)
+	_push("find%d" % m.finds.find(yard))
+	_check("and choose one: %s. %s" % [m.pick.get("name", "nothing"), m.pick.get("note", "")], m.pick.get("at") == yard["at"])
+	await _wait(1.3)
+	_check("which stays chosen while the map is brought up to date", m.pick.get("at") == yard["at"])
+	m.pick = {}
+	_push("key:places:reclaim")
+	m.page = 0
+	_push("all")
+	await _wait(1.0)
 	_check("explorers are on it (%d parties)" % m._life_of("party"), m._life_of("party") > 0)
 	# ---- pins and addresses
 	var pins: int = w.map_pins().size()
