@@ -171,6 +171,8 @@ func _whoever(r: Rect2) -> void:
 		UI.ramp(self, f, Color("11161a"), Color("07090a"))
 	if (not _there or int(who["id"]) == 0) and who.has("lump"):
 		DroidCard.picture(self, f.grow(-18.0), who, world, 1.0 if who["on"] or int(who["id"]) == 0 else 0.5)
+	elif int(who["id"]) == 0:
+		_only_a_thing(Rect2(f.position + Vector2(0, 14), f.size - Vector2(0, 14)), who["what"])
 	# ---- a strip across the glass: what one is looking at
 	var tag := UI.snap(Rect2(f.position, Vector2(f.size.x, 20)))
 	draw_rect(tag, Color(0.02, 0.02, 0.03, 0.82))
@@ -206,6 +208,15 @@ func _whoever(r: Rect2) -> void:
 		UI.text(self, Vector2(b.position.x + 15.0, b.get_center().y + 5.5 + (i - (v.size() - 1) * 0.5) * 21.0), v[i], 16, UI.CYAN if say != "" and on else UI.DIM)
 
 
+## What is nobody, and no part of anybody: with the sign that it has on the shelves of the Store.
+func _only_a_thing(r: Rect2, what: String) -> void:
+	var px := minf(r.size.x, r.size.y)
+	if what == "frame":
+		UI.icon(self, r.get_center(), "hook", px * 0.5, Color(UI.DIM, 0.6))
+	else:
+		UI.emblem(self, r.get_center(), {"load": "cog", "cube": "cube"}.get(what, "box"), px * 0.62)
+
+
 ## The rail with whoever comes next: a zinc plate each, and the first of them at the gate. A press turns the glass to them.
 func _next(r: Rect2) -> void:
 	var y := r.position.y + 5.0
@@ -226,6 +237,8 @@ func _next(r: Rect2) -> void:
 		var f := Iron.docket(self, b, int(q["lot"]), q["kg"], q["letter"], int(q["clips"]), warm(id), int(q["id"]) == 0 or not q["on"])
 		if q.has("lump"):
 			DroidCard.picture(self, f.grow(-1.0), q, world, 1.0 if q["on"] else 0.55)
+		elif int(q["id"]) == 0:
+			_only_a_thing(f, q["what"])
 		hot(id, b, Callable(), "%s: %s. %s%s" % [q["name"], q["state"], sentence(q["means"]), "" if q["far"] <= 0.0 else ". Here in %s" % _secs(q["far"])])
 	if v.size() > most:
 		UI.emboss(self, Vector2(r.end.x - 4.0, r.position.y + 44), "+%d" % (v.size() - most), 14, 2, -1.0, _iron()["edge"], "label")

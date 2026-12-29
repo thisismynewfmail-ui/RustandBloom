@@ -302,9 +302,9 @@ func _on_it(b: Rect2, q: Dictionary, i: int) -> void:
 func _thing(f: Rect2, q: Dictionary) -> void:
 	if q.has("part"):
 		DroidCard.picture(self, f, q, world, 1.0 if q["on"] or int(q["id"]) == 0 else 0.6)
-	elif q.has("name") and q.has("kind"):
+	elif q.has("thing"):
 		var s := minf(f.size.x, f.size.y)
-		UI.stack(self, Rect2(f.get_center() - Vector2(s, s) * 0.5, Vector2(s, s)), q, world)
+		UI.stack(self, Rect2(f.get_center() - Vector2(s, s) * 0.5, Vector2(s, s)), q["thing"], world)
 	else:
 		# (iron, by the kilo: a heap of it)
 		UI.emblem(self, f.get_center(), {"metal": "cog", "plates": "bricks", "cubes": "cube"}.get(board, "box"), minf(f.size.x, f.size.y) * 0.62)

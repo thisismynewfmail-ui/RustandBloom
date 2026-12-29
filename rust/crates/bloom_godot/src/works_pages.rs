@@ -18,6 +18,7 @@ use bloom_core::life::mill::own_hands::{Caller, Counter, Desk, JAM};
 use bloom_core::life::mill::shop::{as_goods, Goods, BOARDS};
 use bloom_core::life::mill::wall::{By, Card, GROUNDS};
 use bloom_core::life::mill::{Dial, It};
+use bloom_core::life::item::Stack;
 use bloom_core::life::person::{Id, PLAYER};
 use bloom_core::life::stage::Stage;
 use bloom_core::time::DAY;
@@ -87,10 +88,14 @@ fn of_key(k: &GString) -> Option<Goods> {
     let n: u32 = b.parse().ok()?;
     Some(match a { "part" => Goods::Part(n), "who" => Goods::Somebody(n), "no" => Goods::Ticket(n), _ => return None })
 }
+/// Something that is no part of anybody, as it lies in a slot: under a name of its own (`thing`), for `id` is whose it is on these pages, and there it is what it is.
+fn thing(s: &Stack) -> VarDictionary {
+    vdict! { "thing" => &stack_dict(s) }
+}
 fn have(st: &Stage, h: &Have) -> VarDictionary {
     let mut d = match (h.who, &h.lump) {
         (0, Some(x)) => part_dict(*x),
-        (0, None) => match h.what { Brought::Slot(i) => st.soc.p(PLAYER).bag.slots.get(i).and_then(|s| s.as_ref()).map_or_else(VarDictionary::new, stack_dict), _ => VarDictionary::new() },
+        (0, None) => match h.what { Brought::Slot(i) => st.soc.p(PLAYER).bag.slots.get(i).and_then(|s| s.as_ref()).map_or_else(VarDictionary::new, thing), _ => VarDictionary::new() },
         (id, _) => st.soc.p(id).droid.as_deref().map_or_else(VarDictionary::new, |b| { let mut d = head_dict(b); d.set("tall", b.tall()); d }),
     };
     let slot = if let Brought::Slot(i) = h.what { i as i64 } else { -1 };
@@ -106,7 +111,7 @@ fn shown(st: &Stage, l: Place, s: &Shown) -> VarDictionary {
         (0, Some(x)) => part_dict(*x),
         (0, None) => {
             let it = if let Goods::Ticket(no) = q.what { st.soc.works.mills.at(l).and_then(|m| m.store.iter().find(|o| o.no == no)) } else { None };
-            match it.map(|o| &o.it) { Some(It::Ware(w)) => as_goods(w).first().map_or_else(VarDictionary::new, stack_dict), _ => VarDictionary::new() }
+            match it.map(|o| &o.it) { Some(It::Ware(w)) => as_goods(w).first().map_or_else(VarDictionary::new, thing), _ => VarDictionary::new() }
         }
         (id, _) => st.soc.p(id).droid.as_deref().map_or_else(VarDictionary::new, |b| { let mut d = head_dict(b); d.set("tall", b.tall()); d }),
     };

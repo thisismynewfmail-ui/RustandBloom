@@ -151,8 +151,8 @@ func _with(r: Rect2) -> void:
 		UI.ramp(self, f, Color("11161a"), Color("07090a"))
 		if q.has("part"):
 			DroidCard.picture(self, f.grow(-10.0), q, world, 1.0 if q["on"] or who <= 0 else 0.5)
-		else:
-			UI.stack(self, f.grow(-26.0), q, world)
+		elif q.has("thing"):
+			UI.stack(self, f.grow(-26.0), q["thing"], world)
 	var c := Vector2(r.end.x - 70.0, r.position.y + 74.0)
 	Iron.clock(self, c, 60.0, _kg, 250.0 if _kg < 236.0 else 1000.0, house)
 	var y := f.end.y + 10.0
@@ -177,8 +177,8 @@ func _with(r: Rect2) -> void:
 		var e := _cell(l)
 		if h.has("part"):
 			DroidCard.picture(self, e.grow(-2.0), h, world, 1.0 if h["on"] or int(h["id"]) <= 0 else 0.5)
-		else:
-			UI.stack(self, e.grow(-3.0), h, world)
+		elif h.has("thing"):
+			UI.stack(self, e.grow(-3.0), h["thing"], world)
 		var x := e.end.x + 9.0
 		UI.text(self, Vector2(x, l.position.y + 21), h["name"], 15, NAME, "label", 0, l.end.x - x - 62.0)
 		UI.text(self, Vector2(x, l.position.y + 40), h["why"] if h["why"] != "" else sentence(h["state"]), 13, LACK if h["why"] != "" else SUB, "text", 0, l.end.x - x - 8.0)
