@@ -145,6 +145,6 @@ impl BloomWorld {
         let (Some(c), Some((_, _, stops))) = (caged(q, h.room, h.now), q.cage()) else { return VarDictionary::new() };
         let mid = ((c.lo + c.hi) * 0.5).with_y(c.y);
         let at = |p: Vec3| conv::v3(h.room.transform_point3(p));
-        vdict! { "mid" => at(mid), "door" => at(mid + c.out * 2.3), "goes" => c.goes, "open" => c.open, "stops" => &stops.iter().map(|f| *f as f32 + 1.0).collect::<PackedFloat32Array>() }
+        vdict! { "mid" => at(mid), "door" => at(mid + c.out * 1.75), "goes" => c.goes, "open" => c.open, "stops" => &stops.iter().map(|f| *f as f32 + 1.0).collect::<PackedFloat32Array>() }
     }
 }

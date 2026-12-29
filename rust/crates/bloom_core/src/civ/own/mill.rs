@@ -328,6 +328,8 @@ fn foundry(k: &mut Work, h: &House, q: &Skin) {
     k.hollow(t, h.hall, h.hall);
     k.floor(t, h.hall - 1, |x, z| if hash01(9, &[x as i64, z as i64]) < 0.2 { ASH } else { q.deck });
     for x in t.0..=t.2 { k.put(x, h.hall, t.3 + 1, WARNED); }
+    // (and a step at the end of it, two wide, so that whoever goes down to him comes up again without having to climb)
+    for x in if h.kuro { [t.0, t.0 + 1] } else { [t.2 - 1, t.2] } { k.put(x, h.hall, t.3, st(STEEL_DARK, shape::STAIR + S as u16)); }
     // girders under the slab
     for z in (3..h.d - 2).step_by(6) { for x in 1..h.w - 1 { k.put(x, low - 1, z, st(q.edge, 0)); } }
     for x in [h.sh.0 - 1, h.sh.2 + 1] { for z in 1..h.d - 1 { k.put(x, low - 1, z, st(q.edge, 0)); } }

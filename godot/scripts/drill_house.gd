@@ -60,7 +60,7 @@ func _house_cage() -> void:
 		if not d._check("it takes one along: from %.1f to %.1f, and never more than %.2f m off its floor" % [y, own.call().y, off[0]], got and off[0] < 0.4):
 			return
 		p.look_at_point(w.works_cage()["door"] + Vector3(0, 1.6, 0))
-		var out := func() -> bool: var q: Dictionary = w.works_cage(); return Vector2(q["mid"].x - w.player_spot().x, q["mid"].z - w.player_spot().z).length() > 1.9
+		var out := func() -> bool: var q: Dictionary = w.works_cage(); return Vector2(q["mid"].x - w.player_spot().x, q["mid"].z - w.player_spot().z).length() > 1.4
 		if not d._check("and one walks out again", await _walk(6.0, out) and absf(own.call().y - roundf(own.call().y)) < 0.2):
 			d._because("I am at %s, and it is at %s" % [own.call(), w.works_spot(w.works_cage()["mid"], true)])
 			return
