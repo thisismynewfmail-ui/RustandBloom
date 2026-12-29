@@ -27,6 +27,8 @@ var _wheel_t := 0.0
 var _mute := {}  # who has no breath left for words, and until when
 ## everything weapons say, and whoever they are used on: `arms_noise.gd` has all of it, and is told of it by `blaze.gd`
 var arms: Node3D = preload("res://scripts/arms_noise.gd").new()
+## the band of the great works, that plays by what happens there: as long as it does nobody else plays
+var band: Node3D = preload("res://scripts/works_band.gd").new()
 
 
 func _ready() -> void:
@@ -58,6 +60,8 @@ func _ready() -> void:
 	arms.ears = self
 	arms.game = game
 	add_child(arms)
+	band.game = game
+	add_child(band)
 
 
 ## Nothing, if it is still being made: ask again in a moment. (None is made here. A gust of wind takes as long as three pictures.)
@@ -262,7 +266,9 @@ func _air(dt: float) -> void:
 		a = game.world.air()
 	var open: float = a.get("open", 0.0)
 	arms.air(open)
-	arms.mill.place(a.get("mill", {}))
+	var mill: Dictionary = a.get("mill", {})
+	mill["band"] = band.plays()
+	arms.mill.place(mill)
 	if game.playing:
 		var m: Array = game.world.mill_heard()
 		arms.mill.hear(m[0], m[1], m[2])
@@ -346,6 +352,8 @@ func _score(dt: float) -> void:
 		_want = "9"
 	elif game.world:
 		_want = game.world.score()
+	if band.plays():
+		_want = ""
 	if _want != _have:
 		_music.volume_db = move_toward(_music.volume_db, -50.0, dt * 22.0)
 		if _music.volume_db > -45.0 and _music.playing:

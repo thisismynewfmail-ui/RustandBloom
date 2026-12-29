@@ -1,8 +1,8 @@
 # The music of the great works
 
-**Code:** `sound/great.rs` and the files in `sound/great/`; the clock, `rust/crates/bloom_mill/src/pulse.rs`; as pictures, numbers and files,
-`rust/crates/bloom_core/examples/band/main.rs`.
-**Seen in the game:** it is heard, wherever a great works is near.
+**Code:** `sound/great.rs` and the files in `sound/great/`; the clock, `rust/crates/bloom_mill/src/pulse.rs`; in the game, `bloom_godot/src/mill_band.rs` and `godot/scripts/works_band.gd`; as pictures,
+numbers and files, `rust/crates/bloom_core/examples/band/main.rs`.
+**Seen in the game:** it is heard, wherever a great works is near; with `band=1` on the command line in the works of any town, and before the game.
 
 ## The idea
 
@@ -83,6 +83,27 @@ It stands over every one of them in the score. In short:
 | the lift | out of a loudspeaker | the tune as one has it played to one when one buys gloves |
 | below, behind | bows, water, a belt | whole tones that never arrive; one is to walk faster |
 
+## In the game
+
+`MillBand` in `bloom_godot/src/mill_band.rs` tells the band twice in every beat how things stand (`band_stands`): where one is, how much of the house runs, what is at work beside one and what comes down there within three
+seconds, who hangs within thirty-four metres and how each of them speaks, whether anybody looks for one or is after one, whether somebody one has brought there oneself is on the Line. The band plays on a thread of its own,
+three quarters of a second ahead. What it has played goes on to fourteen tapes, ten for its voices and four for those who sing nearest, and `godot/scripts/works_band.gd` has a player for each. All of them begin at the same moment and
+are filled at the same moment; how loud each is is said anew in every picture, so one hears a change of mind at once, though the notes were made a moment ago.
+
+The sound card and the house have clocks that do not agree. `sound/great/keeps.rs` makes every half beat a hair longer or shorter, so that the drum falls with the press; if the two have come apart (somebody has slept) it breaks off and
+comes in with the next bar. When the world stands still because a window is open, the music stands still with it, in the middle of a note.
+
+Whoever knows of something that has to be heard once says so: `mill_band::says(Has::Bought)` in Rust, `ears.band.hears("fetched", who)` in a script. Everything belongs to the slider for music. Where the band
+plays nobody else does: not the people's tunes (`godot/scripts/sounds.gd`), and not the great heart, the hum and the choir that the works of a town have as noises (`godot/scripts/mill_noise.gd`).
+
+In the works of a town no walls move. There the band plays the same halls by the machine one stands beside (`beside` in `sound/great/place.rs`), without the stroke, and the house stays in its key (`Band::of_a_town`).
+
+`band=drill` walks through a works by itself and says in every place which voices sound there, how loud, and how far beside the beat (`godot/scripts/drill_band.gd`):
+
+```
+godot --headless --path godot -- play band=drill seed=5 culture=2 hour=14
+```
+
 ## Nothing is heard twice
 
 A phrase is worked out from four numbers (which house, which day, which phrase it is, which hall), so it is the same whenever somebody asks for it, and nothing about it has to be saved. No two are alike,
@@ -127,4 +148,4 @@ The numbers beside it say how loud it is as one hears it (it is meant to be abou
 
 They say that every phrase of twenty minutes in every hall can be played; that within an hour nothing is played twice; that every note ends; that there is no seam where one half of a beat is joined to the next;
 that it is never too loud and never dead; that nobody sings who does not hang there; that a hunt is heard with the next beat, a new hall with the next bar, and a blow when it falls; and that all of it goes by
-the clock of the house, whatever somebody does at the wheel.
+the clock of the house, whatever somebody does at the wheel, with a sound card that runs a thousandth too fast.

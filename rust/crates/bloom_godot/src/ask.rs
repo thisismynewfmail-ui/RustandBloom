@@ -47,6 +47,13 @@ impl BloomWorld {
     /// The nearest place where androids are taken apart, as far as its noise carries: the middle of its ground, how far off that is, and how far one is inside: 0 in the
     /// street, a little in its yard, 1 under its roof or under the ground it stands on.
     fn mill_near(&self, p: Vec3, open: f32) -> Option<(Vec3, f32, f32)> {
+        self.mill_seen(p, open).map(|m| (m.0, m.1, m.2))
+    }
+    /// The same from wherever one looks, and which of the kinds of works it is (`civ/own/machina.rs`).
+    pub(crate) fn mill_by(&self, p: Vec3) -> Option<(Vec3, f32, f32, u16)> {
+        self.mill_seen(p, self.light_at(conv::v3(p)).w)
+    }
+    fn mill_seen(&self, p: Vec3, open: f32) -> Option<(Vec3, f32, f32, u16)> {
         let l = self.land.as_ref()?;
         let t = l.map_at(p.x.floor() as i32, p.z.floor() as i32)?;
         let all = t.lots.iter().enumerate().filter(|(i, q)| bloom_core::civ::own::machina::unmakes(q.order.arch) && l.stands((t.place, *i as u16)));
@@ -54,7 +61,7 @@ impl BloomWorld {
             let (w, d) = q.stand.span();
             let mid = Vec3::new(q.stand.x as f32 + w as f32 * 0.5, q.stand.y as f32, q.stand.z as f32 + d as f32 * 0.5);
             let out = (p.x - mid.x).abs() > w as f32 * 0.5 || (p.z - mid.z).abs() > d as f32 * 0.5;
-            (mid, mid.distance(p), if out { 0.0 } else if open < 0.25 || p.y < mid.y - 1.5 { 1.0 } else { 0.3 })
+            (mid, mid.distance(p), if out { 0.0 } else if open < 0.25 || p.y < mid.y - 1.5 { 1.0 } else { 0.3 }, q.order.arch)
         })
         .filter(|q| q.1 < 190.0)
         .min_by(|a, b| a.1.total_cmp(&b.1))

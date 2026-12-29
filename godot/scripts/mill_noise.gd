@@ -569,7 +569,8 @@ func _house(dt: float) -> void:
 	var near := _t - _heart < 2.6
 	for n: String in BEDS:
 		var want: float = lerpf(BEDS[n][0], BEDS[n][1], deep) * _in * _breath * (run if n != "arm.on.mill.choir" else 1.0)
-		if near and n.ends_with("heart"):
+		# (and where a band plays it has the heart, the hum and whoever sings itself: `works_band.gd`)
+		if near and n.ends_with("heart") or _where.get("band", false):
 			want = 0.0
 		var p: AudioStreamPlayer = _beds.get(n)
 		if p == null:

@@ -23,6 +23,7 @@ mod lid;
 mod marks;
 mod mill;
 mod mill_air;
+mod mill_band;
 mod mill_ear;
 mod mill_hall;
 mod mill_growth;

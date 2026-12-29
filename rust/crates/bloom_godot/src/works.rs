@@ -1018,8 +1018,23 @@ fn as_one_sees(l: &Lump) -> PersonLook {
     p
 }
 
+/// A machine that has somebody in hand, for whoever has to know what comes down there next (`mill_band.rs`): which station that is, which of its jobs, its score, how far into it it is, how fast that goes, and where it stands.
+pub(crate) struct AtWork<'a> {
+    pub make: &'static str,
+    pub st: u32,
+    pub turn: u64,
+    pub score: &'a Score,
+    pub t: f32,
+    pub rate: f32,
+    pub at: Vec3,
+}
+
 // ------------------------------------------------------------------------------------------ for whoever has a hand there (`works_hand.rs`)
 impl Works {
+    /// Everything that is at work in the houses that are near.
+    pub(crate) fn at_work(&self) -> impl Iterator<Item = AtWork<'_>> + '_ {
+        self.houses.iter().flat_map(|h| &h.all).filter_map(|o| o.run.as_ref().map(|r| AtWork { make: o.make.id, st: o.st as u32, turn: r.turn, score: &r.score, t: r.t, rate: o.rate, at: o.mid() }))
+    }
     /// Every house in sight, and all that is under way in it.
     pub(crate) fn in_sight(&self) -> impl Iterator<Item = (Here<'_>, &Ways)> + '_ {
         self.houses.iter().map(|h| (h.here(), &h.ways))
