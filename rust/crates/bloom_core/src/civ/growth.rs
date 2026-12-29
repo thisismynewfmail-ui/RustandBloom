@@ -76,7 +76,7 @@ pub struct Hint<'a> {
 
 impl<'a> Planner<'a> {
     /// Take up the plan of a town that stands already.
-    fn again(map: &'a Map, s: &'a Settlement, t: &Town, seed: u64) -> Planner<'a> {
+    pub(super) fn again(map: &'a Map, s: &'a Settlement, t: &Town, seed: u64) -> Planner<'a> {
         let q = match t.kind { Kind::Capital => 21, Kind::Town => 15, Kind::Village => 10, _ => 7 };
         Planner { map, s, t: t.clone(), r: Rng::new(seed), good: (1.0, 0.0), squares: vec![(s.x, s.z, q)], lanes: t.streets.iter().copied().collect(), later: true }
     }
@@ -549,7 +549,7 @@ impl<'a> Planner<'a> {
     }
 
     /// Lamps and odds and ends along a new lane.
-    fn furnish_lanes(&mut self, lanes: &[Street]) {
+    pub(super) fn furnish_lanes(&mut self, lanes: &[Street]) {
         let modern = matches!(self.s.culture, METRO | KURO);
         let mut walked = self.r.range(0.0, 8.0);
         for s in lanes {
@@ -603,7 +603,7 @@ fn difference(t: &Town, p: Planner) -> Growth {
 }
 
 /// The ground whose tiles are not what they were, for feathering.
-fn built(t: &Town, p: &Planner) -> Vec<usize> {
+pub(super) fn built(t: &Town, p: &Planner) -> Vec<usize> {
     (0..t.tile.len()).filter(|i| t.tile.at(*i) != p.t.tile.at(*i) && p.t.tile.at(*i) != WILD).collect()
 }
 

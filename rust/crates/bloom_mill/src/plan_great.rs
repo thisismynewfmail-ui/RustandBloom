@@ -92,7 +92,7 @@ fn runs(id: &str, make: &str) -> Runs {
         ("clasp.d" | "clasp.e" | "clasp.f" | "clasp.g" | "last.b" | "last.c", _) => Runs::Heads(1),
         ("rasp.a" | "rasp.b" | "store", _) => Runs::Staff,
         (_, "weigh" | "receive" | "sorter" | "interview" | "tally" | "undoer" | "header" | "drain" | "exam" | "wipe" | "quiet" | "hopper" | "cuber" | "furnace" | "forge" | "magnet" | "broker") => Runs::Heads(1),
-        (_, "crossing" | "fitting" | "parlour" | "proof" | "graver" | "pickup" | "tower" | "old" | "points" | "control" | "matron" | "tailor") => Runs::Heads(1),
+        (_, "crossing" | "fitting" | "parlour" | "proof" | "graver" | "pickup" | "tower" | "old" | "points" | "control" | "matron" | "tailor" | "tuner") => Runs::Heads(1),
         (_, "hang" | "strip" | "pull" | "lamps" | "unwind" | "rebuild" | "graft" | "book" | "mangle" | "ladle" | "porter" | "locks") => Runs::Staff,
         _ => Runs::Nobody,
     }

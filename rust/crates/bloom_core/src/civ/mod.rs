@@ -13,6 +13,7 @@ pub mod husk;
 pub mod land;
 pub mod lately;
 pub mod mover;
+pub mod moves;
 pub mod names;
 pub mod own;
 pub mod phrase;

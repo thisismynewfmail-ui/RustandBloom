@@ -344,10 +344,10 @@ pub fn riders(n: u8) -> Vec<Rider> {
     let b = if g.kuro { 37.6 } else { 29.2 };
     let r = if g.kuro { 3.6 } else { 5.0 };
     vec![
-        Rider { id: "matron.a", points: vec![at(22.8 + i, 27.6, 6.75), at(22.8 + i, 72.0, 6.75)], wide: 0.85, up: 0.2, down: 1.5 },
+        Rider { id: "matron.a", points: vec![at(22.8 + i, 27.6, 6.75), at(22.8 + i, 72.0, 6.75)], wide: 0.85, up: 0.2, down: 1.65 },
         Rider { id: "matron.b", points: vec![at(b, 40.6, -0.3), at(b, if g.kuro { 64.0 } else { 79.0 }, -0.3)], wide: 0.9, up: 0.2, down: 3.6 },
-        Rider { id: "tailor", points: vec![at(66.5 - i, 27.0, 6.4), at(66.5 - i, 73.0, 6.4)], wide: 0.72, up: 0.25, down: 1.25 },
-        Rider { id: "tuner", points: (0..=24).map(|k| (k as f32 * 15.0).to_radians()).map(|t| at(46.0 + r * t.cos(), 54.0 + r * t.sin(), 12.1)).collect(), wide: 0.7, up: 0.2, down: 1.5 },
+        Rider { id: "tailor", points: vec![at(66.5 - i, 27.0, 6.75), at(66.5 - i, 73.0, 6.75)], wide: 0.72, up: 0.2, down: 1.6 },
+        Rider { id: "tuner", points: (0..=24).map(|k| (k as f32 * 15.0).to_radians()).map(|t| at(46.0 + r * t.cos(), 54.0 + r * t.sin(), 12.1)).collect(), wide: 0.7, up: 0.3, down: 1.65 },
     ]
 }
 /// The dirs of the compass, as they are used here, so that nobody has to think it over: the street lies to the north of the house's own room.

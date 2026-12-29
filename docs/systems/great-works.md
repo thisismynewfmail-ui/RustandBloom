@@ -5,9 +5,11 @@ by the beat: `bloom_mill/src/gears.rs`, on the clock of `bloom_mill/src/pulse.rs
 `bloom_mill/src/plinth.rs`. A house of that size with nobody in it, to try things out: `bloom_mill/src/toy_great.rs` and `bloom_mill/examples/balance.rs`.
 Where all of it stands: `civ/own/great.rs`, with `civ/own/great/numbers.rs`, `civ/own/great/rails.rs` and `civ/own/great/course.rs` beside it, and every way as points in `civ/own/great/ways.txt`.
 What it is built of: `civ/own/great/hall.rs` (the hall with its two walls, and what hangs in it), `civ/own/great/back.rs` (the second house behind the boxes: alleys, towers, stairs), `civ/own/great/under.rs`,
-`civ/own/great/roof.rs`, `civ/own/great/front.rs`, `civ/own/great/black.rs` (roof and front in Kurogane), `civ/own/great/rooms.rs` (racks, counters, desks), `civ/own/great/lamps.rs`. How one gets about in it: `civ/own/great/walk.rs`.
+`civ/own/great/roof.rs`, `civ/own/great/front.rs`, `civ/own/great/black.rs` (roof and front in Kurogane), `civ/own/great/rooms.rs` (racks, counters, desks), `civ/own/great/lamps.rs`, `civ/own/great/afar.rs` (what one
+sees of it from the hills). How one gets about in it: `civ/own/great/walk.rs`.
 Its two lines in the table of all buildings, and who has one: `civ/own/great/kinds.rs`. What has to hold of all that: `civ/own/great/tests.rs`.
-How it looks: `rust/crates/bloom_godot/src/great.rs` (what is known of such a house), `rust/crates/bloom_godot/src/great_stroke.rs` (the moment in which its walls move, heard and felt),
+Where a capital that stands already gets ground for one: `civ/moves.rs`.
+How it looks: `rust/crates/bloom_godot/src/great.rs` (what is known of such a house), `rust/crates/bloom_godot/src/great_house.rs` (how that is put together out of all of the above), `rust/crates/bloom_godot/src/great_stroke.rs` (the moment in which its walls move, heard and felt),
 `rust/crates/bloom_godot/src/great_shade.rs` (its great lamp), `rust/crates/bloom_mill/src/fall.rs` (when who falls), `Dusk` in `rust/crates/bloom_mill/src/hall.rs` (its light), `rust/crates/bloom_mill/src/coarse.rs` (what is seen of a
 machine from afar). To try that in: `rust/crates/bloom_godot/src/mill_hall.rs`, `godot/scripts/studio_hall.gd`.
 **Seen in the game:** one in each of the two metropolises. Every other town has a works as it always was, and that is on [its own page](scrap-works.md); read it first, for nearly
@@ -66,6 +68,9 @@ It is a kind of building of its own, `GREAT_WORKS` in Meridian and `GREAT_YARD` 
 capital has it **in place of** the works that every town has, never beside it, and it chooses its ground before anybody else (`Planner::great_yard`, `civ/lately.rs`): it takes as much as fifteen houses, and so the two capitals are a
 little larger than they were (`radius`, `civ/town.rs`). Nobody ever builds a second one.
 
+A capital that was laid out before there were any gets ground for one afterwards (`moves::finds_ground`): farther out than anything else in town, on a larger sheet if it has to be, on nobody's lot, garden, road or landmark, and under
+the number of the works that stood there until then, so that whoever has to do with that house has to do with it still. The street round it is joined to the others, and where the old one stood there is grass.
+
 ## How one gets about
 
 There are four stairs, two to a wall: one at the back, one by the street, and all four go from the lowest floor to the street. From one wall to the other one gets on five floors only: through the front rooms, round under the
@@ -74,6 +79,42 @@ so whoever wants to get somewhere in there is told the landings they come by (`w
 many places had to be tried at the most.
 
 Whoever lays a belt anew should look at that test as well: a belt at the height of one's chest is a wall for whoever walks. Where one has to cross an alley it goes over people's heads, or it lies in the floor.
+
+## Where everybody stands
+
+Both walls are seven boxes wide, columns A to G from the street to the fires, and eight storeys high. An empty box is taken by its neighbour, which is larger than one, or by the room of a press, which is three storeys high. `.a`, `.b` are
+several of the same make; whoever is built into one of a town works runs its heir here.
+
+The left wall: down it go those who have been given up. Read it from the top, and from the left to the right.
+
+| | A | B | C | D | E | F | G |
+|---|---|---|---|---|---|---|---|
+| **street** | `porter` | `magpie` | `rattle` | `locks` | `broker` | `receive` | `hang.a` |
+| **-7** | `strip.a` | `strip.b` | `sorter.a` | `sorter.b` | `interview.a` | `interview.b` | `hang.c` |
+| **-14** | `undoer.a` | `undoer.b` | `undoer.c` | `pull` | `exam.b` |  |  |
+| **-21** | `headline` | `header.a` | `header.b` | `header.c` | `header.d` | `copyist` |  |
+| **-28** | `exam.a` | `wipe.a` | `drain.a` | `drain.b` | `drain.c` | `drain.d` | `quiet` |
+| **-35** |  |  | `wipe.b` | `lamps.a` | `lamps.b` | `lamps.c` | `unwind.d` |
+| **-42** |  |  | `scullery.a` | `scullery.b` | `unwind.a` | `unwind.b` | `unwind.c` |
+| **-49** |  |  | `cuber.a` | `cuber.b` | `mangle` | `jaws` | `shredder` |
+
+The right wall: up it comes what has been made of them. Read it from the bottom.
+
+| | A | B | C | D | E | F | G |
+|---|---|---|---|---|---|---|---|
+| **street** | `graver.b` | `graver.a` | `round` | `proof.b` | `proof.a` |  | `crossing.d` |
+| **-7** | `rasp.c` | `saddler.a` | `saddler.e` | `rasp.e` | `clasp.h` |  | `rebuild.a` |
+| **-14** | `parlour` | `saddler.b` | `clasp.a` | `rasp.d` | `saddler.d` | `rasp.b` | `scullery.c` |
+| **-21** | `saddler.c` | `graft.a` | `crossing.a` | `fitting` | `crossing.b` | `crossing.c` | `clasp.g` |
+| **-28** | `graft.b` | `harp` | `clasp.c` | `last.b` | `last.d` | `rasp.a` | `clasp.f` |
+| **-35** |  |  | `clasp.d` | `last.c` | `husk.b` | `last.a` | `clasp.e` |
+| **-42** |  |  | `wipe.c` | `husk.d` | `husk.c` | `clasp.b` | `husk.a` |
+| **-49** |  |  | `stand.1` | `stand.2` | `stand.3` | `stand.4` | `stand.5` |
+
+Nowhere on the walls: the scales `weigh.a` (for whoever is brought by the door) and `weigh.b` (in the lane, for the lorries), `hang.b`, `pickup`, `store`, `tally` at the street; `gills` under the square; the three ushers on the Knife Edge;
+`hat` on the roof; `points` on the mast, `regulator` in the window; `matron.a`, `matron.b`, `tailor` and `tuner` on rails of their own; `control` in the cabin; `hopper.a` and `hopper.b` in the second house, over the presses' oil; and on
+the floor `press.w` and `press.e` (Monday and Tuesday), `book`, `forge.a`, `forge.b`, `magnet`, the two `ladle` and the two `cast`, `furnace.a`, `furnace.b`, `old` between them, and `two` in a corner by itself. `lane`, `lorry`, `tank` and `lock`
+are only places.
 
 ## Who goes where
 
@@ -98,6 +139,44 @@ washed, and is worth something or goes into the crop.
 
 **What nobody buys** goes round again: at four o'clock whatever stands in the window and has not been sold goes back on a table (`four_o_clock`). Whoever is in the brass is told back out of it, and
 whoever has kept her own head goes over the Edge once more and up another road. How often, is a number on the board of the house (`Board::anew`).
+
+## The seven roads
+
+Each begins at the fires and goes up a storey and one box nearer to the street with every stroke, and each is a workshop that looks like no other. A table for two stops in every box that has anything to do for what is being made, and is let by at the others.
+
+| road | its boxes, from the bottom up | what is made there, an hour |
+|---|---|---|
+| 1, the Kennels | Backs (`husk.a`), Flanks (`last.a`), Blanks (`last.d`), The Fitting Room (`fitting`), Lids (`clasp.a`), Baskets (`saddler.a`) | hound 4, burden 3, scout 2, orderly 2, post 1 |
+| 2, the Plate Room | Handles (`clasp.b`), Plates (`husk.b`), The Lasts (`last.b`), Eyes Behind (`crossing.a`), Seams (`saddler.b`), Gloss (`rasp.c`) | shellback 8, brolly 7, hindsight 3 |
+| 3, the Parlour | Shoulders (`husk.c`), Little Roofs (`last.c`), Bolts (`clasp.c`), The Pots (`graft.a`), The Show House (`parlour`) | doorward 4, nightwatch 3, journeyman 2, wireless 3 |
+| 4, the Mews | Spines (`husk.d`), Folded Hands (`clasp.d`), The Harp (`harp`), Saddles (`saddler.c`) | roadster 6, backbone 8 |
+| 5, the Proof House | Grips (`clasp.e`), Triggers (`rasp.a`), Sights (`crossing.b`), The Governor (`rasp.d`), Oil and Cell (`saddler.e`) | sidearm 6, longeye 2, helve 8 |
+| 6, the Lamp Room | Shelter (`clasp.f`), The Crossing (`crossing.c`), Cases (`saddler.d`), Glass (`rasp.e`) | lantern 5, lodestar 3, valuer 2 |
+| 7, the Glovers | Handshake (`clasp.g`), The File (`rasp.b`), Thimbles (`clasp.h`) | latchkey 7, stitch 5, stick 6 |
+
+What each of them asks of every box stands in `MADE` (`plan_great_roads.rs`): one option for every stop, or none; which places of the proving floor it goes to; whether somebody's head or their glass goes into it.
+
+## The ways
+
+Five hundred, by what goes along them:
+
+| | how many | metres | |
+|---|---|---|---|
+| Belt | 82 | 1,132 | limbs, plates, what is made of them |
+| Chute | 34 | 448 | the same, downwards |
+| Cups | 80 | 1,293 | heads: the river, and what leads to it and away from it |
+| Drop | 37 | 507 | the rows and the piers: they go with the left wall |
+| Drop | 40 | 671 | the roads: they go with the right wall |
+| Lift | 18 | 219 | the same, upwards |
+| Lift | 4 | 17 | on the Knife Edge, up and down |
+| Lift | 3 | 21 | under it, down the shaft |
+| Line | 2 | 237 | hands and washing on a line |
+| Pipe | 3 | 203 | cells and coils, through a tube |
+| Plate | 8 | 89 | whoever stands on their own feet, and is taken along |
+| Rail | 33 | 173 | the switches and crossings that both have in common |
+| Rail | 115 | 1,433 | people in frames |
+| Rail | 35 | 173 | tables for two |
+| Wire | 6 | 193 | coats, tickets, what somebody had with them |
 
 ## The stroke
 

@@ -104,7 +104,7 @@ impl Placed {
                 roof: b.roof,
                 taper: b.taper,
                 windows: b.windows,
-                glow: false,
+                glow: b.glow,
             });
         }
     }

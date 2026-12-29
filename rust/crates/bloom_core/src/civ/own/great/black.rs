@@ -87,6 +87,7 @@ fn slab(p: &mut Pen) {
         p.fill([39, 53], [TOP + 1, TOP + 3], [b, b + 3], IRON_WEEP);
         p.fill([40, 52], [TOP + 1, TOP + 3], [b + 1, b + 2], EMBER);
         p.fill([40, 52], [TOP + 2, TOP + 3], [b + 1, b + 2], AIR);
+        p.k.smoke(45, TOP + 4, b + 1);
     }
     // under it four beams for the wheels, a long way down
     for b in [42, 50, 58, 66] { p.fill([34, 58], [22, 23], [b, b + 1], st(STEEL_DARK, shape::BEAM_X)); for a in [38, 46, 54] { for y in 23..TOP { if (y + a) % 9 != 0 || y > 30 { p.put(a, y, b, st(STEEL_DARK, shape::POST)); } } } }

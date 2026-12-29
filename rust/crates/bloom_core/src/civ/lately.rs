@@ -473,7 +473,7 @@ impl Planner<'_> {
         let Some(a) = great::of(self.s.culture).filter(|_| self.s.kind == Size::Capital && great::stand()) else { return };
         let theirs = std::mem::replace(&mut self.r, Rng::new(hash(self.s.seed, &[0x1A7E, 92])));
         let tier = (self.s.wealth - 0.5).clamp(0.0, 4.0);
-        if !self.apart_somehow(a, tier) { self.somewhere(a, tier, 96, &[0.44, 0.52, 0.60, 0.68, 0.76, 0.84, 0.92, 1.0], i32::MAX, i16::MAX); }
+        if !self.apart_somehow(a, tier) { self.somewhere(a, tier, 96, &[0.44, 0.52, 0.60, 0.68, 0.76, 0.84, 0.92, 1.0], i32::MAX, i16::MAX, &|_, _| false); }
         self.r = theirs;
     }
     /// See to it that both are there: along a street, as any other trade would be, or, if there was no room on one, on

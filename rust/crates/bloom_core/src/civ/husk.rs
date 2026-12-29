@@ -48,7 +48,7 @@ fn bench(c: &mut Canvas, b: Id, x: i32, y: i32, z: i32, dir: usize) {
 }
 fn mass(lo: [i32; 3], hi: [i32; 3], taper: f32) -> Bulk {
     let col = |i: Id| tex::mean(fast()[i as usize].layers[1]);
-    Bulk { lo, hi, taper, wall: col(BIO_PLATE), roof: col(BIO_RIB), windows: false }
+    Bulk { lo, hi, taper, wall: col(BIO_PLATE), roof: col(BIO_RIB), windows: false, glow: false }
 }
 
 /// A barrel of ribs over a drained floor.

@@ -763,8 +763,8 @@ impl House {
 /// What has to be worked out about a house once, and takes a moment: where everything stands and goes by in it, where a lamp may hang, where the pots go up. Somebody does that the first time one hears of
 /// such a house, on a thread of their own. Is it done?
 fn surveyed(house: u8) -> bool {
-    // (of a great one whoever knows it says so: `great.rs`)
-    if great::is(house) { return great::known(house).is_some(); }
+    // (of a great one whoever knows it says so: `great_house.rs`, or the hall in which things are tried)
+    if great::is(house) { return crate::great_house::surveyed(house); }
     use std::sync::atomic::{AtomicU8, Ordering};
     static DONE: [AtomicU8; 2] = [const { AtomicU8::new(0) }; 2];
     let n = house.min(1);

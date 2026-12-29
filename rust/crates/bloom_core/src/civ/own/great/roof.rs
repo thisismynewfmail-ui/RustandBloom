@@ -1,6 +1,6 @@
 //! What is over it in Meridian: a nave with walls that let the light in, and terraces on either side of it, with four stoves on them like domes, two stacks, and her head over all of it.
 
-use super::{worn, Pen};
+use super::{numbers, worn, Pen};
 use crate::civ::canvas::KEEP;
 use crate::world::block::*;
 
@@ -129,5 +129,9 @@ fn stacks(p: &mut Pen) {
         }
         p.put(a0 + 1, top, 88, EMBER);
         p.put(a0, top, 89, EMBER);
+        p.k.smoke(numbers::WIDE as i32 - 1 - a0, top + 4, 88);
     }
+    // (out of the higher one it burns, day and night; and from under her hat comes what is left of whoever went in by it)
+    p.k.flame(numbers::at(36.0, 89.0, 86.0), 2);
+    p.k.smoke(45, p.g.hat as i32 + 4, 84);
 }

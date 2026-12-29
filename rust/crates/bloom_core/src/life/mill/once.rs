@@ -33,7 +33,7 @@ fn works(land: &Land) -> Vec<(Place, Arc<Placed>)> {
     let v: Vec<Place> = land.towns.iter().enumerate().flat_map(|(t, w)| w.lots.iter().enumerate().filter(|(_, l)| unmakes(l.order.arch)).map(move |(i, _)| (t as u16, i as u16))).filter(|l| land.stands(*l)).collect();
     v.into_iter().map(|l| (l, land.raise(l.0, l.1))).collect()
 }
-fn inside(p: &Placed, x: f32, z: f32) -> bool {
+pub(super) fn inside(p: &Placed, x: f32, z: f32) -> bool {
     let (w, d) = p.stand.span();
     x >= p.stand.x as f32 && z >= p.stand.z as f32 && x < (p.stand.x + w) as f32 && z < (p.stand.z + d) as f32
 }
@@ -66,7 +66,7 @@ impl Over {
 }
 
 /// Places on the pavement before a door, one after the other: never where the door opens.
-fn pavement(p: &Placed, entry: [i32; 3], n: usize) -> Vec3 {
+pub(super) fn pavement(p: &Placed, entry: [i32; 3], n: usize) -> Vec3 {
     let (x, z) = (n as i32 % 9, n as i32 / 9);
     let mid = p.stand.uncell(entry[0], entry[2]);
     let (a, b) = p.stand.point(mid.0 as f32 + 2.2 + x as f32 * 0.55, -0.6 - z as f32 * 0.55);
@@ -128,22 +128,22 @@ impl Stage {
                 }
                 if id != PLAYER && self.soc.errands[id as usize].as_ref().is_some_and(|e| e.lot == Some(l)) { self.soc.drop_errand(id); self.soc.next(id); }
             }
-            moved.2 += self.whatever_lay_there(l, &p, &left, &mut n, true);
+            moved.2 += self.whatever_lay_there(l, &p, &p, &left, &mut n, true);
         }
         if moved != (0, 0, 0) { eprintln!("the works are drawn anew: {} heads in other racks, {} people before the doors, {} things", moved.0, moved.1, moved.2); }
     }
-    /// What lay about in a house whose ground is new, what was in the boxes there, and the carts in its gateway. `n`: so many places before the door are taken already; `room`: whatever has room where it is stays there.
-    /// Says how many things have come to lie somewhere else.
-    fn whatever_lay_there(&mut self, l: Place, p: &Placed, left: &[Prop], n: &mut usize, room: bool) -> usize {
+    /// What lay about in a house whose ground is new, what was in the boxes there, and the carts in its gateway. `was`: where that house stood, if it stands somewhere else now; `n`: so many places before the door are taken
+    /// already; `room`: whatever has room where it is stays there. Says how many things have come to lie somewhere else.
+    pub(super) fn whatever_lay_there(&mut self, l: Place, was: &Placed, p: &Placed, left: &[Prop], n: &mut usize, room: bool) -> usize {
         let entry = self.soc.land.towns[l.0 as usize].lots[l.1 as usize].entry;
         let mut next = || { *n += 1; pavement(p, entry, *n - 1) + Vec3::Y * 0.1 };
         let mut moved = 0;
         // ---- work that had been begun on a bench that is gone is taken up on another
         for j in self.soc.works.jobs.iter_mut().filter(|j| j.lot == l) { (j.stand, j.hands) = (0, 0); }
         // ---- what lay about, and what was in the boxes. (There are other boxes)
-        for t in self.things.iter_mut().filter(|t| inside(p, t.pos.x, t.pos.z) && !(room && has_room(p, t.pos, 1))) { (t.pos, t.vel, t.rest) = (next(), Vec3::ZERO, false); moved += 1; }
+        for t in self.things.iter_mut().filter(|t| inside(was, t.pos.x, t.pos.z) && !(room && has_room(p, t.pos, 1))) { (t.pos, t.vel, t.rest) = (next(), Vec3::ZERO, false); moved += 1; }
         let mut boxes: Vec<(i32, i32, i32)> = p.props().iter().filter(|q| matches!(DEFS[q.kind as usize].what, Use::Store(_)) && berths::sockets(q.kind) == 0 && berths::pegs(q.kind) == 0).map(|q| (q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32)).collect();
-        let old: Vec<(i32, i32, i32)> = self.chests.keys().filter(|c| inside(p, c.0 as f32 + 0.5, c.2 as f32 + 0.5) && !boxes.contains(c)).copied().collect();
+        let old: Vec<(i32, i32, i32)> = self.chests.keys().filter(|c| inside(was, c.0 as f32 + 0.5, c.2 as f32 + 0.5) && !boxes.contains(c)).copied().collect();
         boxes.retain(|c| !self.chests.contains_key(c));
         let mut loose: Vec<Stack> = vec![];
         for c in old {
@@ -151,7 +151,7 @@ impl Stage {
             match boxes.pop() { Some(to) => { self.chests.insert(to, b); } None => loose.extend(b.slots.into_iter().flatten()) }
             moved += 1;
         }
-        loose.extend(left.iter().filter(|q| inside(p, q.pos[0], q.pos[2])).map(|q| Stack::new(goods(q.kind), 1)));
+        loose.extend(left.iter().filter(|q| inside(was, q.pos[0], q.pos[2])).map(|q| Stack::new(goods(q.kind), 1)));
         for stack in loose {
             let pos = next();
             self.next_thing += 1;
@@ -159,7 +159,7 @@ impl Stage {
             moved += 1;
         }
         // ---- a cart in the gateway is on the street
-        for v in self.soc.fleet.all.values_mut().filter(|v| inside(p, v.pos.x, v.pos.z)) { let q = p.stand.uncell(entry[0], entry[2]); let (x, z) = p.stand.point(q.0 as f32 + 0.5, -4.5); (v.pos.x, v.pos.z) = (x, z); }
+        for v in self.soc.fleet.all.values_mut().filter(|v| inside(was, v.pos.x, v.pos.z)) { let q = p.stand.uncell(entry[0], entry[2]); let (x, z) = p.stand.point(q.0 as f32 + 0.5, -4.5); (v.pos.x, v.pos.z) = (x, z); }
         moved
     }
     /// Everybody and everything that was in the yards goes over into the works. `left`: furniture that was somebody's own.
@@ -201,7 +201,7 @@ impl Stage {
                     }
                 }
             }
-            moved.2 += self.whatever_lay_there(l, &p, &left, &mut n, false);
+            moved.2 += self.whatever_lay_there(l, &p, &p, &left, &mut n, false);
         }
         if moved != (0, 0, 0) { eprintln!("the yards are works now: {} heads in other racks, {} people before the doors, {} things", moved.0, moved.1, moved.2); }
     }

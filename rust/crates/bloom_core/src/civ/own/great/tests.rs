@@ -118,7 +118,7 @@ fn whatever_stands_about_is_in_nobodys_way() {
             let (lo, hi) = (b.0.floor().as_ivec3(), b.1.floor().as_ivec3());
             if *kind != u16::MAX && (lo.y..=hi.y).any(|y| (lo.z..=hi.z).any(|z| (lo.x..=hi.x).any(|x| full_opaque(h.get(x, y, z))))) { says("in a wall".into()); }
             // (what hangs on a wall hangs there, and a rack may stand on another)
-            let hangs = matches!(*kind, thing::PRICE_LIST | thing::CLOCK | thing::FACE_BOARD | thing::HAND_BOARD) || all[..i].iter().any(|o| (o.1 .1.y - b.0.y).abs() < 0.1 && meet(&(o.1 .0, o.1 .1 + Vec3::Y * 0.2), b));
+            let hangs = matches!(*kind, thing::PRICE_LIST | thing::CLOCK | thing::FACE_BOARD | thing::HAND_BOARD | thing::DOOR_BOARD) || all[..i].iter().any(|o| (o.1 .1.y - b.0.y).abs() < 0.1 && meet(&(o.1 .0, o.1 .1 + Vec3::Y * 0.2), b));
             if !hangs && stand_height(h.get(mid.x.floor() as i32, (b.0.y - 0.1).floor() as i32, mid.z.floor() as i32)).is_none() { says("there is nothing under it".into()); }
             let mut by: Vec<&str> = rides.iter().filter(|r| meet(&r.1, b)).map(|r| r.0).collect();
             by.dedup();

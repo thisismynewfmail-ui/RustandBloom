@@ -82,14 +82,18 @@ impl<'a> Work<'a> {
             // (thin things are not worth a box)
             if n > step * 6 {
                 let m = seen.into_iter().max_by_key(|s| s.1).map_or(self.s.wall, |s| s.0);
-                self.bulk.push(Bulk { lo, hi, taper: 0.12, wall: wash(m), roof: wash(self.s.roof), windows: false });
+                self.bulk.push(Bulk { lo, hi, taper: 0.12, wall: wash(m), roof: wash(self.s.roof), windows: false, glow: false });
             }
             y = to;
         }
     }
     /// Say what it looks like from far off: a box, how much narrower it is at the top, wall and roof.
     pub fn far(&mut self, lo: [i32; 3], hi: [i32; 3], taper: f32, wall: Id, roof: Id, windows: bool) {
-        self.bulk.push(Bulk { lo, hi, taper, wall: wash(wall), roof: wash(roof), windows });
+        self.bulk.push(Bulk { lo, hi, taper, wall: wash(wall), roof: wash(roof), windows, glow: false });
+    }
+    /// The same, and it burns: behind tall windows, or, without any, by itself.
+    pub fn burns(&mut self, lo: [i32; 3], hi: [i32; 3], taper: f32, wall: Id, roof: Id, windows: bool) {
+        self.bulk.push(Bulk { lo, hi, taper, wall: wash(wall), roof: wash(roof), windows, glow: true });
     }
 
     /// Build the way one family of these people does (`FAMILIES` in their facade file, from nought),

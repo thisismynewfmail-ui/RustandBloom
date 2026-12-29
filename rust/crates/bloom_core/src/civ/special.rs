@@ -100,7 +100,7 @@ fn wash(i: Id) -> Rgb {
     tex::mean(fast()[i as usize].layers[1])
 }
 fn bulk(lo: [i32; 3], hi: [i32; 3], taper: f32, wall: Id, roof: Id, windows: bool) -> Bulk {
-    Bulk { lo, hi, taper, wall: wash(wall), roof: wash(roof), windows }
+    Bulk { lo, hi, taper, wall: wash(wall), roof: wash(roof), windows, glow: false }
 }
 
 pub fn raise(o: &Order, st: &Style, w: i32, d: i32, b: Body, floors: i32, r: &mut Rng) -> Out {

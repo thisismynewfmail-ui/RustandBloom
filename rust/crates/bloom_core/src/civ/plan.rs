@@ -82,6 +82,8 @@ pub struct Bulk {
     pub wall: Rgb,
     pub roof: Rgb,
     pub windows: bool,
+    /// it burns: behind its windows, or, if it has none, by itself
+    pub glow: bool,
 }
 
 pub struct Plan {
@@ -469,7 +471,7 @@ pub fn bulk_of(sh: &Shell) -> Vec<Bulk> {
     for w in &sh.wings {
         let (y0, y1) = (sh.ys[w.from as usize], sh.ys[w.to as usize] + 1);
         let i = if w.round || w.cut > 1 { 1 } else { 0 };
-        v.push(Bulk { lo: [w.x0 + i, y0.min(0), w.z0 + i], hi: [w.x1 + 1 - i, y1, w.z1 + 1 - i], taper: 0.0, wall, roof, windows: true });
+        v.push(Bulk { lo: [w.x0 + i, y0.min(0), w.z0 + i], hi: [w.x1 + 1 - i, y1, w.z1 + 1 - i], taper: 0.0, wall, roof, windows: true, glow: false });
         let (gw, gd) = w.size();
         let half = gw.min(gd) as f32 * 0.5;
         let (h, t) = match w.roof {
@@ -482,7 +484,7 @@ pub fn bulk_of(sh: &Shell) -> Vec<Bulk> {
             _ => (1.0, 0.0),
         };
         let e = if h > 1.5 { 1 } else { 0 };
-        v.push(Bulk { lo: [w.x0 - e, y1, w.z0 - e], hi: [w.x1 + 1 + e, y1 + h.round().max(1.0) as i32, w.z1 + 1 + e], taper: t, wall: roof, roof, windows: false });
+        v.push(Bulk { lo: [w.x0 - e, y1, w.z0 - e], hi: [w.x1 + 1 + e, y1 + h.round().max(1.0) as i32, w.z1 + 1 + e], taper: t, wall: roof, roof, windows: false, glow: false });
     }
     v
 }

@@ -5,7 +5,7 @@
 //! * `rails.rs`: the ways, as they are written down in `ways.txt`, led to the mouths of the machines; `course.rs`: all of it together, and whether anything runs into anything;
 //! * here: what it is built of, and in which order; `hall.rs`: the hall with its two walls, and all that stands and hangs in it; `back.rs`: the second house behind the boxes, alleys, towers, wells; `under.rs`: what lies
 //!   under the floor; `front.rs`: what one sees from the street, and the rooms people are let into; `rooms.rs`: what stands about in those; `roof.rs`: what is over it; `black.rs`: how all that is otherwise in Kurogane;
-//!   `lamps.rs`: every light there is; `walk.rs`: how one gets from one place in it to another; `kinds.rs`: its two lines in the table of all buildings, and who has one.
+//!   `lamps.rs`: every light there is; `afar.rs`: what is seen of it from the hills; `walk.rs`: how one gets from one place in it to another; `kinds.rs`: its two lines in the table of all buildings, and who has one.
 //!
 //! One draws in metres: `a` from the wall on the left hand, `b` from the street, `y` over the pavement, always from the first to the last but one ([`Pen`]). Whatever is said of the left wall is drawn on the right as in a
 //! mirror, and in the black house every storey stands so much further in ([`Great::inset`]): so there is one drawing, and not four.
@@ -25,6 +25,7 @@ pub mod rails;
 pub mod walk;
 pub use kinds::*;
 
+mod afar;
 mod back;
 mod black;
 mod front;
@@ -163,9 +164,10 @@ pub fn draw(k: &mut Work, n: u8) {
     // ---- where one goes in, and what there is to be seen of it from far off
     let door = if g.kuro { 30 } else { 21 };
     let x = numbers::WIDE as i32 - 1 - door;
-    p.k.sign(x, 5, 12, N);
+    p.k.sign(x, if g.kuro { 5 } else { 6 }, 12, N);
     p.k.storeys = 3;
     p.k.entry(x, 0);
+    afar::draw(&mut p);
 }
 /// Holes, for whatever goes through a wall or through a floor ([`mill::cut`]); and wherever that has taken away a floor on which people walk, a grating, so that nobody puts a foot into it.
 fn pierce(p: &mut Pen) {

@@ -99,7 +99,7 @@ impl List {
     }
     /// Two and two over the floor, over the bridges, over the walk of the Edge, and under the roof.
     fn hall(&mut self) {
-        for (y, b) in super::hall::LAMPS { for a in [36.0, 56.0] {
+        for (y, b, a) in super::hall::LAMPS { for a in a {
             let p = at(a, b as f32 + 0.5, y as f32 + 2.4);
             self.hangs(Make::Over, y.div_euclid(7) * 7, Fixture::Hood, p, "whoever goes over the floor sees where they step, and everybody else sees them");
         } }

@@ -187,7 +187,7 @@ impl House {
     }
     /// The pit with the fire in it, under the shaft.
     pub fn pit(&self) -> Rect {
-        if self.kuro { (11, 17, 15, 21) } else { (13, 19, 19, 24) }
+        if self.great { (42, 48, 49, 59) } else if self.kuro { (11, 17, 15, 21) } else { (13, 19, 19, 24) }
     }
     /// Every height at which somebody can step off a stair, from the bottom up.
     pub fn heights(&self) -> Vec<i32> {

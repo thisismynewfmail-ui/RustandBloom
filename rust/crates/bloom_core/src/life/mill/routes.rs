@@ -615,7 +615,7 @@ impl Society {
         }
     }
     /// A cube with somebody in it lies on the floor of the shop, by the counter, and there is a ticket on it.
-    fn lies_in_the_shop(&mut self, l: Place, id: Id) {
+    pub(super) fn lies_in_the_shop(&mut self, l: Place, id: Id) {
         let mut r = Rng::new(hash(self.seed, &[id as i64, 0x5C0B]));
         let e = self.entry(l);
         // (in the shop itself, and where one stands: elsewhere on that floor there are wells, and whoever was put down beside one of those lay at the bottom of it)

@@ -58,6 +58,8 @@ fn municipal(p: &mut Pen) {
     for a in [27.4, 28.8] { put(p, thing::ROPE_POST, a, 17.6, 1.0, S); }
     put(p, thing::PRICE_LIST, 17.0, 23.95, 2.06, N);
     put(p, thing::CLOCK, 36.6, 23.93, 3.4, N);
+    // (beside the door, outside: when it is open)
+    put(p, thing::DOOR_BOARD, 23.5, 12.95, 2.4, N);
     for a in [37.4, 52.0] { put(p, thing::BENCH, a, 22.9, 1.0, N); }
     room(p, "intake", [20, 37], [17, 23], 1);
     // ================ in the corner: what the machines leave over is gone through by hand
@@ -85,6 +87,7 @@ fn black(p: &mut Pen) {
     for a in [35.4, 36.8] { put(p, thing::ROPE_POST, a, 17.6, 1.0, S); }
     put(p, thing::PRICE_LIST, 45.3, 23.95, 2.06, N);
     put(p, thing::CLOCK, 34.6, 23.93, 3.7, N);
+    put(p, thing::DOOR_BOARD, 32.5, 12.95, 2.4, N);
     put(p, thing::BENCH, 36.0, 14.36, 1.0, S);
     room(p, "intake", [33, 46], [17, 23], 1);
     // ================ on the left the shop

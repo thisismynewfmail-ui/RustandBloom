@@ -441,7 +441,7 @@ fn lamps(house: u8, plan: &Layout) -> Vec<Lamp> {
     for (y, b, a) in BELLS { for a in a { v.push(lamp(Fixture::Hood, Affine3A::from_translation(at(a, b as f32 + 0.5, y as f32 + 2.35)), None)); } }
     v
 }
-fn air(house: u8) -> Works {
+pub fn air(house: u8) -> Works {
     let k = great::black(house);
     let v = |a: f32, b: f32, y: f32| at(a, b, y);
     let fire = |at: Vec3, power: f32, reach: f32, seed: u32| Hearth { at, reach, power, seed, ..Default::default() };
@@ -484,7 +484,7 @@ fn air(house: u8) -> Works {
 }
 
 /// Where the great lamp hangs: beside her neck, and at what it looks (the balcony, the window, the gable); and in her mouth, before the bare wall.
-fn shade(house: u8) -> [Place; 2] {
+pub fn shade(house: u8) -> [Place; 2] {
     let k = great::black(house) as usize;
     let l = LANTERN[k];
     let up = if k == 1 { [1.0, 0.86, 0.72] } else { [1.0, 0.74, 0.42] };
@@ -496,7 +496,7 @@ fn window(house: u8) -> Window {
     if great::black(house) == 0 { Window { at: at(46.0, 24.96, 19.0), half: Vec2::splat(7.0), round: true, bars: 3.0 } } else { Window { at: at(45.5, 24.96, 29.5), half: Vec2::new(1.5, 22.5), round: false, bars: 4.0 } }
 }
 /// On a shelf in the cabin, at the window that looks at the fires: she herself, the two towers and one of the wheels' drops, at a twentieth of their size.
-fn cases() -> Vec<(&'static str, Affine3A, f32)> {
+pub fn cases() -> Vec<(&'static str, Affine3A, f32)> {
     [("press.w", 43.0), ("old", 46.0), ("press.e", 49.0)].map(|(id, a)| (id, Affine3A::from_translation(at(a, 58.2, -26.0)), 0.05)).to_vec()
 }
 

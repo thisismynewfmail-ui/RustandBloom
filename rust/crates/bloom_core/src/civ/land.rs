@@ -803,6 +803,18 @@ impl Land {
         self.edition.fetch_add(1, AtomicOrd::AcqRel);
     }
 
+    /// A settlement is not laid out any more as it was: a house of it stands somewhere else (`moves.rs`). Only for whoever opens a world, before anybody is there.
+    pub fn moves(&self, t: Town, lot: u16) {
+        let (i, t) = (t.place, Arc::new(t));
+        Self::survey(&self.index, i, &t);
+        self.towns.redraw(i as usize, t);
+        // (whatever the old house was mended with, and how worn it was)
+        self.made_do.write().remove(&(i, lot));
+        self.care.write().remove(&(i, lot));
+        self.redraw((i, lot));
+        self.edition.fetch_add(1, AtomicOrd::AcqRel);
+    }
+
     /// A new place on the map: tents, and a ring trodden round a fire, and neither of them there yet. Says
     /// its number.
     pub fn found(&self, mut s: Settlement) -> u16 {

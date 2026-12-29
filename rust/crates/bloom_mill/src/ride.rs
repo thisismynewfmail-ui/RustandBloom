@@ -54,6 +54,18 @@ impl Lay {
         for (i, q) in self.looks.iter_mut().enumerate() { let u = i as f32 / n as f32; *q = from + d * u * u * (3.0 - 2.0 * u); }
         self
     }
+    /// One that goes out to the edge of a wall, falls or rises there as far as its foot, so many metres along it, and goes in again a storey lower or higher: whoever goes along it looks out into the hall until they are there, and only on
+    /// the way in do they turn, little by little, to where they go.
+    pub fn falls(mut self, foot: f32) -> Lay {
+        let n = self.looks.len().max(2) - 1;
+        let k = ((foot / LOOKS).ceil() as usize).min(n - 1);
+        let (from, to) = (self.looks[k.saturating_sub((3.0 / LOOKS) as usize)], self.looks[n]);
+        for i in k.saturating_sub((3.0 / LOOKS) as usize)..=n {
+            let u = ((i as f32 - k as f32) / ((n - k) as f32 * 0.8).max(1.0)).clamp(0.0, 1.0);
+            self.looks[i] = from + wrap(to - from) * u * u * (3.0 - 2.0 * u);
+        }
+        self
+    }
     pub fn long(&self) -> f32 {
         self.track.long()
     }

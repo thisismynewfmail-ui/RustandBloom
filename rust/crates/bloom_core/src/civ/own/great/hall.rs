@@ -88,6 +88,7 @@ fn storey(p: &mut Pen, f: i32) {
         let side = p.inward();
         let stair = 30 - f / 7 * 8;
         for b in 26..82 { if b != stair { p.put(25 + i, f + 1, b, st(rail, shape::PLATE + side)); } }
+        for b in falls(p, f) { p.fill([25 + i, 26 + i], [f, f + 1], [b - 1, b + 1], LAMP_WARM); }
     }
     // ---- the boxes, one by one
     for k in (if press { 2 } else { 0 })..7 {
@@ -102,6 +103,21 @@ fn storey(p: &mut Pen, f: i32) {
     }
     // ---- and the walls between them, a metre thick, with a bone in the end of each
     for j in (if press { 2 } else { 0 })..8 { if !is_missing(p, f, j) { pier(p, f, j); } }
+}
+/// Where somebody who goes down the left wall comes past the edge of a storey, so far from the street: there is a lamp in it, as wide as they are. So they go from light to light, with seven metres of dark between.
+fn falls(p: &Pen, f: i32) -> Vec<i32> {
+    if !p.is_left() { return vec![]; }
+    let l = crate::civ::own::mill::layout(p.n);
+    let g = bloom_mill::plan::graph(p.n, &|_| None);
+    let mut v: Vec<i32> = g.ways.iter().zip(&l.ways).filter(|(w, _)| w.fall[1] > 0).filter_map(|(w, c)| {
+        let a = c.track.at(w.fall[0] as f32 / 1e6).0;
+        // (it hangs six metres over the floor from which it falls, and is let down as far as the next)
+        let from = ((a.y - 6.0) / 7.0).round() as i32 * 7;
+        (a.x > 46.0 && (f == from || f == from - 7)).then_some(a.z.round() as i32)
+    }).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
 }
 /// Where something needs more than eight metres there is no wall between two boxes: the lane, the plain bodies, the stage of the copyist, the fitting room with the sights beside it.
 fn is_missing(p: &Pen, f: i32, j: usize) -> bool {
@@ -250,10 +266,12 @@ fn beams(p: &mut Pen) {
     for (y, b) in [(-33, 70), (-33, 75), (-36, 67)] { p.fill([31, 61], [y, y + 1], [b, b + 1], RIVETED); }
     // (they hang from the Knife Edge, by rods as thick as an arm)
     for a in [38, 46, 54] { for y in -32..-7 { p.put(a, y, 75, st(STEEL_DARK, shape::POST)); } }
-    for (y, b) in LAMPS { let i = p.inset(y.div_euclid(7) * 7); p.fill([26 + i, 66 - i], [y + 2, y + 3], [b, b + 1], st(STEEL_DARK, shape::BEAM_X)); }
+    for (y, b, _) in LAMPS { let i = p.inset(y.div_euclid(7) * 7); p.fill([26 + i, 66 - i], [y + 2, y + 3], [b, b + 1], st(STEEL_DARK, shape::BEAM_X)); }
 }
-/// So high, and so far from the street, hang the great lamps over the floor and over the bridges, two and two.
-pub(super) const LAMPS: [(i32, i32); 8] = [(-34, 31), (-34, 45), (-34, 59), (-34, 73), (-21, 61), (-7, 46), (0, 77), (26, 54)];
+/// So high, so far from the street, and so far from the left hang the great lamps, two and two. The beams from which they hang go from wall to wall between the places at which the rows fall; and those over the bridges hang at their ends, for
+/// whoever stands on one to see the walls move does not stand in the light of a lamp, or there would be nothing beyond it.
+pub(super) const LAMPS: [(i32, i32, [f32; 2]); 8] =
+    [(-34, 31, [36.0, 56.0]), (-34, 45, [36.0, 56.0]), (-34, 61, [36.0, 56.0]), (-34, 77, [36.0, 56.0]), (-21, 62, [30.5, 61.5]), (-7, 46, [30.5, 61.5]), (0, 71, [36.0, 56.0]), (26, 54, [36.0, 56.0])];
 /// She who is fed: under this she is a machine of her own (`station/old.rs`), and from here on masonry, through the roof and as high as a steeple, with hoops round it, and fire in her joints.
 fn lady(p: &mut Pen) {
     let seed = p.seed;
