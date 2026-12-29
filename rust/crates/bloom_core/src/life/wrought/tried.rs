@@ -61,6 +61,58 @@ fn a_lantern_opens_half_shuts_and_shuts_and_shines_as_far_as_that() {
     assert_eq!(st.soc.shines(no), 0.0);
 }
 
+/// What is one's own and lies about there she has seen first, and says where it is, once; of what is not worth stooping for she says nothing, nor of anything while one runs, or while she is shut.
+#[test]
+fn what_one_looks_for_lies_in_her_light_first() {
+    let mut st = stage();
+    let (no, who) = in_hand(&mut st, "lantern", Class::Nandroid);
+    likes(&mut st.soc, who, PLAYER, 0.5);
+    st.you.look = Vec3::NEG_Z;
+    let lay = |st: &mut Stage, s: Stack, x: f32, z: f32| {
+        let id = 900 + st.things.len() as u32;
+        st.things.push(crate::life::hands::Thing { id, stack: s, pos: Vec3::new(4.0 + x, 64.0, 4.0 + z), vel: Vec3::ZERO, age: 9.0, rest: true, yaw: 0.0, turn: None, spin: Vec3::ZERO, still: 9.0 });
+    };
+    let cheap = item::all().find(|i| *i < item::PROP0 && item::def(*i).value < 2.0).expect("something that is hardly worth anything");
+    lay(&mut st, Stack::new(cheap, 1), 0.0, -1.0);
+    lay(&mut st, Stack { owner: PLAYER, ..Stack::new(cheap, 1) }, 2.2, 0.0);
+    let look = |st: &mut Stage| { st.time += 20.0; st.unsaid.hush = 0.0; st.they_see_to_it(0.5); said(st) };
+    st.you.vel = Vec3::X * 4.0;
+    assert!(look(&mut st).is_empty(), "whoever runs is not looking for anything");
+    st.you.vel = Vec3::ZERO;
+    st.soc.page_mut(no).expect("a page").set = 0;
+    assert!(look(&mut st).is_empty(), "she is shut");
+    st.soc.page_mut(no).expect("a page").set = 2;
+    let words = look(&mut st);
+    assert!(words.len() == 1 && words[0].starts_with("There. To your right, three steps.") && words[0].contains("yours"), "{words:?}");
+    assert!(look(&mut st).is_empty(), "each thing once, and nothing that is worth nothing");
+}
+
+/// Two that came up the road under one lot are in one room again: each of them knows where the other is, and only for so long. In a bag they are in no room, and those of another lot are nobody to them.
+#[test]
+fn two_of_one_lot_know_one_another() {
+    let mut st = stage();
+    let (one, _) = in_hand(&mut st, "lodestar", Class::Nandroid);
+    let (two, _) = made(&mut st.soc, "helve", Class::Basic, PLAYER);
+    let (three, _) = made(&mut st.soc, "helve", Class::Labor, PLAYER);
+    for (no, lot) in [(one, 7), (two, 7), (three, 8)] { st.soc.page_mut(no).expect("a page").lot = lot }
+    let sees = |st: &mut Stage| {
+        for _ in 0..12 { st.time += 0.05; st.look_about_for_them(0.05); }
+        st.they_know_one_another();
+        [one, two, three].map(|n| st.soc.page(n).and_then(|w| w.sees).is_some())
+    };
+    assert_eq!(sees(&mut st), [false; 3], "the other is in the bag");
+    for no in [two, three] {
+        let i = st.soc.p(PLAYER).bag.slots.iter().position(|s| s.as_ref().is_some_and(|s| s.no() == no)).expect("there");
+        let s = st.soc.p_mut(PLAYER).bag.slots[i].take().expect("there");
+        st.things.push(crate::life::hands::Thing { id: 900 + no, stack: s, pos: Vec3::new(4.0, 64.0, 1.0), vel: Vec3::ZERO, age: 9.0, rest: true, yaw: 0.0, turn: None, spin: Vec3::ZERO, still: 9.0 });
+    }
+    assert_eq!(sees(&mut st), [true, true, false]);
+    // (and the needle looks there, and nowhere else: straight on is the fourth of her eight ways)
+    assert_eq!(st.soc.how_she_looks(one, PLAYER, st.you.pos.into(), crate::life::live::yaw_of(Vec3::NEG_Z), 0.0), 4 + 16);
+    st.you.pos.z += 9.0;
+    assert_eq!(sees(&mut st), [false; 3]);
+}
+
 #[test]
 fn a_lantern_shuts_for_whoever_she_likes_when_somebody_draws_and_opens_for_whom_she_cannot_bear() {
     for (like, before, after) in [(1.0, 2, 0), (-1.0, 0, 2)] {
@@ -145,6 +197,29 @@ fn a_valuer_is_out_by_a_fifth_and_by_a_twentieth_after_years_at_a_till_and_value
     assert!(u.say.contains("lid shuts"));
 }
 
+/// On the first of the month she says what she would fetch herself, once, and it is never more than it was the month before, not even after somebody has mended her.
+#[test]
+fn a_valuer_says_on_the_first_of_the_month_what_she_would_fetch() {
+    let mut st = stage();
+    let (no, who) = in_hand(&mut st, "valuer", Class::Nandroid);
+    likes(&mut st.soc, who, PLAYER, 0.5);
+    let mut last = f32::MAX;
+    for grade in [4u8, 4, 2, 5] {
+        while st.soc.clock.month_day() != 1 || st.soc.page(no).and_then(|w| w.tells).is_some_and(|t| t.0 == (st.soc.clock.year() * 12) as i32 + st.soc.clock.month_index() as i32) {
+            st.soc.clock.t += DAY;
+            assert!(st.soc.clock.month_day() == 1 || st.says_what_she_would_fetch(no, PLAYER).is_none(), "on no other day");
+            st.soc.a_word_for(no);
+        }
+        st.soc.page_mut(no).expect("a page").grade = grade;
+        st.soc.shows_its_grade(no, PLAYER);
+        let says = st.says_what_she_would_fetch(no, PLAYER).expect("it is the first");
+        let now = st.soc.page(no).and_then(|w| w.tells).expect("she has said it").1;
+        assert!(now <= last && says.starts_with("It is the first."), "{says}: {now} after {last}");
+        assert!(st.says_what_she_would_fetch(no, PLAYER).is_none(), "and that once");
+        last = now;
+    }
+}
+
 /// Whoever has gone where one goes for six seconds is told of; whoever only stands there is not; and whom she is fond of she does not give away.
 #[test]
 fn a_pair_of_eyes_at_the_back_of_ones_head_says_who_follows() {
@@ -223,6 +298,42 @@ fn a_backbone_strikes_as_hard_and_as_far_as_it_is_sold_for() {
     }
     // ---- and nobody forges one by chance
     assert!(!bloom_arms::Maker::ALL.contains(&bloom_arms::Maker::Works) && bloom_arms::Maker::ALL.len() == 16);
+}
+
+/// Its crack sends off what goes on four feet and makes whoever stands there step back; and one time in three it has what the other held, and lays it at one's feet.
+#[test]
+fn a_backbone_cracks_and_has_what_the_other_held() {
+    let mut st = stage();
+    let k = ware("backbone").expect("a row");
+    let v = grown(&st.soc, 2);
+    (st.you.here, st.you.pos, st.you.eye) = (true, Vec3::new(4.0, 64.0, 4.0), Vec3::new(4.0, 65.6, 4.0));
+    let (near, far) = (Vec3::new(4.0, 64.0, 7.0), Vec3::new(4.0, 64.0, 24.0));
+    beside(&mut st, v[0], near);
+    beside(&mut st, v[1], far);
+    let (whip, plain) = (Piece::great(Arm::Whip, false, 2, 77, 5), Piece::plain(Arm::Whip));
+    st.noises.clear();
+    st.it_cracks(PLAYER, st.you.pos, &plain);
+    assert!(st.noises.is_empty() && st.get(v[0]).is_some_and(|a| a.react.is_none()), "any other whip only cracks");
+    st.it_cracks(PLAYER, st.you.pos, &whip);
+    assert!(st.noises.len() == 1 && st.noises[0].loud == k.num("startles") && k.num("startles") >= 15.0);
+    assert!(matches!(st.get(v[0]).map(|a| a.react), Some(React::Startle { .. })) && st.get(v[1]).is_some_and(|a| a.react.is_none()));
+    // ---- four hundred strokes at somebody with a knife in their hand
+    let knife = Piece::plain(Arm::Knife);
+    let mut had = 0;
+    for i in 0..400 {
+        st.time = i as f32 * 0.95;
+        st.soc.p_mut(v[0]).bag.slots.clear();
+        st.soc.p_mut(v[0]).bag.slots.push(Some(Stack::armed(knife)));
+        st.get_mut(v[0]).expect("there").wield.take(knife, 0, 1.0);
+        st.things.clear();
+        st.it_has_what_they_held(PLAYER, v[0], &whip);
+        if let Some(t) = st.things.first() {
+            assert!(t.stack.arms() == Some(knife) && t.stack.owner == v[0] && t.vel.z < -1.0, "it comes to whoever struck, and stays whose it is");
+            had += 1;
+        }
+        assert_eq!(st.things.is_empty(), st.get(v[0]).is_some_and(|a| a.wield.piece.is_some()));
+    }
+    assert!((had as f32 / 400.0 - k.num("disarms")).abs() < 0.06, "{had}");
 }
 
 /// Of plates every piece keeps off what stands on the sheet; those of china keep off one blow, and then there is one piece less.
@@ -343,6 +454,40 @@ fn she_notices_what_is_done_with_her() {
     let cold = st.soc.will(no, PLAYER);
     on(&mut st);
     assert!(st.soc.will(no, PLAYER) > cold + 0.3 && st.soc.page(no).is_some_and(|w| w.spoken > late) && who != 0);
+}
+
+/// Whoever knew her stops and looks, and says so; whoever signed for it speaks of the weather; and whoever has never seen her goes on. Each of them once.
+#[test]
+fn whoever_knew_her_says_so_and_whoever_signed_speaks_of_the_weather() {
+    for (kind, c) in [("lantern", Class::Nandroid), ("helve", Class::Labor), ("lodestar", Class::Fembot)] {
+        let mut st = stage();
+        let v = grown(&st.soc, 3);
+        let (no, _) = in_hand(&mut st, kind, c);
+        let her = st.soc.page(no).map_or(0, |w| if w.who != 0 { w.who } else { w.of });
+        assert!(her != 0, "{kind} is of somebody");
+        st.soc.page_mut(no).expect("a page").by = v[1];
+        likes(&mut st.soc, v[0], her, 0.4);
+        for (i, id) in v.iter().enumerate() {
+            beside(&mut st, *id, Vec3::new(3.0 + i as f32, 64.0, 7.0));
+            let (at, a) = (st.you.pos, st.get_mut(*id).expect("there"));
+            a.seen.push(crate::life::live::Seen { id: PLAYER, at, sure: 1.0, clear: 1.0, t: 0.0 });
+        }
+        for _ in 0..12 { st.time += 0.05; st.look_about_for_them(0.05); }
+        st.events.clear();
+        st.unsaid.spoken.clear();
+        for a in st.live.iter_mut().flatten() { a.react = React::None; a.say = None; }
+        let mut says = vec![];
+        for _ in 0..6 {
+            st.time += 5.0;
+            st.they_are_known();
+            says.extend(st.events.drain(..).filter_map(|e| if let Event::Say { who, text, .. } = e { Some((who, text)) } else { None }));
+            for a in st.live.iter_mut().flatten() { a.react = React::None; a.say = None; }
+        }
+        assert_eq!(says.len(), 2, "{kind}: {says:?}");
+        for (who, text) in says {
+            assert!(who == v[0] && !words::WEATHER.contains(&text.as_str()) || who == v[1] && words::WEATHER.contains(&text.as_str()), "{kind}: {text}");
+        }
+    }
 }
 
 /// Whoever is out of doors in the dark has it in their hand, whoever is in the rain is under it, and whoever is lame leans on it; and it goes back into the bag when their hands are wanted. Nobody has told

@@ -32,6 +32,7 @@ use wares::{scales, ware, Goes, Ware, Way};
 
 pub mod acts;
 pub mod uses;
+pub mod tune;
 pub mod good;
 pub mod helps;
 pub mod wares;
@@ -135,6 +136,12 @@ pub struct Wrought {
     /// for how many nights nobody has found it
     #[serde(skip_serializing_if = "nought")]
     pub missed: u8,
+    /// of whoever knows what everything is worth: in which month she last said what she would fetch herself, and how much that was
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tells: Option<(i32, f32)>,
+    /// where another one is just now that came up the road under the same lot, if the two of them are in one room. It is looked at anew every two seconds, and never saved
+    #[serde(skip)]
+    pub sees: Option<[f32; 3]>,
 }
 fn nought(v: &u8) -> bool {
     *v == 0
@@ -292,7 +299,7 @@ impl Society {
             plate: m.plate.chars().filter(|c| !c.is_control()).take(PLATE).collect(), keeps: m.keeps, beads: if w.awake() { (1 << BEADS) - 1 } else { 0 }, feels, notes: r.next_u64() as u32,
             opens: m.opens, barred: vec![], lets: vec![], points: m.points, bench: vec![], free: m.free, steel: self.is_the_black_house(m.works), set: if w.id == "brolly" { 0 } else { 2 }, uses: 0, mended: 0, oil: now, spoken: now, hush: 0.0,
             // (nobody has had it in their hands yet)
-            last: (if of != 0 { self.whereabouts(of) } else { [0.0; 3] }, 0), missed: 0,
+            last: (if of != 0 { self.whereabouts(of) } else { [0.0; 3] }, 0), missed: 0, tells: None, sees: None,
         };
         self.wrought.insert(no, page);
         if m.who != 0 {

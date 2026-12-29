@@ -1102,7 +1102,7 @@ pub fn sapling_icon(kin: u32, size: i32) -> Canvas {
 pub fn likeness(s: &item::Stack, size: i32) -> Canvas {
     // (what somebody has been made into looks like them)
     if let Some(d) = crate::life::wrought::drawn(s, None).filter(|_| s.piece.is_none()) {
-        return super::parts::drawn(&crate::droid::wrought::shape(&d), size, size);
+        return super::parts::drawn(&crate::droid::wrought::for_a_picture(d.kind, crate::droid::wrought::shape(&d)), size, size);
     }
     match (&s.wear, item::prop_of(s.id), s.make) {
         (Some(g), ..) => wear_icon(g, size),

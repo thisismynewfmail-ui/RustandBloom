@@ -211,7 +211,7 @@ impl Bench {
                     last.len() - 1
                 });
                 let (q, hold) = &last[i].1;
-                let made = match want { Want::Form(_) => Made::Form(Box::new(cut(q.clone())), *hold), Want::Picture(_, w, h) => Made::Picture(parts::drawn(q, w, h)) };
+                let made = match want { Want::Form(_) => Made::Form(Box::new(cut(q.clone())), *hold), Want::Picture(_, w, h) => Made::Picture(match &l { What::Part(_) => parts::drawn(q, w, h), What::Good(d) => parts::drawn(&wrought::for_a_picture(d.kind, q.clone()), w, h) }) };
                 if tx.send((want, made)).is_err() {
                     return;
                 }

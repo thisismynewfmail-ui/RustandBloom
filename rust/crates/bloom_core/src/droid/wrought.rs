@@ -10,6 +10,7 @@
 use super::book::Art;
 use super::code::Cast;
 use super::form::{loose_as, Figure, Loose};
+use self::husk::{Chalk, Gone};
 use super::{shell, Limb, Lump, Seat};
 use crate::body::mesh::Surf;
 use crate::body::shape::PX;
@@ -117,6 +118,8 @@ pub struct Bit {
     pub r: f32,
     /// what its joints are called in the mesh
     ids: [u8; 5],
+    /// where something sat that had been had off it before anybody made anything of it (`husk`)
+    holes: Vec<Gone>,
 }
 const FARM: usize = 1;
 const HAND: usize = 2;
@@ -140,16 +143,20 @@ pub fn bit(l: &Limb, bend: [i16; 4], share: Share) -> Bit {
     let at = [ua, fa, ha, fi, th].map(|b| { let m = fr.0[b.i()]; Affine3A { translation: m.translation / PX - glam::Vec3A::from(q.mid), ..m } });
     let a = shape.arm_at(side);
     let hand = a.hand_len / PX;
+    let joint = |i: usize| Vec3::from(at[i].translation);
+    let (body, mut holes) = husk::of_a_limb(&q.body, &[(ua.i() as u8, joint(0), joint(FARM)), (fa.i() as u8, joint(FARM), joint(HAND))]);
     let up = |m: &Affine3A, y: f32| *m * Affine3A::from_translation(Vec3::Y * y);
     let (s, end) = match share {
-        Share::All => (q.body, up(&at[0], 0.0)),
-        Share::Lower => { let e = up(&at[FARM], 0.0); (clipped(&q.body, &e, 0.0), e) }
-        Share::Hand(k) => { let e = up(&Affine3A { translation: at[HAND].translation, ..at[FARM] }, hand * k); (clipped(&q.body, &e, 0.0), e) }
+        Share::All => (body, up(&at[0], 0.0)),
+        Share::Lower => { let e = up(&at[FARM], 0.0); (clipped(&body, &e, 0.0), e) }
+        Share::Hand(k) => { let e = up(&Affine3A { translation: at[HAND].translation, ..at[FARM] }, hand * k); (clipped(&body, &e, 0.0), e) }
     };
+    let there = end.inverse();
+    holes.retain(|g| there.transform_point3(g.at).y < -0.012);
     let r = round(&s, &end, -0.022, 0.004);
     let palm = at[HAND].inverse();
     let thick = s.pos.iter().map(|p| palm.transform_point3((*p).into())).filter(|p| p.y < -hand * 0.10 && p.y > -hand * 0.45 && p.z > -hand * 0.22).map(|p| p.x.abs()).fold(0.0, f32::max).clamp(0.006, 0.09);
-    Bit { s, atlas: q.atlas, at, side, hand, thick, end, r, ids: [ua, fa, ha, fi, th].map(|b| b.i() as u8) }
+    Bit { s, atlas: q.atlas, at, side, hand, thick, end, r, ids: [ua, fa, ha, fi, th].map(|b| b.i() as u8), holes }
 }
 impl Bit {
     /// Does that corner of the mesh go with that joint?
@@ -303,8 +310,29 @@ impl<'a> Work<'a> {
         let m = Mat3::from(to.matrix3);
         s.pos.iter_mut().for_each(|p| *p = to.transform_point3((*p).into()).into());
         s.nrm.iter_mut().for_each(|n| *n = (m * Vec3::from(*n)).normalize_or(Vec3::Y).into());
-        self.bits.push((s, q.atlas.clone()));
+        // ---- what can be seen on it of those who had it in their hands: the rasp, the chalk of the Assessor on the outside of the forearm, and the seam where it was closed again
+        let (a, b) = (Vec3::from(q.end.translation), Vec3::from(q.at[HAND].translation));
+        let seed = hash(self.d.no as u64, &[0x5C2A, self.bits.len() as i64]);
+        let whole = (b - a).length() > 0.12;
+        let out = q.at[FARM].transform_vector3(Vec3::X * q.side);
+        // (it is written along the arm: the way it was lying when that was done)
+        let up = q.at[FARM].transform_vector3(Vec3::Z);
+        let low = Vec3::from(q.at[FARM].translation).lerp(b, 0.72);
+        let chalk = if whole { vec![Chalk { text: format!("{:04}", self.d.no % 10_000), at: low, out, up, high: 0.030 }] } else { vec![] };
+        let mut own = q.s.clone();
+        let atlas = husk::marked(&mut own, &q.atlas, seed, a, b, whole.then(|| q.at[FARM].transform_vector3(Vec3::new(-0.5 * q.side, 0.0, 0.86))), &chalk);
+        s.uv = own.uv;
+        self.bits.push((s, atlas));
+        for g in &q.holes { self.hole(to * husk::at_a_hole(g), g.wide) }
         self.root.get_or_insert(to * q.at[0]);
+    }
+    /// Where something sat: a ring of zinc, and nothing in it.
+    fn hole(&mut self, at: Affine3A, wide: f32) {
+        let (r, k) = ((wide * T * 0.32).clamp(0.24, 0.80), self.k);
+        self.iron(at, |b| {
+            b.post(&ring(r + 0.12), -0.10, 0.10, k.bare);
+            b.post(&ring(r), 0.08, 0.13, look::PITCH.fall(0.0));
+        });
     }
     /// The arms there are, the left one first; and where there is only one, that.
     fn arms(&self) -> Vec<&'a Limb> {
@@ -357,22 +385,28 @@ fn number(w: &mut Work, at: Affine3A, wide: f32) {
     let k = w.k;
     let no = if w.d.no == 0 { "0000".to_string() } else { format!("{:04}", w.d.no % 10_000) };
     let name: String = w.d.plate.to_uppercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == ' ').take(12).collect();
-    let across = shell::long(&no).max(shell::long(&name)) + 4;
-    let down = if name.is_empty() { 9 } else { 15 };
+    // (in the black house the number is large, and what somebody was called is small under it, and red)
+    let much = if w.d.steel { 2 } else { 1 };
+    let (long, high) = (shell::long(&no) * much, 5 * much);
+    let across = long.max(shell::long(&name)) + 4;
+    let down = if name.is_empty() { high + 4 } else { high + 10 };
+    let called = |x: i32, y: i32| !name.is_empty() && shell::written(&name, x - (across - shell::long(&name)) / 2, y - high - 3);
     let mut rows: Vec<String> = vec![];
     for y in 0..down {
         rows.push((0..across).map(|x| {
             let rim = x == 0 || y == 0 || x == across - 1 || y == down - 1;
-            let first = shell::written(&no, x - (across - shell::long(&no)) / 2, y - 2);
-            let second = !name.is_empty() && shell::written(&name, x - (across - shell::long(&name)) / 2, y - 8);
-            if rim { '2' } else if first || second { '0' } else { '4' }
+            let first = shell::written(&no, (x - (across - long) / 2).div_euclid(much), (y - 2).div_euclid(much));
+            if rim { '2' } else if first || much == 1 && called(x, y) { '0' } else { '4' }
         }).collect());
     }
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
+    let red: Vec<String> = (0..down).map(|y| (0..across).map(|x| if called(x, y) { '3' } else { '_' }).collect()).collect();
+    let red: Vec<&str> = red.iter().map(|r| r.as_str()).collect();
     let q = wide * T / across as f32;
     w.iron(at, |b| {
         b.cube([0.0, 0.0, -0.3], [wide * T + 0.4, down as f32 * q + 0.4, 0.5], k.metal);
         b.plate_at([-wide * T * 0.5, down as f32 * q * 0.5, 0.0], [q, 0.0, 0.0], [0.0, -q, 0.0], &rows, k.bare);
+        if much > 1 && !name.is_empty() { b.plate_at([-wide * T * 0.5, down as f32 * q * 0.5, 0.03], [q, 0.0, 0.0], [0.0, -q, 0.0], &red, paint(0x9C2A24, 0.1)); }
     });
 }
 /// What a day felt like, as a colour.
@@ -644,6 +678,8 @@ pub fn shaped(d: &Drawn) -> Shaped {
     let Work { b, mut bits, root, grip, lamp, hangs, foot, own, less, plate, size, .. } = w;
     if !b.faces.is_empty() { bits.push(off_the_bench(b)) }
     let (mut body, atlas) = gathered(bits);
+    // (the arm of somebody who was built to lift walls is two metres long. What was made of it is made to be had in a hand, and so all of it is so much smaller; and a plate is fitted to whoever wears it, `worn_at`)
+    let (size, plate) = { let (a, b) = boxed(&body); let k = size * (1.6 / ((b - a).max_element() * size).max(1.6)); (k, plate * k) };
     let large = |m: Affine3A| Affine3A { translation: m.translation * size, ..m };
     let (root, grip, lamp) = (root.map(large), large(grip), lamp.map(|p| p * size));
     if size != 1.0 { body.pos.iter_mut().flatten().for_each(|v| *v *= size) }
@@ -653,6 +689,22 @@ pub fn shaped(d: &Drawn) -> Shaped {
     body.pos.iter_mut().for_each(|p| *p = (Vec3::from(*p) - mid).into());
     let off = |m: Affine3A| Affine3A { translation: m.translation - glam::Vec3A::from(mid), ..m };
     Shaped { loose: Loose { body, face: Surf::default(), atlas, mien: Canvas::filled(1, 1, Rgb::BLACK), lo: lo - mid, hi: hi - mid, mid, root: off(root.unwrap_or(Affine3A::IDENTITY)) }, hold: Hold { grip: off(grip), lamp: lamp.map(|p| p - mid), hangs, plate, foot: foot.map(|p| p * size - mid), own: own.map(large).map(off), less } }
+}
+/// The same for whoever paints it for a square in a bag, who looks at everything from in front: turned so that one sees what it is.
+pub fn for_a_picture(kind: &str, mut l: Loose) -> Loose {
+    let m = match kind {
+        // (what lies in a palm is looked at from above)
+        "lodestar" => Mat3::from_rotation_x(-0.95),
+        "valuer" => Mat3::from_rotation_y(0.35) * Mat3::from_rotation_x(-0.62),
+        // its eyes are at the back
+        "hindsight" => Mat3::from_rotation_y(2.45) * Mat3::from_rotation_x(0.10),
+        "stitch" | "latchkey" => Mat3::from_rotation_y(-0.75),
+        _ => return l,
+    };
+    l.body.pos.iter_mut().for_each(|p| *p = (m * Vec3::from(*p)).into());
+    l.body.nrm.iter_mut().for_each(|p| *p = (m * Vec3::from(*p)).into());
+    (l.lo, l.hi) = l.body.pos.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(Vec3::from(*p)), b.max(Vec3::from(*p))));
+    l
 }
 pub fn shape(d: &Drawn) -> Loose {
     shaped(d).loose
@@ -1484,25 +1536,56 @@ fn shellback(w: &mut Work) {
     let k = w.k;
     let only = w.d.shape;
     let on = only > 3;
+    let back = Affine3A::from_rotation_y(std::f32::consts::PI);
     let trunk = w.d.parts.iter().find(|l| l.seat == Seat::Torso).copied().filter(|_| only < 2 || only == 4);
     let mut wide = 0.0f32;
     if let Some(l) = trunk {
         let q = loose_as(&Lump::from(l), &Bent::default());
-        // ---- from the shoulders to the waist, and of that the back, as thick as a hand
-        let deep = q.hi.z;
-        let s = halved(&q.body, Vec3::Y * (q.lo.y + (q.hi.y - q.lo.y) * 0.49), Vec3::NEG_Y);
-        let mut s = halved(&s, Vec3::Z * deep * 0.10, Vec3::NEG_Z);
-        // (nor the end of the neck, which stands up behind)
-        s = halved(&s, Vec3::Y * (q.lo.y + (q.hi.y - q.lo.y) * 0.93), Vec3::Y);
-        let (lo, hi) = boxed(&s);
-        wide = ((hi.x - lo.x) * 0.5).clamp(0.10, 0.5);
-        // its outside looks to whoever is before one
-        put_there(&mut s, &(Affine3A::from_rotation_y(std::f32::consts::PI) * Affine3A::from_translation(-(lo + hi) * 0.5)));
-        let (h, d) = ((hi.y - lo.y) * 0.5, (hi.z - lo.z) * 0.5);
-        w.bits.push((s, q.atlas));
+        // ---- the shell alone, without whatever was fastened to it; from the shoulders to the waist, and of that the back, as thick as a hand
+        let line = |y: f32| Vec3::new(-q.mid.x, y, -q.mid.z);
+        let mut plate: Option<(Surf, Vec<Gone>)> = husk::bare(&q.body, line(q.lo.y), line(q.hi.y)).map(|(s, holes)| {
+            let (lo, hi) = boxed(&s);
+            let high = hi.y - lo.y;
+            let s = halved(&s, Vec3::Y * (lo.y + high * 0.47), Vec3::NEG_Y);
+            // (nor the end of the neck, which stands up behind)
+            let s = halved(&s, Vec3::Y * (lo.y + high * 0.94), Vec3::Y);
+            (halved(&s, Vec3::Z * (line(0.0).z + (hi.z - line(0.0).z) * 0.12), Vec3::NEG_Z), holes)
+        });
+        plate = plate.filter(|(s, _)| { let (lo, hi) = boxed(s); !s.idx.is_empty() && hi.x - lo.x > 0.16 && hi.y - lo.y > 0.20 && hi.z - lo.z > 0.02 && husk::covers(s, Vec3::Z) > 0.74 });
+        let (h, d);
+        match plate {
+            Some((mut s, holes)) => {
+                let (lo, hi) = boxed(&s);
+                wide = ((hi.x - lo.x) * 0.5).clamp(0.10, 0.5);
+                (h, d) = ((hi.y - lo.y) * 0.5, (hi.z - lo.z) * 0.5);
+                let mid = (lo + hi) * 0.5;
+                let chalk = [Chalk { text: format!("{:04}", w.d.no % 10_000), at: mid + Vec3::new(-wide * 0.30, h * 0.16, 0.0), out: Vec3::Z, up: Vec3::new(0.12, 1.0, 0.0).normalize(), high: 0.050 }, Chalk { text: "X".into(), at: mid + Vec3::new(wide * 0.52, -h * 0.40, 0.0), out: Vec3::Z, up: Vec3::Y, high: 0.060 }];
+                let atlas = husk::marked(&mut s, &q.atlas, hash(w.d.no as u64, &[0x5C2A]), line(lo.y), line(hi.y), Some(Vec3::new(0.30, 0.0, 0.95)), &chalk);
+                // its outside looks to whoever is before one
+                let to = back * Affine3A::from_translation(-mid);
+                put_there(&mut s, &to);
+                for g in holes.iter().filter(|g| g.at.cmpge(lo + 0.012).all() && g.at.cmple(hi - Vec3::new(0.012, 0.012, -0.05)).all()) { w.hole(to * husk::at_a_hole(g), g.wide) }
+                if w.at(1) {
+                    banded(w, &s, 0.95);
+                    // where it was cut through one sees the ends of the ribs
+                    for i in 0..5 {
+                        let y = h * (0.72 - 0.36 * i as f32);
+                        for x in [-1.0f32, 1.0] {
+                            let far = s.pos.iter().filter(|p| (p[1] - y).abs() < 0.035 && p[2] > d - 0.03).map(|p| p[0] * x).fold(0.0, f32::max);
+                            if far > 0.05 { w.b.rod([x * (far - 0.03) * T, y * T, (d - 0.012) * T], [x * (far + 0.012) * T, y * T, (d - 0.012) * T], 0.46, false, k.blade); }
+                        }
+                    }
+                }
+                w.bits.push((s, atlas));
+            }
+            None => {
+                (wide, h, d) = (0.19, 0.17, 0.045);
+                staves(w, &l, Affine3A::IDENTITY, Vec3::new(wide, h, d) * 2.0, 7);
+            }
+        }
         if on { w.plate = Vec3::new(wide, h, d) * 2.0 }
         if w.at(1) {
-            // straps of belting, over the shoulders and round behind; and a rim, where the shears went
+            // straps of belting, over the shoulders and round behind
             // (on somebody they go round behind them, and that is as deep as a chest)
             let far = if on { (0.262 - 2.0 * d).max(0.02) } else { 0.075 };
             for x in [-1.0f32, 1.0] {
@@ -1514,33 +1597,54 @@ fn shellback(w: &mut Work) {
                 w.b.cube((v[0] * T).into(), [0.7, 2.1, 1.2], k.bare);
             }
         }
-        if w.at(3) { number(w, Affine3A::from_rotation_translation(Quat::from_rotation_y(std::f32::consts::PI), Vec3::new(-wide * 0.42, -h * 0.66, -d - 0.004)), 0.060); }
+        if w.at(3) {
+            number(w, Affine3A::from_rotation_translation(Quat::from_rotation_y(std::f32::consts::PI), Vec3::new(-wide * 0.42, -h * 0.66, -d - 0.004)), 0.060);
+            // (and the eleven days, along the upper edge of it)
+            beads(w, 0..11, 0.0078, |i| { let x = (i as f32 - 5.0) / 5.0; Vec3::new(x * wide * 0.62, h * (0.80 - 0.10 * x * x), -d * (0.96 - 0.35 * x * x) - 0.008) });
+        }
     }
     if w.at(2) {
         // ---- shins and forearms beside it, each with two straps
         let limbs: Vec<Limb> = w.d.parts.iter().filter(|l| l.seat != Seat::Torso && match only { 0 => true, 1 | 4 => false, 2 => l.seat.leg(), 3 => l.seat.arm(), 5 => l.seat == Seat::LegL, 6 => l.seat == Seat::LegR, 7 => l.seat == Seat::ArmL, _ => l.seat == Seat::ArmR }).copied().collect();
         let mut n = 0;
         for l in &limbs {
-            let q = loose_as(&Lump::from(*l), &Bent::default());
-            let long = q.hi.y - q.lo.y;
+            let lump = Lump::from(*l);
+            let q = loose_as(&lump, &Bent::default());
             // from the knee down, from the elbow down, but not the foot, nor the hand; and of that the half that looks out
-            let (top, low) = if l.seat.leg() { (0.45, 0.17) } else { (0.53, 0.27) };
-            let s = halved(&q.body, Vec3::Y * (q.lo.y + top * long), Vec3::Y);
-            let s = halved(&s, Vec3::Y * (q.lo.y + low * long), Vec3::NEG_Y);
-            let (lo, hi) = boxed(&s);
-            if s.idx.is_empty() { continue }
+            let shape = Figure::lump(&lump).shape();
+            let rest = Rest::new(&shape);
+            let bones = if l.seat.leg() { let [_, sh, ft, _] = B::leg(l.seat.side()); [sh, ft] } else { let [_, _, fa, ha, ..] = B::arm(l.seat.side()); [fa, ha] };
+            let [a, b] = bones.map(|b| rest.at(b) / PX - q.mid);
+            let own = husk::islands(&q.body).into_iter().filter(|p| { let y = p.iter().map(|t| q.body.pos[q.body.idx[t * 3] as usize][1]).sum::<f32>() / p.len() as f32; y < a.y + 0.03 && y > b.y - 0.02 }).flatten().collect::<Vec<_>>();
+            let own = husk::only(&q.body, &own);
+            let s = husk::bare(&own, b, a);
+            let cut = |s: &Surf| { let s = halved(s, Vec3::Y * (b.y + (a.y - b.y) * 0.90), Vec3::Y); halved(&s, Vec3::Y * (b.y + (a.y - b.y) * 0.16), Vec3::NEG_Y) };
             let out = if l.seat.leg() { Vec3::NEG_Z } else { Vec3::X * l.seat.side() };
-            let mid = (lo + hi) * 0.5;
-            let deep = ((hi - lo) * 0.5).dot(out.abs());
-            let mut s = halved(&s, mid + out * deep * 0.16, -out);
-            let (lo, hi) = boxed(&s);
+            let plate = s.map(|(s, holes)| {
+                let s = cut(&s);
+                let (lo, hi) = boxed(&s);
+                let (mid, deep) = ((lo + hi) * 0.5, ((hi - lo) * 0.5).dot(out.abs()));
+                (halved(&s, mid + out * deep * 0.16, -out), holes)
+            }).filter(|(s, _)| { let (lo, hi) = boxed(s); !s.idx.is_empty() && (hi - lo).y > 0.07 && (hi - lo).min_element() > 0.008 && husk::covers(s, out) > 0.5 });
             let turn = if l.seat.leg() { 0.0 } else { l.seat.side() * std::f32::consts::FRAC_PI_2 };
-            let half = (Mat3::from_rotation_y(turn) * (hi - lo)).abs() * 0.5;
+            let size = plate.as_ref().map_or(if l.seat.leg() { Vec3::new(0.095, 0.20, 0.040) } else { Vec3::new(0.080, 0.15, 0.034) }, |(s, _)| { let (lo, hi) = boxed(s); (Mat3::from_rotation_y(turn) * (hi - lo)).abs() });
+            let half = size * 0.5;
             let row = if on { 0.0 } else if wide > 0.0 { wide + if n < 2 { 0.105 } else { 0.225 } } else { half.x + 0.02 + if n < 2 { 0.0 } else { 0.13 } };
             let at = Vec3::new(if n % 2 == 0 { -row } else { row }, 0.0, 0.0);
-            put_there(&mut s, &(Affine3A::from_translation(at) * Affine3A::from_rotation_y(turn) * Affine3A::from_translation(-(lo + hi) * 0.5)));
-            w.bits.push((s, q.atlas));
-            if on { w.plate = half * 2.0 }
+            match plate {
+                Some((mut s, holes)) => {
+                    let (lo, hi) = boxed(&s);
+                    let chalk = [Chalk { text: format!("{}", (w.d.no / 7 + n as u32 * 3) % 90 + 10), at: (lo + hi) * 0.5, out, up: Vec3::Y, high: 0.034 }];
+                    let atlas = husk::marked(&mut s, &q.atlas, hash(w.d.no as u64, &[0x5C2B, n as i64]), b, a, None, &chalk);
+                    let to = Affine3A::from_translation(at) * Affine3A::from_rotation_y(turn) * Affine3A::from_translation(-(lo + hi) * 0.5);
+                    put_there(&mut s, &to);
+                    for g in holes.iter().filter(|g| g.at.y > lo.y + 0.015 && g.at.y < hi.y - 0.015 && g.out.dot(out) > 0.3) { w.hole(to * husk::at_a_hole(g), g.wide) }
+                    banded(w, &s, 0.62);
+                    w.bits.push((s, atlas));
+                }
+                None => staves(w, l, Affine3A::from_translation(at), size, 5),
+            }
+            if on { w.plate = size }
             for y in [-0.55f32, 0.55] {
                 // (round a leg, or round an arm)
                 let far = if !on { 0.030 } else { (if l.seat.leg() { 0.185 } else { 0.125 } - 2.0 * half.z).max(0.01) };
@@ -1556,6 +1660,55 @@ fn shellback(w: &mut Work) {
         }
     }
     w.hangs = true;
+}
+/// Round the edge where a shell was cut open, which is as far back as it goes: a band of black iron, and zinc rivets in it.
+fn banded(w: &mut Work, s: &Surf, broad: f32) {
+    let k = w.k;
+    let (_, hi) = boxed(s);
+    let rim: Vec<Vec2> = s.pos.iter().filter(|p| p[2] > hi.z - 0.006).map(|p| Vec2::new(p[0], p[1])).collect();
+    let mut v: Vec<Vec3> = vec![];
+    for i in 0..28 {
+        let a = i as f32 / 28.0 * std::f32::consts::TAU;
+        let d = Vec2::new(a.sin(), a.cos());
+        let Some(p) = rim.iter().copied().max_by(|p, q| p.dot(d).total_cmp(&q.dot(d))) else { return };
+        let p = p.extend(hi.z - broad * 0.5 / T);
+        if v.last().is_none_or(|q| (*q - p).length() > 0.012) { v.push(p) }
+    }
+    if v.len() < 3 { return }
+    v.push(v[0]);
+    let mid = v.iter().sum::<Vec3>() / v.len() as f32;
+    strap(&mut w.b, &v, Vec3::Z * broad, 0.34, k.metal);
+    for q in v.windows(2) {
+        let long = (q[1] - q[0]).length();
+        let n = (long / 0.050).ceil() as i32;
+        for i in 0..n {
+            let p = q[0].lerp(q[1], (i as f32 + 0.5) / n as f32);
+            let p = p + (p - mid).normalize_or(Vec3::Y) * 0.0045;
+            w.b.cube((p * T).into(), [0.30, 0.30, 0.34], k.bare);
+        }
+    }
+}
+/// For whoever never had a shell, but was a frame with things on it, the smiths beat one: so many staves out of her own sheet side by side over a last, bent back at the edges, and two hoops to hold them.
+fn staves(w: &mut Work, l: &Limb, to: Affine3A, size: Vec3, n: i32) {
+    let k = w.k;
+    let t = shell::tints(l, &l.model().paint);
+    let (own, second) = (paint(hex(t.shell), 0.05).grain(0.8).fall(0.2), paint(hex(t.second), 0.05).grain(0.8).fall(0.2));
+    let half = size * 0.5;
+    w.iron(to, |b| {
+        for i in 0..n {
+            let x = (i as f32 + 0.5) / n as f32 * 2.0 - 1.0;
+            let z = -half.z + size.z * (1.0 - (1.0 - x * x * 0.92).sqrt());
+            let high = size.y * (1.0 - 0.16 * x * x) * T;
+            b.turned([x * half.x * T, 0.0, z * T], [0.0, -x * 52.0, 0.0], |b| {
+                b.cube([x * half.x * T, 0.0, z * T], [size.x / n as f32 * 1.10 * T / (1.0 - 0.38 * x * x), high, 0.42], if i == 0 || i == n - 1 { second } else { own });
+                for y in [-0.36f32, 0.36] { b.cube([x * half.x * T, y * high, z * T - 0.26], [0.30, 0.30, 0.2], k.bare); }
+            });
+        }
+        for y in [-0.30f32, 0.30] {
+            let v: Vec<Vec3> = (0..=8).map(|i| { let x = i as f32 / 4.0 - 1.0; Vec3::new(x * half.x * 1.02, y * size.y, -half.z + size.z * (1.0 - (1.0 - x * x * 0.92).sqrt()) - 0.007) }).collect();
+            strap(b, &v, Vec3::Y * 0.8, 0.25, k.metal);
+        }
+    });
 }
 
 /// A cap of leather with a shoulder over either ear and a ridge between them; and at the nape a slot of brass with two eyes in it, that look the other way. `shape` 1 is all of it but the cap, for
@@ -1683,6 +1836,409 @@ pub fn laid_down(kind: &str, lo: Vec3, hi: Vec3) -> (Quat, f32) {
     };
     let low = (0..8).map(|i| (down * Vec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })).y).fold(f32::MAX, f32::min);
     (down, low)
+}
+
+/// A shell, when everything loose has been had off it: the five machines behind the Intake have seen to that before anybody comes to the great works. No board, no lamp, no crate, no cone: what is left is what somebody
+/// is made of, with the holes where those things sat (`stripped`), and with what can be seen on it of those who had it in their hands since: strokes of a rasp, chalk, and a seam where it was closed again (`marked`).
+pub mod husk {
+    use super::shell;
+    use crate::body::mesh::Surf;
+    use crate::color::{Canvas, Rgb};
+    use crate::rng::hash01;
+    use glam::{Mat3, Vec2, Vec3};
+
+    /// The pieces of a mesh that hang together, each by its triangles.
+    pub fn islands(s: &Surf) -> Vec<Vec<usize>> {
+        let mut known: rustc_hash::FxHashMap<[i32; 3], usize> = Default::default();
+        // (a corner stands there once for every way it looks: they are one all the same)
+        let at: Vec<usize> = s.pos.iter().map(|p| { let n = known.len(); *known.entry(p.map(|v| (v * 8000.0).round() as i32)).or_insert(n) }).collect();
+        let mut up: Vec<usize> = (0..known.len()).collect();
+        fn root(up: &mut [usize], mut i: usize) -> usize {
+            while up[i] != i {
+                up[i] = up[up[i]];
+                i = up[i];
+            }
+            i
+        }
+        for t in s.idx.chunks_exact(3) {
+            for k in 1..3 {
+                let (a, b) = (root(&mut up, at[t[0] as usize]), root(&mut up, at[t[k] as usize]));
+                up[a] = b;
+            }
+        }
+        let mut v: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+        for (i, t) in s.idx.chunks_exact(3).enumerate() { v.entry(root(&mut up, at[t[0] as usize])).or_default().push(i) }
+        v.into_values().collect()
+    }
+    /// Where something sat: the middle of it on the shell, which way is out there, and how broad it was, metres.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct Gone {
+        pub at: Vec3,
+        pub out: Vec3,
+        pub wide: f32,
+    }
+    /// How far something may stand off the shell of a trunk and still be a part of it, metres: a lid, a seam, a row of slots. Of a limb it is so much of how thick that is, for there are pistons and hoses there, and they are what moves it.
+    const FLUSH: f32 = 0.014;
+    const HOSE: f32 = 0.45;
+
+    /// How a shell stands round a line: at so many heights, and there in sixteen directions, how far off it is.
+    struct Round {
+        from: Vec3,
+        along: Vec3,
+        side: Vec3,
+        other: Vec3,
+        lo: f32,
+        hi: f32,
+        far: Vec<[f32; 16]>,
+    }
+    impl Round {
+        /// how high a point is, how far off the line, and in which of the sixteen directions
+        fn of(&self, p: Vec3) -> (f32, f32, usize) {
+            let y = (p - self.from).dot(self.along);
+            let r = p - self.from - self.along * y;
+            (y, r.length(), ((r.dot(self.side).atan2(r.dot(self.other)) / std::f32::consts::TAU + 1.0) * 16.0) as usize % 16)
+        }
+        /// How far a point stands off it: over nought it is outside. What is higher than the shell goes, or lower, is held against the end of it.
+        fn off(&self, p: Vec3) -> f32 {
+            let (y, r, k) = self.of(p);
+            let n = self.far.len();
+            let i = (((y - self.lo) / (self.hi - self.lo).max(1e-3) * n as f32) as i32).clamp(0, n as i32 - 1) as usize;
+            r - self.far[i][k]
+        }
+    }
+    /// Points all over a triangle, no two of them further apart than that.
+    fn all_over(q: [Vec3; 3], apart: f32, mut f: impl FnMut(Vec3)) {
+        let m = ((q[1] - q[0]).length().max((q[2] - q[0]).length()).max((q[2] - q[1]).length()) / apart).ceil().clamp(1.0, 40.0) as i32;
+        for a in 0..=m {
+            for b in 0..=m - a {
+                f(q[0] + (q[1] - q[0]) * (a as f32 / m as f32) + (q[2] - q[0]) * (b as f32 / m as f32));
+            }
+        }
+    }
+
+    /// Points along its three sides, and no two of them further apart than that.
+    fn along_it(q: [Vec3; 3], apart: f32, mut f: impl FnMut(Vec3)) {
+        for k in 0..3 {
+            let d = q[(k + 1) % 3] - q[k];
+            let m = (d.length() / apart).ceil().clamp(1.0, 40.0) as i32;
+            for i in 0..m { f(q[k] + d * (i as f32 / m as f32)) }
+        }
+    }
+
+    /// A shell without all that is only fastened to it, and where that was. What the shell is, is what goes round the line from the one of those two points to the other: of several about the same stretch the largest; for a ring or a vest over
+    /// it is smaller, and so is whatever is inside. Of each triangle that is left it says whether that is shell. Nothing, where there is nothing of that sort: there are those who are a frame with things on it.
+    fn stripped(s: &Surf, from: Vec3, to: Vec3, limb: bool) -> Option<(Surf, Vec<Gone>, Vec<bool>)> {
+        let along = (to - from).normalize_or(Vec3::Y);
+        let long = (to - from).length().max(0.01);
+        let side = along.any_orthonormal_vector();
+        let mut line = Round { from, along, side, other: along.cross(side), lo: 0.0, hi: long, far: vec![] };
+        let corner = |t: usize| [0, 1, 2].map(|k| Vec3::from(s.pos[s.idx[t * 3 + k] as usize]));
+        // ---- of each piece: from where to where it goes along the line, how far off it lies, and whether it goes round it
+        struct Piece { of: Vec<usize>, lo: f32, hi: f32, far: f32, area: f32, round: bool }
+        let mut v: Vec<Piece> = islands(s).into_iter().map(|of| {
+            let (mut lo, mut hi, mut far, mut area) = (f32::MAX, f32::MIN, 0.0, 0.0);
+            let mut round = 0u16;
+            for t in &of {
+                let q = corner(*t);
+                let a = (q[1] - q[0]).cross(q[2] - q[0]).length() * 0.5;
+                area += a;
+                far += a * line.of((q[0] + q[1] + q[2]) / 3.0).1;
+                along_it(q, 0.015, |p| { let (y, r, k) = line.of(p); (lo, hi) = (lo.min(y), hi.max(y)); if r > 0.003 { round |= 1 << k } });
+            }
+            Piece { of, lo, hi, far: far / area.max(1e-9), area, round: round.count_ones() >= 14 }
+        }).collect();
+        v.sort_by(|a, b| b.area.total_cmp(&a.area));
+        // ---- the largest that goes round, and whatever else does so where that one does not
+        let mut shell: Vec<usize> = vec![];
+        for (i, p) in v.iter().enumerate().filter(|q| q.1.round && q.1.hi > -0.04 && q.1.lo < long + 0.04) {
+            let own = (p.hi - p.lo).max(1e-3);
+            let there: f32 = shell.iter().map(|j| (v[*j].hi.min(p.hi) - v[*j].lo.max(p.lo)).max(0.0)).sum();
+            if there < 0.4 * own && p.area > 0.02 * v[0].area { shell.push(i) }
+        }
+        let (lo, hi) = shell.iter().fold((f32::MAX, f32::MIN), |a, i| (a.0.min(v[*i].lo), a.1.max(v[*i].hi)));
+        if shell.iter().map(|i| v[*i].hi - v[*i].lo).sum::<f32>() < 0.30 * long { return None }
+        // ---- how far off the line it is, all round and all along
+        let n = (((hi - lo) / 0.016).ceil() as usize).clamp(4, 80);
+        (line.lo, line.hi, line.far) = (lo, hi, vec![[0.0; 16]; n]);
+        let mut on: Vec<(Vec3, Vec3)> = vec![];
+        for t in shell.iter().flat_map(|i| &v[*i].of) {
+            let out = Vec3::from(s.nrm[s.idx[t * 3] as usize]);
+            all_over(corner(*t), 0.020, |p| {
+                let (y, r, k) = line.of(p);
+                let i = (((y - lo) / (hi - lo).max(1e-3) * n as f32) as i32).clamp(0, n as i32 - 1) as usize;
+                line.far[i][k] = line.far[i][k].max(r);
+                on.push((p, out));
+            });
+        }
+        for i in 0..n { for k in 0..16 { if line.far[i][k] == 0.0 {
+            // (a gap in it: as far as what is next to it)
+            line.far[i][k] = (1..16).flat_map(|d| [(i, (k + d) % 16), (i, (k + 16 - d) % 16), (i.saturating_sub(d), k), ((i + d).min(n - 1), k)]).map(|q| line.far[q.0][q.1]).find(|r| *r > 0.0).unwrap_or(0.0);
+        } } }
+        let mut keep: Vec<usize> = vec![];
+        let mut gone: Vec<Gone> = vec![];
+        let thick = |y: f32| line.far[(((y - lo) / (hi - lo).max(1e-3) * n as f32) as i32).clamp(0, n as i32 - 1) as usize].iter().sum::<f32>() / 16.0;
+        let flush = if limb { (thick((lo + hi) * 0.5) * HOSE).max(0.012) } else { FLUSH };
+        for (i, p) in v.iter().enumerate() {
+            if shell.contains(&i) { keep.extend(&p.of); continue }
+            let (mut most, mut least, mut low, mut top) = (f32::MIN, f32::MAX, Vec3::MAX, Vec3::MIN);
+            for t in &p.of { all_over(corner(*t), 0.02, |q| { (most, least) = (most.max(line.off(q)), least.min(line.of(q).1)); (low, top) = (low.min(q), top.max(q)) }) }
+            // (what goes round the line close by is a cuff; and a joint is where the shell comes to its end, and is in the middle of it)
+            let mid = (p.lo + p.hi) * 0.5;
+            let cuff = p.round && p.far < thick(mid) + flush * 1.4;
+            let joint = limb && (mid < lo + 0.10 * (hi - lo) || mid > hi - 0.10 * (hi - lo)) && least < 0.6 * thick(mid);
+            if most <= flush || cuff || joint { keep.extend(&p.of); continue }
+            let mid = (low + top) * 0.5;
+            let near = on.iter().map(|q| ((q.0 - mid).length_squared(), *q)).min_by(|a, b| a.0.total_cmp(&b.0));
+            let mut size = (top - low).to_array();
+            size.sort_by(f32::total_cmp);
+            if let Some((_, q)) = near.filter(|q| q.0.sqrt() < size[2] * 0.5 + 0.04) { gone.push(Gone { at: q.0, out: q.1, wide: size[1].clamp(0.012, 0.06) }) }
+        }
+        gone.sort_by(|a, b| b.wide.total_cmp(&a.wide));
+        // (two that sat in the same place have left one hole)
+        let mut holes: Vec<Gone> = vec![];
+        for g in gone { if holes.len() < 7 && holes.iter().all(|h| (h.at - g.at).length() > 0.035) { holes.push(g) } }
+        keep.sort_unstable();
+        let mut own = vec![false; s.idx.len() / 3];
+        shell.iter().flat_map(|i| &v[*i].of).for_each(|t| own[*t] = true);
+        Some((only(s, &keep), holes, keep.iter().map(|t| own[*t]).collect()))
+    }
+    /// The same for an arm or a leg, stretch by stretch: each of those is a bone, and goes from there to there. What hangs on any other bone, a hand or a foot, stays as it is; and so do pistons, hoses and joints.
+    pub fn of_a_limb(s: &Surf, v: &[(u8, Vec3, Vec3)]) -> (Surf, Vec<Gone>) {
+        let bone = |t: usize| { let i = s.idx[t * 3] as usize; let k = (0..4).max_by(|a, b| s.wgt[i][*a].total_cmp(&s.wgt[i][*b])).unwrap_or(0); s.bone[i][k] };
+        let mut own: Vec<Vec<usize>> = vec![vec![]; v.len()];
+        let mut rest: Vec<usize> = vec![];
+        for p in islands(s) {
+            // (whatever has most of it on one bone goes with that)
+            let of: Vec<usize> = v.iter().map(|q| p.iter().filter(|t| bone(**t) == q.0).count()).collect();
+            match of.iter().enumerate().max_by_key(|q| *q.1).filter(|q| *q.1 * 2 > p.len()) { Some((i, _)) => own[i].extend(p), None => rest.extend(p) }
+        }
+        rest.sort_unstable();
+        let mut out = only(s, &rest);
+        // (of a hand whatever is a good part of it is the hand)
+        let area = |s: &Surf, t: usize| { let q = [0, 1, 2].map(|k| Vec3::from(s.pos[s.idx[t * 3 + k] as usize])); (q[1] - q[0]).cross(q[2] - q[0]).length() };
+        let all: f32 = (0..rest.len()).map(|t| area(&out, t)).sum();
+        let mut firm = vec![false; rest.len()];
+        for p in islands(&out) { if p.iter().map(|t| area(&out, *t)).sum::<f32>() > 0.06 * all { p.iter().for_each(|t| firm[*t] = true) } }
+        let mut holes = vec![];
+        for (q, mut tris) in v.iter().zip(own) {
+            tris.sort_unstable();
+            let own = only(s, &tris);
+            let n = tris.len();
+            let (a, h, shell) = stripped(&own, q.1, q.2, true).unwrap_or((own, vec![], vec![true; n]));
+            firm.extend(shell);
+            let base = out.pos.len() as u32;
+            out.pos.extend(a.pos);
+            out.nrm.extend(a.nrm);
+            out.uv.extend(a.uv);
+            out.col.extend(a.col);
+            out.wgt.extend(a.wgt);
+            out.bone.extend(a.bone);
+            out.idx.extend(a.idx.iter().map(|i| i + base));
+            holes.extend(h);
+        }
+        (in_one_piece(&out, &firm), holes)
+    }
+    /// A shell of somebody's trunk, or of a stretch of a limb, for a plate: nothing stays on it.
+    pub fn bare(s: &Surf, from: Vec3, to: Vec3) -> Option<(Surf, Vec<Gone>)> {
+        stripped(s, from, to, false).map(|(s, holes, shell)| (in_one_piece(&s, &shell), holes))
+    }
+    /// Without what hangs in the air, now that what it was fastened to is gone: whatever does not touch anything that touches what is firm, at a finger's breadth.
+    fn in_one_piece(s: &Surf, firm: &[bool]) -> Surf {
+        const CELL: f32 = 0.010;
+        let corner = |t: usize| [0, 1, 2].map(|k| Vec3::from(s.pos[s.idx[t * 3 + k] as usize]));
+        let (held, loose): (Vec<Vec<usize>>, Vec<Vec<usize>>) = islands(s).into_iter().partition(|of| of.iter().any(|t| firm[*t]));
+        if loose.is_empty() { return s.clone() }
+        let cell = |p: Vec3| (p / CELL).floor().as_ivec3();
+        // ---- where each of those is of which one does not know yet whether it hangs on anything
+        let mut there: rustc_hash::FxHashMap<glam::IVec3, Vec<usize>> = Default::default();
+        let mut on: Vec<Vec<glam::IVec3>> = vec![vec![]; loose.len()];
+        let mut rooms: Vec<(Vec3, Vec3)> = vec![];
+        for (i, of) in loose.iter().enumerate() {
+            let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
+            for t in of {
+                all_over(corner(*t), CELL, |p| {
+                    (lo, hi) = (lo.min(p), hi.max(p));
+                    let e = there.entry(cell(p)).or_default();
+                    if !e.contains(&i) { e.push(i); on[i].push(cell(p)) }
+                });
+            }
+            rooms.push((lo - 2.0 * CELL, hi + 2.0 * CELL));
+        }
+        let round = |c: glam::IVec3, f: &mut dyn FnMut(usize)| for x in -1..=1 { for y in -1..=1 { for z in -1..=1 { there.get(&(c + glam::IVec3::new(x, y, z))).into_iter().flatten().for_each(|j| f(*j)) } } };
+        // ---- what is firm holds whatever is near it, and that whatever is near that
+        let (mut found, mut todo) = (vec![false; loose.len()], vec![]);
+        let mut seen: rustc_hash::FxHashSet<glam::IVec3> = Default::default();
+        for t in held.iter().flatten() {
+            let q = corner(*t);
+            let (lo, hi) = (q[0].min(q[1]).min(q[2]), q[0].max(q[1]).max(q[2]));
+            if !rooms.iter().any(|r| r.0.cmple(hi).all() && r.1.cmpge(lo).all()) { continue }
+            all_over(q, CELL, |p| if seen.insert(cell(p)) { round(cell(p), &mut |j| if !std::mem::replace(&mut found[j], true) { todo.push(j) }) });
+        }
+        while let Some(i) = todo.pop() {
+            for c in &on[i] { round(*c, &mut |j| if !std::mem::replace(&mut found[j], true) { todo.push(j) }) }
+        }
+        let mut keep: Vec<usize> = held.into_iter().flatten().chain(loose.into_iter().enumerate().filter(|q| found[q.0]).flat_map(|q| q.1)).collect();
+        keep.sort_unstable();
+        only(s, &keep)
+    }
+    /// Does it keep anything off, seen from out there? How much of the box round it there is something in: one does not make a plate out of three shelves.
+    pub fn covers(s: &Surf, out: Vec3) -> f32 {
+        let (x, y) = { let x = out.any_orthonormal_vector(); (x, out.cross(x)) };
+        let flat = |i: u32| { let p = Vec3::from(s.pos[i as usize]); Vec2::new(p.dot(x), p.dot(y)) };
+        let (lo, hi) = s.idx.iter().fold((Vec2::MAX, Vec2::MIN), |(a, b), i| (a.min(flat(*i)), b.max(flat(*i))));
+        const N: usize = 24;
+        let mut there = [[false; N]; N];
+        let cell = (hi - lo).max(Vec2::splat(1e-4)) / N as f32;
+        for t in s.idx.chunks_exact(3).filter(|t| Vec3::from(s.nrm[t[0] as usize]).dot(out) > 0.05) {
+            let q = [flat(t[0]), flat(t[1]), flat(t[2])];
+            all_over(q.map(|p| p.extend(0.0)), cell.min_element(), |p| {
+                let k = ((p.truncate() - lo) / cell).as_ivec2().clamp(glam::IVec2::ZERO, glam::IVec2::splat(N as i32 - 1));
+                there[k.y as usize][k.x as usize] = true;
+            });
+        }
+        there.iter().flatten().filter(|t| **t).count() as f32 / (N * N) as f32
+    }
+    /// So many triangles of a mesh and no others, with no corner that none of them has.
+    pub fn only(s: &Surf, keep: &[usize]) -> Surf {
+        let mut out = Surf::default();
+        let mut to = vec![u32::MAX; s.pos.len()];
+        for i in keep.iter().flat_map(|t| [s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]]) {
+            let i = i as usize;
+            if to[i] == u32::MAX {
+                to[i] = out.pos.len() as u32;
+                out.pos.push(s.pos[i]);
+                out.nrm.push(s.nrm[i]);
+                out.uv.push(s.uv[i]);
+                out.col.push(s.col[i]);
+                out.wgt.push(s.wgt[i]);
+                out.bone.push(s.bone[i]);
+            }
+            out.idx.push(to[i]);
+        }
+        out
+    }
+
+    /// How much finer a piece is painted than whoever it was a part of: what is painted on a shell comes in points of a centimetre and a half, and nobody writes with a piece of chalk as broad as that.
+    const FINER: i32 = 3;
+    /// A painting of its own for a piece that was cut out of a larger one: as much of it as is used.
+    fn own_painting(s: &mut Surf, c: &Canvas) -> Canvas {
+        let size = Vec2::new(c.w as f32, c.h as f32);
+        let (lo, hi) = s.idx.iter().fold((Vec2::MAX, Vec2::MIN), |(a, b), i| { let p = Vec2::from(s.uv[*i as usize]) * size; (a.min(p), b.max(p)) });
+        if s.idx.is_empty() { return Canvas::new(1, 1) }
+        let (x, y) = ((lo.x + 0.02).floor().max(0.0) as i32, (lo.y + 0.02).floor().max(0.0) as i32);
+        let (w, h) = (((hi.x - 0.02).ceil() as i32 - x).clamp(1, c.w), ((hi.y - 0.02).ceil() as i32 - y).clamp(1, c.h));
+        let mut o = Canvas::new(w * FINER, h * FINER);
+        for v in 0..h * FINER { for u in 0..w * FINER { o.put(u, v, c.get((x + u / FINER).min(c.w - 1), (y + v / FINER).min(c.h - 1))) } }
+        let (at, own) = (Vec2::new(x as f32, y as f32), Vec2::new(w as f32, h as f32));
+        s.uv.iter_mut().for_each(|p| *p = ((Vec2::from(*p) * size - at) / own).into());
+        o
+    }
+
+    /// Every point of the paint on a mesh, in turn: where in the round it is, and which way is out there. What comes back is laid over it, as much of it as its last number says.
+    pub fn over(s: &Surf, c: &mut Canvas, mut f: impl FnMut(Vec3, Vec3) -> Option<(Rgb, f32)>) {
+        let (w, h) = (c.w as f32, c.h as f32);
+        let mut done = vec![false; (c.w * c.h) as usize];
+        for t in s.idx.chunks_exact(3) {
+            let uv = [0, 1, 2].map(|i| { let u = s.uv[t[i] as usize]; Vec2::new(u[0] * w, u[1] * h) });
+            let p = [0, 1, 2].map(|i| Vec3::from(s.pos[t[i] as usize]));
+            let n = Vec3::from(s.nrm[t[0] as usize]);
+            let area = (uv[1] - uv[0]).perp_dot(uv[2] - uv[0]);
+            if area.abs() < 1e-6 { continue }
+            let (lo, hi) = (uv[0].min(uv[1]).min(uv[2]), uv[0].max(uv[1]).max(uv[2]));
+            for y in (lo.y.floor() as i32).max(0)..(hi.y.ceil() as i32).min(c.h) {
+                for x in (lo.x.floor() as i32).max(0)..(hi.x.ceil() as i32).min(c.w) {
+                    let q = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                    let k = [(uv[1] - q).perp_dot(uv[2] - q), (uv[2] - q).perp_dot(uv[0] - q), (uv[0] - q).perp_dot(uv[1] - q)].map(|v| v / area);
+                    if k.iter().any(|v| *v < -0.02) { continue }
+                    let i = (y * c.w + x) as usize;
+                    if std::mem::replace(&mut done[i], true) { continue }
+                    let was = c.get(x, y);
+                    // (a hole is a hole, and what shines shines)
+                    if was[3] != 255 { continue }
+                    if let Some((ink, much)) = f(p[0] * k[0] + p[1] * k[1] + p[2] * k[2], n) {
+                        let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * much.clamp(0.0, 1.0)) as u8;
+                        c.put(x, y, [mix(was[0], ink.0), mix(was[1], ink.1), mix(was[2], ink.2), 255]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// What has been written on a shell, and where: seen from out there, with that way up.
+    #[derive(Clone, Debug)]
+    pub struct Chalk {
+        pub text: String,
+        pub at: Vec3,
+        pub out: Vec3,
+        pub up: Vec3,
+        /// how high a letter is, metres
+        pub high: f32,
+    }
+    /// What is to be seen on it of those who had it in their hands: strokes of a rasp here and there, some chalk, and, where it was opened, the seam by which it was closed. The line goes through the middle of it; the seam runs
+    /// along that on the side `seam` looks to. What comes back is its own painting, and it is laid out for that.
+    pub fn marked(s: &mut Surf, c: &Canvas, seed: u64, from: Vec3, to: Vec3, seam: Option<Vec3>, chalk: &[Chalk]) -> Canvas {
+        let mut own = own_painting(s, c);
+        let die = |k: i64| hash01(seed, &[0x4A5C, k]);
+        let along = (to - from).normalize_or(Vec3::Y);
+        let long = (to - from).length().max(0.01);
+        let side = along.any_orthonormal_vector();
+        let other = along.cross(side);
+        // a bout of the rasp: so many strokes side by side, as long as a finger, all of them the same way
+        let bouts: Vec<(Vec3, Vec3, Vec3, f32, i32)> = (0..5).map(|i| {
+            let a = die(i * 7) * std::f32::consts::TAU;
+            let out = side * a.cos() + other * a.sin();
+            let slant = (die(i * 7 + 1) - 0.5) * 2.4;
+            let way = (along * slant.cos() + along.cross(out) * slant.sin()).normalize_or(along);
+            (from + along * long * (0.08 + 0.84 * die(i * 7 + 2)), out, way, 0.018 + 0.030 * die(i * 7 + 3), 3 + (die(i * 7 + 4) * 4.0) as i32)
+        }).collect();
+        let pale = Rgb::hex(0xC9C7C2);
+        let dark = Rgb::hex(0x1B1A1C);
+        over(s, &mut own, |p, n| {
+            // ---- chalk lies on top
+            for t in chalk {
+                if n.dot(t.out) < 0.55 { continue }
+                let (r, d) = (t.up.cross(t.out), p - t.at);
+                let q = t.high / 5.0;
+                let wide = shell::long(&t.text);
+                let (x, y) = ((d.dot(r) / q + wide as f32 * 0.5).floor() as i32, (2.5 - d.dot(t.up) / q).floor() as i32);
+                if shell::written(&t.text, x, y) {
+                    let grain = hash01(seed, &[(p.x * 900.0) as i64, (p.y * 900.0) as i64, (p.z * 900.0) as i64]);
+                    return Some((Rgb::hex(0xE9E5DA), if grain < 0.16 { 0.25 } else { 0.86 }));
+                }
+            }
+            let y = (p - from).dot(along);
+            let r = p - from - along * y;
+            // ---- the seam, and a stitch of weld every finger's breadth
+            if let Some(way) = seam {
+                let across = along.cross(way).normalize_or(side);
+                let x = r.dot(across);
+                if r.dot(way) > 0.0 && y > -0.01 && y < long + 0.01 {
+                    if x.abs() < 0.0028 { return Some((dark, 0.85)) }
+                    if x.abs() < 0.0085 && (y / 0.022).rem_euclid(1.0) < 0.30 { return Some((Rgb::hex(0x8F9498), 0.80)) }
+                }
+            }
+            for (at, out, way, wide, n_) in &bouts {
+                let d = p - *at;
+                if n.dot(*out) < 0.45 || r.dot(*out) <= 0.0 { continue }
+                let (x, l) = (d.dot(way.cross(*out)), d.dot(*way));
+                let k = x / 0.0125;
+                let i = k.floor();
+                // (no two of them are quite as long)
+                let own = wide * (0.62 + 0.38 * hash01(seed, &[i as i64, 0x77]));
+                if l.abs() < own && k.abs() < *n_ as f32 * 0.5 && k - i < 0.44 && hash01(seed, &[i as i64, (l * 160.0) as i64]) > 0.10 {
+                    return Some(if i as i32 % 3 == 0 { (dark, 0.50) } else { (pale, 0.60) });
+                }
+            }
+            None
+        });
+        own
+    }
+
+    /// From the space of a hole in a shell to that of the shell: y goes out of it.
+    pub fn at_a_hole(g: &Gone) -> glam::Affine3A {
+        let x = g.out.any_orthonormal_vector();
+        glam::Affine3A::from_mat3_translation(Mat3::from_cols(x, g.out, x.cross(g.out)), g.at)
+    }
 }
 
 #[cfg(test)]

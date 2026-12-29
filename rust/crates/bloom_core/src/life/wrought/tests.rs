@@ -294,8 +294,8 @@ fn nobody_under_eighteen_has_one_or_is_told_of_one_or_is_made_into_one() {
         assert!(w.who == i && w.missed == 0 && (w.last.1 == 0 || !st.soc.too_young(w.last.1)), "{:?}", w.last);
     }
     // ---- she says nothing to one, and it does nothing for one
-    assert_eq!(st.soc.what_it_says(no, None, child), None);
-    assert!(st.soc.what_it_says(no, None, me).is_some());
+    assert_eq!(st.soc.what_it_says(no, None, child, &[]), None);
+    assert!(st.soc.what_it_says(no, None, me, &[]).is_some());
     let s = Stack { q: 3, ..made_stick(&mut st, me) };
     st.soc.p_mut(child).bag.slots.push(Some(s));
     assert!(st.soc.helped(child, Does::Lean).is_none());

@@ -11,6 +11,100 @@ use crate::time::HOUR;
 
 type Lines = &'static [&'static str];
 
+/// How it is just now, for whoever says something of their own accord: nobody says anything then that is not so. What is said on an occasion of its own (somebody hides, somebody follows, before a shot) is `Never` said otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum When { Any, Never, Night, Day, Dawn, Rain, Indoors, Out, Crowd, Alone, Stairs, Stands, Walks, Low, Half, Far, Near, Asleep, Lies, Leaves }
+use When::*;
+/// When each of the five of the row is said (`Ware::says`).
+fn of_the_five(kind: &str) -> [When; 5] {
+    match kind {
+        "lantern" => [Never, Any, Stairs, Night, Night],
+        "lodestar" => [Any, Asleep, Any, Lies, Near],
+        "hindsight" => [Never, Never, Never, Walks, Leaves],
+        "valuer" => [Never, Never, Never, Never, Any],
+        "sidearm" => [Never, Any, Never, Never, Never],
+        "longeye" => [Never, Never, Never, Never, Any],
+        _ => [Any; 5],
+    }
+}
+type Said = (&'static [When], &'static str);
+/// And what else there is to be said by the four who are awake in something small.
+fn besides(kind: &str) -> &'static [Said] {
+    match kind {
+        "lantern" => &[
+            (&[Any], "Not straight into their faces. People like to have seen somebody before they are looked at."),
+            (&[Any], "It gets warm in here after an hour. I do not mind it."),
+            (&[Night, Alone, Out], "There is nobody. I have looked in every doorway, and there is nobody."),
+            (&[Night, Alone], "You are quite right to have me with you. I was glad to be asked."),
+            (&[Night, Crowd], "They all turn round to me, and then they look at the ground."),
+            (&[Night, Rain], "It hisses when the rain comes on the glass. That is not me."),
+            (&[Night, Indoors], "You could light the lamp in here. No, leave it. I should only stand about."),
+            (&[Night, Stands], "You have been standing here for some time. I only say it because of the cold."),
+            (&[Night, Walks], "Not so fast. I have only as much street as that, and you are at the end of it."),
+            (&[Dawn], "It is getting light. You can shut me now. I always say it, in case you forget."),
+            (&[Day], "It is day. Nobody can see that I am on. I can."),
+            (&[Low], "I am getting low. It goes yellow first. You need not hurry."),
+            (&[Half, Night], "Like this I see as far as your hand, and no further than that."),
+        ],
+        "lodestar" => &[
+            (&[Any], "I do not turn my head. It is turned."),
+            (&[Any], "One gets to know a person very well, if one only ever looks at one."),
+            (&[Asleep], "They are asleep. I look all the same. There is nothing else that I can do for them."),
+            (&[Near], "There. You could call, and they would hear you. I should not."),
+            (&[Near], "It trembles because they walk. It is not I who tremble. I have asked myself."),
+            (&[Far], "They are a long way off. It pulls more then."),
+            (&[Far, Walks], "It hardly moves, however you walk. That is how one knows that it is far."),
+            (&[Night], "At night it is quite clear. In the daytime there are so many people in between."),
+            (&[Indoors], "Walls make no difference. I had thought that they would."),
+            (&[Stands], "You have stopped. I have not."),
+            (&[Lies], "I may be wrong today. I am sometimes wrong."),
+        ],
+        "hindsight" => &[
+            (&[Walks, Crowd], "Nobody looks up. They look at the back of your head, and that is me."),
+            (&[Walks, Alone], "Nobody. Only the street. It goes on being there when you have gone."),
+            (&[Walks, Night], "It is all dark behind. I shall say so if any of it moves."),
+            (&[Night, Alone, Stands], "Go on when you like. There is nobody waiting for you to."),
+            (&[Rain], "The rain runs into my eyes. I leave them open."),
+            (&[Indoors], "I have my eyes on the door. You need not."),
+            (&[Indoors, Stands], "I know the wall behind you by heart by now."),
+            (&[Crowd], "There are so many of them, and every one is going away from me."),
+            (&[Dawn], "It is getting light behind you as well. I thought that you might like to know."),
+            (&[Stands], "If you turn round now, I shall see where we are going. Only for a moment."),
+            (&[Any], "I have never seen your face. I know when you are smiling. It pulls at the strap."),
+        ],
+        "valuer" => &[
+            (&[Any], "Everything has two prices. I have never heard anybody ask for the right one."),
+            (&[Any], "What one pays for is mostly that somebody is out of sight afterwards."),
+            (&[Walks, Day], "I have been through the whole street. There is nothing in it that I should buy."),
+            (&[Crowd], "Put your sleeve over me. They begin to count their buttons."),
+            (&[Night], "I count it over at night. It comes to the same."),
+            (&[Night, Indoors], "Whatever is in here, it was dearer once. That is all that one can say of anything."),
+            (&[Indoors], "If they ask you what the lot would fetch, do not say it in front of them."),
+            (&[Stands], "One can hear you thinking what it cost. Do not. It is paid for."),
+            (&[Rain], "Rain takes a tenth off whatever stands outside. People as well."),
+            (&[Alone], "There is nobody here to sell to. It is very restful."),
+            (&[Dawn], "The bakers are first. What they ask at this hour is what it is worth."),
+        ],
+        _ => &[],
+    }
+}
+/// All that somebody in such a thing might say just now.
+pub(super) fn just_now(w: &Ware, how: &[When]) -> Vec<&'static str> {
+    let so = |q: &[When]| q.iter().all(|k| *k == Any || how.contains(k));
+    of_the_five(w.id).into_iter().zip(w.says).filter(|q| so(&[q.0])).map(|q| q.1).chain(besides(w.id).iter().filter(|q| so(q.0)).map(|q| q.1)).collect()
+}
+
+/// What somebody says who knew her, and sees in whose hand she is now: something about a hand, a pair of eyes, or a back. And what those say who signed for it: that is about the weather.
+pub(super) const WEATHER: Lines = &["Mild, for the time of the year.", "It will rain before evening. Does it not look like rain?", "The evenings are drawing in.", "They say that it will turn by the end of the week.", "There is a wind getting up."];
+pub(super) fn known(w: &Ware, her: &str, p: f32) -> String {
+    const HANDS: Lines = &["That is {her}'s hand. I have shaken it.", "I know that hand. It used to hold the door for me.", "Those are {her}'s. Nobody else has hands like that.", "{her} had hold of me with that once, on the ice. I did not fall."];
+    const EYES: Lines = &["I know those eyes. That is {her}.", "That is {her}, looking.", "{her} always looked at one like that.", "There. I have been seen."];
+    const BACK: Lines = &["That is {her}'s back. I have walked behind it for years.", "{her} always stood like that.", "One shoulder a little higher than the other. That is {her}.", "I only ever saw {her} from behind. I ought to have said something."];
+    const COAT: Lines = &["Whose coat is that? I know that coat.", "That is {her}'s coat. I helped to choose it."];
+    let v = match w.id { "brolly" => COAT, "lodestar" | "valuer" | "hindsight" => EYES, "shellback" | "backbone" => BACK, "lantern" if p > 0.5 => EYES, _ => HANDS };
+    v[((p * 2.0).fract() * v.len() as f32) as usize % v.len()].replace("{her}", her)
+}
+
 /// What anybody says on such an occasion: basic, fembot, nandroid, labour, service.
 pub fn lines(c: Cue, k: Class) -> Lines {
     let all: [Lines; 5] = match c {
@@ -126,16 +220,16 @@ pub fn is_theirs(c: Cue) -> bool {
 }
 
 impl Society {
-    /// What whoever is in it says, on such an occasion or of their own accord. Nothing at all, to anybody who is not grown.
-    pub(in crate::life) fn what_it_says(&mut self, no: u32, why: Option<Cue>, to: Id) -> Option<String> {
+    /// What whoever is in it says, on such an occasion or of their own accord, and then as it is just now. Nothing at all, to anybody who is not grown.
+    pub(in crate::life) fn what_it_says(&mut self, no: u32, why: Option<Cue>, to: Id, how: &[When]) -> Option<String> {
         let w = self.page(no)?;
-        let (who, at, says) = (w.who, whereis::chance(self.seed, no, self.clock.t, 0x3A15), &w.ware().says);
+        let (who, at) = (w.who, whereis::chance(self.seed, no, self.clock.t, 0x3A15));
         if who == 0 || to != 0 && self.too_young(to) {
             return None;
         }
         let k = self.p(who).droid.as_deref()?.class();
         // (of what one says in such a thing, and of what one says of oneself, whatever one is)
-        let v: Lines = match why { Some(c) => lines(c, k), None => &says[..] };
+        let v: Vec<&'static str> = match why { Some(c) => lines(c, k).to_vec(), None => just_now(self.page(no)?.ware(), how) };
         if v.is_empty() {
             return None;
         }
@@ -212,7 +306,27 @@ mod tests {
         }
         for w in WARES {
             w.says.iter().for_each(|l| look(l, &["{name}", "{her}"]));
+            besides(w.id).iter().for_each(|l| look(l.1, &[]));
         }
-        assert_eq!(n, 13 * 5 * 4 + WARES.len() * 5);
+        assert_eq!(n, 13 * 5 * 4 + WARES.iter().map(|w| 5 + besides(w.id).len()).sum::<usize>());
+    }
+    /// Of their own accord nobody says anything that is not so just then: nothing of the rain indoors, of the night by day, or of nobody in a crowd; and there is always something to be said, wherever one is.
+    #[test]
+    fn nobody_says_anything_of_their_own_accord_that_is_not_so() {
+        let v = |k: &str, how: &[When]| just_now(super::super::wares::ware(k).expect("a row"), how);
+        for k in ["lantern", "lodestar", "hindsight", "valuer"] {
+            assert!(besides(k).len() >= 11, "{k}");
+            for how in [&[Day, Out, Alone, Stands][..], &[Night, Out, Alone, Walks], &[Night, Indoors, Stands], &[Day, Out, Rain, Crowd, Walks], &[Dawn, Night, Out, Alone, Walks]] {
+                let all = v(k, how);
+                assert!(!all.is_empty() && all.len() >= if k == "hindsight" { 2 } else { 3 }, "{k} {how:?}: {all:?}");
+                let all = all.join(" ");
+                assert!(how.contains(&Rain) || !all.to_lowercase().contains("rain"), "{k} {how:?}: {all}");
+                assert!(how.contains(&Night) || !all.contains("night"), "{k} {how:?}: {all}");
+                assert!(!how.contains(&Crowd) || !all.contains("There is nobody"), "{k} {how:?}: {all}");
+            }
+        }
+        // ---- and what belongs to an occasion of its own is not said without it
+        assert!(!v("lantern", &[Night, Out]).iter().any(|l| l.starts_with("There. Behind the coats")));
+        assert_eq!(v("longeye", &[Day]).len(), 1);
     }
 }

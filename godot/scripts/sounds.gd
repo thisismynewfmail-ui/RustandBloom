@@ -102,7 +102,8 @@ func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0, wait := 1.0) -> void:
 	a.unit_size = 5.0 * sqrt(far / 70.0) * far / 70.0 if far > 70.0 else 5.0
 	a.global_position = p
 	a.volume_db = linear_to_db(clampf(loud, 0.02, 1.5))
-	a.pitch_scale = pitch * randf_range(0.94, 1.06)
+	# (somebody's own eight notes are as high as they are)
+	a.pitch_scale = pitch * (1.0 if n.begins_with("own.") else randf_range(0.94, 1.06))
 	a.bus = "World"
 	a.play()
 
