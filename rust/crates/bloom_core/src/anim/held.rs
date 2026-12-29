@@ -1254,7 +1254,7 @@ impl Animator {
                 u = part_way(u, (at - root).normalize_or(u), w);
             }
             // (under a skirt legs stay together, and under it, whatever has hold of them and whatever they do about it: nobody's skirt goes up in here)
-            let hem = !arm && self.cloth.is_some() && fold < 0.3;
+            let hem = !arm && self.cloth.is_some();
             if hem { u = under_the_hem(base, side, u, &HEM[0]); }
             let mid = root + u * ru.length();
             v = part_way(v, (there_ - mid).normalize_or(v), if firm > 0.0 { ease(firm) } else { 0.0 });
@@ -1634,6 +1634,40 @@ mod tests {
             }
         }
         assert!(n > 0, "nobody wears a skirt");
+    }
+    /// Dropped, thrown up, caught again, turned over and swung about: whatever they wear goes along with them, and its hem stays below their hips, seen from where they
+    /// have their feet; and folded up they keep their knees together under it.
+    #[test]
+    fn a_skirt_stays_down_however_they_fall() {
+        let mut r = Rng::new(31);
+        let (c, d) = (Cast::of(&crate::droid::founder(Class::Nandroid, &mut r)), Droid::new(Class::Nandroid, 0, &mut r));
+        let mut s = Figure::of(&d, c, 1.0).shape();
+        s.drape = Some(crate::body::drape::Drape { from: 13.0, len: 14.0, flare: 0.7, stiff: 0.4, under: [0.0; 2], bell: false });
+        let (mut a, m) = (Animator::new(s, Style::of(false, 0.5, 0.4, 0.6), true, 5), Make::of(&d, &c));
+        assert!(a.cloth.is_some());
+        let start = Vec3::new(20.0, 70.0, 5.0);
+        let falls = |t: f32| {
+            // (down the shaft, and caught; coughed up, and down again: sixteen metres a second is the most of it)
+            let y = match t { t if t < 1.0 => 0.0, t if t < 2.6 => -4.9 * (t - 1.0).powi(2), t if t < 3.0 => -12.5, t if t < 3.6 => -12.5 + 12.0 * (t - 3.0), t if t < 4.0 => -5.3 - 13.0 * (t - 3.6), _ => -10.5 };
+            let x = if t > 4.0 { ((t - 4.0) * 5.0).sin() * 1.2 } else { 0.0 };
+            Affine3A::from_rotation_translation(Quat::from_rotation_z((t - 5.5).clamp(0.0, 1.0) * 3.1) * Quat::from_rotation_y((t - 4.0).max(0.0) * 3.0), start + Vec3::new(x, y, 0.0))
+        };
+        let (mut up, mut n) = ((0.0f32, 0.0f32), 0);
+        go(&mut a, &m, 8.0, &mut |t| Hold { seat: falls(t), fight: 0.8, ..Default::default() }, &|d| d.mood.fear = 0.8, &mut |a, t| {
+            let (hips, back) = (a.frames.pos(B::Pelvis), a.frames.rot(B::Pelvis).inverse());
+            for k in (0..crate::body::drape::COLS).map(|c| B::knot(c, crate::body::drape::ROWS)) {
+                let share = (back * (a.frames.pos(k) - hips)).y / (a.rest.at(k) - a.rest.at(B::Pelvis)).y;
+                n += 1;
+                if 1.0 - share > up.0 { up = (1.0 - share, t); }
+            }
+        });
+        assert!(n > 1000 && up.0 < 0.4, "the hem comes up {:.0} hundredths of the way to the hips after {:.1} s", up.0 * 100.0, up.1);
+        let mut apart = 0.0f32;
+        go(&mut a, &m, 5.0, &mut |_| Hold { seat: falls(0.0), fight: 1.0, fold: 0.7, ..Default::default() }, &|d| d.mood.fear = 0.8, &mut |a, t| if t > 0.5 {
+            let way = |side: f32| { let [t, k, ..] = B::leg(side); a.frames.pos(k) - a.frames.pos(t) };
+            apart = apart.max(way(-1.0).angle_between(way(1.0)));
+        });
+        assert!(apart < 0.35, "folded up, their knees are {:.0} degrees apart", apart.to_degrees());
     }
 
     /// Whole or in pieces, on, off or worn out, held upright, askew, lying or on their heads, torn at from all sides and carried about: every bone is as long as it was, and

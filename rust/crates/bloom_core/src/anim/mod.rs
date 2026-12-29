@@ -1718,11 +1718,11 @@ impl Animator {
         if let Some(c) = &mut self.cloth {
             let bed = d.seat * 32.0;
             let on = match d.stance {
-                Stance::Sit if self.sit.x > 0.5 => Under { floor: 0.0, seat: Some((bed, frames.pos(B::ShinL).z.max(frames.pos(B::ShinR).z) + 5.0 * k, 9.0 * k)), laid: 1.0 },
+                Stance::Sit if self.sit.x > 0.5 => Under { floor: 0.0, seat: Some((bed, frames.pos(B::ShinL).z.max(frames.pos(B::ShinR).z) + 5.0 * k, 9.0 * k)), laid: 1.0, held: false },
                 Stance::Floor => Under { laid: 1.0, ..Default::default() },
-                Stance::Lie => Under { floor: bed, laid: 1.0, seat: None },
+                Stance::Lie => Under { floor: bed, laid: 1.0, seat: None, held: false },
                 Stance::Side | Stance::Down => Under { floor: bed, ..Default::default() },
-                Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Held => Under { floor: -999.0, ..Default::default() },
+                Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Held => Under { floor: -999.0, held: d.stance == Stance::Held, ..Default::default() },
                 _ => Under::default(),
             };
             c.step(rest, frames, &on, d.pos, yaw, d.vel, d.wind, dt);

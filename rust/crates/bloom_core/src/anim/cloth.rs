@@ -43,6 +43,9 @@ pub struct Under {
     pub seat: Option<(f32, f32, f32)>,
     /// 1 when they have their weight on what hangs behind them
     pub laid: f32,
+    /// something has hold of them, that drops, throws and pulls them about as nobody goes who goes by themselves: whatever they wear goes along with them all the
+    /// way, and nothing of it stays behind and is over their head
+    pub held: bool,
 }
 
 /// Both legs at once, as cloth sees them.
@@ -388,7 +391,8 @@ impl Cloth {
         // and then does not trail their skirts behind them)
         let real = dt;
         let dt = dt.clamp(0.0, 0.1);
-        let with = 1.0 - (1.0 - WITH) * (dt / real.max(1e-4)).min(1.0);
+        let slack = if on.held { 0.0 } else { 1.0 - WITH };
+        let with = 1.0 - slack * (dt / real.max(1e-4)).min(1.0);
         let turned = Quat::from_rotation_y((now.1 - was_at.1 + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI);
         let along = |p: Vec3| inv * (p.lerp(turned * (p - was_at.0) + now.0, with) - pos) * 32.0;
         let mut m = self.p.map(along);
@@ -404,7 +408,7 @@ impl Cloth {
         }
         self.clock += dt;
         let f60 = h * 60.0;
-        let own = inv * if fresh { Vec3::ZERO } else { vel } * 32.0 * h * 0.92 * (1.0 - WITH);
+        let own = inv * if fresh { Vec3::ZERO } else { vel } * 32.0 * h * 0.92 * slack;
         let blow = inv * if fresh { Vec3::ZERO } else { wind } * 32.0 * (0.95 - 0.55 * self.d.stiff);
         let keep = 0.90f32.powf(f60);
         let rub = 1.0 - 0.55f32.powf(f60);
