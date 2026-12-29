@@ -22,6 +22,9 @@ var _turns := false
 var _held := false
 var _gone := 0.0
 var _loud := 0.0
+## what the engine has been told last of each of the fourteen; and seconds until it is told anything again
+var _told := PackedFloat32Array()
+var _next := 0.0
 var _dull: AudioEffectLowPassFilter
 var _house := 0
 
@@ -31,6 +34,8 @@ func _ready() -> void:
 	if _band == null:
 		set_process(false)
 		return
+	_told.resize(14)
+	_told.fill(0.0)
 	_house = randi() % 2 + 2 * (randi() % 1000)
 	var word := _word()
 	_band.towns = word != "" and word != "0"
@@ -104,9 +109,9 @@ func _hall(n: String, size: float, damp: float, late: float, wet: float) -> void
 	AudioServer.set_bus_volume_db(i, LIFT)
 
 
-## Is it to be heard just now? (Then nobody else plays.)
+## Is it to be heard just now? (Then nobody else plays. But three streets away there is only a beat in the ground, and whoever plays in that street plays on.)
 func plays() -> bool:
-	return _loud > 0.02
+	return _loud > 0.02 and _band.far() < 50.0
 
 
 ## Something has happened that it has to say once: `out`, `bought`, `four`, `fetched` .. (`MillBand::hears`), and whose it is.
@@ -146,16 +151,34 @@ func _process(dt: float) -> void:
 	var v: PackedFloat32Array = _band.levels()
 	_loud = 0.0
 	for i in 10:
-		_flat[i].volume_db = linear_to_db(maxf(v[i], 0.0001))
 		_loud = maxf(_loud, v[i])
-	for i in 4:
-		var k := 10 + i * 4
-		_mouths[i].global_position = Vector3(v[k], v[k + 1], v[k + 2])
-		_mouths[i].volume_db = linear_to_db(maxf(v[k + 3], 0.0001))
-		_mouths[i].max_db = _mouths[i].volume_db
+	# (whenever the engine is told how loud a player is it lays the word it had aside, and throws that away two pictures later, whether whoever mixes has read it to the end or not. So it is told what has changed, and not in every picture:
+	# where a picture takes a millisecond, or the machine is very busy, the game would end one day in the middle of a note)
+	_next -= dt
+	if _next <= 0.0:
+		_next = 0.03
+		for i in 10:
+			if _changes(i, v[i]):
+				_flat[i].volume_db = linear_to_db(maxf(v[i], 0.0001))
+		for i in 4:
+			var k := 10 + i * 4
+			var at := Vector3(v[k], v[k + 1], v[k + 2])
+			if _mouths[i].global_position.distance_squared_to(at) > 0.0025:
+				_mouths[i].global_position = at
+			if _changes(10 + i, v[k + 3]):
+				_mouths[i].volume_db = linear_to_db(maxf(v[k + 3], 0.0001))
+				_mouths[i].max_db = _mouths[i].volume_db
 	if _dull:
 		var far: float = _band.far()
 		_dull.cutoff_hz = lerpf(_dull.cutoff_hz, 16000.0 if far <= 0.0 else clampf(9000.0 * exp(-far / 32.0), 320.0, 9000.0), 1.0 - exp(-dt * 1.5))
+
+
+## Is it worth telling the engine that this one is so loud now?
+func _changes(i: int, loud: float) -> bool:
+	if absf(loud - _told[i]) < maxf(_told[i] * 0.02, 0.0005) and (loud > 0.0) == (_told[i] > 0.0):
+		return false
+	_told[i] = loud
+	return true
 
 
 ## All of them at the same moment: whoever began later would be behind the others for ever.

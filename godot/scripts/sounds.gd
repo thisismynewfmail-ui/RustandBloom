@@ -256,7 +256,13 @@ func _bed(n: String, v: float, dt: float) -> void:
 			_cache[n] = s
 		p.stream = _cache[n]
 		p.play(randf() * 3.0)
-	p.volume_db = linear_to_db(maxf(now, 0.001))
+	_so_loud(p, linear_to_db(maxf(now, 0.001)))
+
+
+## (Every word about how loud a player is that is playing is laid aside by the engine, and thrown away two pictures later, whether whoever mixes has read it to the end or not: so it is only told what has changed.)
+static func _so_loud(p: AudioStreamPlayer, db: float) -> void:
+	if absf(p.volume_db - db) > 0.0005:
+		p.volume_db = db
 
 
 ## Weather, insects, the hum of a crowd, and one's own heart.
@@ -355,7 +361,7 @@ func _score(dt: float) -> void:
 	if band.plays():
 		_want = ""
 	if _want != _have:
-		_music.volume_db = move_toward(_music.volume_db, -50.0, dt * 22.0)
+		_so_loud(_music, move_toward(_music.volume_db, -50.0, dt * 22.0))
 		if _music.volume_db > -45.0 and _music.playing:
 			return
 		_have = _want
@@ -372,7 +378,7 @@ func _score(dt: float) -> void:
 			_tunes[_have] = s
 			_begin(_have, s)
 	elif _music.playing:
-		_music.volume_db = move_toward(_music.volume_db, -7.0 if not game.playing else -16.0, dt * 7.0)
+		_so_loud(_music, move_toward(_music.volume_db, -7.0 if not game.playing else -16.0, dt * 7.0))
 
 
 func _begin(_w: String, s: AudioStream) -> void:

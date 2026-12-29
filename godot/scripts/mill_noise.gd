@@ -592,7 +592,9 @@ func _house(dt: float) -> void:
 			p.queue_free()
 			_beds.erase(n)
 			continue
-		p.volume_db = linear_to_db(maxf(now, 0.0005))
+		# (the engine is told what has changed, and not the same in every picture: `_so_loud` in `sounds.gd` says why)
+		if absf(p.volume_db - linear_to_db(maxf(now, 0.0005))) > 0.0005:
+			p.volume_db = linear_to_db(maxf(now, 0.0005))
 	if not _where.has("at") or run < 0.05 or game != null and not game.playing:
 		return
 	var top: Vector3 = _where["at"]

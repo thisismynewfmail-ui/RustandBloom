@@ -19,6 +19,9 @@ func _init(b: Node) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if DisplayServer.get_name() == "headless":
+		# (as many pictures as anybody sees, and not as many as there can be)
+		Engine.max_fps = 60
 	_walk()
 
 
@@ -36,7 +39,9 @@ func _until(f: Callable, secs: float) -> bool:
 
 
 func _walk() -> void:
-	if not await _until(func(): return game.playing and game.world != null, 300.0):
+	var t0 := Time.get_ticks_msec()
+	var patience := float(game.args.get("patience", "900"))
+	if not await _until(func(): return game.playing and game.world != null, patience):
 		print("band: nobody plays")
 		get_tree().quit(1)
 		return
@@ -53,8 +58,8 @@ func _walk() -> void:
 	w.god(true)
 	var door: Vector3 = l["entry"] + Vector3(0, 0.6, 0)
 	w.player_at(door)
-	await _until(func(): w.player_at(door); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, 300.0)
-	print("band: before %s in %s" % [l["name"], l["place"]])
+	await _until(func(): w.player_at(door); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, patience)
+	print("band: before %s in %s, after %d s" % [l["name"], l["place"], (Time.get_ticks_msec() - t0) / 1000])
 	if game.args.has("tape"):
 		_tape = AudioEffectRecord.new()
 		AudioServer.add_bus_effect(AudioServer.get_bus_index("Music"), _tape)

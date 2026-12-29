@@ -267,7 +267,7 @@ pub(super) fn plays(p: &mut Page, o: &Own) {
     }
 }
 /// The `j`-th of `all` things that go by turns: each once until all of them have been there, and then in another order; and nothing twice running, not even where the one order ends and the next begins.
-fn turn(p: &Page, j: usize, all: usize, salt: i64) -> usize {
+pub(super) fn turn(p: &Page, j: usize, all: usize, salt: i64) -> usize {
     let order = |round: usize| { let mut r = crate::rng::Rng::new(hash(p.which.seed, &[round as i64, (p.tag / 8) as i64, all as i64, salt, 0x5CE])); let mut v: Vec<usize> = (0..all).collect(); for i in (1..all).rev() { let q = r.below(i + 1); v.swap(i, q); } v };
     let mut v = order(j / all);
     if all > 1 && j >= all && order(j / all - 1).last() == v.first() { v.rotate_left(1); }

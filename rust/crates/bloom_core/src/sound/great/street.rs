@@ -3,7 +3,7 @@
 //!
 //! There the walls do not move. One only hears, on the fourteenth beat of every stroke, that something very large has fallen next door ([`next_door`]).
 
-use super::halls::{by_turns, gathers, heart, hum, next_door, oompah, own, own_made, rises, walls};
+use super::halls::{by_turns, gathers, heart, hum, next_door, oompah, own, own_made, rises, turn, walls};
 use super::hands::Hand::*;
 use super::page::On::{self, Bow as Bow_, Drums, Ground, Heart as Heart_, Horn, Iron as Iron_, Pipes, Points};
 use super::page::{home, Beat, Lay, Page, Sing, Spin, BEAT, LAY, PAGE, SING};
@@ -465,14 +465,24 @@ fn it_is_the_pump(p: &mut Page) { for b in 0..8 { let at = b as f32 * 2.0; let n
 /// **Behind the boxes.** The same storeys, from behind, where nobody has been asked in. A belt goes by at the height of one's chest; the great heart is nearer than in front; somebody on the other side of a wall whistles at their
 /// work. *One is to walk faster.*
 pub(super) fn alley(p: &mut Page) {
-    p.stands_on(p.or("Cm | Cm | Cm | Db | Cm | Cm | F#o7 | G7", "Cm | Cm | Db | Cm | Cm | Fm | Db | Cm"));
+    let g = p.or(["Cm | Cm | Cm | Db | Cm | Cm | F#o7 | G7", "Cm | Cm | Bbm | Bbm | Ab | Ab | Fm | G4", "C5 | C5 | Eb | Eb | F#o7 | F#o7 | Fm | C5"], ["Cm | Cm | Db | Cm | Cm | Fm | Db | Cm", "Cm | Cm | Bbm | Cm | Ab | Bbm | Cm | Cm", "C5 | Db | C5 | Bb | C5 | Db | F#o7 | G4"]);
+    let g = p.pick(&g);
+    p.stands_on(g);
     hum(p, 0.8, 0.8);
-    heart(p, 0.62);
+    // how it goes this time: all of it; hardly more than the belt; the belt has stopped, and one hears that it was there; or something walks along on the other side of the wall
+    let way = turn(p, p.which.n as usize, 4, 9);
+    heart(p, [0.55, 0.26, 0.70, 0.42][way]);
     // the belt: over its rollers, a joint in it once round
-    p.beats(Points, Brush, "o.oo.oo.", Beat { unit: EIGHTH, loud: 0.16, long: 0.12, side: -0.6, about: 0.1, how: 0.1, ..BEAT });
-    p.beats(Points, Clap, "......x.........", Beat { unit: EIGHTH, high: 20.0, loud: 0.20, side: -0.6, about: 0.05, ..BEAT });
-    let how = p.pick(&["x..x..x.|x..x....", "x..x.x..|x.....x.", "x.x...x.|x..x..x."]);
-    p.beats(Bow_, p.or(Pizz, Neck), how, Beat { unit: EIGHTH, high: 0.0, loud: 0.34, about: 0.1, ..BEAT });
+    let (from, much) = [(0.0, 1.0), (0.0, 0.75), (11.0, 1.1), (0.0, 0.45)][way];
+    let over = p.pick(&["o.oo.oo.", "oo.o.oo.", "o.o.oo.o"]);
+    p.beats(Points, Brush, over, Beat { from, unit: EIGHTH, loud: 0.16 * much, long: 0.12, side: -0.6, about: 0.1, how: 0.1, ..BEAT });
+    p.beats(Points, Clap, "......x.........", Beat { from, unit: EIGHTH, high: 20.0, loud: 0.20 * much, side: -0.6, about: 0.05, ..BEAT });
+    if way == 2 { p.one(Points, Switch, 10.75, 0.3, 0.0, 0.34).side = -0.6; p.one(Iron_, Plate, 11.0, 0.6, -5.0, 0.30).side = -0.6; p.one(Pipes, p.or(Reed, Stopped), 1.0, 8.5, 12.0, 0.16).to = 11.0; }
+    if way != 1 {
+        let how = p.pick(&["b..b..5.|b..b....", "b..5.b..|b.....3.", "b.b...5.|b..b..b.", "b.....b.|5..b...."]);
+        let (hand, up) = p.pick(&[(p.or(Pizz, Neck), 0.0), (p.or(Pizz, Neck), 0.0), (p.or(Bow, Lone), 0.0), (p.or(Upright, Neck), 12.0)]);
+        p.walks(home(hand), hand, how, Beat { unit: EIGHTH, high: up, loud: [0.36, 0.0, 0.20, 0.42][way], long: 0.7, side: [0.0, 0.0, 0.3, 0.7][way], ..BEAT });
+    }
     by_turns(p, &[whistled, something_gives, they_talk_in_there, let_off, footsteps, a_hatch], next_wall);
     next_door(p, 0.9);
 }
