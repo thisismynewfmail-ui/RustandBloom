@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+# mend <journal.jsonl> [skip=file:line ..] : puts the readers' exact replacements into the tree, each of them once, and says what did not fit
+import json,sys,os
+R='/home/user/RustandBloom/'; done=R and '/tmp/claude-0/s/988394540130/scratchpad/mended.json'
+was=set(json.load(open(done))) if os.path.exists(done) else set()
+skip={a[5:] for a in sys.argv[2:] if a.startswith('skip=')}
+for l in open(sys.argv[1]):
+    j=json.loads(l); r=j.get('result') or j.get('value') or {}
+    if not(isinstance(r,dict) and 'alters' in r): continue
+    for a in r['alters']:
+        f=a['file'].split('RustandBloom/')[-1]
+        if not f.startswith(('rust/','godot/','docs/')): f='rust/crates/bloom_core/src/'+f.split('bloom_core/src/')[-1]
+        if '/body/' in f or 'Shape' in a['old_text']+a['new_text']: print('NOT DONE (the new human models stay):',f,a['line']); continue
+        k=f'{f}:{a["line"]}'; n=os.path.basename(f)+':'+str(a['line'])
+        if k in was or n in skip: continue
+        p=R+f
+        if not os.path.exists(p): print('NO SUCH FILE',k); continue
+        s=open(p).read(); o,w=a['old_text'].rstrip('\n'),a['new_text'].rstrip('\n')
+        if s.count(o)!=1: print('DOES NOT FIT',s.count(o),k); continue
+        t=s.replace(o,w); open(p+'.mend','w').write(t); os.replace(p+'.mend',p); was.add(k); print('mended',k)
+json.dump(sorted(was),open(done,'w'))

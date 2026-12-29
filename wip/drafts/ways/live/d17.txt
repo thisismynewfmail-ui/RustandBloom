@@ -1,0 +1,16 @@
+func go() -> void:
+	d._late = 300.0
+	game.shut_all()
+	game.args["culture"] = "2"
+	game.args["pad"] = "1"
+	var m = l.mill()
+	print("-- cups, municipal")
+	await m._mill_cups()
+	print(">> own spot ", w.works_spot(w.player_spot(), true), " black ", m._black)
+	print("-- limbs, municipal")
+	await m._mill_limbs()
+	print("-- cubes, municipal")
+	await m._mill_cubes()
+	print("-- feet, municipal")
+	await m._mill_feet()
+	print("-- the end of the municipal one")
