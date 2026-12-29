@@ -494,7 +494,7 @@ impl Society {
         let work = |k: u16| berths::trade_of(k).is_some_and(|t| t.work());
         if r.chance(0.30) {
             let all: Vec<berths::Place> = self.places_outside(l.0).iter().filter(|q| work(q.kind)).copied().collect();
-            let mut free: Vec<berths::Place> = all.iter().filter(|q| self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied().collect();
+            let mut free = self.where_somebody_is_wanted(l, &all);
             // (and where there is somebody in every one of them: one that has given up talking is as good as empty, and is sent back)
             if free.is_empty() { free = all.into_iter().filter(|q| self.whoever_is_in(q.prop).iter().any(|o| o.0 == q.place && self.has_given_up(o.1))).collect(); }
             if free.is_empty() { return; }
@@ -511,13 +511,26 @@ impl Society {
             let to = some[r.below(some.len())];
             let price = 30.0 + 14.0 * r.f32();
             if self.till(to) < price * 2.5 + 30.0 { return; }
-            let Some(s) = self.free_place(to, work) else { return };
+            let all: Vec<berths::Place> = self.places_in(to).iter().filter(|q| work(q.kind)).copied().collect();
+            let Some(s) = self.where_somebody_is_wanted(l, &all).first().copied() else { return };
             let n = self.from_the_till(to, price);
             self.into_the_till(l, n);
             self.orders_there(l, Order { what: Errand::Graft, paid: n, kind: s.kind, to: Some(Spot::of(&s, Some(to.1))), ..Order::default() });
         } else if r.chance(0.5) {
             self.the_house_wants_two(l, r);
         }
+    }
+
+    /// Those of so many places with nobody in them, and with nobody on the way to them. If there is any sort of thing among them of which not one has anybody in it, those first of all: left to chance they would
+    /// nearly all go into lamps, for there are most of those.
+    fn where_somebody_is_wanted(&self, l: Place, all: &[berths::Place]) -> Vec<berths::Place> {
+        let sent: Vec<(u32, u8)> = self.works.mills.at(l).map_or(vec![], |m| m.orders.iter().filter_map(|o| o.to.as_ref()).map(|t| (t.prop, t.place)).collect());
+        let had: Vec<bool> = all.iter().map(|q| sent.contains(&(q.prop, q.place)) || self.whoever_is_in(q.prop).iter().any(|o| o.0 == q.place)).collect();
+        let free = |k: usize| !had[k];
+        let bare = |k: usize| all.iter().zip(&had).all(|(x, h)| x.kind != all[k].kind || !h);
+        let of = |ok: &dyn Fn(usize) -> bool| -> Vec<berths::Place> { (0..all.len()).filter(|k| ok(*k)).map(|k| all[k]).collect() };
+        let first = of(&bare);
+        if first.is_empty() { of(&free) } else { first }
     }
 
     // ------------------------------------------------------------- and out
@@ -547,7 +560,7 @@ impl Society {
         }
     }
     /// Whoever is not in the works any more: they are nowhere in it by the books either.
-    fn is_out_of_it(&mut self, id: Id) {
+    pub(super) fn is_out_of_it(&mut self, id: Id) {
         let q = &mut self.people[id as usize];
         if let Some(d) = q.droid.as_deref_mut().filter(|d| d.berth.line().is_some()) { d.berth = Berth::Free; }
         self.noted(id);

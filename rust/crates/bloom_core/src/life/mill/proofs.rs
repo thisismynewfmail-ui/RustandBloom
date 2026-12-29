@@ -367,6 +367,33 @@ fn somebody_is_asked_for_and_is_found() {
     in_order(&s);
 }
 
+/// Of whatever there is in the street that nobody at all is in the town orders somebody first. (There are sixty lamps in a town and one niche: by chance alone it would stay empty for years.)
+#[test]
+fn what_nobody_is_in_at_all_is_ordered_first() {
+    let (mut s, y) = a_works(true);
+    let all: Vec<_> = s.places_outside(y.0).iter().filter(|q| crate::world::berths::trade_of(q.kind).is_some_and(|t| t.work())).copied().collect();
+    let many = |k: u16| all.iter().filter(|q| q.kind == k).count();
+    // ---- the rarest thing there is, and everybody out of it
+    let rare = all.iter().map(|q| q.kind).min_by_key(|k| (many(*k), *k)).expect("there is a street with something in it");
+    for q in all.iter().filter(|q| q.kind == rare) { for (_, id) in s.whoever_is_in(q.prop) { s.is_out_of_it(id); } }
+    let bare = |s: &Society, k: u16| all.iter().filter(|q| q.kind == k).all(|q| s.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place));
+    assert!(bare(&s, rare) && all.len() > many(rare), "{} of {}", many(rare), all.len());
+    let (mut r, mut n) = (Rng::new(9), 0);
+    for _ in 0..400 {
+        s.towns[y.0 as usize].treasury = 9000.0;
+        s.works.mills.at_mut(y).expect("a works").orders.clear();
+        s.the_town_orders(y, &mut r);
+        let Some(to) = mill(&s, y).orders.iter().find_map(|o| o.to).filter(|t| all.iter().any(|q| (q.prop, q.place) == (t.prop, t.place))) else { continue };
+        n += 1;
+        assert!(bare(&s, to.kind), "there is somebody in one of those already: {to:?}");
+        // (and while one is on the way there nobody sends a second)
+        s.the_town_orders(y, &mut r);
+        let v: Vec<_> = mill(&s, y).orders.iter().filter_map(|o| o.to).map(|t| (t.prop, t.place)).collect();
+        assert!(v.iter().enumerate().all(|(i, a)| !v[..i].contains(a)), "two of them for one place: {v:?}");
+    }
+    assert!(n > 20, "{n}");
+}
+
 /// The town wants a head for a lamp, and pays; somebody wants an arm of a certain make; somebody has set their heart on one that stands on the wall. They have what they have paid for, and it is what
 /// they have paid for.
 #[test]
