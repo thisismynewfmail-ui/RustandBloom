@@ -1707,6 +1707,10 @@ impl Stage {
         let p = self.soc.p(who);
         let l = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32);
         let staff = l.is_some_and(|l| self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&who)));
+        // (in a scrap works everybody has their way to go, and is waited for at the end of it; but for whoever has come to take somebody home)
+        if l.is_some_and(|l| self.soc.arch(l) == crate::civ::arch::RECYCLER) && !self.soc.comes_for_one(who) {
+            return 0.0;
+        }
         let new_here = |s: &Self| s.soc.land.town_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32).is_some_and(|t| t.place != p.town);
         match q.kind {
             p::HEAD_KIOSK => if new_here(self) { 0.5 } else { 0.16 },
