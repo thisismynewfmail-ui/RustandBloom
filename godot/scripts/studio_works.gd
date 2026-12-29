@@ -24,8 +24,10 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 	st.add_child(w)
 	w.time_scale = 0.0
 	w.budget_ms = 400.0
-	var opts := {"seed": 5, "view": int(num.call("view", 3)), "wild": 1, "beasts": 1, "mill": str(a.get("house", "metro"))}
-	for k in ["try", "halt", "alone", "busy", "ahead"]:
+	var opts := {"seed": 5, "view": int(num.call("view", 3)), "wild": 1, "beasts": 1}
+	# (the two great ones are only a hall so far: `mill_hall.rs`)
+	opts["hall" if ["meridian", "kurogane"].has(str(a.get("house", ""))) else "mill"] = str(a.get("house", "metro"))
+	for k in ["try", "halt", "alone", "busy", "ahead", "beat", "every", "falls", "home", "in", "plinths"]:
 		if a.has(k): opts[k] = str(a[k])
 	var t0 := Time.get_ticks_msec()
 	w.open(opts)

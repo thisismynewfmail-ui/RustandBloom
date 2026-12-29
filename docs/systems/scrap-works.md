@@ -530,5 +530,5 @@ SHOT_FPS=20 tools/shot.sh /tmp/a.png 960x540 res://scenes/main.tscn -- shot=/tmp
 The second goes along with one of them, from the counter to wherever the letter sends them; with `blind=1` it only says what is seen, and needs no window. `tour descent` goes
 down through all of it and says what each floor costs. The house by itself in a meadow, with its whole clockwork in it, comes sooner (`mode=works`:
 `godot/scripts/studio_works.gd`, `bloom_godot/src/works_trial.rs`), and with `live=` a folder it stays open while one tries things (`godot/scripts/studio_live.gd`). One machine
-by itself: `mode=mill` (`godot/scripts/studio_mill.gd`). A hall to try fire and air in: `mode=hall` (`godot/scripts/studio_hall.gd`, `bloom_godot/src/mill_hall.rs`). Only what is
+by itself: `mode=mill` (`godot/scripts/studio_mill.gd`). The hall of [a great one](great-works.md): `mode=hall`. Only what is
 heard: `mode=noise` (`godot/scripts/studio_noise.gd`). Numbers of the light can be turned while one plays (`godot/scripts/knobs.gd`).

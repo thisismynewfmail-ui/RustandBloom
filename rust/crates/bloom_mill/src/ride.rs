@@ -48,6 +48,12 @@ impl Lay {
     pub fn new(id: &str, kind: Kind, [from, to]: [End; 2], floor: i8, pitch: f32, track: Track) -> Lay {
         Lay { id: id.into(), kind, from, to, floor, pitch, rigid: matches!(kind, Kind::Cups | Kind::Lift), k: 1.0, mouths: vec![], looks: looks(&track), track }
     }
+    /// One on which nobody looks where they go: they are turned from the one direction to the other little by little (radians about the upright), or not at all.
+    pub fn turned(mut self, from: f32, to: f32) -> Lay {
+        let (n, d) = (self.looks.len().max(2) - 1, wrap(to - from));
+        for (i, q) in self.looks.iter_mut().enumerate() { let u = i as f32 / n as f32; *q = from + d * u * u * (3.0 - 2.0 * u); }
+        self
+    }
     pub fn long(&self) -> f32 {
         self.track.long()
     }

@@ -158,3 +158,31 @@ works_hut={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+hearth_e={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_f={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_g={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_h={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_far_too={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_power_too={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+works_bank={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

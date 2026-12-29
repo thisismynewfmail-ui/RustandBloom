@@ -10,8 +10,12 @@
 //!   the trembling of the air over them; one lamp with a shadow in front of the main furnace, and a few without for the lamps on machines.
 //!
 //! What flashes ([`Air::glims`]) is for the lamps that weapons have (`blaze.rs`); where there are none, in the studio, it is shown here.
+//!
+//! A great house (`great.rs`) is one hall in place of a shaft with floors round it. Eight of its fires are felt there and not four, and some of them travel ([`Air::carries`]): a ladle that goes over the
+//! hall lights storey after storey. The same words mean something else of it: the shaft is the hall itself, the slab its floor, the lid its roof; and half way up hangs a bank of smoke ([`Works::bank`]).
 
 use crate::conv;
+use crate::great::{self, Sight};
 use bloom_core::civ::own::mill::{course, numbers};
 use bloom_core::world::block::{self, fast, full_opaque, Kind};
 use bloom_core::world::chunk::Reader;
@@ -36,16 +40,26 @@ const GRAINS: usize = 2560;
 const CLOUDS: usize = 1024;
 const POOLS: usize = 72;
 const HALOES: usize = 112;
+/// The same in one of the great houses, by what the picture is allowed to cost: clouds and flames; cones and haloes.
+const CLOUDS_GREAT: [usize; 4] = [512, 1024, 1536, 1536];
+const HALOES_GREAT: [usize; 4] = [0, 96, 160, 224];
+/// Embers that go up through all of a great hall, and windows through which light comes in slanting. (Of these there is something to be seen of half: the sun is only ever on one side.)
+const EMBERS: [usize; 4] = [0, 300, 600, 900];
+const RAYS: usize = 16;
+/// So many frames at a time are seen to cut that light.
+const PASSES: usize = 16;
+/// So many fires are felt at a time.
+const FIRES: usize = 4;
+pub const FIRES_GREAT: usize = 8;
 const LAMPS: usize = 10;
 const SHIMMERS: usize = 3;
 /// How many may set out in one frame, whoever sends them.
 const BORN: [usize; 2] = [190, 30];
+const BORN_GREAT: [usize; 2] = [190, 46];
 /// So much of the light of the main furnace comes from the lamp that casts shadows, where there is one; the rest goes round corners.
 const CASTS: f32 = 0.65;
 /// So long a flash counts when nothing more is heard of the machine it belongs to, seconds.
 const HOLDS: f32 = 0.12;
-/// Beyond this nobody sees a spark.
-const FAR: f32 = 46.0;
 
 /// Whoever knows a place: how light it is somewhere (sky, red, green, blue, four bits each), and how high the floor and the roof are there.
 pub trait Around {
@@ -108,7 +122,18 @@ pub struct Works {
     /// lamps that hang there and are nobody's (those of a house: `mill_lamps.rs`)
     pub lamps: Vec<Cone>,
     pub vents: Vec<Vent>,
+    /// smoke that hangs half way up a great hall, between these two heights: so many of it to the metre as in its middle
+    pub bank: Option<[f32; 3]>,
+    /// where light comes in slanting and stands in the air
+    pub rays: Vec<Ray>,
 }
+/// Light that comes in through a window: its middle, the way it goes, across the window and up it (half of either), how far it is seen, how many panes there are across and up, its colour. That of the sun comes in as
+/// the sun stands, and `way` then only says which side of the window is within.
+#[derive(Clone, Copy, Debug)]
+pub struct Ray { pub at: Vec3, pub way: Vec3, pub across: Vec3, pub up: Vec3, pub long: f32, pub panes: [u8; 2], pub hue: [f32; 3], pub power: f32, pub from: Shines }
+/// What it comes from: something that is always there; the sun, or the moon; a lamp in the street, that one sees by night.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shines { Always, Sun, Lamp }
 /// Running metal seen from above: the middle of its surface, half as wide and deep, how hot it is as a whole.
 #[derive(Clone, Copy, Debug)]
 pub struct Bath { pub at: Vec3, pub half: Vec2, pub heat: f32 }
@@ -121,6 +146,7 @@ impl Works {
     /// shaft, the wheel and the anvil, and over whoever hangs in a bay the light that never goes out. The shaft is open from the fire to the street, so all of that is one
     /// air; but it is thickest at the bottom.
     pub fn of(house: u8, room: Affine3A) -> Works {
+        if great::is(house) { return great::known(house).map_or_else(Works::default, |g| g.air.placed(&room)); }
         let (h, l) = (numbers::house(house), course::layout(house));
         let p = |v: Vec3| room.transform_point3(v);
         let hall = h.hall as f32 + 1.0;
@@ -153,6 +179,24 @@ impl Works {
             w.vents.push(Vent { at: p(l.at - Vec3::Y * 0.12), way: Vec3::Y, what: Fx::Fire, much: 0.20 });
         }
         w
+    }
+    /// What has been said of it in its own room, where that stands in the world.
+    pub fn placed(&self, room: &Affine3A) -> Works {
+        let p = |v: Vec3| room.transform_point3(v);
+        let flat = |r: [f32; 4]| { let (a, b) = (p(Vec3::new(r[0], 0.0, r[1])), p(Vec3::new(r[2], 0.0, r[3]))); [a.x.min(b.x), a.z.min(b.z), a.x.max(b.x), a.z.max(b.z)] };
+        let high = |y: f32| p(Vec3::Y * y).y;
+        let way = |w: Vec3| room.transform_vector3(w);
+        let (a, b) = (p(self.lo), p(self.hi));
+        Works {
+            lo: a.min(b), hi: a.max(b), slab: self.slab.map(|(y, r)| (high(y), flat(r))), lid: high(self.lid), hut: flat(self.hut), thins: self.thins.map(high), mouth: way(self.mouth), bank: self.bank.map(|[a, b, k]| [high(a), high(b), k]),
+            fires: self.fires.iter().map(|h| Hearth { at: p(h.at), ..*h }).collect(), baths: self.baths.iter().map(|b| Bath { at: p(b.at), ..*b }).collect(),
+            lamps: self.lamps.iter().map(|l| Cone { at: p(l.at), way: way(l.way), ..*l }).collect(), vents: self.vents.iter().map(|v| Vent { at: p(v.at), way: way(v.way), ..*v }).collect(),
+            rays: self.rays.iter().map(|r| Ray { at: p(r.at), way: way(r.way), across: way(r.across), up: way(r.up), ..*r }).collect(), ..self.clone()
+        }
+    }
+    /// Is it one of the great halls?
+    pub fn great(&self) -> bool {
+        self.house.is_some_and(great::is)
     }
     /// How thick it is for somebody at this height, if so much of it is left upstairs.
     pub fn thick(&self, y: f32, upstairs: f32) -> f32 {
@@ -199,7 +243,8 @@ pub struct Step<'a> {
 pub type Glim = (Vec3, [f32; 3], f32, f32);
 
 /// Places on the card for so many things of one sort.
-struct Pool { node: Gd<MultiMeshInstance3D>, mesh: Gd<MultiMesh>, until: Vec<f32>, next: usize, top: usize, shown: usize }
+/// (`most`: so many of the places may be taken just now)
+struct Pool { node: Gd<MultiMeshInstance3D>, mesh: Gd<MultiMesh>, until: Vec<f32>, next: usize, top: usize, shown: usize, most: usize }
 impl Pool {
     fn new(on: &mut Gd<Node3D>, shape: &Gd<Mesh>, mat: &Gd<ShaderMaterial>, most: usize) -> Pool {
         let mut mesh = MultiMesh::new_gd();
@@ -218,13 +263,13 @@ impl Pool {
         node.set_visible(false);
         node.set_as_top_level(true);
         on.add_child(&node);
-        Pool { node, mesh, until: vec![-1.0; most], next: 0, top: 0, shown: 0 }
+        Pool { node, mesh, until: vec![-1.0; most], next: 0, top: 0, shown: 0, most }
     }
     /// One more, where there is room; if there is none, not.
     fn put(&mut self, now: f32, until: f32, b: &Born, t: f32, light: f32) {
-        while self.next < self.until.len() && self.until[self.next] > now { self.next += 1; }
+        while self.next < self.most && self.until[self.next] > now { self.next += 1; }
         let i = self.next;
-        if i >= self.until.len() { return; }
+        if i >= self.most { return; }
         self.next += 1;
         self.until[i] = until;
         self.top = self.top.max(i + 1);
@@ -268,14 +313,17 @@ struct Nodes {
     spot: Gd<SpotLight3D>,
     shimmers: Vec<Gd<MeshInstance3D>>,
     baths: Vec<Gd<MeshInstance3D>>,
+    /// (only a great hall has these) embers and slanting light, how many of the first there are just now, and whether anybody goes by in the second
+    embers: (Gd<MultiMeshInstance3D>, Gd<MultiMesh>, usize),
+    rays: (Gd<MultiMeshInstance3D>, Gd<MultiMesh>, Gd<ShaderMaterial>, bool, (usize, f32)),
 }
 /// The shaders of all this, made once. (What is drawn with them hangs there, hidden, as soon as a works or a lamp is near: so the card has long made ready when the
 /// first spark flies.)
 pub fn materials() -> Vec<Gd<ShaderMaterial>> {
     crate::kept::materials("mill air", || {
-        let mut v = ["mill_air", "mill_cloud", "mill_pool", "mill_halo", "mill_haze", "mill_bath", "mill_shimmer"].map(|n| crate::world::shader(&format!("res://shaders/{n}.gdshader"))).to_vec();
+        let mut v = ["mill_air", "mill_cloud", "mill_pool", "mill_halo", "mill_haze", "mill_bath", "mill_shimmer", "mill_embers", "mill_shaft"].map(|n| crate::world::shader(&format!("res://shaders/{n}.gdshader"))).to_vec();
         // the air that trembles first (it knows only what is solid), then the haze over everything; then what lies on the floor, then clouds, and light over it all
-        for (i, p) in [(6, -26), (4, -24), (2, -7), (1, 3), (3, 6)] { v[i].set_render_priority(p); }
+        for (i, p) in [(6, -26), (4, -24), (8, -22), (2, -7), (1, 3), (3, 6), (7, 7)] { v[i].set_render_priority(p); }
         // the table of what flies: the same numbers as in the pictures of the crate
         let mut t = PackedVector4Array::new();
         for s in Stuff::ALL {
@@ -314,7 +362,7 @@ impl Nodes {
         let mut hm = MultiMesh::new_gd();
         hm.set_transform_format(TransformFormat::TRANSFORM_3D);
         hm.set_mesh(&card);
-        hm.set_instance_count(HALOES as i32);
+        hm.set_instance_count(HALOES_GREAT[3] as i32);
         hm.set_visible_instance_count(0);
         hm.set_custom_aabb(everywhere());
         let mut hn = MultiMeshInstance3D::new_alloc();
@@ -324,6 +372,26 @@ impl Nodes {
         hn.set_custom_aabb(everywhere());
         hn.set_as_top_level(true);
         on.add_child(&hn);
+        let mut many = |shape: &Gd<Mesh>, mat: &Gd<ShaderMaterial>, most: usize, data: bool| {
+            let mut mm = MultiMesh::new_gd();
+            mm.set_transform_format(TransformFormat::TRANSFORM_3D);
+            mm.set_use_custom_data(data);
+            mm.set_use_colors(data);
+            mm.set_mesh(shape);
+            mm.set_instance_count(most as i32);
+            mm.set_visible_instance_count(0);
+            mm.set_custom_aabb(everywhere());
+            let mut n = MultiMeshInstance3D::new_alloc();
+            n.set_multimesh(&mm);
+            n.set_material_override(mat);
+            n.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+            n.set_custom_aabb(everywhere());
+            n.set_as_top_level(true);
+            n.set_visible(false);
+            on.add_child(&n);
+            (n, mm)
+        };
+        let (embers, rays) = (many(&card, &m[7], EMBERS[3], false), many(&cube, &m[8], RAYS, true));
         let lamps = (0..LAMPS).map(|_| {
             let mut l = OmniLight3D::new_alloc();
             l.set_visible(false);
@@ -347,9 +415,9 @@ impl Nodes {
         on.add_child(&spot);
         Nodes {
             grains: Pool::new(on, &cube, &m[0], GRAINS),
-            clouds: Pool::new(on, &cube, &m[1], CLOUDS),
+            clouds: Pool::new(on, &cube, &m[1], CLOUDS_GREAT[3]),
             pools: Pool::new(on, &card, &m[2], POOLS),
-            haloes: (hn, hm, 0), haze: (haze, m[4].clone()), hue: Haze::default().hue, lamps, spot, shimmers, baths: vec![],
+            haloes: (hn, hm, 0), haze: (haze, m[4].clone()), hue: Haze::default().hue, lamps, spot, shimmers, baths: vec![], embers: (embers.0, embers.1, 0), rays: (rays.0, rays.1, m[8].clone(), false, (0, 0.0)),
         }
     }
 }
@@ -380,12 +448,23 @@ pub struct Air {
     felt: Vec<Felt>,
     /// what somebody wants of a fire: how far its door is open, how much is poured before it
     wants: FxHashMap<usize, (f32, f32)>,
+    /// fires that are carried about: where each of them is just now, and how much of it there is
+    carried: FxHashMap<usize, (Vec3, f32)>,
+    /// how far one sees things in the house one is in
+    sight: Sight,
     fresh: Vec<Born>,
     emits: Vec<Emit>,
     /// how many have set out in this frame, hard and soft
     born: [usize; 2],
     /// what flashes in this frame
     pub glims: Vec<Glim>,
+    /// something heavy has come down: how high that has thrown whatever flies there, metres, and how fast it is still going up; and how much the lamps give way to it, 0..1
+    thrown: [f32; 2],
+    dips: f32,
+    /// frames that go by, this frame, for the light that comes in through the windows
+    passes: Vec<Vec3>,
+    /// what has been let go of by the house itself, once: until when
+    bursts: Vec<(Emit, u64)>,
     /// lamps on machines, this frame: which, where, colour times how brightly it burns, how far it is seen by
     lamps: Vec<(u64, Vec3, [f32; 3], f32)>,
     /// how brightly each was seen to burn last, for whoever cannot do with things that flicker
@@ -425,6 +504,15 @@ impl Air {
         self.lamps.clear();
         self.cones.clear();
         self.pours.clear();
+        self.passes.clear();
+        // (up at a stroke, and down again within a second: a weight on a spring that stands still by itself)
+        let [y, v] = self.thrown;
+        const STIFF: f32 = 4.2;
+        let n = (dt / 0.02).ceil().max(1.0);
+        let (mut y, mut v, s) = (y, v, dt / n);
+        for _ in 0..n as i32 { v -= (2.0 * STIFF * v + STIFF * STIFF * y) * s; y += v * s; }
+        self.thrown = if y.abs() + v.abs() < 1e-3 { [0.0; 2] } else { [y, v] };
+        self.dips *= (-dt * 5.5).exp();
         if self.floors.len() > 400 { let now = self.clock; self.floors.retain(|_, f| f.2 > now); }
         if let Some(n) = &mut self.nodes { n.grains.begin(); n.clouds.begin(); n.pools.begin(); }
     }
@@ -434,6 +522,8 @@ impl Air {
         self.works = w;
         self.felt.clear();
         self.wants.clear();
+        self.carried.clear();
+        self.sight = *Sight::of(self.works.as_ref().and_then(|w| w.house).unwrap_or(0));
         self.tries(&[]);
     }
     /// Other numbers for its light, for whoever stands in it and tries them out: `dusk.shaft`, `dusk.lamp` and so on ([`Dusk::knob`]).
@@ -445,12 +535,35 @@ impl Air {
         self.dusk = Dusk::of(self.works.as_ref().and_then(|w| w.house).unwrap_or(0));
         for (n, v) in &self.tried { if let Some(k) = n.strip_prefix("dusk.").and_then(|n| self.dusk.knob(n)) { *k = *v; } }
     }
+    /// What somebody tries out just now under that name, if anything.
+    pub fn tried(&self, name: &str) -> Option<f32> {
+        self.tried.iter().find(|t| t.0 == name).map(|t| t.1)
+    }
     pub fn near(&self) -> Option<&Works> {
         self.works.as_ref()
     }
     /// One of its fires: how far its door is open from now on, 0..1, and how much is being poured in front of it.
     pub fn stoke(&mut self, fire: usize, open: f32, pour: f32) {
         self.wants.insert(fire, (open, pour));
+    }
+    /// One of its fires is carried about, in a ladle, or on a bar that goes through the rolls: it is there now, in the world, and there is so much of it. (It stays there until somebody says something else.)
+    pub fn carries(&mut self, fire: usize, at: Vec3, much: f32) {
+        self.carried.insert(fire, (at, much));
+    }
+    /// Something heavy has come down in a great hall, 1 for the great hammer: every ember in the hall jumps, and the lamps give way for a moment.
+    pub fn blow(&mut self, much: f32) {
+        if !self.works.as_ref().is_some_and(Works::great) { return; }
+        self.thrown[1] = self.thrown[1].max(9.0 * much);
+        if !self.calm { self.dips = self.dips.max(0.55 * much.min(1.0)); }
+    }
+    /// What is left of the light of the lamps just now, 0..1.
+    pub fn steady(&self) -> f32 {
+        1.0 - self.dips
+    }
+    /// Somebody goes by there, in a frame. It counts where light comes in through a window: they keep it from what is behind them.
+    pub fn passes(&mut self, at: Vec3) {
+        let Some(w) = self.works.as_ref().filter(|w| !w.rays.is_empty()) else { return };
+        if self.passes.len() < PASSES && w.rays.iter().any(|r| { let v = at - r.at; v.dot(r.way) > -1.0 && v.length() < r.long }) { self.passes.push(at); }
     }
     /// How thick the air is where the eye is, 0..1; and how brightly the nearest fire burns.
     pub fn fume(&self) -> (f32, f32) {
@@ -461,7 +574,7 @@ impl Air {
     }
     /// Is the eye in one of the houses, 0 .. 1; how far it is open in there; and is it the black one? (For whoever has the last word about the picture: `sky.rs`.)
     pub fn indoors(&self) -> [f32; 3] {
-        self.works.as_ref().and_then(|w| w.house.map(|h| [w.within(self.eye), self.dusk.eye, h as f32])).unwrap_or([0.0, 1.0, 0.0])
+        self.works.as_ref().and_then(|w| w.house.map(|h| [w.within(self.eye), self.dusk.eye, great::black(h) as f32])).unwrap_or([0.0, 1.0, 0.0])
     }
     /// How much of the light there is that stands in the shaft just now: the pit under it, that breathes; the door of the furnace; and whatever is poured down there.
     fn breath(&self) -> f32 {
@@ -474,16 +587,17 @@ impl Air {
         w.fires.get(1).map_or(1.0, |h| h.gain(self.clock, self.calm)) * (0.86 + 0.20 * door + slow) + 0.55 * pour
     }
     /// How many of what sets out there are worth the trouble. Large things are seen from farther off.
-    fn share(&self, at: Vec3, much: f32) -> f32 {
+    fn share(&self, at: Vec3, much: f32, what: Fx) -> f32 {
         let far = at.distance(self.eye) / much.max(1.0).sqrt();
-        if far > FAR { return 0.0; }
-        [0.35, 0.6, 1.0, 1.0][self.fine] * (1.15 - far / FAR).clamp(0.15, 1.0).powf(1.5)
+        let most = match what { Fx::Fire | Fx::Embers | Fx::Pour => self.sight.flames, Fx::Smoke | Fx::Steam => self.sight.smoke, _ => self.sight.sparks };
+        if far > most { return 0.0; }
+        [0.35, 0.6, 1.0, 1.0][self.fine] * (1.15 - far / most).clamp(0.15, 1.0).powf(1.5)
     }
 
     /// What one machine sprays, drips, breathes and lights up in one step of its time.
     pub fn machine(&mut self, s: &Step, around: &mut dyn Around) {
         let mid = Vec3::from(s.at.translation) + Vec3::Y * 1.8;
-        if mid.distance(self.eye) > FAR + 8.0 { return; }
+        if mid.distance(self.eye) > self.sight.flames.max(self.sight.small) + 8.0 { return; }
         let place = |q: Spot, way: Vec3| { let x = s.at * s.rig.frame(q, s.pose, s.who, &s.frame.bones, 0); (Vec3::from(x.translation), x.transform_vector3(way).normalize_or(Vec3::Y)) };
         let mut emits = std::mem::take(&mut self.emits);
         self.flashes.retain(|f| f.0 != s.key);
@@ -493,7 +607,7 @@ impl Air {
             if self.dt > 0.0 && s.to > s.from {
                 for (n, e) in c.fx.iter().enumerate().filter(|(_, e)| s.to >= e.t && s.from <= e.t + e.long) {
                     let from = self.fresh.len();
-                    let share = self.share(place(e.at, e.way).0, e.much);
+                    let share = self.share(place(e.at, e.way).0, e.much, e.what);
                     if share > 0.0 { self.births(e, s.key.wrapping_mul(31) ^ n as u64 * 7919 + 1, s.from, s.to, share, &mut |q, w, _| place(q, w), around); }
                     // (seconds of its score are not seconds of ours: it may run slower)
                     let (t0, k) = (self.clock - self.dt, self.dt / (s.to - s.from));
@@ -510,7 +624,7 @@ impl Air {
             fly::leaks(s.rig, s.key, s.run, &mut emits);
             let dt = self.dt;
             for (n, e) in emits.iter().enumerate().filter(|(_, e)| s.run >= e.t && s.run - dt <= e.t + e.long) {
-                let share = self.share(place(e.at, e.way).0, 1.0);
+                let share = self.share(place(e.at, e.way).0, 1.0, e.what);
                 let from = self.fresh.len();
                 if share > 0.0 && dt > 0.0 { self.births(e, s.key.wrapping_mul(37) ^ n as u64 * 6121 + 3, s.run - dt, s.run, share, &mut |q, w, _| place(q, w), around); }
                 let k = self.clock - s.run;
@@ -535,27 +649,43 @@ impl Air {
             let f = if k > 1e-3 { *was / k } else { 0.0 };
             hue = hue.map(|c| c * f);
         }
-        if k > 0.02 && at.distance(self.eye) < FAR { self.lamps.push((key, at, hue, reach)); }
+        if k > 0.02 && at.distance(self.eye) < self.sight.small { self.lamps.push((key, at, hue, reach)); }
     }
     #[allow(clippy::too_many_arguments)]
     fn births(&mut self, e: &Emit, n: u64, t0: f32, t1: f32, share: f32, place: fly::Place, around: &mut dyn Around) {
-        let (floors, now) = (&mut self.floors, self.clock);
+        let (floors, now, deep) = (&mut self.floors, self.clock, self.sight.deep);
         // (asked once for every place, and not for every grain)
         let mut ground = |p: Vec3| {
             let c = (p * 2.0).floor().as_ivec3();
             if let Some(f) = floors.get(&c).filter(|f| f.2 > now) { return (f.0, f.1); }
-            let g = around.ground(p);
+            let mut g = around.ground(p);
+            // (nobody has found any within twenty metres: in a hall that is sixty high there may be one all the same)
+            let mut low = p;
+            for _ in 1..(deep + 19) / 20 { if g.0 > low.y - 19.9 { break; } low.y -= 19.6; g.0 = around.ground(low).0; }
             floors.insert(c, (g.0, g.1, now + 4.0));
             g
         };
         fly::births(e, n, t0, t1, share, place, &mut ground, &mut self.fresh);
     }
+    /// Something flies there, from now on for so long, and nobody's machine has done it: a brake has thrown sparks, dust has come down.
+    pub fn lets_go(&mut self, at: Vec3, way: Vec3, what: Fx, much: f32, long: f32) {
+        let own = (at.x * 131.0 + at.y * 17.0 + at.z * 7.0) as i64 as u64 ^ (self.clock * 1000.0) as u64;
+        self.bursts.push((Emit { t: self.clock, long, what, at: Spot::At(at), way: way.normalize_or(Vec3::Y), much }, own));
+    }
     /// What the house itself lets go, near the eye.
     fn vents(&mut self, around: &mut dyn Around) {
         let breath = self.breath();
+        let (t0, t1) = (self.clock - self.dt, self.clock);
+        let bursts = std::mem::take(&mut self.bursts);
+        for (e, own) in &bursts {
+            let Spot::At(p) = e.at else { continue };
+            let share = self.share(p, e.much, e.what);
+            if share > 0.0 && self.dt > 0.0 { self.births(e, *own, t0, t1, share, &mut |q, w, _| (match q { Spot::At(p) => p, _ => Vec3::ZERO }, w), around); }
+        }
+        self.bursts.extend(bursts.into_iter().filter(|b| b.0.t + b.0.long > t1));
         let Some(w) = self.works.take() else { return };
         for (n, v) in w.vents.iter().enumerate() {
-            let share = self.share(v.at, v.much);
+            let share = self.share(v.at, v.much, v.what);
             if share <= 0.0 { continue; }
             let own = 0x7E57 ^ (n as u64) << 24;
             let Some((t, long, much)) = fly::breath(v.what, own, self.clock) else { continue };
@@ -590,7 +720,7 @@ impl Air {
             }
         }
         // ---- what stands under the roof all day: large, slow, hardly to be seen
-        if w.fume > 0.5 && self.fine > 0 && self.dt > 0.0 && self.eye.y < w.hi.y && self.eye.cmpge(w.lo - 6.0).all() && self.eye.cmple(w.hi + 6.0).all() {
+        if w.fume > 0.5 && !w.great() && self.fine > 0 && self.dt > 0.0 && self.eye.y < w.hi.y && self.eye.cmpge(w.lo - 6.0).all() && self.eye.cmple(w.hi + 6.0).all() {
             self.murk += self.dt * 0.9;
             while self.murk >= 1.0 {
                 self.murk -= 1.0;
@@ -603,15 +733,19 @@ impl Air {
         self.works = Some(w);
     }
 
-    /// The four fires that count most from here; none comes or goes at a stroke.
-    fn hearths(&mut self) -> [(Hearth, f32); 4] {
+    /// The fires that count most from here, four of them, and eight in one of the great halls; none comes or goes at a stroke.
+    fn hearths(&mut self) -> [(Hearth, f32); FIRES_GREAT] {
         let none = (Hearth { reach: 0.0, power: 0.0, ..Default::default() }, 0.0);
-        let mut out = [none; 4];
-        let Some(w) = &self.works else { return out };
+        let mut out = [none; FIRES_GREAT];
+        let Some(w) = &mut self.works else { return out };
+        for (i, (at, much)) in &self.carried { if let Some(h) = w.fires.get_mut(*i) { (h.at, h.open) = (*at, *much); } }
+        let w = &*w;
+        // (whoever cannot afford it has four of them in a great hall as well)
+        let most = if w.great() && self.fine > 0 { FIRES_GREAT } else { FIRES };
         let worth = |h: &Hearth| h.power * (1.0 - h.at.distance(self.eye) / (h.reach * 2.2)).max(0.0);
         let mut best: Vec<usize> = (0..w.fires.len()).filter(|i| worth(&w.fires[*i]) > 0.0).collect();
         best.sort_by(|a, b| worth(&w.fires[*b]).total_cmp(&worth(&w.fires[*a])));
-        best.truncate(4);
+        best.truncate(most);
         let dt = self.dt;
         for f in &mut self.felt {
             let h = &w.fires[f.i];
@@ -625,7 +759,7 @@ impl Air {
         self.felt.retain(|f| f.k > 0.0 || best.contains(&f.i));
         let first = self.felt.is_empty();
         for i in best {
-            if self.felt.len() < 4 && self.felt.iter().all(|f| f.i != i) { let h = &w.fires[i]; self.felt.push(Felt { i, k: if first { 1.0 } else { 0.01 }, open: h.open, pour: h.pour }); }
+            if self.felt.len() < most && self.felt.iter().all(|f| f.i != i) { let h = &w.fires[i]; self.felt.push(Felt { i, k: if first { 1.0 } else { 0.01 }, open: h.open, pour: h.pour }); }
         }
         // (the main furnace first, if it is felt at all: part of its light comes from a lamp of its own)
         self.felt.sort_by_key(|f| f.i != 0);
@@ -653,6 +787,9 @@ impl Air {
         }
         let fires = self.hearths();
         let Some(mut n) = self.nodes.take() else { return };
+        let hall = self.works.as_ref().is_some_and(|w| w.great());
+        n.clouds.most = if hall { CLOUDS_GREAT[self.fine] } else { CLOUDS };
+        let most = if hall { BORN_GREAT } else { BORN };
         // ---- whoever has set out
         let now = self.clock;
         for b in self.fresh.drain(..) {
@@ -660,7 +797,7 @@ impl Air {
             let soft = matches!(sort, Sort::Puff | Sort::Flame);
             if sort != Sort::Flat {
                 let i = soft as usize;
-                if self.born[i] >= BORN[i] { continue; }
+                if self.born[i] >= most[i] { continue; }
                 self.born[i] += 1;
             }
             let light = around.light(b.at + Vec3::Y * 0.05) as f32;
@@ -675,7 +812,8 @@ impl Air {
         rs.global_shader_parameter_set("works_clock", &now.to_variant());
         let v4 = |v: Vec3, w: f32| Vector4::new(v.x, v.y, v.z, w);
         let w = self.works.as_ref();
-        let main = w.and_then(|w| w.fires.first().map(|h| (h, w.mouth))).filter(|(h, _)| self.fine >= 2 && h.at.distance(self.eye) < 34.0 && self.felt.first().is_some_and(|f| f.i == 0));
+        // (in a great hall the one lamp that casts a shadow is another: `great_shade.rs`)
+        let main = w.filter(|w| !w.great()).and_then(|w| w.fires.first().map(|h| (h, w.mouth))).filter(|(h, _)| self.fine >= 2 && h.at.distance(self.eye) < 34.0 && self.felt.first().is_some_and(|f| f.i == 0));
         let q = self.dusk;
         let thick = w.map_or(0.0, |w| w.thick(self.eye.y, q.upstairs)) * Haze::default().thick * q.soot;
         let house = w.and_then(|w| w.house);
@@ -684,11 +822,15 @@ impl Air {
             v4(fires[0].0.at, fires[0].1), v4(fires[1].0.at, fires[1].1), v4(fires[2].0.at, fires[2].1), v4(fires[3].0.at, fires[3].1),
             Vector4::new(fires[0].0.reach, fires[1].0.reach, fires[2].0.reach, fires[3].0.reach), Vector4::new(fires[0].0.power, fires[1].0.power, fires[2].0.power, fires[3].0.power) * bright,
             v4(w.map_or(Vec3::ZERO, |w| w.lo), if main.is_some() { CASTS } else { 0.0 }), v4(w.map_or(Vec3::ZERO, |w| w.hi), thick),
-            w.and_then(|w| w.slab).map_or(Vector4::ZERO, |s| Vector4::new(s.1[0], s.1[1], s.1[2], s.1[3])), Vector4::new(w.and_then(|w| w.slab).map_or(1e6, |s| s.0), 0.0, 0.0, 0.0),
+            w.and_then(|w| w.slab).map_or(Vector4::ZERO, |s| Vector4::new(s.1[0], s.1[1], s.1[2], s.1[3])), Vector4::new(w.and_then(|w| w.slab).map_or(1e6, |s| s.0), if hall { q.reaches } else { 0.0 }, if hall { q.wet } else { 0.0 }, if hall { self.thrown[0].max(0.0) * 0.55 } else { 0.0 }),
             if house.is_some() { Vector4::new(q.flood, q.steep.max(0.1), q.own, q.feet) } else { Vector4::ZERO },
-            Vector4::new(q.hue[0], q.hue[1], q.hue[2], if house == Some(1) { 1.0 } else { 0.0 }),
+            Vector4::new(q.hue[0], q.hue[1], q.hue[2], house.map_or(0.0, |h| great::black(h) as f32)),
             if house.is_some() { Vector4::new(q.shaft * self.breath(), q.climbs.max(1.0), w.map_or(-1e6, |w| w.lid), if self.fine > 0 { q.column } else { 0.0 }) } else { Vector4::new(0.0, 1.0, -1e6, 0.0) },
             w.map_or(Vector4::ZERO, |w| Vector4::new(w.hut[0], w.hut[1], w.hut[2], w.hut[3])),
+            // (the other four, and what only a great hall has)
+            v4(fires[4].0.at, fires[4].1), v4(fires[5].0.at, fires[5].1), v4(fires[6].0.at, fires[6].1), v4(fires[7].0.at, fires[7].1),
+            Vector4::new(fires[4].0.reach, fires[5].0.reach, fires[6].0.reach, fires[7].0.reach), Vector4::new(fires[4].0.power, fires[5].0.power, fires[6].0.power, fires[7].0.power) * bright,
+            w.filter(|w| w.great()).and_then(|w| w.bank).map_or(Vector4::new(0.0, 0.0, 0.0, 0.0), |b| Vector4::new(b[0], b[1], if self.fine > 1 { b[2] * q.bank } else { 0.0 }, q.hides)),
         ];
         // (whoever has no house says nothing about its fires: somebody else may have one. But whoever has just left it says so)
         if w.is_some() || self.said {
@@ -703,6 +845,15 @@ impl Air {
         if hazy {
             let hue = if house.is_some() { q.haze } else { Haze::default().hue };
             if n.hue != hue { n.hue = hue; n.haze.1.set_shader_parameter("hue", &Vector3::new(hue[0], hue[1], hue[2]).to_variant()); }
+        }
+        // ---- embers all through a great hall, and the light in its windows
+        let up = if hall { (EMBERS[self.fine] as f32 * q.swarm.clamp(0.0, 1.0)) as usize } else { 0 };
+        if up != n.embers.2 { n.embers.2 = up; n.embers.1.set_visible_instance_count(up as i32); n.embers.0.set_visible(up > 0); }
+        if !self.passes.is_empty() || n.rays.3 {
+            let mut p = PackedVector4Array::new();
+            for i in 0..PASSES { p.push(self.passes.get(i).map_or(Vector4::ZERO, |a| v4(*a, 0.62))); }
+            n.rays.3 = !self.passes.is_empty();
+            n.rays.2.set_shader_parameter("passes", &p.to_variant());
         }
         // ---- lamps on machines: a light without a shadow for the nearest, and a halo for each
         let eye = self.eye;
@@ -731,8 +882,11 @@ impl Air {
         if self.fine > 0 && thick > 0.0 {
             // (so much soot as there is at the bottom: up there it is thinner, but a lamp is seen in it all the same)
             let dense = thick.max(Haze::default().thick * 0.75 * w.map_or(0.0, |w| w.fume.min(1.0)));
-            let hang = w.iter().flat_map(|w| w.lamps.iter()).chain(&self.cones).filter(|l| l.at.distance(eye) < 60.0).map(|l| Cone { power: l.power * cone, ..*l });
-            for l in self.lamps.iter().map(|(_, at, hue, reach)| Cone { power: 0.20 * halo, ..Cone::small(*at, *hue, *reach) }).chain(hang).take(HALOES) {
+            let hang = w.iter().flat_map(|w| w.lamps.iter()).chain(&self.cones).filter(|l| l.at.distance(eye) < self.sight.cones).map(|l| Cone { power: l.power * cone, ..*l });
+            let small = self.lamps.iter().map(|(_, at, hue, reach)| Cone { power: 0.20 * halo, ..Cone::small(*at, *hue, *reach) });
+            // (in a great hall the cones come first: what one sees of it from afar is they)
+            let all: Vec<Cone> = if hall { hang.chain(small).take(HALOES_GREAT[self.fine]).collect() } else { small.chain(hang).take(HALOES).collect() };
+            for l in all {
                 let c = l.hue.map(|c| c * l.power);
                 let v = |a: Vec3| conv::v3(a);
                 n.haloes.1.set_instance_transform(k, Transform3D::new(Basis::from_cols(Vector3::new(c[0], c[1], c[2]), v(l.way), Vector3::new(l.reach, l.wide, dense * 9.0)), v(l.at)));
@@ -752,6 +906,17 @@ impl Air {
             n.spot.set_color(Color::from_rgb(1.0, 0.72, 0.40));
             n.spot.set_param(Param::ENERGY, 1.35 * CASTS * h.power * gain * bright);
             n.spot.set_param(Param::RANGE, 30.0);
+        }
+        let rays = if self.fine > 0 && q.rays > 0.0 { w.map_or(0, |w| w.rays.len().min(RAYS)) } else { 0 };
+        if self.moved || (rays, q.rays) != n.rays.4 {
+            n.rays.4 = (rays, q.rays);
+            for (i, r) in w.iter().flat_map(|w| &w.rays).take(rays).enumerate() {
+                n.rays.1.set_instance_transform(i as i32, Transform3D::new(Basis::from_cols(conv::v3(r.across * 2.0), conv::v3(r.way * r.long), conv::v3(r.up * 2.0)), conv::v3(r.at)));
+                n.rays.1.set_instance_color(i as i32, Color::from_rgb(r.hue[0], r.hue[1], r.hue[2]));
+                n.rays.1.set_instance_custom_data(i as i32, Color::from_rgba(r.panes[0] as f32, r.panes[1] as f32, r.power * q.rays, r.from as u8 as f32 * 100.0 + i as f32 + 1.0));
+            }
+            n.rays.1.set_visible_instance_count(rays as i32);
+            n.rays.0.set_visible(rays > 0);
         }
         // ---- baths, and the air that trembles over the nearest
         if self.moved {
@@ -844,4 +1009,7 @@ impl Air {
     }
 }
 /// What the shaders call it (`hearth.gdshaderinc`), in the order it is said above.
-pub const HEARTHS: [&str; 14] = ["hearth_a", "hearth_b", "hearth_c", "hearth_d", "hearth_far", "hearth_power", "hearth_lo", "hearth_hi", "hearth_shaft", "hearth_slab", "works_dusk", "works_hue", "works_shaft", "works_hut"];
+pub const HEARTHS: [&str; 21] = [
+    "hearth_a", "hearth_b", "hearth_c", "hearth_d", "hearth_far", "hearth_power", "hearth_lo", "hearth_hi", "hearth_shaft", "hearth_slab", "works_dusk", "works_hue", "works_shaft", "works_hut",
+    "hearth_e", "hearth_f", "hearth_g", "hearth_h", "hearth_far_too", "hearth_power_too", "works_bank",
+];

@@ -110,7 +110,7 @@ impl Crowd {
         floor.part(self.key, i * 2 + 1, &(*at * self.heads[i].0), 0.0, self.heads[i].1);
     }
 }
-struct Waits { look: Look, of: Place, high: f32, since: u32, said: u32 }
+struct Waits { look: Look, of: Place, at: Vec3, since: u32, said: u32 }
 #[derive(Default)]
 pub struct Many {
     shop: Option<(Sender<Job>, Receiver<Made>)>,
@@ -119,6 +119,8 @@ pub struct Many {
     wait: FxHashMap<u64, Waits>,
     beat: u32,
     asked: u32,
+    /// how many may be asked in one picture what they look like
+    asks: u32,
     turn: usize,
 }
 
@@ -324,10 +326,10 @@ fn nowhere() -> Affine3A {
 }
 
 impl Many {
-    /// From here on it is the next picture.
-    pub fn begins(&mut self) {
+    /// From here on it is the next picture. `asks`: so many of them may be asked in it what they look like. (Whoever has a face has to be copied.)
+    pub fn begins(&mut self, asks: u32) {
         self.beat = self.beat.wrapping_add(1);
-        self.asked = 0;
+        (self.asked, self.asks) = (0, asks);
     }
     /// One is far off, and looks like that (`look`: asked once): whatever has it has it there, in the room that all of this stands in. Is it drawn here by now? Until then it has to be
     /// drawn by itself. `who`: a number that is another when it looks different.
@@ -353,8 +355,7 @@ impl Many {
         }
         match self.wait.get_mut(&who) {
             Some(w) => w.said = beat,
-            // (one in a picture is asked: whoever has a face has to be copied)
-            None if self.asked < 1 => if let Some(look) = look() { self.asked += 1; self.wait.insert(who, Waits { look, of, high: at.translation.y, since: beat, said: beat }); },
+            None if self.asked < self.asks => if let Some(look) = look() { self.asked += 1; self.wait.insert(who, Waits { look, of, at: at.translation.into(), since: beat, said: beat }); },
             None => {}
         }
         false
@@ -371,9 +372,9 @@ impl Many {
         self.at.get(&who).is_some_and(|(c, i)| self.all.iter().any(|q| q.key == *c && q.up && q.bright && !q.gone[*i]))
     }
     /// All have been said that are far off. `no`: the number that all keys of this house's own begin with; `room`: where it stands; `eye`: from where one looks, in the world; `shows`: can
-    /// that place be seen from there; `light`: how light it is somewhere.
+    /// that place be seen from there; `light`: how light it is somewhere; `hall`: or there is one light for all of it ([`Floor::hall`]).
     #[allow(clippy::too_many_arguments)]
-    pub fn ends(&mut self, no: u64, house: u8, room: &Affine3A, eye: Vec3, dt: f32, shows: &dyn Fn(Vec3) -> bool, light: &mut dyn FnMut(Vec3) -> [f32; 4], floor: &mut Floor, on: &mut Gd<Node3D>) {
+    pub fn ends(&mut self, no: u64, house: u8, room: &Affine3A, eye: Vec3, dt: f32, shows: &dyn Fn(Vec3) -> bool, light: &mut dyn FnMut(Vec3) -> [f32; 4], hall: Option<u64>, floor: &mut Floor, on: &mut Gd<Node3D>) {
         let beat = self.beat;
         // ---- one that has been put together is hung up
         let (jobs, done) = self.shop.get_or_insert_with(shop);
@@ -385,14 +386,17 @@ impl Many {
         }
         for c in self.all.iter_mut().filter(|c| c.came && !c.up) {
             if !floor.has(c.kind) { continue; }
-            c.up = floor.put_in(c.key, c.kind, *room, Some((c.of.lo, c.of.hi)), on, false);
+            c.up = floor.put_under(c.key, c.kind, *room, Some((c.of.lo, c.of.hi)), hall, on, false);
             for i in 0..c.who.len() { c.puts(i, &nowhere(), floor); }
         }
         // ---- how light it is round one of them after another
         let up = self.all.iter().filter(|c| c.up).count();
         self.turn = if up > 0 { (self.turn + 1) % up } else { 0 };
         let dim = self.all.iter().position(|c| c.up && !c.bright).or_else(|| self.all.iter().enumerate().filter(|c| c.1.up).map(|c| c.0).nth(self.turn));
-        if let Some(c) = dim.map(|i| &mut self.all[i]) {
+        if let Some(k) = hall {
+            let bright = floor.hall_bright(k);
+            for c in self.all.iter_mut().filter(|c| c.up) { c.bright |= bright; }
+        } else if let Some(c) = dim.map(|i| &mut self.all[i]) {
             let n = floor.light_some(c.key, c.lit, 60, light);
             c.lit += 60;
             if c.lit >= n { (c.lit, c.bright) = (0, true); }
@@ -449,8 +453,10 @@ impl Many {
             match rooms.iter_mut().find(|r| r.0 == w.of.no) { Some(r) => (r.1, r.2) = (r.1 + 1, r.2.max(old)), None => rooms.push((w.of.no, 1, old)) }
         }
         let Some((of, ..)) = rooms.into_iter().find(|r| r.1 >= MOST || r.1 >= LEAST && r.2 > WAITS) else { return };
-        // (those who are near one another: they will be seen together, and not be seen together)
-        let mut who: Vec<(i32, u64)> = self.wait.iter().filter(|w| w.1.of.no == of).map(|w| ((w.1.high * 2.0) as i32, *w.0)).collect();
+        // (those who are near one another: they will be seen together, and not be seen together. In a town that is a floor; in a great hall whoever has waited longest is put together with those who hang nearest to them,
+        // for neighbours on a rail stay neighbours, and a dozen from all over the hall would always be in the picture)
+        let first = self.wait.iter().filter(|w| w.1.of.no == of).min_by_key(|w| (std::cmp::Reverse(beat.wrapping_sub(w.1.since)), *w.0)).map_or(Vec3::ZERO, |w| w.1.at);
+        let mut who: Vec<(i32, u64)> = self.wait.iter().filter(|w| w.1.of.no == of).map(|w| (if hall.is_some() { (w.1.at.distance(first) * 100.0) as i32 } else { (w.1.at.y * 2.0) as i32 }, *w.0)).collect();
         who.sort_unstable();
         who.truncate(MOST);
         let who: Vec<u64> = who.into_iter().map(|w| w.1).collect();

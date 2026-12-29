@@ -15,6 +15,7 @@
 
 use crate::cast::Cast;
 use crate::conv;
+use crate::great::{self, Sight};
 use crate::heads::{nearest_eyes, round_it};
 use crate::mill::{Floor, Kind};
 use crate::mill_air::{self, Air, Blocks, Step};
@@ -26,6 +27,8 @@ use crate::pressed::Due;
 use crate::rig::NpcRig;
 use crate::second::{Frames, Second, Table};
 use crate::works_goods::Goods;
+use crate::great_shade::Shade;
+use crate::great_stroke::Walls;
 use crate::works_ways::Ways;
 use bloom_core::anim::held::Hold;
 use bloom_core::anim::servo::Make as Built;
@@ -43,7 +46,7 @@ use bloom_core::life::stage::{Puppet, Stage, You};
 use bloom_core::world::chunk::{Reader, Store};
 use bloom_mill::body::{Body, Figure, Held, Part, J};
 use bloom_mill::flow::{St, Tok};
-use bloom_mill::heard::{Ear, Heard, Hums, Sight};
+use bloom_mill::heard::{Ear, Heard, Hums};
 use bloom_mill::rig::{Frame, Pose, Rig};
 use bloom_mill::score::{Deed, Score, What};
 use bloom_mill::shown::{self, came_off, Clock, Hands};
@@ -59,6 +62,11 @@ use std::sync::Arc;
 /// bits further up than the last thirty-two) and a number of its own.
 pub const STATION: u64 = 1 << 41;
 pub const WAY: u64 = 1 << 42;
+/// What light there is all through a great hall, once for everything in it that goes all through it ([`light_of`]).
+const HALL: u64 = 1 << 44;
+pub fn light_of(h: &Here) -> Option<u64> {
+    great::is(h.house).then_some(HALL | h.no << 32)
+}
 /// Dolls of nobody have numbers from here on, and no person ever has.
 pub const NOBODY: Id = 0xC000_0000;
 pub fn is_nobody(id: Id) -> bool {
@@ -69,9 +77,10 @@ pub fn nobody(no: u64, tok: Tok) -> Id {
     NOBODY | (no as u32 & 7) << 27 | tok & 0x07FF_FFFF
 }
 
-/// Up to here a machine with nobody in it is worked out in every picture, metres; and beyond that none is drawn.
+/// Whatever comes down as hard as that is felt by all that hangs and flies in a great hall ([`Air::blow`]).
+const HEAVY: f32 = 0.9;
+/// Up to here a machine with nobody in it is worked out in every picture, metres. (How far off none is drawn any more is a matter of the house: `Sight`.)
 const NEAR: f32 = 8.0;
-const FAR: f32 = 62.0;
 /// So long after the last house has gone out of sight nobody is coming back in a hurry, seconds.
 const AWAY: f32 = 240.0;
 
@@ -83,7 +92,7 @@ pub struct Here<'a> {
     /// a small number that no other house in sight has
     pub no: u64,
     pub lot: (u16, u16),
-    /// 0 the municipal one, 1 the black one
+    /// 0 the municipal one, 1 the black one; and 2 and 3 the great ones of the two capitals (`great.rs`)
     pub house: u8,
     /// from the house's own room (`civ/own/mill/numbers.rs`) into the world
     pub room: Affine3A,
@@ -140,6 +149,8 @@ pub struct Moment<'a> {
     pub soon: &'a mut Vec<&'static str>,
     /// where the floor shakes just now, and how much (`What::Jolt`)
     pub jolts: &'a mut Vec<(Vec3, f32)>,
+    /// how far one sees what there is in the house that is just being drawn
+    pub sight: &'static Sight,
     hands: &'a mut Hands,
     goods: &'a mut Goods,
     said: &'a mut FxHashMap<Id, f32>,
@@ -292,6 +303,9 @@ struct One {
     fresh: bool,
     /// it is about something else than when it was worked out last
     turned: bool,
+    /// in a great hall: is it among those that are worked out in this picture? And in which it was last
+    may: Option<bool>,
+    last: u32,
     /// how it had hold of them when it was last worked out, and who sits in its collars
     held: Vec<(Id, Milled)>,
     seated: Vec<(Id, Affine3A, bloom_mill::body::Mask)>,
@@ -315,12 +329,12 @@ impl One {
         let at = *room * m.at;
         Some(One {
             st, make, spec: m.spec, kind: Kind::of(make.id, &m.spec), key: STATION | no << 32 | st as u64, at, back: at.inverse(), it: None, run: None, asked: None, came: None, ran: st as f32 * 3.7, rate: 0.0, power: 1.0, clocks: Clocks::default(),
-            seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, turned: true, held: vec![], seated: vec![], within: vec![], ear: Ear::default(), hums: vec![], burns: vec![], blocks: vec![], irons: vec![], casts: FxHashMap::default(), second: None, waits: None,
+            seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, turned: true, may: None, last: 0, held: vec![], seated: vec![], within: vec![], ear: Ear::default(), hums: vec![], burns: vec![], blocks: vec![], irons: vec![], casts: FxHashMap::default(), second: None, waits: None,
         })
     }
     /// How much light it wants over it: little as long as nobody is in it, and none without current.
     fn lit(&self, house: u8) -> f32 {
-        self.power * if self.run.is_some() { 1.0 } else if house == 1 { 0.26 } else { 0.42 }
+        self.power * if self.run.is_some() { 1.0 } else if great::black(house) == 1 { 0.26 } else { 0.42 }
     }
     /// The middle of it, at the height of whoever is in it.
     fn mid(&self) -> Vec3 {
@@ -352,7 +366,7 @@ impl One {
                         self.turned = true;
                     }
                     // (it takes a picture or two. Until the machine has been put together there is nothing its score could be written on; and what nobody could see is not written)
-                    None => if let Some(q) = self.it.as_ref().filter(|_| self.asked != Some(d.turn) && self.dist < FAR) {
+                    None => if let Some(q) = self.it.as_ref().filter(|_| self.asked != Some(d.turn) && self.dist < m.sight.machines) {
                         self.asked = Some(d.turn);
                         let _ = m.asks.send(Wanted { key: self.key, turn: d.turn, make: self.make, rig: q.rig.clone(), spec: self.spec, job: d.job, long: d.long });
                     },
@@ -390,7 +404,7 @@ impl One {
         self.peek -= dt;
         if self.peek <= 0.0 {
             self.peek = if self.dist < 20.0 { 0.09 } else { 0.18 } + (self.st % 5) as f32 * 0.008;
-            if self.dist < FAR { self.looked_for(m) } else { (self.seen, self.blind) = (false, 9) }
+            if self.dist < m.sight.machines { self.looked_for(m) } else { (self.seen, self.blind) = (false, 9) }
             if let Some(n) = m.floor.node(self.key) { let v = self.drawn(); if n.is_visible() != v { n.set_visible(v); } }
         }
     }
@@ -401,7 +415,7 @@ impl One {
     /// How often it is worked out just now, in pictures; 0: not at all.
     fn every(&self, m: &Moment) -> u32 {
         let busy = self.run.is_some();
-        if !self.seen { return if self.dist < 11.0 { 4 } else if busy && self.dist < FAR { 30 } else { 0 }; }
+        if !self.seen { return if self.dist < 11.0 { 4 } else if busy && self.dist < m.sight.machines { 30 } else { 0 }; }
         let behind = self.dist > 5.0 && (self.mid() - m.eye).dot(m.facing) < -1.0;
         // (what only breathes may do that in every other picture; what has hold of somebody is worked out as often as they are)
         let e = if busy { if self.dist < 20.0 { 1 } else if self.dist < 34.0 { 2 } else { 4 } } else if self.dist < NEAR { 1 } else if self.dist < 18.0 { 2 } else if self.dist < 30.0 { 3 } else { 6 };
@@ -415,11 +429,12 @@ impl One {
         self.beat = self.beat.wrapping_add(1);
         let first = self.run.as_ref().is_some_and(|r| !r.begun);
         // (what it did before has come to an end: that is seen, or heard to stop, once, even from round the corner)
-        let turned = self.turned && self.dist < FAR;
-        if !turned && (every == 0 || self.beat % every != 0) {
+        let turned = self.turned && self.dist < m.sight.machines;
+        if !turned && self.may.map_or(every == 0 || self.beat % every != 0, |m| !m) {
             self.says(m);
             return;
         }
+        self.last = self.beat;
         let Some(q) = &mut self.it else { return };
         (self.fresh, self.turned) = (true, false);
         let rig = q.rig.clone();
@@ -428,7 +443,7 @@ impl One {
         let mut now = Now {
             clock: m.clock, run: self.ran, rate: self.rate, t: run.as_ref().map(|r| r.t),
             eyes: nearest_eyes(self.at.translation.into(), m.you, m.cast).map(|e| self.back.transform_point3(e)),
-            mood: 0.0, awake: 1.0, lean: [0.0; 2], seed: h.no as u32 * 97 + self.st as u32, heads: Default::default(), clocks: self.clocks, state: s.map_or(0.0, |s| s.state), beat: 0.0,
+            mood: 0.0, awake: 1.0, lean: [0.0; 2], seed: h.no as u32 * 97 + self.st as u32, heads: Default::default(), clocks: self.clocks, state: s.map_or(0.0, |s| s.state), beat: if great::is(h.house) { crate::great_shade::beat(h) } else { 0.0 },
         };
         if let Some(s) = s {
             for (k, (id, mind)) in s.heads.iter().enumerate().take(6) {
@@ -544,9 +559,16 @@ impl One {
                 b.shows(&Table { rig: &q.rig, pose: &q.pose, frame: &q.frame, who: &q.who, score: &r.score, job: &d.job, option: d.option, t: r.t, room: &self.at, hers: of.and_then(|id| m.cast.mien(id)), cell }, owed, m.on);
             }
         }
+        // ---- a ladle carries its fire with it, over the whole hall
+        if self.make.id == "ladle" {
+            if let (Some(fire), Some(l)) = (great::known(h.house).and_then(|g| g.doors.iter().find(|d| d.0 == h.plan.machines[self.st as usize].id)).map(|d| d.1), q.rig.lamps.iter().max_by(|a, b| a.reach.total_cmp(&b.reach))) {
+                let k = q.rig.lamps.iter().zip(&q.pose.lamp).filter(|p| p.0.reach >= l.reach).map(|p| *p.1).fold(0.0, f32::max);
+                m.air.carries(fire, (self.at * q.frame.bones[l.bone as usize]).transform_point3(l.at), k.clamp(0.0, 1.2));
+            }
+        }
         // ---- the fire behind the door is as bright in the hall as the door is open
         if self.make.id == "furnace" {
-            if let Some(b) = q.rig.has("door") { m.air.stoke(0, ((q.pose.turn[b as usize].to_axis_angle().1.to_degrees() - 3.0) / 55.0).clamp(0.12, 1.0), 0.0); }
+            if let Some(b) = q.rig.has("door") { let fire = great::known(h.house).map_or(Some(0), |g| g.doors.iter().find(|d| d.0 == h.plan.machines[self.st as usize].id).map(|d| d.1)); if let Some(fire) = fire { m.air.stoke(fire, ((q.pose.turn[b as usize].to_axis_angle().1.to_degrees() - 3.0) / 55.0).clamp(0.12, 1.0), 0.0); } }
         }
         let run = self.run.as_mut();
         let (from, to) = run.as_ref().map_or((0.0, 0.0), |r| (r.heard.max(r.t - owed.max(0.001) * 2.0 - 0.02).max(0.0), r.t));
@@ -560,10 +582,10 @@ impl One {
         self.hums.clear();
         let from = run.as_ref().map_or(0.0, |r| r.heard);
         if self.dist < 34.0 {
-            let w = Sight { id: self.make.id, rig: &q.rig, score: run.as_ref().map(|r| &r.score), pose: &q.pose, frame: &q.frame, who: &q.who, at: &self.at };
+            let w = bloom_mill::heard::Sight { id: self.make.id, rig: &q.rig, score: run.as_ref().map(|r| &r.score), pose: &q.pose, frame: &q.frame, who: &q.who, at: &self.at };
             self.ear.listen(&w, from, to, owed, self.rate, self.key << 8, m.heard, &mut self.hums);
             for n in self.ear.soon.drain(..) { if !m.soon.contains(&n) { m.soon.push(n) } }
-            for c in run.iter().flat_map(|r| r.score.between(from.max(to - 0.5), to)) { if let What::Jolt(v) = c.what { m.jolts.push((self.at.translation.into(), v)); m.cast.jolted(self.at.translation.into(), v); } }
+            for c in run.iter().flat_map(|r| r.score.between(from.max(to - 0.5), to)) { if let What::Jolt(v) = c.what { m.jolts.push((self.at.translation.into(), v)); m.cast.jolted(self.at.translation.into(), v); if v >= HEAVY { m.air.blow(v.min(1.5)); } } }
         }
         if let Some(r) = run { r.heard = r.t.max(r.heard); }
         self.lays_out(h, s, m);
@@ -710,6 +732,10 @@ struct House {
     grown: Grown,
     /// the cage in which one goes up and down there
     cage: Cage,
+    /// in a great one: the lamp that throws whoever goes by on the wall
+    shade: Shade,
+    /// and its walls, that move
+    walls: Walls,
     /// whose lattice of light is looked at next
     turn: usize,
 }
@@ -719,15 +745,17 @@ impl House {
     }
     /// How far from it one is, metres: to its walls, on the flat.
     fn far(&self, p: Vec3) -> f32 {
-        let h = bloom_core::civ::own::mill::numbers::house(self.house);
+        let [w, d] = wide(self.house);
         let q = self.room.inverse().transform_point3(p);
-        (-q.x).max(q.x - h.w as f32).max(0.0).hypot((-q.z).max(q.z - h.d as f32).max(0.0))
+        (-q.x).max(q.x - w).max(0.0).hypot((-q.z).max(q.z - d).max(0.0))
     }
 }
 
 /// What has to be worked out about a house once, and takes a moment: where everything stands and goes by in it, where a lamp may hang, where the pots go up. Somebody does that the first time one hears of
 /// such a house, on a thread of their own. Is it done?
 fn surveyed(house: u8) -> bool {
+    // (of a great one whoever knows it says so: `great.rs`)
+    if great::is(house) { return great::known(house).is_some(); }
     use std::sync::atomic::{AtomicU8, Ordering};
     static DONE: [AtomicU8; 2] = [const { AtomicU8::new(0) }; 2];
     let n = house.min(1);
@@ -742,9 +770,18 @@ fn surveyed(house: u8) -> bool {
     }
     d.load(Ordering::Acquire) == 2
 }
+/// How wide and how deep the ground is on which a house stands, metres; and what stands where in it.
+fn wide(house: u8) -> [f32; 2] {
+    great::known(house).map_or_else(|| { let h = bloom_core::civ::own::mill::numbers::house(house); [h.w as f32, h.d as f32] }, |g| g.wide)
+}
+fn plan(house: u8) -> &'static Layout {
+    great::known(house).map_or_else(|| course::layout(house), |g| &g.plan)
+}
 /// What there is to be seen of the works that somebody is in or before, new at every step: for whoever hands it to the screen (`sim.rs`).
 pub fn looks(st: &mut Stage) -> Vec<Arc<Look>> {
     let v = crate::works_trial::looks(st);
+    if !v.is_empty() { return v; }
+    let v = crate::mill_hall::looks(st);
     if !v.is_empty() { return v; }
     st.soc.works.mills.watched.and_then(|l| st.soc.look_at(l)).map(Arc::new).into_iter().collect()
 }
@@ -797,14 +834,14 @@ impl Works {
                     (h.look, h.news, h.quiet) = (l, true, 0.0);
                 }
                 None => {
-                    let Some(stand) = land.and_then(|d| Some(d.towns.get(l.lot.0 as usize)?.lots.get(l.lot.1 as usize)?.stand.clone())).or_else(|| crate::works_trial::stand(l.lot)) else { continue };
+                    let Some(stand) = land.and_then(|d| Some(d.towns.get(l.lot.0 as usize)?.lots.get(l.lot.1 as usize)?.stand.clone())).or_else(|| crate::works_trial::stand(l.lot)).or_else(crate::mill_hall::stand) else { continue };
                     if !surveyed(l.house) { self.late.push(l); continue; }
                     let no = (0..8).find(|n| self.houses.iter().all(|h| h.no != *n)).unwrap_or(7);
-                    let (room, plan) = (course::in_the_world(&stand), course::layout(l.house));
+                    let (room, plan) = (course::in_the_world(&stand), plan(l.house));
                     let all = plan.machines.iter().enumerate().filter_map(|(i, m)| One::new(no, i as St, m, &room)).collect();
                     let mut clock = Clock::default();
                     clock.hears(l.now);
-                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), lamps: Lamps::default(), grown: Grown::default(), cage: Cage::default(), turn: 0 });
+                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), lamps: Lamps::default(), grown: Grown::default(), cage: Cage::default(), shade: Shade::default(), walls: Walls::default(), turn: 0 });
                 }
             }
         }
@@ -813,7 +850,7 @@ impl Works {
     pub fn puppets(&mut self, cast: &Cast) -> Vec<Puppet> {
         let was = std::mem::take(&mut self.trunks);
         for h in &self.houses {
-            let mid = h.room.transform_point3(Vec3::new(12.0, 0.0, 14.0));
+            let mid = h.room.transform_point3(if great::is(h.house) { Vec3::new(46.0, -21.0, 56.0) } else { Vec3::new(12.0, 0.0, 14.0) });
             // (one that is only a thing in a machine, and is to be put under somebody's head, lies there as any part does)
             let all = h.look.stations.iter().filter_map(|s| s.doing.as_ref()).flat_map(|d| d.who.iter().flatten());
             for p in all.chain(h.look.ways.iter().flat_map(|w| w.on.iter().map(|p| &p.1))).chain(h.look.kept.iter().map(|k| &k.2)) {
@@ -841,6 +878,7 @@ impl Works {
     /// Once in every picture, before people are drawn, and after everything else that has hold of anybody has said so.
     #[allow(clippy::too_many_arguments)]
     pub fn before(&mut self, dt: f32, eye: Vec3, facing: Vec3, you: &You, night: f32, rain: f32, cast: &mut Cast, floor: &mut Floor, air: &mut Air, on: &mut Gd<Node3D>, store: &Arc<Store>) {
+        if let Some(b) = air.tried("coarse") { floor.coarse(b); }
         for h in &mut self.houses { h.clock.goes(dt); }
         // (whoever has been put somewhere else altogether sees what there is at once)
         if std::mem::replace(&mut self.eye, eye).distance(eye) > 3.0 { self.houses.iter_mut().flat_map(|h| h.all.iter_mut()).for_each(|o| o.peek = 0.0); }
@@ -865,7 +903,7 @@ impl Works {
             if !stay { h.ways.leaves(h.no); gone.push(h.no); }
             stay
         });
-        for no in gone { floor.keep(|k| k & (STATION | WAY | LAMP) == 0 || k >> 32 & 0xFF != no); }
+        for no in gone { floor.keep(|k| k & (STATION | WAY | LAMP | HALL) == 0 || k >> 32 & 0xFF != no); }
         // (whoever has only gone round the corner finds everything as it was. Whoever stays away for some minutes gets the room back that all of it takes up)
         let was = self.away;
         self.away = if self.houses.is_empty() { was + dt } else { 0.0 };
@@ -876,21 +914,30 @@ impl Works {
             Some(h) => if self.airs != Some(h.lot) { self.airs = Some(h.lot); air.house(Some(mill_air::Works::of(h.house, h.room))); },
             None => if self.airs.take().is_some() { air.house(None); },
         }
-        for h in &self.houses { self.fronts.has(h.lot, h.house, h.room); }
+        for h in self.houses.iter().filter(|h| !great::is(h.house)) { self.fronts.has(h.lot, h.house, h.room); }
         crate::laps::lap("works: fronts", || self.fronts.show(floor, on, store));
         let Works { houses, hands, goods, said, clock, heard, hums, soon, jolts, writer, halves, frames, .. } = self;
         let w = writer.get_or_insert_with(Writer::default);
         while let Ok((key, turn, score)) = w.done.try_recv() { if let Some(o) = houses.iter_mut().flat_map(|h| &mut h.all).find(|o| o.key == key) { o.came = Some((turn, score)); } }
-        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, hands, goods, said, asks: &w.jobs };
+        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, sight: &Sight::TOWN, hands, goods, said, asks: &w.jobs };
         for h in houses {
+            m.sight = Sight::of(h.house);
             h.sets_up(&mut m);
             let (mut all, mut ways) = (std::mem::take(&mut h.all), std::mem::take(&mut h.ways));
             let here = h.here();
-            for o in &mut all {
-                let s = here.look.stations.iter().find(|s| s.st == o.st);
-                o.goes_on(&here, s, &mut m);
-                o.stands(&here, s, &mut m);
+            for o in &mut all { o.goes_on(&here, here.look.stations.iter().find(|s| s.st == o.st), &mut m); }
+            if let Some(g) = great::known(h.house) {
+                // (there is a great deal in it, and all of it is known from the beginning)
+                m.floor.reserves(PAGES);
+                if let Some(k) = light_of(&here) {
+                    let (lo, hi) = g.inside();
+                    m.floor.hall(k, h.room, lo, hi, 4.0);
+                    let mut r = Reader::new(m.store);
+                    m.floor.hall_lit(k, &mut |p| round_it(&mut r, p));
+                }
+                takes_turns(&mut all, &m);
             }
+            for o in &mut all { o.stands(&here, here.look.stations.iter().find(|s| s.st == o.st), &mut m); }
             crate::laps::lap("works: ways, before", || ways.before(&here, &mut m));
             (h.all, h.ways) = (all, ways);
         }
@@ -911,8 +958,9 @@ impl Works {
     pub fn after(&mut self, dt: f32, eye: Vec3, facing: Vec3, you: &You, night: f32, rain: f32, cast: &mut Cast, floor: &mut Floor, air: &mut Air, on: &mut Gd<Node3D>, store: &Arc<Store>) {
         let Works { houses, hands, goods, said, clock, heard, hums, soon, jolts, writer, .. } = self;
         let Some(w) = writer else { return };
-        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, hands, goods, said, asks: &w.jobs };
+        let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, sight: &Sight::TOWN, hands, goods, said, asks: &w.jobs };
         for h in houses {
+            m.sight = Sight::of(h.house);
             let mut all = std::mem::take(&mut h.all);
             let mut ways = std::mem::take(&mut h.ways);
             let here = h.here();
@@ -922,24 +970,39 @@ impl Works {
                 m.hums.extend(&o.hums);
             }
             crate::laps::lap("works: ways, after", || ways.after(&here, &mut m));
+            if let Some(g) = great::known(h.house) {
+                let mut walls = std::mem::take(&mut h.walls);
+                walls.show(&h.here(), &g.stroke, g, &mut m);
+                h.walls = walls;
+            }
             // (its lamps: only of the one whose air one breathes)
             let mut lamps = std::mem::take(&mut h.lamps);
-            let mut grown = std::mem::take(&mut h.grown);
-            crate::laps::lap("works: growth", || grown.show(&h.here(), &mut m));
-            h.grown = grown;
-            let mut cage = std::mem::take(&mut h.cage);
-            cage.show(&h.here(), &mut m);
-            h.cage = cage;
+            // (a great house has a cage and growth of its own: whoever has made them says so there)
+            if !great::is(h.house) {
+                let mut grown = std::mem::take(&mut h.grown);
+                crate::laps::lap("works: growth", || grown.show(&h.here(), &mut m));
+                h.grown = grown;
+                let mut cage = std::mem::take(&mut h.cage);
+                cage.show(&h.here(), &mut m);
+                h.cage = cage;
+            }
             let mut dark = false;
             if self.airs == Some(h.lot) {
-                crate::laps::lap("works: lamps", || lamps.show(&h.here(), &|st| all.iter().find(|o| o.st == st).map_or(1.0, |o| o.lit(h.house)), runs(&all), &mut m));
+                let steady = m.air.steady();
+                crate::laps::lap("works: lamps", || lamps.show(&h.here(), &|st| all.iter().find(|o| o.st == st).map_or(1.0, |o| o.lit(h.house)), &|p| h.walls.dark(p) * steady, runs(&all), &mut m));
                 dark = true;
             }
-            if dark { m.floor.shadows(&|at| m.air.shadowed(at) || lamps.shadowed(at)); }
+            if great::is(h.house) {
+                let mut shade = std::mem::take(&mut h.shade);
+                let burns = shade.show(&h.here(), &mut m);
+                h.shade = shade;
+                // (whatever hangs and whatever it hangs from goes by before the great lamp; a machine only stands before one of its own)
+                if dark { m.floor.shades(&|k, at| if k & (STATION | LAMP) == 0 { burns } else { k & STATION != 0 && lamps.shadowed(at) }); }
+            } else if dark { m.floor.shadows(&|at| m.air.shadowed(at) || lamps.shadowed(at)); }
             (h.all, h.ways, h.lamps) = (all, ways, lamps);
             h.news = false;
         }
-        if crate::works_trial::stand((0, 0)).is_some() { tells(m.cast, &mut self.were, dt); }
+        if crate::works_trial::stand((0, 0)).is_some() || crate::mill_hall::stand().is_some() { tells(m.cast, &mut self.were, dt); }
         if self.heard.len() > 96 { let n = self.heard.len() - 96; self.heard.drain(..n); }
         self.soon.truncate(96);
     }
@@ -972,6 +1035,22 @@ impl Works {
     pub fn count(&self) -> (usize, usize) {
         (self.houses.len(), self.houses.iter().map(|h| h.all.iter().filter(|o| o.it.is_some()).count()).sum())
     }
+}
+/// So many pages of the sheet a great house takes up.
+const PAGES: usize = 192;
+/// In a great hall a hundred machines are in the picture at once, and all of them move. The ten that count most are worked out in every picture, the next fourteen in every other, the rest in every sixth; and never more
+/// than fourteen in one picture, whoever has waited longest first. (What stays a picture longer as it was is far off: there a hand's breadth is a dot.)
+fn takes_turns(all: &mut [One], m: &Moment) {
+    const MOST: usize = 14;
+    let mut v: Vec<(f32, usize, u32)> = all.iter().enumerate().filter_map(|(i, o)| { let e = o.every(m); (e > 0).then(|| (o.dist * if o.run.is_some() { 0.6 } else { 1.0 }, i, e)) }).collect();
+    v.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    let mut due: Vec<(f32, usize)> = v.iter().enumerate().filter_map(|(n, (_, i, e))| {
+        let late = all[*i].beat.wrapping_add(1).wrapping_sub(all[*i].last) as f32 / (*e).max(if n < 10 { 1 } else if n < 24 { 2 } else { 6 }) as f32;
+        (late >= 1.0).then_some((late, *i))
+    }).collect();
+    due.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for o in all.iter_mut() { o.may = Some(false); }
+    for (_, i) in due.into_iter().take(MOST) { all[i].may = Some(true); }
 }
 /// How much of a house runs, 0 .. 1.
 fn runs(all: &[One]) -> f32 {

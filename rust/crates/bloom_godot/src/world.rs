@@ -74,8 +74,6 @@ pub struct BloomWorld {
     pub yard: crate::carts::Yard,
     /// fire, air and light of whichever works is near
     pub air: crate::mill_air::Air,
-    /// a hall to try them in, for the studio
-    trial: Option<crate::mill_hall::Trial>,
     /// maps being drawn
     pub charts: crate::bearings::Charts,
     /// chains, link by link
@@ -143,17 +141,9 @@ impl BloomWorld {
     /// `exhibit=<culture>` lays its buildings out on a field: `only` filters by name,
     /// `first`/`count` page through them, `tier` fixes wealth.
     fn exhibit(&mut self, opts: &VarDictionary, map: &Map) -> Option<Arc<dyn Overlay>> {
-        // (`hall=1`: a hall to try the fire and the air of the works in)
-        if opts.contains_key("hall") {
-            let (over, trial) = crate::mill_hall::raise(map, opts)?;
-            let o = conv::v3(trial.origin);
-            self.shown = vec![("hall".into(), o + Vector3::new(16.5, 1.0, 18.5), Vector3::new(33.0, 19.0, 37.0), VarArray::new())];
-            self.trial = Some(trial);
-            return Some(over);
-        }
-        // (`mill=metro` or `kuro`: a scrap works by itself, with everything in it: `works_trial.rs`)
-        if opts.contains_key("mill") {
-            let (over, room, all) = crate::works_trial::raise(map, opts)?;
+        // (`mill=metro` or `kuro`: a scrap works by itself, with everything in it: `works_trial.rs`; `hall=meridian` or `kurogane`: the hall of a great one, to try things in, `mill_hall.rs`)
+        if opts.contains_key("mill") || opts.contains_key("hall") {
+            let (over, room, all) = if opts.contains_key("hall") { crate::mill_hall::raise(map, opts)? } else { crate::works_trial::raise(map, opts)? };
             // (where its own room begins; and every machine: what it is called and which it is, where its foot is, and which way it looks)
             self.shown = vec![("mill".into(), conv::v3(room.translation.into()), Vector3::ZERO, VarArray::new())];
             self.shown.extend(all.into_iter().map(|(n, at, way)| (n, conv::v3(at), conv::v3(way), VarArray::new())));
@@ -306,12 +296,11 @@ impl BloomWorld {
         v
     }
 
-    /// The air of the works, once everything that stirs it has been said; and the hall it is tried in, if that has been put up.
-    fn breathe(&mut self, dt: f32, cam: glam::Vec3) {
+    /// The air of the works, once everything that stirs it has been said.
+    fn breathe(&mut self) {
         let Some(t) = self.terrain.clone() else { return };
         let store = t.bind().store.clone();
         let mut me: Gd<Node3D> = self.base().clone().upcast();
-        if let Some(h) = &mut self.trial { h.show(dt, cam, &mut me, &store, &mut self.air); }
         lap("mill: air", || self.air.finish(&mut me, &mut crate::mill_air::Blocks(Reader::new(&store))));
     }
 
@@ -759,11 +748,6 @@ impl BloomWorld {
         Vector2::new(m.0, std::mem::take(&mut m.1))
     }
 
-    /// Somebody is put into the n-th machine of the hall that is put up with `hall=1`.
-    #[func]
-    fn hall_guest(&mut self, n: i32, rig: Gd<crate::rig::NpcRig>) {
-        if let Some(h) = &mut self.trial { h.invite(n.max(0) as usize, rig); }
-    }
     /// How much of what flies is about just now: hard things, clouds, pools.
     #[func]
     fn in_the_air(&self) -> PackedInt32Array {
@@ -934,7 +918,7 @@ impl BloomWorld {
         if !tried.is_empty() { self.air.tries(&tried); }
         self.air.begin(if still { 0.0 } else { dt as f32 }, conv::g3(cam), s.bind().fine(), bloom_core::anim::reel::CALM.load(Relaxed));
         lap("life, all of it", || self.show_life(dt as f32, cam, self.facing, wind));
-        self.breathe(if still { 0.0 } else { dt as f32 }, conv::g3(cam));
+        self.breathe();
         lap("footprints", || self.leave_prints());
         left
     }

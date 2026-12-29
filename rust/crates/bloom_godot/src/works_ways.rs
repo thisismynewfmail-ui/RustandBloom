@@ -9,11 +9,12 @@
 //! said anew; a frame has a model of its own, but only as long as somebody can see it. Whoever hangs behind a wall hangs there, and swings not.
 
 use crate::cast::meets_box;
+use crate::great;
 use crate::heads::round_it;
 use crate::laps::fine;
 use crate::mill::{Cooked, Floor, Kind};
 use crate::milled::Milled;
-use crate::works::{Here, Moment, WAY};
+use crate::works::{light_of, Here, Moment, WAY};
 use crate::works_many::{self, as_drawn, as_hung, Look, Many};
 use bloom_core::anim::habit::habit;
 use bloom_core::anim::held::Tug;
@@ -48,8 +49,6 @@ use std::sync::Arc;
 
 /// Whoever is nearer than that is worked out in every picture, metres.
 const NEAR: f32 = 15.0;
-/// So far one sees them at all.
-const FAR: f32 = 58.0;
 /// So far down from the rail there is the middle of whoever hangs in a frame.
 const MIDDLE: f32 = 1.75;
 
@@ -123,7 +122,11 @@ fn beds(net: &Net, drawn: &[bool]) -> Vec<Bed> {
 enum Came { Yard(Arc<Yard>, usize), Part(usize, Arc<Part>, Option<Cooked>), Scrap(Kind, Cooked) }
 
 /// Is there anything of the house at a place in its own room?
-fn stands(n: u8) -> impl Fn(Vec3) -> bool {
+fn stands(n: u8) -> Box<dyn Fn(Vec3) -> bool> {
+    if let Some(g) = great::known(n) { return Box::new(move |p| (g.solid)(p)); }
+    Box::new(stands_in_a_town(n))
+}
+fn stands_in_a_town(n: u8) -> impl Fn(Vec3) -> bool {
     let h = numbers::house(n);
     let order = Order { arch: if n == 1 { 301 } else { 299 }, culture: if n == 1 { KURO } else { METRO }, tier: 2, seed: 7, attached: [false; 4], w: h.w, d: h.d, look: 0, wear: 0, fit: None };
     let (mut r, style) = (Rng::new(5), style_as(order.culture, 2, 0, 3));
@@ -162,11 +165,15 @@ fn shapes(s: &Spec) -> (FxHashMap<Bears, Shape>, FxHashMap<Bears, Rig>) {
 }
 /// The whole of it, on a thread of its own: `known` are the models that are there already, `eye` from where one looks in the house's room. What is nearest comes first.
 fn builds(n: u8, known: Vec<Kind>, eye: Vec3, to: Sender<Came>) {
-    let laid = mill::layout(n);
-    let g = plan::graph(n, &|id| laid.long(id));
-    let drawn: Vec<bool> = g.ways.iter().map(|w| laid.way(&w.id).is_some_and(|c| c.drawn)).collect();
-    let net = Net::new(&g, &|id| laid.way(id).filter(|c| c.drawn).map(|c| c.track.clone()));
-    let spec = Spec { variant: 0, house: n, long: 1.0 };
+    let (net, drawn) = match great::known(n) {
+        Some(g) => (g.net.clone(), g.drawn.clone()),
+        None => {
+            let laid = mill::layout(n);
+            let g = plan::graph(n, &|id| laid.long(id));
+            (Net::new(&g, &|id| laid.way(id).filter(|c| c.drawn).map(|c| c.track.clone())), g.ways.iter().map(|w| laid.way(&w.id).is_some_and(|c| c.drawn)).collect::<Vec<bool>>())
+        }
+    };
+    let spec = Spec { variant: 0, house: great::black(n), long: 1.0 };
     let (forms, rigs) = shapes(&spec);
     let mut groups: Vec<Vec<Tr>> = ways::groups(&net).into_iter().map(|q| q.1.into_iter().filter(|t| drawn[*t as usize]).collect::<Vec<_>>()).filter(|v| !v.is_empty()).collect();
     let far = |v: &Vec<Tr>| v.iter().map(|t| net.way(*t).track.near(eye)).map(|q| q.1).fold(f32::MAX, f32::min);
@@ -192,7 +199,7 @@ fn builds(n: u8, known: Vec<Kind>, eye: Vec3, to: Sender<Came>) {
     }
 }
 fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bool, rigs: &FxHashMap<Bears, Rig>, known: &[Kind]) -> (Part, Option<Cooked>) {
-    let mut rows = ways::rows(net, which, n, solid);
+    let mut rows = ways::rows(net, which, great::black(n), solid);
     let mut rig = std::mem::take(&mut rows.rig);
     let rests = rig.solve(&rig.still(), &[]).bones;
     // ---- how much room it takes up, and whatever goes on it
@@ -346,7 +353,7 @@ impl Rider {
         // (of what is far off and behind something it is enough to know it a moment later)
         self.peek = if self.dist < 18.0 { 0.11 } else if self.shown { 0.24 } else { 0.38 } + (self.seed % 7) as f32 * 0.01;
         let behind = self.dist > 6.0 && (mid - m.eye).dot(m.facing) < -0.2 * self.dist;
-        let open = !behind && self.dist < FAR && (self.dist < 2.5 || [0.0, high, -high].iter().any(|y| m.shows(mid + Vec3::Y * *y)));
+        let open = !behind && self.dist < m.sight.ways && (self.dist < 2.5 || [0.0, high, -high].iter().any(|y| m.shows(mid + Vec3::Y * *y)));
         self.blind = if open { 0 } else { (self.blind + 1).min(9) };
         self.shown = self.blind < 2;
     }
@@ -507,7 +514,7 @@ impl Ways {
         if h.news { fine("ways: the word", || self.hears(h, net)); }
         self.runs.step(dt, net.ways.len(), |t| h.look.ways.get(t as usize).map_or(0.0, |w| w.speed * net.way(t).k));
         self.beat = self.beat.wrapping_add(1);
-        self.many.begins();
+        self.many.begins(if great::is(h.house) { 4 } else { 1 });
         let own = h.room.inverse().transform_point3(m.eye);
         let beat = self.beat as usize;
         self.due = self.parts.iter().zip(&self.stood).enumerate().map(|(i, (p, q))| p.as_ref().filter(|_| q.shown).is_some_and(|p| {
@@ -560,7 +567,7 @@ impl Ways {
         let (eye, store, bare) = (m.eye, m.store, m.cast.bare);
         let r = &mut Reader::new(store);
         let shows = |p: Vec3| bare || bloom_core::life::space::shows(&mut Reader::new(store), eye, p);
-        fine("ways: far off", || self.many.ends(WAY | h.no << 32, h.house, &h.room, eye, m.dt, &shows, &mut |p| round_it(r, p), m.floor, m.on));
+        fine("ways: far off", || self.many.ends(WAY | h.no << 32, h.house, &h.room, eye, m.dt, &shows, &mut |p| round_it(r, p), light_of(h), m.floor, m.on));
     }
     /// One has gone too far away: whatever it has put on the sheet is taken off it. (Nodes go when this does.)
     pub fn leaves(&mut self, _h: u64) {
@@ -572,7 +579,7 @@ impl Ways {
     fn takes_in(&mut self, h: &Here, m: &mut Moment) {
         let Some(rx) = &self.came else {
             let (tx, rx) = unbounded();
-            let known: Vec<Kind> = (0..32).map(|i| Kind { make: PART, variant: i, house: h.house, long: 0 }).chain((0..ways::HEAPS).map(|i| Kind { make: SCRAP, variant: i as u8, house: 0, long: 0 })).filter(|k| m.floor.knows(*k)).collect();
+            let known: Vec<Kind> = (0..128).map(|i| Kind { make: PART, variant: i, house: h.house, long: 0 }).chain((0..ways::HEAPS).map(|i| Kind { make: SCRAP, variant: i as u8, house: 0, long: 0 })).filter(|k| m.floor.knows(*k)).collect();
             let (n, eye) = (h.house, h.room.inverse().transform_point3(m.eye));
             bloom_core::crew::run("linesman", move || builds(n, known, eye, tx));
             self.came = Some(rx);
@@ -684,6 +691,7 @@ impl Ways {
         let brakes = r.speed - speed;
         r.speed = speed;
         let who = h.who(p);
+        if how == Mount::Frame && who.is_some() { m.air.passes(room.transform_point3(Vec3::NEG_Y * MIDDLE)); }
         match how {
             Mount::Frame => self.hangs(h, m, p, who, r, &room, brakes),
             Mount::Cup => self.rides(h, m, yard, p, who, r, dt),
@@ -701,7 +709,7 @@ impl Ways {
     /// In a suspension frame: it swings, out of its speed, the bends and the stops, and out of whatever they do about it.
     #[allow(clippy::too_many_arguments)]
     fn hangs(&mut self, h: &Here, m: &mut Moment, p: &Piece, who: Option<Id>, r: &mut Rider, room: &Affine3A, brakes: f32) {
-        let kind = Kind { make: FRAME, variant: 0, house: h.house, long: 100 };
+        let kind = Kind { make: FRAME, variant: 0, house: great::black(h.house), long: 100 };
         // ---- how they are
         let (fight, tall, on) = who.and_then(|id| m.cast.told(id)).map_or((0.0, 1.65, false), |q| {
             let on = q.make.is_some_and(|k| k.on && k.parts[0].is_some()) && matches!(p.is, Seen::Soul(_));
@@ -1212,7 +1220,8 @@ impl Ways {
         let Some(yard) = self.yard.as_ref() else { return false };
         let no = yard.of[r.tr as usize];
         let Some(q) = self.parts.get(no as usize).and_then(|p| p.as_ref()) else { return false };
-        let of = works_many::Place { no: 2000 + no as u32, lo: q.lo - Vec3::Y * 2.4, hi: q.hi, mid: -MIDDLE };
+        // (a great hall is one room: whoever has fallen in it is on another way a moment later, and still one of the same dozen)
+        let of = works_many::Place { no: if great::is(h.house) { 2999 } else { 2000 + no as u32 }, lo: q.lo - Vec3::Y * 2.4, hi: q.hi, mid: -MIDDLE };
         let (at, room) = (r.at * Affine3A::from_quat(leans(&r.swing)), h.room * r.at);
         let world = h.room * at;
         // (they are taken as they hang there just now: as long as nobody has worked that out there is nothing to be taken)
@@ -1429,18 +1438,18 @@ impl Ways {
                 for _ in 0..if q.shown { 2 } else { 6 } {
                     q.mark = (q.mark + 7) % p.rows.marks.len();
                     let w = h.room.transform_point3(p.rows.marks[q.mark]);
-                    if w.distance(m.eye) < 60.0 && m.shows(w) { q.seen = 0.0; break; }
+                    if w.distance(m.eye) < m.sight.marks && m.shows(w) { q.seen = 0.0; break; }
                 }
             }
             let want = q.seen < 1.6;
             if want && !q.up {
-                if !m.floor.put_in(key, p.kind, h.room, Some((p.lo, p.hi)), m.on, false) { continue; }
+                let hall = light_of(h);
+                if !m.floor.put_under(key, p.kind, h.room, Some((p.lo, p.hi)), hall, m.on, false) { continue; }
                 (q.up, q.shown) = (true, true);
                 if let Some(d) = self.due.get_mut(i) { *d = true; }
                 q.used = p.pools.iter().map(|o| o.n).collect();
-                let r = &mut Reader::new(m.store);
                 q.lit = 0;
-                m.floor.light(key, &mut |p| round_it(r, p));
+                if hall.is_none() { let r = &mut Reader::new(m.store); m.floor.light(key, &mut |p| round_it(r, p)); }
             }
             if q.up && want != q.shown {
                 q.shown = want;
@@ -1448,7 +1457,7 @@ impl Ways {
                 if let Some(n) = m.floor.node(key) { n.set_visible(want); }
             }
             // (one of them after another is looked at again: lamps go out now and then, and that is all)
-            if q.up && q.shown && i == self.beat as usize % self.parts.len().max(1) {
+            if q.up && q.shown && i == self.beat as usize % self.parts.len().max(1) && light_of(h).is_none() {
                 let r = &mut Reader::new(m.store);
                 let n = m.floor.light_some(key, q.lit, 90, &mut |p| round_it(r, p));
                 q.lit = if q.lit + 90 >= n { 0 } else { q.lit + 90 };

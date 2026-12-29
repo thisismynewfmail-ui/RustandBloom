@@ -176,9 +176,9 @@ pub fn rows(net: &Net, which: &[Tr], house: u8, solid: &dyn Fn(Vec3) -> bool) ->
     out.rig = rig;
     out
 }
-/// On which of the hoists people in frames go, or frames with nobody in them.
+/// On which of the hoists people in frames go, or frames with nobody in them. (`drop.`: down the walls of a great house, a storey at a stroke, `fall.rs`.)
 pub fn has_frames(id: &str) -> bool {
-    matches!(id, "in.furnace" | "out.furnace" | "forge.hang")
+    matches!(id, "in.furnace" | "out.furnace" | "forge.hang") || id.starts_with("drop.")
 }
 /// So far behind whoever goes up or down there is what they are held by: nothing where they go along.
 pub const BEHIND: f32 = 0.46;

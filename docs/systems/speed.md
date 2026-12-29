@@ -55,6 +55,14 @@ card on which something has changed. Many of a kind are one model: all ways of a
 (`bloom_godot/src/works_many.rs`, put together on a thread; whoever comes near has a doll of their own again in the same picture). Nothing that flies is touched again after
 it has set out: the card works out the rest. And what has gone to the card is not kept a second time beside it; that was seven hundred megabytes.
 
+**Every machine is in its own model three times** (`bloom_mill/src/coarse.rs`, `bloom_godot/src/mill.rs`): as it is, without what is finer than six centimetres, and without what is finer than thirteen. The engine
+takes the coarser one where such a grain is hardly more than a dot of the picture. That is no node more and no call more, and the same holds for ways, lamps, growth, crowds and shadows. The outermost faces
+of every piece stay where they are, or rails and chains would vanish.
+
+**In a great hall** ([the great works](great-works.md)) a hundred machines are in the picture at once. The ten that count most are worked out in every picture, fourteen in every other, the rest in every sixth, and never more
+than fourteen in one. Whatever goes all through the hall stands in one light, a place every four metres, and has none of its own. All pages of the sheet are laid out when one comes near, and three hands
+put the machines together.
+
 **The thread that draws waits for nobody.** The simulation has the stage to itself for a while, twenty times a second. What is
 asked for over and over uses `BloomWorld::glance`, which takes what it last heard if the stage is busy. The plans of houses come
 from `Land::at_hand`, sounds from `BloomArt.noise`: each of them says *not yet* and has it made on another thread.

@@ -44,8 +44,8 @@ use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 /// Nobody in the books has a number as high as that.
-const FOLK: Id = 0x2000_0000;
-const HEADS: Id = 0x3000_0000;
+pub(crate) const FOLK: Id = 0x2000_0000;
+pub(crate) const HEADS: Id = 0x3000_0000;
 
 static IT: Mutex<Option<Trial>> = Mutex::new(None);
 
@@ -72,7 +72,7 @@ struct Trial {
 }
 
 /// Whoever has that lot: the same whenever one asks.
-fn whole(lot: u32) -> (Droid, Boards, u32) {
+pub(crate) fn whole(lot: u32) -> (Droid, Boards, u32) {
     let mut r = Rng::new(hash(0x7E57, &[lot as i64]));
     let c = Class::ALL[r.weighted(&[0.40, 0.24, 0.28, 0.05, 0.03])];
     let n = book::models(c).len().max(1);
@@ -93,7 +93,7 @@ fn made(lot: u32) -> (u16, u32, u8) {
     ((d.tall() * 100.0) as u16, (d.mass() * 1000.0) as u32, has)
 }
 /// As they are now, by their docket.
-fn now(d: &Docket) -> Droid {
+pub(crate) fn now(d: &Docket) -> Droid {
     let (mut q, ..) = whole(d.lot);
     q.on = d.on;
     match d.what {
@@ -103,7 +103,7 @@ fn now(d: &Docket) -> Droid {
     if d.what == What::Cube { q.press(How::Cube, Vec3::ZERO, 0.0, hash(d.lot as u64, &[5]) as u32, 0.0, 0); }
     q
 }
-fn trunk(d: &Docket) -> Option<Lump> {
+pub(crate) fn trunk(d: &Docket) -> Option<Lump> {
     let (mut q, ..) = whole(d.lot);
     let mut l = q.take(Seat::Torso)?;
     for (i, p) in Part::LIMBS.into_iter().enumerate() { if d.has & p.bit() == 0 { l.on[i] = None; } }
@@ -190,6 +190,7 @@ pub fn stand(lot: (u16, u16)) -> Option<Stand> {
 }
 /// Whoever is in it and in no book, and what they look like if somebody has not been told yet.
 pub fn folk(v: &mut Vec<Puppet>, looks: &mut Vec<(Id, u64, PersonLook)>) {
+    crate::mill_hall::folk(v, looks);
     if let Some(t) = IT.lock().as_mut() {
         v.append(&mut t.puppets);
         looks.append(&mut t.looks);

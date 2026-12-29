@@ -29,7 +29,8 @@
 | `mill.rs`, `milled.rs`, `pressed.rs` | machines, all from one sheet of numbers; whomever one has hold of; and whoever is between its walls: [machines that move](machines-that-move.md) |
 | `mill_air.rs`, `mill_lamps.rs`, `mill_growth.rs`, `mill_ear.rs` | fire, sparks and smoke of the works; its lamps; what has grown in it; what is heard of it |
 | `heads.rs` | whatever runs on somebody's head, in the street and in the houses: [machines with heads](machines-with-heads.md) |
-| `mill_show.rs`, `mill_hall.rs`, `works_trial.rs` | for looking at them: a machine by itself, a hall of fire and air, a whole works in a meadow |
+| `great.rs`, `great_stroke.rs`, `great_shade.rs` | the great houses of the two capitals: what is known of one, how its walls move, and its great lamp: [the great works](great-works.md) |
+| `mill_show.rs`, `mill_hall.rs`, `works_trial.rs` | for looking at them: a machine by itself, a great hall with everything in it, a whole works in a meadow |
 
 A frame: `BloomWorld::frame` streams terrain, drives the sky, takes the newest `Out`, moves the cast between the last two
 snapshots, and hands `Event`s to `happenings()`. `godot/scripts/fx.gd` and `godot/scripts/sounds.gd` turn those into what

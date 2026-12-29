@@ -1,5 +1,5 @@
 // Machines (`bloom_godot/src/mill.rs`): where every part is stands on one sheet of numbers for all of them, four texels to a part; before
-// that, what light there is every two metres round the machine.
+// that, what light there is every two metres round the machine. What goes all through a great hall has none of its own: the first number says where that of the hall begins.
 #include "res://shaders/light.gdshaderinc"
 #include "res://shaders/lid.gdshaderinc"
 #include "res://shaders/mill_melt.gdshaderinc"
@@ -47,7 +47,8 @@ vec3 hot(float h) {
 
 void vertex() {
 	int at = int(first + 0.5);
-	vec4 n = number(at + 2);
+	float hall = number(at).x;
+	vec4 n = hall > 0.5 ? vec4(0.0) : number(at + 2);
 	int b = at + 4 + int(n.x * n.y * n.z + 0.5) + 4 * (int(CUSTOM0.x * 255.0 + 0.5) + 256 * int(CUSTOM0.y * 255.0 + 0.5));
 	vec4 x = number(b), y = number(b + 1), z = number(b + 2), p = vec4(VERTEX, 1.0);
 	own = vec4(number(b + 3).xyz, CUSTOM0.z);
@@ -58,7 +59,7 @@ void vertex() {
 	NORMAL = normalize(vec3(dot(x.xyz, NORMAL), dot(y.xyz, NORMAL), dot(z.xyz, NORMAL)) + 1e-6);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	vec4 cell = cell_at(at + 1, VERTEX + NORMAL * 0.15);
+	vec4 cell = cell_at(hall > 0.5 ? int(hall + 0.5) : at + 1, VERTEX + NORMAL * 0.15);
 	shade = light_on(kindled(cell, wpos), wnrm, 1.0) + fire_on(wpos, wnrm);
 	sunny = under_clouds(wpos) * beyond(cell.a, distance(wpos, CAMERA_POSITION_WORLD));
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
