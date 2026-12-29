@@ -13,6 +13,7 @@ use super::tex;
 use crate::body::wardrobe::{Garment, Outfit};
 use crate::color::{Canvas, Rgb};
 use crate::life::item::{self, *};
+use crate::life::plant::{Kin, KINDS};
 use bloom_arms::draw::View;
 use bloom_arms::{Action, Model};
 use glam::{Affine3A, Mat3, Vec2, Vec3};
@@ -573,11 +574,11 @@ pub fn flower_icon(packet: bool, look: u32, size: i32) -> Canvas {
     let mut m = M::fresh(0, 2, 3);
     m.b(0.0, 0.0, 0.0, 15.0, 20.0, 1.6, "paper");
     m.b(0.0, 17.0, 0.0, 15.4, 3.4, 2.0, "awning_ochre");
-    let top = q.iter().flat_map(|q| q.p).map(|p| p.y).fold(0.0f32, f32::max).max(0.01);
-    // the head of the flower, laid flat against the paper
+    // the head of the flower, laid flat against the paper in the middle of it, and a little larger than it is: whatever is above the stem, which is as long as its number says
+    let stem = 9.0 + (look >> 20 & 3) as f32 * 3.2;
     let r = Mat3::from_rotation_x(1.2);
     let mut v = m.q;
-    v.extend(q.into_iter().filter(|q| q.p.iter().all(|p| p.y > top * 0.72)).map(|q| Quad { p: q.p.map(|p| r * (p - Vec3::Y * top * 0.86) + Vec3::new(0.0, 0.26, -0.10)), n: r * q.n, ..q }));
+    v.extend(q.into_iter().filter(|q| q.p.iter().all(|p| p.y > stem - 0.8)).map(|q| Quad { p: q.p.map(|p| r * (p - Vec3::Y * (stem + 1.4)) * 1.3 + Vec3::new(0.0, 7.4, 4.0)), n: r * q.n, ..q }));
     portrait(&v, size, 0.18, 0.10)
 }
 
@@ -629,7 +630,27 @@ pub fn model(id: u16, culture: u8, tier: u8) -> Vec<Quad> {
             m.b(0.0, 11.8, 0.0, 1.2, 3.0, 1.2, metal);
             m.q
         }
-        block::Kind::Plant | block::Kind::Crop | block::Kind::Ladder | block::Kind::Vine | block::Kind::Chain | block::Kind::Rail | block::Kind::Flat | block::Kind::Door => {
+        block::Kind::Ladder => {
+            // two uprights, and what one climbs on
+            for x in [-4.6, 4.6] {
+                m.b(x, 0.0, 0.0, 1.8, 16.0, 1.8, b.tex[1]);
+            }
+            for k in 0..4 {
+                m.b(0.0, 1.5 + k as f32 * 3.9, 0.0, 7.4, 1.4, 1.1, b.tex[1]);
+            }
+            m.q
+        }
+        block::Kind::Rail => {
+            // a length of it, on its sleepers
+            for z in [-6.0, -2.0, 2.0, 6.0] {
+                m.b(0.0, 0.0, z, 14.0, 1.3, 2.4, b.tex[1]);
+            }
+            for x in [-4.4, 4.4] {
+                m.b(x, 1.3, 0.0, 1.4, 1.8, 16.0, b.tex[0]);
+            }
+            m.q
+        }
+        block::Kind::Plant | block::Kind::Crop | block::Kind::Vine | block::Kind::Chain | block::Kind::Flat | block::Kind::Door => {
             // flat things are shown flat, and what takes its green from the country it grows in is as green as anywhere
             let mut q = Vec::new();
             card(&mut q, tex::id(b.tex[1]), 0.0);
@@ -915,7 +936,7 @@ pub fn icon(id: u16, culture: u8, size: i32) -> Canvas {
         return drawn(&m, size, size, &v);
     }
     let q = model(id, culture, 2);
-    let flat = id != 0 && id < PROP0 && matches!(BLOCKS[(id as usize).min(BLOCKS.len() - 1)].kind, block::Kind::Plant | block::Kind::Crop | block::Kind::Ladder | block::Kind::Vine | block::Kind::Chain | block::Kind::Rail | block::Kind::Flat | block::Kind::Door);
+    let flat = id != 0 && id < PROP0 && matches!(BLOCKS[(id as usize).min(BLOCKS.len() - 1)].kind, block::Kind::Plant | block::Kind::Crop | block::Kind::Vine | block::Kind::Chain | block::Kind::Flat | block::Kind::Door);
     let tall = {
         let (lo, hi) = q.iter().flat_map(|q| q.p).fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.y), a.1.max(p.y)));
         let w = q.iter().flat_map(|q| q.p).fold(0.0f32, |a, p| a.max(p.x.abs()));
@@ -937,10 +958,75 @@ pub fn icon(id: u16, culture: u8, size: i32) -> Canvas {
 pub fn goods_icon(kind: u16, culture: u8, tier: u8, seed: u32, size: i32) -> Canvas {
     portrait(&props::posed(kind, culture, tier, if seed == 0 { 3 } else { seed }, 1.0), size, 2.55, 0.50)
 }
+/// One block, or as much of it as goes into `s`, with its foot at `o`: on a whole one there are nine units of a miniature to a side.
+fn lump(out: &mut Vec<Quad>, id: u16, o: [f32; 3], s: [f32; 3]) {
+    let (b, k) = (&BLOCKS[id as usize], &fast()[id as usize]);
+    let c = if k.flags & (block::f::GRASS | block::f::FOLIAGE) != 0 { Rgb::hex(0x86B45A) } else { W };
+    let (o, h) = (Vec3::from(o) + Vec3::Y * s[1] * 0.5, Vec3::from(s) * 0.5);
+    for (n, r, u, t) in [
+        (Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y, 1), (Vec3::Z, Vec3::X, Vec3::Y, 1), (Vec3::NEG_X, Vec3::Z, Vec3::Y, 1),
+        (Vec3::X, Vec3::NEG_Z, Vec3::Y, 1), (Vec3::Y, Vec3::NEG_X, Vec3::Z, 0), (Vec3::NEG_Y, Vec3::NEG_X, Vec3::NEG_Z, 2),
+    ] {
+        let (m, r, u) = (o + n * h, r * h, u * h);
+        let uv = Vec2::new(r.length(), u.length()) * 2.0 / 9.0;
+        out.push(Quad { p: [m - r + u, m - r - u, m + r - u, m + r + u], n, uv: [Vec2::ZERO, Vec2::Y * uv, uv, Vec2::X * uv], layer: tex::id(b.tex[t]), tint: [c.0, c.1, c.2], flags: if b.kind == block::Kind::Leaves { Q_CUT } else { 0 } });
+    }
+}
+/// What is to become of a sapling (`data` of its stack): a tree that grows like the one it is from, with the leaves of the other.
+pub fn sapling_icon(kin: u32, size: i32) -> Canvas {
+    use super::flora::Tree;
+    let kin = Kin::unpack(kin);
+    let (tree, leaf) = (KINDS[kin.form as usize].0, KINDS[kin.leaf as usize].1);
+    let mut q = vec![];
+    let mut put = |id: u16, o: [f32; 3], s: [f32; 3]| lump(&mut q, id, o, s);
+    match tree {
+        Tree::Birch => {
+            put(BIRCH_LOG, [0.0; 3], [1.9, 7.0, 1.9]);
+            put(leaf, [0.0, 6.0, 0.0], [6.0, 7.0, 6.0]);
+            put(leaf, [0.0, 13.0, 0.0], [3.4, 2.6, 3.4]);
+        }
+        Tree::Spruce => {
+            put(SPRUCE_LOG, [0.0; 3], [2.0, 3.4, 2.0]);
+            for (y, w) in [(2.6, 10.4), (5.4, 7.6), (8.2, 4.8), (11.0, 2.2)] {
+                put(leaf, [0.0, y, 0.0], [w, 2.8, w]);
+            }
+        }
+        Tree::Cherry => {
+            put(CHERRY_LOG, [0.0; 3], [2.0, 5.6, 2.0]);
+            put(leaf, [0.0, 5.0, 0.0], [12.6, 3.4, 12.6]);
+            put(leaf, [-1.0, 8.4, 1.0], [8.0, 2.8, 8.0]);
+        }
+        Tree::Maple => {
+            put(OAK_LOG, [0.0; 3], [2.0, 4.6, 2.0]);
+            put(leaf, [0.0, 4.0, 0.0], [8.4, 8.4, 8.4]);
+            put(leaf, [0.0, 12.4, 0.0], [5.0, 2.4, 5.0]);
+        }
+        Tree::Palm => {
+            for (i, x) in [-2.0, -1.2, 0.0].into_iter().enumerate() {
+                put(PALM_LOG, [x, i as f32 * 3.8, 0.0], [1.9, 3.8, 1.9]);
+            }
+            put(leaf, [0.0, 11.2, 0.0], [12.0, 1.5, 3.0]);
+            put(leaf, [0.0, 11.2, 0.0], [3.0, 1.5, 12.0]);
+            for (x, z) in [(6.8, 0.0), (-6.8, 0.0), (0.0, 6.8), (0.0, -6.8)] {
+                put(leaf, [x, 8.8, z], [if x == 0.0 { 3.0 } else { 1.6 }, 3.2, if z == 0.0 { 3.0 } else { 1.6 }]);
+            }
+        }
+        // (an oak, and a great one)
+        _ => {
+            let k = if tree == Tree::GreatOak { 1.4 } else { 1.0 };
+            put(OAK_LOG, [0.0; 3], [2.2 * k * k, 6.0, 2.2 * k * k]);
+            put(leaf, [0.0, 5.0, 0.0], [9.4 * k, 5.4, 9.4 * k]);
+            put(leaf, [0.6, 10.4, -0.6], [6.0 * k, 3.0 * k, 6.0 * k]);
+        }
+    }
+    portrait(&q, size, 2.55, 0.36)
+}
+
 /// Whatever it is, as it is: the garment in its own colours, the chair out of the workshop it comes from, the board as it has been cut.
 pub fn likeness(s: &item::Stack, size: i32) -> Canvas {
     match (&s.wear, item::prop_of(s.id), s.make) {
         (Some(g), ..) => wear_icon(g, size),
+        _ if s.id == block::SAPLING && s.data != 0 => sapling_icon(s.data, size),
         (_, Some(k), Some([c, t, n])) => goods_icon(k, c as u8, t as u8, n, size),
         _ if s.id < PROP0 && s.cut != 0 => cut_icon(s.id, s.cut, size),
         _ => icon(s.id, 1, size),

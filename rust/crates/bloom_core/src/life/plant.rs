@@ -68,7 +68,77 @@ pub fn describe(b: &Bloom) -> String {
     w.join(" ")
 }
 
+// ------------------------------------------------------------- out of a catalogue
+
+/// How a flower is built, and what there is on its petals, in the words of [`describe`].
+pub const BUILDS: [&str; 4] = ["rose", "campion", "star", "fourleaf"];
+pub const PETALS: [&str; 5] = ["plain", "veined", "white-edged", "speckled", "shining"];
+/// The genes that colour comes from.
+const PIGMENT: [&str; 7] = ["CHS", "F3H", "F3'H", "F35H", "MYB", "CCD4", "PH1"];
+/// Every colour that breeds true, and all the ways to it.
+pub fn colours() -> &'static [(String, Vec<[u8; 7]>)] {
+    static C: std::sync::OnceLock<Vec<(String, Vec<[u8; 7]>)>> = std::sync::OnceLock::new();
+    C.get_or_init(|| {
+        const ROUND: [&str; 14] = ["white", "pink", "rose", "salmon", "scarlet", "crimson", "orange", "yellow", "green", "blue", "lilac", "violet", "magenta", "grey"];
+        let many = PIGMENT.map(|p| FLOWER.loci.iter().find(|l| l.gene == p).map_or(1, |l| l.alleles.len()));
+        let mut v: Vec<(String, Vec<[u8; 7]>)> = vec![];
+        for n in 0..many.iter().product::<usize>() {
+            let mut left = n;
+            let of = many.map(|m| { let a = left % m; left /= m; a as u8 });
+            let name = Bloom::of(&line(&of, |_| 0)).name;
+            match v.iter_mut().find(|c| c.0 == name) { Some(c) => c.1.push(of), None => v.push((name, vec![of])) }
+        }
+        v.sort_by_key(|c| (ROUND.iter().position(|r| c.0.ends_with(r)), c.0.len()));
+        v
+    })
+}
+/// A line that breeds true: with these genes for its colour, and for everything else whatever `of` says of a gene.
+fn line(pigment: &[u8; 7], mut of: impl FnMut(&crate::genome::Locus) -> u8) -> Genome {
+    let half: Vec<u8> = FLOWER.loci.iter().map(|l| PIGMENT.iter().position(|p| *p == l.gene).map_or_else(|| of(l), |i| pigment[i])).collect();
+    Genome { mat: half.clone(), pat: half, dev: 0, male: false, mt: 0, y: 0 }
+}
+/// By which of the colours, builds and petals one would ask for it, each counted from 1.
+pub fn asked_as(b: &Bloom) -> [u32; 3] {
+    let colour = colours().iter().position(|c| c.0 == b.name).map_or(0, |i| i as u32 + 1);
+    [colour, match b.petals { 4 => 4, 6 => 3, _ => 1 + (b.pointed > 0.5) as u32 }, if b.glow { 5 } else if b.edge { 3 } else if b.vein { 2 } else if b.spot { 4 } else { 1 }]
+}
+/// A flower that could be raised, and that nobody has raised yet: what it was asked for by, in one number, and dice for the rest of it.
+/// It is the same one whenever one looks, and nobody writes it down before somebody has it ([`Society::raised`]).
+pub fn to_order([what, lo, hi]: [u32; 3]) -> Genome {
+    let [colour, build, petals] = [what & 255, what >> 8 & 255, what >> 16 & 255];
+    let mut r = Rng::new((hi as u64) << 32 | lo as u64);
+    let c = &colours()[(colour as usize).saturating_sub(1).min(colours().len() - 1)].1;
+    let pigment = *r.pick(c);
+    line(&pigment, |l| {
+        let dice = r.below(l.alleles.len()) as u8;
+        match l.gene {
+            "CYC" => match build { 4 => 0, 3 => 2, _ => 1 },
+            "KNOX" if build < 3 => (build == 2) as u8,
+            "VENOSA" => (petals == 2) as u8,
+            "UND" => (petals == 3) as u8,
+            "SPOT" => (petals == 4) as u8,
+            "LUX" => (petals == 5) as u8,
+            _ => dice,
+        }
+    })
+}
+/// A packet of its seed, or one of them cut (`id`), as it stands in the catalogue: `make` is what it was ordered as.
+pub fn ordered(id: u16, as_: [u32; 3]) -> Stack {
+    let b = Bloom::of(&to_order(as_));
+    Stack { q: fineness(&b), text: Some(describe(&b)), make: Some(as_), ..Stack::new(id, 1) }
+}
+/// The quality of what is this far out of the way.
+fn fineness(b: &Bloom) -> u8 {
+    5 - (rarity(b) * 4.6) as u8
+}
+
 impl Society {
+    /// Whatever has come out of the catalogue is entered in the register like any other flower, and is one from then on.
+    pub fn raised(&mut self, s: &Stack) -> Stack {
+        let Some(m) = s.make.filter(|_| matches!(s.id, FLOWER_SEED | CUT_FLOWER)) else { return s.clone() };
+        let n = self.register(to_order(m), 0, [0, 0]);
+        Stack { id: s.id, ..self.seed_packet(n, s.n) }
+    }
     pub fn strain(&self, n: u32) -> Option<&Strain> {
         self.strains.get((n as usize).checked_sub(1)?)
     }
@@ -102,7 +172,7 @@ impl Society {
         let mut s = Stack::new(FLOWER_SEED, count);
         s.data = n;
         if let Some(x) = self.strain(n) {
-            s.q = 5 - (rarity(&Bloom::of(&x.genes)) * 4.6) as u8;
+            s.q = fineness(&Bloom::of(&x.genes));
             s.text = Some(x.name.clone());
         }
         s
@@ -176,8 +246,9 @@ impl Kin {
     pub fn unpack(v: u32) -> Kin {
         if v >> 31 == 0 { Kin { form: 0, leaf: 0, vigour: 7 } } else { Kin { form: (v & 15).min(6) as u8, leaf: (v >> 4 & 15).min(6) as u8, vigour: (v >> 8 & 15) as u8 } }
     }
+    pub const TREES: [&str; 7] = ["oak", "birch", "spruce", "cherry", "maple", "palm", "great oak"];
     pub fn name(self) -> String {
-        const N: [&str; 7] = ["oak", "birch", "spruce", "cherry", "maple", "palm", "great oak"];
+        const N: [&str; 7] = Kin::TREES;
         if KINDS[self.form as usize].1 == KINDS[self.leaf as usize].1 { format!("{} sapling", N[self.form as usize]) } else { format!("{}-leaved {} sapling", N[self.leaf as usize], N[self.form as usize]) }
     }
 }

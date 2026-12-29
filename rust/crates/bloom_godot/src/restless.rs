@@ -29,6 +29,10 @@ const MOST: usize = 24;
 thread_local! {
     static JOBS: RefCell<Vec<(i64, Job)>> = const { RefCell::new(vec![]) };
 }
+/// Before the engine goes, everything that is its goes back.
+pub fn give_back() {
+    drop(JOBS.with(|v| std::mem::take(&mut *v.borrow_mut())));
+}
 
 fn hung_up(b: Both) -> Option<Gd<ArrayMesh>> {
     let (mut q, shut) = *b;
@@ -67,7 +71,7 @@ impl BloomWorld {
             let Some(k) = v.iter().position(|j| j.0 == look) else {
                 let l = seen(look)?;
                 let (tell, hears) = bounded(1);
-                std::thread::spawn(move || {
+                bloom_core::crew::run("fitter", move || {
                     let q = form::loose(&l);
                     let shut = form::clenched(&l, &q);
                     let _ = tell.send(Box::new((q, shut)));

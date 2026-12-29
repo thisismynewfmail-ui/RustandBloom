@@ -711,6 +711,8 @@ static func explain(c: CanvasItem, at: Vector2, s: Dictionary, extra := "") -> v
 		if l != "":
 			lines.append_array(flow(l, 15, wide - 44.0))
 	var facts := [["Kind", s["kind"]], ["Worth", "%.1f" % s["value"]], ["Weight", "%.1f kg" % s["weight"]]]
+	if s.has("work"):
+		facts.insert(1, ["Work", s["work"]])
 	var h := lines.size() * 20.0 + (8.0 if lines.size() > 0 else 0.0) + facts.size() * 20.0
 	var r := Rect2(at + Vector2(18, 14), Vector2(wide, h + 45.0))
 	r.position = r.position.min(view - r.size - Vector2(12, 12)).max(Vector2(10, 10))

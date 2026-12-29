@@ -47,6 +47,9 @@ Small additions touch one table. Those are below.
 
 ### Things in the world
 
+Whatever is added here is to be had in creative mode at once, on the page of the bag that has everything, next to what is like it. Somewhere else, or behind the same
+corner as something: a name in `SORTED` in `life/plenty.rs`: [creative mode](systems/creative-and-switches.md).
+
 **A block.** A line at the end of `blocks!` in `world/block.rs`: name, kind, textures (top, side, bottom),
 light it gives, seconds to break by hand, flags (`ROCK`, `WOOD`, `SOIL`... decide which tools work on it and
 how it sounds), beauty, cost. A new texture is a painter in `textures!` in `world/tex.rs`. Then the ledger.
