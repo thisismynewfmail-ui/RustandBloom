@@ -1578,9 +1578,8 @@ mod tests {
                 let Some(q) = cols[&(wx >> 5, wz >> 5)].props.iter().find(|q| q.kind == *kind && (q.pos[0] - x).abs() + (q.pos[2] - z).abs() < 0.01) else { hangs.push(format!("none at {wx} {wz}")); continue };
                 n += 1;
                 let (foot, by_the_books) = (q.pos[1], t.stands_at(*kind, j));
-                // (whoever lies in one is looked for so far above and below where they are by the books: `Stage::the_thing`)
-                let far = if *kind == props::p::HEAD_HEAP { 7.0 } else { 16.0 };
-                if (foot - by_the_books).abs() > far || passable(at(wx, foot.ceil() as i32 - 1, wz)) || !passable(at(wx, foot.floor() as i32, wz)) && foot.fract() == 0.0 {
+                // (whoever lies in one is looked for so far above and below where they are by the books, and further: `Stage::the_thing`)
+                if (foot - by_the_books).abs() > 16.0 || passable(at(wx, foot.ceil() as i32 - 1, wz)) || !passable(at(wx, foot.floor() as i32, wz)) && foot.fract() == 0.0 {
                     hangs.push(format!("at {wx} {foot} {wz}, by the books {by_the_books}, tile {}, held {}", t.tile.at(j), t.hold.at(j)));
                 }
                 for (a, b) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (wx + a, wz + b))).filter(|q| matches!(t.tile_at(q.0, q.1), GREEN | WILD)) {

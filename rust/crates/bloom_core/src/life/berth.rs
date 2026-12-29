@@ -368,9 +368,9 @@ impl Stage {
         }
     }
 
-    /// The thing with that number, wherever about there it stands, or hangs.
+    /// The thing with that number, wherever about there it stands, or hangs. (At the edge of a town a heap lies as high as the ground is there, and that may be a good deal lower than the town would have it: `Land::stamp`.)
     pub(super) fn the_thing(&self, id: u32, near: Vec3) -> Option<Prop> {
-        self.about(near, 4.5, 7.0, |q| q.id == id).into_iter().next()
+        self.about(near, 4.5, 17.0, |q| q.id == id).into_iter().next()
     }
     /// Where the end of the neck of whoever is in that place of it goes. Whoever has a trunk to their head sits in the straps.
     pub(super) fn seat_in(&self, q: &Prop, place: u8, id: Id) -> Option<Affine3A> {

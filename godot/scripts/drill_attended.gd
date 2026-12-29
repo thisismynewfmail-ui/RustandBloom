@@ -746,13 +746,17 @@ func _attended_day() -> void:
 		if stops.is_empty():
 			d._check("there is a town with some of them in it", false)
 			continue
-		var many := {}
+		# (one thing is one, however many it has places for, and there is somebody in it if there is anybody in any of them)
+		var one := {}
 		for q: Dictionary in all:
-			if int(q["place"]) == 0:
-				many[q["make"]] = many.get(q["make"], [0, 0, 0])
-				many[q["make"]][0] += 1
-				many[q["make"]][1] += int(q["who"] != 0)
-				many[q["make"]][2] += int(q["on"])
+			var o: Array = one.get(q["prop"], [q["make"], 0, 0])
+			one[q["prop"]] = [q["make"], maxi(o[1], int(q["who"] != 0)), maxi(o[2], int(q["on"]))]
+		var many := {}
+		for o: Array in one.values():
+			many[o[0]] = many.get(o[0], [0, 0, 0])
+			many[o[0]][0] += 1
+			many[o[0]][1] += o[1]
+			many[o[0]][2] += o[2]
 		d._because("in %s (how many there are, with somebody in them, and awake): %s" % [stops[0]["town"], many])
 		d._because("we go to %s" % "; ".join(stops.map(func(q): return str(q["near"]))))
 		w.set_time(float(game.args.get("from", "7")), 0.8)
@@ -790,7 +794,9 @@ func _attended_day() -> void:
 		var idle := KINDS.keys().filter(func(m): return not by_make.has(m))
 		d._check("in %d hours in %s nobody had to be told: %d sorts of eleven, %s%s" % [hours, stops[0]["town"], by_make.size(), by_make, "" if idle.is_empty() else "; and nothing was done at a %s" % ", or a ".join(idle.map(func(m): return KINDS[m]))], by_make.size() >= 9)
 		for make: String in ["till", "terminal", "niche"]:
-			d._check("people have gone up to a %s many times: %d" % [KINDS[make], asked.get(make, 0)], asked.get(make, 0) >= maxi(1, hours / 2))
+			# (there is a town with only one box in it: there it is a few times)
+			var due := maxi(1, mini(hours / 2, 2 * many.get(make, [0, 0, 0])[2]))
+			d._check("people have gone up to a %s many times: %d (%d at the least)" % [KINDS[make], asked.get(make, 0), due], asked.get(make, 0) >= due)
 	w.live(true, 1.0)
 
 
