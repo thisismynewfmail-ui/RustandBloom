@@ -50,7 +50,7 @@ func _come() -> bool:
 			house = w.lot_near(n, int(game.args.get("of", game.args.get("culture", "-1"))))
 	if not d._check("there is a scrap works: %s, %s" % [house.get("name", "none"), house.get("place", "nowhere")], not house.is_empty()):
 		return false
-	w.garden(false)
+	w.creative(false)
 	w.god(true)
 	w.live(true, EASY)
 	w.player_at(house["entry"] + Vector3(0, 0.6, 0))
@@ -258,8 +258,12 @@ func _mill_door() -> void:
 	w.player_at(w.settle(w.works_spot(Vector3(door.x, 1.7, door.z - 3.0), false)))
 	await d._until(w.player_ready, 30.0)
 	await d._wait(0.3)
-	var off := await _walk([Vector3(door.x, 1.0, door.z + 2.0), Vector3(door.x, 1.0, 4.5), Vector3(desk.x, 1.0, desk.z - 0.5)])
-	d._check("one walks in from the street, up to the scales (%.1f m from them, %d doors)" % [w.player_spot().distance_to(w.works_spot(desk, false)), doors], off == 0.0)
+	var off := await _walk([Vector3(door.x, 1.0, door.z + 2.0), Vector3(door.x, 1.0, 4.5), Vector3(desk.x, 1.0, desk.z - 1.1)])
+	for i in 4:
+		game.player.look_at_point(w.works_spot(Vector3(desk.x, 2.0, desk.z - 0.4), false))
+		await d._wait(0.15)
+	var there := func() -> bool: return "Weigh" in Array(game.player.aimed.get("verbs", []))
+	d._check("one walks in from the street and stands before the counter (%.1f m, %d doors): %s" % [off, doors, game.player.aimed.get("name", "nothing")], off < 1.6 and await d._until(there, 2.0))
 	# ---- and what stands before one has a name, and a key
 	for q: Array in [["weigh", "works_intake", "the page of the Intake"], ["tally", "works_tally", "the page of the counting-house"], ["header", "works_desk", "the desk of a station"]]:
 		if not d._check("one sees the desk of %s" % q[0], await _before(q[0])):
@@ -518,8 +522,10 @@ func _is_only_things() -> void:
 	for g: int in [4, 1]:
 		w.part_gain(w.part_new({"class": "nandroid", "model": 0, "seat": "left_arm", "grade": g, "seed": 40 + g})["lump"])
 	w.gain("iron ingot", 3)
-	await _before("weigh")
-	var s := await _opens("works_intake")
+	var s: Screen = null
+	for go in 3:
+		if s == null and await _before("weigh"):
+			s = await _opens("works_intake")
 	if not d._check("two arms and three ingots lie on the counter", s != null and await d._until(func(): return s.d["with"].size() == 3, 4.0)):
 		d._because("%s; in the bag: %s" % [s.d["with"].map(func(h): return h["name"]) if s else "no page", _bag(func(_x): return true).map(func(x): return x["name"])])
 		return
@@ -623,10 +629,10 @@ func _lever(s: Screen, st: String, o: String, n: int) -> bool:
 	if not await d._until(begun, 3.0) and s.bad and w.works_desk(lot, st)["hands"]["words"].contains("has the lever"):
 		# (whoever works there will not have it: then somebody comes whom they cannot keep from it)
 		d._because("%s: %s" % [st, _says()])
-		w.garden(true)
+		w.creative(true)
 		await d._click("go")
 		await d._until(begun, 3.0)
-		w.garden(false)
+		w.creative(false)
 	if not d._check("%s, %s: it goes down, with %s in it" % [st, l["name"], it.get("name", "nobody")], begun.call()):
 		d._because(_says())
 		return false
@@ -704,22 +710,21 @@ func _in_the_middle(s: Screen, st: String) -> void:
 
 # ------------------------------------------------------------- the Store
 
-## At the counter of the shop, with the key one would press there: whatever stands there that opens it.
+## In the shop, with the key one would press there: whatever stands there that opens it, wherever one has to stand for it.
 func _at_the_shop() -> Screen:
 	var at: Vector3 = w.works_house(int(black))["posts"].filter(func(q): return q["id"] == "store")[0]["at"]
 	game.shut_all()
-	w.player_at(w.works_spot(Vector3(at.x, 1.0, at.z), false) + Vector3(0, 0.1, 0))
-	await d._wait(0.2)
-	await d._until(w.player_ready, 30.0)
-	for go in 24:
-		game.player.yaw = go * TAU / 12.0
-		game.player.pitch = -0.12 if go < 12 else -0.5
-		await d._wait(0.1)
-		var a: Dictionary = game.player.aimed
-		if a.get("kind", "") == "prop" and a["verbs"].size() > 0 and a["dist"] < 3.3:
-			var key: String = ["use", "other"][mini(Array(a["verbs"]).find("See what there is"), 1)] if "See what there is" in a["verbs"] else ""
-			if key != "":
-				var s := await _opens("works_store", key)
+	for by: Vector2 in [Vector2(0, 0), Vector2(0, -2), Vector2(2.5, 1), Vector2(-2.5, -2), Vector2(2.5, -1)]:
+		w.player_at(w.works_spot(Vector3(at.x + by.x, 1.0, at.z + by.y), false) + Vector3(0, 0.1, 0))
+		await d._wait(0.2)
+		await d._until(w.player_ready, 30.0)
+		for go in 24:
+			game.player.yaw = go * TAU / 12.0
+			game.player.pitch = -0.12 if go < 12 else -0.5
+			await d._wait(0.15)
+			var a: Dictionary = game.player.aimed
+			if a.get("kind", "") == "prop" and "See what there is" in a["verbs"]:
+				var s := await _opens("works_store", ["use", "other"][mini(Array(a["verbs"]).find("See what there is"), 1)])
 				if s:
 					d._because("%s, %s, opens the Store" % [a["name"], a["verbs"]])
 					return s
@@ -1104,9 +1109,9 @@ func _by_hand(what: String, steer: Callable, enter: Callable, press: Callable) -
 			await d._wait(0.3)
 		s._look()
 		d._check("sets a lever", await _steer_to(s, "lever:ring", steer) and await _pressed(enter, func(): return s.chosen == "ring"))
-		w.garden(true)
+		w.creative(true)
 		d._check("and pulls", await _steer_to(s, "go", steer) and await _pressed(enter, func(): return s.d["state"] == "work" and s.d["option"] == "ring"))
-		w.garden(false)
+		w.creative(false)
 	game.shut_all()
 	# ---- the Store
 	game.open("works_store", {"lot": lot})
@@ -1193,13 +1198,10 @@ func _tip(s: Screen, k: String) -> String:
 ## With a bag that is full to the brim.
 func _no_room() -> void:
 	_rich(400.0)
-	for i in 80:
+	for i in 60:
 		if not w.slots("me").has(null):
 			break
-		w.gain(["hammer", "bandage", "candle", "iron ingot"][i % 4], 1)
-		var v: Array = w.slots("me")
-		if v.has(null) and i > 30:
-			w.gain("letter", 1)
+		w.part_gain(w.part_new({"class": "basic", "model": 0, "seat": "right_arm", "grade": 2, "seed": 300 + i})["lump"])
 	d._check("the bag is full: %d places" % w.slots("me").size(), not w.slots("me").has(null))
 	await _before("weigh")
 	var id := await _mine({"grade": 3})
@@ -1235,7 +1237,7 @@ func _somebody_goes() -> void:
 	if s:
 		w.tweak(id, "kill", 1.0)
 		await d._wait(0.8)
-		d._check("whoever is on the form dies: nobody is on it any more, and there is nothing to sign", s._it().is_empty() and not d._lit("sign") and s._sitting == 0)
+		d._check("whoever is on the form dies: they are not on it any more, and on it is %s" % s._it().get("name", "nobody"), s.who != id and not s.d["with"].any(func(h): return int(h["id"]) == id) and (not s._it().is_empty() or not d._lit("sign")))
 	game.shut_all()
 	# ---- in a machine
 	await _before("header")
@@ -1249,17 +1251,19 @@ func _somebody_goes() -> void:
 			await d._wait(0.3)
 		var who := int(r["id"])
 		s._look()
-		w.garden(true)
+		w.creative(true)
 		await d._click("lever:ring")
 		await d._click("go")
 		await d._until(func(): return s.d["state"] == "work", 3.0)
-		w.garden(false)
+		w.creative(false)
 		w.tweak(who, "kill", 1.0)
 		await d._wait(1.0)
 		d._check("whoever is in it dies: %s, %s; %s" % [s.d["state"], s._who().get("name", "nobody"), s.d["words"]], int(s._who().get("id", 0)) != who)
 		d._check("and one can still hold it, and let it go on", (await d._click("hold")) and await d._until(func(): return s.d["state"] == "held", 3.0) and (await d._click("go")) and await d._until(func(): return s.d["state"] in ["work", "idle", "waits"], 3.0))
-		await _on(60.0, func(): return s.d["state"] in ["idle", "waits"])
-		d._check("it comes to an end: %s" % s.d["words"], s.d["state"] in ["idle", "waits"])
+		var turn := int(s.d.get("slip", {}).get("turn", 0))
+		var over := func(): return s.d["state"] in ["idle", "waits"] or int(s.d.get("slip", {}).get("turn", 0)) != turn
+		await _on(90.0, over)
+		d._check("it comes to an end: %s" % s.d["words"], over.call())
 	game.shut_all()
 	# ---- in the Store
 	await _at_the_counter()

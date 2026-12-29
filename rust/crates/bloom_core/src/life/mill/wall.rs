@@ -24,6 +24,7 @@ use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
 use crate::rng::{hash, Rng};
 use crate::time::DAY;
+use bloom_mill::body::Part;
 use bloom_mill::flow::{circuit, Graph, Ms, St, Tok, Where, NO};
 use bloom_mill::plan;
 use bloom_mill::score::Voice;
@@ -392,6 +393,8 @@ impl Society {
                 d.begun = true;
                 continue;
             };
+            // (more than that nobody can say)
+            if v.last().is_some_and(|n| n.st == s) { break; }
             let post = &g.posts[s as usize];
             let way = match (on.take(), from) {
                 (Some((w, left)), _) => left + if g.ways[w as usize].to == bloom_mill::flow::End::At(s) { 0.0 } else { g.far(w, s).map_or(40.0, |u| u as f32 / 1e6) },
@@ -406,6 +409,7 @@ impl Society {
             match post.make {
                 // (from there on they are only the head, and what hangs there is nobody)
                 "undoer" | "header" => { d.what = What::Head; (d.errand, d.begun) = (Errand::None, false); }
+                "pull" => for p in Part::LIMBS { d.has &= !p.bit(); },
                 "cuber" | "mangle" => { d.what = What::Cube; secs += usual(m.house, s); if let Some(p) = g.find("stacker") { v.push(Next { st: p, name: "the stack".into(), floor: g.posts[p as usize].floor, secs: secs + 60.0, last: true }); } break; }
                 // (what she will say nobody knows)
                 "sorter" if d.letter == Letter::None => break,
