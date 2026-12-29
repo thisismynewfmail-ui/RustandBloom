@@ -30,11 +30,13 @@ pub enum Way {
     Pegs,
     /// steam, oil, whatever a house needs: so thick, in centimetres
     Pipe(u8),
+    /// a slot in the floor with a chain in it: round plates run there
+    Slot,
 }
 impl From<crate::flow::Kind> for Way {
     fn from(k: crate::flow::Kind) -> Way {
         use crate::flow::Kind as K;
-        match k { K::Rail => Way::Rail, K::Belt => Way::Belt, K::Cups => Way::Cups, K::Chute => Way::Chute, K::Lift => Way::Lift, K::Wire => Way::Wire, K::Line => Way::Pegs }
+        match k { K::Rail => Way::Rail, K::Belt => Way::Belt, K::Cups => Way::Cups, K::Chute => Way::Chute, K::Lift => Way::Lift, K::Wire => Way::Wire, K::Line => Way::Pegs, K::Plate => Way::Slot }
     }
 }
 /// Where a way is held: so many metres along it, and by what place of the building; and by way of which other, if it does not go straight there (else that is the same as one of the two).
@@ -211,6 +213,11 @@ pub fn build_on(t: &Track, w: Way, house: u8, holds: &[Hold]) -> Rig {
             }
             for h in holds { hung(&mut k, t.at(h.s).0, h, bone); }
         }
+        Way::Slot => {
+            let (n, l) = pieces(t, 0.8);
+            let one = k.cast(|k| { let e = l * 1.02; for x in [-0.215f32, 0.215] { k.cube([x, -0.1225, 0.0], [0.29, 0.035, e], S::PLATE_DARK).clad(F::Top, S::TREAD); k.cube([x * 0.36, -0.110, 0.0], [0.030, 0.030, e], S::STEEL); } });
+            for i in 0..n { k.put(&one, frame(t, (i as f32 + 0.5) * l)); }
+        }
         Way::Pipe(cm) => {
             let r = cm as f32 * 0.005;
             let sides = if r > 0.25 { 12 } else { 8 };
@@ -295,7 +302,7 @@ mod tests {
     #[test]
     fn a_rail_goes_where_the_way_goes() {
         let t = Track::new(&[Vec3::ZERO, Vec3::new(9.0, 0.0, 0.0), Vec3::new(9.0, -5.0, 12.0), Vec3::new(9.0, -11.0, 12.0)], 1.5, false);
-        for w in [Way::Rail, Way::Chute, Way::Cups, Way::Belt, Way::Lift, Way::Wire, Way::Pegs, Way::Pipe(60)] {
+        for w in [Way::Rail, Way::Chute, Way::Cups, Way::Belt, Way::Lift, Way::Wire, Way::Pegs, Way::Pipe(60), Way::Slot] {
             let r = build(&t, w, 0);
             assert!(r.triangles() > 60, "{w:?}");
             let f = r.solve(&r.still(), &[]);

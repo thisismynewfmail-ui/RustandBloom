@@ -6,6 +6,7 @@
 //!
 //! * `run.rs`: the one hand on all of it. The same function for the works one stands in and for those three countries away; only the steps are longer there.
 //! * `deeds.rs`: what a score says is done, done, by the functions that do such things anywhere else; `copies.rs`: the same for whoever is made a second time.
+//! * `belongings.rs`: what somebody has with them, who of the row behind the Intake finds it, and what becomes of it; `row.rs`: what those who stand in that row do about it;
 //! * `routes.rs`: who comes in, by which door, and where they come out again; orders; the wall, the pegs, the stacks.
 //! * `ledger.rs`: lots, tickets, what has become of whom; by it somebody is found again.
 //! * `fitted.rs`: a works as it stood on the first morning, full of people with a past.
@@ -36,6 +37,8 @@ use std::sync::Arc;
 
 pub mod run;
 pub mod deeds;
+pub mod belongings;
+pub mod row;
 pub mod routes;
 pub mod ledger;
 pub mod fitted;
@@ -71,6 +74,8 @@ mod proofs;
 mod trial;
 #[cfg(test)]
 mod whole_way;
+#[cfg(test)]
+mod searched;
 
 pub(super) type Place = (u16, u16);
 
@@ -187,6 +192,9 @@ pub struct Task {
     /// who else lies there while it goes on, and is in the score: after those it is about, in the order of their places (the crop)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub near: Vec<Tok>,
+    /// which of somebody's things each of the things of the score is (`station::Job::things`), as it was when it began
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub goods: Vec<belongings::Held>,
 }
 
 /// Somebody stands at the Intake with somebody, or with something.
@@ -249,6 +257,11 @@ pub struct Ticket {
     pub kept: f64,
     /// what whoever brought them has ticked, and paid for
     pub ticks: desk::Ticks,
+    /// how much money they had with them: it is in the till
+    pub had: f32,
+    /// what they had with them, thing by thing, as it was taken off them; and by which of his ways out the fifth of the row has sent each (`bloom_mill::works::out`; nought: it is on its way still, or has gone up into the Store)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub goods: Vec<(String, u8)>,
     /// the oldest first; when there are too many the second goes
     pub steps: Vec<(f64, Step)>,
 }
@@ -467,6 +480,8 @@ pub struct Said {
     pub victim: Id,
     pub hands: Id,
     pub when: Ms,
+    /// the thing it is about, if it is about one: "the locket"
+    pub thing: Option<String>,
 }
 
 /// In a berth on the Line: which works. Its place in the town, and the town.

@@ -71,6 +71,11 @@ func _ready() -> void:
 			# (under the ground of a town with a scrap works in it: a day out of its own)
 			for part: Callable in under.parts() + desks.parts():
 				all.append(part)
+		if String(game.args.get("drill", "")).contains("intake"):
+			# (the row behind the Intake, where everything is taken off people that they have with them)
+			var row: RefCounted = preload("res://scripts/drill_intake.gd").new(self, under)
+			for part: Callable in row.parts():
+				all.append(part)
 		if String(game.args.get("drill", "")).contains("house"):
 			var house: RefCounted = preload("res://scripts/drill_house.gd").new(self)
 			for part: Callable in house.parts():

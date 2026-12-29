@@ -13,9 +13,9 @@ use crate::life::society::Society;
 use crate::life::stage::Stage;
 use crate::world::berths;
 use crate::world::props::p;
-use bloom_mill::flow::{circuit, Graph, Ms, St, Tok, Token, Tr, Where};
+use bloom_mill::flow::{circuit, End, Graph, Kind, Ms, St, Tok, Token, Tr, Where};
 use bloom_mill::station::{self, Job, Mind};
-use bloom_mill::works::{Errand, Letter, What, ASIDE};
+use bloom_mill::works::{Errand, Letter, What, ASIDE, ROW};
 use glam::Vec3;
 use std::sync::Arc;
 
@@ -78,6 +78,12 @@ pub struct Piece {
 
 /// The number of a thing that is not there yet: the head that is being made at the copyist, as it will be when it opens its eyes ([`Doing::things`]).
 pub const TO_BE: u8 = 250;
+/// Tokens from here on are not tokens either: something that somebody has with them who stands in the row behind the Intake, and that is theirs still ([`theirs`]).
+pub const THEIRS: Tok = 0xFFD0_0000;
+/// The n-th of the things that such a one has: called the same on the way to a machine and in it.
+pub fn theirs(who: Tok, n: u8) -> Tok {
+    THEIRS | (who & 0x1_FFFF) << 3 | (n & 7) as Tok
+}
 
 /// A job as it is just now.
 #[derive(Clone, Debug, PartialEq)]
@@ -131,6 +137,13 @@ pub struct Way {
     pub speed: f32,
     pub on: Vec<(f32, Piece)>,
 }
+/// What somebody has with them still who stands on a plate, on the way to one of the row behind the Intake: as that one will find it in its score (`station::Job::things`), and what each of it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct With {
+    pub tok: Tok,
+    pub job: Job,
+    pub goods: Vec<(u8, Arc<Ware>)>,
+}
 /// Everything there is to be seen of one works.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
@@ -143,6 +156,9 @@ pub struct Look {
     pub ways: Vec<Way>,
     /// what is kept between jobs: at which station, in which of its places (`station::place`)
     pub kept: Vec<(St, u16, Piece)>,
+    pub with: Vec<With>,
+    /// and those of them whom the one who is looking on has brought there: they know who that is
+    pub yours: Vec<Tok>,
     /// a bit for every circuit that has current (`flow::circuit`), and the floors that have been stopped
     pub power: u8,
     pub still: Vec<i8>,
@@ -183,7 +199,7 @@ impl Society {
                     done: r.done,
                     who: r.toks.iter().map(|t| piece(*t)).chain(t.near.iter().map(|t| piece(*t))).collect(),
                     // (what is only reckoned with, a frame that waits, the bath, is in no score)
-                    things: r.things.iter().filter(|x| x.0 < ASIDE).filter_map(|(k, t)| Some((*k, piece(*t)?))).chain(self.what_is_to_be(l, p.id, r.toks.first().copied())).collect(),
+                    things: r.things.iter().filter(|x| x.0 < ASIDE).filter_map(|(k, t)| Some((*k, piece(*t)?))).chain(self.what_is_to_be(l, p.id, r.toks.first().copied())).chain(self.what_is_still_theirs(m, t, r)).collect(),
                     hands: t.hands,
                     turn: t.job.seed,
                 })
@@ -201,10 +217,43 @@ impl Society {
             on: q.q.iter().filter_map(|(t, um)| Some((*um as f32 / 1e6, piece(*t)?))).collect(),
         }).collect();
         let kept = f.toks.iter().filter_map(|t| if let Where::Kept(s, n) = t.at { Some((s, n, of(t))) } else { None }).collect();
+        let stands = |t: &&Token<Cargo>| matches!(t.at, Where::On(w) if g.ways[w as usize].kind == Kind::Plate);
+        let yours = f.toks.iter().filter(stands).filter(|t| t.c.who().and_then(|w| m.page_of(w)).is_some_and(|p| p.by == crate::life::person::PLAYER)).map(|t| t.id).collect();
+        // ---- whoever stands on a plate has it all with them yet, and is seen to
+        let next = |w: &bloom_mill::flow::Stretch| if let End::At(s) = w.to { ROW.iter().position(|r| *r == g.posts[s as usize].id) } else { None };
+        let with = g.ways.iter().zip(&f.lanes).filter(|(w, _)| w.kind == Kind::Plate).filter_map(|(w, q)| Some((next(w)?, q))).flat_map(|(i, q)| q.q.iter().filter_map(move |(t, _)| self.what_they_carry(l, m, *t, i))).collect();
         Some(Look {
-            lot: l, house: m.house, now: f.now as f64 / 1000.0, stations, ways, kept, power: f.power, still: f.still.clone(), tank: m.tank.map(|g| g as f32 / 1000.0),
+            lot: l, house: m.house, now: f.now as f64 / 1000.0, stations, ways, kept, with, yours, power: f.power, still: f.still.clone(), tank: m.tank.map(|g| g as f32 / 1000.0),
             board: [m.quota() as f32 / 1000.0, m.shift.1 as f32 / 1000.0], hooter: secs(f.now.saturating_sub(m.hooter)),
         })
+    }
+    /// What whoever stands on a plate has in their hands and over their shoulder; and, once that has been taken off them, only what they are holding out.
+    fn what_they_carry(&self, l: Place, m: &Mill, tok: Tok, i: usize) -> Option<With> {
+        let t = m.works.flow.get(tok)?;
+        let who = t.c.who()?;
+        let q = self.p(who);
+        if q.hand.is_none() && (i > 0 || q.bag.is_empty() && q.closet.is_empty()) { return None; }
+        let d = q.droid.as_deref()?;
+        let mut job = Job { has: t.c.docket.has, tall: d.tall(), awake: d.on, kind: super::belongings::which_bag(who), ..Job::default() };
+        let held = self.things_for(l, who, i, &mut job);
+        let has = super::belongings::all_they_have(q, 0);
+        let mut goods = vec![];
+        for n in 0..station::THINGS as u8 {
+            let v: Vec<_> = held.iter().filter(|h| h.n == n && (i == 0 || h.at == super::belongings::At::Hand)).filter_map(|h| has.iter().find(|x| x.at == h.at && x.it.id == h.id)).map(|x| x.it.clone()).collect();
+            if v.is_empty() { job.things[n as usize] = Default::default(); } else { goods.push((n, Arc::new(Ware::Goods(v)))); }
+        }
+        Some(With { tok, job, goods })
+    }
+    /// What one of the row behind the Intake is about to take off somebody: they have it still, and in the score it is a thing already, in their hand, in a pocket.
+    fn what_is_still_theirs(&self, m: &Mill, t: &super::Task, r: &bloom_mill::flow::Run) -> Vec<(u8, Piece)> {
+        if t.goods.is_empty() { return vec![]; }
+        let Some(q) = r.toks.first().and_then(|t| m.works.flow.get(*t)).and_then(|t| t.c.who()).map(|id| self.p(id)) else { return vec![] };
+        let has = super::belongings::all_they_have(q, 0);
+        (0..station::THINGS as u8).filter(|n| r.things.iter().all(|x| x.0 != *n)).filter_map(|n| {
+            // (whoever is in somebody's bag is in there, and is seen when they are out of it)
+            let v: Vec<_> = t.goods.iter().filter(|h| h.n == n).filter_map(|h| has.iter().find(|x| x.at == h.at && x.it.id == h.id)).map(|x| x.it.clone()).filter(|x| crate::life::berth::soul_of(Some(x)).is_none()).collect();
+            (!v.is_empty()).then(|| (n, Piece { tok: theirs(r.toks[0], n), what: What::Ware, is: Seen::Ware(Arc::new(Ware::Goods(v))), plate: Plate::default(), to: None }))
+        }).collect()
     }
     /// How full a station is, how high its heap, how far up it has risen in it: 0 .. 1 (`Now::state`).
     fn how_full(&self, m: &Mill, g: &Graph, s: St) -> f32 {

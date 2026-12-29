@@ -7,7 +7,7 @@ use crate::flow::{Graph, Hap, Ms, St, Tok, Where, BEAT};
 use crate::rig::Rig;
 use crate::score::{Deed, What as Cue};
 use crate::station::{self, Job, Make, Spec};
-use crate::works::{suits, Did, Docket, Errand, Left, Letter, Offer, Rules, Slip, What, Works};
+use crate::works::{out, suits, Did, Docket, Errand, Left, Letter, Offer, Rules, Slip, What, Works, ROW};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A docket with nothing hanging on it.
@@ -66,6 +66,13 @@ pub struct Toy {
     pub trace: bool,
     /// whoever has real people for these numbers says how tall and how heavy the one with that lot is, and what they have on them
     pub made: Option<fn(u32) -> (u16, u32, u8)>,
+    /// and what the things are like that they have with them, each out of a number of its own; and which number each of those has that have been taken off somebody, by its docket
+    pub goods: fn(u64) -> station::Thing,
+    pub of: HashMap<Tok, u64>,
+}
+/// One of the things with which every station can be tried out.
+fn common(n: u64) -> station::Thing {
+    station::Thing::common(station::COMMON[(n >> 20) as usize % station::COMMON.len()].0)
 }
 const DAY: Ms = 2_400_000;
 
@@ -82,7 +89,7 @@ impl Toy {
         let mut rigs = HashMap::new();
         for p in &g.posts { if let Some(m) = station::by_id(p.make) { let s = Spec { variant: 0, long: p.long, house }; rigs.entry(m.id).or_insert_with(|| (m, s, m.bones(&s))); } }
         let w = Works::new(&g, rules, seed);
-        let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), jobs: HashMap::new(), gate: 0, read: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false, made: None };
+        let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), jobs: HashMap::new(), gate: 0, read: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false, goods: common, of: HashMap::new(), made: None };
         t.morning(frames);
         t
     }
@@ -95,6 +102,10 @@ impl Toy {
     }
     fn dice(&self, a: u64, b: u64) -> f32 {
         self.w.dice(a, b ^ 0x7077)
+    }
+    /// The number of the n-th thing that the i-th of the row finds on whoever has that lot.
+    pub fn thing(&self, lot: u32, i: usize, n: usize) -> u64 {
+        mix(self.seed ^ (lot as u64) << 9 ^ (i * 8 + n) as u64)
     }
     fn soul(&mut self, at: u64) -> Docket {
         self.lot += 1;
@@ -160,8 +171,9 @@ impl Toy {
         if self.w.flow.posts[s as usize].run.is_some() || !self.w.flow.runs(&self.g, s as usize) || self.gate == 0 { return; }
         // (whoever comes up again goes over the scales first)
         if self.w.flow.first(&self.g, self.g.tr("receive.weigh")).is_some() { return; }
-        let t = self.g.tr("weigh.receive");
-        if !self.w.flow.room(&self.g, t) { return; }
+        // (nobody knows yet whether whoever is next can stand: there has to be room on either way)
+        let [row, down] = ["weigh.porter", "weigh.receive"].map(|w| self.g.tr(w));
+        if !self.w.flow.room(&self.g, row) || !self.w.flow.room(&self.g, down) { return; }
         self.gate -= 1;
         let mut d = self.soul(7);
         // (some come from another house, that has not got the time for them: they have been through their pockets there, and have their letter)
@@ -169,6 +181,9 @@ impl Toy {
         self.read -= read as u32;
         if read || self.w.rules.full && self.dice(d.lot as u64, 13) < 0.35 { d.clip("strip"); d.clip("sorter"); d.letter = if self.dice(d.lot as u64, 14) < 0.7 { Letter::A } else { Letter::B }; }
         let k = self.dice(d.lot as u64, 12);
+        // (whoever stands on their own feet, and has not been through their pockets, goes through the row; and has with them what people have with them)
+        let t = if d.goes_through_the_row() { row } else { down };
+        if t == row { d.pockets = std::array::from_fn(|i| (self.dice(d.lot as u64, 15 + i as u64).powi(2) * 7.0) as u8); }
         let id = self.w.flow.add(Where::Floor, None, Bare(d));
         let o = Offer { option: if k < 0.6 { "sell" } else if k < 0.75 { "trade" } else if k < 0.9 { "leave" } else { "keep" }, toks: vec![id], owes: vec![t], weight: 1.0, ..Offer::default() };
         self.begins(s, o);
@@ -191,6 +206,8 @@ impl Toy {
         if now % (DAY / 8) == 0 { self.w.rules.short = self.w.rules.short.saturating_add(2).min(10); }
         self.w.keeps_house(&self.g);
         self.w.calls(&self.g);
+        let f = &self.w.flow;
+        self.of.retain(|t, _| f.get(*t).is_some());
         // ---- what is stuck: somebody comes with an iron bar
         for s in 0..self.w.flow.posts.len() { if self.w.flow.posts[s].stuck && self.dice(k, 40 + s as u64) < 0.06 { self.w.flow.posts[s].stuck = false; *self.ends.entry("(freed)".into()).or_default() += 1; } }
     }
@@ -235,6 +252,21 @@ impl Toy {
         let mut r = Dice::new(mix(self.seed ^ n << 8 ^ s as u64));
         let has = match who.what { What::Body | What::Trunk | What::Head => who.has, What::Limb | What::Cube | What::Load | What::Ware => (!o.toks.is_empty()) as u8 * 3, What::Frame => 0 };
         let j = Job { option, seed: r.next(), has, tall: (who.cm as f32 / 100.0).clamp(0.5, 3.0), grade: who.grade.max(1), awake: who.on, cruel: (relish(post.make) * (1.0 - 0.8 * self.w.rules.haste) + 0.15 * r.f()).min(1.0), fight: r.f() * who.on as u8 as f32, much: r.f(), many: o.many, place: o.place, kind: o.kind, ..Job::default() };
+        let mut j = j;
+        if let Some(i) = ROW.iter().position(|r| *r == post.id) {
+            for (n, t) in j.things.iter_mut().enumerate().take(who.pockets[i] as usize) { *t = station::Thing { from: if i > 0 { 1 + n as u8 % 12 } else if n == 0 { station::from::HAND_R } else { station::from::BAG }, ..(self.goods)(self.thing(who.lot, i, n)) }; }
+        }
+        if post.id == "broker" {
+            let mut owes: Vec<&str> = vec![];
+            let mut full = self.w.flow.kept(s).count();
+            for (n, t) in &o.things {
+                let to = self.w.sends_off(&self.g, s, *t, &owes, full);
+                full += (to == out::CRATE) as usize;
+                owes.extend(match to { out::STORE => Some("broker.store"), out::HALL => Some("broker.hall"), _ => None });
+                let is = if to == out::HALL { station::Thing { size: [0.24, 0.29, 0.26], mass: 5.0, sort: station::sort::SOMEBODY, ..station::Thing::default() } } else { (self.goods)(self.of.get(t).copied().unwrap_or(*t as u64)) };
+                if let Some(q) = j.things.get_mut(*n as usize) { *q = station::Thing { to, ..is }; }
+            }
+        }
         // (a machine that somebody is still at work on may not be able to say what it would do: then it does nothing to them, and that is written down)
         let score = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (make.score)(rig, spec, &j))).unwrap_or_else(|_| { let mut s = crate::score::Score::new(rig, j.seed); s.end(10.0); s });
         if score.cues.is_empty() && score.long == 10.0 { *self.ends.entry(format!("(NO SCORE: {}.{} of {:?} {has:b})", post.id, o.option, who.what)).or_default() += 1; }
@@ -275,6 +307,23 @@ impl Toy {
         let did = self.w.deed(&self.g, s, &option, d);
         match did {
             Did::Off { from, part, is } => self.shares(from, part, is),
+            Did::Took { from, k } => {
+                let left = ROW.iter().position(|r| *r == id).map_or(0, |i| self.w.flow.tok(from).c.0.pockets[i]);
+                for k in if k == 255 { (0..left).collect::<Vec<_>>() } else { vec![k] } {
+                    // (one in forty is a head that was in the bag, and that is somebody)
+                    let x = self.dice((from as u64) << 8 | k as u64, 19);
+                    let goes = match x { x if x < 0.52 => out::STORE, x if x < 0.62 => out::BOX, x if x < 0.72 => out::STOVE, x if x < 0.82 => out::CRATE, x if x < 0.86 => out::SHELF, x if x < 0.885 => out::HALL, _ => out::MOUTH };
+                    let grams = 100 + (x * 4000.0) as u32;
+                    self.grams[0] += grams as u64;
+                    let (lot, i) = (self.w.flow.tok(from).c.0.lot, ROW.iter().position(|r| *r == id).unwrap_or(0));
+                    let t = self.w.takes_off(&self.g, s, from, k, grams, goes);
+                    self.of.insert(t, self.thing(lot, i, k as usize));
+                    if goes == out::HALL { let d = &mut self.w.flow.tok_mut(t).c.0; (d.what, d.some, d.on, d.has) = (What::Head, true, true, 1); self.came += 1; }
+                    *self.ends.entry("(taken off them)".into()).or_default() += 1;
+                }
+            }
+            Did::Gave { k, .. } => if let Some(t) = self.w.flow.posts[s as usize].run.as_ref().and_then(|r| r.things.iter().find(|t| t.0 == k)).map(|t| t.1) { let c = self.w.flow.gone(t); self.grams[1] += c.0.grams as u64; },
+            Did::Put { it, out: n } => if n == out::CRATE { self.w.keep(s, it, None); } else { let c = self.w.flow.gone(it); self.grams[1] += c.0.grams as u64; *self.ends.entry(format!("(by the broker: {n})")).or_default() += 1; },
             Did::Through(t) => {
                 // (somebody has gone in head and all; or the claw had the head first)
                 let k = self.w.flow.tok(t).c.0.clone();
@@ -332,7 +381,7 @@ impl Toy {
     fn left(&mut self, s: St, l: Left<Bare>) {
         let id = self.g.posts[s as usize].id;
         let option = self.w.did_last(s).to_string();
-        let (how, d) = match l { Left::Front(c) => ("out at the front", c.0), Left::Store(c) => ("up to the Store", c.0), Left::Walks(c) => ("works there now", c.0), Left::Used(c) => ("used", c.0) };
+        let (how, d) = match l { Left::Front(c) => ("out at the front", c.0), Left::Store(c) => ("up to the Store", c.0), Left::Walks(c) => ("works there now", c.0), Left::Used(c) => ("used", c.0), Left::Hall(c) => ("up in the hall again", c.0) };
         self.grams[1] += d.grams as u64;
         if d.some {
             self.days.push((self.w.flow.now - d.since) as f32 / DAY as f32);

@@ -1239,9 +1239,9 @@ impl BloomWorld {
         // (in a scrap works one points at what one sees there, and not at where the books have it: `works_hand.rs`)
         let (eye, look, there) = (self.play.eye, self.play.look, self.works.count().0 > 0);
         let seen = self.cast.as_ref().filter(|_| there).and_then(|c| self.works.under(eye, look, reach, c));
-        let places = if there && self.play.palms.busy() { self.works.places_for(eye, look, 3.4) } else { vec![] };
         // mid-step, what was true a moment ago will do
         let Some(st) = sim.stage.try_lock() else { return self.last_aim.clone().unwrap_or_default() };
+        let places = if there && st.has_something_for_it() { self.works.places_for(eye, look, 3.4) } else { vec![] };
         let a = if there { st.aim_but(eye, look, reach, &|id| st.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.line().is_some())) } else { st.aim(eye, look, reach) };
         let (a, good) = seen.map_or((a.clone(), None), |u| in_the_works(&st, a, &u));
         self.play.there = None;
@@ -1469,7 +1469,7 @@ impl BloomWorld {
         let slot = self.play.slot;
         let mut st = sim.stage.lock();
         st.you.slot = slot;
-        if let Some((lot, at)) = self.play.there.take().filter(|_| st.part_in_hand().is_some()) {
+        if let Some((lot, at)) = self.play.there.take().filter(|_| st.has_something_for_it()) {
             // ---- on to a belt, into a cup or a frame, on to a peg (`life/mill/touch.rs`)
             let r = st.lets_go_there(lot, at);
             drop(st);

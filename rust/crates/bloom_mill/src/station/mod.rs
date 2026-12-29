@@ -378,6 +378,11 @@ pub struct Line {
     pub text: &'static str,
 }
 
+/// Which of its three builds a machine is that stands in a house under such a name: the same for ever.
+pub fn variant(id: &str) -> u8 {
+    (id.bytes().map(|b| b as u32).sum::<u32>() % 3) as u8
+}
+
 pub struct Make {
     pub id: &'static str,
     /// what people there call it

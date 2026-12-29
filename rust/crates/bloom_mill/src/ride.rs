@@ -38,13 +38,15 @@ pub struct Lay {
     pub rigid: bool,
     /// as many metres it is long as one goes on it, for each metre that the simulation reckons with
     pub k: f32,
+    /// stations beside it that put something down on it: which, and so many metres along it as it lies
+    pub mouths: Vec<(St, f32)>,
     /// which way one looks, every so often: radians about the upright, going on from one to the next without a jump
     looks: Vec<f32>,
 }
 impl Lay {
     /// One that is as long as it has been laid.
     pub fn new(id: &str, kind: Kind, [from, to]: [End; 2], floor: i8, pitch: f32, track: Track) -> Lay {
-        Lay { id: id.into(), kind, from, to, floor, pitch, rigid: matches!(kind, Kind::Cups | Kind::Lift), k: 1.0, looks: looks(&track), track }
+        Lay { id: id.into(), kind, from, to, floor, pitch, rigid: matches!(kind, Kind::Cups | Kind::Lift), k: 1.0, mouths: vec![], looks: looks(&track), track }
     }
     pub fn long(&self) -> f32 {
         self.track.long()
@@ -103,7 +105,7 @@ impl Net {
             ways: g.ways.iter().map(|w| {
                 let track = course(&w.id).filter(|t| t.points().len() > 1).unwrap_or_else(|| Track::new(&[Vec3::ZERO, Vec3::NEG_Z * 0.01], 0.0, false));
                 let k = track.long() / (w.um as f32 / 1e6).max(1e-3);
-                Lay { id: w.id.clone(), kind: w.kind, from: w.from, to: w.to, floor: w.floor, pitch: w.pitch as f32 / 1e6 * k, rigid: w.rigid, k, looks: looks(&track), track }
+                Lay { id: w.id.clone(), kind: w.kind, from: w.from, to: w.to, floor: w.floor, pitch: w.pitch as f32 / 1e6 * k, rigid: w.rigid, k, mouths: w.mouths.iter().map(|m| (m.0, m.2 as f32 / 1e6 * k)).collect(), looks: looks(&track), track }
             }).collect(),
         }
     }
@@ -236,7 +238,8 @@ impl Trail {
                     (_, At::On(_, _)) => {
                         o.came = None;
                         o.keys.push((when, was));
-                        if let At::On(t, _) = at { o.keys.push((when, At::On(t, 0.0))); }
+                        // (out of a station that stands beside the way it begins where that has its mouth)
+                        if let At::On(t, s) = at { let from = match was { At::In(st) => net.way(t).mouths.iter().find(|m| m.0 == st).map_or(0.0, |m| m.1), _ => 0.0 }; o.keys.push((when, At::On(t, from.min(s)))); }
                     }
                     (At::On(..), _) => {
                         o.speed = 0.0;
@@ -621,8 +624,8 @@ mod tests {
                 for (tok, a) in &was {
                     match seen.get(tok) {
                         Some(b) => {
-                            // ---- from a station on to a way: at its beginning; from a way into a station: from its end
-                            if let (At::In(_), At::On(t, s)) = (a, b) { assert!(*s < 0.12 * net.way(*t).k.max(1.0) + 0.05 * toy.g.ways[*t as usize].mm_s as f32 / 1000.0, "{tok} comes out {s:.2} m along {}", net.way(*t).id); turns += 1; }
+                            // ---- from a station on to a way: at its beginning, or where the station has its mouth beside it; from a way into a station: from its end
+                            if let (At::In(st), At::On(t, s)) = (a, b) { let s = s - net.way(*t).mouths.iter().find(|m| m.0 == *st).map_or(0.0, |m| m.1); assert!(s < 0.12 * net.way(*t).k.max(1.0) + 0.05 * toy.g.ways[*t as usize].mm_s as f32 / 1000.0, "{tok} comes out {s:.2} m along {}", net.way(*t).id); turns += 1; }
                             if let (At::On(t, s), At::In(_)) = (a, b) { if toy.g.ways[*t as usize].kind != Kind::Belt && net.way(*t).long() - s > 0.12 { /* (it is taken out of the middle of a heap) */ let _ = s; } turns += 1; }
                             gone.remove(tok);
                         }

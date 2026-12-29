@@ -6,7 +6,7 @@
 //!
 //! What it earns and what it gives are numbers (`Rules::price`), and nobody lives by carrying the same arm from one counter to the other: that is seen to in `works.rs`.
 
-use super::{key, place_of, Arrival, Bulk, Cargo, Dial, Id, It, Lever, Load, Mill, Order, Place, Spot, Step, GATE};
+use super::{key, place_of, Arrival, Bulk, Cargo, Dial, Id, It, Lever, Load, Mill, Order, Place, Spot, Step, Ware, GATE};
 use crate::civ::arch::{Cat, ARCHES, RECYCLER, TOWN_HALL};
 use crate::civ::own::machina::RECLAIM_YARD;
 use crate::droid::{Berth, Change, Class, Limb, Lump, Past, Seat};
@@ -161,7 +161,8 @@ impl Society {
                 self.is_up_in_the_store(l, Cargo { docket: Docket { lot, ..d }, it });
                 continue;
             }
-            let way = match d.what { What::Head => "weigh.riser", What::Limb => "weigh.parts", _ => "weigh.receive" };
+            // (whoever stands on their own feet goes past the four behind the wall first, who take off them what they have with them)
+            let way = match d.what { What::Head => "weigh.riser", What::Limb => "weigh.parts", _ if a.who != 0 && d.goes_through_the_row() && g.find_way("weigh.porter").is_some() => "weigh.porter", _ => "weigh.receive" };
             let Some(t) = g.find_way(way) else { return false };
             let Some(m) = self.works.mills.at_mut(l) else { return false };
             if !m.works.flow.room(g, t) { return false; }
@@ -557,6 +558,7 @@ impl Society {
                 if !self.takes_the_offer(l, id) { self.into_the_store(l, Cargo { docket: c.docket.clone(), it: It::Soul(id) }); }
             },
             Left::Store(c) => self.is_up_in_the_store(l, c),
+            Left::Hall(c) => self.is_up_in_the_hall(l, c),
         }
     }
     /// Whoever is not in the works any more: they are nowhere in it by the books either.
@@ -1029,6 +1031,7 @@ impl Stage {
         // (whose it was is on the zinc, and the zinc stays on the belt: so it is written down)
         if let It::Part(x) = &t.c.it { m.is_off(t.c.docket.lot, x); }
         m.works.taken(&g, tok);
+        if let It::Ware(Ware::Goods(v)) = &t.c.it { for x in v { self.soc.is_listed(l, t.c.docket.lot, x, super::belongings::MISSING); } }
         for s in v { let _ = self.soc.p_mut(PLAYER).bag.add(s); }
         self.events.push(Event::Sound { name: "metal", at: self.you.pos + glam::Vec3::Y, loud: 0.5 });
         Ok(name)

@@ -324,7 +324,7 @@ fn build(k: &mut Bench, s: &Spec) {
     k.block([0.0, 0.0, 0.78], [2.7, 2.6, 1.3]);
     k.block([TRAY[0], 0.0, TRAY[2]], [1.02, 0.9, 0.70]);
     k.both(|k| { k.block([1.90, 0.0, -1.28], [0.14, 2.4, 0.14]); k.block([1.95, 0.0, 1.40], [0.14, 2.4, 0.14]); });
-    for n in BAG { bag(k, s, n, brass); }
+    for n in BAG { bag(k, s, n, brass, KEPT, true); }
     // what he has for whoever gets something back: a clothes brush. And a label, for whoever does not
     k.part("brush", [0.0, 1.2, 0.60], |k| {
         k.loft(&[([-0.085, 0.0, 0.0], [0.024, 0.030], 2.4), ([-0.03, 0.0, 0.0], [0.030, 0.052], 2.8), ([0.05, 0.0, 0.0], [0.030, 0.056], 2.8), ([0.095, 0.0, 0.0], [0.022, 0.040], 2.4)], [1.0, 0.0, 0.0], 8, S::HIDE.polish(0.6));
@@ -659,11 +659,16 @@ fn rack(k: &mut Bench, s: &Spec, bone: Stuff, brass: Stuff) {
     k.part("bell", [BELL[0], 1.106, BELL[2]], |k| { k.tube([0.0, -0.012, 0.0], [0.0, 0.010, 0.0], 0.007, 6, S::STEEL); k.lathe([0.0, 0.006, 0.0], [0.0, 1.0, 0.0], &[[0.013, 0.0], [0.015, 0.005], [0.006, 0.013]], 7, brass); });
 }
 
+/// Where the three bags are as long as nobody has brought any.
+const KEPT: [f32; 3] = [0.0, 1.30, 0.60];
+/// One of them by itself, shut, and what it hangs from is at nought: for whoever draws people who are on their way to him ([`carried`]).
+pub fn bag_alone(k: &mut Bench, s: &Spec, which: usize) {
+    bag(k, s, BAG[which % BAG.len()], if s.house == 1 { S::STEEL } else { S::BRASS }, [0.0; 3], false);
+}
 /// What somebody has it all in. Each hangs from what one carries it by.
-fn bag(k: &mut Bench, s: &Spec, name: &str, brass: Stuff) {
+fn bag(k: &mut Bench, s: &Spec, name: &str, brass: Stuff, kept: [f32; 3], lining: bool) {
     let v = s.variant as usize % 3;
     let lined = cloth([[0x2A1216, 0x471E24, 0x683036, 0x89464A, 0xA96264, 0xC58684], [0x1B2430, 0x2C3A4C, 0x46586E, 0x667B93, 0x8FA2B6, 0xB9C6D2], [0x3A3014, 0x5A4B20, 0x7E6A32, 0xA08948, 0xBFA868, 0xDAC78E]][v]);
-    let kept = [0.0, 1.30, 0.60];
     match name {
         "bag.a" => {
             // a satchel: the strap goes over the shoulder
@@ -674,7 +679,7 @@ fn bag(k: &mut Bench, s: &Spec, name: &str, brass: Stuff) {
                 for x in [-0.155f32, 0.155] { k.cube([x, -0.450, 0.0], [0.030, 0.034, 0.050], brass); }
             });
             k.on(b, |k| { k.part("bag.a.flap", [0.0, -0.430, 0.052], |k| { k.cube([0.0, 0.004, -0.058], [0.336, 0.012, 0.118], m.lit(0.92)); k.cube([0.0, -0.085, -0.118], [0.336, 0.175, 0.012], m.lit(0.92)); for x in [-0.09f32, 0.09] { k.cube([x, -0.110, -0.126], [0.026, 0.150, 0.008], m.lit(0.7)); k.cube([x, -0.140, -0.131], [0.034, 0.030, 0.008], brass); } }); });
-            k.on(b, |k| { k.part("bag.a.lining", [0.0, -0.432, 0.0], |k| { k.loft(&[([0.0, -0.01, 0.0], [0.300, 0.062], 3.4), ([0.0, 0.10, 0.004], [0.330, 0.085], 2.8), ([0.0, 0.200, 0.010], [0.290, 0.066], 2.6), ([0.0, 0.245, 0.014], [0.18, 0.030], 2.2)], [0.0, 1.0, 0.0], 10, lined); }); });
+            if lining { k.on(b, |k| { k.part("bag.a.lining", [0.0, -0.432, 0.0], |k| { k.loft(&[([0.0, -0.01, 0.0], [0.300, 0.062], 3.4), ([0.0, 0.10, 0.004], [0.330, 0.085], 2.8), ([0.0, 0.200, 0.010], [0.290, 0.066], 2.6), ([0.0, 0.245, 0.014], [0.18, 0.030], 2.2)], [0.0, 1.0, 0.0], 10, lined); }); }); }
         }
         "bag.b" => {
             // one that opens at the top like a mouth, and shuts with a snap: as doctors have, and those who sell things at the door
@@ -686,7 +691,7 @@ fn bag(k: &mut Bench, s: &Spec, name: &str, brass: Stuff) {
                 for x in [-0.19f32, 0.19] { for z in [-0.075f32, 0.075] { k.lathe([x, -0.480, z], [0.0, -1.0, 0.0], &[[0.012, 0.0], [0.012, 0.010], [0.004, 0.014]], 6, brass); } }
             });
             k.on(b, |k| { k.part("bag.b.jaw", [0.0, -0.118, 0.008], |k| { k.cube([0.0, 0.011, -0.030], [0.400, 0.028, 0.022], brass); k.loft(&[([0.0, 0.0, -0.030], [0.392, 0.026], 3.6), ([0.0, -0.060, -0.052], [0.400, 0.030], 3.2)], [0.0, -1.0, 0.0], 8, m.lit(0.9)); k.lathe([0.0, 0.030, -0.030], [0.0, 1.0, 0.0], &[[0.012, 0.0], [0.014, 0.008], [0.006, 0.018]], 6, brass); }); });
-            k.on(b, |k| { k.part("bag.b.lining", [0.0, -0.115, -0.006], |k| { k.loft(&[([0.0, -0.01, 0.0], [0.370, 0.044], 3.4), ([0.0, 0.10, 0.0], [0.410, 0.120], 2.8), ([0.0, 0.240, 0.010], [0.390, 0.135], 2.6), ([0.0, 0.320, 0.016], [0.28, 0.060], 2.2)], [0.0, 1.0, 0.0], 10, lined); }); });
+            if lining { k.on(b, |k| { k.part("bag.b.lining", [0.0, -0.115, -0.006], |k| { k.loft(&[([0.0, -0.01, 0.0], [0.370, 0.044], 3.4), ([0.0, 0.10, 0.0], [0.410, 0.120], 2.8), ([0.0, 0.240, 0.010], [0.390, 0.135], 2.6), ([0.0, 0.320, 0.016], [0.28, 0.060], 2.2)], [0.0, 1.0, 0.0], 10, lined); }); }); }
         }
         _ => {
             // a suitcase, of cardboard; it has been to the sea once
@@ -699,7 +704,7 @@ fn bag(k: &mut Bench, s: &Spec, name: &str, brass: Stuff) {
                 k.cube([0.0, -0.240, 0.0015], [0.470, 0.330, 0.004], lined);
             });
             k.on(b, |k| { k.part("bag.c.lid", [0.0, -0.418, 0.0], |k| k.moved([0.0, 0.418, 0.0], |k| { half(k, -0.040, m); k.cube([0.0, -0.240, -0.0015], [0.470, 0.330, 0.004], lined); k.cube([-0.11, -0.20, -0.079], [0.10, 0.075, 0.006], S::SHELL.lit(0.85)); k.cube([0.10, -0.30, -0.079], [0.075, 0.075, 0.006], S::ENAMEL_RED); })); });
-            k.on(b, |k| { k.part("bag.c.lining", [0.0, -0.240, 0.004], |k| { k.loft(&[([0.0, 0.0, 0.0], [0.42, 0.28], 3.0), ([0.0, 0.0, -0.05], [0.36, 0.22], 2.4), ([0.02, -0.02, -0.10], [0.16, 0.10], 2.0)], [0.0, 0.0, -1.0], 10, lined); }); });
+            if lining { k.on(b, |k| { k.part("bag.c.lining", [0.0, -0.240, 0.004], |k| { k.loft(&[([0.0, 0.0, 0.0], [0.42, 0.28], 3.0), ([0.0, 0.0, -0.05], [0.36, 0.22], 2.4), ([0.02, -0.02, -0.10], [0.16, 0.10], 2.0)], [0.0, 0.0, -1.0], 10, lined); }); }); }
         }
     }
 }

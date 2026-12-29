@@ -9,7 +9,7 @@ use super::desk::{pronouns, Found, Still, Ticks, Why, BOARD};
 use super::talk::{listed, pick, times, Known};
 use super::taste::Bent;
 use super::victims::{manner, Word};
-use super::words::{AFTER, CREW, HANGING, OWNERS};
+use super::words::{AFTER, CREW, HANGING, OWNERS, SORTED};
 use super::{Id, Place};
 use crate::civ::arch::RECYCLER;
 use crate::droid::Berth;
@@ -54,6 +54,8 @@ pub enum Say {
     GiveOff(Id),
     // ---- to somebody for whom there is a word
     Word(Id),
+    /// what has become of what they had with them? To him who has had it before him, and over the counter
+    Things(Id),
 }
 /// What it costs to have somebody look the other way.
 const FIVE: f32 = 5.0;
@@ -90,6 +92,15 @@ impl Society {
         }
         let first = self.lots.get(&l).and_then(|f| f.staff.iter().copied().find(|i| self.p(*i).role == Role::Keeper && !self.p(*i).made()));
         Some((l, first == Some(id)))
+    }
+    /// Is that he who sits at the end of the belt behind the Intake, and says what a thing is worth?
+    fn sits_at_the_belt(&self, id: Id) -> Option<Place> {
+        self.works.mills.all.iter().find_map(|(l, m)| { let s = self.works.mills.plans.get(l)?.find("broker")?; m.built.iter().any(|b| b.0 == s && b.2 == id).then_some(*l) })
+    }
+    /// What has become of what somebody had with them, as one says it: "The locket: in the Store. The letter: ..". Their number as well.
+    fn says_where_it_is(&self, l: Place, w: Id) -> Option<(u32, String)> {
+        let no = self.works.mills.at(l)?.page_of(w)?.no;
+        Some((no, self.what_became_of_it(l, no).iter().take(5).map(|(a, b)| format!("{}: {b}.", crate::life::handle::capital(a))).collect::<Vec<_>>().join(" ")))
     }
     /// What the player may do to somebody who hangs there, or lies there, and stands before them. (For whoever draws the list of what one's hands can do.)
     pub fn hangs_there(&self, id: Id) -> bool {
@@ -142,11 +153,18 @@ impl Parley {
             if s.works.mills.at(l).and_then(|m| m.hand(id)).is_some_and(|h| h.ways.bent == Bent::Soft) { add(Say::Door, "Is there another way out?".into()); }
             return v;
         }
+        // ---- whoever has had all of it before him behind the Intake
+        let had = |l: Place, w: Id| s.works.mills.at(l).and_then(|m| m.page_of(w)).is_some_and(|t| !t.goods.is_empty());
+        if let Some(l) = s.sits_at_the_belt(id) {
+            for w in s.whom_one_asks_after(l).into_iter().filter(|w| had(l, *w)) { add(Say::Things(w), format!("What has become of {}'s things?", s.p(w).given)); }
+            return v;
+        }
         if let Some((l, intake)) = s.keeps_a_counter(id) {
             let asked = |w: Id| self.used.contains(&Ask::Mill(Say::After(w)));
             for w in s.whom_one_asks_after(l) {
                 add(Say::After(w), format!("I'm looking for somebody. {}.", s.p(w).name()));
                 let Some(f) = s.asks_after(l, w).filter(|_| asked(w)) else { continue };
+                if had(l, w) { add(Say::Things(w), format!("What has become of {} things?", pronouns(s.p(w))[2])); }
                 if let Some(c) = f.costs { add(Say::Back(w), format!("I'd like {} back. (\u{a4}{c:.0})", pronouns(s.p(w))[1])); }
                 if f.still == Still::Hangs { add(Say::Object(w), "I object to this. In writing.".into()); }
             }
@@ -286,6 +304,14 @@ impl Parley {
                 let g = s.gives_up(w, PLAYER, l, Ticks { off: matches!(k, Say::GiveOff(_)), ..Default::default() }, Why::None)?;
                 s.is_handed_a_ticket(PLAYER, l, w);
                 format!("{} \u{a4}{:.2}.", super::talk::over_the_counter("intake", &k1, bent, r)?, g.coins.max(0.0))
+            }
+            Say::Things(w) => {
+                let l = s.sits_at_the_belt(id).or_else(|| s.keeps_a_counter(id).map(|x| x.0))?;
+                let (no, v) = s.says_where_it_is(l, w)?;
+                let k = k0.clone().with("name", given(s, w)).with("no", no.to_string());
+                feel(s, 0.01, 0.02);
+                if s.sits_at_the_belt(id).is_none() { return Some(if v.is_empty() { format!("Lot {no}. There was nothing.") } else { format!("Lot {no}. {v}") }); }
+                pick(&[SORTED], Voice::Head, if v.is_empty() { "no things" } else { "things" }, Temper::Any, &k.with("things", v), &|_| false, r)?
             }
             // ---- and whoever ought to know
             Say::Word(from) => {

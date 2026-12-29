@@ -56,8 +56,8 @@ impl Machine {
     }
     /// Where somebody stands who only wants to look: at the rail, or as far off as one gets.
     pub fn watch(&self) -> Vec3 {
-        // (the wall of heads is deeper than anything else, and there the rail is nearer)
-        self.spot([0.4, 0.0, if self.make == "vault" { -3.4 } else { -4.4 }])
+        // (the wall of heads is deeper than anything else, and there the rail is nearer; and right before the first two of the row behind the Intake is the edge of the shaft)
+        self.spot([0.4, 0.0, match self.make { "vault" => -3.4, "porter" | "magpie" => -2.95, _ => -4.4 }])
     }
     /// Where whoever of the staff pulls its lever stands, beside its front.
     pub fn beside(&self) -> Vec3 {
@@ -108,9 +108,11 @@ impl Layout {
     pub fn tour(&self) -> Vec<(&'static str, Vec3, Vec3)> {
         self.machines.iter().filter(|m| !m.make.is_empty()).map(|m| (m.id, m.watch(), m.spot([0.0, 1.5, 0.0]))).collect()
     }
-    /// How many metres long a way is: for `plan::graph`.
+    /// How many metres long a way is: for `plan::graph`. And of one that goes past a station that puts something down on it (`way@station`), how far along it that is.
     pub fn long(&self, id: &str) -> Option<f32> {
-        self.way(id).map(|w| w.track.long())
+        let Some((way, at)) = id.split_once('@') else { return self.way(id).map(|w| w.track.long()) };
+        let mouth = self.machine(at)?.place("out.1")?.0;
+        self.way(way).map(|w| w.track.near(mouth).0)
     }
 }
 /// The house, 0 the municipal one, 1 the black one.
@@ -336,7 +338,7 @@ impl Layout {
 }
 /// How round its corners are.
 pub fn round_of(k: Kind) -> f32 {
-    match k { Kind::Belt => 0.7, Kind::Chute => 0.9, Kind::Cups => 0.45, Kind::Line => 0.3, _ => 0.35 }
+    match k { Kind::Belt => 0.7, Kind::Chute | Kind::Plate => 0.9, Kind::Cups => 0.45, Kind::Line => 0.3, _ => 0.35 }
 }
 fn read(laid: &str, house: u8, id: &str) -> Option<Vec<Vec3>> {
     let l = laid.lines().find(|l| { let mut w = l.split(' '); w.next() == Some(["metro", "kuro"][house as usize]) && w.next() == Some(id) })?;
@@ -410,6 +412,12 @@ fn door(h: &House, m: &Machine, id: &str, name: &str, off: bool) -> Option<(Vec3
     Some(match (m.id, id) {
         ("store", "strip.store") => (if k { Vec3::new(24.3, 3.6, 11.2) } else { Vec3::new(29.1, 3.6, 11.2) }, Vec3::NEG_Z),
         ("store", "wash.store") => (if k { Vec3::new(24.6, 6.4, 11.0) } else { Vec3::new(23.4, 6.4, 11.0) }, Vec3::NEG_Z),
+        // (over the racks, at a height at which nobody looks up)
+        ("store", "broker.store") => (if k { Vec3::new(21.3, 7.5, 11.0) } else { Vec3::new(26.4, 7.5, 11.0) }, Vec3::NEG_Z),
+        // (it goes all along behind him, and wherever he puts something down it is on its way)
+        ("porter", "row.belt") => (m.spot([2.15, 0.80, 1.95]), m.at.transform_vector3(Vec3::NEG_X)),
+        // (through the wall over the heads of those who go out by it; and in the black house, where the stair to the office is in the way there, through a hole of its own)
+        ("weigh", "broker.hall") => (if k { Vec3::new(10.5, 4.55, 7.2) } else { Vec3::new(13.42, 4.55, 7.35) }, Vec3::NEG_Z),
         ("store", _) => { let (x, z) = rope(h, id)?; (Vec3::new(x, 1.4, z), Vec3::Y) }
         ("yard", "yard.hopper") => (if k { Vec3::new(2.9, 0.2, 24.0) } else { Vec3::new(3.0, 0.2, 24.0) }, Vec3::NEG_Y),
         // a slot in the wall behind the racks, for those who are not wanted
@@ -451,6 +459,19 @@ fn by_hand(h: &House, id: &str, a: (Vec3, Vec3), b: (Vec3, Vec3)) -> Option<Vec<
         // up beside it, and along behind the scales to the other pan
         "receive.weigh" => { let e = l.3 as f32 + 0.45; Some(vec![a.0, Vec3::new(x + 0.6, a.0.y + 1.2, z), Vec3::new(x + 0.6, 1.4, z), Vec3::new(x + 0.6, 1.4, e), Vec3::new(b.0.x, 1.4, e), Vec3::new(b.0.x, 1.4, b.0.z + 0.8), b.0]) }
         "strip.store" => Some(vec![a.0, a.0.with_y(-0.7), b.0.with_z(b.0.z + 1.2) + Vec3::Y * 0.6, b.0]),
+        _ if h.row(id).is_some() => {
+            // (from the mouth of the one to the mouth of the other, round the corners that the house has for it)
+            let v = h.row(id)?;
+            Some([a.0].into_iter().chain(v.iter().map(|p| Vec3::from(*p))).chain([b.0]).collect())
+        }
+        // a wire goes straight up out of the broker's back, over everything, and down on the other side
+        "broker.store" => Some(vec![a.0, a.0.with_y(9.2), Vec3::new(b.0.x, 9.2, b.0.z + 2.6), Vec3::new(b.0.x, b.0.y, b.0.z + 1.6), b.0]),
+        "broker.hall" => {
+            // (in the black house past the column in the corner of the shaft, and not through it)
+            let up = (a.0 + a.1 * 1.1).with_y(8.2);
+            let by = h.kuro.then(|| Vec3::new(b.0.x, 8.2, up.z - 1.6));
+            Some([a.0, a.0 + a.1 * 0.7, up].into_iter().chain(by).chain([Vec3::new(b.0.x, 8.2, b.0.z + 6.4), Vec3::new(b.0.x, b.0.y, b.0.z + 3.4), b.0]).collect())
+        }
         "furnace.ladle" | "ladle.cast" | "ladle.book" | "magnet.hopper" => Some(vec![a.0, b.0]),
         _ => None,
     }

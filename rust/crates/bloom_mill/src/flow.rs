@@ -43,6 +43,8 @@ pub enum Kind {
     Wire,
     /// pegs on a rope: what has been washed hangs from it by the wrist
     Line,
+    /// round plates in a slot along the floor: whoever stands on one goes with it
+    Plate,
 }
 
 /// A length of way between two places at which something is decided.
@@ -69,6 +71,8 @@ pub struct Stretch {
     pub circuit: u8,
     /// the deck it belongs to, and is stopped with
     pub floor: i8,
+    /// the stations that it goes past and that put something down on it there, if they do not do so at its beginning: which, by which of their ways out (a bit each), and how far along it that is
+    pub mouths: Vec<(St, u8, Um)>,
 }
 
 /// Who runs a machine.
@@ -151,7 +155,12 @@ impl Graph {
         self.ways.iter().enumerate().filter(move |t| t.1.to == End::At(s)).map(|t| t.0 as Tr)
     }
     pub fn ways_out(&self, s: St) -> impl Iterator<Item = Tr> + '_ {
-        self.ways.iter().enumerate().filter(move |t| t.1.from == End::At(s)).map(|t| t.0 as Tr)
+        self.ways.iter().enumerate().filter(move |t| t.1.from == End::At(s) || t.1.mouths.iter().any(|m| m.0 == s)).map(|t| t.0 as Tr)
+    }
+    /// Which of the ways out of a station it is, a bit each; and how far along it whatever comes out of there is put down.
+    pub fn mouth(&self, t: Tr, s: St) -> (u8, Um) {
+        let w = &self.ways[t as usize];
+        w.mouths.iter().find(|m| m.0 == s).map_or((w.outs, 0), |m| (m.1, m.2.min(w.um)))
     }
     /// The way that leads on from a switch to a station, by the shortest way.
     pub fn leads(&self, node: u8, to: St) -> Option<Tr> {
@@ -184,6 +193,7 @@ impl Graph {
             if self.ways[..i].iter().any(|o| o.id == t.id) { bad.push(format!("there are two called \"{}\"", t.id)); }
             if t.main && t.to == t.from { bad.push(format!("\"{}\" bites its own tail", t.id)); }
         }
+        for t in &self.ways { for (s, _, um) in &t.mouths { if *um > t.um || *s as usize >= self.posts.len() { bad.push(format!("somebody is to put something down on \"{}\" where it does not go", t.id)); } } }
         for (i, p) in self.posts.iter().enumerate() { if self.posts[..i].iter().any(|o| o.id == p.id) { bad.push(format!("there are two called \"{}\"", p.id)); } }
         for (n, id) in self.nodes.iter().enumerate() {
             let out: Vec<_> = self.ways.iter().filter(|t| t.from == End::Node(n as u8)).collect();
@@ -438,8 +448,12 @@ impl<C> Flow<C> {
     }
     /// The same out of a station, on to a way on which its job has bespoken a place. If it has not, nothing is done, and it says so.
     pub fn emit(&mut self, s: St, id: Tok, t: Tr) -> bool {
+        self.emit_at(s, id, t, 0)
+    }
+    /// And so far along it, where the station stands beside the way and not at its beginning. (Whoever comes by just then from behind waits until there is a gap again.)
+    pub fn emit_at(&mut self, s: St, id: Tok, t: Tr, um: Um) -> bool {
         if !self.unowe(s, t) { return false; }
-        self.put(id, t);
+        if um == 0 { self.put(id, t); } else { self.lift(id); self.put_at(id, t, um); }
         true
     }
     /// A place that a job has bespoken is not wanted any more.
@@ -565,7 +579,7 @@ impl<C> Flow<C> {
             for s in 0..self.posts.len() {
                 let p = &self.posts[s];
                 if p.told || p.stuck || !p.run.as_ref().is_some_and(|r| r.over) { continue; }
-                if g.ways_out(s as St).all(|t| self.lanes[t as usize].owed == 0 || self.clear(g, t)) { self.posts[s].told = true; self.out.push_back(Hap::Over(s as St)); }
+                if g.ways_out(s as St).all(|t| self.lanes[t as usize].owed == 0 || g.mouth(t, s as St).1 > 0 || self.clear(g, t)) { self.posts[s].told = true; self.out.push_back(Hap::Over(s as St)); }
             }
             if !self.out.is_empty() { continue; }
             // ---- a station with nothing in it, and perhaps somebody at its door

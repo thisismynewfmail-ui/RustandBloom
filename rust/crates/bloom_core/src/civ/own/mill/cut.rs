@@ -153,7 +153,7 @@ impl Sweep {
 
 /// How far apart they are held.
 fn apart(k: Kind) -> f32 {
-    match k { Kind::Rail => 3.4, Kind::Belt => 2.6, Kind::Chute => 2.8, Kind::Cups => 2.4, Kind::Lift => 3.4, Kind::Wire => 9.0, Kind::Line => 5.0 }
+    match k { Kind::Rail => 3.4, Kind::Belt => 2.6, Kind::Chute => 2.8, Kind::Cups => 2.4, Kind::Lift => 3.4, Kind::Wire => 9.0, Kind::Line => 5.0, Kind::Plate => 6.0 }
 }
 /// Everything that goes along the ways, by the cubic metre: so that nobody drives a rod through somebody's head.
 struct Traffic { at: FxHashMap<IVec3, Vec<(u16, f32, Vec3, Girth)>> }

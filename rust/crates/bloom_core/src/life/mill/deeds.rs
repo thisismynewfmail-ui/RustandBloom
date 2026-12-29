@@ -120,9 +120,14 @@ impl Society {
         // (somebody may have had an arm of theirs in the meantime)
         if first != 0 { self.reads_again(l, first); }
         let Some(m) = self.works.mills.at_mut(l) else { return };
-        match m.works.deed(g, s, &option, d) {
+        // (what is put down on a belt behind somebody's back goes on from where it has been put down: `run::Going`)
+        let back = if let Deed::Out(k, _) = d { go.back.iter().find(|b| b.0 == k).map_or(0, |b| b.1) } else { 0 };
+        match m.works.deed_at(g, s, &option, d, back) {
             Did::Off { from, part, is } => self.is_off(l, from, part, is, hand),
             Did::Through(_) => self.goes_through(l, g, s, &option, hand),
+            Did::Took { from, k } => self.is_taken_off(l, g, s, from, k),
+            Did::Gave { to, k } => self.is_given_back(l, s, to, k),
+            Did::Put { it, out } => self.is_put_away(l, s, it, out),
             Did::Nothing => self.is_seen_to(l, g, s, &option, d, hand, first),
         }
     }
@@ -391,21 +396,6 @@ impl Society {
         let w = self.makes(l, s, k, lot, It::Ware(Ware::Goods(v)));
         if let Some(m) = self.works.mills.at_mut(l) { m.works.leaves(g, s, w, Some(1)); }
     }
-    /// What was theirs is given back to them, as far as nobody has bought it.
-    pub(super) fn has_it_back(&mut self, l: Place, who: Id, lot: u32) {
-        let Some(m) = self.works.mills.at_mut(l) else { return };
-        let (theirs, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut m.store).into_iter().partition(|o| o.lot == lot && lot != 0 && matches!(o.it, It::Ware(Ware::Goods(_))));
-        m.store = rest;
-        let mut left = vec![];
-        let q = &mut self.people[who as usize];
-        for o in theirs {
-            let It::Ware(Ware::Goods(v)) = o.it else { continue };
-            for s in v { match s.wear.clone() { Some(w) => if let Some(old) = q.wear.put(w) { q.closet.push(old); }, None => if let Some(s) = q.bag.add(s) { left.push(s); } } }
-        }
-        q.dressed = q.outfit_key();
-        for s in left { self.shelve(l, s); }
-        self.is_touched(who);
-    }
 
     // ------------------------------------------------------------- what they remember
 
@@ -628,12 +618,18 @@ impl Society {
         let Some(m) = self.works.mills.at(l) else { return };
         let option = m.works.did_last(s).to_string();
         let Some(r) = m.works.flow.posts[s as usize].run.as_ref() else { return };
+        let first = r.toks.first().copied();
         // (it was cut short: somebody has been had out of it)
         let whole = r.t >= r.long;
         let left = r.toks.iter().any(|t| m.works.docket(*t).is_some_and(|d| m.works.flow.get(*t).is_some_and(|x| x.at == Where::In(s)) && !matches!(d.what, What::Cube | What::Load | What::Ware | What::Frame)));
         let hand = m.task(s).map_or(0, |t| t.hands);
         if whole && left && matches!(make, "jaws" | "shredder" | "cuber" | "mangle" | "furnace") && !spares(&option) { self.goes_through(l, g, s, &option, hand); }
         if make == "copyist" { self.is_out_of_the_cradle(l, s, whole); }
+        // (whoever has been let by, or has only been listened to, or has had it back, goes on with it)
+        if whole && bloom_mill::works::ROW.contains(&make) {
+            let spared = matches!(option.as_str(), "back" | "nest" | "listen" | "shut") || self.works.mills.at(l).and_then(|m| m.works.docket(first?)).is_some_and(|d| d.errand == bloom_mill::works::Errand::Owner);
+            self.is_let_go_without(l, g, s, spared);
+        }
     }
     /// They have been put down again, or on: what the ledger says of that, and what their docket says now.
     pub(super) fn is_put_down(&mut self, l: Place, g: &Graph, s: St, option: &str, there: &[Tok]) {

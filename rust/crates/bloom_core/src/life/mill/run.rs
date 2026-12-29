@@ -18,18 +18,20 @@ use crate::life::society::Society;
 use crate::rng::{hash, Rng};
 use crate::time::DAY;
 use bloom_mill::body::Part;
-use bloom_mill::flow::{circuit, Graph, Hap, Kind, Ms, Runs, St, Tok, Tr, Where, BEAT};
+use bloom_mill::flow::{circuit, Graph, Hap, Kind, Ms, Runs, St, Tok, Tr, Um, Where, BEAT};
 use bloom_mill::plan;
 use bloom_mill::rig::Rig;
 use bloom_mill::score::{Deed, Voice, What as Cue};
-use bloom_mill::station::{self, dock, Job, Make, Mind, Spec};
-use bloom_mill::works::{suits, Letter, Offer, What, ASIDE};
+use bloom_mill::station::{self, dock, rattle_plate, Job, Make, Mind, Spec};
+use bloom_mill::works::{suits, Errand, Letter, Offer, What, ASIDE, ROW};
 use glam::{Affine3A, Vec3};
 use std::sync::{Arc, OnceLock};
 
 /// Those that nobody is in are looked at when so many of the world's minutes have gathered, one after the other; and what is longer ago than that has not been seen by anybody.
 const GATHERS: f64 = 2.0;
 const LONGEST: f64 = 2.0 * DAY;
+/// So far from the middle of each of the four behind the Intake the belt leaves it, metres.
+const ENDS: f32 = 2.3;
 /// With nobody at the lever everything takes so much longer: it goes by the relay.
 const ALONE: f32 = 1.6;
 
@@ -66,6 +68,8 @@ pub struct Going {
     pub says: Vec<(Ms, Voice, &'static str)>,
     /// what a press will have made of each who is in it: into what, how large, and how far up they will have run
     pub ends: Vec<Option<(How, Vec3, f32)>>,
+    /// of a thing that is put down on the belt behind the row: which, and how far that is before the end of the machine, micrometres (`Works::leaves_at`)
+    pub back: Vec<(u8, Um)>,
 }
 impl Going {
     /// Written out of a task, the same every time.
@@ -86,6 +90,15 @@ impl Going {
         g.deeds.sort_by_key(|d| d.0);
         g.deeds.truncate(250);
         g.ends = (0..3).map(|k| s.in_the_end(k).map(|c| what_comes_out(&c))).collect();
+        if ROW.contains(&b.make.id) {
+            for c in &s.cues {
+                let Cue::Deed(Deed::Out(k, 1)) = c.what else { continue };
+                let mut p = b.rig.still();
+                s.pose(&mut p, c.t);
+                let Some(at) = b.rig.solve(&p, &[]).things.get(k as usize).map(|a| a.translation.x) else { continue };
+                g.back.push((k, ((at + ENDS).clamp(0.0, 2.0 * ENDS - 0.2) * 1e6) as Um));
+            }
+        }
         g
     }
 }
@@ -192,6 +205,7 @@ impl Society {
             }
             self.works.mills.going.insert((l, s), Arc::new(p));
         }
+        self.has_a_row_from_now_on(l, g);
     }
 
     // ------------------------------------------------------------- the hours
@@ -269,7 +283,9 @@ impl Society {
         self.those_who_work(l, g);
         if full { self.keeps_itself_busy(l, g); }
         if self.works.mills.racks.contains_key(&l) { self.who_is_new_on_the_wall(l, g); }
-        if now % (12 * BEAT) == 0 { self.whose_time_is_up(l); }
+        self.those_in_the_row(l, g);
+        self.those_who_have_it_again(l);
+        if now % (12 * BEAT) == 0 { self.whose_time_is_up(l); self.clears_the_crate(l, g); }
         // ---- every other minute: what is in their cells
         if now % (24 * BEAT) == 0 { self.is_kept_awake(l, g, 24 * BEAT); }
     }
@@ -409,6 +425,7 @@ impl Society {
         let Some(n) = b.make.option(o.option) else { return };
         for t in o.toks.iter().chain(o.things.iter().map(|t| &t.1)) { self.reads_again(l, *t); }
         let mut job = self.job_of(l, s, &o, n, hand, b);
+        let goods = self.what_it_is_about(l, g, s, &o, &mut job);
         // (what she will say is settled before she has looked: it is written on the drums behind her)
         let mut letter = Letter::None;
         if post.id == "sorter" {
@@ -424,7 +441,7 @@ impl Society {
         let slow = if hand == crate::life::person::PLAYER { slow } else { slow * self.works.mills.at(l).map_or(1.0, |m| m.works.quicker(g, s)) };
         let mut near: Vec<(u16, Tok)> = if post.id != "hopper" { vec![] } else { self.works.mills.at(l).map_or(vec![], |m| m.works.flow.kept(s).filter(|k| k.1.c.docket.some && !o.toks.contains(&k.1.id)).map(|k| (k.0, k.1.id)).collect()) };
         near.sort_unstable();
-        let t = Task { option: o.option.into(), job, hands: hand, slow, order, letter, near: near.into_iter().map(|n| n.1).collect() };
+        let t = Task { option: o.option.into(), job, hands: hand, slow, order, letter, near: near.into_iter().map(|n| n.1).collect(), goods: goods.clone() };
         let p = Arc::new(Going::of(b, &t));
         let Some(m) = self.works.mills.at_mut(l) else { return };
         // (one job in some hundreds sticks: more of them when everything has to be quick)
@@ -433,8 +450,26 @@ impl Society {
         m.tasks.retain(|t| t.0 != s);
         m.tasks.push((s, t));
         self.works.mills.going.insert((l, s), p);
+        if matches!(o.option, "back" | "nest") && ROW.contains(&post.id) {
+            let lot = self.works.mills.at(l).and_then(|m| m.works.docket(*o.toks.first()?)).map_or(0, |d| d.lot);
+            self.lies_there_for_them(l, s, lot, &goods);
+        }
         for t in o.toks.iter().chain(o.things.iter().map(|t| &t.1)) { self.is_there_now(l, *t); }
         self.is_about_to(l, g, s);
+    }
+    /// Of those behind the Intake: the things that it is about, one by one, so that the score knows how large they are; and which of somebody's real things each of them is.
+    fn what_it_is_about(&mut self, l: Place, g: &Graph, s: St, o: &Offer, j: &mut Job) -> Vec<super::belongings::Held> {
+        let id = g.posts[s as usize].id;
+        if id == "broker" { self.things_before_him(l, g, s, o.option == "back", &o.things, j); return vec![]; }
+        let Some(i) = ROW.iter().position(|r| *r == id) else { return vec![] };
+        let Some((who, paid)) = self.works.mills.at(l).and_then(|m| m.works.flow.get(*o.toks.first()?)).and_then(|t| Some((t.c.who()?, t.c.docket.errand == Errand::Owner))) else { return vec![] };
+        if i == 0 { j.kind = super::belongings::which_bag(who); }
+        match o.option {
+            "back" => self.things_to_give(l, who, false, j),
+            "nest" => self.things_to_give(l, who, true, j),
+            _ if paid => vec![],
+            _ => self.things_for(l, who, i, j),
+        }
     }
     /// All that a score is written from, off the real one who is in it.
     fn job_of(&self, l: Place, s: St, o: &Offer, n: u8, hand: Id, b: &Bones) -> Job {
@@ -564,6 +599,8 @@ impl Society {
                     Some(p) => (Vec3::from((a * p).translation), look(a * p)),
                     None if head => (a.transform_point3(Vec3::new(0.0, 1.45, -1.0)), look(a)),
                     None if t.c.docket.what == What::Cube => (a.transform_point3(Vec3::new(0.0, 0.8, -0.8)), look(a)),
+                    // (on their own feet, on the plate)
+                    None if ROW.contains(&q.make) => (a.transform_point3(Vec3::new(0.0, rattle_plate::HIGH, rattle_plate::SLOT)), look(a)),
                     None => (a.transform_point3(Vec3::from(dock::HUNG) - Vec3::Y * 0.8), look(a)),
                 }
             }
@@ -590,12 +627,16 @@ impl Society {
             let from = std::mem::replace(&mut told[k].2, r.t);
             let who = r.toks.first().and_then(|t| m.works.flow.get(*t)).and_then(|t| t.c.who()).unwrap_or(0);
             let hands = m.task(s).map_or(0, |t| t.hands);
+            // (before the broker lies nobody: it is about whoever that was)
+            let row = matches!(p_make(m.house, s), "porter" | "magpie" | "rattle" | "locks" | "broker");
+            let who = if row && who == 0 { r.things.first().and_then(|t| m.works.docket(t.1)).and_then(|d| m.page(d.lot)).map_or(0, |t| t.who) } else { who };
             // (eight are on the roundabout at once, and every word there is that of whoever stands at a certain place)
             let round = bones(m.house, s).filter(|b| b.make.id == "headline").and_then(|_| m.task(s)).map_or(0, |t| t.job.many);
             for (_, voice, about) in go.says.iter().filter(|x| x.0 > from && x.0 <= r.t) {
                 let at = station::headline::whom(&Cue::Say(*voice, about)).filter(|n| round >> n & 1 == 1).map(|n| (round & ((1 << n) - 1)).count_ones() as usize);
                 let who = at.and_then(|k| r.toks.get(k)).and_then(|t| m.works.flow.get(*t)).and_then(|t| t.c.who()).unwrap_or(who);
-                out.push(super::Said { lot: l, st: s, who: *voice, about, victim: who, hands, when: m.works.flow.now });
+                let thing = if row { self.what_it_is_at(l, s, r.t) } else { None };
+                out.push(super::Said { lot: l, st: s, who: *voice, about, victim: who, hands, when: m.works.flow.now, thing });
             }
         }
         self.works.mills.told = told;
@@ -603,6 +644,10 @@ impl Society {
     }
 }
 
+/// Which machine it is.
+fn p_make(house: u8, s: St) -> &'static str {
+    layout(house).machines.get(s as usize).map_or("", |m| m.make)
+}
 /// What has been written down about somebody, for whoever wants it put into a step.
 pub(super) fn lost(p: Part) -> Step {
     if p == Part::Head { Step::HeadOff } else { Step::Lost(seat(p)) }

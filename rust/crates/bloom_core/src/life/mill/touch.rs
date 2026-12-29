@@ -21,7 +21,7 @@ use crate::rng::{hash, Rng};
 use bloom_mill::flow::{End, Graph, Kind, Tok, Tr, Um, Where};
 use bloom_mill::score::Voice;
 use bloom_mill::station::{self, Line, Temper};
-use bloom_mill::works::{Docket, Letter, What};
+use bloom_mill::works::{Docket, Letter, What, TRAY};
 use glam::Vec3;
 
 /// What one reads off something that one has before one there, and what can be done with it.
@@ -143,13 +143,16 @@ impl Stage {
             },
             It::Ware(w) => {
                 let v = super::shop::as_goods(w);
+                // (one thing is called what it is. A heap of them is somebody's)
+                let one = if let Ware::Goods(v) = w { v.first().filter(|_| v.len() == 1) } else { None };
                 let name = match w {
+                    Ware::Goods(_) if one.is_some() => one.map_or(String::new(), |s| if s.n > 1 { s.said() } else { s.name() }),
                     Ware::Goods(_) => given(c.lot).map_or("somebody's things".to_string(), |n| format!("{n}'s things")),
                     Ware::Likeness { name, .. } => format!("{name}, in iron"), Ware::Reel { name, .. } => format!("a reel of {name}"), Ware::Voice { name, .. } => format!("{name}'s voice"),
                     Ware::Grafted { who, .. } => format!("{}, potted", self.soc.p(*who).given),
                     _ => v.first().map_or("iron".into(), |s| s.name()),
                 };
-                let sub = match w { Ware::Goods(v) if !v.is_empty() => format!("lot {}: {}", c.lot, crate::droid::list(&v.iter().take(4).map(|s| s.name()).collect::<Vec<_>>())), Ware::Goods(_) => format!("lot {}: nothing in the pockets", c.lot), _ => whose(c.lot) };
+                let sub = match w { Ware::Goods(_) if one.is_some() => whose(c.lot), Ware::Goods(v) if !v.is_empty() => format!("lot {}: {}", c.lot, crate::droid::list(&v.iter().take(4).map(|s| s.name()).collect::<Vec<_>>())), Ware::Goods(_) => format!("lot {}: nothing in the pockets", c.lot), _ => whose(c.lot) };
                 Touch { name, sub, verbs: take(if v.is_empty() { vec![] } else { vec![Verb::Take] }), stack: v.first().cloned() }
             }
             It::Frame => {
@@ -161,18 +164,54 @@ impl Stage {
 
     /// It is in one's hand now. (Somebody's things go into the bag as they are.) What is said about it, if anything is.
     pub fn takes_it_there(&mut self, l: Place, tok: Tok) -> Then {
-        let things = self.soc.works.mills.at(l).and_then(|m| m.works.flow.get(tok)).is_some_and(|t| matches!(t.c.it, It::Ware(Ware::Goods(_))));
-        let sub = self.of_the_works(l, tok).map(|t| t.sub);
+        let things = self.soc.works.mills.at(l).and_then(|m| m.works.flow.get(tok)).map_or(0, |t| if let It::Ware(Ware::Goods(v)) = &t.c.it { v.len() } else { 0 });
+        let of = self.of_the_works(l, tok);
         match self.into_the_hand(|st| st.takes_from_the_works(l, tok)) {
-            Ok(_) if things => Then::Say(format!("It is in your bag now: {}.", sub.unwrap_or_default())),
+            Ok(_) if things == 1 => Then::Say(of.map_or(String::new(), |t| format!("{}. It is in your bag now.", crate::life::handle::capital(&t.sub)))),
+            Ok(_) if things > 1 => Then::Say(format!("It is in your bag now: {}.", of.map(|t| t.sub).unwrap_or_default())),
             Ok(_) => Then::Nothing,
             Err(e) => Then::Say(e),
         }
     }
 
+    /// Whatever is in one's hand that is no piece of anybody.
+    fn thing_in_hand(&self) -> Option<&Stack> {
+        self.soc.p(PLAYER).bag.slots.get(self.you.slot)?.as_ref().filter(|s| s.lump.is_none() && !s.locked())
+    }
+    /// Is there anything in one's hand of which a works would know what to do with it?
+    pub fn has_something_for_it(&self) -> bool {
+        self.part_in_hand().is_some() || self.thing_in_hand().is_some()
+    }
+    /// Of all the ways there are there is one on which there lies what has been taken off people; and on that one may lay what one likes. It is looked at like all the rest.
+    fn would_lie_there(&self, l: Place, at: There) -> Option<Result<&'static str, String>> {
+        let There::On(t, s) = at else { return None };
+        self.thing_in_hand()?;
+        let (m, g) = (self.soc.works.mills.at(l)?, self.soc.works.mills.plans.get(&l)?);
+        if g.ways.get(t as usize)?.id != TRAY { return None; }
+        if !m.works.flow.room(g, t) || m.gap_near(g, t, um_of(g, m.house, t, s)).is_none() { return Some(Err("There is no room on it.".into())); }
+        Some(Ok("Put it on the belt"))
+    }
+    /// And there it lies, without a number.
+    fn lies_there_now(&mut self, l: Place, g: &Graph, at: There) -> Result<(), String> {
+        let There::On(t, s) = at else { return Err("Not there.".into()) };
+        let slot = self.you.slot;
+        let x = self.thing_in_hand().cloned().ok_or("There is nothing in your hand.")?;
+        let mut d = Docket { what: What::Ware, grams: (x.mass() * 1000.0).max(1.0) as u32, ..Docket::default() };
+        d.goes = self.soc.is_bound_for(l, 0, &d, &x);
+        let Some(m) = self.soc.works.mills.at_mut(l) else { return Err("There is no works here.".into()) };
+        let Some(um) = m.gap_near(g, t, um_of(g, m.house, t, s)) else { return Err("There is no room on it.".into()) };
+        (d.since, d.looked) = (m.works.flow.now, m.works.flow.now);
+        let tok = m.works.flow.add(Where::Floor, None, Cargo { docket: d, it: It::Ware(Ware::Goods(vec![x])) });
+        m.works.flow.put_at(tok, t, um);
+        let pos = self.soc.where_on_the_line(key(l), tok).map_or(self.you.hand, |p| p.0);
+        self.me().bag.slots[slot] = None;
+        self.events.push(Event::Sound { name: "tick", at: pos, loud: 0.5 });
+        Ok(())
+    }
+
     /// What would become of whatever is in one's hand if one let go of it there: what the key for it says. Err: why it will not do. Nothing, if nobody would think of it.
     pub fn would_go_there(&self, l: Place, at: There) -> Option<Result<&'static str, String>> {
-        let x = *self.part_in_hand()?;
+        let Some(x) = self.part_in_hand().copied() else { return self.would_lie_there(l, at) };
         let who = x.limb.soul;
         let m = self.soc.works.mills.at(l)?;
         let g = self.soc.works.mills.plans.get(&l)?;
@@ -222,6 +261,7 @@ impl Stage {
     pub fn lets_go_there(&mut self, l: Place, at: There) -> Result<(), String> {
         match self.would_go_there(l, at) { Some(Ok(_)) => {} Some(Err(e)) => return Err(e), None => return Err("Not there.".into()) }
         let Some(g) = self.soc.works.mills.plans.get(&l).cloned() else { return Err("There is no works here.".into()) };
+        if self.part_in_hand().is_none() { return self.lies_there_now(l, &g, at); }
         let (slot, x) = (self.you.slot, *self.part_in_hand().ok_or("There is nothing in your hand.")?);
         let who = x.limb.soul;
         // ---- a number, if there is none on it yet

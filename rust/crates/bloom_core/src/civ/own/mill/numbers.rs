@@ -10,7 +10,7 @@ use glam::{Affine3A, Quat, Vec3};
 
 /// How often the two houses have been drawn otherwise than before. A world that was saved with an older number has them drawn anew on its ground when it is opened (`life/mill/once.rs`): whoever moves a wall, a
 /// stair or a machine adds one.
-pub const DRAWN: u16 = 6;
+pub const DRAWN: u16 = 7;
 
 /// A bay: its number, the middle of the machine in it (three metres from the wall behind it), and which way it looks.
 #[derive(Clone, Copy, Debug)]
@@ -202,6 +202,33 @@ impl House {
     }
 }
 
+impl House {
+    /// The corners of the ways of the row behind the Intake, between the machines they join: where the plates run on which people stand (their soles are a hand's breadth over the floor), and the belt behind them with
+    /// what has been taken off them. Nothing: it is none of those, or goes straight.
+    pub fn row(&self, id: &str) -> Option<&'static [[f32; 3]]> {
+        // (so high are their soles; so high is the belt)
+        const P: f32 = 1.14;
+        const T: f32 = 1.80;
+        const OVER: f32 = 4.50;
+        Some(match (id, self.kuro) {
+            // out of the wall, round the head of the stair to the office, and over the corner of the shaft
+            ("weigh.porter", false) => &[[12.50, P, 8.60], [12.55, P, 10.90], [25.95, P, 19.98]],
+            ("weigh.porter", true) => &[[13.45, P, 8.70], [12.70, P, 10.30], [13.20, P, 12.90], [21.05, P, 14.35]],
+            ("porter.magpie", _) | ("rattle.locks", _) => &[],
+            ("magpie.rattle", false) => &[[25.95, P, 33.00]],
+            ("magpie.rattle", true) => &[[21.05, P, 25.45], [22.76, P, 27.10], [22.76, P, 29.00]],
+            // and back: past the broker, up the west side (in the black house that is too narrow, and it goes over the shaft again), and down through the floor where they came out
+            ("locks.receive", false) => &[[9.65, P, 33.00], [9.65, P, 11.95], [10.35, P, 10.60], [11.55, P, 10.50], [11.55, P, 9.35], [11.55, -3.90, 9.35]],
+            ("locks.receive", true) => &[[10.80, P, 29.00], [10.80, P, 11.70], [11.70, P, 10.20], [12.42, P, 9.35], [12.42, P, 8.45], [12.42, -4.40, 8.45]],
+            // along the back of the first two; round the cage; and along the wall. (In the black house it goes up behind the second and round the corner over everybody's head, and comes down again: there one gets to the
+            // stair, and whoever is three metres tall as well)
+            ("row.belt", false) => &[[28.45, T, 30.62], [29.42, T, 30.62], [29.42, T, 35.50]],
+            ("row.belt", true) => &[[23.55, T, 25.30], [23.55, OVER, 28.90], [23.55, OVER, 31.50], [22.60, OVER, 31.50], [17.90, T, 31.50], [8.30, T, 31.50]],
+            _ => return None,
+        })
+    }
+}
+
 /// The room of something that stands at (x, z) with its feet on `y` and looks toward `dir`.
 pub fn stands((x, z): (f32, f32), y: f32, dir: usize) -> Affine3A {
     use std::f32::consts::FRAC_PI_2;
@@ -211,7 +238,7 @@ pub fn stands((x, z): (f32, f32), y: f32, dir: usize) -> Affine3A {
 
 /// Where a machine of the plan (`bloom_mill::plan`) stands: its middle, the block of the floor under it, which way it looks, and which of its make it is.
 pub fn place(h: &House, id: &str, make: &str, floor: i32, bay: u8, long: f32) -> (Affine3A, usize, Spec) {
-    let spec = Spec { variant: (id.bytes().map(|b| b as u32).sum::<u32>() % 3) as u8, long: if long > 0.0 { long } else { 1.0 }, house: h.number() };
+    let spec = Spec { variant: bloom_mill::station::variant(id), long: if long > 0.0 { long } else { 1.0 }, house: h.number() };
     let k = h.kuro;
     let f = floor as f32 + 1.0;
     let (at, y, dir) = match if make.is_empty() { id } else { make } {
@@ -234,6 +261,13 @@ pub fn place(h: &House, id: &str, make: &str, floor: i32, bay: u8, long: f32) ->
         "cuber" if k => ((23.0, 17.9), f, W),
         // (a hand's breadth from the wall of the stair)
         "sorter" if !k => ((29.0, 22.8), f, W),
+        // ---- the row behind the Intake: round the mouth of the shaft, with their faces to it. Whoever comes out of the wall goes out over the shaft to the first of them; the first two stand on its east side, the
+        // others on the south side, and in the black house, which is narrower, the broker has the west to himself
+        "porter" => if k { ((21.6, 17.5), f, W) } else { ((26.5, 23.25), f, W) },
+        "magpie" => if k { ((21.6, 22.6), f, W) } else { ((26.5, 28.35), f, W) },
+        "rattle" => if k { ((19.55, 29.55), f, N) } else { ((22.6, 33.55), f, N) },
+        "locks" => if k { ((14.75, 29.55), f, N) } else { ((17.5, 33.55), f, N) },
+        "broker" => if k { ((10.25, 26.25), f, E) } else { ((12.9, 33.55), f, N) },
         _ => { let b = h.bay(bay); (b.mid, f, b.dir) }
     };
     let spec = match make { "magnet" | "ladle" => Spec { long: h.sh.2 as f32 + 1.0 - h.sh.0 as f32, ..spec }, _ => spec };
@@ -254,6 +288,12 @@ pub fn desk(h: &House, id: &str) -> Option<((f32, f32), usize)> {
         ("cast", false) => ((14.7, 28.2), N),
         ("cast", true) => ((18.15, 20.9), W),
         ("furnace", false) => ((7.9, 25.4), E),
+        // (past his left hand goes the slot on which they come away from him; or the edge is too near)
+        ("broker", false) => ((11.2, 30.6), N),
+        ("broker", true) => ((13.3, 25.4), E),
+        ("porter", true) => ((19.05, 20.05), W),
+        ("rattle", true) => ((18.3, 26.75), N),
+        ("locks", true) => ((13.7, 26.75), N),
         _ => return None,
     })
 }

@@ -143,9 +143,16 @@ fn over(make: &str, kuro: bool) -> (Fixture, &'static str) {
         "receive" => (plain, "whoever comes off the plate is to be seen coming"),
         "vault" => (plain, "the faces in the wall"),
         "hopper" => (plain, "whoever goes over the rim"),
+        "porter" | "magpie" | "locks" => (plain, "whoever has something taken off them is to be seen, by those who come after them as well"),
+        "broker" => (plain, "whoever says what a thing is worth holds it to the light"),
         _ => (plain, "whoever hangs there is to be seen"),
     }
 }
+/// Those of the row behind the Intake that have no light of their own (whoever stands in the tremble is lit by it); and where in its own room the lamp hangs over each of them: before whoever stands there, higher than
+/// anybody reaches.
+const ROW: [&str; 4] = ["porter", "magpie", "locks", "broker"];
+const UNDER: [f32; 3] = [0.0, 5.35, -1.75];
+
 /// The baskets of embers in the foundry, and why each of them stands where it does: the floor, x and z.
 const BASKETS: [&[(i32, i32, i32, &str)]; 2] = [
     &[
@@ -177,7 +184,7 @@ const ROOMS: [&[(i32, f32, f32, bool, &str)]; 2] = [
 pub fn lamps(house: u8) -> &'static [Lamp] {
     static BOTH: [OnceLock<Vec<Lamp>>; 2] = [const { OnceLock::new() }; 2];
     let n = house.min(1);
-    BOTH[n as usize].get_or_init(|| { let (h, walls) = (super::house(n), walls(n)); let walked = super::course::on_foot(h, &walls, layout(n)).into_iter().collect(); let mut l = List { h, v: vec![], walls, walked }; l.below(); l.fires(); l.rooms(); l.gloom(); l.front(); l.v })
+    BOTH[n as usize].get_or_init(|| { let (h, walls) = (super::house(n), walls(n)); let walked = super::course::on_foot(h, &walls, layout(n)).into_iter().collect(); let mut l = List { h, v: vec![], walls, walked }; l.below(); l.fires(); l.rooms(); l.gloom(); l.front(); l.row(); l.v })
 }
 /// Where the chain goes up through the shaft on which pots of slag hang (`bloom_mill::lights::pot`): the middle of the wheel at its top, and how many metres under that the other one is. So much goes to and fro in
 /// a shaft that there is hardly a place in it where nothing crosses from the pit to the lid: it goes up where there is the longest way up without anything in it, as near to the middle as that is. Nothing, if
@@ -345,6 +352,15 @@ impl List {
             self.thing(Make::Landing, y, "", Fixture::Cage, hook, "nobody is to break their neck");
         } }
     }
+    /// The row behind the Intake stands in a hall fifteen metres high, and there is no ceiling to hang anything from: over each of the five hangs a lamp on a chain that comes out of the dark ([`chains`]).
+    fn row(&mut self) {
+        let h = self.h;
+        for m in layout(h.number()).machines.iter().filter(|m| ROW.contains(&m.id)) {
+            let (is, why) = over(m.make, h.kuro);
+            let q = m.spot(UNDER);
+            self.thing(Make::Over, m.floor as i32, m.id, is, Affine3A { translation: q.into(), ..m.at }, why);
+        }
+    }
     /// The square nearest to one down there on which something can stand and be in nobody's way: a whole floor under it, nothing that goes by, no machine and nobody's desk there or right beside it.
     fn ground(&self, f: i32, x: i32, z: i32) -> Option<(i32, i32)> {
         let h = self.h;
@@ -461,8 +477,17 @@ impl List {
     }
 }
 
+/// The chains on which the lamps of the row hang, up to the roof of the hall.
+fn chains(k: &mut Work, h: &House) {
+    for l in lamps(h.number()).iter().filter(|l| ROW.contains(&l.of)) {
+        let Some((_, hook)) = &l.fixture else { continue };
+        let c = hook.translation.floor().as_ivec3();
+        for y in c.y + 1..h.eaves + 12 { if !k.free(c.x, y, c.z) { break; } k.put(c.x, y, c.z, CHAIN); }
+    }
+}
 /// Put them up, where there is room for them.
 pub(super) fn hang(k: &mut Work, h: &House) {
+    chains(k, h);
     for l in lamps(h.number()) { for (c, s) in &l.blocks {
         let room = match l.make {
             // (it stands on a foot that nobody walks through)

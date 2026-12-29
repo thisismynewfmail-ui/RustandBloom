@@ -90,7 +90,7 @@ fn those_who_work_there() {
     assert_eq!(before, the_born(&s));
     let m = s.works.mills.at(y).expect("a works").clone();
     let tier = s.land.towns[y.0 as usize].lots[y.1 as usize].order.tier;
-    assert!(m.crew.len() == hands_of_a_house(tier) && (8..=12).contains(&m.crew.len()), "{}", m.crew.len());
+    assert!(m.crew.len() == hands_of_a_house(tier) && (8..=14).contains(&m.crew.len()), "{}", m.crew.len());
     for (k, h) in m.crew.iter().enumerate() {
         assert!(m.crew[..k].iter().all(|o| o.post != h.post), "two at {}", h.post);
         let (q, d) = (s.p(h.id), droid(&s, h.id));

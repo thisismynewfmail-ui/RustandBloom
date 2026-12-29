@@ -18,7 +18,9 @@ use bloom_core::droid::code::Cast as Boards;
 use bloom_core::droid::form::Figure;
 use bloom_core::droid::pressed::How;
 use bloom_core::droid::{book, founder, Class, Droid, Lump, Seat};
-use bloom_core::life::mill::look::{Doing, Look, Piece, Plate, Seen, Station, Way};
+use bloom_core::life::item::Stack;
+use bloom_core::life::mill::belongings;
+use bloom_core::life::mill::look::{theirs, Doing, Look, Piece, Plate, Seen, Station, Way, With};
 use bloom_core::life::mill::{Bulk, Load, Ware};
 use bloom_core::life::person::Id;
 use bloom_core::life::stage::{Puppet, Stage};
@@ -30,11 +32,11 @@ use bloom_core::world::far::Mass;
 use bloom_core::world::gen::Overlay;
 use bloom_core::world::map::{Biome, Map, MAP};
 use bloom_mill::body::Part;
-use bloom_mill::flow::{circuit, Ms, Runs, St, Tok, Where};
+use bloom_mill::flow::{circuit, Ms, Run, Runs, St, Tok, Where};
 use bloom_mill::plan;
-use bloom_mill::station::Mind;
+use bloom_mill::station::{from, Job, Mind, Thing, THINGS};
 use bloom_mill::toy::{Toy, Trade};
-use bloom_mill::works::{Docket, Rules, What, ASIDE};
+use bloom_mill::works::{Docket, Rules, What, ASIDE, ROW};
 use glam::{Affine3A, Vec3};
 use godot::prelude::*;
 use parking_lot::Mutex;
@@ -116,6 +118,17 @@ fn limb(d: &Docket) -> Option<Lump> {
     Some(l)
 }
 
+/// One of the things that whoever comes in there has with them: the same out of the same number.
+fn one_thing(n: u64) -> Stack {
+    let v = belongings::what_people_have(n >> 6);
+    v[(n & 63) as usize % v.len()].clone()
+}
+/// And what a machine has to know of it.
+fn thing(n: u64) -> Thing {
+    let s = one_thing(n);
+    Thing { size: belongings::size_of(&s).into(), mass: s.mass(), sort: belongings::sort_of(&s), dear: (hash01(n, &[3]) * 255.0) as u8, ..Thing::default() }
+}
+
 /// The house, in a meadow.
 struct Meadow(Placed);
 impl Overlay for Meadow {
@@ -160,6 +173,7 @@ pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A
     let n = g.posts.len();
     let list = |k: &str| words(k).split(',').filter(|w| !w.is_empty()).map(|w| { let (a, b) = w.split_once(':').unwrap_or((w, "")); (a.to_string(), b.to_string()) }).collect::<Vec<_>>();
     let mut toy = Toy::with(g, house, 11, if words("busy").is_empty() { Trade::TOWN } else { Trade::CAPITAL }, Rules::default(), made);
+    toy.goods = thing;
     if !words("alone").is_empty() { for p in &mut toy.w.flow.posts { p.not_before = Ms::MAX; } }
     let ahead = words("ahead").parse::<f64>().unwrap_or(0.0);
     toy.run((ahead * 1000.0) as Ms);
@@ -209,6 +223,15 @@ impl Trial {
             godot_print!("mill one {} out.png option={option} seed={} has={} grade={} cruel={:.2} fight={:.2} much={:.2} place={} kind={} awake={} variant={} long={:.2} house={}   (at {:.1} s, {:.2} m tall)", m.make, j.seed, j.has, j.grade, j.cruel, j.fight, j.much, j.place, j.kind, j.awake as u8, m.spec.variant, m.spec.long, m.spec.house, self.ms / 1000.0, j.tall);
         }
     }
+    /// What whoever stands before one of the row has with them still.
+    fn theirs(&self, s: St, r: &Run) -> Vec<(u8, Piece)> {
+        let Some(i) = ROW.iter().position(|o| *o == self.toy.g.posts[s as usize].id) else { return vec![] };
+        let (Some(d), Some((.., job))) = (r.toks.first().and_then(|t| self.toy.w.docket(*t)), self.toy.jobs.get(&s)) else { return vec![] };
+        (0..THINGS).filter(|n| job.things[*n].size[0] > 0.0).map(|n| (n as u8, self.toy.thing(d.lot, i, n))).filter(|(_, x)| self.toy.of.values().all(|o| o != x)).map(|(n, x)| {
+            let g = Ware::Goods(vec![one_thing(x)]);
+            (n, Piece { tok: theirs(r.toks[0], n), what: What::Ware, is: Seen::Ware(Arc::new(g)), plate: Plate::default(), to: None })
+        }).collect()
+    }
     fn piece(&self, t: Tok) -> Option<Piece> {
         let d = self.toy.w.docket(t)?;
         let load = || Load { of: Bulk::Metal, grams: d.grams, lots: vec![d.lot], hot: d.clipped("furnace") && !d.clipped("cast") };
@@ -219,6 +242,7 @@ impl Trial {
             What::Limb => limb(d).map_or(Seen::Empty, Seen::Part),
             What::Cube | What::Head => Seen::Block(trunk(d).into_iter().collect::<Vec<_>>().into()),
             What::Load => Seen::Load { of: Bulk::Metal, kg: d.grams as f32 / 1000.0, hot: load().hot },
+            What::Ware if self.toy.of.contains_key(&t) => Seen::Ware(Arc::new(Ware::Goods(vec![one_thing(self.toy.of[&t])]))),
             What::Ware => Seen::Ware(Arc::new(if d.grams > 0 { Ware::Ingot(load()) } else { Ware::Goods(vec![]) })),
         };
         Some(Piece { tok: t, what: d.what, is, plate: Plate { lot: d.lot, kg: d.grams as f32 / 1000.0, letter: d.letter, clips: d.clips, errand: d.errand }, to: self.toy.w.flow.get(t).and_then(|t| t.to) })
@@ -233,7 +257,7 @@ impl Trial {
                 let (turn, option, job) = self.toy.jobs.get(&(i as St))?;
                 Some(Doing {
                     option, job: *job, t: r.t as f32 / 1000.0, rate: if runs && !r.over { 1.0 } else { 0.0 }, long: r.long as f32 / 1000.0, done: r.done,
-                    who: r.toks.iter().map(|t| if *t == 0 { None } else { self.piece(*t) }).collect(), things: r.things.iter().filter(|t| t.0 < ASIDE).filter_map(|t| Some((t.0, self.piece(t.1)?))).collect(), hands: 0, turn: *turn,
+                    who: r.toks.iter().map(|t| if *t == 0 { None } else { self.piece(*t) }).collect(), things: r.things.iter().filter(|t| t.0 < ASIDE).filter_map(|t| Some((t.0, self.piece(t.1)?))).chain(self.theirs(i as St, r)).collect(), hands: 0, turn: *turn,
                 })
             });
             let heads = match p.runs { Runs::Heads(n) => (0..n as u32).map(|k| { let id = HEADS + i as u32 * 8 + k; (id, mind(id)) }).collect(), _ => vec![] };
@@ -245,6 +269,18 @@ impl Trial {
             on: f.lanes[i].q.iter().filter_map(|(t, um)| Some((*um as f32 / 1e6, self.piece(*t)?))).collect(),
         }).collect();
         let kept: Vec<(St, u16, Piece)> = f.toks.iter().filter_map(|t| match t.at { Where::Kept(s, n) => Some((s, n, self.piece(t.id)?)), _ => None }).collect();
+        // ---- whoever is on the way to the first of the row has everything with them that he will find
+        let with: Vec<With> = g.find_way("weigh.porter").into_iter().flat_map(|w| &f.lanes[w as usize].q).filter_map(|(t, _)| {
+            let d = self.toy.w.docket(*t)?;
+            let mut job = Job { has: d.has, tall: d.cm as f32 / 100.0, awake: d.on, kind: belongings::which_bag(FOLK + d.lot), ..Job::default() };
+            let mut goods = vec![];
+            for n in 0..(d.pockets[0] as usize).min(THINGS) {
+                let x = self.toy.thing(d.lot, 0, n);
+                job.things[n] = Thing { from: if n == 0 { from::HAND_R } else { from::BAG }, ..thing(x) };
+                goods.push((n as u8, Arc::new(Ware::Goods(vec![one_thing(x)]))));
+            }
+            (!goods.is_empty()).then_some(With { tok: *t, job, goods })
+        }).collect();
         // ---- and everybody who is somebody in it, for whoever draws people
         let mut v: Vec<(Id, Docket, Vec3)> = vec![];
         let world = |p: Vec3| self.room.transform_point3(p);
@@ -286,6 +322,6 @@ impl Trial {
                 make: Some(Built { held: true, ..Built::of(&q, &b) }), rate: 1.0, ..Default::default()
             });
         }
-        Look { lot: (0, 0), house: self.house, now: self.ms / 1000.0, stations, ways, kept, power: f.power, still: f.still.clone(), tank: [120.0; 8], board: [900.0, 340.0], hooter: (clock % 900.0) as f32 }
+        Look { lot: (0, 0), house: self.house, now: self.ms / 1000.0, stations, ways, kept, with, yours: vec![], power: f.power, still: f.still.clone(), tank: [120.0; 8], board: [900.0, 340.0], hooter: (clock % 900.0) as f32 }
     }
 }

@@ -22,7 +22,8 @@ use bloom_core::civ::plan::Order;
 use bloom_core::civ::style::{style_as, KURO, METRO};
 use bloom_core::droid::pressed::mould;
 use bloom_core::droid::Seat;
-use bloom_core::life::mill::look::{Piece, Seen};
+use bloom_core::life::mill::look::{theirs, Piece, Seen};
+use bloom_core::life::mill::Ware;
 use bloom_core::life::person::Id;
 use bloom_core::rng::Rng;
 use bloom_core::world::block::{boxes, AIR};
@@ -34,7 +35,7 @@ use bloom_mill::plan;
 use bloom_mill::ride::{between, wrap, yaw_of, At, Lay, Net, Runs, Soft, Swing, Told, Trail};
 use bloom_mill::rig::{Frame, Pose, Rig};
 use bloom_mill::shown::between as part_way;
-use bloom_mill::station::{cup, hanger, picker, Now, Spec};
+use bloom_mill::station::{cup, hanger, picker, porter_score as porter, Now, Spec};
 use bloom_mill::ways::{self, Carrier, Rows, LINK, TRAY};
 use bloom_mill::works::What;
 use crossbeam_channel::{unbounded, Receiver, Sender};
@@ -108,7 +109,8 @@ fn beds(net: &Net, drawn: &[bool]) -> Vec<Bed> {
         for i in 0..n {
             let (a, b) = (w.at(w.long() * i as f32 / n as f32).0, w.at(w.long() * (i + 1) as f32 / n as f32).0);
             let way = (b - a).normalize_or(Vec3::Z);
-            let side = Vec3::new(way.z, 0.0, -way.x).normalize_or(Vec3::X).abs() * (ways::WIDE * 0.5 + 0.06);
+            let wide = if w.id == bloom_mill::works::TRAY { ways::NARROW } else { ways::WIDE };
+            let side = Vec3::new(way.z, 0.0, -way.x).normalize_or(Vec3::X).abs() * (wide * 0.5 + 0.06);
             let (lo, hi) = (a.min(b) - side, a.max(b) + side);
             v.push(Bed { tr: t as Tr, lo: lo - Vec3::Y * 0.24, hi, way });
         }
@@ -200,7 +202,7 @@ fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bo
     for t in which {
         let w = net.way(*t);
         let k = (w.long() / w.pitch.max(0.2)).ceil() as usize + 1;
-        for c in Carrier::on(w) { more(Bears::On(*c), if *c == Carrier::Tub { 2 } else { k }); }
+        for c in Carrier::on(w) { more(Bears::On(*c), if *c == Carrier::Tub { 2 } else if Carrier::BAGS.contains(c) { 4 } else { k }); }
         if matches!(w.kind, Goes::Belt | Goes::Chute) && !ways::long_throat(w) { more(Bears::Heap, 1); }
     }
     for (what, k) in want {
@@ -221,7 +223,7 @@ fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bo
 
 /// How something is carried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Mount { Frame, Cup, Bed, Slide, Cage, Tray, Plate, Basket, Peg }
+enum Mount { Frame, Cup, Bed, Slide, Cage, Tray, Plate, Basket, Peg, /** a round plate in a slot, and whoever stands on it */ Disc }
 fn mount(w: &Lay) -> Mount {
     match w.kind {
         Goes::Rail => Mount::Frame,
@@ -234,6 +236,7 @@ fn mount(w: &Lay) -> Mount {
         Goes::Chute => Mount::Slide,
         Goes::Wire => Mount::Basket,
         Goes::Line => Mount::Peg,
+        Goes::Plate => Mount::Disc,
     }
 }
 /// What somebody has their eyes on. (Nothing: whatever the simulation says, or whatever they like.)
@@ -248,6 +251,12 @@ enum Eyes {
     Who(Id),
     /// a place in the house's room: their own cuffs, the light over them, where they are being taken
     At(Vec3),
+    /// what was theirs until a minute ago, and goes along the belt behind them
+    Thing(Tok),
+}
+/// What has been taken off whoever that is, as far as it lies on the belt behind the row still: it has their number on it.
+fn was_theirs<'a>(h: &'a Here, p: &'a Piece) -> impl Iterator<Item = &'a Piece> + 'a {
+    h.look.ways.iter().filter(|w| &*w.id == bloom_mill::works::TRAY).flat_map(|w| &w.on).map(|o| &o.1).filter(move |o| o.plate.lot == p.plate.lot && p.plate.lot != 0)
 }
 
 /// One of them, as it was seen last.
@@ -303,6 +312,8 @@ struct Rider {
     asks: Option<(Affine3A, f32)>,
     /// a machine has let go of it over the middle of a belt, and in the books it lies at the beginning: where it lies, so many metres along the belt that is, and how far it is on its way down to it (0 .. 1)
     mouth: Option<(Affine3A, f32, f32)>,
+    /// something that was somebody's: how it lies on what carries it. As it has been put down, if anybody has seen that; and else as such a thing lies by itself
+    lies: Option<Affine3A>,
 }
 impl Rider {
     fn new(tok: Tok) -> Rider {
@@ -310,7 +321,7 @@ impl Rider {
         let r = |n: u32| (seed >> n & 255) as f32 / 255.0;
         Rider {
             beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, among: false, key: 0, anew: false, tick: seed as u32, owed: 0.0,
-            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None, mouth: None,
+            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None, mouth: None, lies: None,
         }
     }
     /// How often it is worked out just now, in pictures.
@@ -623,7 +634,13 @@ impl Ways {
         match how {
             Mount::Frame => self.hangs(h, m, p, who, r, &room, dt, brakes),
             Mount::Cup => self.rides(h, m, yard, p, who, r, dt),
-            Mount::Basket => { r.swing.step(dt, at.translation.into(), yaw, 0.35, 1.1, [0.0; 2]); self.adds(yard, tr, Bears::On(Carrier::Basket), at, leans(&r.swing), true, 0.0, 0.0, 0) }
+            Mount::Basket => {
+                r.swing.step(dt, at.translation.into(), yaw, 0.35, 1.1, [0.0; 2]);
+                // (what comes from the broker is in it as what it is, and one sees it from below: a hat, a hammer, somebody)
+                let own = w.id.starts_with("broker.");
+                self.adds(yard, tr, Bears::On(Carrier::Basket), at, leans(&r.swing), !own, 0.0, 0.0, 0);
+                if own { self.is_in_a_basket(h, m, p, who, r, &(room * Affine3A::from_quat(leans(&r.swing)))); }
+            }
             _ => self.carries(h, m, yard, how, p, who, r, &room, dt),
         }
     }
@@ -773,6 +790,7 @@ impl Ways {
                 *room * Affine3A::from_quat(leans(&r.swing)) * Affine3A::from_translation(Vec3::NEG_Y * 0.30)
             }
             Mount::Plate => { self.adds(yard, r.tr, Bears::On(Carrier::Plate), r.at, Quat::IDENTITY, true, 0.0, 0.0, 0); *room }
+            Mount::Disc => { self.adds(yard, r.tr, Bears::On(Carrier::Disc), r.at, Quat::IDENTITY, true, 0.0, 0.0, 0); *room }
             Mount::Cage => *room * Affine3A::from_translation(Vec3::NEG_Y * ways::SINKS),
             _ => *room * Affine3A::from_translation(Vec3::Y * 0.02),
         };
@@ -793,6 +811,15 @@ impl Ways {
                     held.seat = Affine3A::from_translation(Vec3::new(0.0, 0.765 * t, 0.03));
                     held.floor = Some(0.0);
                     held.pins = vec![(J::AnkleL, Vec3::new(-0.070, 0.081, -0.02) * t, 1.0), (J::AnkleR, Vec3::new(0.070, 0.081, 0.03) * t, 1.0), (J::WristL, Vec3::new(-0.40, 1.02, -0.06), 0.8), (J::WristR, Vec3::new(0.40, 1.02, -0.06), 0.8)];
+                }
+                _ if how == Mount::Disc => {
+                    // (as in the machines it goes through, `station::rattle_plate`: in the shoe, feet together, and their hands are their own)
+                    let t = m.cast.told(id).map_or(1.0, |q| q.tall / 1.65).clamp(0.5, 2.0);
+                    held.seat = Affine3A::from_translation(Vec3::new(0.0, 0.770 * t, 0.012));
+                    held.floor = Some(0.0);
+                    held.pins = vec![(J::AnkleL, Vec3::new(-0.055 * t.min(1.25), 0.081 * t, 0.0), 1.0), (J::AnkleR, Vec3::new(0.055 * t.min(1.25), 0.081 * t, 0.0), 1.0)];
+                    held.fight *= 0.35;
+                    self.has_with_them(h, m, yard, p, r, room, &mut held);
                 }
                 _ if how == Mount::Tray => {
                     held.seat = Affine3A::from_translation(Vec3::new(0.0, 0.10, 0.14));
@@ -835,9 +862,55 @@ impl Ways {
                 m.lies(h, p, h.key(3) | WAY, h.room * at);
             }
             Seen::Part(_) | Seen::Block(_) => { m.lies(h, p, h.key(3) | WAY, bed * lying(size, &mut d)); }
+            Seen::Ware(w) if matches!(**w, Ware::Goods(_)) => {
+                // (it goes on as it has been put down)
+                let own = *r.lies.get_or_insert_with(|| {
+                    let was = m.lay(h, p).map(|q| bed.inverse() * q).filter(|q| { let t = q.translation; t.x.abs() < 0.34 && t.z.abs() < 0.6 && (-0.1..0.7).contains(&t.y) });
+                    was.map_or_else(|| lies_down(size, &mut d), |q| Affine3A { translation: q.translation.with_z(0.0), ..q })
+                });
+                m.lies(h, p, h.key(3) | WAY, bed * own);
+            }
             Seen::Load { hot, .. } => { let at = h.room.inverse() * bed; self.adds(yard, r.tr, Bears::Heap, at, Quat::from_rotation_y(d.range(-3.0, 3.0)), true, 0.0, if *hot { 0.8 } else { 0.0 }, r.seed as usize); }
             _ => {}
         }
+    }
+
+    /// What whoever stands on such a plate is holding, and the bag that they have over their shoulder or in their hand: the very same, and in the same place, as the first of the row finds it in his first second
+    /// (`station::porter::carried`).
+    #[allow(clippy::too_many_arguments)]
+    fn has_with_them(&mut self, h: &Here, m: &mut Moment, yard: &Yard, p: &Piece, r: &Rider, room: &Affine3A, held: &mut Held) {
+        let Some(w) = h.look.with.iter().find(|w| w.tok == p.tok).filter(|_| r.shown) else { return };
+        let c = porter::carried(&w.job);
+        for (i, at) in c.wrists.into_iter().enumerate() {
+            let Some(at) = at else { continue };
+            held.pins.push(([J::WristL, J::WristR][i], at, 1.0));
+            held.fist[i] = Some(if w.job.awake { 0.86 } else { 0.45 });
+        }
+        if let Some((n, at)) = c.bag {
+            let at = r.at * at;
+            self.adds(yard, r.tr, Bears::On(Carrier::BAGS[n as usize % 3]), at, Quat::IDENTITY, true, 0.0, 0.0, 0);
+        }
+        for (n, at) in c.things {
+            let Some(g) = w.goods.iter().find(|g| g.0 == n) else { continue };
+            let q = Piece { tok: theirs(p.tok, n), what: What::Ware, is: Seen::Ware(g.1.clone()), plate: Default::default(), to: None };
+            m.lies(h, &q, h.key(3) | WAY, *room * at);
+        }
+    }
+
+    /// In a wire basket on a wire: on the bottom of it, or standing in it and looking out over the rim; and whoever is somebody looks out as well.
+    fn is_in_a_basket(&mut self, h: &Here, m: &mut Moment, p: &Piece, who: Option<Id>, r: &mut Rider, hook: &Affine3A) {
+        let mut d = Dice::new(r.seed);
+        if let Some(id) = who {
+            let bed = *hook * Affine3A::from_translation(Vec3::Y * (LOW + 0.10));
+            let on = r.shown && r.dist < 22.0 && m.cast.told(id).is_some_and(|q| q.make.is_some_and(|k| k.on));
+            let sees = if on { self.looks_at(h, m, id, p, r, bed.transform_point3(Vec3::Y * 0.2)) } else { None };
+            m.holds(id, h.key(3) | WAY, Milled { room: bed, held: Held { neck: true, seat: Affine3A::from_rotation_y(d.range(-0.4, 0.4)), fight: if on { 0.3 } else { 0.0 }, sees: sees.map(|q| bed.inverse().transform_point3(q)), ..Default::default() }, every: r.every(), ..Default::default() });
+            return;
+        }
+        if !r.shown { if std::mem::take(&mut r.laid) { m.gone(h, p); } return; }
+        r.laid = true;
+        let size = *r.size.get_or_insert_with(|| size_of(p, None, m));
+        m.lies(h, p, h.key(3) | WAY, *hook * Affine3A::from_translation(Vec3::Y * LOW) * in_the_basket(size, &mut d));
     }
 
     // ------------------------------------------------------------- what is kept
@@ -1199,15 +1272,19 @@ impl Ways {
             r.until = m.clock + d.range(1.1, 4.6);
             // (whoever talks looks at whomever they talk to)
             let talks = m.cast.told(id).is_some_and(|q| q.talk > 0.0);
-            let you = m.you.here && m.eye.distance(face) < 7.5;
+            // (whoever has been brought there by whoever is looking on looks for them, and right across the shaft)
+            let yours = h.look.yours.contains(&p.tok);
+            let you = m.you.here && m.eye.distance(face) < if yours { 26.0 } else { 7.5 };
             let own = h.room.inverse().transform_point3(face);
             let near = self.works.iter().filter(|w| w.2 != Some(id)).map(|w| (w.0, w.1.distance(own))).filter(|w| w.1 < 7.5).min_by(|a, b| a.1.total_cmp(&b.1));
             // (whoever has been called and hangs before the gate has eyes for one thing only)
             let called = p.to.filter(|st| near.is_some_and(|n| n.0 == *st));
             let q = d.f();
-            r.eyes = if talks { Eyes::Own } else if let Some(st) = called.filter(|_| q < 0.72) { Eyes::There(st) } else if you && q < 0.62 { Eyes::You } else if let Some((st, _)) = near.filter(|_| q < 0.88) { Eyes::There(st) } else if q < 0.94 {
+            r.eyes = if talks { Eyes::Own } else if you && yours && q < 0.66 { Eyes::You } else if let Some(st) = called.filter(|_| q < 0.72) { Eyes::There(st) } else if you && q < 0.62 { Eyes::You } else if let Some((st, _)) = near.filter(|_| q < 0.88) { Eyes::There(st) } else if q < 0.94 {
                 Eyes::At(own + Vec3::new(d.range(-0.4, 0.4), if d.chance(0.5) { 0.9 } else { -0.8 }, d.range(-0.4, 0.4)))
             } else { Eyes::Own };
+            // (and after what was theirs)
+            if !talks && d.chance(0.4) { if let Some(o) = was_theirs(h, p).find(|o| m.lay(h, o).is_some_and(|a| Vec3::from(a.translation).distance(face) < 7.0)) { r.eyes = Eyes::Thing(o.tok); } }
             if d.chance(0.12) { if let Some(o) = m.cast.near(face, 3.4).map(|q| q.1).find(|o| *o != id) { r.eyes = Eyes::Who(o); } }
         }
         match r.eyes {
@@ -1218,6 +1295,7 @@ impl Ways {
                 who.and_then(|id| m.cast.face(id)).or(Some(h.room.transform_point3(*at)))
             }
             Eyes::Who(id) => m.cast.face(id),
+            Eyes::Thing(t) => was_theirs(h, p).find(|o| o.tok == t).and_then(|o| m.lay(h, o)).map(|a| a.translation.into()),
             Eyes::At(q) => Some(h.room.transform_point3(q)),
         }
     }
@@ -1376,7 +1454,7 @@ impl Ways {
             let p = h.room.transform_point3(w.at(s).0);
             self.ears[self.ear] = (p, p.distance(m.eye));
         }
-        for (k, name, loud, far, most) in [(Goes::Rail, "arm.on.mill.rail", 0.34, 13.0, 3usize), (Goes::Belt, "arm.on.mill.belt", 0.55, 14.0, 2), (Goes::Cups, "arm.on.mill.chainrun", 0.42, 11.0, 2), (Goes::Lift, "arm.on.mill.chainrun", 0.5, 12.0, 2), (Goes::Wire, "arm.on.mill.wires", 0.4, 10.0, 1), (Goes::Line, "arm.on.mill.rollers", 0.4, 10.0, 1)] {
+        for (k, name, loud, far, most) in [(Goes::Rail, "arm.on.mill.rail", 0.34, 13.0, 3usize), (Goes::Belt, "arm.on.mill.belt", 0.55, 14.0, 2), (Goes::Cups, "arm.on.mill.chainrun", 0.42, 11.0, 2), (Goes::Lift, "arm.on.mill.chainrun", 0.5, 12.0, 2), (Goes::Wire, "arm.on.mill.wires", 0.4, 10.0, 1), (Goes::Line, "arm.on.mill.rollers", 0.4, 10.0, 1), (Goes::Plate, "arm.on.mill.rollers", 0.34, 9.0, 2)] {
             let mut near: Vec<(usize, f32)> = (0..n).filter(|t| y.net.way(*t as Tr).kind == k && y.drawn[*t] && self.ears[*t].1 < far && self.runs.speed.get(*t).is_some_and(|v| *v > 0.03)).map(|t| (t, self.ears[t].1)).collect();
             near.sort_by(|a, b| a.1.total_cmp(&b.1));
             for (t, d) in near.into_iter().take(most) {
@@ -1419,8 +1497,32 @@ fn size_of(p: &Piece, who: Option<Id>, m: &Moment) -> Vec3 {
         Seen::Part(l) => box_of(l),
         Seen::Block(v) => { let trunk = v.iter().any(|l| l.seat() == Seat::Torso); Vec3::splat(mould(if trunk { p.plate.kg.max(4.0) } else { p.plate.kg.max(4.0) * 0.30 })) }
         Seen::Soul(_) | Seen::Pair(..) => match who.and_then(|id| m.cast.figure(id)).and_then(|f| f.pressed.map(|q| Vec3::from(q.size))) { Some(s) => s, None if p.what == What::Cube => Vec3::splat(mould(p.plate.kg.max(8.0))), None => Vec3::new(0.5, if p.what == What::Head { 0.3 } else { 1.6 }, 0.3) },
+        Seen::Ware(w) => if let Ware::Goods(v) = &**w { crate::works_goods::size_of(v) } else { Vec3::splat(0.3) },
         _ => Vec3::splat(0.3),
     }
+}
+/// So far under the wire is the bottom of a basket, metres (`ways::carrier`).
+const LOW: f32 = -0.49;
+/// How something lies that has a place for itself: its longest side the way the belt goes, and the thinnest of the others up. Where its middle is, over what it lies on.
+fn lies_down(size: Vec3, d: &mut Dice) -> Affine3A {
+    use std::f32::consts::FRAC_PI_2;
+    let yaw = Quat::from_rotation_y(d.range(-0.20, 0.20));
+    let turn = if size.y > 1.25 * size.x.max(size.z) {
+        // (over on to its face, or on to its side)
+        yaw * Quat::from_rotation_x(-FRAC_PI_2) * if size.x < size.z { Quat::from_rotation_y(FRAC_PI_2) } else { Quat::IDENTITY }
+    } else if size.x > size.z { yaw * Quat::from_rotation_y(FRAC_PI_2) } else { yaw };
+    let m = Mat3::from_quat(turn);
+    let high = m.x_axis.y.abs() * size.x + m.y_axis.y.abs() * size.y + m.z_axis.y.abs() * size.z;
+    Affine3A::from_rotation_translation(turn, Vec3::Y * high * 0.5)
+}
+/// And in a basket that is two hands wide: whatever is longer than that stands in it, and leans.
+fn in_the_basket(size: Vec3, d: &mut Dice) -> Affine3A {
+    let long = size.max_element();
+    if long < 0.34 { return lies_down(size, d); }
+    let own = if size.y >= long { Vec3::Y } else if size.x >= long { Vec3::X } else { Vec3::Z };
+    let side = if d.chance(0.5) { 1.0f32 } else { -1.0 };
+    let way = Vec3::new(0.34 * side, 0.94, 0.0).normalize();
+    Affine3A::from_rotation_translation(Quat::from_rotation_arc(own, way) * Quat::from_axis_angle(own, d.range(-0.6, 0.6)), Vec3::new(-0.10 * side, 0.03, 0.0) + way * long * 0.5)
 }
 /// The middle of a block, or of a plate, that lies on something: a plate lies flat, with its face up.
 fn lying(size: Vec3, d: &mut Dice) -> Affine3A {

@@ -85,8 +85,23 @@ pub fn posts(house: u8) -> Vec<Stand> {
     p("forge", "forge", -47, [0, 0], c::FOUNDRY, Runs::Heads(1), 0, 0.0);
     p("stacker", "stacker", -47, [0, 0], c::FOUNDRY, Runs::Staff, 90, 0.0);
     p("magnet", "magnet", -47, [0, 0], c::FOUNDRY, Runs::Heads(1), 16, if k { 21.0 } else { 27.0 });
+    // ---- the row behind the Intake, round the mouth of the shaft: it takes off them what they have with them, before anything else is done
+    p("porter", "porter", 0, [0, 0], c::UPPER, Runs::Staff, 0, 0.0);
+    p("magpie", "magpie", 0, [0, 0], c::UPPER, Runs::Nobody, 0, 0.0);
+    p("rattle", "rattle", 0, [0, 0], c::UPPER, Runs::Nobody, 0, 0.0);
+    p("locks", "locks", 0, [0, 0], c::UPPER, Runs::Staff, 0, 0.0);
+    // (in the crate beside him lies what is kept for somebody)
+    p("broker", "broker", 0, [0, 0], c::UPPER, Runs::Heads(1), CRATE, 0.0);
+    if !row_stands() { v.truncate(v.len() - 5); }
     v
 }
+/// Does the row behind the Intake stand? As long as its machines are being set up it does so only for whoever says so (`WITH=row`).
+pub fn row_stands() -> bool {
+    static SAYS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    cfg!(test) || *SAYS.get_or_init(|| std::env::var("WITH").is_ok_and(|v| v.split(',').any(|w| w == "row")))
+}
+/// So many things lie at most in the broker's crate, for those who are to be had back.
+pub const CRATE: u16 = 60;
 
 /// How fast the rails go, metres a second: a step in two seconds along the Line, a little more along a gallery and to a gate, and as fast as one walks where it goes up with nobody to be seen to.
 /// (It has to be slow enough for a face to be looked into, and quick enough that nobody at a lever stands about: a frame is a good half hour on its way from the wheel to the wheel.)
@@ -129,6 +144,8 @@ impl Draft<'_> {
             Kind::Lift => (2.0, true, c::LIFTS),
             Kind::Wire => (0.7, false, c::LIFTS),
             Kind::Line => (1.1, false, c::LIFTS),
+            // (an arm's length between one and the next)
+            Kind::Plate => (1.4, false, c::BELTS),
         };
         let usual = (m * self.k).max(0.5);
         let m = (self.long)(id).unwrap_or(usual).max(0.5);
@@ -136,16 +153,29 @@ impl Draft<'_> {
         // sixth before it has got to the other end)
         let far = if matches!(kind, Kind::Belt | Kind::Lift) { m / usual } else { 1.0 };
         let (v, cap) = if far > 1.5 { (v * (far / 1.5).min(2.2), cap.saturating_add(((m - usual) / 10.0) as u8)) } else { (v, cap) };
-        const OUT: [&str; 6] = ["out.0", "out.1", "out.2", "out.3", "out.4", "out.5"];
+        const OUT: [&str; 8] = ["out.0", "out.1", "out.2", "out.3", "out.4", "out.5", "out.6", "out.7"];
         const IN: [&str; 4] = ["in", "in.1", "in.2", "in.3"];
-        let first = outs.trailing_zeros().min(5) as usize;
+        let first = outs.trailing_zeros().min(7) as usize;
         self.ways.push(Stretch {
             id: id.into(), kind, from: a, to: b, outs,
             off: if matches!(a, End::At(_)) { OUT[first] } else { "" },
             into: if matches!(b, End::At(_)) { IN[ins.trailing_zeros().min(3) as usize] } else { "" },
             um: (m as f64 * 1e6) as Um, mm_s: (v * 1000.0).round() as u32, pitch: (pitch as f64 * 1e6) as Um,
-            cap: cap.min((m / pitch) as u8 + 1).max(1), rigid, main: false, circuit, floor,
+            cap: cap.min((m / pitch) as u8 + 1).max(1), rigid, main: false, circuit, floor, mouths: vec![],
         });
+    }
+    /// A belt for things and not for limbs: they lie so close on it, and as many as that is long; and the stations it goes past put theirs down on it as well: which, how far along it as long as nobody has
+    /// laid it.
+    #[allow(clippy::too_many_arguments)]
+    fn tray(&mut self, id: &str, from: &str, to: &str, m: f32, v: f32, by: &[(&str, f32)], floor: i8) {
+        const APART: f32 = 0.42;
+        self.way(id, Kind::Belt, from, to, m, v, 200, floor);
+        let far: Vec<(u8, u8, f32)> = by.iter().filter_map(|(s, m)| { let (s, outs) = split(s); let End::At(n) = self.end(s) else { return None }; Some((n, outs, (self.long)(&format!("{id}@{s}")).unwrap_or(m * self.k))) }).collect();
+        let Some(w) = self.ways.last_mut() else { return };
+        w.pitch = (APART * 1e6) as Um;
+        w.mm_s = (v * 1000.0).round() as u32;
+        w.cap = ((w.um / w.pitch) as usize + 1).min(120) as u8;
+        w.mouths = far.into_iter().map(|(s, o, m)| (s, o, ((m as f64 * 1e6) as Um).min(w.um))).collect();
     }
     /// The way on from a switch, for whoever is not called.
     fn on(&mut self, node: &str, way: &str) {
@@ -324,6 +354,22 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     d.way("forge.store", Lift, "forge.1", "store", 52.0, 0.6, 6, -47);
     d.way("forge.stacker", Belt, "forge.2", "stacker.1", 12.0, 0.30, 2, -47);
 
+    // ================================================================ the row behind the Intake
+    // (whoever has been weighed and stands on their own feet goes on on a round plate: out over the shaft, past the four who take off them what they have with them, and then down to the tongue. Whoever cannot
+    // stand, and what is nobody, sinks through the floor behind the scales as ever)
+    if row_stands() {
+        d.way("weigh.porter", Plate, "weigh.0", "porter", 21.0, 0.55, 6, 0);
+        d.way("porter.magpie", Plate, "porter.0", "magpie", 0.6, 0.55, 1, 0);
+        d.way("magpie.rattle", Plate, "magpie.0", "rattle", 5.0, 0.55, 3, 0);
+        d.way("rattle.locks", Plate, "rattle.0", "locks", 0.6, 0.55, 1, 0);
+        d.way("locks.receive", Plate, "locks.0", "receive", 38.0, 0.70, 12, 0);
+        // (what they had comes along behind all of them, to the broker; and from there up into the Store on a wire, or, if it is somebody, up to the scales. What is of no use to anybody goes down a flap in the
+        // floor behind him, and nobody has seen it go)
+        d.tray("row.belt", "porter.1", "broker.1", 31.5, 0.42, &[("porter.1", 4.45), ("magpie.1", 9.6), ("rattle.1", 22.0), ("locks.1", 27.2)], 0);
+        d.way("broker.store", Wire, "broker.1", "store", 30.0, 3.6, 12, 0);
+        d.way("broker.hall", Wire, "broker.6", "weigh.2", 30.0, 2.4, 8, 0);
+    }
+
     // ---- the switches of the cups and chutes where everybody knows where they go
     let on: Vec<(&str, &str)> = d.on.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
     Graph::new(d.posts.clone(), d.ways.clone(), d.nodes.clone(), &on)
@@ -336,7 +382,7 @@ pub fn nominal(house: u8, id: &str) -> Option<f32> {
 }
 /// The ways out of a station that a deed means by such a number.
 pub fn outs(g: &Graph, s: St, n: u8) -> Vec<Tr> {
-    g.ways_out(s).filter(|t| g.ways[*t as usize].outs >> n & 1 == 1).collect()
+    g.ways_out(s).filter(|t| g.mouth(*t, s).0 >> n & 1 == 1).collect()
 }
 
 #[cfg(test)]

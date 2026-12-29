@@ -10,6 +10,7 @@ use super::street::gullet;
 use crate::civ::own::kit::Work;
 use crate::world::block::{E, N, S, W};
 use crate::world::props::{p, DEFS};
+use bloom_mill::plan::row_stands;
 use bloom_mill::station::vault;
 use glam::{Affine3A, Vec3};
 
@@ -129,7 +130,8 @@ fn municipal(k: &mut Work) {
     put(k, p::CLOCK, (20.9, 8.6, 5.5), W);
     k.place("office", (10, 3, 20, 7), 7);
     // ================ behind the shop, at the edge
-    put(k, p::CONVEYOR, (26.4, 1.0, 19.0), E);
+    // (as far from the porter as leaves room for whoever is brought to it)
+    put(k, p::CONVEYOR, (26.4, 1.0, if row_stands() { 17.9 } else { 19.0 }), E);
     put(k, p::ASSEMBLY_BENCH, (27.2, 1.0, 15.2), N);
     row(k, &[p::PART_BIN, p::PART_BIN, p::PART_BIN], (25.6, 13.0), 1.0, S, 0.25);
     put(k, p::TOOL_TROLLEY, (29.0, 1.0, 17.0), W);
@@ -191,10 +193,18 @@ fn black(k: &mut Work) {
     put(k, p::CLOCK, (17.9, 8.6, 5.5), W);
     k.place("office", (8, 3, 17, 7), 7);
     // ================ behind the shop, at the edge
-    put(k, p::CONVEYOR, (21.4, 1.0, 17.6), E);
-    row(k, &[p::PART_BIN, p::PART_BIN], (20.2, 13.0), 1.0, S, 0.25);
-    put(k, p::TRUNK_RAIL, (24.3, 1.0, 13.45), S);
-    put(k, p::TOOL_TROLLEY, (23.4, 1.0, 20.0), W);
+    // (round the walls, for where they stood stand the first two of the row now; and between them it goes to the stair)
+    if row_stands() {
+        put(k, p::CONVEYOR, (23.25, 1.0, 13.5), S);
+        row(k, &[p::PART_BIN, p::PART_BIN], (26.0, 21.05), 1.0, W, 0.06);
+        put(k, p::TRUNK_RAIL, (24.3, 1.0, 31.5), N);
+        put(k, p::TOOL_TROLLEY, (25.5, 1.0, 18.55), W);
+    } else {
+        put(k, p::CONVEYOR, (21.4, 1.0, 17.6), E);
+        row(k, &[p::PART_BIN, p::PART_BIN], (20.2, 13.0), 1.0, S, 0.25);
+        put(k, p::TRUNK_RAIL, (24.3, 1.0, 13.45), S);
+        put(k, p::TOOL_TROLLEY, (23.4, 1.0, 20.0), W);
+    }
     put(k, p::CLOCK, (25.9, 3.4, 18.6), W);
     k.place("partsorting", (19, 13, 25, 20), 1);
     // ================ -21: the hatch

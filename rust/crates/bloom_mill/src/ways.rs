@@ -21,8 +21,9 @@ use glam::{Affine3A, Mat3, Quat, Vec3};
 
 /// So far apart is whatever runs on a way: links, teeth, slats. A way that has run so far looks as it did.
 pub const LINK: f32 = 0.25;
-/// How wide a belt is between its cheeks.
+/// How wide a belt is between its cheeks; and the one on which what people had about them goes along behind the row.
 pub const WIDE: f32 = 0.86;
+pub const NARROW: f32 = 0.50;
 /// The two chains between which cups are carried are so far out from the middle.
 pub const REINS: f32 = 0.27;
 /// So far under the chains of a hoist is what lies on one of its shelves.
@@ -161,6 +162,7 @@ pub fn rows(net: &Net, which: &[Tr], house: u8, solid: &dyn Fn(Vec3) -> bool) ->
             Kind::Lift => y.hoist(*t),
             Kind::Wire => y.wire(*t),
             Kind::Line => y.rope(*t),
+            Kind::Plate => y.slot(*t),
         }
         let n = (w.long() / 3.0).ceil().max(1.0) as i32;
         y.out.marks.extend((0..=n).map(|i| w.at(w.long() * i as f32 / n as f32).0));
@@ -433,6 +435,7 @@ impl Yard<'_> {
     // ------------------------------------------------------------- belts
 
     fn belt(&mut self, t: Tr) {
+        if self.net.way(t).id == crate::works::TRAY { return self.tray(t); }
         let net = self.net;
         let w = net.way(t);
         let h = WIDE * 0.5;
@@ -511,6 +514,134 @@ impl Yard<'_> {
                 self.k.put(&rod, Affine3A::from_translation(q) * Affine3A::from_scale(Vec3::new(0.8, u + 0.4, 0.8)));
                 self.k.cube(q.into(), [0.09, 0.09, 0.09], S::IRON);
             }
+        }
+    }
+
+    /// The belt for what people have had about them: half as wide as the others, of leather on a bed of steel, with a lip of brass on either side so that no coin rolls off. It is a trestle as they stand in sorting
+    /// offices, and it stands on the feet of herons.
+    fn tray(&mut self, t: Tr) {
+        let net = self.net;
+        let w = net.way(t);
+        let h = NARROW * 0.5;
+        let bone = self.bone;
+        let lip = if bone == S::BONE { S::BRASS } else { S::STEEL };
+        let bed = |l: f32| move |k: &mut Bench| {
+            let z = -l * 0.5;
+            k.cube([0.0, -0.055, z], [NARROW + 0.03, 0.030, l], S::PLATE_DARK).clad(F::Under, S::BLACK_IRON);
+            for x in [-1.0f32, 1.0] {
+                k.cube([x * (h + 0.018), -0.020, z], [0.022, 0.105, l], S::IRON);
+                k.tube([x * (h + 0.018), 0.040, 0.0], [x * (h + 0.018), 0.040, -l], 0.013, 6, lip);
+            }
+        };
+        let (long, short) = (self.stock.get(&mut self.k, "tray", bed(0.8)), self.stock.get(&mut self.k, "tray short", bed(0.25)));
+        self.along(w, &[(&long, 0.8), (&short, 0.25)], 0.008);
+        // ---- leather, sewn together every hand's breadth
+        let hide = self.stock.get(&mut self.k, "tray hide", |k| {
+            k.cube([0.0, -0.014, -0.125], [NARROW - 0.02, 0.012, 0.252], S::HIDE);
+            k.cube([0.0, -0.006, -0.030], [NARROW - 0.05, 0.007, 0.018], S::BELT);
+            for i in 0..5 { k.bolt([(i as f32 - 2.0) * 0.095, -0.005, -0.030], [0.0, 1.0, 0.0], 0.007, lip); }
+        });
+        self.runs(t, w, &pieces(w, 3.0), &hide);
+        for (n, s) in [("a", 0.07), ("b", w.long() - 0.07)] {
+            let (at, _) = piece(w, (s - 0.05).max(0.0), (s + 0.05).min(w.long()));
+            self.k.bones.push(Bone { name: format!("drum.{n}.{}", w.id), on: BASE, rest: at * Affine3A::from_translation(Vec3::new(0.0, -0.075, if n == "a" { 0.07 } else { -0.07 })), free: false });
+            let id = self.k.bones.len() as Id - 1;
+            let drum = self.stock.get(&mut self.k, "tray drum", |k| { k.roller([-h, 0.0, 0.0], [h, 0.0, 0.0], 0.058, S::IRON); for x in [-1.0f32, 1.0] { k.lathe([x * (h + 0.025), 0.0, 0.0], [x, 0.0, 0.0], &[[0.052, 0.0], [0.060, 0.012], [0.024, 0.030]], 9, lip); } });
+            self.k.on(id, |k| k.put(&drum, Affine3A::IDENTITY));
+            self.out.drums.push(Drum { tr: t, bone: id, r: 0.064 });
+        }
+        // ---- what it stands on: a leg like a heron's, with the knee backward, by turns on either side; and a rib between
+        let n = (w.long() / 0.95).round().max(1.0) as i32;
+        for i in 0..n {
+            let s = (i as f32 + 0.5) * w.long() / n as f32;
+            let (at, _) = piece(w, (s - 0.1).max(0.0), (s + 0.1).min(w.long()));
+            let rib = self.stock.get(&mut self.k, "tray rib", |k| { k.gut(&[(Vec3::new(-h - 0.020, -0.05, 0.0), 0.012), (Vec3::new(-h * 0.6, -0.13, 0.0), 0.020), (Vec3::new(0.0, -0.155, 0.0), 0.026), (Vec3::new(h * 0.6, -0.13, 0.0), 0.020), (Vec3::new(h + 0.020, -0.05, 0.0), 0.012)], 6, bone); });
+            self.k.put(&rib, at);
+            let p = Vec3::from(at.translation) - Vec3::Y * 0.15;
+            let right = at.transform_vector3(Vec3::X);
+            let right = Vec3::new(right.x, 0.0, right.z).normalize_or(Vec3::X);
+            // (where it goes over somebody's head the legs are as long as that, and stand further apart: one walks between them)
+            let down = reach(self.solid, p, Vec3::NEG_Y, 4.2);
+            if down.is_some_and(|d| d > 1.8 && i % 3 != 0) { continue; }
+            if let Some(down) = down {
+                let leg = self.stock.get(&mut self.k, "tray leg", |k| {
+                    // (a metre long)
+                    k.gut(&[(Vec3::new(0.0, 0.0, 0.0), 0.030), (Vec3::new(0.02, -0.16, 0.03), 0.021), (Vec3::new(0.05, -0.46, 0.10), 0.026), (Vec3::new(0.03, -0.55, 0.09), 0.018), (Vec3::new(0.02, -0.90, -0.02), 0.013), (Vec3::new(0.02, -0.965, -0.03), 0.020)], 6, bone);
+                    for a in [-0.06f32, 0.0, 0.06] { k.gut(&[(Vec3::new(0.02, -0.955, -0.03), 0.014), (Vec3::new(0.02 + a, -0.985, -0.12), 0.006)], 4, bone); }
+                });
+                let side = if i % 2 == 0 { 1.0f32 } else { -1.0 };
+                for x in if i % 3 == 0 { vec![-1.0f32, 1.0] } else { vec![side] } { self.k.put(&leg, Affine3A::from_mat3_translation(Mat3::from_cols(right * x, Vec3::Y * down, right.cross(Vec3::Y) * x), p + right * (x * h * 0.62))); }
+            } else if i % 2 == 0 {
+                let rod = self.stock.get(&mut self.k, "thin rod", |k| { k.tube([0.0, 0.0, 0.0], [0.0, 1.0, 0.0], 0.014, 5, S::STEEL); });
+                for x in [-1.0f32, 1.0] { let q = p + right * (x * (h + 0.03)) + Vec3::Y * 0.16; if let Some(u) = reach(self.solid, q + Vec3::Y * 0.5, Vec3::Y, 9.0) { self.k.put(&rod, Affine3A::from_translation(q) * Affine3A::from_scale(Vec3::new(1.0, u + 0.5, 1.0))); } }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- the slot with the plates
+
+    /// Two strips of steel in the floor and a chain between them, as in the machines it goes through (`station::rattle_plate`). Where there is no floor under it they lie on a backbone, with its ribs hanging down into
+    /// the dark; and where it goes down there are two bars, and whoever stands on a plate goes down between them.
+    fn slot(&mut self, t: Tr) {
+        let net = self.net;
+        let w = net.way(t);
+        let bone = self.bone;
+        // (the way itself is where their soles are)
+        const LOW: f32 = -crate::station::rattle_plate::HIGH;
+        let flat = |l: f32| move |k: &mut Bench| {
+            let z = -l * 0.5;
+            for x in [-0.215f32, 0.215] {
+                k.cube([x, LOW + 0.0175, z], [0.29, 0.035, l], S::PLATE_DARK).clad(F::Top, S::TREAD);
+                k.cube([x * 0.36, LOW + 0.030, z], [0.030, 0.030, l], S::STEEL);
+            }
+            k.cube([0.0, LOW + 0.008, z], [0.13, 0.016, l], S::OIL);
+        };
+        let bars = |l: f32| move |k: &mut Bench| for x in [-1.0f32, 1.0] {
+            k.cube([x * 0.530, 0.0, -l * 0.5], [0.050, 0.100, l], S::PLATE_DARK);
+            k.cube([x * 0.500, 0.0, -l * 0.5], [0.016, 0.050, l], S::STEEL);
+        };
+        let (long, short) = (self.stock.get(&mut self.k, "slot", flat(0.8)), self.stock.get(&mut self.k, "slot short", flat(0.25)));
+        let (tall, low) = (self.stock.get(&mut self.k, "slot bars", bars(0.8)), self.stock.get(&mut self.k, "slot bars short", bars(0.25)));
+        let mut level = vec![];
+        for (a, b) in pieces(w, 4.0) {
+            let (at, l) = piece(w, a, b);
+            let falls = at.transform_vector3(Vec3::NEG_Z).y.abs() > 0.35;
+            let (c, own) = match (falls, l > 0.64) { (false, true) => (&long, 0.8), (false, false) => (&short, 0.25), (true, true) => (&tall, 0.8), _ => (&low, 0.25) };
+            let n = (l / own).round().max(1.0) as i32;
+            for i in 0..n { let e = l / n as f32; self.k.put(c, at * Affine3A::from_translation(Vec3::NEG_Z * (e * i as f32)) * Affine3A::from_scale(Vec3::new(1.0, 1.0, (e + 0.012) / own))); }
+            if !falls { level.push((a, b)); }
+        }
+        let link = self.stock.get(&mut self.k, "slot chain", |k| for i in 0..2 {
+            let z = -(i as f32 + 0.5) * LINK * 0.5;
+            k.cube([0.0, LOW + 0.018, z], [0.050, 0.012, 0.085], S::STEEL);
+            k.cube([0.0, LOW + 0.018, z - LINK * 0.25], [0.022, 0.022, 0.085], S::STEEL);
+        });
+        self.runs(t, w, &level, &link);
+        // ---- over nothing: a vertebra every span, with a spike under it and an arm to either side that carries the strips; every fourth has a pair of ribs
+        let spine = self.stock.get(&mut self.k, "slot spine", |k| {
+            let y = LOW - 0.150;
+            k.lathe([0.0, y, 0.105], [0.0, 0.0, -1.0], &[[0.080, 0.0], [0.108, 0.018], [0.090, 0.065], [0.088, 0.140], [0.108, 0.190], [0.082, 0.208]], 10, bone);
+            k.lathe([0.0, y, -0.103], [0.0, 0.0, -1.0], &[[0.094, 0.0], [0.100, 0.030], [0.094, 0.060]], 10, S::RUBBER);
+            for x in [-1.0f32, 1.0] { k.gut(&[(Vec3::new(x * 0.06, y + 0.02, 0.0), 0.050), (Vec3::new(x * 0.20, y + 0.045, 0.02), 0.030), (Vec3::new(x * 0.33, LOW - 0.045, 0.01), 0.026), (Vec3::new(x * 0.375, LOW - 0.012, 0.0), 0.034)], 6, bone); }
+            k.gut(&[(Vec3::new(0.0, y - 0.06, 0.01), 0.046), (Vec3::new(0.0, y - 0.20, 0.06), 0.028), (Vec3::new(0.0, y - 0.31, 0.13), 0.010)], 6, bone);
+        });
+        let cage = self.stock.get(&mut self.k, "slot ribs", |k| for x in [-1.0f32, 1.0] {
+            let y = LOW - 0.150;
+            k.gut(&[(Vec3::new(x * 0.07, y, 0.0), 0.040), (Vec3::new(x * 0.32, y - 0.03, 0.03), 0.034), (Vec3::new(x * 0.53, y - 0.24, 0.07), 0.034), (Vec3::new(x * 0.56, y - 0.56, 0.10), 0.030), (Vec3::new(x * 0.40, y - 0.86, 0.11), 0.024), (Vec3::new(x * 0.18, y - 1.00, 0.09), 0.010)], 7, bone);
+        });
+        let cord = self.stock.get(&mut self.k, "slot cords", |k| for (x, y, r) in [(-0.175f32, -0.235f32, 0.017f32), (0.175, -0.235, 0.017), (-0.115, -0.300, 0.011), (0.115, -0.300, 0.011)] { k.tube([x, LOW + y, 0.0], [x, LOW + y, -SPAN], r, 5, S::HOSE); });
+        const SPAN: f32 = 0.34;
+        let n = (w.long() / SPAN).floor() as i32;
+        let mut hung = 0;
+        for i in 0..n {
+            let s = (i as f32 + 0.5) * SPAN;
+            let (at, _) = piece(w, s - SPAN * 0.5, (s + SPAN * 0.5).min(w.long()));
+            let p = Vec3::from(at.translation);
+            if at.transform_vector3(Vec3::NEG_Z).y.abs() > 0.1 || reach(self.solid, p + Vec3::Y * (LOW + 0.10), Vec3::NEG_Y, 0.55).is_some() { continue; }
+            self.k.put(&spine, at * Affine3A::from_translation(Vec3::NEG_Z * (SPAN * 0.5)));
+            self.k.put(&cord, at);
+            if hung % 4 == 1 { self.k.put(&cage, at * Affine3A::from_translation(Vec3::NEG_Z * (SPAN * 0.5))); }
+            hung += 1;
         }
     }
 
@@ -737,11 +868,18 @@ pub enum Carrier {
     Tub,
     /// a plate on which somebody stands who goes down through the floor
     Plate,
+    /// a round one that runs in a slot, with a shoe of felt on it
+    Disc,
+    /// what whoever stands on such a one has over their shoulder, or in their hand (`station::porter`)
+    Satchel,
+    Jaw,
+    Case,
 }
 impl Carrier {
-    pub const ALL: [Carrier; 6] = [Carrier::Cup, Carrier::Tray, Carrier::Basket, Carrier::Peg, Carrier::Tub, Carrier::Plate];
+    pub const ALL: [Carrier; 10] = [Carrier::Cup, Carrier::Tray, Carrier::Basket, Carrier::Peg, Carrier::Tub, Carrier::Plate, Carrier::Disc, Carrier::Satchel, Carrier::Jaw, Carrier::Case];
+    pub const BAGS: [Carrier; 3] = [Carrier::Satchel, Carrier::Jaw, Carrier::Case];
     pub fn word(self) -> &'static str {
-        ["cup", "tray", "basket", "peg", "tub", "plate"][self as usize]
+        ["cup", "tray", "basket", "peg", "tub", "plate", "disc", "satchel", "jaw", "case"][self as usize]
     }
     /// What goes on a way: which of them, for the empty ones of it that go along between the others too; nothing, where there is a belt, a slide or a rail.
     pub fn on(w: &Lay) -> &'static [Carrier] {
@@ -752,6 +890,8 @@ impl Carrier {
             Kind::Lift => &[Carrier::Tray, Carrier::Tub],
             Kind::Wire => &[Carrier::Basket],
             Kind::Line => &[Carrier::Peg],
+            Kind::Plate if w.id == "weigh.porter" => &[Carrier::Disc, Carrier::Satchel, Carrier::Jaw, Carrier::Case],
+            Kind::Plate => &[Carrier::Disc],
             _ => &[],
         }
     }
@@ -834,6 +974,10 @@ pub fn carrier(c: Carrier, s: &Spec) -> Rig {
             }
             for x in [-1.0f32, 1.0] { k.gut(&[(Vec3::new(x * 0.42, 1.0, 0.41), 0.018), (Vec3::new(x * 0.43, 1.05, 0.0), 0.022), (Vec3::new(x * 0.42, 1.0, -0.41), 0.018)], 6, cast); }
         }
+        // (of the same build as those that the first of the row takes off them)
+        Carrier::Satchel | Carrier::Jaw | Carrier::Case => crate::station::porter::bag_alone(k, &Spec { variant: crate::station::variant("porter"), ..*s }, c as usize - Carrier::Satchel as usize),
+        // (their soles are at nought on it)
+        Carrier::Disc => { let p = k.bone("hang", [0.0; 3]); k.on(p, |k| crate::station::rattle_plate::disc(k, s, if s.house == 1 { S::STEEL } else { S::BRASS })); }
     }
     Rig::of(b)
 }

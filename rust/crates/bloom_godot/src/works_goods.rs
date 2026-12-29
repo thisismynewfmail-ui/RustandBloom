@@ -1,16 +1,23 @@
 //! What lies about in a scrap works and is nobody: an arm, a trunk rolled flat, a block of whatever there was.
 //!
+//! And whatever was in somebody's pocket: as itself, the size it is, and as many of it as there are ([`bloom_core::life::mill::belongings`]).
+//!
 //! Each of them has one node for as long as it is in sight, whoever has it just now, a grip or a table or a belt ([`Moment::lies`](crate::works::Moment::lies)). So it goes from one to
 //! the other as it is, and nothing is taken away and hung up again under one's eyes. Limbs are drawn by whoever draws limbs (`parts.rs`); blocks are packed here, on a thread of their own.
 
 use crate::cast::meets_box;
 use crate::parts::{self, Bit};
+use crate::terrain::BloomTerrain;
 use bloom_core::droid::pressed::{self, How};
 use bloom_core::droid::Lump;
+use bloom_core::life::item::Stack;
+use bloom_core::life::mill::belongings;
 use bloom_core::life::mill::look::{Piece, Seen};
 use bloom_core::life::mill::victims::clip;
+use bloom_core::life::mill::Ware;
+use bloom_core::world::things;
 use crossbeam_channel::{unbounded, Receiver, Sender};
-use glam::{Affine3A, Vec3};
+use glam::{Affine3A, Quat, Vec3};
 use godot::classes::Node3D;
 use godot::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -62,9 +69,45 @@ pub(crate) fn block(key: u64, p: &Piece, of: &[Lump]) -> (u64, How) {
     (of.iter().fold(key ^ flat as u64, |k, l| k.rotate_left(7) ^ l.key()), if flat { How::Plate } else { How::Cube })
 }
 
+/// So many of the things that were all in one pocket are drawn, side by side; the others are under them.
+const SHOWN: usize = 4;
+/// How large it is, all that was taken off somebody at once.
+pub(crate) fn size_of(v: &[Stack]) -> Vec3 {
+    let all = v.iter().take(SHOWN).map(belongings::size_of);
+    all.reduce(|a, b| Vec3::new(a.x + b.x * 0.8, a.y.max(b.y), a.z.max(b.z))).unwrap_or(Vec3::splat(0.1))
+}
+/// What tells it from every other thing, as far as one sees that.
+fn thing(v: &[Stack]) -> u64 {
+    v.iter().take(SHOWN).fold(0x7B1D_u64, |k, s| {
+        let hue = s.wear.as_ref().map_or(0, |w| (w.a.0 as u64) << 16 | (w.a.1 as u64) << 8 | w.a.2 as u64);
+        (k.rotate_left(11) ^ s.look() as u64 ^ hue << 34 ^ (belongings::form_of(s).at.len() as u64) << 58).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    })
+}
+/// The same as one shape, its middle at nought: the very shape it has in a hand or on the ground.
+fn drawn(ground: &Gd<BloomTerrain>, v: &[Stack]) -> parts::Look {
+    let size = size_of(v);
+    let mut q = vec![];
+    let mut x = -size.x * 0.5;
+    for s in v.iter().take(SHOWN).filter(|s| s.lump.is_none()) {
+        let f = belongings::form_of(s);
+        let mut one = if s.cut != 0 { things::cut_model(s.id, s.cut) } else { things::model(s.id, 1, 2) };
+        // (a square of the cloth it is cut from, and in its colour)
+        if let Some(w) = &s.wear { one.iter_mut().for_each(|q| q.tint = [w.a.0, w.a.1, w.a.2]); }
+        let by = Vec3::new(if v.len() > 1 { x + f.size.x * 0.5 } else { 0.0 }, (f.size.y - size.y) * 0.5, 0.0);
+        x += f.size.x * 0.8;
+        for (at, yaw) in &f.at {
+            let turn = Quat::from_rotation_y(*yaw);
+            q.extend(one.iter().map(|o| { let mut o = *o; o.p = o.p.map(|p| turn * ((p / 32.0 - f.mid) * f.k) + *at + by); o.n = turn * o.n; o }));
+        }
+    }
+    parts::Look { mesh: ground.bind().quads(&q), lo: -size * 0.5, hi: size * 0.5, root: Affine3A::IDENTITY }
+}
+
 #[derive(Default)]
 pub struct Goods {
     all: FxHashMap<u64, Good>,
+    /// whoever has the paints that all things are painted with
+    ground: Option<Gd<BloomTerrain>>,
     beat: u32,
     packer: Option<Packer>,
     forms: FxHashMap<u64, (parts::Look, u32)>,
@@ -95,6 +138,19 @@ impl Goods {
                 let form = block(key, p, of).0;
                 match self.forms.get_mut(&form) { Some(q) => { q.1 = b; g.bit.bear(on, form, &q.0, at, 1); true } None => false }
             }
+            // (a limb out of somebody's bag lies there like any other, only that whoever has it has it by the middle)
+            Seen::Ware(w) => match &**w {
+                Ware::Goods(v) if v.first().is_some_and(|s| s.lump.is_some()) => g.bit.show(on, v[0].lump.as_deref(), &|lo, hi| *at * Affine3A::from_translation((lo + hi) * -0.5), Vector2::new(1.0, 0.0), 1),
+                Ware::Goods(v) if !v.is_empty() => {
+                    let form = thing(v);
+                    if !self.forms.contains_key(&form) {
+                        if self.ground.as_ref().is_none_or(|t| !t.is_instance_valid()) { self.ground = on.get_children().iter_shared().find_map(|n| n.try_cast::<BloomTerrain>().ok()); }
+                        if let Some(t) = &self.ground { self.forms.insert(form, (drawn(t, v), b)); }
+                    }
+                    match self.forms.get_mut(&form) { Some(q) => { q.1 = b; g.bit.bear(on, form, &q.0, at, 1); true } None => false }
+                }
+                _ => { g.bit.clear(); false }
+            },
             _ => { g.bit.clear(); false }
         };
         if !there {
@@ -137,7 +193,11 @@ impl Goods {
         let g = self.all.get(&key).filter(|g| g.bit.there() && (Vec3::from(g.at.translation) - eye).length() < reach + 1.6)?;
         let (lo, hi, root) = g.bit.fills()?;
         // (a limb hangs by its joint, and that is not where its own nought is)
-        let at = if matches!(p.is, Seen::Part(_)) { g.at * root.inverse() } else { g.at };
+        let at = match &p.is {
+            Seen::Part(_) => g.at * root.inverse(),
+            Seen::Ware(w) if matches!(&**w, Ware::Goods(v) if v.first().is_some_and(|s| s.lump.is_some())) => g.at * Affine3A::from_translation((lo + hi) * -0.5),
+            _ => g.at,
+        };
         let t = meets_box(eye, dir, &at, lo - 0.03, hi + 0.03).filter(|t| *t < reach)?;
         Some((t, std::array::from_fn(|i| at.transform_point3(Vec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })))))
     }
