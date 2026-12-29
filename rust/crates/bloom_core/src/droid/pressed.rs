@@ -406,11 +406,13 @@ pub fn packed(p: &PersonMesh, seed: u32, size: Vec3) -> Frames {
     let mut fr = ball(&p.rest, &p.shape, seed);
     let mut m: Vec<Affine3A> = (0..NB).map(|i| fr.skin(&p.rest, i)).collect();
     // ---- (whoever has a muzzle has their eyes above it: the head is turned until those look out)
-    let mut looks = Vec3::ZERO;
-    for t in p.face.idx.chunks_exact(3) {
-        let v = [0, 1, 2].map(|k| m[B::Head.i()].transform_point3(Vec3::from(p.face.pos[t[k] as usize]) * PX));
-        looks += (v[2] - v[0]).cross(v[1] - v[0]);
-    }
+    let way = |m: &Affine3A| p.face.idx.chunks_exact(3).fold(Vec3::ZERO, |a, t| {
+        let v = [0, 1, 2].map(|k| m.transform_point3(Vec3::from(p.face.pos[t[k] as usize]) * PX));
+        a + (v[2] - v[0]).cross(v[1] - v[0])
+    });
+    let mut looks = way(&m[B::Head.i()]);
+    // (some have a face that is wound the other way, or goes all round them: of those it is known that it was in front when they stood)
+    if way(&Affine3A::IDENTITY).normalize_or(Vec3::ZERO).dot(Vec3::NEG_Z) < 0.2 { looks = m[B::Head.i()].transform_vector3(Vec3::NEG_Z); }
     if looks.length() > 1e-3 {
         let (axis, a) = Quat::from_rotation_arc(looks.normalize(), Vec3::NEG_Z).to_axis_angle();
         if a > 0.30 {
@@ -953,7 +955,8 @@ mod tests {
                 assert!((hi - lo).min_element() > side * 0.93, "{name} rattles in it: {:?} in {side}", hi - lo);
                 let (a, b) = span(p.face.idx.iter().map(|i| &p.face.pos[*i as usize]));
                 // (some have a face that goes round to the ears, and a cage before it: it is in front all the same. How much of it one sees is asked below)
-                assert!(a.y > 0.0 && b.y < side && a.z < -side * 0.40, "{name}: its face is at {a} .. {b} in a mould of {side}");
+                // (a face lies two centimetres and a bit behind the wall, however small the block is: in one of twenty that is a good part of the way)
+                assert!(a.y > 0.0 && b.y < side && a.z < (side * -0.40).max(side * -0.5 + 0.03), "{name}: its face is at {a} .. {b} in a mould of {side}");
                 let s = seen(&p);
                 if s < least.0 { least = (s, name.clone()); }
                 assert!(s > 0.30, "{name}: one sees {:.1} % of its face", s * 100.0);
@@ -962,6 +965,19 @@ mod tests {
             }
         }
         eprintln!("{:.1} s; the least of a face: {} with {:.1} %", t.elapsed().as_secs_f32(), least.1, least.0 * 100.0);
+    }
+
+    /// Whatever way a face has been made, the head under it is turned so that it looks out in front when they are folded: also of those whose face is wound the other way, or goes all round them.
+    #[test]
+    fn folded_they_look_ahead() {
+        for c in Class::ALL {
+            for m in 0..book::models(c).len() as u8 {
+                let p = drawn(&one(c, m, 40 + m as u64));
+                let fr = packed(&p, m as u32 * 7 + 1, Vec3::splat(0.6));
+                let ahead = fr.skin(&p.rest, B::Head.i()).transform_vector3(Vec3::NEG_Z);
+                assert!(ahead.dot(Vec3::NEG_Z) > 0.8, "{} {}: folded it looks {ahead:.2}", c.name(), book::models(c)[m as usize].name);
+            }
+        }
     }
 
     /// Some are folded so that their head comes to lie high over all the rest of them, or off at one side: they look out of the front of their block as well, and not up at the lid.
