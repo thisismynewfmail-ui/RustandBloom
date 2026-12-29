@@ -239,7 +239,9 @@ func _walk(to: Array) -> float:
 				still = -20
 			if still > 40:
 				d._key("forward", false)
-				d._because("stuck at %s; before one: %s %s" % [w.works_spot(me, true).snapped(Vector3.ONE * 0.01), p.aimed.get("name", "nothing"), p.aimed.get("verbs", [])])
+				var near := [[]]
+				await d._until(func(): near[0] = w.faces(3.0); return near[0].size() > 0, 2.0)
+				d._because("stuck at %s; before one: %s %s; beside one: %s" % [w.works_spot(me, true).snapped(Vector3.ONE * 0.01), p.aimed.get("name", "nothing"), p.aimed.get("verbs", []), "; ".join(near[0].map(func(f): return "%s %d, %s, %s" % [f["name"], f["id"], f["doing"], w.works_spot(w.feet_of(int(f["id"])), true).snapped(Vector3.ONE * 0.1)]))])
 				return left
 			p.look_at_point(Vector3(goal.x, me.y + 1.6, goal.z))
 			await game.get_tree().process_frame

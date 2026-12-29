@@ -371,7 +371,7 @@ impl Society {
         let q = layout(m.house).machines.get(s as usize)?;
         Some(Desk {
             st: s, name: make.name, floor: plan::floor_name(post.floor), bay: post.bay, house: m.house, hand, hands: self.who_has_it(l, m, hand), stands, struck, words: how_it_stands(stands, first, waits.first(), done, run.is_some()),
-            option: task.and_then(|t| make.options.get(t.job.option as usize)).map(|c| c.id), notches: self.notches(l, g, s, make.options).into_iter().filter(|n| has_a_lever(make.id, n.id)).collect(),
+            option: task.and_then(|t| make.options.get(t.job.option as usize)).map(|c| c.id), notches: self.notches(l, g, s, make.options).into_iter().filter(|n| has_a_lever(g, make.id, n.id)).collect(),
             t: run.map_or(0.0, |r| r.t as f32 / 1000.0), long: run.map_or(0.0, |r| r.long as f32 / 1000.0), done, within, waits,
             slip: self.works.mills.desks.slips.iter().find(|x| x.lot == l && x.st == s).cloned(),
             stand: self.where_it_stands(l).map_or(Vec3::ZERO, |r| r.transform_point3(q.hand())),
@@ -689,9 +689,10 @@ impl Society {
     }
 }
 
-/// Is there a lever for it? (What is taken off anybody in the careful bay is gone by the belt at once: there is nothing there to put them together out of. That is done at the bench, two floors down.)
-pub(super) fn has_a_lever(make: &str, option: &str) -> bool {
-    !(make == "undoer" && option == "remake")
+/// Is there a lever for it in this house? (What is taken off anybody in the careful bay is gone by the belt at once: there is nothing there to put them together out of. That is done at the bench, two
+/// floors down. And a likeness is poured into the book, where there is one.)
+pub(super) fn has_a_lever(g: &Graph, make: &str, option: &str) -> bool {
+    match (make, option) { ("undoer", "remake") => false, ("ladle", "likeness") => g.find("book").is_some(), _ => true }
 }
 
 // ------------------------------------------------------------------------------------------ for whoever goes from desk to desk with a list, and tries every lever there is
@@ -705,8 +706,8 @@ enum Sort {
     Head, HeadOff,
     /// an arm, a trunk, somebody who is half a metre each way
     Arm, Trunk, Cube,
-    /// iron, by the hundredweight; and the same, white
-    Iron, Hot,
+    /// iron, by the hundredweight; and the same, white; and an empty frame on the wheel
+    Iron, Hot, Frame,
 }
 /// What there has to be at a station so that a lever of it is good for something: what it is; by which way it has come (`in`: to its gate; `kept`: it is there already); what it has been fetched for,
 /// and under which letter.
@@ -724,8 +725,8 @@ fn needs(post: &str, option: &str) -> Vec<Needs> {
         ("receive", "floor") => one(Big, "weigh.receive", none),
         ("receive", _) => one(Whole, "weigh.receive", none),
         ("hang" | "strip", "down" | "return") => one(Whole, "in", up),
-        ("hang", "basket") => one(Bare, "receive.hang", none),
-        ("hang", _) => one(Whole, "receive.hang", none),
+        ("hang", "basket") => vec![(Frame, "kept", E::None, L::None), (Bare, "receive.hang", E::None, L::None)],
+        ("hang", _) => vec![(Frame, "kept", E::None, L::None), (Whole, "receive.hang", E::None, L::None)],
         ("gills", "polish") => one(Whole, "in", (E::Store, L::W)),
         ("strip" | "sorter" | "gills" | "interview" | "undoer" | "pull", _) => one(Whole, "in", none),
         ("header", "rejoin") => vec![(Trunk, "in", E::Rejoin, L::A), (Head, "cup.header", E::Rejoin, L::H)],
@@ -815,6 +816,14 @@ impl Society {
         let (order, now) = (self.works.mills.next_order, self.clock.t);
         let (mut who, mut behind) = (0, vec![]);
         for (k, (what, way, errand, letter)) in v.iter().enumerate() {
+            if *what == Sort::Frame {
+                // (there is one there as a rule)
+                if let Some(m) = self.works.mills.at_mut(l).filter(|m| !m.works.flow.kept(s).any(|k| k.1.c.docket.what == What::Frame)) {
+                    let t = m.works.flow.add(Where::Floor, None, Cargo { docket: Docket { what: What::Frame, ..Docket::default() }, ..Cargo::default() });
+                    m.works.keep(s, t, None);
+                }
+                continue;
+            }
             let Some(it) = self.is_made_for_it(l, *what, option, (order as u64) << 8 | k as u64) else { continue };
             let Some(way) = (match *way { "kept" => Some(None), "in" => g.find_way(&format!("in.{}", g.posts[s as usize].id)).map(Some), w => g.find_way(w).map(Some) }) else { continue };
             let soul = Cargo { docket: Docket::default(), it: it.clone() }.who().unwrap_or(0);

@@ -128,7 +128,7 @@ fn whatever_cannot_be_pulled_says_why() {
             for sort in ["nobody", "body", "off", "bare", "head", "limb", "trunk"] {
                 // (nobody ever comes to the wall of drums, but on their own feet)
                 if sort != "nobody" && g.ways_in(s).next().is_none() { continue; }
-                for c in make.options.iter().filter(|c| has_a_lever(make.id, c.id)) {
+                for c in make.options.iter().filter(|c| has_a_lever(&g, make.id, c.id)) {
                     // (whoever has been made for it stays in the town; the works is as it was before)
                     let was = mill(&st, l).clone();
                     let one = |st: &mut Stage, take: &[Seat]| { let i = somebody(&mut st.soc, l.0, Class::Nandroid); for q in take { st.soc.p_mut(i).droid.as_deref_mut().expect("made").take(*q); } i };
@@ -179,7 +179,7 @@ fn there_is_somebody_for_every_lever() {
             let mut one = false;
             let Some(make) = bloom_mill::station::by_id(post.make).filter(|_| !matches!(post.id, "weigh" | "tally")) else { continue };
             let s = g.st(post.id);
-            for c in make.options.iter().filter(|c| has_a_lever(make.id, c.id)) {
+            for c in make.options.iter().filter(|c| has_a_lever(&g, make.id, c.id)) {
                 let what = format!("{} {} {}", ["metro", "kuro"][house], post.id, c.id);
                 let was = mill(&st, l).clone();
                 let how = |st: &Stage, who: Id| -> String {
