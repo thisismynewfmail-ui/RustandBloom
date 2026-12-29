@@ -253,10 +253,24 @@ Who draws what:
 | `bloom_godot/src/mill_ear.rs`, `godot/scripts/mill_noise.gd` | what is heard: every movement of an arm, the hum of what is running, voices. Sixteen things may happen at once and fourteen go on, the nearest and the loudest. How each is made: `sound/arms/mill.rs`, with `sound/arms/mill/once.rs` (what happens), `sound/arms/mill/going.rs` (what goes on), `sound/arms/mill/air.rs` (the halls) and `sound/arms/mill/bench.rs` (what they are made with) |
 | `bloom_godot/src/works_cage.rs`, `bloom_godot/src/works_hand.rs` | the cage; and one's own hands and feet down there |
 
+**The hours of the house** (`keeps_the_hours` in `life/mill/routes.rs`). There are three shifts, that change at six, at two and at ten, and with the hooter whoever chews has
+their dinner: for forty seconds the jaws stand still, whoever is in them. So many kilos are due in a shift, seven hundred in the municipal house and five hundred and twenty in
+the black one, and a fifth more or less if somebody has asked for it. How far behind the shift is makes everybody quicker, and more careless. What somebody has stopped is turned
+on again after a minute or so by whoever of the staff comes past and wonders why it stands, and one of them remembers who that was.
+
+**Three numbers say how a house is run** (`Rules` in `bloom_mill/src/works.rs`): how much mercy there is in it, how much of a hurry it is in, and what it gives. The more mercy,
+the oftener is chosen what hurts less, and the more of them are asleep for it; it goes by what the town thinks of those who were made, a little every night (`is_as_the_town_is`).
+Whoever owns the house can set all three (`turns_a_dial`, for a script `works_dial`), and so can the overseer; no page has them on it yet.
+
 **What it costs** is what can be seen of it. A machine behind a wall goes on in its own time, and nobody works out where its arms are. [What a picture costs](speed.md) has the
 numbers.
 
 ## Who is in there
+
+**How many.** On the first morning of a world some hang in every works, enough for it to run on (`life/mill/fitted.rs`). When somebody first comes near enough to look it is as
+full as it has always been (`is_full_of_people`): in a great house forty to forty-six on the Line, three quarters of the wall, some forty cubes in the stack; in a small one about
+thirty, and less of the rest. Each of them has a name, a past, somebody they belonged to who goes about in the town, a day on which they were given up and a reason; and it stays
+as full as that. None of it costs anybody who was born a hair: all of it is thrown with dice of its own.
 
 **Those who hang there** know it. What goes on in each of them is an `Inside` (`life/mill/victims.rs`): what they have seen from near by, what they think comes next and how sure
 they are of it, how much hope there is and how far they have given up, how far a cuff has given, who hangs beside them, whom they would like told. Every minute or so each of them

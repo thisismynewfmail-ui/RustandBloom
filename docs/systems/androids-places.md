@@ -72,7 +72,8 @@ house. A new line in an old recipe would give every later chair another number, 
 `arrive` runs when everything else is there, with dice of its own, and only ever adds to the end; what would shut somebody out of their bed
 is taken away again. (Behind it comes only what is newer still: `Canvas::since`, and a board by a door that had none.) Should a number move on all
 the same, whoever sits in the thing is found by where they are: `Stage::what_holds`. Streets are done by `streets` and `relight`, out of where a lamp stands, so that an old town is
-furnished once when it is opened, and opening it again changes nothing.
+furnished once when it is opened, and opening it again changes nothing. The scrap works alone is
+drawn anew in every world when its drawing has changed ([saves](../SAVES.md)).
 
 ## Adding to it
 

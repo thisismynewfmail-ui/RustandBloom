@@ -73,8 +73,8 @@ None of this is ever saved. Where somebody is, and what was paid, is settled in 
 is worked out anew each time (`how_they_stand`): is the shop shut, who may cross, which face has come forward, has the glass been wound.
 
 **The player** has it by the key: a till is paid at, a post is asked the way, a bell is rung. If one speaks to whoever is in it, the talk window has a chip for everything that
-one can have done there (`BUTTONS`, `to_be_had_of`), as well as somebody to talk to; for some of them one has to have a say in it (`THEIRS`). Anybody may wipe her face, and
-anybody with a screwdriver may see to her contacts (`SEEN_TO`).
+one can have done there (`BUTTONS`, `to_be_had_of`), as well as somebody to talk to; for some of them one has to have a say in it (`THEIRS`). Wiping her face and seeing to her
+contacts is anybody's to do (`SEEN_TO`), if they can reach that high.
 
 **Everybody else** does it on foot. A customer goes up to the till and pays there (`pays_at`), somebody who does not know the way asks at the post (`steps_to_the_post`), whoever
 visits rings (`steps_to_the_bell`), a buyer has them come forward on the rack, one after the other, and says which (`has_them_come_forward`). Whoever comes past stops at one now
@@ -127,10 +127,10 @@ to where she was and the other one goes home with whoever has paid (`double_goes
 (`sees_double`). A house pays for one lamp over one desk: if both do the same work there, one of them is spare, and spare ones go where spare ones go (`one_too_many`). And one in
 twenty who have paid for *moved* understand in time what that means, and take both (`would_take_both`).
 
-**Where it is done**: at the works of the town, by the station (`life/mill/copies.rs`; for somebody who brings one of their own and takes both home again,
-`life/mill/brought.rs`). A town whose works has no such station has it done in the frames of its factory, by the clock and by the same functions (`the_copyists`). It goes on
-whether anybody looks or not. The player asks for it at a works' machines (*Another one*) or at the copyist's own desk; other people come to it by themselves, rarely, at midnight
-(`would_have_another`).
+**Where it is done** (`where_they_copy`): at the scrap works of the town, by the station (`life/mill/copies.rs`; for somebody who brings one of their own and takes both home
+again, `life/mill/brought.rs`). Where there is no works with a copyist in it the factory does it, in the frames in which heads are woken, by the clock and by the same functions
+(`the_copyists`). It goes on whether anybody looks or not. The player asks for it at a machine in the factory (the tab *Twice*) or at the copyist's own desk (*The form*); other
+people come to it by themselves, rarely, at midnight (`would_have_another`).
 
 ## Adding to it
 
@@ -151,7 +151,7 @@ heads into it, the Gardener has to know its pot (`Job::kind` in `bloom_mill/src/
 * move a head that sits in one. Where she is, is where the machine has her just then (`place` in `bloom_godot/src/heads.rs`); the simulation has put her in, or taken her out,
   long before the last finger has shut or opened.
 * have two on one collar, or write that the copy *is* her. They are two people.
-* have a child do more with one than read a map and look.
+* let a child do more with one than is in `HARMLESS`: look at it, ask it the way or the hour, ring at a door.
 
 ## Tests
 
