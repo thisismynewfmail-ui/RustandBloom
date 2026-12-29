@@ -8,7 +8,8 @@
 //!
 //! They come after everybody else, with dice of their own, so that nobody who was there before is anybody else for it. Worlds put
 //! away before there were any are given theirs when they are next opened (`save.rs`). And there is always somebody under a glass
-//! bell: who that is one finds out by looking.
+//! bell: who that is one finds out by looking. The same goes for the first post, the first till, the first box that tells fortunes
+//! that one comes to in a town, if there is nobody in any other there: a town that has such things has at least one that answers.
 
 use super::berth::Perch;
 use super::estate::Place;
@@ -29,7 +30,6 @@ use crate::world::berths::{self, Trade};
 use crate::world::props::p;
 use glam::{Quat, Vec3};
 use rustc_hash::FxHashMap;
-use std::collections::BTreeMap;
 
 /// One place for one head, and how well off whoever put it there was.
 struct Placeholder {
@@ -172,7 +172,6 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
         // (and where there is a yard, those who would have been on its shelves are)
         let most = if yard.is_some() { (most * 2).div_ceil(3) } else { most };
         let v = if modern { berths::by_turns(land, ti as u16, most, &mut r) } else { berths::in_street(t) };
-        let all_there = if modern { v.clone() } else { vec![] };
         // ---- how likely each of them is to have somebody in it
         let mut want: Vec<(f32, berths::Place)> = v.into_iter().filter(|q| q.kind != p::HEAD_SHELF || q.lot.is_none() || q.lot != yard).map(|q| {
             let k = match berths::trade_of(q.kind) {
@@ -201,8 +200,6 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
             n += 1;
             chosen.push(q);
         }
-        let hall = chosen.len() - n;
-        one_of_each(&all_there, &mut chosen[hall..]);
         for q in chosen {
             let id = all.len() as Id;
             let slot = Placeholder { prop: q.prop, place: q.place, kind: q.kind, at: q.at, yaw: q.yaw, tier: q.tier };
@@ -228,28 +225,6 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
             let by = if near.is_empty() { *r.pick(&folk) } else { *r.pick(&near) };
             faces(all, id, by, &near, &folk, clock, &mut r);
         }
-    }
-}
-/// Of whatever there is for a head in a town, there is somebody in one at the least: a post that one can ask, a till that knows what things cost, a box that tells one's fortune. There are many more
-/// lamps than there is of anything else; whoever would have been in one of those is in that instead, and there are no more of them for it.
-fn one_of_each(there: &[berths::Place], chosen: &mut [berths::Place]) {
-    let serves = |k: u16| berths::trade_of(k).is_some_and(|t| t != Trade::Wait) || k == p::WAKING_FRAME;
-    let street = |k: u16| matches!(k, p::HEAD_LAMP | p::HEAD_KIOSK | p::HEAD_SIGNAL | p::FORTUNE_BOX);
-    let mut many: BTreeMap<u16, usize> = BTreeMap::new();
-    for q in chosen.iter() { *many.entry(q.kind).or_default() += 1; }
-    let mut lacks: Vec<berths::Place> = vec![];
-    for q in there {
-        if serves(q.kind) && !many.contains_key(&q.kind) && lacks.iter().all(|o| o.kind != q.kind) { lacks.push(*q) }
-    }
-    // (in the street anybody can walk up to them, so that comes first)
-    lacks.sort_by_key(|q| !street(q.kind));
-    for q in lacks {
-        // (from the end, of whatever there is most of: so that as many as can be are who they were)
-        let Some((kind, _)) = many.iter().filter(|m| *m.1 > 1 || *m.1 == 1 && street(q.kind) && !street(*m.0)).max_by_key(|m| *m.1).map(|m| (*m.0, *m.1)) else { break };
-        let Some(i) = chosen.iter().rposition(|o| o.kind == kind) else { break };
-        *many.entry(kind).or_default() -= 1;
-        *many.entry(q.kind).or_default() += 1;
-        chosen[i] = q;
     }
 }
 /// The house that keeps the town.
@@ -302,7 +277,9 @@ impl Society {
         m.home = Some(Post { town: l.0, lot: l.1, spot: u16::MAX });
         m.house = Some(q.tier.min(4));
         m.fate = self.decree;
-        let boss = self.lots.get(&l).map(|f| f.owner).filter(|o| *o > PLAYER && self.p(*o).alive() && !self.p(*o).made());
+        // (what stands in a shop or in the street is the house's, and not that of whoever happens to keep it)
+        let private = q.kind == p::HEAD_BELL || ARCHES[t.lots[l.1 as usize].order.arch as usize].cat == crate::civ::arch::Cat::Home;
+        let boss = self.lots.get(&l).map(|f| f.owner).filter(|o| private && *o > PLAYER && self.p(*o).alive() && !self.p(*o).made());
         if let Some(d) = &mut m.droid {
             (d.owner, d.firm) = match boss { Some(o) => (o, None), None => (0, Some(l)) };
         }
@@ -322,21 +299,37 @@ impl Society {
     }
 }
 
+/// Of whatever there is for a head in the streets, shops and houses of a town there is somebody in one at the least. (On the racks there are plenty, and in a heap one lies because nobody wants one.)
+fn one_at_least(kind: u16) -> bool {
+    berths::trade_of(kind).is_some_and(|t| t != Trade::Wait) || kind == p::WAKING_FRAME
+}
+
 impl Stage {
-    /// There is always somebody under a glass bell. Who it is has been settled for years, and is found out by looking.
+    /// There is always somebody under a glass bell. Who it is has been settled for years, and is found out by looking. And with those who build them there is somebody in the first of any sort that one
+    /// comes to in a town, if there is nobody in any other: one can ask the way there, and hear one's fortune.
     pub(super) fn under_glass(&mut self) {
         if !self.you.here {
             return;
         }
-        let v = self.about(self.you.pos, 46.0, 14.0, |q| q.kind == p::HEAD_BELL && q.id >> 31 == 0);
+        let v = self.about(self.you.pos, 46.0, 14.0, |q| one_at_least(q.kind) && q.id >> 31 == 0);
         for q in v {
             if self.soc.heads.looked.contains(&q.id) {
                 continue;
             }
             self.soc.heads.looked.insert(q.id);
-            let Some(l) = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32) else { continue };
+            let (x, z) = (q.pos[0].floor() as i32, q.pos[2].floor() as i32);
+            // (what stands in the street is the town's, and is kept by the house that keeps the town)
+            let in_street = || { let t = self.soc.land.town_at(x, z)?; Some((t.place, town_house(&self.soc.land, t.place))).filter(|l| (l.1 as usize) < t.lots.len()) };
+            let Some(l) = self.soc.land.lot_at(x, z).or_else(in_street) else { continue };
             if !self.whoever_is_in(q.id).is_empty() || self.soc.land.towns[l.0 as usize].culture >= HUSK || !self.soc.land.stands(l) {
                 continue;
+            }
+            if q.kind != p::HEAD_BELL {
+                let theirs = book::MAKERS.contains(&self.soc.land.towns[l.0 as usize].culture) && self.soc.souls(l.0 as usize) > 0;
+                let another = self.soc.towns[l.0 as usize].folk.iter().any(|i| { let o = self.soc.p(*i); o.alive() && o.perch.as_ref().is_some_and(|k| k.kind == Some(q.kind)) && matches!(o.droid.as_ref().map(|d| d.berth), Some(Berth::Set(..))) });
+                if !theirs || another {
+                    continue;
+                }
             }
             let id = self.soc.somebody_for(&Placeholder { prop: q.id, place: 0, kind: q.kind, at: berths::placed(&q, 0).translation.into(), yaw: q.yaw, tier: q.tier }, l);
             self.embody(id);
@@ -352,6 +345,7 @@ mod tests {
     use super::*;
     use crate::civ::history::NOW;
     use crate::civ::style::{KURO, METRO};
+    use std::collections::BTreeMap;
 
     /// Whoever is in something because it has a place for a head. (Those who stand in a window with a ticket on them have come there by
     /// another door.)
@@ -431,31 +425,40 @@ mod tests {
         assert!(row * 10 >= halls * 9, "{row} of {halls}");
     }
 
-    /// Of every sort that stands in the streets of a town there is one at least that somebody is in: there is a post that knows the way, a crossing where one is stopped, a box that tells one's
-    /// fortune. (Where there are fewer heads than sorts nobody sits in a second lamp before there is somebody in the first post.) And of what stands in its houses there is somebody in some of each.
+    /// With those who build them there is somebody in the first post, or box, or till that one comes to in a town, if there is nobody in any other there: one can ask them. They have been there for years, and are
+    /// known to somebody. And there is nobody in the next one for it.
     #[test]
     fn whoever_looks_for_one_finds_somebody_in_it() {
         let s = world(5);
-        let mut said = vec![];
-        let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut lacks: Vec<(u16, berths::Place, Option<berths::Place>)> = vec![];
         for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && matches!(h.kind, Size::Capital | Size::Town) && s.souls(h.id as usize) > 0) {
+            let has: Vec<u16> = within(&s).into_iter().filter(|i| s.p(*i).town == h.id).filter_map(|i| s.p(i).perch.as_ref()?.kind).collect();
             let street = berths::in_street(&s.land.towns[h.id as usize]);
-            let mut of: BTreeMap<u16, (usize, usize)> = BTreeMap::new();
-            for q in &street {
-                let k = of.entry(q.kind).or_default();
-                *k = (k.0 + 1, k.1 + s.whoever_is_in(q.prop).iter().any(|w| w.0 == q.place) as usize);
+            for k in [p::HEAD_KIOSK, p::FORTUNE_BOX, p::HEAD_SIGNAL].into_iter().filter(|k| !has.contains(k)) {
+                let mut v = street.iter().filter(|q| q.kind == k);
+                if let Some(q) = v.next() { lacks.push((h.id, *q, v.next().copied())) }
             }
-            let mut here: BTreeMap<u16, usize> = BTreeMap::new();
-            for i in within(&s).into_iter().filter(|i| s.p(*i).town == h.id) {
-                let Some(k) = s.p(i).perch.as_ref().and_then(|k| k.kind) else { continue };
-                if let Some(m) = berths::make_of(k) { *kinds.entry(m).or_default() += 1; }
-                if !s.p(i).home.is_some_and(|q| machina::unmakes(s.arch((q.town, q.lot)))) { *here.entry(k).or_default() += 1; }
-            }
-            let twice = here.values().any(|n| *n > 1);
-            for (k, (n, m)) in &of { assert!(*m > 0 || *k == p::HEAD_HEAP || !twice, "{}: nobody is in any of its {n} {}s, and {here:?}", h.name, berths::make_of(*k).unwrap_or("?")) }
-            said.push(format!("{}: {:?}", h.name, of.iter().map(|(k, n)| (berths::make_of(*k).unwrap_or("?"), n.1)).collect::<Vec<_>>()));
         }
-        eprintln!("{}\n{kinds:?}", said.join("\n"));
-        assert!(kinds.len() >= 10, "{kinds:?}");
+        eprintln!("{} sorts of them with nobody in, in all the towns", lacks.len());
+        // (one of each sort, and of those towns first in which there is another one)
+        lacks.sort_by_key(|x| (x.2.is_none(), x.1.kind));
+        lacks.dedup_by_key(|x| x.1.kind);
+        assert!(!lacks.is_empty());
+        let mut st = Stage::new(s, Default::default());
+        for (ti, q, next) in lacks.into_iter().take(3) {
+            let people = st.soc.people.len();
+            for (at, there) in [(q, true)].into_iter().chain(next.map(|n| (n, false))) {
+                super::super::hours::tests::lay(&st, at.at, 1);
+                (st.you.here, st.you.pos, st.you.eye) = (true, at.at.into(), at.at.into());
+                for _ in 0..24 { st.under_glass() }
+                let who = st.soc.whoever_is_in(at.prop);
+                assert_eq!(!who.is_empty(), there, "{} in {}", berths::make_of(at.kind).unwrap_or("?"), st.soc.land.history.places[ti as usize].name);
+                let Some((_, id)) = who.first().copied() else { continue };
+                let m = st.soc.p(id);
+                assert!(id as usize >= people && m.wakeful() && m.home.is_some_and(|h| h.town == ti) && !m.ties.is_empty() && st.soc.trade_there(id) == berths::trade_of(at.kind));
+                assert!(m.droid.as_ref().is_some_and(|d| d.owner == 0 && d.firm.is_some_and(|f| f.0 == ti) && d.torso.is_none() && d.price.is_none()));
+                assert!(m.perch.as_ref().is_some_and(|k| k.since < st.soc.clock.t - DAY) && st.get(id).is_some(), "for years, and to be seen");
+            }
+        }
     }
 }

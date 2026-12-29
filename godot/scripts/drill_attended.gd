@@ -761,6 +761,9 @@ func _attended_album() -> void:
 	w.god(true)
 	var to := String(game.args.get("out", "user://attended"))
 	DirAccess.make_dir_recursive_absolute(to)
+	# (nothing is drawn on the way from one to the next: that is what takes the time)
+	var view: Viewport = game.get_viewport()
+	view.disable_3d = true
 	for c: int in _peoples():
 		w.live(false, 1.0)
 		var all: Array = w.heads_about(c)
@@ -792,13 +795,15 @@ func _attended_album() -> void:
 			o = _one(q["prop"])
 			var foot: Vector3 = o["at"]
 			game.player.look_at_point(foot + Vector3(0, (q["at"].y - foot.y) * (0.62 if tall else 0.7), 0))
-			for i in 6:
-				await game.get_tree().process_frame
-			await RenderingServer.frame_post_draw
+			view.disable_3d = false
+			for i in 10:
+				await RenderingServer.frame_post_draw
 			var name := "%s/%s_%s.png" % [to, "metro" if c == 2 else "kuro" if c == 3 else str(c), make]
 			game.get_viewport().get_texture().get_image().save_png(name)
 			d._check("%s: %s, %.1f of %.1f s" % [name, o.get("what", "nothing"), o.get("t", -1.0), o.get("long", 0.0)], ready and o.get("what", "") == MIDDLE[make])
 			game.hud.visible = true
+			view.disable_3d = true
+	view.disable_3d = false
 	w.live(true, 1.0)
 
 
