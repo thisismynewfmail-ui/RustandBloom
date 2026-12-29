@@ -36,7 +36,7 @@ static func begin() -> void:
 ## What stands at the top: the program, the machine, and how the picture is set. (No name of anybody, no folder, no address.)
 static func _who_and_where() -> PackedStringArray:
 	var v := PackedStringArray()
-	v.append("%s, %s, engine %s" % [Time.get_datetime_string_from_system(true, true), BloomWorld.edition(), Engine.get_version_info()["string"]])
+	v.append("%s, %s, engine %s%s" % [Time.get_datetime_string_from_system(true, true), BloomWorld.edition(), Engine.get_version_info()["string"], ", out of the editor" if EngineDebugger.is_active() else ""])
 	var m := OS.get_memory_info()
 	v.append("%s %s, %s, %d threads, %d MB of memory, %d free" % [OS.get_name(), OS.get_version(), OS.get_processor_name(), OS.get_processor_count(), int(m.get("physical", 0)) / 1048576, int(m.get("available", 0)) / 1048576])
 	if DisplayServer.get_name() != "headless":
@@ -69,7 +69,16 @@ static func _put_aside(was: String) -> void:
 	var f := FileAccess.open(LOST, FileAccess.WRITE)
 	if f:
 		var v := was.split("\n")
-		f.store_string("%s\n\n%s\n\n---- what the engine said last (%s)\n%s\n" % ["\n".join(v.slice(0, 5)), "\n".join(v.slice(maxi(v.size() - 400, 5))), newest, said])
+		f.store_string("%s\n\n%s\n\n---- what the engine said last (%s)\n%s\n" % ["\n".join(v.slice(0, 5)), "\n".join(v.slice(maxi(v.size() - 400, 5))), newest, _plain(said)])
+
+
+## The folders in what the engine said are called after whoever has them: that is nobody's business.
+static func _plain(s: String) -> String:
+	for p: Array in [[OS.get_user_data_dir(), "user:/"], [ProjectSettings.globalize_path("res://").trim_suffix("/"), "res:/"], [OS.get_environment("USERPROFILE"), "~"], [OS.get_environment("HOME"), "~"]]:
+		var from := String(p[0])
+		if from.length() > 3:
+			s = s.replace(from, p[1]).replace(from.replace("\\", "/"), p[1])
+	return s
 
 
 ## Something is about to be done.
