@@ -29,6 +29,8 @@ const APART: f32 = 0.094;
 const CHEST: f32 = 0.10;
 const SHOULDER: P3 = [0.196, 0.400, 0.0];
 const NECK: f32 = 0.515;
+/// Where the egg begins, over the chest.
+pub const EGG: f32 = NECK - 0.03 + 0.066;
 const ARMS: [f32; 2] = [0.300, 0.285];
 /// The breast pocket, on the chest, and how far the card comes out of it.
 const POCKET: P3 = [-0.112, 0.318, -0.1335];
@@ -215,7 +217,7 @@ pub struct Acts<'a> {
     pub g: [Glove; 2],
     pub h: [Hand; 2],
     /// where they were told to be last, on the chest; and whether they swing when it goes
-    wrists: [Affine3A; 2],
+    pub wrists: [Affine3A; 2],
     pub free: [bool; 2],
     /// where it was made, and how it stands there by itself
     made: Vec3,
@@ -224,8 +226,10 @@ pub struct Acts<'a> {
     pub at: Vec3,
     pub yaw: f32,
     feet: [(Vec3, f32); 2],
-    /// the next foot
-    next: usize,
+    /// the next foot (0 its left)
+    pub next: usize,
+    /// until when it has something to do
+    pub busy: f32,
     /// how much lower than upright its hips are; and how its chest is turned on them: forward, about its own height, to the left
     low: f32,
     bent: [f32; 3],
@@ -238,7 +242,7 @@ impl<'a> Acts<'a> {
         let g = [Glove::of(rig, "cust.arm.l", BIG, false), Glove::of(rig, "cust.arm.r", BIG, true)];
         let at = made - Vec3::Y * HIP;
         let legs = ["l", "r"].map(|q| [b(&format!("cust.hip.{q}")), b(&format!("cust.knee.{q}")), b(&format!("cust.foot.{q}"))]);
-        let a = Acts { rig, root: b("cust"), chest: b("cust.chest"), neck: b("cust.neck"), head: b("cust.head"), hat: b("cust.hat"), legs, skirts: [b("cust.skirt.l"), b("cust.skirt.r")], cards: [b("cust.card.a"), b("cust.card.b")], h: [s.hand(g[0].arm), s.hand(g[1].arm)], g, wrists: [folded(false), folded(true)], free: [true; 2], made, home: yaw, at, yaw, feet: [(at, yaw); 2], next: s.dice.below(2), low: 0.0, bent: [0.0; 3] };
+        let a = Acts { rig, root: b("cust"), chest: b("cust.chest"), neck: b("cust.neck"), head: b("cust.head"), hat: b("cust.hat"), legs, skirts: [b("cust.skirt.l"), b("cust.skirt.r")], cards: [b("cust.card.a"), b("cust.card.b")], h: [s.hand(g[0].arm), s.hand(g[1].arm)], g, wrists: [folded(false), folded(true)], free: [true; 2], made, home: yaw, at, yaw, feet: [(at, yaw); 2], next: s.dice.below(2), busy: 0.0, low: 0.0, bent: [0.0; 3] };
         for q in [a.root, a.chest, a.hat].into_iter().chain(a.legs.into_iter().flatten()).chain(a.skirts).chain(a.cards) { s.mine(q); }
         for q in [a.neck, a.head] { s.over_from(q, 0.0, 0.9); }
         s.set(a.root, Dof::RY, yaw);
@@ -404,6 +408,21 @@ impl<'a> Acts<'a> {
     pub fn brings(&mut self, s: &mut Score, side: usize, t: f32, long: f32, lies: Affine3A, thing: Affine3A, e: Ease) {
         self.reaches(s, side, t, long, thing * lies.inverse(), e);
     }
+    /// The same, but it goes over something on the way: so high.
+    #[allow(clippy::too_many_arguments)]
+    pub fn lifts(&mut self, s: &mut Score, side: usize, t: f32, long: f32, lies: Affine3A, thing: Affine3A, high: f32) {
+        let wrist = self.on_chest(thing * lies.inverse());
+        let (at, way, roll) = self.g[side].rest(self.chest, self.trunk().to_scale_rotation_translation().1, wrist);
+        let mut h = self.h[side];
+        h.t = h.t.max(t - long);
+        let long = (t - h.t).max(0.06);
+        s.point(&h, way, long * 0.92);
+        let was = s.rolled_to(h.arm);
+        s.roll(&h, was + (roll - was + 180.0).rem_euclid(360.0) - 180.0, long * 0.92, Ease::Soft);
+        s.over(&mut h, at, long, Ease::Soft, [0.0, high, 0.0]);
+        self.h[side] = h;
+        self.wrists[side] = wrist;
+    }
     pub fn shape(&self, s: &mut Score, side: usize, t: f32, long: f32, to: &hands::Shape) {
         self.g[side].shape(s, t, long, to, Ease::Soft);
     }
@@ -422,6 +441,24 @@ impl<'a> Acts<'a> {
             self.stance(s, t + long * (n - 1) as f32 / N as f32, long / N as f32, self.at, self.yaw, feet);
         }
         self.leans(s, t, long, fore);
+        t + long
+    }
+    /// The foot that came down last goes that far over the ground, and the rest of it with it, so much lower and leaning so far back; the other foot stays where it is. (Back the same way, and up: what it did is undone.)
+    pub fn slips(&mut self, s: &mut Score, t: f32, long: f32, out: Vec3, low: f32, back: f32) -> f32 {
+        const N: usize = 6;
+        let i = 1 - self.next;
+        let (from, yaw) = self.feet[i];
+        let (c0, low0) = (self.at, self.low);
+        for n in 1..=N {
+            let u = Ease::Soft.at(n as f32 / N as f32);
+            let mut feet = self.feet.map(|(p, y)| (p, y, 0.0));
+            feet[i] = (from + out * u, yaw, if low > low0 { 30.0 * u } else { 30.0 * (1.0 - u) });
+            self.low = low0 + (low - low0) * u;
+            self.stance(s, t + long * (n - 1) as f32 / N as f32, long / N as f32, c0 + out * 0.42 * u, self.yaw, feet);
+        }
+        self.feet[i] = (from + out, yaw);
+        self.at = c0 + out * 0.42;
+        self.leans(s, t, long, -back);
         t + long
     }
     /// It is somewhere in the air, with nothing under its feet: so much of its weight is off them that its legs hang.
@@ -481,6 +518,63 @@ impl<'a> Acts<'a> {
         let w = hanging(i == 1, 0.0);
         self.glove(s, i, back + 1.05, 0.55, w, Ease::Soft);
         back + 0.5
+    }
+    /// How a hand has the hat by its brim, on its chest, while it looks ahead: that much higher, and tilted so far. `side`: 0 its left.
+    fn brim(&self, side: usize, up: Vec3, deg: f32) -> Affine3A {
+        let x = if side == 1 { 1.0 } else { -1.0 };
+        Affine3A::from_translation(V(x * 0.108, NECK + 0.066 + 0.168 + 0.012 - 0.03, -0.128) + up) * Affine3A::from_quat(Quat::from_rotation_x(deg.to_radians())) * gloves::wrist([x * 0.050, -0.060, -0.100], [-x * 0.36, 0.72, 0.59], [-x * 0.10, 0.60, 0.79])
+    }
+    /// It takes its hat off with its left hand, and has it before its chest from then on. Says when it is there.
+    pub fn takes_hat_off(&mut self, s: &mut Score, t: f32) -> f32 {
+        self.free[0] = false;
+        self.looks_ahead(s, t - 0.2, 0.5);
+        self.shape(s, 0, t, 0.4, &hands::pinch(0.045));
+        let w = self.brim(0, Vec3::ZERO, 0.0);
+        self.glove(s, 0, t + 0.62, 0.62, w, Ease::Soft);
+        self.shape(s, 0, t + 0.56, 0.12, &hands::pinch(0.012));
+        s.sound(t + 0.64, "arm.mill.hat", Spot::On(self.hat, Vec3::ZERO), 0.4, 1.0);
+        // (from here on it lies in the hand: where it was made is on its head, and the hand is where that is)
+        let hat = Affine3A::from_translation(V(0.0, EGG + 0.168, 0.004));
+        self.g[0].has(s, self.rig, self.hat, w.inverse() * hat, t + 0.66);
+        let up = self.brim(0, V(-0.02, 0.12, -0.05), 14.0);
+        self.glove(s, 0, t + 1.05, 0.38, up, Ease::Soft);
+        let held = gloves::wrist([-0.10, 0.10, -0.30], [0.62, 0.30, 0.10], [0.0, -0.35, 0.94]);
+        self.glove(s, 0, t + 1.85, 0.75, held, Ease::Soft);
+        t + 1.85
+    }
+    /// And puts it on again.
+    pub fn puts_hat_on(&mut self, s: &mut Score, t: f32) -> f32 {
+        self.looks_ahead(s, t - 0.2, 0.5);
+        let up = self.brim(0, V(-0.02, 0.12, -0.05), 14.0);
+        self.glove(s, 0, t + 0.80, 0.80, up, Ease::Soft);
+        let w = self.brim(0, Vec3::ZERO, 0.0);
+        self.glove(s, 0, t + 1.20, 0.38, w, Ease::Soft);
+        s.returns(self.rig, self.hat, t + 1.20, 0.05, Ease::Line, [0.0; 3]);
+        s.sound(t + 1.20, "arm.mill.hat", Spot::On(self.hat, Vec3::ZERO), 0.35, 0.85);
+        self.shape(s, 0, t + 1.24, 0.15, &hands::pinch(0.05));
+        self.h[0].t = self.h[0].t.max(t + 1.30);
+        self.free[0] = true;
+        let w = hanging(false, 0.0);
+        self.glove(s, 0, t + 1.90, 0.6, w, Ease::Soft);
+        t + 1.35
+    }
+    /// It has slipped forward: one hand goes up and puts it straight.
+    pub fn straightens_hat(&mut self, s: &mut Score, t: f32) -> f32 {
+        let i = if self.free[1] { 1 } else { 0 };
+        self.looks_ahead(s, t - 0.3, 0.5);
+        self.shape(s, i, t, 0.4, &hands::pinch(0.045));
+        let low = self.brim(i, V(0.0, -0.012, -0.020), -13.0);
+        self.glove(s, i, t + 0.75, 0.75, low, Ease::Soft);
+        self.shape(s, i, t + 0.70, 0.12, &hands::pinch(0.012));
+        let w = self.brim(i, Vec3::ZERO, 0.0);
+        self.glove(s, i, t + 1.20, 0.38, w, Ease::Soft);
+        for d in [Dof::Z, Dof::RX] { s.go(self.hat, d, t + 0.82, 0.38, 0.0, Ease::Soft); }
+        s.sound(t + 1.18, "arm.mill.hat", Spot::On(self.hat, Vec3::ZERO), 0.35, 0.9);
+        self.shape(s, i, t + 1.24, 0.15, &hands::pinch(0.05));
+        self.h[i].t = self.h[i].t.max(t + 1.30);
+        let w = hanging(i == 1, 0.0);
+        self.glove(s, i, t + 1.90, 0.6, w, Ease::Soft);
+        t + 1.35
     }
     /// The card comes out of its breast pocket, stays long enough to be read by whoever is slow, and goes in again.
     pub fn card(&self, s: &mut Score, t: f32, again: bool, stays: f32) {

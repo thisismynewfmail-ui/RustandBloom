@@ -58,6 +58,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [where androids are made, kept and taken apart](systems/androids-places.md) ·
 [the scrap works: who comes in, what is done to them, and where they come out again](systems/scrap-works.md) ·
 [the great works of the capitals: one hall, two walls that move](systems/great-works.md) ·
+[what is made in them is tried, signed and handed over](systems/tried-and-handed-over.md) ·
 [machines that run on somebody's head, and somebody made a second time](systems/machines-with-heads.md) ·
 [things with somebody in them, and things that were a part of somebody](systems/things-with-somebody-in-them.md) ·
 [machines that move, and take hold of somebody](systems/machines-that-move.md) ·
