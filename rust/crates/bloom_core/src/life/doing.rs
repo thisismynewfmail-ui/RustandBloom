@@ -470,10 +470,11 @@ impl Stage {
     }
 
     /// For photographs, and for whoever goes through all that there is: the one that is nearest to a place does that now, whoever is to have asked for it, and whether anybody would.
-    /// Which one that is, and how long it takes. (Somebody who is there goes up to it and asks for it as anybody would, and pays, if that is what it is.)
+    /// Which one that is, and how long it takes. (Somebody who is there goes up to it and asks for it as anybody would, and pays, if that is what it is.) `sale#1234`: that one, and not the nearest.
     pub fn has_it_do(&mut self, near: Vec3, by: Id, what: &str) -> Option<(u32, f32)> {
         let far = |q: &Prop| (Vec3::from(q.pos) - near).length();
-        let q = self.about(near, 16.0, 6.0, |q| berths::make_of(q.kind).is_some()).into_iter().min_by(|a, b| far(a).total_cmp(&far(b)))?;
+        let (what, only) = what.split_once('#').map_or((what, None), |(a, b)| (a, b.parse::<u32>().ok()));
+        let q = self.about(near, if only.is_some() { 32.0 } else { 16.0 }, 6.0, |q| berths::make_of(q.kind).is_some() && only.is_none_or(|i| q.id == i)).into_iter().min_by(|a, b| far(a).total_cmp(&far(b)))?;
         let make = berths::make_of(q.kind)?;
         let known = TIMES.iter().filter(|t| t.0 == make || t.0.is_empty()).flat_map(|t| t.1).find(|o| o.0 == what).map(|o| o.0);
         let what = known.or((what == "choose" && make == "rack").then_some("choose"))?;

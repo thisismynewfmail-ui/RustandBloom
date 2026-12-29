@@ -592,7 +592,8 @@ impl Heads {
             let mut d = vdict! { "prop" => o.prop as i64, "make" => o.make.id, "at" => conv::v3(o.pos), "yaw" => o.at.to_scale_rotation_translation().1.to_euler(glam::EulerRot::YXZ).0, "dist" => (o.pos - at).length(), "ready" => o.rig.is_some(), "places" => berths::sockets(o.kind) as i64, "state" => o.state, "who" => &who, "what" => "" };
             if let Some(r) = &o.running {
                 let served = r.score.cues.iter().find(|c| matches!(c.what, What::Deed(bloom_mill::score::Deed::Serve(0)))).map_or(-1.0, |c| c.t);
-                for (k, x) in [("t", r.t), ("long", r.score.long), ("serves", served)] { d.set(k, x); }
+                // (`t` by the clock of whoever goes through it, and `shown` by that of the picture, which is kept to it)
+                for (k, x) in [("t", r.doing.t), ("shown", r.t), ("long", r.score.long), ("serves", served)] { d.set(k, x); }
                 d.set("what", r.doing.what);
                 for (k, x) in [("by", r.doing.by), ("head", r.doing.head), ("place", r.doing.place as u32), ("turn", r.doing.turn)] { d.set(k, x as i64); }
             }
@@ -613,6 +614,35 @@ impl BloomWorld {
     fn heads_ready(&self) -> VarDictionary {
         let (works, machines) = self.works.count();
         vdict! { "each" => &self.heads.each(self.play.pos), "works" => works as i64, "machines" => machines as i64, "standing" => self.heads.standing() as i64, "near" => self.heads.count() as i64, "ready" => self.heads.ready(), "t" => self.heads.how_far(self.play.pos), "pages" => self.heads.floor.pages() as i64, "sent" => self.heads.floor.sent as i64, "k_triangles" => self.heads.floor.weighs().0 as i64, "k_seen" => self.heads.floor.weighs().1 as i64, "heaviest" => self.heads.floor.weighs().2.as_str() }
+    }
+    /// For whoever goes about and puts a hand to all of them (`drill_attended.gd`): every place for a head in a town, on its streets and in its houses; which make that is, where whoever is in it has
+    /// their neck, which way they look, where one stands before it, and who that is, if anybody is in it. `culture`: of that people's towns the one in which there are most sorts of them.
+    #[func]
+    fn heads_about(&self, culture: i64) -> VarArray {
+        let Some(land) = self.land.clone() else { return VarArray::new() };
+        let modern = |c: u8| matches!(c, bloom_core::civ::style::METRO | bloom_core::civ::style::KURO);
+        let of = |ti: u16| -> Vec<berths::Place> {
+            let t = &land.towns[ti as usize];
+            if modern(t.culture) { return berths::of_town(&land, ti, 8000) }
+            // (with everybody else there is one in a rich man's house, or at the fair)
+            berths::in_street(t).into_iter().chain(t.lots.iter().enumerate().filter(|(i, l)| l.order.tier >= 2 && land.stands((ti, *i as u16))).take(160).flat_map(|(i, _)| berths::in_house(&land.raise(ti, i as u16), i as u16))).collect()
+        };
+        let mut towns: Vec<u16> = land.history.living().filter(|h| h.culture as i64 == culture && land.towns.get(h.id as usize).is_some_and(|t| !t.lots.is_empty())).map(|h| h.id).collect();
+        towns.sort_by_key(|t| std::cmp::Reverse(land.towns[*t as usize].lots.len()));
+        let sorts = |v: &[berths::Place]| v.iter().map(|q| q.kind).collect::<std::collections::BTreeSet<_>>().len();
+        let Some((ti, v)) = towns.into_iter().take(if modern(culture.clamp(0, 255) as u8) { 3 } else { 6 }).map(|t| (t, of(t))).max_by_key(|x| (sorts(&x.1), x.1.len().min(400))) else { return VarArray::new() };
+        let name = land.history.places[ti as usize].name.clone();
+        self.stage(|st| {
+            v.iter().map(|q| {
+                let who = st.soc.whoever_is_in(q.prop).into_iter().find(|w| w.0 == q.place).map_or(0, |w| w.1);
+                let f = Vec3::new(-q.yaw.sin(), 0.0, -q.yaw.cos());
+                let foot = Vec3::from(q.at) - Vec3::Y * berths::seat_at(q.kind, q.place).translation.y;
+                vdict! {
+                    "make" => berths::make_of(q.kind).unwrap_or(""), "prop" => q.prop as i64, "place" => q.place as i64, "at" => conv::v3(q.at.into()), "look" => conv::v3(f), "stand" => conv::v3(foot + f * 1.5), "tier" => q.tier as i64, "town" => name.as_str(),
+                    "lot" => q.lot.map_or(Vector2i::new(-1, -1), |l| Vector2i::new(ti as i32, l as i32)), "who" => who as i64, "on" => who != 0 && st.soc.p(who).wakeful(),
+                }.to_variant()
+            }).collect::<VarArray>()
+        }).unwrap_or_default()
     }
     /// For photographs, and for whoever goes through all that there is: whichever is nearest does that now (`Choice::id`). `by` is who has asked for it: 0 nobody, 1 the player. Says how
     /// long that will take; nought, if it cannot be had.
