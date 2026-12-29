@@ -555,6 +555,37 @@ fn a_price_comes_down_or_it_does_not() {
     assert!(fits > 3, "{fits} things can be tried on");
 }
 
+/// Whoever goes from one of the two houses to the other finds it at work. (What had just been said in the first was looked for in the second, which has one station less, and everything stood still from
+/// then on, in the whole world.)
+#[test]
+fn one_can_go_from_the_one_house_to_the_other() {
+    let (mut st, l, g) = at(0, "header");
+    let at_kuro = |s: &Society, l: &Place| s.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == crate::civ::style::KURO;
+    let other = st.soc.lots.keys().copied().filter(|l| st.soc.arch(*l) == crate::civ::arch::RECYCLER && st.soc.land.stands(*l) && at_kuro(&st.soc, l)).min().expect("the other house");
+    let h = a_mill(&mut st.soc, other);
+    assert!(h.posts.len() < g.posts.len(), "{} stations and {}", h.posts.len(), g.posts.len());
+    st.soc.works.mills.told = (0..g.posts.len() as St).map(|s| (s, 1, 0)).collect();
+    st.soc.works.mills.watched = Some(other);
+    seconds(&mut st, other, 3.0);
+    assert!(st.soc.works.mills.told.iter().all(|t| (t.0 as usize) < h.posts.len()) && l != other);
+}
+
+/// Whoever waits for the scales does so in the hall, everybody in a place of their own, and not in the door, where whoever comes in from the street would have to climb over them.
+#[test]
+fn nobody_waits_in_the_door() {
+    for house in 0..2 {
+        let (mut st, l, _) = at(house, "weigh");
+        for _ in 0..9 { let id = somebody(&mut st.soc, l.0, Class::Basic); st.soc.sent_to_the_yard(id, 0, l); }
+        let (room, hall) = (st.soc.the_house_stands(l).expect("it stands").inverse(), crate::civ::own::mill::numbers::house(house as u8).intake);
+        let all: Vec<glam::Vec3> = mill(&st, l).gate.iter().filter(|a| a.who != 0).map(|a| room.transform_point3(glam::Vec3::from(st.soc.whereabouts(a.who)))).collect();
+        assert!(all.len() > 4, "only {} of them have stayed", all.len());
+        for (i, p) in all.iter().enumerate() {
+            assert!(p.x > hall.0 as f32 + 1.2 && p.x < hall.2 as f32 - 0.2 && p.z > hall.1 as f32 + 1.2 && p.z < hall.3 as f32 - 0.2 && (p.y - 1.0).abs() < 0.1, "house {house}: {p} is not in the hall");
+            for q in &all[..i] { assert!((*p - *q).length() > 0.35, "house {house}: two of them stand at {p}"); }
+        }
+    }
+}
+
 /// Whoever has not been called up to the scales yet has only to turn round: thought better of, and paid for, they stand beside one again and come along. If one asks for them from below they wait
 /// upstairs. And as long as they stand there it is on their card what whoever signed has had written down.
 #[test]

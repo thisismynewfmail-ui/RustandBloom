@@ -26,6 +26,7 @@ var lot := Vector2i.ZERO
 var house := {}  # the lot it stands on
 var black := false
 var doors := 0  # opened on the way
+var _now := 0.0
 
 
 func _init(drill: Node) -> void:
@@ -86,7 +87,9 @@ func _before(st: String) -> bool:
 				game.player.look_at_point(k["stand"] + ways[n % 4] * 0.8 + Vector3(0, 1.25 if n < 4 else 0.9, 0))
 				await game.get_tree().process_frame
 				# (what one has looked at last is in one's eyes for a moment longer)
-				if i > 1 and _is_a_desk():
+				if i < 2:
+					game.player.aimed = {}
+				elif _is_a_desk():
 					return true
 			by = game.player.aimed.get("name", "nothing")
 	d._because("before the desk of %s one sees only %s" % [st, by])
@@ -142,7 +145,8 @@ func _reads(what: String) -> void:
 	var ok: bool = await d._until(func(): return game.screen != null and String(game.screen.name) == "pages" and game.screen.age > 0.3, 4.0)
 	d._check("the %s can be read: %s: %s" % [what, game.screen.title if ok else "nothing opens", String(game.screen.text).replace("\n", " / ") if ok else ""], ok and String(game.screen.text).length() > 20 and not String(game.screen.text).contains("{"))
 	if ok:
-		await _shuts("the " + what)
+		await d._press("menu")
+		d._check("and with %s it goes back into the bag" % Prefs.hint("menu"), await d._until(func(): return game.screen != null and String(game.screen.name) == "bag", 3.0))
 	game.shut_all()
 
 
@@ -184,18 +188,24 @@ func _says() -> String:
 	return String(game.screen.get("said")) if game.screen else ""
 
 
-## So many seconds of the house's own time, as fast as this machine can.
-func _on(secs: float, until := Callable()) -> void:
+## So many seconds of the house's own time, as fast as this machine can. How many it has been.
+func _on(secs: float, until := Callable()) -> float:
 	w.live(true, 20.0)
-	var from: float = d._hour()
-	var t := 0.0
-	while t < secs:
+	var from := _clock()
+	while _clock() - from < secs:
 		await d._wait(0.25)
-		# (a second of it is as long as a minute of the world is to that)
-		t = fposmod(d._hour() - from, 24.0) * 60.0 / _pace()
 		if until.is_valid() and until.call():
 			break
 	w.live(true, EASY)
+	return _clock() - from
+
+
+## What the clock of the house says, in seconds. (A second of it is as long as a minute of the world is to that.)
+func _clock() -> float:
+	var me: Dictionary = w.me()
+	if me.has("t"):
+		_now = float(me["t"]) / 60.0 / _pace()
+	return _now
 
 
 ## How many of the world's minutes go by in a second.
@@ -243,7 +253,8 @@ func _mill_door() -> void:
 	# ---- from the pavement to the scales
 	var desk: Vector3 = w.works_spot(w.works_desk(lot, "weigh")["stand"], true)
 	var door: Vector3 = w.works_spot(house["entry"], true)
-	w.player_at(w.works_spot(Vector3(door.x, 1.0, door.z - 3.0), false) + Vector3(0, 0.1, 0))
+	w.player_at(w.settle(w.works_spot(Vector3(door.x, 1.7, door.z - 3.0), false)))
+	await d._until(w.player_ready, 30.0)
 	await d._wait(0.3)
 	var off := await _walk([Vector3(door.x, 1.0, door.z + 2.0), Vector3(door.x, 1.0, 4.5), Vector3(desk.x, 1.0, desk.z - 0.5)])
 	d._check("one walks in from the street, up to the scales (%.1f m from them, %d doors)" % [w.player_spot().distance_to(w.works_spot(desk, false)), doors], off == 0.0)
@@ -263,14 +274,15 @@ func _mill_map() -> void:
 	if not await _come():
 		return
 	# ---- one floor more every time one has been on one more
-	var was := -1
-	for st: String in ["weigh", "header", "cuber"]:
+	var was := 0
+	for st: String in ["header", "cuber"]:
 		var on: Vector3 = w.works_desk(lot, st)["stand"]
 		w.player_at(on + Vector3(0, 0.06, 0))
 		await d._until(w.player_ready, 30.0)
-		await d._until(func(): return int(w.works_known(-1).get("floor", 99)) == roundi(w.works_spot(on, true).y - 1.0) and w.works_known(-1)["floors"].size() > was, 6.0)
+		var here: int = w.works_house(int(black))["posts"].filter(func(q): return q["id"] == st)[0]["floor"]
+		await d._until(func(): return int(w.works_known(-1).get("floor", 99)) == here, 6.0)
 		var k: Dictionary = w.works_known(-1)
-		d._check("before %s one has been on %d floors of %s: %s" % [st, k.get("floors", []).size(), k.get("name", "nothing"), k.get("floors", [])], k.get("floors", []).size() > was and k.has("here"))
+		d._check("before %s, on the floor of %d, one has been on %d floors of %s: %s" % [st, here, k.get("floors", []).size(), k.get("name", "nothing"), k.get("floors", [])], here in Array(k.get("floors", [])) and k.has("here") and int(k["floor"]) == here)
 		was = k.get("floors", []).size()
 	await d._press("map")
 	if d._check("%s opens the map" % Prefs.hint("map"), await d._until(func(): return game.screen != null and String(game.screen.name) == "map" and game.screen.age > 0.4, 6.0)):
@@ -291,9 +303,14 @@ func _mill_map() -> void:
 	await d._press("map")
 	if d._check("from the street as well", await d._until(func(): return game.screen != null and String(game.screen.name) == "map" and game.screen.age > 0.4, 6.0)):
 		var m: Screen = game.screen
-		d._check("%s is on it, folded up" % m._mill.get("name", "nothing"), not m._mill.is_empty() and not (m._below != null and m._below.visible))
+		d._check("%s is on it, and not oneself" % m._mill.get("name", "nothing"), not m._mill.is_empty() and not m._mill.has("here"))
+		# (folded up or not as one has left it)
+		var open: bool = m._below != null and m._below.visible
 		await d._click("works")
-		d._check("and unfolds", await d._until(func(): return m._below != null and m._below.visible and m._below.known.size() == was, 2.0))
+		d._check("it folds and unfolds", await d._until(func(): return m._below != null and m._below.visible != open, 2.0))
+		if open:
+			await d._click("works")
+		d._check("with the floors that one has been on", await d._until(func(): return m._below.visible and m._below.known.size() == was, 2.0))
 		await _shuts("the map")
 	# ---- the handbook
 	game.open("help", {"page": 6})
@@ -326,21 +343,21 @@ func _mill_keeper() -> void:
 		var at: Vector3 = w.works_spot(w.works_house(int(black))["posts"].filter(func(x): return x["id"] == q[0])[0]["at"], false)
 		w.player_at(w.settle(at + Vector3(0, 0.4, 0)))
 		await d._until(w.player_ready, 30.0)
-		var them := 0
-		await d._wait(0.5)
-		for f: Dictionary in w.faces(12.0):
-			var role := String(w.person(int(f["id"])).get("role", ""))
-			if them == 0 and role.to_lower().contains("keep") and not w.droid(int(f["id"])).has("class"):
-				them = int(f["id"])
-			d._because("%s: %s, %s, %.1f m" % [f["name"], role, f["doing"], w.feet_of(int(f["id"])).distance_to(w.player_spot())])
-		if them == 0:
+		var them := [0]
+		await d._until(func():
+			for f: Dictionary in w.faces(8.0):
+				# (and not whoever has come to buy something)
+				if them[0] == 0 and f["doing"] == "working" and w.person(int(f["id"])).get("role", "") == "shopkeeper" and "Trade" in Array(w.verbs_for(int(f["id"]))):
+					them[0] = int(f["id"])
+			return them[0] > 0, 4.0)
+		if them[0] == 0:
 			d._because("nobody stands behind the counter of %s at %s" % [q[0], game.hud.me["time"]])
 			continue
-		game.meet(them)
+		game.meet(them[0])
 		await d._until(func(): return game.screen != null and game.screen.age > 0.4 and game.screen.get("talk") != null and not game.screen.talk.get("choices", []).is_empty(), 12.0)
 		var said: Array = game.screen.talk.get("choices", []).map(func(c): return c["ask"]) if game.screen else []
 		await d._click("do_trade")
-		d._check("whoever trades with %s has the page of that counter (%s)" % [w.person(them).get("name", ""), said], await d._until(func(): return game.screen != null and String(game.screen.name) == q[1] and game.screen.age > 0.3 and game.screen.d.size() > 0, 6.0))
+		d._check("whoever trades with %s has the page of that counter (%s)" % [w.person(them[0]).get("name", ""), said], await d._until(func(): return game.screen != null and String(game.screen.name) == q[1] and game.screen.age > 0.3 and game.screen.d.size() > 0, 6.0))
 		if game.screen:
 			await _shuts("the page")
 		game.shut_all()
@@ -613,12 +630,19 @@ func _lever(s: Screen, st: String, o: String, n: int) -> bool:
 		d._check("%s, %s: what it prints says what is being done: %s" % [st, l["name"], slip], false)
 	if n == 0:
 		await _in_the_middle(s, st)
-	await _on(long + 20.0, func(): return s.d.get("state", "") in ["idle", "waits", "stuck"])
+	# (what comes of each of them in the end is seen to in `life/mill/counters.rs`, where a minute costs nothing; here one waits for a few)
+	if n > 0 or not (st in ["header", "interview", "cuber"] or game.args.has("ends")):
+		return true
+	var turn := int(s.d.get("slip", {}).get("turn", 0))
+	# (and the house begins with the next one as soon as it can)
+	var over := func(): return s.d.get("state", "") in ["idle", "waits", "stuck"] or int(s.d.get("slip", {}).get("turn", 0)) != turn
+	await _on(long + 20.0, over)
 	if s.d["state"] == "stuck":
 		await d._click("jam1")
-		await _on(8.0, func(): return s.d.get("state", "") in ["idle", "waits"])
+		await _on(8.0, func(): return s.d.get("state", "") != "stuck")
+		await _on(long + 20.0, over)
 	var after := _how(int(it.get("lot", 0)))
-	d._check("%s, %s: %.0f s; %s%s" % [st, l["name"], long, it.get("name", "nobody"), "" if after == "" else "\n             before: %s\n             after:  %s" % [before, after]], s.d["state"] in ["idle", "waits"] and absf(_coins() - had) < 0.01)
+	d._check("%s, %s: %.0f s; %s%s" % [st, l["name"], long, it.get("name", "nobody"), "" if after == "" else "\n             before: %s\n             after:  %s" % [before, after]], over.call() and absf(_coins() - had) < 0.01)
 	return true
 
 
@@ -664,7 +688,9 @@ func _in_the_middle(s: Screen, st: String) -> void:
 		d._check("%s: \"%s\": %s" % [st, s.d["jam"]["ways"][way]["name"], _says()], ok)
 		if w.works_desk(lot, st)["state"] == "stuck":
 			await d._click("jam0")
-			d._check("%s: then the bar: %s" % [st, _says()], await d._until(func(): return w.works_desk(lot, st)["state"] != "stuck", 8.0))
+			ok = await d._until(func(): return w.works_desk(lot, st)["state"] != "stuck", 8.0)
+			await d._wait(0.1)
+			d._check("%s: then the bar: %s" % [st, _says()], ok)
 
 
 # ------------------------------------------------------------- the Store
@@ -847,13 +873,10 @@ func _mill_wall() -> void:
 	d._check("had back, for %.2f: %s" % [had - _coins(), _says()], absf(had - _coins() - costs) < 0.02 and not s.bad)
 	await d._click("back")
 	d._check("and once is enough: %s" % _says(), s.bad and absf(had - _coins() - costs) < 0.02)
-	var t := 0.0
-	var from: float = d._hour()
-	await _on(1500.0, func(): return int(w.droid(who).get("owner", 0)) == 1)
-	t = fposmod(d._hour() - from, 24.0) * 60.0 / _pace()
+	var t := await _on(1500.0, func(): return int(w.droid(who).get("owner", 0)) == 1)
 	d._check("they come up over the scales after %.0f seconds: %s, %s" % [t, w.droid(who).get("where", ""), w.droid(who).get("whose", "")], int(w.droid(who).get("owner", 0)) == 1)
 	d._check("what hung round their neck is in the bag", _bag(func(x): return x["name"] == "docket on a wire").size() == 1)
-	d._check("and it was said: %s" % " / ".join(game.hud.notes.rows.map(func(r): return r["text"])), game.hud.notes.rows.any(func(r): return String(r["text"]).contains(_name(who))))
+	d._check("and it was said: %s" % " / ".join(game.hud.notes.rows.map(func(r): return r["text"])), await d._until(func(): return game.hud.notes.rows.any(func(r): return String(r["text"]).contains(_name(who))), 6.0))
 	var _unused := next
 	# ---- whole again: a head on the wall
 	await _together(s)
@@ -915,6 +938,7 @@ func _pulls(s: Screen) -> void:
 	await d._click("all")
 	d._check("all of it stands: %s" % _says(), w.works_tally(lot)["all_still"] and w.works_desk(lot, "header")["state"] == "dark" and w.works_desk(lot, "cuber")["state"] == "dark")
 	await d._wait(0.4)
+	await d._click("byname")
 	s.words = "anybody"
 	await d._click("turn")
 	d._check("and then the wall does not turn either: %s" % _says(), s.bad)
@@ -970,7 +994,7 @@ func _mill_follow() -> void:
 		return
 	s._open(no)
 	var secs := float(game.args.get("secs", "900"))
-	var from: float = d._hour()
+	var from := _clock()
 	var was := ""
 	var n := 0
 	var wrong := []
@@ -978,7 +1002,7 @@ func _mill_follow() -> void:
 	w.live(true, 12.0)
 	while t < secs:
 		await d._wait(0.3)
-		t = fposmod(d._hour() - from, 24.0) * 60.0 / _pace()
+		t = _clock() - from
 		var c: Dictionary = w.works_card(lot, no)
 		if c.is_empty():
 			wrong.append("there is no page any more")

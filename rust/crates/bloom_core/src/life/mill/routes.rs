@@ -6,12 +6,13 @@
 //!
 //! What it earns and what it gives are numbers (`Rules::price`), and nobody lives by carrying the same arm from one counter to the other: that is seen to in `works.rs`.
 
-use super::{key, Arrival, Bulk, Cargo, Dial, Id, It, Lever, Load, Mill, Order, Place, Spot, Step, GATE};
+use super::{key, place_of, Arrival, Bulk, Cargo, Dial, Id, It, Lever, Load, Mill, Order, Place, Spot, Step, GATE};
 use crate::civ::arch::{Cat, ARCHES, RECYCLER, TOWN_HALL};
 use crate::civ::own::machina::RECLAIM_YARD;
 use crate::droid::{Berth, Change, Class, Limb, Lump, Past, Seat};
 use crate::life::double::{Form, Kind};
 use crate::life::item::{Stack, SCRAP};
+use crate::life::live::yaw_of;
 use crate::life::person::{Deed, Memory, Person, Post, Role, PLAYER};
 use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
@@ -25,9 +26,12 @@ use bloom_mill::flow::{circuit, Graph, Ms, St, Tok, Where, BEAT};
 use bloom_mill::score::Voice;
 use bloom_mill::station;
 use bloom_mill::works::{Docket, Errand, Left, Letter, Offer, What};
+use glam::Vec3;
 
 /// For so long the hooter goes on in everybody's ears; and so long whoever chews at the jaws has their dinner.
 const DINNER: Ms = 40_000;
+/// Where the first of those stands who wait in the hall of either house, in the house's own room, metres: the others stand behind them, four in a row, between the scales and the way to the counter.
+const WAITS: [(f32, f32); 2] = [(15.6, 3.9), (15.9, 3.9)];
 
 impl Society {
     // ------------------------------------------------------------- over the scales
@@ -97,8 +101,20 @@ impl Society {
         let Some(m) = self.works.mills.at_mut(l) else { return };
         m.gate.push(a);
         if id == 0 { return; }
-        let at = self.entry(l);
+        let at = self.where_they_are_there(id, (key(l), GATE)).map_or(self.entry(l), |p| p.0.into());
         self.is_put_at(id, Berth::Line(key(l), GATE), at);
+    }
+    /// Where somebody is who is in a works, and which way they look: on the Line, or, while they wait in the hall, in a place of their own beside the scales, with an eye on them. (Nobody stands in
+    /// the door, or in anybody else.)
+    pub(in crate::life) fn where_they_are_there(&self, id: Id, (k, t): (u32, u32)) -> Option<(Vec3, f32)> {
+        if t != GATE { return self.where_on_the_line(k, t); }
+        let l = place_of(k);
+        let m = self.works.mills.at(l)?;
+        let n = m.gate.iter().filter(|a| a.who != 0).position(|a| a.who == id).unwrap_or(0);
+        let room = self.the_house_stands(l)?;
+        let (x, z) = WAITS[(m.house == 1) as usize];
+        let at = Vec3::new(x + (n / 4 % 2) as f32 * 0.85, 1.0, z + (n % 4) as f32 * 0.8 + (n / 8 % 2) as f32 * 0.4);
+        Some((room.transform_point3(at), yaw_of(room.transform_vector3(Vec3::NEG_X))))
     }
     /// It is written down as being there; and if anybody is looking, it is seen to go there.
     pub(super) fn is_put_at(&mut self, id: Id, b: Berth, at: [f32; 3]) {

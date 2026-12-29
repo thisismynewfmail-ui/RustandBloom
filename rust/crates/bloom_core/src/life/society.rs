@@ -824,7 +824,7 @@ impl Society {
             // (on a cart: wherever that is)
             return at.into();
         }
-        if let Some((at, _)) = p.droid.as_ref().and_then(|d| d.berth.line()).and_then(|(k, t)| self.where_on_the_line(k, t)) {
+        if let Some((at, _)) = p.droid.as_ref().and_then(|d| d.berth.line()).and_then(|b| self.where_they_are_there(id, b)) {
             // (in a scrap works: wherever the frame is by now, or the cup)
             return at.into();
         }

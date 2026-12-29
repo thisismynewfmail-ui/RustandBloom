@@ -243,7 +243,7 @@ func _pulls(r: Rect2) -> void:
 		_came(world.works_hooter(lot), "steam", "Whoever chews has their dinner. Whoever is in the jaws waits until they have had it."), {"size": 14, "tip": "They are at their dinner." if d.get("dinner", false) else ""})
 	button("books", Rect2(r.position.x + 118, y, 118, 30), "Close the books", func(): _came(world.works_books(lot), "page", "One has them on a sheet of paper."), {"size": 14})
 	var all: bool = d.get("all_still", false)
-	button("all", Rect2(r.position.x + 242, y, r.size.x - 242, 30), "All of it on" if all else "All of it off", func(): _came(world.works_floor(lot, 99, not all), "thud" if not all else "servo"), {"size": 14, "tone": "red"})
+	button("all", Rect2(r.position.x + 242, y, r.size.x - 242, 30), "All of it on" if all else "All of it off", func(): _came(world.works_floor(lot, 99, not all), "thud" if not all else "servo", "It goes on, all of it." if all else "All of it stands still, and whoever is in it hangs there."), {"size": 14, "tone": "red"})
 	# ---- the mains
 	y += 40.0
 	var v: Array = d.get("mains", [])
@@ -258,7 +258,7 @@ func _pulls(r: Rect2) -> void:
 		var t := UI.flow(q["name"], 11, w + 6.0, "label")
 		for j in mini(t.size(), 2):
 			UI.text(self, Vector2(b.get_center().x, y + 46.0 + j * 11.0), t[j], 11, m["edge"].lightened(0.3 if on else 0.0), "label", 1)
-		hot(k, b, func(): _came(world.works_main(lot, i, on), "clunk"), sentence(q["name"]) + (": on" if on else ": off"))
+		hot(k, b, func(): _came(world.works_main(lot, i, on), "clunk", "%s: %s" % [sentence(q["name"]), "there is no current any more." if on else "there is current again."]), sentence(q["name"]) + (": on" if on else ": off"))
 
 
 ## A switch with a blade.
@@ -293,7 +293,7 @@ func _drawing(r: Rect2) -> void:
 		draw_rect(b, Color("3a0c12") if still else Color(0.0, 0.11, 0.09, 0.86))
 		UI.frame(self, b, Color(UI.RED if still else UI.ICE, 0.35 + 0.6 * warm(k)), 1.0)
 		UI.text(self, b.position + Vector2(8, 14), t, 13, Color("ff9aa0") if still else (UI.GLOW if warm(k) > 0.3 else UI.TEXT), "label")
-		hot(k, b, func(): _came(world.works_floor(lot, n, not still), "thud" if not still else "servo", "" if still else "%s stands still." % t), ("Let %s go on" if still else "Stop %s") % f["name"])
+		hot(k, b, func(): _came(world.works_floor(lot, n, not still), "thud" if not still else "servo", ("%s goes on." if still else "%s stands still.") % t), ("Let %s go on" if still else "Stop %s") % f["name"])
 	# ---- what one has one's hand on
 	var i: int = _map.post_at(at)
 	if i >= 0:

@@ -423,7 +423,7 @@ impl Stage {
             }
             // (in a scrap works: wherever the cup is by now, or the belt)
             Berth::Line(k, t) => {
-                if let Some((at, yaw)) = self.soc.where_on_the_line(k, t) {
+                if let Some((at, yaw)) = self.soc.where_they_are_there(a.id, (k, t)) {
                     (l.fall.at, l.fall.turn, l.foot, l.rest) = (at, Quat::from_rotation_y(yaw), at.y, true);
                 }
             }

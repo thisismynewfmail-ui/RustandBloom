@@ -576,7 +576,8 @@ impl Society {
         let mut out = vec![];
         let mut told = std::mem::take(&mut self.works.mills.told);
         let Some(m) = self.works.mills.at(l) else { return };
-        told.retain(|t| m.works.flow.posts[t.0 as usize].run.is_some());
+        // (whoever has come from one house into the other has the numbers of the first with them yet, and it has one station more)
+        told.retain(|t| m.works.flow.posts.get(t.0 as usize).is_some_and(|p| p.run.is_some()));
         for (s, p) in m.works.flow.posts.iter().enumerate() {
             let Some(r) = &p.run else { continue };
             let s = s as St;

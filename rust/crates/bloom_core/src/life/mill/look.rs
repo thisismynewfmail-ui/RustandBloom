@@ -5,10 +5,10 @@
 //! (`Stage` has them as puppets, with [`Berth::Line`](crate::droid::Berth::Line)); limbs, cubes and loads are drawn from here.
 
 use super::victims::mind_of;
-use super::{Bulk, Cargo, Id, It, Mill, Place, Ware};
+use super::{Bulk, Cargo, Id, It, Mill, Place, Ware, GATE};
 use crate::civ::own::mill::layout;
 use crate::droid::Lump;
-use crate::life::live::Live;
+use crate::life::live::{yaw_of, Live};
 use crate::life::society::Society;
 use crate::life::stage::Stage;
 use crate::world::berths;
@@ -256,6 +256,7 @@ impl Stage {
             out(you.x, q.x, w).hypot(out(you.z, q.z, d))
         };
         let now = if !self.you.here { None } else { self.soc.works.mills.all.iter().map(|m| (m.0, far(&self.soc, m.0))).filter(|x| x.1 < NEAR[(was == Some(x.0)) as usize]).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0) };
+        if was != now { self.soc.works.mills.told.clear(); }
         self.soc.works.mills.watched = now;
         self.soc.works.mills.eye = now.map(|_| self.you.eye);
         let Some(l) = now else { return };
@@ -266,8 +267,14 @@ impl Stage {
     }
     /// Whoever hangs on the Line, or stands in something's hands, is where that is by now.
     pub(in crate::life) fn hangs(&self, a: &mut Live, at: (u32, u32), dt: f32) {
-        let Some((to, yaw)) = self.soc.where_on_the_line(at.0, at.1) else { return };
+        let Some((to, yaw)) = self.soc.where_they_are_there(a.id, at) else { return };
         let d = to - a.pos;
+        // (whoever has only just been given up goes over to the others on their own feet, and whoever has the next one before them called moves up)
+        if at.1 == GATE && a.tall > 0.6 && (0.05..12.0).contains(&d.length()) && d.y.abs() < 1.3 {
+            let v = Vec3::new(d.x, 0.0, d.z).normalize_or_zero() * 1.25;
+            (a.pos, a.vel, a.yaw, a.anchored) = (Vec3::new(a.pos.x, to.y, a.pos.z) + v * dt.min(d.length() / 1.25), v, yaw_of(v), true);
+            return;
+        }
         a.vel = if d.length() < 2.0 { d / dt.max(1e-3) } else { Vec3::ZERO };
         (a.pos, a.yaw, a.anchored) = (to, yaw, true);
     }
