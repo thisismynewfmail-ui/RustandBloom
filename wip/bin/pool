@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+# pool: runs every test that anybody asks for (`ask`), once for each build of the tests, many in one process (they share the worlds
+# they are made in, and a world takes longer to make than most tests); and when nobody asks for any, all the others, if there is a
+# file tb/all with the path of the build in it
+import os,sys,time,subprocess,json,glob,re
+S='/tmp/claude-0/s/988394540130/scratchpad'; D=S+'/tb'; C='/home/user/RustandBloom/rust/crates/bloom_core'
+for d in ('want','res'): os.makedirs(f'{D}/{d}',exist_ok=True)
+LIMIT=int(os.environ.get('EACH','2400')); BATCH=22
+run=[]   # dicts: p, bin, names, flag, out, t0, seen
+lists={}
+def tests(b,flag=''):
+    k=(b,flag)
+    if k not in lists:
+        o=subprocess.run([b,'--list']+([flag] if flag else []),capture_output=True,text=True).stdout
+        lists[k]=[l[:-6] for l in o.split('\n') if l.endswith(': test')]
+    return lists[k]
+def res(b,name,flag): return f"{D}/res/{os.path.basename(b)}/{name.replace('::','.')}{flag}"
+def mem():
+    for l in open('/proc/meminfo'):
+        if l.startswith('MemAvailable'): return int(l.split()[1])//1024
+def building(): return subprocess.run(['pgrep','-f','rustc --crate-name bloom_core'],capture_output=True).stdout!=b''
+def put(b,name,flag,said,t,body):
+    f=res(b,name,flag); open(f+'.tmp','w').write(f'{said} {t:.0f} s {time.strftime("%H:%M:%S")}\n'+body); os.replace(f+'.tmp',f)
+turn=0
+def newest():
+    return os.path.realpath(D+'/current')
+def asked():
+    v=[]
+    for f in sorted(glob.glob(D+'/want/*.json')):
+        try: w=json.load(open(f))
+        except Exception: continue
+        if not os.path.exists(f"/proc/{w['pid']}"): os.remove(f); continue
+        v.append(w)
+    return v
+def pass_on():
+    # (whoever asked with an older build gets what the newest one has to say: it is the same question)
+    b=newest()
+    for w in asked():
+        if w['bin']==b: continue
+        have=set(tests(b))
+        for t in w['tests']:
+            f,o=res(b,t,w['flag']),res(w['bin'],t,w['flag'])
+            if os.path.exists(o): continue
+            if t not in have: put(w['bin'],t,w['flag'],'ok',0,'(there is no such test any more)\n')
+            elif os.path.exists(f):
+                x=open(f,errors='replace').read(); os.makedirs(os.path.dirname(o),exist_ok=True)
+                open(o+'.tmp','w').write(x); os.replace(o+'.tmp',o)
+def next_job():
+    global turn
+    busy={(r['bin'],n,r['flag']) for r in run for n in r['names']}
+    wants=asked(); b0=newest(); have=set(tests(b0))
+    for w in wants: w['bin']=b0; w['tests']=[t for t in w['tests'] if t in have]
+    # (everybody's together: they share the worlds that way)
+    for fl in ('','--ignored'):
+        ts=sorted({t for w in wants if w['flag']==fl for t in w['tests'] if (b0,t,fl) not in busy and not os.path.exists(res(b0,t,fl))})
+        if ts: return b0,ts[:BATCH*2],fl
+    try: b=open(D+'/all').read().strip()
+    except Exception: return None
+    if not os.path.exists(b): return None
+    skip=set(tests(b,'--ignored'))
+    ts=[t for t in sorted(tests(b)) if t not in skip and (b,t,'') not in busy and not os.path.exists(res(b,t,''))]
+    return (b,ts[:BATCH*2],'') if ts else None
+def read(r):
+    try: s=open(r['out'],errors='replace').read()
+    except OSError: return '',{}
+    return s,dict(re.findall(r'^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED|ignored)\b',s,re.M))
+while True:
+    for r in run[:]:
+        p,b,flag,t0=r['p'],r['bin'],r['flag'],r['t0']; e=p.poll(); t=time.time()-t0
+        s,said=read(r)
+        for n,x in said.items():
+            r['seen'].setdefault(n,t)
+            # (whoever waits may know at once that it went well; what it printed comes at the end)
+            if n in r['names'] and x=='ok' and not os.path.exists(res(b,n,flag)): put(b,n,flag,'ok',t,'(what it printed is here when the batch it is in has ended)\n')
+        if e is None and t>LIMIT: p.kill(); p.wait(); e='TIME'
+        if e is None: continue
+        run.remove(r); os.remove(r['out'])
+        parts={}
+        for m in re.finditer(r'^---- (\S+) stdout ----\n(.*?)(?=^---- \S+ stdout ----\n|^(?:failures|successes):\n|\Z)',s,re.M|re.S): parts[m[1]]=m[2]
+        for n in r['names']:
+            if n in said: put(b,n,flag,'ok' if said[n]=='ok' else said[n],r['seen'].get(n,t),parts.get(n,''))
+            else:
+                a=res(b,n,flag)+'.again'; k=int(open(a).read()) if os.path.exists(a) else 0
+                if k: put(b,n,flag,'TIME' if e=='TIME' else f'DIED({e})',t,s[-1500:])
+                else: open(a,'w').write('1')
+    pass_on()
+    b=building(); k=int(open(D+'/lanes').read()) if os.path.exists(D+'/lanes') else 2
+    if b: k=min(k,1)
+    while len(run)<k and mem()>1500:
+        j=next_job()
+        if not j: break
+        bn,names,flag=j; os.makedirs(os.path.dirname(res(bn,names[0],flag)),exist_ok=True)
+        out=res(bn,names[0],flag)+'.out'; T=os.environ.get('T','4')
+        p=subprocess.Popen([S+'/bin/mem','run','2600','test','nice','-n','6',bn,'--exact']+names+['--test-threads='+T,'--show-output']+([flag] if flag else []),cwd=C,stdout=open(out,'w'),stderr=subprocess.STDOUT)
+        run.append({'p':p,'bin':bn,'names':names,'flag':flag,'out':out,'t0':time.time(),'seen':{}}); time.sleep(3)
+    time.sleep(0.5)

@@ -1,0 +1,1131 @@
+diff --git a/rust/crates/bloom_mill/src/flow.rs b/rust/crates/bloom_mill/src/flow.rs
+index 1402dff..140941d 100644
+--- a/rust/crates/bloom_mill/src/flow.rs
++++ b/rust/crates/bloom_mill/src/flow.rs
+@@ -9,7 +9,13 @@
+ //! * belts have a gate and not a brake: what is on them slides up to the gate and lies against the next. Only chains of cups and lifts stand as a whole;
+ //! * a siding is entered only if there is room in it; otherwise one goes on round. The Line is a ring with two places for every frame;
+ //! * whoever comes in from the side waits for a gap, and the ring does not wait for them.
++//!
++//! **In a great house** there is more ([`Gears`]), and all of it goes by the beat ([`crate::pulse`]): rings that are never filled, wheels with hooks that turn as a whole, walls on which everybody goes on by a box
++//! in the same moment, gates that shut a track while something rises through it; and at a switch somebody has to say by which way ([`Ask`]). How that moves is in `gears.rs`. In a town works there is none of it, and
++//! nothing here is any different for it.
+ 
++use crate::gears::{Ask, Gears, March, Step, Turn};
++use crate::pulse::Pulse;
+ use serde::{Deserialize, Serialize};
+ use std::collections::VecDeque;
+ 
+@@ -18,13 +24,16 @@ pub type Ms = u64;
+ pub type Um = u32;
+ pub type Tok = u32;
+ pub type St = u8;
+-pub type Tr = u8;
+-/// No station, no way.
+-pub const NO: u8 = 255;
++pub type Tr = u16;
++/// The number of a switch.
++pub type Nd = u16;
++/// No station; and no way.
++pub const NO: St = St::MAX;
++pub const NOWAY: Tr = Tr::MAX;
+ 
+ /// Where a way begins and ends: at a station, or at a switch.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+-pub enum End { At(St), Node(u8) }
++pub enum End { At(St), Node(Nd) }
+ 
+ /// What sort of way it is.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+@@ -45,6 +54,28 @@ pub enum Kind {
+     Line,
+     /// round plates in a slot along the floor: whoever stands on one goes with it
+     Plate,
++    /// from box to box along a wall: whoever is on it hangs at its beginning until the wall moves, and then all go on together ([`Gang`])
++    Drop,
++    /// what is blown through it goes twelve metres in a second
++    Pipe,
++}
++
++/// What may go on a way, where there are carriers of more than one sort: people hang in frames, whatever is being made stands on a table, heads ride in cups.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
++pub enum Car {
++    /// whatever comes
++    #[default]
++    Any,
++    Frame,
++    Table,
++    Both,
++    Cup,
++}
++impl Car {
++    /// Does something of that sort go on such a way?
++    pub fn takes(self, c: Car) -> bool {
++        self == Car::Any || self == c || self == Car::Both && matches!(c, Car::Frame | Car::Table)
++    }
+ }
+ 
+ /// A length of way between two places at which something is decided.
+@@ -73,6 +104,12 @@ pub struct Stretch {
+     pub floor: i8,
+     /// the stations that it goes past and that put something down on it there, if they do not do so at its beginning: which, by which of their ways out (a bit each), and how far along it that is
+     pub mouths: Vec<(St, u8, Um)>,
++    /// what may go on it
++    pub car: Car,
++    /// whoever has to wait for what goes past at its end waits so far before that
++    pub line: Um,
++    /// of a way that goes with the walls: so far along it one comes to the edge, and so far on it falls, or rises. Nothing: it goes level
++    pub fall: [Um; 2],
+ }
+ 
+ /// Who runs a machine.
+@@ -112,14 +149,16 @@ pub struct Graph {
+     /// switch x station: the way that leads there
+     way: Vec<Vec<Tr>>,
+     /// for each switch the way on, for whoever is not called anywhere
+-    on: Vec<Tr>,
++    pub(crate) on: Vec<Tr>,
+     /// for each switch the ring that comes into it, if one does
+-    ring: Vec<Tr>,
++    pub(crate) ring: Vec<Tr>,
++    /// what there is of it only in a great house
++    pub gears: Option<Box<Gears>>,
+ }
+ impl Graph {
+     pub fn new(posts: Vec<Stand>, ways: Vec<Stretch>, nodes: Vec<String>, on: &[(&str, &str)]) -> Graph {
+         let n = nodes.len();
+-        let mut way = vec![vec![NO; posts.len()]; n];
++        let mut way = vec![vec![NOWAY; posts.len()]; n];
+         for s in 0..posts.len() {
+             // (from its door backwards: how far it is from each switch, and by which way one sets out)
+             let mut far = vec![u64::MAX; n];
+@@ -134,10 +173,10 @@ impl Graph {
+                 if !better { break; }
+             }
+         }
+-        let find = |id: &str| ways.iter().position(|t| t.id == id).map_or(NO, |i| i as Tr);
+-        let on = nodes.iter().map(|n| on.iter().find(|o| o.0 == n).map_or(NO, |o| find(o.1))).collect();
+-        let ring = (0..n).map(|k| ways.iter().position(|t| t.main && t.to == End::Node(k as u8)).map_or(NO, |i| i as Tr)).collect();
+-        Graph { posts, ways, nodes, way, on, ring }
++        let find = |id: &str| ways.iter().position(|t| t.id == id).map_or(NOWAY, |i| i as Tr);
++        let on = nodes.iter().map(|n| on.iter().find(|o| o.0 == n).map_or(NOWAY, |o| find(o.1))).collect();
++        let ring = (0..n).map(|k| ways.iter().position(|t| t.main && t.to == End::Node(k as Nd)).map_or(NOWAY, |i| i as Tr)).collect();
++        Graph { posts, ways, nodes, way, on, ring, gears: None }
+     }
+     pub fn find(&self, id: &str) -> Option<St> {
+         self.posts.iter().position(|p| p.id == id).map(|i| i as St)
+@@ -163,12 +202,16 @@ impl Graph {
+         w.mouths.iter().find(|m| m.0 == s).map_or((w.outs, 0), |m| (m.1, m.2.min(w.um)))
+     }
+     /// The way that leads on from a switch to a station, by the shortest way.
+-    pub fn leads(&self, node: u8, to: St) -> Option<Tr> {
+-        Some(self.way[node as usize][to as usize]).filter(|t| *t != NO)
++    pub fn leads(&self, node: Nd, to: St) -> Option<Tr> {
++        Some(self.way[node as usize][to as usize]).filter(|t| *t != NOWAY)
++    }
++    /// The way on from a switch, for whoever is not called anywhere.
++    pub fn goes_on(&self, node: Nd) -> Option<Tr> {
++        Some(self.on[node as usize]).filter(|t| *t != NOWAY)
+     }
+     /// Can one get to a station from the beginning of a way at all?
+     pub fn gets(&self, t: Tr, to: St) -> bool {
+-        match self.ways[t as usize].to { End::At(s) => s == to, End::Node(n) => self.way[n as usize][to as usize] != NO }
++        match self.ways[t as usize].to { End::At(s) => s == to, End::Node(n) => self.way[n as usize][to as usize] != NOWAY }
+     }
+     /// How far it is from the end of a way to the door of a station, in micrometres.
+     pub fn far(&self, t: Tr, to: St) -> Option<u64> {
+@@ -185,7 +228,8 @@ impl Graph {
+     /// What is wrong with it, in words.
+     pub fn check(&self) -> Vec<String> {
+         let mut bad = vec![];
+-        if self.ways.len() > 250 || self.posts.len() > 250 || self.nodes.len() > 250 { bad.push("too much for one house".into()); }
++        // (whoever is built into a station has its number in one byte of their berth, and there are others in it as well)
++        if self.ways.len() > 60_000 || self.posts.len() > 200 || self.nodes.len() > 60_000 { bad.push("too much for one house".into()); }
+         for (i, t) in self.ways.iter().enumerate() {
+             let fit = t.um / t.pitch.max(1) + 1;
+             if t.cap as u32 > fit { bad.push(format!("\"{}\" is to hold {} and has room for {fit}", t.id, t.cap)); }
+@@ -196,11 +240,11 @@ impl Graph {
+         for t in &self.ways { for (s, _, um) in &t.mouths { if *um > t.um || *s as usize >= self.posts.len() { bad.push(format!("somebody is to put something down on \"{}\" where it does not go", t.id)); } } }
+         for (i, p) in self.posts.iter().enumerate() { if self.posts[..i].iter().any(|o| o.id == p.id) { bad.push(format!("there are two called \"{}\"", p.id)); } }
+         for (n, id) in self.nodes.iter().enumerate() {
+-            let out: Vec<_> = self.ways.iter().filter(|t| t.from == End::Node(n as u8)).collect();
++            let out: Vec<_> = self.ways.iter().filter(|t| t.from == End::Node(n as Nd)).collect();
+             if out.is_empty() { bad.push(format!("nothing goes on from switch {id}")); }
+             // (without a way on, whoever is not called anywhere stands there and holds up all the others: only where everybody knows where they are going)
+-            if self.on[n] == NO && out.len() > 1 && self.ring[n] != NO { bad.push(format!("switch {id} is on a ring and has no way on")); }
+-            if !self.ways.iter().any(|t| t.to == End::Node(n as u8)) { bad.push(format!("nothing ever gets to switch {id}")); }
++            if self.on[n] == NOWAY && out.len() > 1 && self.ring[n] != NOWAY { bad.push(format!("switch {id} is on a ring and has no way on")); }
++            if !self.ways.iter().any(|t| t.to == End::Node(n as Nd)) { bad.push(format!("nothing ever gets to switch {id}")); }
+         }
+         bad
+     }
+@@ -278,6 +322,29 @@ pub struct Lane {
+     pub halt: bool,
+     /// whose coming to the door has been told last
+     rang: Tok,
++    /// in a great house: by which way whoever is first goes on, if somebody has said it; the place for them there is kept, and they are on their way over the switch; and whoever waits there has let somebody by already
++    #[serde(skip_serializing_if = "Option::is_none")]
++    pub turn: Option<Tr>,
++    #[serde(skip_serializing_if = "is_not")]
++    pub goes: bool,
++    #[serde(skip_serializing_if = "is_not")]
++    pub(crate) gave: bool,
++}
++impl Lane {
++    /// Whoever is first on it is asked for: once, until somebody asks again.
++    pub(crate) fn asks_for(&mut self, id: Tok) -> bool {
++        std::mem::replace(&mut self.rang, id) != id
++    }
++    pub(crate) fn is_asked_again(&mut self) {
++        self.rang = 0;
++    }
++    /// They are over the switch: whoever is next begins from the beginning.
++    pub(crate) fn is_let_over(&mut self) {
++        (self.turn, self.goes, self.gave, self.rang) = (None, false, false, 0);
++    }
++}
++fn is_not(b: &bool) -> bool {
++    !*b
+ }
+ 
+ /// Something has happened.
+@@ -286,7 +353,7 @@ pub enum Hap {
+     /// five seconds have gone by
+     Beat,
+     /// gone past a switch: whoever hangs there has seen what is at it
+-    Past(Tok, u8),
++    Past(Tok, Nd),
+     /// come to the door of a station, first in the queue: from here one looks in
+     Door(Tok, St),
+     /// it has nothing to do, and there may be something
+@@ -327,19 +394,40 @@ pub struct Flow<C> {
+     /// so many in the hundred faster than it was planned the Line goes just now
+     #[serde(default)]
+     pub rush: u16,
++    /// the beat of the house
++    #[serde(default, skip_serializing_if = "is_usual")]
++    pub pulse: Pulse,
++    /// how the wheels stand, and the walls, in a great house; and is the brake on that holds all the walls
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub wheels: Vec<Turn>,
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub gangs: Vec<March>,
++    #[serde(default, skip_serializing_if = "is_not")]
++    pub brake: bool,
+     #[serde(skip)]
+-    out: VecDeque<Hap>,
++    pub(crate) out: VecDeque<Hap>,
++    /// up to which beat everything has been done that is done on a beat
++    #[serde(default, skip_serializing_if = "is_nought")]
++    pub(crate) beaten: u64,
++    #[serde(skip)]
++    pub(crate) asks: VecDeque<Ask>,
++}
++fn is_usual(p: &Pulse) -> bool {
++    *p == Pulse::default()
++}
++fn is_nought(n: &u64) -> bool {
++    *n == 0
+ }
+ 
+ impl<C> Flow<C> {
+     pub fn new(g: &Graph) -> Flow<C> {
+-        Flow { now: 0, toks: vec![], next_id: 1, posts: vec![Post::default(); g.posts.len()], lanes: vec![Lane::default(); g.ways.len()], power: 255, still: vec![], rush: 0, out: VecDeque::new() }
++        Flow { now: 0, toks: vec![], next_id: 1, posts: vec![Post::default(); g.posts.len()], lanes: vec![Lane::default(); g.ways.len()], power: 255, still: vec![], rush: 0, pulse: Pulse::default(), wheels: vec![], gangs: vec![], brake: false, out: VecDeque::new(), beaten: 0, asks: VecDeque::new() }
+     }
+ 
+     // ------------------------------------------------------------- who is where
+ 
+     // (they stand in the order of their numbers: found by halves)
+-    fn at(&self, id: Tok) -> Option<usize> {
++    pub(crate) fn at(&self, id: Tok) -> Option<usize> {
+         self.toks.binary_search_by_key(&id, |t| t.id).ok()
+     }
+     pub fn get(&self, id: Tok) -> Option<&Token<C>> {
+@@ -368,13 +456,27 @@ impl<C> Flow<C> {
+     pub fn lift(&mut self, id: Tok) -> Where {
+         let was = self.tok(id).at;
+         match was {
+-            Where::On(t) => { let l = &mut self.lanes[t as usize]; l.q.retain(|q| q.0 != id); if l.rang == id { l.rang = 0; } }
++            Where::On(t) => {
++                let l = &mut self.lanes[t as usize];
++                let first = l.q.first().is_some_and(|q| q.0 == id);
++                l.q.retain(|q| q.0 != id);
++                if l.rang == id { l.rang = 0; }
++                if first { self.is_off(t); }
++                self.unhooks(id);
++            }
+             Where::In(s) => if let Some(r) = &mut self.posts[s as usize].run { for t in &mut r.toks { if *t == id { *t = 0; } } r.things.retain(|t| t.1 != id); },
+             _ => {}
+         }
+         self.tok_mut(id).at = Where::Floor;
+         was
+     }
++    /// Whoever was first on such a way has been lifted off it: if they had been let over the switch already, the place that was kept for them behind it is free again.
++    fn is_off(&mut self, t: Tr) {
++        let l = &mut self.lanes[t as usize];
++        let (to, went) = (l.turn.take(), std::mem::take(&mut l.goes));
++        l.gave = false;
++        if let (Some(to), true) = (to, went) { self.lanes[to as usize].owed -= 1; }
++    }
+     /// Whoever is kept at a station, by place.
+     pub fn kept(&self, s: St) -> impl Iterator<Item = (u16, &Token<C>)> {
+         self.toks.iter().filter_map(move |t| match t.at { Where::Kept(q, n) if q == s => Some((n, t)), _ => None })
+@@ -513,11 +615,14 @@ impl<C> Flow<C> {
+ 
+     fn soonest(&self, g: &Graph) -> Ms {
+         let mut dt = (self.now / BEAT + 1) * BEAT - self.now;
++        let gears = g.gears.as_deref();
++        if let Some(q) = gears { dt = dt.min(self.is_due(g, q)); }
+         for (i, l) in self.lanes.iter().enumerate() {
+-            if l.q.is_empty() || !self.moves(g, i) { continue; }
++            if l.q.is_empty() || !self.moves(g, i) || gears.is_some_and(|q| q.goes_by_itself(i)) { continue; }
+             let t = &g.ways[i];
+             let s = l.q[0].1;
+-            if s < t.um { dt = dt.min(((t.um - s) as u64).div_ceil(self.mm_s(t) as u64)); }
++            let end = if gears.is_some() { self.as_far_as(t, i) } else { t.um };
++            if s < end { dt = dt.min(((end - s) as u64).div_ceil(self.mm_s(t) as u64)); }
+             if let Some(n) = self.clears(g, i) { dt = dt.min(n.max(1)); }
+         }
+         for (i, p) in self.posts.iter().enumerate() {
+@@ -528,14 +633,16 @@ impl<C> Flow<C> {
+         dt
+     }
+     fn advance(&mut self, g: &Graph, dt: Ms) {
++        let gears = g.gears.as_deref();
+         for i in 0..self.lanes.len() {
+-            if self.lanes[i].q.is_empty() || !self.moves(g, i) { continue; }
++            if self.lanes[i].q.is_empty() || !self.moves(g, i) || gears.is_some_and(|q| q.goes_by_itself(i)) { continue; }
+             let t = &g.ways[i];
++            let end = if gears.is_some() { self.as_far_as(t, i) } else { t.um };
+             let by = (dt * self.mm_s(t) as u64).min(u32::MAX as u64 / 2) as u32;
+             let q = &mut self.lanes[i].q;
+             // (a chain goes no further than its first cup; and whoever waits at the mouth gets into the next one that is free)
+-            let by = if t.rigid { by.min(t.um - q[0].1) } else { by };
+-            let mut ahead = t.um + t.pitch;
++            let by = if t.rigid { by.min(end.saturating_sub(q[0].1)) } else { by };
++            let mut ahead = end + t.pitch;
+             for q in q.iter_mut() {
+                 q.1 = (q.1 + by).min(ahead.saturating_sub(t.pitch).max(q.1));
+                 ahead = q.1;
+@@ -545,47 +652,58 @@ impl<C> Flow<C> {
+             if self.runs(g, i) { if let Some(r) = self.posts[i].run.as_mut().filter(|r| !r.over) { r.t += dt; } }
+         }
+         self.now += dt;
++        if let Some(q) = gears { self.hangs_them(g, q); }
+     }
+     /// May whoever is at the end of way `i` go on to way `to` at switch `n`? Whoever comes in from the side needs a gap in the ring.
+-    fn gap(&self, g: &Graph, i: usize, n: u8, to: Tr) -> bool {
++    fn gap(&self, g: &Graph, i: usize, n: Nd, to: Tr) -> bool {
+         let ring = g.ring[n as usize];
+-        if ring == NO || ring as usize == i || !g.ways[to as usize].main || !self.moves(g, ring as usize) { return true; }
++        if ring == NOWAY || ring as usize == i || !g.ways[to as usize].main || !self.moves(g, ring as usize) { return true; }
+         let w = &g.ways[ring as usize];
+         self.lanes[ring as usize].q.first().is_none_or(|q| q.1 + w.pitch.min(w.um) <= w.um)
+     }
+-    /// The next thing that happens before `until`; none, and it is that time.
++    /// The next thing that happens before `until`; none, and it is that time. (In a great house nobody goes on at a switch as long as nobody says by which way: there it is [`crate::works::Works::next`].)
+     pub fn next(&mut self, g: &Graph, until: Ms) -> Option<Hap> {
++        loop { if let Step::Hap(h) = self.step(g, until)? { return Some(h); } }
++    }
++    /// The same; or something is asked, and is to be answered before anything else is done.
++    pub fn step(&mut self, g: &Graph, until: Ms) -> Option<Step> {
++        let gears = g.gears.as_deref();
+         loop {
+-            if let Some(h) = self.out.pop_front() { return Some(h); }
++            if let Some(a) = self.asks.pop_front() { return Some(Step::Ask(a)); }
++            if let Some(h) = self.out.pop_front() { return Some(Step::Hap(h)); }
++            if let Some(q) = gears { if self.on_the_beat(g, q) { continue; } }
+             // ---- whatever can go on at a switch goes on; the way with the lower number first
+             let mut went = false;
+             for i in 0..self.lanes.len() {
++                if let Some(q) = gears { went |= self.passes(g, q, i); continue; }
+                 let t = &g.ways[i];
+                 let End::Node(n) = t.to else { continue };
+                 let Some(id) = self.lanes[i].q.first().filter(|q| q.1 == t.um).map(|q| q.0) else { continue };
+                 if !self.moves(g, i) { continue; }
+-                let want = self.tok(id).to.map_or(NO, |s| g.way[n as usize][s as usize]);
++                let want = self.tok(id).to.map_or(NOWAY, |s| g.way[n as usize][s as usize]);
+                 let on = g.on[n as usize];
+-                let to = if want != NO && (self.room(g, want) || on == NO) { want } else { on };
+-                if to == NO || to as usize == i || !self.room(g, to) || !self.clear(g, to) || !self.gap(g, i, n, to) { continue; }
++                let to = if want != NOWAY && (self.room(g, want) || on == NOWAY) { want } else { on };
++                if to == NOWAY || to as usize == i || !self.room(g, to) || !self.clear(g, to) || !self.gap(g, i, n, to) { continue; }
+                 self.lanes[i].q.remove(0);
+                 self.lanes[i].rang = 0;
+                 self.put(id, to);
+                 self.out.push_back(Hap::Past(id, n));
+                 went = true;
+             }
+-            if went { continue; }
++            if went || !self.asks.is_empty() { continue; }
+             // ---- whoever is done with is let out as soon as the ways out are clear
+             for s in 0..self.posts.len() {
+                 let p = &self.posts[s];
+                 if p.told || p.stuck || !p.run.as_ref().is_some_and(|r| r.over) { continue; }
+-                if g.ways_out(s as St).all(|t| self.lanes[t as usize].owed == 0 || g.mouth(t, s as St).1 > 0 || self.clear(g, t)) { self.posts[s].told = true; self.out.push_back(Hap::Over(s as St)); }
++                if g.ways_out(s as St).all(|t| self.lanes[t as usize].owed == 0 || g.mouth(t, s as St).1 > 0 || self.is_open(g, t)) { self.posts[s].told = true; self.out.push_back(Hap::Over(s as St)); }
+             }
+             if !self.out.is_empty() { continue; }
+             // ---- a station with nothing in it, and perhaps somebody at its door
+             for s in 0..self.posts.len() {
++                // (in a great house on the beat, and the boxes of a row from the last to the first: one after the other, for each has to be rid of whoever was in it before the next one comes)
++                let s = gears.map_or(s, |q| q.order[s] as usize);
+                 let p = &self.posts[s];
+-                if p.run.is_none() && !p.asked && self.now >= p.not_before && self.runs(g, s) { self.posts[s].asked = true; self.out.push_back(Hap::Idle(s as St)); }
++                if p.run.is_none() && !p.asked && self.now >= p.not_before && self.runs(g, s) && gears.is_none_or(|q| self.may_begin(q, s)) { self.posts[s].asked = true; self.out.push_back(Hap::Idle(s as St)); }
+             }
+             if !self.out.is_empty() { continue; }
+             // ---- nothing more just now: on to whatever comes first
+@@ -625,7 +743,7 @@ impl<C> Flow<C> {
+             if l.q.windows(2).any(|q| q[0].1 < q[1].1) { return Err(format!("\"{}\": one has gone through another", w.id)); }
+             if l.q.iter().any(|q| q.1 > w.um) { return Err(format!("\"{}\": somebody has gone over the end of it", w.id)); }
+             seen.extend(l.q.iter().map(|q| (q.0, Where::On(i as Tr))));
+-            let owed = self.posts.iter().filter_map(|p| p.run.as_ref()).flat_map(|r| &r.owes).filter(|t| **t == i as Tr).count();
++            let owed = self.posts.iter().filter_map(|p| p.run.as_ref()).flat_map(|r| &r.owes).filter(|t| **t == i as Tr).count() + self.lanes.iter().filter(|l| l.goes && l.turn == Some(i as Tr)).count();
+             if owed != l.owed as usize { return Err(format!("\"{}\": {} places are bespoken, and {owed} are wanted", w.id, l.owed)); }
+         }
+         for (s, p) in self.posts.iter().enumerate() { seen.extend(p.run.iter().flat_map(|r| r.toks.iter().chain(r.things.iter().map(|t| &t.1))).filter(|t| **t != 0).map(|t| (*t, Where::In(s as St)))); }
+@@ -679,6 +797,7 @@ impl<C> Flow<C> {
+             match tr.get(i).copied().flatten() {
+                 Some(t) => {
+                     let w = &g.ways[t as usize];
++                    (l.turn, l.goes) = (None, false);
+                     for q in &mut l.q { q.1 = q.1.min(w.um); }
+                     while l.q.len() > w.cap as usize { lost.extend(l.q.pop().map(|q| q.0)); }
+                     self.lanes[t as usize] = l;
+diff --git a/rust/crates/bloom_mill/src/lay.rs b/rust/crates/bloom_mill/src/lay.rs
+index 890bae7..61bbfdb 100644
+--- a/rust/crates/bloom_mill/src/lay.rs
++++ b/rust/crates/bloom_mill/src/lay.rs
+@@ -20,7 +20,8 @@ pub struct Girth {
+ }
+ pub fn girth(k: Kind) -> Girth {
+     match k {
+-        Kind::Rail => Girth { side: 0.8, up: 0.3, down: 2.9 },
++        Kind::Rail | Kind::Drop => Girth { side: 0.8, up: 0.3, down: 2.9 },
++        Kind::Pipe => Girth { side: 0.2, up: 0.2, down: 0.2 },
+         Kind::Belt => Girth { side: 0.55, up: 0.85, down: 0.35 },
+         Kind::Cups => Girth { side: 0.35, up: 0.75, down: 0.25 },
+         Kind::Chute => Girth { side: 0.5, up: 0.6, down: 0.4 },
+diff --git a/rust/crates/bloom_mill/src/lib.rs b/rust/crates/bloom_mill/src/lib.rs
+index baae0df..55d1ee6 100644
+--- a/rust/crates/bloom_mill/src/lib.rs
++++ b/rust/crates/bloom_mill/src/lib.rs
+@@ -24,6 +24,7 @@ pub mod doll;
+ pub mod draw;
+ pub mod flow;
+ pub mod fly;
++pub mod gears;
+ pub mod growth;
+ pub mod hall;
+ pub mod heard;
+@@ -34,6 +35,11 @@ pub mod line;
+ pub mod paint;
+ pub mod phrases;
+ pub mod plan;
++pub mod plan_great;
++pub mod plan_great_roads;
++pub mod plan_great_ways;
++pub mod plinth;
++pub mod pulse;
+ pub mod ride;
+ pub mod rig;
+ pub mod score;
+@@ -43,6 +49,8 @@ pub mod squash;
+ pub mod station;
+ pub mod stuff;
+ pub mod toy;
++pub mod toy_great;
+ pub mod track;
+ pub mod ways;
+ pub mod works;
++pub mod works_great;
+diff --git a/rust/crates/bloom_mill/src/plan.rs b/rust/crates/bloom_mill/src/plan.rs
+index 3145bfc..70b8578 100644
+--- a/rust/crates/bloom_mill/src/plan.rs
++++ b/rust/crates/bloom_mill/src/plan.rs
+@@ -2,7 +2,8 @@
+ //! and the house (`civ/own/mill.rs` in the core) gives every way its course through the building, by its name, from the socket [`Stretch::off`] of the station it
+ //! leaves to the socket [`Stretch::into`] of the one it goes to. As long as it has not, a way is as long as is written here.
+ //!
+-//! There are two houses: 0 the municipal one (METRO), 1 the black one (KURO).
++//! There are two houses: 0 the municipal one (METRO), 1 the black one (KURO). And there are two more, of another size altogether, one to each metropolis: 2 and 3. Those have a plan of their own (`plan_great.rs`), and
++//! whoever asks here gets it: `n & 1` is how a house looks ([`look`]), `n >> 1` whether it is a great one ([`is_great`]).
+ //!
+ //! **The Line** is a closed ring of rail. From `J7` it winds down round the shaft past every floor to the breaking deck, goes once round over the pit and the
+ //! fires (`fires`), and up again (`up`, nearly three times as fast) to `S7`. Whoever is not called anywhere stays on it and comes round again. At every floor with a loop there is
+@@ -15,30 +16,47 @@
+ //! To add a station: its line in [`posts`], its ways in [`graph`], and what becomes of whoever gets there in `works.rs`. Its name is for ever, for a works is saved by
+ //! names. Nothing that waits for several things may hang on a way that stands as a whole.
+ 
+-use crate::flow::{circuit as c, End, Graph, Kind, Runs, St, Stand, Stretch, Tr, Um};
+-use crate::station;
++use crate::flow::{circuit as c, Car, End, Graph, Kind, Nd, Runs, St, Stand, Stretch, Tr, Um};
++use crate::{plan_great, station};
+ 
+ pub const METRO: u8 = 0;
+ pub const KURO: u8 = 1;
++/// So many houses there are.
++pub const HOUSES: u8 = 4;
++/// How it looks: 0 like the municipal one, 1 like the black one. Whoever has a table of two asks with this.
++pub fn look(house: u8) -> u8 {
++    house & 1
++}
++/// Is it one of the two great ones?
++pub fn is_great(house: u8) -> bool {
++    house >> 1 == 1
++}
+ /// The floors, from the street down. The breaking deck hangs in the foundry.
+ pub fn floors(house: u8) -> &'static [i8] {
++    if is_great(house) { return &plan_great::FLOORS; }
+     if house == KURO { &[0, -7, -14, -21, -28, -35, -41, -47] } else { &[0, -7, -14, -21, -28, -40, -47] }
+ }
+ /// What people there call a floor.
+ pub fn floor_name(floor: i8) -> &'static str {
+     match floor { 0 => "the street", -7 => "Receiving", -14 => "Taking apart", -21 => "Heads", -28 => "Making", -35 => "the Crop", -41 | -40 => "the breaking deck", _ => "the foundry" }
+ }
++/// The same in that house: in a great one the storeys have other names.
++pub fn floor_name_in(house: u8, floor: i8) -> &'static str {
++    if is_great(house) { plan_great::floor_name(floor) } else { floor_name(floor) }
++}
+ /// Where one of them stands, as one would tell somebody the way.
+ pub fn whereabouts(p: &Stand) -> &'static str {
+     if p.floor == 0 && matches!(p.id, "porter" | "magpie" | "rattle" | "locks" | "broker") { "behind the Intake" } else { floor_name(p.floor) }
+ }
+ /// Frames in all, hung full or empty. On four hundred metres of rail that is one every four and a half: whoever stands in the shaft and looks up sees them hang one over the other, on every floor.
+ pub fn frames(house: u8) -> usize {
++    if is_great(house) { return plan_great::FRAMES; }
+     if house == KURO { 90 } else { 96 }
+ }
+ 
+ /// Every place at which something is done, in one house or the other.
+ pub fn posts(house: u8) -> Vec<Stand> {
++    if is_great(house) { return plan_great::posts(house); }
+     let k = house == KURO;
+     let deck = if k { -41 } else { -40 };
+     let mut v = vec![];
+@@ -125,7 +143,7 @@ impl Draft<'_> {
+     /// A station, if there is one of that name; else a switch, made when it is first spoken of.
+     fn end(&mut self, id: &str) -> End {
+         if let Some(i) = self.posts.iter().position(|p| p.id == id) { return End::At(i as St); }
+-        End::Node(self.nodes.iter().position(|n| n == id).unwrap_or_else(|| { self.nodes.push(id.into()); self.nodes.len() - 1 }) as u8)
++        End::Node(self.nodes.iter().position(|n| n == id).unwrap_or_else(|| { self.nodes.push(id.into()); self.nodes.len() - 1 }) as Nd)
+     }
+     /// A way: its name, its sort, from where and to where; how long it is in metres as long as nobody has laid it; how fast; for how many. A station's name may be
+     /// followed by the number of the way out of it (`header.1`), or of the way in (`hopper.2`).
+@@ -144,6 +162,8 @@ impl Draft<'_> {
+             Kind::Line => (1.1, false, c::LIFTS),
+             // (an arm's length between one and the next)
+             Kind::Plate => (1.4, false, c::BELTS),
++            // (there are none in these two houses)
++            Kind::Drop | Kind::Pipe => (1.0, false, c::LIFTS),
+         };
+         let usual = (m * self.k).max(0.5);
+         let m = (self.long)(id).unwrap_or(usual).max(0.5);
+@@ -159,7 +179,7 @@ impl Draft<'_> {
+             off: if matches!(a, End::At(_)) { OUT[first] } else { "" },
+             into: if matches!(b, End::At(_)) { IN[ins.trailing_zeros().min(3) as usize] } else { "" },
+             um: (m as f64 * 1e6) as Um, mm_s: (v * 1000.0).round() as u32, pitch: (pitch as f64 * 1e6) as Um,
+-            cap: cap.min((m / pitch) as u8 + 1).max(1), rigid, main: false, circuit, floor, mouths: vec![],
++            cap: cap.min((m / pitch) as u8 + 1).max(1), rigid, main: false, circuit, floor, mouths: vec![], car: Car::Any, line: 0, fall: [0; 2],
+         });
+     }
+     /// A belt for things and not for limbs: they lie so close on it, and as many as that is long; and the stations it goes past put theirs down on it as well: which, how far along it as long as nobody has
+@@ -213,6 +233,7 @@ fn split(id: &str) -> (&str, u8) {
+ 
+ /// The plan of a house. `long` says how many metres long a way has been laid; where it says nothing, it is as long as one would think.
+ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
++    if is_great(house) { return plan_great::graph(house, long); }
+     let kuro = house == KURO;
+     let deck = if kuro { -41 } else { -40 };
+     let mut d = Draft { posts: posts(house), nodes: vec![], ways: vec![], on: vec![], k: if kuro { 0.85 } else { 1.0 }, long };
+@@ -395,11 +416,11 @@ mod tests {
+             println!("{house}: {} stations, {} ways, {} switches", g.posts.len(), g.ways.len(), g.nodes.len());
+             // ---- out of the Line's first switch one gets to every station that has a dock
+             for s in ["hang", "strip", "sorter", "gills", "interview", "undoer.a", "pull", "header", "drain", "lamps", "unwind", "hopper", "pegs", "rebuild", "jaws", "shredder", "mangle", "cuber", "furnace"] {
+-                for (n, id) in g.nodes.iter().enumerate().filter(|n| n.1.starts_with('S') || n.1.starts_with('J')) { assert!(g.leads(n as u8, g.st(s)).is_some(), "{house}: from {id} nobody gets to {s}"); }
++                for (n, id) in g.nodes.iter().enumerate().filter(|n| n.1.starts_with('S') || n.1.starts_with('J')) { assert!(g.leads(n as Nd, g.st(s)).is_some(), "{house}: from {id} nobody gets to {s}"); }
+             }
+             // ---- and with a cup under one to every one that takes heads
+             for s in ["headline", "exam", "wipe", "quiet", "vault", "graft", "copyist", "rebuild", "header"] {
+-                for n in ["r.in", "r.down", "q.in", "q.up", "w.up"] { let k = g.nodes.iter().position(|q| q == n).expect(n); assert!(g.leads(k as u8, g.st(s)).is_some(), "{house}: from {n} no head gets to {s}"); }
++                for n in ["r.in", "r.down", "q.in", "q.up", "w.up"] { let k = g.nodes.iter().position(|q| q == n).expect(n); assert!(g.leads(k as Nd, g.st(s)).is_some(), "{house}: from {n} no head gets to {s}"); }
+             }
+             for (i, p) in g.posts.iter().enumerate() {
+                 if matches!(p.id, "tally" | "yard") { continue; }
+diff --git a/rust/crates/bloom_mill/src/station/mod.rs b/rust/crates/bloom_mill/src/station/mod.rs
+index 9937be3..c49611d 100644
+--- a/rust/crates/bloom_mill/src/station/mod.rs
++++ b/rust/crates/bloom_mill/src/station/mod.rs
+@@ -109,6 +109,8 @@ pub mod takes {
+     /// metal, wire, oil, shell: by weight
+     pub const LOAD: u8 = 32;
+     pub const NOTHING: u8 = 64;
++    /// whoever is being made into something, on the table on which that is done, with all that belongs to it
++    pub const WORK: u8 = 128;
+ }
+ 
+ /// Something that can be asked of a machine at its desk.
+@@ -482,8 +484,9 @@ pub fn place(id: &str, s: &Spec, n: u16) -> Option<glam::Affine3A> {
+         _ => None,
+     }
+ }
++/// The machine that is called that; and where there is none yet, what stands there in its place ([`crate::plinth`]).
+ pub fn by_id(id: &str) -> Option<&'static Make> {
+-    ALL.iter().find(|m| m.id == id)
++    ALL.iter().find(|m| m.id == id).or_else(|| crate::plinth::ALL.iter().find(|m| m.id == id))
+ }
+ impl Make {
+     /// Put one together.
+diff --git a/rust/crates/bloom_mill/src/toy.rs b/rust/crates/bloom_mill/src/toy.rs
+index fe3575e..c0fc43a 100644
+--- a/rust/crates/bloom_mill/src/toy.rs
++++ b/rust/crates/bloom_mill/src/toy.rs
+@@ -3,7 +3,7 @@
+ 
+ use crate::body::Part;
+ use crate::dice::{mix, Dice};
+-use crate::flow::{Graph, Hap, Ms, St, Tok, Where, BEAT};
++use crate::flow::{Graph, Hap, Ms, St, Tok, Tr, Where, BEAT};
+ use crate::rig::Rig;
+ use crate::score::{Deed, What as Cue};
+ use crate::station::{self, Job, Make, Spec};
+@@ -51,8 +51,8 @@ pub struct Toy {
+     pub gate: u32,
+     /// so many of them have their letter already
+     pub read: u32,
+-    lot: u32,
+-    order: u32,
++    pub(crate) lot: u32,
++    pub(crate) order: u32,
+     /// what has begun: when, where, what
+     pub log: Vec<(Ms, St, &'static str)>,
+     /// everything that was done, one after the other, in one number
+@@ -69,12 +69,15 @@ pub struct Toy {
+     /// and what the things are like that they have with them, each out of a number of its own; and which number each of those has that have been taken off somebody, by its docket
+     pub goods: fn(u64) -> station::Thing,
+     pub of: HashMap<Tok, u64>,
++    /// in a great house: so many wait before each of the two scales; and what has been ordered there
++    pub lines: [u32; 2],
++    pub wants: Vec<&'static str>,
+ }
+ /// One of the things with which every station can be tried out.
+ fn common(n: u64) -> station::Thing {
+     station::Thing::common(station::COMMON[(n >> 20) as usize % station::COMMON.len()].0)
+ }
+-const DAY: Ms = 2_400_000;
++pub(crate) const DAY: Ms = 2_400_000;
+ 
+ impl Toy {
+     pub fn new(house: u8, seed: u64, trade: Trade, rules: Rules) -> Toy {
+@@ -87,10 +90,10 @@ impl Toy {
+     /// And with so many frames on the Line.
+     pub fn framed(g: Graph, house: u8, seed: u64, trade: Trade, rules: Rules, frames: usize) -> Toy {
+         let mut rigs = HashMap::new();
+-        for p in &g.posts { if let Some(m) = station::by_id(p.make) { let s = Spec { variant: 0, long: p.long, house }; rigs.entry(m.id).or_insert_with(|| (m, s, m.bones(&s))); } }
++        for p in &g.posts { if let Some(m) = station::by_id(p.make) { let s = Spec { variant: 0, long: p.long, house: crate::plan::look(house) }; rigs.entry(m.id).or_insert_with(|| (m, s, m.bones(&s))); } }
+         let w = Works::new(&g, rules, seed);
+-        let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), jobs: HashMap::new(), gate: 0, read: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false, goods: common, of: HashMap::new(), made: None };
+-        t.morning(frames);
++        let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), jobs: HashMap::new(), gate: 0, read: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false, goods: common, of: HashMap::new(), lines: [0; 2], wants: vec![], made: None };
++        if t.g.gears.is_some() { t.a_great_morning(); } else { t.morning(frames); }
+         t
+     }
+     /// The same with real people in it, from the first morning on.
+@@ -100,14 +103,14 @@ impl Toy {
+         for q in &mut t.w.flow.toks { if q.c.0.lot != 0 && q.c.0.what != What::Load { let (cm, _, has) = made(q.c.0.lot); (q.c.0.cm, q.c.0.has) = (cm, q.c.0.has & has); } }
+         t
+     }
+-    fn dice(&self, a: u64, b: u64) -> f32 {
++    pub(crate) fn dice(&self, a: u64, b: u64) -> f32 {
+         self.w.dice(a, b ^ 0x7077)
+     }
+     /// The number of the n-th thing that the i-th of the row finds on whoever has that lot.
+     pub fn thing(&self, lot: u32, i: usize, n: usize) -> u64 {
+         mix(self.seed ^ (lot as u64) << 9 ^ (i * 8 + n) as u64)
+     }
+-    fn soul(&mut self, at: u64) -> Docket {
++    pub(crate) fn soul(&mut self, at: u64) -> Docket {
+         self.lot += 1;
+         self.came += 1;
+         let mut r = Dice::new(mix(self.seed ^ at) ^ self.lot as u64);
+@@ -118,14 +121,14 @@ impl Toy {
+         self.grams[0] += d.grams as u64;
+         d
+     }
+-    fn body(&mut self) -> Docket {
++    pub(crate) fn body(&mut self) -> Docket {
+         let mut d = self.soul(0xB0D);
+         self.came -= 1;
+         (d.some, d.on, d.walks, d.what, d.has) = (false, false, false, What::Trunk, d.has & !1);
+         d.grade = d.grade.min(3);
+         d
+     }
+-    fn load(&mut self) -> Docket {
++    pub(crate) fn load(&mut self) -> Docket {
+         self.lot += 1;
+         self.grams[0] += 40_000;
+         Docket { what: What::Load, lot: self.lot, grams: 40_000, since: self.w.flow.now, looked: self.w.flow.now, ..Docket::default() }
+@@ -142,7 +145,7 @@ impl Toy {
+     }
+     /// The first morning: whoever is there hangs all along the Line, and wall, pegs and stack are full of people and parts with a past.
+     fn morning(&mut self, frames: usize) {
+-        let ring: Vec<_> = self.g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == crate::flow::Kind::Rail && !w.id.starts_with("loop")).map(|(i, w)| (i as u8, w.um, w.mm_s)).collect();
++        let ring: Vec<_> = self.g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == crate::flow::Kind::Rail && !w.id.starts_with("loop")).map(|(i, w)| (i as Tr, w.um, w.mm_s)).collect();
+         let all: f64 = ring.iter().map(|w| w.1 as f64 / w.2 as f64).sum();
+         for i in 0..frames {
+             // (as time goes by, evenly: twice as far apart where it goes twice as fast)
+@@ -189,6 +192,7 @@ impl Toy {
+         self.begins(s, o);
+     }
+     fn beat(&mut self) {
++        if self.g.gears.is_some() { return self.a_great_beat(); }
+         let now = self.w.flow.now;
+         let (k, hour) = (now / BEAT, (now % DAY) / (DAY / 24));
+         let per = |n: f32| n / 480.0;
+@@ -243,14 +247,21 @@ impl Toy {
+             _ => { let v: Vec<Tok> = self.w.flow.toks.iter().filter(|t| t.c.0.framed && t.c.0.some && !t.c.0.big() && t.c.0.errand == Errand::None && t.to.is_none() && matches!(t.at, Where::On(_))).map(|t| t.id).collect(); if self.g.find("book").is_some() && !v.is_empty() { let k = v[(self.dice(now, 62) * v.len() as f32) as usize]; set(self, k, Errand::Book, ""); } }
+         }
+     }
+-    fn begins(&mut self, s: St, o: Offer) {
++    pub(crate) fn begins(&mut self, s: St, o: Offer) {
+         let post = self.g.posts[s as usize].clone();
++        if o.option == crate::works_great::BY {
++            // (they are let by, and nothing is done to them)
++            let long = self.w.flow.pulse.beat() as Ms * crate::works_great::BYS;
++            self.w.begin(&self.g, s, &o, long, vec![], None);
++            self.deeds.insert(s, vec![]);
++            return;
++        }
+         let Some((make, spec, rig)) = self.rigs.get(post.make) else { return };
+         let Some(option) = make.option(o.option) else { return };
+         let who = o.toks.first().map(|t| self.w.flow.tok(*t).c.0.clone()).unwrap_or_default();
+         let n = self.w.jobs;
+         let mut r = Dice::new(mix(self.seed ^ n << 8 ^ s as u64));
+-        let has = match who.what { What::Body | What::Trunk | What::Head => who.has, What::Limb | What::Cube | What::Load | What::Ware => (!o.toks.is_empty()) as u8 * 3, What::Frame => 0 };
++        let has = match who.what { What::Body | What::Trunk | What::Head => who.has, What::Limb | What::Cube | What::Load | What::Ware => (!o.toks.is_empty()) as u8 * 3, What::Work => who.has, What::Frame | What::Table => 0 };
+         let j = Job { option, seed: r.next(), has, tall: (who.cm as f32 / 100.0).clamp(0.5, 3.0), grade: who.grade.max(1), awake: who.on, cruel: (relish(post.make) * (1.0 - 0.8 * self.w.rules.haste) + 0.15 * r.f()).min(1.0), fight: r.f() * who.on as u8 as f32, much: r.f(), many: o.many, place: o.place, kind: o.kind, ..Job::default() };
+         let mut j = j;
+         if let Some(i) = ROW.iter().position(|r| *r == post.id) {
+@@ -270,7 +281,8 @@ impl Toy {
+         // (a machine that somebody is still at work on may not be able to say what it would do: then it does nothing to them, and that is written down)
+         let score = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (make.score)(rig, spec, &j))).unwrap_or_else(|_| { let mut s = crate::score::Score::new(rig, j.seed); s.end(10.0); s });
+         if score.cues.is_empty() && score.long == 10.0 { *self.ends.entry(format!("(NO SCORE: {}.{} of {:?} {has:b})", post.id, o.option, who.what)).or_default() += 1; }
+-        let quick = if self.w.rules.full { self.w.quicker(&self.g, s) } else { 1.0 };
++        let hinge = score.cues.iter().find(|c| matches!(c.what, Cue::Deed(Deed::Off(Part::Head, _)))).map(|c| c.t);
++        let quick = if self.g.gears.is_some() { self.w.slow(&self.g, s, score.long, hinge) } else if self.w.rules.full { self.w.quicker(&self.g, s) } else { 1.0 };
+         let ms = |t: f32| (t as f64 * 1000.0 * quick as f64).round() as Ms;
+         let mut v: Vec<(Ms, Deed)> = score.cues.iter().filter_map(|c| if let Cue::Deed(d) = c.what { Some((ms(c.t), d)) } else { None }).collect();
+         v.sort_by_key(|d| d.0);
+@@ -287,7 +299,7 @@ impl Toy {
+     fn idle(&mut self, s: St) {
+         for l in self.w.settles(&self.g, s) { self.left(s, l); }
+         if self.w.flow.posts[s as usize].run.is_some() { return; }
+-        if self.g.posts[s as usize].id == "weigh" { self.arrives(); if self.w.flow.posts[s as usize].run.is_some() { return; } }
++        if self.g.posts[s as usize].id == "weigh" { self.arrives(); if self.w.flow.posts[s as usize].run.is_some() { return; } } else if self.g.posts[s as usize].make == "weigh" { return self.steps_on(s); }
+         let mut v = self.w.offers(&self.g, s);
+         if v.is_empty() { return; }
+         self.w.varies(&self.g, s, &mut v);
+@@ -300,13 +312,13 @@ impl Toy {
+     }
+     fn deed(&mut self, s: St, n: u8) {
+         let Some(d) = self.deeds.get(&s).and_then(|v| v.get(n as usize)).map(|d| d.1) else { return };
+-        let id = self.g.posts[s as usize].id;
++        let id = self.g.posts[s as usize].make;
+         let option = self.w.did_last(s).to_string();
+         self.sum = mix(self.sum ^ mix((s as u64) << 8 | n as u64) ^ self.w.flow.now);
+         let first = self.w.flow.posts[s as usize].run.as_ref().and_then(|r| r.toks.first().copied()).filter(|t| *t != 0);
+         let did = self.w.deed(&self.g, s, &option, d);
+         match did {
+-            Did::Off { from, part, is } => self.shares(from, part, is),
++            Did::Off { from, part, is } => { self.shares(from, part, is); if self.g.gears.is_some() { self.is_wanted(is); } }
+             Did::Took { from, k } => {
+                 let left = ROW.iter().position(|r| *r == id).map_or(0, |i| self.w.flow.tok(from).c.0.pockets[i]);
+                 for k in if k == 255 { (0..left).collect::<Vec<_>>() } else { vec![k] } {
+@@ -329,7 +341,7 @@ impl Toy {
+                 let k = self.w.flow.tok(t).c.0.clone();
+                 if k.some && k.has & 1 == 1 && k.what == What::Body && matches!(id, "jaws" | "shredder") && matches!(option.as_str(), "chew" | "crack" | "spare") { if let Some(h) = self.w.comes_off(s, t, Part::Head, 7) { self.shares(t, Part::Head, h); } }
+                 let k = self.w.flow.tok(t).c.0.clone();
+-                if k.some && matches!(id, "jaws" | "shredder" | "furnace") { *self.ends.entry(format!("ended: {id}")).or_default() += 1; }
++                if k.some && matches!(id, "jaws" | "shredder" | "furnace" | "hat" | "old") { *self.ends.entry(format!("ended: {id}")).or_default() += 1; }
+                 let all: Vec<Tok> = self.w.flow.posts[s as usize].run.as_ref().map(|r| r.toks.clone()).unwrap_or_default();
+                 for (i, x) in all.into_iter().filter(|x| *x != 0).enumerate() {
+                     if i > 0 && matches!(id, "cuber" | "mangle") {
+@@ -344,6 +356,7 @@ impl Toy {
+             }
+             Did::Nothing => match (id, d) {
+                 ("strip", Deed::Strip(x)) if x > 0.0 => { let t = self.w.made(s, 20 + n, Docket { what: What::Ware, ..Docket::default() }); self.w.leaves(&self.g, s, t, Some(1)); }
++                ("sorter", Deed::Serve(_)) if self.g.gears.is_some() => if let Some(t) = first { self.is_read(t); },
+                 ("sorter", Deed::Serve(_)) => if let Some(t) = first { let l = self.letter(&self.w.flow.tok(t).c.0.clone()); let d = &mut self.w.flow.tok_mut(t).c.0; if d.letter == Letter::None { d.letter = l; } },
+                 (_, Deed::Quiet) => if let Some(t) = first { self.w.flow.tok_mut(t).c.0.on = false; },
+                 (_, Deed::Wake) => if let Some(t) = first { self.w.flow.tok_mut(t).c.0.on = true; },
+@@ -453,12 +466,12 @@ impl Toy {
+         match at { Some((s, k)) => self.w.made(s, k, d), None => self.w.flow.add(Where::Floor, None, Bare(d)) }
+     }
+     pub fn run(&mut self, until: Ms) {
+-        while let Some(h) = self.w.flow.next(&self.g, until) {
++        while let Some(h) = self.w.next(&self.g, until) {
+             match h {
+                 Hap::Beat => self.beat(),
+                 Hap::Idle(s) => self.idle(s),
+                 Hap::Deed(s, n) => self.deed(s, n),
+-                Hap::Over(s) => { self.sum = mix(self.sum ^ mix((s as u64) << 16) ^ self.w.flow.now); for l in self.w.over(&self.g, s) { self.left(s, l); } self.deeds.remove(&s); }
++                Hap::Over(s) => { if self.g.gears.is_some() { self.counts(s); } self.sum = mix(self.sum ^ mix((s as u64) << 16) ^ self.w.flow.now); for l in self.w.over(&self.g, s) { self.left(s, l); } self.deeds.remove(&s); }
+                 Hap::Door(_, s) => { for l in self.w.settles(&self.g, s) { self.left(s, l); } }
+                 Hap::Past(t, n) => if self.g.nodes[n as usize] == "foot" { self.w.flow.tok_mut(t).c.0.rounds += 1; },
+                 Hap::Jammed(_) => *self.ends.entry("(stuck)".into()).or_default() += 1,
+diff --git a/rust/crates/bloom_mill/src/ways.rs b/rust/crates/bloom_mill/src/ways.rs
+index be04650..43b0430 100644
+--- a/rust/crates/bloom_mill/src/ways.rs
++++ b/rust/crates/bloom_mill/src/ways.rs
+@@ -155,13 +155,14 @@ pub fn rows(net: &Net, which: &[Tr], house: u8, solid: &dyn Fn(Vec3) -> bool) ->
+         let w = net.way(*t);
+         if w.long() < 0.05 { continue; }
+         match w.kind {
+-            Kind::Rail => y.rail(*t),
++            Kind::Rail | Kind::Drop => y.rail(*t),
+             Kind::Cups => y.guides(*t),
+             Kind::Belt => y.belt(*t),
+             Kind::Chute => if long_throat(w) { y.cage(*t) } else { y.slide(*t) },
+             Kind::Lift => y.hoist(*t),
+             Kind::Wire => y.wire(*t),
+             Kind::Line => y.rope(*t),
++            Kind::Pipe => y.slide(*t),
+             Kind::Plate => y.slot(*t),
+         }
+         let n = (w.long() / 3.0).ceil().max(1.0) as i32;
+diff --git a/rust/crates/bloom_mill/src/works.rs b/rust/crates/bloom_mill/src/works.rs
+index 0cd67b5..3d635d1 100644
+--- a/rust/crates/bloom_mill/src/works.rs
++++ b/rust/crates/bloom_mill/src/works.rs
+@@ -7,7 +7,7 @@
+ 
+ use crate::body::Part;
+ use crate::dice::mix;
+-use crate::flow::{End, Flow, Graph, Kind, Ms, St, Tok, Token, Tr, Um, Where};
++use crate::flow::{End, Flow, Graph, Hap, Kind, Ms, Nd, St, Tok, Token, Tr, Um, Where};
+ use crate::score::Deed;
+ use crate::station;
+ use serde::{Deserialize, Serialize};
+@@ -30,12 +30,15 @@ pub enum What {
+     Load,
+     /// something that was made here, or was in somebody's pocket
+     Ware,
++    /// in a great house: a table for two that is empty; and one with whoever is being made into something, and all that belongs to it
++    Table,
++    Work,
+ }
+ impl What {
+     /// Its bit in `station::takes`.
+     pub fn takes(self) -> u8 {
+         use crate::station::takes::*;
+-        match self { What::Body => BODY, What::Trunk => TRUNK, What::Head => HEAD, What::Limb => LIMB, What::Cube => CUBE, What::Load => LOAD, What::Frame | What::Ware => 0 }
++        match self { What::Body => BODY, What::Trunk => TRUNK, What::Head => HEAD, What::Limb => LIMB, What::Cube => CUBE, What::Load => LOAD, What::Work => WORK, What::Frame | What::Ware | What::Table => 0 }
+     }
+ }
+ 
+@@ -64,14 +67,16 @@ pub enum Letter {
+     /// nobody has said anything yet
+     #[default]
+     None,
++    /// to be made into something; only in a great house. What, stands on the docket ([`Docket::how`])
++    M,
+ }
+ impl Letter {
+     pub const ALL: [Letter; 9] = [Letter::A, Letter::B, Letter::C, Letter::D, Letter::H, Letter::S, Letter::K, Letter::X, Letter::W];
+     pub fn letter(self) -> char {
+-        ['A', 'B', 'C', 'D', 'H', 'S', 'K', 'X', 'W', '-'][self as usize]
++        ['A', 'B', 'C', 'D', 'H', 'S', 'K', 'X', 'W', '-', 'M'][self as usize]
+     }
+     pub fn means(self) -> &'static str {
+-        ["apart, with care", "apart, fast", "into the cube", "into the fire", "the head is wanted", "for the staff", "kept for an owner", "a load", "to be sold whole", "nobody has decided"][self as usize]
++        ["apart, with care", "apart, fast", "into the cube", "into the fire", "the head is wanted", "for the staff", "kept for an owner", "a load", "to be sold whole", "nobody has decided", "to be made into something"][self as usize]
+     }
+ }
+ 
+@@ -92,6 +97,8 @@ pub enum Errand {
+     Look,
+     /// a limb that is not good enough any more
+     Mouth,
++    /// what nobody has bought until four o'clock, in a great house: told back out of the brass; or over the Edge once more, and up another road
++    Home, Again,
+ }
+ 
+ /// Which stations have clipped it: a bit each. New ones go to the end.
+@@ -164,6 +171,12 @@ pub struct Docket {
+     pub pockets: [u8; 4],
+     /// of a thing that was somebody's: where it goes from the broker ([`out`])
+     pub goes: u8,
++    /// of whoever is being made into something: so many boxes of their road they have been in, and then so many places on the proving floor
++    #[serde(skip_serializing_if = "is_none")]
++    pub at: u8,
++}
++fn is_none(n: &u8) -> bool {
++    *n == 0
+ }
+ impl Docket {
+     pub fn clip(&mut self, make: &str) {
+@@ -201,6 +214,8 @@ pub mod once {
+     pub const KNEES: u8 = 8;
+     /// they have told Auntie why
+     pub const PLEADED: u8 = 16;
++    /// they have been round under the square, in their own coat
++    pub const SQUARE: u8 = 32;
+ }
+ /// Whatever travels has one.
+ pub trait Slip: Sized {
+@@ -210,6 +225,11 @@ pub trait Slip: Sized {
+     fn joins(&mut self, o: Self) {
+         self.slip_mut().grams += o.slip().grams;
+     }
++    /// Somebody comes off the river on to a table on which nobody is yet, and is the one who is being made into something from then on.
++    fn sits_down(&mut self, o: Self) {
++        let (d, o) = (self.slip_mut(), o.slip());
++        (d.some, d.on, d.lot, d.letter, d.grams) = (true, o.on, o.lot, o.letter, d.grams + o.grams);
++    }
+ }
+ 
+ /// How a house is run: numbers that somebody can turn.
+@@ -273,6 +293,9 @@ pub struct Works<C> {
+     /// what each station did last, by its word: nobody does the same twice running if there is anything else
+     #[serde(default)]
+     pub last: Vec<(St, String)>,
++    /// what only a great house keeps in its head
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub board: Option<Box<crate::works_great::Board>>,
+ }
+ 
+ /// Something that a station could begin now.
+@@ -422,7 +445,7 @@ fn row_of(long: f32, n: u16) -> Vec<u16> {
+ }
+ impl<C: Slip + Default> Works<C> {
+     pub fn new(g: &Graph, rules: Rules, seed: u64) -> Works<C> {
+-        Works { flow: Flow::new(g), seed, rules, jobs: 0, steps: 0, last: vec![] }
++        Works { flow: Flow::new(g), seed, rules, jobs: 0, steps: 0, last: vec![], board: g.gears.is_some().then(Default::default) }
+     }
+     /// Dice that belong to one thing: the same number for the same lot and purpose, whenever one asks. 0 .. 1.
+     pub fn dice(&self, a: u64, tag: u64) -> f32 {
+@@ -431,7 +454,7 @@ impl<C: Slip + Default> Works<C> {
+     pub fn docket(&self, t: Tok) -> Option<&Docket> {
+         self.flow.get(t).map(|t| t.c.slip())
+     }
+-    fn kept(&self, g: &Graph, id: &str) -> Vec<(u16, Tok)> {
++    pub(crate) fn kept(&self, g: &Graph, id: &str) -> Vec<(u16, Tok)> {
+         let Some(s) = g.find(id) else { return vec![] };
+         let mut v: Vec<(u16, Tok)> = self.flow.kept(s).map(|(n, t)| (n, t.id)).collect();
+         v.sort_unstable();
+@@ -442,6 +465,11 @@ impl<C: Slip + Default> Works<C> {
+         self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && !d.begun && d.some == some && matches!(d.what, What::Body | What::Trunk) }).count()
+     }
+ 
++    /// The next thing that happens before `until`; none, and it is that time. Whatever a great house is asked on the way is answered here.
++    pub fn next(&mut self, g: &Graph, until: Ms) -> Option<Hap> {
++        if g.gears.is_some() { self.next_in_a_great_one(g, until) } else { self.flow.next(g, until) }
++    }
++
+     // ------------------------------------------------------------- where to
+ 
+     /// Where whoever wears it goes next, best first; nothing, and it hangs about, or stays where it is.
+@@ -514,7 +542,8 @@ impl<C: Slip + Default> Works<C> {
+         match d.letter {
+             Letter::S => vec!["rebuild"],
+             Letter::W => if not("gills") { vec!["gills"] } else { vec!["hang"] },
+-            Letter::K => vec![],
++            // (nobody is told that in a town works: there is nobody who could make anything of them)
++            Letter::K | Letter::M => vec![],
+             Letter::D => vec!["furnace"],
+             Letter::X => self.ends(d, &pick),
+             // (arms and legs are worth more than what they weigh: some of them are had off first, and what goes into the cube is a trunk and whoever is on it)
+@@ -616,6 +645,8 @@ impl<C: Slip + Default> Works<C> {
+     /// Who is called: whoever has been begun goes on to what is next for them; and if more hang on the Line than are to hang there, the one that has hung there
+     /// longest is begun, of those for whom there is room.
+     pub fn calls(&mut self, g: &Graph) {
++        // (there everybody is asked at every switch)
++        if g.gears.is_some() { return; }
+         // ---- whoever has gone past where they were expected, for there was no room before it, is not expected there any more: it would be all the way round again
+         let past: Vec<Tok> = self.flow.toks.iter().filter(|t| {
+             let (Some(s), Where::On(w), Some(1)) = (t.to, t.at, Self::class(t.c.slip())) else { return false };
+@@ -668,6 +699,7 @@ impl<C: Slip + Default> Works<C> {
+     }
+     /// How much longer or shorter a job takes than it has been written: as it is, if nobody waits for it. When three stand at the gate and the shift is behind everything goes a little faster.
+     pub fn quicker(&self, g: &Graph, s: St) -> f32 {
++        if g.gears.is_some() { return self.flow.pulse.slow(1.0); }
+         let wait = g.ways_in(s).map(|t| self.flow.lanes[t as usize].q.len()).sum::<usize>();
+         let haste = self.rules.haste.clamp(0.0, 1.0).max(if self.rules.full { 0.8 } else { 0.0 });
+         let goes = 1.0 - 0.18 * haste * (wait.saturating_sub(1).min(3) as f32 / 3.0);
+@@ -708,6 +740,7 @@ impl<C: Slip + Default> Works<C> {
+     /// What a house at full stretch is short of, every five seconds: `hall` of them are waiting upstairs already. It is fed as it eats, and no faster: people as long as there are frames for
+     /// them, and somebody to take them over the scales; what is nobody's as long as the crop has room for it.
+     pub fn runs_low(&self, g: &Graph, hall: usize) -> Low {
++        if g.gears.is_some() { return self.runs_low_in_a_great_one(g, hall); }
+         let k = self.flow.now / 5000;
+         let hang = g.st("hang");
+         let on = |id: &str| g.find_way(id).map_or(0, |t| self.flow.lanes[t as usize].q.len());
+@@ -735,6 +768,7 @@ impl<C: Slip + Default> Works<C> {
+     }
+     /// What the house does with what it has, when nobody has asked for anything: walls that are full, limbs nobody wants, a head that has not been looked at.
+     pub fn keeps_house(&mut self, g: &Graph) {
++        if g.gears.is_some() { return self.keeps_a_great_house(g); }
+         let now = self.flow.now;
+         // (whoever has a K on them is somebody's, until a certain day: nobody lays a hand on them)
+         let free = |w: &Works<C>, s: &str| -> Vec<Tok> { w.kept(g, s).into_iter().map(|k| k.1).filter(|t| { let d = w.flow.tok(*t).c.slip(); d.errand == Errand::None && d.letter != Letter::K }).collect() };
+@@ -786,6 +820,7 @@ impl<C: Slip + Default> Works<C> {
+ 
+     /// What needs nobody's hand: frames run on to the wheel, limbs are hung on their pegs, what falls on a heap lies there, and what comes up to the Store is there.
+     pub fn settles(&mut self, g: &Graph, s: St) -> Vec<Left<C>> {
++        if g.gears.is_some() { return self.settles_in_a_great_one(g, s); }
+         let mut out = vec![];
+         let post = &g.posts[s as usize];
+         let room = |w: &Works<C>| w.flow.kept(s).count() < post.keeps as usize;
+@@ -875,7 +910,7 @@ impl<C: Slip + Default> Works<C> {
+         let t = self.flow.tok_mut(id);
+         (t.at, t.to) = (Where::Kept(s, n), None);
+     }
+-    fn frame(&mut self) -> Tok {
++    pub(crate) fn frame(&mut self) -> Tok {
+         let mut c = C::default();
+         *c.slip_mut() = Docket { what: What::Frame, ..Docket::default() };
+         self.flow.add(Where::Floor, None, c)
+@@ -889,6 +924,7 @@ impl<C: Slip + Default> Works<C> {
+     }
+     /// The same for somebody who has their own hand on the lever (`hand`): what the house does only now and then, when its dice say so, can be had by them whenever there is anything to do it to.
+     pub fn offers_to(&self, g: &Graph, s: St, hand: bool) -> Vec<Offer> {
++        if g.gears.is_some() { return self.offers_in_a_great_one(g, s, hand); }
+         let post = &g.posts[s as usize];
+         let mut k = Desk { w: self, g, id: post.id, make: post.make, door: self.flow.at_door(g, s), v: vec![] };
+         let me = format!("in.{}", post.id);
+@@ -1361,6 +1397,7 @@ impl<C: Slip + Default> Works<C> {
+     /// Where the broker sends something: where it is to go; and if there is no room for it there just now, somewhere else. 0: it has to wait. `owes`: what else he is about to send off, `crate_`: so many things
+     /// lie in the crate, with those that are about to.
+     pub fn sends_off(&self, g: &Graph, s: St, t: Tok, owes: &[&str], crate_: usize) -> u8 {
++        if g.gears.is_some() { return self.sends_off_in_a_great_one(g, s, t, ["broker.store", "broker.hall"].map(|w| owes.iter().filter(|o| **o == w).count()), crate_); }
+         let free = |w: &str| g.find_way(w).is_some_and(|x| self.flow.space(g, x) > owes.iter().filter(|o| **o == w).count());
+         let d = self.flow.tok(t).c.slip();
+         match if d.goes == 0 { out::STORE } else { d.goes } {
+@@ -1454,11 +1491,12 @@ impl<C: Slip + Default> Works<C> {
+         self.last.iter().find(|l| l.0 == s).map_or("", |l| l.1.as_str())
+     }
+     /// Such a way, if the job in a station has bespoken a place on it.
+-    fn owed(&self, g: &Graph, s: St, ok: impl Fn(&str) -> bool) -> Option<Tr> {
++    pub(crate) fn owed(&self, g: &Graph, s: St, ok: impl Fn(&str) -> bool) -> Option<Tr> {
+         self.flow.posts[s as usize].run.as_ref()?.owes.iter().copied().find(|t| ok(&g.ways[*t as usize].id))
+     }
+     /// Which way something leaves by: of those that are bespoken the one its deed names, if it fits, and else the one that fits.
+     fn way_out(&self, g: &Graph, s: St, id: Tok, n: Option<u8>) -> Option<Tr> {
++        if g.gears.is_some() { return self.way_out_of_a_great_one(g, s, id, n); }
+         let d = self.flow.tok(id).c.slip();
+         let framed = d.framed || d.what == What::Frame;
+         let run = self.flow.posts[s as usize].run.as_ref()?;
+@@ -1473,6 +1511,7 @@ impl<C: Slip + Default> Works<C> {
+     }
+     /// The same, so far before the place where the way has come past the station: whoever puts something down on a belt behind their back does not carry it to the end of it first.
+     pub fn leaves_at(&mut self, g: &Graph, s: St, id: Tok, n: Option<u8>, back: Um) -> Option<Tr> {
++        if g.gears.is_some() { return self.leaves_a_great_one(g, s, id, n, back); }
+         let t = self.way_out(g, s, id, n)?;
+         let rail = g.ways[t as usize].kind == Kind::Rail || g.ways[t as usize].id == "out.furnace";
+         if self.flow.tok(id).c.slip().framed && !rail {
+@@ -1491,7 +1530,7 @@ impl<C: Slip + Default> Works<C> {
+         Some(t)
+     }
+     /// A station has done with them: it clips the docket; what they were fetched for has been done; and there are things that are done to nobody twice.
+-    fn done_with(&mut self, g: &Graph, s: St, id: Tok) {
++    pub(crate) fn done_with(&mut self, g: &Graph, s: St, id: Tok) {
+         let make = g.posts[s as usize].make;
+         let now = self.flow.now;
+         let once = match self.did_last(s) { "return" => once::GIVEN, "gum" => once::GUMMED, "turn" => once::TURNED, "knees" => once::KNEES, "plead" => once::PLEADED, _ => 0 };
+@@ -1502,13 +1541,14 @@ impl<C: Slip + Default> Works<C> {
+         if make == "exam" { k.looked = now; }
+     }
+     /// An empty frame goes off along the rail, if there is a place for it; and if there is none it stays here: there is one frame less only when one is taken apart.
+-    fn frame_goes(&mut self, g: &Graph, s: St) {
++    pub(crate) fn frame_goes(&mut self, g: &Graph, s: St) {
++        if g.gears.is_some() { return self.frame_goes_in_a_great_one(g, s); }
+         let f = self.frame();
+         let gone = self.owed(g, s, |w| w.starts_with("out.")).is_some_and(|t| self.flow.emit(s, f, t));
+         if !gone { self.keep(s, f, None); }
+     }
+     /// The frame that has been fetched for somebody is theirs now: they hang in it.
+-    fn frames_them(&mut self, s: St, id: Tok) {
++    pub(crate) fn frames_them(&mut self, s: St, id: Tok) {
+         let Some(run) = &self.flow.posts[s as usize].run else { return };
+         let Some(f) = run.things.iter().map(|t| t.1).find(|t| *t != 0 && self.flow.get(*t).is_some_and(|x| x.c.slip().what == What::Frame)) else { return };
+         self.flow.gone(f);
+@@ -1526,6 +1566,7 @@ impl<C: Slip + Default> Works<C> {
+     }
+     /// The same; and if something is put down by it on a belt that goes past, so far before the end of the station (`leaves_at`).
+     pub fn deed_at(&mut self, g: &Graph, s: St, option: &str, d: Deed, back: Um) -> Did {
++        if g.gears.is_some() { return self.deed_in_a_great_one(g, s, option, d, back); }
+         let post = &g.posts[s as usize];
+         let Some(run) = &self.flow.posts[s as usize].run else { return Did::Nothing };
+         let who = run.toks.first().copied().filter(|t| *t != 0);
+@@ -1594,6 +1635,7 @@ impl<C: Slip + Default> Works<C> {
+     }
+     /// What something is after it has gone through a machine for good, as far as its docket says.
+     pub fn through(&mut self, g: &Graph, s: St, id: Tok) {
++        if g.gears.is_some() { return self.through_a_great_one(g, s, id); }
+         let make = g.posts[s as usize].make;
+         let now = self.flow.now;
+         self.unframes(g, s, id);
+@@ -1609,6 +1651,7 @@ impl<C: Slip + Default> Works<C> {
+     }
+     /// A job is over. Everybody and everything that is still in the station leaves it, stays in it, or is used up: whoever is not seen again here is handed to the books.
+     pub fn over(&mut self, g: &Graph, s: St) -> Vec<Left<C>> {
++        if g.gears.is_some() { return self.over_in_a_great_one(g, s); }
+         let mut out = vec![];
+         let post = &g.posts[s as usize];
+         let id = post.id;
+@@ -1685,7 +1728,7 @@ impl<C: Slip + Default> Works<C> {
+         out
+     }
+     /// The roundabout has gone on a place. (`Offer::many` said who was where: the k-th of them was at the k-th place that was taken.)
+-    fn round_goes(&mut self, g: &Graph, s: St, toks: &[Tok], many: u32) {
++    pub(crate) fn round_goes(&mut self, g: &Graph, s: St, toks: &[Tok], many: u32) {
+         let places = (0..32u16).filter(|n| many >> n & 1 == 1);
+         // (from the last to the first, so that nobody is put where somebody still is)
+         for (n, t) in places.zip(toks.iter().copied()).collect::<Vec<_>>().into_iter().rev() {
+@@ -1696,12 +1739,13 @@ impl<C: Slip + Default> Works<C> {
+     /// Somebody has it out of wherever it is, in the middle of whatever is being done to it. A frame stays on the rail, empty; and if a station had it, there is
+     /// nothing more for that to do.
+     pub fn taken(&mut self, g: &Graph, id: Tok) -> C {
+-        let (at, framed) = (self.flow.tok(id).at, self.flow.tok(id).c.slip().framed);
++        let (at, framed, table) = (self.flow.tok(id).at, self.flow.tok(id).c.slip().framed, self.flow.tok(id).c.slip().what == What::Work);
+         // (one of eight on the roundabout, or of two dozen in the crop: the others go on)
+-        let first = match at { Where::In(s) => !matches!(g.posts[s as usize].id, "headline" | "hopper") && self.flow.posts[s as usize].run.as_ref().is_some_and(|r| r.toks.first() == Some(&id)), _ => false };
+-        let c = if framed {
++        let first = match at { Where::In(s) => !matches!(g.posts[s as usize].make, "headline" | "hopper") && self.flow.posts[s as usize].run.as_ref().is_some_and(|r| r.toks.first() == Some(&id)), _ => false };
++        let c = if framed || table {
+             let mut f = C::default();
+-            *f.slip_mut() = Docket { what: What::Frame, ..Docket::default() };
++            // (and a table for two goes on empty, like a frame)
++            *f.slip_mut() = Docket { what: if table { What::Table } else { What::Frame }, ..Docket::default() };
+             let t = self.flow.tok_mut(id);
+             t.to = None;
+             let mut c = std::mem::replace(&mut t.c, f);
+@@ -1713,6 +1757,8 @@ impl<C: Slip + Default> Works<C> {
+     }
+     /// So many more frames, empty ones, wherever there is the most room for one on the Line: a house in an old world has as many as it had when that was put away. Says how many there was room for.
+     pub fn more_frames(&mut self, g: &Graph, n: usize) -> usize {
++        // (in a great house they hang behind the cloakroom like coats)
++        if g.gears.is_some() { for _ in 0..n { let f = self.frame(); self.keep(g.st("hang.a"), f, None); } return n; }
+         for k in 0..n {
+             let mut best: Option<(Um, Tr, Um)> = None;
+             for (w, t) in g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == Kind::Rail && !w.id.starts_with("loop")) {
+@@ -1734,12 +1780,17 @@ impl<C: Slip + Default> Works<C> {
+     pub fn frames(&self) -> usize {
+         self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed || d.what == What::Frame }).count()
+     }
++    /// And every table, in a great house.
++    pub fn tables(&self) -> usize {
++        self.flow.toks.iter().filter(|t| matches!(t.c.slip().what, What::Table | What::Work)).count()
++    }
+     /// Is everything where it is written down to be?
+     pub fn sound(&self, g: &Graph) -> Result<(), String> {
+         self.flow.sound(g)?;
+         for t in &self.flow.toks {
+             let d = t.c.slip();
+             let rail = |w: Tr| g.ways[w as usize].kind == Kind::Rail || matches!(g.ways[w as usize].id.as_str(), "in.furnace" | "out.furnace");
++            if g.gears.is_some() { self.is_in_its_place(g, t)?; continue; }
+             match t.at {
+                 Where::On(w) if rail(w) && !d.framed && d.what != What::Frame => return Err(format!("{} is on \"{}\" and hangs in nothing", t.id, g.ways[w as usize].id)),
+                 Where::On(w) if !rail(w) && (d.framed || d.what == What::Frame) => return Err(format!("a frame is on \"{}\"", g.ways[w as usize].id)),

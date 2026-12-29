@@ -1,0 +1,6 @@
+# motion: how all androids move (29 December, begun 15:25)
+
+15:25 Read: 45, 41, decisions, r_motion, 73_goods (3.0-3.3, 5.3), owners, news. Copy: copy/motion (dd1162e).
+15:35 A workshop of my own that needs no build of the core: motion/lab (four small crates: arms, mill, base = body + droid + colours + genes with stubs for life/civ, core = anim/ alone, by links into copy/motion; anim/beast.rs is left out). `motion/lab.sh build|test ..` goes through `mem` with 1300 MB. New files in anim/: run motion/link.sh once.
+     Idea of the whole: a row to each model (anim/habit.rs), found by class and number once; bearing = class row changed by the habit, worked out once for each model; the gesture is composed anew each time out of seed and time (keys on channels), so that it never repeats itself exactly and is the same twice.
+16:25 Everything written so far compiles in the lab (motion/lab.sh, b.sh); `strip`/`sheets.sh` make sheets of film strips in a second or two (motion/pics). All 103 have a row and a gesture (habit/basic, fembot, nandroid, labour, service). Looked at: basic and fembots on the rail: every one is somebody else. Mended: a gesture that throws its weight in time with the frame got it to 40 degrees; now whoever swings holds against it from about 15 on (end of `efforts`).

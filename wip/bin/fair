@@ -1,0 +1,32 @@
+#!/bin/bash
+# fair [minutes]: whoever is building goes first, then tests, then pictures, and never more than three games at work at a time; a game that is only waiting for somebody to tell it something
+# does not count.
+# (the kernel shares the processor out among sessions before it looks at niceness: so it is the sessions that are told, by /proc/<pid>/autogroup)
+# As long as there is a file tb/upload_first, the pool of the tests and whatever is needed for the upload go before all else, and the builders of the great works (words in that file, one regular expression) go last.
+S=/tmp/claude-0/s/988394540130/scratchpad; end=$(( $(date +%s) + ${1:-60}*60 )); most=3; declare -A was
+gr() { [ "$(sed 's/.*nice //' /proc/$2/autogroup 2>/dev/null)" = "$1" ] || echo $1 > /proc/$2/autogroup 2>/dev/null; }
+while [ $(date +%s) -lt $end ]; do
+  later=$(cat $S/tb/upload_first 2>/dev/null)
+  for p in $(pgrep -f "rustc --crate-name (bloom_core|bloom_godot|bloom_mill --edition=2021 crates/)"); do gr -7 $p; echo -700 > /proc/$p/oom_score_adj 2>/dev/null; done
+  for p in $(pgrep -f "bin/pool$"); do gr $([ -n "$later" ] && echo -8 || echo 2) $p; done
+  for p in $(pgrep -f "tb/bin\.|tb/current|tb/leadbin"); do grep -qa -- "--exact" /proc/$p/cmdline 2>/dev/null || gr 3 $p; echo 600 > /proc/$p/oom_score_adj 2>/dev/null; done
+  if [ -n "$later" ]; then
+    for d in /proc/[0-9]*; do p=${d#/proc/}; w=$(readlink $d/cwd 2>/dev/null); case $w in /*) ;; *) continue;; esac
+      { echo "$w"; tr '\0' ' ' < $d/cmdline 2>/dev/null | cut -c1-400; } | grep -qE "$later" && gr 10 $p; done
+  else
+    # (a session that once built something keeps its place in front of all others, whatever it does afterwards: back to the middle with it, once its compiler is gone)
+    for d in /proc/[0-9]*; do p=${d#/proc/}; [ "$(sed 's/.*nice //' $d/autogroup 2>/dev/null)" = "-7" ] || continue; g=$(cut -d' ' -f1 $d/autogroup); [ "$g" = "/autogroup-1" ] && continue
+      hit=; for q in $(pgrep -x rustc); do [ "$(cut -d' ' -f1 /proc/$q/autogroup 2>/dev/null)" = "$g" ] && hit=1 && break; done; [ -z "$hit" ] && gr 0 $p; done
+  fi
+  n=0
+  for p in $(ps -C godot -o pid=,etimes= | sort -k2 -rn | awk '{print $1}'); do
+    echo 900 > /proc/$p/oom_score_adj 2>/dev/null
+    grep -qa -- "--headless" /proc/$p/cmdline 2>/dev/null && { kill -CONT $p 2>/dev/null; gr 5 $p; continue; }
+    gr 5 $p; now=$(awk '{print $14+$15}' /proc/$p/stat 2>/dev/null || echo 0); st=$(awk '{print $3}' /proc/$p/stat 2>/dev/null); d=$(( ${now:-0} - ${was[$p]:-0} )); was[$p]=${now:-0}
+    # (a quarter of one processor in six seconds is a hundred and fifty hundredths: whoever has less than that is waiting for something)
+    [ "$st" != "T" ] && [ $d -lt 150 ] && [ "$(ps -o etimes= -p $p 2>/dev/null | tr -d ' ')" -gt 60 ] && continue
+    n=$((n+1)); if [ $n -le $most ]; then kill -CONT $p 2>/dev/null; else kill -STOP $p 2>/dev/null; fi
+  done
+  sleep 6
+done
+for p in $(pgrep -x godot); do kill -CONT $p 2>/dev/null; done

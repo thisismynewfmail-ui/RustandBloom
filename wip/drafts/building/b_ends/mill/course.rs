@@ -1,0 +1,560 @@
+//! Where everything is in a works, and every way through it: the machines of the plan (`bloom_mill::plan`) each in its bay, and for every way between them a course through the building, under
+//! the name it has in the plan. The simulation reckons with their lengths, the picture draws them, the house cuts its holes for them (`mill.rs`); all of them ask here.
+//!
+//! All places are in the house's own room (`numbers.rs`); [`in_the_world`] says how that room lies on a lot.
+//!
+//! Rails and the two rings of cups are drawn with a ruler (`rails.rs`). Everything else has been laid by whoever knows best how to get through a full building, once for all, and stands in
+//! `courses.txt`: `cargo run --example courses` lays it anew when a machine has been given its mouth somewhere else. The last metre at either end is fitted to the machines as they are.
+
+use super::inside;
+use super::numbers::*;
+use super::rails::{self, Rails};
+use crate::civ::canvas::{Canvas, Stand, KEEP};
+use crate::world::block::{boxes, passable, AIR};
+use bloom_mill::flow::{End, Graph, Kind, Stretch};
+use bloom_mill::station::{self, dock, Spec};
+use bloom_mill::track::Track;
+use crate::{lay, plan};
+use glam::{Affine3A, Quat, Vec3};
+use std::sync::OnceLock;
+
+/// A machine where it stands.
+pub struct Machine {
+    /// what the plan calls it, for ever
+    pub id: &'static str,
+    /// which machine that is (`station::by_id`); empty: only furniture
+    pub make: &'static str,
+    pub floor: i8,
+    pub bay: u8,
+    /// from its own room into the house's
+    pub at: Affine3A,
+    /// which way it looks
+    pub dir: usize,
+    pub spec: Spec,
+    /// its sockets in the house's room: name, place, which way things go there
+    pub places: Vec<(String, Vec3, Vec3)>,
+    /// its desk, from the desk's own room (it looks to -z) into the house's
+    pub desk: Affine3A,
+}
+impl Machine {
+    pub fn place(&self, name: &str) -> Option<(Vec3, Vec3)> {
+        self.places.iter().find(|p| p.0 == name).map(|p| (p.1, p.2))
+    }
+    /// Somewhere in its own room.
+    pub fn spot(&self, p: [f32; 3]) -> Vec3 {
+        self.at.transform_point3(p.into())
+    }
+    /// Where its desk stands, the middle of its foot.
+    pub fn desk(&self) -> Vec3 {
+        self.desk.translation.into()
+    }
+    /// Where whoever works it stands, before the desk, with the machine in sight.
+    pub fn hand(&self) -> Vec3 {
+        self.desk.transform_point3(Vec3::new(0.0, 0.0, -0.8))
+    }
+    /// Where somebody stands who only wants to look: at the rail, or as far off as one gets.
+    pub fn watch(&self) -> Vec3 {
+        self.spot([0.4, 0.0, -4.4])
+    }
+    /// Where whoever of the staff pulls its lever stands, beside its front.
+    pub fn beside(&self) -> Vec3 {
+        self.spot([-3.0, 0.0, -1.7])
+    }
+}
+
+/// A way as it has been laid.
+pub struct Course {
+    pub id: String,
+    pub kind: Kind,
+    pub floor: i8,
+    pub track: Track,
+    /// is there anything to be seen of it? (Metal is poured, a magnet carries what it has through the air, and one belt that goes both ways is drawn once.)
+    pub drawn: bool,
+}
+
+/// Everything there is in one house.
+pub struct Layout {
+    pub house: u8,
+    pub machines: Vec<Machine>,
+    pub ways: Vec<Course>,
+    /// the racks for heads, from their own rooms into the house's: the first of them are the librarian's, in the order in which she counts them
+    pub racks: Vec<Affine3A>,
+    /// where a limb hangs that is kept on the pegs, and where a cube lies in the yard
+    pub pegs: Vec<Affine3A>,
+    pub cubes: Vec<Vec3>,
+}
+impl Layout {
+    pub fn machine(&self, id: &str) -> Option<&Machine> {
+        self.machines.iter().find(|m| m.id == id)
+    }
+    pub fn way(&self, id: &str) -> Option<&Course> {
+        self.ways.iter().find(|w| w.id == id)
+    }
+    /// Where the n-th thing is that is kept at a station: the end of a neck, the middle of a cube, the root of a limb. None: nothing is kept there.
+    pub fn kept(&self, id: &str, n: u16) -> Option<Affine3A> {
+        let m = self.machine(id)?;
+        let round = |v: usize| if v == 0 { None } else { Some(n as usize % v) };
+        match id {
+            "vault" => Some(m.at * station::vault::place(&m.spec, n)),
+            "pegs" => round(self.pegs.len()).map(|i| self.pegs[i]),
+            "yard" => round(self.cubes.len()).map(|i| Affine3A::from_translation(self.cubes[i])),
+            _ => station::place(m.make, &m.spec, n).map(|p| m.at * p),
+        }
+    }
+    /// Where one goes to see everything, from the street down: the station, where one stands, what one looks at.
+    pub fn tour(&self) -> Vec<(&'static str, Vec3, Vec3)> {
+        self.machines.iter().filter(|m| !m.make.is_empty()).map(|m| (m.id, m.watch(), m.spot([0.0, 1.5, 0.0]))).collect()
+    }
+    /// How many metres long a way is: for `plan::graph`.
+    pub fn long(&self, id: &str) -> Option<f32> {
+        self.way(id).map(|w| w.track.long())
+    }
+}
+/// The house, 0 the municipal one, 1 the black one.
+pub fn layout(n: u8) -> &'static Layout {
+    static BOTH: [OnceLock<Layout>; 2] = [const { OnceLock::new() }; 2];
+    let n = n.min(1);
+    BOTH[n as usize].get_or_init(|| Layout::new(n, LAID))
+}
+/// From the house's own room into the world, for the house on such a lot.
+pub fn in_the_world(s: &Stand) -> Affine3A {
+    let (x, z) = s.point(0.0, 0.0);
+    Affine3A::from_rotation_translation(Quat::from_rotation_y(-(s.rot as f32) * std::f32::consts::FRAC_PI_2), Vec3::new(x, s.y as f32, z))
+}
+
+const LAID: &str = include_str!("courses.txt");
+
+impl Layout {
+    /// With the courses of the third sort as they are written down.
+    pub fn new(n: u8, laid: &str) -> Layout {
+        let h = house(n);
+        let machines: Vec<Machine> = plan::posts(n).iter().map(|p| {
+            let (at, dir, spec) = place(h, p.id, p.make, p.floor as i32, p.bay, p.long);
+            let places = match station::by_id(p.make) {
+                Some(m) => m.bones(&spec).sockets.iter().map(|s| (s.name.clone(), s.at, s.way)).collect(),
+                None => vec![],
+            };
+            let places = places.into_iter().map(|(n, p, w): (String, Vec3, Vec3)| (n, at.transform_point3(p), at.transform_vector3(w).normalize_or_zero())).collect();
+            let desk = match desk(h, p.id) { Some((at, dir)) => stands(at, p.floor as f32 + 1.0, dir), None => at * Affine3A::from_translation(Vec3::new(-2.7, 0.0, -2.7)) };
+            Machine { id: p.id, make: p.make, floor: p.floor, bay: p.bay, at, dir, spec, places, desk }
+        }).collect();
+        let racks = inside::racks(h, &machines).into_iter().map(|(p, d)| stands((p.x, p.z), p.y, d)).collect();
+        let pegs = machines.iter().find(|m| m.id == "pegs").map_or(vec![], inside::pegs);
+        let mut l = Layout { house: n, racks, pegs, cubes: inside::cubes(h), machines, ways: vec![] };
+        let g = plan::graph(n, &|_| None);
+        let r = Rails::new(h);
+        for w in &g.ways {
+            let t = match w.kind {
+                Kind::Rail => l.rail(h, &r, &g, w),
+                _ => l.cups(h, &g, w).or_else(|| l.written(h, &g, w, laid)).unwrap_or_else(|| l.straight(h, &g, w)),
+            };
+            let drawn = !matches!(w.id.as_str(), "hang.receive" | "furnace.ladle" | "ladle.cast" | "ladle.book" | "magnet.furnace" | "magnet.hopper");
+            l.ways.push(Course { id: w.id.clone(), kind: w.kind, floor: w.floor, track: t, drawn });
+        }
+        l
+    }
+
+    // ---------------------------------------------------------------- rails
+
+    /// Where the frames come in to it, and where they go on from: where every dock has them, if the machine says nothing else.
+    fn gate(&self, st: u8, name: &str) -> Vec3 {
+        let m = &self.machines[st as usize];
+        m.place(name).filter(|p| (p.0.y - m.at.translation.y - dock::RAIL).abs() < 0.6).map_or(m.spot(if name.starts_with("in") { dock::GATE } else { dock::DOCK }), |p| p.0)
+    }
+    fn rail(&self, h: &House, r: &Rails, g: &Graph, w: &Stretch) -> Track {
+        let node = |e: End| match e { End::Node(n) => g.nodes[n as usize].as_str(), End::At(_) => "" };
+        let (a, b) = (node(w.from), node(w.to));
+        match (w.id.as_str(), a, b) {
+            // (over the fire they are taken off it)
+            ("fires", ..) | ("fires.2", ..) => {
+                let v = r.home().0;
+                let i = over_the_fire(h, &v);
+                return Track::new(if w.id == "fires" && b != "foot" { &v[..=i] } else if w.id == "fires" { &v } else { &v[i..] }, 0.0, false);
+            }
+            ("up", ..) => return Track::new(&r.home().1, 0.0, false),
+            _ if a.starts_with(['S', 'J']) && b.starts_with(['S', 'J']) && !w.id.starts_with("loop") => return Track::new(&r.between(a, b), 0.0, false),
+            _ => {}
+        }
+        let floor = w.floor as i32;
+        let round = r.round_floor(if floor == h.breaking() || w.id.starts_with("loop40") { h.breaking() } else { floor });
+        // where on the loop a switch is: at its beginning, at its end, or before somebody's gate
+        let along = |n: &str| match n.strip_prefix('@') {
+            Some(id) => { let m = self.machines.iter().position(|m| m.id == id).expect("a station"); r.before(&round, self.gate(m as u8, "in")) }
+            None if n.starts_with('S') => 0.0,
+            None => round.long(),
+        };
+        match (w.from, w.to) {
+            (End::Node(_), End::Node(_)) => {
+                let (p, q) = (along(a), along(b));
+                let n = ((q - p) / 0.4).ceil().max(1.0) as i32;
+                Track::new(&(0..=n).map(|i| round.at(p + (q - p) * i as f32 / n as f32).0).collect::<Vec<_>>(), 0.0, false)
+            }
+            (End::Node(_), End::At(s)) => { let m = &self.machines[s as usize]; rails::spur_in(&round, along(a), self.gate(s, w.into), way(m.dir) * -1.0) }
+            (End::At(s), End::Node(_)) => { let m = &self.machines[s as usize]; rails::spur_out(&round, &m.at, self.gate(s, w.off), along(b)) }
+            (End::At(_), End::At(_)) => unreachable!("rail goes by switches"),
+        }
+    }
+
+    // ---------------------------------------------------------------- the rings of cups
+
+    fn cups(&self, h: &House, g: &Graph, w: &Stretch) -> Option<Track> {
+        if !w.id.starts_with("ring") { return None; }
+        let ring = ring(h, w.floor as i32);
+        let (a, b) = (self.node(h, g, w.from)?, self.node(h, g, w.to)?);
+        let (s, e) = (ring.near(a).0, ring.near(b).0);
+        let long = (e - s).rem_euclid(ring.long());
+        let n = (long / 0.4).ceil().max(1.0) as i32;
+        Some(Track::new(&(0..=n).map(|i| ring.at(s + long * i as f32 / n as f32).0).collect::<Vec<_>>(), 0.0, false))
+    }
+    /// Where a switch of the cups, the belts, the chutes is.
+    fn node(&self, h: &House, g: &Graph, e: End) -> Option<Vec3> {
+        let End::Node(n) = e else { return None };
+        let name = g.nodes[n as usize].as_str();
+        if name == "@furnace" || name == "foot" { return Some(if name == "foot" { r_home(h).0[r_home(h).0.len() - 1] } else { let v = r_home(h).0; v[over_the_fire(h, &v)] }); }
+        if let Some(id) = name.strip_prefix("cup@").or(name.strip_prefix('@')) {
+            let m = self.machine(id)?;
+            let ring = ring(h, m.floor as i32);
+            let s = ring.near(m.spot([2.6, 0.0, -3.0]).with_y(ring.at(0.0).0.y)).0;
+            return Some(ring.at(s - 0.5).0);
+        }
+        knot(h, name)
+    }
+
+    // ---------------------------------------------------------------- what has been laid by hand or by whoever knows better
+
+    /// Where a way leaves, and in which direction; where it arrives, and in which.
+    pub fn ends(&self, h: &House, g: &Graph, w: &Stretch) -> [(Vec3, Vec3); 2] {
+        let one = |e: End, name: &str, off: bool| match e {
+            End::At(s) => {
+                let m = &self.machines[s as usize];
+                door(h, m, &w.id, name, off).or_else(|| m.place(name)).unwrap_or_else(|| {
+                    // (a stand-in, that says nothing: out through its floor, in from above)
+                    let n = name.bytes().last().map_or(0.0, |b| b.saturating_sub(b'0').min(5) as f32);
+                    (m.spot(if off { [-1.8 + n * 0.8, 0.5, 2.2] } else { [-1.6 + n * 0.9, 2.6, 1.8] }), if off && w.kind == Kind::Lift { Vec3::Y } else { Vec3::NEG_Y })
+                })
+            }
+            End::Node(_) => (self.node(h, g, e).unwrap_or(Vec3::ZERO), turn_at(g, e, w.kind, off)),
+        };
+        // (whoever stands with their back to the rock is not left that way, but upward, or by a chute downward)
+        let (hi, lo) = (Vec3::new(h.w as f32 - 1.0, 0.0, h.d as f32 - 1.0), Vec3::ONE);
+        let free = |(p, d): (Vec3, Vec3), off: bool| {
+            let q = p + d * if off { 1.3 } else { -1.3 };
+            if d.y.abs() < 0.5 && (q.x < lo.x || q.z < lo.z || q.x > hi.x || q.z > hi.z) { (p, if off && w.kind != Kind::Chute { Vec3::Y } else { Vec3::NEG_Y }) } else { (p, d) }
+        };
+        [free(one(w.from, w.off, true), true), free(one(w.to, w.into, false), false)]
+    }
+    fn written(&self, h: &House, g: &Graph, w: &Stretch, laid: &str) -> Option<Track> {
+        let mut v = read(laid, self.house, &w.id)?;
+        let [(a, _), (b, _)] = self.ends(h, g, w);
+        // (as far as a machine has moved its mouth since, the end of the way goes with it)
+        let n = v.len();
+        if n < 2 { return None; }
+        let (p, q) = (a - v[0], b - v[n - 1]);
+        v[0] = a;
+        v[n - 1] = b;
+        if n > 3 { v[1] += p; v[n - 2] += q; }
+        Some(Track::new(&v, round_of(w.kind), false))
+    }
+    fn straight(&self, h: &House, g: &Graph, w: &Stretch) -> Track {
+        let [(a, da), (b, db)] = self.ends(h, g, w);
+        Track::new(&[a, a + da * 0.5, b - db * 0.5, b], 0.3, false)
+    }
+}
+/// How round its corners are.
+pub fn round_of(k: Kind) -> f32 {
+    match k { Kind::Belt => 0.7, Kind::Chute => 0.9, Kind::Cups => 0.45, Kind::Line => 0.3, _ => 0.35 }
+}
+fn read(laid: &str, house: u8, id: &str) -> Option<Vec<Vec3>> {
+    let l = laid.lines().find(|l| { let mut w = l.split(' '); w.next() == Some(["metro", "kuro"][house as usize]) && w.next() == Some(id) })?;
+    let n: Vec<f32> = l.split(' ').skip(2).flat_map(|p| p.split(',')).filter_map(|v| v.parse().ok()).collect();
+    Some(n.chunks_exact(3).map(|c| Vec3::new(c[0], c[1], c[2])).collect())
+}
+
+fn r_home(h: &House) -> (Vec<Vec3>, Vec<Vec3>) {
+    Rails::new(h).home()
+}
+/// Which point of the way out over the fires is the one next to the furnace's mouth.
+fn over_the_fire(h: &House, v: &[Vec3]) -> usize {
+    let m = place(h, "furnace", "furnace", h.hall, 0, 0.0).0.transform_point3(Vec3::new(4.0, 14.0, -5.0));
+    (1..v.len() - 1).min_by(|a, b| { let d = |i: usize| (v[i].x - m.x).hypot(v[i].z - m.z); d(*a).total_cmp(&d(*b)) }).unwrap_or(1)
+}
+
+/// The ring of cups of a floor, with the clock. On -21 it goes round three metres up, over the strip before the bays. On -28 the frames have that place: there it goes round in the floor, in a duct
+/// with a grating on it, so that whoever walks over it is looked at from below.
+pub fn ring(h: &House, floor: i32) -> Track {
+    let low = floor == *h.decks.last().unwrap();
+    let y = floor as f32 + if low { 0.10 } else { 4.0 };
+    let [x0, z0, x1, z1] = match (h.kuro, low) { (true, true) => [7.5, 9.5, 19.5, 24.5], (true, false) => [8.3, 9.0, 18.7, 24.8], (false, true) => [9.5, 10.5, 24.5, 28.5], (false, false) => [9.5, 10.6, 24.6, 28.6] };
+    Track::new(&[Vec3::new(x0, y, z1), Vec3::new(x0, y, z0), Vec3::new(x1, y, z0), Vec3::new(x1, y, z1)], 1.0, true)
+}
+/// The places where ways meet that belong to no machine.
+fn knot(h: &House, name: &str) -> Option<Vec3> {
+    let on = |f: i32, x: f32, z: f32| { let r = ring(h, f); let y = r.at(0.0).0.y; r.at(r.near(Vec3::new(x, y, z)).0).0 };
+    let k = h.kuro;
+    Some(match name {
+        // where heads come on to the upper ring; where they leave it for the lower; and the same down there
+        "r.in" => if k { on(-21, 8.8, 9.0) } else { on(-21, 16.0, 10.6) },
+        "r.down" => if k { on(-21, 9.6, 24.8) } else { on(-21, 11.5, 28.6) },
+        "q.in" => if k { on(-28, 9.6, 24.8) } else { on(-28, 11.5, 28.6) },
+        "q.up" => if k { on(-28, 11.6, 24.8) } else { on(-28, 14.5, 28.6) },
+        // where they leave it again to be put back on somebody
+        "r.up" => if k { on(-21, 8.3, 10.5) } else { on(-21, 9.5, 13.0) },
+        // from where whoever was wanted after all goes up
+        "w.up" => if k { Vec3::new(6.9, -36.0, 6.0) } else { Vec3::new(16.4, -34.5, 2.0) },
+        // the end of the belt behind the careful bays; the great mouth over the hopper; the fork over the breaking deck
+        "p.wash" => if k { Vec3::new(1.6, -13.2, 17.2) } else { Vec3::new(1.55, -12.3, 12.0) },
+        "mouth" => if k { Vec3::new(2.2, -26.0, 12.5) } else { Vec3::new(3.0, -19.3, 12.2) },
+        "fork" => if k { Vec3::new(6.4, -32.4, 19.6) } else { Vec3::new(7.4, -30.6, 21.0) },
+        // where the belt over the north side of the breaking deck parts
+        "b.north" => if k { Vec3::new(18.4, -34.2, 4.6) } else { Vec3::new(16.5, -33.2, 6.5) },
+        _ => return None,
+    })
+}
+/// Which way one goes at such a place.
+fn turn_at(g: &Graph, e: End, k: Kind, off: bool) -> Vec3 {
+    let End::Node(n) = e else { return Vec3::ZERO };
+    match (g.nodes[n as usize].as_str(), k) {
+        ("w.up", _) => Vec3::Y,
+        ("p.wash", Kind::Belt) => Vec3::NEG_Z,
+        ("p.wash" | "mouth" | "fork", Kind::Chute) => Vec3::NEG_Y,
+        ("fork", _) if !off => Vec3::ZERO,
+        _ => Vec3::ZERO,
+    }
+}
+/// The ropes of the goods hoist: so many metres apart, and each way that uses it has one of its own from the bottom to the top.
+fn rope(h: &House, id: &str) -> Option<(f32, f32)> {
+    const ON: [&str; 16] = ["vault.store", "hang.store", "graft.store", "rebuild.store", "pegs.store", "cast.store", "forge.store", "book.store", "stacker.store", "forge.hang", "pegs.forge", "forge.pegs", "cast.mangle", "", "stacker.yard", ""];
+    let i = ON.iter().position(|o| *o == id)?;
+    let (x0, z0, x1, _) = h.hoist;
+    let wide = (x1 - x0 + 1) as usize;
+    Some((x0 as f32 + 0.5 + (wide - 1 - i % wide) as f32, z0 as f32 + 0.5 + (i / wide) as f32))
+}
+/// The mouths that no machine has of itself: of the Store, the yard, the pegs; and of lifts that end in the goods hoist.
+fn door(h: &House, m: &Machine, id: &str, name: &str, off: bool) -> Option<(Vec3, Vec3)> {
+    let k = h.kuro;
+    let f = m.floor as f32 + 1.0;
+    Some(match (m.id, id) {
+        ("store", "strip.store") => (if k { Vec3::new(24.3, 3.6, 11.2) } else { Vec3::new(29.1, 3.6, 11.2) }, Vec3::NEG_Z),
+        ("store", "wash.store") => (if k { Vec3::new(24.6, 6.4, 11.0) } else { Vec3::new(23.4, 6.4, 11.0) }, Vec3::NEG_Z),
+        ("store", _) => { let (x, z) = rope(h, id)?; (Vec3::new(x, 1.4, z), Vec3::Y) }
+        ("yard", "yard.hopper") => (if k { Vec3::new(2.9, 0.2, 24.0) } else { Vec3::new(3.0, 0.2, 24.0) }, Vec3::NEG_Y),
+        // a slot in the wall behind the racks, for those who are not wanted
+        ("vault", "chute.breaking") => (m.spot([if k { -2.7 } else { 1.2 }, 1.1, if k { 3.4 } else { 3.55 }]), Vec3::NEG_Y),
+        // (the empty frame is taken up again where it was let down)
+        ("furnace", "out.furnace") => (m.place("in").map_or(m.spot([4.3, 1.5, 0.0]), |p| p.0) + Vec3::Y * 1.4, Vec3::Y),
+        // (over the roofs, and down on to the stack)
+        ("yard", _) => (if k { Vec3::new(4.4, 1.2, 25.4) } else { Vec3::new(6.4, 1.2, 25.4) }, Vec3::NEG_Y),
+        // frames of pegs round three sides of the bay, and before those at the back wall everything comes and goes
+        ("pegs", _) => {
+            let (p, w) = match (off, name) {
+                (false, "in") => ([2.3, 2.5, 1.9], Vec3::NEG_X),
+                (false, _) => ([1.5, 2.2, 1.9], Vec3::NEG_Y),
+                (true, "out.0") => ([-0.4, 1.0, 1.9], Vec3::Y),
+                (true, "out.1") => ([-1.6, 0.95, 1.9], Vec3::NEG_X),
+                (true, "out.2") => ([0.3, 0.8, 1.9], if h.kuro { Vec3::X } else { Vec3::NEG_X }),
+                (true, "out.3") => ([1.6, 0.95, 1.9], Vec3::X),
+                (true, _) => ([0.9, 0.9, 1.9], Vec3::NEG_Y),
+            };
+            let _ = f;
+            (m.spot(p), m.at.transform_vector3(w))
+        }
+        _ => return None,
+    })
+}
+
+// ---------------------------------------------------------------- laying them
+
+/// What is written by hand, because there is only one way it can go: a plate that sinks through the floor behind the Intake; baskets on a wire.
+fn by_hand(h: &House, id: &str, a: (Vec3, Vec3), b: (Vec3, Vec3)) -> Option<Vec<Vec3>> {
+    let l = h.lane;
+    let z = h.sinks;
+    let x = (l.0 + l.2 + 1) as f32 * 0.5;
+    match id {
+        // through the curtain in the back wall, and down
+        "weigh.receive" => Some(vec![a.0, Vec3::new(x - 0.6, a.0.y, z), Vec3::new(x - 0.6, b.0.y + 1.2, z), b.0]),
+        // the moon carries it there itself, and lets go
+        "magnet.furnace" => Some(vec![b.0 + Vec3::Y * 3.0, b.0]),
+        // up beside it, and along behind the scales to the other pan
+        "receive.weigh" => { let e = l.3 as f32 + 0.45; Some(vec![a.0, Vec3::new(x + 0.6, a.0.y + 1.2, z), Vec3::new(x + 0.6, 1.4, z), Vec3::new(x + 0.6, 1.4, e), Vec3::new(b.0.x, 1.4, e), Vec3::new(b.0.x, 1.4, b.0.z + 0.8), b.0]) }
+        "strip.store" => Some(vec![a.0, a.0.with_y(-0.7), b.0.with_z(b.0.z + 1.2) + Vec3::Y * 0.6, b.0]),
+        "furnace.ladle" | "ladle.cast" | "ladle.book" | "magnet.hopper" => Some(vec![a.0, b.0]),
+        _ => None,
+    }
+}
+
+/// Every way of the third sort laid, as it is written in `courses.txt`: `c` is the house drawn without any of them (`mill::bare`). What is in `keep` already, and still ends where its machines have
+/// their mouths, stays where it is. `say` is told what could not be done.
+pub fn lay_all(n: u8, c: &Canvas, keep: &str, say: &mut dyn FnMut(String)) -> String {
+    let h = house(n);
+    let l = Layout::new(n, "");
+    let g = plan::graph(n, &|_| None);
+    let empty = field(h, c, &l);
+    let ruled = |i: usize| g.ways[i].kind == Kind::Rail || g.ways[i].id.starts_with("ring");
+    // ---- what goes by where: rails and rings as they are ruled, and whatever has been laid so far
+    let mut there: Vec<Option<Vec<Vec3>>> = (0..g.ways.len()).map(|i| ruled(i).then(|| l.ways[i].track.points().to_vec())).collect();
+    let mut f = empty.clone();
+    let well = |id: &str, p: Vec3| { let (x0, z0, x1, z1) = h.hoist; rope(h, id).is_some() && p.x > x0 as f32 && p.x < x1 as f32 + 1.0 && p.z > z0 as f32 && p.z < z1 as f32 + 1.0 };
+    let bar = |f: &mut lay::Field, i: usize, v: &[Vec3], but: &[(End, Vec3)]| {
+        if !l.ways[i].drawn { return; }
+        let q = &g.ways[i];
+        for w in v.windows(2) {
+            // (in the well of the hoist nobody is in anybody's way; nor are those who come out of the same mouth, or go into it)
+            if well(&q.id, w[0]) && well(&q.id, w[1]) { continue; }
+            let m = (w[0].distance(w[1]) / 0.5).ceil().max(1.0) as i32;
+            for j in 0..m {
+                let (a, b) = (w[0].lerp(w[1], j as f32 / m as f32), w[0].lerp(w[1], (j + 1) as f32 / m as f32));
+                if but.iter().any(|(e, p)| (q.from == *e || q.to == *e) && a.distance(*p) < 2.4) { continue; }
+                f.bar_along(&[a, b], lay::girth(q.kind));
+            }
+        }
+    };
+    for (i, v) in there.iter().enumerate() { if let Some(v) = v { bar(&mut f, i, v, &[]); } }
+    // ---- what is there already
+    let name = ["metro", "kuro"][n as usize];
+    for i in 0..g.ways.len() {
+        if ruled(i) { continue; }
+        let [a, b] = l.ends(h, &g, &g.ways[i]);
+        let Some(mut v) = read(keep, n, &g.ways[i].id) else { continue };
+        if v.len() < 2 || v[0].distance(a.0) > 0.7 || v[v.len() - 1].distance(b.0) > 0.7 { continue; }
+        let m = v.len() - 1;
+        (v[0], v[m]) = (a.0, b.0);
+        bar(&mut f, i, &v, &[]);
+        there[i] = Some(v);
+    }
+    // ---- and the rest, what is tightest first
+    let mut order: Vec<usize> = (0..g.ways.len()).filter(|i| there[*i].is_none()).collect();
+    let rank = |i: usize| { let w = &g.ways[i]; let [a, b] = l.ends(h, &g, w); (match w.kind { Kind::Wire => 0, _ if w.id == "hang.receive" => 1, _ if w.id.starts_with("undoer") || w.id == "receive.hang" => 0, Kind::Line => 1, Kind::Chute => 2, Kind::Belt => 3, Kind::Cups => 4, _ => 5 }, (a.0.distance(b.0) * 10.0) as i32) };
+    order.sort_by_key(|i| rank(*i));
+    for i in order {
+        let w = &g.ways[i];
+        let [a, b] = l.ends(h, &g, w);
+        let clock = std::time::Instant::now();
+        // (whoever is fetched back lies on the same belt, and it runs the other way)
+        let back = if w.id == "hang.receive" { g.ways.iter().position(|q| q.id == "receive.hang").and_then(|j| there[j].clone()).map(|mut v| { v.reverse(); v }) } else { None };
+        let mut near = Vec3::ZERO;
+        let mut v = back.or_else(|| by_hand(h, &w.id, a, b)).or_else(|| one(h, &g, &mut f, w, a, b, &there, &mut near));
+        if v.is_none() {
+            // once more, without minding those who have the same mouth
+            let mut f = empty.clone();
+            for (j, q) in there.iter().enumerate() { if let Some(q) = q { bar(&mut f, j, q, &[(w.from, a.0), (w.to, b.0)]); } }
+            v = one(h, &g, &mut f, w, a, b, &there, &mut near);
+        }
+        if std::env::var("SLOW").is_ok() { say(format!("  {} {:.2} s", w.id, clock.elapsed().as_secs_f32())); }
+        match v {
+            Some(v) => { bar(&mut f, i, &v, &[]); there[i] = Some(v); }
+            None => say(format!("{name}: there is no way for {} from {:.1} ({:.1}) to {:.1} ({:.1}): it got as far as {near:.1}", w.id, a.0, a.1, b.0, b.1)),
+        }
+    }
+    let mut out = String::new();
+    for (i, (w, v)) in g.ways.iter().zip(&there).enumerate() {
+        if let (Some(v), false) = (v, ruled(i)) { out += &format!("{name} {} {}\n", w.id, v.iter().map(|p| format!("{:.2},{:.2},{:.2}", p.x, p.y, p.z)).collect::<Vec<_>>().join(" ")); }
+    }
+    out
+}
+/// One of them.
+#[allow(clippy::too_many_arguments)]
+fn one(h: &House, g: &Graph, f: &mut lay::Field, w: &Stretch, a: (Vec3, Vec3), b: (Vec3, Vec3), there: &[Option<Vec<Vec3>>], near: &mut Vec3) -> Option<Vec<Vec3>> {
+    if let Some((x, z)) = rope(h, &w.id) {
+        // by the goods hoist: across to its rope, up or down along that, and across again
+        let low = h.hall as f32 + 1.6;
+        let up = b.0.y > a.0.y;
+        let (y0, y1) = (if up { (a.0.y + 1.2).max(low) } else { a.0.y.max(low) }, if up { b.0.y } else { (b.0.y + 2.0).max(low) });
+        let mut v = f.route(w.kind, a, (Vec3::new(x, y0, z), Vec3::ZERO), &[]).map_err(|e| *near = e).ok()?;
+        match w.id.as_str() {
+            // (to the yard: out through the roof, and over the Intake)
+            "stacker.yard" => v.extend([Vec3::new(x, 13.0, z), Vec3::new(b.0.x, 13.0, z), b.0.with_y(13.0), b.0]),
+            _ if m_store(g, w.to) => v.push(b.0),
+            _ => v.extend(f.route(w.kind, (Vec3::new(x, y1, z), Vec3::ZERO), b, &[]).map_err(|e| *near = e).ok()?),
+        }
+        return Some(lay::plain(&v));
+    }
+    if w.id == "out.furnace" {
+        // (the empty frame is hung on the rail again a little further on than where it was taken off, and goes home along that)
+        let t = Track::new(there[g.ways.iter().position(|q| q.id == "fires.2")?].as_ref()?, 0.0, false);
+        return [1.6f32, 2.4, 3.2, 4.4].into_iter().find_map(|s| {
+            let mut v = f.route(w.kind, a, (t.at(s).0, Vec3::Y), &[]).map_err(|e| *near = e).ok()?;
+            let n = ((t.long() - s) / 0.5).ceil() as i32;
+            v.extend((1..=n).map(|i| t.at(s + (t.long() - s) * i as f32 / n as f32).0));
+            Some(lay::plain(&v))
+        });
+    }
+    if let Ok(v) = f.route(w.kind, a, b, &[]).map_err(|e| *near = e) { return Some(v); }
+    // (chains that end in the same place may go the last of the way together)
+    let End::Node(_) = w.to else { return None };
+    let with: Vec<Track> = g.ways.iter().zip(there).filter(|(q, v)| q.to == w.to && q.kind == w.kind && v.is_some()).map(|(q, v)| Track::new(v.as_ref().unwrap(), if q.id.starts_with("ring") { 0.0 } else { round_of(q.kind) }, false)).collect();
+    with.iter().find_map(|t| [2.0f32, 3.5, 5.0, 7.0].into_iter().filter(|q| *q < t.long() - 1.0).find_map(|q| {
+        let s = t.long() - q;
+        let mut v = f.route(w.kind, a, t.at(s), &[]).ok()?;
+        let n = (q / 0.5).ceil() as i32;
+        v.extend((1..=n).map(|i| t.at(s + q * i as f32 / n as f32).0));
+        Some(lay::plain(&v))
+    }))
+}
+fn m_store(g: &Graph, e: End) -> bool {
+    matches!(e, End::At(s) if g.posts[s as usize].id == "store")
+}
+/// How dear every place in the building is to somebody who wants to get a belt through.
+fn field(h: &House, c: &Canvas, l: &Layout) -> lay::Field {
+    let (w, d) = (h.w as f32, h.d as f32);
+    let low = h.hall as f32;
+    let mut f = lay::Field::new(Vec3::new(0.0, low - 2.0, 0.0), Vec3::new(w, 9.0, d));
+    // ---- what stands there
+    for y in h.hall - 2..9 { for z in 0..h.d { for x in 0..h.w {
+        let s = c.get(x, y, z);
+        let (a, b) = (Vec3::new(x as f32, y as f32, z as f32), Vec3::new(x as f32 + 1.0, y as f32 + 1.0, z as f32 + 1.0));
+        let out = x < 1 || z < 1 || x > h.w - 2 || z > h.d - 2;
+        if out || y <= h.hall && s != AIR { f.bar(a, b); continue; }
+        if s == KEEP || passable(s) { continue; }
+        let mut bx = vec![];
+        boxes(s, 0, &mut bx);
+        for q in bx { f.wall(a + Vec3::new(q[0], q[1], q[2]), a + Vec3::new(q[3], q[4], q[5]).max(Vec3::new(q[0], q[1], q[2]) + 0.3)); }
+    } } }
+    let bar = |f: &mut lay::Field, r: [f32; 4], y0: f32, y1: f32| f.bar(Vec3::new(r[0], y0, r[1]), Vec3::new(r[2], y1, r[3]));
+    for q in &c.props {
+        let b = crate::life::space::prop_box(q);
+        f.bar(Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5]));
+    }
+    // stairs, the stack, the columns, the rooms people are let into
+    for (r, _) in h.stairs { bar(&mut f, [r.0 as f32 - 1.0, r.1 as f32 - 1.0, r.2 as f32 + 2.0, r.3 as f32 + 2.0], low, 9.0); }
+    let (cx, cz, r) = h.fire;
+    for i in 0..12 { let q = -r + (i as f32 + 0.5) * r / 6.0; let e = (r * r - q * q).max(0.0).sqrt(); bar(&mut f, [cx - e - 0.2, cz + q - r / 12.0, cx + e + 0.2, cz + q + r / 12.0], *h.decks.last().unwrap() as f32 - 5.0, 9.0); }
+    let s = h.sh;
+    for (x, z) in [(s.0, s.1), (s.2, s.1), (s.2, s.3), (s.0, s.3)] { bar(&mut f, [x as f32, z as f32, x as f32 + 1.0, z as f32 + 1.0], low, 9.0); }
+    let up = if h.kuro { [6.0, 2.0, 27.0, 13.0] } else { [8.0, 2.0, 33.0, 13.0] };
+    bar(&mut f, [up[0], up[1], up[2], if h.kuro { 8.0 } else { 8.0 }], 0.9, 9.0);
+    // (the back of the shop is open to whatever comes up out of the floor behind it)
+    bar(&mut f, [up[0], up[1], if h.kuro { 18.0 } else { 21.0 }, 9.0], 0.9, 9.0);
+    let (hx0, hz0, hx1, hz1) = h.hoist;
+    f.unbar(Vec3::new(hx0 as f32, low + 1.0, hz0 as f32), Vec3::new(hx1 as f32 + 1.0, 3.0, hz1 as f32 + 1.0));
+    f.dear(Vec3::new(hx0 as f32, low + 1.0, hz0 as f32), Vec3::new(hx1 as f32 + 1.0, 3.0, hz1 as f32 + 1.0), 0.8);
+    let r = h.riser;
+    f.dear(Vec3::new(r.0 as f32, low + 1.0, r.1 as f32), Vec3::new(r.2 as f32 + 1.0, 0.0, r.3 as f32 + 1.0), 0.8);
+    // ---- the galleries: along the rail everybody has to get round, and what goes over their heads goes over the heads of the tallest
+    let ways: [[f32; 4]; 4] = if h.kuro { [[7.0, 8.4, 8.9, 25.2], [7.0, 8.2, 20.0, 10.0], [18.1, 8.2, 20.0, 25.2], [7.0, 23.1, 20.0, 25.2]] } else { [[8.6, 9.3, 10.9, 28.2], [8.6, 9.3, 25.6, 11.0], [23.6, 9.3, 25.6, 28.2], [8.6, 26.2, 25.6, 28.2]] };
+    for y in h.decks.iter().skip(1).map(|y| *y as f32 + 1.0) {
+        for r in ways { bar(&mut f, r, y, y + 2.6); }
+        // and before every machine there is somebody
+        for b in h.bays { let (dx, dz) = (way(b.dir).x, way(b.dir).z); let q = Vec3::new(b.mid.0 + dx * 3.2, y, b.mid.1 + dz * 3.2); let e = Vec3::new(1.0 + 2.6 * dz.abs(), 0.0, 1.0 + 2.6 * dx.abs()); f.dear(q - e, q + e + Vec3::Y * 2.6, 6.0); }
+    }
+    let deck = h.breaking() as f32 + 1.0;
+    for r in if h.kuro { [[6.4, 11.0, 8.8, 22.0], [5.0, 8.0, 21.0, 10.4], [18.2, 8.0, 20.4, 22.0]] } else { [[8.0, 11.0, 10.8, 26.0], [5.0, 9.4, 25.0, 12.0], [22.2, 11.0, 25.6, 19.0]] } { bar(&mut f, r, deck, deck + 2.6); }
+    // ---- the machines: what they are made of, and where a dock lets somebody down
+    for m in &l.machines {
+        let Some(k) = station::by_id(m.make) else { continue };
+        let r = k.bones(&m.spec);
+        let fr = r.solve(&r.still(), &[]);
+        for q in &r.lumps {
+            let t = m.at * fr.bones[q.bone as usize];
+            let v: Vec<Vec3> = (0..8).map(|i| t.transform_point3(Vec3::new(if i & 1 == 0 { q.lo.x } else { q.hi.x }, if i & 2 == 0 { q.lo.y } else { q.hi.y }, if i & 4 == 0 { q.lo.z } else { q.hi.z }))).collect();
+            let (a, b) = v.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(*p), b.max(*p)));
+            f.bar(a - 0.05, b + 0.05);
+        }
+        if m.places.iter().any(|p| p.0 == "dock") {
+            for (a, b) in [([-0.9, 0.6, -1.6], [0.9, 5.9, 0.1]), ([-3.4, 2.3, -3.6], [3.4, 5.6, 0.1])] {
+                let (p, q) = (m.spot(a), m.spot(b));
+                f.bar(p.min(q), p.max(q));
+            }
+        }
+    }
+    f
+}

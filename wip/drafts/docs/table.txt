@@ -1,0 +1,379 @@
+@weigh|the scales|street|street|head|0|the upper floors
+  sell|Give up|Weighed, numbered, paid for; the paper signed.|body+trunk+head+limb+cube+load
+  trade|The old for the new|The new one stands on the other pan. The difference is paid.|body
+  leave|Leave it here|No papers, no money, no questions.|body+trunk+head+limb+cube+load
+  keep|Keep it for me|A K on the docket: so much a day, for a fortnight.|body+trunk+head
+  back|Have it back|The slip is looked for, and a hanger is called up.|body+trunk+head+nothing
+@receive|the tongue|-7|-7|head|0|the upper floors
+  lay|Lay down|They lie down on it. It does the rest.|body+trunk
+  walk|Walk in|On their own feet, as long as they go.|body
+  floor|By the floor|For whoever is too heavy to be asked: a chain round the ankles.|body+trunk
+  back|Back|The number is crossed out. The only refund in the house.|body+trunk
+@hang|the cloakroom|-7|-7|staff|8|the upper floors
+  upright|Upright|Under the arms, wrists up. One hangs as one stood.|body
+  narrow|Narrow|Arms down, strapped to the thighs: three to a metre.|body+trunk
+  basket|In a basket|For whoever has nothing left to hang by.|body+trunk
+  down|Let down|Out of the frame, and on their feet.|body+trunk
+@strip|lost property|-7|-7|staff|0|the upper floors
+  list|By the list|Hat, bag, papers, coat, apron. Each thing is held up, named and weighed.|body+trunk
+  sack|All in one|The coat in two with the shears, and all of it into the sack.|body+trunk
+  search|Search|Hands opened finger by finger, the collar turned up, the cuffs shaken out.|body+trunk
+  keep|One thing|They may keep one thing, and have to say which.|body+trunk
+  return|Give back|The sheet is shown, and the sack comes down.|body+trunk
+@sorter|Auntie|-7|-7|head|0|the upper floors
+  full|By every part|Limb by limb, bent, tapped, listened to. Six figures and a letter.|body+trunk
+  glance|At a glance|One turn of the ring. Wrong once in eight.|body+trunk
+  wanted|For an order|Limb by limb against one that somebody has asked for.|body+trunk
+  plead|Tell Auntie why|Twenty seconds. The lamp moves as they speak.|body
+@gills|the gills|-7|-7|nobody|0|the upper floors
+  rinse|Rinse|Soil off.|body+trunk
+  lye|Lye|Tar and paint come off. The number does not.|body+trunk
+  polish|Polish|For whoever is sold whole: brushes, wax, hot air.|body+trunk
+@interview|the interview|-7|-28|head|0|the upper floors
+  particulars|Particulars|Name, number, last address, as fast as they speak.|body+trunk
+  else|Who else|Who else is at home, who ran, where to.|body+trunk
+  skills|What can it do|A sum, seven figures backwards, a song.|body+trunk
+  sane|The same question|One question, nine times, until the answer is another.|body+trunk
+  statement|A statement|All they have to say, in triplicate, read back to them.|body+trunk
+@tally|the counting-house|-7|-7|head|0|the upper floors
+  find|Find somebody|A name or a lot: where, in what state, what next, and what it costs.|nothing
+  close|Close the books|Kilos in against kilos out. What is missing is made up.|nothing
+  quota|What is due|More to the shift, or less.|nothing
+  appeal|Form 9|An objection, in triplicate. They are heard by wire from where they hang.|nothing
+  hooter|The hooter|The shift is over, or it begins.|nothing
+  stop|Stop a floor|One floor stands still.|nothing
+@undoer|the careful bay|-14 x2|-14|head|0|the upper floors
+  whole|Take everything apart|Arms, then legs. Nothing is cut that can be undone.|body+trunk
+  quick|Cut|The same, with the saw. Half the time and one grade more.|body+trunk
+  one|One limb|Whatever has been ordered, and back on the line.|body
+  drawing|Like the drawing|Every part a hand's breadth from the next, and still at work. The wires last.|body
+  asleep|Asleep|Switched off first. It makes no difference to the parts.|body
+  remake|Together again|The same, backwards, out of what lies there.|body+trunk
+@pull|the pull|-14|-14|staff|0|the upper floors
+  four|All four|Sixty an hour.|body+trunk
+  turns|One after another|And slack between.|body+trunk
+  stretch|Taut|Taken up, and left there until the next one is at the gate.|body+trunk
+  bet|A bet|Both name a limb and chalk it. Then all four at once.|body+trunk
+  bolts|Undone first|No grade is lost. Nobody has time for it.|body+trunk
+@header|the collar|-14|-14|head|0|the upper floors
+  clean|Unscrewed|Six bolts, five cords, a quarter turn to the left.|body+trunk
+  ring|Cut round|The inner teeth go round once. A grade less.|body+trunk
+  blade|The blade|Three clicks. The hand has it before it falls.|body+trunk
+  draw|Drawn|Nothing is undone.|body+trunk
+  rejoin|Put back|A head on a trunk: somebody has thought better of it.|trunk+head
+@drain|the heart|-14|-14|head|0|the upper floors
+  oil|Oil|Out at the heel. Nine tenths of it.|body+trunk
+  low|Low|Awake, and too weak to lift a hand. For the peace of the Line.|body
+  dry|To the last|Both veins, and the cold one. Wrung out at the end.|body+trunk
+  give|From one to the other|Whoever sits in the chair gets it, warm.|body
+  fill|Fill up|For our own. Or for yours, at a price.|body+trunk
+@lamps|the lamps|-14|-14|staff|0|the upper floors
+  cell|The charge|One bulb a second. They burn on whoever hangs here, and on nothing else.|body+trunk
+  slow|Slowly|To the last bulb, and somebody reads by it.|body+trunk
+  hall|For the hall|Switched over to the lamps outside: it grows light there.|body+trunk
+  fill|Charge|The other way about.|body+trunk
+@unwind|the bobbins|-14|-14|staff|0|the upper floors
+  hands|The hands|Thread by thread. As each runs out a finger closes.|body+trunk
+  all|All of it|Hands, elbows, shoulders, hips. They tread the loom themselves.|body+trunk
+  still|Only what moves|They feel all of it and lift nothing.|body+trunk
+  numb|Only what feels|It does not hurt any more. It is not on the list.|body+trunk
+  rewind|Wound back|For our own, and for yours.|body+trunk
+@headline|the roundabout|-21|-21|nobody|8|heads and making
+  round|Round|Rinsed, brushed, dried, a lamp and a chart, a tighter ring, a price.|head
+  rinse|Water|Only the rose.|head
+  express|Two at a time|The tools take what comes.|head
+  again|Again|No tools. Only the organ.|head
+@exam|the oculist|-21|-21|head|0|heads and making
+  sight|Sight|"Better, or worse?"|head
+  voice|Voice|Louder. Softer. The pen draws it, and it is kept for bells and doors.|head
+  past|What do you remember best?|It waits. It wants to know. The sheet goes ahead to the comb.|head
+  price|What it is worth|A lid, a tooth, a label, a figure.|head
+@wipe|the comb|-21|-21|head|0|heads and making
+  days|What it has seen here|The last days. By rule.|head
+  name|One person|Cut out wherever they come.|head
+  trade|All but the work|It keeps what the hands knew. There are no hands.|head
+  all|Down to the name|Backwards, from today. The last line is what they were called first.|head
+  show|A showing|Nothing is burnt. Tuesdays are weddings.|head
+  back|Wound back|A reel that somebody has kept.|head
+@quiet|Nurse|-21|-21|head|0|heads and making
+  sleep|Good night|She counts with them. It falls before nought, so that nobody need lie waiting for it.|head
+  key|The key|A quarter turn.|head
+  doze|Half way|Eyes shut, voice gone. Hears everything.|head
+  wake|Wake|"It is Thursday."|head
+  tell|How long it was|Woken to be told, and put out again.|head
+@vault|the ossuary|-21|-21|head|72|heads and making
+  put|Put away|By price. A quarter turn, a click, a label.|head
+  fetch|Fetch|By number, by name, or by face.|nothing
+  call|Call the row|Each says its number. A gap is asked twice.|nothing
+  part|Put them apart|Two who have begun to talk go to opposite ends.|nothing
+  wall|Face to the wall|Half a turn. They can still hear.|nothing
+  dark|Put out a row|The lids first, with one finger.|nothing
+@scullery|the scullery|-28|-28|nobody|0|heads and making
+  wash|Wash|Pegged by the wrist, under for eight, brushes, up.|trunk+limb
+  boil|Boil|Old soil. In the drum, with the others.|trunk+limb
+  gloss|For the window|A grade better to look at.|trunk+limb
+  paint|Another colour|The old off, one colour on.|trunk+limb
+@rebuild|new hands|-28|-28|staff|0|heads and making
+  own|All that was theirs|By the numbers in the ledger. A hook comes down empty for what has been sold.|head
+  odd|Whatever there is|For our own staff. One leg longer: a heel is put under.|head
+  limb|One limb|An owner has brought theirs, for a new hand.|body
+  offer|An offer|"You are strong. Do you want to work, or do you want to go on?"|body
+@graft|the potting shed|-28|-28|staff|0|heads and making
+  pot|Pot|Into what has been ordered. With every root the thing jerks.|head
+  works|For the house|Into one of our own. The first turn is made on somebody.|head
+  two|Two pots|Two machines on the same roots: when the one is asked, the other answers.|head
+  out|Take out|Pitch chipped off, roots pulled. One stays behind.|head
+@copyist|the copyist|-28|-28|nobody|0|heads and making
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  true|A true copy|All that it is, and all that it remembers. Nobody tells it.|head
+  gentle|Without the pain|The worst of it is cut out on the way. The first one keeps hers.|head
+  knows|One that knows what it is|It is told before anything else that it is the second. It takes it very well.|head
+  other|Into another head|Of another make, or one that was brought. It will look for its own.|head
+  voice|The voice, for a machine|Nine sentences, in a box the size of a fist. It says nothing else.|head
+  part|Unfinished|As far as the lever says. It is woken all the same.|head
+  moved|Moved into a new head|What it says on the order. One of them goes home.|head
+  turn|Once round, in the dark|Lights out, once and a half, lights on. Nobody can say any more which is which.|head
+@hopper|the crop|-28|-35|head|24|the foundry
+  gulp|Swallow|Feet, knees, shoulders, hands.|body+trunk+head+limb+load
+  bolt|Bolt|The gate stands open: all of it.|limb+load
+  pick|Pick over|What is still good is taken out. It has to be let go of first.|body+trunk+head+limb
+  cough|Cough|The rings run upwards: what was stuck lies on the rim.|body+trunk+head+limb+load
+  hold|Hold|The gate is shut and a lamp is let down: somebody is looked for.|nothing
+@shredder|the twins|-40|-41|heads x2|0|the foundry
+  feet|Feet first|Eight centimetres a second. Stopped, and gone on with.|body+trunk
+  head|Head first|The condition of one of the two for doing it at all.|body+trunk+head
+  knees|To the knees|And out again, and back on the Line.|body
+  spare|To the collar|And there a claw takes the head.|body
+  load|Load|What the belt brings.|limb+cube+load
+@jaws|grandfather|-40|-41|nobody|0|the foundry
+  chew|Feet first|A stroke a beat, nine centimetres deeper each.|body+trunk
+  first|Head first|Three strokes. It has to be asked for.|body+trunk+head
+  crack|Crack|Three strokes and no more: whoever is too large is opened here, to be picked by hand.|body+trunk
+  gum|Shims in|It closes until it touches and no further, every beat, until somebody takes the shims out.|body+trunk
+  feed|Feed|By the shovel.|limb+cube+load
+@book|the book|-40|none|staff|0|the foundry
+  likeness|A likeness|Stood between the pages. "Eyes shut, please."|body
+  bust|A bust|The same, from the ribs up. The legs stay outside.|body+trunk
+  iron|Railings|Hands, ribs, railings: the patterns cost nothing.|load
+  zincs|Dockets|Plates with nothing on them yet.|load
+@mangle|the mangle|-40|-41|staff|0|the foundry
+  once|Once|Stiff, but it bends.|body+trunk
+  thrice|Three times|Between them she turns the wheel, and looks.|body+trunk
+  sheet|A sheet|A glowing bar in, a plate out.|load
+  limbs|What is loose|Side by side, for a screen or a gate.|limb
+@cuber|the cube|-40|-41|head|0|the foundry
+  cube|Cube|Folded, pressed three ways, wired. The face to the front, if there is one.|body+trunk+head+limb+load
+  slow|By stages|A hand's breadth at a time, with a look in between. For whoever is to understand it.|body+trunk
+  twice|Twice over|Pressed, let go, turned and pressed again: a third smaller, and nothing in it moves any more.|body+trunk+head+limb+load
+  blind|Face inward|The face goes to the middle. It keeps the paint better.|body
+  bits|What is loose|Packed like a suitcase. Somebody's head last, with the face to the front.|trunk+head+limb
+  pair|Two in one|Two who knew each other, or not. Seventy-five centimetres, and never apart again.|body+trunk
+@furnace|the belly|-47|-47|head|16|the foundry
+  door|By the door|Out comes the peel. The name is read from the slip.|body+trunk+head+cube
+  bell|By the bell|A load slides off the bell, and a flame stands up five metres.|limb+cube+load
+  turn|Not today|To the sill, and back.|body
+  tap|Tap|The plug is burnt out with a lance. Everybody turns their back.|nothing
+  bank|Bank it|The door open by a hand. People warm themselves.|nothing
+@ladle|the bearer|-47|-47|staff|0|the foundry
+  pour|Pour|Up, across, and twelve times over the wheel.|load
+  likeness|For the book|A cup is let down on a chain. A thread as thick as a finger.|load
+  dump|Dump|What is left, down into the pit under the netting. It lights the roof.|load
+  over|Past the end of the Line|Slowly, and tipped by two degrees.|load
+@cast|the clock|-47|-47|nobody|0|the foundry
+  pigs|Ingots|Stamped with the numbers of all who are in it.|load
+  hooks|Hooks|Four to a mould. For the Line.|load
+  blanks|Blanks|A face without a face: for heads that will be made.|load
+  weights|Weights|For clocks and nets, by the dozen.|load
+@forge|old Tom|-47|-47|head|0|the foundry
+  hook|Hooks|Blows on the beat; the numbers go on the inside of the bend.|load
+  hoop|Hoop a cube|Red over it, black on it: so that it does not open again.|cube
+  plate|Plate|Flat, for the mangle; thinner, for a blade.|load
+  true|Straighten|A bent limb, warm, small blows.|limb
+  egg|The egg|A head on the anvil, facing up. Full strokes, that stop at a hand, a finger, a hair.|head
+@stacker|the mason|-47|-47|staff|90|the foundry
+  wall|Lay|In bond, faces outward: he likes company.|cube
+  blind|Face inward|For complaints.|cube
+  fetch|Fetch a lot|He asks the wall for it, and draws it out by the face.|nothing
+  yard|To the front|Up on the hoist, where the street sees it.|nothing
+  fire|The oldest|To the furnace.|nothing
+@magnet|the moon|-47|-47|head|16|the foundry
+  grab|Grab|Heap to bell.|limb+cube+load
+  one|One of them|By the back, out of a heap.|body+trunk+cube
+  sweep|Sweep|Low over the floor: nails and fingers.|nothing
+  shake|Shake|Current on and off, ten times.|limb+load
+  keep|Keep|Left up there for the shift.|body
+--- in no plan:
+@signal|attended signal|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  stop|Stop|One blade falls, level, and stands there.|head
+  go|Go|It folds. The other one sweeps them over.|head
+  hold|Hold|Something comes on, and is met with both.|head
+  slow|See somebody over|Beside them, at their own pace, all the way.|head
+  hit|Run into|One of them comes out of its shoulder. The other one puts it back.|head
+  pull|Pull the lever|They hang.|head
+  empty|Nobody in it|They are folded over the hollow of the neck.|nothing
+@lamp|attended light|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  lit|Light|Something climbs the neck from the ground. It is lit from her.|head
+  dawn|Out at dawn|The leaves shut, one after another. It glows for a while.|head
+  pull|Pull the chain|She shuts her eyes for it.|head
+  after|Look after somebody|As far as the corner, and a pace further.|head
+  keys|Look for something|All of it on one place on the ground.|head
+  warn|Warn|Everything there is, once.|head
+  thief|Unscrewed|Nobody has told it to bow.|head
+@hanger|a frame on the line|Carrier
+  hang|Hang|Under the arms, wrists up.|body+trunk
+  empty|Empty|Nobody in it.|nothing
+@cup|a cup on the chain|Carrier
+  hold|Hold|A head, upright, on its cables.|head
+  empty|Empty|Nobody in it.|nothing
+@belt|a belt|Track
+  run|Run|It runs.|nothing
+@till|attended till|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  price|What is it worth?|It turns it over once, and does not take it.|head
+  naught|Hold out an empty hand|It opens beneath yours, and waits.|head
+  sale|Pay|Looked at, rung, swallowed. The drawer goes through her.|head
+  short|Pay too little|Counted, looked at, and pushed back one by one.|head
+  refuse|Be refused|A hand laid flat over it.|head
+  thief|Take something|It comes down like a trap.|head
+  count|Cash up|The drawer is held out, and her head with it.|head
+  empty|Nobody in it|The drawer comes out, and goes in.|nothing
+@heap|heap of heads|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  thrown|Throw one on|It lands. The leads turn to it.|head
+  look|Look closely|One of them opens its lids. There is nobody.|head
+  settle|It settles|By itself, now and then.|head
+@niche|answering box|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  answer|Ring|It looks at you. A flap falls for everybody who is in.|head
+  nobody|Ring, and nobody comes|It listens for longer than it need.|head
+  refuse|Not to you|The ribs shut, and it says so through them.|head
+  lie|Nobody, it has been told to say|Three small things are not as they are otherwise.|head
+  friend|Somebody it knows|No lamp in the face.|head
+  night|At night|One rib, and one eye.|head
+  empty|Ring, and it is empty|It rings somewhere.|nothing
+@post|question post|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  way|Ask the way|It points. It is always right.|head
+  hour|Ask the time|Beaten out on the iron with one finger.|head
+  map|Look at the map|The needle goes to where you are, and taps.|head
+  lost|Something it does not know|Once round the whole horizon; and then it is laid on its own head.|head
+  twice|Ask again|The finger is there before the question.|head
+  always|Is it always like this?|It lifts, and thinks better of it.|head
+  empty|Ask, and there is nobody|It points at the ground.|nothing
+@frame|waking frame|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Wake it|Three needles, a hook to each lid. And somebody looks up.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  again|Once more|It said no. It is put out, and begun again.|head
+  test|Try the face|Joy, fear, grief, anger, pain, nothing. Each is ticked.|head
+  study|Read the last one|Name, hour, first words.|head
+@rack|head rack|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  read|Look them over|A lamp in the eyes, a look at the neck, a number.|head
+  chosen|That one|It comes forward.|head
+  passed|Not that one|It goes back.|head
+  price|Mark down|Figure by figure, under its own chin.|head
+  sold|Sold|Punched, and the slip goes into the drawer.|head
+  look|The drawers|What has been left over.|head
+@bell|glass bell|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  look|Look at it|It turns round to you, and smiles for as long as you look.|head
+  close|Put your ear to it|The glass goes up by a hand.|head
+  tap|Tap the glass|For half a second one sees whose face it is.|head
+  dust|Dust it|The glass, the face, the wires.|head
+  guest|Show it to a guest|It says something, and the glass comes down.|head
+  witness|Do something before it|It turns to the door, and stays like that.|head
+  wind|Wind it|A key in the back; then it breathes.|head
+  empty|Nobody in it|The wires look for a mouth.|nothing
+@fortune|fortune box|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  tell|A coin|Thumbs on her eyes, a plate on her forehead, and a card.|head
+  ninth|The ninth|It sticks. Once in thirty times it does not.|head
+  broke|No coin|She looks at the slot, and then at you.|head
+  stuck|The coin sticks|A thumb is sent down after it.|head
+  small|For a child|She shuts her eyes herself.|head
+  empty|Nobody in it|The thumbs close over nothing.|nothing
+@terminal|attended terminal|Head
+  in|Put in|It closes round the neck. It is not tight. It only closes.|head
+  out|Take out|The leads first, then the plug, then the fingers.|head
+  torn|Tear out|All at once.|head
+  dark|Switch off|A rod beside the nape. Three millimetres.|head
+  wake|Switch on|The limb comes round first.|head
+  mend|See to it|Tipped forward, and a needle in one contact after another.|head
+  wiped|Wipe the face|Everything keeps still for the cloth.|head
+  sum|What has been taken?|Only the teeth on the right. The last one twice.|head
+  way|Is it a good house?|Seven drawers, a day to each, and then one long stroke.|head
+  staff|Who is on the books?|A card for each. The last one is hers.|head
+  find|Look for somebody|It is held before her eyes until she has found them.|head
+  none|Look for nobody|All the drawers, and nothing in any of them.|head
+  print|Have it printed|Torn off, and held out between the teeth.|head
+  file|File|In, stamped, and back.|head
+  empty|Nobody in it|Paper runs round the roller, and there is nothing on it.|nothing
+@picker|the hand over the pegs|Carrier
+  wait|Wait|It has nothing to do, and feels after whoever is down there.|nothing

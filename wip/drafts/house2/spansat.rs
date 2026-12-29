@@ -1,0 +1,5 @@
+fn main() { let a: Vec<String> = std::env::args().skip(1).collect(); let n = (a[0] == "kuro") as u8;
+ let o = civ::plan::Order { arch: if n == 1 { 301 } else { 299 }, culture: if n == 1 { civ::style::KURO } else { civ::style::METRO }, tier: 2, seed: 7, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None };
+ let p = civ::plan::build(&o); let legs = life::space::Legs { tall: 1.7, swim: false, crawl: false, jump: false, arms: false, rungs: false, key: true, drop: 1.2, ..Default::default() };
+ let w = civ::ways::Walk::among(&p.c, &legs, civ::own::mill::course::solid(n)); let wo = civ::ways::Walk::among(&p.c, &legs, &[]);
+ for q in &a[1..] { let v: Vec<i32> = q.split(',').map(|q| q.parse().unwrap()).collect(); println!("{q}: {:?}\n   without machines {:?}", w.spans(v[0], v[1]), wo.spans(v[0], v[1])); for y in (-48..=1).rev() { let s = p.c.get(v[0], y, v[1]); if s != 0 && s != civ::canvas::KEEP { println!("   {y}: {}/{} passable {}", world::block::BLOCKS[world::block::id(s) as usize].name, world::block::meta(s), world::block::passable(s)); } } } }

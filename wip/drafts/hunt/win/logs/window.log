@@ -1,0 +1,33 @@
+Initialize godot-rust (API v4.6.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+ERROR: CreateDispatcherQueueController failed with error 0x80004001.
+   at: create_queue (platform/windows/winrt_utils.cpp:328)
+Vulkan 1.4.318 - Forward+ - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)
+
+WARNING: Failed to get SDR white level for adapterId: 0x00000000000003F4, id: 0
+   at: _get_sdr_white_level_for_hmonitor (platform/windows/display_server_windows.cpp:1821)
+the works are drawn anew: 1 heads in other racks, 0 people before the doors, 0 things
+ok      only a head: only a Marigold head, worn
+ok      it can be picked up, and the page shuts so that one sees whom one has there
+ok      one knows whom one is carrying
+ok      there is a token of it in the bag, and no more than one
+ok      it can still be talked to
+ok      it goes into the bag, where it is dark
+ok      and out of it again
+ok      it is put down, and the token goes with it
+ok      a step ahead, and not in the wall (0.9 m)
+ok      there is a place for it in a till
+ok      which has a limb of its own as soon as somebody has put that together
+ok      it does what it is asked (7.1 s)
+ok      and has done with it when it has done it
+ok      it can be taken out again
+ok      a torso comes off with everything that is on it
+ok      and a head that had nothing has legs to stand on
+ok      then it is not to be carried any more
+FAILED  the talk window has keys for them
+ok      and one of them opens the page
+ok      and nothing went wrong in the scripts meanwhile
+drilled: 1 failed
+X connection to :99 broken (explicit kill or server shutdown).
+X connection to :99 broken (explicit kill or server shutdown).
+X connection to :99 broken (explicit kill or server shutdown).

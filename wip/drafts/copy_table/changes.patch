@@ -1,0 +1,835 @@
+diff --git a/rust/crates/bloom_mill/examples/mill.rs b/rust/crates/bloom_mill/examples/mill.rs
+index 799fc0e..b20a021 100644
+--- a/rust/crates/bloom_mill/examples/mill.rs
++++ b/rust/crates/bloom_mill/examples/mill.rs
+@@ -110,7 +110,7 @@ impl Stage<'_> {
+         for _ in 0..4 {
+             held = self.score.as_ref().map(|s| s.held(&self.rig, &p, &f, &who, t)).unwrap_or_default();
+             let has = self.score.as_ref().map_or(self.figure.has, |s| s.left(self.figure.has, t));
+-            who = if self.make.sort == Sort::Head { self.company(&f, &held, t) } else { held.iter().enumerate().map(|(i, h)| Figure { has, ..self.nth(&None, if h.iron.is_some() { 0 } else { i }).map_or(self.figure.clone(), |d| d.figure.clone()) }.pose(h, t)).collect() };
++            who = if self.make.sort == Sort::Head { self.company(&f, &held, t) } else { held.iter().enumerate().map(|(i, h)| Figure { has: h.there(has), ..self.nth(&None, if h.iron.is_some() { 0 } else { i }).map_or(self.figure.clone(), |d| d.figure.clone()) }.pose(h, t)).collect() };
+             f = self.rig.solve(&p, &who);
+         }
+         (p, f, who, held)
+@@ -149,8 +149,17 @@ const COOLED: [f32; 4] = [1.0, 0.90, 0.78, 0.66];
+ /// The rail that the house brings to whatever has a dock.
+ fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
+     use bloom_mill::station::dock::*;
+-    if rig.sockets.iter().all(|s| s.name != "dock") { return vec![]; }
++    use bloom_mill::station::cradle;
+     let v = |p: [f32; 3]| Vec3::from(p);
++    // (the one for tables, to where one stands in this machine)
++    if let (true, Some(b)) = (rig.sockets.iter().any(|s| s.name == "in" && s.at.distance(v(cradle::GATE)) < 0.01), rig.has("cradle")) {
++        let at: [f32; 3] = rig.bones[b as usize].rest.translation.into();
++        let (mut i, mut o) = (cradle::way_in(at), cradle::way_out(at));
++        (i[0][2], o[2][2]) = (-6.0, -6.0);
++        i[2] = [o[0][0] - 0.05, i[2][1], i[2][2]];
++        return [i, o].iter().map(|p| bloom_mill::line::build(&bloom_mill::track::Track::new(&p.map(v), 1.0, false), bloom_mill::line::Way::Rail, house)).collect();
++    }
++    if rig.sockets.iter().all(|s| s.name != "dock") { return vec![]; }
+     let (i, o) = (way_in(), way_out());
+     let a = [Vec3::new(i[0][0], RAIL, -6.0), v(i[1]), v(i[2]) + Vec3::X * PIECE];
+     let b = [v(o[0]) - Vec3::X * PIECE, v(o[1]), Vec3::new(o[2][0], RAIL, -6.0)];
+@@ -225,13 +234,29 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
+                 (Some(d), Some(c)) if c.fill > 0.999 && c.nip.is_none() && c.heat <= 0.0 => dolls.push(st.baled(d, b.has, h.seat, c)),
+                 (Some(d), Some(c)) => { let p = bloom_mill::squash::Press::of(c, 7, Some(st.far())); dolls.push(st.fine().unwrap_or(d).rig(&b, Some(&|q| p.at(q)))); }
+                 // (what is done to their face is seen here as well)
+-                (Some(_), None) => { let d = st.nth(doll, i).expect("there is one"); let mut r = d.rig_with(&b, fist, None); d.faced(&mut r, &b, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
+-                _ => loose.extend(st.figure.boxes(&b)),
++                (Some(_), None) => { let d = st.nth(doll, i).expect("there is one"); let mut r = d.rig_held(&b, h); d.faced(&mut r, &b, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
++                _ => loose.extend(Figure { has: b.has, ..st.figure.clone() }.boxes(&b)),
++            }
++            // (a head that is theirs and stands somewhere else)
++            if let Some(q) = st.figure.head_of(h, t).filter(|_| h.has.unwrap_or(st.score.as_ref().map_or(63, |s| s.left(st.figure.has, 0.0))) & 1 != 0) {
++                // (in the game it has the face of how they feel. Here they all have one that smiles a little, and nobody does that there)
++                let h = &Held { mask: bloom_mill::body::Mask { smile: h.mask.smile.or(Some(-0.3)), ..h.mask }, ..h.clone() };
++                match st.nth(doll, i) { Some(d) => { let q = d.figure.head_of(h, t).unwrap_or(q); let mut r = d.rig(&q, None); d.faced(&mut r, &q, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); } None => loose.extend(Figure { has: 1, ..st.figure.clone() }.boxes(&q)) }
+             }
+         }
+         // whatever it handles that was a part of somebody
+         for (i, x) in f.things.iter().enumerate() {
+             let Some(part) = st.score.as_ref().and_then(|s| if s.apart(t).iter().any(|q| q.1 == i as u8) { None } else { s.part_of(i as u8, t) }) else { continue };
++            // (a head that has come off somebody who is still there in two halves has been drawn already)
++            if part == bloom_mill::body::Part::Head && held.first().is_some_and(|h| h.apart.is_some()) { continue; }
++            let s = st.score.as_ref().expect("there is something it handles");
++            if let Some(l) = s.limb_of(i as u8) {
++                let (bend, right) = (s.bent(l, t), part == bloom_mill::body::Part::ArmR);
++                if bend.iter().any(|b| b.is_some()) || s.share_of(i as u8) != bloom_mill::score::Share::All {
++                    match doll { Some(_) => dolls.push(st.fine().expect("there is one").arm(right, &bend, s.share_of(i as u8), *x)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&st.figure.arm_bent(right, &bend).moved(*x))) }
++                    continue;
++                }
++            }
+             let b = st.figure.piece(part).moved(*x);
+             match doll { Some(d) => dolls.push(d.rig(&b, None)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&b)) }
+         }
+diff --git a/rust/crates/bloom_mill/src/body.rs b/rust/crates/bloom_mill/src/body.rs
+index 0ba269c..6ecdc49 100644
+--- a/rust/crates/bloom_mill/src/body.rs
++++ b/rust/crates/bloom_mill/src/body.rs
+@@ -120,6 +120,64 @@ pub struct Held {
+     pub numb: u8,
+     /// how high the floor is that they have under their feet, if there is one: a foot that is pinned close to it stands on it, flat; any other hangs
+     pub floor: Option<f32>,
++    /// how their arms are bent, joint by joint, theirs left and right; that goes before `fist`. (An elbow whose wrist is held somewhere bends as it must.)
++    pub bent: [Bend; 2],
++    /// They are in two halves: their head is not on them any more but stands there, by the end of its neck, and looks out from there at `sees`. The face is that head's; seat, pins, hands and
++    /// all the rest are said of what is left of them, and as far as that is not `numb` it goes on doing what the head wants.
++    pub apart: Option<Affine3A>,
++    /// where the palms of their hands are turned to, theirs left and right: a direction, and how much of the way there, 0 .. 1. The forearm turns with it. `None`: as they hang, one to the other
++    pub palm: [Option<(Vec3, f32)>; 2],
++    /// they sit on something, 0 .. 1: their thighs go out level before them and their skirt lies over their knees
++    pub sits: f32,
++    /// nobody holds them: they stand there on their own feet, and go
++    pub goes: Option<Goes>,
++    /// what there is of them (`Part::bit`), if it is not what the job says: a body, say, that nobody has yet
++    pub has: Option<u8>,
++}
++impl Held {
++    /// What there is of them in the place where they are held, of all that the job says there is of them by now: a head that stands somewhere else is not on them.
++    pub fn there(&self, left: u8) -> u8 {
++        let has = self.has.unwrap_or(left);
++        if self.apart.is_some() { has & !Part::Head.bit() } else { has }
++    }
++}
++
++/// How an arm is bent, in degrees: at the elbow (0 straight), at the wrist (towards the palm; below nought, back), the four fingers together, and the thumb (0 open .. 88 shut). What is `None` is
++/// left to whoever's arm it is.
++pub type Bend = [Option<f32>; 4];
++pub const ELBOW: usize = 0;
++pub const WRIST: usize = 1;
++pub const FINGERS: usize = 2;
++pub const THUMB: usize = 3;
++/// How a hand hangs that nobody asks anything of.
++pub const HANGS: [f32; 4] = [8.0, 0.0, 14.0, 10.0];
++
++/// What somebody goes on.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
++pub enum Gait {
++    #[default]
++    Legs,
++    /// hands and feet
++    Fours,
++    Wheels,
++    /// and nothing at all: it hangs in the air
++    Rotors,
++}
++/// Somebody who goes by themselves in the middle of a machine, on the spot: rollers, or a wheel of planks, come towards them as fast as they go. Whoever draws the game lets them do it by the gait
++/// they have in the street; a [`Figure`] has one of its own that goes by the same numbers.
++#[derive(Clone, Copy, Debug, PartialEq, Default)]
++pub struct Goes {
++    /// the ground between their feet: y up, and they look along -z
++    pub at: Affine3A,
++    pub gait: Gait,
++    /// metres a second over that ground (below nought: backwards), and how many metres they have gone
++    pub speed: f32,
++    pub gone: f32,
++    /// how many strides they have made: at a whole number the left foot comes down
++    pub strides: f32,
++    /// 1: they have sat down; -1 and 1: they lie on their left side, or on their right
++    pub sits: f32,
++    pub falls: f32,
+ }
+ 
+ /// A feeling that is put on a face from outside.
+@@ -231,6 +289,7 @@ impl Figure {
+             }
+             return b;
+         }
++        if let Some(g) = &h.goes { return self.goes(g, h, now); }
+         let b = &self.build;
+         let t = b.tall / 1.65;
+         let mut out = Body { at: [Affine3A::IDENTITY; NJ], has: self.has, tall: b.tall };
+@@ -278,6 +337,11 @@ impl Figure {
+             let end = pin(wr).map(|(p, w)| free.lerp(p, w)).unwrap_or(free);
+             let (e, w) = two(root, end, u, f, back + right * s * 0.4 - up * 0.2);
+             let e = pin(el).map(|(p, k)| root + (e.lerp(p, k) - root).normalize_or(hangs) * u).unwrap_or(e);
++            let i = (s > 0.0) as usize;
++            if h.palm[i].is_some() || h.bent[i].iter().any(|b| b.is_some()) || h.sits > 0.0 {
++                arm(&mut out, [sh, el, wr, ha], [root, e, w], [right, back], s, (h.palm[i], &h.bent[i]), [f, b.long(wr, ha)], pin(wr).map_or(0.0, |p| p.1));
++                continue;
++            }
+             limb(&mut out, [sh, el, wr], [root, e, w], back);
+             let m = out.at(wr);
+             out.at[ha as usize] = m * Affine3A::from_translation(Vec3::new(0.0, -b.long(wr, ha), 0.0));
+@@ -292,8 +356,29 @@ impl Figure {
+             let end = pin(an).map(|(p, w)| free.lerp(p, w)).unwrap_or(free);
+             let (k, a) = two(root, end, u, f, -back + right * s * 0.2 + up * h.fold);
+             let k = pin(kn).map(|(p, w)| root + (k.lerp(p, w) - root).normalize_or(hangs) * u).unwrap_or(k);
+-            limb(&mut out, [hi, kn, an], [root, k, a], back);
++            // (of whoever sits the thigh goes out level, and what is behind when they stand is under it)
++            limb(&mut out, [hi, kn, an], [root, k, a], if h.sits > 0.0 { (back - up * 1.2 * h.sits).normalize_or(back) } else { back });
+         }
++        if let Some(q) = self.head_of(h, now) { for j in [J::Head, J::Face] { out.at[j as usize] = q.at(j); } }
++        out
++    }
++    /// The head of somebody who is in two halves ([`Held::apart`]), by itself: where it stands, and how it has turned to what it looks at. (On [`Figure::pose`]'s body its place is known as well;
++    /// but `J::Neck` is there where it was on.)
++    pub fn head_of(&self, h: &Held, now: f32) -> Option<Body> {
++        let at = h.apart?;
++        let f = Figure { build: self.build, has: Part::Head.bit() };
++        Some(f.pose(&Held { seat: at, neck: true, sees: h.sees, fight: h.fight, ..Default::default() }, now))
++    }
++    /// An arm by itself, bent like that, about the joint it was on by, hanging down with its palm to where they were: what has been taken off somebody and goes on holding what it held.
++    pub fn arm_bent(&self, right: bool, bend: &Bend) -> Body {
++        let p = if right { Part::ArmR } else { Part::ArmL };
++        let (b, s) = (&self.build, if right { 1.0 } else { -1.0 });
++        let [sh, el, wr, ha] = if right { [J::ShoulderR, J::ElbowR, J::WristR, J::HandR] } else { [J::ShoulderL, J::ElbowL, J::WristL, J::HandL] };
++        let mut out = Figure { build: self.build, has: p.bit() }.piece(p);
++        let (u, f) = (b.long(sh, el), b.long(el, wr));
++        let e = Vec3::NEG_Y * u;
++        let d: Bend = std::array::from_fn(|i| Some(bend[i].unwrap_or(HANGS[i])));
++        arm(&mut out, [sh, el, wr, ha], [Vec3::ZERO, e, e + Vec3::NEG_Y * f], [Vec3::X, Vec3::Z], s, (None, &d), [f, b.long(wr, ha)], 0.0);
+         out
+     }
+ 
+@@ -358,6 +443,136 @@ impl Figure {
+         b
+     }
+ }
++// ---- whoever goes by themselves ([`Goes`]): the numbers are those by which people and androids go in the street (`bloom_core/src/anim/mod.rs`, `gait.rs`)
++
++fn ease(x: f32) -> f32 {
++    let x = x.clamp(0.0, 1.0);
++    x * x * (3.0 - 2.0 * x)
++}
++impl Gait {
++    /// How many strides a second somebody makes who is so tall and goes so fast.
++    pub fn strides(self, speed: f32, tall: f32) -> f32 {
++        let (v, k) = (speed.abs(), tall / 1.65);
++        if v < 0.03 { return 0.0; }
++        let way = speed.signum();
++        match self {
++            Gait::Legs => {
++                let run = ease((v - 1.9) / 1.2);
++                let (walk, runs) = (0.96 * (v / 1.35).max(0.05).powf(0.45), 1.34 * (v / 3.5).max(0.05).powf(0.3));
++                way * (walk + (runs - walk) * run) * (0.85 / (0.735 * k).max(0.2)).sqrt()
++            }
++            Gait::Fours => {
++                let leg = 0.735 * k;
++                let long = (2.3 * leg * (v * v / (9.81 * leg)).max(0.012).powf(0.30)).max(leg * 0.5);
++                way * (v / long).clamp(0.33, 4.5)
++            }
++            Gait::Wheels | Gait::Rotors => 0.0,
++        }
++    }
++    /// How much of a stride a foot is down, and how far before and behind them it is when it comes down and when it is taken up.
++    fn bears(self, speed: f32, tall: f32) -> (f32, f32) {
++        let v = speed.abs();
++        let duty = match self {
++            Gait::Fours => 0.68 - 0.18 * ease((v * v / (9.81 * 0.735 * tall / 1.65) - 0.25) / 0.35),
++            _ => 0.62 - 0.27 * ease((v - 1.9) / 1.2) - 0.05 * ease((v - 1.2) / 0.8),
++        };
++        let f = self.strides(v, tall);
++        (duty, if f > 0.01 { v * duty / f * 0.5 } else { 0.0 })
++    }
++}
++impl Figure {
++    /// Somebody who stands there on their own feet, and goes, on the spot.
++    fn goes(&self, g: &Goes, h: &Held, now: f32) -> Body {
++        let b = &self.build;
++        let k = b.tall / 1.65;
++        let mut out = Body { at: [Affine3A::IDENTITY; NJ], has: self.has, tall: b.tall };
++        let going = ease(g.speed.abs() / 0.35);
++        let (duty, reach) = g.gait.bears(g.speed, b.tall);
++        // ---- where a foot is that is so far ahead of the stride: down on the ground, which carries it back, or on its way
++        let foot = |ahead: f32, lift: f32| -> (f32, f32) {
++            let p = (g.strides + ahead).rem_euclid(1.0);
++            if g.speed.abs() < 0.03 { return (0.0, 0.0); }
++            let (z, y) = if p < duty { (-reach + 2.0 * reach * p / duty, 0.0) } else { let u = (p - duty) / (1.0 - duty); let e = ease(u); (reach - 2.0 * reach * e, lift * (std::f32::consts::PI * u.powf(0.8)).sin()) };
++            (z * g.speed.signum(), y * going)
++        };
++        let ph = g.strides * std::f32::consts::TAU;
++        let sits = g.sits.clamp(0.0, 1.0);
++        let lies = g.falls.clamp(-1.0, 1.0);
++        let fours = g.gait == Gait::Fours;
++        let stir = |q: u64, r: f32| crate::dice::stir(now * r, q);
++        // ---- the trunk
++        let (arm_long, trunk) = (b.long(J::ShoulderL, J::ElbowL) + b.long(J::ElbowL, J::WristL), b.pos(J::ShoulderL).y - b.pos(J::HipL).y);
++        let texel = k / 32.0;
++        let (seat, spine) = if fours {
++            let shoulder = arm_long * (0.94 - 0.04 * going) + 0.028 * k;
++            let quick = ease((g.speed * g.speed / (9.81 * 0.735 * k) - 0.25) / 0.35);
++            let hip = (0.735 * k * (0.90 - 0.05 * going)).min(shoulder + trunk * 0.12) * (1.0 - 0.55 * sits);
++            let rake = ((shoulder - hip) / trunk).clamp(-0.72, 0.92).asin();
++            let bob = (2.0 * ph + 0.6).sin() * (0.35 + 0.65 * quick) * texel * going;
++            (Vec3::new(0.35 * texel * ph.sin() * going, hip + 0.037 * k * rake.sin() + bob, trunk * 0.5), Quat::from_rotation_y((3.0 * ph.cos() * going).to_radians()) * Quat::from_rotation_x(rake - std::f32::consts::FRAC_PI_2) * Quat::from_rotation_y((2.4 * ph.sin() * going).to_radians()))
++        } else {
++            let run = ease((g.speed.abs() - 1.9) / 1.2);
++            let bob = if run > 0.5 { -(2.0 * ph + 0.5).cos() * 1.35 * run } else { (2.0 * ph - 0.6).cos() * -0.55 * going } * texel;
++            let up = 0.766 * k - reach * reach / (1.5 * k) - 0.012 * k * going + bob;
++            let up = up + (0.11 * k - up) * sits;
++            let x = -(ph - 0.35).sin() * going * 0.75 * texel;
++            let floats = if g.gait == Gait::Rotors { 0.35 * k + 0.02 * stir(3, 0.7) } else { 0.0 };
++            (Vec3::new(x, up + floats, 0.0), Quat::from_rotation_x(-(2.0 * going + 9.0 * run + 5.0 * sits).to_radians()) * Quat::from_rotation_z((1.6 * ph.sin() * going).to_radians()))
++        };
++        // (whoever has fallen lies on that side of them, about where they stood)
++        let falls = Affine3A::from_translation(Vec3::Y * 0.16 * k * lies.abs()) * Affine3A::from_quat(Quat::from_rotation_z(-lies * 1.45));
++        let ground = g.at * falls;
++        let m = ground * Affine3A::from_rotation_translation(spine, seat);
++        out.at[J::Seat as usize] = m;
++        let on = |p: Vec3| m * Affine3A::from_translation(p);
++        out.at[J::Chest as usize] = on(b.from(J::Seat, J::Chest));
++        // ---- where a head goes on, as it would stand there: upright, whatever the trunk does
++        let front = ground.transform_vector3(Vec3::NEG_Z);
++        let level = { let up = if fours { ground.transform_vector3(Vec3::Y) } else { m.transform_vector3(Vec3::Y) }; let z = -(front - up * front.dot(up)).normalize_or(Vec3::NEG_Z); Mat3::from_cols(up.cross(z), up, z) };
++        let neck = m.transform_point3(b.from(J::Seat, J::Neck)) + if fours { level * Vec3::new(0.0, 0.035 * k, 0.0) } else { Vec3::ZERO };
++        out.at[J::Neck as usize] = Affine3A::from_mat3_translation(level, neck);
++        let head = Figure { build: self.build, has: Part::Head.bit() }.pose(&Held { seat: out.at(J::Neck), neck: true, sees: h.sees, fight: h.fight, ..Default::default() }, now);
++        for j in [J::Head, J::Face] { out.at[j as usize] = head.at(j); }
++        // ---- arms: before legs on the ground, or going to and fro
++        let (right, back, up) = (m.transform_vector3(Vec3::X), m.transform_vector3(Vec3::Z), m.transform_vector3(Vec3::Y));
++        for (i, (s, sh, el, wr, ha)) in [(-1.0f32, J::ShoulderL, J::ElbowL, J::WristL, J::HandL), (1.0, J::ShoulderR, J::ElbowR, J::WristR, J::HandR)].into_iter().enumerate() {
++            let root = m.transform_point3(b.from(J::Seat, sh));
++            let (u, f) = (b.long(sh, el), b.long(el, wr));
++            if fours {
++                let (z, y) = foot(if g.speed * g.speed / (9.81 * 0.735 * k) > 0.42 { [0.5, 0.0] } else { [0.75, 0.25] }[i], 0.735 * k * 0.13);
++                let to = ground.transform_point3(Vec3::new(s * b.pos(J::ShoulderR).x * 0.86, y + 0.030 * k, seat.z - trunk - 0.025 * k + z));
++                let (e, w) = two(root, to, u, f, ground.transform_vector3(Vec3::new(s * 0.15, 0.0, 1.0)));
++                limb(&mut out, [sh, el, wr], [root, e, w], back);
++                // (a hand flat on the ground, its fingers ahead, and weight on it: the palm looks to the other hand when it hangs, and down now)
++                let flat = ground.transform_vector3(Vec3::NEG_Y);
++                let ahead = (front - flat * front.dot(flat)).normalize_or(front);
++                let x = flat * -s;
++                let hand = Mat3::from_cols(x, -ahead, x.cross(-ahead));
++                out.at[wr as usize] = Affine3A::from_mat3_translation(hand, w);
++                out.at[ha as usize] = Affine3A::from_mat3_translation(hand, w + ahead * b.long(wr, ha));
++            } else {
++                let wave = (ph + if i == 0 { std::f32::consts::PI } else { 0.0 } + 0.15).cos() * going * (15.0 + 17.0 * ease((g.speed.abs() - 1.9) / 1.2));
++                let d = Quat::from_axis_angle(right, wave.to_radians()) * (-up + right * s * 0.13).normalize_or(-up);
++                let e = root + d * u;
++                let fore = Quat::from_axis_angle(right, (12.0 + 7.0 * going).to_radians()) * d;
++                arm(&mut out, [sh, el, wr, ha], [root, e, e + fore * f], [right, back], s, (h.palm[i], &h.bent[i]), [f, b.long(wr, ha)], 0.0);
++            }
++        }
++        // ---- legs
++        for (i, (s, hi, kn, an)) in [(-1.0f32, J::HipL, J::KneeL, J::AnkleL), (1.0, J::HipR, J::KneeR, J::AnkleR)].into_iter().enumerate() {
++            let root = m.transform_point3(b.from(J::Seat, hi));
++            let (u, f) = (b.long(hi, kn), b.long(kn, an));
++            let (z, y) = foot([0.0, 0.5][i], if fours { 0.735 * k * 0.13 } else { 0.10 * k });
++            let stands = Vec3::new(s * b.pos(J::HipR).x * if g.gait == Gait::Legs || fours { 1.0 } else { 0.6 }, y + 0.081 * k, seat.z + z);
++            let sat = if fours { Vec3::new(s * 0.13 * k, 0.081 * k, seat.z - 0.16 * k) } else { Vec3::new(s * 0.09 * k, 0.081 * k, seat.z - 0.50 * k) };
++            let to = ground.transform_point3(stands.lerp(sat, sits));
++            let pole = if fours { ground.transform_vector3(Vec3::new(s * (0.10 + 0.6 * sits), 0.5 * sits, -1.0)) } else { ground.transform_vector3(Vec3::new(s * 0.10, 1.2 * sits, -1.0)) };
++            let (n, a) = two(root, if g.gait == Gait::Rotors { root - up * (u + f) * 0.98 } else { to }, u, f, pole);
++            limb(&mut out, [hi, kn, an], [root, n, a], ground.transform_vector3(Vec3::Z));
++        }
++        out
++    }
++}
+ impl Body {
+     /// All of them somewhere else.
+     pub fn moved(&self, x: Affine3A) -> Body {
+@@ -404,6 +619,36 @@ fn limb(out: &mut Body, j: [J; 3], p: [Vec3; 3], back: Vec3) {
+     out.at[j[1] as usize] = Affine3A::from_mat3_translation(m(p[1], p[2]), p[1]);
+     out.at[j[2] as usize] = Affine3A::from_mat3_translation(m(p[1], p[2]), p[2]);
+ }
++/// The same for an arm whose hand is told how to lie: it folds in the elbow as forearms do, about an axis that goes across, and turns about itself until its palm looks where it ought to. `p`: shoulder,
++/// elbow, wrist as they are without that; `across`: to their right, and behind them; `s`: -1 the left one; `long`: forearm, and wrist to knuckles; `firm`: how fast the wrist is held where it is.
++#[allow(clippy::too_many_arguments)]
++fn arm(out: &mut Body, j: [J; 4], p: [Vec3; 3], across_: [Vec3; 2], s: f32, hand: (Option<(Vec3, f32)>, &Bend), long: [f32; 2], firm: f32) {
++    let [right, back] = across_;
++    let [root, e, w] = p;
++    let y = (root - e).normalize_or(Vec3::Y);
++    // (the way the elbow folds, if it is bent already; otherwise as an arm hangs)
++    let fold = (w - e).normalize_or(-y) + y;
++    let x = if fold.length() > 0.12 { y.cross((fold - y * fold.dot(y)).normalize_or(-back) * -1.0) } else { right };
++    let x = (x - y * x.dot(y)).normalize_or(across(y).0);
++    let x = if x.dot(right) < -0.2 { -x } else { x };
++    out.at[j[0] as usize] = Affine3A::from_mat3_translation(Mat3::from_cols(x, y, x.cross(y)), root);
++    // ---- the elbow, so far as nothing has the wrist
++    let w = match hand.1[ELBOW] { Some(deg) => { let free = e + Quat::from_axis_angle(x, deg.to_radians()) * -y * long[0]; e + (free.lerp(w, firm) - e).normalize_or(-y) * long[0] } None => w };
++    let y = (e - w).normalize_or(y);
++    let x = (x - y * x.dot(y)).normalize_or(across(y).0);
++    let z = x.cross(y);
++    // ---- the palm looks to the other hand, or where it is told; and what it turns by is shared by all of the forearm
++    let rests = x * -s;
++    let palm = hand.0.map_or(rests, |(d, _)| (d - y * d.dot(y)).normalize_or(rests));
++    let turn = rests.cross(palm).dot(y).atan2(rests.dot(palm)) * hand.0.map_or(0.0, |h| h.1.clamp(0.0, 1.0));
++    let half = Mat3::from_axis_angle(y, turn * 0.5) * Mat3::from_cols(x, y, z);
++    let whole = Mat3::from_axis_angle(y, turn) * Mat3::from_cols(x, y, z);
++    out.at[j[1] as usize] = Affine3A::from_mat3_translation(half, e);
++    // (towards the palm: about what lies across it)
++    let m = whole * Mat3::from_rotation_z((-s * hand.1[WRIST].unwrap_or(0.0)).to_radians());
++    out.at[j[2] as usize] = Affine3A::from_mat3_translation(m, w);
++    out.at[j[3] as usize] = Affine3A::from_mat3_translation(m, w - m.y_axis * long[1]);
++}
+ /// For whoever wants somebody turned: about an upright axis, so many degrees.
+ pub fn facing(deg: f32) -> Quat {
+     Quat::from_rotation_y(deg.to_radians())
+diff --git a/rust/crates/bloom_mill/src/check.rs b/rust/crates/bloom_mill/src/check.rs
+index 8a4553e..ce495f2 100644
+--- a/rust/crates/bloom_mill/src/check.rs
++++ b/rust/crates/bloom_mill/src/check.rs
+@@ -55,7 +55,7 @@ pub fn moment(m: &Make, spec: &Spec, rig: &Rig, s: Option<&Score>, fig: &Figure,
+     if let Some(s) = s {
+         for _ in 0..4 {
+             let held = s.held(rig, &p, &f, &who, t);
+-            who = if m.sort == crate::station::Sort::Head { company(rig, &f, &held, &|_| fig.clone(), (fig, Some(before(m))), t) } else { held.iter().map(|h| fig.pose(h, t)).collect() };
++            who = if m.sort == crate::station::Sort::Head { company(rig, &f, &held, &|_| fig.clone(), (fig, Some(before(m))), t) } else { held.iter().map(|h| Figure { has: h.there(fig.has), ..fig.clone() }.pose(h, t)).collect() };
+             f = rig.solve(&p, &who);
+         }
+     }
+diff --git a/rust/crates/bloom_mill/src/doll.rs b/rust/crates/bloom_mill/src/doll.rs
+index b28a012..14ddead 100644
+--- a/rust/crates/bloom_mill/src/doll.rs
++++ b/rust/crates/bloom_mill/src/doll.rs
+@@ -106,6 +106,10 @@ impl Doll {
+     }
+     /// The same with their hands shut so far, left and right.
+     pub fn bones_with(&self, b: &Body, fist: [f32; 2]) -> Vec<Affine3A> {
++        self.bones_bent(b, fist.map(|f| [f * 88.0, f * 34.0]), 0.0)
++    }
++    /// The same, fingers and thumb of either hand by degrees, and sitting or not (0 .. 1): then their skirt lies over their knees.
++    pub fn bones_bent(&self, b: &Body, hands: [[f32; 2]; 2], sits: f32) -> Vec<Affine3A> {
+         let of = |j: J| {
+             // (a joint and the bone that turns about it are at the same place, but for the head, whose middle is meant)
+             b.at(j) * Affine3A::from_translation(-self.figure.build.pos(j))
+@@ -118,14 +122,26 @@ impl Doll {
+                 Affine3A::from_rotation_translation(qa.slerp(qb, 0.5), at) * Affine3A::from_translation(-self.rest[2])
+             }
+             // (fingers, and a thumb across them)
+-            10 | 11 | 16 | 17 if fist[i / 16] > 0.0 => {
++            10 | 11 | 16 | 17 if hands[i / 16][(i % 6 != 4) as usize] != 0.0 => {
+                 let s = if i < 12 { 1.0 } else { -1.0 };
+-                let deg = fist[i / 16] * if i % 6 == 4 { 88.0 } else { 34.0 };
++                let deg = hands[i / 16][(i % 6 != 4) as usize];
+                 of(FIRST[i]) * Affine3A::from_translation(self.rest[i]) * Affine3A::from_rotation_z((s * deg).to_radians()) * Affine3A::from_translation(-self.rest[i])
+             }
+             0..=23 => of(FIRST[i]),
+             24 | 25 => of(J::AnkleR),
+             26..=34 => of(J::Head),
++            // a skirt lies over the knees of whoever sits: before them it is over their thighs, and behind them under
++            _ if sits > 0.0 => {
++                let s = of(J::Seat);
++                let hip = Vec3::new(self.rest[i].x, self.rest[1].y, self.rest[i].z);
++                let wide = self.rest[35..].iter().map(|r| (r.z - self.rest[1].z).abs()).fold(0.02, f32::max);
++                let front = -(self.rest[i].z - self.rest[1].z) / wide;
++                let at = s.transform_point3(hip + Vec3::Y * sits * self.figure.build.tall / 1.65 * (0.012 + 0.052 * front));
++                let x = b.at(J::Seat).transform_vector3(Vec3::X);
++                let x = Vec3::new(x.x, 0.0, x.z).normalize_or(Vec3::X);
++                let down = Affine3A::from_mat3_translation(Mat3::from_cols(x, Vec3::Y, x.cross(Vec3::Y)), at);
++                down * Affine3A::from_rotation_x((84.0 * sits).to_radians()) * Affine3A::from_translation(-hip)
++            }
+             // a skirt hangs, and hangs down
+             _ => { let s = of(J::Seat); let hip = Vec3::new(self.rest[i].x, self.rest[1].y, self.rest[i].z); let at = s.transform_point3(hip); let x = b.at(J::Seat).transform_vector3(Vec3::X); let x = Vec3::new(x.x, 0.0, x.z).normalize_or(Vec3::X); Affine3A::from_mat3_translation(Mat3::from_cols(x, Vec3::Y, x.cross(Vec3::Y)), at) * Affine3A::from_translation(-hip) }
+         }).collect()
+@@ -269,7 +285,30 @@ impl Doll {
+     }
+     /// The same with their hands shut so far, left and right.
+     pub fn rig_with(&self, b: &Body, fist: [f32; 2], press: Option<&dyn Fn(Vec3) -> Vec3>) -> Rig {
+-        let m = self.bones_with(b, fist);
++        self.skinned(b, self.bones_with(b, fist), press, &|_, _| true)
++    }
++    /// The same as somebody who is held like that has them: their hands joint by joint, and sitting, if they sit.
++    pub fn rig_held(&self, b: &Body, h: &crate::body::Held) -> Rig {
++        use crate::body::{FINGERS, THUMB};
++        let hands = std::array::from_fn(|i| { let f = h.fist[i].unwrap_or(0.0); [h.bent[i][FINGERS].unwrap_or(f * 88.0), h.bent[i][THUMB].unwrap_or(f * 34.0)] });
++        self.skinned(b, self.bones_bent(b, hands, h.sits), None, &|_, _| true)
++    }
++    /// An arm by itself, or so much of it as is wanted, bent like that, and lying there: `at` is where the joint is that it begins at ([`crate::score::Share`]).
++    pub fn arm(&self, right: bool, bend: &crate::body::Bend, share: crate::score::Share, at: Affine3A) -> Rig {
++        use crate::body::{FINGERS, HANGS, THUMB};
++        use crate::score::Share;
++        let b = self.figure.arm_bent(right, bend);
++        let first = if right { 13 } else { 7 };
++        let begins = b.at(match (share, right) { (Share::All | Share::Upper, false) => J::ShoulderL, (Share::All | Share::Upper, true) => J::ShoulderR, (Share::Lower, false) => J::ElbowL, (Share::Lower, true) => J::ElbowR, (Share::Hand, false) => J::WristL, (Share::Hand, true) => J::WristR });
++        // (a wrist that is bent is bent against what there is over it: the hand is measured from the forearm)
++        let begins = if share == Share::Hand { let e = b.at(if right { J::ElbowR } else { J::ElbowL }); Affine3A { matrix3: e.matrix3, translation: begins.translation } } else { begins };
++        let b = b.moved(at * begins.inverse());
++        let hand = [bend[FINGERS].unwrap_or(HANGS[FINGERS]), bend[THUMB].unwrap_or(HANGS[THUMB])];
++        let (wrist, k) = (self.rest[first + 2].y, self.figure.build.tall / 1.65);
++        self.skinned(&b, self.bones_bent(&b, [hand; 2], 0.0), None, &|bone, p| match share { Share::All => true, Share::Upper => bone == first, Share::Lower => bone > first, Share::Hand => bone > first + 1 || bone == first + 1 && p.y < wrist + 0.115 * k })
++    }
++    /// `keep`: which of their corners are wanted at all, by the bone each hangs on and where it is as they stand.
++    fn skinned(&self, b: &Body, m: Vec<Affine3A>, press: Option<&dyn Fn(Vec3) -> Vec3>, keep: &dyn Fn(usize, Vec3) -> bool) -> Rig {
+         let w = self.body.w.max(self.face.w);
+         let mut out = Rig::bare(w, self.body.h + self.face.h);
+         out.px = vec![[0; 4]; (w * out.h) as usize];
+@@ -277,6 +316,7 @@ impl Doll {
+             for y in 0..s.h { for x in 0..s.w { let mut p = s.px[(y * s.w + x) as usize]; p[3] = if p[3] < 128 { 0 } else if (230..252).contains(&p[3]) { 190 } else if (204..228).contains(&p[3]) { 236 } else { 255 }; out.px[((y0 + y) * w + x) as usize] = p; } }
+             let base = out.verts.len() as u32;
+             let mut own = vec![];
++            let mut wanted = vec![];
+             for i in 0..s.pos.len() {
+                 let (mut p, mut n) = (Vec3::ZERO, Vec3::ZERO);
+                 let mut top = (0.0, 0usize);
+@@ -290,11 +330,12 @@ impl Doll {
+                 }
+                 if let Some(f) = press { p = f(p); }
+                 own.push(Self::part(top.1));
++                wanted.push(keep(top.1, s.pos[i]));
+                 let c = s.col[i];
+                 out.verts.push(Vert { p, n: n.normalize_or(Vec3::Y), uv: Vec2::new(s.uv[i].x * s.w as f32 / w as f32, (y0 as f32 + s.uv[i].y * s.h as f32) / out.h as f32), bone: BASE, polish: 0.3, tint: [c[0], c[1], c[2]], mark: 0 });
+             }
+             for t in s.idx.chunks_exact(3) {
+-                if t.iter().any(|i| b.has & own[*i as usize].bit() == 0) { continue; }
++                if t.iter().any(|i| b.has & own[*i as usize].bit() == 0 || !wanted[*i as usize]) { continue; }
+                 // (pressed, a face looks wherever it has got to)
+                 let q = [t[0] + base, t[1] + base, t[2] + base];
+                 if press.is_some() {
+diff --git a/rust/crates/bloom_mill/src/score.rs b/rust/crates/bloom_mill/src/score.rs
+index 597197b..56188eb 100644
+--- a/rust/crates/bloom_mill/src/score.rs
++++ b/rust/crates/bloom_mill/src/score.rs
+@@ -9,7 +9,7 @@
+ //! another ([`Score::take`], [`Score::give`]); what flies, drips and glows ([`Score::fx`]); and cues ([`Cue`]): the moments at which something
+ //! is heard, or really done to somebody by the game.
+ 
+-use crate::body::{Body, Crush, Feeling, Held, Mask, Part, J};
++use crate::body::{Bend, Body, Crush, Feeling, Gait, Goes, Held, Mask, Part, HANGS, J};
+ use crate::dice::{stir, Dice};
+ use crate::kit::Id;
+ use crate::rig::{Frame, Heeds, Pose, Reach, Rests, Rig, Spot, Way};
+@@ -322,7 +322,71 @@ struct HoldPart {
+     fist: [Vec<(f32, f32, Option<f32>)>; 2],
+     numb: Vec<(f32, Part, bool)>,
+     floor: Vec<(f32, Option<Spot>)>,
++    /// their arms, joint by joint
++    bent: [BentPart; 2],
++    palm: [Vec<(f32, f32, Option<Vec3>)>; 2],
++    sits: Track,
++    /// where their head is that is not on them any more, from the first of these on; and up to when
++    apart: Vec<Key<Lay>>,
++    joined: f32,
++    goes: Option<Box<GoPart>>,
++    has: Vec<(f32, u8)>,
+ }
++/// How an arm is bent: elbow, wrist, fingers, thumb, each by itself, and each only from its first word on.
++#[derive(Clone, Debug, Default)]
++struct BentPart([Vec<(f32, f32, Option<f32>, Ease)>; 4]);
++impl BentPart {
++    fn at(&self, t: f32) -> Bend {
++        std::array::from_fn(|j| {
++            let v = &self.0[j];
++            let k = v.partition_point(|q| q.0 <= t);
++            let (t0, long, to, e) = *v.get(k.checked_sub(1)?)?;
++            // (it sets out from where it had got to; and the first time from how such a hand hangs)
++            let was = if k > 1 { let (a, l, v1, e1) = v[k - 2]; let from = if k > 2 { v[k - 3].2 } else { None }.unwrap_or(HANGS[j]); v1.map(|b| from + (b - from) * e1.at((t0 - a) / l.max(1e-3))) } else { None }.unwrap_or(HANGS[j]);
++            let u = (t - t0) / long.max(1e-3);
++            match to { Some(b) => Some(was + (b - was) * e.at(u)), None if u < 1.0 => Some(was + (HANGS[j] - was) * e.at(u)), None => None }
++        })
++    }
++    fn sorted(&mut self) {
++        for v in &mut self.0 { v.sort_by(|a, b| a.0.total_cmp(&b.0)); }
++    }
++}
++/// Somebody who goes by themselves.
++#[derive(Clone, Debug)]
++struct GoPart {
++    gait: Gait,
++    tall: f32,
++    at: Vec<Key<Lay>>,
++    speed: Track,
++    sits: Track,
++    falls: Track,
++    until: f32,
++    /// how many strides they have made by then, every tenth of a second (put in order by [`Score::done`])
++    strides: Vec<f32>,
++}
++impl GoPart {
++    const STEP: f32 = 0.1;
++    fn strides_at(&self, t: f32) -> f32 {
++        let x = (t - self.at[0].t).max(0.0) / Self::STEP;
++        let i = x.floor() as usize;
++        match (self.strides.get(i), self.strides.get(i + 1)) { (Some(a), Some(b)) => a + (b - a) * (x - i as f32), _ => self.strides.last().copied().unwrap_or(0.0) }
++    }
++}
++/// How much of a limb a thing is.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
++pub enum Share {
++    #[default]
++    All,
++    /// from the joint in the middle on: forearm and hand
++    Lower,
++    /// as far as that joint
++    Upper,
++    /// a hand's breadth over the wrist, and the hand
++    Hand,
++}
++/// Whose arm is meant: one that is on somebody (which of those in it; 0 their left, 1 their right), or was until the machine took it; or one that lay there by itself from the beginning.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Limb { On(u8, usize), Thing(u8) }
+ /// What is done to a face, thread by thread; each has hold of it only from its first word on, and until it is told to let go.
+ #[derive(Clone, Debug, Default)]
+ struct MaskPart {
+@@ -362,6 +426,11 @@ pub struct Score {
+     cords: Vec<(usize, CordPart)>,
+     things: Vec<ThingPart>,
+     loose: Vec<(u8, Part)>,
++    /// arms that lay there by themselves, and how they are bent; things that are only some of a limb; and which of the things is what is being made
++    bends: Vec<(u8, BentPart)>,
++    shares: Vec<(u8, Share)>,
++    rests: Vec<(u8, u8)>,
++    pub work: Option<u8>,
+     holds: Vec<HoldPart>,
+     pub fx: Vec<Emit>,
+     pub hums: Vec<Hum>,
+@@ -370,7 +439,7 @@ pub struct Score {
+ 
+ impl Score {
+     pub fn new(rig: &Rig, seed: u64) -> Score {
+-        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], rides: vec![], cords: vec![], things: vec![], loose: vec![], holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
++        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], rides: vec![], cords: vec![], things: vec![], loose: vec![], bends: vec![], shares: vec![], rests: vec![], work: None, holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
+         for (p, a) in s.arms.iter_mut().zip(&rig.arms) {
+             let on = rig.bones[a.foot as usize].on;
+             let x = rig.bones[a.foot as usize].rest;
+@@ -607,6 +676,68 @@ impl Score {
+     pub fn things(&self) -> usize {
+         self.things.len()
+     }
++    /// What is being made here lies there as it begins: the game knows what it is and draws it as far as it has got (and as far as the next [`Deed::Serve`] takes it). It lies as a limb does:
++    /// the joint its first part was on by is at that place, and the part goes from there along -y of it. Says which thing it is.
++    pub fn making(&mut self, at: Spot, turn: Quat) -> u8 {
++        let i = self.thing(at, turn);
++        self.work = Some(i);
++        i
++    }
++    /// Only so much of the limb is that thing. (Then its place is that of the joint where it begins: the elbow for [`Share::Lower`], the wrist for [`Share::Hand`].)
++    pub fn share(&mut self, i: u8, s: Share) {
++        self.shares.push((i, s));
++    }
++    /// That thing is what is left of the limb another was cut from: it comes into the world when the other does.
++    pub fn rest_of(&mut self, i: u8, of: u8) {
++        self.rests.push((i, of));
++        self.share(i, Share::Upper);
++    }
++    pub fn share_of(&self, i: u8) -> Share {
++        self.shares.iter().find(|q| q.0 == i).map_or(Share::All, |q| q.1)
++    }
++
++    // ------------------------------------------------------------- arms that are bent, joint by joint
++
++    /// One joint of an arm (`body::ELBOW`, `WRIST`, `FINGERS`, `THUMB`) goes to so many degrees and stays there, whatever becomes of the arm: when it comes off, and when the score is over
++    /// ([`Score::pose_left`]). `None`: it is left to whoever's it is. (An elbow bends as it must while the wrist is held.)
++    #[allow(clippy::too_many_arguments)]
++    pub fn bends(&mut self, whose: Limb, joint: usize, t: f32, long: f32, deg: Option<f32>, e: Ease) -> f32 {
++        let part = match whose {
++            Limb::On(who, side) => { let Some(h) = self.holds.get_mut(who as usize) else { return t + long }; &mut h.bent[side] }
++            Limb::Thing(i) => { let k = self.bends.iter().position(|b| b.0 == i).unwrap_or_else(|| { self.bends.push((i, BentPart::default())); self.bends.len() - 1 }); &mut self.bends[k].1 }
++        };
++        part.0[joint].push((t, long, deg, e));
++        self.until(t + long);
++        t + long
++    }
++    /// A hand shuts, or opens: all four fingers and the thumb after them.
++    pub fn shuts(&mut self, whose: Limb, t: f32, long: f32, fingers: f32, thumb: f32, e: Ease) -> f32 {
++        self.bends(whose, crate::body::FINGERS, t, long * 0.85, Some(fingers), e);
++        self.bends(whose, crate::body::THUMB, t + long * 0.25, long * 0.75, Some(thumb), e)
++    }
++    /// How an arm is bent just then, as far as anybody has said so.
++    pub fn bent(&self, whose: Limb, t: f32) -> Bend {
++        match whose {
++            Limb::On(who, side) => self.holds.get(who as usize).map_or([None; 4], |h| h.bent[side].at(t)),
++            Limb::Thing(i) => self.bends.iter().find(|b| b.0 == i).map_or([None; 4], |b| b.1.at(t)),
++        }
++    }
++    /// Which arm the n-th thing is, if it is one: whoever's it was until it came off, and otherwise its own.
++    pub fn limb_of(&self, i: u8) -> Option<Limb> {
++        if let Some(l) = self.loose.iter().find(|l| l.0 == i) { return l.1.arm().then_some(Limb::Thing(i)); }
++        self.cues.iter().find_map(|c| match c.what { What::Deed(Deed::Off(p, k) | Deed::Loose(p, k)) if k == i && p.arm() => Some(Limb::On(0, (p == Part::ArmR) as usize)), _ => None })
++    }
++    /// How their two arms are bent when all of it is over, in whole degrees: what the game writes down of a hand that holds on to something for good. Theirs, or those that lay there.
++    pub fn pose_left(&self) -> [[i16; 4]; 2] {
++        let mut out = [[0i16; 4]; 2];
++        for (side, o) in out.iter_mut().enumerate() {
++            let own = self.bent(Limb::On(0, side), self.long);
++            let part = [Part::ArmL, Part::ArmR][side];
++            let lay = self.loose.iter().find(|l| l.1 == part).map_or([None; 4], |l| self.bent(Limb::Thing(l.0), self.long));
++            for j in 0..4 { o[j] = own[j].or(lay[j]).unwrap_or(0.0).round() as i16; }
++        }
++        out
++    }
+     /// It is not there, or not all of it: 0 .. 1 of its size.
+     pub fn size(&mut self, i: u8, t: f32, long: f32, to: f32, e: Ease) {
+         self.things[i as usize].size.go(t, long, to, e);
+@@ -788,6 +919,88 @@ impl Score {
+         self.pin(who, j, h.t, 0.15, Spot::On(a.tool, Vec3::NEG_Y * a.l3), 1.0, Ease::Soft);
+         h.t += 0.15;
+     }
++    // ------------------------------------------------------------- somebody in two halves
++
++    /// From `t` on they are in two halves: their head is there, by the end of its neck, and is theirs, and looks out from there; and what is left of them stays where it is held, and does what the
++    /// head wants, as far as it is not numb. Said again it goes from there to another place. With `t` and `long` nought: that is how they are when it begins.
++    #[allow(clippy::too_many_arguments)]
++    pub fn parted(&mut self, who: u8, t: f32, long: f32, at: Spot, turn: Quat, e: Ease, arc: [f32; 3]) -> f32 {
++        while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
++        let h = &mut self.holds[who as usize];
++        if h.joined == 0.0 { h.joined = f32::MAX; }
++        let k = &mut h.apart;
++        match k.last().copied() {
++            Some(l) => { let t = t.max(l.t); k.push(Key { t, v: Lay { arc: Vec3::ZERO, ..l.v }, e: Ease::Line }); k.push(Key { t: t + long.max(0.01), v: Lay { at, turn, arc: arc.into() }, e }); }
++            None => k.push(Key { t, v: Lay { at, turn, arc: Vec3::ZERO }, e: Ease::Line }),
++        }
++        self.until(t + long);
++        t + long
++    }
++    /// From then on the head is on them again: on somebody, that is, and no longer by itself.
++    pub fn joins(&mut self, who: u8, t: f32) {
++        if let Some(h) = self.of(who) { h.joined = t; }
++    }
++    /// From then on there is so much of them (`Part::bit`), whatever the job says: of a body, for example, that has no head yet, and then has one.
++    pub fn consists(&mut self, who: u8, t: f32, has: u8) {
++        while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
++        self.holds[who as usize].has.push((t, has));
++    }
++    /// The palm of a hand of theirs is turned that way (0 their left, 1 their right), as far as a forearm can be turned; or left to them.
++    pub fn palm(&mut self, who: u8, side: usize, t: f32, long: f32, way: Option<Vec3>) {
++        if let Some(h) = self.of(who) { h.palm[side].push((t, long, way)); }
++        self.until(t + long);
++    }
++    /// They come to sit, 0 .. 1: their thighs lie level before them, and their skirt over their knees.
++    pub fn sits(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
++        if let Some(h) = self.of(who) {
++            if t <= 0.0 && long <= 0.0 { h.sits = Track(vec![Key { t: 0.0, v: to, e: Ease::Line }]); } else { h.sits.go(t, long, to, e); }
++        }
++        self.until(t + long);
++    }
++
++    // ------------------------------------------------------------- somebody who goes by themselves
++
++    /// Whoever is the so-manieth in it stands there on their own feet from `t` on, and goes by the gait they have ([`Score::paces`]): `at` is the ground between their feet, `turn` which way they
++    /// look (0: along -z). Said again they are carried there, standing.
++    #[allow(clippy::too_many_arguments)]
++    pub fn goes(&mut self, who: u8, t: f32, long: f32, gait: Gait, tall: f32, at: Spot, turn: Quat, e: Ease) -> f32 {
++        while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
++        let h = &mut self.holds[who as usize];
++        let v = Lay { at, turn, arc: Vec3::ZERO };
++        match &mut h.goes {
++            Some(g) => { let l = *g.at.last().expect("they stand somewhere"); let t = t.max(l.t); g.at.push(Key { t, v: l.v, e: Ease::Line }); g.at.push(Key { t: t + long.max(0.01), v, e }); }
++            None => h.goes = Some(Box::new(GoPart { gait, tall, at: vec![Key { t, v, e: Ease::Line }], speed: Track::default(), sits: Track::default(), falls: Track::default(), until: f32::MAX, strides: vec![] })),
++        }
++        self.until(t + long);
++        t + long
++    }
++    /// The ground comes towards them so fast from then on, metres a second, and they go with it.
++    pub fn paces(&mut self, who: u8, t: f32, long: f32, speed: f32) -> f32 {
++        if let Some(g) = self.of(who).and_then(|h| h.goes.as_mut()) { g.speed.go(t, long, speed, Ease::Soft); }
++        self.until(t + long);
++        t + long
++    }
++    /// They sit down (1), or get up again (0).
++    pub fn sits_down(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) -> f32 {
++        if let Some(g) = self.of(who).and_then(|h| h.goes.as_mut()) { g.sits.go(t, long, to, e); }
++        self.until(t + long);
++        t + long
++    }
++    /// They fall over to one side (-1 their left, 1 their right), or get up again (0).
++    pub fn falls(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) -> f32 {
++        if let Some(g) = self.of(who).and_then(|h| h.goes.as_mut()) { g.falls.go(t, long, to, e); }
++        self.until(t + long);
++        t + long
++    }
++    /// Something has hold of them again from then on ([`Score::seat`], [`Score::pin`]).
++    pub fn seized_again(&mut self, who: u8, t: f32) {
++        if let Some(g) = self.of(who).and_then(|h| h.goes.as_mut()) { g.until = t; }
++    }
++    /// How many metres they have gone by then: for whatever turns under them.
++    pub fn gone(&self, who: u8, t: f32) -> f32 {
++        self.holds.get(who as usize).and_then(|h| h.goes.as_ref()).map_or(0.0, |g| g.speed.sum(t))
++    }
++
+     /// How much they fight it, 0..1, from then on.
+     pub fn fight(&mut self, who: u8, t: f32, long: f32, to: f32) {
+         if let Some(h) = self.of(who) { h.fight.go(t, long, to, Ease::Soft); }
+@@ -907,7 +1120,16 @@ impl Score {
+             m.like.sort_by(|a, b| a.0.total_cmp(&b.0));
+             m.show.sort_by(|a, b| a.0.total_cmp(&b.0));
+         }
++        for (_, b) in &mut self.bends { b.sorted(); }
++        let long = self.long;
+         for h in &mut self.holds {
++            for b in &mut h.bent { b.sorted(); }
++            for p in &mut h.palm { p.sort_by(|a, b| a.0.total_cmp(&b.0)); }
++            if let Some(g) = &mut h.goes {
++                let (t0, n) = (g.at[0].t, ((long - g.at[0].t).max(0.0) / GoPart::STEP).ceil() as usize + 2);
++                let mut sum = 0.0;
++                g.strides = (0..n).map(|i| { let was = sum; sum += g.gait.strides(g.speed.at(t0 + (i as f32 + 0.5) * GoPart::STEP), g.tall) * GoPart::STEP; was }).collect();
++            }
+             for f in &mut h.fist { f.sort_by(|a, b| a.0.total_cmp(&b.0)); }
+             h.numb.sort_by(|a, b| a.0.total_cmp(&b.0));
+             h.floor.sort_by(|a, b| a.0.total_cmp(&b.0));
+@@ -923,6 +1145,7 @@ impl Score {
+     }
+     /// Which part of somebody the n-th thing is just then: once it has come off them, or from the beginning ([`Score::limb`]), until it is fastened to somebody.
+     pub fn part_of(&self, i: u8, t: f32) -> Option<Part> {
++        if let Some(r) = self.rests.iter().find(|r| r.0 == i) { return self.part_of(r.1, t); }
+         let mut p = self.loose.iter().find(|l| l.0 == i).map(|l| l.1);
+         for c in self.cues.iter().take_while(|c| c.t <= t) {
+             match c.what { What::Deed(Deed::Off(q, k) | Deed::Loose(q, k)) if k == i => p = Some(q), What::Deed(Deed::Fit(k)) if k == i => p = None, _ => {} }
+@@ -1077,18 +1300,47 @@ impl Score {
+     pub fn held(&self, rig: &Rig, p: &Pose, f: &Frame, who: &[Body], t: f32) -> Vec<Held> {
+         let at = |s: Spot| rig.frame(s, p, who, &f.bones, 0);
+         self.holds.iter().map(|h| {
+-            let mut out = Held { fight: h.fight.at(t), fold: h.fold.at(t), ..Default::default() };
+-            if h.seat.is_empty() {
++            let mut out = Held { fight: h.fight.at(t), fold: h.fold.at(t), sits: h.sits.at(t).clamp(0.0, 1.0), ..Default::default() };
++            let lies = |keys: &[Key<Lay>]| {
++                let k = keys.partition_point(|k| k.t <= t).max(1);
++                let get = |l: &Lay| { let (_, q, p) = at(l.at).to_scale_rotation_translation(); (q * l.turn, p) };
++                let a = get(&keys[k - 1].v);
++                let (q, p) = match keys.get(k) {
++                    Some(b) => { let m = b.e.at((t - keys[k - 1].t) / (b.t - keys[k - 1].t).max(1e-4)); let to = get(&b.v); (a.0.slerp(to.0, m), a.1.lerp(to.1, m) + b.v.arc * (4.0 * m.clamp(0.0, 1.0) * (1.0 - m.clamp(0.0, 1.0)))) }
++                    None => a,
++                };
++                glam::Affine3A::from_rotation_translation(q, p)
++            };
++            if h.apart.first().is_some_and(|k| t >= k.t) && t < h.joined { out.apart = Some(lies(&h.apart)); }
++            if let Some(g) = h.goes.as_ref().filter(|g| t >= g.at[0].t && t < g.until) {
++                let x = lies(&g.at);
++                out.seat = x;
++                out.goes = Some(Goes { at: x, gait: g.gait, speed: g.speed.at(t), gone: g.speed.sum(t), strides: g.strides_at(t), sits: g.sits.at(t), falls: g.falls.at(t) });
++            }
++            for s in 0..2 {
++                out.bent[s] = h.bent[s].at(t);
++                let v = &h.palm[s];
++                let k = v.partition_point(|q| q.0 <= t);
++                out.palm[s] = if k == 0 { None } else {
++                    let (t0, long, to) = v[k - 1];
++                    let u = Ease::Soft.at((t - t0) / long.max(1e-3));
++                    match (if k > 1 { v[k - 2].2 } else { None }, to) { (Some(a), Some(b)) => Some((a.lerp(b, u).normalize_or(b), 1.0)), (None, Some(b)) => Some((b, u)), (Some(a), None) if u < 1.0 => Some((a, 1.0 - u)), _ => None }
++                };
++            }
++            out.has = h.has.iter().rev().find(|q| q.0 <= t).map(|q| q.1);
++            if h.seat.is_empty() && h.goes.is_none() {
+                 return out;
+             }
+-            let k = h.seat.partition_point(|k| k.t <= t).max(1);
+             let one = |v: (Spot, Quat)| { let (_, q, p) = at(v.0).to_scale_rotation_translation(); (q * v.1, p) };
+-            let a = one(h.seat[k - 1].v);
+-            let (q, w) = match h.seat.get(k) {
+-                Some(b) => { let m = b.e.at((t - h.seat[k - 1].t) / (b.t - h.seat[k - 1].t).max(1e-4)); let b = one(b.v); (a.0.slerp(b.0, m), a.1.lerp(b.1, m)) }
+-                None => a,
+-            };
+-            out.seat = glam::Affine3A::from_rotation_translation(q, w);
++            if !h.seat.is_empty() {
++                let k = h.seat.partition_point(|k| k.t <= t).max(1);
++                let a = one(h.seat[k - 1].v);
++                let (q, w) = match h.seat.get(k) {
++                    Some(b) => { let m = b.e.at((t - h.seat[k - 1].t) / (b.t - h.seat[k - 1].t).max(1e-4)); let b = one(b.v); (a.0.slerp(b.0, m), a.1.lerp(b.1, m)) }
++                    None => a,
++                };
++                out.seat = glam::Affine3A::from_rotation_translation(q, w);
++            }
+             for (j, keys) in &h.pins {
+                 let k = keys.partition_point(|k| k.t <= t).max(1);
+                 let a = keys[k - 1].v;
+diff --git a/rust/crates/bloom_mill/src/station/mod.rs b/rust/crates/bloom_mill/src/station/mod.rs
+index 9937be3..fbe9597 100644
+--- a/rust/crates/bloom_mill/src/station/mod.rs
++++ b/rust/crates/bloom_mill/src/station/mod.rs
+@@ -76,6 +76,7 @@ pub mod rattle_plate;
+ pub mod rattle;
+ pub mod locks;
+ pub mod broker;
++pub mod cradle;
+ 
+ /// So small is a part that is not there just now.
+ pub const GONE: f32 = 1e-4;
+@@ -415,6 +416,7 @@ pub const ALL: &[Make] = &[
+     picker::MAKE,
+     porter::MAKE, magpie::MAKE,
+     rattle::MAKE, locks::MAKE, broker::MAKE,
++    cradle::MAKE,
+ ];
+ /// What is said at a station.
+ pub const SAID: &[(&str, &[Line])] = &[

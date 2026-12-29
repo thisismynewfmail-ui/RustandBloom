@@ -1,0 +1,19 @@
+ README.md                            |   8 +++
+ godot/bin/bloom_godot.dll            | Bin 87208368 -> 87134570 bytes
+ godot/bin/libbloom_godot.so          | Bin 81376104 -> 81463160 bytes
+ godot/scripts/black_box.gd           | 120 +++++++++++++++++++++++++++++++++++
+ godot/scripts/black_box.gd.uid       |   1 +
+ godot/scripts/game.gd                |  24 +++++++
+ godot/scripts/player.gd              |   7 ++
+ godot/scripts/ui/droid_page.gd       |   2 +-
+ godot/scripts/ui/hud.gd              |   4 +-
+ godot/scripts/ui/screen.gd           |  14 ++--
+ godot/scripts/ui/title.gd            |   4 ++
+ rust/crates/bloom_godot/src/arms.rs  |   8 +--
+ rust/crates/bloom_godot/src/cast.rs  |   4 +-
+ rust/crates/bloom_godot/src/conv.rs  |  20 +++++-
+ rust/crates/bloom_godot/src/heads.rs |   2 +-
+ rust/crates/bloom_godot/src/parts.rs |   4 +-
+ rust/crates/bloom_godot/src/rig.rs   |   2 +-
+ 17 files changed, 205 insertions(+), 19 deletions(-)
+11:08:28 on GitHub: 0b834772146c9153063a7a66b882bc5617018030
