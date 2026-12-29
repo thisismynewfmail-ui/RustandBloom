@@ -445,8 +445,9 @@ mod tests {
         lacks.dedup_by_key(|x| x.1.kind);
         assert!(!lacks.is_empty());
         let mut st = Stage::new(s, Default::default());
+        // (where a box stands beside a post there is somebody in both of them by the time that one gets to the second)
+        let people = st.soc.people.len();
         for (ti, q, next) in lacks.into_iter().take(3) {
-            let people = st.soc.people.len();
             for (at, there) in [(q, true)].into_iter().chain(next.map(|n| (n, false))) {
                 super::super::hours::tests::lay(&st, at.at, 1);
                 (st.you.here, st.you.pos, st.you.eye) = (true, at.at.into(), at.at.into());
@@ -455,7 +456,8 @@ mod tests {
                 assert_eq!(!who.is_empty(), there, "{} in {}", berths::make_of(at.kind).unwrap_or("?"), st.soc.land.history.places[ti as usize].name);
                 let Some((_, id)) = who.first().copied() else { continue };
                 let m = st.soc.p(id);
-                assert!(id as usize >= people && m.wakeful() && m.home.is_some_and(|h| h.town == ti) && !m.ties.is_empty() && st.soc.trade_there(id) == berths::trade_of(at.kind));
+                assert!(id as usize >= people && m.wakeful() && m.home.is_some_and(|h| h.town == ti), "{id} of {people}, awake {}, at home {:?}", m.wakeful(), m.home);
+                assert!(!m.ties.is_empty() && st.soc.trade_there(id) == berths::trade_of(at.kind), "{} know them, and they are {:?}", m.ties.len(), st.soc.trade_there(id));
                 assert!(m.droid.as_ref().is_some_and(|d| d.owner == 0 && d.firm.is_some_and(|f| f.0 == ti) && d.torso.is_none() && d.price.is_none()));
                 assert!(m.perch.as_ref().is_some_and(|k| k.since < st.soc.clock.t - DAY) && st.get(id).is_some(), "for years, and to be seen");
             }
