@@ -1920,7 +1920,8 @@ pub mod tests {
                 continue;
             }
             eprintln!("{:22} {:?} {} people, {} about, {} in something, {} in a window: {:.0} to a hundred", h.name, h.kind, n[0], n[1], n[2], n[3], (n[1] + n[2] + n[3]) as f32 * 100.0 / n[0] as f32);
-            assert!(n[1] * 100 <= n[0] * 37 && (n[1] + n[2] + n[3]) * 100 <= n[0] * 64, "{}: {n:?}", h.name);
+            // (whoever is in a till or a terminal goes nowhere: there may be one of them for every eight who are there besides, `comedown::and_more`)
+            assert!(n[1] * 100 <= n[0] * 37 && (n[1] + n[2] + n[3]) * 100 <= n[0] * 64 + s.towns[ti].folk.len() * 13 && n[1] + n[2] + n[3] <= n[0], "{}: {n:?}", h.name);
             // ---- on the pavement, and not at home, nor behind a counter
             for i in &s.towns[ti].folk {
                 let p = s.p(*i);
@@ -1930,7 +1931,7 @@ pub mod tests {
         eprintln!("people, about, in something, in a window: {all:?}; who goes in and out: {out:?}");
         assert!(out[0] > out[1] * 4, "{out:?}");
         for (c, n) in all {
-            assert!((n[1] + n[2] + n[3]) as f32 <= n[0] as f32 * if c == KURO { 0.52 } else { 0.42 }, "{c}: {n:?}");
+            assert!((n[1] + n[2] + n[3]) as f32 <= n[0] as f32 * if c == KURO { 0.66 } else { 0.54 }, "{c}: {n:?}");
         }
     }
 

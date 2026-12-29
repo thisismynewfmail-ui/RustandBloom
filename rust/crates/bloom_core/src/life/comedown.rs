@@ -240,8 +240,8 @@ pub const AT_WORK: [u16; 6] = [p::HEAD_TILL, p::HEAD_CRADLE, p::DOOR_NICHE, p::H
 const OF_THREE: f32 = 2.0;
 /// And of these in two at the least, in any place that is larger than a village.
 pub const TO_BE_SEEN: [u16; 2] = [p::HEAD_BELL, p::WAKING_FRAME];
-/// So many of a hundred who live in a town may come to it for that, and no more: whatever is thought or written down is thought and written down for each of them.
-const AT_MOST: usize = 20;
+/// For every so many who are in a town one may come to it for that, and no more: whatever is thought and written down is thought and written down for each of them. (Nor may there be more there who were made than were born.)
+const FOR_EVERY: usize = 8;
 
 /// Every such thing in a town where there is a trade or an office going on, or a door with somebody behind it (`lived`: the houses in which somebody lives). A house has to be drawn before one knows what is in it: those in which
 /// there can be nothing of the kind are left out.
@@ -273,7 +273,8 @@ pub fn and_more(land: &Land, all: &mut Vec<Person>, lots: &super::folk::Lots, cl
     // ---- who lives where, who is in what, and which of these houses have lost somebody
     let mut lived: FxHashMap<u16, FxHashSet<u16>> = FxHashMap::default();
     let mut folk: FxHashMap<u16, Vec<Id>> = FxHashMap::default();
-    let mut souls: FxHashMap<u16, usize> = FxHashMap::default();
+    // (how many there are in a town; and how many of them were made, but for those on the racks, whom nobody meets who does not go in there)
+    let mut souls: FxHashMap<u16, (usize, usize)> = FxHashMap::default();
     let mut has: FxHashMap<u32, bool> = FxHashMap::default();
     let mut lost: FxHashSet<Place> = FxHashSet::default();
     for q in all.iter().skip(2) {
@@ -285,8 +286,12 @@ pub fn and_more(land: &Land, all: &mut Vec<Person>, lots: &super::folk::Lots, cl
             }
         }
         if !q.alive() || q.role == Role::Stock { continue }
-        *souls.entry(q.town).or_default() += 1;
-        if q.made() { continue }
+        let n = souls.entry(q.town).or_default();
+        n.0 += 1;
+        if q.made() {
+            n.1 += q.perch.as_ref().is_none_or(|k| k.kind != Some(p::HEAD_SHELF)) as usize;
+            continue;
+        }
         folk.entry(q.town).or_default().push(q.id);
         if let Some(h) = q.home { lived.entry(h.town).or_default().insert(h.lot); }
     }
@@ -329,11 +334,12 @@ pub fn and_more(land: &Land, all: &mut Vec<Person>, lots: &super::folk::Lots, cl
             r.shuffle(&mut free);
             (want, one.iter().filter(|q| has.get(&q.prop) == Some(&true)).count(), free)
         }).collect();
-        // ---- first of whichever sort lacks most
-        let most = (souls.get(&ti).copied().unwrap_or(0) * AT_MOST / 100).min(room);
+        // ---- first of whichever sort lacks most (and where there are not enough of them for all, whatever people go up to comes before whatever only waves at them)
+        let (there, others) = souls.get(&ti).copied().unwrap_or_default();
+        let most = (there / FOR_EVERY).min(folk.len().saturating_sub(others)).min(room);
         for _ in 0..most {
-            let short = |x: &(usize, usize, Vec<berths::Place>)| x.1 as f32 / x.0.max(1) as f32;
-            let Some(i) = (0..sorts.len()).filter(|i| sorts[*i].1 < sorts[*i].0 && !sorts[*i].2.is_empty()).min_by(|a, b| short(&sorts[*a]).total_cmp(&short(&sorts[*b])).then(a.cmp(b))) else { break };
+            let short = |i: usize| sorts[i].1 as f32 / sorts[i].0.max(1) as f32 * [1.0, 1.0, 1.0, 1.2, 1.2, 1.4, 0.9, 0.9][i];
+            let Some(i) = (0..sorts.len()).filter(|i| sorts[*i].1 < sorts[*i].0 && !sorts[*i].2.is_empty()).min_by(|a, b| short(*a).total_cmp(&short(*b)).then(a.cmp(b))) else { break };
             let Some(q) = sorts[i].2.pop() else { break };
             sorts[i].1 += 1;
             room -= 1;
@@ -483,8 +489,8 @@ mod tests {
         let mut taken = std::collections::HashSet::new();
         for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && s.souls(h.id as usize) > 0) {
             let n = towns.get(&h.id).map_or(0, |v| v.len());
-            // (and as many again as a fifth of those who live there, at the most, in the tills, terminals and boxes)
-            let more = s.towns[h.id as usize].folk.len() * AT_MOST / 100;
+            // (and as many again as an eighth of those who live there, at the most, in the tills, terminals and boxes)
+            let more = s.towns[h.id as usize].folk.len() / FOR_EVERY;
             let ok = match h.kind { Size::Capital => (20..=74 + more).contains(&n), Size::Town => (10..=31 + more).contains(&n), Size::Village => n <= 7 + more, _ => n <= 1 + more };
             assert!(ok, "{} ({:?}) has {n}", h.name, h.kind);
         }
@@ -625,7 +631,7 @@ mod tests {
     }
 
     /// Wherever something is sold or written down, or a door has somebody behind it, there is somebody awake in two of three of the tills, the terminals, the boxes and whatever else people want something of; and in a
-    /// larger place in two glasses and two frames. In two worlds. No town has more of them for it than a fifth of those who live there, and all the books together are not an eighth longer.
+    /// larger place in two glasses and two frames. In two worlds. No town has more of them for it than one to every eight who are there, and nowhere are there more who were made than were born.
     #[test]
     fn there_is_somebody_in_two_of_three_tills() {
         for seed in [5, 8] {
@@ -637,14 +643,16 @@ mod tests {
             for (ti, name, size) in modern(&s) {
                 let v = wanted_there(&s.land, ti, &s.lots, &lived_in(&s, ti));
                 let come = s.towns[ti as usize].folk.iter().filter(|i| **i >= before).count();
-                let there = s.towns[ti as usize].folk.len();
-                assert!(come * 100 <= there * (AT_MOST + 1), "{name}: {come} of {there}");
+                let there = s.towns[ti as usize].folk.len() - come;
+                let others = s.towns[ti as usize].folk.iter().filter(|i| s.p(**i).made() && s.p(**i).perch.as_ref().is_none_or(|k| k.kind != Some(p::HEAD_SHELF))).count();
+                let full = come >= there / FOR_EVERY || others >= s.souls(ti as usize);
+                assert!(come * FOR_EVERY <= there && (come == 0 || others <= s.souls(ti as usize)), "{name}: {come} of {there}, {others} of whom were made");
                 for k in AT_WORK.into_iter().chain(TO_BE_SEEN) {
                     let n = counted(&s, &v, k, before);
                     let sum = all.entry(k).or_default();
                     for i in 0..4 { sum[i] += n[i] }
                     if TO_BE_SEEN.contains(&k) {
-                        assert!(size == Size::Village || n[3] >= n[0].min(2) || come * 100 > there * (AT_MOST - 2), "{name} has {n:?} of {}", berths::make_of(k).unwrap_or("?"));
+                        assert!(!matches!(size, Size::Capital | Size::Town) || n[3] >= n[0].min(2) || full, "{name} has {n:?} of {}", berths::make_of(k).unwrap_or("?"));
                     } else if size == Size::Capital {
                         assert!(n[3] * 100 >= n[0] * 55, "{name} has {n:?} of {}", berths::make_of(k).unwrap_or("?"));
                     }
@@ -657,6 +665,46 @@ mod tests {
                 assert!(n[3] * 100 >= n[0] * 50, "{seed}: {n:?} of {}", berths::make_of(k).unwrap_or("?"));
             }
         }
+    }
+
+    /// In a world from before that they come once, when it is opened; and nobody comes where somebody has been taken out: not into a place of which that is written down, not into a house out of which somebody is gone who belongs
+    /// there, and in the street, if one of those is gone, only into what the player has never been by.
+    #[test]
+    fn nobody_comes_where_somebody_has_been_taken_out() {
+        let s = world(5);
+        let (land, clock, lots, before) = (s.land.clone(), s.clock, s.lots.clone(), last_to_come(&s) as usize);
+        let mut old = s.people[..before].to_vec();
+        old.iter_mut().for_each(|p| p.ties.retain(|t| (t.who as usize) < before));
+        let is_in = |p: &Person| match p.droid.as_ref().map(|d| d.berth) { Some(Berth::Set(q, _)) => q, _ => 0 };
+        let come = |change: &dyn Fn(&mut Vec<Person>), left: &[(u32, u8)], looked: &[u32]| -> Vec<Person> {
+            let mut all = old.clone();
+            change(&mut all);
+            and_more(&land, &mut all, &lots, &clock, 5, left, looked);
+            all.split_off(before)
+        };
+        let all = come(&|_| {}, &[], &[]);
+        assert!(all.len() > 200 && all.iter().zip(&s.people[before..]).all(|(a, b)| a.given == b.given && is_in(a) == is_in(b)), "they are the same as in a new world");
+        // ---- of one place it is written down
+        let one = all.iter().find(|p| p.perch.as_ref().is_some_and(|k| k.kind == Some(p::HEAD_TILL))).expect("a till").clone();
+        let v = come(&|_| {}, &[(is_in(&one), 0)], &[]);
+        assert!(v.len() + 1 >= all.len() && v.iter().all(|p| is_in(p) != is_in(&one)));
+        // ---- somebody belongs to that house, and is not in anything there any more
+        let home = one.home.expect("a shop");
+        let l = (home.town, home.lot);
+        let gone = old.iter().position(|p| p.town == home.town && is_in(p) != 0 && p.perch.as_ref().is_some_and(|k| k.kind.is_some())).expect("somebody in that town");
+        let v = come(&|all| { let d = all[gone].droid.as_mut().expect("made"); (d.berth, d.firm) = (Berth::Held(PLAYER), Some(l)); }, &[], &[]);
+        assert!(!v.is_empty() && v.iter().all(|p| p.home.is_none_or(|h| (h.town, h.lot) != l)));
+        // ---- and somebody out of the street
+        let ti = home.town;
+        let hall = (ti, town_house(&land, ti));
+        let street: FxHashSet<u32> = berths::in_street(&land.towns[ti as usize]).into_iter().filter(|q| AT_WORK.contains(&q.kind)).map(|q| q.prop).collect();
+        let outside = |v: &[Person]| -> Vec<u32> { v.iter().map(is_in).filter(|q| street.contains(q)).collect() };
+        let there = outside(&all);
+        assert!(!there.is_empty(), "nobody has come into the street");
+        let takes = |all: &mut Vec<Person>| { let d = all[gone].droid.as_mut().expect("made"); (d.berth, d.firm) = (Berth::Held(PLAYER), Some(hall)); };
+        assert!(outside(&come(&takes, &[], &[])).is_empty(), "nobody knows where the player has been");
+        let seen: Vec<u32> = there[..1].to_vec();
+        assert!(outside(&come(&takes, &[], &seen)).iter().all(|q| !seen.contains(q)));
     }
 
     /// How many of each sort there are in every town of theirs, wherever they stand: there / with somebody in before the last ones came / with somebody in now / awake. Of two worlds. (Every house has to be drawn for it:

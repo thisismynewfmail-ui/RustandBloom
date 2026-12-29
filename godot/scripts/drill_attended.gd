@@ -640,7 +640,7 @@ func _attended_by() -> void:
 		w.live(false, 1.0)
 		var all: Array = w.heads_about(c)
 		w.set_time(11.0, 0.8)
-		for q: Array in [["till", "sale", ["sale", "short"]], ["post", "hour", ["hour"]], ["fortune", "tell", ["tell", "ninth", "stuck", "broke"]], ["terminal", "sum", ["sum"]], ["bell", "look", ["look", "close"]], ["niche", "answer", ["answer", "nobody", "refuse", "lie", "friend"]], ["frame", "test", ["test"]], ["rack", "read", ["read"]], ["heap", "look", ["look"]]]:
+		for q: Array in [["till", "sale", ["sale", "short", "price"]], ["post", "hour", ["hour"]], ["fortune", "tell", ["tell", "ninth", "stuck", "broke"]], ["terminal", "sum", ["sum"]], ["bell", "look", ["look", "close"]], ["niche", "answer", ["answer", "nobody", "refuse", "lie", "friend"]], ["frame", "test", ["test"]], ["rack", "read", ["read"]], ["heap", "look", ["look"]]]:
 			if not q[0] in _makes():
 				continue
 			var v := all.filter(func(e): return e["make"] == q[0] and e["place"] == 0)

@@ -1720,7 +1720,10 @@ impl Stage {
         let l = self.soc.land.lot_at(foot.x.floor() as i32, foot.z.floor() as i32);
         // (nobody counts out the till in the middle of the day)
         let shuts = l.is_some_and(|l| self.soc.keeps_open(l, now) && !self.soc.keeps_open(l, now + 1.2 * crate::time::HOUR));
-        if q.kind == p::HEAD_TILL && !shuts { return }
+        if q.kind == p::HEAD_TILL && !shuts {
+            self.heads.busy.due.insert(prop, now + 0.2 * crate::time::HOUR);
+            return;
+        }
         let theirs = |s: &Self, w: Id| match l {
             Some(l) => s.soc.p(w).home.is_some_and(|h| (h.town, h.lot) == l) || s.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&w)),
             // (what lies on ground that is nobody's is anybody's to go through)
@@ -1729,7 +1732,11 @@ impl Stage {
         let mut v: Vec<(f32, Id)> = self.near(foot, far).filter(|s| s.kind == Being::Person && !s.head && !s.down && (s.pos.y - foot.y).abs() < 2.5).map(|s| ((s.pos - foot).length(), s.id)).collect();
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         let who = v.into_iter().map(|v| v.1).find(|w| self.soc.p(*w).adult(&self.soc.clock) && theirs(self, *w) && self.get(*w).is_some_and(|a| a.hands > 0 && self.can_be_spared(a)));
-        let Some(who) = who.filter(|_| !self.somebody_is_on_their_way(prop)) else { return };
+        let Some(who) = who.filter(|_| !self.somebody_is_on_their_way(prop)) else {
+            // (a few minutes later there may be somebody)
+            self.heads.busy.due.insert(prop, now + 0.05 * crate::time::HOUR);
+            return;
+        };
         // (they may not get there: then it is somebody's an hour later)
         self.heads.busy.due.insert(prop, now + every * (0.6 + 0.8 * dice) * crate::time::HOUR);
         let to = self.before(&q);
