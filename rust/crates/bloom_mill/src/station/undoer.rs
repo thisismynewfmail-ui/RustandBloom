@@ -1733,7 +1733,7 @@ impl Bay<'_> {
             // (it looks for the place from a hand's breadth off, and then it is there)
             let t1 = s.rides(self.rig, c, t0, self.m.secsish(0.75), Spot::Limb(*j, on + Vec3::Z * 0.13), Quat::IDENTITY, Ease::Stalk, [0.0; 3]);
             let t2 = s.rides(self.rig, c, t1 + 0.10, 0.12, Spot::Limb(*j, on), Quat::IDENTITY, Ease::Hit, [0.0; 3]);
-            s.sound(t2, "arm.mill.kiss", Spot::On(c, Vec3::ZERO), 0.5, 1.0 + 0.1 * n as f32);
+            s.sound(t2, "arm.mill.unstick", Spot::On(c, Vec3::ZERO), 0.5, 1.0 + 0.1 * n as f32);
             s.hum(t0, 0.8, "arm.on.mill.ram", Spot::On(c, Vec3::ZERO), 0.2, 1.6);
             end = f32::max(end, t2);
         }
@@ -1754,7 +1754,7 @@ impl Bay<'_> {
     fn lets_it_go(&self, s: &mut Score, p: Part, t: f32) {
         for (rod, ..) in KISS[Self::number(p)] {
             let c = self.rig.bone(&format!("rod{rod}.cup"));
-            s.sound(t, "arm.mill.kiss", Spot::On(c, Vec3::ZERO), 0.35, 1.3);
+            s.sound(t, "arm.mill.unstick", Spot::On(c, Vec3::ZERO), 0.35, 1.3);
             let q = s.dice.range(0.8, 1.2);
             s.returns(self.rig, c, t, q, Ease::Soft, [0.0; 3]);
         }

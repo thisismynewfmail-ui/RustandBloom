@@ -389,7 +389,13 @@ Words first: an `id` of a station, an option, a way or a clip is saved in somebo
 
 **A way.** A line in `graph`, with the name of the station it leaves and the number of the way out that the scores mean by it. It is as long as is written there until it has a
 course. Rails and rings follow the ruler in `civ/own/mill/rails.rs`; for everything else `lay_all` in `civ/own/mill/course.rs` finds one through the bare house (`bare`), round
-everything that is there already, and gives back the lines for `civ/own/mill/courses.txt`; give it the lines that are to stay as they are. Then the tests
+everything that is there already, and writes the lines for `civ/own/mill/courses.txt`:
+
+```bash
+LAY=metro WAYS='weigh.receive,belt*' cargo test --profile quick -p bloom_core --lib the_ways_are_laid_anew -- --nocapture
+```
+
+(`LAY=kuro` for the black house; without `WAYS` all of them are laid anew, which takes some minutes.) Then the tests
 `every_way_has_been_laid` and `no_way_goes_through_anything_without_a_hole`, and `DRAWN` goes up by one. The hole in the wall comes by itself.
 
 **Something in the house: a wall, a stair, a machine moved.** Whatever has a place for a head stays where it is in the order. Add one to `DRAWN` in `civ/own/mill/numbers.rs`:

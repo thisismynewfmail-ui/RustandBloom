@@ -714,7 +714,7 @@ impl<'a> Mason<'a> {
         let w = m.secsish(0.2 + 0.9 * greedy * s.dice.f());
         s.wait(&mut self.cup, w);
         s.to(&mut self.cup, on(0.012), m.secsish(0.34), Ease::Stalk);
-        s.sound(self.cup.t, "arm.mill.kiss", on(0.0), 0.7, 0.9);
+        s.sound(self.cup.t, "arm.mill.unstick", on(0.0), 0.7, 0.9);
         s.sound(self.cup.t + 0.1, "arm.mill.hiss", on(0.0), 0.25, 1.4);
         s.shake(&self.cup, 0.35, 0.004, 13.0);
         s.wait(&mut self.cup, m.secsish(0.35));

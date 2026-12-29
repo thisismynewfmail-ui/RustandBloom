@@ -28,7 +28,7 @@ pub use air::tune;
 /// Heard once. In a score: `s.sound(t, "arm.mill.clamp", at, loud, pitch)`, at the moment at which the thing touches.
 pub const ONCE: &[&str] = &[
     "tap", "clamp", "slip", "bolt", "screw", "latch", "unlatch", "hook", "hook_home", "unhook", "plug", "unplug", "skull", "collar", "cuff", "unclip",
-    "clip", "strap", "pin", "peg", "button", "finger", "knuckle", "felt", "petal", "kiss", "comb", "snip", "key", "keyturn", "tick", "groan",
+    "clip", "strap", "pin", "peg", "button", "finger", "knuckle", "felt", "petal", "unstick", "comb", "snip", "key", "keyturn", "tick", "groan",
     "strain", "tear", "joint", "lean", "taut", "give", "cord", "twang", "whip", "chain", "drop", "press", "press_home", "stroke", "ram", "ram_back",
     "bite", "bitebig", "crack", "snap", "crunch", "jaw", "tooth", "toggle", "shred_catch", "take", "chew", "stall", "reverse", "hammer", "blow",
     "anvil", "roll", "stamp", "stampdown", "platen", "fold", "saw_start", "saw_stop", "needle", "drain", "vent", "valve", "hiss", "gush", "drip_big",
@@ -39,7 +39,7 @@ pub const ONCE: &[&str] = &[
     "chute", "slide", "tumble", "stripfall", "clang", "hop", "let", "lift", "coins", "coin", "flapdown", "lid", "drawer", "zing", "bars", "ring3",
     "ring1", "ticket", "tag", "print", "type", "home", "slot", "strip", "pen", "chalk", "punch", "leaf", "carbon", "note", "carry", "drum", "points",
     "spool", "wind", "thread", "filament", "rustle", "snick", "stick", "wipe", "lullaby", "last", "copy_wake", "fork", "lens", "whisper", "hush",
-    "needles", "ribs", "lick", "root", "pitch", "rivet", "tape", "talon", "pawl", "ratchet", "blade", "seal", "squeak", "poise", "treadle", "rose",
+    "needles", "ribs", "haul", "root", "pitch", "rivet", "tape", "talon", "pawl", "ratchet", "blade", "seal", "squeak", "poise", "treadle", "rose",
     "trial", "beat", "door", "in", "turn", "dry", "ring", "port", "draw", "drip", "bar", "plate", "pane", "gut", "arc", "feel", "pot", "reed",
     "brush", "bead", "knot", "weep", "index", "roller", "copy.eye", "still", "alarm", "crackle", "label", "socket_turn", "switch",
     "bell_one", "paper", "crumble", "cut", "glass", "heart", "hose", "root_in", "squelch", "vein",

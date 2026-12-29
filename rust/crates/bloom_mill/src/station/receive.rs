@@ -467,7 +467,7 @@ impl Mouth<'_> {
         for i in 0..gulps {
             let to = from + (z - from) * (i + 1) as f32 / gulps as f32;
             let secs = self.m.secsish((to - from).abs().max(0.5) / gulps as f32 * 0.55 + s.dice.range(0.75, 1.05));
-            s.sound(t, "arm.mill.lick", Spot::on(self.segs[9], [0.0; 3]), 0.7, s.dice.clone().range(0.85, 1.05));
+            s.sound(t, "arm.mill.haul", Spot::on(self.segs[9], [0.0; 3]), 0.7, s.dice.clone().range(0.85, 1.05));
             s.hum(t, secs, "arm.on.mill.tongue", Spot::on(self.segs[7], [0.0; 3]), 0.5, 1.0);
             let sits = Rides { z: to, lift: SAT, tilt: 42.0 + s.dice.range(-3.0, 4.0), feet: 0.92 };
             let e = *s.dice.pick(&[Ease::Oil, Ease::Snap, Ease::Soft]);
@@ -597,7 +597,7 @@ impl Mouth<'_> {
         let hold = 0.15 + j.cruel * s.dice.range(0.3, 1.5);
         let t2 = t1 + hold;
         self.moves(s, t2, 0.95, DOWN, None, 0.0, Ease::In);
-        s.sound(t2 + 0.2, "arm.mill.lick", Spot::at([0.0, 1.5, 0.3]), 0.9, 0.7);
+        s.sound(t2 + 0.2, "arm.mill.haul", Spot::at([0.0, 1.5, 0.3]), 0.9, 0.7);
         s.sound(t2 + 0.7, "arm.mill.swallow", Spot::at([0.0, 1.1, 1.2]), 1.0, 0.9);
         s.cue(t2 + 0.8, What::Jolt(0.10));
         s.fx(t2 + 0.7, 0.7, Fx::Steam, Spot::at([0.0, 1.5, 0.7]), [0.0, 0.3, -1.0], 0.9);
@@ -626,7 +626,7 @@ impl Mouth<'_> {
         self.hangs(s, t2 + 1.2, 1.4, 0.0, 0.0, 0.0);
         self.dial(s, t2 + 0.8, 1.2, 0.0, Ease::Soft);
         for i in 0..5 { s.lamp(i, t2 + 1.4 + 0.1 * i as f32, 0.6, 0.45); }
-        s.sound(q - 0.4, "arm.mill.lick", Spot::on(self.segs[13], [0.0; 3]), 0.4, 1.1);
+        s.sound(q - 0.4, "arm.mill.haul", Spot::on(self.segs[13], [0.0; 3]), 0.4, 1.1);
         s.sound(last - 0.4, "arm.mill.clip", Spot::at([-3.1, 1.6, 1.5]), 0.8, 1.0);
         s.deed(last, Deed::Pass(0));
         f32::max(last, q)
@@ -646,7 +646,7 @@ impl Mouth<'_> {
     fn tips_them(&mut self, s: &mut Score, t: f32) -> f32 {
         let k = self.k;
         self.moves(s, t, 0.42, UNDER, None, 0.0, Ease::Snap);
-        s.sound(t + 0.1, "arm.mill.lick", Spot::on(self.segs[13], [0.0; 3]), 0.8, 1.1);
+        s.sound(t + 0.1, "arm.mill.haul", Spot::on(self.segs[13], [0.0; 3]), 0.8, 1.1);
         let l = line(&UNDER);
         let sits = Rides { z: -2.62, lift: SAT, tilt: 34.0, feet: 0.95 };
         let seat = Vec3::new(0.0, upon(&l, sits.z) + sits.lift * k, sits.z);
@@ -701,7 +701,7 @@ fn lay(s: &mut Score, w: &mut Mouth) -> f32 {
         let mut lick = OUT;
         lick[5] = pt(0.30, -3.30);
         t = w.moves(s, t, 0.35, lick, None, 0.0, Ease::Soft);
-        s.sound(t, "arm.mill.lick", Spot::at([0.0, 0.2, -3.2]), 0.35, 1.3);
+        s.sound(t, "arm.mill.haul", Spot::at([0.0, 0.2, -3.2]), 0.35, 1.3);
         // (something wet was there: they look down, and see nothing)
         s.sees(0, t + 0.15, Some(Spot::at([0.0, 0.1, -3.5])));
         let foot = if s.dice.chance(0.5) { J::AnkleL } else { J::AnkleR };
@@ -800,7 +800,7 @@ fn walk(s: &mut Score, w: &mut Mouth) -> f32 {
         e = s.walks(0, e - 0.6, j.tall, &[(on(z), 180.0 * turn), (on(z), 90.0 * turn), (on(z), 0.0)], slow * 0.8);
         let mut lie = OUT;
         for v in &mut lie[3..] { v.z += 0.55; v.y += 0.06; }
-        s.sound(e, "arm.mill.lick", on(z), 0.7, 0.9);
+        s.sound(e, "arm.mill.haul", on(z), 0.7, 0.9);
         e = w.moves(s, e, w.m.secsish(1.8), lie, Some(Rides { z: -0.50, lift: STOOD - 0.02, tilt: -4.0, feet: 0.04 }), 0.05, Ease::Notch(3));
         z = -0.50;
     } else {
@@ -1051,7 +1051,7 @@ fn back(s: &mut Score, w: &mut Mouth) -> f32 {
         s.stands(0, e + 0.55, 0.55, j.tall, Spot::at(DOOR), 0.0, 0.0, Ease::Soft);
     } else { s.seat(0, e, 0.7, Spot::at([0.0, DOOR[1] + 0.09 * k, DOOR[2]]), Quat::from_rotation_x(0.06), Ease::Soft); }
     s.fight(0, e + 0.6, 0.6, 0.15);
-    s.sound(e + 0.2, "arm.mill.lick", Spot::at([0.0, 0.3, -3.1]), 0.5, 1.1);
+    s.sound(e + 0.2, "arm.mill.haul", Spot::at([0.0, 0.3, -3.1]), 0.5, 1.1);
     let r = w.moves(s, e + 0.9, 1.4, REST, None, 0.0, Ease::Soft);
     w.hangs(s, e + 0.8, 1.4, 0.0, 0.0, 0.0);
     s.heeds(w.b("seat0"), e + 1.2, 0.6, None, 44.0, 6.0);

@@ -1288,7 +1288,7 @@ impl<'a> Work<'a> {
         self.lies_across(&m, t, long, Vec3::new(a.sin(), 0.0, -a.cos()));
         m.t = m.t.max(came);
         self.s.to(&mut m, Spot::On(drum, p + Vec3::Y * 0.024), self.secs(0.18) * quick, Ease::Hit);
-        self.sound(m.t, "arm.mill.copy.kiss", Spot::On(drum, p), 0.35, d.range(0.95, 1.1));
+        self.sound(m.t, "arm.mill.copy.unstick", Spot::On(drum, p), 0.35, d.range(0.95, 1.1));
         let t = m.t;
         self.s.wait(&mut m, 0.10);
         self.s.to(&mut m, Spot::On(drum, p + Vec3::Y * 0.16), self.secs(0.22) * quick, Ease::Out);
@@ -1395,7 +1395,7 @@ impl<'a> Work<'a> {
         self.s.over(&mut m, held.off([0.0; 3]), long, Ease::Soft, [0.0, 0.16, 0.0]);
         m.t = m.t.max(came);
         self.s.wait(&mut m, 0.12);
-        self.sound(m.t - 0.1, "arm.mill.copy.kiss", held, 0.4, 0.9);
+        self.sound(m.t - 0.1, "arm.mill.copy.unstick", held, 0.4, 0.9);
         let t0 = m.t;
         let drum = self.b("drum");
         let up = self.secs(0.32) * quick;

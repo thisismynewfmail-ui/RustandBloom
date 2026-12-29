@@ -147,3 +147,38 @@ fn size() {
         eprintln!("  one of them: {}", parts.iter().take(12).map(|p| format!("{} {}", p.1, p.0)).collect::<Vec<_>>().join(", "));
     }
 }
+
+/// How many kilos go through in a shift of eight hours, in either house: with somebody in it, and on short time, when nobody has been there for days. For whoever says what is due ([`Mill::quota`]).
+#[test]
+fn kilos() {
+    if !asked_for("kilos") { return; }
+    for black in [0u8, 1] {
+        for there in [true, false] {
+            let mut s = crate::life::society::tests::world(5);
+            s.fits_out_the_mills();
+            let mut v: Vec<Place> = s.works.mills.all.iter().filter(|m| m.1.house == black).map(|m| m.0).collect();
+            v.sort_by_key(|l| std::cmp::Reverse(s.towns[l.0 as usize].folk.len()));
+            // (the greatest town of its kind, and the smallest)
+            for y in [v.first(), v.last()].into_iter().flatten().copied().collect::<std::collections::BTreeSet<_>>() {
+                let (folk, from) = (s.towns[y.0 as usize].folk.len(), s.clock.t);
+                if there { s.is_full_of_people(y); }
+                s.works.mills.watched = there.then_some(y);
+                let (mut last, mut all, mut hurry) = (None, vec![], vec![]);
+                let mut t = from;
+                while t < from + number("DAYS", 2.0) * DAY {
+                    s.works.mills.said.clear();
+                    t += 5.0;
+                    s.clock.t = t;
+                    s.runs_on(y, t);
+                    let m = s.works.mills.at(y).expect("a works");
+                    hurry.push(m.works.rules.haste);
+                    if let Some((n, kg)) = last.replace((m.shift.0, m.shift.1 / 1000)).filter(|x| x.0 != m.shift.0) { all.push((n, kg)); }
+                }
+                s.clock.t = from;
+                let kg: Vec<u64> = all.iter().skip(1).map(|x| x.1).collect();
+                eprintln!("{} {y:?}, {folk} people in the town, {}: {kg:?} kilos a shift; {} are due; haste {:.2} on the average", ["municipal", "black"][black as usize], if there { "somebody is there" } else { "nobody has been there" },
+                    s.works.mills.at(y).expect("a works").quota() / 1000, hurry.iter().sum::<f32>() / hurry.len() as f32);
+            }
+        }
+    }
+}

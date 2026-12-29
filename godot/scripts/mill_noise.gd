@@ -28,7 +28,7 @@ const KEEP := 40.0
 ## How far from it one hears a thing as loud as it is, metres: what lies at the edge of what one can hear at all; what is small; what is not here, 4; and what the house
 ## hears. All that has more than seven carries as far as sound carries, and what has less is lost among everything else.
 const REACH := {
-	"petal": 1.4, "brush": 1.4, "pen": 1.4, "weep": 1.4, "feel": 1.4, "leaf": 1.6, "carbon": 1.6, "kiss": 1.6, "filament": 1.8, "solder": 1.8, "whisper": 1.8, "rustle": 1.8, "hush": 2.0, "roller": 1.8, "needles": 1.8,
+	"petal": 1.4, "brush": 1.4, "pen": 1.4, "weep": 1.4, "feel": 1.4, "leaf": 1.6, "carbon": 1.6, "unstick": 1.6, "filament": 1.8, "solder": 1.8, "whisper": 1.8, "rustle": 1.8, "hush": 2.0, "roller": 1.8, "needles": 1.8,
 	"paper": 1.8, "lampgas": 1.6, "lamp": 1.8, "wire": 2.4, "stir": 1.8, "breath": 3.0, "gut": 2.2, "clockwork": 1.8, "ticker": 2.0, "drip": 2.2, "simmer": 2.2, "gasring": 2.2, "vein": 2.4, "reels": 2.4, "wheel": 2.6, "wires": 3.5,
 	"tap": 2.6, "tick": 1.8, "relay": 2.0, "button": 2.0, "finger": 2.0, "knuckle": 2.4, "felt": 2.4, "comb": 2.0, "snip": 2.6, "snick": 2.2, "key": 3.0, "lens": 2.2, "root": 2.4, "thread": 2.2, "coin": 2.6, "coins": 3.0, "note": 3.0,
 	"ticket": 2.6, "tag": 2.6, "strip": 2.2, "slot": 2.2, "type": 2.4, "home": 2.6, "print": 2.8, "chalk": 2.4, "port": 2.4, "draw": 2.4, "plug": 2.8, "unplug": 2.8, "eye": 2.4, "scan": 3.0, "needle": 2.4, "bead": 2.6, "knot": 2.2,
