@@ -832,6 +832,7 @@ impl Society {
         let shift = (self.clock.t / (DAY / 3.0) - 0.75).floor() as i64;
         if m.shift.0 != shift {
             m.shift = (shift, 0);
+            m.asked = (0.0, self.clock.t);
             m.hooter = now;
             m.works.rules.short = m.works.rules.short.saturating_add(2).min(10);
         }
@@ -841,8 +842,11 @@ impl Society {
             if dinner != m.dinner && !m.stopped.iter().any(|s| s.0 == Lever::Station(j)) { m.dinner = dinner; m.works.flow.posts[j as usize].halt = dinner; }
         }
         // ---- what there is to be done in a shift, and how much of it has been; nobody hurries at four in the morning
-        let due = m.quota() as f32 * ((self.clock.t / (DAY / 3.0) - 0.75).rem_euclid(1.0)) as f32;
-        let behind = ((due - m.shift.1 as f32) / m.quota().max(1) as f32).clamp(0.0, 1.0);
+        // (of the time before somebody came no more is asked than there was then. A house that was put away before this was written down has always gone as it goes now)
+        let gone = (self.clock.t / (DAY / 3.0) - 0.75).rem_euclid(1.0);
+        if m.asked.1 <= 0.0 { m.asked = (m.pace() * gone, self.clock.t); }
+        m.asked = (m.asked.0 + m.pace() * ((self.clock.t - m.asked.1) / (DAY / 3.0)).clamp(0.0, 1.0), self.clock.t);
+        let behind = ((m.asked.0 as f32 * m.asks_for() as f32 / 10.0 - m.shift.1 as f32) / m.quota().max(1) as f32).clamp(0.0, 1.0);
         let to = (0.22 + 0.9 * behind + if (1.0..5.0).contains(&hour) { -0.10 } else { 0.0 }).clamp(0.05, 1.0);
         if m.dials[Dial::Haste as usize].is_none() { m.works.rules.haste += (to - m.works.rules.haste) * 0.01; }
         // ---- somebody comes, sees that it stands, and wonders why
@@ -1045,10 +1049,21 @@ impl Mill {
         }
         true
     }
-    /// So many kilograms are due in a shift: grams.
+    /// So many kilograms are due in a shift: grams. What was due until now, and what is due until the end of it if the house goes on as it goes just now.
     pub fn quota(&self) -> u64 {
-        // (and if somebody has asked for more, more)
-        (if self.house == 1 { 520_000 } else { 700_000 }) * (10 + 2 * self.due.clamp(-2, 2) as i64) as u64 / 10
+        let left = 1.0 - (self.asked.1 / (DAY / 3.0) - 0.75).rem_euclid(1.0);
+        let usual = if self.asked.1 <= 0.0 { self.pace() } else { self.asked.0 + self.pace() * left };
+        // (in whole kilos; and if somebody has asked for more, more)
+        (usual / 1000.0).round() as u64 * 1000 * self.asks_for() / 10
+    }
+    /// Tenths of what is usual.
+    fn asks_for(&self) -> u64 {
+        (10 + 2 * self.due.clamp(-2, 2) as i64) as u64
+    }
+    /// About as many grams as go through in a shift when nobody asks for anything (`TRIAL=kilos` measures it): with somebody there, and on short time, when nobody has been there for days. So
+    /// the shift is now a little behind and now a little ahead, and whoever wants more of it has them hurry.
+    fn pace(&self) -> f64 {
+        match (self.house == 1, self.works.rules.full) { (false, true) => 6_600_000.0, (true, true) => 7_000_000.0, (false, false) => 700_000.0, (true, false) => 520_000.0 }
     }
     /// So much has been got through.
     pub(super) fn got_through(&mut self, grams: u32) {

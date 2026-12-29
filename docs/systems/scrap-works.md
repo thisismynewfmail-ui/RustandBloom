@@ -254,8 +254,9 @@ Who draws what:
 | `bloom_godot/src/works_cage.rs`, `bloom_godot/src/works_hand.rs` | the cage; and one's own hands and feet down there |
 
 **The hours of the house** (`keeps_the_hours` in `life/mill/routes.rs`). There are three shifts, that change at six, at two and at ten, and with the hooter whoever chews has
-their dinner: for forty seconds the jaws stand still, whoever is in them. So many kilos are due in a shift, seven hundred in the municipal house and five hundred and twenty in
-the black one, and a fifth more or less if somebody has asked for it. How far behind the shift is makes everybody quicker, and more careless. What somebody has stopped is turned
+their dinner: for forty seconds the jaws stand still, whoever is in them. So many kilos are due in a shift: with somebody there
+six thousand six hundred in the municipal house and seven thousand in the black one, which is about what goes through (`TRIAL=kilos` in `life/mill/trial.rs` measures it), a tenth of
+that where nobody has been for days, and a fifth more or less, or two, if somebody has asked for it. How far behind the shift is makes everybody quicker, and more careless. What somebody has stopped is turned
 on again after a minute or so by whoever of the staff comes past and wonders why it stands, and one of them remembers who that was.
 
 **Three numbers say how a house is run** (`Rules` in `bloom_mill/src/works.rs`): how much mercy there is in it, how much of a hurry it is in, and what it gives. The more mercy,

@@ -389,6 +389,9 @@ pub struct Mill {
     /// so much more than is usual somebody has asked of a shift, or less: -2 .. 2 (`wall.rs`)
     #[serde(default)]
     pub due: i8,
+    /// how many grams were due in this shift until now, before anybody asked for more or for less, and when that was reckoned ([`Mill::quota`])
+    #[serde(default)]
+    pub asked: (f64, f64),
 }
 /// What somebody can turn there: how much mercy there is in a house, 0 .. 1; how much of a hurry it is in, 0 .. 1; and what it gives for somebody, by what they are worth, 1 as is usual.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -397,7 +400,7 @@ impl Mill {
     pub(in crate::life) fn new(house: u8, works: Works<Cargo>, names: [Vec<String>; 2], seen: f64) -> Mill {
         Mill {
             house, works, names, seen, zero: (seen, 0, 0.0), tasks: vec![], gate: vec![], lots: vec![], orders: vec![], store: vec![], tank: [0; 8], off: vec![], built: vec![], crew: vec![], hired: 0,
-            minds: vec![], guests: vec![], full: false, asks: vec![], stopped: vec![], shift: (0, 0), hooter: 0, dinner: false, dials: [None; 3], due: 0,
+            minds: vec![], guests: vec![], full: false, asks: vec![], stopped: vec![], shift: (0, 0), hooter: 0, dinner: false, dials: [None; 3], due: 0, asked: (0.0, 0.0),
         }
     }
 }

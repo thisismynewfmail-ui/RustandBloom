@@ -162,6 +162,7 @@ fn kilos() {
             for y in [v.first(), v.last()].into_iter().flatten().copied().collect::<std::collections::BTreeSet<_>>() {
                 let (folk, from) = (s.towns[y.0 as usize].folk.len(), s.clock.t);
                 if there { s.is_full_of_people(y); }
+                if let Some(m) = s.works.mills.at_mut(y) { m.due = number("DUE", 0.0) as i8; }
                 s.works.mills.watched = there.then_some(y);
                 let (mut last, mut all, mut hurry) = (None, vec![], vec![]);
                 let mut t = from;
@@ -172,12 +173,12 @@ fn kilos() {
                     s.runs_on(y, t);
                     let m = s.works.mills.at(y).expect("a works");
                     hurry.push(m.works.rules.haste);
-                    if let Some((n, kg)) = last.replace((m.shift.0, m.shift.1 / 1000)).filter(|x| x.0 != m.shift.0) { all.push((n, kg)); }
+                    if let Some((n, kg, due)) = last.replace((m.shift.0, m.shift.1 / 1000, m.quota() / 1000)).filter(|x| x.0 != m.shift.0) { all.push((n, kg, due)); }
                 }
                 s.clock.t = from;
-                let kg: Vec<u64> = all.iter().skip(1).map(|x| x.1).collect();
-                eprintln!("{} {y:?}, {folk} people in the town, {}: {kg:?} kilos a shift; {} are due; haste {:.2} on the average", ["municipal", "black"][black as usize], if there { "somebody is there" } else { "nobody has been there" },
-                    s.works.mills.at(y).expect("a works").quota() / 1000, hurry.iter().sum::<f32>() / hurry.len() as f32);
+                let kg: Vec<String> = all.iter().skip(1).map(|x| format!("{} of {}", x.1, x.2)).collect();
+                eprintln!("{} {y:?}, {folk} people in the town, {}: {} kilos in a shift; haste {:.2} on the average", ["municipal", "black"][black as usize], if there { "somebody is there" } else { "nobody has been there" },
+                    kg.join(", "), hurry.iter().sum::<f32>() / hurry.len() as f32);
             }
         }
     }
