@@ -271,6 +271,8 @@ struct Rider {
     among: bool,
     /// and by that number they know it
     key: u64,
+    /// it is somewhere else than it was, and nobody has seen it go
+    anew: bool,
     tick: u32,
     owed: f32,
     /// what holds it, and how, as it was worked out last
@@ -306,7 +308,7 @@ impl Rider {
         let seed = mix(tok as u64 ^ 0x71DE);
         let r = |n: u32| (seed >> n & 255) as f32 / 255.0;
         Rider {
-            beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, among: false, key: 0, tick: seed as u32, owed: 0.0,
+            beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, among: false, key: 0, anew: false, tick: seed as u32, owed: 0.0,
             held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None, mouth: None,
         }
     }
@@ -409,7 +411,10 @@ impl Picker {
     /// A limb is to be there now. If that is somewhere else than it was in the last picture it stays where it is, and waits.
     fn is_asked(&self, r: &mut Rider, to: Vec3) {
         let Some(was) = r.raw.replace(to) else { return };
-        if was.distance(to) < Picker::SLIPS || !r.shown || r.dist > 22.0 || r.asks.is_some() || !self.in_reach(was) || !self.in_reach(to) { return; }
+        if was.distance(to) < Picker::SLIPS { return; }
+        // (where it was nobody could see it: then nobody sees it come)
+        if !r.shown { (r.anew, r.asks) = (true, None); return; }
+        if r.dist > 22.0 || r.asks.is_some() || !self.in_reach(was) || !self.in_reach(to) { return; }
         let Some(at) = r.drawn else { return };
         (r.asks, r.soft, r.fall) = (Some((at, 0.0)), Soft::default(), None);
     }
@@ -823,6 +828,7 @@ impl Ways {
                     }
                     None => self.by_the_hand(h, m, p, r, to, size.y),
                 };
+                if std::mem::take(&mut r.anew) { m.appears(h, p, h.key(3) | WAY, h.room * at); }
                 m.lies(h, p, h.key(3) | WAY, h.room * at);
             }
             Seen::Part(_) | Seen::Block(_) => { m.lies(h, p, h.key(3) | WAY, bed * lying(size, &mut d)); }
@@ -904,6 +910,7 @@ impl Ways {
         }
         if !r.shown || (r.tick % 8 != 0 && r.held.is_some() && r.fall.is_none() && r.asks.is_none()) { return; }
         let to = if limb { h.room * self.by_the_hand(h, m, p, r, at * own, size.y) } else { world * own };
+        if std::mem::take(&mut r.anew) { m.appears(h, p, h.key(5) | WAY, to); }
         m.lies(h, p, h.key(5) | WAY, to);
         // (it is there: a few times a second will do from now on)
         r.held = Some(Held::default());

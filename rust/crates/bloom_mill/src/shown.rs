@@ -183,6 +183,10 @@ impl Hands {
         h.now = h.from.map_or(to, |f| between(&f, &to, k));
         h.now
     }
+    /// Nobody has seen it go from where it was to there: it is there, and is not brought from anywhere.
+    pub fn is_there(&mut self, what: u64, by: u64, at: Affine3A) {
+        self.what.insert(what, Had { by, now: at, from: None, t: 0.0, long: HANDS, beat: self.beat.wrapping_sub(1) });
+    }
     /// Where somebody was in the last picture: the bottom of their spine, or the end of their neck. In the world.
     pub fn was(&self, id: u32) -> Option<Vec3> {
         self.who.get(&id).map(|h| h.now.seat.translation.into())
@@ -257,6 +261,23 @@ mod tests {
         // (stopped, it stands; and it does not run past its end)
         assert_eq!(along(None, 7.0, 0.0, 20.0, 0.3), 7.0);
         assert_eq!(along(None, 19.95, 1.0, 20.0, 0.3), 20.0);
+    }
+    /// What hung on a peg behind a wall, where nobody saw it, and lies on a tray in the next picture lies there: it does not come flying through the room.
+    #[test]
+    fn what_nobody_has_seen_go_does_not_fly() {
+        let (mut h, dt) = (Hands::default(), 1.0 / 60.0);
+        let (peg, tray) = (Affine3A::from_translation(Vec3::new(3.0, 2.2, 0.0)), Affine3A::from_translation(Vec3::new(0.0, 1.0, 0.7)));
+        h.turns();
+        assert_eq!(h.goes(9, 1, peg, dt), peg);
+        // (seen, it goes there; and unseen it is there)
+        h.turns();
+        assert!(Vec3::from(h.goes(9, 2, tray, dt).translation).distance(peg.translation.into()) < 0.1);
+        h.turns();
+        h.is_there(9, 1, peg);
+        assert_eq!(h.goes(9, 1, peg, dt), peg);
+        h.turns();
+        h.is_there(9, 2, tray);
+        assert_eq!(h.goes(9, 2, tray, dt), tray);
     }
     /// Whoever has stood in the hall until now, on their own feet, is not on the scales in the next picture: they are taken there from where they stood.
     #[test]

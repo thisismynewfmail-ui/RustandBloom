@@ -229,7 +229,7 @@ impl Works {
 #[godot_api(secondary)]
 impl BloomWorld {
     /// Everything that is under way, at work or put away in the works that one is in, as it is drawn just now: `tok`; `id`, who it is (0: nobody); `what`: frame body trunk head limb cube load ware;
-    /// `how`: on in kept; `where`, the way or the station; `far`, so many metres along it; `at`, where one sees it (nought, if one does not); `lot`, `letter`, `lump`, by which it could be asked for.
+    /// `how`: on in kept; `where`, the way or the station; `far`, so many metres along it; `at`, where one sees it (nought, if one does not); `lot`, `letter`, `lump`, by which it could be asked for; `seen`: they are in the picture, by themselves or as one of many.
     #[func]
     fn works_there(&self) -> VarArray {
         let Some(cast) = &self.cast else { return VarArray::new() };
@@ -237,7 +237,7 @@ impl BloomWorld {
             let id = h.who(p).filter(|i| !is_nobody(*i)).unwrap_or(0);
             vdict! {
                 "tok" => p.tok as i64, "id" => id as i64, "what" => word(p), "how" => how, "where" => at.as_str(), "far" => far, "at" => self.works.drawn_at(&h, ways, p, cast).map_or(Vector3::ZERO, conv::v3),
-                "lot" => p.plate.lot as i64, "letter" => p.plate.letter.letter().to_string().as_str(), "town" => h.lot.0 as i64, "house" => h.lot.1 as i64,
+                "lot" => p.plate.lot as i64, "letter" => p.plate.letter.letter().to_string().as_str(), "town" => h.lot.0 as i64, "house" => h.lot.1 as i64, "seen" => id != 0 && cast.is_seen(id),
             }.to_variant()
         }).collect()
     }

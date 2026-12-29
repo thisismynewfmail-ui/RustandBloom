@@ -39,6 +39,10 @@ func _down(at: Vector3) -> bool:
 		if not d._check("one stands before it", await d._until(func(): w.player_at(_house["entry"] + Vector3(0, 0.6, 0)); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, 400.0)):
 			return false
 		_black = w.exhibits().size() > 0 and int(game.args.get("culture", "2")) == 3
+	elif w.works_there().is_empty():
+		# (one has been somewhere else meanwhile)
+		w.player_at(_house["entry"] + Vector3(0, 0.6, 0))
+		d._check("one is back there", await d._until(func(): w.player_at(_house["entry"] + Vector3(0, 0.6, 0)); return not w.works_there().is_empty() and w.frame(0.0, game.player.cam.global_position) == 0, 400.0))
 	await _to(at)
 	return true
 

@@ -171,6 +171,10 @@ impl Moment<'_> {
         self.goods.lies(key, p, &at, self.on, &mut || { let c = bloom_core::world::lit::light(&mut Reader::new(store), at.translation.into()); Vector4::new(c[0], c[1], c[2], c[3]) });
         at
     }
+    /// It is there from now on, as far as `by` is concerned, and nobody has seen it go there from wherever it was: it is not brought.
+    pub fn appears(&mut self, h: &Here, p: &Piece, by: u64, at: Affine3A) {
+        self.hands.is_there(h.key(p.tok), by, at);
+    }
     /// Where it lay in the last picture, whoever had it then.
     pub fn lay(&self, h: &Here, p: &Piece) -> Option<Affine3A> {
         self.goods.lay(h.key(p.tok))
