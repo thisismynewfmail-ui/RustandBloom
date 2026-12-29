@@ -1781,7 +1781,8 @@ impl Stage {
         }
         // somebody keeps the files there, and there is something one would like to know first; and before that there may be somebody in a box beside the door
         if let Some(l) = e.lot.filter(|_| !there) {
-            let mut first = self.some_ring_first(a, &e, l);
+            let mut first = self.some_look_into_the_heap(a, &e, l);
+            first.extend(self.some_ring_first(a, &e, l));
             first.extend(self.steps_to_the_files(a, &e, l, to));
             for k in first.into_iter().rev() {
                 s.push_front(k);
@@ -2093,8 +2094,10 @@ impl Stage {
         a.t += dt;
         let now = self.soc.clock.t;
         let over = self.soc.errands[a.id as usize].as_ref().is_none_or(|e| now >= e.until && (a.arrived || now >= e.until + 90.0)) || self.pressing(a);
-        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Haggle { .. } | Step::Try { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) && !a.plan.front().is_some_and(|s| s.firm()) || a.plan.is_empty() {
-            self.turn_page(a);
+        // (they are on their way to the till, or to whoever keeps the files: that comes first)
+        let last = a.arrived && matches!((a.plan.front(), a.plan.get(1)), (Some(Step::Go { .. }), Some(Step::Pay { .. } | Step::Ask { .. }))) && now < self.soc.errands[a.id as usize].as_ref().map_or(now, |e| e.until + 240.0);
+        if over && !last && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Haggle { .. } | Step::Try { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) && !a.plan.front().is_some_and(|s| s.firm()) || a.plan.is_empty() {
+            if !self.before_they_go(a) { self.turn_page(a); }
             return Vec3::ZERO;
         }
         // a rifle lying in the road is not walked past

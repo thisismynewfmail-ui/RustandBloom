@@ -299,6 +299,8 @@ pub struct Busy {
     /// when there is next something for somebody of the house to do at it, and what somebody has asked of it last: nobody has it do the same twice running
     due: FxHashMap<u32, f64>,
     lately: FxHashMap<u32, &'static str>,
+    /// who has paid for what they have come for, or has done before going whatever one does before one goes: and when they had set out for that
+    squared: FxHashMap<Id, f64>,
     /// how often each of them has been asked for each thing since the world was opened, and by whom: 0 nobody, 1 the player, 2 anybody else
     used: std::collections::BTreeMap<(&'static str, &'static str, u8), u32>,
     /// until when a lamp has looked after whoever that was, and when it is next looked round in all this
@@ -1425,6 +1427,7 @@ impl Stage {
             let what = if !enough || odd < 0.05 { "short" } else { "sale" };
             let Some(secs) = self.asks_for(a.id, &q, what, price, None) else { return true };
             long = secs;
+            if let Some(e) = &self.soc.errands[a.id as usize] { self.heads.busy.squared.insert(a.id, e.set_out); }
             self.takes_their_stand(a.id, prop, "sale", long);
             (a.hold, a.act, a.tgt, a.rate) = ([0, COIN], Act::Place, Some(at + Vec3::Y * 1.05), 1.0);
         }
@@ -1529,6 +1532,53 @@ impl Stage {
         vec![Step::Go { to, ok: 0.9, pace: Pace::Walk }, Step::Ask { prop: q.id, at: q.pos.into(), what: "answer", of: Vec3::ZERO }]
     }
 
+    /// One thing more before they go. Whoever has had something there, or has come in where that costs something, and has not paid yet, goes by the till, if there is somebody in it; and of those who leave a house in which
+    /// somebody keeps the files some ask them something first, or have them file it: whoever works there, a stranger, whoever has come to read. Once for each time they have come. True, if there is something.
+    pub(super) fn before_they_go(&mut self, a: &mut Live) -> bool {
+        use super::mind::Goal;
+        let Some((goal, l, set_out)) = self.soc.errands[a.id as usize].as_ref().filter(|e| a.arrived && !e.haste).and_then(|e| Some((e.goal, e.lot?, e.set_out))) else { return false };
+        if self.heads.busy.squared.get(&a.id) == Some(&set_out) {
+            return false;
+        }
+        self.heads.busy.squared.insert(a.id, set_out);
+        let p = self.soc.p(a.id);
+        let free = a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !a.posed && a.bound == Bound::Free && a.hands > 0 && a.ride.is_none() && a.lay.is_none() && p.plight.is_none() && p.word.is_none();
+        if !free || !p.adult(&self.soc.clock) || p.home.is_some_and(|h| (h.town, h.lot) == l) {
+            return false;
+        }
+        let works = self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&a.id));
+        let price = match goal { _ if works => 0.0, Goal::Eat => 4.0, Goal::Drink | Goal::Drinkup => 2.0, Goal::Shop => 5.0, Goal::Fun => super::trade::fee(self.soc.arch(l)), _ => 0.0 };
+        let asks = if works { 0.4 } else if matches!(goal, Goal::Read | Goal::Learn) { 0.4 } else { 0.2 } + if p.town != l.0 { 0.3 } else { 0.0 };
+        let kind = if price > 0.0 { p::HEAD_TILL } else if hash01(self.soc.seed, &[a.id as i64, l.1 as i64, set_out as i64, 0x60E5]) < asks { p::HEAD_CRADLE } else { return false };
+        let far = |q: &Prop| (Vec3::from(q.pos) - a.pos).length();
+        let there = |q: &Prop| self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32) == Some(l) && self.whoever_is_in(q.id).iter().any(|v| self.soc.p(v.1).wakeful());
+        let Some(q) = self.about(a.pos, 20.0, 2.5, |q| q.kind == kind).into_iter().filter(there).min_by(|x, y| far(x).total_cmp(&far(y))) else { return false };
+        self.dismount(a);
+        let to = self.before(&q);
+        if !self.within_reach(a, to, 0.8, 900) {
+            return false;
+        }
+        let last = if price > 0.0 { Step::Pay { prop: q.id, at: q.pos.into(), price } } else { Step::Ask { prop: q.id, at: q.pos.into(), what: self.would_put(a, &q).0, of: Vec3::ZERO } };
+        a.halt();
+        (a.act, a.tgt, a.t, a.sub, a.hold) = (Act::None, None, 0.0, 0.0, [0; 2]);
+        a.plan = [Step::Go { to, ok: 0.6, pace: Pace::Walk }, last].into_iter().collect();
+        true
+    }
+    /// Whoever comes to a scrap works goes past the heap by the gate, and some of them look into it first.
+    pub(super) fn some_look_into_the_heap(&mut self, a: &Live, e: &super::mind::Errand, l: Place) -> Vec<Step> {
+        let p = self.soc.p(a.id);
+        if e.haste || self.soc.arch(l) != crate::civ::arch::RECYCLER || !p.adult(&self.soc.clock) || p.post.is_some_and(|w| (w.town, w.lot) == l) {
+            return vec![];
+        }
+        let likely = 0.3 + if p.has_tag("curious") || p.has_tag("goth") { 0.25 } else { 0.0 };
+        if hash01(self.soc.seed, &[a.id as i64, l.1 as i64, e.set_out as i64, 0x4EA9]) >= likely {
+            return vec![];
+        }
+        let door = Vec3::from(self.soc.entry(l));
+        let far = |q: &Prop| (Vec3::from(q.pos) - door).length();
+        let Some(q) = self.about(door, 45.0, 4.0, |q| q.kind == p::HEAD_HEAP).into_iter().min_by(|x, y| far(x).total_cmp(&far(y))) else { return vec![] };
+        vec![Step::Go { to: self.before(&q), ok: 0.8, pace: Pace::Walk }, Step::Ask { prop: q.id, at: q.pos.into(), what: "look", of: Vec3::ZERO }]
+    }
     /// And whoever comes to a house that is open to everybody, and has somebody in the box beside its door: some of them ring first, and ask who is there. (Strangers, and whoever knows whoever is in the box; and nobody who has
     /// something on their heels.)
     pub(super) fn some_ring_first(&mut self, a: &Live, e: &super::mind::Errand, l: Place) -> Vec<Step> {
@@ -1700,7 +1750,7 @@ impl Stage {
         self.goes_and_has_it_do(who, &q, "wind");
     }
     /// Whoever works or lives where such a thing stands has something to do about it now and then: looks something up or files it, counts what is in the drawer, tries a face in the frame, takes a cloth to the glass, goes over those on
-    /// a rack, turns over what lies in a heap. One of them, once in an hour or two, whoever is nearest and can be spared; and whoever has been at their bench goes back to it. (It is looked at once a second for those that are
+    /// a rack, turns over what lies in a heap. One of them, every half hour or every other hour, whoever is nearest and can be spared; and whoever has been at their bench goes back to it. (It is looked at once a second for those that are
     /// near, and what is not due yet costs nothing.)
     fn somebody_sees_to_it(&mut self, prop: u32, at: Vec3) {
         let now = self.soc.clock.t;
@@ -1709,7 +1759,7 @@ impl Stage {
         }
         let Some(q) = self.the_thing(prop, at) else { return };
         // (how often, in hours, and from how far off)
-        let (every, far) = match q.kind { p::HEAD_CRADLE => (0.8, 12.0), p::WAKING_FRAME => (1.2, 12.0), p::HEAD_BELL => (3.0, 11.0), p::HEAD_HEAP => (1.6, 18.0), p::HEAD_SHELF => (2.2, 11.0), p::HEAD_TILL => (3.0, 9.0), _ => return };
+        let (every, far) = match q.kind { p::HEAD_CRADLE => (0.4, 16.0), p::WAKING_FRAME => (1.0, 18.0), p::HEAD_BELL => (3.0, 11.0), p::HEAD_HEAP => (1.6, 18.0), p::HEAD_SHELF => (2.2, 11.0), p::HEAD_TILL => (3.0, 9.0), _ => return };
         let dice = hash01(self.soc.seed, &[prop as i64, now as i64, 0xD0E]) as f64;
         // (whoever has only just come near does not find all of them being seen to at once)
         if !self.heads.busy.due.contains_key(&prop) {
@@ -3277,6 +3327,40 @@ mod tests {
         }
         let n = st.used_so_far().into_iter().filter(|u| u.0 == "terminal" && u.2 == 2).map(|u| u.3).sum::<u32>();
         assert!(n >= 5, "{:?}", st.used_so_far());
+    }
+
+    /// Whoever has had something in a house goes by the till before they go, if there is somebody in it; also whoever was there already when one came by. Whoever has paid does not pay again.
+    #[test]
+    fn whoever_has_had_something_pays_before_they_go() {
+        use super::super::mind::{Errand, Goal};
+        let s = super::super::society::tests::world(5);
+        let mut st = Stage::new(s, Default::default());
+        at_hour(&mut st.soc, 11.0);
+        let tills: Vec<(Id, Place)> = st.soc.people.iter().filter(|q| q.alive() && q.wakeful() && q.perch.as_ref().is_some_and(|k| k.kind == Some(p::HEAD_TILL))).filter_map(|q| Some((q.id, q.home.map(|h| (h.town, h.lot))?))).take(5).collect();
+        let mut paid = vec![];
+        for (id, l) in &tills {
+            super::super::hours::tests::lay(&st, st.soc.entry(*l), 2);
+            let Some(Berth::Set(prop, _)) = st.soc.p(*id).droid.as_ref().map(|d| d.berth) else { panic!("nobody is in it") };
+            let q = st.the_thing(prop, st.soc.p(*id).at.into()).expect("the till is there");
+            let who = st.soc.mortals(l.0 as usize).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.alive() && q.plight.is_none() && q.word.is_none() && !q.role.law() && q.home.is_some_and(|h| (h.town, h.lot) != *l) && !st.soc.lots.get(l).is_some_and(|f| f.staff.contains(i)) }).expect("somebody who comes there");
+            let at = st.before(&q);
+            (st.you.here, st.you.pos, st.you.eye) = (true, Vec3::from(st.soc.entry(*l)), Vec3::from(st.soc.entry(*l)) + Vec3::Y * 1.6);
+            st.dismiss(who);
+            let now = st.soc.clock.t;
+            st.soc.p_mut(who).need = super::super::person::Needs { food: 0.9, water: 0.9, sleep: 0.9, relief: 0.9, wash: 0.9, company: 0.7, fun: 0.7, comfort: 0.8, safety: 0.9, purpose: 0.8 };
+            st.soc.set(who, Errand { goal: Goal::Eat, lot: Some(*l), spot: u16::MAX, with: 0, set_out: now - 30.0, arrive: now - 20.0, until: now + 3.0, from: at.into(), to: at.into(), why: "hungry".into(), task: 0, haste: false });
+            st.embody(who);
+            st.embody(*id);
+            let (mut n, mut last) = (0, 0);
+            for _ in 0..1200 {
+                st.tick(0.05);
+                if let Some(d) = st.is_about(prop).filter(|d| d.by == who && matches!(d.what, "sale" | "short") && d.turn != last) { (n, last) = (n + 1, d.turn) }
+                st.events.clear();
+            }
+            paid.push(n);
+        }
+        eprintln!("so often each of them has paid: {paid:?}");
+        assert!(tills.len() == 5 && paid.iter().all(|n| *n <= 1) && paid.iter().sum::<i32>() >= 3, "{paid:?}");
     }
 
     /// Some want to know first what it comes to: they are told just that, and then they pay, and do not ask again.

@@ -93,13 +93,13 @@ is worked out anew each time (`how_they_stand`): is the shop shut, who may cross
 one can have done there (`BUTTONS`, `to_be_had_of`), as well as somebody to talk to; for some of them one has to have a say in it (`THEIRS`). Wiping her face and seeing to her
 contacts is anybody's to do (`SEEN_TO`), if they can reach that high.
 
-**Everybody else** does it on foot, by themselves, and all day long. Whoever has bought or eaten something goes up to the till and pays there (`pays_at`), and so does whoever comes in where that costs something
-(`steps_to_come_in`); some want to know first what it comes to. Whoever does not know the way asks at the post (`steps_to_the_post`). Whoever visits rings (`steps_to_the_bell`), and at a house that is open to
+**Everybody else** does it on foot, by themselves, and all day long. Whoever has bought or eaten something goes up to the till and pays there (`pays_at`), at the counter or before they go (`before_they_go`), and so does
+whoever comes in where that costs something (`steps_to_come_in`); some want to know first what it comes to. Whoever does not know the way asks at the post (`steps_to_the_post`). Whoever visits rings (`steps_to_the_bell`), and at a house that is open to
 everybody some do as well: strangers, and whoever knows whoever is in the box (`some_ring_first`). Most of those who come to read or to learn ask the terminal first, and so do many strangers
-(`steps_to_the_files`). A buyer has them come forward on the rack, one after the other, and says which (`has_them_come_forward`). Whoever comes past stops at one now and then without wanting anything, looks into
+(`steps_to_the_files`); others have it look something up before they go. Some of those who come to a scrap works look into the heap by the gate (`some_look_into_the_heap`). A buyer has them come forward on the rack, one after the other, and says which (`has_them_come_forward`). Whoever comes past stops at one now and then without wanting anything, looks into
 a heap, holds something out to the till (`somebody_stops_at_it`).
 
-**Whoever works or lives where one stands** has something to do about it every hour or two (`somebody_sees_to_it`): looks something up or files it, tries a face in the frame, takes a cloth to the glass, goes over
+**Whoever works or lives where one stands** has something to do about it every half hour, or every other hour (`somebody_sees_to_it`): looks something up or files it, tries a face in the frame, takes a cloth to the glass, goes over
 those on a rack, turns over what lies in a heap, counts out the till before the shop shuts. It is whoever is nearest and can be spared, and they go back to their bench afterwards. Towards evening whoever goes round
 with the lamps finds the switch of one that has gone out, and in a house whoever works there does, once a day (`somebody_finds_the_switch`); and once a day somebody of the house winds the glass (`somebody_winds_it`).
 
