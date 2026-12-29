@@ -193,7 +193,7 @@ impl Society {
     }
     /// Whoever may be anywhere, because they have been carried there: not only near the place whose people they are.
     pub(super) fn strays(&self) -> Vec<Id> {
-        let mut v: Vec<Id> = self.heads.last.iter().filter(|(_, b)| !matches!(b, Berth::Bagged(_) | Berth::Line(..))).map(|(i, _)| *i).collect();
+        let mut v: Vec<Id> = self.heads.last.iter().filter(|(_, b)| !matches!(b, Berth::Bagged(_) | Berth::Line(..) | Berth::Wrought(_))).map(|(i, _)| *i).collect();
         v.sort_unstable();
         v
     }
@@ -1294,6 +1294,8 @@ impl Stage {
                             }
                         }
                     }
+                    // (whoever is in there for good is taken along with it, wherever it goes)
+                    None if self.soc.goes_with_it(id) => self.leaves_the_stage(id),
                     None => {
                         let mut r = self.rng.fork("adrift");
                         self.falls_out(id, Vec3::new(r.range(-0.9, 0.9), 0.3, r.range(-0.9, 0.9)));

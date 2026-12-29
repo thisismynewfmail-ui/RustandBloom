@@ -644,6 +644,7 @@ impl Society {
                 Change::Copied => ("they made another of me, and I watched".into(), -0.3),
                 Change::Pressed => (format!("the walls came, from all sides{by}, and were not in any hurry"), -0.95),
                 Change::Opened => ("somebody cut along one side, and let the light in".into(), 0.6),
+                Change::Wrought => ("I was told what I was to be, and somebody read out the number".into(), -0.5),
                 Change::Scrapped => continue,
             };
             put(Bead { when: p.when, face: p.by, text: short(&text), feel, vivid: 0.4, ..Bead::default() });
@@ -1155,6 +1156,7 @@ impl Society {
             charge: 1.0,
             away: 0.0,
             pressed: None,
+            into: None,
             twin: Some(Box::new(Twin { others: vec![c.form.of], second: true, kind: c.form.kind, when: now, told: c.form.kind == Kind::Knows, ..Twin::default() })),
             // (whoever has hung in the scrap works has hung there twice now)
             marks: old.marks.clone(),

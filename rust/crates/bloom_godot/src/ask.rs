@@ -222,6 +222,10 @@ impl BloomWorld {
             for a in st.live.iter().flatten().filter(|a| matches!(a.react, bloom_core::life::live::React::Fight { foe: PLAYER, .. })) {
                 add("sword", a.pos.into(), Color::from_rgb(1.0, 0.4, 0.35), "");
             }
+            // (whoever a pair of eyes at the back of one's head has just spoken of: `wrought/uses.rs`)
+            for (_, at) in st.behind_you() {
+                add("eye", at.into(), Color::from_rgb(1.0, 0.72, 0.30), "");
+            }
             if let Some(f) = s.people.iter().skip(2).find(|p| p.favourite && p.alive()) {
                 add("heart", s.whereabouts(f.id), Color::from_rgb(1.0, 0.55, 0.7), &f.given);
             }

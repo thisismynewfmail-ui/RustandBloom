@@ -368,6 +368,8 @@ impl Society {
         if soul_of(Some(s)).is_some() { return out::HALL; }
         let now = self.clock.t;
         if d.letter == Letter::K || d.errand == Errand::Owner || self.works.mills.at(l).and_then(|m| m.page(lot)).is_some_and(|t| t.kept > now) { return out::CRATE; }
+        // (what has a number on it was made out of somebody. It goes up, and is sold)
+        if s.no() != 0 { return out::STORE; }
         let x = hash01(self.seed ^ lot as u64, &[s.id as i64, s.n as i64, s.data as i64, 0xB20C]);
         let worth = s.value() * s.n as f32;
         match sort_of(s) {
@@ -619,6 +621,8 @@ impl Society {
         if to == out::CRATE { if let Some(m) = self.works.mills.at_mut(l) { m.works.keep(s, tok, None); } return; }
         if let Some(m) = self.works.mills.at_mut(l) { m.works.flow.gone(tok); }
         for x in v {
+            // (nobody burns what has somebody in it, whatever he had made up his mind to: it goes up)
+            let to = if x.no() != 0 { out::STORE } else { to };
             self.is_listed(l, lot, &x, if x.id == COIN { out::BOX } else if to == out::STORE { 0 } else { to });
             match to {
                 _ if x.id == COIN => self.is_money(l, lot, &x),

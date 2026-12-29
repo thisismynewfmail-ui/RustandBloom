@@ -166,6 +166,8 @@ pub enum Perch {
     Bag(Id),
     /// on something that drives
     Rig,
+    /// made into something: the number on it (`wrought`)
+    Wrought(u32),
 }
 /// Whom it is talking to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -447,6 +449,7 @@ pub fn perch(p: &Person) -> Perch {
         Berth::Held(w) => Perch::Hand(w),
         Berth::Bagged(w) => Perch::Bag(w),
         Berth::Rig(..) | Berth::Line(..) => Perch::Rig,
+        Berth::Wrought(n) => Perch::Wrought(n),
         Berth::Set(..) => match set_in(p) {
             prop::HEAD_SHELF => Perch::Shelf,
             prop::HEAD_HEAP => Perch::Heap,
@@ -1229,6 +1232,14 @@ fn pick(p: &Pool, ok: impl Fn(&'static str) -> Option<&'static str>, r: &mut Rng
 
 /// Whatever somebody has thought it would say: is it so? If not, the next thing that is.
 fn apt(m: &Case, k: Cog) -> Cog {
+    // (whoever is in a thing has no limb to miss: what was theirs is what the thing is made of)
+    if matches!(m.perch, Perch::Wrought(_)) {
+        match k {
+            Cog::Story => return Cog::Before,
+            Cog::Missing | Cog::Strange | Cog::Limp | Cog::Mended | Cog::Shed | Cog::Fitted | Cog::Astride | Cog::Worn | Cog::Spies => return Cog::Placed,
+            _ => {}
+        }
+    }
     let whole = !m.lacking() && !m.strange();
     let ok = match k {
         Cog::Missing | Cog::Shed => m.lacking(),
@@ -1559,6 +1570,7 @@ fn of_itself(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
         Perch::Hand(_) => add(1.8 * talk, Cog::InHand, None),
         Perch::Bag(_) => add(2.2 * talk, Cog::InBag, None),
         Perch::Rig => add(1.0, Cog::Astride, None),
+        Perch::Wrought(_) => add(3.0 * talk, Cog::Placed, None),
         Perch::About => {}
     }
     if d.torso.is_some_and(|t| t.class != d.head.class) {
@@ -1963,6 +1975,7 @@ impl Society {
             Perch::In(t) => add(1.0, if t.work() { "Four panes. Eleven bricks. Somebody with a dog. Four panes.".into() } else { "They are looking. Be worth looking at. No. Be somewhere else.".into() }),
             Perch::Shelf | Perch::Heap => add(1.4, "Was that the Line? That was the Line. That was only somebody's foot.".into()),
             Perch::Left => add(1.0, "There was a step. No. There will be a step. Somebody always comes.".into()),
+            Perch::Wrought(_) => add(1.6, "My hand is there. It is there, and it is not where I left it. Leave it. It is holding something.".into()),
             _ => {}
         }
         add(d.dread * 1.1, "If I'm useful they won't. If I'm useful. What haven't I done yet?".into());
@@ -2028,6 +2041,7 @@ impl Stage {
             Perch::Shelf => "on a shelf, awake".into(),
             Perch::Heap => "on the heap, awake".into(),
             Perch::In(_) => format!("in the {}, awake", thing(set_in(q))),
+            Perch::Wrought(n) => format!("in the {}, awake", self.soc.page(n).map_or("thing", |w| w.ware().name)),
             Perch::Left if d.pressed.is_some() => format!("{}, awake", d.block().map_or("", |q| q.how.inside())),
             Perch::Left => if d.torso.is_none() { "a head, awake" } else { "lying there, awake" }.into(),
             _ if self.goal_of(id) == Some(Goal::Charge) && self.get(id).is_some_and(|a| a.arrived) => "charging".into(),

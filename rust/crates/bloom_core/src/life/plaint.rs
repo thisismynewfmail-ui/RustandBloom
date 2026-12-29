@@ -63,11 +63,23 @@ pub enum Cue {
     Fortune,
     /// something is coming that everybody ought to know of
     Warns,
+    // whoever has been made into something (`wrought::words`)
+    /// into the hand of whoever gave them up; into any other
+    Named, Handed,
+    /// it has been used, as it is meant to be; it is to be, and they will not; somebody has come to harm by it
+    Used, Wont, Blooded,
+    Ridden, Worn, Lent, PutAway, HungUp,
+    /// nobody has come for them
+    Uncalled,
+    /// they are somebody on a body again
+    Undone,
+    /// there is somebody they have lived with
+    Kin,
 }
 impl Cue {
-    pub const ALL: [Cue; 29] = {
+    pub const ALL: [Cue; 42] = {
         use Cue::*;
-        [Lifted, SetDown, Dropped, Struck, Kicked, Thrown, PutIn, TakenOut, Stolen, OutOfBag, FellOut, Aboard, Along, Crowned, FaceDown, UpsideDown, InWater, Alone, Beg, Back, You, Mate, Sing, Mutter, Greets, Stop, Cross, Fortune, Warns]
+        [Lifted, SetDown, Dropped, Struck, Kicked, Thrown, PutIn, TakenOut, Stolen, OutOfBag, FellOut, Aboard, Along, Crowned, FaceDown, UpsideDown, InWater, Alone, Beg, Back, You, Mate, Sing, Mutter, Greets, Stop, Cross, Fortune, Warns, Named, Handed, Used, Wont, Blooded, Ridden, Worn, Lent, PutAway, HungUp, Uncalled, Undone, Kin]
     };
 }
 
@@ -104,6 +116,7 @@ fn plain(c: Cue) -> Lines {
         Cue::Stop => &["Wait, please.", "Not yet. Not yet.", "Stay there. There is something coming."],
         Cue::Cross => &["You may cross now.", "Now. Go on.", "It is clear. Mind the kerb."],
         Cue::Fortune => &["I see a journey. There is always a journey.", "Somebody you have forgotten has not forgotten you.", "You will lose something, and look for it in the wrong coat.", "A door. You will know which one. Knock first.", "You will be warm this winter. That is more than most get.", "I see you standing where I am. No. No, I see you walking past."],
+        Cue::Named | Cue::Handed | Cue::Used | Cue::Wont | Cue::Blooded | Cue::Ridden | Cue::Worn | Cue::Lent | Cue::PutAway | Cue::HungUp | Cue::Uncalled | Cue::Undone | Cue::Kin => &[],
         Cue::Warns => &["They're coming! Get indoors! They're coming!", "Run! I can see them from here! Run!", "Ring the bell! Somebody ring the bell! I can't!"],
     }
 }
@@ -194,6 +207,10 @@ pub fn lines(c: Cue, k: Class, t: Option<Trade>) -> Vec<&'static str> {
     if let (Cue::Greets, Some(t)) = (c, t) {
         return at_it(t).to_vec();
     }
+    let theirs = super::wrought::words::lines(c, k);
+    if !theirs.is_empty() {
+        return theirs.to_vec();
+    }
     let own = own(c, k);
     // (what is one's own comes to mind first. And a labour robot has never in its life said two sentences where one would do)
     let mut v: Vec<&'static str> = own.iter().chain(own).copied().collect();
@@ -218,6 +235,10 @@ pub fn line(s: &Society, id: Id, to: Id, c: Cue, r: &mut Rng) -> String {
     let l = *r.pick(&v);
     let l = fill(s, id, to, l);
     super::talk::tone(l, p, r)
+}
+/// A line as it is said, by `id` to `to`.
+pub(super) fn told(s: &Society, id: Id, to: Id, l: &str) -> String {
+    fill(s, id, to, l)
 }
 fn fill(s: &Society, id: Id, to: Id, l: &str) -> String {
     if !l.contains('{') {

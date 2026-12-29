@@ -75,7 +75,7 @@ impl Maker {
             Maker::Visitor => Trick::Fills,
             Maker::Husbandry => Trick::Tame,
             Maker::Elder => Trick::Dread,
-            Maker::Nobody => Trick::None,
+            Maker::Nobody | Maker::Works => Trick::None,
         }
     }
     pub fn mods(self) -> Mods {
@@ -96,6 +96,7 @@ impl Maker {
             Maker::Husbandry => mods!(damage 0.72, value 1.3, cool -0.10),
             Maker::Elder => mods!(damage 1.35, weight 1.5, pace 1.15, value 4.0, cool 0.30, odd 0.05),
             Maker::Nobody => mods!(damage 0.92, value 0.3, cool -0.25),
+            Maker::Works => mods!(),
         }
     }
 }

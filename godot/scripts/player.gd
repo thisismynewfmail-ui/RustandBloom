@@ -509,6 +509,9 @@ func _hands(dt: float) -> void:
 			game.outcome(world.act(0))
 		elif bears() > 0:
 			game.meet(bears())
+		elif int(_held().get("who", 0)) > 0:
+			# (and so is whoever is awake in what one has in one's hand)
+			game.meet(int(_held()["who"]))
 	if Input.is_action_just_pressed("other"):
 		if kind == "person" and aimed.get("droid", false):
 			# (whoever was put together has a page of their own, about what they are put together out of)

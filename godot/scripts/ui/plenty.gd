@@ -9,6 +9,7 @@ extends RefCounted
 ## What is sorted where is said in `life/plenty.rs`, and handed over by `plenty_laid` in `bloom_godot/src/plenty.rs`. It keeps its own
 ## things and paints on the window it is given (`bag.gd`).
 
+const GoodCard := preload("res://scripts/ui/good_card.gd")  # of what somebody has been made into
 const COLS := 7
 const GAP := 2.0
 const LIST := "plenty"  # what the rack is called, for the keys that turn it
@@ -240,6 +241,9 @@ func _beside(x: float) -> void:
 	elif DroidCard.is_part(s):
 		var h := DroidCard.card(null, Vector2.ZERO, s, page.world, _shown[1])
 		DroidCard.card(page, Vector2(x - DroidCard.WIDE, clampf(y, 10.0, maxf(page.size.y - h - 10.0, 10.0))), s, page.world, _shown[1])
+	elif GoodCard.is_one(s):
+		var h := GoodCard.card(null, Vector2.ZERO, s, _shown[1])
+		GoodCard.card(page, Vector2(x - GoodCard.WIDE, clampf(y, 10.0, maxf(page.size.y - h - 10.0, 10.0))), s, _shown[1])
 	else:
 		# (it is as wide as its name wants it, and hangs to the right of a point)
 		var wide := clampf(UI.width(String(s["name"]).to_upper(), 14, "head") + 90.0, 250.0, 420.0)

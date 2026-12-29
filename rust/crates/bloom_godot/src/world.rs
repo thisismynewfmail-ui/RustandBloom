@@ -61,6 +61,8 @@ pub struct BloomWorld {
     pub racks: crate::racks::Racks,
     /// and pieces of androids on the racks of whoever deals in them
     pub pegs: crate::parts::Pegs,
+    /// lights that somebody has in their hand
+    pub lanterns: crate::goods::Lanterns,
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     /// a storyteller is being listened to while the world waits; and: enough of that
@@ -380,6 +382,8 @@ impl BloomWorld {
                 self.grip.tethers.clone_from(&o.tethers);
                 cast.kept.clone_from(&o.kept);
                 (cast.makes, cast.borne, cast.bears) = (std::mem::take(&mut o.makes), std::mem::take(&mut o.borne), std::mem::take(&mut o.bears));
+                (cast.goods, cast.plates) = (std::mem::take(&mut o.goods), std::mem::take(&mut o.plates));
+                self.lanterns.hear(std::mem::take(&mut o.lamps));
                 self.heads.hear(std::mem::take(&mut o.doing), std::mem::take(&mut o.seated), std::mem::take(&mut o.states));
                 let mills = std::mem::take(&mut o.mills);
                 self.works.halves = std::mem::take(&mut o.halves);
@@ -456,6 +460,10 @@ impl BloomWorld {
         if shaken > 0.03 && !frozen { self.news.push(Event::Jolt { force: shaken * 3.0 }); }
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
+        // (one's own: it is before the eye, a little to the right, and never in a wall)
+        if let (Some(no), false) = (self.play.lamp(), frozen) { cast.lamps.insert(no, self.play.eye + self.play.look * 0.34 + self.play.look.cross(glam::Vec3::Y).normalize_or_zero() * 0.22 - glam::Vec3::Y * 0.30); }
+        lap("- lanterns", || self.lanterns.show(dt, conv::g3(cam), night, &cast.lamps, &mut me));
+        cast.lamps.clear();
         self.cast = Some(cast);
         let c = conv::g3(cam);
         lap("- animals", || self.herd.show(dt, c, conv::g3(look), &mut me, &store, frozen));

@@ -933,6 +933,8 @@ impl Stage {
         a.tend.sees_to(who, self.time);
         self.it_says(a, who, Says::Nurse, &Slots { you: self.soc.p(who).given.clone(), ..Default::default() }, 0.4);
         let k = self.soc.p(a.id).skill(super::item::Skill::Medicine) + 0.1;
+        // (or somebody else's hand, that they have with them)
+        let k = self.soc.helped(a.id, super::wrought::wares::Does::Close).map_or(k, |h| k.max(h.much));
         if self.soc.p(who).body.plight() > 0.12 && !self.soc.p(who).made() {
             self.soc.mend(who, a.id, k);
         }

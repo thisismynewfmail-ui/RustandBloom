@@ -290,6 +290,9 @@ pub struct Society {
     /// those of them whom the watch has in a cell (`custody`), and those whom it has let go this minute, for whoever can see them
     pub custody: Vec<super::custody::Custody>,
     pub(super) let_go: Vec<Id>,
+    /// a page for everything that has been made out of somebody, by the number on it, and the last number that was given (`wrought`)
+    pub wrought: std::collections::BTreeMap<u32, super::wrought::Wrought>,
+    pub next_wrought: u32,
 }
 
 /// What each kind of place is good for.
@@ -519,6 +522,8 @@ impl Society {
             done: FxHashMap::default(),
             custody: vec![],
             let_go: vec![],
+            wrought: Default::default(),
+            next_wrought: 0,
             land,
         }
     }
@@ -823,6 +828,10 @@ impl Society {
         if let Some(at) = p.droid.as_ref().and_then(|d| if let crate::droid::Berth::Rig(v, i) = d.berth { self.rides_along(v, i) } else { None }) {
             // (on a cart: wherever that is)
             return at.into();
+        }
+        if let Some(at) = p.droid.as_ref().and_then(|d| d.berth.wrought()).and_then(|n| self.where_it_was_last(n)) {
+            // (made into something: with whoever has that)
+            return at;
         }
         if let Some((at, _)) = p.droid.as_ref().and_then(|d| d.berth.line()).and_then(|b| self.where_they_are_there(id, b)) {
             // (in a scrap works: wherever the frame is by now, or the cup)

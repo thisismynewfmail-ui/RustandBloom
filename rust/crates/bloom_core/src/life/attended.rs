@@ -127,6 +127,7 @@ impl Society {
             Berth::Bagged(w) => format!("in {} bag, where it is dark", if w == PLAYER { "your".to_string() } else { format!("{}'s", self.p(w).given) }),
             Berth::Rig(v, _) => format!("on {}: {whole}", self.fleet.get(v).map_or("something with wheels".to_string(), |v| if v.owner == PLAYER { format!("your {}", v.spec().name) } else { format!("somebody's {}", v.spec().name) })),
             Berth::Line(..) => self.where_it_hangs(id).unwrap_or_else(|| "in the scrap works".into()),
+            Berth::Wrought(n) => self.how_it_is_in(n),
             Berth::Free => {
                 let l = self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32);
                 let home = l.is_some() && l == q.home.map(|h| (h.town, h.lot));
@@ -182,6 +183,8 @@ impl Society {
             (Berth::Bagged(_) | Berth::Line(..), _) => 0.0,
             (Berth::Held(_), _) => 1.0,
             (Berth::Rig(..), _) => 0.6,
+            // (whoever has them about them has a word for them now and then; and in a drawer there is nobody)
+            (Berth::Wrought(n), _) => if self.page(n).is_some_and(|w| w.last.1 != 0) { 0.45 } else { 0.0 },
             (_, Some(_)) => (folk.len() as f32 * 0.35).min(1.2),
             // (in the street)
             _ if self.land.town_at(at[0] as i32, at[2] as i32).is_some() => if day { 0.9 } else { 0.18 },

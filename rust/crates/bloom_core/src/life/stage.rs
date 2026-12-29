@@ -418,6 +418,11 @@ pub struct Stage {
     pub taken: FxHashSet<u32>,
     /// what hangs from the player's rod
     pub line: Option<super::water::Line>,
+    /// up to which day everything has been looked through for whoever has been made into something (`wrought::whereis`)
+    pub(super) looked: i64,
+    /// lights that somebody carries, for whoever sees by them: where, and how far they reach (`wrought::acts`)
+    pub carried_lights: Vec<super::wrought::acts::Lit>,
+    pub(super) unsaid: super::wrought::acts::Unsaid,
 }
 
 /// What somebody carries for all to see, apart from what is in their hand: the longest thing over the shoulder, and
@@ -590,6 +595,9 @@ impl Stage {
             sparks: Default::default(),
             taken: FxHashSet::default(),
             line: None,
+            looked: i64::MIN,
+            carried_lights: vec![],
+            unsaid: Default::default(),
         }
     }
 
@@ -668,6 +676,7 @@ impl Stage {
         self.loose(dt);
         self.strewn(dt);
         self.mind_heads(dt);
+        self.look_about_for_them(dt);
         self.at_the_works(dt);
         self.in_the_mill(dt);
         self.on_the_way_there();
@@ -827,6 +836,12 @@ impl Stage {
             });
         }
         self.shade_beasts();
+        // (by the light of a lamp that somebody carries one is seen as by day)
+        if !self.carried_lights.is_empty() {
+            for s in &mut self.shades {
+                s.lit = self.carried_lights.iter().map(|l| l.at_that(s.pos + Vec3::Y)).fold(s.lit, f32::max);
+            }
+        }
         for (i, s) in self.shades.iter().enumerate() {
             self.grid.entry(((s.pos.x / 8.0).floor() as i32, (s.pos.z / 8.0).floor() as i32)).or_default().push(i as u16);
         }

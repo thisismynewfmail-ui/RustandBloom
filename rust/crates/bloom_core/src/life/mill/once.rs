@@ -185,7 +185,7 @@ impl Stage {
                 let q = self.soc.p(id);
                 let berth = q.droid.as_ref().map(|d| d.berth);
                 match berth {
-                    Some(Berth::Line(..) | Berth::Held(_) | Berth::Bagged(_)) => {}
+                    Some(Berth::Line(..) | Berth::Held(_) | Berth::Bagged(_) | Berth::Wrought(_)) => {}
                     Some(Berth::Set(..)) if q.droid.as_ref().is_some_and(|d| d.torso.is_none()) => match free.pop() {
                         Some(k) => { self.put_android(id, Berth::Set(k.prop, k.place), Vec3::from(k.at)); self.soc.p_mut(id).perch_mut().kind = Some(k.kind); moved.0 += 1; }
                         None => { let at = next(&mut n); self.put_android(id, Berth::Free, at); moved.1 += 1; }

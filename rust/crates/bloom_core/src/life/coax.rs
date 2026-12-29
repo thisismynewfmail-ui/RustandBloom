@@ -95,6 +95,8 @@ pub fn pull(m: &Case) -> f32 {
     let at = match m.perch {
         // a lamp has to be a lamp
         Perch::In(w) => if w.work() { 0.65 } else { 0.1 },
+        // (whoever is in something is what it is for)
+        Perch::Wrought(_) => 0.9,
         _ if m.portable() => 0.05,
         _ if m.me.role == Role::None => 0.12,
         // whoever has the papers is what it is for
@@ -324,7 +326,7 @@ impl Parley {
             if new(Ask::Set) {
                 add(Ask::Set, if matches!(m.perch, Perch::Bag(_)) { "Shall I let you out of there?" } else { "Shall I set you down here?" }.into(), None);
             }
-        } else if self.here() && ask && !matches!(m.perch, Perch::Hand(_) | Perch::Bag(_)) {
+        } else if self.here() && ask && !matches!(m.perch, Perch::Hand(_) | Perch::Bag(_) | Perch::Wrought(_)) {
             let l = lean(s, self.with, PLAYER).map_or(0.05, |l| (l.odds + self.coax.sway).clamp(0.02, 0.97));
             let sure = Some((Skill::Talk, l));
             if m.portable() {
@@ -439,7 +441,7 @@ impl Parley {
             _ if d.charge < super::made::LOW && r.chance(0.6) => Cog::Low,
             Perch::Bag(_) => Cog::InBag,
             Perch::Hand(_) if r.chance(0.5) => Cog::InHand,
-            Perch::Shelf | Perch::Heap | Perch::Left if r.chance(0.5) => Cog::Placed,
+            Perch::Shelf | Perch::Heap | Perch::Left | Perch::Wrought(_) if r.chance(0.5) => Cog::Placed,
             _ if q.gist().is_some_and(|g| g.vows.iter().any(|v| v.by == PLAYER && s.clock.t - v.when > 0.5 * DAY)) && r.chance(0.5) => Cog::Owed,
             _ => Cog::Hello,
         };

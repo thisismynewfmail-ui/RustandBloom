@@ -2,7 +2,7 @@
 //! drawings ask for them. Materials that more than one maker uses are here; what is only one's own is in `coats/`.
 
 pub use crate::coats::{cinderlock::mats::*, eisenbart::mats::*, elder::mats::*, gutter::mats::*, hob::mats::*, husbandry::mats::*, nobody::mats::*, quietline::mats::*};
-pub use crate::coats::{raijin::mats::*, sethar::mats::*, shirakawa::mats::*, tarnish::mats::*, union::mats::*, verrier::mats::*, visitor::mats::*, wrackham::mats::*};
+pub use crate::coats::{raijin::mats::*, sethar::mats::*, shirakawa::mats::*, tarnish::mats::*, union::mats::*, verrier::mats::*, visitor::mats::*, works::mats::*, wrackham::mats::*};
 use crate::mark::Stamp;
 use crate::paint::{Mat, Rgba, Role, Weave, HOLE, VOID};
 use crate::skin::Skin;

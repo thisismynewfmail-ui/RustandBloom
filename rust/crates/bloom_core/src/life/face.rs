@@ -114,6 +114,8 @@ impl Stage {
                 (n.company, n.fun) = ((n.company + 0.05).min(1.0), (n.fun + 0.015).min(1.0));
             }
         }
+        // (and it is what whoever is in a thing waits for)
+        if t.said.len() > t.kept { if let Some(no) = self.soc.made_into(t.with).map(|w| w.no) { self.soc.a_word_for(no) } }
         t.kept = t.said.len();
     }
 

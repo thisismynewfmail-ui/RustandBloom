@@ -126,7 +126,7 @@ pub struct Drive<'a> {
     pub shock: f32,
     pub seat: f32,
     pub wind: Vec3,
-    /// Hands currently full: [left, right], 1 = one-handed, 2 = needs both
+    /// Hands currently full: [left, right], 1 = one-handed, 2 = needs both, 3 = something that is over one's head
     pub hold: [u8; 2],
     /// A weapon in them, and what is being done with it.
     pub arm: Option<&'a wield::Grasp>,
@@ -244,6 +244,8 @@ pub struct Animator {
     /// what has hold of them, if anything has; and how they were when it let go
     grip: Option<Box<held::Grip>>,
     let_go: Option<(Box<Pose>, f32)>,
+    /// how far up each hand is that has something over their head in it
+    raised: [f32; 2],
 }
 
 fn deg(v: f32) -> f32 {
@@ -354,6 +356,7 @@ impl Animator {
             broad: 0.0,
             grip: None,
             let_go: None,
+            raised: [0.0; 2],
             rest,
             shape,
         }
@@ -1035,6 +1038,15 @@ impl Animator {
             self.habits(pose, &mut fr, d, m, &local);
             self.props(pose, &mut fr, dt, d);
             self.holds_on(pose, &mut fr, dt, d, &local);
+        }
+        // (the fist before the shoulder and the elbow at the side, as one has an umbrella)
+        for i in 0..2 {
+            self.raised[i] += ((d.hold[i] == 3) as i32 as f32 - self.raised[i]) * (1.0 - (-dt * 7.0).exp());
+            if self.raised[i] > 0.01 {
+                let side = if i == 0 { -1.0f32 } else { 1.0 };
+                let p = self.anchor(A::Heart, [8.4, -1.2, 3.0], side, &fr, d, &local);
+                self.reach(pose, &mut fr, side, p, ease(self.raised[i]) * (1.0 - self.act_w), P::In, 1.0, A::Heart);
+            }
         }
         self.hands(pose, &mut fr, d, &local);
         self.wield(pose, &mut fr, dt, d, &local);

@@ -23,6 +23,10 @@ use std::sync::OnceLock;
 pub fn hold_at(id: u16) -> f32 {
     match id {
         AXE | PICKAXE | SHOVEL | HOE => 9.0,
+        // (one has it where the arm was thickest; a stick and an umbrella by the hand)
+        HELVE_PICK | HELVE_SHOVEL | HELVE_AXE | HELVE_HAMMER => 6.0,
+        WALKING_STICK => 27.0,
+        HAND_LANTERN => 10.4,
         COLLAR => 5.0,
         CHAIN_END => 0.0,
         ROD => 4.0,
@@ -255,6 +259,78 @@ fn thing(id: u16, m: &mut M) {
                 m.t(q * 5.8, 11.6, 0.0, 1.0, 3.4, 3.4, "steel_dark", W);
                 m.t(q * 3.0, -0.8, 0.0, 3.2, 0.9, 3.2, "steel_dark", W);
             }
+        }
+        // what the great works make of somebody, as anybody would draw it who has not got the very one in front of them (`droid::wrought` has)
+        LATCHKEY => {
+            m.drum(0.0, 0.0, 0.0, 2.4, 0.8, "steel_dark", "steel_dark", W);
+            m.t(0.0, 0.8, 0.0, 2.6, 3.4, 2.8, "plaster_white", a);
+            m.t(0.0, 4.2, 0.0, 3.0, 3.0, 1.6, "plaster_white", a);
+            for k in 0..4 {
+                let x = -1.1 + 0.74 * k as f32;
+                m.t(x, 7.2, 0.0, 0.6, 2.0, 0.9, "plaster_white", a);
+                m.t(x, 9.2, 0.0, 0.4, 1.0 + 0.3 * (k % 2) as f32, 0.5, "steel", W);
+            }
+            m.r(1.9, 5.8, 0.0, 0.8, 2.6, 0.8, [0.0, 0.0, -26.0], "plaster_white", a);
+        }
+        HELVE_PICK | HELVE_SHOVEL | HELVE_AXE | HELVE_HAMMER => {
+            m.t(0.0, 0.0, 0.0, 3.4, 3.0, 3.4, "steel_dark", W);
+            m.t(0.0, 3.0, 0.0, 3.0, 8.0, 3.2, "plaster_white", a);
+            m.t(0.0, 11.0, 0.0, 2.4, 1.8, 2.6, "plastic", b);
+            m.t(0.0, 12.8, 0.0, 2.8, 8.4, 3.0, "plaster_white", a);
+            m.t(0.0, 21.2, 0.0, 3.4, 3.0, 3.4, "plaster_white", a);
+            match id {
+                HELVE_PICK => { m.r(0.0, 22.8, -5.0, 1.4, 1.6, 8.0, [-14.0, 0.0, 0.0], "steel", W); m.r(0.0, 22.8, 5.0, 1.4, 1.6, 8.0, [14.0, 0.0, 0.0], "steel", W); }
+                HELVE_SHOVEL => { m.t(0.0, 24.2, 0.0, 1.6, 2.4, 1.6, "steel_dark", W); m.t(0.0, 26.2, 0.0, 6.4, 7.4, 1.0, "steel", W); }
+                HELVE_AXE => m.t(0.0, 20.6, -4.2, 1.2, 5.4, 6.0, "steel", W),
+                _ => { m.t(0.0, 21.0, -3.6, 3.0, 3.2, 4.2, "steel", W); m.t(0.0, 21.0, 3.2, 3.0, 3.2, 3.4, "steel", W); }
+            }
+        }
+        STITCH => {
+            m.drum(0.0, 0.0, 0.0, 2.6, 0.9, "brass", "brass", W);
+            m.t(0.0, 0.9, 0.0, 2.4, 2.4, 2.6, "plaster_white", a);
+            m.drum(1.9, 1.0, 0.0, 0.9, 2.0, "oak_planks", "cloth_rib", b);
+            m.r(0.0, 4.6, -0.6, 3.0, 3.0, 1.6, [22.0, 0.0, 0.0], "plaster_white", a);
+            m.r(0.0, 6.6, -2.4, 2.6, 2.2, 1.0, [64.0, 0.0, 0.0], "plaster_white", a);
+            m.r(0.0, 5.4, -4.4, 0.3, 4.2, 0.3, [30.0, 0.0, 0.0], "steel", W);
+        }
+        WALKING_STICK => {
+            m.t(0.0, 0.0, 0.0, 1.8, 2.4, 1.8, "steel_dark", W);
+            m.t(0.0, 2.4, 0.0, 2.8, 12.0, 3.0, "plaster_white", a);
+            m.drum(0.0, 14.4, 0.0, 1.7, 1.8, "brass", "brass", W);
+            m.t(0.0, 16.2, 0.0, 2.6, 9.6, 2.8, "plaster_white", a);
+            m.r(0.0, 26.8, -0.8, 3.0, 1.6, 3.4, [10.0, 0.0, 0.0], "plaster_white", a);
+            m.r(0.0, 27.0, -3.6, 2.8, 1.0, 2.8, [16.0, 0.0, 0.0], "plaster_white", a);
+        }
+        BROLLY => {
+            m.r(0.0, 1.8, 0.0, 3.0, 3.0, 1.8, [0.0, 0.0, 8.0], "plaster_white", W);
+            m.t(0.0, 3.4, 0.0, 1.0, 20.0, 1.0, "steel_dark", W);
+            m.t(0.0, 9.0, 0.0, 3.6, 13.0, 3.6, "cloth_rib", a);
+            m.t(0.0, 8.0, 0.0, 4.4, 1.6, 4.4, "cloth_rib", a);
+            m.t(0.0, 23.0, 0.0, 0.7, 2.6, 0.7, "steel", W);
+        }
+        HAND_LANTERN => {
+            m.drum(0.0, 0.0, 0.0, 2.6, 1.0, "brass", "brass", W);
+            m.glow(0.0, 1.8, 0.0, 3.0, 5.0, 3.0, "glass", a);
+            for q in [-1.0, 1.0] {
+                m.r(q * 2.5, 3.6, 0.0, 1.2, 5.4, 3.2, [0.0, 0.0, q * -8.0], "plaster_white", W);
+                m.r(q * 1.7, 7.0, 0.0, 1.2, 3.0, 2.8, [0.0, 0.0, q * 34.0], "plaster_white", W);
+            }
+            m.t(0.0, 8.8, 0.0, 0.8, 1.4, 0.8, "brass", W);
+            m.t(0.0, 10.2, 0.0, 3.4, 0.6, 0.6, "leather_dark", W);
+        }
+        LODESTAR => {
+            m.drum(0.0, 0.0, 0.0, 3.0, 1.6, "brass", "brass", W);
+            m.t(0.0, 1.6, 0.0, 3.4, 0.4, 3.4, "plaster_white", W);
+            m.t(0.0, 2.0, 0.0, 1.8, 0.3, 1.8, "glass", b);
+            m.t(0.0, 2.3, 0.0, 0.8, 0.2, 0.8, "plastic", hue(0x101014));
+            m.r(0.0, 3.4, 3.2, 5.4, 5.0, 0.6, [-22.0, 0.0, 0.0], "brass", W);
+        }
+        VALUER => {
+            m.t(0.0, 0.0, 0.0, 6.6, 1.0, 1.6, "leather_dark", W);
+            m.drum(0.0, 1.0, 0.0, 1.9, 1.4, "brass", "brass", W);
+            m.t(0.0, 2.4, 0.0, 2.2, 0.4, 0.9, "plaster_white", W);
+            m.t(0.0, 2.8, 0.0, 0.9, 0.2, 0.8, "glass", b);
+            for k in 0..3 { m.t(-2.7 + 0.7 * k as f32, 1.0, 0.0, 0.5, 0.7, 1.2, "brass", W); }
         }
         DROID_ARM => {
             m.t(0.0, 0.0, 0.0, 3.6, 3.6, 3.6, "steel_dark", W);
@@ -1024,6 +1100,10 @@ pub fn sapling_icon(kin: u32, size: i32) -> Canvas {
 
 /// Whatever it is, as it is: the garment in its own colours, the chair out of the workshop it comes from, the board as it has been cut.
 pub fn likeness(s: &item::Stack, size: i32) -> Canvas {
+    // (what somebody has been made into looks like them)
+    if let Some(d) = crate::life::wrought::drawn(s, None).filter(|_| s.piece.is_none()) {
+        return super::parts::drawn(&crate::droid::wrought::shape(&d), size, size);
+    }
     match (&s.wear, item::prop_of(s.id), s.make) {
         (Some(g), ..) => wear_icon(g, size),
         _ if s.id == block::SAPLING && s.data != 0 => sapling_icon(s.data, size),

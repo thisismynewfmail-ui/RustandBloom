@@ -43,7 +43,7 @@ func _ready() -> void:
 		"noise": await preload("res://scripts/studio_noise.gd").run(self, args)
 		"hall": await preload("res://scripts/studio_hall.gd").fill(self, args)
 		"works": await preload("res://scripts/studio_works.gd").fill(self, args)
-		"parts", "icons", "lying", "held", "shelf": await preload("res://scripts/studio_parts.gd").fill(self, args)
+		"parts", "icons", "lying", "held", "goods", "shelf": await preload("res://scripts/studio_parts.gd").fill(self, args)
 	for i in 6:
 		await get_tree().process_frame
 	if args.has("out"):

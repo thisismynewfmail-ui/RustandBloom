@@ -11,12 +11,15 @@ extends RefCounted
 ## mode=icons    as they are in the bag, in three sizes, and along a card
 ## mode=lying    heads, every way up a head can lie (`lose=` something else than the torso for a whole one)
 ## mode=held     a head between somebody's hands (`by=person`, or `by=labor:0`), from each side; or with `seat=` a part in them
+## mode=goods    what somebody has been made into (docs/systems/things-with-somebody-in-them.md), side by side: `kind=lantern,stick class= model= shape= set=0..2 step=`,
+##               `light=mill` in the light of the works
 ## mode=shelf    furniture and whoever is in it: `kind=head_shelf,head_lamp,arm_rack`; with `hour=1` in the middle of the night
 ##
 ## And in the game itself (`tools/shot.sh out.png res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 ...`), a few steps ahead of the player:
 ## `droids=nandroid:0:5,labor:3:2` whole ones, `heads=` the same of whom only the head is there (`how=stand,cheek,thrown`),
 ## `pieces=labor:0:left_arm:4` on the ground, `bear=misc:4` somebody between the player's own hands, `bear=labor:0:left_arm` a piece of
-## somebody, `goods=attended_light,head_rack` furniture two steps ahead, `shelve=12` so many into whatever furniture is near that has a
+## somebody, `good=lantern:nandroid:0:4` (sort, class, model, grade) something that somebody has been made into in the player's hand, `given=` the same in the hand of
+## somebody who stands there, `laid=` the same on the ground, `goods=attended_light,head_rack` furniture two steps ahead, `shelve=12` so many into whatever furniture is near that has a
 ## place for them, `look=1` at the first of them, `talk=1` to them.
 ##
 ## A world takes minutes to make on a machine without a graphics card, and a picture some seconds. So: `album=/abs/list.txt`, a line to a
@@ -57,6 +60,7 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 		"icons": _icons(st, args)
 		"lying": _lying(st, args)
 		"held": await _held(st, args)
+		"goods": _goods(st, args)
 		"shelf": await _shelf(st, args)
 
 
@@ -111,6 +115,43 @@ static func _parts(st: Node3D, args: Dictionary) -> void:
 		st.add_child(m)
 		if v.size() <= 24:
 			print("%s %s %s, grade %s: %s" % [v[i]["class"], v[i]["model"], v[i]["seat"], v[i]["grade"], box.size.snapped(Vector3.ONE * 0.01)])
+	if args.has("night"):
+		preload("res://scripts/studio_droids.gd")._night(st, args)
+	_stand_back(st, args, cols * cell, rows * cell, rows * cell * 0.5)
+
+
+## `sort:class:model:grade`, as `BloomWorld.good_roll` and `show_good` want it.
+static func _good(s: String, args: Dictionary) -> Dictionary:
+	var v := s.split(":")
+	var o := {"kind": v[0], "class": v[1] if v.size() > 1 else "basic", "model": v[2] if v.size() > 2 else "0", "grade": v[3] if v.size() > 3 else "4"}
+	for k in ["seed", "shape", "set", "step", "steel", "no"]:
+		if args.has(k):
+			o[k] = args[k]
+	return o
+
+
+static func _goods(st: Node3D, args: Dictionary) -> void:
+	var v := []
+	var classes := Array(_some(args, "class", "basic,fembot,nandroid,labor,misc"))
+	for kind in _some(args, "kind", "lantern"):
+		for c in classes:
+			for m in _some(args, "model", "0"):
+				v.append(_good("%s:%s:%s:%s" % [kind, c, m, args.get("grade", "4")], args))
+	var cols := int(args.get("cols", str(ceili(sqrt(v.size() * 1.6)))))
+	var rows := ceili(v.size() / float(cols))
+	var cell := float(args.get("gap", "0.6"))
+	for i in v.size():
+		var q: Dictionary = BloomWorld.good_model(BloomWorld.good_roll(v[i]))
+		if q.is_empty():
+			print("nobody makes ", v[i])
+			continue
+		var m := MeshInstance3D.new()
+		m.mesh = q["mesh"]
+		var size: Vector3 = q["hi"] - q["lo"]
+		m.position = Vector3(((cols - 1) * 0.5 - i % cols) * cell, (rows - 1 - i / cols + 0.5) * cell, 0)
+		m.rotation = Vector3(deg_to_rad(float(args.get("tilt", "0"))), deg_to_rad(float(args.get("view", "28"))), 0)
+		m.scale = Vector3.ONE * (1.0 if args.has("true") else cell * 0.84 / maxf(maxf(size.x, size.y), size.z))
+		st.add_child(m)
 	if args.has("night"):
 		preload("res://scripts/studio_droids.gd")._night(st, args)
 	_stand_back(st, args, cols * cell, rows * cell, rows * cell * 0.5)
@@ -306,7 +347,7 @@ static func _order(s: String, args: Dictionary) -> Dictionary:
 static func play(game: Node, args: Dictionary) -> void:
 	if args.has("album"):
 		await _album(game, args)
-	elif ["droids", "heads", "pieces", "bear", "shelve"].any(func(k): return args.has(k)):
+	elif ["droids", "heads", "pieces", "bear", "shelve", "good", "given", "laid"].any(func(k): return args.has(k)):
 		await _set_out(game, args)
 
 
@@ -363,6 +404,19 @@ static func _set_out(game: Node, args: Dictionary) -> PackedInt64Array:
 		if not w.show_in(id, float(args.get("far", "24"))):
 			print("there is no more room after ", i)
 			break
+	for s in _some(args, "good", ""):
+		print("in the hand: no. ", w.show_good(_good(s, args), 1), ", ", s)
+	var given := _some(args, "given", "")
+	for i in given.size():
+		var there: Vector3 = row.call(i, given.size(), off + 0.6)
+		var facing: float = game.player.yaw + PI + deg_to_rad(float(args.get("turned", "0")))
+		var who: int = w.show_droid({"class": "fembot", "model": "2", "yaw": rad_to_deg(facing)}, there) if args.has("made") else w.show_grown(i, there, facing)
+		if args.has("made"):
+			all.append(who)
+		print("no. ", w.show_good(_good(given[i], args), who), ", ", given[i], ", has now ", w.person(who).get("name", "nobody"))
+	var laid := _some(args, "laid", "")
+	for i in laid.size():
+		print("no. ", w.show_good_at(_good(laid[i], args), row.call(i, laid.size(), off)), ", ", laid[i], ", lies there")
 	if args.has("bear"):
 		var o := _order(args["bear"], args)
 		if o.has("seat"):

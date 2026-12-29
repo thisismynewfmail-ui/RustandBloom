@@ -961,6 +961,7 @@ pub fn of_maker(m: Maker) -> Lines {
         Maker::Visitor => &["Don't open it. The ones who open them don't write home.", "Whatever fell with the star fills itself up. Nobody's asked from where."],
         Maker::Husbandry => &["If it's one of theirs, bury it. They count them.", "Theirs don't kill. Think about why they don't."],
         Maker::Elder => &["Leave the black ones where they are. Somebody put them down there on purpose.", "The old black things get heavier when you're scared. So don't be scared. Ha."],
+        Maker::Works => &["It's one of theirs. You can tell by the number. Hold it as you'd hold somebody.", "Out of the great works. It isn't loaded wrong. It just doesn't want to."],
         Maker::Nobody => &["A table leg never jams.", "Never laugh at somebody with a plank. They've nothing else to lose."],
     }
 }

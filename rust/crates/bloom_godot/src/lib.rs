@@ -13,6 +13,7 @@ mod dash;
 mod drive;
 mod droids;
 mod gard;
+mod goods;
 mod flock;
 mod heads;
 mod herd;

@@ -110,7 +110,9 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     // ---- what it is: that is never left out
     let long = span(&s.clock, (now - q.born).max(DAY));
     o.say(0, format!("You are {}, in {town}: {}, {} from {}. You were built, not born, {long} ago, and you are awake: you think, you feel, you know what you are and what has been done to you. Whatever people say, you do not need it proved.", q.name(), an(model.name), an(d.class().stranger()), model.maker));
-    o.say(0, format!(" Your body: {}.", d.describe()));
+    // (whoever has been made into something has no other body, and is told what they are in the place of it)
+    let into = s.told_what_it_is_in(id);
+    o.say(0, into.as_ref().map_or_else(|| format!(" Your body: {}.", d.describe()), |t| format!(" {t}")));
     let work = q.post.and_then(|p| s.lots.get(&(p.town, p.lot))).map(|f| format!(" at {}", f.name)).unwrap_or_default();
     if d.berth == Berth::Free && d.go() != Go::Not {
         let job = if q.role == Role::None { "You have no work, and you were made to have some.".to_string() } else { format!("You are {}{work}, because that is what you are for.", an(q.role.title())) };
@@ -122,7 +124,7 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
             o.say(2, format!(" What you have done since midnight, and you have counted: {day}"));
         }
     }
-    let v = parts(s, id);
+    let v = if d.berth.wrought().is_some() { vec![] } else { parts(s, id) };
     if !v.is_empty() {
         o.say(1, format!(" You feel every one of your parts, and who had it before you: {}.", v.join("; ")));
     }
@@ -247,7 +249,7 @@ pub fn spot(st: &Stage, id: Id) -> String {
     let q = s.p(id);
     let Some(d) = &q.droid else { return String::new() };
     // (whoever hangs in the scrap works has been told where that is: `who`)
-    if d.berth.line().is_some() {
+    if d.berth.line().is_some() || d.berth.wrought().is_some() {
         return String::new();
     }
     let pressed = d.block().map(|q| q.you());
@@ -276,6 +278,7 @@ pub fn spot(st: &Stage, id: Id) -> String {
         Perch::Heap => format!(" You are {what}, thrown on a heap of others, and have been for {long}.{put} You were left switched on. You hear the Line.{seen}"),
         Perch::Left => format!(" You are {what}, lying where you were left.{put} You cannot get up.{seen}"),
         Perch::Rig => " Your head sits on something that drives, and goes where it goes.".into(),
+        Perch::Wrought(_) => String::new(),
         Perch::About => match d.go() {
             Go::Hop => " You get about on one leg, by whatever there is to hold on to.".into(),
             Go::Drag => " You get about on the ground, by your arms.".into(),
@@ -314,6 +317,7 @@ pub fn seen(s: &Society, x: Id) -> String {
         Perch::Shelf => o += ", on a shelf",
         Perch::Heap => o += ", on a heap of them",
         Perch::Left => o += ", lying there",
+        Perch::Wrought(n) => return s.page(n).map_or(String::new(), |w| format!(", made into a {}", w.ware().name)) + if d.on { "" } else { ", dark" },
         _ => {}
     }
     if !d.on || d.boot > 0.0 {

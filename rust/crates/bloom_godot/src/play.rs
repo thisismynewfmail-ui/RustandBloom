@@ -30,6 +30,7 @@ use bloom_core::life::space::{self, Bulk, Solid, Space, Touch};
 use bloom_core::life::stage::{signs, Event, Stage, You};
 use bloom_core::life::talk::{self, Parley, Upshot};
 use bloom_core::life::tidings::Tone;
+use bloom_core::life::wrought::wares::Does;
 use bloom_core::mood::Mood;
 use bloom_core::rng::Rng;
 use bloom_core::time::{Clock, DAY};
@@ -102,6 +103,17 @@ pub struct Play {
     /// where the double's eyes are: aside, up, and which way one faced a moment ago
     glance: (f32, f32, f32),
     held: [Held; 2],
+    /// a brolly in the hand; whether one is falling so fast that it ought to open, and whether it will rain within ten minutes
+    brolly: Option<Brolly>,
+    falls: bool,
+    rains: bool,
+    looked_up: f32,
+    /// what somebody has been made into, if that is what one holds; and how it is in each of one's hands (`goods.rs`)
+    thing: Option<std::sync::Arc<bloom_core::droid::wrought::Drawn>>,
+    made: [crate::parts::Bit; 2],
+    /// what one has on that was somebody, and how it hangs on the whole of one
+    worn: crate::goods::Worn,
+    plates: Vec<crate::parts::Bit>,
     key: u64,
     body: f32,
     mood: Mood,
@@ -157,6 +169,14 @@ pub struct Play {
     shock: f32,
 }
 
+/// An umbrella that has one by the hand: its number, whether it is up, and how fast one comes down under it, metres in a second.
+#[derive(Clone, Copy, Debug)]
+struct Brolly {
+    no: u32,
+    up: bool,
+    fall: f32,
+}
+
 /// The arms are seen through a longer lens than the world, or they would stretch.
 pub const ARM_LENS: f32 = 1.45;
 
@@ -188,6 +208,10 @@ impl Play {
             self.seat = None;
         }
         self.ride = r;
+    }
+    /// The number of the lantern in one's hand, if it is open.
+    pub fn lamp(&self) -> Option<u32> {
+        self.thing.as_ref().filter(|d| d.kind == "lantern" && d.awake && d.set > 0).map(|d| d.no)
     }
     /// Note what the gardener's pointer rests on.
     pub fn pointed(&mut self, a: Aim) {
@@ -433,6 +457,7 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
 /// The same, by somebody who knows whose arm that was, and who is in that head.
 pub fn told(st: &Stage, s: &Stack) -> VarDictionary {
     let mut d = stack_dict(s);
+    crate::goods::tell(&st.soc, s, &mut d);
     let Some(l) = s.lump.as_deref() else { return d };
     let named = |i: Id| st.soc.people.get(i as usize).filter(|_| i != 0).map(|p| if i == PLAYER { "you".to_string() } else { p.name() });
     if let Some(n) = named(l.limb.first) {
@@ -673,6 +698,8 @@ impl BloomWorld {
         out.set("knows", &knows);
         out.set("arm", arm);
         crate::droids::about(p, &mut out);
+        // (what they have been made into, if they are awake in that and nowhere else)
+        out.set("within", p.droid.as_deref().and_then(|d| d.berth.wrought()).and_then(|n| s.page(n)).map_or("", |w| w.ware().name));
         Some(out)
     }
 
@@ -1054,6 +1081,8 @@ impl BloomWorld {
         }
         let wet = q.touch.water > 0.45;
         let gait = if q.gait > 0.0 { q.gait } else { 1.0 };
+        // (nobody runs under an umbrella that is up)
+        let mode = if mode == 1 && q.touch.ground && q.brolly.is_some_and(|b| b.up) { 0 } else { mode };
         let speed = match mode { 3 => 16.0, _ if crouch => 1.5, 1 => 5.4, _ => 3.1 } * if fly { 1.0 } else { gait } * if wet { 0.62 } else { 1.0 };
         if fly {
             q.vel = wish * speed + Vec3::Y * if jump { 8.0 } else { 0.0 };
@@ -1083,6 +1112,18 @@ impl BloomWorld {
                     q.vel.y = if jump || wish.length() > 0.3 && q.look.y > -0.2 { 2.6 } else if mode == 2 { 0.0 } else if wish.length() > 0.3 { -2.6 } else { q.vel.y.max(-1.2) - 6.0 * dt };
                 } else {
                     q.vel.y -= 22.0 * dt;
+                    if let Some(b) = q.brolly.filter(|_| !q.touch.ground) {
+                        // it opens by itself, and from then on one comes down as slowly as that, from any height
+                        q.falls |= q.vel.y < -6.0;
+                        if (b.up || q.falls) && q.vel.y < -b.fall {
+                            q.vel.y += (-b.fall - q.vel.y) * (1.0 - (-dt * 8.0).exp());
+                            // (three metres across for every four down)
+                            let across = wish * b.fall * 0.75;
+                            let k = 1.0 - (-dt * 3.0).exp();
+                            q.vel.x += (across.x - q.vel.x) * k;
+                            q.vel.z += (across.z - q.vel.z) * k;
+                        }
+                    }
                     if jump && q.touch.ground {
                         q.vel.y = 7.35 * gait.sqrt();
                         q.touch.ground = false;
@@ -1517,6 +1558,14 @@ impl BloomWorld {
             return out;
         }
         let mut out = VarDictionary::new();
+        // ---- something that somebody has been made into: that has a door of its own (`life/wrought/uses.rs`)
+        if let Some(u) = st.uses_a_ware(slot, &a) {
+            if !u.say.is_empty() { out.set("say", u.say.as_str()); }
+            if u.worn { out.set("worn", true); }
+            out.set("done", true);
+            self.play.act = u.act.or(self.play.act);
+            return out;
+        }
         let mut used = false;
         match s.def().kind {
             What::Block => {
@@ -1665,6 +1714,7 @@ impl BloomWorld {
             Some(What::Use(Tool::Axe | Tool::Sickle | Tool::Shears | Tool::Saw)) => Arm { how: How::Edge, damage: 20.0, reach: 1.7, pace: 0.75, ..Arm::BARE },
             Some(What::Use(Tool::Pick)) => Arm { how: How::Point, damage: 22.0, reach: 1.8, pace: 0.85, ..Arm::BARE },
             Some(What::Use(Tool::Hammer | Tool::Shovel | Tool::Hoe)) => Arm { how: How::Club, damage: 20.0, reach: 1.8, pace: 0.8, ..Arm::BARE },
+            Some(What::Use(Tool::Cane)) => Arm { how: How::Club, damage: bloom_core::life::wrought::wares::ware("stick").map_or(12.0, |w| w.num("blow")), reach: 1.8, pace: 0.8, ..Arm::BARE },
             Some(What::Use(_)) => Arm { damage: 12.0, reach: 1.6, pace: 0.7, ..Arm::BARE },
             _ => Arm { damage: 7.0 + 8.0 * muscle, reach: 1.5, pace: 0.5, noise: 3.0, ..Arm::BARE },
         };
@@ -1779,6 +1829,13 @@ impl BloomWorld {
         let coming = matches!(q.trig.wield.what, bloom_core::anim::wield::Do::Charge | bloom_core::anim::wield::Do::Swing(_));
         if let Some(d) = q.dig.as_mut().filter(|_| !coming) { d.rest += dt }
         q.dig = q.dig.filter(|d| d.rest < FORGET);
+        // (will it rain within ten minutes? Once a second, and only for whoever has a brolly in their hand)
+        q.looked_up -= dt;
+        if q.brolly.is_some() && q.looked_up <= 0.0 {
+            q.looked_up = 1.0;
+            let soon = bloom_core::time::Clock { t: self.clock.t + 600.0, ..self.clock };
+            q.rains = self.weather.as_ref().is_some_and(|w| { let l = w.at(q.pos.x, q.pos.y, q.pos.z, &soon); l.rain > 0.05 && !l.snowing });
+        }
         if let Some(mut st) = sim.stage.try_lock() {
             let clock = st.soc.clock;
             // whoever's ticket lies in the place that is chosen is in one's hands
@@ -1791,10 +1848,19 @@ impl BloomWorld {
             let p = st.soc.p(PLAYER);
             q.palms.part = p.bag.slots.get(q.slot).and_then(|s| s.as_ref()).and_then(|s| s.lump.as_deref().copied()).filter(|l| l.limb.soul == 0);
             q.gait = p.gait() * if p.body.wind < 0.03 { 0.8 } else { 1.0 };
+            // (whoever leans on a stick that holds them goes no slower than that; and a brolly has them by the hand)
+            if q.item.is_some_and(|i| i.0 == WALKING_STICK) { q.gait = q.gait.max(st.soc.helped(PLAYER, Does::Lean).map_or(0.0, |h| h.much)); }
+            q.brolly = st.brolly_in_hand().map(|(no, up)| Brolly { no, up, fall: st.soc.helped(PLAYER, Does::Fall).map_or(4.5, |h| h.much) });
+            if let Some(b) = q.brolly.as_mut().filter(|b| b.no != 0 && !b.up) {
+                if std::mem::take(&mut q.falls) || q.rains { b.up = st.brolly(b.no, Some(true)); }
+            }
+            let p = st.soc.p(PLAYER);
             // (whoever one is by now may have been put together, and then the arms one sees of oneself are what they are)
             q.make = p.droid.as_deref().map(|d| Make::of(d, &Boards::of(&p.genome)));
             q.item = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| (s.id, s.data)));
             q.look_of = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| s.look())).unwrap_or(0);
+            q.worn = if p.wear.items.iter().any(|g| g.wrought != 0) { crate::goods::worn_by(&st.soc, PLAYER) } else { vec![] };
+            q.thing = p.bag.slots.get(q.slot).and_then(|s| s.as_ref()).filter(|s| crate::goods::maybe(s.id)).and_then(|s| crate::goods::drawn(&st.soc, s)).map(|d| crate::goods::in_use(&st.soc, d, st.you.pos.into())).and_then(|d| crate::goods::seen(crate::goods::note(&d)));
             q.spare = q.item.and_then(|i| class_of(i.0)).map_or(0, |c| p.bag.count(feed(c)));
             q.muscle = p.muscle;
             q.signs = signs(p, 1.0);
@@ -1867,7 +1933,8 @@ impl BloomWorld {
             }
         }
         let act = q.act.map_or(idle, |a| a.0);
-        let grip = if on_chain { 1 } else { crate::cast::grip_of(id) };
+        // (3: something that is over one's head)
+        let grip = if on_chain { 1 } else if q.brolly.is_some_and(|b| b.up) { 3 } else { crate::cast::grip_of(id) };
         let flat = Vec3::new(q.vel.x, 0.0, q.vel.z);
         let (raised, facts) = (armed.is_some_and(|g| g.what.raised()), armed.map(|g| g.piece.facts()));
         let mut out = vdict! {
@@ -1917,7 +1984,9 @@ impl BloomWorld {
                     } else if bears {
                         q.palms.reach(a, self.cast.as_mut(), dt, q.carry);
                     } else if id != 0 {
-                        a.present(true, Vec3::new(9.4 * k, h - 7.4 * k, -19.5 * k), q.carry, 1.0);
+                        // (what somebody has been made into is held where one sees of whom)
+                        let at = q.thing.as_deref().map_or(Vec3::new(9.4, -7.4, -19.5), bloom_core::droid::wrought::before_the_eye);
+                        a.present(true, Vec3::new(at.x * k, h + at.y * k, at.z * k), q.carry, 1.0);
                     } else {
                         a.present(true, Vec3::new(8.6 * k, h - (14.5 - 3.0 * run) * k, (-13.0 + sw) * k), q.carry, 0.35);
                     }
@@ -1940,8 +2009,10 @@ impl BloomWorld {
         let (g, shown) = arms.bind().anim.as_ref().map_or((None, None), |a| (Some(a.grip(true)), a.weapon().cloned()));
         if let Some(g) = g {
             out.set("grip", conv::xf(&g, 1.0 / 32.0));
-            q.held[0].show(arms, look, &g, true, &terrain, &light, Vector2::new(ARM_LENS, 0.92), 1);
             let mut on = arms.clone().upcast::<Node3D>();
+            let own = q.thing.as_deref().filter(|_| id != 0 && !third);
+            let there = crate::goods::hold(&mut q.made[0], &mut on, own, &g, &light, Vector2::new(ARM_LENS, 0.92), 1);
+            q.held[0].show(arms, if there { 0 } else { look }, &g, true, &terrain, &light, Vector2::new(ARM_LENS, 0.92), 1);
             q.arms[0].show(&mut on, shown.as_ref().filter(|_| !third), conv::cell(&light), Vector2::new(ARM_LENS, 0.92), 1, false);
             q.arms[0].lit(&light);
             if armed.is_some() && !third {
@@ -2013,8 +2084,15 @@ impl BloomWorld {
             rig.mimic(&fr);
             drop(rig);
             out.set("head", at * conv::xf(&fr.0[B::Head.i()], 1.0 / 32.0));
-            q.held[1].show(full, if id == 0 { 0 } else { look }, &g, true, &terrain, &light, Vector2::new(1.0, 0.0), 2);
             let mut on = full.clone().upcast::<Node3D>();
+            let own = q.thing.as_deref().filter(|_| id != 0);
+            let there = crate::goods::hold(&mut q.made[1], &mut on, own, &g, &light, Vector2::new(1.0, 0.0), 2);
+            if !q.worn.is_empty() || !q.plates.is_empty() {
+                let whole = full.clone();
+                let whole = whole.bind();
+                if let Some(a) = &whole.anim { crate::goods::wear(&mut q.plates, &mut on, &q.worn, a, &light, Vector2::new(1.0, 0.0), 2); }
+            }
+            q.held[1].show(full, if id == 0 || there { 0 } else { look }, &g, true, &terrain, &light, Vector2::new(1.0, 0.0), 2);
             q.arms[1].show(&mut on, shown.as_ref(), conv::cell(&light), Vector2::new(1.0, 0.0), 2, false);
             q.arms[1].lit(&light);
             for (i, h) in hung.into_iter().enumerate() {
@@ -2087,6 +2165,11 @@ impl BloomWorld {
             // (that very one, as soon as it has been drawn)
             return crate::parts::icon(&l, px * 4 / 3);
         }
+        if crate::goods::is_one(id) {
+            // (the very one, as soon as it has been drawn, and a plain one for whoever only knows the sort; and until then what any of them is like)
+            let t = match look { 0 => crate::goods::plain(id).map(|d| crate::goods::note(&d)), _ => Some(look) }.and_then(|l| crate::goods::icon(l, px * 4 / 3));
+            if t.is_some() { return t; }
+        }
         if px != self.play.icon_px || self.play.icons.len() > 4000 {
             self.play.icons.clear();
             self.play.icon_px = px;
@@ -2158,12 +2241,18 @@ impl BloomWorld {
         // names and voices come from the living. If they are busy the words can wait a frame
         let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. } | Event::Call { .. }));
         let mut heard: FxHashMap<Id, (String, f32, f32, Vec3, bool)> = FxHashMap::default();
+        // (whoever speaks out of what somebody has made them into, and what that is called)
+        let mut within: FxHashMap<Id, String> = FxHashMap::default();
         if talk {
             match self.sim.as_ref().and_then(|s| s.stage.try_lock()) {
                 Some(mut st) => {
                     self.late = 0;
                     for e in &self.news {
                         if let Event::Say { who, .. } | Event::Call { whose: who, .. } = e {
+                            if let Some(w) = st.soc.p(*who).droid.as_ref().and_then(|d| d.berth.wrought()).and_then(|n| st.soc.page(n)) {
+                                let p = st.soc.p(*who);
+                                within.insert(*who, if p.tie(PLAYER).is_some_and(|t| t.known > 0.0) { p.given.clone() } else { format!("The {}", w.ware().name) });
+                            }
                             heard.entry(*who).or_insert_with(|| {
                                 let pitch = voice_of(&mut st, *who);
                                 let p = st.soc.p(*who);
@@ -2195,8 +2284,9 @@ impl BloomWorld {
                     }
                     Event::Call { whose, at, text, loud } => {
                         // (it is a voice that one may know, and there is nobody there)
-                        let (_, pitch, ..) = heard.get(&whose).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO, false));
-                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => 0.0, "dull" => true, "who" => 0, "to" => 0, "name" => "A box on the wall", "text" => text.as_str(), "secs" => 2.6, "loud" => loud, "at" => conv::v3(at) }
+                        let (_, pitch, broken, ..) = heard.get(&whose).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO, false));
+                        let own = within.get(&whose);
+                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => if own.is_some() { broken } else { 0.0 }, "dull" => true, "who" => 0, "to" => 0, "name" => own.map_or("A box on the wall", |n| n.as_str()), "text" => text.as_str(), "secs" => 2.6, "loud" => loud, "at" => conv::v3(at) }
                     }
                     Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
                     Event::Blood { at, dir, amount } => vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &drops(&self.terrain, at, dir, amount) },
@@ -2311,6 +2401,11 @@ impl BloomWorld {
                     d.set("part", true);
                     // (how much there is still going on in it: `restless.rs`)
                     d.set("quick", st.quick(t.id));
+                    d.set("look", look);
+                    d.set("pose", conv::xf(&at, 1.0));
+                    d.set("rest", t.rest);
+                } else if let Some((at, look)) = crate::goods::lying(&st.soc, t) {
+                    d.set("part", true);
                     d.set("look", look);
                     d.set("pose", conv::xf(&at, 1.0));
                     d.set("rest", t.rest);
@@ -2557,9 +2652,9 @@ impl BloomWorld {
         let id = id as Id;
         let b = st.wares(id);
         let v = st.open_box(b).slots.clone();
-        let theirs: VarArray = v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| { let mut d = told(&st, x); d.set("price", st.price(id, x, false)); d.to_variant() })).collect();
+        let theirs: VarArray = v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| { let mut d = told(&st, x); let price = st.price(id, x, false); d.set("price", price); d.set("click", st.clicks(x, price, false) as i64); d.to_variant() })).collect();
         let v = st.me().bag.slots.clone();
-        let mine: VarArray = v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| { let mut d = told(&st, x); d.set("price", st.price(id, x, true)); d.to_variant() })).collect();
+        let mine: VarArray = v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| { let mut d = told(&st, x); let price = st.price(id, x, true); d.set("price", price); d.set("click", st.clicks(x, price, true) as i64); d.to_variant() })).collect();
         let purse = match b { Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or(0.0, |f| f.coins), _ => st.soc.p(id).coins };
         let name = match b { Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or(String::new(), |f| f.name.clone()), _ => st.soc.p(id).name() };
         vdict! { "theirs" => &theirs, "mine" => &mine, "purse" => purse, "coins" => st.soc.p(PLAYER).coins, "name" => name.as_str(), "who" => st.soc.p(id).given.as_str() }

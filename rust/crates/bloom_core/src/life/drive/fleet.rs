@@ -70,6 +70,9 @@ pub struct Vehicle {
     /// moved, used or changed since the world was made
     #[serde(default, skip_serializing_if = "no")]
     pub touched: bool,
+    /// the number on it, if it was made out of somebody (`life::wrought`)
+    #[serde(default, skip_serializing_if = "none")]
+    pub wrought: u32,
     /// whoever built the ground under it has been asked whether it fits there
     #[serde(skip)]
     pub placed: bool,
@@ -134,7 +137,7 @@ impl Vehicle {
         let harm = Harm { front: if h(1) < worn { h(2) * 0.4 } else { 0.0 }, left: if h(3) < worn { h(4) * 0.4 } else { 0.0 }, right: if h(5) < worn { h(6) * 0.35 } else { 0.0 }, rear: if h(7) < worn { h(8) * 0.35 } else { 0.0 }, works: h(9) * worn * 0.6, lamps: (h(10) < worn * 0.4) as u8, ..Harm::default() };
         Vehicle {
             id, make, culture, tier, seed, pos, yaw, owner: 0, house: None, harm, dirt: 0.05 + 0.3 * h(12) * (1.0 - tier as f32 * 0.18), blood: 0.0, lit: false, cargo: Bag::default(),
-            spot: (pos, yaw), thief: 0, lent: None, back_t: 0.0, far: 0.0, down: false, horses: make.spec().team as u8, touched: false, placed: false, m: Motion::default(), crew: [0; 6], team: vec![], want: Want::default(), open: [0.0; 3], ajar: [0.0; 3], bell: 0.0,
+            spot: (pos, yaw), thief: 0, lent: None, back_t: 0.0, far: 0.0, down: false, horses: make.spec().team as u8, touched: false, wrought: 0, placed: false, m: Motion::default(), crew: [0; 6], team: vec![], want: Want::default(), open: [0.0; 3], ajar: [0.0; 3], bell: 0.0,
             told: vec![], news: true, auto: None, hush: 0.0,
         }
     }

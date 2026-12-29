@@ -250,6 +250,14 @@ struct Books {
     /// those of them whom the watch has in a cell
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     custody: Vec<crate::life::custody::Custody>,
+    /// a page for everything that has been made out of somebody, and the last number that was given
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    wrought: Vec<crate::life::wrought::Wrought>,
+    #[serde(default, skip_serializing_if = "none_given")]
+    next_wrought: u32,
+}
+fn none_given(n: &u32) -> bool {
+    *n == 0
 }
 fn first_width() -> u32 {
     512
@@ -444,6 +452,8 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             unsettled: s.unsettled.clone(),
             works: s.works.clone(),
             custody: s.custody.clone(),
+            wrought: s.wrought.values().cloned().collect(),
+            next_wrought: s.next_wrought,
         },
         land,
         map: atlas::Survey::of(&s.land),
@@ -781,6 +791,11 @@ impl Keeper {
         (st.soc.pack, st.soc.tales, st.soc.unsettled) = (b.pack, b.tales, b.unsettled);
         st.soc.works = crate::life::works::Works { stocked: true, ..b.works };
         st.soc.custody = b.custody;
+        st.soc.wrought = b.wrought.into_iter().map(|w| (w.no, w)).collect();
+        st.soc.next_wrought = b.next_wrought;
+        // (numbers are only good for one world)
+        bloom_arms::of::forget();
+        st.soc.wrought.values().for_each(|w| w.tells_the_gunsmith());
         if !b.armed {
             // a world from before any two swords were different
             st.name_the_arms();

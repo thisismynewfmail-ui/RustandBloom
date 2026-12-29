@@ -186,7 +186,8 @@ impl Bench {
         f(self);
         self.bone = was;
     }
-    fn within(&mut self, xf: Affine3A, f: impl FnOnce(&mut Bench)) {
+    /// What is made inside is made in a space of its own, and that lies like this in the one outside.
+    pub fn within(&mut self, xf: Affine3A, f: impl FnOnce(&mut Bench)) {
         let was = self.xf;
         self.xf = was * xf;
         f(self);
@@ -441,6 +442,15 @@ impl Bench {
         self.lump([o, o + d, o + d + a, o + a]);
         self.lay([o, o + d, o + d + a, o + a], a.cross(-d).normalize_or(Vec3::X), [Vec2::ZERO, Vec2::new(0.0, fh), Vec2::new(fw, fh), Vec2::new(fw, 0.0)], tile, true);
         Cut { b: self, of: vec![(F::R, tile)] }
+    }
+    /// A painting that is there already, thin as paper, and seen from both sides: where its first corner is, one square along, and one square down. (The squares may be
+    /// as small as one likes.)
+    pub fn sheet_at(&mut self, at: P3, along: P3, down: P3, t: Tile) {
+        let (fw, fh) = (t.w as f32, t.h as f32);
+        let tile = self.sheet(t);
+        let (o, a, d) = (v(at), v(along) * fw, v(down) * fh);
+        self.lump([o, o + d, o + d + a, o + a]);
+        self.lay([o, o + d, o + d + a, o + a], a.cross(-d).normalize_or(Vec3::X), [Vec2::ZERO, Vec2::new(0.0, fh), Vec2::new(fw, fh), Vec2::new(fw, 0.0)], tile, true);
     }
 }
 

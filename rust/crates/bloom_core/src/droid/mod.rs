@@ -48,6 +48,8 @@ pub mod trade_night;
 pub mod trade_street;
 pub mod visage;
 pub mod wig;
+pub mod of;
+pub mod wrought;
 pub mod yard;
 
 use crate::body::skeleton::B;
@@ -439,6 +441,8 @@ pub enum Berth {
     Rig(u32, u8),
     /// in a scrap works: hung up, in a cup, on a belt, in something's hands. Which works (`life::mill::key`), and under which docket
     Line(u32, u32),
+    /// made into something that is carried or worn: the number on it (`life::wrought`). Where that is, there she is; the page says who has it
+    Wrought(u32),
 }
 impl Berth {
     /// Who has it, if somebody has.
@@ -453,11 +457,15 @@ impl Berth {
     pub fn line(self) -> Option<(u32, u32)> {
         match self { Berth::Line(k, t) => Some((k, t)), _ => None }
     }
+    /// Has it been made into something small, and what is the number on that?
+    pub fn wrought(self) -> Option<u32> {
+        match self { Berth::Wrought(n) => Some(n), _ => None }
+    }
 }
 
 /// Something that has been done to its body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped, /** another one has been made of it, or it out of another (`life::double`) */ Copied, /** pressed, rolled out or half melted (`pressed.rs`), and cut open again */ Pressed, Opened }
+pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped, /** another one has been made of it, or it out of another (`life::double`) */ Copied, /** pressed, rolled out or half melted (`pressed.rs`), and cut open again */ Pressed, Opened, /** made into something (`life::wrought`) */ Wrought }
 
 /// How an android remembers that.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -524,6 +532,10 @@ pub struct Droid {
     /// what there was of its body has been pressed into a block or a plate, and its head with it: what, and out of what (`pressed.rs`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pressed: Option<Box<pressed::Pressed>>,
+    /// it has been made into something in the great works, and this is the number on that: a lamp, a weapon, a pair of wheels, a box by a
+    /// door, or a body that is not its own (`life::wrought` has the page)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub into: Option<u32>,
 }
 fn full() -> f32 {
     1.0
@@ -600,7 +612,7 @@ impl Droid {
         for (i, s) in Seat::LIMBS.into_iter().enumerate() {
             limbs[i] = (if s.arm() { arms } else { hips }).then(|| mk(s, r));
         }
-        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0, pressed: None, twin: None, marks: None }
+        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0, pressed: None, twin: None, marks: None, into: None }
     }
 
     pub fn class(&self) -> Class {

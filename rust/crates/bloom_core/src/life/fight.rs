@@ -34,7 +34,8 @@ pub fn armour(p: &Person, part: Part) -> f32 {
         2 | 3 => &[Slot::Jacket, Slot::Hands, Slot::OuterTop],
         _ => &[Slot::OuterBottom, Slot::FeetOuter],
     };
-    slots.iter().filter_map(|s| p.wear.get(*s)).map(|g| g.def().armor * (1.15 - 0.15 * g.quality as f32)).fold(0.0, f32::max)
+    // (what was somebody's back has a number of its own, and covers what it covers)
+    slots.iter().filter_map(|s| p.wear.get(*s)).map(|g| if g.wrought != 0 { super::wrought::helps::covers(g, part) } else { g.def().armor * (1.15 - 0.15 * g.quality as f32) }).fold(0.0, f32::max)
 }
 
 /// The best thing to hand for hurting someone, or for stopping them.

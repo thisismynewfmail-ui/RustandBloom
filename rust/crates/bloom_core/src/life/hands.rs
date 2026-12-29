@@ -111,8 +111,8 @@ impl Thing {
     /// somebody comes by who wants it.
     fn lasts(&self) -> f32 {
         match self.stack.piece {
-            // (nothing in the weather has any use for it)
-            _ if self.stack.lump.is_some() => f32::INFINITY,
+            // (nothing in the weather has any use for it; and what has a number on it was somebody, or has somebody in it)
+            _ if self.stack.lump.is_some() || self.stack.no() != 0 => f32::INFINITY,
             Some(p) if p.grade >= 3 || p.story != 0 => f32::INFINITY,
             Some(_) => 5400.0,
             None => 1800.0,
@@ -684,7 +684,7 @@ impl Stage {
             return false;
         }
         let Some(s) = self.open_box(from.0).slots.get_mut(from.1).and_then(|s| s.take()) else { return false };
-        let young = matches!(to.0, Box_::Person(i) if !self.may_have(i, s.id));
+        let young = matches!(to.0, Box_::Person(i) if !self.may_have(i, s.id) || s.no() != 0 && self.soc.too_young(i)) || to.0 == Box_::Me && s.no() != 0 && self.soc.too_young(PLAYER);
         if (s.locked() || young) && to.0 != from.0 {
             self.open_box(from.0).slots[from.1] = Some(s);
             return false;
@@ -736,6 +736,8 @@ impl Stage {
             }
         }
         if theirs != 0 && to.0 == Box_::Me {
+            // (whoever is in it knows whose it is, and goes on saying so)
+            if s.no() != 0 { if let Some(t) = self.me().bag.slots.get_mut(to.1).and_then(|t| t.as_mut()) { t.owner = theirs } }
             self.caught(theirs, s.value() * k as f32);
         }
         if let Some(o) = back.filter(|_| robbed != 0) {
@@ -796,9 +798,11 @@ impl Stage {
         // (as it happened to fall)
         let yaw = (self.next_thing as f32 * 2.399).rem_euclid(std::f32::consts::TAU);
         self.things.push(Thing { id: self.next_thing, stack, pos, vel, age: 0.0, rest: false, yaw, turn: None, spin: Vec3::ZERO, still: 0.0 });
-        if self.things.len() > 400 {
+        // (whatever has a number on it is not counted, and never makes room for anything)
+        let numbered = if self.soc.wrought.is_empty() { 0 } else { self.things.iter().filter(|t| t.stack.no() != 0).count() };
+        if self.things.len() - numbered > 400 {
             // the oldest that nobody would miss
-            let k = self.things.iter().position(|t| t.lasts().is_finite()).or_else(|| self.things.iter().position(|t| t.stack.lump.is_none()));
+            let k = self.things.iter().position(|t| t.lasts().is_finite()).or_else(|| self.things.iter().position(|t| t.stack.lump.is_none() && t.stack.no() == 0));
             if let Some(k) = k {
                 self.things.remove(k);
             }
@@ -859,6 +863,10 @@ impl Stage {
     /// Into the bag with it. Says whether there was room for all of it.
     fn bagged_up(&mut self, id: u32) -> bool {
         let Some(i) = self.things.iter().position(|t| t.id == id) else { return true };
+        if self.things[i].stack.no() != 0 && self.soc.too_young(PLAYER) {
+            self.toast(Tone::Warn, super::wrought::NOT_FOR_YOU);
+            return true;
+        }
         let t = self.things.swap_remove(i);
         let pos = t.pos;
         let left = self.me().bag.add(t.stack.clone());
@@ -890,6 +898,8 @@ impl Stage {
             _ => false,
         };
         let k = match kind {
+            // (with an arm for a handle: every fourth stroke counts for two, and that is in it)
+            Some((What::Use(t), _)) if fast_at(t) && tool.is_some_and(|s| s.wrought != 0) => tool.and_then(|s| super::wrought::helps::digs(s)).unwrap_or(1.0),
             Some((What::Use(t), q)) if fast_at(t) => 7.0 - q as f32 * 0.6,
             Some((What::Weapon(_), _)) if b.flags & f::WOOD != 0 => 1.6,
             _ => 1.0,
@@ -1155,6 +1165,10 @@ impl Stage {
             q.id = self.next_prop;
         }
         let at = q.pos;
+        if q.seed != 0 && super::wrought::wares::is_fixture_prop(q.kind) {
+            // (whoever is in it is in that from now on, and can be spoken to where it stands)
+            self.soc.stands_there_now(q.seed, q.id, at);
+        }
         if super::drive::is_vehicle(q.kind) {
             // set down as furniture, it stands on its own wheels from then on
             c.write().wheels.push(q);
@@ -1366,8 +1380,16 @@ impl Stage {
             Verb::Search => Then::OpenBox(Box_::Person(id)),
             Verb::Patch => Then::Say(self.patch(PLAYER, id).unwrap_or_else(|e| e)),
             Verb::Tend => {
-                let k = self.me().skill(Skill::Medicine);
+                let mut k = self.me().skill(Skill::Medicine);
                 let mut used = 0;
+                // (a hand that has sewn all its life does it better than most, and wants no kit for it)
+                if let Some(h) = self.helped(PLAYER, super::wrought::wares::Does::Close) {
+                    k = k.max(h.much);
+                    if self.soc.p_mut(id).body.treat(Med::Suture, k, None, None) {
+                        used += 1;
+                        self.soc.is_used(h.no, PLAYER);
+                    }
+                }
                 for m in [TOURNIQUET, ANTISEPTIC, SUTURES, BANDAGE, SPLINT, PAINKILLER, HERBS] {
                     if self.me().bag.count(m) > 0 {
                         if let What::Heal(d) = item::def(m).kind {
@@ -1559,7 +1581,8 @@ impl Stage {
         let me = self.soc.p(PLAYER);
         let mine = self.soc.lots.get(&l).is_some_and(|f| f.owner == PLAYER) || [me.home, me.post].iter().flatten().any(|h| (h.town, h.lot) == l);
         let y = self.you.pos;
-        mine || self.soc.land.lot_at(y.x.floor() as i32, y.z.floor() as i32) == Some(l) && self.roofed(y) && (!self.soc.only_looks_in(PLAYER, l, y) || { let k = self.soc.way_out(l); c.0 >= k[0] && c.2 >= k[1] && c.0 < k[2] && c.2 < k[3] })
+        // (and what somebody's hand has opened for years it opens still, at any hour)
+        mine || self.soc.opens_that(PLAYER, l).is_some() || self.soc.land.lot_at(y.x.floor() as i32, y.z.floor() as i32) == Some(l) && self.roofed(y) && (!self.soc.only_looks_in(PLAYER, l, y) || { let k = self.soc.way_out(l); c.0 >= k[0] && c.2 >= k[1] && c.0 < k[2] && c.2 < k[3] })
     }
     fn with_block(&mut self, v: Verb, c: (i32, i32, i32), s: State) -> Then {
         let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5);
@@ -1571,6 +1594,7 @@ impl Stage {
                     }
                     super::space::latch(&self.store, c.0, c.1, c.2, false);
                     self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
+                    self.a_door_it_knows(c);
                 }
                 self.swing(c, v == Verb::Open);
                 Then::Nothing
@@ -1597,11 +1621,17 @@ impl Stage {
                 Then::Say(if inside.is_some() { "Footsteps, somewhere inside.".into() } else { "Nobody answers.".into() })
             }
             Verb::Pick => {
-                if self.me().bag.count(LOCKPICK) == 0 {
+                let hand = self.soc.helped(PLAYER, super::wrought::wares::Does::Pick);
+                if self.me().bag.count(LOCKPICK) == 0 && hand.is_none() {
                     return Then::Say("You would need a lockpick.".into());
                 }
                 let k = self.me().skill(Skill::Stealth);
-                let ok = self.rng.chance(0.35 + 0.6 * k);
+                let own = 0.35 + 0.6 * k;
+                // (a thumb that has been filed thin does not snap)
+                if let Some(h) = hand.filter(|h| h.much > own || self.soc.p(PLAYER).bag.count(LOCKPICK) == 0) {
+                    return self.a_thumb_in_the_lock(c, at, h);
+                }
+                let ok = self.rng.chance(own);
                 self.me().practise(Skill::Stealth, 1.0);
                 self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
                 if !ok {
@@ -1681,7 +1711,7 @@ impl Stage {
             self.me().bag.spend(*id, *n);
         }
         let skill = self.deft(r.skill);
-        let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c)) as f32 };
+        let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c) + self.lent_a_hand(c)) as f32 };
         let mut s = Stack::new(r.make.0, r.make.1);
         if let Some(c) = class_of(s.id) {
             s = self.smithed(c, skill, g);
@@ -1713,7 +1743,8 @@ impl Stage {
     pub fn mends(&self, bench: block::Id) -> Vec<(usize, usize, Vec<(u16, u16)>, bool)> {
         let bag = &self.soc.p(PLAYER).bag;
         let base = MEND + if bench == 0 { 0 } else { AT_BENCH };
-        let v = bag.slots.iter().enumerate().filter_map(|(i, s)| mending(s.as_ref()?, bench != 0).filter(|_| matches!(bench, 0 | ST_WORKBENCH | ST_ANVIL)).map(|need| (i, need)));
+        // (what was somebody is mended at any bench there is)
+        let v = bag.slots.iter().enumerate().filter_map(|(i, s)| { let s = s.as_ref()?; mending(s, bench != 0).filter(|_| matches!(bench, 0 | ST_WORKBENCH | ST_ANVIL) || s.no() != 0).map(|need| (i, need)) });
         v.map(|(i, need)| { let can = need.iter().all(|(id, n)| bag.count(*id) >= *n as u32); (base + i, i, need, can) }).collect()
     }
     fn mend_arm(&mut self, k: usize) -> bool {
@@ -1723,11 +1754,14 @@ impl Stage {
         if !need.iter().all(|(id, n)| bag.count(*id) >= *n as u32) {
             return false;
         }
+        if let Some(no) = bag.slots[slot].as_ref().map(|s| s.no()).filter(|n| *n != 0) {
+            return match self.soc.is_mended_at_a_bench(no, PLAYER) { Ok(t) => { self.toast(Tone::Word, t); true } Err(_) => false };
+        }
         for (id, n) in &need {
             self.me().bag.take(*id, *n);
         }
         let skill = self.deft(Skill::Metal);
-        let g = self.at_bench.filter(|_| bench).map_or(0, |c| self.grade(c)) as f32;
+        let g = self.at_bench.filter(|_| bench).map_or(0, |c| self.grade(c) + self.lent_a_hand(c)) as f32;
         if let Some(s) = self.me().bag.slots[slot].as_mut() {
             let was = wear(s);
             let now = if bench { was.saturating_sub(38 + (40.0 * skill + 8.0 * g) as u8) } else { was.saturating_sub(14 + (14.0 * skill) as u8).max(LAP) };
@@ -1791,16 +1825,21 @@ impl Stage {
             return self.soc.part_price(id, l, selling);
         }
         let town = self.soc.p(id).town as usize;
-        let local = self.soc.towns[town].market.price(s.id) / s.def().value.max(0.01);
+        // (there is one of it, and no market in it)
+        let local = if s.no() != 0 { 1.0 } else { self.soc.towns[town].market.price(s.id) / s.def().value.max(0.01) };
         let like = self.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.like);
-        let k = self.soc.p(PLAYER).skill(Skill::Trade);
+        let mut k = self.soc.p(PLAYER).skill(Skill::Trade);
+        if let Some(h) = self.soc.helped(PLAYER, super::wrought::wares::Does::Worth).filter(|h| h.will > super::wrought::acts::UNWILLING) {
+            // (she clicks on one's wrist: take it, leave it, he is lying)
+            k = (k + super::wrought::helps::haggles(&h)).min(1.0);
+        }
         let greed = if self.soc.p(id).has_tag("greedy") { 0.12 } else { 0.0 };
         let base = s.value() * local.clamp(0.4, 3.5);
         if selling { (base * (0.52 + 0.22 * k + 0.12 * like - greed)).max(0.1) } else { (base * (1.32 - 0.26 * k - 0.16 * like + greed)).max(0.2) }
     }
     /// Is that something to hand to somebody of their age? (Drink, tobacco, weapons and the odd things are for the grown, whoever gives them.)
     pub fn may_have(&self, id: Id, item: u16) -> bool {
-        self.soc.p(id).adult(&self.soc.clock) || !(item::prop_of(item).is_some_and(crate::world::props::grown) || matches!(item::def(item).kind, What::Weapon(_) | What::Ammo) || matches!(item::def(item).kind, What::Food { drunk, .. } if drunk > 0.02))
+        self.soc.p(id).adult(&self.soc.clock) || !(super::wrought::wares::is_ware(item) || item::prop_of(item).is_some_and(crate::world::props::grown) || matches!(item::def(item).kind, What::Weapon(_) | What::Ammo) || matches!(item::def(item).kind, What::Food { drunk, .. } if drunk > 0.02))
     }
     pub const TOO_YOUNG: &'static str = "That is not for somebody their age.";
 
@@ -1815,8 +1854,8 @@ impl Stage {
         if matches!(s.def().kind, What::Weapon(_) | What::Ammo) && !self.soc.p(PLAYER).adult(&self.soc.clock) {
             return Err("Not to somebody your age.".into());
         }
-        if !self.may_have(if selling { id } else { PLAYER }, s.id) {
-            return Err(Self::TOO_YOUNG.into());
+        if !self.may_have(if selling { id } else { PLAYER }, s.id) || s.no() != 0 && self.soc.too_young(if selling { id } else { PLAYER }) {
+            return Err(if s.no() != 0 { super::wrought::NOT_FOR_YOU } else { Self::TOO_YOUNG }.into());
         }
         if !selling && self.soc.p(id).on_loan(&s) {
             return Err(format!("That is the town's. {} would have to answer for it.", self.soc.p(id).given));
@@ -1877,8 +1916,12 @@ impl Stage {
     /// A present. They remember who gave it and what it was worth.
     pub fn gift(&mut self, id: Id, slot: usize) -> Option<String> {
         let s = self.me().bag.slots.get(slot)?.as_ref()?;
-        let (locked, item) = (s.locked(), s.id);
+        let (locked, item, no) = (s.locked(), s.id, s.no());
         if locked {
+            return None;
+        }
+        if no != 0 && self.soc.too_young(id) {
+            self.toast(Tone::Warn, "Not to a child.");
             return None;
         }
         if !self.may_have(id, item) {
@@ -1931,6 +1974,9 @@ fn wear(s: &Stack) -> u8 {
 }
 /// What it takes to put a weapon right, if there is anything to be done about it.
 fn mending(s: &Stack, bench: bool) -> Option<Vec<(u16, u16)>> {
+    if s.no() != 0 {
+        return (bench && s.q > 1).then(|| vec![(WIRE, 1), (OIL, 1)]);
+    }
     let c = class_of(s.id)?;
     let worn = wear(s);
     if worn <= if bench { 2 } else { LAP } {

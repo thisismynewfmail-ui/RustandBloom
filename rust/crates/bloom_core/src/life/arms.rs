@@ -398,6 +398,7 @@ fn manner(m: Maker) -> (&'static [&'static str], f32) {
         Maker::Visitor => (&["kuro", "tech", "scholar"], 0.5),
         Maker::Husbandry => (&["husk", "tech", "goth"], 0.2),
         Maker::Elder => (&["goth", "priest", "scholar"], 0.6),
+        Maker::Works => (&["metro", "kuro", "guard", "noble"], 0.6),
         Maker::Nobody => (&["farm", "rags", "wander"], 0.0),
     }
 }

@@ -30,7 +30,7 @@ of its maker, every material, every mark.)
 | File | What it says |
 |---|---|
 | `bloom_arms/src/class.rs` | the thirty-four kinds (`Class`) with their numbers, the twenty kinds of harm (`Harm`), how each is held (`Hold`) and worked (`Action`) |
-| `bloom_arms/src/maker.rs` | sixteen makers: what each makes, for which people, and what all their work does |
+| `bloom_arms/src/maker.rs` | sixteen makers: what each makes, for which people, and what all their work does. (And a seventeenth, the great works, outside of `Maker::ALL`: they make weapons out of somebody, to order, and nobody comes by one by chance: [things with somebody in them](things-with-somebody-in-them.md)) |
 | `bloom_arms/src/parts/mod.rs` | the table of parts, nine `Slot`s; a file for each group of makers beside it |
 | `bloom_arms/src/kit.rs` | the bench parts are made on: boxes, tapers, plates, joints, and the `Points` hands and eyes want to know of |
 | `bloom_arms/src/paint.rs`, `bloom_arms/src/look.rs` | materials as ramps of six colours and how the light lies on them; the eight places they are used in (`Look`), and the letters drawings are made in |

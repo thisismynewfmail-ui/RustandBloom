@@ -335,6 +335,11 @@ defs! {
     wardgown "ward sister's gown" OuterTop Cloth [top 0.0, hem 11.2, sleeve 8.0, skirt 19.8, flare 0.38, ease 0.0, neck N::High, front Fr::Ward, extra X::Ward] Canvas WARDS STARCH [Solid] F ["nandroid"] 0.75 0.35 0.0 48.0;
     foldedcap "folded cap" Hat Folded [ease 0.0] Cotton STARCH STARCH [Solid] F ["nandroid"] 0.7 0.05 0.0 8.0;
     dutytrousers "duty trousers" OuterBottom Cloth [top 11.5, hem 20.0, legs 24.0, ease 0.3] Wool DUTY DUTY [Solid] Any ["watch0" "watch1" "watch2" "watch3" "watch4" "watch5" "watch6" "watch7" "watch8" "fire"] 0.5 0.45 0.08 30.0;
+    // ---- made out of somebody, in the great works: nobody is dealt these. (Here is only the leather that goes under them; what one sees of whoever it was is hung on it: `droid::wrought::worn_at`.) What one of them keeps off goes by whose it was (`life::wrought`)
+    backplate "shellback" Jacket Cloth [top 0.0, hem 12.5, ease 0.35, neck N::High] Leather HIDES METAL [Solid] Any ["wrought"] 0.3 0.05 0.70 4.0;
+    shinplates "shin plates" FeetOuter TallBoot [legs 14.0] Leather HIDES METAL [Solid] Any ["wrought"] 0.2 0.3 0.60 4.0;
+    armplates "forearm plates" Hands Gauntlet [sleeve 11.0] Leather HIDES METAL [Solid] Any ["wrought"] 0.2 0.1 0.50 4.0;
+    hindsight "hindsight" Hat Coif [ease 0.0] Leather HIDES HIDES [Solid] Any ["wrought"] 0.3 0.3 0.50 12.0;
 }
 
 pub fn def(id: &str) -> Option<u16> {
@@ -356,6 +361,12 @@ pub struct Garment {
     /// what has gone through it while somebody was in it: it stays there, whoever wears it next
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub torn: Vec<super::build::Mark>,
+    /// the number on it, if it was made out of somebody (`life::wrought`)
+    #[serde(default, skip_serializing_if = "has_none")]
+    pub wrought: u32,
+}
+fn has_none(v: &u32) -> bool {
+    *v == 0
 }
 
 impl Garment {
@@ -376,10 +387,11 @@ impl Garment {
             seed: rng.next_u64() as u32,
             blood: 0.0,
             torn: vec![],
+            wrought: 0,
         }
     }
     pub fn named(id: &str, a: u32, b: u32, pat: Pattern, quality: u8) -> Garment {
-        Garment { def: def(id).expect("known garment"), a: Rgb::hex(a), b: Rgb::hex(b), pat, quality, seed: 7, blood: 0.0, torn: vec![] }
+        Garment { def: def(id).expect("known garment"), a: Rgb::hex(a), b: Rgb::hex(b), pat, quality, seed: 7, blood: 0.0, torn: vec![], wrought: 0 }
     }
     /// Changing hands costs one grade, down to rags.
     pub fn trade(&mut self) {
@@ -505,7 +517,7 @@ impl Def {
     }
     /// Kept for one occasion or one calling, and not dealt to anybody without it.
     pub fn private(&self) -> bool {
-        self.tags.iter().any(|t| matches!(*t, "stock" | "bed" | "bath" | "mourning" | "fire") || t.starts_with("watch"))
+        self.tags.iter().any(|t| matches!(*t, "stock" | "bed" | "bath" | "mourning" | "fire" | "wrought") || t.starts_with("watch"))
     }
 }
 

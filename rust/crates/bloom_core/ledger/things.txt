@@ -170,3 +170,14 @@ android torso
 android arm
 android leg
 voice box
+latchkey
+helve pick
+helve shovel
+helve axe
+helve hammer
+stitch
+walking stick
+brolly
+hand lantern
+lodestar
+valuer
