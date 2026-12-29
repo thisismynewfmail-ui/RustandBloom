@@ -544,6 +544,13 @@ impl Floor {
         self.numbers.copy_within(from..from + n, to);
         self.wrote(to / 4, n / 4);
     }
+    /// One has been away for some time: every model that nothing stands of is let go of, and made again when it is asked for. (All that there is in a house of the works is more than all the
+    /// rest of a town.)
+    pub fn lets_go(&mut self) {
+        let Floor { models, asked, coming, .. } = self;
+        models.retain(|k, m| { let stays = Rc::strong_count(m) > 1; if !stays { asked.remove(k); } stays });
+        for c in coming.drain(..) { asked.remove(&c.kind); }
+    }
     /// Nobody will ask for that model again.
     pub fn forgets(&mut self, k: Kind) {
         self.coming.retain(|c| c.kind != k);

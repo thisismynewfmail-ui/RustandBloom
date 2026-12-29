@@ -70,6 +70,8 @@ pub fn nobody(no: u64, tok: Tok) -> Id {
 /// Up to here a machine with nobody in it is worked out in every picture, metres; and beyond that none is drawn.
 const NEAR: f32 = 8.0;
 const FAR: f32 = 62.0;
+/// So long after the last house has gone out of sight nobody is coming back in a hurry, seconds.
+const AWAY: f32 = 240.0;
 
 // ------------------------------------------------------------------------------------------ what everybody is told
 
@@ -733,6 +735,8 @@ pub struct Works {
     clock: f32,
     /// from where one looked in the last picture
     eye: Vec3,
+    /// since when no house has been near, seconds
+    away: f32,
     /// since somebody last asked: what has been heard, what goes on, what is coming; and where the floor has shaken
     pub heard: Vec<Heard>,
     pub hums: Vec<Hums>,
@@ -829,6 +833,10 @@ impl Works {
             stay
         });
         for no in gone { floor.keep(|k| k & (STATION | WAY | LAMP) == 0 || k >> 32 & 0xFF != no); }
+        // (whoever has only gone round the corner finds everything as it was. Whoever stays away for some minutes gets the room back that all of it takes up)
+        let was = self.away;
+        self.away = if self.houses.is_empty() { was + dt } else { 0.0 };
+        if was <= AWAY && self.away > AWAY { floor.lets_go(); }
         // ---- the nearest is the one whose air one breathes
         let near = self.houses.iter().map(|h| (h.far(eye), h)).filter(|h| h.0 < 70.0).min_by(|a, b| a.0.total_cmp(&b.0)).map(|h| h.1);
         match near {
