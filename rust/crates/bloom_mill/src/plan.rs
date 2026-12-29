@@ -96,13 +96,7 @@ pub fn posts(house: u8) -> Vec<Stand> {
     p("locks", "locks", 0, [0, 0], c::UPPER, Runs::Staff, 0, 0.0);
     // (in the crate beside him lies what is kept for somebody)
     p("broker", "broker", 0, [0, 0], c::UPPER, Runs::Heads(1), CRATE, 0.0);
-    if !row_stands() { v.truncate(v.len() - 5); }
     v
-}
-/// Does the row behind the Intake stand? As long as its machines are being set up it does so only for whoever says so (`WITH=row`).
-pub fn row_stands() -> bool {
-    static SAYS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    cfg!(test) || *SAYS.get_or_init(|| std::env::var("WITH").is_ok_and(|v| v.split(',').any(|w| w == "row")))
 }
 /// So many things lie at most in the broker's crate, for those who are to be had back.
 pub const CRATE: u16 = 60;
@@ -361,18 +355,16 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     // ================================================================ the row behind the Intake
     // (whoever has been weighed and stands on their own feet goes on on a round plate: out over the shaft, past the four who take off them what they have with them, and then down to the tongue. Whoever cannot
     // stand, and what is nobody, sinks through the floor behind the scales as ever)
-    if row_stands() {
-        d.way("weigh.porter", Plate, "weigh.0", "porter", 21.0, 0.55, 6, 0);
-        d.way("porter.magpie", Plate, "porter.0", "magpie", 0.6, 0.55, 1, 0);
-        d.way("magpie.rattle", Plate, "magpie.0", "rattle", 5.0, 0.55, 3, 0);
-        d.way("rattle.locks", Plate, "rattle.0", "locks", 0.6, 0.55, 1, 0);
-        d.way("locks.receive", Plate, "locks.0", "receive", 38.0, 0.70, 12, 0);
-        // (what they had comes along behind all of them, to the broker; and from there up into the Store on a wire, or, if it is somebody, up to the scales. What is of no use to anybody goes down a flap in the
-        // floor behind him, and nobody has seen it go)
-        d.tray("row.belt", "porter.1", "broker.1", 31.5, 0.42, &[("porter.1", 4.45), ("magpie.1", 9.6), ("rattle.1", 22.0), ("locks.1", 27.2)], 0);
-        d.way("broker.store", Wire, "broker.1", "store", 30.0, 3.6, 12, 0);
-        d.way("broker.hall", Wire, "broker.6", "weigh.2", 30.0, 2.4, 8, 0);
-    }
+    d.way("weigh.porter", Plate, "weigh.0", "porter", 21.0, 0.55, 6, 0);
+    d.way("porter.magpie", Plate, "porter.0", "magpie", 0.6, 0.55, 1, 0);
+    d.way("magpie.rattle", Plate, "magpie.0", "rattle", 5.0, 0.55, 3, 0);
+    d.way("rattle.locks", Plate, "rattle.0", "locks", 0.6, 0.55, 1, 0);
+    d.way("locks.receive", Plate, "locks.0", "receive", 38.0, 0.70, 12, 0);
+    // (what they had comes along behind all of them, to the broker; and from there up into the Store on a wire, or, if it is somebody, up to the scales. What is of no use to anybody goes down a flap in the
+    // floor behind him, and nobody has seen it go)
+    d.tray("row.belt", "porter.1", "broker.1", 31.5, 0.42, &[("porter.1", 4.45), ("magpie.1", 9.6), ("rattle.1", 22.0), ("locks.1", 27.2)], 0);
+    d.way("broker.store", Wire, "broker.1", "store", 30.0, 3.6, 12, 0);
+    d.way("broker.hall", Wire, "broker.6", "weigh.2", 30.0, 2.4, 8, 0);
 
     // ---- the switches of the cups and chutes where everybody knows where they go
     let on: Vec<(&str, &str)> = d.on.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();

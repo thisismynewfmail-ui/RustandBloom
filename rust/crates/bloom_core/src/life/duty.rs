@@ -437,7 +437,7 @@ impl Society {
     /// given something to, is theirs who have the papers.
     pub(super) fn gives_it_up(&mut self, id: Id) {
         // (whoever has been brought to a scrap works has it in their pocket yet: behind the Intake there is one who has it out of that)
-        if bloom_mill::plan::row_stands() && self.p(id).droid.as_deref().is_some_and(|d| d.berth.line().is_some()) { return; }
+        if self.p(id).droid.as_deref().is_some_and(|d| d.berth.line().is_some()) { return; }
         if self.p(id).tireless() && self.p(id).coins > 0.0 {
             let n = std::mem::take(&mut self.p_mut(id).coins);
             self.paid_for(id, n);

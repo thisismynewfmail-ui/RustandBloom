@@ -1,7 +1,5 @@
 //! Whether it is so that nobody goes on with anything, and that nothing of it is lost: whoever has been past the four behind the Intake has nothing with them that is not on them; and every single thing they had is
 //! exactly somewhere, until it is burnt, or scrap, or somebody else's.
-//!
-//! (As long as the row stands only for whoever asks for it, `plan::row_stands`, these have nothing to say without it.)
 
 use super::belongings::{all_they_have, found_by, kept_in, size_of, what_people_have, Nook};
 use super::run::plan_of;
@@ -21,22 +19,20 @@ use crate::life::society::Society;
 use crate::rng::Rng;
 use crate::time::{DAY, HOUR};
 use bloom_mill::flow::Where;
-use bloom_mill::plan;
 use bloom_mill::score::Deed as Doing;
 use bloom_mill::station::{sort, Job};
 use bloom_mill::works::{out, What, ROW, TRAY};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-/// A town with such a house in it, the municipal one or the black one, and nobody in it yet but those who work there and whoever runs its stations. Nothing, as long as there is no row.
-fn a_house(black: bool) -> Option<(Society, Place)> {
-    if !plan::row_stands() { return None; }
+/// A town with such a house in it, the municipal one or the black one, and nobody in it yet but those who work there and whoever runs its stations.
+fn a_house(black: bool) -> (Society, Place) {
     let mut s = world(5);
-    let l = s.lots.keys().copied().filter(|l| s.arch(*l) == RECYCLER && s.land.stands(*l) && (s.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == KURO) == black).min()?;
+    let l = s.lots.keys().copied().filter(|l| s.arch(*l) == RECYCLER && s.land.stands(*l) && (s.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == KURO) == black).min().expect("a town with such a house");
     s.works.mills.fitted = true;
     s.works.mills.all.clear();
     assert!(s.has_a_works(l));
     s.is_full_of_people(l);
-    Some((s, l))
+    (s, l)
 }
 fn mill(s: &Society, l: Place) -> &Mill {
     s.works.mills.at(l).expect("a works")
@@ -115,7 +111,7 @@ fn behind_the_last(s: &Society, l: Place, id: Id) -> bool {
 #[test]
 fn whoever_comes_out_behind_the_last_of_them_has_nothing_with_them_any_more() {
     for black in [false, true] {
-        let Some((mut s, l)) = a_house(black) else { return };
+        let (mut s, l) = a_house(black);
         let mut no = 0;
         let v: Vec<Id> = (0..12u64).map(|k| {
             let c = [Class::Basic, Class::Nandroid, Class::Fembot, Class::Labor][k as usize % 4];
@@ -153,7 +149,7 @@ fn whoever_comes_out_behind_the_last_of_them_has_nothing_with_them_any_more() {
 #[test]
 fn every_single_thing_is_exactly_somewhere() {
     for black in [false, true] {
-        let Some((mut s, l)) = a_house(black) else { return };
+        let (mut s, l) = a_house(black);
         let g = plan_of(black as u8);
         let mut no = 0;
         let mut was: FxHashMap<u32, String> = Default::default();
@@ -207,7 +203,7 @@ fn was_after(s: &Society, l: Place) -> FxHashMap<u32, String> {
 #[test]
 fn what_has_not_been_taken_yet_is_still_theirs() {
     for (k, at) in ROW.iter().enumerate() {
-        let Some((mut s, l)) = a_house(k % 2 == 1) else { return };
+        let (mut s, l) = a_house(k % 2 == 1);
         let g = plan_of(mill(&s, l).house);
         let mut no = 0;
         // (something for each of them)
@@ -239,7 +235,7 @@ fn what_has_not_been_taken_yet_is_still_theirs() {
 #[test]
 fn it_is_theirs_again_when_they_are_fetched() {
     for black in [false, true] {
-        let Some((mut s, l)) = a_house(black) else { return };
+        let (mut s, l) = a_house(black);
         let mut no = 0;
         let things = vec![Stack::new(goods(crate::world::props::p::LOCKET), 1), Stack::new(COMPASS, 1), Stack::new(HAMMER, 1), Stack::new(ROPE_COIL, 1), Stack { text: Some("Come home.".into()), ..Stack::new(PAPER_SHEET, 1) }, Stack::new(OIL, 1)];
         let id = somebody(&mut s, l, Class::Nandroid, things, None, 14.0, &mut no);
@@ -270,7 +266,7 @@ fn it_is_theirs_again_when_they_are_fetched() {
 #[test]
 fn whoever_was_in_somebodys_bag_is_handed_over_the_scales() {
     for black in [false, true] {
-        let Some((mut s, l)) = a_house(black) else { return };
+        let (mut s, l) = a_house(black);
         let mut no = 0;
         let id = somebody(&mut s, l, Class::Basic, vec![Stack::new(SOAP, 1)], None, 0.0, &mut no);
         let head = somebody(&mut s, l, Class::Fembot, vec![], None, 0.0, &mut no);
@@ -329,7 +325,7 @@ fn where_somebody_has_a_thing() {
 #[test]
 fn what_they_do_about_it() {
     use super::row::Parting;
-    let Some((mut s, l)) = a_house(false) else { return };
+    let (mut s, l) = a_house(false);
     let mut no = 0;
     let (a, b) = (somebody(&mut s, l, Class::Basic, vec![Stack::new(COMPASS, 1), Stack::new(SOAP, 1)], None, 0.0, &mut no), somebody(&mut s, l, Class::Nandroid, vec![], None, 0.0, &mut no));
     comes_in(&mut s, l, a, 0);
@@ -376,7 +372,7 @@ fn what_they_do_about_it() {
 #[test]
 fn the_score_is_told_what_there_is() {
     for black in [false, true] {
-        let Some((mut s, l)) = a_house(black) else { return };
+        let (mut s, l) = a_house(black);
         let g = plan_of(black as u8);
         let mut no = 0;
         for k in 0..6 { let id = somebody(&mut s, l, Class::Basic, what_people_have(k + 40), None, 5.0, &mut no); comes_in(&mut s, l, id, 0); }
@@ -430,7 +426,7 @@ fn the_score_is_told_what_there_is() {
 /// through the row.
 #[test]
 fn an_old_house_has_a_row_when_it_is_opened() {
-    let Some((mut s, l)) = a_house(false) else { return };
+    let (mut s, l) = a_house(false);
     let mut no = 0;
     let first = somebody(&mut s, l, Class::Basic, vec![Stack::new(SOAP, 1)], None, 0.0, &mut no);
     comes_in(&mut s, l, first, 0);
@@ -471,7 +467,7 @@ fn an_old_house_has_a_row_when_it_is_opened() {
 /// Whoever has something wanted of them that has been paid for is let by, with everything that is theirs. Whoever has no legs to stand on, and whoever has been through their pockets elsewhere, goes down behind the scales as ever.
 #[test]
 fn who_does_not_go_through_it() {
-    let Some((mut s, l)) = a_house(false) else { return };
+    let (mut s, l) = a_house(false);
     let mut no = 0;
     let id = somebody(&mut s, l, Class::Basic, vec![Stack::new(SOAP, 1)], None, 0.0, &mut no);
     let mut d = Docket::default();

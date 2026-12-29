@@ -231,7 +231,6 @@ pub fn all_they_have(q: &Person, fist: u16) -> Vec<Has> {
 }
 /// What is said to whoever brings somebody who has something with them: that it does not come back out of there.
 pub fn goes_as_well(q: &Person) -> Option<String> {
-    if !bloom_mill::plan::row_stands() { return None; }
     let v = all_they_have(q, 0);
     let mut n: Vec<String> = v.iter().take(4).map(|h| a(&h.it)).collect();
     if v.len() > 4 { n.push(format!("{} things more", v.len() - 4)); }

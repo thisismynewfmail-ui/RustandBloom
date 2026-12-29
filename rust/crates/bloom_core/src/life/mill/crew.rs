@@ -121,7 +121,6 @@ const ROW: usize = 2;
 fn openings(house: u8, tier: u8) -> impl Iterator<Item = &'static Opening> {
     let (old, row) = OPENINGS.split_at(OPENINGS.len() - ROW);
     // (the black house has no book)
-    let row = if bloom_mill::plan::row_stands() { row } else { &[] };
     old.iter().filter(move |o| !(house == 1 && o.post == "book")).take(hands_of_a_house(tier) - row.len()).chain(row)
 }
 /// The levers of a house that somebody has.
@@ -131,7 +130,7 @@ pub fn posts_of_a_house(house: u8) -> impl Iterator<Item = &'static str> {
 }
 /// How many a house has.
 pub fn hands_of_a_house(tier: u8) -> usize {
-    8 + if bloom_mill::plan::row_stands() { ROW } else { 0 } + tier.min(4) as usize
+    8 + ROW + tier.min(4) as usize
 }
 /// How long somebody who has found themselves on the list goes on working there, days.
 const NOTICE: f64 = 3.0;

@@ -337,7 +337,7 @@ impl Society {
     pub(super) fn somebody_off_the_cart(&mut self, l: Place, tag: u64) {
         let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, tag as i64, 0xCA27]));
         let (id, _) = self.somebody_with_a_past(l, l.0, As::Hung, 0.0, &[], &mut r);
-        if bloom_mill::plan::row_stands() { self.has_something_with_them(id); }
+        self.has_something_with_them(id);
         let now = self.clock.t;
         let calm = r.chance(0.12);
         self.stands_in_the_hall(l, Arrival { who: id, at: now, calm, ..Arrival::default() });
@@ -347,7 +347,7 @@ impl Society {
         let folk: Vec<Id> = if from == l.0 { vec![] } else { self.mortals(from as usize).filter(|i| *i > PLAYER && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock }).collect() };
         let (id, lot) = self.somebody_with_a_past(l, from, As::Hung, 0.0, &folk, r);
         // (whoever has a letter already has been through their pockets there, or on the way)
-        if read { self.has_nothing_with_them(id); } else if bloom_mill::plan::row_stands() { self.has_something_with_them(id); }
+        if read { self.has_nothing_with_them(id); } else { self.has_something_with_them(id); }
         let now = self.clock.t;
         let calm = r.chance(0.10);
         if let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.page_mut(lot)) { t.ticks.off = calm; }
