@@ -316,12 +316,14 @@ mod tests {
             let mut seen = FxHashSet::default();
             for (l, p) in works(&st.soc.land.clone()) {
                 let places = berths::in_house(&p, l.1);
+                let benches: Vec<Vec3> = st.soc.land.towns[l.0 as usize].lots[l.1 as usize].spots.iter().map(|b| Vec3::from(b.at)).collect();
                 let (mut racks, mut line, mut free) = (0, 0, 0);
                 for q in st.soc.people.iter().skip(1).filter(|q| q.alive() && inside(&p, q.at[0], q.at[2])) {
                     match q.droid.as_ref().map(|d| d.berth) {
                         Some(Berth::Set(a, b)) => { racks += 1; if !places.iter().any(|k| (k.prop, k.place) == (a, b)) { bad.push(format!("{} is in no rack that is there", q.name())); } if !seen.insert((a, b)) { bad.push(format!("{} is where somebody else is", q.name())); } }
                         Some(Berth::Line(..)) => line += 1,
-                        Some(Berth::Free) | None => { free += 1; if !has_room(&p, Vec3::from(q.at), 1) { bad.push(format!("{} stands in a wall, at {:?}", q.name(), q.at)); } }
+                        // (whoever is at a bench while nobody looks on is written down as being where the bench is)
+                        Some(Berth::Free) | None => { free += 1; if !has_room(&p, Vec3::from(q.at), 1) && !benches.iter().any(|b| b.distance(Vec3::from(q.at)) < 0.8) { bad.push(format!("{} stands in a wall, at {:?}", q.name(), q.at)); } }
                         _ => {}
                     }
                 }
