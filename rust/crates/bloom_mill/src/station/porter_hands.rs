@@ -221,7 +221,7 @@ fn under(k: &mut Bench, l: f32, whose: Whose, s: &Spec, brass: Stuff, bone: Stuf
 }
 
 /// The glove itself, on its wrist. `side` 1: a right one.
-fn glove(k: &mut Bench, name: &str, tool: Id, side: f32, g: f32, black: bool, whose: Whose) {
+pub(super) fn glove(k: &mut Bench, name: &str, tool: Id, side: f32, g: f32, black: bool, whose: Whose) {
     let m = cotton(black);
     let tip = soiled();
     k.on(tool, |k| {

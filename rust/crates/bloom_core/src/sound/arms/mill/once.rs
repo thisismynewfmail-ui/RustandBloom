@@ -1802,6 +1802,55 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.house(0.9);
             a.told(-13.5)
         }
+        // ------------------------------------------------- where it is tried, and handed over
+        // a small door of enamelled sheet: its catch lets go, and a spring has it open by a hand's breadth; it goes on trembling for a moment
+        "littledoor" => {
+            let mut a = t(1.0);
+            let f = [612.0, 676.0, 566.0, 640.0][way] * v(0.985, 1.015);
+            a.tic(0.0, 1.0, 0.8);
+            a.clack(0.006, f * 0.58, 0.0003, 0.7);
+            a.struck(0.014, f, 0.60, PLATE, 0.0005, 0.65);
+            a.creak(0.030, &[(0.0, 54.0), (0.10, 130.0), (0.26, 34.0)], 1480.0, 0.30, BRASS, 0.30, &[(0.0, 0.0), (0.03, 0.24), (0.17, 0.12), (0.29, 0.0)]);
+            for i in 0..4 { a.struck(0.33 + 0.050 * i as f32, f * 1.52, 0.35, TIN, 0.0003, 0.24 * 0.62f32.powi(i)); }
+            a.told(-17.5)
+        }
+        // two halves of a card go together along a tear: seven small teeth, and then they are one
+        "halves" => {
+            let mut a = t(0.6);
+            a.air(0.0, &[(0.0, 2100.0), (0.16, 3100.0)], 0.6, &[(0.0, 0.0), (0.03, 0.34), (0.15, 0.24), (0.18, 0.0)]);
+            for i in 0..7 { a.struck(0.055 + 0.020 * i as f32, 1500.0 - 70.0 * i as f32, 0.10, WOOD, 0.00012, 0.34); }
+            a.struck(0.215, 640.0, 0.40, WOOD, 0.0004, 0.9);
+            a.thump(0.215, 230.0, 130.0, 0.007, 0.024, 0.8);
+            a.told(-20.0)
+        }
+        // a felt hat is lifted, or put on again
+        "hat" => {
+            let mut a = t(0.5);
+            let up = [1.0, 0.86, 1.16, 1.05][way];
+            a.thump(0.0, 158.0 * up, 92.0 * up, 0.010, 0.034, 0.9);
+            a.air(0.004, &[(0.0, 760.0 * up), (0.10, 1450.0 * up), (0.24, 560.0 * up)], 0.55, &[(0.0, 0.0), (0.025, 0.50), (0.16, 0.18), (0.26, 0.0)]);
+            a.crumble(0.0, &[(0.0, 110.0), (0.2, 24.0)], 900.0, 2300.0, 0.0018, &[(0.0, 0.26), (0.22, 0.0)]);
+            a.told(-23.5)
+        }
+        // a stiff card is pushed up out of a pocket by something that has a spring: and there it stands
+        "card" => {
+            let mut a = t(0.9);
+            a.creak(0.0, &[(0.0, 96.0), (0.40, 168.0)], 1900.0, 0.35, WOOD, 0.12, &[(0.0, 0.0), (0.04, 0.24), (0.38, 0.20), (0.43, 0.0)]);
+            a.air(0.0, &[(0.0, 2700.0), (0.42, 4300.0)], 0.6, &[(0.0, 0.0), (0.05, 0.26), (0.38, 0.20), (0.44, 0.0)]);
+            a.tic(0.450, 1.1, 0.8);
+            a.struck(0.454, 1320.0, 0.30, STEEL, 0.00012, 0.55);
+            a.struck(0.500, 1320.0, 0.22, STEEL, 0.00012, 0.20);
+            a.told(-21.0)
+        }
+        // a line is cut in brass: a curl as thin as a hair comes off it, and breaks at the end
+        "burin" => {
+            let mut a = t(1.1);
+            let (f, l) = (v(2300.0, 2650.0), [0.62, 0.48, 0.74, 0.56][way]);
+            a.tone(0.0, &[(0.0, f), (l * 0.5, f * 1.13), (l, f * 0.92)], 0.45, (47.0, 0.035), &[(0.0, 0.0), (0.02, 0.24), (l * 0.9, 0.18), (l + 0.02, 0.0)]);
+            a.creak(0.0, &[(0.0, 205.0), (l, 270.0)], 1500.0, 0.55, BRASS, 0.18, &[(0.0, 0.0), (0.02, 0.40), (l * 0.9, 0.32), (l + 0.02, 0.0)]);
+            a.struck(l + 0.03, 2050.0, 0.30, BRASS, 0.0001, 0.5);
+            a.told(-20.0)
+        }
         _ => return None,
     })
 }

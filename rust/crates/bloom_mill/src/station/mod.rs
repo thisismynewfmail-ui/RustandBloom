@@ -92,6 +92,13 @@ pub mod last;
 pub mod rasp;
 pub mod harp;
 pub mod saddler;
+pub mod pickup;
+pub mod proof;
+pub mod graver;
+pub mod parlour;
+pub mod fixture;
+pub mod customer_hands;
+pub mod customer;
 
 /// So small is a part that is not there just now.
 pub const GONE: f32 = 1e-4;
@@ -247,6 +254,8 @@ pub struct Now {
     pub state: f32,
     /// which beat of the house it is, to a hair ([`crate::pulse::Pulse::at_secs`]), for whatever strikes whether anybody is in it or not; nought: nobody has said, and it goes by how long it has run
     pub beat: f64,
+    /// what it has to show, for whatever has many lamps, wheels or hands: the machine says what the numbers mean
+    pub show: [u32; 4],
 }
 
 /// What sort of thing somebody has about them, for whatever takes things off people: a word in [`Thing::sort`]. New ones at the end.
@@ -383,6 +392,8 @@ pub struct Job {
     pub temper: u8,
     /// who asks, where they are asked to do something themselves: 0 the house; 1 whoever has signed for them, and stands there (`at`); 2 the same had wanted to come, and has not
     pub asked: u8,
+    /// a word that is written down there, letter by letter, in capitals and small ones: a name, for whatever writes one; nought where it ends
+    pub word: [u8; 20],
 }
 impl Job {
     /// How whoever is in it takes it; `throw`, 0 .. 1, if nobody has said.
@@ -456,6 +467,8 @@ pub const ALL: &[Make] = &[
     regulator::MAKE, tower::MAKE, two::MAKE, points::MAKE, old::MAKE, hat::MAKE, stand::MAKE, old::LANTERN,
     cradle::MAKE,
     husk::MAKE, last::MAKE, rasp::MAKE, harp::MAKE, saddler::MAKE,
+    pickup::MAKE, proof::MAKE, graver::MAKE, parlour::MAKE,
+    fixture::DOORWARD, fixture::NIGHTWATCH, fixture::JOURNEYMAN, fixture::WIRELESS,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
@@ -521,6 +534,14 @@ pub const SAID: &[(&str, &[Line])] = &[
     ("rasp", rasp::LINES),
     ("harp", harp::LINES),
     ("saddler", saddler::LINES),
+    ("pickup", pickup::LINES),
+    ("proof", proof::LINES),
+    ("graver", graver::LINES),
+    ("parlour", parlour::LINES),
+    ("doorward", fixture::LINES),
+    ("nightwatch", fixture::LINES),
+    ("journeyman", fixture::LINES),
+    ("wireless", fixture::LINES),
 ];
 pub fn lines(id: &str) -> &'static [Line] {
     SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)

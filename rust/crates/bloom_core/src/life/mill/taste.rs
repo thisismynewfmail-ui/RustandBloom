@@ -96,6 +96,10 @@ pub static TASTES: &[Taste] = tastes! {
     "old" { "slot" 4 0 3 5; "tap" 0 4 8 8; "blast" 2 2 9 -3; }
     "hat" { "lid" 5 2 4 7; "turn" -5 1 2 -2; }
     "stand" { "roll" 4 3 3 6; "twice" 8 7 4 1; "iron" 0 0 2 2; }
+    "pickup" { "over" -3 2 5 5; "show" 2 0 3 1; "wrong" 1 0 3 3; "late" 4 2 4 2; "lost" 5 5 8 5; "back" -8 4 5 6; }
+    "proof" { "picture" 6 4 9 5; "far" 4 5 7 5; "plate" 1 2 7 3; "strike" 2 1 7 2; "stair" 0 4 5 5; "locks" 2 3 4 5; "dark" 5 4 7 4; "names" 4 4 6 5; }
+    "graver" { "ask" 7 4 6 6; "once" 1 0 1 3; "name" -5 5 5 6; "number" 2 -4 0 0; "blank" 1 -5 -1 -1; }
+    "parlour" { "step" 4 6 9 5; "garden" 4 6 6 5; "bench" 2 5 5 6; "shelf" 4 4 6 4; "burglar" 8 7 8 2; }
 };
 /// What one of them is like; nothing out of the ordinary, if nobody has thought about it. (A works has two of some: `undoer.a`.)
 pub fn taste(make: &str, option: &str) -> Taste {

@@ -364,6 +364,11 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
         "old" => &[("arm.on.mill.furnace", [0.0, 6.2, -4.2], 1.0, 0.8), ("arm.on.mill.breath", [0.0, 9.0, -4.2], 0.9, 0.6)],
         "hat" => &[("arm.on.mill.roar", [0.0, 6.8, 2.4], 0.35, 1.2), ("arm.on.mill.throat", [0.0, 0.6, 0.0], 0.6, 0.7)],
         "stand" => &[("arm.on.mill.flywheel", [1.0, 1.5, 2.2], 0.6, 0.9), ("arm.on.mill.rollers", [0.0, 1.4, 0.0], 0.30, 0.6)],
+        // (behind some of the doors somebody hums; and over the window there is a clock)
+        "pickup" => &[("arm.on.mill.murmur", [0.0, 2.0, 1.0], 0.24, 1.25), ("arm.on.mill.clockwork", [0.0, 3.6, -1.2], 0.18, 1.3)],
+        "proof" => &[("arm.on.mill.throat", [0.0, 4.4, 1.6], 0.30, 0.7)],
+        "graver" => &[("arm.on.mill.pen", [0.0, 1.2, -0.4], 0.14, 1.2)],
+        "parlour" => &[("arm.on.mill.clockwork", [0.0, 1.4, 0.0], 0.20, 0.7)],
         "lamp" => &[("arm.on.mill.lamp", [0.0, 2.0, 0.0], 0.35, 1.2)],
         "signal" => &[("arm.on.mill.head.clockwork", [0.0, 2.4, 0.0], 0.20, 0.8)],
         // ---- built round a head, or six: small, and close to one's ear

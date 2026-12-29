@@ -307,6 +307,10 @@ impl Doll {
         let (wrist, k) = (self.rest[first + 2].y, self.figure.build.tall / 1.65);
         self.skinned(&b, self.bones_bent(&b, [hand; 2], 0.0), None, &|bone, p| match share { Share::All => true, Share::Upper => bone == first, Share::Lower => bone > first, Share::Hand => bone > first + 1 || bone == first + 1 && p.y < wrist + 0.115 * k })
     }
+    /// Something that has been written to a file in the same way and is not somebody, or not any more: all of it, as it is, there.
+    pub fn thing(&self, at: Affine3A) -> Rig {
+        self.skinned(&Body { has: WHOLE, ..Default::default() }, vec![at; 256], None, &|_, _| true)
+    }
     /// `keep`: which of their corners are wanted at all, by the bone each hangs on and where it is as they stand.
     fn skinned(&self, b: &Body, m: Vec<Affine3A>, press: Option<&dyn Fn(Vec3) -> Vec3>, keep: &dyn Fn(usize, Vec3) -> bool) -> Rig {
         let w = self.body.w.max(self.face.w);

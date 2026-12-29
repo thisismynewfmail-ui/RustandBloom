@@ -743,6 +743,28 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
         }
         // three watches, and no two of them agree. It has them where others have a heart
         "watches" => { let mut a = r(3.0); for (n, f, w) in [(15, 2650.0, 0.55), (12, 1900.0, 0.45), (18, 3300.0, 0.30)] { for i in 0..n { let q = 0.01 + 3.0 * i as f32 / n as f32; a.struck(q, f * if i % 2 == 0 { 1.0 } else { 0.94 }, 0.22, BRASS, 0.00006, w); a.tic(q, 0.75, w * 0.35); } } a.folded(3.0).round(-26.5) }
+        // a stage of planks goes round on iron rollers: a joint in the ring under it, and one of the rollers is not quite round
+        "turntable" => {
+            let mut a = r(4.4);
+            for i in 0..8 { let q = 0.55 * i as f32; a.struck(q, if i % 4 == 1 { 176.0 } else { 204.0 }, 0.9, CAST, 0.0018, if i % 4 == 1 { 0.75 } else { 0.35 }); a.thump(q, 92.0, 56.0, 0.014, 0.040, 0.55); }
+            for q in [0.90f32, 3.10] { a.creak(q, &[(0.0, 24.0), (0.5, 41.0), (0.8, 20.0)], 310.0, 1.1, WOOD, 0.5, &[(0.0, 0.0), (0.2, 0.34), (0.7, 0.20), (0.85, 0.0)]); }
+            let mut a = a.folded(4.4);
+            a.draught(118.0, 0.8, 0.42, (1.8, 0.25));
+            a.draught(420.0, 0.7, 0.10, (1.8, 0.4));
+            a.cased_round(1.60, 0.60);
+            a.aside(-20.5)
+        }
+        // rain on a small roof of tin over a step: each drop by itself, and a gutter that is full
+        "rainpane" => {
+            let mut a = r(4.0);
+            for _ in 0..230 { a.struck(v(0.0, 3.98), v(1250.0, 2900.0), 0.10, TIN, 0.00016, v(0.05, 0.34)); }
+            for _ in 0..16 { let f = v(520.0, 900.0); a.blob(v(0.0, 3.9), 0.030, f, f * 1.9, v(0.25, 0.6)); }
+            let mut a = a.folded(4.0);
+            a.draught(4200.0, 0.9, 0.20, (0.5, 0.2));
+            a.draught(900.0, 0.8, 0.07, (0.5, 0.3));
+            a.restless(6.0, 0.15);
+            a.round(-21.0)
+        }
         _ => return None,
     })
 }

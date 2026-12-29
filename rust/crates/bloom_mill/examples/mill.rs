@@ -52,6 +52,9 @@ struct Stage<'a> {
     /// a few of those who are kept there, made once; and which of them is in which place
     stock: Vec<Rig>,
     kept: Vec<Option<usize>>,
+    /// what is made of people, by its place among the wares, out of files; and which of them lies in which place
+    wares: HashMap<u8, Doll>,
+    shelf: Vec<(u16, u8)>,
 }
 impl Stage<'_> {
     /// Whoever is the n-th in it.
@@ -261,6 +264,10 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
             match doll { Some(d) => dolls.push(d.rig(&b, None)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&b)) }
         }
     }
+    // what is being made there, or handed over, or tried: the real thing, if it is there in a file
+    let ware = |k: u8, x: Affine3A| st.wares.get(&k).map(|d| d.thing(x * Affine3A::from_translation(Vec3::Y * station::customer_hands::begins_at(k))));
+    if let Some((i, x)) = st.score.as_ref().and_then(|s| s.work).and_then(|i| f.things.get(i as usize).map(|x| (i as usize, *x))).filter(|(i, _)| p.things[*i].grow > 0.05) { let _ = i; dolls.extend(ware(st.job.kind, x)); }
+    for (n, k) in &st.shelf { if st.score.is_some() && *n == st.job.place as u16 { continue; } dolls.extend(ware(*k, station::pickup::lies(&st.spec, *k, *n))); }
     // what they had about them, for as long as there is anything to be seen of it
     if st.score.is_some() {
         for (i, x) in f.things.iter().enumerate().filter(|(i, _)| p.things[*i].grow > 0.05) {
@@ -347,7 +354,7 @@ fn main() {
             let mut things = [station::Thing::default(); station::THINGS];
             for (q, w) in things.iter_mut().zip(o.get("things").copied().unwrap_or("").split(',')) { *q = station::Thing::common(w); }
             for (i, q) in things.iter_mut().enumerate() { (q.to, q.from, q.dear) = (at(i)("to", 1.0) as u8, at(i)("in", 0.0) as u8, at(i)("dear", 0.0) as u8); }
-            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things, temper: n("temper", 0.0) as u8, asked: n("asked", 0.0) as u8, beat: n("beat", 0.0) as u32 };
+            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things, temper: n("temper", 0.0) as u8, asked: n("asked", 0.0) as u8, beat: n("beat", 0.0) as u32, word: { let mut w = [0u8; 20]; for (a, b) in w.iter_mut().zip(o.get("word").copied().unwrap_or("Elsie Brandt").bytes()) { *a = b; } w } };
             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
             let (lo, hi) = rig.bounds();
@@ -356,7 +363,7 @@ fn main() {
             let places = rig.sockets.iter().filter(|s| s.name.starts_with("neck.")).count();
             let who: Vec<&str> = o.get("heads").copied().unwrap_or("nan,basic,fem,nan_grey,labor,fem_worn").split(',').collect();
             let heads: Vec<Doll> = who.iter().take(places).filter_map(|d| Doll::load(&format!("{dir}/{d}.doll"))).collect();
-            let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, clocks: Clocks { near: n("near", -999.0), stare: n("stare", -999.0), stood: 0.0, lost: n("lost", -999.0), empty: n("empty", -999.0), night: n("night", 0.0), rain: n("rain", 0.0) }, state: n("state", 0.0), ..Default::default() };
+            let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, clocks: Clocks { near: n("near", -999.0), stare: n("stare", -999.0), stood: 0.0, lost: n("lost", -999.0), empty: n("empty", -999.0), night: n("night", 0.0), rain: n("rain", 0.0) }, state: n("state", 0.0), show: [0, 1, 2, 3].map(|i| at(i)("show", 0.0) as u32), ..Default::default() };
             // (each is as large as it is, and of its own class)
             let like = |d: &Doll, name: &str| {
                 let c = d.corners(&d.figure.piece(bloom_mill::body::Part::Head));
@@ -379,7 +386,11 @@ fn main() {
                 for d in ["nan", "basic_worn", "labor", "fem", "nan_grey", "misc", "basic", "fem_worn", "nan_worn"] { for has in if d == "misc" || d == "labor" { vec![63u8] } else { vec![63u8, 15, 1] } { if let Some(q) = Doll::load(&format!("{dir}/{d}.doll")) { stock.push(block(&q.finer(0.07), has, 0.25, Affine3A::IDENTITY)); } } }
             }
             let kept = (0..n("kept", 0.0) as usize).map(|i| (!gaps.contains(&i) && !stock.is_empty()).then(|| (bloom_mill::dice::mix(i as u64 * 31 + 5) % stock.len() as u64) as usize)).collect();
-            let st = Stage { stock, kept, crew, rig, spec, heads, now, job, by, shows_user, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default() };
+            // (`wares`: what is made of people, out of the folder `$WARES`. `shelf=1`: the window of Pickup is full of it)
+            let wares: HashMap<u8, Doll> = std::env::var("WARES").ok().map(|w| station::cradle::WARES.iter().enumerate().filter_map(|(i, k)| Doll::load(&format!("{w}/{k}.doll")).or_else(|| Doll::load(&format!("{dir}/misc.doll")).filter(|_| station::customer_hands::size(i as u8 + 1) != station::customer_hands::Size::Small)).map(|d| (i as u8 + 1, d))).collect()).unwrap_or_default();
+            let of = |v: &[&str], i: u16| station::cradle::kind_of(v[(bloom_mill::dice::mix(i as u64 * 17 + 3) % v.len() as u64) as usize]);
+            let shelf: Vec<(u16, u8)> = if n("shelf", 0.0) < 0.5 { vec![] } else { (27..64u16).filter(|i| i % 7 != 3).map(|i| (i, if i < 39 { of(&["stick", "backbone", "helve", "stick", "latchkey"], i) } else { of(&["lantern", "lodestar", "hindsight", "lantern", "stitch", "valuer", "hindsight"], i) })).collect() };
+            let st = Stage { wares, shelf, stock, kept, crew, rig, spec, heads, now, job, by, shows_user, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default() };
             let times: Vec<f32> = match o.get("t") { Some(v) => v.split(',').filter_map(|v| v.parse().ok()).collect(), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };
             let (w, h) = o.get("size").and_then(|s| s.split_once('x')).map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap_or((620, 520));
             let cols = (n("cols", 3.0) as i32).min(times.len() as i32).max(1);
@@ -438,7 +449,7 @@ fn main() {
                 let now = Now { rate: 1.0, eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: 0.3, awake: 1.0, seed: 1, ..Default::default() };
                 let rails = rails(&rig, spec.house);
                 let fine = doll.as_ref().map(|d| d.finer(0.05));
-                let st = Stage { stock: vec![], kept: vec![], crew: vec![], rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
+                let st = Stage { wares: Default::default(), shelf: vec![], stock: vec![], kept: vec![], crew: vec![], rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
                 let eye = Eye { fov: 45.0, ..Eye::round(Vec3::new(0.0, m.view[0], 0.0), m.view[1], m.view[2], m.view[3] * n("far", 1.0)) };
                 let room = if o.get("light") == Some(&"plain") { Room::plain() } else { Room::works() };
                 let (mut q, _) = moment(&st, &doll, t, w, h, &eye, &room, false, false);

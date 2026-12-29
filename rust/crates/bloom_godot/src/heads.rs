@@ -367,7 +367,7 @@ impl One {
             heads: Default::default(),
             clocks: Clocks { night, rain, ..self.clocks },
             state: self.state,
-            beat: 0.0,
+            beat: 0.0, ..Default::default()
         };
         for (m, h) in now.heads.iter_mut().zip(&self.heads) {
             if let Some(h) = h {
