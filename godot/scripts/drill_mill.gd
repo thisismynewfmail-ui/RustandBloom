@@ -263,7 +263,7 @@ func _mill_limbs() -> void:
 		var q: Dictionary = b[go % mini(b.size(), 4)]
 		var side := Vector3(1.2, 0, 0).rotated(Vector3.UP, go * 1.3)
 		w.player_at(w.settle(q["at"] + side + Vector3(0, 0.6, 0)))
-		if await _on(q["tok"], 0, 1.2) and p.aimed.get("dist", 9.0) < 3.2:
+		if await _on(q["tok"], 0, 2.5) and p.aimed.get("dist", 9.0) < 3.2:
 			var on: String = q["where"]
 			_said("on %s: %s, %s" % [on, p.aimed["name"], p.aimed["sub"]])
 			await _press("use")
@@ -394,8 +394,8 @@ func _mill_cubes() -> void:
 	var up: Vector3 = w.head_of(on) - w.head_of(id)
 	d._check("the one stands on the other: %.2f m higher, %.2f m to the side" % [up.y, Vector2(up.x, up.z).length()], top and up.y > 0.25 and up.y < 0.9 and Vector2(up.x, up.z).length() < 0.5)
 	for who: int in [on, id]:
-		_look(w.head_of(who))
-		await d._wait(0.3)
+		# (into the middle of the block: the crown of whoever is in it is its upper edge)
+		await d._until(func(): _look(w.feet_of(who) + Vector3(0, 0.26, 0)); return int(p.aimed.get("id", 0)) == who, 3.0)
 		await _press("use")
 		if d._check("one can talk to each of them: %s" % w.person(who).get("name", ""), await d._until(d._shows.bind("meet"), 2.0) and game.screen.id == who):
 			await d._wait(1.0)
@@ -487,8 +487,11 @@ func _mill_sold() -> void:
 				await d._wait(0.3)
 			if d._check("they are weighed as what they are, and stand in the Store with a ticket on them", there):
 				var t: Dictionary = Array(w.works_store(lot)["things"]).filter(func(t): return t["id"] == id)[0]
+				d._check("nobody gets rich with that", t["asks"] > r["coins"])
+				var lies: Vector3 = w.works_spot(w.feet_of(id), true)
+				d._check("they stand on the floor of the shop, at %s" % lies, lies.y > 0.5 and lies.y < 2.0)
 				var back: Dictionary = w.works_buy(lot, t["key"])
-				d._check("one can have them back, for %.2f" % t["asks"], back.get("word", "x") == "" and await d._until(func(): return p.bears() == id, 3.0))
+				d._check("one can have them back, for %.2f: %s" % [t["asks"], back.get("said", "")], back.get("word", "x") == "" and await d._until(func(): return p.bears() == id, 3.0))
 	# ---- where androids are made
 	if p.bears() != id:
 		return

@@ -256,6 +256,10 @@ fn whoever_is_a_block_is_sold_as_one_and_is_who_they_were() {
     let s = st.store_there(l).into_iter().find(|s| s.stall.who == who).unwrap_or_else(|| panic!("they are not in the Store: {:?}", st.soc.where_it_hangs(who)));
     assert!(s.stall.board == "cubes" && s.stall.name == name && s.stall.lot == left.lot && s.on, "{s:?}");
     in_order(&st, l, &g);
+    // (on the floor of the shop, and not at the bottom of a well)
+    let q = st.soc.the_house_there(l).expect("a house").inverse().transform_point3(st.soc.p(who).at.into());
+    let (x0, z0, x1, z1) = crate::civ::own::mill::numbers::house(mill(&st, l).house).store;
+    assert!(q.x > x0 as f32 && q.x < x1 as f32 + 1.0 && q.z > z0 as f32 && q.z < z1 as f32 + 1.0 && (q.y - 1.0).abs() < 0.5, "they stand at {q}, and the shop is {:?}", (x0, z0, x1, z1));
     // ---- and back
     st.me().coins = 500.0;
     st.buys_there(l, s.stall.what).expect("they can be had");

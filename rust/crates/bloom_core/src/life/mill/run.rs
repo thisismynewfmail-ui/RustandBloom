@@ -522,7 +522,7 @@ impl Society {
         Some(self.the_house_there(l)? * q.at)
     }
     /// And from the house's.
-    fn the_house_there(&self, l: Place) -> Option<Affine3A> {
+    pub(super) fn the_house_there(&self, l: Place) -> Option<Affine3A> {
         Some(in_the_world(&self.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?.stand))
     }
     /// Where somebody is who wears such a docket, and which way they look: where the end of the neck is of whoever is only a head, and the soles of everybody else.

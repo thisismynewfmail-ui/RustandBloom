@@ -478,6 +478,8 @@ impl Stage {
         } else if self.lift(PLAYER, id).is_err() {
             let beside = near + glam::Quat::from_rotation_y(self.you.yaw) * Vec3::new(0.35, 0.1, -0.7);
             self.put_android(id, crate::droid::Berth::Free, beside);
+            // (they were at the other end of the shop, and have been brought over the counter: now they are within reach)
+            let _ = self.lift(PLAYER, id);
         }
     }
     /// How a part in the Store goes on whoever stands beside one: it is held against them, and is not bought by that. In which socket, and what one sees.
