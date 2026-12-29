@@ -342,6 +342,7 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
         "rasp" => &[("arm.on.mill.keys", [0.0, 1.8, 1.2], 0.25, 1.2)],
         "harp" => &[("arm.on.mill.wires", [0.0, 2.6, 0.9], 0.35, 1.2)],
         "saddler" => &[("arm.on.mill.reels", [0.0, 2.6, 1.0], 0.30, 1.1)],
+        "clasp" => &[("arm.on.mill.clockwork", [0.05, 0.97, 1.2], 0.35, 0.8), ("arm.on.mill.lungs", [0.0, 3.4, 0.8], 0.18, 0.7)],
         "copyist" => &[("arm.on.mill.copy.stir", [-1.05, 0.9, -0.45], 0.5, 1.0), ("arm.on.mill.copy.lungs", [0.0, 2.6, 1.9], 0.5, 1.1)],
         "rebuild" => &[("arm.on.mill.mains", [-1.8, 1.0, 1.4], 0.4, 1.0)],
         "scullery" => &[("arm.on.mill.boil", [0.0, 0.9, 0.8], 0.8, 1.0)],

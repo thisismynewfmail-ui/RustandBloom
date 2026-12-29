@@ -48,6 +48,7 @@ pub const ONCE: &[&str] = &[
     "beak", "envelope", "bones", "umbrella", "furl", "sheeted", "tack", "stroke1", "spoke", "clicked", "awl", "gore",
     "tock", "monday", "tuesday", "teeth", "gulp",
     "littledoor", "halves", "hat", "card", "burin",
+    "grasp", "kilos", "pinned", "torch", "nine", "across", "lampdown", "stands", "sits",
 ];
 /// The same from a long way off, at half the rate.
 pub const FAR: &[&str] = &[
@@ -66,6 +67,7 @@ pub const ON: &[&str] = &[
     "watches",
     "coals",
     "turntable", "rainpane",
+    "planks", "revolve",
 ];
 /// Other words for the same.
 const ALSO: &[(&str, &str)] = &[

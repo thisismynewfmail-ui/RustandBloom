@@ -101,13 +101,15 @@ pub fn pick(from: &[&[Line]], who: Voice, about: &str, temper: Temper, k: &Known
             Some((w, t))
         }).collect()
     };
-    let new = |v: &Vec<(f32, String)>| v.iter().any(|q| !said(&q.1));
+    // (a number, a word that has to be said to everybody: whatever begins with `=` is said as often as it comes)
+    let over = about.starts_with('=');
+    let new = |v: &Vec<(f32, String)>| v.iter().any(|q| over || !said(&q.1));
     let mut v = good(0.0);
     // (somebody has to say something, and nobody has written anything for the like of them; or it has all been said)
     if !new(&v) { v = good(0.1); }
     // (then they say nothing. One does not hear the same thing twice in five minutes)
     if !new(&v) { return None; }
-    v.retain(|q| !said(&q.1));
+    v.retain(|q| over || !said(&q.1));
     let w: Vec<f32> = v.iter().map(|q| q.0).collect();
     Some(v.swap_remove(r.weighted(&w)).1)
 }
@@ -283,11 +285,26 @@ impl Society {
                 let soft = matches!(s.about, "gills" | "loosens") || t == Temper::Soft;
                 (hands, t, vec![own, CREW], self.at_the_gate(l, g, s.st, self.known_at_work(l, hands, s.victim)), to, if soft { 0.22 } else if t == Temper::Keen { 0.62 } else { 0.48 })
             }
+            // (in the great works there is not somebody built into everything: there it is said by whoever works it, or stands next door)
+            Voice::Head if bloom_mill::pulse::GREAT.contains(&make) && !self.works.mills.at(l)?.built.iter().any(|b| b.0 == s.st) => {
+                let id = Some(s.hands).filter(|i| up(*i)).unwrap_or_else(|| self.stands_next_door(l, make));
+                if !up(id) { return None; }
+                let t = self.works.mills.at(l)?.hand(id).map_or_else(|| super::crew::takes_to_it(self.p(id)).0.temper(), |h| h.ways.bent.temper());
+                (id, t, vec![own], self.at_the_gate(l, g, s.st, self.known_at_work(l, id, s.victim)), s.victim, 0.48)
+            }
             Voice::Head => {
                 let id = self.works.mills.at(l)?.built.iter().filter(|b| b.0 == s.st).map(|b| b.2).find(|i| up(*i))?;
                 let (bent, _) = super::crew::takes_to_it(self.p(id));
                 (id, bent.temper(), vec![own], self.at_the_gate(l, g, s.st, self.known_at_work(l, id, s.victim)), s.victim, 0.55)
             }
+            // (whoever has signed for the one who sits there, if they have come and stand there. It is their name at the foot of the page)
+            Voice::Owner => {
+                let by = self.works.mills.at(l)?.lots.iter().rev().find(|t| t.who == s.victim).map_or(0, |t| t.by);
+                let id = Some(a.guest).filter(|i| up(*i) && (by == 0 || by == *i))?;
+                (id, Temper::Any, vec![own], self.known_at_work(l, id, s.victim), s.victim, 0.45)
+            }
+            // (at the lamp where somebody goes over a bead at a time it is she herself, out of the thing on the cloth: as small as that)
+            Voice::Second if make == "crossing" && up(s.victim) => (s.victim, manner(self.p(s.victim), inside.as_ref()), vec![own], self.known_there(l, s.victim, &a, s.hands), 0, 0.20),
             Voice::Second => {
                 let m = self.works.mills.at(l)?;
                 let id = m.works.flow.posts.get(s.st as usize)?.run.as_ref()?.toks.iter().filter_map(|t| m.works.flow.get(*t)?.c.who()).find(|i| *i != s.victim && up(*i))?;
@@ -687,6 +704,14 @@ mod tests {
                 }
             }
         }
+    }
+    /// Except what has to be said to everybody: a number, "open", "what are you called".
+    #[test]
+    fn a_number_is_said_as_often_as_it_comes() {
+        const COUNTS: &[Line] = &[Line { who: Voice::Head, about: "=one", temper: Temper::Any, text: "One." }, Line { who: Voice::Head, about: "one", temper: Temper::Any, text: "That is one." }];
+        let (mut r, k) = (Rng::new(5), known());
+        for _ in 0..12 { assert_eq!(pick(&[COUNTS], Voice::Head, "=one", Temper::Exact, &k, &|_| true, &mut r).as_deref(), Some("One.")); }
+        assert_eq!(pick(&[COUNTS], Voice::Head, "one", Temper::Exact, &k, &|_| true, &mut r), None);
     }
     /// Nobody says what they do not know.
     #[test]

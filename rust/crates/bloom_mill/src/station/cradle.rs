@@ -5,8 +5,8 @@
 //! Seven ribs rise out of the keel and meet over it in a ring, like two hands laid together, as long as it travels. When it has been set down they fall open, and cross before it and behind it
 //! like the legs of a trestle.
 //!
-//! A machine that works over such a table has one of its own (parts called `cradle.*`), as those that take whole people have a dock: [`build`] last in `build`, [`habit`] in the habit, and in
-//! the score [`Table::comes`] first and [`Table::goes`] last. The one on the way is not drawn meanwhile. It comes in at [`GATE`], stands about [`AT`], and leaves at [`AWAY`]; how long it
+//! A machine that works over such a table has one of its own (parts called `cradle.*`), as those that take whole people have a dock: [`build`] first of all in `build`, for what
+//! a hand goes to has to be made before the hand; [`habit`] in the habit; and in the score [`Table::comes`] first and [`Table::goes`] last. The one on the way is not drawn meanwhile. It comes in at [`GATE`], stands about [`AT`], and leaves at [`AWAY`]; how long it
 //! takes for that is always the same ([`COMES`], [`GOES`]), so that whoever writes a score can count from the moment at which it stands.
 //!
 //! x: the street is at -, the fire at +; the hall, from where one looks on, at -z. All places in here are measured from the floor under the middle of it.
@@ -16,8 +16,8 @@ use crate::body::{Held, Part, FINGERS, J, THUMB, WRIST};
 use crate::dice::stir;
 use crate::kit::{Cast, Id, F, P3};
 use crate::paint::{Ramp, Rgba, Stuff, Tile, Weave};
-use crate::rig::{Cord, Join, Spot};
-use crate::score::{Deed, Dof, Ease, Limb, Share, What};
+use crate::rig::{Cord, Join, Spot, Way};
+use crate::score::{Deed, Dof, Ease, Hand, Limb, Share, What};
 use crate::stuff as S;
 use glam::{Affine3A, Mat3, Quat};
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -64,6 +64,8 @@ pub const CHAIR: P3 = [0.52, 0.16, 0.0];
 const STOOL: f32 = 0.33;
 /// What the ribs meet in: over the heavier end, or it would hang askew.
 const RING: P3 = [0.28, 2.06, 0.0];
+/// How far it goes up to be the lamp over the cloth, where the machine has none.
+const HANGS: f32 = 0.85;
 /// The ribs: where each comes out of the keel, where it bends, and where its tip comes to stand on the floor when it has fallen open. Two before the table, so that one sees who sits there; four
 /// behind it; and the last one behind the chair, where it is one of its legs. (Where they bend is lower than the cloth: once it stands open there is nothing over the table.)
 const RIBS: [[P3; 3]; 7] = [
@@ -111,6 +113,13 @@ pub mod with {
 /// two hands the second is the first one's fellow. (The bends are those of 73, 5.3: the game writes them on the page of the thing.)
 #[derive(Clone, Copy, Debug)]
 pub struct Lies { pub at: P3, pub turn: Quat, pub share: Share, pub bend: [f32; 4], pub hands: u8 }
+/// How far down an arm (its upper part so long, and its lower) that joint is: a drawing of the finished thing has its origin at the shoulder, whatever of the arm there is in it, and is laid so far back.
+pub fn below_the_shoulder(kind: u8, upper: f32, fore: f32) -> f32 {
+    let l = lies(kind);
+    if l.hands == 0 { return 0.0; }
+    match l.share { Share::Lower => upper, Share::Hand => upper + fore, _ => 0.0 }
+}
+/// How a thing of that kind lies there. (A drawing that has no limb in it has its origin where whoever has it on them has theirs, or in its own middle.)
 pub fn lies(kind: u8) -> Lies {
     // (a limb that lies along the table, its hand to the street and its palm up; the same on its side)
     let along = Quat::from_rotation_z(-FRAC_PI_2);
@@ -122,17 +131,26 @@ pub fn lies(kind: u8) -> Lies {
         "longeye" => l([0.10, y + 0.01, 0.0], along, Share::All, [0.0, 0.0, 12.0, 30.0], 1),
         // (the shoulders at the street, where the crank is, and the hands round the collar before whoever sits there; the right arm at the wall)
         "roadster" => l([-0.45, y + 0.02, 0.045], Quat::from_mat3(&Mat3::from_cols(Vec3::Z, Vec3::NEG_X, Vec3::NEG_Y)), Share::All, [4.0, 12.0, 80.0, 55.0], 2),
-        "helve" => l([0.12, y, 0.0], side, Share::All, [0.0, 0.0, 88.0, 60.0], 1),
+        // (its two blades stand out to both sides)
+        "helve" => l([0.12, y + 0.08, 0.0], along, Share::All, [0.0, 0.0, 88.0, 60.0], 1),
         "latchkey" => l([-0.10, y, 0.0], along, Share::Hand, [0.0, 0.0, 10.0, 40.0], 1),
         "stitch" => l([-0.17, y + 0.10, 0.0], Quat::from_rotation_z(-0.35), Share::Hand, [0.0, -35.0, 48.0, 46.0], 1),
         "stick" => l([0.12, y, 0.0], along, Share::All, [0.0, -62.0, 30.0, 25.0], 1),
         "brolly" => l([-0.10, y, 0.0], along, Share::Hand, [0.0, 90.0, 30.0, 25.0], 1),
-        "lantern" => l([-0.17, y + 0.005, 0.0], Quat::from_rotation_z(std::f32::consts::PI), Share::Hand, [0.0, 20.0, 35.0, 20.0], 2),
+        // (their wrists are bent by twenty, and its foot is to lie flat)
+        "lantern" => l([-0.17, y + 0.05, 0.0], Quat::from_rotation_z(160f32.to_radians()), Share::Hand, [0.0, 20.0, 35.0, 20.0], 2),
         "doorward" => l([-0.02, y, 0.0], along, Share::Lower, [0.0, 0.0, 40.0, 40.0], 1),
         "nightwatch" => l([0.10, y, 0.0], side, Share::All, [35.0, 0.0, 84.0, 60.0], 1),
         "wireless" => l([0.10, y, 0.0], side, Share::All, [30.0, 25.0, 50.0, 45.0], 1),
         "journeyman" => l([0.10, y, -0.08], side, Share::All, [80.0, 0.0, 60.0, 50.0], 2),
         "burden" => l([-0.10, y, -0.10], along, Share::Hand, [0.0, 0.0, 60.0, 40.0], 2),
+        // (on its straps, the plate up; the two pairs of cuffs hang over the edges before and behind)
+        "shellback" => l([-0.17, y + 0.16, 0.0], Quat::from_rotation_y(FRAC_PI_2) * Quat::from_rotation_x(FRAC_PI_2), Share::All, [0.0; 4], 0),
+        "backbone" => l([0.26, y + 0.015, 0.0], along, Share::All, [0.0; 4], 0),
+        // (her eyes to whoever is in the cup)
+        "hindsight" => l([-0.17, y + 0.08, 0.0], Quat::from_rotation_y(-FRAC_PI_2), Share::All, [0.0; 4], 0),
+        "valuer" => l([-0.17, y + 0.08, 0.0], Quat::IDENTITY, Share::All, [0.0; 4], 0),
+        "lodestar" => l([-0.17, y - 0.013, 0.0], Quat::IDENTITY, Share::All, [0.0; 4], 0),
         _ => l([-0.17, y, 0.0], Quat::IDENTITY, Share::All, [0.0; 4], 0),
     }
 }
@@ -166,6 +184,8 @@ pub fn sits(tall: f32) -> Sitting {
         chair: tall < 2.45,
     }
 }
+/// Where the table ends, on their side.
+const EDGE: f32 = 0.19;
 /// How high what their feet stand on is.
 const REST: f32 = 0.185;
 /// Whoever sits there looks to the street, and she in her cup to the fire.
@@ -233,7 +253,7 @@ pub(super) fn fine(k: &mut Bench, c: [Vec3; 4], out: Vec3, w: i32, h: i32, m: St
 fn alone(k: &mut Bench, s: &Spec) {
     make(k, s, [0.0; 3]);
 }
-/// Put one into a machine that works over it, about [`AT`]. Call it last: its lamp comes after all the others, and so do its parts.
+/// Put one into a machine that works over it, about [`AT`]. Call it first of all: a hand can go only to what was made before it.
 pub fn build(k: &mut Bench, s: &Spec) {
     build_at(k, s, AT);
     k.socket("in", GATE, [-1.0, 0.0, 0.0]);
@@ -538,7 +558,76 @@ fn sheet(t: &mut Tile) {
 /// Call it in a machine's habit. With nothing going on in the machine there is no table in it; and of all that is only there sometimes nothing is there.
 pub fn habit(rig: &Rig, p: &mut Pose, n: &Now) {
     lives(rig, p, n);
-    if n.t.is_none() { for b in ["cradle", "cradle.ring", "cradle.trolley"] { p.grow[rig.bone(b) as usize] = Vec3::splat(GONE); } }
+    if n.t.is_none() {
+        for b in ["cradle", "cradle.ring", "cradle.trolley"] { p.grow[rig.bone(b) as usize] = Vec3::splat(GONE); }
+        if let Some(l) = lamp_on(rig, "cradle.ring") { p.lamp[l] = 0.0; }
+        for l in ["cradle.over", "cradle.idle"].into_iter().filter_map(|b| lamp_on(rig, b)) { p.lamp[l] *= LOW + 0.05 * stir(n.clock * 5.0, n.seed as u64 ^ 11); }
+    }
+}
+/// What a machine at the table practises by itself, one thing after another (`act`, each so many seconds long), over a habit that has said how everything is at rest. It takes breath first: where one table
+/// comes after the other there is no time for such things. When there is work it lets go of what it is at within a second; but whatever is `heavy` (a door, a wheel) takes its time over that, and over
+/// beginning again. (In the score those are [`cradle::heavy`].)
+#[allow(clippy::too_many_arguments)]
+pub fn practises(rig: &Rig, s: &Spec, p: &mut Pose, n: &Now, id: &str, secs: f32, heavy: &[&str], act: &dyn Fn(&mut Score, u64)) {
+    let mut m = *n;
+    // (`empty` below nought: somebody is in it, and so many seconds, and one, there had been nobody before: `Now::clocks`)
+    match n.t {
+        Some(_) => if n.clocks.empty < -1.0 && -1.0 - n.clocks.empty < BREATH { return },
+        None if n.clocks.empty >= 0.0 => { if n.clocks.empty < BREATH { return } m.clocks.empty -= BREATH; }
+        None => {}
+    }
+    let still = p.clone();
+    porter_idle::plays(rig, s, p, &m, id, secs, act, &|_| {});
+    if heavy.is_empty() { return; }
+    // ---- how far what is heavy has got away from it, or into it; and to what: where it stood when there was work, and where it is going to stand once it has caught up. For if that went on turning
+    // meanwhile, there would be a moment at which the other way round is the shorter one
+    let (far, run) = match n.t {
+        Some(t) => (1.0 - since(t, WEIGHS, 1.0), n.run - t),
+        None if m.clocks.empty >= 0.0 => (since(m.clocks.empty, WEIGHS, 1.0), n.run + (WEIGHS - m.clocks.empty).max(0.0)),
+        None => (1.0, n.run),
+    };
+    if far <= 0.0 || far >= 1.0 && n.t.is_none() { return; }
+    let mut q = still.clone();
+    idle::acts(rig, s, &mut q, &Now { run, ..m }, id, secs, act);
+    for b in heavy { let i = rig.bone(b) as usize; p.turn[i] = still.turn[i].slerp(q.turn[i], far); }
+}
+/// A hand of the machine's comes round an arm of theirs that runs `along` where it takes it: this turns it so that the arm lies across its palm, its fingers on the side of the hall. (Where it goes is
+/// for whoever calls it, and so is how far it shuts: [`GRIP`].)
+pub fn round_an_arm(s: &mut Score, rig: &Rig, h: &Hand, long: f32, there: Vec3, way: Vec3, along: Vec3) {
+    let way = way.normalize_or(Vec3::NEG_Y);
+    let deg = crate::phrases::across_palm(rig, h.arm, there, way, along, Vec3::NEG_Z);
+    // (never the long way round)
+    let was = s.rolled_to(h.arm);
+    s.point(h, Way::Dir(way), long);
+    s.roll(h, deg + 360.0 * ((was - deg) / 360.0).round(), long, Ease::Soft);
+}
+/// So far open is a hand of the machine's that has an arm in it: shut further, its fingers would meet in the middle of it.
+pub const GRIP: f32 = 0.27;
+/// How long what is heavy takes to come home when there is work, in seconds; and how long it is quiet after a table has gone, before it begins to practise.
+const WEIGHS: f32 = 4.0;
+const BREATH: f32 = 3.0;
+/// Such a part belongs to the score as every other that is [`Score::mine`]; but it is let come home first. In the end it has to stand as it stood.
+pub fn heavy(s: &mut Score, b: Id) {
+    s.over_from(b, 0.0, WEIGHS + 0.2);
+}
+/// How low the lamp of a machine burns while nobody sits there.
+const LOW: f32 = 0.50;
+/// A shade on a cord, for a machine that has no light of its own; and it is for the machine to see that there is something for the cord to hang from, and that it hangs in nobody's way. It burns low as long as there
+/// is no table. `works`: this is the one that the work is done by, and it is lit as the table is opened, while the table's own goes up and out of the way ([`Table::comes`]), and the other way round when it goes ([`Table::goes`]).
+/// Otherwise it goes out for that long, and the table's own stays over the cloth. So there is never more than one alight.
+pub fn lamp(k: &mut Bench, s: &Spec, at: P3, cord: f32, reach: f32, works: bool) {
+    let black = s.house == 1;
+    k.tube([at[0], at[1] + 0.045, at[2]], [at[0], at[1] + cord, at[2]], 0.009, 5, S::HOSE);
+    k.part(if works { "cradle.over" } else { "cradle.idle" }, at, |k| {
+        k.lathe([0.0, 0.055, 0.0], [0.0, -1.0, 0.0], &[[0.020, 0.0], [0.032, 0.028], [0.126, 0.086], [0.138, 0.118]], 11, if black { S::PLATE_DARK } else { S::ENAMEL_GREEN });
+        k.lathe([0.0, -0.030, 0.0], [0.0, -1.0, 0.0], &[[0.034, 0.0], [0.046, 0.032], [0.014, 0.060]], 8, if black { S::LAMP_COLD } else { S::LAMP_AMBER.dyed(0xFFE2B4, 0.7).lit(1.2) });
+        k.lamp([0.0, -0.15, 0.0], if black { [0.62, 0.82, 1.0] } else { [1.0, 0.76, 0.45] }, reach);
+    });
+}
+/// Which lamp of the machine is on such a part.
+pub(super) fn lamp_on(rig: &Rig, part: &str) -> Option<usize> {
+    let r = rig.has(part)?;
+    rig.lamps.iter().position(|l| l.bone == r)
 }
 fn lives_alone(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     lives(rig, p, n);
@@ -559,11 +648,7 @@ fn lives(rig: &Rig, p: &mut Pose, n: &Now) {
     p.turn(rig.bone("cradle.neck"), Vec3::Z, stir(n.clock * 0.31, s ^ 3) * 0.9);
     p.turn(rig.bone("cradle.nod"), Vec3::Z, stir(n.clock * 0.42, s ^ 5) * 1.6);
     p.turn(rig.bone("cradle.nod"), Vec3::X, stir(n.clock * 0.37, s ^ 7) * 1.4);
-    if let Some(l) = lamp(rig) { p.lamp[l] *= 0.92 + 0.08 * stir(n.clock * 6.0, s ^ 9); }
-}
-fn lamp(rig: &Rig) -> Option<usize> {
-    let r = rig.has("cradle.ring")?;
-    rig.lamps.iter().position(|l| l.bone == r)
+    if let Some(l) = lamp_on(rig, "cradle.ring") { p.lamp[l] *= 0.92 + 0.08 * stir(n.clock * 6.0, s ^ 9); }
 }
 
 // ------------------------------------------------------------------------------------------------ in a score
@@ -587,6 +672,8 @@ pub struct Table {
     pub loops: Id,
     pub cup_cloth: Id,
     pub chair_cloth: Id,
+    /// the machine has nothing to work by: the table's own lamp stays over the cloth
+    pub lit: bool,
     ribs: [Id; 7],
     tips: [Id; 7],
     /// where its middle stands in this machine
@@ -609,10 +696,16 @@ impl Table {
         Table {
             root: b("cradle"), ring: b("cradle.ring"), trolley: b("cradle.trolley"), neck: b("cradle.neck"), nod: b("cradle.nod"), lock: b("cradle.lock"), chair: b("cradle.chair"), stool: b("cradle.seat"),
             collar: b("cradle.collar"), laid: b("cradle.laid"), sheet: b("cradle.sheet"), straps: [b("cradle.strap.l"), b("cradle.strap.r")], loops: b("cradle.loop"), cup_cloth: b("cradle.cloth.cup"), chair_cloth: b("cradle.cloth.chair"),
+            // (the small one under somebody's chin does not count)
+            lit: rig.lamps.iter().all(|l| l.reach < 2.5 || ["cradle.ring", "cradle.idle"].iter().any(|n| rig.has(n) == Some(l.bone))),
             ribs: std::array::from_fn(|i| b(&format!("cradle.rib{i}"))), tips: std::array::from_fn(|i| b(&format!("cradle.tip{i}"))),
             at: rig.bones[b("cradle") as usize].rest.translation.into(), sits: sits(j.tall), she: has(Part::Head), trunk: has(Part::Torso), arms: [has(Part::Torso) && has(Part::ArmL), has(Part::Torso) && has(Part::ArmR)],
             temper: j.temper(crate::dice::Dice::new(j.seed ^ 0x7E3).f()), stop: j.place, tall: j.tall,
         }
+    }
+    /// The same table, as if she were there or not, and what she was. (For whatever asks after them: while she is whole, or somewhere else, there is nobody in the cup.)
+    pub fn with(&self, she: bool, trunk: bool) -> Table {
+        Table { she, trunk, ..*self }
     }
     /// A place on it, measured from the floor under its middle.
     pub fn on(&self, p: P3) -> Spot {
@@ -707,11 +800,34 @@ impl Table {
         let (s, c) = deg.to_radians().sin_cos();
         (deg, self.sits.seat + Vec3::new(-s * 0.262 * k, c * 0.262 * k, 0.0))
     }
+    /// How far up their elbows have to be while they lean over so far, so that no arm of theirs that lies on the cloth goes through the edge of the table ([`Score::elbows`]).
+    pub(super) fn elbows_up(&self, deg: f32) -> f32 {
+        let k = self.k();
+        let b = crate::body::Build::of(self.tall);
+        let (u, f) = (b.long(J::ShoulderR, J::ElbowR), b.long(J::ElbowR, J::WristR));
+        let (sn, c) = deg.to_radians().sin_cos();
+        // (the one at the wall is the same, the other way round)
+        let (root, up, back) = (self.sits.seat + Vec3::new(-sn * 0.381 * k, c * 0.381 * k, 0.206 * k), Vec3::new(-sn, c, 0.0), Vec3::new(c, sn, 0.0));
+        let wrist = self.sits.wrists[0];
+        let over = |far: f32| {
+            let (e, w) = crate::body::two(root, wrist, u, f, back + Vec3::Z * (0.4 + 0.5 * far) + up * (1.5 * far - 0.2));
+            // (where the forearm comes in over the edge; or the elbow itself, if that is over the cloth)
+            let p = if e.x > EDGE { w.lerp(e, ((EDGE - w.x) / (e.x - w.x).max(1e-3)).clamp(0.0, 1.0)) } else { e };
+            p.y > FELT[1] + 0.030 * k || p.z.abs() > 0.40
+        };
+        (0..=20).map(|i| i as f32 * 0.05).find(|i| over(*i)).unwrap_or(1.0)
+    }
+    /// Which way an elbow of theirs goes (0 the left one) while they lean over so far.
+    pub(super) fn elbow_goes(&self, side: usize, deg: f32) -> Vec3 {
+        let (far, (sn, c)) = (self.elbows_up(deg), deg.to_radians().sin_cos());
+        Vec3::new(c, sn, 0.0) + Vec3::Z * if side == 0 { 0.4 + 0.5 * far } else { -0.4 - 0.5 * far } + Vec3::new(-sn, c, 0.0) * (1.5 * far - 0.2)
+    }
     /// They lean over so far, or sit up again (0).
     pub fn leans_over(&self, s: &mut Score, t: f32, long: f32, deg: f32) -> f32 {
         if !self.trunk { return t; }
         let k = self.k();
         let (sn, c) = deg.to_radians().sin_cos();
+        s.elbows(0, t, long, self.elbows_up(deg), Ease::Soft);
         s.pin(0, J::Chest, t, long, self.on((self.sits.seat + Vec3::new(-sn * 0.262 * k, c * 0.262 * k, 0.0)).into()), 1.0, Ease::Soft)
     }
     /// A hand of theirs goes to a place over the table, off the cloth and from under its strap, and they lean after it as far as they have to. `at`: where the wrist is to be, measured as the
@@ -749,6 +865,123 @@ impl Table {
         s.go(self.chair, Dof::RY, t, long, deg, Ease::Soft)
     }
 
+    // ------------------------------------------------------------- what may go wrong in between (`cradle_asks::goes_wrong` chooses)
+
+    /// The lamp that burns over the cloth while the table stands, if it is one of those that belong to it.
+    pub fn alight(&self, rig: &Rig) -> Option<usize> {
+        lamp_on(rig, if self.lit { "cradle.ring" } else { "cradle.over" })
+    }
+    /// The light goes down to a thread, comes, goes; and for as long as it is away everybody in the hall listens.
+    pub fn gutters(&self, s: &mut Score, rig: &Rig, t: f32, lamp: Option<usize>) {
+        let Some(l) = lamp.or_else(|| self.alight(rig)) else { return };
+        let at = self.on([-0.17, 1.60, 0.0]);
+        let dark = s.dice.range(0.40, 0.85);
+        for (a, long, v) in [(0.0, 0.05, 0.12), (0.13, 0.04, 0.80), (0.24, 0.05, 0.03), (0.24 + dark, 0.05, 1.10), (0.38 + dark, 0.06, 0.40), (0.52 + dark, 0.35, 1.0)] { s.lamp(l, t + a, long, v); }
+        s.sound(t, "arm.mill.crackle", at, 0.35, 0.9);
+        s.sound(t + 0.24 + dark, "arm.mill.relay", at, 0.35, 1.0);
+        s.cue(t + 0.3, What::Dread(0.15));
+        if self.she { for e in 0..2 { s.lid(0, e, t + 0.30, 0.12, Some(1.25)); s.lid(0, e, t + 1.5 + 0.08 * e as f32, 0.35, None); } }
+    }
+    /// A hand comes out from under its strap, goes up to where she used to be, and feels for her: beside, and over it, and round the rim. Then it lies down again.
+    pub fn feels(&self, s: &mut Score, side: usize, t: f32) {
+        let (k, x, w) = (self.k(), if side == 0 { -1.0f32 } else { 1.0 }, [J::WristL, J::WristR][side]);
+        let near = |a: f32, b: f32, c: f32| Spot::limb(J::Neck, [a * x * k, b * k, c * k]);
+        let l = Limb::On(0, side);
+        self.strap(s, side, t, 0.12, false);
+        s.palm(0, side, t + 0.1, 0.8, Some(Vec3::new(0.0, 0.0, x)));
+        for (j, v) in [(WRIST, 6.0), (FINGERS, 10.0), (THUMB, 8.0)] { s.bends(l, j, t + 0.1, 0.6, Some(v), Ease::Soft); }
+        s.pin(0, w, t + 0.12, 0.95, near(0.19, 0.08, -0.05), 1.0, Ease::Soft);
+        // (it goes right through where she was)
+        s.pin(0, w, t + 1.20, 0.42, near(0.06, 0.15, -0.07), 1.0, Ease::Stalk);
+        s.pin(0, w, t + 1.75, 0.40, near(0.15, 0.17, -0.01), 1.0, Ease::Soft);
+        s.pin(0, w, t + 2.30, 0.55, near(0.125, 0.015, -0.065), 1.0, Ease::Soft);
+        s.bends(l, FINGERS, t + 2.60, 0.3, Some(46.0), Ease::Soft);
+        s.sound(t + 2.85, "arm.mill.tap3", near(0.05, 0.0, -0.04), 0.22, 1.5);
+        s.sees(0, t + 0.7, Some(self.over_there()));
+        self.lies(s, side, t + 3.75, 1.15);
+    }
+    /// Where a hand of theirs can take hold of their other arm, whose wrist is held there while they lean over so far (all of it as the table is measured); if it can.
+    pub fn within(&self, side: usize, wrist: Vec3, leans: f32) -> Option<Vec3> {
+        let k = self.k();
+        let (sn, c) = leans.to_radians().sin_cos();
+        // (their left is at the wall)
+        let shoulder = |i: usize| self.sits.seat + Vec3::new(-sn * 0.381 * k, c * 0.381 * k, if i == 0 { 0.206 * k } else { -0.206 * k });
+        let up = (shoulder(1 - side) - wrist).normalize_or(Vec3::X);
+        [0.07f32, 0.10, 0.13, 0.16].into_iter().map(|o| wrist + up * o * k + Vec3::Y * 0.045 * k).find(|p| p.distance(shoulder(side)) < 0.440 * k)
+    }
+    /// One hand comes out from under its strap and holds on to the other arm, as one holds on to somebody who is being taken away; until its fingers let go, one after another.
+    pub fn holds_on(&self, s: &mut Score, side: usize, t: f32, wrist: Vec3, leans: f32) {
+        let Some(at) = self.within(side, wrist, leans) else { return };
+        let (l, w) = (Limb::On(0, side), [J::WristL, J::WristR][side]);
+        self.strap(s, side, t, 0.12, false);
+        s.pin(0, w, t + 0.12, 0.55, Spot::On(self.root, at + Vec3::Y * 0.10), 1.0, Ease::Soft);
+        s.pin(0, w, t + 0.68, 0.16, Spot::On(self.root, at), 1.0, Ease::Hit);
+        s.palm(0, side, t + 0.12, 0.5, Some(Vec3::NEG_Y));
+        s.bends(l, FINGERS, t + 0.15, 0.4, Some(4.0), Ease::Soft);
+        s.shuts(l, t + 0.80, 0.16, 62.0, 44.0, Ease::Hit);
+        s.sound(t + 0.86, "arm.mill.grasp", Spot::On(self.root, at), 0.40, 1.25);
+        s.cue(t + 0.9, What::Hurt(0.1));
+        // (it pulls. Nobody is holding anything that would give)
+        for i in 0..3 { let u = t + 1.25 + 0.42 * i as f32; s.pin(0, w, u, 0.09, Spot::On(self.root, at + Vec3::new(0.014, 0.010, 0.0)), 1.0, Ease::Out); s.pin(0, w, u + 0.11, 0.18, Spot::On(self.root, at), 1.0, Ease::Soft); }
+        s.sees(0, t + 0.5, Some(Spot::On(self.root, at)));
+        for (i, v) in [48.0f32, 30.0, 12.0].into_iter().enumerate() { s.bends(l, FINGERS, t + 2.55 + 0.30 * i as f32, 0.12, Some(v), Ease::Snap); s.sound(t + 2.60 + 0.30 * i as f32, "arm.mill.finger", Spot::On(self.root, at), 0.18, 1.0 + 0.1 * i as f32); }
+        self.lies(s, side, t + 3.45, 0.75);
+    }
+    /// The lock under her cup slips, and she nods, as if she had dropped off; and is wound up again, a tooth at a time.
+    pub fn nods(&self, s: &mut Score, rig: &Rig, t: f32) {
+        let deg = s.dice.range(17.0, 25.0);
+        s.go(self.nod, Dof::RZ, t, 0.20, -deg, Ease::Drop);
+        s.sound(t, "arm.mill.slip", self.cup(rig), 0.45, 1.1);
+        s.sound(t + 0.19, "arm.mill.joint", self.cup(rig), 0.30, 1.3);
+        for e in 0..2 { s.lid(0, e, t + 0.14, 0.10, Some(1.25)); s.lid(0, e, t + 1.3, 0.4, None); }
+        for i in 0..4 {
+            let u = t + 1.15 + s.dice.range(0.40, 0.46) * i as f32;
+            s.go(self.nod, Dof::RZ, u, 0.13, -deg * (1.0 - (i + 1) as f32 / 4.0), Ease::Snap);
+            s.sound(u + 0.05, "arm.mill.pawl", self.cup(rig), 0.30, 0.95 + 0.06 * i as f32);
+        }
+    }
+    /// Their heels on the rest, one and the other, and the strap over them has to put up with it.
+    pub fn drums(&self, s: &mut Score, t: f32, has: u8) {
+        let feet: Vec<usize> = [Part::LegL, Part::LegR].iter().enumerate().filter(|(_, p)| has & p.bit() != 0).map(|(i, _)| i).collect();
+        let mut u = t;
+        let mut i = s.dice.below(2);
+        while u < t + 1.9 {
+            let f = feet[i % feet.len()];
+            let (j, at) = ([J::AnkleL, J::AnkleR][f], self.sits.ankles[f]);
+            let (high, loud) = (s.dice.range(0.025, 0.055), s.dice.range(0.22, 0.40));
+            s.pin(0, j, u, 0.08, Spot::On(self.root, at + Vec3::Y * high), 1.0, Ease::Out);
+            s.pin(0, j, u + 0.09, 0.06, Spot::On(self.root, at), 1.0, Ease::Hit);
+            s.sound(u + 0.14, "arm.mill.sole", Spot::On(self.root, at), loud, 1.0);
+            u += s.dice.range(0.17, 0.34);
+            i += 1;
+        }
+    }
+    /// One of the nine arcs at the collar: everything over there shuts at once, and she knows nothing of it.
+    pub fn arcs(&self, s: &mut Score, t: f32, g: super::cradle_asks::Gap) {
+        let neck = Spot::limb(J::Neck, [0.0, 0.02, -0.03]);
+        s.fx(t, 0.28, crate::score::Fx::Crackle, neck, [0.0, 1.0, 0.0], 0.9);
+        s.sound(t, "arm.mill.spark", neck, 0.45, 1.0);
+        s.cue(t, What::Hurt(0.15));
+        for side in 0..2 {
+            if !(g.hands[side] && self.arms[side]) { continue; }
+            let l = Limb::On(0, side);
+            for (j, v) in [(FINGERS, 88.0), (THUMB, 55.0)] { s.bends(l, j, t, 0.06, Some(v), Ease::Hit); }
+            for (j, v) in [(FINGERS, LIES[2]), (THUMB, LIES[3])] { s.bends(l, j, t + 0.45, 0.8, v, Ease::Soft); }
+        }
+        if g.trunk { self.leans_over(s, t, 0.07, g.leans - 8.0); self.leans_over(s, t + 0.16, 1.0, g.leans); }
+        if self.she { for e in 0..2 { s.lid(0, e, t + 0.05, 0.05, Some(0.10)); s.lid(0, e, t + 0.24, 0.10, Some(1.25)); s.lid(0, e, t + 1.2, 0.35, None); } }
+    }
+    /// It goes over forwards, slowly, as whatever is not thought of does; and then she thinks of it, and it sits up straighter than before.
+    pub fn lolls(&self, s: &mut Score, t: f32, leans: f32) {
+        let far = s.dice.range(14.0, 20.0);
+        self.leans_over(s, t, 1.7, leans + far);
+        s.sound(t + 0.9, "arm.mill.lean", Spot::limb(J::Chest, [0.0; 3]), 0.28, 1.2);
+        s.sees(0, t + 2.1, Some(self.over_there()));
+        self.leans_over(s, t + 2.7, 0.35, leans - 4.0);
+        s.sound(t + 2.75, "arm.mill.jolted", Spot::limb(J::Chest, [0.0; 3]), 0.35, 1.2);
+        self.leans_over(s, t + 3.2, 0.7, leans);
+    }
+
     /// It comes in at the gate with whoever is at it, is let down on its four points, and falls open. The first thing in a score. Says when it stands: always [`COMES`].
     pub fn comes(&self, s: &mut Score, rig: &Rig, j: &Job) -> f32 {
         self.sets(s, rig, j);
@@ -779,7 +1012,9 @@ impl Table {
     /// Along a rail, down on its four points, and open. Says when it stands: always [`COMES`].
     pub fn travels(&self, s: &mut Score, rig: &Rig, way: &[P3; 3]) -> f32 {
         s.shown(self.sheet, 0.0, 0.0, false);
-        if let Some(l) = lamp(rig) { s.lamp(l, 0.0, 0.01, 1.0); }
+        self.shines(s, rig, 0.0, 0.01, false);
+        // (there is time enough until it is here: nothing snatches its hands away from what it was at)
+        for a in 0..rig.arms.len() { s.leaves(a, 1.5); }
         let at = self.at;
         // ---- along the rail, round the corner; and on the last of it down
         let way = crate::track::Track::new(&way.map(Vec3::from), 1.0, false);
@@ -815,7 +1050,14 @@ impl Table {
         self.opens(s, rig, down + 0.10, beats(8.0) - down - 0.10);
         COMES
     }
-    /// The ribs let go of the ring, and fall open one after another, the ring goes up with its lamp, and the trolley makes room.
+    /// Which lamp is alight: on the way the table's own; and when it stands (`stands`) that of the machine, if it has one to work by.
+    fn shines(&self, s: &mut Score, rig: &Rig, t: f32, long: f32, stands: bool) {
+        if let Some(l) = lamp_on(rig, "cradle.ring") { s.lamp(l, t, long, if stands && !self.lit { 0.0 } else { 1.0 }); }
+        if let Some(l) = lamp_on(rig, "cradle.over") { s.lamp(l, t, long, if stands { 1.0 } else { LOW }); }
+        if let Some(l) = lamp_on(rig, "cradle.idle") { s.lamp(l, t, long, if stands { 0.0 } else { LOW }); }
+    }
+    /// The ribs let go of the ring, and fall open one after another; the ring goes up with its lamp. Where a machine has a light of its own to work by, the trolley goes on ahead, and there is nothing over the table
+    /// but the machine; and where there is none, it draws back by an arm's length only, and is the light that is worked by.
     pub fn opens(&self, s: &mut Score, rig: &Rig, t: f32, long: f32) -> f32 {
         let mut order = [0usize, 1, 2, 3, 4, 5, 6];
         s.dice.shuffle(&mut order);
@@ -835,11 +1077,11 @@ impl Table {
         }
         let wires = [rig.bone("cradle.wire.a.0"), rig.bone("cradle.wire.b.0")];
         let up = GATE[1] - UNDER;
-        s.go(self.ring, Dof::Y, t + 0.15, long * 0.95, up + 0.35, Ease::Soft);
-        for w in wires { s.go(w, Dof::Long, t + 0.15, long * 0.95, (WIRE - 0.35) / WIRE - 1.0, Ease::Soft); }
-        if let Some(l) = lamp(rig) { s.lamp(l, t + 0.15, long * 0.8, 0.0); }
-        // (it goes on ahead and waits at the way out, and so there is nothing over the table but the machine)
-        let ahead = [AWAY[0] + 0.55 - RING[0] - self.at.x, AWAY[2] + 0.9 - self.at.z];
+        // (so high, and so far along the rail by which it is going to leave)
+        let (high, ahead) = if self.lit { (HANGS, [0.0, -0.72]) } else { (up + 0.35, [AWAY[0] + 0.55 - RING[0] - self.at.x, AWAY[2] + 0.9 - self.at.z]) };
+        s.go(self.ring, Dof::Y, t + 0.15, long * 0.95, high, Ease::Soft);
+        for w in wires { s.go(w, Dof::Long, t + 0.15, long * 0.95, (WIRE + up - high) / WIRE - 1.0, Ease::Soft); }
+        self.shines(s, rig, t + 0.15, long * 0.8, true);
         for b in [self.trolley, self.ring] { s.go(b, Dof::X, t + long * 0.75, beats(3.0), ahead[0], Ease::Soft); s.go(b, Dof::Z, t + long * 0.75 + beats(1.6), beats(1.6), ahead[1], Ease::Soft); }
         t + long
     }
@@ -864,7 +1106,7 @@ impl Table {
         for b in [self.trolley, self.ring] { s.go(b, Dof::Z, back, beats(1.0), 0.0, Ease::Soft); s.go(b, Dof::X, back, beats(1.4), 0.0, Ease::Soft); }
         s.go(self.ring, Dof::Y, back + beats(0.5), beats(1.7), 0.0, Ease::Soft);
         for w in wires { s.go(w, Dof::Long, back + beats(0.5), beats(1.7), (WIRE + up) / WIRE - 1.0, Ease::Soft); }
-        if let Some(l) = lamp(rig) { s.lamp(l, back + beats(0.8), 0.8, 1.0); }
+        self.shines(s, rig, back + beats(0.8), 0.8, false);
         let mut order = [0usize, 1, 2, 3, 4, 5, 6];
         s.dice.shuffle(&mut order);
         for (n, i) in order.into_iter().enumerate() {
@@ -968,5 +1210,149 @@ mod tests {
             let head = f.head_of(&h, 0.0).expect("she is in the cup");
             assert!(head.pos(J::Face).x > head.pos(J::Head).x && b.pos(J::Neck).x > 0.2, "{tall}: she does not look at what she was");
         }
+    }
+
+    /// Whoever works at it: every machine that has the table in it. What is asked of them below is asked of a new one as well; but not as long as only its shell stands there, and it has hardly
+    /// anything to say yet.
+    fn at_it() -> impl Iterator<Item = &'static Make> {
+        ALL.iter().filter(|m| m.id != MAKE.id && lines(m.id).len() >= 40 && m.bones(&Spec { long: 6.0, ..Default::default() }).bones.iter().any(|b| b.name == "cradle"))
+    }
+    /// Every job there is at the table, with so many people to each; the last of them has nothing to be done to them there.
+    fn every_job(runs: u64, mut look: impl FnMut(&Make, &Rig, &Job, &Score, &str)) {
+        for m in at_it() {
+            for house in 0..2u8 {
+                let spec = Spec { long: 6.0, house, variant: house };
+                let rig = m.bones(&spec);
+                for o in 0..=m.options.len() {
+                    for n in 0..runs {
+                        let mut j = crate::check::somebody(o as u8, n).1;
+                        if o == m.options.len() { j.option = 255; }
+                        // (and what is being made is not always the same)
+                        let of: &[&str] = match m.id { "fitting" => &["hound", "burden", "scout", "orderly", "post"], "crossing" => &["sidearm", "longeye", "lantern", "hindsight", "lodestar", "valuer"], _ => &[] };
+                        if n % 3 == 1 && !of.is_empty() { j.kind = kind_of(of[(n / 3) as usize % of.len()]); }
+                        let s = (m.score)(&rig, &spec, &j);
+                        look(m, &rig, &j, &s, &format!("{} {}, house {house}, {n}, who has {:06b}", m.id, m.options.get(o).map_or("nothing", |c| c.id), j.has));
+                    }
+                }
+            }
+        }
+    }
+    /// What has come off somebody goes on to something else, or out of the house, or stays with them, and none of that twice; the eleven go over one after the other; it is said once how far the thing is
+    /// by then; and after that the table leaves, with somebody at it or without.
+    #[test]
+    fn what_happens_at_the_table_is_said_once_and_in_its_order() {
+        let mut bad = vec![];
+        every_job(16, |m, _, j, s, name| {
+            let mut say = |t: f32, what: String| if bad.len() < 40 { bad.push(format!("{name}: at {t:.2} {what}")) };
+            let (mut has, mut off, mut done) = (j.has, vec![], vec![]);
+            let (mut beads, mut served, mut left) = (vec![], 0, vec![]);
+            for c in &s.cues {
+                let What::Deed(d) = c.what else { continue };
+                if c.t > s.long + 0.001 { say(c.t, format!("{d:?} comes after the end")); }
+                if left.iter().any(|q| matches!(q, Deed::Pass(0) | Deed::Frame(0))) && matches!(d, Deed::Off(..) | Deed::Loose(..) | Deed::Fit(_) | Deed::Bead(_) | Deed::Serve(_)) { say(c.t, format!("{d:?} comes when they have gone")); }
+                match d {
+                    Deed::Loose(p, k) => { if has & p.bit() == 0 { say(c.t, format!("their {p:?} is loosened, and they have none")); } if off.contains(&k) { say(c.t, format!("the {k}. is loosened, and it is off")); } }
+                    Deed::Off(p, k) => {
+                        if has & p.bit() == 0 { say(c.t, format!("their {p:?} comes off, and they have none")); }
+                        has &= !p.bit();
+                        if off.contains(&k) || done.contains(&k) { say(c.t, format!("the {k}. comes off twice")); }
+                        off.push(k);
+                    }
+                    Deed::Fit(k) | Deed::Out(k, _) => {
+                        if done.contains(&k) { say(c.t, format!("{d:?}, and it is gone already")); }
+                        done.push(k);
+                    }
+                    Deed::Bead(n) => beads.push(n),
+                    Deed::Serve(_) => { served += 1; if !matches!(m.id, "round") && left.len() > 0 { say(c.t, "it is served when the table has gone".into()); } }
+                    Deed::Pass(_) | Deed::Frame(_) => { if left.contains(&d) { say(c.t, format!("{d:?} twice")); } left.push(d); }
+                    _ => {}
+                }
+            }
+            // (one after the other, there or back. Of one it is known that it is kept)
+            let gaps = beads.windows(2).filter(|w| w[1] != w[0] + 1 && w[0] != w[1] + 1).count();
+            if gaps > (m.option("but") == Some(j.option)) as usize || beads.len() > 11 { say(0.0, format!("the eleven go over like this: {beads:?}")); }
+            if served > 1 { say(s.long, format!("it is served {served} times")); }
+            // (one table; and at the ushers the frame as well, but where somebody comes back on a table and gets up again)
+            if left.len() != if m.id == "usher" && m.option("again") != Some(j.option) { 2 } else { 1 } { say(s.long, format!("what leaves is {left:?}")); }
+        });
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+    /// Whatever a score says that somebody says there is a line for; and there is none that nobody ever says.
+    #[test]
+    fn whoever_is_asked_at_the_table_has_something_to_say() {
+        use std::collections::BTreeSet;
+        let mut asked: BTreeSet<(&str, String, &str)> = BTreeSet::new();
+        every_job(40, |m, _, _, s, _| for c in &s.cues { if let What::Say(who, about) = c.what { asked.insert((m.id, format!("{who:?}"), about)); } });
+        let mut bad = vec![];
+        for m in at_it() {
+            let there: BTreeSet<(&str, String, &str)> = lines(m.id).iter().map(|l| (m.id, format!("{:?}", l.who), l.about)).collect();
+            bad.extend(asked.iter().filter(|a| a.0 == m.id && !there.contains(a)).map(|a| format!("{}: {} has nothing to say about {:?}", a.0, a.1, a.2)));
+            bad.extend(there.iter().filter(|a| !asked.contains(a)).map(|a| format!("{}: nobody ever says what {} has to say about {:?}", a.0, a.1, a.2)));
+            assert!(lines(m.id).len() >= 90, "{} has only {} lines", m.id, lines(m.id).len());
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+    /// Four who are given the same differ: in which hand, in what goes wrong, in how long it takes, or in the order of it.
+    #[test]
+    fn no_two_at_the_table_are_treated_alike() {
+        let mut bad = vec![];
+        for m in at_it() {
+            let spec = Spec { long: 6.0, ..Default::default() };
+            let rig = m.bones(&spec);
+            for o in 0..m.options.len() {
+                // (what is heard and what happens, and when, to a twentieth of a second)
+                let of = |seed: u64| -> Vec<(i32, String)> {
+                    let j = Job { option: o as u8, seed, has: 63, tall: 1.65, awake: true, fight: 0.4, ..Default::default() };
+                    (m.score)(&rig, &spec, &j).cues.iter().map(|c| ((c.t * 20.0) as i32, match c.what { What::Sound(n, ..) => n.to_string(), w => format!("{w:?}") })).collect()
+                };
+                let v: Vec<_> = (0..4).map(of).collect();
+                for a in 0..4 { for b in 0..a {
+                    let same = v[a].iter().filter(|q| v[b].contains(q)).count() as f32 / v[a].len().max(1) as f32;
+                    if same > 0.93 { bad.push(format!("{} {}: {a} and {b} are the same to {:.0} in a hundred", m.id, m.options[o].id, same * 100.0)); }
+                } }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+    /// Which beat one stands there for: the twenty-seventh, as at every table along that wall; but where what is done takes longer, or is over sooner.
+    fn moment(m: &Make, option: u8) -> Option<f32> {
+        Some(match (m.id, m.options.get(option as usize)?.id) {
+            ("usher", "slow") => 43.0,
+            ("usher", "brisk") => 12.0,
+            ("usher", "back") => 19.0,
+            ("usher", "again") => 18.0,
+            // (at the lamp it is the sixth of the eleven)
+            ("crossing", "home") => 27.0,
+            ("crossing", "dark") => 22.0,
+            ("crossing", _) => 32.0,
+            // (her own comes after two others)
+            ("fitting", "try") => 79.0,
+            ("round", "load") => 30.0,
+            // (and here there is none: that is what it is about)
+            ("round", "tire") => return None,
+            _ => 27.0,
+        })
+    }
+    /// The second for which one stands there: something strikes then, or it is seen to be dreadful.
+    #[test]
+    fn at_the_twenty_seventh_beat_something_strikes() {
+        let mut bad = vec![];
+        every_job(6, |m, _, j, s, name| {
+            let Some(beat) = moment(m, j.option) else { return };
+            let t = COMES + beats(beat);
+            // (who has nothing to hold with is let off)
+            if j.has & (Part::ArmL.bit() | Part::ArmR.bit()) == 0 && m.id == "clasp" { return; }
+            // (nor is anybody dreadful in the wheel who sleeps)
+            if !j.awake && m.id == "round" { return; }
+            if !s.cues.iter().any(|c| (c.t - t).abs() < 0.09 && matches!(c.what, What::Sound(..) | What::Deed(_) | What::Jolt(_) | What::Dread(_))) { bad.push(name.to_string()); }
+        });
+        assert!(bad.is_empty(), "nothing happens on the beat:\n{}", bad.join("\n"));
+    }
+    /// With everybody there might be, in both houses, at every moment: some minutes.
+    #[test]
+    #[ignore]
+    fn nothing_is_wrong_at_the_table_whoever_sits_at_it() {
+        let bad: Vec<String> = at_it().chain([&MAKE]).flat_map(|m| crate::check::everybody(m, 6).into_iter().map(move |b| format!("{}: {b}", m.id))).collect();
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 }

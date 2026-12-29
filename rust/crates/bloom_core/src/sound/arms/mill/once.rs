@@ -1725,6 +1725,58 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.told(-18.5)
         }
 
+        // ------------------------------------------------- the table for two, and whoever works at it
+        // a hand of iron goes round somebody's wrist, finger by finger; and then it leans on it a little
+        "grasp" => {
+            let mut a = t(0.8);
+            let q = [0.055, 0.045, 0.066, 0.050][way];
+            for i in 0..4 { let u = 0.03 + q * i as f32; a.servo(u - 0.03, &[(0.0, 0.7), (0.03, 1.3)], 0.6, &[(0.0, 0.0), (0.01, 0.3), (0.034, 0.0)]); a.struck(u, 388.0 - 34.0 * i as f32, 1.1, SHELL, 0.0006, 0.6 + 0.12 * i as f32); a.tic(u + 0.014, 1.25, 0.20); }
+            let u = 0.05 + q * 4.0;
+            a.thump(u, 152.0, 84.0, 0.009, 0.030, 1.0);
+            a.creak(u + 0.02, &[(0.0, 58.0), (0.22, 21.0)], 318.0, 1.0, SHELL, 0.35, &[(0.0, 0.5), (0.24, 0.0)]);
+            a.told(-18.0)
+        }
+        // the needle goes up by a kilo at a time, and stays there, and quivers
+        "kilos" => { let mut a = t(0.9); for i in 0..7 { a.tic(0.034 * i as f32 * (1.0 + 0.05 * i as f32), 0.80, 0.30); } for i in 0..5 { a.struck(0.300 + 0.052 * i as f32, 1244.0, 0.5, TIN, 0.0002, 0.75f32.powi(i)); } a.tone(0.02, &[(0.0, 196.0), (0.26, 294.0)], 0.2, (0.0, 0.0), &[(0.0, 0.0), (0.05, 0.16), (0.26, 0.20), (0.40, 0.0)]); a.told(-22.0) }
+        // through it, and through what is under it, with one blow; and the bench has something to say to that
+        "pinned" => {
+            let mut a = t(1.3);
+            a.struck(0.0, 1108.0, 0.55, STEEL, 0.00006, 1.0);
+            a.clack(0.0, 236.0, 0.0006, 1.2);
+            a.thump(0.0, 158.0, 62.0, 0.010, 0.055, 1.6);
+            a.tear(0.004, 2900.0, 900.0, 0.7, 0.0005, 0.020, 0.9);
+            a.struck(0.008, 128.0, 1.1, WOOD, 0.0009, 1.3);
+            for (q, w) in [(0.094, 0.26), (0.150, 0.13)] { a.struck(q, 1660.0, 0.35, STEEL, 0.00008, w); }
+            a.house(0.30);
+            a.told(-14.5)
+        }
+        // the shade is turned, and there is a face
+        "torch" => { let mut a = t(0.7); a.creak(0.0, &[(0.0, 90.0), (0.10, 130.0)], 1130.0, 0.6, TIN, 0.05, &[(0.0, 0.4), (0.10, 0.5), (0.105, 0.0)]); a.struck(0.112, 942.0, 0.7, TIN, 0.0002, 0.9); a.tic(0.116, 0.95, 0.4); for (f, w) in [(300.0, 0.10), (600.0, 0.07), (1200.0, 0.03)] { a.tone(0.12, &[(0.0, f), (0.5, f)], 0.3, (0.0, 0.0), &[(0.0, 0.0), (0.03, w), (0.12, w * 0.4), (0.52, 0.0)]); } a.told(-22.5) }
+        // nine leads are stroked into a groove. The ninth is the shortest
+        "nine" => { let mut a = t(1.5); for i in 0..9 { let q = 0.62 * i as f32 / 8.0; let f = [146.8, 164.8, 174.6, 196.0, 220.0, 233.1, 261.6, 293.7, 349.2][i]; a.pluck(q, f, 0.16 + if i == 8 { 0.20 } else { 0.0 }, 0.45, if i == 8 { 1.0 } else { 0.62 }); a.blob(q + 0.004, 0.018, 260.0, 480.0, 0.22); } a.air(0.0, &[(0.0, 900.0), (0.66, 1700.0)], 0.5, &[(0.0, 0.0), (0.06, 0.20), (0.6, 0.22), (0.68, 0.0)]); a.told(-20.0) }
+        // one of the eleven has gone over. For as long as this lasts there are two who know it
+        "across" => {
+            let mut a = t(1.9);
+            a.struck(0.0, 1568.0, 1.0, &[(1.0, 0.34, 1.0), (2.76, 0.12, 0.35), (5.4, 0.05, 0.15)], 0.00008, 0.9);
+            a.struck(0.045, 1561.0, 1.0, &[(1.0, 0.46, 1.0), (2.76, 0.16, 0.35)], 0.00012, 0.8);
+            a.arcs(0.0, 0.7, &[(0.0, 0.0), (0.01, 0.55), (0.07, 0.10), (0.10, 0.0)]);
+            for (f, w) in [(392.0, 0.12), (395.4, 0.12)] { a.tone(0.03, &[(0.0, f), (1.3, f)], 0.1, (0.0, 0.0), &[(0.0, 0.0), (0.10, w), (0.7, w * 0.6), (1.35, 0.0)]); }
+            a.thump(0.0, 176.0, 108.0, 0.006, 0.020, 0.6);
+            a.told(-17.5)
+        }
+        // a storey lower, and the next lamp; behind a face
+        "lampdown" => { let mut a = t(1.4); a.tone(0.0, &[(0.0, 740.0), (0.55, 415.0), (0.9, 392.0)], 0.35, (6.0, 0.004), &[(0.0, 0.0), (0.03, 0.20), (0.5, 0.14), (0.92, 0.0)]); a.tone(0.0, &[(0.0, 100.0), (0.9, 100.0)], 0.7, (0.0, 0.0), &[(0.0, 0.22), (0.4, 0.09), (0.9, 0.0)]); a.struck(0.0, 415.0, 0.6, BRASS, 0.0003, 0.5); for (q, w) in [(0.42, 0.5), (0.70, 0.3), (1.06, 0.18)] { a.tic(q, 0.8, w); } a.told(-22.5) }
+        // it is put on its feet, and takes its own weight. Whoever is meant to be on it is not on it yet
+        "stands" => {
+            let mut a = t(1.1);
+            for (i, q) in [0.0f32, 0.026, 0.058, 0.071].into_iter().enumerate() { a.thump(q, 142.0 - 7.0 * i as f32, 72.0, 0.012, 0.036, 0.9 - 0.12 * i as f32); a.struck(q, 268.0 + 21.0 * i as f32, 0.8, WOOD, 0.0012, 0.7); }
+            a.servo(0.10, &[(0.0, 0.9), (0.18, 0.4), (0.34, 0.35)], 1.1, &[(0.0, 0.0), (0.02, 0.45), (0.2, 0.30), (0.36, 0.0)]);
+            for q in [0.300, 0.334] { a.tic(q, 1.3, 0.4); a.struck(q, 612.0, 0.6, SHELL, 0.0004, 0.5); }
+            a.told(-17.5)
+        }
+        // down on the planks; and the planks were not expecting it
+        "sits" => { let mut a = t(1.1); a.thump(0.0, 128.0, 58.0, 0.016, 0.060, 1.4); a.struck(0.0, 176.0, 1.6, WOOD, 0.0018, 1.2); a.struck(0.012, 420.0, 1.0, SHELL, 0.0010, 0.5); a.struck(0.085, 238.0, 1.0, WOOD, 0.0012, 0.45); a.creak(0.10, &[(0.0, 34.0), (0.30, 70.0), (0.46, 24.0)], 455.0, 1.2, WOOD, 0.5, &[(0.0, 0.0), (0.1, 0.42), (0.3, 0.35), (0.47, 0.0)]); a.told(-16.5) }
+
         // ------------------------------------------------- from a long way off: out in the street, or eight floors further down
         // the hammer. In the feet first
         "far.thud" => afar(seed, 2.2, -17.0, |a| { a.thump(0.0, 78.0, 34.0, 0.045, 0.170, 2.0); a.struck(0.0, 94.4, 1.3, CAST, 0.0030, 0.9); a.tear(0.0, 500.0, 180.0, 0.9, 0.002, 0.05, 1.0); }),

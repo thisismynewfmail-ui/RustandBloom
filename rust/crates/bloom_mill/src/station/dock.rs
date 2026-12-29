@@ -98,11 +98,15 @@ impl Dock {
     }
     /// They are drawn from the gate to the dock, looking in, and are turned about on the last of it. Says when they hang still. The first thing in a score.
     pub fn comes(&self, s: &mut Score, rig: &Rig, j: &Job) -> f32 {
+        self.comes_after(s, rig, j, 0.0)
+    }
+    /// The same after so many seconds; until then they hang at the gate and look on: where something has to be made ready for them first.
+    pub fn comes_after(&self, s: &mut Score, rig: &Rig, j: &Job, wait: f32) -> f32 {
         self.holds(s, rig, j, 0.0, 0.0);
         s.fight(0, 0.0, 0.1, j.fight);
         let secs = s.dice.range(3.6, 4.8) * (1.0 + 0.25 * j.cruel);
         // (it starts at once, or the chain has to take up its slack first)
-        let t0 = if s.dice.chance(0.5) { 0.0 } else { s.dice.range(0.2, 0.7) };
+        let t0 = wait + if s.dice.chance(0.5) { 0.0 } else { s.dice.range(0.2, 0.7) };
         let e = *s.dice.pick(&[Ease::Oil, Ease::Oil, Ease::Soft, Ease::Notch(3)]);
         let (a, q, b) = (DOCK[2] - R - GATE[2], R * std::f32::consts::FRAC_PI_2, GATE[0] - R - DOCK[0]);
         let place = |u: f32| {
@@ -173,12 +177,17 @@ impl Dock {
     }
     /// Nobody is in it any more: it goes up and away by itself, and makes room.
     pub fn sends_off(&self, s: &mut Score, t: f32) -> f32 {
+        self.sends_off_by(s, t, 0)
+    }
+    /// The same by another way out than the first.
+    pub fn sends_off_by(&self, s: &mut Score, t: f32, out: u8) -> f32 {
         let t = self.turns_away(s, t);
-        s.deed(t, Deed::Frame(0));
+        s.deed(t, Deed::Frame(out));
         s.go(self.frame, Dof::Size, t, 0.01, -1.0, Ease::Line);
         t
     }
-    fn turns_away(&self, s: &mut Score, t: f32) -> f32 {
+    /// Up if it is down, and turned the way the rail goes; whoever is in it has not left yet.
+    pub fn turns_away(&self, s: &mut Score, t: f32) -> f32 {
         let down = -s.now(self.piece, Dof::Y, t);
         let t = if down > 0.01 { self.lowers(s, t, 1.0 + 0.45 * down, 0.0) } else { t };
         let e = *s.dice.pick(&[Ease::Soft, Ease::Snap, Ease::Oil]);

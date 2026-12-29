@@ -125,7 +125,7 @@ pub struct Station {
     pub heads: Vec<(Id, Mind)>,
     /// `Now::state`: how full, how many, how far
     pub state: f32,
-    /// seconds since it had anybody in it; below nought while it has
+    /// seconds since it had anybody in it. Below nought while it has: then it says how long there had been nobody before that, and one second more
     pub empty: f32,
 }
 /// A way, and whoever is on it: so many metres along it, whoever is furthest first.
@@ -231,7 +231,8 @@ impl Society {
             });
             let mut heads: Vec<(u8, Id)> = m.built.iter().filter(|b| b.0 == s).map(|b| (b.1, b.2)).collect();
             heads.sort_unstable();
-            let empty = if doing.is_some() { -1.0 } else { self.works.mills.over.get(&(l, s)).map_or(600.0, |t| secs(f.now.saturating_sub(*t))) };
+            let empty = self.works.mills.over.get(&(l, s)).map_or(600.0, |t| secs(f.now.saturating_sub(*t)));
+            let empty = match (&doing, q.run.as_ref()) { (Some(_), Some(r)) => -1.0 - (empty - secs(r.t)).max(0.0), (Some(_), None) => -1.0, _ => empty };
             Station {
                 st: s, id: p.id, make: p.make, doing, halt: q.halt, stuck: q.stuck, dark: p.circuit != circuit::CHUTES && f.power >> p.circuit & 1 == 0, still: f.still.contains(&p.floor),
                 heads: heads.into_iter().map(|h| (h.1, mind_of(self.p(h.1), None))).collect(), state: self.how_full(m, g, s), empty,

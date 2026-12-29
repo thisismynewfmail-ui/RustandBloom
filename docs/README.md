@@ -66,7 +66,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [machines that move, and take hold of somebody](systems/machines-that-move.md) ·
 [the five that work on what she was: plates, keys, strings and straps](systems/what-she-was.md) ·
 [the great ones, that strike whether anybody is there or not](systems/great-machines.md) ·
-[the table for two](systems/table-for-two.md) ·
+[the table for two, and the machines that work at it](systems/table-for-two.md) ·
 [places that grow, and new ones](systems/settlements.md) ·
 [explorers](systems/explorers.md) ·
 [lost cities, and who lives there](systems/lost-cities.md) ·

@@ -68,6 +68,7 @@ pub static TASTES: &[Taste] = tastes! {
     "rasp" { "bit" 5 5 6 7; "trigger" 6 5 8 5; "governor" 7 3 7 3; "edge" 0 0 3 4; "point" 2 2 2 8; "foot" 0 -3 1 4; "gloss" -2 1 5 9; }
     "harp" { "wheel" 7 7 8 9; "lash" 3 0 9 3; "true" -3 1 3 7; }
     "saddler" { "saddle" 4 4 8 7; "canopy" 4 4 8 6; "straps" 0 1 3 5; "cap" 0 -1 1 4; "baskets" 2 3 5 6; "net" -3 -2 0 6; "bag" -4 2 0 8; "grip" -1 -1 1 6; }
+    "clasp" { "grip" 5 3 6 6; "open" 1 5 5 7; "fold" 5 6 8 6; "blade" 6 2 5 1; "pinch" 2 -2 4 7; "bolt" 1 3 7 5; "shelter" 3 4 8 6; "cuff" -1 -2 2 7; }
     "graft" { "pot" 4 3 4 6; "works" 5 4 4 6; "two" 9 4 8 2; "out" 2 3 2 5; }
     "copyist" { "true" 1 4 4 6; "gentle" -4 5 3 8; "knows" 4 4 5 5; "other" 5 2 4 2; "voice" 6 -4 2 1; "part" 8 1 6 -4; "moved" -1 5 4 7; "turn" 6 0 9 0; }
     "rebuild" { "own" -5 5 0 9; "odd" 4 1 4 -2; "limb" -2 2 0 5; "offer" 3 6 10 1; }

@@ -330,6 +330,7 @@ struct HoldPart {
     bent: [BentPart; 2],
     palm: [Vec<(f32, f32, Option<Vec3>)>; 2],
     sits: Track,
+    elbows: Track,
     /// where their head is that is not on them any more, from the first of these on; and up to when
     apart: Vec<Key<Lay>>,
     joined: f32,
@@ -761,6 +762,7 @@ impl Score {
     }
     /// Which arm the n-th thing is, if it is one: whoever's it was until it came off, and otherwise its own.
     pub fn limb_of(&self, i: u8) -> Option<Limb> {
+        if let Some(r) = self.rests.iter().find(|r| r.0 == i) { return self.limb_of(r.1); }
         if let Some(l) = self.loose.iter().find(|l| l.0 == i) { return l.1.arm().then_some(Limb::Thing(i)); }
         self.cues.iter().find_map(|c| match c.what { What::Deed(Deed::Off(p, k) | Deed::Loose(p, k)) if k == i && p.arm() => Some(Limb::On(0, (p == Part::ArmR) as usize)), _ => None })
     }
@@ -995,6 +997,12 @@ impl Score {
         self.until(t + long);
     }
 
+    /// Their elbows go up, and out, or down again: how far ([`Held::elbows`]).
+    pub fn elbows(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
+        if let Some(h) = self.of(who) { h.elbows.go(t, long, to, e); }
+        self.until(t + long);
+    }
+
     // ------------------------------------------------------------- somebody who goes by themselves
 
     /// Whoever is the so-manieth in it stands there on their own feet from `t` on, and goes by the gait they have ([`Score::paces`]): `at` is the ground between their feet, `turn` which way they
@@ -1210,7 +1218,8 @@ impl Score {
         let mut apart: Vec<(Part, u8)> = vec![];
         self.cues.iter().take_while(|c| c.t <= t).fold(has, |h, c| match c.what {
             What::Deed(Deed::Off(p, k) | Deed::Loose(p, k)) => { apart.push((p, k)); h & !p.bit() }
-            What::Deed(Deed::Fit(k)) => h | self.loose.iter().find(|l| l.0 == k).map(|l| l.1).or(apart.iter().find(|q| q.1 == k).map(|q| q.0)).map_or(0, |p| p.bit()),
+            // (what has been fastened to something that is being made does not go back on them)
+            What::Deed(Deed::Fit(k)) if self.work.is_none() => h | self.loose.iter().find(|l| l.0 == k).map(|l| l.1).or(apart.iter().find(|q| q.1 == k).map(|q| q.0)).map_or(0, |p| p.bit()),
             _ => h,
         })
     }
@@ -1345,7 +1354,7 @@ impl Score {
     pub fn held(&self, rig: &Rig, p: &Pose, f: &Frame, who: &[Body], t: f32) -> Vec<Held> {
         let at = |s: Spot| rig.frame(s, p, who, &f.bones, 0);
         self.holds.iter().map(|h| {
-            let mut out = Held { fight: h.fight.at(t), fold: h.fold.at(t), sits: h.sits.at(t).clamp(0.0, 1.0), ..Default::default() };
+            let mut out = Held { fight: h.fight.at(t), fold: h.fold.at(t), sits: h.sits.at(t).clamp(0.0, 1.0), elbows: h.elbows.at(t), ..Default::default() };
             out.asks = h.asks.iter().filter(|q| q.0 <= t && t < q.0 + 0.9).max_by(|a, b| a.0.total_cmp(&b.0)).map(|q| q.1);
             out.play = h.play.iter().filter(|q| q.0 <= t).max_by(|a, b| a.0.total_cmp(&b.0)).map_or([0.0; 4], |q| q.1);
             let lies = |keys: &[Key<Lay>]| {

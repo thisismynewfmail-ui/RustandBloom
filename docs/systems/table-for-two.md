@@ -1,8 +1,8 @@
-# The table for two
+# The table for two, and the machines that work at it
 
 **Code:** the table, `rust/crates/bloom_mill/src/station/cradle.rs`; what one asks of whoever sits at it, and what they do meanwhile,
-`rust/crates/bloom_mill/src/station/cradle_asks.rs`.
-**Seen without the game:** `mill one cradle out.png`; see [machines that move](machines-that-move.md#looking-at-them).
+`rust/crates/bloom_mill/src/station/cradle_asks.rs`. Whatever works at it has a file of its own beside these: see further down, who works there.
+**Seen without the game:** `mill one cradle out.png`, `mill one clasp out.png option=grip`; see [machines that move](machines-that-move.md#looking-at-them).
 
 ## The idea
 
@@ -50,18 +50,28 @@ finds that they still do what she says.
 Every score is written in beats of 1.1 seconds, and what strikes, strikes on one of them; a house that beats slower draws the whole of it out
 (`rust/crates/bloom_mill/src/pulse.rs`). At twenty-seven beats comes the one for which the machine is there. Eight tables stand in a row, and it comes at all eight at once.
 
-## What a machine says of it
+## Who works at it
+
+| | who works there | what it is for | where |
+|---|---|---|---|
+| `clasp` | two iron hands, and a spine with a wooden head that nobody has painted | a hand is taught to hold on to something for ever: a grip, a fan, a sheath, a clip | `rust/crates/bloom_mill/src/station/clasp.rs`; its options, `rust/crates/bloom_mill/src/station/clasp_score.rs` |
+
+`Make::options` says what there is to be had at each. An option number past the last one means that the table only stands there while something is done next door:
+the machine looks at whoever sits at it, and lets it go again. (To the ushers nobody comes for nothing: whoever is before them is shown to a seat.)
 
 What a machine takes off her is `Deed::Off`, as everywhere. If something is being made (`Score::work`), `Deed::Fit` says that a part has become a part of that, `Deed::Bead`
 that one more of the eleven is over, `Deed::Serve` how far the thing is now; and `Deed::Pass` and `Deed::Frame` are the table with somebody on it, and without.
 
 ## Another machine that works at the table
 
-1. `cradle::build_at` in its `build`, `cradle::habit` in its `habit`. Keep the way in from the right and the way out to the left free, from two metres up.
+1. `cradle::build_at` in its `build`, and before anything that has an arm: what a hand goes to has to be made before the hand. `cradle::habit` in its `habit`; and whatever it practises there by itself goes through `cradle::practises`, which lets go of that when a table comes and takes it up again afterwards, a door or a wheel slowly, so that nothing whips round. `cradle::lamp(k, s, at, cord, reach, works)` for a light of its own; a machine that has none keeps the ring of the table burning over the cloth. Keep the way in from the right and the way out to the left free, from two metres up.
 2. In its `score`: `Table::of`, `comes`, and from the second that this gives you count in beats. Everything the machine itself moves is `Score::mine`.
-3. Whatever a hand of the machine holds, hold with the phrases (`fetches`, `carries`, `holds`, `puts_back`): then hand and thing cannot come apart.
+3. Whatever a hand of the machine holds, hold with the phrases (`fetches`, `carries`, `holds`, `puts_back`): then hand and thing cannot come apart. If what it has is an arm of hers,
+   `cradle::round_an_arm` turns the hand so that it comes round that and not through it, and `cradle::GRIP` is how far it shuts. Whoever leans over the table has their elbows up (`Score::elbows`); `Table::leans_over` sees to it.
 4. If it asks her anything, `asks` wants lines about `"for you"`, `"asks her"`, `"does it"`, `"will not"`, `"helped"`, `"here for you"` and `"did not come"`.
-5. `mill check`; and then look at it with somebody large, with somebody who has no left arm, with nobody's head in the cup, and asleep.
+5. Nobody goes through it in the same way twice. `cradle_asks::goes_wrong` wants to know at which times nobody needs their hands, their back, her head or the light (`Gap`), and has something go wrong there: the light gutters, a hand comes out from under its strap and feels for the head that used to be there, the cup nods. `bides_between` is `bides` around that. Order and rhythm are for the machine itself to throw, and it ought to have a slip of its own.
+6. `mill check`, and `mill check clasp who=6`, which puts everybody there might be into it and looks as well at how it comes out of what it was at and back to that; `mill one clasp out.png who=17` shows whoever something is wrong with, by the number that
+   it says. And then look at it with somebody large, with somebody who has no left arm, with nobody's head in the cup, and asleep.
 
 ## Do not
 
@@ -71,4 +81,6 @@ that one more of the eleven is over, `Deed::Serve` how far the thing is now; and
 
 ## Tests
 
-`cargo test --profile quick -p bloom_mill -- cradle`: everybody reaches the cloth, whatever size they are.
+`cargo test --profile quick -p bloom_mill -- cradle table`: everybody reaches the cloth, whatever size they are; the parts of a job come once each and in their order; whatever comes on the
+table goes off it, or is served on it; the second for which one stands there falls on the beat; there is a line for whatever is said, and none that nobody ever says; and no two of
+four who are given the same are treated alike. A new machine that has the table in it is asked all of that as well, as soon as it has something to say.

@@ -129,6 +129,8 @@ pub struct Held {
     pub palm: [Option<(Vec3, f32)>; 2],
     /// they sit on something, 0 .. 1: their thighs go out level before them and their skirt lies over their knees
     pub sits: f32,
+    /// how far up their elbows are, and out to the sides, as with somebody who lies over a table: 0 they hang as elbows do .. 1 about level with their shoulders
+    pub elbows: f32,
     /// nobody holds them: they stand there on their own feet, and go
     pub goes: Option<Goes>,
     /// what there is of them (`Part::bit`), if it is not what the job says: a body, say, that nobody has yet
@@ -379,7 +381,7 @@ impl Figure {
             let free = root + (hangs + Vec3::new(stir(seed, 2.1), stir(seed + 1, 1.8) * 0.8 + h.fight * 0.25, stir(seed + 2, 2.4)) * 0.75 * l).normalize() * (u + f) * (0.93 + 0.06 * (1.0 - l));
             let free = free.lerp(chest.transform_point3(Vec3::new(s * 0.10, -0.12, -0.28) * t), h.fold);
             let end = pin(wr).map(|(p, w)| free.lerp(p, w)).unwrap_or(free);
-            let (e, w) = two(root, end, u, f, back + right * s * 0.4 - up * 0.2);
+            let (e, w) = two(root, end, u, f, back + right * s * (0.4 + 0.5 * h.elbows) + up * (1.5 * h.elbows - 0.2));
             let e = pin(el).map(|(p, k)| root + (e.lerp(p, k) - root).normalize_or(hangs) * u).unwrap_or(e);
             let i = (s > 0.0) as usize;
             if h.palm[i].is_some() || h.bent[i].iter().any(|b| b.is_some()) || h.sits > 0.0 {
@@ -575,7 +577,13 @@ impl Figure {
         let level = { let up = if fours { ground.transform_vector3(Vec3::Y) } else { m.transform_vector3(Vec3::Y) }; let z = -(front - up * front.dot(up)).normalize_or(Vec3::NEG_Z); Mat3::from_cols(up.cross(z), up, z) };
         let neck = m.transform_point3(b.from(J::Seat, J::Neck)) + if fours { level * Vec3::new(0.0, 0.035 * k, 0.0) } else { Vec3::ZERO };
         out.at[J::Neck as usize] = Affine3A::from_mat3_translation(level, neck);
-        let head = Figure { build: self.build, has: Part::Head.bit() }.pose(&Held { seat: out.at(J::Neck), neck: true, sees: h.sees, fight: h.fight, ..Default::default() }, now);
+        // (there is a neck under it again: it goes round to what they cannot help looking at, and up and down, as far as one does; to what is right behind them they do not turn)
+        let turned = h.sees.map_or(Quat::IDENTITY, |s| {
+            let d = (out.at(J::Neck).inverse().transform_point3(s) - Vec3::Y * 0.20 * k).normalize_or(Vec3::NEG_Z);
+            let w = (h.fight * 3.0).min(1.0) * ease((0.85 - d.z) / 0.60);
+            Quat::from_rotation_y((-d.x).atan2(-d.z).clamp(-1.10, 1.10) * w) * Quat::from_rotation_x(d.y.clamp(-1.0, 1.0).asin().clamp(-0.52, 0.40) * w)
+        });
+        let head = Figure { build: self.build, has: Part::Head.bit() }.pose(&Held { seat: out.at(J::Neck) * Affine3A::from_quat(turned), neck: true, fight: h.fight, ..Default::default() }, now);
         for j in [J::Head, J::Face] { out.at[j as usize] = head.at(j); }
         // ---- arms: before legs on the ground, or going to and fro
         let (right, back, up) = (m.transform_vector3(Vec3::X), m.transform_vector3(Vec3::Z), m.transform_vector3(Vec3::Y));

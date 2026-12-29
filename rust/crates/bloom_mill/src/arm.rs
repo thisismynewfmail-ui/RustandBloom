@@ -145,6 +145,18 @@ impl Bench {
         self.arms.push(Arm { name: name.into(), foot, upper, fore, wrist, tool: hand, lift, lead, l1, l2, l3, bend: 1.0, fingers, home, free: make == Make::Spine });
         self.arms.len() - 1
     }
+    /// The same, for one as long as a person or longer: what feeds it hangs from joint to joint in a few long pieces. (A hose has a link for every hand's breadth; on two arms like that it would weigh more than
+    /// the rest of the machine.)
+    pub fn long_arm(&mut self, name: &str, at: P3, deg: P3, size: Size, make: Make, tool: Tool) -> usize {
+        let was = std::mem::replace(&mut self.bare, true);
+        let a = self.arm(name, at, deg, size, make, tool);
+        self.bare = was;
+        let (upper, fore, hand) = (self.arms[a].upper, self.arms[a].fore, self.arms[a].tool);
+        let (l1, l2, h) = (size.upper, size.fore, size.heft);
+        self.strand(&format!("{name}.feed"), (upper, [h * 0.42, l1 * 0.30, h * 0.1], [0.6, 0.5, 0.6]), (fore, [h * 0.34, l2 * 0.42, h * 0.1], [0.7, -0.5, 0.6]), l1 * 0.70 + l2 * 0.42 + h * 0.6, 8, h * 0.085, 6, true, [0.55, 1.0, 0.008], S::HOSE);
+        self.strand(&format!("{name}.nerve"), (fore, [-h * 0.30, l2 * 0.55, h * 0.12], [-0.7, 0.5, 0.5]), (hand, [-h * 0.16, h * 0.06, h * 0.14], [-0.5, 0.6, 0.6]), l2 * 0.45 + h * 0.8, 5, h * 0.055, 5, false, [0.55, 1.0, 0.008], S::SINEW);
+        a
+    }
     /// Where it is when nobody asks anything of it, measured from its foot, and which way it points there.
     pub fn at_home(&mut self, arm: usize, at: P3, way: P3) {
         self.arms[arm].home = (v(at), v(way).normalize_or(Vec3::NEG_Y));

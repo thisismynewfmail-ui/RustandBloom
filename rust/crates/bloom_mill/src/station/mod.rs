@@ -104,6 +104,8 @@ pub mod parlour;
 pub mod fixture;
 pub mod customer_hands;
 pub mod customer;
+pub mod clasp;
+pub mod clasp_score;
 
 /// So small is a part that is not there just now.
 pub const GONE: f32 = 1e-4;
@@ -211,7 +213,7 @@ pub struct Clocks {
     pub stood: f32,
     /// since a neighbour's head was taken
     pub lost: f32,
-    /// since it has had nobody in it
+    /// since it has had nobody in it. (A machine of a works that has somebody in it: below nought, by how long there had been nobody before that, and one second more)
     pub empty: f32,
     /// how dark it is where it stands, 0 noon .. 1, and how hard it rains there
     pub night: f32,
@@ -476,6 +478,7 @@ pub const ALL: &[Make] = &[
     husk::MAKE, last::MAKE, rasp::MAKE, harp::MAKE, saddler::MAKE,
     pickup::MAKE, proof::MAKE, graver::MAKE, parlour::MAKE,
     fixture::DOORWARD, fixture::NIGHTWATCH, fixture::JOURNEYMAN, fixture::WIRELESS,
+    clasp::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
@@ -549,6 +552,7 @@ pub const SAID: &[(&str, &[Line])] = &[
     ("nightwatch", fixture::LINES),
     ("journeyman", fixture::LINES),
     ("wireless", fixture::LINES),
+    ("clasp", clasp::LINES),
 ];
 pub fn lines(id: &str) -> &'static [Line] {
     SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)

@@ -755,6 +755,27 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.draught(3600.0, 0.8, 0.05, (3.333, 0.7));
             a.round(-20.0)
         }
+        // a mill wheel, and somebody in it: forty-four planks go by under them, and one of those is a door
+        "planks" => {
+            let mut a = r(4.4);
+            for i in 0..44 { let q = 0.1 * i as f32; a.struck(q, [208.0, 224.0, 196.0, 240.0, 214.0][i % 5], 1.0, WOOD, 0.0016, if i % 4 == 0 { 0.42 } else { 0.20 }); if i == 8 { a.struck(q, 132.0, 1.3, PLATE, 0.0014, 0.55); a.struck(q + 0.02, 980.0, 0.5, LINK, 0.0004, 0.25); } }
+            for (q, l) in [(0.62, 0.5), (2.71, 0.7)] { a.creak(q, &[(0.0, 14.0), (l * 0.6, 31.0), (l, 12.0)], 232.0, 1.4, WOOD, 0.35, &[(0.0, 0.0), (l * 0.4, 0.55), (l, 0.0)]); }
+            let mut a = a.folded(4.4);
+            a.draught(118.0, 0.9, 0.34, (0.909, 0.35));
+            a.turns(31.4, 0.5, 0.12, (0.227, 0.4), OFF);
+            a.cased_round(1.60, 0.45);
+            a.round(-19.5)
+        }
+        // a door that goes round: four brushes along a rim, glass in lead, and a pillar that carries all of it
+        "revolve" => {
+            let mut a = r(3.3);
+            for i in 0..4 { let q = 0.825 * i as f32; a.air(q, &[(0.0, 2100.0), (0.35, 3400.0), (0.75, 2000.0)], 0.6, &[(0.0, 0.0), (0.2, 0.42), (0.5, 0.36), (0.78, 0.0)]); a.struck(q + 0.41, 560.0 + 40.0 * i as f32, 0.7, &[(1.0, 0.05, 1.0), (2.3, 0.03, 0.6), (4.1, 0.02, 0.3)], 0.0008, 0.35); }
+            let mut a = a.folded(3.3);
+            a.turns(58.3, 0.6, 0.26, (1.2121, 0.35), OFF);
+            a.draught(150.0, 0.8, 0.30, (1.2121, 0.35));
+            a.cased_round(1.80, 0.50);
+            a.round(-20.5)
+        }
         // three watches, and no two of them agree. It has them where others have a heart
         "watches" => { let mut a = r(3.0); for (n, f, w) in [(15, 2650.0, 0.55), (12, 1900.0, 0.45), (18, 3300.0, 0.30)] { for i in 0..n { let q = 0.01 + 3.0 * i as f32 / n as f32; a.struck(q, f * if i % 2 == 0 { 1.0 } else { 0.94 }, 0.22, BRASS, 0.00006, w); a.tic(q, 0.75, w * 0.35); } } a.folded(3.0).round(-26.5) }
         // a stage of planks goes round on iron rollers: a joint in the ring under it, and one of the rollers is not quite round
