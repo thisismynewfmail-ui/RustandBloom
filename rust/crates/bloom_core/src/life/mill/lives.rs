@@ -411,7 +411,13 @@ fn somebody_is_let_down() {
     let floor = st.floor_there(y, lever);
     // ---- somebody hangs on the loop of that floor, as near to the lever as there is a place to stand under them
     let v: Vec<Id> = [Class::Nandroid, Class::Fembot].into_iter().map(|c| somebody(&mut st.soc, y.0, c)).collect();
-    let mut under: Vec<(f32, u8, u32, Vec3)> = vec![];
+    // (one stands where whoever has that lever comes past on their way to the stairs: not everywhere under the loop is a floor that anybody gets to on foot)
+    st.put_here(hand.id, lever);
+    let legs = { let a = st.get(hand.id).expect("at the lever"); st.legs(a) };
+    let (store, stairs) = (st.store.clone(), st.soc.by_the_stairs(lever, Vec3::from(st.soc.entry(y))));
+    let (way, good) = st.space.path(&store, lever, *stairs.first().expect("there is a stair on every floor"), 1.0, &legs, 20_000);
+    assert!(good && way.len() > 1, "one does not get from that lever to the stairs: {} steps of it", way.len());
+    let mut under: Option<(f32, u8, u32, Vec3)> = None;
     for w in (0..g.ways.len()).filter(|w| g.ways[*w].floor == floor && g.ways[*w].id.starts_with("loop")) {
         for k in 1..12u32 {
             let um = g.ways[w].um / 12 * k;
@@ -419,17 +425,14 @@ fn somebody_is_let_down() {
             let tok = f(&mut st);
             let at = st.soc.where_on_the_line(key(y), tok).expect("it is somewhere").0;
             st.soc.works.mills.at_mut(y).expect("a works").works.flow.gone(tok);
-            let to = Vec3::new(at.x, lever.y, at.z);
-            let Some(q) = st.step_off(to, 2, |q| (q - to).length()).filter(|q| (q.y - lever.y).abs() < 0.8) else { continue };
-            under.push(((q - lever).length(), w as u8, um, q));
+            for p in way.iter().map(|p| p.at).filter(|p| (p.y - lever.y).abs() < 0.8 && (*p - lever).length() < 14.0) {
+                let far = (p - at).with_y(0.0).length();
+                if under.is_none_or(|u| far < u.0) { under = Some((far, w as u8, um, p)); }
+            }
         }
     }
-    // (and to where one gets on foot from there: between a lever and the other side of the shaft there may be a machine that nobody walks through)
-    st.put_here(hand.id, lever);
-    let legs = { let a = st.get(hand.id).expect("at the lever"); st.legs(a) };
-    under.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let (store, n) = (st.store.clone(), under.len());
-    let (_, w, um, q) = under.into_iter().find(|u| st.space.path(&store, lever, u.3, 1.0, &legs, 20_000).1).unwrap_or_else(|| panic!("one gets from that lever to none of the {n} places under the loop"));
+    let (far, w, um, q) = under.expect("there is a loop on that floor");
+    assert!(far < 7.0, "nobody who hangs there comes nearer than {far} metres to where one can stand");
     for (k, id) in v.iter().enumerate() { hangs_at(&mut st.soc, y, w, um.saturating_sub(2_400_000 * k as u32), *id, 0); }
     (st.you.pos, st.you.eye) = (q, q + Vec3::Y * 1.62);
     st.put_here(hand.id, lever);
