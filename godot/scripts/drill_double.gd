@@ -213,7 +213,8 @@ func _signs(id: int, k: String, o := {}) -> bool:
 		await d._click("mint2")
 	elif k != "moved" and k != "other":
 		await d._click("mint%d" % int(o.get("mint", 0)))
-	d._check("%s: that is what is written there now: %s" % [k, _offer(s)], s.kind == k and s.id == id)
+	if not d._check("%s: that is what is written there now: %s" % [k, _offer(s)], s.kind == k and s.id == id and not s._offer().is_empty()):
+		return false
 	if o.get("ask", true):
 		await d._click("ask")
 		d._check("%s: nobody has to ask %s, and there is an answer: %s" % [k, _name(id), s.answer], s.answer != "" and s.asked)
@@ -255,6 +256,13 @@ func _begins(id: int, k: String) -> bool:
 	if below:
 		d._check("%s: she is on the cup that goes in there: %s" % [k, _of(id).get("way", "nothing is written down")], _of(id).get("way", "") != "" or not _of(id).get("waits", true))
 	var ok: bool = await _until(id, func(): return not _of(id).get("waits", true), 200.0 if below else 60.0) >= 0.0
+	# (down there somebody else may be before her: the house has its own made a second time as well, and it takes three minutes with everybody. It is the clock of the works that counts; on a
+	# busy machine there is little in a second)
+	for go in 12:
+		if ok or not below or desks._clock() - from > 420.0:
+			break
+		w.live(true, 4.0)
+		ok = await _until(id, func(): return not _of(id).get("waits", true), 60.0) >= 0.0
 	if not ok and not below:
 		# (there are houses with one pair of hands in them, and those come in when they come in. One sleeps on it, a quarter of an hour at a time)
 		d._because("it is %s, %s, and it says: %s Near by: %s" % [game.hud.me.get("date", "some day"), game.hud.me.get("time", "some time"), _of(id).get("why", ""), ", ".join(w.faces(30.0).map(func(f): return "%s, %s" % [f.get("name", f["id"]), f["doing"]]))])
@@ -484,6 +492,9 @@ func _all_of_them() -> void:
 	for k: String in _which():
 		var o := {"mint": 1} if k == "gentle" else {}
 		var two := await _whole_way(k, k == "true" and not game.args.has("fast"), o)
+		if _of(two[0]).get("waits", false):
+			# (she is in a cup before it, and that one is not to be made off with: the others would find nobody at the desk who has time for them)
+			return
 		if two[1] > 0 or k == "voice":
 			await _is_somebody(k, two[0], two[1], o)
 			await _into_the_street(k, two[0], two[1])
