@@ -199,7 +199,7 @@ impl Stage {
 
 #[cfg(test)]
 mod tests {
-    use super::super::lives::{a_mill, in_there};
+    use super::super::lives::in_there;
     use super::*;
     use crate::life::bay::tests::both;
 
@@ -208,7 +208,8 @@ mod tests {
     #[test]
     fn a_voice_out_of_a_box_minds_other_peoples_hands() {
         let (mut s, _, y) = both();
-        a_mill(&mut s, y);
+        assert!(s.has_a_works(y));
+        s.is_full_of_people(y);
         let of = s.whose_voice_it_is(y).expect("somebody hangs on the wall");
         assert!(s.p(of).made() && s.works.mills.at(y).is_some_and(|m| m.token_of(of).is_some()));
         let cage = numbers::house(s.works.mills.at(y).expect("a works").house).cage();
