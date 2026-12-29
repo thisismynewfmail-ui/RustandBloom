@@ -3,11 +3,11 @@
 //! paid for it; unless it said "moved" on the form.
 
 use super::look::{Piece, Plate, Seen, TO_BE};
-use super::{Cargo, Id, It, Place, Step};
+use super::{Cargo, Id, It, Lever, Place, Step};
 use crate::civ::own::mill::numbers;
 use crate::droid::{Class, Lump};
 use crate::life::clockwork;
-use crate::life::double::{Form, Kind, Run};
+use crate::life::double::{Copying, Form, Kind, Run};
 use crate::life::handle::capital;
 use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
@@ -96,6 +96,21 @@ impl Society {
             self.is_there_now(l, t);
         }
         self.reads_again(l, first);
+    }
+    /// The lever on the page is the lever at the station: it stands still in that moment, and goes on from there. (Unless somebody down there has a hand on it as well.)
+    pub(in crate::life) fn halts_the_copyist(&mut self, no: u32, stop: bool) {
+        let Some(l) = self.copying(no).filter(|c| c.run == Run::Works).map(|c| c.lot) else { return };
+        let Some(s) = self.works.mills.plans.get(&l).and_then(|g| g.find("copyist")) else { return };
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        m.works.flow.posts[s as usize].halt = stop || m.stopped.iter().any(|k| k.0 == Lever::Station(s));
+    }
+    /// How far it is down there at this moment, seconds, how long it takes, and whether it stands. (The books hear of that only at its cues.) None: it is not a station that does it, or it has not begun.
+    pub fn copy_clock(&self, c: &Copying) -> Option<(f32, f32, bool)> {
+        if c.run != Run::Works { return None; }
+        let (m, g) = (self.works.mills.at(c.lot)?, self.works.mills.plans.get(&c.lot)?);
+        let q = &m.works.flow.posts[g.find("copyist")? as usize];
+        let r = q.run.as_ref()?;
+        Some((r.t as f32 / 1000.0, r.long as f32 / 1000.0, q.halt || q.stuck))
     }
     /// Somebody has taken the other one out of there before it had opened its eyes: there is nobody over there any more, and nothing goes on.
     pub(super) fn is_one_short(&mut self, l: Place, g: &Graph, id: Id) {

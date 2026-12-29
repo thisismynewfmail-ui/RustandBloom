@@ -42,10 +42,12 @@ fn shown(st: &Stage, c: &Copying, way: &str) -> VarDictionary {
             vdict! { "text" => b.text.as_str(), "ago" => ago.as_str(), "feel" => b.feel, "vivid" => b.vivid, "cut" => b.cut, "lost" => b.lost, "gone" => k < c.gone as usize, "face" => b.face as i64 }.to_variant()
         })
         .collect();
+    // (a station has a clock of its own, and somebody may have a hand on it who stands at its desk)
+    let (t, long, stands) = s.copy_clock(c).map_or((c.t, c.long(), c.stopped), |k| (k.0, k.1, k.2 || c.stopped));
     let form: VarArray = s.as_filled_in(c).into_iter().map(|(a, b)| varray![a.as_str(), b.as_str()].to_variant()).collect();
     vdict! {
         "no" => c.no as i64, "of" => c.of() as i64, "copy" => c.copy as i64, "kind" => c.form.kind.id(), "name" => c.form.kind.name(), "words" => c.beat.words(s.p(c.of())).as_str(),
-        "t" => c.t, "long" => c.long(), "waits" => c.run == Run::Waits, "stopped" => c.stopped, "over" => c.run == Run::Over, "opened" => c.opened > 0.0, "hands" => name(c.hands).as_str(),
+        "t" => t, "long" => long, "waits" => c.run == Run::Waits, "stopped" => stands, "over" => c.run == Run::Over, "opened" => c.opened > 0.0, "hands" => name(c.hands).as_str(),
         "first" => name(c.of()).as_str(), "second" => name(c.copy).as_str(), "beads" => &beads, "form" => &form, "way" => way, "below" => c.station,
         "no_pad" => not(s.may_open_a_pad(c)).as_str(), "no_wire" => not(s.may_touch_the_wire(c)).as_str(), "no_turn" => not(s.may_have_them_turned(c)).as_str(), "pad" => c.pad, "turn" => c.turn, "why" => "",
     }

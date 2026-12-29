@@ -124,17 +124,20 @@ func _how(id: int) -> String:
 
 ## Whoever says something near by has it over their head: it is read off there. And what the desk says, and how much there is to be seen.
 func _listens(id: int) -> void:
+	var here: Vector3 = w.head_of(id)
 	for l: Dictionary in game.hud._bubbles:
-		heard["%d: %s" % [l["who"], l["text"]]] = l["who"]
+		# (there are others in that house as well, and they have a good deal to say to one another)
+		var who := int(l["who"])
+		if who == id or here != Vector3.ZERO and w.head_of(who).distance_to(here) < 3.4:
+			heard["%s: %s" % [_name(who) if who > 0 else "a box on the wall", l["text"]]] = who
 	var q := _of(id)
 	if q.is_empty() or q["waits"]:
 		return
 	if steps.is_empty() or steps.back() != q["words"]:
 		steps.append(q["words"])
-	if below:
-		var s: Dictionary = w.works_second(lot)
-		if not s.is_empty():
-			seen[q["words"]] = [s["pieces"], s["home"], snappedf(s["paint"], 0.1), s["theirs"]]
+	var s: Dictionary = w.works_second(lot)
+	if not s.is_empty():
+		seen[q["words"]] = [s["pieces"], s["home"], snappedf(s["paint"], 0.1), s["theirs"]]
 
 
 ## Until that is so, with one's ears open. How long it has taken, seconds; below nought: it never came to that.
@@ -280,10 +283,13 @@ func _whole_way(k: String, own_pace: bool, o := {}) -> Array:
 	q = _of(id) if not _of(id).is_empty() else q
 	d._check("%s: there were %d steps to it: %s" % [k, steps.size(), "; ".join(steps)], steps.size() >= 3)
 	_what_was_said(k, id, it)
-	if below:
-		_what_was_seen(k)
+	_what_was_seen(k)
 	_what_is_on_the_wire(k, q)
 	w.live(true, 1.0)
+	# (somebody at the lever may have had an idea of their own, and have turned them round in the dark: then it is the other one who has her ticket, and her feet)
+	if it > 0 and k != "moved" and _name(id).contains("/") and not _name(it).contains("/"):
+		d._because("whoever had the lever has turned them round in the dark: %s has the ticket now, and she is %s" % [_name(it), _name(id)])
+		return [it, id]
 	return [id, it]
 
 
@@ -370,8 +376,8 @@ func _into_the_street(k: String, id: int, it: int) -> void:
 	if at != Vector3.ZERO and _parts(head) == 1:
 		w.player_at(w.settle(at + (entry - at).normalized() * 0.9 + Vector3(0, 0.4, 0)))
 		await d._until(w.player_ready, 20.0)
-		var why: String = w.droid_lift(head)
-		d._check("%s: %s is taken up (%s)" % [k, _name(head), why], await d._until(func(): return w.droid(head)["berth"] == "held", 3.0))
+		var why: String = await _takes(head)
+		d._check("%s: %s is taken up%s" % [k, _name(head), "" if why == "" else " (%s)" % why], await d._until(func(): return w.droid(head)["berth"] == "held", 3.0))
 	w.droid_bid(walks, "follow")
 	w.player_at(w.settle(entry))
 	await d._until(w.player_ready, 20.0)
@@ -389,6 +395,21 @@ func _into_the_street(k: String, id: int, it: int) -> void:
 			d._check("%s: one can talk with %s" % [k, _name(i)], there)
 			game.shut_all()
 			await d._wait(0.3)
+
+
+## Up with a head into one's hands, from wherever one can get at it. Why not, if nobody can.
+func _takes(id: int) -> String:
+	var why := ""
+	var at: Vector3 = w.head_of(id)
+	for go in 12:
+		var off := Vector3(sin(go * 0.9), 0.0, cos(go * 0.9)) * (0.8 + 0.1 * (go / 4))
+		w.player_at(w.settle(at + off + Vector3(0, 0.2, 0)))
+		await d._until(w.player_ready, 20.0)
+		await d._wait(0.15)
+		why = w.droid_lift(id)
+		if why == "":
+			return ""
+	return why
 
 
 func _done_with(v: Array) -> void:
@@ -464,13 +485,7 @@ func _double_half() -> void:
 		await _until(id, func(): return _gone(id) >= 4 or _of(id)["opened"], 60.0)
 		var it := int(_of(id)["copy"])
 		game.shut_all()
-		var h: Vector3 = w.head_of(it)
-		if h == Vector3.ZERO:
-			h = w.head_of(id)
-		if not down:
-			w.player_at(w.settle(h + ((entry - h) * Vector3(1, 0, 1)).normalized() * 0.8 + Vector3(0, 0.3, 0)))
-			await d._until(w.player_ready, 20.0)
-		var why: String = w.droid_lift(it)
+		var why: String = await _takes(it)
 		var got: bool = await d._until(func(): return w.droid(it).get("berth", "") == "held", 3.0)
 		d._check("%s: the other one can be taken out of there with what it has got: %s (%s)" % [where, _how(it), why], got and not w.droid(it)["on"] and int(w.droid(it)["owner"]) == 1)
 		if not got:

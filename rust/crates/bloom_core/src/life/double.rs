@@ -2972,6 +2972,7 @@ impl Stage {
     /// The lever: it stands still, or goes on. She is awake either way.
     pub fn stops_the_copyist(&mut self, no: u32, stop: bool) {
         self.soc.at_that(no, |_, c| c.stopped = stop);
+        self.soc.halts_the_copyist(no, stop);
     }
     /// The box in one's hand says the next of its nine sentences, in the voice of somebody. If she is anywhere near she has heard it.
     pub(super) fn says_its_piece(&mut self, s: &Stack) -> Then {
@@ -4593,6 +4594,18 @@ mod tests {
         eprintln!("tonight: {wants:?}");
         let done = |s: &Society| v.iter().find_map(|(of, o)| s.twins_of(*of).first().copied().filter(|i| droid(s, *i).on).map(|i| (*of, *o, i)));
         let (mut thought, mut took) = (None, 0.0);
+        // (what is on their minds, and how far it has got, for whoever wants to know why nothing comes of it)
+        let from = s.clock.t;
+        let mut said: Vec<String> = vec![String::new(); v.len()];
+        let mut notes = |s: &Society| for (n, (of, o)) in v.iter().enumerate() {
+            let want = s.works.wants.get(o).map(|w| format!("wants {:?} for {:.0}, {:.2}, tried {}", w.aim, w.coins, w.much, w.tried));
+            let c = s.works.copies.iter().find(|c| c.form.of == *of).map(|c| format!("no {} at {:?}: {:?}", c.no, c.lot, c.run));
+            let line = format!("{} with {} ({:.0} coins, grade {}): {want:?} {c:?} {:?}", s.p(*o).name(), s.p(*of).name(), s.p(*o).coins, droid(s, *of).head.grade, s.where_about_parts(*o).map(|x| x.0));
+            if (want.is_some() || c.is_some() || !said[n].is_empty()) && said[n] != line {
+                eprintln!("  after {:.1} days: {line}", (s.clock.t - from) / DAY);
+                said[n] = line;
+            }
+        };
         for day in 0..60 {
             // (most people have it mended, and then it is not worn any more. These have never got round to it)
             if thought.is_none() {
@@ -4602,6 +4615,7 @@ mod tests {
                 }
             }
             let hours = until(&mut s, 1.0, |s| {
+                notes(s);
                 if thought.is_none() { thought = v.iter().find(|x| s.works.wants.get(&x.1).is_some_and(|w| matches!(w.aim, Aim::Copy(_)))).map(|x| (x.1, s.clock.t)); }
                 done(s).is_some()
             });
@@ -4648,5 +4662,26 @@ mod tests {
             if good[l] != [true; 2] { bad.push(line) }
         }
         assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    /// The lever on the page is the lever at the station: with it up everything stands in that second, for as long as anybody likes, and she is awake; and with it down it goes on from there.
+    #[test]
+    fn down_there_it_stands_still_as_long_as_somebody_likes() {
+        let (s, y) = down_there();
+        let mut st = Stage::new(s, super::super::ropes::tests::floor());
+        let (of, [owner, ..]) = her(&mut st.soc, y, Class::Basic);
+        st.soc.copying_for(y, owner, plain(of, Kind::True), 90.0, Run::Waits);
+        goes_on(&mut st.soc, y, of, 1.0, |s| s.works.copies.iter().any(|c| c.form.of == of && c.has & 1 == 1));
+        let no = st.soc.works.copies.iter().find(|c| c.form.of == of).expect("in the book").no;
+        let clock = |s: &Society| s.copy_clock(s.copying(no).expect("in the book")).expect("a station does it");
+        st.stops_the_copyist(no, true);
+        let at = clock(&st.soc);
+        assert!(at.2 && at.0 > 5.0 && at.1 > at.0, "{at:?}");
+        for _ in 0..2000 { let t = st.soc.clock.t + 0.5; st.soc.clock.t = t; st.soc.runs_on(y, t); }
+        assert!((clock(&st.soc).0 - at.0).abs() < 0.3 && st.soc.p(of).wakeful(), "{at:?} {:?}", clock(&st.soc));
+        st.stops_the_copyist(no, false);
+        assert!(!clock(&st.soc).2);
+        goes_on(&mut st.soc, y, of, 0.5, |s| s.copying(no).is_none_or(|c| c.opened > 0.0));
+        assert!(st.soc.copying(no).is_some_and(|c| c.copy != 0));
     }
 }
