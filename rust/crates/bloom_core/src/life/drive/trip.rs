@@ -374,9 +374,9 @@ impl Society {
                 // where it is now, so that a map or a passer-by may say so
                 let (at, f) = t.at(now);
                 let mut done = now >= t.due;
-                if done && self.fleet.eye.is_some_and(|e| (e - t.to.0).length() < 100.0) {
+                if done && self.fleet.eye.is_some_and(|e| (e.x - t.to.0.x).hypot(e.z - t.to.0.z) < crate::life::stage::REACH) {
                     // not out of thin air in front of the player: round the block once more, until
-                    // they are seen to come or are not looked for
+                    // they are seen to come (`drive_in`, which is asked no farther off than this) or are not looked for
                     done = false;
                     if let Some(q) = self.fleet.trips.get_mut(&who) {
                         q.due = now + 0.6;
