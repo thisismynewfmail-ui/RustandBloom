@@ -54,6 +54,42 @@ fn owners() {
     eprintln!("{signed} given up over the scales; {} are somebody's now", owned(&s));
 }
 
+/// From which levers one gets to the stairs on foot, with all the machines set up for feet, in both houses; and of the others how far one gets.
+#[test]
+fn levers() {
+    if !asked_for("levers") { return; }
+    use crate::civ::arch::RECYCLER;
+    let whole = crate::life::society::tests::world(5);
+    for black in [false, true] {
+        let l = whole.lots.keys().copied().filter(|l| whole.arch(*l) == RECYCLER && whole.land.stands(*l) && (whole.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == crate::civ::style::KURO) == black).min().expect("a works like that");
+        let mut s = crate::life::society::tests::world(5);
+        s.works.mills.fitted = true;
+        assert!(s.has_a_works(l));
+        let id = s.make_android(&crate::life::made::Draft::new(crate::droid::Class::Basic, crate::life::person::Role::None, l.0, s.land.towns[l.0 as usize].culture), s.entry(l));
+        let mut st = super::lives::in_there(s, l, "hang");
+        st.set_up_the_machines();
+        let (street, store) = (Vec3::from(st.soc.entry(l)), st.store.clone());
+        let at = st.soc.lever_of(l, "hang").expect("a lever").0;
+        st.put_here(id, at);
+        let legs = { let a = st.get(id).expect("they stand there"); st.legs(a) };
+        for o in super::crew::posts_of_a_house(black as u8) {
+            let (at, face, _) = st.soc.lever_of(l, o).expect("it stands somewhere");
+            let to = st.soc.by_the_stairs(at, street).first().copied().unwrap_or(street);
+            let (way, good) = st.space.path(&store, at, to, 1.0, &legs, 20_000);
+            let far = way.iter().map(|w| (w.at - at).length()).fold(0.0f32, f32::max);
+            println!("{} {o:<10} {}  at {:.1} {:.1} {:.1}, the face {:.1} m off; {} steps, {far:.1} m from it at the most, and it is {:.1} m", if black { "black    " } else { "municipal" }, if good { "yes" } else { "NO " }, at.x, at.y, at.z, (face - at).length(), way.len(), (to - at).length());
+            if good { continue; }
+            // (what stands round it, at the height of somebody's legs and chest: boxes of the machines and of the ways)
+            let Some((_, room)) = st.soc.works_at(l) else { continue };
+            for b in crate::civ::own::mill::course::solid(black as u8).iter().map(|b| crate::civ::own::mill::course::boxed(&room, b)) {
+                if b[1] > at.y + 1.6 || b[4] < at.y + 0.3 { continue; }
+                let off = Vec3::new((b[0] - at.x).max(at.x - b[3]).max(0.0), 0.0, (b[2] - at.z).max(at.z - b[5]).max(0.0)).length();
+                if off < 1.6 { println!("            {off:.2} m from it: x {:.2} .. {:.2}, y {:.2} .. {:.2}, z {:.2} .. {:.2}", b[0] - at.x, b[3] - at.x, b[1] - at.y, b[4] - at.y, b[2] - at.z, b[5] - at.z); }
+            }
+        }
+    }
+}
+
 /// How long every way of both houses has been laid, in metres, a line for each: what `examples/busy.rs` of the machines reads as `LAID` to go as the real houses go.
 #[test]
 fn laid() {
