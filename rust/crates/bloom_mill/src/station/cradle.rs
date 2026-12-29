@@ -102,6 +102,8 @@ pub mod with {
     pub const BOTH: u32 = 16;
     /// the left one is meant, though there is a right one
     pub const LEFT: u32 = 32;
+    /// nobody sits on the chair yet: a trunk that is nobody's comes in by the flap (`in.2`) before anything else, sitting, and is set down there. (`Job::has` says what there is then)
+    pub const TRUNK_ON: u32 = 64;
 }
 
 /// How what is made of somebody lies on the cloth while nobody is at work on it, so that every machine puts it down where the next one looks for it: where the joint is that its limb begins at

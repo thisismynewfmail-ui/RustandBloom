@@ -38,6 +38,7 @@ pub mod lay;
 pub mod lights;
 pub mod line;
 pub mod paint;
+pub mod peel;
 pub mod phrases;
 pub mod plan;
 pub mod plan_great;

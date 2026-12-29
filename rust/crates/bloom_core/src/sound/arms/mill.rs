@@ -45,6 +45,7 @@ pub const ONCE: &[&str] = &[
     "bell_one", "paper", "crumble", "cut", "glass", "heart", "hose", "root_in", "squelch", "vein",
     "ear", "jolted", "pocket", "lastone", "sounding", "wrongkey", "rightkey", "unfolds", "toad", "weighed", "tongue",
     "desk_bell", "glove", "prise", "lining", "chatter", "peck", "glint", "knives", "caught", "perch", "hoard",
+    "beak", "envelope", "bones", "umbrella", "furl", "sheeted", "tack", "stroke1", "spoke", "clicked", "awl", "gore",
     "tock", "monday", "tuesday", "teeth", "gulp",
     "littledoor", "halves", "hat", "card", "burin",
 ];
@@ -63,6 +64,7 @@ pub const ON: &[&str] = &[
     "cord", "hums", "lift", "screw", "brush", "pitch", "neck",
     "tremble", "keys", "riddle",
     "watches",
+    "coals",
     "turntable", "rainpane",
 ];
 /// Other words for the same.

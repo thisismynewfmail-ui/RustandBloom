@@ -405,6 +405,20 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.aside(-18.5)
         }
         // a flame as large as a hand, blue, for hours
+        // a tray of coals: they hold their breath, tick as they fall in on themselves, and draw it again
+        "coals" => {
+            let mut a = r(5.5);
+            for _ in 0..15 { let q = v(0.0, 5.4); a.struck(q, v(1650.0, 3400.0), 0.05, TIN, 0.0001, v(0.10, 0.45)); }
+            for _ in 0..22 { a.tear(v(0.0, 5.4), v(3800.0, 6800.0), 2400.0, 0.8, 0.0002, v(0.001, 0.003), v(0.08, 0.5)); }
+            let mut a = a.folded(5.5);
+            let mut b = t(5.5);
+            b.draught(165.0, 0.9, 0.62, (0.1818, 0.55));
+            b.draught(880.0, 0.7, 0.22, (0.1818, 0.60));
+            b.draught(3900.0, 0.7, 0.07, (0.3636, 0.5));
+            b.restless(13.0, 0.35);
+            a.lay(&b, 0.0, 1.0);
+            a.round(-23.0)
+        }
         "gasring" => {
             let mut a = t(3.0);
             a.draught(520.0, 0.5, 0.30, (1.3, 0.2));

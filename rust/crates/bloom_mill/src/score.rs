@@ -12,6 +12,7 @@
 use crate::body::{Ask, Bend, Body, Crush, Feeling, Gait, Goes, Held, Mask, Part, HANGS, J};
 use crate::dice::{stir, Dice};
 use crate::kit::Id;
+use crate::peel::Plate;
 use crate::rig::{Frame, Heeds, Pose, Reach, Rests, Rig, Spot, Way};
 use glam::{Quat, Vec3};
 
@@ -436,6 +437,8 @@ pub struct Score {
     bends: Vec<(u8, BentPart)>,
     shares: Vec<(u8, Share)>,
     rests: Vec<(u8, u8)>,
+    /// things that are a plate of whoever is in it
+    plates: Vec<(u8, Plate)>,
     pub work: Option<u8>,
     holds: Vec<HoldPart>,
     pub fx: Vec<Emit>,
@@ -445,7 +448,7 @@ pub struct Score {
 
 impl Score {
     pub fn new(rig: &Rig, seed: u64) -> Score {
-        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], rides: vec![], cords: vec![], things: vec![], loose: vec![], bends: vec![], shares: vec![], rests: vec![], work: None, holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
+        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], rides: vec![], cords: vec![], things: vec![], loose: vec![], bends: vec![], shares: vec![], rests: vec![], plates: vec![], work: None, holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
         for (p, a) in s.arms.iter_mut().zip(&rig.arms) {
             let on = rig.bones[a.foot as usize].on;
             let x = rig.bones[a.foot as usize].rest;
@@ -544,6 +547,10 @@ impl Score {
         k.push(Key { t: t + long.max(0.01), v: Lay { at, turn, arc: arc.into() }, e });
         self.until(t + long);
         t + long
+    }
+    /// Where it was told to be last, if it was told anything: a place, and how it is turned there.
+    pub fn rode_to(&self, b: Id) -> Option<(Spot, Quat)> {
+        self.rides.iter().find(|r| r.0 == b).and_then(|r| r.1.last()).map(|k| (k.v.at, k.v.turn))
     }
     /// Back to its joint, as it was made.
     pub fn returns(&mut self, rig: &Rig, b: Id, t: f32, long: f32, e: Ease, arc: [f32; 3]) -> f32 {
@@ -701,6 +708,26 @@ impl Score {
     pub fn rest_of(&mut self, i: u8, of: u8) {
         self.rests.push((i, of));
         self.share(i, Share::Upper);
+    }
+    /// A plate of whoever is in it: on them, where it always was, until it is peeled off ([`Score::peels`]), and from then on a thing like another. Its place is that of its middle, its outside looks
+    /// to -z of it ([`Plate::stands`]). `tall`: how tall they are. Says which thing it is.
+    pub fn plate(&mut self, p: Plate, tall: f32) -> u8 {
+        let x = p.stands(tall);
+        let i = self.thing(Spot::Limb(p.joint(), x.translation.into()), p.turn());
+        self.plates.push((i, p));
+        i
+    }
+    /// Which plate that thing is, if it is one.
+    pub fn plate_of(&self, i: u8) -> Option<Plate> {
+        self.plates.iter().find(|q| q.0 == i).map(|q| q.1)
+    }
+    /// It comes away from them: the shell of that part is the n-th thing from this second on, and what was under it is bare.
+    pub fn peels(&mut self, t: f32, i: u8) {
+        if let Some(p) = self.plate_of(i) { self.deed(t, Deed::Peel(p.of())); }
+    }
+    /// The plates that have come off them by then.
+    pub fn peeled(&self, t: f32) -> Vec<Plate> {
+        self.plates.iter().map(|q| q.1).filter(|p| self.cues.iter().any(|c| c.t <= t && c.what == What::Deed(Deed::Peel(p.of())))).collect()
     }
     pub fn share_of(&self, i: u8) -> Share {
         self.shares.iter().find(|q| q.0 == i).map_or(Share::All, |q| q.1)

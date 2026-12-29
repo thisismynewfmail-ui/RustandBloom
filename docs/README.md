@@ -63,6 +63,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [machines that run on somebody's head, and somebody made a second time](systems/machines-with-heads.md) ·
 [things with somebody in them, and things that were a part of somebody](systems/things-with-somebody-in-them.md) ·
 [machines that move, and take hold of somebody](systems/machines-that-move.md) ·
+[the five that work on what she was: plates, keys, strings and straps](systems/what-she-was.md) ·
 [the great ones, that strike whether anybody is there or not](systems/great-machines.md) ·
 [the table for two](systems/table-for-two.md) ·
 [places that grow, and new ones](systems/settlements.md) ·

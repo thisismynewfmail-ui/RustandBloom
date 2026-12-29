@@ -71,6 +71,11 @@ pub struct Lamp {
     pub reach: f32,
 }
 
+/// What a part has the colour of, if it was somebody's: of whoever is in the machine just now. It is painted in some pale stuff, and the colour is laid over that by whoever draws it, who knows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Hers { /** their casing */ Shell, /** its second colour, and its edges */ Second, Trim, Hair, /** the two colours of the coat they came in */ Coat, Lining, /** what looks out of their eyes */ Eyes }
+
 /// Which faces of a solid are meant. `L` is at -x, `Front` at -z.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum F { R, L, Top, Under, Front, Back, Skin, Sides, Ends, All }
@@ -108,6 +113,8 @@ pub struct Bench {
     pub shortest: Vec<usize>,
     /// what nobody walks through: corners below and above, in the room it stands in
     pub solid: Vec<[f32; 6]>,
+    /// parts that have the colour of whoever is in it ([`Hers`])
+    pub hers: Vec<(Id, Hers)>,
     pub dice: Dice,
     /// for the painting only, so that whatever is made has the same parts whether it is painted or not
     paint: Dice,
@@ -146,7 +153,7 @@ impl Bench {
     pub fn new(seed: u64) -> Bench {
         Bench {
             bones: vec![Bone { name: "base".into(), on: 0, rest: Affine3A::IDENTITY, free: false }],
-            faces: vec![], tiles: vec![], lumps: vec![], sockets: vec![], lamps: vec![], joins: vec![], arms: vec![], sideways: vec![], shortest: vec![], solid: vec![], dice: Dice::new(seed), paint: Dice::new(crate::dice::mix(seed ^ 0xC010)), dry: false, bare: false, bone: BASE, xf: Affine3A::IDENTITY,
+            faces: vec![], tiles: vec![], lumps: vec![], sockets: vec![], lamps: vec![], joins: vec![], arms: vec![], sideways: vec![], shortest: vec![], solid: vec![], hers: vec![], dice: Dice::new(seed), paint: Dice::new(crate::dice::mix(seed ^ 0xC010)), dry: false, bare: false, bone: BASE, xf: Affine3A::IDENTITY,
         }
     }
 
@@ -184,6 +191,10 @@ impl Bench {
         let b = self.bone_r(name, at, deg);
         self.on(b, f);
         b
+    }
+    /// All there is on that part has such a colour of whoever is in the machine. (What is not to have it goes on a part of its own.)
+    pub fn hers(&mut self, b: Id, what: Hers) {
+        self.hers.push((b, what));
     }
     /// What is being made just now.
     pub fn now(&self) -> Id {
