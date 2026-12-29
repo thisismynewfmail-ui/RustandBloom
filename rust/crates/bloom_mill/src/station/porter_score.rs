@@ -143,7 +143,7 @@ impl<'a> Porter<'a> {
             match q {
                 Some(q) if q.mass > 8.0 => Vec3::new(x * 0.40, 0.80, -0.10),
                 Some(q) if q.size[1] > 0.5 => Vec3::new(x * 0.38, 0.90, -0.20),
-                Some(_) => Vec3::new(x * 0.45, 1.04, -0.27),
+                Some(_) => Vec3::new(x * 0.34, 0.99, -0.33),
                 None if i == 1 && has_bag && kind > 0 => Vec3::new(x * 0.32, 0.70, -0.04),
                 None => Vec3::new(x * 0.27, 0.71, -0.05),
             }
@@ -501,6 +501,14 @@ impl<'a> Porter<'a> {
     fn over_head(&self) -> f32 {
         (self.j.tall + 0.14 - Plate::low(self.j) * self.k + 0.06 - (RAIL[1] - 0.03)).clamp(0.0, 0.34)
     }
+    /// They hold what they have in that hand away from him; or he has them hold it out: beside them, where one can get at it. Says where their wrist is then.
+    fn holds_out(&mut self, s: &mut Score, t: f32, secs: f32, w: usize) {
+        let x = [-1.0f32, 1.0][w];
+        let far = self.hand[w].is_none_or(|i| { let q = self.thing(i); q.mass <= 8.0 && q.size[1] <= 0.5 });
+        if !far || !self.arm_there(w) { return; }
+        self.wrist[w] = Vec3::new(x * 0.45, if Plate::low(self.j) > 0.0 { 1.30 } else { 1.04 }, -0.27);
+        s.pin(0, [J::WristL, J::WristR][w], t, secs, self.plate_at(self.wrist[w]), 1.0, Ease::Soft);
+    }
     /// How a thing is in their hand: what is small sticks out at the top of it, what is large stands on it, what is long goes through it.
     fn in_hand(&self, b: &Body, w: usize, i: u8) -> Affine3A {
         let q = self.thing(i);
@@ -581,6 +589,7 @@ impl<'a> Porter<'a> {
         let a = [L, R][w];
         let x = [-1.0f32, 1.0][w];
         self.until(a, t);
+        self.holds_out(s, t + 0.1, 0.8, w);
         let b = self.body();
         let hand = b.pos([J::HandL, J::HandR][w]);
         self.leans(s, t, 0.9, 0.12 * x, -0.20, 13.0, -3.0 * x, 0.0);
@@ -618,7 +627,7 @@ impl<'a> Porter<'a> {
         s.deed(self.t(a), Deed::Take(i));
         if self.arm_there(w) { s.fist(0, w, self.t(a) + 0.9, 0.4, None); if let Some(at) = s.pinned(0, [J::WristL, J::WristR][w]) { s.pin(0, [J::WristL, J::WristR][w], self.t(a) + 1.0, 0.9, at, 0.0, Ease::Soft); } }
         // up, and before the cap
-        let see = Vec3::new(0.60 * x, 1.96, -0.50);
+        let see = Vec3::new(0.70 * x, 1.90, -0.80);
         let show = self.shown_at(a, see, Vec3::new(0.0, 1.9, -4.0));
         self.sees(s, self.t(a) + 0.2, Spot::Thing(i, Vec3::ZERO));
         self.brings(s, a, 0.9 * self.slow, show, Ease::Soft, [0.14 * x, 0.0, -0.10]);
@@ -790,8 +799,9 @@ impl<'a> Porter<'a> {
         order.sort_by_key(|i| self.thing(*i).dear / 90);
         let first = self.who(0);
         self.hovers(s, first, t - 0.5);
-        for i in order {
+        for (n, i) in order.into_iter().enumerate() {
             t = self.ready(t).max(self.t(a));
+            if n == 1 { s.say(t + 0.6, Voice::Watcher, "watches"); }
             t = self.falls(s, t, i);
             t = self.steps(s, t);
         }
@@ -1107,7 +1117,7 @@ impl<'a> Porter<'a> {
         let sits = Plate::low(self.j) > 0.0;
         let lifted = Vec3::new(x * 0.45, if sits { 1.30 } else { 1.04 }, -0.27);
         self.lets_down(s, t, (self.on(lifted).y - 1.16).clamp(-0.42, 0.0) * 0.95);
-        if what.is_none() || self.wrist[w].distance(lifted) > 0.02 { self.wrist[w] = lifted; s.pin(0, jw, t + 0.5, 0.9, self.plate_at(lifted), 1.0, Ease::Soft); }
+        self.holds_out(s, t + 0.4, 0.9, w);
         s.fist(0, w, t, 0.3, Some(1.0));
         let b = self.body();
         let (wrist, hand) = (b.pos(jw), b.pos(jh));
@@ -1225,6 +1235,7 @@ impl<'a> Porter<'a> {
             let Some(i) = self.hand[w] else { continue };
             let (a, x) = ([L, R][w], [-1.0f32, 1.0][w]);
             self.until(a, t);
+            self.holds_out(s, t, 0.40, w);
             let b = self.body();
             let at = self.in_hand(&b, w, i);
             self.sees(s, t + 0.2, Spot::Thing(i, Vec3::ZERO));
@@ -1700,7 +1711,7 @@ impl<'a> Porter<'a> {
         let u = self.t(f);
         self.leans(s, u, 0.9, 0.06 * x, -0.16, 10.0, 0.0, 0.0);
         self.minds(s, u, Spot::Thing(i, Vec3::ZERO));
-        let see = Vec3::new(0.42 * from, 1.98, -0.52);
+        let see = Vec3::new(0.60 * from, 1.88, -0.86);
         let show = self.shown_at(f, see, Vec3::new(0.0, 1.9, -4.0));
         self.sees(s, u + 0.4, Spot::Thing(i, Vec3::ZERO));
         self.brings(s, f, 0.70 * self.slow, show, Ease::Out, [0.12 * from, 0.05, -0.10]);
@@ -1778,6 +1789,8 @@ impl<'a> Porter<'a> {
         let (_, r, p) = l.to_scale_rotation_translation();
         s.lay(i, v, 0.12, Spot::Limb(joint, p), r, Ease::Soft, [0.0; 3]);
         s.deed(v + 0.05, Deed::Fit(i));
+        self.wrist[w] = Vec3::new(x * 0.34, 0.99, -0.33);
+        s.pin(0, jw, v + 1.3, 0.9, self.plate_at(self.wrist[w]), 1.0, Ease::Soft);
         self.said.set(-9.0);
         self.says(s, v + 0.1, "yours");
         self.answers(s, v + 1.4, "back");
@@ -2016,6 +2029,252 @@ impl<'a> Porter<'a> {
         s.heeds(self.part("horn"), end - 1.4, 1.0, None, 60.0, 20.0);
         s.end(last.max(self.t(R)).max(self.t(L)) + 0.4);
     }
+}
+
+// ------------------------------------------------------------------------------------------------ what he does when nobody is there
+
+/// How long he is about it then.
+pub const ACT: f32 = 25.0;
+/// One of the things he does when nobody has come: he himself is about one, and those on the rail about another, a little later. They have all done it very often.
+pub fn act(s: &mut Score, rig: &Rig, i: u64) {
+    let j = Job { tall: 1.65, has: crate::body::WHOLE, awake: true, cruel: 0.7, seed: i, ..Default::default() };
+    let mut v = Porter::begins(s, rig, &j);
+    // (never the same twice running)
+    let (his, theirs) = (i * 3 % 4, (i * 2 + s.dice.below(2) as u64) % 3);
+    let later = s.dice.range(7.0, 9.5);
+    match his {
+        0 => v.nobody_comes(s, 0.4),
+        1 => v.counts(s, 0.8),
+        2 => v.knocks(s, 0.8),
+        _ => v.rehearses(s, 0.8),
+    }
+    match theirs {
+        // (the bell wants one of them)
+        0 if his != 0 => v.runs_empty(s, later),
+        1 => v.wipes(s, later),
+        _ => v.pulls_them_straight(s, later),
+    }
+    for a in 0..6 { if v.t(a) > 0.0 { v.hangs(s, a, 0.9); } }
+    for a in [R, L] { if v.t(a) > 0.0 { let x = if a == R { 1.0 } else { -1.0 }; v.folds(s, a, 1.1, [0.2 * x, 0.0, -0.1]); } }
+    s.heeds(v.part("peg"), ACT - 2.6, 1.2, None, 95.0, 16.0);
+    s.heeds(v.part("horn"), ACT - 2.6, 1.2, None, 60.0, 20.0);
+}
+impl Porter<'_> {
+    /// The bell; he takes off his cap to where they come in. Nobody. The bell again, a little louder.
+    fn nobody_comes(&mut self, s: &mut Score, t0: f32) {
+        let door = Spot::at([2.3, 1.45, -0.55]);
+        self.rings(s, t0 + 0.6);
+        self.minds(s, t0 + 1.2, door);
+        self.leans(s, t0 + 1.8, 1.0, 0.06, -0.06, 12.0, 0.0, -14.0);
+        self.greets(s, t0 + 2.0);
+        let t = self.t(R);
+        self.leans(s, t, 1.0, 0.0, 0.0, 2.0, 0.0, -14.0);
+        self.rings(s, t + 1.6);
+        self.minds(s, t + 3.0, Spot::at(BELL));
+        self.leans(s, t + 3.4, 1.4, 0.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    /// One glove counts the fingers of the other. There are five. It counts them again.
+    fn counts(&mut self, s: &mut Score, t0: f32) {
+        self.until(L, t0);
+        self.until(R, t0 + 0.4);
+        let palm = stands(Vec3::new(0.10, 0.98, -0.12), Vec3::new(0.15, 0.05, -1.0));
+        let at = Vec3::new(-0.16, 2.20, -0.10);
+        self.minds(s, t0 + 0.2, Spot::At(at));
+        self.leans(s, t0, 1.2, 0.0, 0.0, 10.0, 0.0, 0.0);
+        self.shape(s, L, t0 + 0.1, 0.6, &FLAT, Ease::Soft);
+        self.goes(s, L, 1.2, world(at, palm), Ease::Soft, [0.0, 0.0, -0.1]);
+        let q = stands(Vec3::new(-0.86, 0.10, 0.24), Vec3::new(-0.2, -0.2, 1.0));
+        let point = Vec3::new(self.g[R].side * 0.030, -0.200, -0.004) * self.g[R].big;
+        let tip = |n: usize| at + palm * (Vec3::new(self_side(L) * [0.036, 0.012, -0.012, -0.036, 0.095][n], [-0.215, -0.226, -0.218, -0.198, -0.115][n], -0.020) * 1.1);
+        self.shape(s, R, t0 + 0.5, 0.5, &POINTS, Ease::Soft);
+        self.goes(s, R, 1.0, world(tip(3) + Vec3::new(0.07, 0.03, -0.04) - q * point, q), Ease::Soft, [0.1, 0.0, -0.1]);
+        for round in 0..2 {
+            for n in [3usize, 2, 1, 0, 4] {
+                self.goes(s, R, 0.26, world(tip(n) + Vec3::new(0.05, 0.02, -0.04) - q * point, q), Ease::Soft, [0.0; 3]);
+                self.goes(s, R, 0.12, world(tip(n) - q * point, q), Ease::In, [0.0; 3]);
+                let t = self.t(R);
+                s.sound(t, "arm.mill.finger", Spot::At(tip(n)), 0.22, 0.9 + 0.07 * n as f32);
+                // (each goes down when it has been counted)
+                if round == 1 { for (m, v) in [(0usize, FIST[n][0]), (1, FIST[n][1])] { let f = self.g[L].f[n][m]; s.go(f, Dof::RX, t + 0.05, 0.25, v, Ease::Soft); } }
+                self.waits(s, R, 0.16 + 0.10 * round as f32);
+            }
+            self.goes(s, R, 0.35, world(tip(1) + Vec3::new(0.16, 0.10, -0.08) - q * point, q), Ease::Soft, [0.0; 3]);
+            self.waits(s, R, 0.9);
+        }
+        self.until(L, self.t(R));
+        self.leans(s, self.t(R), 1.2, 0.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    /// The rail goes round by itself, sixth by sixth, and every one of them drags a finger along the rim of the grating as it comes past.
+    fn runs_empty(&mut self, s: &mut Score, t0: f32) {
+        let mut t = t0;
+        self.minds(s, t0, Spot::at([TRAY[0], 1.0, TRAY[2]]));
+        for _ in 0..6 {
+            let a = self.who(0);
+            self.until(a, t - 0.2);
+            let q = stands(Vec3::new(0.55, -0.80, -0.20), Vec3::new(-0.2, 0.0, 1.0));
+            let point = Vec3::new(self.g[a].side * 0.030, -0.200, -0.004) * self.g[a].big;
+            let rim = |x: f32| world(Vec3::new(TRAY[0] + x, TRAY[1] + 0.030, TRAY[2] - 0.318) - q * point, q);
+            self.shape(s, a, self.t(a), 0.4, &POINTS, Ease::Soft);
+            self.goes(s, a, 0.70, rim(-0.30), Ease::Soft, [0.0, 0.05, 0.0]);
+            let u = self.t(a);
+            self.goes(s, a, 0.75, rim(0.34), Ease::Oil, [0.0; 3]);
+            s.hum(u, 0.75, "arm.on.mill.brush", Spot::at([TRAY[0], 0.83, TRAY[2] - 0.3]), 0.25, 1.4);
+            t = self.ready(t);
+            for b in 0..6 { self.until(b, t); }
+            let e = self.turns(s, t, 0.95, 1.0, Ease::Soft);
+            for b in 0..6 { self.hangs(s, b, 0.85); }
+            t = e + 0.35;
+        }
+    }
+    /// He knocks on the luggage, and puts the cap to it, and waits. Something knocks back. He puts the lid straight.
+    fn knocks(&mut self, s: &mut Score, t0: f32) {
+        self.until(R, t0 + 0.1);
+        self.leans(s, t0, 1.6, 0.30, 0.06, -4.0, -13.0, -34.0);
+        let top = Vec3::new(0.92, 1.22, 0.66);
+        self.minds(s, t0 + 0.2, Spot::At(top));
+        let q = stands(Vec3::new(0.20, -0.82, 0.10), Vec3::new(-0.95, -0.2, 0.0));
+        self.shape(s, R, t0 + 0.2, 0.5, &FIST, Ease::Soft);
+        self.goes(s, R, 1.3, world(top + Vec3::new(0.0, 0.36, 0.0), q), Ease::Soft, [0.25, 0.0, 0.0]);
+        let knock = |p: &mut Self, s: &mut Score| for _ in 0..3 { p.shifts(s, R, 0.10, Vec3::Y * -0.10, Quat::IDENTITY, Ease::In); s.sound(p.t(R), "arm.mill.knock", Spot::At(top), 0.35, 1.0); p.shifts(s, R, 0.16, Vec3::Y * 0.10, Quat::IDENTITY, Ease::Out); };
+        knock(self, s);
+        let t = self.t(R);
+        let cap = self.part("cap");
+        s.go(cap, Dof::RZ, t + 0.3, 0.6, 24.0, Ease::Soft);
+        self.waits(s, R, 2.6);
+        // (three, from inside; and none of it is in time with his)
+        for d in [1.70f32, 1.98, 2.44] { s.sound(t + d, "arm.mill.knock", Spot::at([0.95, 0.60, 0.70]), 0.26, 0.72); }
+        self.shape(s, R, self.t(R), 0.4, &FLAT, Ease::Soft);
+        let flat = stands(Vec3::new(0.35, -0.20, 0.55), Vec3::new(0.0, -1.0, 0.0));
+        self.goes(s, R, 0.7, world(top + Vec3::new(-0.10, 0.06, -0.10), flat), Ease::Soft, [0.0, 0.05, 0.0]);
+        s.go(cap, Dof::RZ, self.t(R), 0.8, 0.0, Ease::Soft);
+        for x in [0.16f32, -0.16, 0.10] { self.shifts(s, R, 0.45, Vec3::X * x, Quat::IDENTITY, Ease::Soft); }
+        s.sound(self.t(R), "arm.mill.felt", Spot::At(top), 0.35, 1.1);
+        self.waits(s, R, 1.2);
+        self.leans(s, self.t(R), 1.4, 0.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    /// The grating is wiped with the flat of a glove, corner by corner; and the glove is looked at.
+    fn wipes(&mut self, s: &mut Score, t0: f32) {
+        let a = self.who(0);
+        self.until(a, t0);
+        self.minds(s, t0 + 0.1, Spot::at(TRAY));
+        let q = stands(Vec3::new(0.72, -0.10, -0.50), Vec3::new(0.0, -1.0, 0.05));
+        let at = |x: f32, z: f32| world(Vec3::new(TRAY[0] + x, TRAY[1] + 0.040, TRAY[2] + z), q);
+        self.shape(s, a, t0 + 0.1, 0.5, &FLAT, Ease::Soft);
+        self.goes(s, a, 1.0, at(-0.34, 0.20), Ease::Soft, [0.0, 0.10, 0.0]);
+        for (x, z) in [(0.18f32, 0.20f32), (0.16, 0.06), (-0.36, 0.04), (-0.34, -0.10), (0.16, -0.10)] {
+            let u = self.t(a);
+            self.goes(s, a, 0.75, at(x, z), Ease::Soft, [0.0; 3]);
+            s.hum(u, 0.75, "arm.on.mill.brush", Spot::at(TRAY), 0.22, 0.9);
+        }
+        // before the lamp, and the thumb goes along the fingers: is there anything on it?
+        let look = stands(Vec3::new(0.10, 0.90, -0.30), Vec3::new(-0.55, 0.15, 0.80));
+        self.goes(s, a, 0.9, world(Vec3::new(1.26, 1.34, -1.40), look), Ease::Soft, [0.0; 3]);
+        self.minds(s, self.t(a), Spot::On(self.g[a].tool, Vec3::NEG_Y * 0.15));
+        for n in 0..4 { let t = self.t(a) + 0.30 * n as f32; for (m, v) in [(0usize, 44.0f32), (1, 40.0)] { let f = self.g[a].f[n][m]; s.go(f, Dof::RX, t, 0.22, v, Ease::Soft); s.go(f, Dof::RX, t + 0.26, 0.24, FLAT[n][m], Ease::Soft); } let th = self.g[a].f[4][0]; s.go(th, Dof::RX, t, 0.22, 50.0, Ease::Soft); s.go(th, Dof::RX, t + 0.24, 0.06, 40.0, Ease::Soft); }
+        self.waits(s, a, 2.0);
+        // (and wiped on nobody's trousers)
+        self.shape(s, a, self.t(a), 0.3, &REST, Ease::Soft);
+    }
+    /// All of it, with nobody there: the glove held out, the bow, what is not in it lifted up and looked at, and put on the belt behind him.
+    fn rehearses(&mut self, s: &mut Score, t0: f32) {
+        self.minds(s, t0, Spot::at([0.3, 1.45, -0.85]));
+        self.leans(s, t0 + 0.1, 1.3, 0.10, -0.20, 15.0, -3.0, 0.0);
+        self.until(R, t0 + 0.2);
+        let q = stands(Vec3::new(-0.45, -0.12, -0.88), Vec3::new(0.0, 1.0, -0.15));
+        self.shape(s, R, t0 + 0.4, 0.6, &SAUCER, Ease::Soft);
+        self.goes(s, R, 1.4, world(Vec3::new(0.60, 1.10, -0.80), q), Ease::Soft, [0.28, 0.0, 0.0]);
+        for n in 0..4 { let t = self.t(R) + 0.10 * n as f32; for (m, v) in [(0usize, 34.0f32), (1, 46.0)] { let f = self.g[R].f[3 - n][m]; s.go(f, Dof::RX, t, 0.16, v, Ease::Soft); s.go(f, Dof::RX, t + 0.18, 0.22, SAUCER[3 - n][m], Ease::Soft); } }
+        self.waits(s, R, 2.2);
+        // it shuts round it, whatever it is
+        self.shape(s, R, self.t(R), 0.5, &pinch(0.012), Ease::Soft);
+        self.waits(s, R, 0.6);
+        let up = stands(Vec3::new(0.05, -0.75, -0.55), Vec3::new(0.1, -0.3, 0.9));
+        self.minds(s, self.t(R) + 0.2, Spot::On(self.g[R].tool, Vec3::NEG_Y * 0.18));
+        self.goes(s, R, 1.1, world(Vec3::new(0.52, 2.12, -0.46), up), Ease::Soft, [0.1, 0.0, -0.1]);
+        self.waits(s, R, 1.0);
+        self.shifts(s, R, 0.4, Vec3::ZERO, yaw(40.0), Ease::Soft);
+        self.waits(s, R, 0.6);
+        let t = self.t(R);
+        self.leans(s, t, 1.2, 0.0, 0.06, -2.0, 0.0, -34.0);
+        let down = stands(Vec3::new(0.30, -0.80, 0.50), Vec3::new(-0.6, -0.4, 0.2));
+        self.goes(s, R, 0.9, world(Vec3::new(1.20, 1.76, 0.62), down), Ease::Line, [0.2, 0.0, 0.0]);
+        self.goes(s, R, 0.9, world(Vec3::new(0.62, 1.06, 1.84), down), Ease::Out, [0.1, 0.05, 0.0]);
+        self.shape(s, R, self.t(R), 0.35, &WIDE, Ease::Soft);
+        self.waits(s, R, 0.5);
+        self.minds(s, self.t(R), Spot::at([-1.6, 1.4, -0.55]));
+        self.leans(s, self.t(R), 1.4, 0.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    /// Two of the six meet before him, and one pulls the other's fingers straight, one after another; there is a fold in the glove that will not go.
+    fn pulls_them_straight(&mut self, s: &mut Score, t0: f32) {
+        let (a, b) = (self.who(5), self.who(4));
+        self.until(a, t0);
+        self.until(b, t0 + 0.2);
+        let at = Vec3::new(-1.20, 1.52, -0.86);
+        self.minds(s, t0 + 0.2, Spot::At(at));
+        let q = stands(Vec3::new(-0.20, 0.55, -0.70), Vec3::new(0.2, 0.8, 0.4));
+        let p = stands(Vec3::new(0.40, -0.70, -0.45), Vec3::new(0.6, 0.0, 0.6));
+        self.shape(s, a, t0 + 0.2, 0.5, &FLAT, Ease::Soft);
+        self.goes(s, a, 1.1, world(at, q), Ease::Soft, [0.0; 3]);
+        let grip = Vec3::new(self.g[b].side * 0.026, -0.122, -0.076) * self.g[b].big;
+        let tip = |v: &Self, n: usize| at + q * (Vec3::new(v.g[a].side * [0.036, 0.012, -0.012, -0.036][n], -0.190, 0.0) * v.g[a].big);
+        for n in [3usize, 2, 1, 0, 2] {
+            self.shape(s, b, self.t(b), 0.2, &pinch(0.05), Ease::Soft);
+            let x = tip(self, n);
+            self.goes(s, b, 0.55, world(x - p * grip, p), Ease::Soft, [0.0, 0.05, 0.0]);
+            self.shape(s, b, self.t(b) - 0.04, 0.12, &pinch(0.010), Ease::Snap);
+            self.waits(s, b, 0.14);
+            let far = q * Vec3::NEG_Y * 0.045;
+            s.sound(self.t(b), "arm.mill.felt", Spot::At(x), 0.25, 1.3);
+            self.shifts(s, b, 0.30, far, Quat::IDENTITY, Ease::Oil);
+            for m in 0..2 { let f = self.g[a].f[n][m]; let t = self.t(b); s.go(f, Dof::RX, t - 0.3, 0.3, -4.0, Ease::Soft); s.go(f, Dof::RX, t, 0.12, FLAT[n][m] + 8.0, Ease::Snap); }
+            self.shape(s, b, self.t(b), 0.12, &pinch(0.05), Ease::Out);
+            self.shifts(s, b, 0.20, far * 0.6 + Vec3::Y * 0.03, Quat::IDENTITY, Ease::Out);
+        }
+        self.until(a, self.t(b));
+        // both of them are held up and looked at, back and front
+        let up = stands(Vec3::new(0.0, 0.95, -0.2), Vec3::new(0.3, 0.1, -0.9));
+        for (g, x) in [(a, -1.05f32), (b, -1.42)] { self.goes(s, g, 0.7, world(Vec3::new(x, 1.50, -1.02), up), Ease::Soft, [0.0; 3]); self.shape(s, g, self.t(g) - 0.5, 0.4, &FLAT, Ease::Soft); self.waits(s, g, 0.7); self.shifts(s, g, 0.6, Vec3::ZERO, yaw(150.0), Ease::Soft); self.waits(s, g, 0.6); }
+    }
+}
+fn self_side(a: usize) -> f32 {
+    if WHOSE[a].1 { 1.0 } else { -1.0 }
+}
+
+/// Somebody has come and stands there. The cap comes off to them; and two gloves are held out, open, as far as they will go.
+pub fn notice(s: &mut Score, rig: &Rig) {
+    let j = Job { tall: 1.65, has: crate::body::WHOLE, awake: true, cruel: 0.6, seed: 77, ..Default::default() };
+    let mut v = Porter::begins(s, rig, &j);
+    let you = Spot::On(rig.bone("you"), Vec3::ZERO);
+    v.minds(s, 0.0, you);
+    v.leans(s, 0.2, 1.0, 0.0, -0.08, 14.0, 0.0, 0.0);
+    v.greets(s, 0.3);
+    let t = v.t(R);
+    v.leans(s, t - 0.6, 0.9, 0.0, 0.0, 5.0, 0.0, 0.0);
+    // ---- the two in front of him: palms up. The fingers of the one, then those of the other: come, come
+    for (n, place) in [(0usize, 0i32), (1, 5)] {
+        let a = v.who(place);
+        let x = if place == 0 { 1.0f32 } else { -1.0 };
+        v.until(a, 1.1 + 0.4 * n as f32);
+        let q = stands(Vec3::new(-0.12 * x, -0.10, -0.98), Vec3::new(0.10 * x, 0.98, -0.16));
+        v.shape(s, a, v.t(a) + 0.2, 0.5, &SAUCER, Ease::Soft);
+        v.goes(s, a, 1.0, world(Vec3::new(0.98 * x, 1.30 + 0.05 * n as f32, -1.70), q), Ease::Soft, [0.06 * x, 0.05, 0.0]);
+        for round in 0..3 {
+            let u = v.t(a) + 0.4 + 2.1 * round as f32 + 0.9 * n as f32;
+            for f in 0..4 { let id = v.g[a].f[3 - f]; for (m, b) in [(0usize, 36.0f32), (1, 50.0)] { s.go(id[m], Dof::RX, u + 0.10 * f as f32, 0.18, b, Ease::Soft); s.go(id[m], Dof::RX, u + 0.10 * f as f32 + 0.22, 0.24, SAUCER[3 - f][m], Ease::Soft); } }
+        }
+        v.waits(s, a, 7.0);
+    }
+    // ---- one more comes round from the side, and points: at what you have with you
+    let a = v.who(1);
+    v.until(a, 2.6);
+    v.shape(s, a, 2.8, 0.4, &POINTS, Ease::Soft);
+    let at = Vec3::new(1.62, 1.66, -1.05);
+    let g = v.g[a].h;
+    s.point(&g, Way::To(Spot::On(rig.bone("you"), Vec3::new(0.0, -0.62, 0.0))), 0.9);
+    let l3 = rig.arms[v.g[a].h.arm].l3;
+    s.over(&mut v.g[a].h, Spot::At(at + Vec3::new(-0.1, -0.05, -l3)), 1.1, Ease::Soft, [0.1, 0.05, 0.0]);
+    v.waits(s, a, 6.0);
+    s.end(12.0);
 }
 
 /// What one hears when a glove shuts round a thing; and when it is put down.
