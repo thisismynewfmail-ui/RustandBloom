@@ -246,7 +246,7 @@ impl NpcRig {
         if self.layer != m {
             self.layer = m;
             if let Some(i) = &mut self.inst {
-                i.set_layer_mask(m);
+                conv::layers(i, m);
             }
         }
     }

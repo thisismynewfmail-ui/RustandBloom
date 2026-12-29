@@ -19,6 +19,14 @@ The first start unpacks the engine and imports the art, which takes a minute or 
 the engine and the compiled simulation are included; there is nothing to install. Linux needs
 glibc 2.35 or newer (Ubuntu 22.04 or later). It wants a graphics card with Vulkan.
 
+Those two start it with the engine that comes with it, Godot 4.8, and that is the one it is tried with. (It
+opens in 4.6 and 4.7 too.)
+
+**If the game ends by itself**, what it was doing is written down in `logs/ended_early.txt`, in the folder it
+keeps your worlds in: `%APPDATA%\Godot\app_userdata\Rust & Bloom` on Windows, `~/.local/share/godot/app_userdata/Rust & Bloom`
+on Linux. The title page says so the next time. Send that file along when you tell somebody of it: the program, the
+machine and the last things that were opened and pressed are in it, and nobody's name, address or words.
+
 On the title page choose **New world**, pick a people and a place, and press **Begin**.
 
 ## Keys
