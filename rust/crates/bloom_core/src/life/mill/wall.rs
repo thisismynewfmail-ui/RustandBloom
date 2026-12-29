@@ -373,7 +373,8 @@ impl Society {
         let (mut from, mut secs): (Option<St>, f32) = match t.at {
             Where::In(s) => {
                 let r = f.posts[s as usize].run.as_ref();
-                clips(&mut d, g.posts[s as usize].make);
+                // (as they will be when it lets go of them, and not as they went in)
+                comes_out(&mut d, g.posts[s as usize].make, m.tasks.iter().find(|x| x.0 == s).filter(|_| r.is_some()).map_or("", |x| x.1.option.as_str()));
                 (Some(s), r.map_or(0.0, |r| r.long.saturating_sub(r.t) as f32 / 1000.0))
             }
             Where::On(_) => (None, 0.0),
@@ -407,12 +408,8 @@ impl Society {
             let last = matches!(post.make, "jaws" | "shredder" | "furnace") || post.id == "vault" || post.id == "stacker";
             v.push(Next { st: s, name: station::by_id(post.make).map_or(post.id, |m| m.name).to_string(), floor: post.floor, secs, last });
             if last || v.len() >= 7 { break; }
-            clips(&mut d, post.make);
+            comes_out(&mut d, post.make, "");
             match post.make {
-                // (from there on they are only the head, and what hangs there is nobody)
-                "undoer" | "header" => { d.what = What::Head; (d.errand, d.begun) = (Errand::None, false); }
-                "pull" => for p in Part::LIMBS { d.has &= !p.bit(); },
-                "hang" => d.framed = true,
                 "cuber" | "mangle" => { d.what = What::Cube; secs += usual(m.house, s); if let Some(p) = g.find("stacker") { v.push(Next { st: p, name: "the stack".into(), floor: g.posts[p as usize].floor, secs: secs + 60.0, last: true }); } break; }
                 // (what she will say nobody knows)
                 "sorter" if d.letter == Letter::None => break,
@@ -453,8 +450,17 @@ pub fn which_floor(house: u8, y: f32) -> i8 {
     // (whoever hangs from a rail hangs over the floor that they hang over)
     plan::floors(house).iter().copied().filter(|f| *f as f32 <= y + 0.3).max().unwrap_or(-47)
 }
-fn clips(d: &mut Docket, make: &str) {
+/// How they come out of a station again, as far as it matters for where they go from there.
+fn comes_out(d: &mut Docket, make: &str, option: &str) {
     if let Some(i) = CLIPS.iter().position(|c| *c == make) { d.clips |= 1 << i; }
+    match (make, option) {
+        ("hang", _) => d.framed = true,
+        (_, "one" | "remake" | "rejoin") => {}
+        ("undoer" | "pull", _) => for p in Part::LIMBS { d.has &= !p.bit(); },
+        // (the head comes off next door. From there on they are only that, and what hangs there is nobody)
+        ("header", _) => { d.what = What::Head; (d.errand, d.begun) = (Errand::None, false); }
+        _ => {}
+    }
 }
 /// How long a station has somebody, as a rule: seconds.
 fn usual(house: u8, s: St) -> f32 {

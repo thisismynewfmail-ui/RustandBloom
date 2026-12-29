@@ -21,7 +21,7 @@ use crate::life::society::tests::world;
 use crate::life::society::Society;
 use crate::life::stage::Stage;
 use crate::world::props::p;
-use bloom_mill::flow::{Where, BEAT};
+use bloom_mill::flow::{Where, BEAT, NO};
 use bloom_mill::plan;
 use bloom_mill::station::{takes, Choice};
 use bloom_mill::works::{once, What};
@@ -763,15 +763,17 @@ fn from_the_scales_on_it_is_said_where_they_go() {
             let Where::In(s) = mill(&st, l).works.flow.tok(k).at else { continue };
             if was == Some(s) { continue; }
             if let Some(x) = said { assert_eq!(g.posts[x as usize].id, g.posts[s as usize].id, "house {house}: what was said, and where they are"); n += 1; }
-            if g.posts[s as usize].make == "sorter" { break; }
             let lot = mill(&st, l).page_of(who).expect("a page").no;
+            if g.posts[s as usize].make == "hang" { assert!(st.soc.card_of(l, lot).is_some_and(|c| c.next.iter().all(|n| n.st == NO || g.posts[n.st as usize].make != "hopper")), "house {house}: whoever is hung up is not told of the crop"); }
+            if g.posts[s as usize].make == "sorter" { break; }
             (said, was) = (st.soc.card_of(l, lot).and_then(|c| c.next.first().map(|n| n.st)), Some(s));
         }
         assert!(n >= 4, "house {house}: only {n} times");
     }
 }
 
-/// Whatever letter somebody has, and in either house: of what comes next no place is named twice running. (Whoever was to go to the pull in the black one was told so six times.)
+/// Whatever letter somebody has, and in either house: of what comes next no place is named twice running, and there is no place for heads in it before the one where the head comes off. (Whoever was to go
+/// to the pull in the black one was told so six times.)
 #[test]
 fn nobody_is_told_the_same_thing_twice() {
     for house in 0..2 {
@@ -785,7 +787,11 @@ fn nobody_is_told_the_same_thing_twice() {
             (d.letter, d.begun) = (letter, true);
             has_been(d);
             let c = st.soc.card_of(l, lot).expect("a card");
-            assert!(c.next.windows(2).all(|w| w[0].st != w[1].st), "house {house}, {letter:?}: {:?}", c.next.iter().map(|n| n.name.as_str()).collect::<Vec<_>>());
+            let v: Vec<&str> = c.next.iter().map(|n| g.posts.get(n.st as usize).map_or("", |p| p.make)).collect();
+            assert!(c.next.windows(2).all(|w| w[0].st != w[1].st), "house {house}, {letter:?}: {v:?}");
+            // (and nobody is only a head before they have been in the collar)
+            let head = v.iter().position(|m| matches!(*m, "headline" | "exam" | "wipe" | "quiet" | "vault"));
+            assert!(head.is_none_or(|k| v[..k].contains(&"header")), "house {house}, {letter:?}: {v:?}");
         }
     }
 }
