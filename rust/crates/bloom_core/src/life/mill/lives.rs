@@ -403,14 +403,16 @@ fn they_are_at_their_levers() {
     let g = st.soc.works.mills.plans.get(&y).expect("a plan").clone();
     let mut seen = 0;
     for (id, post) in &crew {
-        // (whoever has been on the list meanwhile, and has gone up the Line themselves, is not one of them any more)
-        let Some(h) = st.soc.works.mills.at(y).and_then(|m| m.hand(*id)) else { eprintln!("{:<10} does not work there any more", st.soc.p(*id).given); continue };
         // (whoever has gone to lend a hand has another lever before them just now)
-        let now = h.at.map_or(post.as_str(), |s| g.posts[s as usize].id);
+        let now = st.soc.works.mills.at(y).and_then(|m| m.hand(*id)?.at).map_or(post.as_str(), |s| g.posts[s as usize].id);
         let Some(at) = st.soc.lever_of(y, now).map(|x| x.0) else { continue };
         let Some(a) = st.get(*id) else { continue };
         let far = (a.pos - at).length();
         eprintln!("{:<10} at {now:<8} {far:.1} m from it, {:?}, {:?}", st.soc.p(*id).given, a.stance, a.act);
+        if far > 5.0 {
+            let e = st.soc.errands[*id as usize].as_ref().map_or_else(|| "nothing".into(), |e| format!("{:?}, {:?}", e.goal, e.why));
+            eprintln!("{:<10} is at {:.1}, and the lever at {at:.1}; is about: {e}; works there: {}; loose are {:?}", "", a.pos, st.soc.works_there(*id) == Some(y), st.soc.works.mills.ear.loose.iter().map(|x| (st.soc.p(x.who).given.clone(), x.held, x.after == *id)).collect::<Vec<_>>());
+        }
         if st.floor_there(y, at) == floor { assert!(far < 16.0 && (a.pos.y - at.y).abs() < 1.2, "{} is not on the floor", st.soc.p(*id).given); seen += 1; }
     }
     assert!(seen >= 2, "there is nobody at the levers of that floor");

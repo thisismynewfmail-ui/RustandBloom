@@ -212,9 +212,13 @@ func _intake_hands() -> void:
 			w.works_hold(lot, st)
 			var said: String = w.works_pull(lot, st, o, 0.4)
 			d._check("%s: the lever goes down: %s" % [o, said], await d._until(func(): return w.works_desk(lot, st).get("option", "") == o, 6.0))
+			# (by the clock of the works and not by that on the wall: on a busy machine a minute of ours is a few seconds there)
 			w.live(true, 6.0)
-			d._check("%s: and it comes to an end" % o, await d._until(func(): return w.works_desk(lot, st).get("option", "") != o, 60.0))
+			var t := _clock()
+			while w.works_desk(lot, st).get("option", "") == o and _clock() - t < 300.0:
+				await d._wait(0.1)
 			w.live(true, 1.0)
+			d._check("%s: and it comes to an end, after %.0f seconds" % [o, _clock() - t], w.works_desk(lot, st).get("option", "") != o)
 		w.works_let_go(lot, st)
 	# ---- off the belt
 	var got := {}
