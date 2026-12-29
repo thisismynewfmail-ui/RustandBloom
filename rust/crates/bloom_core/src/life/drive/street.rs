@@ -122,15 +122,12 @@ fn somebody_rides_there_and_gets_off() {
 fn somebody_drives_there_behind_a_horse() {
     gets_there(CROWN, Power::Beast, 60.0);
 }
-fn gets_there(culture: u8, power: Power, least: f32) {
-    let mut st = town(culture, Size::Capital, 10.0, false);
-    st.tick(0.05);
-    // somebody with one of them by the kerb, and somewhere to go that is worth it
+/// Somebody with one of them by the kerb, and somewhere to go that is worth it: what it is, who they are, the house, and its door.
+fn somebody_with_an_errand(st: &mut Stage, power: Power) -> (Vid, Id, (u16, u16), [f32; 3]) {
     let c = st.you.pos;
     let mine: Vec<(Vid, Id)> = st.soc.fleet.all.values().filter(|v| v.owner > PLAYER && v.spec().power == power && v.crew == [0; 6] && (v.pos.x - c.x).hypot(v.pos.z - c.z) < 85.0).map(|v| (v.id, v.owner)).collect();
     let lots = st.soc.land.towns[st.soc.land.town_at(c.x as i32, c.z as i32).expect("in it").place as usize].lots.len() as u16;
     let place = st.soc.land.town_at(c.x as i32, c.z as i32).expect("in it").place;
-    let mut plan = None;
     let talk = std::env::var("TALK").is_ok();
     if talk {
         println!("{} in sight of {c:.0}, {} of them to be had", st.soc.fleet.near.len(), mine.len());
@@ -138,7 +135,7 @@ fn gets_there(culture: u8, power: Power, least: f32) {
             println!("   {} of {} at {:.0}, crew {:?}, placed {}", v.title(), v.owner, v.pos, v.crew, v.placed);
         }
     }
-    'found: for (vid, who) in mine {
+    for (vid, who) in mine {
         let v = st.soc.fleet.get(vid).expect("listed");
         if !st.soc.fit_to_drive(who, v.make) || st.soc.fleet.trips.contains_key(&who) {
             continue;
@@ -160,13 +157,17 @@ fn gets_there(culture: u8, power: Power, least: f32) {
                     st.soc.live.remove(&who);
                 }
                 if ok {
-                    plan = Some((vid, who, l, to));
-                    break 'found;
+                    return (vid, who, (place, l), to);
                 }
             }
         }
     }
-    let (vid, who, l, to) = plan.expect("nobody who has one has anywhere to go");
+    panic!("nobody who has one has anywhere to go")
+}
+fn gets_there(culture: u8, power: Power, least: f32) {
+    let mut st = town(culture, Size::Capital, 10.0, false);
+    st.tick(0.05);
+    let (vid, who, (place, l), to) = somebody_with_an_errand(&mut st, power);
     let v = st.soc.fleet.get(vid).expect("listed");
     let (from, title) = (v.pos, v.title());
     // beside it, about to leave
@@ -214,6 +215,59 @@ fn gets_there(culture: u8, power: Power, least: f32) {
     let v = st.soc.fleet.get(vid).expect("still there");
     assert!((v.pos - from).length() > least * 0.8 && v.crew[0] == 0 && (v.pos.x - to[0]).hypot(v.pos.z - to[2]) < 75.0, "it stands at {}", v.pos);
     assert!(v.far > least && v.touched && v.team.len() == v.spec().team);
+}
+
+/// One stands where somebody will draw up, and waits for them. They do not come out of thin air before one's eyes; but they do not go round the
+/// block for ever either, they come up the road. And if one sleeps there meanwhile, they are there when one wakes.
+#[test]
+fn one_waits_where_they_draw_up() {
+    for asleep in [false, true] {
+        let mut st = town(METRO, Size::Capital, 10.0, false);
+        st.tick(0.05);
+        let (vid, who, lot, to) = somebody_with_an_errand(&mut st, Power::Legs);
+        st.soc.drop_errand(who);
+        if let Some(i) = st.at.remove(&who) {
+            st.live[i] = None;
+        }
+        // (nobody has seen them off)
+        let at = st.soc.fleet.get(vid).expect("listed").sits(0).0;
+        st.soc.live.insert(who);
+        let now = st.soc.clock.t;
+        let arrive = now + st.soc.journey(who, at.into(), to, Goal::Shop, false);
+        st.soc.set(who, Errand { goal: Goal::Shop, lot: Some(lot), spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive + 9.0 * HOUR, from: at.into(), to, why: "a trial".into(), task: 0, haste: false });
+        st.soc.live.remove(&who);
+        let t = st.soc.fleet.trips.get_mut(&who).expect("it is worth the drive");
+        t.gone = true;
+        let (there, far) = (t.to.0, t.far);
+        // a few steps from the kerb, on the side of the door, and with an eye on it
+        st.you.pos = there + (Vec3::from(to) - there).with_y(0.0).normalize_or(Vec3::X) * 5.0;
+        st.you.look = (there - st.you.pos).with_y(0.0).normalize();
+        for _ in 0..12 {
+            st.tick(0.05);
+        }
+        if asleep {
+            st.let_pass(arrive + 20.0);
+            let e = st.soc.errands[who as usize].as_ref().expect("they have hours to spend there");
+            assert!(e.lot == Some(lot) && e.arrive <= st.soc.clock.t, "one has slept, and they are on the road still: {}", st.soc.status(who));
+            let v = st.soc.fleet.get(vid).expect("still there");
+            assert!((v.pos - there).length() < 3.0 && !st.soc.fleet.trips.contains_key(&who), "it stands at {}, and not at {there}", v.pos);
+            continue;
+        }
+        let mut seen: Option<Vec3> = None;
+        let mut secs = 0.0;
+        while !st.get(who).is_some_and(|a| a.ride.is_none() && (a.pos - Vec3::from(to)).with_y(0.0).length() < 9.0) {
+            assert!(secs < 400.0, "nobody has come: {}, {seen:?}", st.soc.status(who));
+            st.tick(0.05);
+            st.events.clear();
+            secs += 0.05;
+            if let (None, Some(a)) = (seen, st.get(who)) {
+                let d = (a.pos - st.you.pos).with_y(0.0);
+                assert!(d.length() > 60.0 || d.length() > 23.0 && d.normalize().dot(st.you.look) < 0.2, "{} metres off, before one's eyes", d.length());
+                seen = Some(a.pos);
+            }
+        }
+        println!("{} came up the road from {:.0} m away after {secs:.0} s, {far:.0} m by road", st.soc.p(who).name(), (seen.expect("they were seen to come") - st.you.pos).length());
+    }
 }
 
 /// A road on a plain, and some of the people of the world standing on it.

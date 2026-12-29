@@ -1068,7 +1068,10 @@ impl Stage {
                 self.retire(*a);
             }
         }
+        // (nobody looks on meanwhile: whoever was driving up to where one lies has got there by the end of it, `Society::roll_on`)
+        let eye = self.soc.fleet.eye.take();
         self.soc.advance(to);
+        self.soc.fleet.eye = eye;
         self.look_again();
     }
     /// It is not the hour it was a moment ago: see at once to whatever goes by the hour.
