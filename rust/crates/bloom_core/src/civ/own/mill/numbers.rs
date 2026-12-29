@@ -10,7 +10,7 @@ use glam::{Affine3A, Quat, Vec3};
 
 /// How often the two houses have been drawn otherwise than before. A world that was saved with an older number has them drawn anew on its ground when it is opened (`life/mill/once.rs`): whoever moves a wall, a
 /// stair or a machine adds one.
-pub const DRAWN: u16 = 3;
+pub const DRAWN: u16 = 4;
 
 /// A bay: its number, the middle of the machine in it (three metres from the wall behind it), and which way it looks.
 #[derive(Clone, Copy, Debug)]

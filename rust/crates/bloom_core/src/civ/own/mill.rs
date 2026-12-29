@@ -259,7 +259,8 @@ fn stairs(k: &mut Work, h: &House, q: &Skin) {
 /// The two wells that go through every floor: for goods, right down; for heads, behind the north bays.
 fn wells(k: &mut Work, h: &House) {
     k.hollow(h.hoist, h.hall + 1, 0);
-    k.hollow(h.riser, h.breaking() + 1, 0);
+    // (it ends under the pavement before the Intake, and under the floor of the hall: whatever goes through that cuts a hole for itself)
+    k.hollow(h.riser, h.breaking() + 1, -1);
 }
 /// Every cell of the stack on the floors, and how far in from its skin that is.
 fn round_the_stack(h: &House, mut f: impl FnMut(i32, i32, i32, f32)) {
@@ -392,8 +393,9 @@ fn pit(k: &mut Work, h: &House, q: &Skin) {
 }
 /// A small hole in a floor has a grating round whatever goes down through it: nobody puts a foot into it, and nobody has to go round it. (Rails are for the shaft, the wells, and where a deck ends.)
 fn grids(k: &mut Work, h: &House) {
-    let open = |k: &Work, x: i32, y: i32, z: i32| k.c.get(x, y, z) == AIR;
-    for f in h.decks[1..].iter().chain(h.hung) {
+    // (in the shop the cage round the well of the hoist is where that ends)
+    let open = |k: &Work, x: i32, y: i32, z: i32| k.c.get(x, y, z) == AIR && !(y == 0 && within(h.hoist, x, z));
+    for f in h.decks.iter().chain(h.hung) {
         let mut seen: rustc_hash::FxHashSet<(i32, i32)> = Default::default();
         for z in 1..h.d - 1 { for x in 1..h.w - 1 {
             if seen.contains(&(x, z)) || !open(k, x, *f, z) { continue; }
@@ -401,7 +403,8 @@ fn grids(k: &mut Work, h: &House) {
             seen.insert((x, z));
             let mut i = 0;
             while i < v.len() { for (a, b) in DIR { let c = (v[i].0 + a, v[i].1 + b); if !seen.contains(&c) && open(k, c.0, *f, c.1) { seen.insert(c); v.push(c); } } i += 1; }
-            // (the shaft is no small hole, nor is a well or a stair, nor where a deck ends)
+            // (the shaft is no small hole, nor is a well or a stair, nor where a deck ends; and the hole in the yard is there for whatever is thrown into it)
+            if *f == 0 && v.iter().any(|c| within(street::gullet(h), c.0, c.1) || c.1 >= h.hut.1 && c.0 >= h.hut.0 && !within(h.store, c.0, c.1)) { continue; }
             if v.len() > 40 || v.iter().any(|c| within(h.sh, c.0, c.1) || within(h.hoist, c.0, c.1) || within(h.riser, c.0, c.1) || h.stairs.iter().any(|(r, _)| within(grow(*r, 1), c.0, c.1))) { continue; }
             for (a, b) in v { k.put(a, *f, b, st(GRATE, shape::CEIL)); }
         } }
@@ -777,6 +780,27 @@ mod tests {
             let v = walks(p, i as u8, 1.7).falls(&p.c, 1.4);
             let n = v.len();
             for ((x, y, z), deep) in v.into_iter().take(16) { bad.push(format!("in {} one steps off at {x} {y} {z} and falls {deep:.1} m ({n} such places)", name(h))); }
+        }
+        held(bad);
+    }
+    /// From the street to the counters, to the shop and to the stairs there is a floor under every square on which somebody can set a foot, by whichever half of a door they come in and however they have got there. Only the
+    /// hole in the yard is open, and the well of the hoist, and those are behind rails and wire.
+    #[test]
+    fn there_is_a_floor_under_every_square_between_the_street_and_the_counters() {
+        let mut bad = vec![];
+        for (i, (h, p)) in both().iter().enumerate() {
+            // (what a machine stands on, and its plate, is a floor as well)
+            let made = |x: i32, z: i32| course::solid(i as u8).iter().any(|b| b[0] < x as f32 + 0.8 && b[3] > x as f32 + 0.2 && b[2] < z as f32 + 0.8 && b[5] > z as f32 + 0.2 && b[1] < 2.0 && b[4] > 0.5);
+            let mut n = 0;
+            for z in 0..=h.store.3.max(h.intake.3) { for x in 0..h.w {
+                let c = |y: i32| p.c.get(x, y, z);
+                // (there is room for their feet and for their head)
+                if !(1..=2).all(|y| c(y) == KEEP || passable(c(y))) { continue; }
+                if within(h.hoist, x, z) || within(street::gullet(h), x, z) || h.stairs.iter().any(|(r, _)| within(*r, x, z)) || x >= h.hut.0 && z >= h.hut.1 && !within(h.store, x, z) { continue; }
+                n += 1;
+                if c(0) != KEEP && !stand_height(c(0)).is_some_and(|v| v >= 0.94) && !made(x, z) { bad.push(format!("in {} there is nothing under one's feet at {x} {z}", name(h))); }
+            } }
+            assert!(n > 150, "only {n} squares were looked at");
         }
         held(bad);
     }

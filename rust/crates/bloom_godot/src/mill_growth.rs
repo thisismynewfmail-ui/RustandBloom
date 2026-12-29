@@ -26,6 +26,8 @@ const LOOKS: usize = 40;
 /// So far off one sees what a front stands on, metres from its walls; and how far one goes before one looks round for others.
 const FAR: f32 = 190.0;
 const STEP: f32 = 9.0;
+/// So near to its walls, metres, what stands under the street is made ready.
+const SOON: f32 = 16.0;
 
 /// One storey, for the millwright.
 pub fn model(k: &Kind) -> Option<Cooked> {
@@ -58,10 +60,15 @@ impl Grown {
         self.stands.resize(q.decks.len() + 1, None);
         // (the shaft is open from the hall to the fire: whoever is in the hall, or under it, may see any of it)
         let inside = p.x > 0.0 && p.x < q.w as f32 && p.z > 0.0 && p.z < q.d as f32 && (p.y < 0.5 || p.x > q.hut.0 as f32 && p.x < q.hut.2 as f32 + 1.0 && p.z > q.hut.1 as f32 && p.z < q.hut.3 as f32 + 1.0);
+        let soon = p.x > -SOON && p.x < q.w as f32 + SOON && p.z > -SOON && p.z < q.d as f32 + SOON;
         for i in 1..self.stands.len() {
             let key = GROWN | h.no << 32 | i as u64;
             let Some((lit, shown)) = &mut self.stands[i] else {
-                if inside && m.floor.put(key, kind(h.house, i), h.room, m.on, false) { self.stands[i] = Some((0, true)); }
+                // (it takes a second or two to put one up, and longer on a busy machine: that is begun while one is still in the street)
+                if (inside || soon) && m.floor.put(key, kind(h.house, i), h.room, m.on, false) {
+                    self.stands[i] = Some((0, inside));
+                    if !inside { if let Some(n) = m.floor.node(key) { n.set_visible(false); } }
+                }
                 continue;
             };
             if inside != *shown { *shown = inside; if let Some(n) = m.floor.node(key) { n.set_visible(inside); } }
