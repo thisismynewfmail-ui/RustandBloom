@@ -176,16 +176,19 @@ impl Ear {
     }
 }
 
-/// What of a part is looked at: its size along one of its axes, or how far it has turned about one, in degrees.
+/// What of a part is looked at: its size along one of its axes, how far it has turned about one, in degrees, or how far it has slid along one.
 #[derive(Clone, Copy, Debug)]
 enum Of {
     Size(usize),
     Angle(usize),
+    /// how far it has slid along it, metres
+    Slide(usize),
 }
 impl Of {
     fn look(self, p: &Pose, b: crate::kit::Id) -> f32 {
         match self {
             Of::Size(a) => p.grow[b as usize][a],
+            Of::Slide(a) => p.slide[b as usize][a],
             Of::Angle(a) => { let q = p.turn[b as usize]; let d = (2.0 * [q.x, q.y, q.z][a].atan2(q.w)).to_degrees(); if d > 180.0 { d - 360.0 } else if d < -180.0 { d + 360.0 } else { d } }
         }
     }
@@ -254,7 +257,24 @@ fn goes(id: &str) -> &'static [Goes] {
         Goes { fills: DRAWS, pitch: [0.9, 0.9], ..it("fold.r0", Of::Size(1), When::Back(0.03), "arm.mill.breath", 0.5) },
     ];
     const BAG: &[Goes] = &[Goes { always: true, pitch: [1.25, 1.25], fills: Some(("arm.on.mill.head.lung", 0.26, 0.25)), ..it("bag0", Of::Size(2), When::Back(0.02), "arm.mill.head.breath", 0.34) }];
+    // ---- the great ones: what strikes there strikes whether there is anybody under it or not
+    const TONGUE: &[Goes] = &[
+        it("spark.l", Of::Angle(2), When::Under(-6.9), "arm.mill.tock", 0.62),
+        Goes { pitch: [0.89, 0.89], ..it("spark.r", Of::Angle(2), When::Under(-6.9), "arm.mill.tock", 0.62) },
+        Goes { pitch: [0.90, 1.10], ..it("prod", Of::Angle(2), When::Ends(2.2), "arm.mill.relay", 0.34) },
+    ];
+    const RAM: &[Goes] = &[
+        it("falls.1", Of::Slide(1), When::Under(-0.98), "arm.mill.monday", 0.85),
+        it("falls.2", Of::Slide(1), When::Under(-0.98), "arm.mill.tuesday", 0.85),
+        it("shuts", Of::Slide(1), When::Under(-0.5), "arm.mill.teeth", 0.5),
+    ];
+    const LUNG: &[Goes] = &[Goes { pitch: [0.82, 0.82], ..it("lung", Of::Size(2), When::Back(0.03), "arm.mill.breath", 0.30) }];
+    const HOOK: &[Goes] = &[it("hook", Of::Slide(1), When::Under(-0.5), "arm.mill.pawl", 0.42)];
     match id {
+        "regulator" => TONGUE,
+        "tower" => RAM,
+        "two" => LUNG,
+        "points" => HOOK,
         "drain" => HEART,
         "quiet" => CLOCK,
         "lamps" => LUNGS,
@@ -332,6 +352,13 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
         "cast" => &[("arm.on.mill.drip", [0.8, 0.5, 0.0], 0.9, 0.9), ("arm.on.mill.steam", [-0.8, 1.2, 0.4], 0.5, 0.95)],
         "book" => &[("arm.on.mill.gasring", [0.6, 0.8, 0.4], 0.8, 0.8)],
         "forge" => &[("arm.on.mill.steamwait", [0.0, 4.0, 0.4], 0.9, 1.0), ("arm.on.mill.oven", [1.9, 1.0, 1.0], 0.8, 1.0)],
+        "regulator" => &[("arm.on.mill.wires", [0.0, 4.4, 0.7], 0.25, 0.8)],
+        "tower" => &[("arm.on.mill.pump", [1.6, 17.0, 0.0], 0.8, 0.6)],
+        "two" => &[("arm.on.mill.lungs", [0.4, 2.0, 0.3], 0.30, 0.8)],
+        "points" => &[("arm.on.mill.wires", [0.0, 3.2, 0.0], 0.55, 1.1)],
+        "old" => &[("arm.on.mill.furnace", [0.0, 6.2, -4.2], 1.0, 0.8), ("arm.on.mill.breath", [0.0, 9.0, -4.2], 0.9, 0.6)],
+        "hat" => &[("arm.on.mill.roar", [0.0, 6.8, 2.4], 0.35, 1.2), ("arm.on.mill.throat", [0.0, 0.6, 0.0], 0.6, 0.7)],
+        "stand" => &[("arm.on.mill.flywheel", [1.0, 1.5, 2.2], 0.6, 0.9), ("arm.on.mill.rollers", [0.0, 1.4, 0.0], 0.30, 0.6)],
         "lamp" => &[("arm.on.mill.lamp", [0.0, 2.0, 0.0], 0.35, 1.2)],
         "signal" => &[("arm.on.mill.head.clockwork", [0.0, 2.4, 0.0], 0.20, 0.8)],
         // ---- built round a head, or six: small, and close to one's ear

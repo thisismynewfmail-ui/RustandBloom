@@ -1735,6 +1735,73 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
         "far.chain" => afar(seed, 2.6, -21.0, |a| { let mut q = 0.0; for i in 0..14 { let f = a.r.range(600.0, 1300.0); a.struck(q, f, 1.6, LINK, 0.0002, 0.95f32.powi(i)); q += 0.05 * 1.06f32.powi(i); } }),
         "far.vent" => afar(seed, 3.0, -21.0, |a| a.jet(0.0, &[(0.0, 0.0), (0.03, 1.0), (0.5, 0.6), (1.9, 0.1), (2.2, 0.0)], 2.2, 1.0)),
         "far.door" => afar(seed, 2.8, -18.5, |a| { a.air(0.0, &[(0.0, 100.0), (0.7, 180.0)], 0.9, &[(0.0, 0.0), (0.2, 0.6), (0.72, 0.8), (0.75, 0.0)]); a.thump(0.78, 86.0, 38.0, 0.03, 0.13, 1.9); a.struck(0.78, 141.0, 0.8, PLATE, 0.0010, 1.2); }),
+        // ------------------------------------------------- what is too large for a bay
+        // an iron at somebody's heel, and a leaf of copper: that is all it is; and then the house has heard it, down there
+        "tock" => {
+            let mut a = t(1.0);
+            let f = [742.0, 754.0, 731.0, 748.0][way] * v(0.996, 1.004);
+            a.struck(0.0, f, 0.42, BRASS, 0.00016, 1.0);
+            a.struck(0.0, f * 2.74, 0.05, STEEL, 0.00005, 0.42);
+            a.clack(0.0, 187.0, 0.0008, 0.50);
+            a.tic(0.052, 1.1, 0.30);
+            a.thump(0.030, 76.0, 47.0, 0.020, 0.090, 0.55);
+            a.struck(0.090, 112.0, 0.8, CAST, 0.0030, 0.22);
+            a.house(0.7);
+            a.told(-17.0)
+        }
+        // eleven tons on a wet block: first the chin, then all the teeth; and the water that lay there
+        "monday" => {
+            let mut a = t(3.8);
+            a.clap(0.0, 0.0011, 0.9);
+            a.thump(0.0, 74.0, 35.0, 0.050, 0.155, 2.1);
+            a.struck(0.0, 74.9, 2.2, CAST, 0.0026, 1.3);
+            a.struck(0.004, 166.0, 1.3, PLATE, 0.0015, 0.75);
+            for i in 0..12 { a.struck(0.030 + i as f32 * v(0.009, 0.016), v(330.0, 610.0), 0.45, WOOD, 0.0003, 0.34 * 0.90f32.powi(i)); }
+            a.air(0.0, &[(0.0, 3400.0), (0.12, 1900.0), (0.7, 700.0)], 0.45, &[(0.0, 0.0), (0.020, 0.60), (0.16, 0.34), (0.75, 0.0)]);
+            for _ in 0..15 { let q: f32 = v(0.0, 1.0); a.blob(0.09 + q * 0.75, v(0.02, 0.05), v(420.0, 900.0), v(900.0, 2200.0), 0.16 * (1.0 - 0.7 * q)); }
+            // (and one of the bolts always says so)
+            a.struck(0.36, v(1180.0, 1230.0), 0.8, LINK, 0.0001, 0.16);
+            a.house(1.0);
+            a.press(1.7);
+            a.told(-9.2)
+        }
+        // the other one strikes on what is red: it gives, and there is no ring in it at all; and then the fire draws its breath
+        "tuesday" => {
+            let mut a = t(4.0);
+            a.thump(0.0, 62.0, 29.0, 0.070, 0.190, 2.2);
+            a.struck(0.0, 56.1, 1.7, CAST, 0.0052, 1.5);
+            a.struck(0.008, 118.0, 0.7, SHELL, 0.0040, 0.9);
+            a.crumble(0.0, &[(0.0, 420.0), (0.10, 260.0), (0.5, 40.0), (1.1, 8.0)], 900.0, 5200.0, 0.0020, &[(0.0, 0.9), (0.10, 0.6), (0.4, 0.22), (1.15, 0.0)]);
+            a.jet(0.10, &[(0.0, 0.0), (0.12, 0.50), (0.5, 0.36), (1.5, 0.0)], 1.7, 0.55);
+            a.air(0.12, &[(0.0, 190.0), (0.5, 330.0), (1.8, 150.0)], 0.75, &[(0.0, 0.0), (0.35, 0.60), (0.9, 0.40), (2.0, 0.0)]);
+            // (what flies off it comes down on the plates)
+            for i in 0..9 { a.struck(0.42 + i as f32 * v(0.05, 0.11), v(1900.0, 3400.0), 0.16, TIN, 0.00008, 0.14 * 0.86f32.powi(i)); }
+            a.house(1.0);
+            a.press(1.7);
+            a.told(-9.2)
+        }
+        // twenty-four teeth as long as an arm meet, not all at once
+        "teeth" => {
+            let mut a = t(1.4);
+            for i in 0..16 { let q = i as f32 * v(0.0035, 0.0085); a.struck(q, [268.0, 352.0, 311.0, 402.0][i % 4] * v(0.97, 1.03), 0.75, WOOD, 0.0006, 0.75 * 0.91f32.powi(i as i32)); }
+            a.struck(0.012, 147.0, 0.8, CAST, 0.0020, 0.85);
+            a.thump(0.010, 120.0, 58.0, 0.018, 0.060, 0.9);
+            a.creak(0.12, &[(0.0, 22.0), (0.35, 8.0)], 176.0, 0.9, CAST, 0.5, &[(0.0, 0.30), (0.2, 0.16), (0.4, 0.0)]);
+            a.house(0.8);
+            a.told(-14.5)
+        }
+        // a flap falls to; and something behind it goes down that is a good deal wider than a throat
+        "gulp" => {
+            let mut a = t(2.2);
+            a.clack(0.0, 158.0, 0.0012, 1.0);
+            a.struck(0.0, 236.0, 0.9, PLATE, 0.0008, 0.55);
+            a.blob(0.070, 0.34, 236.0, 66.0, 1.5);
+            a.blob(0.300, 0.16, 108.0, 214.0, 0.8);
+            a.thump(0.46, 82.0, 41.0, 0.040, 0.110, 1.2);
+            a.air(0.42, &[(0.0, 150.0), (0.4, 420.0), (1.2, 190.0)], 0.7, &[(0.0, 0.0), (0.22, 0.55), (0.6, 0.30), (1.3, 0.0)]);
+            a.house(0.9);
+            a.told(-13.5)
+        }
         _ => return None,
     })
 }

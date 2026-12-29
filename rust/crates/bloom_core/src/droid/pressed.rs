@@ -219,9 +219,9 @@ pub fn size_of(f: &Figure, how: How, room: Vec3, much: f32, seed: u32) -> Vec3 {
     let kilos: f32 = f.head.iter().chain(&f.torso).chain(f.limbs.iter().flatten()).map(|l| l.mass()).sum();
     match how {
         How::Cube => {
-            // (whoever would rattle in it is pressed as small as they go)
+            // (whoever would rattle in it is pressed as small as they go. How much room there is counts for that, and not how long it is: a bar is no larger than a cube)
             let own = mould(kilos);
-            if room.min_element() > 0.0 && room.max_element() < own * 1.6 { room } else { Vec3::splat(own) }
+            if room.min_element() > 0.0 && (room.x * room.y * room.z).cbrt() < own * 1.6 { room } else { Vec3::splat(own) }
         }
         How::Plate | How::Strips => spread(f, seed, if room.min_element() > 0.0 { room.min_element() } else { THIN }),
         How::Slag => ran(f, much),

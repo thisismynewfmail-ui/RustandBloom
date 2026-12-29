@@ -428,7 +428,7 @@ impl One {
         let mut now = Now {
             clock: m.clock, run: self.ran, rate: self.rate, t: run.as_ref().map(|r| r.t),
             eyes: nearest_eyes(self.at.translation.into(), m.you, m.cast).map(|e| self.back.transform_point3(e)),
-            mood: 0.0, awake: 1.0, lean: [0.0; 2], seed: h.no as u32 * 97 + self.st as u32, heads: Default::default(), clocks: self.clocks, state: s.map_or(0.0, |s| s.state),
+            mood: 0.0, awake: 1.0, lean: [0.0; 2], seed: h.no as u32 * 97 + self.st as u32, heads: Default::default(), clocks: self.clocks, state: s.map_or(0.0, |s| s.state), beat: 0.0,
         };
         if let Some(s) = s {
             for (k, (id, mind)) in s.heads.iter().enumerate().take(6) {

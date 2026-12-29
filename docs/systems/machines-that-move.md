@@ -73,6 +73,8 @@ shoe of felt; and two posts with a cuff come up out of it if a machine wants the
 eight things how large each is, how heavy, what sort (`station::sort`), where they have it (`station::from`), how much they mind, and where it goes from there. The n-th thing of a score is the n-th of those: `Deed::Take`
 says from which second on it is not theirs any more, `Deed::Out` when it lies on the belt, or has gone where the broker sends it, and `Deed::Fit` when it is in their hand again. The score only knows how large it is. The game
 draws the very thing, whatever it is, wherever the score has it.
+Seven are too large for a bay, and strike on the beat of the house whether anybody lies under them or not: [the great machines](great-machines.md).
+
 `rust/crates/bloom_mill/src/station/plain.rs` stands in for a machine that nobody has built yet: a plinth that does what is owed and
 nothing else, so that the works runs all the same.
 

@@ -45,6 +45,7 @@ pub const ONCE: &[&str] = &[
     "bell_one", "paper", "crumble", "cut", "glass", "heart", "hose", "root_in", "squelch", "vein",
     "ear", "jolted", "pocket", "lastone", "sounding", "wrongkey", "rightkey", "unfolds", "toad", "weighed", "tongue",
     "desk_bell", "glove", "prise", "lining", "chatter", "peck", "glint", "knives", "caught", "perch", "hoard",
+    "tock", "monday", "tuesday", "teeth", "gulp",
 ];
 /// The same from a long way off, at half the rate.
 pub const FAR: &[&str] = &[

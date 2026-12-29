@@ -77,6 +77,14 @@ pub mod rattle_plate;
 pub mod rattle;
 pub mod locks;
 pub mod broker;
+pub mod regulator;
+pub mod tower;
+pub mod tower_kit;
+pub mod two;
+pub mod points;
+pub mod old;
+pub mod hat;
+pub mod stand;
 pub mod cradle;
 pub mod cradle_asks;
 
@@ -232,6 +240,8 @@ pub struct Now {
     pub clocks: Clocks,
     /// a number the game keeps for it: how a signal stands, how full a drawer is, how much there is on a stack
     pub state: f32,
+    /// which beat of the house it is, to a hair ([`crate::pulse::Pulse::at_secs`]), for whatever strikes whether anybody is in it or not; nought: nobody has said, and it goes by how long it has run
+    pub beat: f64,
 }
 
 /// What sort of thing somebody has about them, for whatever takes things off people: a word in [`Thing::sort`]. New ones at the end.
@@ -361,6 +371,8 @@ pub struct Job {
     pub kind: u8,
     /// what they have about them, or what lies there to be judged: the n-th of them is the n-th thing of the score ([`crate::score::Deed::Take`])
     pub things: [Thing; THINGS],
+    /// the beat of the house on which it begins, for whatever strikes on the same beats whether anybody is in it or not
+    pub beat: u32,
     /// how whoever is in it takes what is done to them, for whatever has to be asked of them: 1 pleads, 2 bargains, 3 fights, 4 talks, 5 warns, 6 is proud, 7 has given up ([`Temper`]); 0: nobody
     /// has said, and the dice say it
     pub temper: u8,
@@ -435,6 +447,8 @@ pub const ALL: &[Make] = &[
     picker::MAKE,
     porter::MAKE, magpie::MAKE,
     rattle::MAKE, locks::MAKE, broker::MAKE,
+    // ---- the great ones of the metropolis
+    regulator::MAKE, tower::MAKE, two::MAKE, points::MAKE, old::MAKE, hat::MAKE, stand::MAKE, old::LANTERN,
     cradle::MAKE,
 ];
 /// What is said at a station.
@@ -489,6 +503,13 @@ pub const SAID: &[(&str, &[Line])] = &[
     ("rattle", rattle::LINES),
     ("locks", locks::LINES),
     ("broker", broker::LINES),
+    ("regulator", regulator::LINES),
+    ("tower", tower::LINES),
+    ("two", two::LINES),
+    ("points", points::LINES),
+    ("old", old::LINES),
+    ("hat", hat::LINES),
+    ("stand", stand::LINES),
 ];
 pub fn lines(id: &str) -> &'static [Line] {
     SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)

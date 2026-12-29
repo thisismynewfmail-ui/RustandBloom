@@ -43,6 +43,8 @@ pub enum Ease {
     Drop,
     /// It gives up half way: stops there from so many hundredths of its time to so many, and is then driven through the rest by something stronger.
     Driven(u8, u8),
+    /// From the one side to the other, as a pendulum goes: slowest at both ends, and nothing pushes it.
+    Sway,
 }
 impl Ease {
     pub fn at(self, x: f32) -> f32 {
@@ -59,6 +61,7 @@ impl Ease {
             Ease::Oil => { let r = 0.12; let v = 1.0 / (1.0 - r); if x < r { v * x * x / (2.0 * r) } else if x > 1.0 - r { 1.0 - v * (1.0 - x) * (1.0 - x) / (2.0 * r) } else { v * (x - r * 0.5) } }
             Ease::Notch(n) => { let n = n.max(1) as f32; let i = (x * n).floor().min(n - 1.0); let u = x * n - i; (i + soft((u / 0.45).min(1.0))) / n }
             Ease::Drop => x * x,
+            Ease::Sway => 0.5 - 0.5 * (x * std::f32::consts::PI).cos(),
             Ease::Driven(a, b) => { let (a, b) = (a.clamp(5, 80) as f32 / 100.0, b.clamp(6, 95) as f32 / 100.0); if x < a { soft(x / a) * 0.5 } else if x < b { 0.5 } else { 0.5 + 0.5 * Ease::Hit.at((x - b) / (1.0 - b)) } }
         }
     }
@@ -1412,7 +1415,7 @@ mod tests {
 
     #[test]
     fn every_way_of_going_somewhere_gets_there() {
-        for e in [Ease::Line, Ease::Soft, Ease::In, Ease::Out, Ease::Snap, Ease::Hit, Ease::Stalk, Ease::Oil, Ease::Notch(4), Ease::Drop, Ease::Driven(30, 75)] {
+        for e in [Ease::Line, Ease::Soft, Ease::In, Ease::Out, Ease::Snap, Ease::Hit, Ease::Stalk, Ease::Oil, Ease::Notch(4), Ease::Drop, Ease::Driven(30, 75), Ease::Sway] {
             assert!(e.at(0.0).abs() < 1e-4 && (e.at(1.0) - 1.0).abs() < 1e-3, "{e:?} {} {}", e.at(0.0), e.at(1.0));
             for i in 0..200 {
                 let (a, b) = (e.at(i as f32 / 200.0), e.at((i + 1) as f32 / 200.0));

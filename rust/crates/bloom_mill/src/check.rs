@@ -144,13 +144,20 @@ pub fn about_them(seed: u64) -> [Thing; THINGS] {
     for (q, (name, from, dear)) in out.iter_mut().zip(v) { *q = Thing { to: 1, from: *from, dear: *dear, ..Thing::common(name) }; }
     out
 }
+/// How a machine stands in a house. Most stand in one way; the great ones in either house, and those that are several (`Spec::long` says which) as each of them.
+pub fn stands(m: &Make) -> Vec<Spec> {
+    let longs: &[f32] = match m.id { "tower" => &[1.0, 2.0], "stand" => &[1.0, 5.0, 2.0, 3.0, 4.0], "regulator" | "two" | "points" | "old" | "hat" => &[6.0], _ => return vec![Spec { long: 6.0, ..Default::default() }] };
+    longs.iter().flat_map(|l| (0..2).map(move |house| Spec { long: *l, house, variant: house })).collect()
+}
 /// Everything that is wrong with a station, in words.
 pub fn station(m: &Make) -> Vec<String> {
-    looked_at(m, &[0, 1, 2, 3], 1.0)
+    looked_at(m, &stands(m), &[0, 1, 2, 3], 1.0)
 }
 /// The same with one sort of person for each option, and three times as few looks: a twentieth of the work, for whoever asks after all of them at once.
 pub fn quick(m: &Make) -> Vec<String> {
-    looked_at(m, &[], 3.0)
+    let mut v = stands(m);
+    v.truncate(3);
+    looked_at(m, &v, &[], 3.0)
 }
 /// How many heavy sounds there are in all it does with somebody, and how many of them fall on a beat or half way between two.
 pub fn strikes(m: &Make) -> (usize, usize) {
@@ -159,18 +166,25 @@ pub fn strikes(m: &Make) -> (usize, usize) {
     let of = |o: usize, seed: u64| crate::pulse::kept(&(m.score)(&rig, &spec, &Job { option: o as u8, seed, has: WHOLE, tall: 1.65, grade: 4, awake: true, much: 0.5, ..Default::default() }).cues);
     (0..m.options.len()).flat_map(|o| (0..2).map(move |k| (o, k))).map(|(o, k)| of(o, k)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
 }
-fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
-    let spec = Spec { long: 6.0, ..Default::default() };
-    let rig = m.rig(&spec);
-    let mut bad = floating(&rig);
+fn looked_at(m: &Make, stands: &[Spec], seeds: &[u64], coarse: f32) -> Vec<String> {
+    let mut bad = vec![];
     // (what has been written for a great house strikes with it: eight in ten of what one waits for)
     if crate::pulse::GREAT.contains(&m.id) {
         let (all, on) = strikes(m);
         if all >= 5 && on * 10 < all * 8 { bad.push(format!("only {on} of {all} heavy sounds fall on the beat or half way between two (`pulse::on_beat`)")); }
     }
+    for spec in stands {
+        let v = as_it_stands(m, spec, seeds, coarse);
+        bad.extend(if stands.len() > 1 { v.into_iter().map(|b| format!("house {}, {}: {b}", spec.house, spec.long)).collect() } else { v });
+    }
+    bad
+}
+fn as_it_stands(m: &Make, spec: &Spec, seeds: &[u64], coarse: f32) -> Vec<String> {
+    let rig = m.rig(spec);
+    let mut bad = floating(&rig);
     if m.sort == crate::station::Sort::Head {
         for k in 0..8 {
-            let (_, f, _) = moment(m, &spec, &rig, None, &Figure::new(1.65), k as f32 * 3.7);
+            let (_, f, _) = moment(m, spec, &rig, None, &Figure::new(1.65), k as f32 * 3.7);
             let v = heads(m, &rig, &f, &[], "left alone");
             if !v.is_empty() { bad.extend(v); break; }
         }
@@ -182,13 +196,13 @@ fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
         for seed in if seeds.is_empty() { &one[..] } else { seeds }.iter().copied() {
             let fig = Figure { has: [WHOLE, WHOLE, 0b001111, 0b000011][seed as usize], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize]) };
             let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), things: about_them(seed), ..Default::default() };
-            let s = (m.score)(&rig, &spec, &j);
+            let s = (m.score)(&rig, spec, &j);
             if !(0.5..=600.0).contains(&s.long) { bad.push(format!("{name}, {seed}: it takes {:.1} s", s.long)); }
             if s.cues.windows(2).any(|w| w[0].t > w[1].t) { bad.push(format!("{name}, {seed}: its cues are not in order (`done` was not said)")); }
             if m.sort == crate::station::Sort::Head && seed < 2 && m.options[o].takes != crate::station::takes::NOTHING {
                 for k in 0..6 {
                     let t = s.long * (k as f32 + 0.5) / 6.0;
-                    let (_, f, who) = moment(m, &spec, &rig, Some(&s), &fig, t);
+                    let (_, f, who) = moment(m, spec, &rig, Some(&s), &fig, t);
                     let v = heads(m, &rig, &f, &who, &format!("{name}, {seed}, at {t:.2}"));
                     if !v.is_empty() { bad.extend(v); break; }
                 }
@@ -200,7 +214,7 @@ fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
             let mut said = 0;
             for i in 0..(s.long / step) as usize {
                 let t = i as f32 * step;
-                let (_, f, who) = moment(m, &spec, &rig, Some(&s), &fig, t);
+                let (_, f, who) = moment(m, spec, &rig, Some(&s), &fig, t);
                 if f.bones.iter().chain(&f.things).any(|x| !x.is_finite()) { bad.push(format!("{name}, {seed}: at {t:.2} something is nowhere")); break; }
                 for (k, short) in f.short.iter().enumerate().filter(|(_, d)| **d > 0.06) {
                     if said < 3 { let a = &rig.arms[k]; let foot = Vec3::from(f.bones[a.foot as usize].translation); let at = f.bones[a.tool as usize].transform_point3(Vec3::NEG_Y * a.l3); bad.push(format!("{name}, {seed}: at {t:.2} arm \"{}\" stays {:.0} cm short: its foot is at {foot:.2}, its tool got to {at:.2}, and it is {:.2} long without that", a.name, short * 100.0, a.l1 + a.l2)); said += 1; }
