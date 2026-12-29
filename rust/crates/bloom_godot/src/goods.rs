@@ -211,7 +211,7 @@ impl Lanterns {
         for (i, (_, l)) in v.iter().enumerate() {
             let q = self.up.entry(l.no).or_insert_with(|| {
                 let mut n = OmniLight3D::new_alloc();
-                n.set_param(light_3d::Param::ATTENUATION, 0.85);
+                n.set_param(light_3d::Param::ATTENUATION, 0.65);
                 parent.add_child(&n);
                 (n, 0.0)
             });
@@ -220,10 +220,12 @@ impl Lanterns {
             // half their own colour, and half that of any lamp; and it is never quite still
             let mix = |s: u32, w: f32| ((l.glow >> s & 255) as f32 / 255.0) * 0.45 + w * 0.55;
             let stir = 1.0 + 0.035 * (self.clock * 7.3 + l.no as f32).sin() + 0.02 * (self.clock * 17.0 + l.no as f32 * 2.0).sin();
-            q.0.set_position(conv::v3(l.at));
-            q.0.set_color(Color::from_rgb(mix(16, 1.0), mix(8, 0.82), mix(0, 0.56)));
+            // (a hand's breadth outside of the glass, to the side from which one looks at it: from in there it would burn her own two hands white, and one would not see whose they are)
+            let to = (cam - l.at).normalize_or(Vec3::Y);
+            q.0.set_position(conv::v3(l.at + to * 0.20 + Vec3::Y * 0.08));
+            q.0.set_color(Color::from_rgb(mix(16, 1.0), mix(8, 0.74), mix(0, 0.42)));
             q.0.set_param(light_3d::Param::RANGE, q.1.max(0.1) * 1.35);
-            q.0.set_param(light_3d::Param::ENERGY, 2.1 * (0.10 + 0.90 * night) * stir * (q.1 / l.far.max(0.1)).min(1.0));
+            q.0.set_param(light_3d::Param::ENERGY, 1.6 * (0.10 + 0.90 * night) * stir * (q.1 / l.far.max(0.1)).min(1.0));
             q.0.set_shadow(i < SHADOWS);
         }
         self.up.retain(|no, q| {
