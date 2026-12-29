@@ -60,4 +60,7 @@ pub struct Shape {
     pub still: bool,
     /// somebody has the reins, and something is pulling on them
     pub reins: bool,
+    /// how far ahead its lantern lights the road, and how fast it goes flat out: metres, and metres a second
+    pub lamp: f32,
+    pub top: f32,
 }

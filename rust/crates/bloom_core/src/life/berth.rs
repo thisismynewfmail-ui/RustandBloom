@@ -679,6 +679,18 @@ impl Stage {
         }
     }
 
+    /// What it is part of has run into something, so fast. It is not thrown anywhere; and it costs whoever is in it what a fall at that pace would.
+    pub(super) fn is_knocked_where_it_is(&mut self, id: Id, by: Id, at: Vec3, from: Vec3, speed: f32) {
+        let Some(i) = self.at.get(&id).copied() else { return };
+        let Some(mut a) = self.live[i].take() else { return };
+        if let Some(mut l) = a.lay.take() {
+            (l.by, l.t) = (by, 0.0);
+            self.knocked(&mut a, &mut l, &Knock { speed, at, from, on: Vec3::Y, who: 0 });
+            a.lay = Some(l);
+        }
+        self.live[i] = Some(a);
+    }
+
     /// Struck by somebody who meant it, or by something that did not mean anything. Out of whatever it was in, if it was hard enough.
     pub(super) fn jarred(&mut self, a: &mut Live, by: Id, how: How, depth: f32) {
         let b = self.soc.p(a.id).droid.as_ref().map_or(Berth::Free, |d| d.berth);

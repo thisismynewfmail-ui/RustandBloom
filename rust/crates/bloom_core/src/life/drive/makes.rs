@@ -109,6 +109,10 @@ makes! {
     Bicycle "bicycle" Legs 15.0 [8.6 0.9] 1.7 5.5 [18.0 36.0 58.0] (-18.0 17.0 0.0 11.0 11.0 1.6) 46.0
         hull [[-4.0, 4.0, -28.0, 4.0, 32.0, 28.0]];
         seats [s(0.0, 5.0, 8.0, 22.5, Pedals), s(0.0, 5.0, 19.0, 19.0, Pillion)]; 4 -1.0, 40.0 0.45 0;
+    // whoever has been made into two wheels (`life::wrought::ride`): what is here holds for the first of five builds, and nobody else fits on behind
+    Roadster "roadster" Legs 15.0 [8.6 0.9] 1.7 5.5 [18.0 36.0 58.0] (-18.0 17.0 0.0 11.0 11.0 1.6) 46.0
+        hull [[-4.0, 4.0, -28.0, 4.0, 32.0, 28.0]];
+        seats [s(0.0, 5.0, 8.0, 22.5, Pedals)]; 6 -1.0, 48.0 0.45 0;
     HandCart "handcart" Hands 60.0 [3.4 1.4] 2.4 4.0 [36.0 30.0 74.0] (-30.0 8.0 32.0 9.5 9.5 3.0) 70.0
         hull [[-18.0, 6.0, -13.0, 18.0, 26.0, 30.0]];
         seats [s(0.0, 0.0, -30.0, 0.0, Shafts)]; 18 1.0, 26.0 0.30 0;

@@ -138,7 +138,7 @@ impl Stage {
     }
 
     /// Out of sight: nothing of it is left on the ground.
-    fn unyard(&mut self, id: Vid) {
+    pub(in crate::life) fn unyard(&mut self, id: Vid) {
         let store = self.store.clone();
         let Some(v) = self.soc.fleet.get_mut(id) else { return };
         guest(&store, id, &v.told, &[]);
@@ -216,7 +216,7 @@ impl Stage {
         let (m, p) = found.unwrap_or((make, at));
         let mut place = p;
         let mut motion = Motion::default();
-        let body = Body { make: m, laden: 1.0, power: 0.0, top: 0.0, held: false, down: self.soc.fleet.get(id).is_some_and(|v| v.down) };
+        let body = Body { make: m, laden: 1.0, power: 0.0, top: 0.0, pull: 1.0, held: false, down: self.soc.fleet.get(id).is_some_and(|v| v.down) };
         let mut rd = Reader::new(&store);
         motion.settle(&body, &mut place, &mut lie, &mut rd, &mut furn, None);
         self.lie = lie;
@@ -350,6 +350,8 @@ impl Stage {
                 // nobody is driving any more, whoever is in the seat
                 v.want = Want { go: 0.0, turn: v.want.turn * 0.5, hold: false };
             }
+            // ---- and what the wheels themselves have to say to that
+            self.she_has_a_say(&mut v, dt);
             if v.m.asleep && (v.want.go != 0.0 || v.auto.is_some()) {
                 guest(&store, id, &v.told, &[]);
                 v.told.clear();
@@ -499,6 +501,7 @@ impl Stage {
             return;
         }
         self.jolts_heads(v, speed);
+        self.it_goes_through_her(v, speed);
         if let Bang::Wall { at, .. } = worst {
             self.has_not_stopped_for_it(at, speed, by);
         }

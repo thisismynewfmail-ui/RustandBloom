@@ -60,6 +60,11 @@ pub struct Unsaid {
     cries: Vec<(u32, f32)>,
     /// on what the player's hand lies, and for how long
     pub(super) laid: (u32, f32),
+    /// who has not gone home yet tonight (`ride`), by number; and what is about to be answered: when, who says it, to whom, what, and how loud
+    pub(super) goes_home: Vec<u32>,
+    pub(super) says: Vec<(f32, Id, Id, String, f32)>,
+    /// the world's clock, the last time that anybody looked about: when it has jumped, whoever plays has had their eyes shut
+    pub(super) last: f64,
     /// which of the eight notes of each comes next, and what is being hummed: when, by the number of what she is in, and how high
     pub(super) next: FxHashMap<u32, u8>,
     pub(super) hum: Vec<(f32, u32, i8)>,

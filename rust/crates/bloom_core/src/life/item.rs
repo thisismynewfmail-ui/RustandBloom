@@ -544,6 +544,9 @@ impl Stack {
         Some((t, 5.0 + (crate::rng::hash_str(3, t) % 38) as f32))
     }
     pub fn name(&self) -> String {
+        if let Some((w, ..)) = wrought::given::on_the_slip(self) {
+            return w.name.to_string();
+        }
         match &self.wear {
             Some(g) => g.label(),
             None if self.ticket().is_some() => self.text.clone().unwrap_or_default(),

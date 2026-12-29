@@ -12,6 +12,8 @@
 //! * `good.rs`: what somebody is good for, and how good a one comes of it;
 //! * `whereis.rs`: the look round: where every one of them is, twice a second near by and once a night everywhere;
 //! * `helps.rs`: the one door at which the rest of the world asks whether somebody has something for that;
+//! * `given.rs`: how somebody gets what is theirs, whether it can be carried or not;
+//! * `ride.rs`: whoever has been made into two wheels;
 //! * `acts.rs`: what they need, what wears them, and what each does that none before it has done;
 //! * `words.rs`: what they say.
 //!
@@ -35,6 +37,8 @@ pub mod uses;
 pub mod tune;
 pub mod good;
 pub mod helps;
+pub mod given;
+pub mod ride;
 pub mod wares;
 pub mod whereis;
 pub mod words;
@@ -42,6 +46,8 @@ pub mod words;
 mod tests;
 #[cfg(test)]
 mod tried;
+#[cfg(test)]
+mod ridden;
 
 /// A house, or any place with a door: which town, and which lot in it.
 pub type Place = (u16, u16);
@@ -133,6 +139,9 @@ pub struct Wrought {
     pub hush: f64,
     /// where it was seen last, and who had it
     pub last: ([f32; 3], Id),
+    /// of whoever goes about or drives by herself: since when she has liked whoever has her well enough to stay with them; 0, as long as she does not
+    #[serde(skip_serializing_if = "never")]
+    pub fond: f64,
     /// for how many nights nobody has found it
     #[serde(skip_serializing_if = "nought")]
     pub missed: u8,
@@ -145,6 +154,9 @@ pub struct Wrought {
 }
 fn nought(v: &u8) -> bool {
     *v == 0
+}
+fn never(v: &f64) -> bool {
+    *v == 0.0
 }
 
 /// All that anybody under eighteen is ever told about any of them.
@@ -299,7 +311,7 @@ impl Society {
             plate: m.plate.chars().filter(|c| !c.is_control()).take(PLATE).collect(), keeps: m.keeps, beads: if w.awake() { (1 << BEADS) - 1 } else { 0 }, feels, notes: r.next_u64() as u32,
             opens: m.opens, barred: vec![], lets: vec![], points: m.points, bench: vec![], free: m.free, steel: self.is_the_black_house(m.works), set: if w.id == "brolly" { 0 } else { 2 }, uses: 0, mended: 0, oil: now, spoken: now, hush: 0.0,
             // (nobody has had it in their hands yet)
-            last: (if of != 0 { self.whereabouts(of) } else { [0.0; 3] }, 0), missed: 0, tells: None, sees: None,
+            last: (if of != 0 { self.whereabouts(of) } else { [0.0; 3] }, 0), fond: 0.0, missed: 0, tells: None, sees: None,
         };
         self.wrought.insert(no, page);
         if m.who != 0 {
@@ -316,6 +328,8 @@ impl Society {
         let coat = q.wear.get(wardrobe::Slot::Jacket).or(q.wear.get(wardrobe::Slot::OuterTop)).map_or([0x4A5A78, 0x2E3440], |g| [packed(g.a), packed(g.b)]);
         let homes = [q.home, q.post].into_iter().flatten().map(|h| (h.town, h.lot)).collect::<std::collections::BTreeSet<_>>();
         let parts = taken_for(w, d);
+        // (whoever never had any arms is given two by the house, where it does not have to be their own hand that does it)
+        let parts = if w.id == "roadster" && parts.is_empty() { two_arms([Seat::ArmL, Seat::ArmR].map(|s| Limb { seat: s, grade: 3, ..d.head }).to_vec()) } else { parts };
         let m = Making {
             kind: w.id, of: id, who: if w.awake() { id } else { 0 }, by: d.owner, to, asked: if w.awake() { Asked::You } else { Asked::Nobody }, head: Some(d.head), parts: parts.clone(), fear: 0.4, cloth: coat,
             plate: q.given.clone(), keeps: true, opens: if w.does.contains(&wares::Does::Open) { homes.into_iter().collect() } else { vec![] }, points: if w.id == "lodestar" { d.owner } else { 0 }, ..Making::default()
@@ -334,7 +348,12 @@ impl Society {
     }
     /// One of them for whoever has everything there is (`plenty.rs`): out of such a model, this good, and of that shape. Whoever is awake in it is somebody who has only just been made; a limb is the
     /// house's own.
-    pub fn is_had_for_nothing(&mut self, kind: &'static str, (class, model, seed): (crate::droid::Class, u8, u32), grade: u8, shape: u8, to: Id) -> Result<Vec<Stack>, &'static str> {
+    pub fn is_had_for_nothing(&mut self, kind: &'static str, of: (crate::droid::Class, u8, u32), grade: u8, shape: u8, to: Id) -> Result<Vec<Stack>, &'static str> {
+        let no = self.one_for_nothing(kind, of, grade, to)?;
+        Ok(self.goods_of(no, shape))
+    }
+    /// And only its number, for whatever is not carried.
+    pub fn one_for_nothing(&mut self, kind: &'static str, (class, model, seed): (crate::droid::Class, u8, u32), grade: u8, to: Id) -> Result<u32, &'static str> {
         let Some(w) = ware(kind) else { return Err(refused::NO_SUCH) };
         if self.too_young(to) {
             return Err(refused::YOUNG);
@@ -353,7 +372,7 @@ impl Society {
         };
         // (nobody has signed for her here, and there is nobody whom she would rather not see)
         if let Some(p) = self.page_mut(no) { (p.grade, p.by, p.points) = (grade.clamp(1, 5), 0, 0) }
-        Ok(self.goods_of(no, shape))
+        Ok(no)
     }
     /// Somebody is in the thing with that number, and nowhere else.
     fn is_put_into_it(&mut self, id: Id, no: u32, way: Way, to: Id, dark: bool) {
@@ -440,6 +459,9 @@ impl Society {
 /// What there is to know of a thing to draw it, for whoever has got it before them and may have its page: off the page; and where there is none, off the print on the thing itself, as it
 /// comes out of the works for nobody in particular.
 pub fn drawn(s: &Stack, page: Option<&Wrought>) -> Option<Drawn> {
+    if let Some((w, print, grade)) = given::on_the_slip(s) {
+        return made_up(w, print, scales(grade).q);
+    }
     let w = page.map(|p| p.ware()).or_else(|| wares::of_item(s.id))?;
     // (which of the irons is at the end of it says the item)
     let shape = match w.goes {
@@ -451,8 +473,16 @@ pub fn drawn(s: &Stack, page: Option<&Wrought>) -> Option<Drawn> {
     if let Some(p) = page {
         return Some(Drawn { shape, ..p.drawn(crate::droid::wrought::WHOLE) });
     }
-    let (class, model, seed) = of_print(print_on(s)).unwrap_or((crate::droid::Class::Basic, 3, s.id as u32));
     let worn = s.wear.as_ref().map_or(s.q, |g| g.quality).clamp(1, 5);
+    let print = if of_print(print_on(s)).is_some() { print_on(s) } else { print_of(&Limb::new(crate::droid::Class::Basic, 3, Seat::ArmR, s.id as u32)) };
+    made_up(w, print, worn).map(|d| Drawn { shape, ..d })
+}
+/// What there is to know of one of them that nobody has a page about, to draw it: of that row, out of a limb with that print on it.
+pub fn on_the_print(kind: &str, print: u32) -> Option<Drawn> {
+    made_up(ware(kind)?, print, 3)
+}
+fn made_up(w: &'static Ware, print: u32, worn: u8) -> Option<Drawn> {
+    let (class, model, seed) = of_print(print).unwrap_or((crate::droid::Class::Basic, 3, 7));
     let limb = |seat: Seat, k: u32| Limb { grade: 6 - worn, ..Limb::new(class, model, seat, seed.wrapping_mul(31).wrapping_add(k)) };
     let head = limb(Seat::Head, 9);
     let mut parts: Vec<Limb> = vec![];
@@ -462,7 +492,18 @@ pub fn drawn(s: &Stack, page: Option<&Wrought>) -> Option<Drawn> {
     }
     let (hair, iris) = crate::droid::wrought::hair_and_eyes(&head, &crate::droid::code::Cast::plain());
     let packed = |c: Rgb| (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
-    Some(Drawn { kind: w.id, shape, parts, head: Some(head), pose: pose_of(w.id), hair: packed(hair), iris: packed(iris), no: 0, plate: head.model().name.split(' ').next_back().unwrap_or("").to_string(), awake: w.way == Way::Awake, set: if w.id == "brolly" { 0 } else { 2 }, ..Drawn::default() })
+    let parts = if w.id == "roadster" { two_arms(parts) } else { parts };
+    Some(Drawn { kind: w.id, shape: 0, parts, head: Some(head), pose: pose_of(w.id), hair: packed(hair), iris: packed(iris), no: 0, plate: head.model().name.split(' ').next_back().unwrap_or("").to_string(), awake: w.way == Way::Awake, set: if w.id == "brolly" { 0 } else { 2 }, ..Drawn::default() })
+}
+
+/// Whoever never had any arms of their own is given two by the house, out of what lies there; and they do not match.
+pub fn two_arms(parts: Vec<Limb>) -> Vec<Limb> {
+    use crate::droid::Class;
+    parts.into_iter().map(|l| {
+        if !l.seat.arm() || l.model().arms { return l }
+        let (c, m) = if l.seat == Seat::ArmL { (Class::Basic, 3) } else { (Class::Fembot, 1) };
+        Limb { grade: l.grade, ..Limb::new(c, m, l.seat, l.seed) }
+    }).collect()
 }
 
 /// The pieces of one of them as somebody has it on, each by itself (`droid::wrought::worn_at`): the back, two shins, two forearms; or the helm without its cap.
@@ -519,11 +560,13 @@ fn carried(w: &'static Ware, print: u32, grade: u8, shape: u8, no: u32, plate: O
 }
 /// One without a number, to be looked at on a page: nobody has been made into it. (Of clothes in several pieces the first.)
 pub fn looks_like(w: &'static Ware, print: u32, grade: u8, shape: u8) -> Option<Stack> {
+    if given::goes_by_itself(w) { return Some(given::slip(w, print, grade)) }
     let v = carried(w, print, grade, shape, 0, None);
     v.into_iter().next()
 }
 /// What it is, if it is one of them, with a number or without: which row, which of its shapes, in how many pieces it comes, and how good it is, 1 to 5.
 pub fn what_it_is(s: &Stack) -> Option<(&'static Ware, u8, usize, u8)> {
+    if let Some((w, _, grade)) = given::on_the_slip(s) { return Some((w, 0, 0, grade)) }
     if let Some(p) = s.piece.filter(|p| p.maker == bloom_arms::Maker::Works) {
         let id = match p.class { bloom_arms::Class::Whip => "backbone", bloom_arms::Class::Long => "longeye", _ => "sidearm" };
         return ware(id).map(|w| (w, 0, 1, p.grade + 1));

@@ -74,6 +74,8 @@ impl Society {
                         self.brings(w, id, b, &mut r);
                     }
                 }
+                // (whoever is part of one is where she belongs)
+                Berth::Rig(..) if d.into.is_some() => {}
                 // somebody has left it on somebody's cart
                 Berth::Rig(v, _) => {
                     let Some(w) = self.fleet.get(v).map(|v| v.owner).filter(|w| *w > PLAYER && !self.live.contains(w) && self.p(*w).alive() && !self.p(*w).made() && self.p(*w).town as usize == ti) else { continue };

@@ -209,6 +209,7 @@ pub fn build(d: &Dress) -> Vec<Piece> {
     let mut k = Shop { seed: d.seed, out: vec![] };
     match d.make {
         Make::Bicycle => bicycle(&mut k, d),
+        Make::Roadster => roadster(&mut k, d),
         Make::HandCart => handcart(&mut k, d),
         Make::Wain => wain(&mut k, d),
         Make::Coach => coach(&mut k, d),
@@ -346,6 +347,7 @@ pub fn heaped(d: &Dress, at: [f32; 2]) -> [f32; 3] {
         Make::HandCart => ([-12.4f32, 12.4f32], [-11.6f32, 27.6f32]),
         Make::Wain => ([-17.5, 17.5], [-22.0, 48.0]),
         // (what fits on the rack behind the saddle)
+        Make::Roadster => return flat,
         Make::Bicycle => return if d.load > 0.02 { [at[0], 5.2, at[1]] } else { flat },
         _ => return flat,
     };
@@ -469,6 +471,43 @@ fn bicycle(k: &mut Shop, d: &Dress) {
     }
     for (i, z) in [(0u8, zf), (2, zr)] {
         k.part(Joint::Wheel(i), [0.0, r, z], 0.0, |m| spoked(m, r, wide, 1.4, 7));
+    }
+}
+
+/// What stands there of one of those that are somebody (`droid/wrought/roadster.rs` draws them as they are) until she has been drawn: the plain iron of it, and where other bicycles have a tube two rods.
+fn roadster(k: &mut Shop, d: &Dress) {
+    use crate::droid::wrought::roadster::{AXLES, HUB, STEP, TREAD, WHEEL};
+    let iron = hue(0x4B494B);
+    let (bb, head, post) = (Vec3::from(HUB), Vec3::from(STEM.0), v(0.0, 23.0, 6.6));
+    let axle = v(0.0, WHEEL, AXLES[1]);
+    k.part(Joint::Body, [0.0; 3], 0.0, |m| {
+        for q in [-1.0f32, 1.0] {
+            m.rod(head + v(q * 0.6, -1.6, 0.5), bb + v(q * 1.9, 0.0, 0.0), 1.6, "steel_dark", iron);
+            m.rod(axle + v(q * 1.9, 0.0, 0.0), bb + v(q * 1.5, 0.0, 0.0), 0.95, "steel_dark", iron);
+            m.rod(axle + v(q * 1.9, 0.0, 0.0), post + v(q * 0.9, -1.2, 0.0), 0.85, "steel_dark", iron);
+        }
+        m.rod(bb, v(0.0, 26.0, 7.4), 1.5, "steel_dark", iron);
+        m.t(0.0, 26.2, 9.4, 5.6, 1.5, 5.4, "leather", hue(0x604838));
+        m.t(0.0, 26.2, 4.8, 2.4, 1.3, 5.0, "leather", hue(0x604838));
+    });
+    let (at, tilt) = STEM;
+    k.part(Joint::Fork, at, tilt, |m| {
+        let hub = lean(v(0.0, WHEEL, AXLES[0]));
+        for q in [-1.0f32, 1.0] {
+            m.rod(v(q * 1.75, -7.4, 0.0), hub + v(q * 1.75, 0.0, 0.0), 1.05, "steel_dark", iron);
+            m.rod(v(q * 0.6, 5.6, 0.4), v(q * 8.2, 7.4, 0.6), 1.05, "steel_dark", iron);
+            m.rod(v(q * 8.2, 7.4, 0.3), v(q * 8.2, 7.4, 6.2), 1.4, "leather", hue(0x604838));
+        }
+        m.rod(v(0.0, -9.0, 0.0), v(0.0, 6.2, 0.0), 1.2, "steel_dark", iron);
+    });
+    k.part(Joint::Crank, HUB, 0.0, |m| {
+        for q in [-1.0f32, 1.0] { m.t(q * 4.9, q * STEP * 0.5 - 3.6, 0.0, 0.95, 7.2, 1.3, "steel_dark", iron); }
+    });
+    for (i, q) in [-1.0f32, 1.0].into_iter().enumerate() {
+        k.part(Joint::Pedal(i as u8), [q * TREAD, bb.y + q * STEP, 0.0], 0.0, |m| m.t(0.0, -0.6, 0.0, 3.0, 1.2, 3.4, "steel_dark", iron));
+    }
+    for (i, z) in [(0u8, AXLES[0]), (2, AXLES[1])] {
+        k.part(Joint::Wheel(i), [0.0, WHEEL, z], 0.0, |m| spoked(m, WHEEL, d.make.spec().axle[5], 1.4, 12));
     }
 }
 

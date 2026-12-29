@@ -62,6 +62,8 @@ pub struct Out {
     pub halves: Vec<Half>,
     /// vehicles that have moved or changed since they were last fetched, and all that are there
     pub wheels: FxHashMap<Vid, Vehicle>,
+    /// those among them that are somebody: which, who is in it (0 for nobody), and what they look like
+    pub hers: Vec<(Vid, Id, Arc<bloom_core::droid::wrought::Drawn>)>,
     pub yard: Vec<Vid>,
     /// what the player sits in, and in which seat
     pub ride: Option<(Vid, usize)>,
@@ -210,6 +212,7 @@ impl Sim {
                 v.news = false;
             }
         }
+        let hers = yard.iter().filter_map(|id| crate::goods::on_wheels(&st.soc, st.soc.fleet.get(*id)?)).collect();
         let ride = st.ridden();
         let heads = (st.doings(), st.seated_heads(), st.how_they_stand());
         let (mills, halves) = (crate::works::looks(st), st.halves());
@@ -219,7 +222,7 @@ impl Sim {
         let ms = t0.elapsed().as_secs_f32() * 1e3;
         let mut o = self.out.lock();
         o.wheels.extend(wheels);
-        (o.yard, o.ride) = (yard, ride);
+        (o.yard, o.ride, o.hers) = (yard, ride, hers);
         o.seq += 1;
         o.puppets = v;
         o.beasts = beasts;

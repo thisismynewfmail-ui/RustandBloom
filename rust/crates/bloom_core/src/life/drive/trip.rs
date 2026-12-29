@@ -175,7 +175,7 @@ impl Society {
         let p = self.p(id);
         let (town, at) = (p.town, p.at);
         let trade = matches!(p.role, Role::Courier | Role::Porter | Role::Trader);
-        let ok = trade && self.fleet.of(id).iter().filter_map(|v| self.fleet.get(*v)).any(|v| v.make == Make::Bicycle && self.ready(v) && apart(v.pos.into(), at) < 70.0);
+        let ok = trade && self.fleet.of(id).iter().filter_map(|v| self.fleet.get(*v)).any(|v| matches!(v.make, Make::Bicycle | Make::Roadster) && self.ready(v) && apart(v.pos.into(), at) < 70.0);
         if !ok || !self.rng.chance(0.8) {
             return None;
         }
@@ -193,6 +193,10 @@ impl Society {
     /// Old enough, awake enough and in one piece.
     pub fn fit_to_drive(&self, id: Id, make: Make) -> bool {
         let p = self.p(id);
+        // (nobody who is not grown rides on anybody)
+        if make == Make::Roadster && !p.adult(&self.clock) {
+            return false;
+        }
         if let Some(d) = &p.droid {
             // (pedals, and a wheel)
             return p.alive() && d.moves() && d.go() == crate::droid::Go::Walk && d.able().hands == 2;
@@ -418,13 +422,15 @@ impl Society {
             if owner == PLAYER || v.thief == PLAYER {
                 continue;
             }
+            // (one of them has a mind of her own as to where that is, and gets there by herself: `Stage::they_slip_away`)
+            let own = v.is_somebody();
             // rain and a cloth
             let hurt = v.harm;
             let wreck = hurt.works * 40.0 + (hurt.front + hurt.rear + hurt.left + hurt.right) * 14.0 + (hurt.glass.count_ones() + hurt.lamps.count_ones()) as f32 * 3.0;
             let purse = if owner > PLAYER && self.p(owner).alive() { self.p(owner).coins } else if house.is_some() { 1000.0 } else { 0.0 };
             let town = land.town_at(v.pos.x as i32, v.pos.z as i32).map(|t| t.place);
             let mend = wreck > 1.0 && purse > wreck * 2.2 && tier > 0;
-            let home = far > 14.0 && !self.fleet.stands(Vec2::new(v.spot.0.x, v.spot.0.z), 5.6, id);
+            let home = !own && far > 14.0 && !self.fleet.stands(Vec2::new(v.spot.0.x, v.spot.0.z), 5.6, id);
             let seen = home && self.fleet.eye.is_some_and(|e| (e - self.fleet.all[&id].spot.0).length() < 115.0);
             if mend {
                 if owner > PLAYER {

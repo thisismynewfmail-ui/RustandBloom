@@ -83,7 +83,7 @@ impl BloomWorld {
         let Some(s) = self.yard.shape(id) else { return VarDictionary::new() };
         let spec = s.dress.make.spec();
         vdict! {
-            "id" => id as i64, "name" => spec.name, "sort" => sort(spec.power), "seat" => seat as i64, "speed" => s.vel.length(), "top" => spec.top[0], "lit" => s.lit, "leans" => spec.leans(),
+            "id" => id as i64, "name" => spec.name, "sort" => sort(spec.power), "seat" => seat as i64, "speed" => s.vel.length(), "top" => s.top, "lit" => s.lit, "leans" => spec.leans(),
             "tall" => spec.half().y, "long" => spec.half().z + spec.fore(),
         }
     }

@@ -13,6 +13,10 @@ use bloom_core::world::carts::{self, Dress, Joint, GRIPS, INSIDE, LOCK, LOOM, ST
 use bloom_core::world::chunk::{Reader, Store};
 use bloom_core::world::lit::{Air, Lit};
 use bloom_core::world::props::{Quad, Q_BLEND};
+use bloom_core::droid::wrought::{roadster as hers, Drawn};
+use bloom_core::life::person::Id;
+use crate::parts::{self, Bit};
+use glam::Affine3A;
 use glam::{Mat3, Quat, Vec3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::mesh::{ArrayCustomFormat, ArrayFormat, ArrayType, PrimitiveType};
@@ -132,7 +136,25 @@ struct Doll {
     turn: Quat,
     /// and where each wheel last left a mark
     ran: [Vec3; 4],
+    /// of one that is somebody, the pieces of her that are moved by themselves (`droid::wrought::roadster`), and which one that is; and whether all of them have been drawn by now
+    hers: Option<Box<Hers>>,
 }
+struct Hers {
+    who: Id,
+    d: Arc<Drawn>,
+    bits: Vec<Bit>,
+    whole: bool,
+}
+/// Which pieces there are, by which joint each of them is moved, and where that is.
+const PIECES: [(u8, Joint, [f32; 3]); 7] = [
+    (hers::FRAME, Joint::Body, [0.0; 3]),
+    (hers::FORK, Joint::Fork, hers::STEM.0),
+    (hers::FRONT_WHEEL, Joint::Wheel(0), [0.0, hers::WHEEL, hers::AXLES[0]]),
+    (hers::HIND_WHEEL, Joint::Wheel(2), [0.0, hers::WHEEL, hers::AXLES[1]]),
+    (hers::CRANK, Joint::Crank, hers::HUB),
+    (hers::PEDAL, Joint::Pedal(0), [-hers::TREAD, hers::HUB[1] - hers::STEP, 0.0]),
+    (hers::PEDAL, Joint::Pedal(1), [hers::TREAD, hers::HUB[1] + hers::STEP, 0.0]),
+];
 
 /// How somebody sits in one of them at this instant.
 pub struct Perch {
@@ -194,6 +216,8 @@ pub struct Yard {
     /// it has been moved on already, for this picture
     ahead: bool,
     pub air: Air,
+    /// those that are somebody: which, who is in it, and what she looks like
+    pub hers: Vec<(Vid, Id, Arc<Drawn>)>,
     /// what wheels have rolled over since anybody asked: from, to, how wide
     pub ruts: Vec<(Vec3, Vec3, f32)>,
 }
@@ -201,7 +225,7 @@ pub struct Yard {
 impl Doll {
     fn new(s: &Shape) -> Doll {
         let node = Node3D::new_alloc();
-        let mut d = Doll { node, dress: s.dress, parts: vec![], whole: None, apart: false, beam: None, was: s.clone(), now: s.clone(), at: 0.0, told: [Vector4::splat(9.0); 3], lit: Lit::default(), lantern: -1.0, snow: -1.0, loose: 0.0, stroke: -1.0, beat: s.id % 8, pos: s.pos, turn: Quat::IDENTITY, ran: [Vec3::ZERO; 4] };
+        let mut d = Doll { node, dress: s.dress, parts: vec![], whole: None, apart: false, beam: None, was: s.clone(), now: s.clone(), at: 0.0, told: [Vector4::splat(9.0); 3], lit: Lit::default(), lantern: -1.0, snow: -1.0, loose: 0.0, stroke: -1.0, beat: s.id % 8, pos: s.pos, turn: Quat::IDENTITY, ran: [Vec3::ZERO; 4], hers: None };
         d.build(true);
         d
     }
@@ -261,6 +285,33 @@ impl Doll {
             self.meshes().for_each(|m| m.set_instance_shader_parameter(name, &v.to_variant()));
         }
     }
+    /// What there is of somebody in it, moved to where it belongs: a piece as soon as it has been drawn, and the plain iron of it stands there until they all are.
+    fn show_her(&mut self, k: f32, light: &Lit) {
+        let Some(mut h) = self.hers.take() else { return };
+        let (a, b) = (&self.was, &self.now);
+        let mix = |x: f32, y: f32| x + (y - x) * k;
+        let spec = self.dress.make.spec();
+        let (steer, turns) = (mix(a.steer, b.steer), mix(a.turns, b.turns));
+        let rolled = [mix(a.rolled[0], b.rolled[0]), mix(a.rolled[1], b.rolled[1])];
+        let mut on = self.node.clone();
+        // (whoever is dead in there has a head that nobody holds up any more: it is one more piece of it)
+        let empty = (h.who == 0).then_some((hers::HEAD, Joint::Fork, hers::NECK));
+        h.bits.resize_with(PIECES.len() + 1, Bit::default);
+        let mut whole = true;
+        for (i, (shape, joint, at)) in PIECES.into_iter().chain(empty).enumerate() {
+            let d = Drawn { shape, ..(*h.d).clone() };
+            let Some((q, hold)) = parts::good(&d) else { whole = false; continue };
+            let (p, turn) = swung(joint, Vec3::from(at) / 32.0, spec, steer, rolled, turns, shape == hers::HEAD);
+            h.bits[i].bear(&mut on, d.key(), &q, &(Affine3A::from_rotation_translation(turn, p) * hold.grip.inverse()), 1);
+            h.bits[i].lit(light);
+        }
+        if empty.is_none() { h.bits[PIECES.len()].clear() }
+        if whole != h.whole {
+            h.whole = whole;
+            self.meshes().for_each(|m| m.set_visible(!whole));
+        }
+        self.hers = Some(h);
+    }
     /// Turn every joint to where it belongs.
     fn pose(&mut self, s: &Shape, k: f32) {
         let (a, b) = (&self.was, s);
@@ -317,6 +368,26 @@ impl Doll {
     }
 }
 
+/// Where a piece of somebody's is and how it is turned, for a joint that sits there: as `pose` has it for whatever else goes on two wheels.
+fn swung(joint: Joint, at: Vec3, spec: &bloom_core::life::drive::Spec, steer: f32, rolled: [f32; 2], turns: f32, upright: bool) -> (Vec3, Quat) {
+    let (stem, lean) = (Vec3::from(STEM.0) / 32.0, Quat::from_rotation_x(STEM.1));
+    let fork = lean * Quat::from_rotation_y(steer);
+    let round = fork * lean.inverse();
+    let crank = Quat::from_rotation_x(-turns * TAU);
+    match joint {
+        Joint::Fork if upright => (stem + round * (at - stem), round),
+        Joint::Fork => (at, fork),
+        Joint::Wheel(i) => {
+            let r = spec.axle[3 + (i as usize / 2)].max(1.0) / 32.0;
+            let spin = Quat::from_rotation_x(-(rolled[i as usize / 2] / r) % TAU);
+            if i == 0 { (stem + round * (at - stem), round * spin) } else { (at, spin) }
+        }
+        Joint::Crank => (at, crank),
+        Joint::Pedal(_) => { let hub = Vec3::from(hers::HUB) / 32.0; (hub + crank * (at - hub), Quat::IDENTITY) }
+        _ => (at, Quat::IDENTITY),
+    }
+}
+
 /// Where in its round an oar is: how far swung aft, how far the blade is down, and how it is
 /// turned, for a phase in turns and how hard it is pulled.
 pub fn stroke(turns: f32, pull: f32) -> (f32, f32, f32) {
@@ -365,6 +436,17 @@ impl Yard {
                 stay
             });
         }
+    }
+
+    /// Where the necks are of those who are part of something with wheels, as it stands in this very picture: whose, and what `Cast::set` wants to know besides.
+    pub fn necks(&self) -> Vec<(Id, (Affine3A, bloom_mill::body::Mask, bool))> {
+        self.dolls.values().filter_map(|d| {
+            let who = d.hers.as_ref()?.who;
+            let k = self.along(d);
+            let steer = d.was.steer + (d.now.steer - d.was.steer) * k;
+            let (p, q) = swung(Joint::Fork, Vec3::from(hers::NECK) / 32.0, d.dress.make.spec(), steer, [0.0; 2], 0.0, true);
+            (who != 0).then(|| (who, (Affine3A::from_rotation_translation(d.turn, d.pos) * Affine3A::from_rotation_translation(q, p), Default::default(), false)))
+        }).collect()
     }
 
     /// Where nobody lives and nothing happens, what the builders left standing can be looked at all
@@ -442,9 +524,21 @@ impl Yard {
                 built = true;
                 d.dress = now.dress;
                 d.build(!apart);
+                if let Some(h) = &mut d.hers { h.whole = false }
             }
             (d.pos, d.turn) = (pos, q);
             d.node.set_transform(transform(pos, q));
+            if d.dress.make == Make::Roadster {
+                match self.hers.iter().find(|h| h.0 == *id) {
+                    Some((_, who, look)) => {
+                        let h = d.hers.get_or_insert_with(|| Box::new(Hers { who: *who, d: look.clone(), bits: vec![], whole: false }));
+                        (h.who, h.d) = (*who, look.clone());
+                    }
+                    None => d.hers = None,
+                }
+                let light = d.lit.clone();
+                d.show_her(k, &light);
+            }
             if d.apart {
                 d.pose(&now, k);
             }
@@ -498,7 +592,7 @@ impl Yard {
                 l.set_color(Color::from_rgb(1.0, 0.76, 0.42));
                 l.set_position(Vector3::new(0.0, 1.15, -d.dress.make.spec().half().z * 0.8));
                 l.set_rotation(Vector3::new(-0.10, 0.0, 0.0));
-                l.set_param(light_3d::Param::RANGE, 13.0);
+                l.set_param(light_3d::Param::RANGE, now.lamp);
                 l.set_param(light_3d::Param::SPOT_ANGLE, 62.0);
                 l.set_param(light_3d::Param::SPOT_ATTENUATION, 0.8);
                 l.set_param(light_3d::Param::ATTENUATION, 0.7);
@@ -508,6 +602,8 @@ impl Yard {
             if let Some(l) = &mut d.beam {
                 l.set_visible(lit);
                 if lit {
+                    // (whose eyes are the lamp looks where the wheel does)
+                    if now.dress.make == Make::Roadster { l.set_rotation(Vector3::new(-0.10, now.steer * 0.8, 0.0)) }
                     // (by day nobody can tell whether it is lit)
                     l.set_param(light_3d::Param::ENERGY, 2.4 * (0.12 + 0.88 * night));
                     l.set_shadow(mine || far < 18.0);
@@ -548,7 +644,9 @@ impl Yard {
                 hands = Some((bars(), 0.9));
                 let bb = Vec3::new(0.0, 10.0, 0.0);
                 let q = Quat::from_rotation_x(-turns * TAU);
-                feet = Some([-1.0f32, 1.0].map(|e| here(bb + q * Vec3::new(e * 4.8, e * 6.4, 0.0) + Vec3::new(0.0, 0.7, 1.6))));
+                // (there are two arms between them on some)
+                let wide = if make == Make::Roadster { hers::TREAD } else { 4.8 };
+                feet = Some([-1.0f32, 1.0].map(|e| here(bb + q * Vec3::new(e * wide, e * 6.4, 0.0) + Vec3::new(0.0, 0.7, 1.6))));
                 bow = 14.0;
             }
             How::Pillion => {
@@ -632,7 +730,8 @@ impl Yard {
             let mut v: Vec<(&'static str, f32, f32)> = vec![];
             if speed > 0.4 {
                 match spec.power {
-                    Power::Legs => if s.go < 0.05 { v.push(("freewheel", (speed * 0.26).clamp(0.3, 2.2), 0.30)) },
+                    // (what she ticks is her own, and comes from elsewhere: `Stage::one_of_her_notes`)
+                    Power::Legs => if s.go < 0.05 && s.dress.make != Make::Roadster { v.push(("freewheel", (speed * 0.26).clamp(0.3, 2.2), 0.30)) },
                     Power::Oars => {}
                     _ => v.push(("ironshod", 0.62 + 0.10 * speed, (speed * 0.17).min(0.85) * (1.0 - 0.6 * d.loose))),
                 }

@@ -13,6 +13,7 @@ going with it, and what is stopping them.
 
 **Nothing in the world has an engine and carries people about.** There are bicycles, handcarts, carts behind an ox or a horse,
 coaches behind two, and rowing boats, and that is all the list there is (`makes!`).
+(One of the bicycles has somebody in it, who has a say in where it goes: [made to go about](made-to-go-about.md).)
 
 None of them is a picture. Each is a `Vehicle`: one can get onto it, drive it, put things in the back, break it, mend it, lend it
 and steal it, and so can the people of the world, who own most of them.

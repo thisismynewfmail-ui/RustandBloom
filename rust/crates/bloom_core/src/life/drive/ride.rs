@@ -91,7 +91,8 @@ impl Stage {
             out.insert(0, Verb::Harness);
         }
         if tools && (v.wear() > 0.02 || v.harm.glass != 0 || v.harm.lamps != 0) { out.push(Verb::Mend) }
-        if tools && v.harm.works > 0.9 && (free || v.owner == 0) { out.push(Verb::Strip) }
+        // (nobody takes somebody apart for the iron)
+        if tools && v.harm.works > 0.9 && (free || v.owner == 0) && !v.is_somebody() { out.push(Verb::Strip) }
         out.dedup();
         out
     }
@@ -109,11 +110,16 @@ impl Stage {
         } else if let Some(h) = v.house {
             say.push(crate::civ::arch::title(self.soc.arch(h), self.soc.land.towns[h.0 as usize].culture).to_string());
         }
+        if let Some(w) = self.soc.page(v.wrought) {
+            // (whose arms those are, and which number)
+            say.push(if w.who != 0 && self.soc.p(w.who).wakeful() { "awake".into() } else { "dark".into() });
+        }
         if v.down { say.push("on its side".into()) }
         if v.harm.works > 0.9 { say.push("in pieces".into()) } else if v.wear() > 0.35 { say.push("badly knocked about".into()) } else if v.wear() > 0.12 { say.push("scraped".into()) }
         if v.blood > 0.25 { say.push("blood on it".into()) }
         if v.spec().team > 0 && v.team.is_empty() { say.push("nothing to pull it".into()) }
-        (v.title(), say.join(", "))
+        let name = self.soc.page(v.wrought).map(|w| if w.keeps && !w.plate.is_empty() { format!("{}, {} No. {}", w.plate, v.title(), w.no) } else { format!("{} No. {}", v.title(), w.no) });
+        (name.unwrap_or_else(|| v.title()), say.join(", "))
     }
 
     /// Everything there is to know about one, for whoever is looking under the skin of the world.
@@ -171,6 +177,9 @@ impl Stage {
                 // the box if it is free, and otherwise wherever there is room
                 let seat = if v.crew[0] == 0 { Some(0) } else { want.or_else(|| v.free_seat(false)) };
                 let Some(seat) = seat else { return Then::Say("There is no room.".into()) };
+                if v.is_somebody() && self.soc.too_young(PLAYER) {
+                    return Then::Say(crate::life::wrought::NOT_FOR_YOU.into());
+                }
                 let store = self.store.clone();
                 let mut r = Reader::new(&store);
                 if space::parted(&mut r, self.you.eye, v.pos + Vec3::Y * 1.2) && space::parted(&mut r, self.you.eye, v.sits(seat).0 + Vec3::Y * 0.8) {
@@ -195,6 +204,7 @@ impl Stage {
                     self.caught(wronged, price * 0.2);
                     said = Some(format!("This is not your {}.", spec.name));
                 }
+                if seat == 0 { self.somebody_gets_on(id, PLAYER, wronged != 0) }
                 said.map_or(Then::Nothing, Then::Say)
             }
             Verb::Haul => {
@@ -400,6 +410,9 @@ impl Stage {
     pub fn your_lantern(&mut self) -> Option<&'static str> {
         let (id, 0) = self.ridden()? else { return None };
         let v = self.soc.fleet.get_mut(id)?;
+        if v.is_somebody() {
+            return self.she_shuts_her_eyes(id);
+        }
         if !has_lantern(v.make, v.tier) {
             return Some("There is no lantern on it.");
         }

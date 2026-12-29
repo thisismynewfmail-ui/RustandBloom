@@ -378,6 +378,7 @@ impl BloomWorld {
                 self.works.halves = std::mem::take(&mut o.halves);
                 let w: Vec<_> = o.wheels.drain().map(|w| w.1).collect();
                 let (all, ride) = (std::mem::take(&mut o.yard), o.ride);
+                self.yard.hers = std::mem::take(&mut o.hers);
                 drop(o);
                 self.yard.hear(w, Some(all));
                 self.play.rides(ride);
@@ -439,6 +440,8 @@ impl BloomWorld {
         self.heads.sitter = cast.sitter;
         lap("- heads and what they run", || self.heads.show(if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look), &one, night, rain, &cast, &mut me, &store, &mut self.air));
         cast.set = self.heads.places();
+        // (and whoever is part of something with wheels has her neck where that is in this very picture)
+        cast.set.extend(self.yard.necks());
         // (and whoever a machine of the scrap works has hold of: that goes round them twice, before they are drawn and after)
         let (step, eye_at, facing) = (if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look));
         lap("works: before people", || self.works.before(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
@@ -698,7 +701,7 @@ impl BloomWorld {
             let dress = Dress { make, culture, tier, seed: seed * 7919 + i as u32 * 131, harm: h, load: num("load", 0.6) };
             v.push(Shape {
                 id: 2 + i as u32 * 2, dress, pos, yaw: num("turn", 0.5), pitch: 0.0, roll: 0.0, vel: glam::Vec3::ZERO, steer: num("steer", 0.0), rolled: [0.3; 2], sag: [0.0; 4], front: 0.0,
-                open: [num("open", 0.0); 3], lit: num("night", 0.0) > 0.0, worn: [dress.rust(), num("dirt", 0.12), num("blood", 0.0)], go: 0.0, turns: 0.1, oars: [0.0; 2], still: true, reins: false,
+                open: [num("open", 0.0); 3], lit: num("night", 0.0) > 0.0, worn: [dress.rust(), num("dirt", 0.12), num("blood", 0.0)], go: 0.0, turns: 0.1, oars: [0.0; 2], still: true, reins: false, lamp: 13.0, top: make.spec().top[1],
             });
             out.push(&vdict! { "name" => make.spec().name, "at" => conv::v3(pos) }.to_variant());
         }

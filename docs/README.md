@@ -62,6 +62,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [what is made in them is tried, signed and handed over](systems/tried-and-handed-over.md) ·
 [machines that run on somebody's head, and somebody made a second time](systems/machines-with-heads.md) ·
 [things with somebody in them, and things that were a part of somebody](systems/things-with-somebody-in-them.md) ·
+[those who have been made to go about](systems/made-to-go-about.md) ·
 [machines that move, and take hold of somebody](systems/machines-that-move.md) ·
 [the five that work on what she was: plates, keys, strings and straps](systems/what-she-was.md) ·
 [the great ones, that strike whether anybody is there or not](systems/great-machines.md) ·

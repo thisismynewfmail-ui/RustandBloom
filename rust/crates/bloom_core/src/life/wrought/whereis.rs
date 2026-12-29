@@ -363,6 +363,7 @@ impl Stage {
             return;
         }
         self.a_night_with_a_needle();
+        self.they_go_home();
         self.soc.locks_are_changed();
         let closed = self.soc.nobody_is_in_two();
         let now = self.soc.clock.t;
@@ -448,6 +449,12 @@ impl Stage {
             return;
         }
         let turn = (self.time * 20.0) as u32;
+        // ---- whoever is on wheels has a will of her own as to where she is in the morning
+        let slept = { let now = self.soc.clock.t; let was = std::mem::replace(&mut self.unsaid.last, now); was > 0.0 && now - was > 0.5 * HOUR };
+        self.it_is_answered();
+        if slept || turn % 20 == 7 { self.they_slip_away(slept) }
+        if turn % 10 == 9 { self.she_stands_at_the_door() }
+        if turn % 200 == 111 { self.soc.they_fetch_theirs() }
         let mut seen: Vec<(Found, Id)> = vec![];
         let mut young: Vec<Id> = vec![];
         let here = |s: &Stage, id: Id, at: Vec3, out: &mut Vec<(Found, Id)>| {

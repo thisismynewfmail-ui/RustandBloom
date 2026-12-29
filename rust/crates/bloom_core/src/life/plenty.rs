@@ -389,8 +389,8 @@ fn sorted() -> (Vec<Sort>, Vec<String>) {
             }
         }
         if words_of(name).contains(&"%goods") {
-            // (weapons have the number of any weapon of their kind, and are among those as well)
-            rows.extend(WARES.iter().filter(|w| matches!(w.goes, Goes::Arm(_))).map(|w| Row { name: w.name.into(), of: Of::Good(w.id) }));
+            // (weapons have the number of any weapon of their kind, and are among those as well; and whoever goes about by themselves has none)
+            rows.extend(WARES.iter().filter(|w| matches!(w.goes, Goes::Arm(_)) || super::wrought::given::goes_by_itself(w) && super::wrought::given::can_be_had(w)).map(|w| Row { name: w.name.into(), of: Of::Good(w.id) }));
         }
         Sort { name, sign, says, rows }
     }).collect();
@@ -512,7 +512,9 @@ fn models(c: droid::Class, s: Seat) -> impl Iterator<Item = (usize, &'static boo
 /// The models that such a thing can be made of: they have whatever it takes.
 fn makings(w: &wares::Ware, c: droid::Class) -> impl Iterator<Item = (usize, &'static book::Model)> + use<> {
     let (arms, legs) = (w.arm || w.takes.iter().any(|f| matches!(f, 9 | 10)), w.takes.contains(&11));
-    book::sold(c).map(|(i, m)| (i as usize, m)).filter(move |(_, m)| (!arms || m.arms) && (!legs || m.gear.legs()))
+    // (two arms that do not match do for a pair of wheels)
+    let any = w.id == "roadster";
+    book::sold(c).map(|(i, m)| (i as usize, m)).filter(move |(_, m)| (!arms || any || m.arms) && (!legs || m.gear.legs()))
 }
 /// The shapes that one of them comes in, by name.
 fn shapes(w: &wares::Ware) -> Vec<(u32, String)> {
@@ -897,6 +899,10 @@ impl Stage {
         if s.id == COIN {
             self.me().coins += if n == 0 { 100.0 } else { n as f32 };
             return Ok(None);
+        }
+        // ---- whatever goes about by itself does not go into any bag: it stands there
+        if let Some((w, print, grade)) = super::wrought::given::on_the_slip(s) {
+            return self.has_one_made(w, print, grade).map(|_| None);
         }
         // ---- somebody has to have been made into it, and there has to be a page about that
         let mut more: Vec<Stack> = vec![];

@@ -16,7 +16,7 @@ use super::society::Society;
 use super::stage::*;
 use super::tumble::{collar, Fall};
 use crate::droid::Berth;
-use crate::world::carts::heaped;
+use crate::world::carts::{heaped, STEM};
 use glam::{Affine3A, Quat, Vec3};
 
 /// Room for one head: where the end of its neck goes, in the texels of the vehicle, whether it looks back the way one has come, and
@@ -32,12 +32,15 @@ const fn nook(x: f32, y: f32, z: f32, back: bool, seat: usize) -> Nook {
 /// The seat beside whoever drives comes first, if there is one. (As high as the boards and cushions in `world/carts.rs`.)
 fn nooks(m: Make) -> &'static [Nook] {
     const BICYCLE: [Nook; 1] = [nook(0.0, 24.2, 17.0, false, 1)];
+    // (her own neck, before the handlebar, and nobody else's: she turns with the wheel. As in `droid/wrought/roadster.rs`)
+    const ROADSTER: [Nook; 1] = [nook(0.0, 31.2, -17.2, false, 0)];
     const HANDCART: [Nook; 6] = [nook(-6.4, 13.9, 20.0, true, 0), nook(6.4, 13.9, 20.0, true, 0), nook(-6.4, 13.9, 7.0, true, 0), nook(6.4, 13.9, 7.0, true, 0), nook(-6.4, 13.9, -5.0, true, 0), nook(6.4, 13.9, -5.0, true, 0)];
     const WAIN: [Nook; 6] = [nook(9.0, 36.1, -31.0, false, 1), nook(-12.0, 24.1, 42.0, true, 0), nook(0.0, 24.1, 42.0, true, 0), nook(12.0, 24.1, 42.0, true, 0), nook(-12.0, 24.1, 28.0, true, 0), nook(12.0, 24.1, 28.0, true, 3)];
     const COACH: [Nook; 5] = [nook(9.0, 52.6, -43.0, false, 1), nook(-10.0, 34.6, 21.0, false, 2), nook(10.0, 34.6, 21.0, false, 3), nook(-10.0, 34.6, -13.0, true, 4), nook(10.0, 34.6, -13.0, true, 5)];
     const ROWBOAT: [Nook; 2] = [nook(0.0, 15.2, 30.0, false, 1), nook(0.0, 15.2, -26.0, true, 2)];
     match m {
         Make::Bicycle => &BICYCLE,
+        Make::Roadster => &ROADSTER,
         Make::HandCart => &HANDCART,
         Make::Wain => &WAIN,
         Make::Coach => &COACH,
@@ -51,13 +54,18 @@ impl Vehicle {
         let k = nooks(self.make).get(i as usize)?;
         let q = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.m.pitch) * Quat::from_rotation_z(self.m.roll);
         let q = if k.back { q * Quat::from_rotation_y(std::f32::consts::PI) } else { q };
+        if self.is_somebody() {
+            let (stem, turn) = (Vec3::from(STEM.0), Quat::from_rotation_x(STEM.1) * Quat::from_rotation_y(self.m.steer) * Quat::from_rotation_x(-STEM.1));
+            return Some(Affine3A::from_rotation_translation(q * turn, self.point((stem + turn * (Vec3::from(k.at) - stem)).into())));
+        }
         // (on top of the crates, if there are any where it stands)
         let [x, up, z] = heaped(&self.dress(), [k.at[0], k.at[2]]);
         Some(Affine3A::from_rotation_translation(q, self.point([x, k.at[1] + up, z])))
     }
     /// Does somebody with legs sit there?
     fn sat_on(&self, i: u8) -> bool {
-        nooks(self.make).get(i as usize).is_none_or(|k| k.seat != 0 && self.crew.get(k.seat).is_some_and(|c| *c != 0))
+        // (and where somebody is part of the thing there is no room for anybody else's head)
+        self.is_somebody() || nooks(self.make).get(i as usize).is_none_or(|k| k.seat != 0 && self.crew.get(k.seat).is_some_and(|c| *c != 0))
     }
 }
 
@@ -102,7 +110,7 @@ impl Stage {
         if vel.y > -0.6 {
             return None;
         }
-        let v = self.soc.fleet.near.iter().filter_map(|i| self.soc.fleet.get(*i)).filter(|v| v.placed && !v.down && !matches!(v.make, Make::Coach | Make::Bicycle) && (v.pos - at).length_squared() < 9.0).find(|v| {
+        let v = self.soc.fleet.near.iter().filter_map(|i| self.soc.fleet.get(*i)).filter(|v| v.placed && !v.down && !matches!(v.make, Make::Coach | Make::Bicycle | Make::Roadster) && (v.pos - at).length_squared() < 9.0).find(|v| {
             let q = Quat::from_rotation_y(v.yaw) * Quat::from_rotation_x(v.m.pitch) * Quat::from_rotation_z(v.m.roll);
             let p = q.inverse() * (at - v.pos) * 32.0;
             v.spec().hull.iter().any(|h| p.x > h[0] + 2.0 && p.x < h[3] - 2.0 && p.z > h[2] + 2.0 && p.z < h[5] - 2.0 && p.y > h[1] + 4.0 && p.y < h[4] + 8.0)
@@ -162,6 +170,10 @@ impl Stage {
     }
     /// It has run into something. Nobody up there has anything to hold on with.
     pub(super) fn jolts_heads(&mut self, v: &Vehicle, speed: f32) {
+        // (whoever is part of it goes nowhere: what it does to her is another matter, `it_goes_through_her`)
+        if v.is_somebody() {
+            return;
+        }
         // (inside of a coach they roll about among the cushions, and that is all)
         let least = if matches!(v.make, Make::Coach) { 9.0 } else if v.spec().leans() { 3.0 } else { 4.6 };
         if speed < least && !v.down {
@@ -181,7 +193,8 @@ impl Stage {
                 self.dismiss(id);
                 continue;
             }
-            let (gone, sat, by) = self.soc.fleet.get(v).map_or((true, false, 0), |q| (q.down, q.sat_on(i), q.crew.iter().copied().find(|c| *c != 0).unwrap_or(0)));
+            let own = self.soc.fleet.get(v).is_some_and(|q| q.is_somebody());
+            let (gone, sat, by) = self.soc.fleet.get(v).map_or((true, false, 0), |q| (q.down && !own, q.sat_on(i) && !own, q.crew.iter().copied().find(|c| *c != 0).unwrap_or(0)));
             if gone {
                 self.falls_out(id, Vec3::new(0.4, 0.6, -0.3));
                 continue;
@@ -245,7 +258,7 @@ mod tests {
     /// is, however that has turned.
     #[test]
     fn it_goes_along() {
-        for m in Make::ALL {
+        for m in Make::ALL.iter().filter(|m| **m != Make::Roadster) {
             let mut st = room();
             let id = head(&mut st, Class::Nandroid, Vec3::new(5.5, 64.0, 4.5));
             let v = cart(&mut st, *m, Vec3::new(6.5, 64.0, 4.5), 0.7);

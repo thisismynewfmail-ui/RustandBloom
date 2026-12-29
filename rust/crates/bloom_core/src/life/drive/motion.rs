@@ -313,6 +313,8 @@ pub struct Body {
     pub power: f32,
     /// what the team, or whoever is between the shafts, can do flat out; nought for "as made"
     pub top: f32,
+    /// how hard it pulls away, against what is said of its make
+    pub pull: f32,
     /// somebody holds it up
     pub held: bool,
     /// it lies on its side
@@ -590,7 +592,7 @@ impl Motion {
         let top = if b.top > 0.0 { b.top } else { spec.top[0] };
         let (mut push, mut stop) = (0.0f32, 0.0f32);
         let go = want.go.clamp(-1.0, 1.0);
-        let pull = spec.pull / b.laden;
+        let pull = spec.pull * b.pull / b.laden;
         if go > 0.02 {
             if along < -0.4 { stop = go } else { push = pull * go * b.power * (1.0 - (along / top).powi(2)).max(0.0) }
         } else if go < -0.02 {
@@ -887,7 +889,7 @@ pub fn under(store: &Store, furn: Furniture, make: Make, p: &Place, lie: &mut Li
     lie.flat = None;
     let mut at = *p;
     let mut m = Motion::default();
-    m.pose(&Body { make, laden: 1.0, power: 0.0, top: 0.0, held: false, down: false }, &mut at, lie);
+    m.pose(&Body { make, laden: 1.0, power: 0.0, top: 0.0, pull: 1.0, held: false, down: false }, &mut at, lie);
     m.felt.then_some(at.pos.y)
 }
 
@@ -903,7 +905,7 @@ pub fn fits(store: &Store, furn: Furniture, make: Make, p: &Place, lie: &mut Lie
     let f = heading(p.yaw);
     let mut at = *p;
     let mut m = Motion::default();
-    let b = Body { make, laden: 1.0, power: 0.0, top: 0.0, held: false, down: false };
+    let b = Body { make, laden: 1.0, power: 0.0, top: 0.0, pull: 1.0, held: false, down: false };
     m.pose(&b, &mut at, lie);
     if !m.felt || m.pitch.abs() > 0.3 || m.roll.abs() > 0.25 + 0.2 * spec.leans() as u8 as f32 {
         return None;

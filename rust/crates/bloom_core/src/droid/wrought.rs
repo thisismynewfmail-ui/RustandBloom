@@ -24,6 +24,8 @@ use bloom_arms::model::Model;
 use bloom_arms::paint::{blend, tidy, tone, Mat, Tile, HOLE};
 use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
 
+pub mod roadster;
+
 /// All of it is there.
 pub const WHOLE: u8 = u8::MAX;
 /// Texels of iron to the metre: as fine as weapons are.
@@ -275,6 +277,8 @@ struct Work<'a> {
     d: &'a Drawn,
     b: Bench,
     bits: Vec<(Surf, Canvas)>,
+    /// a face, where there is one: it is painted apart, and finer
+    face: Option<(Surf, Canvas)>,
     /// where the root joint of the first limb is; and what a hand closes on, y towards the thumb and -z where the knuckles are
     root: Option<Affine3A>,
     grip: Affine3A,
@@ -295,7 +299,7 @@ struct Work<'a> {
 impl<'a> Work<'a> {
     fn new(d: &'a Drawn) -> Work<'a> {
         let k = look_of(d);
-        Work { d, b: Bench::new(k, Dice::new(hash(d.no as u64, &[0x17A6]))), bits: vec![], root: None, grip: Affine3A::IDENTITY, lamp: None, hangs: false, foot: None, own: None, less: 0.0, plate: Vec3::ZERO, size: 1.0, k }
+        Work { d, b: Bench::new(k, Dice::new(hash(d.no as u64, &[0x17A6]))), bits: vec![], face: None, root: None, grip: Affine3A::IDENTITY, lamp: None, hangs: false, foot: None, own: None, less: 0.0, plate: Vec3::ZERO, size: 1.0, k }
     }
     /// Has whoever makes it got that far?
     fn at(&self, step: u8) -> bool {
@@ -673,9 +677,10 @@ pub fn shaped(d: &Drawn) -> Shaped {
         "longeye" => longeye(&mut w),
         "hindsight" => hindsight(&mut w),
         "shellback" => shellback(&mut w),
+        "roadster" => roadster::roadster(&mut w),
         _ => lantern(&mut w),
     }
-    let Work { b, mut bits, root, grip, lamp, hangs, foot, own, less, plate, size, .. } = w;
+    let Work { b, mut bits, face, root, grip, lamp, hangs, foot, own, less, plate, size, .. } = w;
     if !b.faces.is_empty() { bits.push(off_the_bench(b)) }
     let (mut body, atlas) = gathered(bits);
     // (the arm of somebody who was built to lift walls is two metres long. What was made of it is made to be had in a hand, and so all of it is so much smaller; and a plate is fitted to whoever wears it, `worn_at`)
@@ -687,8 +692,10 @@ pub fn shaped(d: &Drawn) -> Shaped {
     if body.pos.is_empty() { (lo, hi) = (Vec3::splat(-0.05), Vec3::splat(0.05)) }
     let mid = (lo + hi) * 0.5;
     body.pos.iter_mut().for_each(|p| *p = (Vec3::from(*p) - mid).into());
+    let (mut face, mien) = face.unwrap_or_else(|| (Surf::default(), Canvas::filled(1, 1, Rgb::BLACK)));
+    face.pos.iter_mut().for_each(|p| *p = (Vec3::from(*p) * size - mid).into());
     let off = |m: Affine3A| Affine3A { translation: m.translation - glam::Vec3A::from(mid), ..m };
-    Shaped { loose: Loose { body, face: Surf::default(), atlas, mien: Canvas::filled(1, 1, Rgb::BLACK), lo: lo - mid, hi: hi - mid, mid, root: off(root.unwrap_or(Affine3A::IDENTITY)) }, hold: Hold { grip: off(grip), lamp: lamp.map(|p| p - mid), hangs, plate, foot: foot.map(|p| p * size - mid), own: own.map(large).map(off), less } }
+    Shaped { loose: Loose { body, face, atlas, mien, lo: lo - mid, hi: hi - mid, mid, root: off(root.unwrap_or(Affine3A::IDENTITY)) }, hold: Hold { grip: off(grip), lamp: lamp.map(|p| p - mid), hangs, plate, foot: foot.map(|p| p * size - mid), own: own.map(large).map(off), less } }
 }
 /// The same for whoever paints it for a square in a bag, who looks at everything from in front: turned so that one sees what it is.
 pub fn for_a_picture(kind: &str, mut l: Loose) -> Loose {

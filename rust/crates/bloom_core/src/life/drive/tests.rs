@@ -46,7 +46,7 @@ impl Test {
         t
     }
     fn body(&self) -> Body {
-        Body { make: self.make, laden: 1.1, power: self.power, top: 0.0, held: true, down: false }
+        Body { make: self.make, laden: 1.1, power: self.power, top: 0.0, pull: 1.0, held: true, down: false }
     }
     fn go(&mut self, want: Want, secs: f32, mut each: impl FnMut(&Test)) {
         for _ in 0..(secs / 0.05).round() as i32 {

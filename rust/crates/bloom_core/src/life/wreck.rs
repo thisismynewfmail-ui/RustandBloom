@@ -374,7 +374,9 @@ impl Stage {
         self.stir(id);
         // (whatever pulled it is free to go)
         self.herd.iter_mut().filter(|b| b.hitch == id).for_each(|b| b.hitch = 0);
-        self.soc.fleet.scrap(id);
+        // (and so is whoever was the thing itself)
+        let was = self.soc.fleet.scrap(id);
+        if let Some(v) = was.filter(|v| v.is_somebody()) { self.is_broken_out_of(&v) }
         if owner != 0 {
             self.caught(owner, spec.price);
         }

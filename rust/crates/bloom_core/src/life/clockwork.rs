@@ -448,7 +448,8 @@ pub fn perch(p: &Person) -> Perch {
     match d.berth {
         Berth::Held(w) => Perch::Hand(w),
         Berth::Bagged(w) => Perch::Bag(w),
-        Berth::Rig(..) | Berth::Line(..) => Perch::Rig,
+        Berth::Rig(..) => d.into.map_or(Perch::Rig, Perch::Wrought),
+        Berth::Line(..) => Perch::Rig,
         Berth::Wrought(n) => Perch::Wrought(n),
         Berth::Set(..) => match set_in(p) {
             prop::HEAD_SHELF => Perch::Shelf,

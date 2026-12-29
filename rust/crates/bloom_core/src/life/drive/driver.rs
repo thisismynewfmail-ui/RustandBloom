@@ -148,7 +148,7 @@ impl Stage {
         a.shift += (a.aim - a.shift).clamp(-1.7 * dt, 1.7 * dt);
         // ---- pace: the street, the corners, what is ahead, the end
         let hurry = if a.haste { 1.55 } else { 1.0 };
-        let top = if spec.power == Power::Beast { self.team_pace(v) } else { spec.top[0] * 0.9 };
+        let top = if spec.power == Power::Beast { self.team_pace(v) } else { v.flat_out() * 0.9 };
         let pace = a.line.get(a.i).map_or(2.0, |l| l.1) * hurry;
         let mut go = pace.min(top).min(a.limit);
         let mut from = p;
@@ -261,7 +261,7 @@ impl Stage {
     /// The bell, on whatever has one.
     pub(in crate::life) fn ring(&mut self, v: &mut Vehicle) {
         v.bell = 0.7;
-        if v.spec().power != Power::Legs {
+        if v.spec().power != Power::Legs || self.she_calls_out(v) {
             return;
         }
         let at = v.pos + Vec3::Y * 0.8;

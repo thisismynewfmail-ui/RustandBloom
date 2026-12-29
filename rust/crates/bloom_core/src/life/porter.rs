@@ -47,6 +47,8 @@ impl Stage {
                         v.push(Verb::Kick);
                     }
                 }
+                // (a head that is part of what it is on is not lifted out of it)
+                Berth::Rig(..) if d.into.is_some() => {}
                 Berth::Rig(..) | Berth::Line(..) => v.push(Verb::Take),
                 _ => {}
             }

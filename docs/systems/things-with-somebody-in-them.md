@@ -89,6 +89,8 @@ There is one button for whatever is in the hand, and for all of these one door b
 | **backbone** | (a whip) | has what the other held, one time in three (`it_has_what_they_held`); the crack sends off every beast within 15 m, and whoever stands by takes a step back (`it_cracks`) | 16 a stroke |
 | **sidearm, longeye** | (weapons that have to agree) | | |
 
+Those who go about by themselves have a page of their own: [made to go about](made-to-go-about.md).
+
 Townspeople have them by the same rows. Whoever has a lantern takes it out in the dark, whoever has a brolly puts it up in the rain, and whoever walks badly leans on a stick (`takes_out_what_it_is_for`); a pair of eyes behind them
 counts in `Stage::notice`, a hand with bits in its fingers in the hands of whoever has one, a needle among those who nurse.
 

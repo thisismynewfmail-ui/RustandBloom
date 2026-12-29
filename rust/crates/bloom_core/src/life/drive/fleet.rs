@@ -108,6 +108,9 @@ pub struct Vehicle {
     /// time since the last sound of each sort
     #[serde(skip)]
     pub hush: f32,
+    /// what whoever it was made out of makes of the road (`life::wrought::ride`)
+    #[serde(skip)]
+    pub mind: crate::life::wrought::ride::Mind,
 }
 
 // (what need not be written down)
@@ -138,7 +141,7 @@ impl Vehicle {
         Vehicle {
             id, make, culture, tier, seed, pos, yaw, owner: 0, house: None, harm, dirt: 0.05 + 0.3 * h(12) * (1.0 - tier as f32 * 0.18), blood: 0.0, lit: false, cargo: Bag::default(),
             spot: (pos, yaw), thief: 0, lent: None, back_t: 0.0, far: 0.0, down: false, horses: make.spec().team as u8, touched: false, wrought: 0, placed: false, m: Motion::default(), crew: [0; 6], team: vec![], want: Want::default(), open: [0.0; 3], ajar: [0.0; 3], bell: 0.0,
-            told: vec![], news: true, auto: None, hush: 0.0,
+            told: vec![], news: true, auto: None, hush: 0.0, mind: Default::default(),
         }
     }
     pub fn spec(&self) -> &'static Spec {
@@ -183,12 +186,13 @@ impl Vehicle {
         self.harm.works < 0.95 && !(self.spec().power == Power::Beast && self.team.is_empty())
     }
     pub fn laden(&self) -> f32 {
-        1.0 + (self.cargo.weight() * 0.5 + self.aboard().count() as f32 * 62.0 * (self.spec().power != Power::Hands) as u8 as f32) / self.spec().mass.max(60.0)
+        1.0 + (self.cargo.weight() * 0.5 + self.aboard().count() as f32 * 62.0 * (self.spec().power != Power::Hands) as u8 as f32) / self.built().mass.max(60.0)
     }
     pub fn body(&self) -> Body {
         let held = self.crew[0] != 0;
         let power = if !held || !self.runs() || self.down { 0.0 } else { (1.0 - 0.75 * ((self.harm.works - 0.35) / 0.6).clamp(0.0, 1.0)).max(0.1) };
-        Body { make: self.make, laden: self.laden(), power, top: 0.0, held, down: self.down }
+        let own = self.is_somebody();
+        Body { make: self.make, laden: self.laden(), power, top: if own { self.flat_out() } else { 0.0 }, pull: if own { self.built().pull / self.spec().pull } else { 1.0 }, held, down: self.down }
     }
     pub fn place(&self) -> Place {
         Place { pos: self.pos, yaw: self.yaw }
@@ -256,12 +260,12 @@ impl Vehicle {
         Shape {
             id: self.id, dress: self.dress(), pos: self.pos, yaw: self.yaw, pitch: m.pitch, roll: m.roll, vel: m.vel, steer: m.steer, rolled: m.rolled, sag: m.sag, open: self.open,
             front: if m.feel[0] > 0.0 { (m.feel[0] + m.feel[1]) * 0.5 - self.pos.y } else { 0.0 }, lit: self.lit && self.harm.lamps == 0 && has_lantern(self.make, self.tier), worn: [self.dress().rust(), self.dirt, self.blood],
-            go: self.want.go.abs(), turns: m.turns, oars: m.oars, still: m.asleep && self.crew[0] == 0, reins: self.crew[0] != 0 && !self.team.is_empty(),
+            go: self.want.go.abs(), turns: m.turns, oars: m.oars, still: m.asleep && self.crew[0] == 0, reins: self.crew[0] != 0 && !self.team.is_empty(), lamp: self.built().lamp, top: self.flat_out(),
         }
     }
     /// The first look anybody takes into the back of it.
     pub fn unpack(&mut self) -> &mut Bag {
-        let n = self.spec().cargo;
+        let n = self.built().room;
         if self.cargo.slots.len() < n {
             let first = self.cargo.slots.is_empty();
             self.cargo.slots.resize(n, None);

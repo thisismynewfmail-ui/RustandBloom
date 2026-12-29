@@ -164,6 +164,20 @@ pub fn wear(bits: &mut Vec<Bit>, on: &mut Gd<Node3D>, v: &[Arc<Drawn>], a: &Anim
         }
     }
 }
+/// Somebody who is two wheels: which vehicle, who is in it, and what there is to be drawn of it. (How much there is on the rack is told as `set`.)
+pub fn on_wheels(soc: &Society, v: &bloom_core::life::drive::Vehicle) -> Option<(u32, Id, Arc<Drawn>)> {
+    if !v.is_somebody() {
+        return None;
+    }
+    let page = soc.page(v.wrought);
+    let d = match page {
+        Some(p) => p.drawn(bloom_core::droid::wrought::WHOLE),
+        None => wrought::on_the_print("roadster", v.seed)?,
+    };
+    let d = Drawn { set: (v.dress().load * 4.0).round() as u8, shape: bloom_core::droid::wrought::roadster::FRAME, ..d };
+    let who = page.map_or(0, |p| p.who);
+    Some((v.id, if who != 0 && soc.p(who).alive() { who } else { 0 }, seen(note(&d))?))
+}
 /// How far it is from the hand that the light of a lamp comes from, metres, in the space of whoever has it.
 pub fn shines(grip: &Affine3A, d: &Drawn) -> Option<Vec3> {
     let (_, hold) = parts::good(d)?;
