@@ -10,6 +10,7 @@
 
 use crate::cast::meets_box;
 use crate::heads::round_it;
+use crate::laps::fine;
 use crate::mill::{Cooked, Floor, Kind};
 use crate::milled::Milled;
 use crate::works::{Here, Moment, WAY};
@@ -438,6 +439,8 @@ pub struct Ways {
     /// how far each switch is thrown, by the way it leads off to
     thrown: Vec<f32>,
     goers: Vec<Goer>,
+    /// the same, by which model each is a part of, and as what: which of them, by their numbers
+    sorts: FxHashMap<(u8, Bears), Vec<u32>>,
     /// is it the turn of each of the models in this picture? (What is on another floor is said anew in every other one, or every third)
     due: Vec<bool>,
     /// and is it near enough for one to see whether what hangs there sways?
@@ -462,7 +465,7 @@ impl Ways {
         let Some(yard) = self.yard.clone() else { return };
         let net = &yard.net;
         let dt = (m.dt * h.pace.clamp(0.0, 1.5)).min(0.1);
-        if h.news { self.hears(h, net); }
+        if h.news { fine("ways: the word", || self.hears(h, net)); }
         self.runs.step(dt, net.ways.len(), |t| h.look.ways.get(t as usize).map_or(0.0, |w| w.speed * net.way(t).k));
         self.beat = self.beat.wrapping_add(1);
         self.many.begins();
@@ -485,19 +488,19 @@ impl Ways {
             }
         }
         let mut all = std::mem::take(&mut self.all);
-        for w in &h.look.ways {
+        fine("ways: under way", || for w in &h.look.ways {
             for (metres, p) in &w.on {
                 let r = all.entry(p.tok).or_insert_with(|| Rider::new(p.tok));
                 r.beat = self.beat;
                 self.goes(h, m, &yard, w.tr, *metres, p, r, dt);
             }
-        }
-        for (st, n, p) in &h.look.kept {
+        });
+        fine("ways: kept", || for (st, n, p) in &h.look.kept {
             let r = all.entry(p.tok).or_insert_with(|| Rider::new(p.tok));
             r.beat = self.beat;
             self.keeps(h, m, *st, *n, p, r);
-        }
-        self.hand_goes(h, m);
+        });
+        fine("ways: the hand", || self.hand_goes(h, m));
         // ---- whoever is not there any more leaves a frame for the next
         let beat = self.beat;
         all.retain(|_, r| {
@@ -511,14 +514,14 @@ impl Ways {
     /// After people have been drawn: frames and cups, the belts themselves, limbs, blocks and loads; what goes on is heard, and what drips drips.
     pub fn after(&mut self, h: &Here, m: &mut Moment) {
         let Some(yard) = self.yard.clone() else { return };
-        self.sets_up(h, m);
-        self.lays_out(h, m, &yard);
+        fine("ways: set up", || self.sets_up(h, m));
+        fine("ways: laid out", || self.lays_out(h, m, &yard));
         self.sounds(h, m, &yard);
         // ---- and those who are far off, a dozen at a time
         let (eye, store, bare) = (m.eye, m.store, m.cast.bare);
         let r = &mut Reader::new(store);
         let shows = |p: Vec3| bare || bloom_core::life::space::shows(&mut Reader::new(store), eye, p);
-        self.many.ends(WAY | h.no << 32, h.house, &h.room, eye, m.dt, &shows, &mut |p| round_it(r, p), m.floor, m.on);
+        fine("ways: far off", || self.many.ends(WAY | h.no << 32, h.house, &h.room, eye, m.dt, &shows, &mut |p| round_it(r, p), m.floor, m.on));
     }
     /// One has gone too far away: whatever it has put on the sheet is taken off it. (Nodes go when this does.)
     pub fn leaves(&mut self, _h: u64) {
@@ -1277,8 +1280,10 @@ impl Ways {
     /// What runs has run; what goes on it is where it is.
     fn lays_out(&mut self, h: &Here, m: &mut Moment, y: &Yard) {
         let mut taken: FxHashMap<Tr, Vec<f32>> = FxHashMap::default();
+        // (whoever is there, once: which way, how far along it, and where that is)
+        let there: Vec<(Tr, f32, Vec3)> = self.all.values().filter(|r| r.beat == self.beat).map(|r| (r.tr, r.s, r.at.translation.into())).collect();
         // ---- the empty ones between those that have somebody in them
-        for r in self.all.values().filter(|r| r.beat == self.beat) { if !Carrier::on(y.net.way(r.tr)).is_empty() { taken.entry(r.tr).or_default().push(r.s); } }
+        for r in &there { if !Carrier::on(y.net.way(r.0)).is_empty() { taken.entry(r.0).or_default().push(r.1); } }
         let mut v = vec![];
         for (t, w) in y.net.ways.iter().enumerate().filter(|q| y.drawn[q.0]) {
             let Some(c) = Carrier::on(w).first() else { continue };
@@ -1292,6 +1297,10 @@ impl Ways {
                 self.adds(y, t as Tr, Bears::On(*c), Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), at), sway, false, 0.15, 0.0, 0);
             }
         }
+        // (what goes along, sorted by which of the models it is a part of, and as what)
+        let mut sorts = std::mem::take(&mut self.sorts);
+        sorts.values_mut().for_each(Vec::clear);
+        for (k, g) in self.goers.iter().enumerate() { sorts.entry((g.part, g.what)).or_default().push(k as u32); }
         for (i, p) in self.parts.iter().enumerate() {
             let (Some(p), q) = (p, &mut self.stood[i]) else { continue };
             if self.due.get(i) != Some(&true) || !q.up { continue; }
@@ -1303,7 +1312,7 @@ impl Ways {
             // ---- switches: thrown a little before whoever is called gets there, and back when they are through
             for q in &p.rows.points {
                 let to = match y.net.way(q.off).to { End::At(st) => Some(st), _ => None };
-                let on = self.all.values().filter(|r| r.beat == self.beat).any(|r| r.tr == q.off && r.s < 1.3 || to.is_some() && Vec3::from(r.at.translation).distance_squared(q.at) < 1.7 && h.look.ways.get(r.tr as usize).is_some_and(|w| w.on.iter().any(|o| o.1.to == to && (o.0 * y.net.way(r.tr).k - r.s).abs() < 0.4)));
+                let on = there.iter().any(|r| r.0 == q.off && r.1 < 1.3 || to.is_some() && r.2.distance_squared(q.at) < 1.7 && h.look.ways.get(r.0 as usize).is_some_and(|w| w.on.iter().any(|o| o.1.to == to && (o.0 * y.net.way(r.0).k - r.1).abs() < 0.4)));
                 let t = &mut self.thrown[q.off as usize];
                 let was = *t;
                 *t = (*t + if on { m.dt / 0.28 } else { -m.dt / 0.5 }).clamp(0.0, 1.0);
@@ -1331,7 +1340,7 @@ impl Ways {
                 let Some(f) = y.shapes.get(&o.what) else { continue };
                 let mut n = 0;
                 let mut had = [0usize; ways::HEAPS];
-                for g in self.goers.iter().filter(|g| g.part as usize == i && g.what == o.what) {
+                for g in sorts.get(&(i as u8, o.what)).into_iter().flatten().map(|k| &self.goers[*k as usize]) {
                     // (of heaps there are five shapes, and each of them keeps its own)
                     let slot = if o.what == Bears::Heap { let c = g.which % ways::HEAPS; had[c] += 1; (had[c] - 1) * ways::HEAPS + c } else { n += 1; n - 1 };
                     if slot >= o.n { continue; }
@@ -1353,6 +1362,7 @@ impl Ways {
                 if let Some(u) = q.used.get_mut(k) { *u = n.min(o.n); }
             }
         }
+        self.sorts = sorts;
     }
 
     /// What one hears of them: the nearest few, for as long as they run.
