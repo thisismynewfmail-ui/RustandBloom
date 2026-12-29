@@ -29,7 +29,7 @@ pub const MAKE: Make = Make {
     sort: Sort::Station,
     room: [4.6, 4.4, 4.4],
     options: &[
-        Choice { id: "softly", name: "Softly", about: "So low that one has it in the teeth before one hears it. What lets go, lets go.", takes: takes::BODY },
+        Choice { id: "softly", name: "Softly", about: "So low that one's teeth know of it before one's ears do. What lets go, lets go.", takes: takes::BODY },
         Choice { id: "quiet", name: "Until it is quiet", about: "It looks for the note at which something answers, and stays there. The ears say when that will do.", takes: takes::BODY },
         Choice { id: "blow", name: "In one blow", about: "The weight is wound up, and let go of. Once.", takes: takes::BODY },
         Choice { id: "note", name: "One note", about: "It has heard one thing, and wants that and nothing else.", takes: takes::BODY },
@@ -559,8 +559,7 @@ const ACT: f32 = 24.0;
 
 fn habit(rig: &Rig, spec: &Spec, p: &mut Pose, n: &Now) {
     idle::knows(rig, p, n, [[-1.4, 0.8, -2.0], [1.4, 2.4, -1.2]]);
-    idle::acts(rig, spec, p, n, "rattle", ACT, &|s, i| act(s, rig, i));
-    idle::notices(rig, spec, p, n, "rattle", &|s| notice(s, rig));
+    plate::plays(rig, spec, p, n, "rattle", ACT, &|s, i| act(s, rig, i), &|s| notice(s, rig));
     plate::habit(rig, p, n);
     let b = |q: &str| rig.bone(q);
     // ---- as it stands while nobody is in it: the tines back under the shell, the ribs folded, the fan shut, the weight tight on its chain
@@ -1060,7 +1059,7 @@ impl<'a> Ear<'a> {
         }
         s.fight(0, end - 0.4, 0.4, j.fight * 0.35);
         s.cue(end - 0.2, What::Dread(0.15 + 0.15 * j.cruel));
-        // (they hold on to their own skirts, or trousers: there is nothing else)
+        // (they lay their hands flat on their pockets: there is nothing else to hold on to)
         self.hands_at(s, end - 0.5, 0.5, 0.0);
         self.nods(s, q, 1.0 * slow, h, Ease::Stalk);
         end

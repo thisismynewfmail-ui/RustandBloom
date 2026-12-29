@@ -489,8 +489,7 @@ fn light(rig: &Rig, part: &str) -> usize { let b = rig.bone(part); rig.lamps.ite
 
 fn habit(rig: &Rig, spec: &Spec, p: &mut Pose, n: &Now) {
     idle::knows(rig, p, n, [[-1.3, 0.9, -1.8], [1.3, 2.3, -0.9]]);
-    idle::acts(rig, spec, p, n, "broker", ACT, &|s, i| act(s, rig, i));
-    idle::notices(rig, spec, p, n, "broker", &|s| notice(s, rig));
+    rattle_plate::plays(rig, spec, p, n, "broker", ACT, &|s, i| act(s, rig, i), &|s| notice(s, rig));
     throat::alive(rig, p, n, 0);
     let b = |q: &str| rig.bone(q);
     let (s, own) = (n.seed as u64, idle(n));
@@ -998,7 +997,8 @@ impl<'a> Clerk<'a> {
         let q = self.quick;
         let long = 0.42 * q * if l.big { 1.5 } else { 1.0 };
         // ---- off the strap, and up
-        let t = self.grips(s, true, l, t.max(self.held - long), 0.32 * q, Way::dir([-0.30, -0.92, 0.10]));
+        // (what is large is taken by both hands, and one of them comes from the far side: it waits until the thing lies there)
+        let t = self.grips(s, true, l, (t + if l.big { 0.30 } else { 0.0 }).max(self.held - long), 0.32 * q, Way::dir([-0.30, -0.92, 0.10]));
         self.strap = self.strap.max(t);
         let c = Vec3::from(HELD) - Vec3::Y * if l.big { (l.high * 0.5 - 0.10).max(0.0) } else { 0.0 } - Vec3::Z * if l.big { 0.10 } else { 0.0 };
         let h = self.take;
@@ -1188,11 +1188,12 @@ impl<'a> Clerk<'a> {
         let both = l.big;
         let one = Lot { big: l.big && l.to == 7, ..*l };
         let l = &one;
-        if both && !l.big { self.frees(s, !right, l, t + 0.10); }
+        let alone = both && !l.big;
+        if alone { self.frees(s, !right, l, t); }
         let out = |s: &mut Score, t: f32, l: &Lot, to: u8| { s.deed(t, Deed::Out(l.i, to)); s.size(l.i, t + 0.02, 0.03, GONE, Ease::Line); };
         // (it does not begin before the way is free)
         let t = t.max(self.ways[to] - 0.5);
-        let hold = if right || both { t } else { let e = self.grips(s, false, l, t + 0.12, 0.26 * q, Way::dir([0.45, -0.88, 0.05])); self.frees(s, true, l, e); e };
+        let hold = if alone { t.max(self.take.t.min(self.turn.t)) + 0.16 } else if right || both { t } else { let e = self.grips(s, false, l, t + 0.12, 0.26 * q, Way::dir([0.45, -0.88, 0.05])); self.frees(s, true, l, e); e };
         let gone;
         match l.to {
             2 => {
@@ -1505,7 +1506,7 @@ impl<'a> Clerk<'a> {
         // ---- what does not go into a riddle is taken by its corners
         for (n, l) in large.iter().enumerate() {
             let e = self.fetches(s, small.len() + n, end - 0.9);
-            let e = self.grips(s, true, l, e, 0.3, Way::dir([-0.30, -0.92, 0.10]));
+            let e = self.grips(s, true, l, e + 0.28, 0.3, Way::dir([-0.30, -0.92, 0.10]));
             self.strap = self.strap.max(e);
             let e = self.weighs(s, l, e);
             self.says(s, e - 0.2, Self::name(l.sort));
@@ -1539,7 +1540,7 @@ impl<'a> Clerk<'a> {
             let tag = self.part(TAGS[k]);
             if n >= TAGS.len() { let u = self.tags[k].max(0.1); s.rides(self.rig, tag, u, 0.02, Spot::Thing(l.i, Vec3::ZERO), Quat::IDENTITY, Ease::Line, [0.0; 3]); s.go(tag, Dof::Size, u + 0.05, 0.05, on(l), Ease::Line); }
             let e = self.fetches(s, n, (self.take.t - 0.9 * q).max(t));
-            let e = self.grips(s, true, l, e, 0.30 * q, Way::dir([-0.30, -0.92, 0.10]));
+            let e = self.grips(s, true, l, e + if l.big { 0.28 } else { 0.0 }, 0.30 * q, Way::dir([-0.30, -0.92, 0.10]));
             self.strap = self.strap.max(e);
             let at = Vec3::from(TIED) + Vec3::Y * l.half + Vec3::X * 0.06;
             let e = self.carries(s, true, l, e.max(self.tied - 0.2), 0.42 * q * if l.big { 1.5 } else { 1.0 }, Spot::At(at), l.lies, Ease::Soft, [0.0, 0.18, -0.05]);

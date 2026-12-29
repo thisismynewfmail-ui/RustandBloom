@@ -30,7 +30,7 @@ pub const MAKE: Make = Make {
     room: [4.6, 4.4, 4.4],
     options: &[
         Choice { id: "keys", name: "Key after key", about: "Three hundred of them, and time. One of them always fits.", takes: takes::BODY },
-        Choice { id: "ear", name: "By ear", about: "No key. A bone at the seam, two fingers, and quiet in the hall, please.", takes: takes::BODY },
+        Choice { id: "ear", name: "By ear", about: "No key. A disc on the door, an ear to the disc, and quiet in the hall, please.", takes: takes::BODY },
         Choice { id: "bar", name: "With the bar", about: "There is a queue.", takes: takes::BODY },
         Choice { id: "looked", name: "The one they looked at", about: "One asks where it is. Nobody can help looking.", takes: takes::BODY },
         Choice { id: "shut", name: "Shut again", about: "Every drawer out, written down, and in again as it was. It is still theirs. It only has the key now.", takes: takes::BODY },
@@ -460,8 +460,7 @@ fn light(rig: &Rig, part: &str) -> usize { let b = rig.bone(part); rig.lamps.ite
 
 fn habit(rig: &Rig, spec: &Spec, p: &mut Pose, n: &Now) {
     idle::knows(rig, p, n, [[-1.2, 0.9, -1.9], [1.2, 2.3, -1.1]]);
-    idle::acts(rig, spec, p, n, "locks", ACT, &|s, i| act(s, rig, i));
-    idle::notices(rig, spec, p, n, "locks", &|s| notice(s, rig));
+    plate::plays(rig, spec, p, n, "locks", ACT, &|s, i| act(s, rig, i), &|s| notice(s, rig));
     plate::habit(rig, p, n);
     let b = |q: &str| rig.bone(q);
     // ---- what is behind the doors is only there while they are on somebody
