@@ -54,6 +54,29 @@ fn owners() {
     eprintln!("{signed} given up over the scales; {} are somebody's now", owned(&s));
 }
 
+/// How long every way of both houses has been laid, in metres, a line for each: what `examples/busy.rs` of the machines reads as `LAID` to go as the real houses go.
+#[test]
+fn laid() {
+    if !asked_for("laid") { return; }
+    for house in 0..2u8 { for w in &super::run::plan_of(house).ways { println!("{house} {} {:.2}", w.id, w.um as f64 / 1e6); } }
+}
+
+/// What it takes to reckon a night, for whoever lies down in the town with a works in it, or in the works itself: the whole world with all its works, and the same world without any.
+#[test]
+fn night() {
+    if !asked_for("night") { return; }
+    for with in [true, false, true, false] {
+        let mut s = crate::life::society::tests::world(5);
+        s.fits_out_the_mills();
+        let (y, n) = (s.works.mills.all.iter().map(|m| m.0).max_by_key(|l| s.towns[l.0 as usize].folk.len()).expect("a works"), s.works.mills.all.len());
+        if with { s.is_full_of_people(y); s.works.mills.watched = Some(y); } else { s.works.mills.all.clear(); }
+        let to = s.clock.t + number("HOURS", 8.0) * crate::time::HOUR;
+        let t = std::time::Instant::now();
+        s.advance(to);
+        eprintln!("{} people, {}: {:.2} s for {:.0} hours", s.people.iter().filter(|q| q.alive()).count(), if with { format!("{n} works, and somebody lies down in one of them") } else { "no works anywhere".into() }, t.elapsed().as_secs_f64(), number("HOURS", 8.0));
+    }
+}
+
 /// What whoever has been through it takes up in a world that is put away: those who are in there still, and those of whom there was an end.
 #[test]
 fn size() {

@@ -401,6 +401,8 @@ fn somebody_is_let_down() {
     st.soc.is_looked_into(y);
     for _ in 0..30 { st.tick(1.0 / 15.0); }
     let g = st.soc.works.mills.plans.get(&y).expect("a plan").clone();
+    // (whoever strips there does not like to lose anybody: in another town it is somebody who looks the other way)
+    if let Some(h) = st.soc.works.mills.at_mut(y).expect("a works").crew.iter_mut().find(|h| h.post == "strip") { (h.relish, h.ways.bent) = (0.7, Bent::Keen); }
     let hand = st.soc.works.mills.at(y).expect("a works").crew.iter().find(|h| h.post == "strip").expect("somebody strips").clone();
     // (it is the dice that say who works there, and not everybody goes after somebody: this one does)
     if let Some(h) = st.soc.works.mills.at_mut(y).and_then(|m| m.crew.iter_mut().find(|h| h.id == hand.id)) { (h.ways.bent, h.relish) = (Bent::Keen, 0.7); }
