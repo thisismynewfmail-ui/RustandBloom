@@ -909,12 +909,18 @@ impl<'a> Smith<'a> {
     fn at(&self, p: P3) -> Vec3 { Plate::place(self.j, self.deg, p) }
     /// How a thing lies where they have it.
     fn lies(&self, h: &Hid) -> Quat { if h.big { Quat::IDENTITY } else { h.lies } }
+    /// What lies in a drawer is no larger than the drawer. It is as large as it is as soon as it is out; and one wonders how they ever got it in.
+    fn fit(&self, h: &Hid) -> f32 {
+        if !matches!(h.at, Nook::Wing(_) | Nook::Last) { return 1.0; }
+        let e = (h.lies * Vec3::from(self.j.things[h.i as usize].size)).abs().max(Vec3::splat(0.001));
+        (BOX[0] * 0.92 / e.x).min(BOX[2] * 0.92 / e.z).min(BOX[1] * 1.8 / e.y).min(1.0 / self.size) * self.size
+    }
     /// Where that is.
     fn nook(&self, h: &Hid) -> Spot {
         let k = self.k;
         match h.at {
-            Nook::Wing(n) => { let twin = self.hid.iter().filter(|q| q.i < h.i && q.at == h.at).count() as f32; Spot::on(self.part(WINGS[n]), [0.035 * twin, -0.012 + h.half / self.size, 0.010 * twin]) }
-            Nook::Last => Spot::on(self.part("last"), [0.0, -0.012 + h.half / self.size, 0.0]),
+            Nook::Wing(n) => { let twin = self.hid.iter().filter(|q| q.i < h.i && q.at == h.at).count() as f32; Spot::on(self.part(WINGS[n]), [0.035 * twin, -0.012 + h.half * self.fit(h) / self.size, 0.010 * twin]) }
+            Nook::Last => Spot::on(self.part("last"), [0.0, -0.012 + h.half * self.fit(h) / self.size, 0.0]),
             Nook::Sleeve(x) => Spot::limb([J::ElbowL, J::ElbowR][x], [[-1.0f32, 1.0][x] * 0.030 * k, -0.125 * k, 0.010]),
             Nook::Lining => Spot::limb(J::Chest, [0.055 * self.side * k, 0.130 * k, 0.085 * k]),
             Nook::Fist(x) => Spot::limb([J::HandL, J::HandR][x], [0.0, -0.045 * k, -0.012 * k]),
@@ -1225,7 +1231,7 @@ impl<'a> Smith<'a> {
         }
         if !hard { s.sound(t + 0.45, "arm.mill.unfolds", Spot::on(g, [0.0, 0.1, 0.0]), 0.75, 1.0); }
         // (what lies in them is seen now)
-        for h in &self.hid { if let Nook::Wing(_) = h.at { s.size(h.i, t + 0.2, 0.05, 1.0, Ease::Line); } }
+        for h in &self.hid { if let Nook::Wing(_) = h.at { s.size(h.i, t + 0.2, 0.05, self.fit(h), Ease::Line); } }
         end
     }
     /// They go in again, in the order in which they came; the doors shut. Says when.
@@ -1291,7 +1297,7 @@ impl<'a> Smith<'a> {
         let top = if h.big { Vec3::Y * h.high * 0.42 } else { Vec3::ZERO };
         self.reaches(s, right, t, 0.42 * quick, Spot::At(c + top + over), c, way, Ease::Soft);
         let grip = if h.big { Spot::At(c + top) } else { at };
-        let rig = self.rig;
+        let (rig, fit) = (self.rig, self.fit(h));
         let mut own = *self.hand(right);
         let hh = &mut own;
         s.open(hh, if h.big { 1.0 } else { 0.7 }, 0.18, Ease::Soft);
@@ -1301,7 +1307,7 @@ impl<'a> Smith<'a> {
         // (it has it)
         let lies = if h.big { Quat::IDENTITY } else { Quat::from_rotation_x(0.35) * h.lies };
         let hold = Spot::On(rig.arms[hh.arm].tool, Vec3::new(0.0, -PICK - if h.big { h.high * 0.42 } else { 0.004 }, 0.0));
-        s.size(h.i, hh.t - 0.06, 0.05, 1.0, Ease::Line);
+        if fit < 1.0 { s.size(h.i, hh.t + 0.02, 0.22, 1.0, Ease::Soft); } else { s.size(h.i, hh.t - 0.06, 0.05, 1.0, Ease::Line); }
         s.lay(h.i, hh.t, 0.12, hold, if h.big { Quat::from_rotation_x(0.0) } else { lies }, Ease::Soft, [0.0; 3]);
         s.wait(hh, 0.12);
         s.deed(hh.t, Deed::Take(h.i));
@@ -1553,7 +1559,7 @@ impl Smith<'_> {
         let top = if h.big { Vec3::Y * h.high * 0.42 } else { Vec3::ZERO };
         let way = match h.at { Nook::Wing(_) | Nook::Last => Way::With(self.gate, Vec3::new(0.0, -0.85, -0.45)), Nook::Lining => Way::Body(J::Chest, Vec3::new(0.0, -0.9, -0.4)), Nook::Behind(_) => Way::DOWN, _ => Way::dir([-side.signum() * 0.8, -0.45, 0.15]) };
         self.reaches(s, right, t, 0.40 * quick, Spot::At(c + top + Vec3::Y * 0.13 + self.back() * 0.05), c, way, Ease::Soft);
-        let rig = self.rig;
+        let (rig, fit, lies) = (self.rig, self.fit(h), self.lies(h));
         let back = self.back();
         let cruel = self.j.cruel;
         let mut own = *self.hand(right);
@@ -1562,7 +1568,7 @@ impl Smith<'_> {
         s.to(hh, if h.big { Spot::At(c + top) } else { at }, 0.20 * quick, Ease::Soft);
         s.open(hh, if h.big { 0.55 } else { 0.10 }, 0.10, Ease::Snap);
         let hold = Spot::On(rig.arms[hh.arm].tool, Vec3::new(0.0, -PICK - if h.big { h.high * 0.42 } else { 0.004 }, 0.0));
-        s.size(h.i, hh.t - 0.05, 0.05, 1.0, Ease::Line);
+        if fit < 1.0 { s.size(h.i, hh.t + 0.02, 0.20, 1.0, Ease::Soft); } else { s.size(h.i, hh.t - 0.05, 0.05, 1.0, Ease::Line); }
         s.lay(h.i, hh.t, 0.10, hold, if h.big { Quat::IDENTITY } else { h.lies }, Ease::Soft, [0.0; 3]);
         s.wait(hh, 0.10);
         s.to(hh, Spot::At(c + top + Vec3::Y * 0.20 + back * 0.12), 0.24 * quick, Ease::Soft);
@@ -1574,7 +1580,8 @@ impl Smith<'_> {
         if self.j.awake { s.sees(0, q - 0.4, Some(Spot::thing(h.i))); }
         self.blinks(s, q - 0.2, 1.5);
         s.to(hh, if h.big { Spot::At(c + top) } else { at }, 0.26 * quick, Ease::Soft);
-        s.lay(h.i, hh.t - 0.02, 0.08, at, self.lies(h), Ease::Soft, [0.0; 3]);
+        if fit < 1.0 { s.size(h.i, hh.t - 0.16, 0.14, fit, Ease::Soft); }
+        s.lay(h.i, hh.t - 0.02, 0.08, at, lies, Ease::Soft, [0.0; 3]);
         s.open(hh, 0.8, 0.12, Ease::Out);
         s.wait(hh, 0.07);
         s.to(hh, Spot::At(c + top + Vec3::Y * 0.16 + back * 0.08), 0.20 * quick, Ease::Out);
@@ -1610,7 +1617,7 @@ impl Smith<'_> {
         for u in 0..3 { s.sound(q + 0.05 + long * (u as f32 + 0.3) / 3.0, "arm.mill.drawer", Spot::on(b, [0.0; 3]), 0.35, 1.5 - 0.15 * u as f32); }
         s.cue(e, What::Dread(0.35));
         let end = if let Some(h) = h {
-            s.size(h.i, q + 0.10, 0.05, 1.0, Ease::Line);
+            s.size(h.i, q + 0.10, 0.05, self.fit(&h), Ease::Line);
             self.answers(s, q + 0.3, "last");
             if keeps { self.looks_at(s, &h, e + 0.1) } else { self.has(s, &h, e + 0.1 + 0.3 * self.j.cruel, true) }
         } else {

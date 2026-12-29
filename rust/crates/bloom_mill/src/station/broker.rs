@@ -1,10 +1,10 @@
 //! The broker. Everything that has been taken off somebody in the row comes past it, and is judged. A fan of ribs as wide as a barn door stands behind it, hung with the numbers of all those
-//! who have been here before; under three balls of brass, behind a row of bars that go up and down, sits a head. It has six arms, thinner than a finger; one has a lens, one a lamp, two have
+//! who have been here before; under three balls of brass, behind a row of bars that go up and down, sits a head. It has six thin arms, with sleeves over the sleeves and cuffs of paper, as clerks have them; one has a lens, one a lamp, two have
 //! tongs, one has a stamp and one the string. A strap of leather fetches it one thing after the other from the belt. It holds each to the light; it says what it is, and what it is worth; it
 //! lays it in the pan; ties a string round it, with a number; and then each goes its way. There are seven of those, and one of them is under its chin, and has teeth.
 //!
 //! `in.1`: the belt with the things. `Thing::to`: 1 the Store (`out.1`: a small lift, up the wall), 2 the toad (money), 3 the stove (paper), 4 the crate (whatever is only kept), 5 the shelf of whoever works
-//! there, behind a curtain, 6 upstairs again (`out.6`: a head is somebody, and goes on a cushion), 7 the mouth in the desk (`out.7`). 2 to 5 stay in here.
+//! there, behind a curtain, 6 upstairs again (`out.6`: a head is somebody, and is hoisted there on a cushion), 7 the mouth in the desk (`out.7`). 2 to 5 stay in here.
 
 use super::*;
 use crate::arm::{Make as Look, Size, Tool};
@@ -1030,10 +1030,19 @@ impl<'a> Clerk<'a> {
             until(s, &mut self.glass, turn);
             s.to(&mut self.glass, Spot::At(Vec3::new(-0.06 + s.dice.clone().range(-0.05, 0.05), 1.71 + s.dice.clone().range(-0.05, 0.03), 0.30)), 0.22, Ease::Snap);
             if !l.big { let t = turn + 0.05; self.frees(s, false, l, t); }
-            turn + (0.12 + 0.5 * self.j.cruel) * q
+            // (there is something on nearly everything, if one has a glass: it is read as well)
+            if how == How::Aloud && !matches!(l.sort, sort::STUFF | sort::MONEY | sort::FOOD) && s.dice.chance(0.75) {
+                self.says(s, turn + 0.30, "label");
+                self.faces(s, turn + 0.15, 0.25, -5.0, -7.0);
+                self.faces(s, turn + 0.45, 0.80, 6.0, -7.0);
+                s.to(&mut self.glass, Spot::At(Vec3::new(0.05, 1.70, 0.32)), 0.16, Ease::Soft);
+                s.to(&mut self.glass, Spot::At(Vec3::new(-0.13, 1.70, 0.32)), 0.90, Ease::Line);
+                self.glass.t
+            } else { turn + (0.12 + 0.5 * self.j.cruel) * q }
         };
         end = looks;
-        if how == How::Whose && self.asked < 4 && (self.asked == 0 || self.lots.len() < 5 || s.dice.chance(0.55)) { self.asked += 1; end = self.asks(s, l, end); }
+        // (of eight she asks after half; but always after the one they would have liked to keep)
+        if how == How::Whose && (l.i == self.j.place || self.asked < 3 && (self.lots.len() < 5 || s.dice.chance(0.45))) { self.asked += 1; end = self.asks(s, l, end); }
         self.held = end + 0.10;
         end
     }
@@ -1168,7 +1177,7 @@ impl<'a> Clerk<'a> {
         self.tied = done;
         done + 0.02
     }
-    /// Off it goes, by its own way, with its number on. `quick`: thrown.
+    /// Off it goes, by its own way, with its number on. Says when it is gone.
     fn sends(&mut self, s: &mut Score, l: &Lot, t: f32) -> f32 {
         let q = self.quick;
         let tag = (self.tag + TAGS.len() - 1) % TAGS.len();
@@ -1727,6 +1736,13 @@ pub const LINES: &[Line] = {
         l(Head, "reads", Sour, "\"I hope that this finds you well.\" It has found me."),
         l(Head, "reads", Soft, "\"When you have a day off, come and see the beans. They are up to the window.\" There's no date on it."),
         l(Head, "reads", Keen, "\"Burn this when you have read it.\" Oh! Oh, may I?"),
+        // (what is scratched, stamped or sewn into whatever it is)
+        l(Head, "label", Any, "\"Made in this house.\" So were we all."),
+        l(Head, "label", Exact, "\"Not to be taken out of the canteen.\" It has been taken out of the canteen."),
+        l(Head, "label", Fond, "Two letters, and a plus between them. Oh, look at that."),
+        l(Head, "label", Sour, "\"For long service.\" It doesn't say how long."),
+        l(Head, "label", Soft, "\"Come back soon.\" It's nearly rubbed off."),
+        l(Head, "label", Keen, "\"Do not open.\" It's been opened! Somebody's opened it!"),
         // (and out of a book)
         l(Head, "book aloud", Any, "\"Chapter nine, in which nothing is found.\" I know how they feel."),
         l(Head, "book aloud", Exact, "Page one hundred and four, line six. \"She shut the door behind her.\" The page is quite worn there."),
