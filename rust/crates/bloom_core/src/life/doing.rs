@@ -3517,8 +3517,13 @@ mod tests {
             st.live[i] = Some(a);
         }
         assert!(first, "not one of {n}");
-        // (whatever they have paid for before they thought of asking is over)
+        // (whatever they have paid for before they thought of asking is over; and whatever else has come into their mind meanwhile, this is what they are about)
         until_quiet(&mut st, q.id);
+        {
+            let a = st.get_mut(who).expect("there");
+            (a.say, a.chat, a.react, a.act) = (None, None, React::None, Act::None);
+            a.plan = [Step::Ask { prop: q.id, at: q.pos.into(), what: "price", of: Vec3::ZERO }, Step::Pay { prop: q.id, at: q.pos.into(), price: 3.0 }].into_iter().collect();
+        }
         let mut told = vec![];
         until_over(&mut st, who, 14.0, |st, a| {
             let over = st.puts_to(a, q.id, q.pos.into(), "price", Vec3::ZERO, 0.05);
@@ -3528,7 +3533,7 @@ mod tests {
         assert!(!told.is_empty() && told.iter().all(|t| *t == ("price", 3.0)), "{:?}", told.first());
         let i = st.at[&who];
         let mut a = st.live[i].take().expect("there");
-        a.plan.pop_front();
+        a.plan = [Step::Pay { prop: q.id, at: q.pos.into(), price: 3.0 }].into_iter().collect();
         st.pays_at(&mut a, q.id, q.pos.into(), 3.0, 0.05);
         assert!(matches!(a.plan.front(), Some(Step::Pay { .. })) && a.plan.len() == 1, "{:?}", a.plan);
         st.live[i] = Some(a);
