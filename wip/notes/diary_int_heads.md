@@ -1,0 +1,426 @@
+# What int_heads said and did, in order (421 steps), until everything was paused on 29 December at 08:38
+
+**01:47** I'll start with the binding notes, in the order the brief gives them.
+- 01:47 Bash: List the scratchpad and the notes folder
+- 01:47 Bash: Read the binding note about the gate
+- 01:47 Bash: Read the news, owners and asks files
+- 01:47 Bash: Read the first part of the news
+- 01:47 Bash: Count the lines and read the owners file
+- 01:47 Bash: Read the end of the news and the asks file
+- 01:47 Bash: Read the contract note
+- 01:47 Bash: Read the interfaces, asked-for and working-rules notes
+- 01:47 Bash: Read the head machines design, part one
+- 01:47 Bash: List the tools, the copies and the test folder
+- 01:47 Bash: Read the design note, lines 1 to 75
+- 01:47 Bash: Read the design note, lines 76 to 170
+- 01:47 Bash: Read the design note, the rest
+- 01:47 Bash: Read the hand-in, build, test, room and guard scripts
+- 01:47 Bash: Read the design note from the till on
+- 01:47 Bash: Read the design note, the end
+- 01:48 Bash: Make my own copy and see how things stand
+- 01:48 Bash: Read the end of the door diary
+- 01:48 Bash: Read the end of the throat diary
+- 01:48 Bash: Read the end of the indoors and rows diaries
+- 01:48 Bash: Size up my files and find who uses them
+- 01:48 Bash: Read doing.rs, part one
+- 01:48 Bash: Read doing.rs, part two
+- 01:48 Bash: Read doing.rs, part three
+- 01:48 Bash: Read doing.rs, part four
+- 01:48 Bash: Read doing.rs, part five
+- 01:48 Bash: Read doing.rs, part six
+- 01:48 Bash: Read doing.rs, part seven (tests)
+- 01:48 Bash: Read doing.rs, part eight (tests)
+- 01:48 Bash: Read attended.rs, part one
+- 01:48 Bash: Read attended.rs, part two
+- 01:48 Bash: Read attended.rs, part three
+- 01:48 Bash: Read the bridge's drawing of heads, part one
+- 01:48 Bash: Read the bridge's drawing of heads, part two
+- 01:48 Bash: Read berths.rs, where the furniture and its places are named
+- 01:48 Bash: List the game's scripts and find the drills that touch heads
+- 01:48 Bash: Read the scripts for an open game that takes orders
+- 01:48 Bash: Read what the open game understands
+- 01:48 Bash: Read the drill for androids, part one
+- 01:48 Bash: Read the drill for androids, part two
+- 01:48 Bash: Find every place the eleven kinds of furniture are named
+- 01:48 Bash: Find every caller of the door in doing.rs
+- 01:48 Bash: Build the game's library and lay out my own play folder
+- 01:48 Bash: Read which verbs the player has at each of these things
+- 01:48 Bash: Read where these things are put in houses and streets
+- 01:48 Bash: Find my predecessors' briefs
+- 01:48 Bash: Read the predecessors' briefs
+- 01:48 Bash: Read the self-test's head and helpers
+- 01:48 Bash: Read more of the self-test and list its functions
+- 01:48 Bash: Read the drill for the works, and the open game's helpers
+- 01:49 Bash: List every function the bridge offers to the game's scripts
+- 01:49 Bash: See how the build is getting on and how memory is shared out
+- 01:49 Bash: Read what the failing test about buyers says
+- 01:49 Bash: See at which second each machine says that it has done it
+- 01:49 Bash: Read how a place on the rack comes forward and goes back
+- 01:49 Bash: Find the helpers these things lean on, and read the part of berth.rs that minds them
+- 01:49 Bash: Read the player's verbs
+- 01:49 Bash: Read how verbs are offered
+- 01:50 Bash: Read how a verb is carried out
+- 01:50 Bash: See how the player's keys come to the verbs
+- 01:50 Bash: Read berth.rs, where being put somewhere is settled
+- 01:50 Bash: Read how somebody is lifted out and put in
+- 01:50 Bash: Read what one can do pointing at somebody who sits in one of these
+- 01:50 Bash: Read what the player's keys do, and what the bridge says about what is aimed at
+- 01:50 Bash: Read what happens when a verb is carried out
+- 01:50 Bash: Read what one can tell such a head to do
+- 01:50 Bash: Read how a piece of furniture says what it is for
+- 01:50 Bash: Read how people use furniture in passing
+- 01:50 Bash: Read what the talk window offers
+- 01:50 Bash: See the build's progress; find where somebody with a price is bought
+- 01:50 Bash: See how the mark of the bridge is worked out
+- 01:50 Bash: See what became of my files lately and what the docs say about them
+- 01:50 Bash: Read what a purchase does with whoever is on a rack
+- 01:50 Bash: Read how the mark of the bridge is computed
+- 01:51 Bash: Look for the ways somebody on a rack is bought
+- 01:51 Bash: Read how somebody on a rack or in a showroom is bought
+- 01:51 Bash: Read how one trades with somebody who has a price on them
+- 01:51 Bash: Read what windows open after a use of the hands
+- 01:51 Bash: Run the older tests about heads in furniture
+- 01:51 Bash: Find how a real town is laid out under a test
+- 01:51 Bash: Read how a trial is run over hours in the simulation
+- 01:51 Bash: Read how the stage goes on, step by step
+- 01:51 Bash: Read who comes on the stage and who goes
+- 01:51 Bash: Read how somebody's errand becomes steps
+- 01:51 Bash: See how the builds and tests are getting on
+- 01:51 Bash: Read what one person does in a step
+- 01:51 Bash: Read which chores there are about these things
+- 01:51 Bash: Read what a trade window shows for a head on a rack
+- 01:51 Bash: Look at how the pages show and sell somebody who has a price
+- 01:52 Bash: Read how somebody chooses one, and what happens at the counter
+- 01:52 Bash: Read how somebody takes a head out and carries it, and the steps about these things
+- 01:52 Bash: Read which page a thing opens, and what a head on a shelf costs
+- 01:52 Bash: Read what a rack does with the price on a ticket
+- 01:52 Bash: Read what decides the price of a head
+- 01:52 Bash: See how the queue stands
+- 01:53 Bash: Read how heads come on to the shelves of a yard, and what happens to their price
+- 01:53 Bash: See what makes a price go up and down
+- 01:53 Bash: Read how a new world puts heads into these things
+- 01:53 Bash: Read the rest of it, and what happens on the shelves at night
+- 01:53 Bash: See which number a head has, and what hangs on having a price
+- 01:53 Bash: See how the queue stands
+- 01:53 Bash: Read what TRADE does in the talk window
+- 01:53 Bash: Read how the Store's page is opened on one shelf
+- 01:54 Bash: For every option of every machine, find who ever asks for it
+- 01:54 Bash: See how the queue stands
+- 01:54 Bash: See what the player can do for somebody who sits in one of these
+- 01:54 Bash: See how keys and pad buttons are named, and what the strip under the crosshair says
+- 01:55 Bash: Begin mending how those on a rack come forward: by the pace of the thing itself
+- 01:55 Bash: Read what a purchase writes down, and who holds whom in a talk
+- 01:55 Bash: See how the queue stands
+- 01:55 Bash: Write how those on a rack come forward, go in again, and what stands on their tickets
+- 01:55 Bash: Write what stands on a ticket, and hook it into the round of once a second
+- 01:56 Bash: See where the verbs are written down or shown
+- 01:56 Bash: See what the docs say about using these things, and how the queue stands
+- 01:57 Bash: Read the names and words that each option already has
+- 01:57 Bash: Read the talk window, part one
+- 01:57 Bash: Read the talk window, part two
+- 01:57 Bash: Read what there is to ask somebody, and how the queue stands
+- 01:57 Bash: Read how the talk window's choices are made
+- 01:57 Bash: Read what can be said to one that was made, and what comes of it
+- 01:57 Bash: Read how the bridge carries a talk to the window
+- 01:57 Bash: See how things that can be said reach the window, and what is said to those who were made
+- 01:57 Bash: See how the queue stands
+- 01:57 Bash: See how things said in the works go through every place that matters
+- 01:57 Bash: Read how something said is carried out
+- 01:58 Bash: Read the tests that go through all that can be said to one of them
+- 01:58 Bash: Read how agreements are carried out, and what the works has to say
+- 01:58 Bash: See what wiping somebody's face does to them
+- 01:58 Bash: See how the queue stands
+- 01:59 Bash: Read a few more pieces that the buttons need
+- 01:59 Bash: Write what can be asked of each thing, and by whom
+- 01:59 Bash: Write what happens when one of those buttons is pressed
+- 02:00 Bash: Write what happens when somebody is bought off a rack, goes out by themselves, or a heap settles
+- 02:00 Bash: Tidy those pieces, and let whoever unscrews a lamp be heard, whoever it is
+- 02:00 Bash: Read what one sees when the books move somebody who is in sight
+- 02:00 Bash: See how the queue stands
+- 02:01 Bash: Put what such a thing can do among what one can say to whoever is in it
+- 02:01 Bash: Write the rest of it: chips, and whoever is put somewhere by the books
+- 02:01 Bash: Leave those alone who are not finished yet, and look at the queue
+- 02:01 Bash: Let the bridge say how each of them stands, for a trial without a window
+- 02:02 Bash: Look at the helpers of the tests, and at how speed is measured there
+- 02:02 Bash: See how the builds are getting on
+- 02:03 Bash: Write the tests as sentences, and a trial of a day in a street
+- 02:04 Bash: Tidy the tests and look at the builds
+- 02:04 Bash: Read through my changes before handing in
+- 02:04 Bash: Check what else goes through all that can be asked
+- 02:04 Bash: Hand in the first piece, and read how a game is started with words
+- 02:04 Bash: Read how a game is started with words
+- 02:05 Bash: Open a game of my own without a window that takes orders
+- 02:05 Bash: See whether it has begun
+- 02:05 Bash: Read what the gate said
+- 02:05 Bash: Wait for the gate
+- 02:10 Bash: Read by which clock the simulation goes in the running game
+- 02:10 Bash: Look for my own waiting game
+- 02:10 Bash: Build a library with my changes in it
+- 02:10 Bash: Build and run the tests that my changes touch
+- 02:10 Bash: Take my own waiting game out of the line, and read how the simulation is published
+- 02:11 Bash: See how one is set down somewhere in the running game
+- 02:11 Bash: Read how a head is put into something for a picture, and the album of all of them
+- 02:11 Bash: Let the bridge say where in a town all of them are
+- 02:11 Bash: Check that these are open to the bridge; see the older tests
+- 02:11 Bash: Read what a trial can change about one of them, and how what is said reaches the screen
+- 02:11 Bash: Read the self-test's own hands
+- 02:12 Bash: Read how what is said comes to the screen
+- 02:12 Bash: See how the queue stands
+- 02:13 Write: /tmp/claude-0/s/988394540130/scratchpad/copy/heads/godot/scripts/drill_attended.gd
+- 02:13 Bash: See how the bridge measures what a frame is spent on, and how the queue stands
+
+**02:13** The lap is called "- heads and what they run", so the drill has to look for that name. I also need to check that every bridge function it calls exists.
+- 02:13 Bash: Check that every function the drill calls exists
+- 02:13 Bash: See how the parts of the self-test are hooked in
+- 02:14 Bash: Read the result of the older tests, and the bridge's part for heads
+- 02:14 Bash: Read how the nearest is had to do something
+- 02:14 Bash: See what stands still when the simulation is held
+- 02:14 Bash: Read how the bridge follows what they are about
+- 02:14 Bash: Read how a doing is taken over into the picture, and how the drill is told of it
+- 02:14 Bash: Hook the new part of the self-test in, and let one say which piece is meant
+- 02:14 Bash: Check the words on the strip against what the drill expects
+- 02:14 Bash: Read what each of the keys brings about
+- 02:15 Bash: Hand in the self-test and what it needs from the bridge
+- 02:15 Bash: See which state a library is built from
+- 02:15 Bash: Wait a little and look at the queue
+- 02:19 Bash: See what my test run is doing
+- 02:19 Bash: Re-read how those on a rack come forward
+- 02:19 Bash: Wait for the gate
+- 02:19 Bash: Count over a day in a street what comes about by itself
+- 02:19 Bash: Re-read the trial of a day
+- 02:19 Bash: Take out what could never have happened
+- 02:19 Bash: Finish that, and look at the queue
+- 02:19 Bash: Find where the old boxes are left out of the picture
+- 02:19 Bash: Follow the old furniture through the picture
+- 02:19 Bash: See what is still drawn of the old furniture
+- 02:19 Bash: Wait for the first results
+- 02:29 Bash: See how pictures are taken out of the running game
+- 02:29 Bash: Add the album to the self-test, and look at the queue
+- 02:29 Bash: Check that the new script can be read by the engine
+- 02:30 Bash: Mend it and check again
+- 02:30 Bash: Wait for the library
+- 02:31 Bash: Open a game of my own without a window that takes orders
+- 02:31 Bash: Wait for the first tests and for the game
+- 02:39 Bash: See how everything stands
+- 02:39 Bash: Stop my own trial, which had chosen a yard and not a street
+- 02:40 Bash: Write the part that counts over a day in a town
+- 02:40 Bash: Re-read the test about what they cost
+- 02:40 Bash: Have the trial go round the town instead of standing in a yard
+- 02:40 Bash: See where results of finished tests are kept
+- 02:40 Bash: Look at the results that there are already
+- 02:41 Bash: See what the cost was, and which are still to come
+- 02:41 Bash: See which tests are at work just now
+- 02:41 Bash: Check how the self-test presses a chip in the talk window
+- 02:41 Bash: Wait for the game to open
+- 02:50 Bash: Read why four of them failed
+- 02:50 Bash: Read the two tests that failed
+- 02:50 Bash: Read the third one, and what the guard says
+- 02:51 Bash: Read how a buyer takes somebody off the rack
+- 02:51 Bash: Read what I made of the taking out
+- 02:51 Bash: Find where a head is carried off
+- 02:51 Bash: Read the rest of the taking up
+- 02:51 Bash: Ask the running game where all of them are
+- 02:51 Bash: Find who puts heads into the furniture when a world is made
+- 02:51 Bash: Read how a town gets its heads when a world is made
+- 02:51 Bash: Read how a town gets more of them from day to day
+- 02:51 Bash: Read how a town orders a head for a place, and whose those files are
+- 02:51 Bash: Have the running game go through everything a till can do
+- 02:54 Bash: Find who says that so early
+- 02:54 Bash: Follow the cry from its cue to its second
+- 02:54 Bash: Find where they remark on being lifted or put in
+- 02:54 Bash: Read how what has changed for one of them becomes something to say
+- 02:54 Bash: Read where it looks at itself
+- 02:55 Bash: Mend the drill, and see why the window did not open the fifth time
+- 02:55 Bash: Go through all eleven in the town of the pale people, in the open game
+- 02:55 Bash: Mend the tickets, and let nobody say it twice
+- 02:55 Bash: Check that the price of a head stands still for a day
+- 02:56 Bash: Read when somebody may be lifted
+- 02:56 Bash: Put the buyer before the rack that they buy from, and see how the drill goes on
+- 02:56 Bash: See whose files those are, and how the drill goes on
+- 02:57 Bash: Wait for the rack
+- 02:57 Bash: See what was asked for about how many have somebody in them
+- 02:57 Bash: Read what the tests say that a town must have
+- 02:57 Bash: See when a world is given its heads
+- 02:57 Bash: See by what rule a house gets such a thing
+- 02:57 Bash: Compare how long the simulation says it takes with what is played
+- 02:58 Bash: Have the drill note what cuts something short
+- 02:58 Bash: Let there be somebody in at least one of each sort in a town
+- 02:58 Bash: Write the test for it, and see how the drill and the requests stand
+- 02:58 Bash: Take in what the others have done, and hand in the second piece
+- 02:58 Bash: Follow the drill
+- 03:02 Bash: See what the gate said, and what a note on the screen consists of
+- 03:02 Bash: Build and run the tests again with the second piece
+- 03:02 Bash: Mend what the self-test got wrong about notes and racks
+- 03:02 Bash: See how the frame and the terminal did
+- 03:02 Bash: See whether the picture and the simulation play the same score
+- 03:02 Bash: Read how the crosshair finds somebody who is in a piece of furniture
+- 03:03 Bash: Read what one points at when somebody is in a piece of furniture
+- 03:03 Bash: Read when the glass counts and when the head behind it
+- 03:03 Bash: Ask for the small thing that is somebody else's, and look on
+- 03:05 Bash: Read what the frame and the terminal did
+- 03:05 Bash: Read what is said when somebody is switched on in one of these
+- 03:05 Bash: Let nobody give thanks before their eyes are open, and make the drill fairer
+- 03:06 Bash: Prepare the trial with the rack, and look on
+- 03:07 Bash: See why the strip offers to pick up a street light
+- 03:08 Bash: Make the drill fairer still, and look on
+- 03:10 Bash: See why my game has ended
+- 03:10 Bash: Hand in the third piece
+- 03:10 Bash: Wait for the gate and for the tests
+- 03:15 Bash: Count over a day in two towns what comes about by itself
+- 03:15 Bash: Build a library with all of that in it
+- 03:15 Bash: Wait a little
+- 03:19 Bash: Read how whoever is moved by the thing they are in is moved with it
+- 03:19 Bash: Look for whatever could end a thing before its time
+- 03:19 Bash: See who lets the simulation go on when a window is shut
+- 03:20 Bash: Keep the world still between the drill's own steps, and look people in the face
+- 03:21 Bash: Check what shutting a window does to the time
+- 03:21 Bash: Always mean the very one that one stands before
+- 03:23 Bash: Wait for the library
+- 03:24 Bash: Open a game with the new library
+- 03:24 Bash: Wait for the game to open, and read the day in a town
+- 03:27 Bash: Count over ten hours in the running game
+- 03:35 Bash: Read the day in two towns
+- 03:35 Bash: See what keeps the queue
+- 03:35 Bash: Read what has turned red
+- 03:35 Bash: Find what has turned red since
+- 03:35 Bash: Close my game so that the builds can go on, and find by what way people come to these things
+- 03:36 Bash: Read when somebody asks a post the way
+- 03:36 Bash: Read when somebody puts a hand to such a thing for a diversion
+- 03:36 Bash: Read what passers-by do about them already
+- 03:36 Bash: Read what they would have it do, and how a lamp finds somebody to look after
+- 03:37 Bash: See how anybody comes to be woken in a frame
+- 03:37 Bash: Read the pieces that I need for it
+- 03:38 Bash: Have whoever comes past one of them stop at it now and then
+- 03:38 Bash: Look at what the tests have to hand
+- 03:39 Bash: Write the tests for it, and hand it in
+- 03:39 Bash: Wait for the gate
+- 03:40 Bash: Read the lead's new order whole, and the results that there are
+- 03:41 Bash: Read why the test about the cautious one failed
+- 03:41 Bash: Read who the bold one is in that test
+- 03:41 Bash: Read how that test picks its people
+- 03:41 Bash: See what makes the bold one bold, and what she was before
+- 03:41 Bash: See who else in those tests is given a mind
+- 03:41 Bash: Make that test depend on what it says, and hand it in
+- 03:45 Bash: See which test requests are open and whose they are
+- 03:45 Bash: Ask for the few tests only that say whether the last piece is whole
+- 03:45 Bash: Read meanwhile when somebody comes to buy one of those on a rack
+- 03:45 Bash: See how one buys somebody off a rack in the talk window
+- 03:45 Bash: Read what is asked at the desk and when
+- 03:46 Bash: Read what paying for somebody on a rack asks for
+- 03:46 Bash: See who else asks for a ticket that nobody has written yet
+- 03:46 Bash: Read what a ticket changes, and when a shop opens for the first time
+- 03:46 Bash: See what happens to whoever takes one off a rack without paying
+- 03:46 Bash: Look at the names in those places
+- 03:47 Bash: Let the number under their chin be what is asked everywhere
+- 03:47 Bash: Write the test for paying before taking
+- 03:47 Bash: Hand in the rule about paying
+- 03:53 Bash: Leave those alone who have their way to go in a scrap works
+- 03:53 Bash: Hand that in
+- 03:55 Bash: Wait for those seven tests
+- 04:05 Bash: See what has failed there
+- 04:05 Bash: Read my part of the self-test once more from the beginning
+- 04:05 Bash: And the rest of it
+- 04:05 Bash: Have the self-test buy somebody off a rack
+- 04:05 Bash: See whose tests are still being waited for
+- 04:05 Bash: Wait for the last of those tests
+- 04:13 Bash: Make the test say what is so in small towns, and hand it in
+- 04:13 Bash: Wait for the gate
+- 04:15 Bash: Ask for the tests that say whether the rule about paying is whole
+- 04:15 Bash: Read the drawing of a heap once more meanwhile
+- 04:15 Bash: Draw only what is photographed
+- 04:15 Bash: Wait for the tests
+- 04:15 Bash: Wait for the tests a while longer
+- 04:33 Bash: Read the two that failed
+- 04:33 Bash: See whether that test was green before, and what it asks
+- 04:33 Bash: See what I would take back, and where somebody is found by looking
+- 04:33 Bash: Take the world's beginnings back to what they were, and let the first of each sort be found by looking
+- 04:34 Bash: Write the test for what is found by looking, and hand it in
+- 04:34 Bash: Wait for the gate
+- 04:36 Bash: Tell the lead where I am, and wait for the library that is being built
+- 04:38 Bash: Take the library that has just been built into my own folder
+- 04:39 Bash: Check that the engine can read the script
+- 04:39 Bash: Wait for news
+- 04:42 Bash: See whether what the guard has found red is mended by going back to the old beginnings
+- 04:42 Bash: Read how those two failed
+- 04:42 Bash: Read how they failed for the guard
+- 04:42 Bash: Wait for news or for the tests
+- 04:42 Bash: Wait a while longer
+- 05:01 Bash: Wait for those five tests
+- 05:04 Bash: See whether that one was green for the guard
+- 05:04 Bash: Have two tests ask for what they mean, and hand them in
+- 05:04 Bash: Wait for the gate and for news
+- 05:09 Bash: Read what the book says about the machines that run on a head
+- 05:09 Bash: Run the two tests that I have mended, with the next build
+- 05:09 Bash: Wait for them, or for news
+- 05:09 Bash: Wait on
+- 05:25 Bash: Read which one failed
+- 05:25 Bash: Look for what could be on the mind of somebody whole
+- 05:25 Bash: Take the last piece of chance out of that test, and hand it in
+- 05:25 Bash: Wait for news
+- 05:35 Bash: Open a small game without a window while nobody waits for memory
+- 05:35 Bash: Have it go through what I have not seen yet
+- 05:42 Bash: Close my game, because the lead waits for memory
+- 05:42 Bash: Wait until nobody waits and there is room
+- 05:52 Bash: See how the queue stands
+- 05:52 Bash: Count over a day once more, now that people stop at them
+- 05:52 Bash: Let the trial stand in the street as the player does, and look on
+- 05:56 Bash: Wait for the end of the two days
+- 06:02 Bash: Read when a signal does anything
+- 06:02 Bash: Read the whole of what a lamp and a signal look to
+- 06:02 Bash: Let signals and passers-by be a little livelier
+- 06:03 Bash: See which tests stand before a signal
+- 06:03 Bash: Write the test for that, and see how near the upload is
+- 06:03 Bash: Wait for the upload
+- 06:03 Bash: Wait for the upload a while longer
+- 06:12 Bash: Wait for the libraries of the first upload
+- 06:12 Bash: Wait on
+- 06:12 Bash: Wait on
+- 06:31 Bash: Hand in as soon as that is allowed
+- 06:31 Bash: Wait for the gate
+- 06:41 Bash: Run all tests about these things with the next build
+- 06:41 Bash: Build a library with all of it
+- 06:41 Bash: Wait for the builds
+- 06:47 Bash: Open my game without a window
+- 06:47 Bash: Wait for the game or for the tests
+- 06:52 Bash: Have it go through the six that I have not seen to the end
+- 07:02 Bash: Read the tests' result, and when a head may be put into something
+- 07:02 Bash: Have the self-test notice who is found by looking, and see how the others did
+- 07:06 Bash: Read how the heap did, and go through the two that are left
+- 07:10 Bash: See what happens when somebody is taken off a heap
+- 07:11 Bash: Count a day in the town of the pale people in the running game
+- 07:21 Bash: Read the whole day, and close the game
+- 07:23 Bash: Wait for the end of the day
+- 07:25 Bash: Read what a box beside a door does for whom
+- 07:25 Bash: Read who is let in how, and when anybody rings
+- 07:25 Bash: Let a box know who comes home, and let somebody wind the glass once a day
+- 07:25 Bash: Write the two tests for it, and hand it in
+- 07:26 Bash: Wait for the gate
+- 07:29 Bash: Go through all eleven in the town of the black people
+- 07:29 Bash: Build and run the tests about these things
+- 07:29 Bash: Let both go on for a while
+- 07:36 Bash: Read what failed
+- 07:36 Bash: Have both tests set the scene each time, and read what the game says
+- 07:37 Bash: Read what an empty rack does when it is asked for its drawers
+- 07:37 Bash: Read what comes of it when nobody is there, and hand the tests in
+- 07:37 Bash: Wait for the end of the round in the black town
+- 07:47 Bash: Wait for the rest, and look at the rack
+- 07:54 Bash: Read how the heap went in the black town
+- 07:54 Bash: Look for the one who is in a heap by the books and not to be seen in it
+- 07:55 Bash: Mend the self-test, and go through those three once more in the black town
+- 08:04 Bash: Close that game, and build the tests and the library with the last piece
+- 08:04 Bash: Wait for the builds
+- 08:09 Bash: In the black town: everybody else at them, what they cost, a day, and the towns of the others
+- 08:09 Bash: Wait for the tests
+- 08:13 Bash: Mend that whoever comes home was thought of already, and hand it in
+- 08:13 Bash: Wait for the gate and the game
+- 08:16 Bash: Read how it goes when somebody else goes up to them, and what six of them cost
+- 08:19 Bash: Measure the middle frame, out where there are no others
+- 08:19 Bash: See whether the lead has said anything about the crash
+- 08:19 Bash: Tell the lead what I know about that crash, and look on
+- 08:24 Bash: Prepare the album, and see how loaded the machine is
+- 08:24 Bash: Make room for the lead's hand-in, which is urgent
+- 08:24 Bash: Run the tests once more with everything in
+- 08:24 Bash: Build the library, and count a day in the black town, what six cost, and the towns of the others
+- 08:24 Bash: Wait for both
+- 08:34 Bash: Wait on
+- 08:34 Bash: Wait on

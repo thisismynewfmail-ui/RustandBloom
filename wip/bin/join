@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+# join <builder's file> <path in the tree, from the root of the repository> [out]: brings a draft and the tree together, line by line, three ways: the version the draft
+# was made from is looked for in the history (the one that differs least from it). Writes to out (or only says what it would do). Says 0 when nothing is in dispute.
+import subprocess,sys,tempfile,os
+R='/home/user/RustandBloom'
+def git(*a): return subprocess.run(['git','-C',R,*a],capture_output=True).stdout
+def far(a,b):
+    with tempfile.NamedTemporaryFile() as f,tempfile.NamedTemporaryFile() as g:
+        f.write(a);f.flush();g.write(b);g.flush()
+        return sum(1 for l in subprocess.run(['diff',f.name,g.name],capture_output=True).stdout.split(b'\n') if l[:1] in (b'<',b'>'))
+draft=open(sys.argv[1],'rb').read(); path=sys.argv[2]; tree=open(os.environ.get('OURS') or f'{R}/{path}','rb').read()
+if draft==tree: print('the same'); sys.exit(0)
+seen={}
+for c in git('log','--format=%h','--',path).decode().split():
+    b=git('rev-parse',f'{c}:{path}').decode().strip()
+    if len(b)==40 and b not in seen: seen[b]=c
+best=min(((far(git('cat-file','blob',b),draft),i,c,b) for i,(b,c) in enumerate(seen.items())),default=None)
+if not best: print('no version in the history'); sys.exit(2)
+base=git('cat-file','blob',best[3])
+with tempfile.TemporaryDirectory() as d:
+    for n,x in (('tree',tree),('base',base),('draft',draft)): open(f'{d}/{n}','wb').write(x)
+    r=subprocess.run(['git','merge-file','-p','-L','TREE','-L','BASE','-L','DRAFT',f'{d}/tree',f'{d}/base',f'{d}/draft'],capture_output=True)
+print(f'{os.path.basename(path)}: made from {best[2]} (draft {best[0]} lines away, tree {far(base,tree)} lines away), {r.returncode} in dispute')
+if len(sys.argv)>3: open(sys.argv[3],'wb').write(r.stdout)
+sys.exit(1 if r.returncode else 0)

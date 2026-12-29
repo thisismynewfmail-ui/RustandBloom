@@ -1,0 +1,14 @@
+diff --git a/docs/systems/machines-with-heads.md b/docs/systems/machines-with-heads.md
+index 0778625..0e6da4b 100644
+--- a/docs/systems/machines-with-heads.md
++++ b/docs/systems/machines-with-heads.md
+@@ -154,7 +154,8 @@ to one it is a job, another cannot bear it, and there are those who take their t
+ (`wants_them_turned`). And one can take the other one out in the middle of it, half finished: it can be brought back another day for the rest.
+ 
+ **Then both of them sit there and look at one**, for half a minute at the most, and there is no menu for it: whichever one picks up is the answer, and both have seen it
+-(`wait_to_be_chosen`). The other one is let go of, and comes up by herself on what she came on. Whoever has been *moved* sits there alone.
++(`wait_to_be_chosen`). The other one is let go of, and comes up by herself on what she came on. Whoever has been *moved* sits there alone; and if one picks her up there and then,
++nobody else comes up, and the rest of her can be called for at the counter (`nobody_else_comes_up`).
+ 
+ ## Adding to it
+ 

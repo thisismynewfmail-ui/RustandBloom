@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+# doze: an open game that has done what it was told to do, and has been told nothing since, stands still until it is told something: it takes a whole core of the four otherwise, and the world in it goes on for nobody.
+# (A game says that it has done with `done` in the folder it is told things in, `by_file=`; whoever tells it something takes that away and lays down `cmd.gd`.)
+import os,signal,time
+since,still={},set()
+def games():
+    for d in os.listdir('/proc'):
+        if not d.isdigit(): continue
+        try: a=open(f'/proc/{d}/cmdline','rb').read().decode(errors='replace').split('\0')
+        except OSError: continue
+        if a and os.path.basename(a[0]).lower().startswith('godot'):
+            f=next((x[8:] for x in a if x.startswith('by_file=')),None)
+            if f: yield int(d),f
+def say(p,s):
+    try: os.kill(p,s); return True
+    except OSError: return False
+t=0; all=[]
+while True:
+    if time.time()-t>2: all=list(games()); t=time.time()
+    for p,f in all:
+        idle=os.path.exists(f+'/done') and not os.path.exists(f+'/cmd.gd')
+        if not idle:
+            since.pop(p,None)
+            if p in still and say(p,signal.SIGCONT): still.discard(p)
+        elif time.time()-since.setdefault(p,time.time())>8 and p not in still and say(p,signal.SIGSTOP): still.add(p)
+    still&={p for p,_ in all}
+    time.sleep(0.2)

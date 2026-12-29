@@ -1,0 +1,3 @@
+#!/bin/bash
+S=/tmp/claude-0/s/988394540130/scratchpad; R=$S/real; export XDG_DATA_HOME=$R/tinydata PULSE_SERVER=unix:$R/run/pulse/native VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json SWIFTSHADER_ANY_CHROMIUM_OFF=1 LP_NUM_THREADS=2; unset SANDBOX_GODOT_CPU_NOTE
+for c in "$@"; do timeout 120 xvfb-run -a -s "-screen 0 640x360x24" $S/godot_bin/Godot_v4.8-stable_linux.x86_64 --rendering-driver vulkan --audio-driver Dummy $VALIDATE --resolution 640x360 --path $R/nan -- what=$c > $R/logs/nan_$c.log 2>&1; r=$?; echo "$c: exit $r, $(grep -c survived $R/logs/nan_$c.log) survived; $(grep -v 'Vulkan Debug Report' $R/logs/nan_$c.log | grep -E 'ERROR|VUID|handle_crash|signal' | sort | uniq -c | sort -rn | head -3 | cut -c1-260 | tr '\n' '|')"; done
