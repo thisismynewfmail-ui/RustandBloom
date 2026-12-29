@@ -715,8 +715,9 @@ fn it_is_at_work_while_somebody_looks() {
             eprintln!("   less than half of the time: {slow:?}");
             assert!(five.iter().all(|f| f.len() >= 20), "in some five minutes hardly anything is at work: {:?}", five.iter().map(|f| f.len()).collect::<Vec<_>>());
             assert!(low >= 16, "there was a time when only {low} hung there");
-            // (the second careful bay takes what the first has not got the time for)
-            assert!(slow.iter().all(|t| t.starts_with("undoer.b") || t.starts_with("cuber")) && share("undoer.b") > 0.2 && share("cuber") > 0.3, "{slow:?}");
+            // (the second careful bay takes what the first has not got the time for. And whoever comes to the strip has been through the row, one after the other, with nothing in their pockets any more: as a rule it is at
+            // work for six tenths of the time, and in one half hour of ten for less than half of it)
+            assert!(slow.iter().all(|t| ["undoer.b", "cuber", "strip"].iter().any(|s| t.starts_with(s))) && share("undoer.b") > 0.2 && share("cuber") > 0.3 && share("strip") > 0.35, "{slow:?}");
         }
         all_there(&s, l);
         in_order(&s);
