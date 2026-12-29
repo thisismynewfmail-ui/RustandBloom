@@ -522,7 +522,7 @@ impl Stage {
         let theirs = self.whose(q) != 0;
         if d.carry {
             v.push(if theirs { Verb::Steal } else { Verb::Take });
-        } else if !theirs && !matches!(q.kind, p::WELL | p::FOUNTAIN) {
+        } else if !theirs && !matches!(q.kind, p::WELL | p::FOUNTAIN | p::WORKS_DESK) {
             v.push(Verb::Take);
         }
         v

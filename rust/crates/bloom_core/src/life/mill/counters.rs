@@ -372,7 +372,8 @@ fn every_desk_is_the_desk_of_something() {
             // (and that is what one reads on it, and the one thing there is to do there)
             let name = bloom_mill::station::by_id(m.make).expect("a machine").name;
             assert_eq!(st.which_desk(&q).map(|t| t.0), Some(format!("the desk of {name}")));
-            assert_eq!(st.uses(&q).iter().filter(|v| **v != Verb::Take).copied().collect::<Vec<_>>(), vec![is.verb()], "{}", m.id);
+            // (nobody carries it off, whether the house belongs to anybody or not)
+            assert_eq!(st.uses(&q), vec![is.verb()], "{}", m.id);
             assert_eq!(g.posts[k].id, m.id);
         }
     }
