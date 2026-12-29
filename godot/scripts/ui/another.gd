@@ -29,6 +29,7 @@ var answer := ""
 var said := ""
 var bad := false
 var under := {}  # what is under way
+var done := {}  # those that are over, and that one has seen: by their numbers
 var faces := {}  # those that have been on the pane, by the bead they go with
 var other := false  # is it the other one one is looking at?
 var _t := 0.0
@@ -54,6 +55,7 @@ func _look() -> void:
 	d = world.works_finds(lot)
 	var all: Array = world.copy_state(lot)
 	var was := int(under.get("no", 0))
+	all = all.filter(func(q): return not q["over"] or not done.has(int(q["no"])))
 	under = all[0] if not all.is_empty() else {}
 	if int(under.get("no", 0)) != was:
 		faces.clear()
@@ -268,7 +270,7 @@ func _watch_it(r: Rect2) -> void:
 	elif under["waits"]:
 		line = under["why"] if under["why"] != "" else "They are about to begin."
 	elif under["over"]:
-		line = "They both look at you." if under["stays"] or not under["below"] else "It is done, and they are on their way up."
+		line = "It is done, and there is nobody there who would look at you: only a voice, in a box." if under["copy"] == 0 else "They both look at you." if under["stays"] or not under["below"] else "It is done, and they are on their way up."
 	z += para(Vector2(x, z), line, w, 18, INK, 2) + 8.0
 	if under["hands"] != "" and not under["over"]:
 		UI.text(self, Vector2(x, z + 12), "%s is at the lever." % under["hands"], 14, SUB, "text", 0, w)
@@ -294,8 +296,11 @@ func _watch_it(r: Rect2) -> void:
 			button("do_" + h[0], Rect2(x + i * (w / 3.0), z + 54.0, w / 3.0 - 8.0, 34), h[1], func(): _lay_a_hand(h[0]), {"size": 14, "off": not_so != "", "tip": not_so if not_so != "" else h[2]})
 		if said != "":
 			para(Vector2(x, z + 98.0), said, w, 15, UI.CYAN if not bad else UI.AMBER, 2)
-	elif under["over"] and (under["stays"] or not under["below"]):
-		para(Vector2(x, z), "Whichever of them you pick up first is the one you meant. They both know that.", w, 15, SUB, 2)
+	elif under["over"]:
+		if under["stays"] or not under["below"]:
+			para(Vector2(x, z), "Whichever of them you pick up first is the one you meant. They both know that." if under["copy"] != 0 else "It is in your bag.", w, 15, SUB, 2)
+		# (there is a new form for whoever comes next)
+		button("again", Rect2(x, z + 44.0, 230, 38), "Another form", func(): done[int(under["no"])] = true; game.sound("page", 0.6); _look(), {"emblem": "letter", "size": 15})
 
 
 ## One stands there, and has a hand free. What comes of it stands below, and is heard over there as well.

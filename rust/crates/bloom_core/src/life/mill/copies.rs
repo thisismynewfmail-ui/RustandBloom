@@ -79,17 +79,26 @@ impl Society {
         let Some(m) = self.works.mills.at(l) else { return vec![] };
         m.works.flow.posts[s as usize].run.as_ref().map_or(vec![], |r| r.toks.iter().filter_map(|t| m.works.flow.get(*t).filter(|x| x.at == Where::In(s))?.c.who()).collect())
     }
-    /// Nobody has its lever for good, it runs by itself. But whoever stands at the next bench on that floor minds it as long as somebody sits in it, and goes about it as they are.
-    fn who_minds_it(&self, l: Place) -> Id {
-        let Some(g) = self.works.mills.plans.get(&l) else { return 0 };
-        ["graft", "rebuild"].into_iter().filter_map(|p| g.find(p)).map(|s| self.has_the_lever(l, s, g)).find(|i| *i != 0).unwrap_or(0)
+    /// Nobody has its lever for good, it runs by itself. But whoever has nothing in hand just then, and stands on that floor, comes over and minds it as long as somebody sits in it, and goes about it as they are:
+    /// from the next bench first, and then from any other. (Out of sight nobody has to walk.)
+    pub(super) fn who_minds_it(&mut self, l: Place, s: St) -> Id {
+        let (Some(m), Some(at)) = (self.works.mills.at(l), self.lever_of(l, "copyist").map(|x| x.0)) else { return 0 };
+        let now = self.clock.t;
+        let free = |h: &super::Hand| {
+            let q = self.p(h.id);
+            let near = !self.live.contains(&h.id) || { let v = Vec3::from(q.at) - at; v.y.abs() < 3.0 && v.length() < 30.0 };
+            q.alive() && q.wakeful() && h.ways.rests <= now && q.droid.as_deref().is_some_and(|d| d.able().hands > 0 && d.charge > 0.03) && !m.tasks.iter().any(|t| t.1.hands == h.id) && near
+        };
+        let next = |h: &super::Hand| ["graft", "rebuild", "pegs"].iter().position(|p| *p == h.post).unwrap_or(9);
+        let who = m.crew.iter().filter(|h| free(h)).min_by_key(|h| (next(h), h.id)).map_or(0, |h| h.id);
+        if let Some(h) = self.works.mills.at_mut(l).and_then(|m| m.hand_mut(who)).filter(|_| who != 0) { h.at = Some(s); }
+        who
     }
     /// They sit in the left cradle, awake; what is on the wire is read off now. Says what is to be played, which is not always what is written on the form.
     pub(super) fn is_in_the_cradle(&mut self, l: Place, t: Tok, option: &str, hand: Id) -> Option<&'static str> {
         let (who, order) = self.works.mills.at(l).and_then(|m| m.works.flow.get(t)).and_then(|t| Some((t.c.who()?, t.c.docket.order)))?;
         let kind = Kind::by_id(option)?;
         if self.copy_of(l, who).is_some() { return None; }
-        let hand = if hand != 0 { hand } else { self.who_minds_it(l) };
         let o = self.works.mills.at(l).and_then(|m| m.orders.iter().find(|o| o.no == order && order != 0)).cloned().unwrap_or_default();
         let form = o.form.map_or_else(Form::default, |f| *f);
         self.is_off_the_slip(l, order);

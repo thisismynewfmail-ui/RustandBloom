@@ -172,6 +172,10 @@ func _page() -> Screen:
 		await d._click("t3")
 	if not await d._until(func(): return game.screen != null and String(game.screen.name) == "another" and game.screen.age > 0.35, 4.0):
 		return null
+	if game.screen.under.get("over", false):
+		# (the last one is on it still)
+		await d._click("again")
+		await d._wait(0.5)
 	return game.screen
 
 
@@ -336,18 +340,8 @@ func _is_somebody(k: String, id: int, it: int, o := {}) -> void:
 			d._check("%s: both of them sit there and look at one" % k, await d._until(func(): return _of(id).get("stays", false) or _of(it).get("stays", false), 12.0))
 			var why := await _takes(it)
 			d._check("%s: one takes %s out of there%s" % [k, _name(it), "" if why == "" else " (%s)" % why], await d._until(func(): return w.droid(it)["berth"] == "held", 3.0))
-		# ---- and whoever is left there comes up by themselves. (It is a long way: one sleeps on it)
-		w.player_at(entry + Vector3(0, 0.6, 0))
-		await d._until(w.player_ready, 60.0)
-		var whole := it if k == "moved" else id
-		var from: float = desks._clock()
-		for go in 10:
-			if _parts(whole) == 6:
-				break
-			w.sleep(1.0)
-			await d._wait(1.0)
-		d._check("%s: %s has come up again, %.1f hours later" % [k, _name(whole), (desks._clock() - from) / 60.0], _parts(whole) == 6)
-		await d._wait(1.0)
+		# ---- and whoever is left there comes up by themselves
+		await _comes_up(k, it if k == "moved" else id)
 	var a: Dictionary = w.droid(id)
 	if k == "moved":
 		d._check("%s: %s has her name, her feet, and is one's own" % [k, _how(it)], w.droid(it)["on"] and _parts(it) == 6 and int(w.droid(it)["owner"]) == 1 and not _name(it).contains("/"))
@@ -376,6 +370,20 @@ func _is_somebody(k: String, id: int, it: int, o := {}) -> void:
 			d._check("%s: a %s, and she is a %s" % [k, b["parts"]["head"]["model"], a["parts"]["head"]["model"]], b["parts"]["head"]["model"] != a["parts"]["head"]["model"])
 		"part":
 			d._check("%s: as far as was asked: %s" % [k, b["parts"]["head"]["grade_name"]], int(b["parts"]["head"]["grade"]) <= int(o.get("notch", 2)))
+
+
+## It is a long way up from there: one waits in the hall, and sleeps on it.
+func _comes_up(k: String, whole: int) -> void:
+	w.player_at(entry + Vector3(0, 0.6, 0))
+	await d._until(w.player_ready, 60.0)
+	var from: float = desks._clock()
+	for go in 12:
+		if _parts(whole) == 6:
+			break
+		w.sleep(1.0)
+		await d._wait(1.0)
+	d._check("%s: %s has come up again, %.1f hours later, and has what she came on: %s" % [k, _name(whole), (desks._clock() - from) / 60.0, _how(whole)], _parts(whole) == 6 and w.droid(whole)["on"])
+	await d._wait(1.0)
 
 
 ## Out with them into the street: she walks, and the other one goes under one's arm, and is set down there. Two people, whom one can talk to.
@@ -413,9 +421,14 @@ func _into_the_street(k: String, id: int, it: int) -> void:
 
 
 ## Up with a head into one's hands, from wherever one can get at it. Why not, if nobody can.
-func _takes(id: int) -> String:
+func _takes(id: int, beside := 0) -> String:
 	var why := ""
 	var at: Vector3 = w.head_of(id)
+	for other: int in [id, beside]:
+		if at == Vector3.ZERO and other != 0:
+			at = w.head_of(other) if other != id else w.feet_of(id)
+	if at == Vector3.ZERO:
+		return "nobody can say where that is"
 	for go in 12:
 		var off := Vector3(sin(go * 0.9), 0.0, cos(go * 0.9)) * (0.8 + 0.1 * (go / 4))
 		w.player_at(w.settle(at + off + Vector3(0, 0.2, 0)))
@@ -500,19 +513,18 @@ func _double_half() -> void:
 		await _until(id, func(): return _gone(id) >= 4 or _of(id)["opened"], 60.0)
 		var it := int(_of(id)["copy"])
 		game.shut_all()
-		var why: String = await _takes(it)
+		var why: String = await _takes(it, id)
 		var got: bool = await d._until(func(): return w.droid(it).get("berth", "") == "held", 3.0)
 		d._check("%s: the other one can be taken out of there with what it has got: %s (%s)" % [where, _how(it), why], got and not w.droid(it)["on"] and int(w.droid(it)["owner"]) == 1)
 		if not got:
 			await _done_with([id, it])
 			continue
-		w.live(true, 20.0 if down else 1.0)
-		d._check("%s: and she has what she came on again: %s" % [where, _how(id)], await d._until(func(): return _parts(id) == 6 and w.droid(id)["on"], 200.0))
-		w.live(true, 1.0)
 		if down:
+			await _comes_up(where, id)
 			w.droid_down(it)
 			await _done_with([id, it])
 			continue
+		d._check("%s: and she has what she came on again: %s" % [where, _how(id)], await d._until(func(): return _parts(id) == 6 and w.droid(id)["on"], 60.0))
 		# ---- and the rest of it, another day
 		w.droid_bid(id, "follow")
 		w.player_at(w.settle(entry))
@@ -610,30 +622,58 @@ func _double_others() -> void:
 
 # ------------------------------------------------------------- to be looked at
 
-## Twelve moments of it, on one sheet, from where one stands who looks on. Every frame is a twentieth of a second, however long it takes to draw (`SHOT_FPS=20`).
+## Twelve moments of it, on one sheet, from where one stands who has brought her: less than two metres from the two of them, and as large the one as the other. Every frame is a twentieth of a second, however long it
+## takes to draw (`SHOT_FPS=20`). `kinds=true class=nandroid` whom; `classes=1` one more sheet, with one of every class in the second in which they look at one another.
 func _double_film() -> void:
 	if DisplayServer.get_name() == "headless":
 		d._because("without a window there is nothing to be looked at")
 		return
 	if not await _to_the_works():
 		return
-	w.tweak(1, "coins", 20000.0)
+	w.tweak(1, "coins", 200000.0)
+	var out := String(game.args.get("out", "/tmp/double.png"))
+	var k: String = _which()[0]
+	var times := Array(String(game.args.get("t", "30,38,48,58,70,82,94,106,118,132,143,150")).split(",")).map(func(s): return float(s))
+	var pics := await _pictures(k, String(game.args.get("class", CLASS[KINDS.find(k)])), times)
 	var works: GDScript = preload("res://scripts/studio_works.gd")
+	if not pics.is_empty():
+		works.sheet_of(pics, 1, 4).save_png(out)
+	d._check("there is a sheet with %d of them" % pics.size(), pics.size() == times.size())
+	if game.args.has("classes"):
+		var all := []
+		for c: String in ["basic", "misc", "fembot", "labor"]:
+			all += await _pictures(k, c, [64.0, 100.0, 149.0])
+			works.sheet_of(all, 1, 3).save_png(out.get_basename() + "_classes.png")
+		d._check("and one with somebody of every class", all.size() == 12)
+
+
+## Somebody of that class, and a picture at each of these seconds.
+func _pictures(k: String, kind_of: String, times: Array) -> Array:
 	var tour: GDScript = preload("res://scripts/studio_tour.gd")
-	var id := await _mine("true")
-	if not await _signs(id, "true", {"ask": false}) or not await _begins(id, "true"):
-		return
+	w.live(true, 1.0)
+	var id := await _mine(k, {"class": kind_of, "worn": 0.0, "grade": 4})
+	if not await _signs(id, k, {"ask": false}) or not await _begins(id, k):
+		return []
 	game.shut_all()
 	game.hud.visible = false
 	w.live(false, 1.0)
 	var eye: Viewport = game.get_viewport()
-	var place: Array = works.places_of(w, {"at": "copyist", "far": game.args.get("far", "4.4"), "yaw": game.args.get("yaw", "0")})[0]
-	var times := Array(String(game.args.get("t", "12,34,48,60,72,86,100,114,128,140,147,158")).split(",")).map(func(s): return float(s))
+	# (she sits a metre to the left of the middle, and the other one a metre to the right)
+	var room: Dictionary = {}
+	for e: Dictionary in w.exhibits():
+		if String(e["name"]).get_slice("/", 0) == "copyist":
+			room = e
+	var way: Vector3 = room["size"].normalized()
+	var mid: Vector3 = room["at"] + way * 0.45 + Vector3(0, 1.52, 0)
+	var side := way.cross(Vector3.UP).normalized()
+	var from := mid + way * float(game.args.get("far", "1.75")) + side * float(game.args.get("side", "0.0")) + Vector3(0, float(game.args.get("high", "0.10")), 0)
+	var cam: Camera3D = game.player.cam
+	var fov := cam.fov
 	var pics := []
 	for t: float in times:
 		eye.disable_3d = true
 		for n in 6000:
-			tour._stand(game, place[0], place[1])
+			tour._stand(game, from, mid)
 			var q := _of(id)
 			if q.is_empty() or q["over"] or float(q["t"]) >= t:
 				break
@@ -641,15 +681,20 @@ func _double_film() -> void:
 			_listens(id)
 			await game.get_tree().process_frame
 		eye.disable_3d = false
-		for k in 6:
-			tour._stand(game, place[0], place[1])
+		for i in 6:
+			tour._stand(game, from, mid)
+			cam.fov = float(game.args.get("fov", "62"))
 			await game.get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		pics.append(eye.get_texture().get_image())
 		d._because("a picture at %.1f s: %s; %s" % [float(_of(id).get("t", -1.0)), _of(id).get("words", "it is over"), w.works_second(lot)])
-	works.sheet_of(pics, 1, 4).save_png(String(game.args.get("out", "/tmp/double.png")))
+	cam.fov = fov
 	for l: String in heard:
 		d._because(l)
 	game.hud.visible = true
+	w.live(true, _fast())
+	await _until(id, func(): return _of(id).is_empty() or _of(id)["over"], 60.0)
+	var it := int(_of(id).get("copy", 0))
 	w.live(true, 1.0)
-	d._check("there is a sheet with %d of them" % pics.size(), pics.size() == times.size())
+	await _done_with([id, it])
+	return pics

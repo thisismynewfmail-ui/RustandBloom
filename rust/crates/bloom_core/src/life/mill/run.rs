@@ -382,7 +382,8 @@ impl Society {
         self.what_there_is_to_be_said(l, g, s, &mut v);
         m.works.varies(g, s, &mut v);
         if v.is_empty() { return; }
-        let hand = self.hand_at(l, g, s);
+        // (the copyist runs by itself. But whoever has nothing to do on that floor comes over for it: `copies`)
+        let hand = if post.id == "copyist" { self.who_minds_it(l, s) } else { self.hand_at(l, g, s) };
         let Some(m) = self.works.mills.at(l) else { return };
         let (last, rules) = (m.works.did_last(s).to_string(), m.works.rules);
         let who = |o: &Offer| o.toks.first().and_then(|t| m.works.flow.get(*t)).and_then(|t| t.c.who()).unwrap_or(0);
