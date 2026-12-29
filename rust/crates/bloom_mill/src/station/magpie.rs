@@ -45,7 +45,7 @@ pub const LINES: &[Line] = &[
     l(Voice::Staff, "looks", Temper::Fond, "Look at her. Isn't she something, when she's looking?"),
     l(Voice::Staff, "looks", Temper::Sour, "Let her look. It's quicker."),
     l(Voice::Staff, "looks", Temper::Soft, "She only looks. It's only the looking, now."),
-    l(Voice::Staff, "looks", Temper::Keen, "Watch her head go! Watch!"),
+    l(Voice::Staff, "looks", Temper::Keen, "Look how quick she is! Look!"),
     l(Voice::Staff, "there", Temper::Any, "There. She's found it."),
     l(Voice::Staff, "there", Temper::Exact, "One."),
     l(Voice::Staff, "there", Temper::Fond, "Clever bird."),
@@ -56,7 +56,7 @@ pub const LINES: &[Line] = &[
     l(Voice::Staff, "once_more", Temper::Exact, "One more. She isn't wrong."),
     l(Voice::Staff, "once_more", Temper::Fond, "Did you think she'd forgotten it?"),
     l(Voice::Staff, "once_more", Temper::Sour, "There's always one more."),
-    l(Voice::Staff, "once_more", Temper::Soft, "You should have let her have it at once."),
+    l(Voice::Staff, "once_more", Temper::Soft, "You should have given it up at once."),
     l(Voice::Staff, "once_more", Temper::Keen, "I knew it! I knew there was one more!"),
     l(Voice::Staff, "nothing", Temper::Any, "Nothing. She'll sulk all evening."),
     l(Voice::Staff, "nothing", Temper::Exact, "Nil. Next."),
@@ -88,7 +88,7 @@ pub const LINES: &[Line] = &[
     l(Voice::Staff, "back", Temper::Sour, "This is going to take all night."),
     l(Voice::Staff, "back", Temper::Soft, "You're getting them back. You really are."),
     l(Voice::Staff, "back", Temper::Keen, "Not that one. Not that one. That one!"),
-    l(Voice::Victim, "here", Temper::Any, "It's looking at my pocket."),
+    l(Voice::Victim, "here", Temper::Any, "It's looking at my things."),
     l(Voice::Victim, "here", Temper::Any, "That isn't an eye. That's for looking at watches."),
     l(Voice::Victim, "here", Temper::Any, "Hello, bird."),
     l(Voice::Victim, "here", Temper::Any, "It has knives. It's all knives."),
@@ -103,7 +103,7 @@ pub const LINES: &[Line] = &[
     l(Voice::Victim, "here", Temper::Warns, "Keep your hands off your pockets. That's how it knows which one."),
     l(Voice::Victim, "here", Temper::Warns, "Don't look at what you've got. It watches where you look."),
     l(Voice::Victim, "here", Temper::Proud, "I have nothing that would interest you."),
-    l(Voice::Victim, "here", Temper::Proud, "Stare as long as you like. I was brought up not to."),
+    l(Voice::Victim, "here", Temper::Proud, "Stare if you must. I was brought up not to."),
     l(Voice::Victim, "here", Temper::Numb, "It's only looking. Let it look."),
     l(Voice::Victim, "here", Temper::Numb, "It knows already. It's only making sure."),
     l(Voice::Victim, "dear", Temper::Any, "Not that."),
@@ -144,7 +144,7 @@ pub const LINES: &[Line] = &[
     l(Voice::Victim, "gone", Temper::Numb, "Nothing left to look at."),
     l(Voice::Victim, "gone", Temper::Numb, "Empty. All right."),
     l(Voice::Victim, "nothing", Temper::Any, "I've nothing. I told the other one. I've nothing."),
-    l(Voice::Victim, "nothing", Temper::Any, "Look all you like."),
+    l(Voice::Victim, "nothing", Temper::Any, "Go on, look. There's nothing there."),
     l(Voice::Victim, "nothing", Temper::Pleads, "There's nothing there. Please believe it."),
     l(Voice::Victim, "nothing", Temper::Bargains, "If I had anything, you could have it."),
     l(Voice::Victim, "nothing", Temper::Fights, "Nothing! Nothing! Are you deaf as well?"),
@@ -161,8 +161,8 @@ pub const LINES: &[Line] = &[
     l(Voice::Victim, "crown", Temper::Warns, "Hands up! Get your hands away from your pockets!"),
     l(Voice::Victim, "crown", Temper::Proud, "How very elaborate, for small change."),
     l(Voice::Victim, "crown", Temper::Numb, "Here it comes."),
-    l(Voice::Victim, "pulls", Temper::Any, "It's moving. It's moving in my pocket."),
-    l(Voice::Victim, "pulls", Temper::Any, "It's standing up by itself!"),
+    l(Voice::Victim, "pulls", Temper::Any, "My things are moving. By themselves."),
+    l(Voice::Victim, "pulls", Temper::Any, "Did you see that? It moved!"),
     l(Voice::Victim, "pulls", Temper::Pleads, "Make it stop. Please, make it stop."),
     l(Voice::Victim, "pulls", Temper::Bargains, "All right! All right, take it!"),
     l(Voice::Victim, "pulls", Temper::Fights, "Oh no, you don't!"),
@@ -198,7 +198,7 @@ pub const LINES: &[Line] = &[
     l(Voice::Victim, "back", Temper::Warns, "Put it away quickly. It's looking at it again."),
     l(Voice::Victim, "back", Temper::Proud, "I should think so, too."),
     l(Voice::Victim, "back", Temper::Numb, "What would I do with it now?"),
-    l(Voice::Watcher, "watches", Temper::Any, "Have you got anything on you?"),
+    l(Voice::Watcher, "watches", Temper::Any, "Have you brought anything with you?"),
     l(Voice::Watcher, "watches", Temper::Any, "Look at it looking."),
     l(Voice::Watcher, "watches", Temper::Any, "It likes that one."),
     l(Voice::Watcher, "watches", Temper::Any, "They say it knows what you'd save from a fire."),
@@ -357,6 +357,10 @@ fn bauble(k: &mut Bench, name: &str, at: P3, n: usize, brass: Stuff) {
     });
 }
 
+/// A place in the frame of the umbrella: at that angle, so far out, so high.
+fn at_rib(a: f32, r: f32, y: f32) -> Vec3 {
+    Vec3::new(a.cos() * r, y, a.sin() * r)
+}
 /// Of wire, umbrella ribs, spoons, spectacles; and in it, on it, over the rim of it, everything else.
 fn nest(k: &mut Bench, s: &Spec, _bone: Stuff, brass: Stuff) {
     let mut d = k.dice.fork("nest");
@@ -399,6 +403,41 @@ fn nest(k: &mut Bench, s: &Spec, _bone: Stuff, brass: Stuff) {
         for i in 0..6 { let a = i as f32 / 6.0 * TAU; k.beam([a.cos() * 0.056, 0.026, a.sin() * 0.056], [a.cos() * 0.074, 0.172, a.sin() * 0.074], 0.008, 0.008, S::IRON); }
         k.lathe([0.0, 0.168, 0.0], [0.0, 1.0, 0.0], &[[0.090, 0.0], [0.050, 0.050], [0.016, 0.070], [0.020, 0.090]], 6, brass);
         k.lamp([0.05, 0.16, -0.16], if s.house == 1 { [0.60, 0.80, 1.0] } else { [1.0, 0.74, 0.36] }, 2.6);
+    }));
+    // ---- and the pride of it, that is another one in each of the three: a cage, in which somebody kept a bird; an umbrella, that has lost its silk; the horn of a gramophone
+    k.on(m, |k| k.within(Affine3A::from_translation(Vec3::new(0.82, hill(0.70) - 0.04, 0.10)), |k| match s.variant % 3 {
+        0 => k.within(Affine3A::from_rotation_z(-0.20) * Affine3A::from_rotation_x(-0.10) * Affine3A::from_scale(Vec3::splat(1.45)), |k| {
+            k.lathe([0.0, 0.0, 0.0], [0.0, 1.0, 0.0], &[[0.150, 0.0], [0.165, 0.010], [0.165, 0.035], [0.140, 0.045]], 12, brass);
+            for i in 0..12 {
+                let a = i as f32 / 12.0 * TAU;
+                // (the door of it stands open, on the side from which one looks)
+                if i == 9 { continue; }
+                let (x, z) = (a.cos() * 0.148, a.sin() * 0.148);
+                k.gut(&[(Vec3::new(x, 0.03, z), 0.0042), (Vec3::new(x, 0.30, z), 0.0042), (Vec3::new(x * 0.72, 0.405, z * 0.72), 0.0042), (Vec3::new(x * 0.10, 0.452, z * 0.10), 0.0042)], 4, brass);
+            }
+            k.lathe([0.0, 0.180, 0.0], [0.0, 1.0, 0.0], &[[0.146, 0.0], [0.153, 0.004], [0.146, 0.009]], 12, brass);
+            k.lathe([0.0, 0.445, 0.0], [0.0, 1.0, 0.0], &[[0.020, 0.0], [0.026, 0.012], [0.010, 0.030], [0.016, 0.046], [0.006, 0.060]], 7, brass);
+            k.beam([-0.140, 0.20, 0.0], [0.140, 0.20, 0.0], 0.010, 0.010, S::HIDE);
+            k.cube_r([0.075, 0.13, -0.205], [0.004, 0.15, 0.075], [0.0, 24.0, 0.0], S::STEEL);
+        }),
+        1 => k.within(Affine3A::from_rotation_z(0.16) * Affine3A::from_rotation_x(-0.10) * Affine3A::from_scale(Vec3::splat(1.15)), |k| {
+            k.tube([0.0, -0.05, 0.0], [0.0, 0.78, 0.0], 0.008, 6, S::STEEL);
+            k.lathe([0.0, 0.765, 0.0], [0.0, 1.0, 0.0], &[[0.018, 0.0], [0.022, 0.014], [0.010, 0.026], [0.004, 0.075]], 7, brass);
+            k.lathe([0.0, 0.400, 0.0], [0.0, 1.0, 0.0], &[[0.016, 0.0], [0.020, 0.010], [0.016, 0.050]], 7, brass);
+            for i in 0..8 {
+                let a = i as f32 / 8.0 * TAU + 0.2;
+                let at = |r: f32, y: f32| at_rib(a, r, y);
+                // (two of its ribs have turned round in some storm)
+                let up = if i == 2 || i == 5 { 0.34 } else { 0.0 };
+                k.gut(&[(at(0.012, 0.775), 0.0050), (at(0.21, 0.735 + up * 0.35), 0.0045), (at(0.37, 0.600 + up), 0.0040), (at(0.42, 0.505 + up * 1.4), 0.0055)], 4, S::STEEL);
+                k.beam(at(0.018, 0.425).into(), at(0.21, 0.735 + up * 0.35).into(), 0.005, 0.005, S::STEEL);
+            }
+            // what is left of the silk
+            k.quad([at_rib(0.2, 0.012, 0.770), at_rib(0.2, 0.30, 0.665), at_rib(0.985, 0.24, 0.705), at_rib(0.985, 0.012, 0.770)], None, S::HIDE.lit(0.4));
+        }),
+        _ => k.within(Affine3A::from_rotation_z(-0.30) * Affine3A::from_rotation_x(-0.62) * Affine3A::from_scale(Vec3::splat(1.30)), |k| {
+            k.vessel([0.0; 3], &[[0.024, 0.0], [0.030, 0.12], [0.046, 0.24], [0.078, 0.35], [0.132, 0.44], [0.205, 0.500], [0.262, 0.525]], 0.010, 14, brass, S::PLATE_DARK);
+        }),
     }));
     // ---- and layer upon layer: the more, the longer it has been at it
     for (j, name) in LAYERS.into_iter().enumerate() {
@@ -628,7 +667,7 @@ fn habit(rig: &Rig, s: &Spec, p: &mut Pose, n: &Now) {
     let seed = n.seed as u64;
     let c = n.clock;
     plate::habit(rig, p, n);
-    idle::knows(rig, p, n, [[-1.6, 0.9, -2.2], [1.6, 2.6, -1.4]]);
+    idle::knows(rig, p, n, [[-1.05, 1.2, -1.95], [1.05, 2.4, -1.4]]);
     // ---- as full as it is
     let full = 0.30 + 0.70 * n.state.clamp(0.0, 1.0);
     p.grow[rig.bone("mound") as usize].y = 0.55 + 0.45 * full;

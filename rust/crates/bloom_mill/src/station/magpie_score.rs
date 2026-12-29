@@ -61,6 +61,8 @@ struct Bird<'a> {
     next: f32,
     said: f32,
     fights: f32,
+    /// it is laid over whatever it is about already ([`notice`]): only the head is told where it is, and all the rest how far from where it was
+    over: bool,
 }
 
 pub fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
@@ -104,6 +106,34 @@ impl<'a> Bird<'a> {
         let (head, bird, jaw, neck) = (part("head"), part("bird"), part("jaw"), rig.cord("neck"));
         s.pays(rig, neck, 0.0, 0.0, super::magpie::neck(RESTS), Ease::Line);
         s.rides(rig, head, 0.0, 0.0, Spot::at(HEAD), Quat::IDENTITY, Ease::Line, [0.0; 3]);
+        Self::rests(s, rig);
+        s.mine(part("limb"));
+        s.set(part("limb"), Dof::RY, LEFT);
+        for n in ["cable", "current"] { s.pays(rig, rig.cord(n), 0.0, 0.0, 0.0, Ease::Line); }
+        // (the lamp in the crown is out)
+        for (i, l) in rig.lamps.iter().enumerate() { if l.bone == part("crown") { s.mine_lamp(i); s.lamp(i, 0.0, 0.01, 0.04); } }
+        s.mine_lamp(throat(rig));
+        s.lamp(throat(rig), 0.0, 0.01, 0.0);
+        // ---- what they have, and in which pocket. Whoever has said nothing has it in the one or the other
+        let mut pocket = [vec![], vec![]];
+        for (i, q) in j.things.iter().enumerate().filter(|(_, q)| q.there()) {
+            let w = match q.from { from::POCKET_L | from::HAND_L | from::ARM_L | from::SHIN_L => 0, from::POCKET_R | from::HAND_R | from::ARM_R | from::SHIN_R | from::FIST => 1, _ => s.dice.below(2) };
+            pocket[w].push(i as u8);
+        }
+        let n = (pocket[0].len() + pocket[1].len()) as f32;
+        Bird { rig, j, p: Plate::of(rig), k: Plate::big(j), pace: (0.80 + 0.35 * j.cruel) * (1.12 - 0.055 * n).clamp(0.66, 1.0), head, bird, jaw, neck, t: 0.0, at: HEAD.into(), q: Quat::IDENTITY, x: BIRD[0], round: SITS, sits: 0.0, has: None, own: None, pocket, next: 0.0, said: -9.0, fights: if j.awake { j.fight } else { 0.0 }, over: false }
+    }
+    /// For something that is laid over what it is doing already.
+    fn over(s: &mut Score, rig: &'a Rig, j: &'a Job) -> Bird<'a> {
+        let (head, bird, jaw, neck_) = (rig.bone("head"), rig.bone("bird"), rig.bone("jaw"), rig.cord("neck"));
+        s.rides(rig, head, 0.0, 0.0, Spot::at(HEAD), Quat::IDENTITY, Ease::Line, [0.0; 3]);
+        s.pays(rig, neck_, 0.0, 0.0, neck(RESTS), Ease::Line);
+        Bird { rig, j, p: Plate::of(rig), k: 1.0, pace: 0.9, head, bird, jaw, neck: neck_, t: 0.0, at: HEAD.into(), q: Quat::IDENTITY, x: BIRD[0], round: SITS, sits: 0.0, has: None, own: None, pocket: [vec![], vec![]], next: 0.0, said: -9.0, fights: 0.0, over: true }
+    }
+    /// How it sits as it begins: as the habit has it (`magpie::rests`).
+    fn rests(s: &mut Score, rig: &Rig) {
+        let part = |n: &str| rig.bone(n);
+        let (bird, jaw) = (part("bird"), part("jaw"));
         for (leg, x) in [("leg.r", 1.0f32), ("leg.l", -1.0)] { let a = rig.arm(leg); s.rests(a, claw_at(BIRD[0], x, 0.0), Way::DOWN); s.rolled(a, 180.0); }
         s.mine(bird);
         s.set(bird, Dof::RY, SITS);
@@ -119,21 +149,6 @@ impl<'a> Bird<'a> {
         for i in 0..TAIL { let f = part(&format!("tail{i}")); s.mine(f); s.set(f, Dof::RY, (i as f32 - 3.0) * 1.6); }
         for i in 0..5 { let f = part(&format!("crest{i}")); s.mine(f); s.set(f, Dof::RX, 24.0 + 3.0 * i as f32); }
         for (i, a) in AWAY.into_iter().enumerate() { let f = part(&format!("lens{i}")); s.mine(f); s.set(f, Dof::RX, a); }
-        s.mine(part("limb"));
-        s.set(part("limb"), Dof::RY, LEFT);
-        for n in ["cable", "current"] { s.pays(rig, rig.cord(n), 0.0, 0.0, 0.0, Ease::Line); }
-        // (the lamp in the crown is out)
-        for (i, l) in rig.lamps.iter().enumerate() { if l.bone == part("crown") { s.mine_lamp(i); s.lamp(i, 0.0, 0.01, 0.04); } }
-        s.mine_lamp(throat(rig));
-        s.lamp(throat(rig), 0.0, 0.01, 0.0);
-        // ---- what they have, and in which pocket. Whoever has said nothing has it in the one or the other
-        let mut pocket = [vec![], vec![]];
-        for (i, q) in j.things.iter().enumerate().filter(|(_, q)| q.there()) {
-            let w = match q.from { from::POCKET_L | from::HAND_L | from::ARM_L | from::SHIN_L => 0, from::POCKET_R | from::HAND_R | from::ARM_R | from::SHIN_R | from::FIST => 1, _ => s.dice.below(2) };
-            pocket[w].push(i as u8);
-        }
-        let n = (pocket[0].len() + pocket[1].len()) as f32;
-        Bird { rig, j, p: Plate::of(rig), k: Plate::big(j), pace: (0.80 + 0.35 * j.cruel) * (1.12 - 0.055 * n).clamp(0.66, 1.0), head, bird, jaw, neck, t: 0.0, at: HEAD.into(), q: Quat::IDENTITY, x: BIRD[0], round: SITS, sits: 0.0, has: None, own: None, pocket, next: 0.0, said: -9.0, fights: if j.awake { j.fight } else { 0.0 } }
     }
     fn part(&self, n: &str) -> Id {
         self.rig.bone(n)
@@ -189,6 +204,15 @@ impl<'a> Bird<'a> {
         let q = beak(d, tilt);
         (tip - q * Vec3::from(TIP), q)
     }
+    /// The same at a pocket of theirs: its glass is on the side away from them, and the neck comes over their shoulder from behind.
+    fn at_pocket(&self, w: usize, tip: Vec3, d: Vec3, tilt: f32) -> (Vec3, Quat) {
+        if w == 0 { return self.tip_at(tip, d, tilt); }
+        let z = -d.normalize();
+        let out = Vec3::new(0.85, 0.0, -0.53);
+        let x = (out - z * out.dot(z)).normalize();
+        let q = Quat::from_mat3(&Mat3::from_cols(x, z.cross(x), z)) * Quat::from_rotation_z(tilt.to_radians());
+        (tip - q * Vec3::from(TIP), q)
+    }
     /// It looks at a place with its glass, from so far off: from which side, and which way its beak goes meanwhile.
     fn eyes(&self, to: Vec3, from: Vec3, far: f32, f: Vec3) -> (Vec3, Quat) {
         let d = (to - from).normalize_or(Vec3::NEG_Z);
@@ -197,17 +221,17 @@ impl<'a> Bird<'a> {
     }
     /// The beak: so many degrees open.
     fn opens(&self, s: &mut Score, t: f32, secs: f32, deg: f32) {
-        s.go(self.jaw, Dof::RX, t, secs, 1.0 - deg, if deg > 3.0 { Ease::Out } else { Ease::Hit });
+        s.go(self.jaw, Dof::RX, t, secs, if self.over { -deg } else { 1.0 - deg }, if deg > 3.0 { Ease::Out } else { Ease::Hit });
     }
     fn crest(&self, s: &mut Score, t: f32, up: bool) {
-        for i in 0..5 { let f = self.part(&format!("crest{i}")); s.go(f, Dof::RX, t + 0.02 * i as f32, 0.12, if up { -52.0 + 12.0 * i as f32 } else { 24.0 + 3.0 * i as f32 }, if up { Ease::Snap } else { Ease::Soft }); }
+        for i in 0..5 { let (f, down) = (self.part(&format!("crest{i}")), 24.0 + 3.0 * i as f32); s.go(f, Dof::RX, t + 0.02 * i as f32, 0.12, if up { -52.0 + 12.0 * i as f32 } else { down } - if self.over { down } else { 0.0 }, if up { Ease::Snap } else { Ease::Soft }); }
         if up { s.sound(t, "arm.mill.blade", Spot::On(self.head, Vec3::ZERO), 0.22, 1.7); }
     }
     /// One of the glasses is swung before the eye, or away from it.
     fn lens(&self, s: &mut Score, t: f32, i: usize, before: bool) {
         const TO: [f32; 3] = [128.4, 54.0, -26.3];
         let f = self.part(&format!("lens{i}"));
-        s.go(f, Dof::RX, t, 0.10, if before { TO[i] } else { AWAY[i] }, Ease::Hit);
+        s.go(f, Dof::RX, t, 0.10, if before { TO[i] } else { AWAY[i] } - if self.over { AWAY[i] } else { 0.0 }, Ease::Hit);
         s.sound(t + 0.09, "arm.mill.lens", Spot::On(self.head, GLASS.into()), 0.42, 1.0 + 0.14 * i as f32);
     }
     /// The wings, 0 shut .. 1 as wide as they go, every knife in them to be seen; the tail opens with them.
@@ -306,6 +330,10 @@ impl<'a> Bird<'a> {
         let x = [-1.0f32, 1.0][w];
         self.sees(s, t, Spot::On(self.p.plate, Vec3::new(0.46 * x, 0.90, -0.48) * self.k));
     }
+    /// They look up at what it does with it, as far as one can turn one's head for that.
+    fn up_there(&self, s: &mut Score, t: f32) {
+        self.sees(s, t, Spot::At(Vec3::new(self.aside() * 0.80, 2.05 + 0.45 * self.k, -1.45)));
+    }
     /// Their arm on that side is held away from the pocket, or over it; or it hangs.
     fn arm(&self, s: &mut Score, t: f32, secs: f32, w: usize, how: Option<P3>) {
         if self.j.has & [Part::ArmL, Part::ArmR][w].bit() == 0 { return; }
@@ -362,7 +390,8 @@ impl<'a> Bird<'a> {
         let from = face + Vec3::new(0.34 * side, 0.20, -0.95);
         let (at, q) = self.eyes(face, from, 0.62, Vec3::new(-0.55 * side, -0.55, 0.35));
         self.leans(s, self.t, secs, 10.0, 0.0);
-        self.flies(s, secs, at, q, Ease::Soft, [0.55 * side, 0.25, -0.10]);
+        // (round their head, however large it is)
+        self.flies(s, secs, at, q, Ease::Soft, [0.55 * side * self.k.max(1.0).powi(2), 0.25, -0.10]);
     }
 
     // ------------------------------------------------------------- what it does with somebody
@@ -386,26 +415,26 @@ impl<'a> Bird<'a> {
         let d = Vec3::new(-0.34 * x, -0.93, 0.06 + s.dice.range(-0.06, 0.06)).normalize();
         self.arm(s, self.t - 0.1, 0.35, w, Some([0.46, 0.98, -0.20]));
         let tilt = s.dice.range(-14.0, 14.0);
-        let (o, q) = self.tip_at(at - d * 0.26, d, tilt);
+        let (o, q) = self.at_pocket(w, at - d * 0.26, d, tilt);
         self.flies(s, 0.20 * quick, o, q, Ease::Soft, [0.10 * x, 0.05, 0.0]);
         self.opens(s, self.t - 0.05, 0.08, 15.0);
         self.waits(s, 0.10 + 0.12 * quick);
         s.cue(self.t, What::Dread(0.07));
-        let (o, q) = self.tip_at(at + d * 0.045, d, tilt);
+        let (o, q) = self.at_pocket(w, at + d * 0.045, d, tilt);
         self.flies(s, 0.085, o, q, Ease::In, [0.0; 3]);
         self.opens(s, self.t, 0.05, self.gape(i));
         s.sound(self.t, "arm.mill.peck", Spot::At(at), 0.6, s.dice.clone().range(0.9, 1.15));
         // it does not come at once
         for _ in 0..1 + (self.fights > 0.6) as usize {
-            let (o, q) = self.tip_at(at - d * 0.03, d, tilt);
+            let (o, q) = self.at_pocket(w, at - d * 0.03, d, tilt);
             self.flies(s, 0.10, o, q, Ease::Out, [0.0; 3]);
-            let (o, q) = self.tip_at(at + d * 0.020, d, tilt);
+            let (o, q) = self.at_pocket(w, at + d * 0.020, d, tilt);
             self.flies(s, 0.10, o, q, Ease::Soft, [0.0; 3]);
         }
         self.grabs(s, i, self.t, 0.02);
         s.size(i, self.t + 0.02, 0.14, 1.0, Ease::Line);
         let up = at + Vec3::new(0.26 * x, 0.42, -0.10);
-        let (o, q) = self.tip_at(up, Vec3::new(-0.45 * x, -0.70, -0.35), tilt);
+        let (o, q) = self.at_pocket(w, up, Vec3::new(-0.45 * x, -0.70, -0.35), tilt);
         self.flies(s, 0.24, o, q, Ease::Out, [0.08 * x, 0.0, 0.0]);
         s.deed(self.t - 0.03, Deed::Take(i));
         s.sound(self.t - 0.10, "arm.mill.key", Spot::On(self.head, TIP.into()), 0.4, 1.2);
@@ -470,7 +499,7 @@ impl<'a> Bird<'a> {
             s.lay(i, self.t, up * 0.5, Spot::On(self.head, o), r * Quat::from_rotation_x(3.0) * turn, Ease::Line, [0.0, high * 0.75, 0.0]);
             s.lay(i, self.t + up * 0.5, up * 0.5, Spot::On(self.head, o), r, Ease::Line, [0.0, high * 0.75, 0.0]);
             s.sound(self.t, "arm.mill.glint", Spot::On(self.head, TIP.into()), 0.4, 1.0 + 0.1 * n as f32);
-            self.sees(s, self.t, Spot::Thing(i, Vec3::ZERO));
+            self.up_there(s, self.t);
             self.flies(s, up * 0.5, base + Vec3::new(0.0, -0.05, 0.02), q, Ease::Soft, [0.0; 3]);
             self.flies(s, up * 0.5, base, q, Ease::Soft, [0.0; 3]);
             self.has = Some((i_, how));
@@ -516,7 +545,7 @@ impl<'a> Bird<'a> {
         self.opens(s, self.t, 0.08, 14.0);
         self.waits(s, 0.10);
         let mut side = 1.0f32;
-        self.sees(s, self.t, Spot::Thing(i, Vec3::ZERO));
+        self.up_there(s, self.t);
         for n in 0..2 + s.dice.below(2) {
             let (o, q) = self.eyes(hold, hold + Vec3::new(-0.55 * side, 0.35, -0.55), 0.27 - 0.03 * n as f32, Vec3::new(0.5 * side, -0.3, 0.6));
             self.flies(s, 0.17, o, q, Ease::Snap, [0.0, 0.05, -0.08]);
@@ -544,7 +573,7 @@ impl<'a> Bird<'a> {
         let d = |x: f32| Vec3::new(-0.30 * x, -0.25, 0.60);
         let (o, q) = self.tip_at(face + Vec3::new(0.10 * side, 0.06, 0.0), d(side), 10.0 * side);
         self.leans(s, self.t, 0.4, 14.0, 0.0);
-        self.flies(s, 0.46 * self.pace, o, q, Ease::Soft, [0.55 * side, 0.20, -0.20]);
+        self.flies(s, 0.46 * self.pace, o, q, Ease::Soft, [0.55 * side * self.k.max(1.0).powi(2), 0.20, -0.20]);
         self.sees(s, self.t - 0.2, Spot::Thing(i, Vec3::ZERO));
         self.answers(s, self.t + 0.1, if self.thing(i).dear > 130 { "dear" } else { "mine" });
         for n in 0..2 {
@@ -672,7 +701,7 @@ impl<'a> Bird<'a> {
         s.lay(i, far, 0.14, Spot::At(end - Vec3::X * 0.04), yaw(-50.0 * side) * turn, Ease::Line, [0.0, 0.05, 0.0]);
         s.sound(t, "arm.mill.glint", Spot::On(self.head, TIP.into()), 0.35, 1.2);
         self.out(s, i, far + 0.15, at);
-        self.sees(s, t, Spot::Thing(i, Vec3::ZERO));
+        self.up_there(s, t);
         self.flies(s, 0.16, Vec3::new(self.x, 2.95, -0.62), beak(Vec3::new(-0.2 * side, -0.05, -1.0), 0.0), Ease::Snap, [0.0; 3]);
         self.opens(s, self.t, 0.08, 0.0);
         far + 0.15
@@ -755,7 +784,7 @@ impl<'a> Bird<'a> {
             let how = loop { let h = s.dice.below(6); if h != last { break h; } };
             last = how;
             if quick > 0.9 || s.dice.chance(0.35) { self.plays(s, how); }
-            end = if quick > 0.9 && s.dice.chance(0.62) { let g = s.dice.chance(0.4); self.gives_up(s, g) } else { self.flicks(s) };
+            end = if quick > 0.9 && how != 5 && s.dice.chance(0.62) { let g = s.dice.chance(0.4); self.gives_up(s, g) } else { self.flicks(s) };
         }
         // ---- is that all?
         self.waits(s, 0.15);
@@ -777,9 +806,9 @@ impl<'a> Bird<'a> {
         self.flies(s, 0.16, o, q, Ease::Snap, [0.0; 3]);
         self.waits(s, 0.40 * self.pace);
         for n in 0..2 {
-            let (o, q) = self.tip_at(at - d * 0.16, d, 0.0);
+            let (o, q) = self.at_pocket(w, at - d * 0.16, d, 0.0);
             self.flies(s, if n == 0 { 0.18 } else { 0.10 }, o, q, Ease::Soft, [0.0; 3]);
-            let (o, q) = self.tip_at(at - d * 0.012, d, 0.0);
+            let (o, q) = self.at_pocket(w, at - d * 0.012, d, 0.0);
             self.flies(s, 0.07, o, q, Ease::In, [0.0; 3]);
             s.sound(self.t, "arm.mill.knuckle", Spot::At(at), 0.45, 1.2);
             s.cue(self.t, What::Hurt(0.06));
@@ -787,7 +816,7 @@ impl<'a> Bird<'a> {
         self.arm(s, self.t + 0.05, 0.25, w, Some([0.46, 0.98, -0.20]));
         s.fist(0, w, self.t + 0.05, 0.2, None);
         self.answers(s, self.t + 0.1, "mine");
-        let (o, q) = self.tip_at(at - d * 0.30, d, 0.0);
+        let (o, q) = self.at_pocket(w, at - d * 0.30, d, 0.0);
         self.flies(s, 0.20, o, q, Ease::Out, [0.0; 3]);
         self.waits(s, 0.15);
     }
@@ -801,7 +830,7 @@ impl<'a> Bird<'a> {
                 let at = self.pocket_at(w);
                 let d = Vec3::new(-0.40 * x, -0.90, 0.05);
                 self.arm(s, self.t - 0.1, 0.35, w, Some([0.46, 0.98, -0.20]));
-                for m in 0..2 { let (o, q) = self.tip_at(at - d * 0.18, d, 0.0); self.flies(s, if m == 0 { 0.2 } else { 0.1 }, o, q, Ease::Soft, [0.0; 3]); let (o, q) = self.tip_at(at - d * 0.01, d, 0.0); self.flies(s, 0.08, o, q, Ease::In, [0.0; 3]); s.sound(self.t, "arm.mill.felt", Spot::At(at), 0.4, 1.2); }
+                for m in 0..2 { let (o, q) = self.at_pocket(w, at - d * 0.18, d, 0.0); self.flies(s, if m == 0 { 0.2 } else { 0.1 }, o, q, Ease::Soft, [0.0; 3]); let (o, q) = self.at_pocket(w, at - d * 0.01, d, 0.0); self.flies(s, 0.08, o, q, Ease::In, [0.0; 3]); s.sound(self.t, "arm.mill.felt", Spot::At(at), 0.4, 1.2); }
                 self.arm(s, self.t + 0.4, 0.6, w, None);
             }
         }
@@ -1062,7 +1091,7 @@ impl<'a> Bird<'a> {
             self.flies(s, 0.42, Vec3::new(self.x, 3.22, -0.70), beak(Vec3::new(0.0, 0.42, -0.9), 0.0), Ease::Soft, [0.0, 0.2, -0.25]);
             self.spreads(s, self.t - 0.25, 0.32, 1.0, Ease::Snap);
             self.tail(s, self.t - 0.25, 0.30, -38.0);
-            self.sees(s, self.t, Spot::Thing(i, Vec3::ZERO));
+            self.up_there(s, self.t);
             self.waits(s, 0.9 * self.pace);
             self.spreads(s, self.t, 0.40, 0.0, Ease::Soft);
             self.tail(s, self.t, 0.40, 22.0);
@@ -1121,7 +1150,7 @@ impl<'a> Bird<'a> {
             let face = self.face(0.62);
             let (o, q) = self.tip_at(face + Vec3::new(0.05 * side, 0.02, 0.0), Vec3::new(-0.62 * side, -0.20, 0.42), 14.0 * side);
             self.leans(s, self.t, 0.3, 12.0, 0.0);
-            self.flies(s, 0.36 * quick + 0.08, o, q, Ease::Soft, [0.50 * side, 0.15, -0.20]);
+            self.flies(s, 0.36 * quick + 0.08, o, q, Ease::Soft, [0.50 * side * self.k.max(1.0).powi(2), 0.15, -0.20]);
             self.sees(s, self.t - 0.1, Spot::Thing(i, Vec3::ZERO));
             let dear = self.thing(i).dear;
             self.waits(s, (0.30 + 0.5 * dear as f32 / 255.0) * self.pace);
@@ -1299,9 +1328,9 @@ impl<'a> Bird<'a> {
             let d = Vec3::new(-0.34 * x, -0.93, 0.05);
             self.arm(s, self.t, 0.35, w, Some([0.46, 0.98, -0.20]));
             let low = self.low(i).max(0.0);
-            let (o, q) = self.tip_at(at - d * (0.20 + low * 1.6), d, 0.0);
+            let (o, q) = self.at_pocket(w, at - d * (0.20 + low * 1.6), d, 0.0);
             self.flies(s, 0.42 * self.pace, o, q, Ease::Soft, [0.35 * x, 0.10, -0.10]);
-            let (o, q) = self.tip_at(at - d * 0.01, d, 0.0);
+            let (o, q) = self.at_pocket(w, at - d * 0.01, d, 0.0);
             self.flies(s, 0.24, o, q, Ease::Soft, [0.0; 3]);
             self.lets(s);
             let into = Spot::On(self.p.plate, Vec3::new(POCKET[0] * x * 0.9, POCKET[1] - Plate::low(self.j) - 0.05, POCKET[2]) * self.k);
@@ -1309,10 +1338,10 @@ impl<'a> Bird<'a> {
             s.size(i, self.t - 0.06, 0.13, 0.0, Ease::Line);
             s.deed(self.t + 0.06, Deed::Fit(i));
             self.opens(s, self.t, 0.08, 10.0);
-            for _ in 0..2 { let (o, q) = self.tip_at(at - d * 0.09, d, 0.0); self.flies(s, 0.10, o, q, Ease::Out, [0.0; 3]); let (o, q) = self.tip_at(at - d * 0.012, d, 0.0); self.flies(s, 0.08, o, q, Ease::In, [0.0; 3]); s.sound(self.t, "arm.mill.felt", Spot::At(at), 0.3, 1.2); }
+            for _ in 0..2 { let (o, q) = self.at_pocket(w, at - d * 0.09, d, 0.0); self.flies(s, 0.10, o, q, Ease::Out, [0.0; 3]); let (o, q) = self.at_pocket(w, at - d * 0.012, d, 0.0); self.flies(s, 0.08, o, q, Ease::In, [0.0; 3]); s.sound(self.t, "arm.mill.felt", Spot::At(at), 0.3, 1.2); }
             self.arm(s, self.t + 0.2, 0.7, w, None);
             self.crest(s, self.t, false);
-            let (o, q) = self.tip_at(at - d * 0.40, d, 0.0);
+            let (o, q) = self.at_pocket(w, at - d * 0.40, d, 0.0);
             self.flies(s, 0.16, o, q, Ease::Out, [0.08 * x, 0.0, 0.0]);
         }
         // ---- it looks at that pocket. It knows now what is in it. It has to be led away by itself
@@ -1584,10 +1613,8 @@ pub fn act(s: &mut Score, rig: &Rig, i: u64) {
 /// What it does when somebody comes near: it has seen them before they have seen it. It would like to know what they have. It would like to swap.
 pub fn notice(s: &mut Score, rig: &Rig) {
     let j = Job { tall: 1.65, has: crate::body::WHOLE, awake: true, cruel: 0.6, seed: 77, ..Default::default() };
-    let mut b = Bird::begins(s, rig, &j);
+    let mut b = Bird::over(s, rig, &j);
     b.crest(s, 0.05, true);
-    b.turns(s, 0.0, 0.25, 0.0);
-    b.leans(s, 0.1, 0.5, 14.0, 0.0);
     b.peers(s, 0.34, [0.28, 0.42, 1.15], 0.0, [0.2, -0.5, -0.2]);
     b.waits(s, 0.7);
     b.peers(s, 0.20, [-0.42, 0.16, 0.95], 0.0, [0.3, -0.9, 0.0]);
@@ -1601,19 +1628,15 @@ pub fn notice(s: &mut Score, rig: &Rig) {
     b.lens(s, b.t, 0, false);
     b.crest(s, b.t, false);
     // ---- it fetches something of its own, and holds it out to them, and looks at them past it
-    b.turns(s, b.t, 0.30, 108.0);
     b.takes_up(s, 1, -1.0);
-    b.turns(s, b.t, 0.30, 0.0);
-    b.peers(s, 0.55, [0.30, 0.30, 1.05], 0.10, [-0.6, -0.3, -0.5]);
+    b.peers(s, 0.65, [0.30, 0.30, 1.05], 0.10, [-0.6, -0.3, -0.5]);
     b.waits(s, 1.0);
     b.peers(s, 0.25, [0.10, 0.44, 0.98], 0.16, [-0.7, -0.4, -0.4]);
     b.waits(s, 1.6);
     // (no? No. It is far too good for them)
-    b.turns(s, b.t, 0.30, 108.0);
     let at = b.lies(1);
     b.puts_down(s, at, Quat::IDENTITY, -1.0);
-    b.turns(s, b.t, 0.30, 0.0);
-    b.peers(s, 0.40, [-0.30, 0.40, 1.10], 0.0, [0.4, -0.6, -0.2]);
+    b.peers(s, 0.50, [-0.30, 0.40, 1.10], 0.0, [0.4, -0.6, -0.2]);
     b.waits(s, 2.0);
 }
 

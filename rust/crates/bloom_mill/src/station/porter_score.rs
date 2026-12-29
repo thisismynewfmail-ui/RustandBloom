@@ -2094,12 +2094,19 @@ pub fn act(s: &mut Score, rig: &Rig, i: u64) {
         2 => v.knocks(s, 0.8),
         _ => v.rehearses(s, 0.8),
     }
-    match theirs {
+    // (and if that was over soon he looks whether anybody comes at all)
+    let t = v.t(R).max(v.t(L));
+    if t < 14.2 { v.looks_out(s, t + 1.0); }
+    let round = |v: &mut Porter, s: &mut Score, what: u64, t: f32| match what {
         // (the bell wants one of them)
-        0 if his != 0 => v.runs_empty(s, later),
-        1 => v.wipes(s, later),
-        _ => v.pulls_them_straight(s, later),
-    }
+        0 if his != 0 => v.runs_empty(s, t),
+        1 => v.wipes(s, t),
+        _ => v.pulls_them_straight(s, t),
+    };
+    round(&mut v, s, theirs, later);
+    // (and there is always something else to be seen to)
+    let t = (0..6).map(|a| v.t(a)).fold(0.0f32, f32::max);
+    if t < ACT - 11.0 { let next = if his == 0 { 3 - theirs.max(1) } else { (theirs + 1) % 3 }; round(&mut v, s, next, t + 0.8); }
     for a in 0..6 { if v.t(a) > 0.0 { v.hangs(s, a, 0.9); } }
     for a in [R, L] { if v.t(a) > 0.0 { let x = if a == R { 1.0 } else { -1.0 }; v.folds(s, a, 1.1, [0.2 * x, 0.0, -0.1]); } }
     s.heeds(v.part("peg"), ACT - 2.6, 1.2, None, 95.0, 16.0);
@@ -2171,6 +2178,23 @@ impl Porter<'_> {
             for b in 0..6 { self.hangs(s, b, 0.85); }
             t = e + 0.35;
         }
+    }
+    /// He looks out for them, along the way they come from, and then along the way they have gone: with a hand over the eyes that he has not got.
+    fn looks_out(&mut self, s: &mut Score, t0: f32) {
+        self.until(R, t0);
+        let q = stands(Vec3::new(-0.95, 0.14, -0.22), Vec3::new(0.05, -0.97, 0.20));
+        self.shape(s, R, t0 + 0.2, 0.5, &FLAT, Ease::Soft);
+        for (n, x) in [1.0f32, -1.0].into_iter().enumerate() {
+            let t = self.t(R);
+            self.minds(s, t + 0.1, Spot::at([2.3 * x, 1.40, -0.55]));
+            self.leans(s, t, 1.3, 0.15 * x, 0.05, 3.0, -7.0 * x, -18.0 * x);
+            let brim = Vec3::from(WAIST) + self.lean + Vec3::new(0.24 + 0.02 * x, 1.31, -0.17);
+            self.goes(s, R, if n == 0 { 1.2 } else { 1.3 }, world(brim, Quat::from_rotation_y((-14.0f32 * x).to_radians()) * q), Ease::Soft, [0.12, 0.0, -0.12]);
+            self.waits(s, R, 1.5);
+        }
+        let t = self.t(R);
+        self.minds(s, t, Spot::at([0.0, 1.5, -2.2]));
+        self.leans(s, t, 1.2, 0.0, 0.0, 0.0, 0.0, 0.0);
     }
     /// He knocks on the luggage, and puts the cap to it, and waits. Something knocks back. He puts the lid straight.
     fn knocks(&mut self, s: &mut Score, t0: f32) {
