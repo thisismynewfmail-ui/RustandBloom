@@ -67,6 +67,10 @@ pub mod throat;
 pub mod head_lamp;
 pub mod head_signal;
 pub mod undoer;
+pub mod rattle_plate;
+pub mod rattle;
+pub mod locks;
+pub mod broker;
 
 /// So small is a part that is not there just now.
 pub const GONE: f32 = 1e-4;
@@ -369,6 +373,7 @@ pub const ALL: &[Make] = &[
     head_terminal::MAKE,
     copyist::MAKE,
     picker::MAKE,
+    rattle::MAKE, locks::MAKE, broker::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
@@ -417,6 +422,9 @@ pub const SAID: &[(&str, &[Line])] = &[
     ("post", head_post::LINES),
     ("frame", head_frame::LINES),
     ("rack", head_rack::LINES),
+    ("rattle", rattle::LINES),
+    ("locks", locks::LINES),
+    ("broker", broker::LINES),
 ];
 pub fn lines(id: &str) -> &'static [Line] {
     SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)
