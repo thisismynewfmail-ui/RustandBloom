@@ -235,7 +235,7 @@ func _form(r: Rect2) -> void:
 		var not_ := "That is only asked about somebody." if who <= 0 else ("Whoever is kept is not sold." if id == "whole" and how == "keep" else "")
 		var b := Rect2(x + 26, y + 5 + k * 23, w - 26, 22)
 		# (dots from the one to the other, so that nobody says that they had not seen it)
-		_mark("tick" + id, b, t["name"], ticks.get(id, false) and not_ == "", func(): ticks[id] = not ticks.get(id, false); _done = {}; game.sound("page", 0.25), not_, _flat(t["coins"]), true)
+		_mark("tick" + id, b, t["name"], ticks.get(id, false) and (not_ == "" or not _done.is_empty()), func(): ticks[id] = not ticks.get(id, false); _done = {}; game.sound("page", 0.25), not_, _flat(t["coins"]), true)
 		k += 1
 	y += 6.0 + k * 23.0 + 8.0
 	# ---- 4: why
@@ -287,7 +287,8 @@ static func _flat(v: float) -> String:
 func _mark(id: String, b: Rect2, words: String, on: bool, fn: Callable, not_ := "", price := "", dots := false) -> void:
 	var ink: Color = _iron()["print"]
 	var dead := not_ != ""
-	Iron.box(self, Rect2(b.position + Vector2(1, 3), Vector2(16, 16)), on and not dead, house, 0.0 if dead else warm(id))
+	# (what has been signed stays as it was signed)
+	Iron.box(self, Rect2(b.position + Vector2(1, 3), Vector2(16, 16)), on and (not dead or not _done.is_empty()), house, 0.0 if dead else warm(id))
 	var room := b.size.x - 26.0 - (UI.width(price, 14, "label") + 6.0 if price != "" else 0.0)
 	UI.text(self, Vector2(b.position.x + 25, b.position.y + 16), words, 14, Color(ink, 0.38 if dead else (1.0 if on else 0.86)), "text", 0, room)
 	if price != "":

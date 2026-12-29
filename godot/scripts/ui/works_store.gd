@@ -219,6 +219,7 @@ func _boards(r: Rect2) -> void:
 			board = id
 			pick = ""
 			tried = {}
+			said = ""
 			game.sound("tick", 0.4)
 			_look(), "There is nothing under that one today." if dead else "")
 		x += b.size.x + gap

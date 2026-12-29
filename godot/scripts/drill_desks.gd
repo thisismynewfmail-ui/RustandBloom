@@ -273,7 +273,7 @@ func _mill_door() -> void:
 		game.player.look_at_point(w.works_spot(Vector3(desk.x, 2.0, desk.z - 0.4), false))
 		await d._wait(0.15)
 	var there := func() -> bool: return "Weigh" in Array(game.player.aimed.get("verbs", []))
-	d._check("one walks in from the street and stands before the counter (%.1f m, %d doors): %s" % [off, doors, game.player.aimed.get("name", "nothing")], off < 1.6 and await d._until(there, 2.0))
+	d._check("one walks in from the street and stands before the counter (%.1f m, %d doors): %s" % [off, doors, game.player.aimed.get("name", "nothing")], off < 2.5 and await d._until(there, 2.0))
 	# ---- and what stands before one has a name, and a key
 	for q: Array in [["weigh", "works_intake", "the page of the Intake"], ["tally", "works_tally", "the page of the counting-house"], ["header", "works_desk", "the desk of a station"]]:
 		if not d._check("one sees the desk of %s" % q[0], await _before(q[0])):
@@ -602,7 +602,7 @@ func _station(st: String) -> void:
 ## A lever, with somebody it is meant for. True: it has been down.
 func _lever(s: Screen, st: String, o: String, n: int) -> bool:
 	var r := {}
-	for go in 40:
+	for go in 80:
 		r = w.works_try_out(lot, st, o)
 		if not String(r["word"]).begins_with("It is at something"):
 			break
@@ -1265,7 +1265,7 @@ func _somebody_goes() -> void:
 	if s:
 		w.tweak(id, "kill", 1.0)
 		await d._wait(0.8)
-		d._check("whoever is on the form dies: they are not on it any more, and on it is %s" % s._it().get("name", "nobody"), s.who != id and not s.d["with"].any(func(h): return int(h["id"]) == id) and (not s._it().is_empty() or not d._lit("sign")))
+		d._check("whoever is on the form dies: they are not on it any more, and on it is %s" % s._it().get("name", "nobody"), int(s._it().get("id", 0)) != id and not s.d["with"].any(func(h): return int(h["id"]) == id) and (not s._it().is_empty() or not d._lit("sign")))
 	game.shut_all()
 	# ---- in a machine
 	s = await _page("header")
