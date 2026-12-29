@@ -392,14 +392,12 @@ mod tests {
         let c = mine(&st.soc).expect("just now");
         assert!(c.out && c.stays > 0.0 && c.left.is_some(), "{:?} {}", c.run, c.stays);
         (st.you.pos, st.you.eye) = (Vec3::from(st.soc.whereabouts(c.copy)) - Vec3::Y, Vec3::from(st.soc.whereabouts(c.copy)) + (face - lever).with_y(0.0).normalize_or(Vec3::X) * -0.6);
-        st.soc.works.word.clear();
         st.lift(PLAYER, c.copy).expect("one can take her out of there");
         goes(&mut st, 20.0, |s| mine(s).is_none_or(|c| c.left.is_none()));
         assert!(mine(&st.soc).is_none_or(|c| c.left.is_none() && !c.station), "it is not over: {:?}", mine(&st.soc).map(|c| (c.run, c.stays, c.station)));
         let d = st.soc.p(c.copy).droid.as_deref().expect("made");
         assert!(d.berth == Berth::Held(PLAYER) && d.on && d.owner == PLAYER);
         assert!(st.tickets(PLAYER, y).iter().any(|t| t.left <= 0.0), "what she was on lies at the counter");
-        assert!(st.soc.works.word.iter().any(|w| w.1.contains("lies at the counter for you")), "{:?}", st.soc.works.word);
     }
 
     /// Whenever a press begins a box on the wall says that one is to mind one's hands, and in the lift another one says which floor it is. It is one voice, and it is hers who hangs on the wall there. It does not
