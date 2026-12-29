@@ -67,7 +67,8 @@ a half; a fine one lies there until somebody wants it, and so does whatever came
 
 ## The bag
 
-Thirty-six places (`BAG`), of which the first nine are the belt (`BELT`). In the window:
+Thirty-six places (`BAG`), of which the first nine are the belt (`BELT`). In creative mode it opens on a page with
+[everything there is](creative-and-switches.md). In the window:
 
 | | |
 |---|---|
@@ -80,7 +81,8 @@ Thirty-six places (`BAG`), of which the first nine are the belt (`BELT`). In the
 What can be made by hand is found by laying things in the four squares (`Stage::lap`) or in the list beside them
 (`recipes`); at a bench the same window shows what that bench makes. `stack_dict` in `bloom_godot/src/play.rs` is all a
 script ever learns about a thing: name, number, grade, weight, what is in a gun and how much would go in; and which weapon it
-is, by a number that everything else about it is asked by (`tell` in `bloom_godot/src/cards.rs`).
+is, by a number that everything else about it is asked by (`tell` in `bloom_godot/src/cards.rs`). Furniture has such a number too (`look`), and so its picture is
+of that very piece: whose make it is, for which house, which copy.
 
 ## Making and mending
 
@@ -95,7 +97,8 @@ been fired once can be filled again.
 
 ## Adding to it
 
-* **An item, a recipe, a gift for new players:** the recipes in [EXTENDING](../EXTENDING.md).
+* **An item, a recipe, a gift for new players:** the recipes in [EXTENDING](../EXTENDING.md). An item is on the page with [everything there is](creative-and-switches.md) by
+  itself; where on it, says `SORTED` in `life/plenty.rs`.
 * **A use for a double click:** an arm in `use_from` in `bloom_godot/src/dash.rs`, by what kind of thing it is.
 * **A new kind of thing (`What`):** also its place in the order `Bag::tidy` puts things in, and its word in `stack_dict`.
 * **Something to do with something:** a `Verb` with its words, when it is offered in `verbs`, what it does in `with_person`,

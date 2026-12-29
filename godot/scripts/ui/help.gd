@@ -24,6 +24,7 @@ const PAGES := [
 		["news", "The lines at the left", "What has just happened. A newspaper is news, a parcel something you are given, a pistol a blow, an eye what nobody can explain, a triangle what went wrong. Below them is what people say."],
 		["aimless", "Compass and small map", "Both show home, work and whoever you keep in your thoughts. The dots are people: green you know, red are after you. The plates below say where you are and what they call you there."],
 		["lens", "The pointer", "Hold {pointer} and the pointer is free: the keys at the edges can be pressed, and everything there says what it is. With a window open it is free anyway."],
+		["cube", "Everything there is", "In creative mode ({creative}) your bag has all of it, sorted. Press a thing for a stack, or drag it where you want it. A folded corner means there is more behind it."],
 	]],
 	["People", "company", [
 		["talk", "Talk", "Press {use} at somebody, and the world waits while you talk. Press what you want to say, or type it in your own words. A number beside it is your chance that it works."],

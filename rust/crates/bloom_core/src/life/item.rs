@@ -534,6 +534,10 @@ impl Stack {
             },
         }
     }
+    /// Of a piece of furniture: whose make it is, how fine, and which copy of it, if it has ever been anywhere.
+    pub fn made(&self) -> Option<[u32; 3]> {
+        self.make.filter(|_| prop_of(self.id).is_some())
+    }
     /// What it looks like in the hand, on the ground and in a slot: the item, and how it has been cut.
     pub fn look(&self) -> u32 {
         self.id as u32 | (self.cut as u32) << 16

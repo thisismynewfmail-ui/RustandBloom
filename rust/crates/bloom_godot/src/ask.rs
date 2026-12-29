@@ -252,7 +252,9 @@ impl BloomWorld {
         let n16 = n.clamp(1, 999) as u16;
         let Some(id) = item::by_name(&name.to_string()) else { return false };
         self.stage(|st| {
-            st.give(Stack::new(id, n16.min(item::def(id).stack)));
+            // (a garment is one in particular, or nobody could put it on)
+            let s = if id >= item::WEAR0 { Stack::garment(bloom_core::body::wardrobe::Garment::make(id - item::WEAR0, 1, &mut st.rng)) } else { Stack::new(id, n16.min(item::def(id).stack)) };
+            st.give(s);
         });
         true
     }
