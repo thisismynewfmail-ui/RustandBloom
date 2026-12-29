@@ -324,17 +324,18 @@ fn where_they_are(s: &Table, seat: &Affine3A, kit: &HeadKit, stop: u8, face: &Fa
     let whole = s.option == "other";
     let mut at = [none; PIECES];
     for (i, at) in at.iter_mut().enumerate().take(copyist::PIECES).filter(|(i, _)| kit.has(*i)) {
-        // (one that is not to be finished gets what there is of it all at once: a skull with what is left of a shell on it, or a shell with what is left of its hair)
-        let goes_by = match (stop, i) { (1, 3..) => FRAME, (2, 9..) => CROWN, _ => i };
+        // (one that is not to be finished gets what there is of it all at once: a skull with what is left of a shell on it, or a shell with what is left of its hair. And its face, for which nobody holds up a brush,
+        // comes with the jaw)
+        let goes_by = match (stop, i) { (1, 3..) => FRAME, (2, 9..) => CROWN, (2 | 3, PLATE) => JAW, _ => i };
         let m = back * things[goes_by];
         let size = m.matrix3.x_axis.length();
         if size < 0.02 { continue; }
-        let book = by_the_book(s.job, i);
-        let own = on_this_one(kit, i).unwrap_or(book);
-        *at = if goes_by != i || whole { m } else if i >= CAP {
+        let book = by_the_book(s.job, goes_by);
+        let own = on_this_one(kit, goes_by).unwrap_or(book);
+        *at = if whole { m } else if goes_by >= CAP {
             // a bunch grows out of where it has its root, and that stays where it is
             Affine3A { translation: m.translation + glam::Vec3A::from((own - book) * (1.0 - size).max(0.0)), ..m }
-        } else if i > FRAME {
+        } else if goes_by > FRAME {
             // the hand has it by the place at which it has such a piece as a rule: and the nearer it comes to its own the more it is where it belongs
             let far = m.transform_point3(book).distance(book);
             let k = ((far - 0.012) / 0.12).clamp(0.0, 1.0);
