@@ -260,7 +260,8 @@ fn it_is_theirs_again_when_they_are_fetched() {
             if at.contains("Store") || at.contains("kept at broker") || at.contains(TRAY) { assert!(is.contains(&format!("({id})")) || is.contains("shelf"), "thing {n} was {at}, and is {is}: nobody has had it but them"); }
         }
         assert!(now.values().filter(|v| v.contains(&format!("({id})"))).count() >= 3, "{now:?}");
-        assert!(s.p(id).coins >= 13.9, "their money is theirs: {}", s.p(id).coins);
+        // (what is theirs belongs to whoever they belong to, as ever)
+        assert!(s.p(id).coins + s.p(by).coins > 900.0 - bill + 13.5, "their money has come back: {} and {}, for {bill}", s.p(id).coins, s.p(by).coins);
         assert!((money(&s) - coins).abs() < 0.6);
     }
 }
@@ -304,7 +305,7 @@ fn where_somebody_has_a_thing() {
     let nook = |x: &Stack| kept_in(q, x, 30.0, 0);
     let by = |x: &Stack| found_by(nook(x), x);
     let letter = Stack { text: Some("Dear me.".into()), ..Stack::new(PAPER_SHEET, 1) };
-    assert_eq!((by(&Stack::new(RIFLE, 1)), by(&Stack::new(ROPE_COIL, 9)), by(&Stack::new(COIN, 40)), by(&Stack::new(NEEDLE, 1)), by(&Stack::new(SOAP, 1)), by(&letter)), (0, 0, 1, 1, 2, 3));
+    assert_eq!((by(&Stack::new(RIFLE, 1)), by(&Stack::new(ROPE_COIL, 9)), by(&Stack::new(COIN, 4)), by(&Stack::new(NEEDLE, 1)), by(&Stack::new(SOAP, 1)), by(&letter)), (0, 0, 1, 1, 2, 3));
     assert_eq!(nook(&Stack { owner: 40, ..Stack::new(SOAP, 1) }), Nook::Hidden, "what is not theirs is hidden");
     assert_eq!(kept_in(q, &Stack::new(SOAP, 1), 30.0, SOAP), Nook::Hidden, "and so is what they have shut a hand on");
     // ---- of whoever is afraid of everybody more is hidden than of whoever is not

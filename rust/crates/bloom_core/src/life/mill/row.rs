@@ -118,7 +118,7 @@ impl Society {
         let tag = |w: &str| q.has_tag(w) as u8 as f32;
         let hand = q.droid.as_deref().is_some_and(|d| d.has(Seat::ArmL) || d.has(Seat::ArmR));
         let near = a.near.into_iter().filter(|n| *n != 0 && self.p(*n).wakeful()).map(|n| q.tie(n).map_or(0.0, |t| t.like.max(0.0))).fold(-1.0, f32::max);
-        let light = super::belongings::size_of(&h.it).max_element() < 0.16 && h.it.mass() < 1.0;
+        let light = super::belongings::in_a_fist(&h.it);
         let somebody = super::belongings::sort_of(&h.it) == sort::SOMEBODY;
         let by = self.whose_that_was(id, &h.it);
         [
@@ -201,7 +201,7 @@ impl Society {
         let q = self.p(id);
         let t = &q.nature().temper;
         let (holds_out, shuts) = ((0.15 + 0.5 * t.agree + 0.3 * t.neuro) * (1.0 - 0.6 * dear), (0.10 + 0.6 * t.neuro + 0.3 * (1.0 - t.agree)) * dear);
-        let (small, free) = (super::belongings::size_of(&h.it).max_element() < 0.16, q.hand.is_none() && q.droid.as_deref().is_some_and(|d| d.has(Seat::ArmL) || d.has(Seat::ArmR)));
+        let (small, free) = (super::belongings::in_a_fist(&h.it), q.hand.is_none() && q.droid.as_deref().is_some_and(|d| d.has(Seat::ArmL) || d.has(Seat::ArmR)));
         let hidden = self.works.mills.at(l).and_then(|m| m.inside(id)).is_some_and(|i| i.fist != 0);
         let x = r.f32();
         if free && small && h.it.id != COIN && x < 0.35 * holds_out {

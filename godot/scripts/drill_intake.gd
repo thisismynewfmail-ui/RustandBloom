@@ -5,6 +5,7 @@ extends RefCounted
 ##   bin/room timeout 900 godot --headless --path godot -- play drill=intake_row seed=5 culture=2 patience=400
 
 const FOUR := ["porter", "magpie", "rattle", "locks"]
+const THEIRS := 0xFFD00000  # what is theirs still is called something from here on (`look::THEIRS`)
 
 var d: Node  # `drill.gd`
 var game: Node
@@ -66,7 +67,10 @@ func _intake_row() -> void:
 	if not await _in_the_hall():
 		return
 	# ---- upstairs, before the counter: somebody whom one has had for a while, with what one has when one has been about for a while
-	await under._to(Vector3(8.0, 2.0, 8.0) if under._black else Vector3(8.0, 2.0, 8.0))
+	var desk: Dictionary = w.works_desk(lot, "weigh")
+	w.player_at(desk["stand"] + Vector3(0, 0.1, 0))
+	await d._until(func(): return w.frame(0.0, game.player.cam.global_position) == 0, 40.0)
+	await d._wait(0.6)
 	var id: int = w.droid_make({"class": "nandroid", "model": 0, "grade": 4, "mine": true}, w.settle(w.player_spot() + Vector3(0.6, 0.4, 0.6)))
 	if not d._check("somebody is one's own", await d._until(func(): return w.head_of(id) != Vector3.ZERO, 12.0)):
 		return
@@ -97,6 +101,11 @@ func _intake_row() -> void:
 				continue
 			var key: int = q["tok"]
 			var name := ", ".join(PackedStringArray(q.get("names", [])))
+			if key >= THEIRS:
+				# (it is in their hand yet, or in their pocket, and somebody is about to have it)
+				if q["at"] != Vector3.ZERO:
+					held[name] = true
+				continue
 			if not things.has(key):
 				things[key] = {"name": name, "way": []}
 			var v: Array = things[key]["way"]
@@ -105,7 +114,6 @@ func _intake_row() -> void:
 				v.append(here)
 			if q["at"] != Vector3.ZERO:
 				seen[key] = true
-				held[here] = true
 		if String(at) in ["on locks.receive", "in receive", "on receive.hang"]:
 			stood += 1
 			if _of(no).filter(func(q): return q["what"] == "ware" and (String(q["where"]).begins_with("row") or q["where"] == "broker" and q["how"] == "in")).is_empty() and stood > 40:
@@ -118,6 +126,7 @@ func _intake_row() -> void:
 	d._check("and have nothing with them any more: %s" % ", ".join(Array(w.works_pockets(id, -1))), Array(w.works_pockets(id, -1)).is_empty())
 	d._check("everything went along the belt: %d things of %d" % [things.size(), had.size()], things.size() >= had.size() - 1)
 	d._check("and all of it was to be seen on its way: %d of %d" % [seen.size(), things.size()], seen.size() >= things.size() - 1)
+	d._because("(while it was theirs one could see: %s)" % ", ".join(PackedStringArray(held.keys())))
 	# ---- and where it is now
 	for i in 60:
 		if _of(no).filter(func(q): return q["what"] == "ware" and q["how"] == "on").is_empty():
@@ -125,9 +134,11 @@ func _intake_row() -> void:
 		w.live(true, 6.0)
 		await d._wait(0.3)
 	w.live(true, 1.0)
-	var up: Array = Array(w.works_store(lot)["things"]).filter(func(t): return int(t.get("lot", 0)) == no)
-	d._because("in the Store with their number on it: %s" % ", ".join(PackedStringArray(up.map(func(t): return "%s (%.2f)" % [t["name"], t["asks"]]))))
 	d._check("nothing of it lies about any more", _of(no).filter(func(q): return q["what"] == "ware" and q["how"] == "on").is_empty())
+	var page: Dictionary = w.works_card(lot, no)
+	for q: Dictionary in page.get("things", []):
+		d._because("  %s: %s" % [q["part"], q["where"]])
+	d._check("on their page it says of every one of them where it is: %d of %d" % [page.get("things", []).size(), had.size()], page.get("things", []).size() == had.size())
 
 
 # ------------------------------------------------------------- whoever the town brings
@@ -182,6 +193,11 @@ func _intake_hands() -> void:
 		var q: Dictionary = w.works_desk(lot, st)
 		if not d._check("the %s has a desk: %s" % [st, q.get("name", "none")], not q.get("levers", []).is_empty()):
 			continue
+		# (nobody pulls a lever from across the hall)
+		w.player_at(q["stand"] + Vector3(0, 0.1, 0))
+		await d._until(func(): return w.frame(0.0, game.player.cam.global_position) == 0, 30.0)
+		game.player.look_at_point(q["eye"])
+		await d._wait(0.4)
 		for l: Dictionary in q["levers"]:
 			var o: String = l["id"]
 			var who: Dictionary = w.works_try_out(lot, st, o)

@@ -376,7 +376,7 @@ impl Society {
         let first = within.first().or(waits.first().filter(|_| run.is_none()));
         let q = layout(m.house).machines.get(s as usize)?;
         Some(Desk {
-            st: s, name: make.name, floor: plan::floor_name(post.floor), bay: post.bay, house: m.house, hand, hands: self.who_has_it(l, m, hand), stands, struck, words: how_it_stands(stands, first, waits.first(), done, run.is_some()),
+            st: s, name: make.name, floor: plan::whereabouts(post), bay: post.bay, house: m.house, hand, hands: self.who_has_it(l, m, hand), stands, struck, words: how_it_stands(stands, first, waits.first(), done, run.is_some()),
             option: task.and_then(|t| make.options.get(t.job.option as usize)).map(|c| c.id), notches: self.notches(l, g, s, make.options).into_iter().filter(|n| has_a_lever(g, make.id, n.id)).collect(),
             t: run.map_or(0.0, |r| r.t as f32 / 1000.0), long: run.map_or(0.0, |r| r.long as f32 / 1000.0), done, within, waits,
             slip: self.works.mills.desks.slips.iter().find(|x| x.lot == l && x.st == s).cloned(),

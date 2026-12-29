@@ -467,10 +467,9 @@ fn by_hand(h: &House, id: &str, a: (Vec3, Vec3), b: (Vec3, Vec3)) -> Option<Vec<
         // a wire goes straight up out of the broker's back, over everything, and down on the other side
         "broker.store" => Some(vec![a.0, a.0.with_y(9.2), Vec3::new(b.0.x, 9.2, b.0.z + 2.6), Vec3::new(b.0.x, b.0.y, b.0.z + 1.6), b.0]),
         "broker.hall" => {
-            // (in the black house past the column in the corner of the shaft, and not through it)
+            // (over to that side first: past what stands in the corners of the shaft, and not through it)
             let up = (a.0 + a.1 * 1.1).with_y(8.2);
-            let by = h.kuro.then(|| Vec3::new(b.0.x, 8.2, up.z - 1.6));
-            Some([a.0, a.0 + a.1 * 0.7, up].into_iter().chain(by).chain([Vec3::new(b.0.x, 8.2, b.0.z + 6.4), Vec3::new(b.0.x, b.0.y, b.0.z + 3.4), b.0]).collect())
+            Some(vec![a.0, a.0 + a.1 * 0.7, up, Vec3::new(b.0.x, 8.2, up.z - 1.6), Vec3::new(b.0.x, 8.2, b.0.z + 6.4), Vec3::new(b.0.x, b.0.y, b.0.z + 3.4), b.0])
         }
         "furnace.ladle" | "ladle.cast" | "ladle.book" | "magnet.hopper" => Some(vec![a.0, b.0]),
         _ => None,

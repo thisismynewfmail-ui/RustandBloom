@@ -119,6 +119,8 @@ impl Society {
         }
         // (somebody may have had an arm of theirs in the meantime)
         if first != 0 { self.reads_again(l, first); }
+        // (whoever goes on goes on without whatever the score has forgotten)
+        if matches!(d, Deed::Pass(_)) && bloom_mill::works::ROW.contains(&g.posts[s as usize].id) { self.is_through_with_them(l, g, s, &option); }
         let Some(m) = self.works.mills.at_mut(l) else { return };
         // (what is put down on a belt behind somebody's back goes on from where it has been put down: `run::Going`)
         let back = if let Deed::Out(k, _) = d { go.back.iter().find(|b| b.0 == k).map_or(0, |b| b.1) } else { 0 };
@@ -618,18 +620,19 @@ impl Society {
         let Some(m) = self.works.mills.at(l) else { return };
         let option = m.works.did_last(s).to_string();
         let Some(r) = m.works.flow.posts[s as usize].run.as_ref() else { return };
-        let first = r.toks.first().copied();
         // (it was cut short: somebody has been had out of it)
         let whole = r.t >= r.long;
         let left = r.toks.iter().any(|t| m.works.docket(*t).is_some_and(|d| m.works.flow.get(*t).is_some_and(|x| x.at == Where::In(s)) && !matches!(d.what, What::Cube | What::Load | What::Ware | What::Frame)));
         let hand = m.task(s).map_or(0, |t| t.hands);
         if whole && left && matches!(make, "jaws" | "shredder" | "cuber" | "mangle" | "furnace") && !spares(&option) { self.goes_through(l, g, s, &option, hand); }
         if make == "copyist" { self.is_out_of_the_cradle(l, s, whole); }
-        // (whoever has been let by, or has only been listened to, or has had it back, goes on with it)
-        if whole && bloom_mill::works::ROW.contains(&make) {
-            let spared = matches!(option.as_str(), "back" | "nest" | "listen" | "shut") || self.works.mills.at(l).and_then(|m| m.works.docket(first?)).is_some_and(|d| d.errand == bloom_mill::works::Errand::Owner);
-            self.is_let_go_without(l, g, s, spared);
-        }
+        if whole && bloom_mill::works::ROW.contains(&make) { self.is_through_with_them(l, g, s, &option); }
+    }
+    /// One of the four behind the Intake lets go of somebody. (Whoever has been let by, or has only been listened to, or has had it back, goes on with it.)
+    fn is_through_with_them(&mut self, l: Place, g: &Graph, s: St, option: &str) {
+        let Some(m) = self.works.mills.at(l) else { return };
+        let paid = m.works.flow.posts[s as usize].run.as_ref().and_then(|r| m.works.docket(*r.toks.first()?)).is_some_and(|d| d.errand == bloom_mill::works::Errand::Owner);
+        self.is_let_go_without(l, g, s, paid || matches!(option, "back" | "nest" | "listen" | "shut"));
     }
     /// They have been put down again, or on: what the ledger says of that, and what their docket says now.
     pub(super) fn is_put_down(&mut self, l: Place, g: &Graph, s: St, option: &str, there: &[Tok]) {

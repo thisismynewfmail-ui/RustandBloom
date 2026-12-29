@@ -108,7 +108,7 @@ fn have(st: &Stage, h: &Have) -> VarDictionary {
 }
 /// What somebody has with them, thing by thing.
 fn pockets(st: &Stage, id: Id) -> PackedStringArray {
-    st.soc.people.get(id as usize).filter(|_| id != 0).map_or(vec![], |q| belongings::all_they_have(q, 0)).iter().map(|h| GString::from(&h.it.said())).collect::<Vec<_>>().into()
+    st.soc.people.get(id as usize).filter(|_| id != 0).map_or(vec![], |q| belongings::all_they_have(q, 0)).iter().map(|h| GString::from(&belongings::a(&h.it))).collect::<Vec<_>>().into()
 }
 fn shown(st: &Stage, l: Place, s: &Shown) -> VarDictionary {
     let q = &s.stall;

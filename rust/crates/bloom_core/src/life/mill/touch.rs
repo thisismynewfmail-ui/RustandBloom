@@ -146,7 +146,7 @@ impl Stage {
                 // (one thing is called what it is. A heap of them is somebody's)
                 let one = if let Ware::Goods(v) = w { v.first().filter(|_| v.len() == 1) } else { None };
                 let name = match w {
-                    Ware::Goods(_) if one.is_some() => one.map_or(String::new(), |s| if s.n > 1 { s.said() } else { s.name() }),
+                    Ware::Goods(_) if one.is_some() => one.map_or(String::new(), |s| if s.n > 1 || s.text.is_some() { super::belongings::a(s) } else { s.name() }),
                     Ware::Goods(_) => given(c.lot).map_or("somebody's things".to_string(), |n| format!("{n}'s things")),
                     Ware::Likeness { name, .. } => format!("{name}, in iron"), Ware::Reel { name, .. } => format!("a reel of {name}"), Ware::Voice { name, .. } => format!("{name}'s voice"),
                     Ware::Grafted { who, .. } => format!("{}, potted", self.soc.p(*who).given),

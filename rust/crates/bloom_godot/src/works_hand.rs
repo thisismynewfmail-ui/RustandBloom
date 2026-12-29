@@ -201,7 +201,7 @@ pub struct Seams {
 }
 /// What each of the things is called that were in somebody's pocket.
 fn names(p: &Piece) -> PackedStringArray {
-    match &p.is { Seen::Ware(w) => if let Ware::Goods(v) = &**w { v.iter().map(|s| GString::from(&s.said())).collect() } else { PackedStringArray::new() }, _ => PackedStringArray::new() }
+    match &p.is { Seen::Ware(w) => if let Ware::Goods(v) = &**w { v.iter().map(|s| GString::from(&bloom_core::life::mill::belongings::a(s))).collect() } else { PackedStringArray::new() }, _ => PackedStringArray::new() }
 }
 /// What sort of thing it is, in a word.
 fn word(p: &Piece) -> &'static str {

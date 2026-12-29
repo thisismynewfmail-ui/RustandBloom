@@ -91,10 +91,18 @@ pub fn shines(s: &Stack) -> bool {
     if s.wear.as_ref().is_some_and(|w| w.slot() == Slot::Face) { return true; }
     matches!(item::prop_of(s.id), Some(p::LOCKET | p::LUCKY_COIN | p::RAZOR | p::HAIRBRUSH | p::SCENT | p::SNUFFBOX | p::MUSIC_BOX | p::HAND_BELL | p::MOUTH_ORGAN | p::SEXTANT | p::ASTROLABE | p::HOURGLASS | p::SONGBIRD | p::CLOCKWORK_BEETLE | p::HORSE_BRASSES))
 }
-/// It goes into a pocket, a hand, a hatch.
+/// It goes into a pocket, a hatch: no larger than a hand and a half, or long and thin. (A mug that is full does not.)
 fn small(s: &Stack) -> bool {
+    if matches!(s.def().kind, What::Food { .. }) && item::prop_of(s.id).is_some() { return false; }
     let v = size_of(s);
-    v.max_element() < 0.27 && v.x * v.y * v.z < 0.0045 && s.mass() < 1.6
+    let mut w = [v.x, v.y, v.z];
+    w.sort_by(f32::total_cmp);
+    let kg = s.mass();
+    w[2] < 0.36 && v.x * v.y * v.z < 0.0080 && kg < 1.3 || w[1] < 0.115 && w[2] < 0.56 && kg < 0.7
+}
+/// So much of it goes into a hand that is shut, and is thrown as far as one likes.
+pub(super) fn in_a_fist(s: &Stack) -> bool {
+    size_of(s).max_element() < 0.30 && s.mass() < 1.0
 }
 /// Something of whoever is not there: one does not throw it away, and nobody would give anything for it.
 fn keepsake(s: &Stack) -> bool {
@@ -171,6 +179,13 @@ pub fn the(s: &Stack) -> String {
     if name.starts_with("the ") || name.starts_with("The ") { name } else { format!("the {name}") }
 }
 
+/// And by somebody who writes down that there is one: "a locket", "twelve nails", "a letter".
+pub fn a(s: &Stack) -> String {
+    if soul_of(Some(s)).is_some() { return s.name(); }
+    if s.text.is_some() && matches!(s.id, PAPER_SHEET | PARCHMENT) { return "a letter".into(); }
+    s.said()
+}
+
 // ---------------------------------------------------------------------------------------- where it is
 
 /// Which of the four finds it ([`ROW`]).
@@ -216,7 +231,7 @@ pub fn all_they_have(q: &Person, fist: u16) -> Vec<Has> {
 pub fn goes_as_well(q: &Person) -> Option<String> {
     if !bloom_mill::plan::row_stands() { return None; }
     let v = all_they_have(q, 0);
-    let mut n: Vec<String> = v.iter().take(4).map(|h| h.it.said()).collect();
+    let mut n: Vec<String> = v.iter().take(4).map(|h| a(&h.it)).collect();
     if v.len() > 4 { n.push(format!("{} things more", v.len() - 4)); }
     (!v.is_empty()).then(|| format!("{} has {} with them. All of that is taken off them behind the wall.", q.given, super::talk::listed(&n.iter().map(|x| x.as_str()).collect::<Vec<_>>())))
 }
@@ -244,10 +259,10 @@ fn from_where(q: &Person, h: &Has, had: &mut Vec<u8>) -> u8 {
             let paper = matches!(sort_of(&h.it), sort::PAPER | sort::CLOTH);
             let mut v: Vec<u8> = vec![];
             if paper { v.push(from::LINING); }
-            if long < 0.10 && !paper && (has(Seat::ArmL) || has(Seat::ArmR)) { v.push(from::FIST); }
+            if long < 0.24 && !paper && (has(Seat::ArmL) || has(Seat::ArmR)) { v.push(from::FIST); }
             let (arm, shin) = ([(Seat::ArmL, from::ARM_L), (Seat::ArmR, from::ARM_R)], [(Seat::LegL, from::SHIN_L), (Seat::LegR, from::SHIN_R)]);
             let k = (dice >> 1 & 1) as usize;
-            if long < 0.19 { v.extend([arm[k], arm[1 - k]].iter().filter(|a| has(a.0)).map(|a| a.1)); }
+            if long < 0.32 { v.extend([arm[k], arm[1 - k]].iter().filter(|a| has(a.0)).map(|a| a.1)); }
             v.push(from::BACK);
             v.extend([shin[k], shin[1 - k]].iter().filter(|a| has(a.0)).map(|a| a.1));
             v.push(from::LINING);
@@ -281,7 +296,7 @@ pub fn what_people_have(seed: u64) -> Vec<Stack> {
     let some = |id: u16, n: u16| Stack::new(id, n);
     let letter = |r: &mut Rng| Stack { text: Some(LETTERS[r.below(LETTERS.len())].into()), ..Stack::new(PAPER_SHEET, 1) };
     // ---- something of somebody's; something one works with; something small; something for the way; and now and then something that nobody would have expected
-    let mut v = vec![match r.below(9) { 0 | 1 => letter(&mut r), 2 => prop(p::LOCKET), 3 => prop(p::MINIATURE), 4 => prop(p::LOCK_OF_HAIR), 5 => prop(p::LUCKY_COIN), 6 => prop(p::FAMILY_PICTURES), 7 => prop(p::DIARY), _ => some(CUT_FLOWER, 1) }];
+    let mut v = vec![match r.below(9) { 0 | 1 => letter(&mut r), 2 => prop(p::LOCKET), 3 => prop(p::MINIATURE), 4 => prop(p::LOCK_OF_HAIR), 5 => prop(p::LUCKY_COIN), 6 => prop(p::DARUMA), 7 => prop(p::DIARY), _ => some(CUT_FLOWER, 1) }];
     v.push(match r.below(10) { 0 => some(HAMMER, 1), 1 => some(SHEARS, 1), 2 | 3 => some(NEEDLE, 1), 4 => some(SAW, 1), 5 => some(ROPE_COIL, 1), 6 => some(SOAP, 1 + r.below(3) as u16), 7 => prop(p::HAIRBRUSH), 8 => some(COMPASS, 1), _ => some(KNIFE, 1) });
     if r.chance(0.8) { v.push(match r.below(8) { 0 => some(NAILS, 6 + r.below(30) as u16), 1 => some(SPRING, 1 + r.below(4) as u16), 2 => some(GEAR, 1 + r.below(3) as u16), 3 => some(THREAD, 1 + r.below(3) as u16), 4 => prop(p::MOUTH_ORGAN), 5 => prop(p::CARDS), 6 => some(LIGHTER, 1), _ => prop(p::SNUFFBOX) }); }
     if r.chance(0.6) { v.push(match r.below(7) { 0 | 1 => some(OIL, 1), 2 | 3 => some(CELL, 1), 4 => some(BANDAGE, 1 + r.below(3) as u16), 5 => some(RATION, 1), _ => prop(p::PEARS) }); }
@@ -444,7 +459,7 @@ impl Society {
     /// On their page, under what they had with them: that there is such a thing (nought), or where it has gone.
     pub(super) fn is_listed(&mut self, l: Place, lot: u32, s: &Stack, to: u8) {
         let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.page_mut(lot)) else { return };
-        let what = s.said();
+        let what = a(s);
         if to == 0 { if t.goods.len() < LISTED { t.goods.push((what, 0)); } } else if let Some(g) = t.goods.iter_mut().find(|g| g.1 == 0 && g.0 == what) { g.1 = to; }
     }
     /// What somebody had with them who has such a number, and where each of it is now, as anybody there would say it: for their page in the ledger, and for whoever asks.
@@ -456,11 +471,11 @@ impl Society {
         for q in m.works.flow.toks.iter().filter(|q| q.c.docket.lot == lot && lot != 0) {
             let It::Ware(Ware::Goods(v)) = &q.c.it else { continue };
             let at = match q.at { Where::Kept(..) => "in the crate, for whoever comes for them", Where::In(_) => "it is being looked at", _ => "on the belt" };
-            here.extend(v.iter().map(|s| (s.said(), at.to_string())));
+            here.extend(v.iter().map(|s| (a(s), at.to_string())));
         }
         for o in m.store.iter().filter(|o| o.lot == lot && lot != 0) {
             let It::Ware(Ware::Goods(v)) = &o.it else { continue };
-            here.extend(v.iter().map(|s| (s.said(), format!("in the Store, \u{a4}{:.0}", o.coins.max(1.0)))));
+            here.extend(v.iter().map(|s| (a(s), format!("in the Store, \u{a4}{:.0}", o.coins.max(1.0)))));
         }
         t.goods.iter().map(|(what, to)| {
             let is = match *to {

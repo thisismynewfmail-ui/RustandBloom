@@ -294,6 +294,8 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
     match id {
         "weigh" => &[("arm.on.mill.simmer", [1.6, 1.2, 0.6], 0.5, 1.0)],
         "tally" => &[("arm.on.mill.drums", [0.0, 2.0, 1.6], 0.5, 1.0)],
+        "porter" => &[("arm.on.mill.lungs", [0.0, 2.9, 0.7], 0.30, 1.25)],
+        "magpie" => &[("arm.on.mill.watches", [-0.3, 2.3, 0.5], 0.8, 1.0)],
         "receive" => &[("arm.on.mill.throat", [0.0, 1.6, 1.4], 0.45, 1.1)],
         "hang" => &[("arm.on.mill.wheel", [0.0, 3.0, 0.6], 0.7, 0.72)],
         "strip" => &[("arm.on.mill.wires", [0.0, 3.6, 1.8], 0.6, 1.0)],

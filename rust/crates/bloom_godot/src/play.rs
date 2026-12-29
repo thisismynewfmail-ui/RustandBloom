@@ -1266,7 +1266,7 @@ impl BloomWorld {
         // (whoever hangs there whole can be let down)
         let cuffed = matches!(&a, Aim::Person { id, dist, .. } if *dist < 3.4 && st.could_be_let_down(*id));
         let loose = bare && (cuffed || peg.is_some() && whose_rack(&st, &a) == 0 || st.loose_part(&a));
-        let hand = match &part { _ if goes.is_some() => match &goes { Some((.., Ok(t))) => t, _ => "" }, _ if cuffed && bare => "Undo the cuffs", Some(Ok(o)) => o.text(), Some(Err(_)) => "", None => st.hand_does(&a).or((up.is_some() || loose).then_some(if peg.is_some() { "Take it down" } else { "Pick it up" })).unwrap_or("") };
+        let hand = match &part { _ if goes.is_some() => match &goes { Some((.., Ok(t))) => t, _ => "" }, _ if cuffed && bare => if let Aim::Person { id, .. } = &a { st.how_one_lets_them_down(*id) } else { "" }, Some(Ok(o)) => o.text(), Some(Err(_)) => "", None => st.hand_does(&a).or((up.is_some() || loose).then_some(if peg.is_some() { "Take it down" } else { "Pick it up" })).unwrap_or("") };
         let (droid, boot) = (matches!(&a, Aim::Person { id, .. } if st.soc.p(*id).made()), st.bootable(&a));
         let hung = matches!(&a, Aim::Person { id, .. } if st.on_the_plate(*id).is_some());
         // masonry has its edges drawn. What hangs on it, stands on it or can be used is a thing, and is marked as things are; and no
