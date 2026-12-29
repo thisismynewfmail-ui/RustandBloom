@@ -1362,6 +1362,33 @@ pub(super) mod tests {
     pub fn whole(a: &Animator) -> bool {
         a.frames.0.iter().all(|m| m.is_finite() && Vec3::from(m.translation).length() < 190.0) && a.pose.rot.iter().all(|q| q.is_finite())
     }
+    /// The floor shakes under them when a press comes down, and whatever hangs over it shakes too: a head by itself, which has neither a back nor hips, shuts its eyes, and is as whole as anybody
+    /// when it is put on a body again, or lies there.
+    #[test]
+    fn a_blow_on_whatever_there_is_of_them() {
+        for (what, mut a, m) in sorts() {
+            for (n, on) in [B::Chest, B::Head, B::Pelvis, B::FootL].into_iter().enumerate() {
+                a.hit(on, Vec3::new((n as f32).cos(), 0.0, (n as f32).sin()), 9.0);
+                a.hit(on, Vec3::ZERO, 40.0);
+                assert!(a.head_w.v.is_finite() && a.spine_w.v.is_finite() && a.head_w.v.length() < 60.0, "{what}, struck on {on:?}: {} {}", a.head_w.v, a.spine_w.v);
+                for i in 0..12 {
+                    a.update([0.02, 0.5][i & 1], &drive(&FLAT, &m, Stance::Stand));
+                    assert!(whole(&a), "{what}, struck on {on:?}, {i} pictures later");
+                }
+            }
+        }
+    }
+    /// Whoever comes to nothing all the same is themselves again in the next picture.
+    #[test]
+    fn nobody_stays_nowhere() {
+        for (what, mut a, m) in sorts() {
+            for _ in 0..4 { a.update(0.05, &drive(&FLAT, &m, Stance::Stand)); }
+            (a.head_w.v, a.pel_y.x, a.mood.fear) = (Vec3::splat(f32::INFINITY), f32::NAN, f32::NAN);
+            if let Some(w) = &mut a.works { w.gait.cock.x = Vec3::NAN; }
+            for _ in 0..3 { a.update(0.05, &drive(&FLAT, &m, Stance::Stand)); }
+            assert!(whole(&a), "{what}");
+        }
+    }
     /// The lowest hand of whoever has any.
     pub fn hands(a: &Animator) -> f32 {
         [0, 1].into_iter().filter(|i| a.has_arm(*i)).map(|i| a.grip(i == 1).translation.y).fold(99.0, f32::min)

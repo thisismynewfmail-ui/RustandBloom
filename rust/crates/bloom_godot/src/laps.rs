@@ -5,7 +5,7 @@ use parking_lot::{Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::thread::ThreadId;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy)]
 pub struct Lap {
@@ -97,15 +97,29 @@ pub fn mark() {
     let _ = HERE.set(std::thread::current().id());
 }
 
-/// Something two threads want, and a note of how long the one that draws has stood before the door.
-pub struct Gate<T>(Mutex<T>);
+/// Something two threads want, and a note of how long the one that draws has stood before the door. The other one is told when somebody has tried it in vain (`lets_in`).
+pub struct Gate<T>(Mutex<T>, AtomicBool);
 
 impl<T> Gate<T> {
     pub fn new(v: T) -> Gate<T> {
-        Gate(Mutex::new(v))
+        Gate(Mutex::new(v), AtomicBool::new(false))
     }
     pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
-        self.0.try_lock()
+        let g = self.0.try_lock();
+        self.1.store(g.is_none(), Ordering::Relaxed);
+        g
+    }
+    /// For whoever has it nearly all of the time, once they have let go of it: if somebody has found it shut they are given a moment to come in. (Whoever draws only ever tries the door, some
+    /// sixty times a second. On a computer that cannot keep up the world would have taken it up again at once, every time, and nothing that one points at or presses would be answered.)
+    pub fn lets_in(&self) {
+        if !self.1.load(Ordering::Relaxed) { return; }
+        let t = Instant::now();
+        while self.1.load(Ordering::Relaxed) {
+            if t.elapsed() > Duration::from_millis(16) { return; }
+            std::thread::sleep(Duration::from_micros(400));
+        }
+        // (and there are others behind the first)
+        std::thread::sleep(Duration::from_millis(2));
     }
     #[track_caller]
     pub fn lock(&self) -> MutexGuard<'_, T> {
@@ -124,5 +138,34 @@ impl<T> Gate<T> {
             }
         }
         g
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    /// Somebody has it for thirty milliseconds, and takes it up again at once; and somebody else tries the door sixty times a second, as whoever draws does.
+    #[test]
+    fn whoever_only_tries_the_door_gets_in() {
+        let (gate, over) = (Arc::new(Gate::new(0u32)), Arc::new(AtomicBool::new(false)));
+        let (g, o) = (gate.clone(), over.clone());
+        let world = std::thread::spawn(move || {
+            while !o.load(Ordering::Relaxed) {
+                { *g.lock() += 1; std::thread::sleep(Duration::from_millis(30)); }
+                g.lets_in();
+            }
+        });
+        // (the machine may be busy with other things: it is asked for a third of what there ought to be)
+        let (began, mut came) = (Instant::now(), 0);
+        while began.elapsed() < Duration::from_millis(1500) {
+            if gate.try_lock().is_some() { came += 1; }
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        over.store(true, Ordering::Relaxed);
+        let _ = world.join();
+        let steps = *gate.lock();
+        assert!(came >= 10 && steps >= 10, "it got in {came} times while the world went on {steps} times");
     }
 }

@@ -356,6 +356,11 @@ impl Animator {
             // (whoever has been told what it was, and where, knows better)
             return;
         }
+        self.blink = 0.24;
+        // (a head by itself has no back for it to go through, and no hips for that to turn about: it shuts its eyes)
+        if !self.has_trunk() {
+            return;
+        }
         let f = (force / 12.0).min(4.0);
         // a push at height h pitches and yaws the spine about the hips
         let arm = self.rest.at(bone) - self.rest.at(B::Pelvis);
@@ -369,7 +374,6 @@ impl Animator {
         }
         self.shift.v += dir.x * 14.0 * f;
         self.lean.v += Vec3::new(-dir.z * 60.0 * f, 0.0, 0.0);
-        self.blink = 0.24;
     }
 
     /// Press a hand to a wound for a while.
@@ -634,6 +638,10 @@ impl Animator {
         self.own_arm(0);
         self.own_arm(1);
         self.last_vel = d.vel;
+        // (every picture goes by the one before it. Whatever once came to no number at all would be nowhere to be seen for good: they begin again, as if they had only just come into sight)
+        if !(self.pose.shift.is_finite() && self.frames.0[B::Head.i()].is_finite() && self.frames.0[B::Pelvis.i()].is_finite()) {
+            *self = Animator::new(self.shape.clone(), self.style, true, self.shape.h.to_bits() as u64);
+        }
     }
 
     fn advance_phase(&mut self, v: f32, dt: f32, d: &Drive) {

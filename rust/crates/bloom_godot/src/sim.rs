@@ -131,6 +131,8 @@ impl Sim {
                 // too far behind to catch up: let it go
                 due = now;
             }
+            // (whoever is behind takes no rest, and nobody else would get at it)
+            if due < now + Duration::from_millis(4) { self.stage.lets_in(); }
         }
     }
 

@@ -452,9 +452,10 @@ impl Animator {
     pub fn held_by(&mut self, h: Option<Hold>) {
         let Some(h) = h else {
             if self.grip.take().is_some() {
-                // (nobody is on their feet at once)
+                // (nobody is on their feet at once; and a head by itself has none to be on, and lies there as it lies)
                 self.let_go = Some((Box::new(self.pose.clone()), 0.0));
-                (self.special, self.placed, self.mask) = (Follow::default(), false, None);
+                let feet = if self.plan.way == Way::Head { Follow::at(1.0) } else { Follow::default() };
+                (self.special, self.placed, self.mask) = (feet, false, None);
             }
             return;
         };
@@ -2006,6 +2007,26 @@ mod tests {
         }
         let ankle = a.frames.pos(B::FootL).y - a.shape.leg_at(-1.0).ankle;
         assert!(ankle.abs() < 0.8 && a.frames.pos(B::Pelvis).y > 0.9 * a.rest.at(B::Pelvis).y, "{ankle}");
+    }
+
+    /// Of somebody there is only the head by now, and it is let go of: that has no feet to come to stand on, and lies there as a head does from the first picture on.
+    #[test]
+    fn a_head_that_is_let_go_of_lies_there_at_once() {
+        for (k, (what, mut d)) in everybody().into_iter().enumerate().filter(|(k, _)| k % 4 == 2) {
+            let (mut a, m) = one(&d, &Cast::plain(), 3 + k as u64);
+            let seat = somewhere(k);
+            go(&mut a, &m, 0.6, &mut |_| Hold { seat, fight: 0.8, ..Default::default() }, &|_| {}, &mut |_, _| {});
+            d.take(Seat::Torso);
+            let (b, m) = one(&d, &Cast::plain(), 3);
+            a.refit(b.shape.clone(), b.style, true);
+            go(&mut a, &m, 0.6, &mut |_| Hold { seat, neck: true, fight: 0.8, ..Default::default() }, &|_| {}, &mut |_, _| {});
+            a.held_by(None);
+            for n in 0..24 {
+                a.update([0.5, 0.02, 0.1][n % 3], &drive(&FLAT, &m, Stance::Stand));
+                assert!(whole(&a), "{what}: {n} pictures after it was let go of");
+                assert!(a.special.x > 0.999, "{what}: {n} pictures after it was let go of it is {:.2} of a head, and the rest of it stands", a.special.x);
+            }
+        }
     }
 
     /// The same twice over, to the last bit.
