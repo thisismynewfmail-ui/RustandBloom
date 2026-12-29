@@ -1176,12 +1176,13 @@ fn brolly(w: &mut Work) {
     let Some(l) = w.arms().first().copied() else { return };
     let mut p = w.bend(l);
     let open = w.d.set == 2;
-    if w.d.set == 1 { p[2] = 70 }
+    // (whoever has it, open or folded, is held by it)
+    if w.d.set > 0 { p[2] = 70 }
     let q = bit(l, p, Share::Hand(0.72));
     let k = w.k;
     let big = (q.hand / 0.134).clamp(0.8, 1.6);
-    // ---- the forearm goes up into the stick, and one has it by the wrist; the hand is under one's own, palm up, and closes over it from below
-    let x = laid(&q, Vec3::ZERO, Vec3::NEG_Y, Vec3::new(-0.55, 0.0, -0.83)) * q.at[FARM].inverse();
+    // ---- the forearm goes up into the stick, and one has it by the wrist; the hand is under one's own, palm up, and closes over it from below, from the side that is turned away from whoever that is
+    let x = laid(&q, Vec3::ZERO, Vec3::NEG_Y, Vec3::new(0.75, 0.0, -0.66)) * q.at[FARM].inverse();
     let to = Affine3A::from_translation(-x.transform_point3(Vec3::from(q.at[HAND].translation)) - Vec3::Y * 0.050) * x;
     w.limb(&q, to);
     let end = to * q.end;
@@ -2277,6 +2278,43 @@ mod tests {
             }
             assert!(n >= 25, "{kind}: {n}");
         }
+    }
+
+    /// Whoever comes to the great works has had everything loose off her by then: the shield is gone from the arm of whoever goes about with one, and where it sat there are holes. What is left hangs together, and when it is done
+    /// once more nothing goes. China has nothing on it that would.
+    #[test]
+    fn nothing_is_on_it_that_was_only_fastened_to_her() {
+        let of = |c: Class, m: u8| {
+            let l = Lump::from(Limb::new(c, m, Seat::ArmR, 7));
+            let q = loose_as(&l, &Bent::default());
+            let rest = Rest::new(&Figure::lump(&l).shape());
+            let [_, ua, fa, ha, ..] = B::arm(1.0);
+            let at = |b: B| rest.at(b) / PX - q.mid;
+            let v = [(ua.i() as u8, at(ua), at(fa)), (fa.i() as u8, at(fa), at(ha))];
+            let (a, holes) = husk::of_a_limb(&q.body, &v);
+            let (b, more) = husk::of_a_limb(&a, &v);
+            assert!(a.idx.len() == b.idx.len() && more.is_empty(), "{c:?} {m}: something goes when it is done once more");
+            assert!(a.idx.len() == q.body.idx.len() || !holes.is_empty(), "{c:?} {m}: it is gone, and nobody sees where it was");
+            assert!(a.idx.len() * 2 > q.body.idx.len(), "{c:?} {m}: there is hardly anything left");
+            (q.body.idx.len() - a.idx.len(), holes.len())
+        };
+        for c in Class::ALL {
+            for (i, _) in book::sold(c).filter(|(i, m)| m.arms && i % 4 == 1) { of(c, i); }
+        }
+        let bulwark = book::sold(Class::Labor).find(|(_, m)| m.id == "bulwark").expect("whoever goes about with a shield").0;
+        let (gone, holes) = of(Class::Labor, bulwark);
+        assert!(gone > 300 && holes > 3, "{gone} {holes}");
+        assert_eq!(of(Class::Nandroid, 0), (0, 0));
+        // ---- and nobody makes a plate out of three shelves
+        let flat = |s: &Surf| husk::covers(s, Vec3::Z);
+        let shelf = |y: f32| [[-0.2, y, 0.0], [0.2, y, 0.0], [0.2, y + 0.01, 0.0], [-0.2, y + 0.01, 0.0]];
+        let mut three = Surf::default();
+        for y in [0.0f32, 0.15, 0.30] {
+            let n = three.pos.len() as u32;
+            for p in shelf(y) { three.pos.push(p); three.nrm.push([0.0, 0.0, 1.0]); three.uv.push([0.0; 2]); three.col.push([255; 4]); three.bone.push([0; 4]); three.wgt.push([1.0, 0.0, 0.0, 0.0]); }
+            three.idx.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
+        }
+        assert!(flat(&three) < 0.3, "{}", flat(&three));
     }
 
     /// Two that come of two people are two things; the same one is the same whenever it is drawn; and while it is made there is more of it with every step.
