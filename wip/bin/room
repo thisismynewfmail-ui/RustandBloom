@@ -1,0 +1,5 @@
+#!/bin/bash
+# room <command ..>: starts a game when there is memory for it (`mem`): two with a window at a time on the whole machine, each for twenty-five minutes at the longest, so that everybody
+# gets a turn. `room timeout 300 godot --headless --path godot -- ..`
+S=/tmp/claude-0/s/988394540130/scratchpad
+case " $* " in *" --headless "*) exec $S/bin/mem run 1700 test "$@";; *) exec $S/bin/mem run 4900 game timeout 1500 "$@";; esac

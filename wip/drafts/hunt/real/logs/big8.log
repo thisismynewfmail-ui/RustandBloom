@@ -1,0 +1,11 @@
+Initialize godot-rust (API v4.6.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.318 - Forward+ - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)
+
+the works are drawn anew: 1 heads in other racks, 0 people before the doors, 0 things
+REAL ["shop"], 3 rounds, dice 1, on llvmpipe (LLVM 20.1.2, 256 bits), sound PulseAudio, window (1600, 900), X11
+   0.0  98 things are drawn, 32 of them with numbers of their own: { "person.gdshader": 7, "arms.gdshader": 3, "carts.gdshader": 2, "voxel_loose.gdshader": 4, "mill_shimmer.gdshader": 3, "mill.gdshader": 13 }
+the showroom of Brandt's android factory
+ 146.2  round 1 showroom | 3270 MB, objects 4823, resources 97, nodes 698, orphans 0, video 483.2 MB (textures 260.6, buffers 157.8), 1 fps, frame 411
+ 203.8  round 2 showroom | 3511 MB, objects 4858, resources 98, nodes 697, orphans 0, video 554.7 MB (textures 299.9, buffers 190.1), 1 fps, frame 438
+Terminated

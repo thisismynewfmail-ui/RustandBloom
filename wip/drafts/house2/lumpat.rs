@@ -1,0 +1,5 @@
+fn main() { // which lumps of any machine are at a place: lumpat kuro x y z [r]
+ let a: Vec<String> = std::env::args().skip(1).collect(); let n = (a[0] == "kuro") as u8; let l = civ::own::mill::layout(n); let p = glam::Vec3::new(a[1].parse().unwrap(), a[2].parse().unwrap(), a[3].parse().unwrap()); let r: f32 = a.get(4).map_or(0.12, |v| v.parse().unwrap());
+ for m in &l.machines { let Some(k) = bloom_mill::station::by_id(m.make) else { continue }; let g = k.bones(&m.spec); let f = g.solve(&g.still(), &[]);
+  for q in &g.lumps { let t = m.at * f.bones[q.bone as usize]; let v: Vec<glam::Vec3> = (0..8).map(|i| t.transform_point3(glam::Vec3::new(if i & 1 == 0 { q.lo.x } else { q.hi.x }, if i & 2 == 0 { q.lo.y } else { q.hi.y }, if i & 4 == 0 { q.lo.z } else { q.hi.z }))).collect(); let (lo, hi) = v.iter().fold((glam::Vec3::MAX, glam::Vec3::MIN), |(a, b), p| (a.min(*p), b.max(*p)));
+   if (p + r).cmpge(lo).all() && (p - r).cmple(hi).all() { println!("{} {}: {lo:.2} .. {hi:.2}", m.id, g.bones[q.bone as usize].name); } } } }

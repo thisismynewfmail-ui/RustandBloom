@@ -1,0 +1,13 @@
+[package]
+name = "gen"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+bloom_mill = { path = "/tmp/claude-0/s/988394540130/scratchpad/copy/docs/rust/crates/bloom_mill" }
+
+[workspace]
+
+[profile.dev]
+opt-level = 1
+debug = false

@@ -1,0 +1,14 @@
+# Diary of `bench` (the heron `husk`, the cobbler `last`, the cricket `rasp`, the harp `harp`, the saddler `saddler`)
+
+**19:45** Copy: `copy/bench`, made from 8da3e21 (it waited at the gate from 19:27 to 19:42). Read: common, bench, 70, decisions, 73 whole, 72 (head, 6), 45, 40, 41, r_kit, table_for_the_bridge, machines-that-move, table-for-two; the kit whole (kit, shapes, arm, stuff, score, phrases, body, check, idle, pulse, rig half), cradle, cradle_asks; clasp in copy/table (the pattern for a machine at the table), scullery in part; milled.rs, wrought.rs of pages (shellback: the cuts are the measure for `Peel`).
+Tools (private): `mill/bench/b.sh` builds the kit and my five alone (lite/gen.py; what stands in `mill/bench/next` goes before `src_of`), `mill/bench/pic.sh out.png <id> option=.. b=beats ..`, target in mill/bench/target.
+Option ids (for ever): husk back all caps spine show · last suit flank blank arc helm spare · rasp bit trigger governor edge point foot gloss · harp wheel lash true · saddler saddle canopy straps cap baskets net bag grip.
+Five empty makes handed in 19:45 (rooms, options, sockets, tastes, one line each).
+**20:50** Five empty makes are in the tree (a636a8c). The heron is written whole (`next/station/husk.rs, husk_score.rs, husk_lines.rs, next/peel.rs`), check clean for every option (0:20:32), seen in strips: look/h_back3, h_caps, h_spine2, h_all, h_gate; open: sounds (beak, envelope, bones, umbrella, furl, sheeted), tests, merge into the tree. The cobbler is written (last.rs, last_score.rs, last_lines.rs), not compiled yet. check.rs: "in the end" compares now with how it stands when somebody has just gone.
+
+**21:46** last, rasp, harp seen for the first time (S/mill/bench/look/l_*, r_*, a_*). What I found and have mended, not built yet: the coals of the cobbler are oval now (a whole back lies on them, 1.18 m), its hood stands on an
+iron, the flank is a quarter of a barrel with fields that lie over each other like slates (before, it looked torn); the harp has a DRUM with a lamp behind the wheel (one sees every wire against it), two racks, longer arms, the
+second wheel goes straight from the crook to the table, a spoke glows as it is plucked. The saddler is in next/station now, with its lines. All four let something go wrong while she waits (table's `goes_wrong`).
+MY next/ NOW STANDS ON TABLE'S COPY OF 21:34 (S/mill/bench/base_t = what they are about to hand in; src_of points there): kit.rs, rig.rs, doll.rs, score.rs, check.rs, station/cradle.rs, station/mod.rs are theirs + my few lines.
+So I hand in after table. Tests of mine stand at the end of husk_score.rs; table's tests in cradle.rs take in every machine that has a cradle and 40 lines, so mine too: `moment` there wants a row for ("harp", "true") => 24.
+Build is waiting for memory since 21:38.

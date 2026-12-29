@@ -1,0 +1,94 @@
+#!/bin/bash
+# handin <name> "what it is": what you have changed in your copy ($S/copy/<name>) goes into the shared tree, if everything compiles with it; if not, nothing of it does, and you get
+# the errors. One at a time; two to five minutes: call it when a piece is whole, not after every line, and do not write in your copy meanwhile.
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; N=${1:?a name}; C=$S/copy/$N; G=$S/gate; B=claude/keen-planck-53i3h2; what=${2:?what it is, in a sentence}
+export CARGO_TARGET_DIR=$S/gate_target CARGO_TERM_COLOR=never
+cd $C || exit 1
+trap '$S/bin/news $N' EXIT
+# (while something is being uploaded only those whose names stand in tb/only may hand in: the others write on in their copies)
+[ -e $S/tb/only ] && [ "$N" != lead ] && ! grep -qw -- "$N" $S/tb/only && { echo "NOT TAKEN YET: an upload is being made out of the shared tree, and until it is out only these hand in: $(tr '\n' ' ' < $S/tb/only). Go on in your copy, and hand in when news.txt says that it is out."; exit 1; }
+grep -lE '^(<<<<<<<|>>>>>>>) ' /dev/null $(git diff --name-only HEAD 2>/dev/null) 2>/dev/null < /dev/null | head -5 | grep . && { echo "NOT TAKEN: there are marks of a dispute in these files"; exit 1; }
+[ -n "$(git status --porcelain | head -1)" ] && git add -A && git -c commit.gpgsign=false commit -q --no-edit -m "$N: $what"
+mine=$(git rev-parse HEAD)
+exec 7>$S/tb/gate; flock 7
+[ -d $G ] || git -C $R worktree add -q --detach $G HEAD
+# (whatever stands in the shared tree and has not been committed yet comes first)
+cd $R; [ -n "$(git status --porcelain | head -1)" ] && git add -A && git commit -q -m "Work on the scrap works goes on
+
+$(cat $S/pause/by)"
+base=$(git rev-parse $B)
+git diff --quiet $base $mine -- && { echo "there is nothing in it that the shared tree does not have"; exit 0; }
+cd $G; git merge --abort 2>/dev/null; git checkout -q -f --detach $base; git clean -fdq
+if ! git merge -q --squash $mine > $S/tb/gate_$N.log 2>&1; then
+  echo "NOT TAKEN: others have changed the same lines meanwhile:"; git diff --name-only --diff-filter=U; echo "Say \`takein $N\`, settle them in your copy, and hand in again."
+  git checkout -q -f --detach $base; exit 1
+fi
+git diff --cached --quiet && { echo "there is nothing in it that the shared tree does not have"; exit 0; }
+files=$(git diff --cached --name-only)
+gives_back() { echo "NOT TAKEN, nothing of it is in the shared tree. $1"; cd $G; git checkout -q -f --detach $base; exit 1; }
+# ---- is it theirs to change? (tb/owners.txt; a pass for one hand-in is a file tb/pass_<name>, given by the lead)
+if [ ! -e $S/tb/pass_$N ] && [ "$N" != lead ]; then
+  not=$(echo "$files" | python3 -c "
+import sys,fnmatch,subprocess
+T=[l.split() for l in open('$S/tb/owners.txt') if l.strip() and not l.startswith('#')]
+# (a few lines more in a file of somebody else's are all right, if hardly anything of theirs is changed: they are told of it. What is finished and locked stays locked)
+few={}
+for l in subprocess.run(['git','diff','--cached','--numstat'],capture_output=True,text=True).stdout.split('\n'):
+    v=l.split('\t')
+    if len(v)==3 and v[0].isdigit() and int(v[0])<=20 and int(v[1])<=6: few[v[2]]=(int(v[0]),int(v[1]))
+for f in sys.stdin.read().split():
+    for q in T:
+        if fnmatch.fnmatch(f,q[0]):
+            w=q[1:]
+            if w!=['*'] and w!=['-'] and '$N' not in w and f in few:
+                open('$S/tb/small.txt','a').write(f'$N: +{few[f][0]} -{few[f][1]} in {f} ('+', '.join(w)+')\n'); break
+            if w!=['*'] and '$N' not in w: print(f'  {f}: '+('is finished and stays as it is' if w==['-'] else 'belongs to '+', '.join(w)))
+            break
+")
+  [ -n "$not" ] && gives_back "These are not yours to change:
+$not
+Put them back as they are in the shared tree (git checkout $(echo $base | cut -c1-9) -- <file>), and write what you need from the others into $S/tb/asks.txt (who, what, why); the lead reads it."
+fi
+# ---- names that must not stand in it, and things that are too large
+git diff --cached | grep -E '^\+' | grep -qE '^\+(<<<<<<<|>>>>>>>) ' && gives_back "There are marks of a dispute in it."
+big=$(git diff --cached --name-only --diff-filter=A | while read f; do [ "$(stat -c %s "$f" 2>/dev/null || echo 0)" -gt 700000 ] && echo $f; done); [ -n "$big" ] && gives_back "These are too large: $big"
+# ---- does it compile?
+if echo "$files" | grep -q '^rust/'; then
+  $S/bin/mem take 3900 handin $$ "$N"; echo $$ > $S/tb/first; exec 4>$S/tb/heavy; flock 4; rm -f $S/tb/first; t=$(date +%s)
+  run() { (cd $G/rust && nice -n -8 cargo check --profile quick --message-format short "$@") >> $S/tb/gate_$N.log 2>&1; }
+  : > $S/tb/gate_$N.log
+  ok=1
+  if echo "$files" | grep -q '^rust/crates/bloom_mill/'; then run -p bloom_mill --lib --tests --examples || ok=0; fi
+  [ $ok = 1 ] && { run -p bloom_core -p bloom_godot --lib || ok=0; }
+  [ $ok = 1 ] && { run -p bloom_core --tests || ok=0; }
+  $S/bin/mem free $$; flock -u 4
+  if [ $ok = 0 ]; then grep -E '(^|: )error' $S/tb/gate_$N.log | sort -u | head -40 | cut -c1-330; echo "(all of it: $S/tb/gate_$N.log)"; gives_back "It does not compile."; fi
+  took=" ($(( $(date +%s)-t )) s)"
+fi
+# ---- does every script of the game still open? (two that had a function of the same name kept the talk window shut for an hour)
+if echo "$files" | grep -qE '^godot/.*\.gd$'; then
+  so=$(ls -t $R/rust/target/libs/quick/build/bloom_godot/*/out/libbloom_godot.so 2>/dev/null | head -1); [ -n "$so" ] && ln -f "$so" $S/tb/check/godot/bin/libbloom_godot.so 2>/dev/null
+  rm -rf /tmp/claude-0/s/988394540130/scratchpad/tb/check/godot/scripts; cp -r $G/godot/scripts $S/tb/check/godot/scripts
+  shut=$($S/bin/scripts $S/tb/check | grep "Parse Error" | grep -vE 'not found in base|not declared in the current scope')
+  [ -n "$shut" ] && gives_back "These scripts do not open any more:
+$($S/bin/scripts $S/tb/check | head -20)"
+fi
+# ---- and in it goes
+git commit -q -m "$what
+
+$(cat $S/pause/by)" || gives_back "It could not be committed."
+new=$(git rev-parse HEAD)
+cd $R
+if ! git merge -q --ff-only $new 2>> $S/tb/gate_$N.log; then
+  # (the hourly save has joined two histories meanwhile, and no file is different for that: the same goes on top of it)
+  now=$(git rev-parse HEAD); two=""
+  if git diff --quiet $base $now -- && [ -z "$(git status --porcelain | head -1)" ]; then two=$(git log -1 --format=%B $new | git commit-tree "$new^{tree}" -p $now); fi
+  if [ -n "$two" ] && git merge -q --ff-only $two 2>> $S/tb/gate_$N.log; then new=$two; else gives_back "Somebody has written into the shared tree by hand: tell the lead."; fi
+fi
+flock -u 7
+rm -f $S/tb/pass_$N
+echo "TAKEN$took: $(git log --oneline -1 | cut -c1-100), $(echo "$files" | wc -l) files"
+# ---- and your copy goes on from there
+cd $C; later=$(git status --porcelain | head -1)
+if [ -n "$later" ]; then git add -A; git -c commit.gpgsign=false commit -q -m "$N: later"; x=$(git rev-parse HEAD); git checkout -q --detach $new && git -c commit.gpgsign=false cherry-pick -n $x > /dev/null 2>&1 && git reset -q || echo "LOOK: what you wrote meanwhile is in $x and does not fit on top of it by itself"
+elif [ "$(git rev-parse HEAD)" = "$mine" ]; then git checkout -q --detach $new; fi

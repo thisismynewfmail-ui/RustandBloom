@@ -1,0 +1,25 @@
+ok      and nobody has paid twice
+ok      "Wipe the face": the window shuts, so that one sees it
+ok      Wipe the face: wiped, 9.2 s, at 8.1 "Thank you. One sees more than one thinks."
+ok      and nobody has paid twice
+ok      "See to it": the window shuts, so that one sees it
+        (5.2 s before it was done: "Yes. There. That is a hand.")
+ok      See to it: mend, 9.5 s, at 2.6 "Yes. There. That is a hand."
+ok      and nobody has paid twice
+ok      one can walk away in the middle of it: it goes on (from 1.0 of 5.1 s), and has done with it
+ok      and come back to it
+ok      switched off in the middle, the limb goes first (dark, 5.0 s)
+ok      and on again (wake, 5.0 s)
+ok      Gwendolen is taken out, and it lets go of one thing after another (out, 3.8 s): Left a little. I should like to see where I'm being taken. If it's no trouble.
+ok      with nobody in it there is one thing to do at the rack (See what there is, Look inside)
+ok      and it says that there is nobody (look, 4.1 s): 
+ok      the strip says what the right button does with a head (Put it in)
+        (4.8 s before it was done: "You came back.")
+ok      Gwendolen goes in, and it closes round them (in, 6.4 s): You came back.
+ok      there is room to walk off to
+ok      whoever walks off with them too soon has torn them out (torn, 1.9 s)
+ok      the strip says what the right button does with a head (Put it in)
+ok      Gwendolen goes in, and it closes round them (in, 7.3 s): Good afternoon, everybody. Is it always this quiet? Is it because I came in?
+ok      the rack: sold, 4.1 s
+ok      the rack: read, 5.5 s
+ok      the rack: price, 5.1 s

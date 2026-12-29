@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+# owner <name> <file or pattern ..>   (the lead's) puts <name> beside whoever may change that file already (tb/owners.txt; the first line that fits counts, so a line of its own
+# goes to the top). What is finished and locked is refused: it says so, and nothing is changed.
+import sys,fnmatch,os
+P='/tmp/claude-0/s/988394540130/scratchpad/tb/owners.txt'
+n,fs=sys.argv[1],sys.argv[2:]
+L=open(P).read().split('\n'); top=[]
+rows=[(i,l.split()) for i,l in enumerate(L) if l.strip() and not l.startswith('#')]
+for f in fs:
+    hit=next(((i,w) for i,w in rows if w[0]==f or fnmatch.fnmatch(f,w[0])),None)
+    who=hit[1][1:] if hit else []
+    if who==['-']: print(f'LOCKED, nothing done: {f}'); continue
+    if who==['*'] or n in who: print(f'may already: {f}  ({" ".join(who)})'); continue
+    if hit and hit[1][0]==f: L[hit[0]]+=' '+n; print(f'beside {" ".join(who)}: {f}')
+    else: top.append(f.ljust(70)+' '.join(who+[n])); print(f'beside {" ".join(who) or "nobody"}: {f}')
+k=next(i for i,l in enumerate(L) if l.strip() and not l.startswith('#'))
+L[k:k]=top
+open(P+'.new','w').write('\n'.join(L)); os.replace(P+'.new',P)
