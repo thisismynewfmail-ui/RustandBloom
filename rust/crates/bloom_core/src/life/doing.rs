@@ -1427,7 +1427,17 @@ impl Stage {
             let what = if !enough || odd < 0.05 { "short" } else { "sale" };
             let Some(secs) = self.asks_for(a.id, &q, what, price, None) else { return true };
             long = secs;
-            if let Some(e) = &self.soc.errands[a.id as usize] { self.heads.busy.squared.insert(a.id, e.set_out); }
+            let here = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32);
+            let since = self.soc.errands[a.id as usize].as_ref().filter(|e| e.lot == here).map(|e| e.set_out);
+            if let Some(t) = since {
+                self.heads.busy.squared.insert(a.id, t);
+            } else if what == "sale" {
+                // (a trifle, in passing: what it comes to changes hands here, and it is in the books of the shop. Whatever somebody has come about is settled when they are through with it)
+                if let Some(f) = here.and_then(|l| self.soc.lots.get_mut(&l)) {
+                    (f.coins, f.took, f.calls) = (f.coins + price, f.took + price, f.calls + 1);
+                    self.soc.p_mut(a.id).coins -= price;
+                }
+            }
             self.takes_their_stand(a.id, prop, "sale", long);
             (a.hold, a.act, a.tgt, a.rate) = ([0, COIN], Act::Place, Some(at + Vec3::Y * 1.05), 1.0);
         }
@@ -1547,7 +1557,7 @@ impl Stage {
             return false;
         }
         let works = self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&a.id));
-        let price = match goal { _ if works => 0.0, Goal::Eat => 4.0, Goal::Drink | Goal::Drinkup => 2.0, Goal::Shop => 5.0, Goal::Fun => super::trade::fee(self.soc.arch(l)), _ => 0.0 };
+        let price = match goal { _ if works => 0.0, Goal::Eat => 4.0, Goal::Drink | Goal::Drinkup => 2.0, Goal::Shop | Goal::Arm => 5.0, Goal::Refit | Goal::Heal => 6.0, Goal::Fun | Goal::Wash => super::trade::fee(self.soc.arch(l)), _ => 0.0 };
         let asks = if works { 0.4 } else if matches!(goal, Goal::Read | Goal::Learn) { 0.4 } else { 0.2 } + if p.town != l.0 { 0.3 } else { 0.0 };
         let kind = if price > 0.0 { p::HEAD_TILL } else if hash01(self.soc.seed, &[a.id as i64, l.1 as i64, set_out as i64, 0x60E5]) < asks { p::HEAD_CRADLE } else { return false };
         let far = |q: &Prop| (Vec3::from(q.pos) - a.pos).length();
@@ -1634,6 +1644,7 @@ impl Stage {
             }
             self.somebody_stops_at_it(prop, at);
             self.somebody_sees_to_it(prop, at);
+            self.somebody_comes_in_for_it(id, prop, at);
             match trade {
                 Some(Trade::Light) if self.is_about(prop).is_none() => self.looks_after_somebody(id, prop, place, at),
                 Some(Trade::Door) => {
@@ -1797,13 +1808,68 @@ impl Stage {
         self.live[i] = Some(a);
         if gets_there { self.goes_and_has_it_do(who, &q, what) }
     }
+    /// And whoever comes past outside, or stands about there, and has a moment, remembers something: steps into the shop for some trifle and pays for it, goes in to ask the terminal, or rings and asks whether so-and-so is at home. One of
+    /// them, every half hour or hour, if the house is open; and then they go on with what they were about. (`somebody_stops_at_it` is for those who stand before it already.)
+    fn somebody_comes_in_for_it(&mut self, id: Id, prop: u32, at: Vec3) {
+        const OUTSIDE: u32 = 1 << 31;
+        let (now, key) = (self.soc.clock.t, prop | OUTSIDE);
+        if self.heads.busy.due.get(&key).is_some_and(|t| now < *t) || self.is_about(prop).is_some() {
+            return;
+        }
+        let Some(q) = self.the_thing(prop, at) else { return };
+        let every = match q.kind { p::HEAD_TILL => 0.5, p::HEAD_CRADLE => 0.8, p::DOOR_NICHE => 0.8, _ => return };
+        let dice = hash01(self.soc.seed, &[prop as i64, now as i64, 0x0D5]) as f64;
+        let first = !self.heads.busy.due.contains_key(&key);
+        // (a few minutes later there may be somebody; and whoever has only just come near does not find everybody going in at once)
+        self.heads.busy.due.insert(key, now + if first { every * (0.1 + 0.8 * dice) } else { 0.05 } * crate::time::HOUR);
+        if first {
+            return;
+        }
+        let Some(l) = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32).or_else(|| self.soc.p(id).home.map(|h| (h.town, h.lot))) else { return };
+        let home = ARCHES[self.soc.arch(l) as usize].cat == Cat::Home;
+        if q.kind != p::DOOR_NICHE && (home || !self.soc.keeps_open(l, now) || self.soc.arch(l) == crate::civ::arch::RECYCLER) || self.somebody_is_on_their_way(prop) {
+            return;
+        }
+        let door = Vec3::from(self.soc.entry(l));
+        let knows = |s: &Self, w: Id| s.soc.p(w).ties.iter().any(|t| t.known > 0.15 && t.who != id && s.soc.p(t.who).home.is_some_and(|h| (h.town, h.lot) == l) && !s.soc.p(t.who).prone());
+        let mut v: Vec<(f32, Id)> = self.near(door, 34.0).filter(|s| s.kind == Being::Person && !s.head && !s.down && (s.pos.y - door.y).abs() < 2.5).map(|s| ((s.pos - door).length(), s.id)).collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let there = v.into_iter().map(|v| v.1).filter(|w| {
+            let o = self.soc.p(*w);
+            // (whoever lives or works there, or is on the way there on some errand, comes by it anyway)
+            let theirs = o.home.is_some_and(|h| (h.town, h.lot) == l) || self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(w)) || self.soc.errands[*w as usize].as_ref().is_some_and(|e| e.lot == Some(l));
+            let wants = match q.kind { p::HEAD_TILL => o.coins >= 4.0, p::DOOR_NICHE => knows(&*self, *w), _ => true };
+            !theirs && wants && o.adult(&self.soc.clock) && !self.heads.busy.asked.contains_key(&(prop, *w)) && self.get(*w).is_some_and(|a| a.hands > 0 && self.has_a_moment(a) && !a.plan.iter().any(|s| matches!(s, Step::Pay { .. } | Step::Ask { .. })))
+        }).take(if q.kind == p::HEAD_CRADLE { 1 } else { 3 }).collect::<Vec<Id>>();
+        let to = self.before(&q);
+        // (the files are mostly some floors up: as far as somebody looks for their way who walks it)
+        let most = if q.kind == p::HEAD_CRADLE { 9000 } else { 3000 };
+        for who in there {
+            let Some(mut a) = self.at.get(&who).copied().and_then(|i| self.live[i].take()) else { continue };
+            let goes = self.within_reach(&a, to, 0.8, most);
+            if goes {
+                let price = (1.0 + 3.0 * a.rng.f32()).round();
+                let what = if q.kind == p::HEAD_TILL { Step::Pay { prop, at: q.pos.into(), price } } else { Step::Ask { prop, at: q.pos.into(), what: self.would_put(&mut a, &q).0, of: Vec3::ZERO } };
+                a.halt();
+                (a.act, a.tgt, a.t, a.sub, a.hold) = (Act::None, None, 0.0, 0.0, [0; 2]);
+                a.plan.push_front(what);
+                a.plan.push_front(Step::Go { to, ok: 0.7, pace: Pace::Walk });
+            }
+            let i = self.at[&who];
+            self.live[i] = Some(a);
+            if goes {
+                self.heads.busy.due.insert(key, now + every * (0.6 + 0.8 * dice) * crate::time::HOUR);
+                return;
+            }
+        }
+    }
     /// Whoever has a moment; and whoever is at their work, if there is nobody before them who waits for something.
     fn can_be_spared(&self, a: &Live) -> bool {
         if self.has_a_moment(a) { return true }
         let q = self.soc.p(a.id);
         let free = a.lay.is_none() && a.ride.is_none() && !a.anchored && !a.posed && a.bound == Bound::Free && a.react.is_none() && a.chat.is_none() && a.say.is_none() && !a.busy_with_you;
         // (in a scrap works everybody has a lever, and nobody else to hold it)
-        let at_work = matches!(a.plan.front(), Some(Step::Stay(Stay::Bench | Stay::Serve | Stay::Patrol))) && q.post.is_none_or(|w| self.soc.arch((w.town, w.lot)) != crate::civ::arch::RECYCLER);
+        let at_work = matches!(a.plan.front(), Some(Step::Stay(Stay::Bench | Stay::Serve | Stay::Patrol | Stay::Tend))) && q.post.is_none_or(|w| self.soc.arch((w.town, w.lot)) != crate::civ::arch::RECYCLER);
         let waits = |s: &Shade| s.id == PLAYER || self.get(s.id).is_some_and(|b| b.plan.iter().take(3).any(|x| matches!(x, Step::Order { of, .. } if *of == a.id)));
         free && at_work && q.plight.is_none() && q.role != Role::Stock && !self.near(a.pos, 2.6).any(|s| s.id != a.id && waits(s))
     }
@@ -2616,6 +2682,14 @@ mod tests {
         }
         panic!("it has not come to an end after {most} seconds")
     }
+    /// Until it has done with whatever it is about, and nobody waits for their turn.
+    fn until_quiet(st: &mut Stage, prop: u32) {
+        for _ in 0..90 {
+            if st.is_about(prop).is_none() && !st.heads.busy.next.iter().any(|n| n.0.id == prop) { return }
+            go_on(st, 1.0);
+        }
+        panic!("it is still about {:?}, and {} wait", st.is_about(prop).map(|d| d.what), st.heads.busy.next.len())
+    }
 
     /// Somebody who has bought something goes over to the till with a coin in the hand; it is taken out of it, and whoever is in there has had a hand in that.
     #[test]
@@ -3288,12 +3362,14 @@ mod tests {
         };
         assert!(comes_past(&mut st));
         until_over(&mut st, who, 30.0, |st, a| st.puts_to(a, q.id, q.pos.into(), "wind", Vec3::ZERO, 0.05));
-        go_on(&mut st, 6.0);
+        // (and nothing else comes into their mind while they stand before it)
+        st.get_mut(who).expect("there").plan.clear();
+        until_quiet(&mut st, q.id);
         st.time += 100.0;
         assert!(st.heads.busy.wound.contains_key(&q.id) && !comes_past(&mut st), "once a day");
         st.soc.clock.t += crate::time::DAY;
         st.time += 100.0;
-        assert!(comes_past(&mut st), "and tomorrow again");
+        assert!(comes_past(&mut st), "and tomorrow again: {:?}", (st.is_about(q.id).map(|d| d.what), st.get(who).map(|a| (a.hands, a.anchored, a.posed, a.plan.len(), st.has_a_moment(a)))));
     }
 
     /// Whoever works where a terminal stands has something to do about it now and then: over from their bench, and back to it. Not whenever one looks; and never the same twice running.
@@ -3319,11 +3395,12 @@ mod tests {
             assert!(st.heads.busy.due.insert(q.id, 0.0).is_some_and(|t| t > st.soc.clock.t));
             st.somebody_sees_to_it(q.id, q.pos.into());
             let v: Vec<Step> = st.get(who).expect("there").plan.iter().cloned().collect();
-            let [Step::Go { .. }, Step::Ask { what, prop, .. }, Step::Go { to, .. }, Step::Face(_), Step::Stay(Stay::Bench)] = v[..] else { panic!("{v:?}") };
+            let [Step::Go { .. }, Step::Ask { what, prop, .. }, Step::Go { to, .. }, Step::Face(_), Step::Stay(Stay::Bench)] = v[..] else { panic!("{v:?} after {asked:?}, and it is about {:?}", st.is_about(q.id).map(|d| d.what)) };
             assert!(prop == q.id && (to - from).length() < 0.01 && asked.last() != Some(&what), "{what} after {asked:?}");
             asked.push(what);
             until_over(&mut st, who, 40.0, |st, a| st.puts_to(a, q.id, q.pos.into(), what, Vec3::ZERO, 0.05));
-            go_on(&mut st, 4.0);
+            st.get_mut(who).expect("there").plan.clear();
+            until_quiet(&mut st, q.id);
         }
         let n = st.used_so_far().into_iter().filter(|u| u.0 == "terminal" && u.2 == 2).map(|u| u.3).sum::<u32>();
         assert!(n >= 5, "{:?}", st.used_so_far());
@@ -3363,6 +3440,61 @@ mod tests {
         assert!(tills.len() == 5 && paid.iter().all(|n| *n <= 1) && paid.iter().sum::<i32>() >= 3, "{paid:?}");
     }
 
+    /// Whoever stands about outside a shop that is open, with somebody in the till, steps in for some trifle now and then: up to the till, and what it comes to changes hands. Not whenever one looks, and nobody who works there.
+    #[test]
+    fn somebody_steps_in_for_a_trifle() {
+        use super::super::mind::{Errand, Goal};
+        let s = super::super::society::tests::world(5);
+        let mut st = Stage::new(s, Default::default());
+        at_hour(&mut st.soc, 11.0);
+        let tills: Vec<(Id, Place)> = st.soc.people.iter().filter(|q| q.alive() && q.wakeful() && q.perch.as_ref().is_some_and(|k| k.kind == Some(p::HEAD_TILL))).filter_map(|q| Some((q.id, q.home.map(|h| (h.town, h.lot))?))).filter(|x| st.soc.keeps_open(x.1, st.soc.clock.t)).take(6).collect();
+        let (mut n, mut paid) = (0, 0);
+        for (id, l) in &tills {
+            let e = st.soc.entry(*l);
+            super::super::hours::tests::lay(&st, e, 2);
+            (st.you.here, st.you.pos, st.you.eye) = (true, e.into(), Vec3::from(e) + Vec3::Y * 1.6);
+            let Some(Berth::Set(prop, _)) = st.soc.p(*id).droid.as_ref().map(|d| d.berth) else { panic!("nobody is in it") };
+            let who = st.soc.mortals(l.0 as usize).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.alive() && q.plight.is_none() && !q.role.law() && q.home.is_some_and(|h| (h.town, h.lot) != *l) && !st.soc.lots.get(l).is_some_and(|f| f.staff.contains(i)) }).expect("somebody");
+            st.dismiss(who);
+            // (they take the air)
+            let now = st.soc.clock.t;
+            st.soc.set(who, Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: now - 5.0, arrive: now - 4.0, until: now + 90.0, from: e, to: e, why: "restless".into(), task: 0, haste: false });
+            st.put_here(who, e.into());
+            st.embody(*id);
+            st.soc.p_mut(who).coins = 50.0;
+            {
+                let a = st.get_mut(who).expect("there");
+                (a.say, a.chat, a.react, a.act, a.anchored) = (None, None, React::None, Act::None, false);
+                a.plan = [Step::Stay(Stay::Mill)].into_iter().collect();
+            }
+            st.glance_for_test();
+            let at = Vec3::from(st.soc.p(*id).at);
+            let goes = |st: &Stage| st.get(who).is_some_and(|a| matches!((a.plan.front(), a.plan.get(1), a.plan.get(2)), (Some(Step::Go { .. }), Some(Step::Pay { prop: q, .. }), Some(Step::Stay(Stay::Mill))) if *q == prop));
+            st.somebody_comes_in_for_it(*id, prop, at);
+            assert!(!goes(&st), "it is not due yet");
+            let took = st.soc.lots[l].took;
+            st.heads.busy.due.insert(prop | 1 << 31, 0.0);
+            st.somebody_comes_in_for_it(*id, prop, at);
+            if goes(&st) {
+                n += 1;
+                assert_eq!(st.soc.p(who).coins, 50.0, "nobody pays in the street");
+                for _ in 0..1000 {
+                    st.tick(0.05);
+                    st.events.clear();
+                    if st.soc.p(who).coins < 50.0 { break }
+                }
+                let left = 50.0 - st.soc.p(who).coins;
+                if left > 0.0 {
+                    paid += 1;
+                    assert!((1.0..=4.0).contains(&left) && st.soc.lots[l].took - took > left - 0.01, "{left}");
+                }
+            }
+            for i in [who, *id] { st.dismiss(i) }
+        }
+        eprintln!("{n} of {} have stepped in, {paid} have paid", tills.len());
+        assert!(n >= 3 && paid >= 2, "{n} of {}, {paid} have paid", tills.len());
+    }
+
     /// Some want to know first what it comes to: they are told just that, and then they pay, and do not ask again.
     #[test]
     fn some_ask_first_what_it_comes_to() {
@@ -3376,6 +3508,7 @@ mod tests {
             st.soc.clock.t += 7.0;
             st.heads.busy.asked.clear();
             st.heads.busy.stands.clear();
+            st.heads.busy.next.clear();
             let i = st.at[&who];
             let mut a = st.live[i].take().expect("there");
             a.plan = [Step::Pay { prop: q.id, at: q.pos.into(), price: 3.0 }].into_iter().collect();
@@ -3384,7 +3517,8 @@ mod tests {
             st.live[i] = Some(a);
         }
         assert!(first, "not one of {n}");
-        go_on(&mut st, 12.0);
+        // (whatever they have paid for before they thought of asking is over)
+        until_quiet(&mut st, q.id);
         let mut told = vec![];
         until_over(&mut st, who, 14.0, |st, a| {
             let over = st.puts_to(a, q.id, q.pos.into(), "price", Vec3::ZERO, 0.05);

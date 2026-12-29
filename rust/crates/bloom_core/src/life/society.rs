@@ -1341,7 +1341,9 @@ impl Society {
             let heads = h.heads.min(9.0) * if matches!(g, Goal::Relieve | Goal::Wash) { -0.12 } else if lively { taste } else { taste.min(0.0) };
             let r = crate::rng::hash01(id as u64, &[l.1 as i64, now as i64 / 30]) * 0.5;
             let s = r + if lively { self.draw(l) * lights - (self.room_for_more(l) <= 0) as u8 as f32 * 0.35 } else { 0.0 } - d / reach - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8
-                + if g == Goal::Arm { self.deals_in(id, l) } else { 0.0 };
+                + if g == Goal::Arm { self.deals_in(id, l) } else { 0.0 }
+                // (where there is somebody in the till, or somebody who keeps the files, one is seen to at once, whoever has gone home: people go there sooner, `attended`)
+                + if matches!(g, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Shop | Goal::Fun | Goal::Arm) && self.minds_the_till(l) || matches!(g, Goal::Read | Goal::Learn) && self.keeps_the_files(l) { 0.4 } else { 0.0 };
             if best.is_none_or(|b| s > b.0) {
                 best = Some((s, l));
             }

@@ -104,6 +104,11 @@ something up before they go. Some of those who come to a scrap works look into t
 after the other, and says which (`has_them_come_forward`). Whoever comes past stops at one now and then without wanting anything, looks into a heap, holds something out to the
 till (`somebody_stops_at_it`).
 
+**Whoever comes past outside**, or stands about there, and has a moment, remembers something now and then: steps into the shop for some trifle and pays for it, goes in to ask the
+terminal, or rings and asks whether so-and-so is at home. It is one of them every half hour or hour for each till, terminal and box that is near, and only while the house is open
+(`somebody_comes_in_for_it`). And where people have the choice they sooner go where there is somebody in the till or among the files, for there they are seen to at once, whoever
+has gone home (`pick_place` in `life/society.rs`).
+
 **Whoever works or lives where one stands** has something to do about it every half hour, or every other hour (`somebody_sees_to_it`): looks something up or files it, tries a
 face in the frame, takes a cloth to the glass, goes over those on a rack, turns over what lies in a heap, counts out the till before the shop shuts. It is whoever is nearest and
 can be spared, and they go back to their bench afterwards. Towards evening whoever goes round with the lamps finds the switch of one that has gone out, and in a house whoever

@@ -66,6 +66,10 @@ impl Society {
     pub fn minds_the_till(&self, l: Place) -> bool {
         self.attendants(l, Trade::Till).next().is_some()
     }
+    /// And is there somebody among the files who knows where everything is written down?
+    pub(super) fn keeps_the_files(&self, l: Place) -> bool {
+        self.attendants(l, Trade::Reckon).next().is_some()
+    }
     /// Those in a house who have eyes, and cannot look the other way.
     pub fn always_there(&self, l: Place) -> Vec<Id> {
         self.present(l).filter(|i| self.p(*i).wakeful() && self.trade_there(*i).is_some_and(|t| t.work() || t == Trade::Show)).take(6).collect()
