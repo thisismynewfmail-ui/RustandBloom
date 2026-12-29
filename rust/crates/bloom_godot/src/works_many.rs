@@ -306,6 +306,13 @@ impl Many {
         }
         false
     }
+    /// It is where it was in the last picture, and as far off: nobody has asked anew. Is it still drawn here?
+    pub fn stays(&mut self, who: u64) -> bool {
+        let Some((c, i)) = self.at.get(&who).copied() else { return false };
+        let Some(q) = self.all.iter_mut().find(|q| q.key == c).filter(|q| q.up && q.bright && !q.gone[i]) else { return false };
+        q.said[i] = self.beat;
+        true
+    }
     /// Has it been drawn here in the last picture? (Whoever is on the line between near and far stays where they are.)
     pub fn has(&self, who: u64) -> bool {
         self.at.get(&who).is_some_and(|(c, i)| self.all.iter().any(|q| q.key == *c && q.up && q.bright && !q.gone[*i]))

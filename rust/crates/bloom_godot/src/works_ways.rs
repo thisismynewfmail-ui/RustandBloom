@@ -269,6 +269,8 @@ struct Rider {
     dist: f32,
     /// it was one of many in the last picture: whether those are to be seen is asked for all of them at once (`works_many.rs`)
     among: bool,
+    /// and by that number they know it
+    key: u64,
     tick: u32,
     owed: f32,
     /// what holds it, and how, as it was worked out last
@@ -304,7 +306,7 @@ impl Rider {
         let seed = mix(tok as u64 ^ 0x71DE);
         let r = |n: u32| (seed >> n & 255) as f32 / 255.0;
         Rider {
-            beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, among: false, tick: seed as u32, owed: 0.0,
+            beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, among: false, key: 0, tick: seed as u32, owed: 0.0,
             held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None, mouth: None,
         }
     }
@@ -433,6 +435,8 @@ pub struct Ways {
     goers: Vec<Goer>,
     /// is it the turn of each of the models in this picture? (What is on another floor is said anew in every other one, or every third)
     due: Vec<bool>,
+    /// and is it near enough for one to see whether what hangs there sways?
+    close: Vec<bool>,
     /// where somebody is at work on somebody, in the house's room, and on whom
     works: Vec<(St, Vec3, Option<Id>)>,
     /// whoever has come into something that slides, and where it is wide just now
@@ -464,6 +468,7 @@ impl Ways {
             let every = if far < 6.0 || q.used.is_empty() { 1 } else if far < 14.0 { 2 } else { 3 };
             (beat + i) % every == 0
         })).collect();
+        self.close = self.parts.iter().map(|p| p.as_ref().is_some_and(|p| (p.lo - own).max(own - p.hi).max(Vec3::ZERO).length() < 14.0)).collect();
         self.goers.clear();
         self.swells.clear();
         if self.hand.bay.is_none() {
@@ -730,8 +735,10 @@ impl Ways {
         let seat = r.at * Affine3A::from_translation(Vec3::Y * 0.08) * Affine3A::from_quat(lean) * Affine3A::from_translation(Vec3::Y * (cup::NECK - 0.08));
         if let Some(q) = self.parts.get(yard.of[r.tr as usize] as usize).and_then(|p| p.as_ref()) {
             let of = works_many::Place { no: yard.of[r.tr as usize] as u32, lo: q.lo, hi: q.hi, mid: 0.12 };
-            r.among = self.is_one_of_many(h, m, of, id, r.dist, &seat);
-            if r.among { return; }
+            let hook = r.at;
+            let far = self.is_one_of_many(h, m, of, id, r, &seat);
+            r.at = hook;
+            if far { return; }
         }
         m.holds(id, h.key(2) | WAY, Milled { room: h.room, held: Held { seat, neck: true, fight: 0.25, sees: sees.map(|q| h.room.inverse().transform_point3(q)), ..Default::default() }, every: r.every(), ..Default::default() });
     }
@@ -828,15 +835,24 @@ impl Ways {
     #[allow(clippy::too_many_arguments)]
     fn keeps(&mut self, h: &Here, m: &mut Moment, st: St, n: u16, p: &Piece, r: &mut Rider) {
         self.lets_go(m.floor, r);
+        // (what lies on a shelf a dozen metres off lies there: three pictures out of four that is all there is to say)
+        if r.among && r.fall.is_none() && r.asks.is_none() && (r.tick & 3) != 0 && self.many.stays(r.key) {
+            r.tick = r.tick.wrapping_add(1);
+            if let Some(id) = h.who(p) { m.cast.many.insert(id, h.room * r.at); }
+            return;
+        }
         let Some(c) = h.plan.machines.get(st as usize) else { return };
         let Some(at) = h.plan.kept(c.id, n) else { return };
         let who = h.who(p);
         // (a head in a rack is in that rack: whoever draws those has it already, as long as it is not one of many)
         if let Some((id, (at, _, still))) = who.and_then(|id| Some((id, *m.cast.set.get(&id)?))) {
+            r.tick = r.tick.wrapping_add(1);
+            r.among = false;
             if still {
-                let (dist, at) = (Vec3::from(at.translation).distance(m.eye), h.room.inverse() * at);
+                r.dist = Vec3::from(at.translation).distance(m.eye);
+                let at = h.room.inverse() * at;
                 let of = self.room_of(h, st);
-                self.is_one_of_many(h, m, of, id, dist, &at);
+                self.is_one_of_many(h, m, of, id, r, &at);
             }
             return;
         }
@@ -852,8 +868,8 @@ impl Ways {
         let of = self.room_of(h, st);
         if let Some(id) = who {
             // (whoever lies there with arms and legs moves them, however far off)
-            r.among = matches!(p.what, What::Head | What::Cube) && self.is_one_of_many(h, m, of, id, r.dist, &at);
-            if r.among { return; }
+            r.among = false;
+            if matches!(p.what, What::Head | What::Cube) && self.is_one_of_many(h, m, of, id, r, &at) { return; }
             let on = m.cast.told(id).is_some_and(|q| q.make.is_some_and(|k| k.on));
             if p.what == What::Head {
                 // (on a shelf nothing about them changes but their face)
@@ -879,6 +895,7 @@ impl Ways {
         let key = mix(key ^ (p.tok as u64) << 32);
         let far = r.asks.is_none() && r.dist > if self.many.has(key) { works_many::NEAR } else { works_many::FAR };
         r.among = far && self.many.far(key, of, || look, &(at * own), m.floor);
+        r.key = key;
         if r.among {
             if r.held.take().is_some() { m.gone(h, p); }
             r.drawn = None;
@@ -1029,15 +1046,17 @@ impl Ways {
         })
     }
     /// Somebody is so far off that nobody sees more of them than whose head that is, and they are drawn with the others who are. (`at`: by what something has them, in the house's room.)
-    fn is_one_of_many(&mut self, h: &Here, m: &mut Moment, of: works_many::Place, id: Id, dist: f32, at: &Affine3A) -> bool {
+    fn is_one_of_many(&mut self, h: &Here, m: &mut Moment, of: works_many::Place, id: Id, r: &mut Rider, at: &Affine3A) -> bool {
+        r.among = false;
         if m.cast.is_taken(id) { return false; }
         let Some(k) = m.cast.looks(id) else { return false };
         let who = mix(k ^ (id as u64) << 32);
-        if dist < if self.many.has(who) { works_many::NEAR } else { works_many::FAR } { return false; }
+        if r.dist < if self.many.has(who) { works_many::NEAR } else { works_many::FAR } { return false; }
         let world = h.room * *at;
         let cast = &*m.cast;
         if !self.many.far(who, of, || as_drawn(cast, id, &world), at, m.floor) { return false; }
         m.cast.many.insert(id, world);
+        (r.among, r.key, r.at) = (true, who, *at);
         true
     }
 
@@ -1258,9 +1277,10 @@ impl Ways {
             if self.due.get(y.of[t] as usize) != Some(&true) || *c == Carrier::Plate { continue; }
             let none = vec![];
             between(w.long(), w.pitch, self.runs.past(t as Tr, w.pitch), taken.get(&(t as Tr)).unwrap_or(&none), &mut v);
+            let close = self.close.get(y.of[t] as usize) == Some(&true);
             for s in &v {
                 let (at, yaw) = y.net.stands(t as Tr, *s, None);
-                let sway = Quat::from_rotation_x(stir(*s * 0.7 + m.clock * 0.4, t as u64) * 0.05) * Quat::from_rotation_z(stir(*s * 0.9 + m.clock * 0.3, t as u64 + 9) * 0.05);
+                let sway = if close { Quat::from_rotation_x(stir(*s * 0.7 + m.clock * 0.4, t as u64) * 0.05) * Quat::from_rotation_z(stir(*s * 0.9 + m.clock * 0.3, t as u64 + 9) * 0.05) } else { Quat::IDENTITY };
                 self.adds(y, t as Tr, Bears::On(*c), Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), at), sway, false, 0.15, 0.0, 0);
             }
         }
@@ -1308,9 +1328,10 @@ impl Ways {
                     let slot = if o.what == Bears::Heap { let c = g.which % ways::HEAPS; had[c] += 1; (had[c] - 1) * ways::HEAPS + c } else { n += 1; n - 1 };
                     if slot >= o.n { continue; }
                     let from = if g.full { &f.shut } else { &f.open };
+                    let leans = if g.lean == Quat::IDENTITY { g.at } else { g.at * pivot(o.what) * Affine3A::from_quat(g.lean) * pivot(o.what).inverse() };
                     for (b, rest) in from.iter().enumerate() {
                         // (what hangs from the way itself stays upright; everything on it leans)
-                        let at = if b == 0 && o.per > 1 { g.at * *rest } else { g.at * pivot(o.what) * Affine3A::from_quat(g.lean) * pivot(o.what).inverse() * *rest };
+                        let at = if b == 0 && o.per > 1 { g.at * *rest } else { leans * *rest };
                         on.part(o.from + slot * o.per + b, &at, g.heat, if f.glows[b] { g.glow } else { 1.0 });
                     }
                 }
