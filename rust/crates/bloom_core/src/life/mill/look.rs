@@ -4,7 +4,7 @@
 //! read at `t`, and the rig solved; for every way that has a course, whoever is on it is so many metres along it. Persons are drawn by whoever draws persons
 //! (`Stage` has them as puppets, with [`Berth::Line`](crate::droid::Berth::Line)); limbs, cubes and loads are drawn from here.
 
-use super::victims::mind_of;
+use super::victims::{mind_of, Does, Inside};
 use super::{Bulk, Cargo, Id, It, Mill, Place, Ware, GATE};
 use crate::civ::own::mill::layout;
 use crate::droid::Lump;
@@ -13,6 +13,7 @@ use crate::life::society::Society;
 use crate::life::stage::Stage;
 use crate::world::berths;
 use crate::world::props::p;
+use bloom_mill::body::Ask;
 use bloom_mill::flow::{circuit, End, Graph, Kind, Ms, St, Tok, Token, Tr, Where};
 use bloom_mill::station::{self, Job, Mind};
 use bloom_mill::works::{Errand, Letter, What, ASIDE, ROW};
@@ -168,6 +169,30 @@ pub struct Look {
     pub board: [f32; 2],
     /// seconds since the hooter went
     pub hooter: f32,
+    /// what whoever is under way has done about it last, by the books (`victims::Inside`), as it is asked of a body, and which of their turns that was: one sees it once
+    pub does: Vec<(Tok, Ask, i64)>,
+    /// in how many seconds something is done to somebody next, at those stations where there is something to come: whoever is near by sees it coming
+    pub next: Vec<(St, f32)>,
+}
+
+/// What somebody has done last about where they are, as one would ask their body for it.
+fn seen_to_do(i: &Inside) -> Option<(Ask, i64)> {
+    // (one hand is as good as the other; and it is now the one beside them on this side, and now on that)
+    let side = ((i.who as i64 + i.turn) & 1) as u8;
+    let ask = match i.last? {
+        Does::Pulls => Ask::Pull(side),
+        Does::Pleads => Ask::Plead,
+        Does::Bargains => Ask::Bargain,
+        Does::Talks => Ask::Talk,
+        Does::Warns => Ask::Warn,
+        Does::Names => Ask::Names,
+        Does::Sings => Ask::Sing,
+        Does::Counts => Ask::Count,
+        Does::Befriends => Ask::Friend(side),
+        Does::Sends => Ask::Word,
+        Does::Limp => Ask::GiveUp,
+    };
+    Some((ask, i.turn))
 }
 
 // ---------------------------------------------------------------------------------------- filled in
@@ -219,12 +244,19 @@ impl Society {
         let kept = f.toks.iter().filter_map(|t| if let Where::Kept(s, n) = t.at { Some((s, n, of(t))) } else { None }).collect();
         let stands = |t: &&Token<Cargo>| matches!(t.at, Where::On(w) if g.ways[w as usize].kind == Kind::Plate);
         let yours = f.toks.iter().filter(stands).filter(|t| t.c.who().and_then(|w| m.page_of(w)).is_some_and(|p| p.by == crate::life::person::PLAYER)).map(|t| t.id).collect();
+        // ---- what they do about it, and what is about to be done
+        let does = f.toks.iter().filter(|t| matches!(t.at, Where::On(_))).filter_map(|t| { let (ask, turn) = seen_to_do(m.inside(t.c.who()?)?)?; Some((t.id, ask, turn)) }).collect();
+        let due = f.posts.iter().enumerate().filter_map(|(s, q)| {
+            let r = q.run.as_ref().filter(|r| !r.over && !q.stuck && f.runs(g, s))?;
+            let slow = m.task(s as St)?.slow.clamp(0.2, 5.0);
+            r.due.get(r.done as usize).filter(|d| **d > r.t).map(|d| (s as St, secs(d - r.t) / slow))
+        }).collect();
         // ---- whoever stands on a plate has it all with them yet, and is seen to
         let next = |w: &bloom_mill::flow::Stretch| if let End::At(s) = w.to { ROW.iter().position(|r| *r == g.posts[s as usize].id) } else { None };
         let with = g.ways.iter().zip(&f.lanes).filter(|(w, _)| w.kind == Kind::Plate).filter_map(|(w, q)| Some((next(w)?, q))).flat_map(|(i, q)| q.q.iter().filter_map(move |(t, _)| self.what_they_carry(l, m, *t, i))).collect();
         Some(Look {
             lot: l, house: m.house, now: f.now as f64 / 1000.0, stations, ways, kept, with, yours, power: f.power, still: f.still.clone(), tank: m.tank.map(|g| g as f32 / 1000.0),
-            board: [m.quota() as f32 / 1000.0, m.shift.1 as f32 / 1000.0], hooter: secs(f.now.saturating_sub(m.hooter)),
+            board: [m.quota() as f32 / 1000.0, m.shift.1 as f32 / 1000.0], hooter: secs(f.now.saturating_sub(m.hooter)), does, next: due,
         })
     }
     /// What whoever stands on a plate has in their hands and over their shoulder; and, once that has been taken off them, only what they are holding out.
@@ -404,5 +436,25 @@ impl Stage {
         self.soc.set(owner, crate::life::mind::Errand { goal: crate::life::mind::Goal::Refit, lot: Some(l), spot: u16::MAX, with: 0, set_out: now, arrive: now + 3.0, until: now + 240.0, from, to: door.into(), why: "it has been decided".into(), task: 0, haste: false });
         for id in [owner, it] { self.embody(id); }
         Some((owner, it))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whatever somebody does about it who can do nothing, there is something that a body does and that one sees, for each of them something else; it goes by their turns, so that the same twice
+    /// running is seen twice; and whoever has done nothing yet is asked for nothing.
+    #[test]
+    fn what_the_books_say_is_seen() {
+        let mut had = vec![];
+        for d in Does::ALL {
+            for turn in [3, 4] {
+                let (ask, no) = seen_to_do(&Inside { who: 7, last: Some(d), turn, ..Default::default() }).expect("something");
+                assert_eq!(no, turn);
+                if turn == 3 { assert!(!had.contains(&ask), "{d:?}"); had.push(ask); }
+            }
+        }
+        assert!(seen_to_do(&Inside::default()).is_none());
     }
 }

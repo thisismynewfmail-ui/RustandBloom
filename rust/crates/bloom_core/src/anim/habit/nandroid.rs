@@ -89,7 +89,7 @@ pub(super) const ROWS: &[Habit] = &[
         id: "ottilie", pace: [0.9, 0.8, 1.0], does: &[(Twist, 1.8), (Slack, 1.8), (Shudder, 0.3), (Hush, 0.3)], fear: Fear::GoesOn, winds: 40.0, own: ottilie,
         hangs: Hangs { back: [-2.0, 0.0, 0.0], head: [0.0, 0.0, -4.0], up: [1.0; 2], fist: [-0.3; 2], wrist: [[34.0, 0.0, 20.0]; 2], ..EASY }, eyes: Eyes { you: 2.4, secs: [0.9, 2.6], ..SEES },
         walk: [0.6, 1.6, 0.84, 0.9, 0.9], stands: Stands { back: [-2.0, 0.0, 0.0], head: [-3.0, 0.0, -6.0], arms: [16.0, 0.0, 10.0, 40.0, -12.0], fidget: 0.4, folds: 0.0, ..UPRIGHT },
-        idles: &[(Act::None, 3.0, 3.4), (Act::Curtsy, 1.0, 2.5), (Act::Twirl, 0.6, 1.5), (Act::Wave, 0.7, 2.4), (Act::Dust, 0.6, 4.0)], blink: [1.0, 1.0, 1.0], dark: Dark { late: [1.2, 1.2, 1.2, 1.2, 1.0], slow: 0.35, back: [-40.0, 6.0, 0.0], head: [-34.0, 10.0, -2.0] }, ..AS
+        idles: &[(Act::None, 3.0, 3.4), (Act::Curtsy, 1.0, 2.5), (Act::Twirl, 0.6, 1.5), (Act::Wave, 0.7, 2.4), (Act::Dust, 0.6, 4.0)], blink: [1.0, 1.0, 1.0], dark: Dark { late: [6.0, 1.2, 1.2, 1.2, 1.0], slow: 0.35, back: [-40.0, 6.0, 0.0], head: [-34.0, 10.0, -2.0] }, ..AS
     },
     Habit {
         id: "prudence", pace: [1.4, 1.5, 0.7], size: [0.7, 0.5], does: &[(Shudder, 0.1), (Run, 0.0), (Kick, 0.1), (Wrench, 0.5), (Reach, 1.8), (Brace, 1.4)], still: 0.5, fear: Fear::Calm, own: prudence,

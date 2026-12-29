@@ -6,23 +6,27 @@
 //! thread out of what each of them looked like when they were last seen by themselves, one part to each, and drawn as the machines are (`mill.rs`): where each of them is, is a line on the
 //! sheet. Whoever comes nearer has a doll again in the same picture, and in the same place.
 //!
+//! A head has a line of its own there: across a shaft one sees that they look about, each as long and as far as is their way (`anim::habit`), and that their eyes shut and open again.
+//!
 //! `works_ways.rs` says in every picture who is far off, and where ([`Many::far`]); as long as nothing has been put together for them they are drawn by themselves.
 
 use crate::cast::Cast;
 use crate::mill::{Cooked, Floor, Kind};
-use bloom_core::body::build::PersonMesh;
+use bloom_core::anim::habit::{habit, Habit};
+use bloom_core::body::build::{descends, PersonMesh};
 use bloom_core::body::face::{self, FaceState};
 use bloom_core::body::mesh::Surf;
 use bloom_core::body::shape::PX;
-use bloom_core::body::skeleton::{Frames, NB};
+use bloom_core::body::skeleton::{Frames, B, NB};
 use bloom_core::color::Canvas;
 use bloom_core::droid::pressed::{self, How};
-use bloom_core::droid::{form, Lump};
+use bloom_core::droid::{form, Class, Lump};
+use bloom_core::rng::hash01;
 use bloom_core::life::person::Id;
 use bloom_core::world::parts;
 use bloom_mill::rig::{Rig, Vert};
 use crossbeam_channel::{unbounded, Receiver, Sender};
-use glam::{Affine3A, Vec2, Vec3};
+use glam::{Affine3A, Quat, Vec2, Vec3};
 use godot::classes::Node3D;
 use godot::prelude::*;
 use rustc_hash::FxHashMap;
@@ -53,19 +57,22 @@ pub enum Look {
     Part(Lump),
     /// a block of nobody in particular, by its middle: what is in it, how it has been pressed, out of which mould, and under which number
     Block(Arc<[Lump]>, How, u32, u32),
-    /// somebody, as they are drawn at this moment by themselves: what they are made of, how they hold themselves, their face; and from the place by which something has them to
-    /// their own space
+    /// somebody, as they are drawn at this moment by themselves: what they are made of, how they hold themselves, their face; from the place by which something has them to
+    /// their own space; and the class and the model of whoever is awake
     Soul(Box<Drawn>),
     /// the same with the frame they hang in, or that frame with nobody in it: how it is made, where its parts are, and from the place by which the rail has it to there
     Hung(Option<Box<Drawn>>, Arc<Rig>, Vec<Affine3A>, Affine3A),
 }
-pub type Drawn = (PersonMesh, Frames, FaceState, Affine3A);
+pub type Drawn = (PersonMesh, Frames, FaceState, Affine3A, Option<(Class, u8)>);
+/// A head that is not quite still, however far off it is: whose way of looking about it has (nobody's: it is off), and where the joint is that it turns on, as one hangs or stands there.
+#[derive(Clone, Copy)]
+struct Looks { row: &'static Habit, on: Vec3 }
 /// Where in a house they are, who are put together: a number for that, and how far it goes, in the house's own room; and so far over the place by which something has them one looks for them.
 #[derive(Clone, Copy, Debug)]
 pub struct Place { pub no: u32, pub lo: Vec3, pub hi: Vec3, pub mid: f32 }
 
 struct Job { kind: Kind, v: Vec<(u64, Look)> }
-struct Made { kind: Kind, cooked: Cooked, roots: Vec<Affine3A>, reach: f32 }
+struct Made { kind: Kind, cooked: Cooked, roots: Vec<Affine3A>, looks: Vec<Option<Looks>>, reach: f32 }
 
 /// Some of them, as one model.
 struct Crowd {
@@ -75,8 +82,11 @@ struct Crowd {
     who: Vec<u64>,
     /// from the place by which something has them to the space of their own corners
     roots: Vec<Affine3A>,
-    /// where each of them is, as it stands on the sheet
+    /// where each of them is, as it stands on the sheet; and whoever looks about
     at: Vec<Affine3A>,
+    looks: Vec<Option<Looks>>,
+    /// how each of those heads is turned just now, and how bright its lamps are
+    heads: Vec<(Affine3A, f32)>,
     /// has it come from whoever puts them together? And does it stand?
     came: bool,
     up: bool,
@@ -91,6 +101,14 @@ struct Crowd {
     next: usize,
     /// so far each of them goes, from the place by which something has them
     reach: f32,
+    clock: f32,
+}
+impl Crowd {
+    /// One of them is there now: they, and their head with them.
+    fn puts(&self, i: usize, at: &Affine3A, floor: &mut Floor) {
+        floor.part(self.key, i * 2, at, 0.0, 1.0);
+        floor.part(self.key, i * 2 + 1, &(*at * self.heads[i].0), 0.0, self.heads[i].1);
+    }
 }
 struct Waits { look: Look, of: Place, high: f32, since: u32, said: u32 }
 #[derive(Default)]
@@ -106,40 +124,73 @@ pub struct Many {
 
 /// A piece of what there is to be seen of one of them: its corners, and what they are painted with. `own`: it is the millwright's, and marked and wound as his things are; `whole`: there are
 /// no holes in it; `polish`: of each corner, or of none.
-struct Skin { s: Surf, sheet: Arc<Canvas>, own: bool, whole: bool, polish: Vec<f32> }
+struct Skin { s: Surf, sheet: Arc<Canvas>, own: bool, whole: bool, polish: Vec<f32>, /** which of its corners go with a head */ head: Vec<bool> }
 impl Skin {
-    fn of(s: Surf, c: Canvas) -> Skin { Skin { s, sheet: Arc::new(c), own: false, whole: false, polish: vec![] } }
+    fn of(s: Surf, c: Canvas) -> Skin { Skin { s, sheet: Arc::new(c), own: false, whole: false, polish: vec![], head: vec![] } }
 }
 /// What one of them looks like in the round, and from where something has it to there.
-struct Seen { parts: Vec<Skin>, root: Affine3A }
+struct Seen { parts: Vec<Skin>, root: Affine3A, looks: Option<Looks> }
 fn seen(l: Look, frame: &mut Option<(Arc<Rig>, Arc<Canvas>)>) -> Seen {
     match l {
         Look::Part(l) => {
             let mut q = form::loose(&l);
             let sheet = parts::cropped(&q.atlas, &mut q.body).unwrap_or(q.atlas);
-            Seen { parts: vec![Skin::of(q.body, sheet), Skin::of(q.face, q.mien)], root: q.root.inverse() }
+            Seen { parts: vec![Skin::of(q.body, sheet), Skin::of(q.face, q.mien)], root: q.root.inverse(), looks: None }
         }
         Look::Block(v, how, seed, lot) => {
             let mut q = pressed::of_parts(&v, how, 0.0, seed, (lot > 0).then_some(lot));
             let sheet = parts::cropped(&q.atlas, &mut q.body).unwrap_or(q.atlas);
-            Seen { parts: vec![Skin::of(q.body, sheet), Skin::of(q.face, q.mien)], root: Affine3A::IDENTITY }
+            Seen { parts: vec![Skin::of(q.body, sheet), Skin::of(q.face, q.mien)], root: Affine3A::IDENTITY, looks: None }
         }
-        Look::Soul(q) => { let root = q.3; Seen { parts: baked(*q, &Affine3A::IDENTITY, false).into(), root } }
+        Look::Soul(q) => { let (root, looks) = (q.3, looks(&q, &Affine3A::IDENTITY)); Seen { parts: baked(*q, &Affine3A::IDENTITY, false).into(), root, looks } }
         Look::Hung(who, rig, bones, root) => {
             if frame.as_ref().is_none_or(|f| !Arc::ptr_eq(&f.0, &rig)) { *frame = Some((rig.clone(), Arc::new(Canvas { w: rig.w, h: rig.h, px: rig.px.clone() }))); }
             let sheet = &frame.as_ref().expect("just now").1;
             let at: Vec<Affine3A> = bones.iter().map(|b| root * *b).collect();
             let mut parts = vec![iron(&rig, &rig.idx, &at, sheet, true), iron(&rig, &rig.open, &at, sheet, false)];
-            if let Some(q) = who { let own = q.3; parts.extend(baked(*q, &own, true)); }
+            let mut own_looks = None;
+            if let Some(q) = who { let own = q.3; own_looks = looks(&q, &own); parts.extend(baked(*q, &own, true)); }
             for q in &mut parts { coarser(q, GRAIN); }
-            Seen { parts, root: Affine3A::IDENTITY }
+            Seen { parts, root: Affine3A::IDENTITY, looks: own_looks }
         }
     }
 }
+/// Whether whoever that is looks about. (Not somebody who is off; and nobody who was born hangs here.) `to`: from their own space to that of the model.
+fn looks((_, fr, _, _, who): &Drawn, to: &Affine3A) -> Option<Looks> {
+    who.map(|(class, model)| Looks { row: habit(class, model), on: to.transform_point3(fr.pos(B::Neck) / PX) })
+}
+/// How a head is turned that is so far off that one sees no more of it than that, and how bright what is lit on it is: a while this way, a while that way, and never still for as long as the next one is. By
+/// the dice of whoever it is and the time.
+fn turned(l: &Looks, who: u64, t: f32) -> (Affine3A, f32) {
+    let h = l.row;
+    let (lo, hi) = (h.eyes.secs[0], h.eyes.secs[1]);
+    let long = (0.45 * lo + 0.55 * hi) * h.pace[1].clamp(0.5, 2.5);
+    let u = t / long + hash01(who, &[1]) * 40.0;
+    let n = u.floor() as i64;
+    // (what they look at: more of what they have eyes for)
+    let to = |n: i64| {
+        let r = |k: i64| hash01(who, &[n, k]);
+        let far = (1.0 - 0.7 * h.still) * h.size[0].clamp(0.7, 1.2);
+        let down = h.eyes.down / (h.eyes.down + h.eyes.up + 1.5);
+        Vec3::new(if r(3) < down { -20.0 } else if r(3) > 1.0 - 0.7 * h.eyes.up / (h.eyes.up + 2.0) { 18.0 } else { 9.0 * (r(4) - 0.5) }, 64.0 * (r(5) - 0.5), 11.0 * (r(6) - 0.5)) * far
+    };
+    // (and it takes them half a second or so to get there, a heavy one longer)
+    let e = { let k = ((u - n as f32) * long / (0.55 * h.pace[0].clamp(0.6, 1.8))).min(1.0); k * k * (3.0 - 2.0 * k) };
+    let a = to(n - 1).lerp(to(n), e) * std::f32::consts::PI / 180.0;
+    let q = Quat::from_rotation_y(-a.y) * Quat::from_rotation_x(a.x) * Quat::from_rotation_z(-a.z);
+    // ---- and they blink
+    let every = 4.2 * h.blink[0].clamp(0.3, 6.0);
+    let b = (t + hash01(who, &[2]) * 60.0) / every;
+    let at = (b.fract() - 0.8 * hash01(who, &[b.floor() as i64, 7])) * every;
+    let shut = (0.0..0.17).contains(&at);
+    (Affine3A::from_translation(l.on) * Affine3A::from_quat(q) * Affine3A::from_translation(-l.on), if shut { 0.12 } else { 1.0 })
+}
 /// Somebody as they hold themselves just now, once and for all. `half`: painted half as finely, for whoever is larger than a head and farther off.
-fn baked((p, fr, mien, _): Drawn, to: &Affine3A, half: bool) -> [Skin; 2] {
+fn baked((p, fr, mien, ..): Drawn, to: &Affine3A, half: bool) -> [Skin; 2] {
     let skin: Vec<Affine3A> = (0..NB).map(|i| { let m = fr.skin(&p.rest, i); *to * Affine3A { translation: m.translation / PX, ..m } }).collect();
+    let goes: Vec<bool> = (0..NB).map(|i| descends(B::from_index(i), B::Neck)).collect();
     let bakes = |mut s: Surf| {
+        let head: Vec<bool> = (0..s.pos.len()).map(|i| (0..4).filter(|k| goes[s.bone[i][*k] as usize]).map(|k| s.wgt[i][k]).sum::<f32>() > 0.5).collect();
         for i in 0..s.pos.len() {
             let (at, n) = (Vec3::from(s.pos[i]), Vec3::from(s.nrm[i]));
             let (mut a, mut b) = (Vec3::ZERO, Vec3::ZERO);
@@ -150,10 +201,11 @@ fn baked((p, fr, mien, _): Drawn, to: &Affine3A, half: bool) -> [Skin; 2] {
             }
             (s.pos[i], s.nrm[i]) = (a.into(), b.normalize_or(Vec3::Y).into());
         }
-        s
+        (s, head)
     };
     let face = if p.face.idx.is_empty() { Canvas::new(1, 1) } else { face::paint(&p.look, &mien) };
-    [Skin::of(bakes(p.body), if half { halved(&p.atlas) } else { p.atlas }), Skin::of(bakes(p.face), face)]
+    let ((body, a), (mien, b)) = (bakes(p.body), bakes(p.face));
+    [Skin { head: a, ..Skin::of(body, if half { halved(&p.atlas) } else { p.atlas }) }, Skin { head: b, ..Skin::of(mien, face) }]
 }
 /// The same picture on a quarter of the paper. What was a hole in most of it is one.
 fn halved(c: &Canvas) -> Canvas {
@@ -172,7 +224,7 @@ fn halved(c: &Canvas) -> Canvas {
 fn coarser(q: &mut Skin, grain: f32) {
     let at: Vec<Vec3> = q.s.pos.iter().map(|p| (Vec3::from(*p) / grain).round() * grain).collect();
     let mut had = vec![u32::MAX; at.len()];
-    let (mut s, mut polish) = (Surf::default(), vec![]);
+    let (mut s, mut polish, mut head) = (Surf::default(), vec![], vec![]);
     for t in q.s.idx.chunks_exact(3) {
         let [a, b, c] = [0, 1, 2].map(|i| at[t[i] as usize]);
         if (b - a).cross(c - a).length() < grain * grain * 0.5 { continue; }
@@ -183,11 +235,12 @@ fn coarser(q: &mut Skin, grain: f32) {
                 s.nrm.push(q.s.nrm[i]);
                 s.uv.push(q.s.uv[i]);
                 polish.extend(q.polish.get(i).copied());
+                head.extend(q.head.get(i).copied());
             }
             s.idx.push(had[i]);
         }
     }
-    (q.s, q.polish) = (s, polish);
+    (q.s, q.polish, q.head) = (s, polish, head);
 }
 /// Some of the sides of something that the millwright has made, with its parts where they are; and only the corners that these have.
 fn iron(rig: &Rig, idx: &[u32], at: &[Affine3A], sheet: &Arc<Canvas>, whole: bool) -> Skin {
@@ -205,9 +258,9 @@ fn iron(rig: &Rig, idx: &[u32], at: &[Affine3A], sheet: &Arc<Canvas>, whole: boo
         });
         s.idx.push(k);
     }
-    Skin { s, sheet: sheet.clone(), own: true, whole, polish }
+    Skin { s, sheet: sheet.clone(), own: true, whole, polish, head: vec![] }
 }
-/// One model of them all: one part to each, in the order they come, and all their paintings on one sheet, each of them once.
+/// One model of them all: two parts to each, in the order they come, themselves and their head; and all their paintings on one sheet, each of them once.
 fn together(v: &[Seen]) -> Rig {
     let all: Vec<(usize, &Skin)> = v.iter().enumerate().flat_map(|(i, s)| s.parts.iter().filter(|q| !q.s.idx.is_empty()).map(move |q| (i, q))).collect();
     let mut sheets: Vec<(&Arc<Canvas>, bool)> = vec![];
@@ -238,13 +291,13 @@ fn together(v: &[Seen]) -> Rig {
             px[((y0 + v) * w + x0 + u) as usize] = [r, g, b, a];
         } }
     }
-    let mut out = Rig::bare(w, h).many(v.len());
+    let mut out = Rig::bare(w, h).many(v.len() * 2);
     out.px = px;
     let size = Vec2::new(w as f32, h as f32);
     for ((i, q), c) in all.iter().zip(of) {
         let v0 = out.verts.len() as u32;
         let (at, own, s) = (Vec2::new(place[c].0 as f32, place[c].1 as f32), Vec2::new(q.sheet.w as f32, q.sheet.h as f32), &q.s);
-        out.verts.extend((0..s.pos.len()).map(|k| Vert { p: s.pos[k].into(), n: s.nrm[k].into(), uv: (at + Vec2::from(s.uv[k]) * own) / size, bone: *i as u16, polish: q.polish.get(k).copied().unwrap_or(0.0), tint: [255; 3], mark: 0 }));
+        out.verts.extend((0..s.pos.len()).map(|k| Vert { p: s.pos[k].into(), n: s.nrm[k].into(), uv: (at + Vec2::from(s.uv[k]) * own) / size, bone: (*i * 2 + q.head.get(k).copied().unwrap_or(false) as usize) as u16, polish: q.polish.get(k).copied().unwrap_or(0.0), tint: [255; 3], mark: 0 }));
         // (people are wound the other way over there)
         let t = s.idx.chunks_exact(3).flat_map(|t| if q.own { [t[0] + v0, t[1] + v0, t[2] + v0] } else { [t[0] + v0, t[2] + v0, t[1] + v0] });
         if q.whole { out.idx.extend(t) } else { out.open.extend(t) }
@@ -261,7 +314,7 @@ fn shop() -> (Sender<Job>, Receiver<Made>) {
             let v: Vec<Seen> = j.v.into_iter().map(|l| seen(l.1, &mut frame)).collect();
             let reach = v.iter().flat_map(|s| s.parts.iter().flat_map(|q| q.s.pos.iter()).map(|p| s.root.transform_point3(Vec3::from(*p)).length_squared())).fold(0.04, f32::max).sqrt();
             let r = together(&v);
-            if tx.send(Made { kind: j.kind, roots: v.iter().map(|s| s.root).collect(), reach, cooked: Cooked::of(r, Vec3::ZERO, Vec3::ONE) }).is_err() { return; }
+            if tx.send(Made { kind: j.kind, roots: v.iter().map(|s| s.root).collect(), looks: v.iter().map(|s| s.looks).collect(), reach, cooked: Cooked::of(r, Vec3::ZERO, Vec3::ONE) }).is_err() { return; }
         }
     });
     (jobs, done)
@@ -284,7 +337,7 @@ impl Many {
             let Some(q) = self.all.iter_mut().find(|q| q.key == c) else { self.at.remove(&who); return false };
             if q.of.no != of.no {
                 // (they are somewhere else by now, and one of others: whoever stood in the ring hangs on the wall)
-                if q.up { q.gone[i] = true; floor.part(q.key, i, &nowhere(), 0.0, 1.0); }
+                if q.up { q.gone[i] = true; q.puts(i, &nowhere(), floor); }
                 q.who[i] = 0;
                 self.at.remove(&who);
                 return false;
@@ -294,7 +347,7 @@ impl Many {
             // (whoever is on a shelf is where they were)
             if q.gone[i] || q.at[i] != *at {
                 (q.gone[i], q.at[i]) = (false, *at);
-                floor.part(q.key, i, &(*at * q.roots[i]), 0.0, 1.0);
+                q.puts(i, &(*at * q.roots[i]), floor);
             }
             return true;
         }
@@ -327,13 +380,13 @@ impl Many {
         if let Ok(q) = done.try_recv() {
             if let Some(c) = self.all.iter_mut().find(|c| c.kind == q.kind) {
                 floor.brings(q.kind, q.cooked);
-                (c.roots, c.reach, c.came) = (q.roots, q.reach, true);
+                (c.roots, c.looks, c.reach, c.came) = (q.roots, q.looks, q.reach, true);
             }
         }
         for c in self.all.iter_mut().filter(|c| c.came && !c.up) {
             if !floor.has(c.kind) { continue; }
             c.up = floor.put_in(c.key, c.kind, *room, Some((c.of.lo, c.of.hi)), on, false);
-            for i in 0..c.who.len() { floor.part(c.key, i, &nowhere(), 0.0, 1.0); }
+            for i in 0..c.who.len() { c.puts(i, &nowhere(), floor); }
         }
         // ---- how light it is round one of them after another
         let up = self.all.iter().filter(|c| c.up).count();
@@ -347,7 +400,7 @@ impl Many {
         // ---- whoever is near again, or is not there, is put away
         for c in self.all.iter_mut().filter(|c| c.up) {
             for i in 0..c.who.len() {
-                if c.said[i] != beat && !c.gone[i] { c.gone[i] = true; floor.part(c.key, i, &nowhere(), 0.0, 1.0); }
+                if c.said[i] != beat && !c.gone[i] { c.gone[i] = true; c.puts(i, &nowhere(), floor); }
             }
             // (one of them after another is looked for, and whoever has seen one sees them all)
             c.unseen += dt;
@@ -358,6 +411,17 @@ impl Many {
                 if at.distance(eye) < 12.0 || shows(at + Vec3::Y * c.of.mid) { c.unseen = 0.0; }
             }
             let any = c.unseen < 1.5 && c.gone.iter().any(|g| !*g);
+            // ---- (whoever is there looks about, one in three of them in a picture)
+            if any {
+                c.clock += dt;
+                for i in 0..n {
+                    if (beat as usize + i) % 3 != 0 || c.gone[i] { continue; }
+                    if let Some(l) = &c.looks[i] {
+                        c.heads[i] = turned(l, c.who[i], c.clock);
+                        floor.part(c.key, i * 2 + 1, &(c.at[i] * c.roots[i] * c.heads[i].0), 0.0, c.heads[i].1);
+                    }
+                }
+            }
             let Some(node) = floor.node(c.key) else { continue };
             if node.is_visible() != any { node.set_visible(any); }
             // (and what does not lie in the picture is not drawn: whoever draws has to know where they have got to)
@@ -396,7 +460,7 @@ impl Many {
         let v: Vec<(u64, Waits)> = who.iter().filter_map(|k| Some((*k, self.wait.remove(k)?))).collect();
         for (i, (k, _)) in v.iter().enumerate() { self.at.insert(*k, (key, i)); }
         let (n, of) = (v.len(), v[0].1.of);
-        self.all.push(Crowd { kind, key, of, who, roots: vec![Affine3A::IDENTITY; n], at: vec![nowhere(); n], came: false, up: false, said: vec![beat; n], gone: vec![true; n], lit: 0, bright: false, unseen: 0.0, next: 0, reach: 1.0 });
+        self.all.push(Crowd { kind, key, of, who, roots: vec![Affine3A::IDENTITY; n], at: vec![nowhere(); n], looks: vec![None; n], heads: vec![(Affine3A::IDENTITY, 1.0); n], clock: 0.0, came: false, up: false, said: vec![beat; n], gone: vec![true; n], lit: 0, bright: false, unseen: 0.0, next: 0, reach: 1.0 });
         let _ = jobs.send(Job { kind, v: v.into_iter().map(|q| (q.0, q.1.look)).collect() });
     }
     /// How many models, and how many are drawn in them just now.
@@ -410,7 +474,7 @@ pub fn as_drawn(cast: &Cast, id: Id, at: &Affine3A) -> Option<Look> {
 }
 fn drawn(cast: &Cast, id: Id, at: &Affine3A) -> Option<Drawn> {
     let (mesh, frames, face, node) = cast.as_seen(id)?;
-    Some((mesh, frames, face, at.inverse() * node))
+    Some((mesh, frames, face, at.inverse() * node, cast.told(id).and_then(|q| q.make).filter(|k| k.on).map(|k| (k.class, k.model))))
 }
 /// The same for whoever hangs in a frame, and for the frame (`rig`, with its parts at `bones`, in the space that `room` takes into the world); `at`: as the rail has it, leaning as it leans just now.
 pub fn as_hung(cast: &Cast, who: Option<Id>, at: &Affine3A, rig: Arc<Rig>, bones: &[Affine3A], room: &Affine3A) -> Option<Look> {

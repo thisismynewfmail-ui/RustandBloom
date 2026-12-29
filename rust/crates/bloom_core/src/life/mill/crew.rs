@@ -933,11 +933,12 @@ impl Stage {
         let v: &[Act] = match h.ways.bent {
             // (whoever is on the list has read it)
             _ if h.ways.listed > 0.0 => &[Act::Droop, Act::SeeHand, Act::Wring, Act::HugSelf, Act::None],
-            Fond => &[Act::None, Act::None, Act::Scrub, Act::Dust, Act::Preen],
-            Keen => &[Act::Tap, Act::Fidget, Act::LookAround, Act::Bounce, Act::None],
-            Exact => &[Act::Write, Act::None, Act::WristRound, Act::SelfTest, Act::LookAround],
-            Sour => &[Act::Slouch, Act::CrossArms, Act::RubNeck, Act::Sigh, Act::None],
-            Soft => &[Act::Wring, Act::HugSelf, Act::None, Act::SeeHand, Act::Droop],
+            // (and what only this one does, all of them: `anim::habit`)
+            Fond => &[Act::None, Act::None, Act::Scrub, Act::Dust, Act::Preen, Act::Own, Act::Own],
+            Keen => &[Act::Tap, Act::Fidget, Act::LookAround, Act::Bounce, Act::None, Act::Own, Act::Own],
+            Exact => &[Act::Write, Act::None, Act::WristRound, Act::SelfTest, Act::LookAround, Act::Own, Act::Own],
+            Sour => &[Act::Slouch, Act::CrossArms, Act::RubNeck, Act::Sigh, Act::None, Act::Own, Act::Own],
+            Soft => &[Act::Wring, Act::HugSelf, Act::None, Act::SeeHand, Act::Droop, Act::Own, Act::Own],
         };
         a.act = *a.rng.pick(v);
         a.tgt = matches!(a.act, Act::Scrub | Act::Write | Act::Dust).then_some(stand + dir_of(yaw) * 0.75 + Vec3::Y * 1.0);

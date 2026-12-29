@@ -12,7 +12,9 @@ use crate::rig::NpcRig;
 use crate::terrain::BloomTerrain;
 use crate::works::is_nobody;
 use bloom_core::anim::clip::Act;
+use bloom_core::anim::held::Tug;
 use bloom_core::anim::links::Round;
+use bloom_core::anim::own::About;
 use bloom_core::anim::reel::{Reel, Woe};
 use bloom_core::anim::servo::Make;
 use bloom_core::anim::{laid, wield, Animator, Drive, Stance};
@@ -451,6 +453,14 @@ impl Cast {
     /// What the simulation has said of somebody last: how they feel, whether they talk, how tall they are.
     pub fn told(&self, id: Id) -> Option<&Puppet> {
         self.dolls.get(&id).map(|d| &d.now)
+    }
+    /// What whoever hangs there does to whatever they hang in, at this moment (`Animator::tug`): whoever draws that has it give and swing by it.
+    pub fn tug(&self, id: Id) -> Tug {
+        self.dolls.get(&id).and_then(|d| d.rig.bind().anim.as_ref().map(|a| a.tug())).unwrap_or_default()
+    }
+    /// What goes on about somebody, for them to make something of (`Animator::hears`).
+    pub fn tells(&mut self, id: Id, a: About) {
+        if let Some(d) = self.dolls.get_mut(&id) { if let Some(q) = &mut d.rig.bind_mut().anim { q.hears(a); } }
     }
     /// What somebody has their eyes on.
     pub fn gaze(&self, id: Id) -> Option<Vec3> {
@@ -957,6 +967,8 @@ impl Cast {
                 // (whatever has hold of their face has it as long as it has)
                 if mill.is_none() { a.mask = set.map(|s| s.1); }
                 a.broad = broad;
+                // (seventy who hang there, half of them in skirts, are more than all the machines together)
+                a.far = mill.is_some() && dist > 8.0;
                 let drive = Drive {
                         pos, yaw,
                         vel: p.vel,

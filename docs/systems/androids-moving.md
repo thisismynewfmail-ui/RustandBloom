@@ -104,7 +104,7 @@ They come round from the feet up (`COMES`), with a flicker in the eyes long befo
 `FaceState::power` dims whatever is lit on a face; what is only painted there stays.
 
 That is the class. The row of the model says what goes later than usual, and how they are when it is over (`Dark`): the lamps of a lighthouse keeper are the last of him, somebody who was made to look one in the eye does it until there is nobody there, and one that goes by
-clockwork stops wherever it is. Asleep, on the mains or on a chair, they nod a little of the way there.
+clockwork stops wherever it is, and sinks only a good while after. Asleep, on the mains or on a chair, they nod a little of the way there.
 
 ## What they do
 

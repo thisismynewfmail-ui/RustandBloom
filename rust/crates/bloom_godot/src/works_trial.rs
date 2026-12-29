@@ -31,7 +31,7 @@ use bloom_core::world::chunk::Column;
 use bloom_core::world::far::Mass;
 use bloom_core::world::gen::Overlay;
 use bloom_core::world::map::{Biome, Map, MAP};
-use bloom_mill::body::Part;
+use bloom_mill::body::{Ask, Part};
 use bloom_mill::flow::{circuit, Ms, Run, Runs, St, Tok, Where};
 use bloom_mill::plan;
 use bloom_mill::station::{from, Job, Mind, Thing, THINGS};
@@ -325,6 +325,10 @@ impl Trial {
                 make: Some(Built { held: true, ..Built::of(&q, &b) }), rate: 1.0, ..Default::default()
             });
         }
-        Look { lot: (0, 0), house: self.house, now: self.ms / 1000.0, stations, ways, kept, with, yours: vec![], power: f.power, still: f.still.clone(), tank: [120.0; 8], board: [900.0, 340.0], hooter: (clock % 900.0) as f32 }
+        // (what they do about it, as the books of a town would have it: each of them something else, every ten seconds or so)
+        const ASKS: [Ask; 12] = [Ask::Pull(0), Ask::Pull(1), Ask::Plead, Ask::Bargain, Ask::Talk, Ask::Warn, Ask::Names, Ask::Sing, Ask::Count, Ask::Friend(0), Ask::Friend(1), Ask::GiveUp];
+        let does = f.toks.iter().filter(|t| matches!(t.at, Where::On(_))).map(|t| { let n = (self.ms / 10_000.0 + hash01(t.id as u64, &[5]) as f64) as i64; (t.id, ASKS[(hash01(t.id as u64, &[n, 6]) * 11.99) as usize], n) }).collect();
+        let next = f.posts.iter().enumerate().filter_map(|(s, q)| { let r = q.run.as_ref().filter(|r| !r.over && f.runs(g, s))?; r.due.get(r.done as usize).filter(|d| **d > r.t).map(|d| (s as St, (d - r.t) as f32 / 1000.0)) }).collect();
+        Look { lot: (0, 0), house: self.house, now: self.ms / 1000.0, stations, ways, kept, with, yours: vec![], power: f.power, still: f.still.clone(), tank: [120.0; 8], board: [900.0, 340.0], hooter: (clock % 900.0) as f32, does, next }
     }
 }
