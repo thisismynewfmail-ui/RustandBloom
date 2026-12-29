@@ -30,11 +30,11 @@ use bloom_mill::score::{Deed, Score, What};
 use bloom_mill::station::copyist::{self, COATS};
 use bloom_mill::station::copyist_score::Order;
 use bloom_mill::station::Job;
-use crossbeam_channel::{unbounded, Receiver, Sender};
+use crossbeam_channel::{bounded, Receiver};
 use glam::{Affine3A, Quat, Vec3};
 use godot::classes::{ArrayMesh, ImageTexture, MeshInstance3D, Node3D, RenderingServer};
 use godot::prelude::*;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// The options in which somebody is put together out of pieces, or in which some of those lie about.
 const BUILDS: [&str; 7] = ["true", "gentle", "knows", "other", "voice", "part", "moved"];
@@ -63,17 +63,14 @@ impl Cut {
         Cut { kit, strokes, sheet }
     }
 }
-type Order_ = (Limb, Boards, Sender<Cut>);
-/// Whoever does it, on a thread of its own: it takes a tenth of a second, and hardly ever is there more than one of them in sight.
-fn cutter() -> &'static Sender<Order_> {
-    static ONE: OnceLock<Sender<Order_>> = OnceLock::new();
-    ONE.get_or_init(|| {
-        let (tx, rx) = unbounded::<Order_>();
-        bloom_core::crew::run("copyist", move || {
-            while let Ok((head, cast, back)) = rx.recv() { let _ = back.send(Cut::of(&head, cast)); }
-        });
-        tx
-    })
+/// Somebody does it, on a thread that is over when it is done: it takes a tenth of a second, and hardly ever is there more than one of them in sight.
+fn has_it_cut(head: Limb, cast: Boards) -> Receiver<Cut> {
+    let (tx, rx) = bounded(1);
+    bloom_core::crew::run("copyist", move || {
+        // (nobody waits for it any more: then it was for nothing)
+        let _ = tx.send(Cut::of(&head, cast));
+    });
+    rx
 }
 
 /// It hangs in the world.
@@ -87,8 +84,13 @@ struct Up {
 }
 impl Drop for Up {
     fn drop(&mut self) {
-        if self.node.is_instance_valid() { self.node.queue_free(); }
-        RenderingServer::singleton().free_rid(self.skel);
+        let mut rs = RenderingServer::singleton();
+        if self.node.is_instance_valid() {
+            // (it lets go of its bones before there are none any more)
+            rs.instance_attach_skeleton(self.node.get_instance(), Rid::Invalid);
+            self.node.queue_free();
+        }
+        rs.free_rid(self.skel);
     }
 }
 impl Up {
@@ -176,8 +178,7 @@ impl Second {
         // (whose it is makes no difference to how it looks)
         let head = Limb { soul: 0, first: 0, ..head };
         if self.asked.as_ref().is_some_and(|a| a.0 == head) { return; }
-        let (tx, rx) = unbounded();
-        if cutter().send((head, cast, tx)).is_ok() { self.asked = Some((head, rx)); }
+        self.asked = Some((head, has_it_cut(head, cast)));
     }
     /// It is not to be seen any more.
     pub fn is_gone(&mut self) {
