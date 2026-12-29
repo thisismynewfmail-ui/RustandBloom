@@ -238,15 +238,16 @@ fn one_waits_where_they_draw_up() {
         st.soc.live.remove(&who);
         let t = st.soc.fleet.trips.get_mut(&who).expect("it is worth the drive");
         t.gone = true;
-        let (there, far) = (t.to.0, t.far);
+        let (there, far, due) = (t.to.0, t.far, t.due);
         // a few steps from the kerb, on the side of the door, and with an eye on it
         st.you.pos = there + (Vec3::from(to) - there).with_y(0.0).normalize_or(Vec3::X) * 5.0;
         st.you.look = (there - st.you.pos).with_y(0.0).normalize();
-        for _ in 0..12 {
-            st.tick(0.05);
-        }
+        // an hour has gone by at once, and by the books they are there: only that nobody comes out of thin air where one is looking
+        st.soc.fleet.eye = Some(st.you.pos);
+        st.soc.advance(due + 60.0);
+        assert!(st.soc.fleet.trips.contains_key(&who) && st.get(who).is_none() && st.soc.errands[who as usize].as_ref().is_some_and(|e| e.arrive > st.soc.clock.t));
         if asleep {
-            st.let_pass(arrive + 20.0);
+            st.let_pass(due + 75.0);
             let e = st.soc.errands[who as usize].as_ref().expect("they have hours to spend there");
             assert!(e.lot == Some(lot) && e.arrive <= st.soc.clock.t, "one has slept, and they are on the road still: {}", st.soc.status(who));
             let v = st.soc.fleet.get(vid).expect("still there");
