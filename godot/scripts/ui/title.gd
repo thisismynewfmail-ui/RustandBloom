@@ -40,6 +40,8 @@ func begin(_o: Dictionary) -> void:
 	move_child(stage, 0)
 	stage.setup(Prefs.v["favourite"])
 	worlds = Worlds.all()
+	if BlackBox.lost and word == "":
+		word = "The last game ended in the middle of something. What it was doing is written down in %s. Press here to see where that is." % BlackBox.LOST.get_file()
 
 
 func finish() -> void:
@@ -292,6 +294,8 @@ func _trouble(r: Rect2) -> void:
 	UI.emblem(self, r.position + Vector2(26, 21), "warn", 23.0)
 	for i in n:
 		UI.text(self, r.position + Vector2(50, 26 + i * 21), v[i] + ("..." if i == n - 1 and v.size() > n else ""), 15, Color("ffe2b0"))
+	if BlackBox.lost and word.contains(BlackBox.LOST.get_file()):
+		hot("lost", r, func(): BlackBox.show(); word = "")
 
 
 ## The largest thing on the first page: the world one was in last and how it looked when one left

@@ -4,7 +4,7 @@ use bloom_core::body::mesh::Surf;
 use bloom_core::color::Canvas;
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayFormat, ArrayType, PrimitiveType};
-use godot::classes::{ArrayMesh, Image, ImageTexture};
+use godot::classes::{ArrayMesh, Image, ImageTexture, MeshInstance3D, RenderingServer};
 use godot::prelude::*;
 
 pub fn v3(v: glam::Vec3) -> Vector3 {
@@ -20,10 +20,26 @@ pub fn cell(l: &bloom_core::world::lit::Lit) -> Vector4 {
     Vector4::new(c[0], c[1], c[2], c[3])
 }
 /// Tell something that moves how it is lit, and what has come down on it.
-pub fn lit(m: &mut Gd<godot::classes::MeshInstance3D>, l: &bloom_core::world::lit::Lit) {
+pub fn lit(m: &mut Gd<MeshInstance3D>, l: &bloom_core::world::lit::Lit) {
     m.set_instance_shader_parameter("cell_light", &cell(l).to_variant());
     m.set_instance_shader_parameter("lamp_from", &Vector4::new(l.from.x, l.from.y, l.from.z, l.sun).to_variant());
     m.set_instance_shader_parameter("weathered", &Vector4::new(l.wet, l.snow, l.dust, 0.0).to_variant());
+}
+
+/// Put something that is drawn on these layers: which cameras see it, and which lamps shine on it. Whatever is drawn already changes its layers by this and by nothing else.
+///
+/// The engine writes down for each lamp which bodies it shines on, and for each body which lamps; and when it strikes that out again it looks at the layers of both, as they are by then. Up to 4.7 it does
+/// not mind if a body has changed its layers in between (`RendererSceneCull::instance_set_layer_mask`; it does since 4.8): the lamp goes, what is written down about it stays with the body, and when the
+/// body moves next the game ends. That was so on every page about an android: the lamp that stands beside whoever is behind the glass shines on one layer only, on which they are for as long as the page
+/// is open. So the body is taken out of the picture for the moment in which that happens, and everything about it is struck out while it still fits.
+pub fn layers(node: &mut Gd<MeshInstance3D>, mask: u32) {
+    if node.get_layer_mask() == mask {
+        return;
+    }
+    let (mut rs, me) = (RenderingServer::singleton(), node.get_instance());
+    rs.instance_set_visible(me, false);
+    node.set_layer_mask(mask);
+    rs.instance_set_visible(me, node.is_visible_in_tree());
 }
 
 /// A skinning matrix with its translation brought from texels to metres.
