@@ -139,7 +139,7 @@ fn stands(n: u8) -> impl Fn(Vec3) -> bool {
 /// The names of the models: the engine wants them to last.
 const PART: &str = "ways";
 const SCRAP: &str = "scrap";
-const FRAME: &str = "hanger";
+pub const FRAME: &str = "hanger";
 
 /// Everything that is alike, once.
 fn shapes(s: &Spec) -> (FxHashMap<Bears, Shape>, FxHashMap<Bears, Rig>) {

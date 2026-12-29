@@ -628,6 +628,15 @@ fn seen(v: &[Sight]) -> f32 {
     v.iter().map(|o| o.whose.iter().filter(|w| **w == 2).count()).sum::<usize>() as f32
 }
 
+impl Bale {
+    /// How much of the face in it one sees from in front, of all there is of it: as much as the painting of the front has a hole for. (A little more than all of it, if it is bent.)
+    pub fn looks_out(&self) -> f32 {
+        let [x0, y0, w, h] = self.at[0];
+        let gone = (y0..y0 + h).flat_map(|y| (x0..x0 + w).map(move |x| (y * self.body.w + x) as usize)).filter(|j| self.body.px[*j][3] < 128).count();
+        let whole: f32 = self.face.idx.chunks_exact(3).map(|t| { let v = [0, 1, 2].map(|k| self.face.pos[t[k] as usize].truncate()); ((v[1] - v[0]).perp_dot(v[2] - v[0]) * 0.5).abs() }).sum();
+        gone as f32 / (w * h).max(1) as f32 * self.room.x * self.room.y * 4.0 / whole.max(1e-5)
+    }
+}
 /// Bake it. `skins`: whatever is in there as it was folded into the chamber, from its middle, cut fine enough. `living`: the last of them is a face, and
 /// goes on being one.
 pub fn bale(skins: &[Skin], living: bool, p: &Press, form: Form, g: &Grain) -> Bale {

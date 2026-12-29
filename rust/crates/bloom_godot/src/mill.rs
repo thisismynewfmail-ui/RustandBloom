@@ -147,7 +147,8 @@ pub fn cook(k: &Kind) -> Option<Cooked> {
     let room = Vec3::new(make.room[0] * 0.5, make.room[2], make.room[1] * 0.5);
     (lo, hi) = (lo.min(Vec3::new(-room.x, -0.5, -room.z)) - 0.6, hi.max(room) + 0.6);
     let parts = [(false, &rig.idx), (true, &rig.open)].iter().flat_map(|(o, idx)| idx.chunks(PIECE * 3).map(|c| (*o, faces(&rig, c), None))).collect();
-    Some(Cooked { paint: smaller(rig.w, rig.h, &rig.px), parts, lo, hi, rig: Arc::new(rig) })
+    // (what there is to be seen of it is the engine's from here on. Only a frame of the Line is looked at again: far off it is put together with whoever hangs in it, `works_many.rs`)
+    Some(Cooked { paint: smaller(rig.w, rig.h, &rig.px), parts, lo, hi, rig: Arc::new(if k.make == crate::works_ways::FRAME { rig } else { rig.handed_over() }) })
 }
 /// One that has been made and is on its way to the card: a piece of it in every picture.
 struct Coming {
@@ -485,7 +486,7 @@ impl Cooked {
             // (links go on by as much as one of them is long, and points turn)
             for (k, (idx, a, b)) in cells { parts.extend(idx.chunks(PIECE * 3).map(|c| (open, faces(&rig, c), k.map(|_| (a - 0.7, b + 0.7))))); }
         }
-        Cooked { paint: smaller(rig.w, rig.h, &rig.px), parts, lo, hi, rig: Arc::new(rig) }
+        Cooked { paint: smaller(rig.w, rig.h, &rig.px), parts, lo, hi, rig: Arc::new(rig.handed_over()) }
     }
 }
 impl Floor {

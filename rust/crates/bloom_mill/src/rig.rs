@@ -277,9 +277,18 @@ pub struct Rig {
     pub solid: Vec<[f32; 6]>,
     role: Vec<Role>,
     names: rustc_hash::FxHashMap<String, Id>,
+    /// how many triangles it had when they were handed over
+    drawn: usize,
 }
 
 impl Rig {
+    /// What is still wanted of it when somebody else has been given all there is to be seen: its bones, arms, places, lamps and lumps. Its corners and its painting are gone: they are nearly all that
+    /// it weighs, and nobody looks at them again.
+    pub fn handed_over(mut self) -> Rig {
+        self.drawn = self.triangles();
+        (self.verts, self.idx, self.open, self.px) = Default::default();
+        self
+    }
     /// Nothing yet but a housing and a sheet to paint on: for whoever brings corners of their own.
     pub fn bare(w: i32, h: i32) -> Rig {
         Rig { bones: vec![Bone { name: "base".into(), on: BASE, rest: Affine3A::IDENTITY, free: false }], role: vec![Role::Plain], w, h, ..Default::default() }
@@ -367,7 +376,7 @@ impl Rig {
         // (the first of a name is meant, if there are two)
         let mut names = rustc_hash::FxHashMap::default();
         for (i, q) in b.bones.iter().enumerate() { names.entry(q.name.clone()).or_insert(i as Id); }
-        Rig { names, bones: b.bones, arms: b.arms, sideways: b.sideways, shortest: b.shortest, joins: b.joins, sockets: b.sockets, lamps: b.lamps, lumps: b.lumps, w, h, px, verts, idx, open, solid: b.solid, role }
+        Rig { names, bones: b.bones, arms: b.arms, sideways: b.sideways, shortest: b.shortest, joins: b.joins, sockets: b.sockets, lamps: b.lamps, lumps: b.lumps, w, h, px, verts, idx, open, solid: b.solid, role, drawn: 0 }
     }
 
     /// A part by its name.
@@ -725,7 +734,7 @@ impl Rig {
         crate::kit::boxed(self.verts.iter().map(|v| f.bones[v.bone as usize].transform_point3(v.p)))
     }
     pub fn triangles(&self) -> usize {
-        (self.idx.len() + self.open.len()) / 3
+        self.drawn + (self.idx.len() + self.open.len()) / 3
     }
     /// How brightly each part's own lamps burn.
     pub fn glow(&self, p: &Pose) -> Vec<f32> {
@@ -841,6 +850,33 @@ fn pack(v: &[Tile]) -> (i32, i32, Vec<(i32, i32)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Somebody else has been given all there is to be seen of it, and what is left moves exactly as it did, in every job; and how much there is to draw is still known.
+    #[test]
+    fn handed_over_it_moves_as_before() {
+        use crate::station::{self, Job, Now, Spec};
+        let spec = Spec { long: 6.0, ..Default::default() };
+        for m in station::ALL {
+            let whole = m.rig(&spec);
+            let left = whole.clone().handed_over();
+            assert!(whole.triangles() > 0 && !whole.px.is_empty(), "{}: there is nothing to be seen of it", m.id);
+            assert!(left.verts.is_empty() && left.idx.is_empty() && left.open.is_empty() && left.px.is_empty(), "{}", m.id);
+            assert_eq!((left.triangles(), left.w, left.h), (whole.triangles(), whole.w, whole.h), "{}", m.id);
+            for o in 0..m.options.len() {
+                let job = Job { option: o as u8, seed: 3 + o as u64, has: 63, tall: 1.68, awake: true, ..Default::default() };
+                let [a, b] = [&whole, &left].map(|r| {
+                    let s = (m.score)(r, &spec, &job);
+                    [0.2, 0.7].map(|k| {
+                        let (t, mut p) = (s.long * k, r.still());
+                        (m.habit)(r, &spec, &mut p, &Now { clock: t, run: t, rate: 1.0, t: Some(t), awake: 1.0, seed: 1, ..Default::default() });
+                        s.pose(&mut p, t);
+                        r.solve(&p, &[]).bones
+                    })
+                });
+                assert!(a == b, "{}.{}", m.id, m.options[o].id);
+            }
+        }
+    }
 
     /// A hose is as long as it was made wherever its ends are, and the short way of finding out how it hangs comes to the same as walking along it; asked again a moment
     /// later it hangs there still.

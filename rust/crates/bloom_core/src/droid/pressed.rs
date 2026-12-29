@@ -675,8 +675,25 @@ pub struct Ready {
 impl Ready {
     /// `size` as it will come out ([`Pressed::size`]), `much` how far up they will have run.
     pub fn of(p: &PersonMesh, how: How, size: Vec3, much: f32, seed: u32, lot: Option<u32>) -> Ready {
-        let half = size * 0.5;
         let lying = match how { How::Cube => packed(p, seed, size), How::Slag => sunk(&p.rest, seed), _ => laid(&p.rest, seed) };
+        let mut r = Ready::lying(p, how, size, much, seed, lot, lying);
+        // (whoever is in a block looks out of the front of it, and not up at whatever has been set down on them. Now and then a head sits so high over all the rest, or so far off at one side, that its
+        // face comes out under the lid: then it is pushed down and forward in among the rest until one sees it from in front. Nobody else is touched)
+        let mut best = if how == How::Cube && !p.face.idx.is_empty() { r.bale.looks_out() } else { 1.0 };
+        let mut lying = r.lying.clone();
+        for _ in 0..6 {
+            if best >= 0.34 { break; }
+            let q = r.bale.face.pos.iter().fold(Vec3::ZERO, |a, p| a + *p) / r.bale.face.pos.len() as f32 / r.bale.room;
+            let by = Vec3A::from(Vec3::new(q.x * -0.30, q.y * -0.30, -0.10) * size * PX);
+            for i in (0..NB).filter(|i| of_head(*i) || hair(*i)) { lying.0[i].translation += by; }
+            let n = Ready::lying(p, how, size, much, seed, lot, lying.clone());
+            let sees = n.bale.looks_out();
+            if sees > best { (best, r) = (sees, n); }
+        }
+        r
+    }
+    fn lying(p: &PersonMesh, how: How, size: Vec3, much: f32, seed: u32, lot: Option<u32>, lying: Frames) -> Ready {
+        let half = size * 0.5;
         let m: Vec<Affine3A> = (0..NB).map(|i| lying.skin(&p.rest, i)).collect();
         let empty = Canvas::new(1, 1);
         let mut s = [skin(&p.body, &p.atlas, &m), skin(&p.face, &empty, &m)];
@@ -945,6 +962,18 @@ mod tests {
             }
         }
         eprintln!("{:.1} s; the least of a face: {} with {:.1} %", t.elapsed().as_secs_f32(), least.1, least.0 * 100.0);
+    }
+
+    /// Some are folded so that their head comes to lie high over all the rest of them, or off at one side: they look out of the front of their block as well, and not up at the lid.
+    #[test]
+    fn whoever_is_in_a_block_looks_out_of_the_front_of_it() {
+        for (name, seed) in [("Palisade", 85), ("Bulwark", 61), ("Burro", 58), ("Samovar", 9400), ("Bead", 92), ("Bead", 408), ("Bead", 9703)] {
+            let (c, m) = Class::ALL.into_iter().flat_map(|c| (0..book::models(c).len() as u8).map(move |m| (c, m))).find(|q| book::models(q.0)[q.1 as usize].name == name).expect("there is one of that name");
+            let mut d = one(c, m, 40 + m as u64);
+            assert!(d.press(How::Cube, Vec3::ZERO, 0.0, seed, 1.0, 0));
+            let s = seen(&drawn(&d));
+            assert!(s > 0.33, "{name}, {seed}: one sees {:.1} % of its face", s * 100.0);
+        }
     }
 
     /// Two go into one mould, one over the other, and each of them is half of the block that comes out of it: as wide as that, and half as high, with a face in front. They
