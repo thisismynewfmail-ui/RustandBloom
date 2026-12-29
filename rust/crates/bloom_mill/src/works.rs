@@ -308,6 +308,8 @@ pub fn suits(make: &str, option: &str, relish: f32, haste: f32, mercy: f32) -> f
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Low {
     pub souls: u8,
+    /// people who have been through their pockets and have a letter, in a house that has not got the time for them: when far fewer hang on the Line than are to hang there
+    pub read: u8,
     pub body: bool,
     pub load: bool,
 }
@@ -537,7 +539,9 @@ impl<C: Slip + Default> Works<C> {
         // (it is far from one bay to the next, and nobody is to stand there with a hand on the lever and wait: at full stretch there is always one more on the way)
         // (and it is a long way down to the press, and it is not long at work with anybody)
         // (and the second of two bays is there for whoever would have to wait at the first)
-        if self.rules.full && d.framed { n + (id != "undoer.a" || !self.rules.two) as u8 + (id == "cuber") as u8 } else { n }
+        // (and whoever has been all the way round once already, and nobody has said a word to them, goes in before anybody who has only just come)
+        let passed = matches!(id, "strip" | "sorter") && d.some && d.rounds > 0;
+        if self.rules.full && d.framed { n + (id != "undoer.a" || !self.rules.two) as u8 + (id == "cuber") as u8 + passed as u8 } else { n }
     }
     /// It is told where to go, if there is anywhere, and room there. Says whether. On the Line nobody is called from further off than [`CALL`]: whoever is on the
     /// other side of the house would keep a place that others go past.
@@ -664,9 +668,15 @@ impl<C: Slip + Default> Works<C> {
         let on = |id: &str| g.find_way(id).map_or(0, |t| self.flow.lanes[t as usize].q.len());
         let wheel = self.flow.kept(hang).count();
         let coming = hall + on("weigh.receive") + on("receive.hang");
+        // (a lorry brings so many as there is time for: whoever finds the gate taken where they go through one's pockets, or before Auntie, is twenty minutes on the way all round the house before they come
+        // past it again, and nobody has so much as said a word to them)
+        let new = |strip: bool| self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && d.some && d.letter == Letter::None && d.clipped("strip") == strip }).count();
+        let (pockets, letter) = (new(false) + coming, new(true));
+        let hung = self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && d.some }).count() + coming;
         let nobodys = self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && !d.some && matches!(d.what, What::Body | What::Trunk) && !d.begun }).count();
         Low {
-            souls: if hall == 0 && coming < 4 && wheel > 1 { 3 + (self.dice(k, 0x71) * 4.0) as u8 } else { 0 },
+            souls: if hall == 0 && wheel > 1 && pockets < 4 && letter < 5 { (5 - pockets).min(2 + (self.dice(k, 0x71) * 2.0) as usize) as u8 } else { 0 },
+            read: if hall == 0 && coming < 3 && wheel > 2 && hung < self.rules.keep[0] as usize * 3 / 4 { 2 } else { 0 },
             body: wheel > 3 && nobodys < 4 && on("receive.hang") < 2 && self.dice(k, 0x72) < 0.05,
             // (what comes down from the pegs goes the same way, and goes first; and so does what is on its way into the fire)
             load: self.flow.kept(g.st("hopper")).count() + on("yard.hopper") < if self.flow.kept(g.st("pegs")).count() > self.rules.pegs as usize + 5 || on("jaws.furnace") + on("shredder.furnace") + on("hopper.furnace") > 12 { 2 } else { 8 } && self.dice(k, 0x73) < 0.6 && g.find_way("yard.hopper").is_some_and(|t| self.flow.room(g, t)),
@@ -1622,7 +1632,7 @@ mod tests {
     }
     /// The same with somebody looking on.
     fn stretched(house: u8) -> Rules {
-        Rules { full: true, ..usual(house) }
+        Rules { full: true, keep: Rules::crowded(house, true), ..usual(house) }
     }
 
     /// The same two days, once in steps of a twentieth of a second and once in lumps: the same deeds in the same order, and everybody in the same place.

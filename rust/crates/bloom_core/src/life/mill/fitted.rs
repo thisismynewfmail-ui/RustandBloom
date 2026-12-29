@@ -340,13 +340,20 @@ impl Society {
         self.stands_in_the_hall(l, Arrival { who: id, at: now, calm, ..Arrival::default() });
     }
     /// Somebody off the lorry, that has come from such a town: they were somebody's there until yesterday, or the day before, and whoever has signed goes about there and knows it.
-    pub(super) fn is_unloaded(&mut self, l: Place, from: u16, r: &mut Rng) {
+    pub(super) fn is_unloaded(&mut self, l: Place, from: u16, read: bool, r: &mut Rng) {
         let folk: Vec<Id> = if from == l.0 { vec![] } else { self.mortals(from as usize).filter(|i| *i > PLAYER && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock }).collect() };
         let (id, lot) = self.somebody_with_a_past(l, from, As::Hung, 0.0, &folk, r);
         let now = self.clock.t;
         let calm = r.chance(0.10);
         if let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.page_mut(lot)) { t.ticks.off = calm; }
-        self.stands_in_the_hall(l, Arrival { who: id, at: now, calm, ..Arrival::default() });
+        let mut a = Arrival { who: id, at: now, calm, ..Arrival::default() };
+        if read {
+            let mut d = Docket::default();
+            for c in ["strip", "sorter"] { d.clip(c); }
+            (a.letter, a.clips) = ([Letter::A, Letter::H, Letter::B, Letter::C][r.weighted(&[3.0, 2.0, 1.6, 1.6])], d.clips);
+            if let Some(m) = self.works.mills.at_mut(l) { m.writes(lot, now, Step::Sorted(a.letter)); }
+        }
+        self.stands_in_the_hall(l, a);
     }
 
     /// Who they were, in which town, who gave them up there, when and what for; and how much the house has left of them. Their number in the books, and the one on their docket.

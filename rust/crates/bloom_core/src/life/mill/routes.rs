@@ -225,10 +225,13 @@ impl Society {
             if m.works.flow.room(g, t) { let grams = 26_000 + (m.works.dice(k, 0x24) * 30_000.0) as u32; self.falls_on(l, t, It::Load(Load { of: Bulk::Metal, grams, ..Load::default() }), 0); }
         }
         // ---- and somebody
-        if some > 0 { if full { self.a_lorry_comes(l, now, some); } else { self.somebody_off_the_cart(l, now); } }
+        let read = low.map_or(0, |a| a.read);
+        if some > 0 { if full { self.a_lorry_comes(l, now, some, false); } else { self.somebody_off_the_cart(l, now); } }
+        if read > 0 { self.a_lorry_comes(l, now ^ 0x5EAD, read, true); }
     }
     /// There is a lorry in the yard, with so many on it: out of a town that has no works, or out of a works that has not got the time for them. Each of them was somebody's there.
-    fn a_lorry_comes(&mut self, l: Place, tag: u64, n: u8) {
+    /// `read`: they have been through their pockets already, there or on the way, and somebody has written a letter behind their number.
+    fn a_lorry_comes(&mut self, l: Place, tag: u64, n: u8, read: bool) {
         let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, tag as i64, 0x1022]));
         // ---- from where: out of the next town sooner than out of one three countries away
         let mid = |t: u16| { let q = &self.land.towns[t as usize]; ((q.x0 + q.n / 2) as f32, (q.z0 + q.n / 2) as f32) };
@@ -239,7 +242,7 @@ impl Society {
         let far = self.works.mills.all.iter().map(|m| m.0).find(|o| o.0 == from && *o != l);
         for _ in 0..n {
             if far.is_some_and(|o| r.chance(0.5) && self.is_sent_on(o, l, &mut r)) { continue; }
-            self.is_unloaded(l, from, &mut r);
+            self.is_unloaded(l, from, read, &mut r);
         }
     }
     /// One of those who hang in another house is sent on to this one. They have been through their pockets there, and have their letter; and nobody has told them that there is another.

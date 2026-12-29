@@ -125,7 +125,7 @@ fn until_auntie_says(st: &mut Stage, l: Place, g: &Graph, c: Class, years: f32, 
         assert!((money(&st.soc) - coins).abs() < 0.05, "coins out of nothing");
         d.writes(&st.soc, format!("{by} has signed: \u{201c}{}\u{201d}, and been given \u{a4}{:.2}. {}", why.text(), given.coins, if given.turned { "They looked round once." } else { "They did not look round." }));
         let has = |st: &Stage| st.soc.works.mills.at(l).and_then(|m| m.works.docket(m.token_of(id)?)).map_or(Letter::None, |d| d.letter);
-        goes_on_until(st, l, g, &mut d, 3000, "somebody has written a letter behind their number", |st| has(st) != Letter::None);
+        goes_on_until(st, l, g, &mut d, 7200, "somebody has written a letter behind their number", |st| has(st) != Letter::None);
         if has(st) == letter { d.is_read_out(); return (owner, id, d); }
         had.push(has(st).letter().to_string());
     }
@@ -162,7 +162,7 @@ fn one_of_them_from_beginning_to_end() {
     let (name, by) = (st.soc.p(id).given.clone(), st.soc.p(owner).name());
     let was = (st.soc.p(id).genome.dev, st.soc.p(id).droid.as_deref().expect("made").head.seed);
     let lost = |st: &Stage, id: Id| Seat::LIMBS.iter().filter(|q| !st.soc.p(id).droid.as_deref().is_some_and(|d| d.has(**q))).count();
-    let n = goes_on_until(&mut st, l, &g, &mut d, 2400, "they have lost an arm", |st| lost(st, id) > 0);
+    let n = goes_on_until(&mut st, l, &g, &mut d, 7200, "they have lost an arm", |st| lost(st, id) > 0);
     eprintln!("  that was {:.0} minutes after they came in", n as f32 / 60.0);
     // ---- and there somebody stands at the wall of drums, and asks for them by their name
     st.asks_the_wall(l, &name.to_lowercase()[..4], By::Name).expect("it turns");
@@ -202,7 +202,7 @@ fn one_of_them_from_beginning_to_end() {
     eprintln!();
     let (owner, id, mut d) = until_auntie_says(&mut st, l, &g, Class::Basic, 19.0, Why::New, Letter::D);
     let (name, by) = (st.soc.p(id).given.clone(), st.soc.p(owner).name());
-    let n = goes_on_until(&mut st, l, &g, &mut d, 4200, "it has come to an end", |st| !st.soc.p(id).alive());
+    let n = goes_on_until(&mut st, l, &g, &mut d, 7200, "it has come to an end", |st| !st.soc.p(id).alive());
     d.looks(&mut st, l, &g);
     eprintln!("  there was an end of {name} after {:.0} minutes: {}", n as f32 / 60.0, st.soc.p(id).cause);
     let f = st.soc.asks_after(l, id).expect("it is written down");

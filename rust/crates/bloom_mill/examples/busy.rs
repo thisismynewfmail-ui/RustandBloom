@@ -19,11 +19,14 @@ fn main() {
     rules.keep = [e("KEEP", rules.keep[0] as f32) as u8, e("KEEP2", rules.keep[1] as f32) as u8];
     let trade = Trade { souls: e("SOULS", 6.0), bodies: e("BODIES", 26.0), loads: e("LOADS", 60.0), ..Trade::CAPITAL };
     rules.full = e("FULL", 0.0) > 0.0;
+    if rules.full && std::env::var("KEEP").is_err() { rules.keep = Rules::crowded(house, true); }
     let mut t = Toy::framed(g, house, seed, trade, rules, e("FRAMES", bloom_mill::plan::frames(house) as f32) as usize);
     const HALF: Ms = 1_800_000;
     const STEP: Ms = 1_000;
     let posts = t.g.posts.len();
+    let mut read: std::collections::BTreeSet<Tok> = Default::default();
     for h in 0..halves {
+        let mut letters: Vec<u32> = vec![];
         let mut at = vec![0u32; posts];
         let mut why: Vec<BTreeMap<String, u32>> = vec![Default::default(); posts];
         let mut waits: Vec<Vec<u32>> = vec![vec![]; posts];
@@ -35,6 +38,8 @@ fn main() {
         for k in 0..(HALF / STEP) {
             t.run(h * HALF + (k + 1) * STEP);
             let f = &t.w.flow;
+            // (so long after they have been put into a frame somebody has written a letter behind their number)
+            for x in f.toks.iter().filter(|x| { let d = &x.c.0; d.some && d.what == What::Body && d.since > 0 && d.clipped("sorter") && d.clipped("strip") && !d.clipped("header") && !d.clipped("rebuild") }) { if read.insert(x.id) && f.now > x.c.0.since + 20_000 { letters.push(((f.now - x.c.0.since) / 1000) as u32); } }
             let mut on: Vec<(&str, &str)> = vec![];
             for s in 0..posts {
                 let p = &t.g.posts[s];
@@ -89,6 +94,7 @@ fn main() {
         }
         for id in ["vault", "pegs", "stacker"] { for (_, x) in t.w.flow.kept(t.g.st(id)) { *want.entry(format!("kept at {id}: letter {:?}, wants {:?}", x.c.0.letter, x.c.0.errand)).or_default() += 1; } }
         for x in t.w.flow.toks.iter().filter(|x| x.c.0.what == What::Head && matches!(x.at, bloom_mill::flow::Where::On(_))) { *want.entry(format!("head {:?} {:?}, to {:?}, wants {:?}", x.c.0.letter, x.c.0.errand, x.to.map(|s| t.g.posts[s as usize].id), t.w.next_for(&x.c.0))).or_default() += 1; }
+        println!("   from the front to a letter: {} s on the average, {} at the most", letters.iter().sum::<u32>() / letters.len().max(1) as u32, letters.iter().max().unwrap_or(&0));
         let frames = t.w.flow.toks.iter().filter(|x| x.c.0.framed || x.c.0.what == What::Frame).count();
         println!("   frames {frames}, rush {}, paid for {}", t.w.flow.rush, t.w.flow.toks.iter().filter(|x| x.c.0.errand == bloom_mill::works::Errand::Owner).count());
         if std::env::var("WANT").is_ok() { for (k, n) in &want { println!("   {n:3} {k}"); } }

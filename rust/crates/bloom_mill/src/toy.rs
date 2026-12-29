@@ -49,6 +49,8 @@ pub struct Toy {
     deeds: HashMap<St, Vec<(Ms, Deed)>>,
     pub jobs: HashMap<St, (u64, &'static str, Job)>,
     pub gate: u32,
+    /// so many of them have their letter already
+    pub read: u32,
     lot: u32,
     order: u32,
     /// what has begun: when, where, what
@@ -80,7 +82,7 @@ impl Toy {
         let mut rigs = HashMap::new();
         for p in &g.posts { if let Some(m) = station::by_id(p.make) { let s = Spec { variant: 0, long: p.long, house }; rigs.entry(m.id).or_insert_with(|| (m, s, m.bones(&s))); } }
         let w = Works::new(&g, rules, seed);
-        let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), jobs: HashMap::new(), gate: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false, made: None };
+        let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), jobs: HashMap::new(), gate: 0, read: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false, made: None };
         t.morning(frames);
         t
     }
@@ -163,7 +165,9 @@ impl Toy {
         self.gate -= 1;
         let mut d = self.soul(7);
         // (some come from another house, that has not got the time for them: they have been through their pockets there, and have their letter)
-        if self.w.rules.full && self.dice(d.lot as u64, 13) < 0.35 { d.clip("strip"); d.clip("sorter"); d.letter = if self.dice(d.lot as u64, 14) < 0.7 { Letter::A } else { Letter::B }; }
+        let read = self.read > 0;
+        self.read -= read as u32;
+        if read || self.w.rules.full && self.dice(d.lot as u64, 13) < 0.35 { d.clip("strip"); d.clip("sorter"); d.letter = if self.dice(d.lot as u64, 14) < 0.7 { Letter::A } else { Letter::B }; }
         let k = self.dice(d.lot as u64, 12);
         let id = self.w.flow.add(Where::Floor, None, Bare(d));
         let o = Offer { option: if k < 0.6 { "sell" } else if k < 0.75 { "trade" } else if k < 0.9 { "leave" } else { "keep" }, toks: vec![id], owes: vec![t], weight: 1.0, ..Offer::default() };
@@ -193,7 +197,8 @@ impl Toy {
     /// At full stretch the house is fed as it eats: whenever it runs low more come in.
     fn runs_low(&mut self) {
         let a = self.w.runs_low(&self.g, self.gate as usize);
-        for _ in 0..a.souls { self.gate += 1; }
+        self.read += a.read as u32;
+        for _ in 0..a.souls + a.read { self.gate += 1; }
         if a.body { let t = self.g.tr("receive.hang"); let d = self.body(); let id = self.w.flow.add(Where::Floor, None, Bare(d)); self.w.flow.put(id, t); *self.ends.entry("(bodies)".into()).or_default() += 1; }
         if a.load { let t = self.g.tr("yard.hopper"); let d = self.load(); let id = self.w.flow.add(Where::Floor, None, Bare(d)); self.w.flow.put(id, t); }
     }
