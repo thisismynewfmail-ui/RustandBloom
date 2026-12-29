@@ -11,7 +11,7 @@ use bloom_mill::bale::Form;
 use bloom_mill::body::{Body, Figure, Held, Part, J};
 use bloom_mill::doll::Doll;
 use bloom_mill::draw::*;
-use bloom_mill::rig::{Frame, Pose, Rig, Spot};
+use bloom_mill::rig::{Frame, Pose, Rig, Spot, Vert};
 use bloom_mill::score::{Deed, Score, What, BEAT};
 use bloom_mill::squash::{self, Far, Press};
 use bloom_mill::station::{self, stand, tower, Clocks, Job, Make, Mind, Now, Spec};
@@ -61,14 +61,69 @@ impl Placed<'_> {
         (p, f, who, held)
     }
 }
+/// Whatever of a machine goes through whoever is in it: which part of it, through what of them, and from when to when. What they are held by is among it, and is left to whoever reads that.
+fn through(p: &Placed, hands: &Hands, fig: &Figure) {
+    const STEP: f32 = 0.1;
+    let Some(s) = &p.score else { return };
+    let mut found: std::collections::BTreeMap<(String, &str), Vec<f32>> = Default::default();
+    for i in 0..(s.long / STEP) as usize {
+        let t = i as f32 * STEP;
+        let (_, f, who, held) = p.moment(hands, fig, t);
+        for (b, h) in who.iter().zip(&held) {
+            if h.block > 0.0 || h.iron.is_some() || h.crush.as_ref().is_some_and(|c| c.fill > 0.01) { continue; }
+            let b = if h.fold > 0.0 { squash::between(b, &squash::folded(&fig.build, b.has, h.seat), h.fold) } else { b.clone() };
+            let (at, has) = (|j: J| Vec3::from(b.at[j as usize].translation), |q: Part| b.has & q.bit() != 0);
+            let on = |j: J, x: f32, y: f32, z: f32| b.at[j as usize].transform_point3(Vec3::new(x, y, z));
+            // ---- what they are made of, as a few lines: the trunk and the head have some width, and what they wear hangs round their legs
+            let mut lines: Vec<(&str, Vec3, Vec3)> = vec![];
+            if has(Part::Torso) {
+                for o in [-0.11f32, 0.0, 0.11] { lines.push(("trunk", on(J::Seat, o, 0.0, 0.0), on(J::Chest, o, 0.08, 0.0))); }
+                for (x, z) in [(0.20f32, 0.0f32), (-0.20, 0.0), (0.0, 0.20), (0.0, -0.20)] { lines.push(("skirt", on(J::Seat, x * 0.6, 0.0, z * 0.6), on(J::Seat, x, -0.38, z))); }
+            }
+            if has(Part::Head) { for o in [-0.13f32, 0.13] { lines.push(("head", on(J::Head, o, -0.13, 0.0), on(J::Head, -o, 0.13, 0.0))); lines.push(("head", on(J::Head, 0.0, o, -0.13), on(J::Head, 0.0, -o, 0.13))); } }
+            for (q, name, j) in [(Part::ArmL, "arm", [J::ShoulderL, J::ElbowL, J::WristL]), (Part::ArmR, "arm", [J::ShoulderR, J::ElbowR, J::WristR]), (Part::LegL, "leg", [J::HipL, J::KneeL, J::AnkleL]), (Part::LegR, "leg", [J::HipR, J::KneeR, J::AnkleR])] {
+                if has(q) { lines.push((name, at(j[0]), at(j[1]))); lines.push((name, at(j[1]), at(j[2]))); }
+                if has(q) && !q.arm() { lines.push(("shoe", at(j[2]), on(j[2], 0.0, -0.07, -0.10))); }
+            }
+            let (lo, hi) = lines.iter().fold((Vec3::MAX, Vec3::MIN), |(a, z), l| (a.min(l.1).min(l.2), z.max(l.1).max(l.2)));
+            let spot = |k: u32| { let v = &p.rig.verts[k as usize]; f.bones[v.bone as usize].transform_point3(v.p) };
+            for c in p.rig.idx.chunks_exact(3).chain(p.rig.open.chunks_exact(3)) {
+                let (a, u, w) = (spot(c[0]), spot(c[1]), spot(c[2]));
+                if a.min(u).min(w).cmpgt(hi).any() || a.max(u).max(w).cmplt(lo).any() { continue; }
+                for (name, from, to) in &lines {
+                    let (way, e1, e2) = (*to - *from, u - a, w - a);
+                    let n = way.cross(e2);
+                    let det = e1.dot(n);
+                    if det.abs() < 1e-9 { continue; }
+                    let (d, k) = (*from - a, 1.0 / det);
+                    let (x, r) = (d.dot(n) * k, d.cross(e1));
+                    let (y, z) = (way.dot(r) * k, e2.dot(r) * k);
+                    if x >= 0.0 && y >= 0.0 && x + y <= 1.0 && (0.0..=1.0).contains(&z) {
+                        let v = found.entry((p.rig.bones[p.rig.verts[c[0] as usize].bone as usize].name.clone(), name)).or_default();
+                        if v.last() != Some(&t) { v.push(t); }
+                    }
+                }
+            }
+        }
+    }
+    let mut v: Vec<_> = found.into_iter().collect();
+    v.sort_by_key(|q| std::cmp::Reverse(q.1.len()));
+    for ((part, what), at) in v { println!("   {part} through their {what}: {:.1} s, {:.1} to {:.1}", at.len() as f32 * STEP, at[0], at[at.len() - 1]); }
+}
 fn moved(r: &Rig, x: Affine3A) -> Rig {
     let mut r = r.clone();
     for v in &mut r.verts { (v.p, v.n) = (x.transform_point3(v.p), x.transform_vector3(v.n)); }
     r
 }
-/// A machine as one sees it from far off: every corner on a coarse grid of its own part.
+/// A machine as the game shows it from far off (`coarse.rs`): without whatever is finer than so much.
 fn coarse(r: &mut Rig, grain: f32) {
-    for v in &mut r.verts { v.p = (v.p / grain).round() * grain; }
+    let (at, part): (Vec<Vec3>, Vec<u16>) = r.verts.iter().map(|v| (v.p, v.bone)).unzip();
+    let was = r.verts.clone();
+    let c = bloom_mill::coarse::coarse(&at, &part, &r.idx, grain);
+    r.verts = c.at.iter().zip(&c.was).map(|(p, w)| Vert { p: *p, ..was[*w as usize] }).collect();
+    r.idx = c.idx;
+    r.open.clear();
+    println!("   and from afar: {} triangles", r.idx.len() / 3);
 }
 /// Somebody who stands there.
 fn stands(d: &Doll, at: Vec3, deg: f32) -> Rig {
@@ -137,6 +192,19 @@ fn main() {
         let Some((b, h, c)) = who.first().zip(held.first()).and_then(|(b, h)| h.crush.map(|c| (b, h, c))) else { continue };
         p.far = Press::measure(&c, &fine.corners(&squash::folded(&fig.build, b.has, h.seat)));
     }
+    // (how high whoever is in it reaches, at each of the seconds asked for: `high=1 t=..`)
+    if n("high", 0.0) > 0.5 {
+        for p in &all { for t in o.get("t").map(|v| list(v)).unwrap_or_default() {
+            let (_, f, who, held) = p.moment(&hands, &fig, t);
+            for (b, h) in who.iter().zip(&held) {
+                let b = if h.fold > 0.0 { squash::between(b, &squash::folded(&fig.build, b.has, h.seat), h.fold) } else { b.clone() };
+                let (lo, hi) = fine.corners(&b).into_iter().fold((Vec3::MAX, Vec3::MIN), |(a, z), q| (a.min(q), z.max(q)));
+                let jaw = p.rig.bones.iter().position(|b| b.name == "jaw").map(|i| f.bones[i].translation.y);
+                println!("   {t:.2}: fold {:.2}, from {lo:.3} to {hi:.3}, head {:.3}, jaw {jaw:?}", h.fold, Vec3::from(b.at[J::Head as usize].translation));
+            }
+        } }
+    }
+    if n("through", 0.0) > 0.5 { for p in &all { through(p, &hands, &fig); } }
     let beside: Vec<Rig> = o.get("beside").map(|v| v.split(';').map(|q| { let q = list(q); stands(&doll, Vec3::new(q[0], q[1], q[2]), q.get(3).copied().unwrap_or(0.0)) }).collect()).unwrap_or_default();
     let long = all.iter().filter_map(|p| p.score.as_ref().map(|s| s.long)).fold(0.0f32, f32::max).max(8.8);
     let times: Vec<f32> = match o.get("t") { Some(v) => list(v), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };

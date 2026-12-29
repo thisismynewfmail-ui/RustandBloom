@@ -527,7 +527,8 @@ fn is_hung(s: &mut Score, rig: &Rig, j: &Job, d: &Berth) {
     s.point(&h, Way::DOWN, 0.6);
     if j.cruel > 0.4 { s.to(&mut h, Spot::on(d.swing, [0.62, -0.98, -0.72]), 1.3, Ease::Soft); s.sees(0, h.t - 0.4, Some(Spot::On(heel, Vec3::ZERO))); let w = 0.4 + 0.8 * j.cruel; s.wait(&mut h, w); }
     let place = Spot::on(d.swing, [0.0, HEEL, 0.10]);
-    s.over(&mut h, place.off([0.0, 0.10, -0.30]), 1.5, Ease::Soft, [0.35, 0.0, -0.25]);
+    s.over(&mut h, place.off([0.12, 0.06, -0.52]), 1.2, Ease::Soft, [0.40, 0.0, -0.30]);
+    s.to(&mut h, place.off([0.0, 0.10, -0.30]), 0.4, Ease::Soft);
     s.sees(0, h.t - 0.5, Some(Spot::on(d.swing, [0.0, HEEL + 0.4, -1.3])));
     if s.dice.chance(0.4) {
         // (at the first go it slips off again, and is looked at)

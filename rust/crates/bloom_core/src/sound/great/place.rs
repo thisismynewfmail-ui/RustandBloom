@@ -71,6 +71,8 @@ pub fn beside(make: &str) -> Option<Hall> {
         "clasp" | "last" | "tailor" => Gloves,
         "pickup" => Pickup,
         "points" | "control" => Desk,
+        "regulator" | "tower" => Nave,
+        "hat" => Wheels,
         _ => return None,
     })
 }

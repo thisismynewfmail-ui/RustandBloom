@@ -173,7 +173,8 @@ mod tests {
         }
         eprintln!("all of it takes {:?} and {kb} KB", t.elapsed());
         // (all of it at once; nobody ever has that. The player keeps the forty megabytes that were wanted last: `KEEP` in `mill_noise.gd`)
-        assert!(kb < 80_000, "it takes {kb} KB");
+        // (the works of the towns had 79 megabytes of them; the great houses and their workshops may bring a fifth more)
+        assert!(kb < 96_000, "it takes {kb} KB");
     }
 
     /// Where it comes round again there is nothing to be heard: no step, no hole, no hump.
