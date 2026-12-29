@@ -171,8 +171,7 @@ func paint() -> void:
 		button("intake", Rect2(x - 340, q.position.y + 3, 136, 36), "The Intake", func(): _on_to("works_intake"), {"emblem": "letter", "size": 14})
 	else:
 		button("sell", Rect2(x - 194, q.position.y + 3, 194, 36), "What they have" if selling else "What you have", func(): selling = not selling, {"emblem": "coin", "size": 14, "on": selling})
-	var wants: PackedStringArray = d.get("wants", PackedStringArray())
-	UI.text(self, Vector2(q.position.x + 2, q.position.y + 27), "They are short of: %s" % ", ".join(wants) if not wants.is_empty() else "Everything has its number on it. Everything came through that door.", 14, SUB, "text", 0, x - 350.0 - q.position.x)
+	_short_of(Rect2(q.position.x + 2, q.position.y + 8, x - 352.0 - q.position.x, 28))
 	var b := Rect2(q.position + Vector2(-6, 46), q.size - Vector2(-12, 50))
 	Iron.slab(self, b, house)
 	b = b.grow(-14.0)
@@ -223,6 +222,22 @@ func _boards(r: Rect2) -> void:
 			game.sound("tick", 0.4)
 			_look(), "There is nothing under that one today." if dead else "")
 		x += b.size.x + gap
+
+
+## What they would like to have: as much of it as there is room for, and all of it when one points at it.
+func _short_of(r: Rect2) -> void:
+	var v: PackedStringArray = d.get("wants", PackedStringArray())
+	var t := "Everything has its number on it. Everything came through that door."
+	var n := v.size()
+	while n > 0:
+		var more := v.size() - n
+		t = "They are short of: %s%s" % ["; ".join(v.slice(0, n)), "; and of %d more things" % more if more > 1 else ("; and of something else" if more == 1 else "")]
+		if n == 1 or UI.width(t, 14) <= r.size.x:
+			break
+		n -= 1
+	UI.text(self, r.position + Vector2(0, 19), t, 14, SUB, "text", 0, r.size.x)
+	if n < v.size() or UI.width(t, 14) > r.size.x:
+		hot("wants", r, Callable(), (sentence("; ".join(v)) + ".") if not v.is_empty() else t)
 
 
 func _shelves(r: Rect2) -> void:

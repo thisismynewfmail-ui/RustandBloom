@@ -204,7 +204,8 @@ func _wall(r: Rect2) -> void:
 			UI.text(self, Vector2(e.end.x + 9, l.position.y + 18), f["name"], 15, NAME if not gone else PALE, "label", 0, l.end.x - e.end.x - 84.0)
 			UI.text(self, Vector2(l.end.x - 7.0, l.position.y + 18), Iron.spaced(int(f["lot"])), 13, SUB, "mono", 2)
 			UI.text(self, Vector2(e.end.x + 9, l.position.y + 36), sentence(f["state"]), 13, SUB if not gone else PALE, "text", 0, l.end.x - e.end.x - 16.0)
-			hot(kk, l, func(): _open(int(f["lot"])); _look()))
+			var full := UI.width(sentence(f["state"]), 13) > l.end.x - e.end.x - 16.0
+			hot(kk, l, func(): _open(int(f["lot"])); _look(), sentence(f["state"]) + "." if full else ""))
 	else:
 		_clerk(g, s.get("done", false))
 	_pulls(Rect2(r.position.x, low, r.size.x, r.end.y - low))
@@ -255,8 +256,8 @@ func _pulls(r: Rect2) -> void:
 		var k := "main%d" % i
 		Iron.well(self, b.grow(-1.0), house)
 		_knife(b, on, q["fixed"], warm(k))
-		var t := UI.flow(q["name"], 11, w + 6.0, "label")
-		for j in mini(t.size(), 2):
+		var t := UI.flow(q["name"], 11, w + 2.0, "label")
+		for j in mini(t.size(), 3):
 			UI.text(self, Vector2(b.get_center().x, y + 46.0 + j * 11.0), t[j], 11, m["edge"].lightened(0.3 if on else 0.0), "label", 1)
 		hot(k, b, func(): _came(world.works_main(lot, i, on), "clunk", "%s: %s" % [sentence(q["name"]), "there is no current any more." if on else "there is current again."]), sentence(q["name"]) + (": on" if on else ": off"))
 

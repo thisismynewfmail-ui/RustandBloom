@@ -71,6 +71,16 @@ pub fn as_goods(w: &Ware) -> Vec<Stack> {
 }
 
 impl Society {
+    /// What somebody has in their bag who has got that into their hands. (A box says nine things, and whoever it sounds like does say them.)
+    pub(super) fn into_the_bag(&self, w: &Ware) -> Vec<Stack> {
+        let mut v = as_goods(w);
+        if let Ware::Voice { who, .. } = w {
+            if self.people.get(*who as usize).is_some_and(|q| q.made()) {
+                for s in &mut v { s.text = Some(self.nine_sentences(*who).join("\n")); }
+            }
+        }
+        v
+    }
     /// The lot that a limb came off, and who that was: as far as the books go.
     pub(in crate::life) fn whose_limb_it_was(&self, l: Place, x: &Lump) -> (u32, Id) {
         let Some(m) = self.works.mills.at(l) else { return (0, x.limb.first) };
@@ -227,7 +237,7 @@ impl Society {
                         return Ok(Dealt { head: id, ..dealt(&s) });
                     }
                     It::Ware(w) => {
-                        let v = as_goods(&w);
+                        let v = self.into_the_bag(&w);
                         if v.is_empty() { return Err("That has to be fetched with a cart.".into()); }
                         let had = self.p(by).bag.clone();
                         for g in v { if self.p_mut(by).bag.add(g).is_some() { self.p_mut(by).bag = had; return Err("There is no room left in the bag.".into()); } }

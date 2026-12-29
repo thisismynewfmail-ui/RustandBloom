@@ -13,8 +13,8 @@ use super::wall::{By, GROUNDS};
 use super::*;
 use crate::droid::{Berth, Seat};
 use crate::life::bay::tests::{both, money, visit};
-use crate::life::hands::{Then, Verb};
-use crate::life::item::{goods, Stack, IRON_INGOT};
+use crate::life::hands::{Aim, Then, Verb};
+use crate::life::item::{goods, Stack, IRON_INGOT, VOICE_BOX};
 use crate::life::made::Draft;
 use crate::life::person::{Role, PLAYER};
 use crate::life::society::tests::world;
@@ -624,6 +624,26 @@ fn nobody_gets_rich_with_a_cube() {
     let was = st.me().coins;
     st.gives_there(y, Brought::Who(id), Way::Sell, Ticks::default(), Why::None).expect("they take cubes");
     assert!((st.me().coins - was - h.pays).abs() < 0.02, "{} is paid, and {} was offered", st.me().coins - was, h.pays);
+}
+
+/// A voice out of the Store is somebody's: it says nine things that they do say, the one after the other, and the number of the lot is none of them.
+#[test]
+fn a_voice_out_of_the_store_has_nine_things_to_say() {
+    let (mut st, _, y, id) = at_the_counter();
+    let name = st.soc.p(id).given.clone();
+    st.soc.into_the_store(y, Cargo { docket: Docket { lot: 77, ..Docket::default() }, it: It::Ware(Ware::Voice { lot: 77, who: id, name: name.clone() }) });
+    st.me().coins = 500.0;
+    let v = st.store_there(y).into_iter().find(|s| s.stall.name.contains("voice")).expect("it is on the shelf");
+    st.buys_there(y, v.stall.what).expect("it is had");
+    let k = st.me().bag.slots.iter().position(|s| s.as_ref().is_some_and(|s| s.id == VOICE_BOX)).expect("it is in the bag");
+    let mut said = std::collections::BTreeSet::new();
+    for i in 0..40 {
+        st.time = i as f32 * 0.6;
+        let Some(Then::Say(t)) = st.by_hand(k, &Aim::None, 0.0) else { panic!("it says something") };
+        assert!(t.starts_with('"') && t.contains(&name) && !t.contains("77"), "{t}");
+        said.insert(t);
+    }
+    assert_eq!(said.len(), 9, "{said:?}");
 }
 
 /// The list of dues lies in a pile, and one of them is enough.

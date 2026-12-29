@@ -1012,7 +1012,7 @@ impl Stage {
         }
         let v: Vec<Stack> = match &t.c.it {
             It::Part(x) => vec![Stack::part(*x)],
-            It::Ware(w) => super::shop::as_goods(w),
+            It::Ware(w) => self.soc.into_the_bag(w),
             It::Block(_) => return no("That is half a metre each way, and weighs what a piano weighs."),
             It::Load(_) => return no("There is nothing about it that one could take hold of."),
             It::Frame => return no("It is an empty frame, and hangs on a chain."),

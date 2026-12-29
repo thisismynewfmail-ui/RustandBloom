@@ -414,7 +414,13 @@ func _slip_out(r: Rect2) -> void:
 	if s.is_empty() or _out <= 0.0:
 		return
 	Iron.slot(self, Rect2(r.position.x - 8.0, r.position.y - 9.0, r.size.x + 24.0, 11.0), house, 0.5 + 0.5 * sin(age * 18.0) if _out < 1.0 else 0.0)
-	var lines: Array = s.get("lines", [])
+	var lines: Array = []
+	for l: String in s.get("lines", []):
+		# (what is too long for so narrow a sheet goes on in the next line)
+		if l.begins_with("#") or l.begins_with("--"):
+			lines.append(l)
+		else:
+			lines.append_array(Array(UI.flow(l, 13, r.size.x - 16.0, "mono")))
 	var h := minf(26.0 + lines.size() * 17.2, r.size.y)
 	# (it comes a line at a time)
 	var k := floorf(_out * (lines.size() + 2.0)) / (lines.size() + 2.0)

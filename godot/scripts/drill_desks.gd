@@ -154,6 +154,7 @@ func _reads(what: String) -> void:
 	await d._click("me/%d" % d._slot(what), 2)
 	var ok: bool = await d._until(func(): return game.screen != null and String(game.screen.name) == "pages" and game.screen.age > 0.3, 4.0)
 	d._check("the %s can be read: %s: %s" % [what, game.screen.title if ok else "nothing opens", String(game.screen.text).replace("\n", " / ") if ok else ""], ok and String(game.screen.text).length() > 20 and not String(game.screen.text).contains("{"))
+	d._check("and it is a sheet, and no page out of a book: %s" % (game.screen.paper if ok else ""), ok and game.screen.paper != "Book")
 	if ok:
 		await d._press("menu")
 		d._check("and with %s it goes back into the bag" % Prefs.hint("menu"), await d._until(func(): return game.screen != null and String(game.screen.name) == "bag", 3.0))
