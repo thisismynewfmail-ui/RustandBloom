@@ -1,0 +1,87 @@
+diff --git a/rust/crates/bloom_core/src/droid/wrought.rs b/rust/crates/bloom_core/src/droid/wrought.rs
+index 5895da8..d3b0231 100644
+--- a/rust/crates/bloom_core/src/droid/wrought.rs
++++ b/rust/crates/bloom_core/src/droid/wrought.rs
+@@ -357,22 +357,28 @@ fn number(w: &mut Work, at: Affine3A, wide: f32) {
+     let k = w.k;
+     let no = if w.d.no == 0 { "0000".to_string() } else { format!("{:04}", w.d.no % 10_000) };
+     let name: String = w.d.plate.to_uppercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == ' ').take(12).collect();
+-    let across = shell::long(&no).max(shell::long(&name)) + 4;
+-    let down = if name.is_empty() { 9 } else { 15 };
++    // (in the black house the number is large, and what somebody was called is small under it, and red)
++    let much = if w.d.steel { 2 } else { 1 };
++    let (long, high) = (shell::long(&no) * much, 5 * much);
++    let across = long.max(shell::long(&name)) + 4;
++    let down = if name.is_empty() { high + 4 } else { high + 10 };
++    let called = |x: i32, y: i32| !name.is_empty() && shell::written(&name, x - (across - shell::long(&name)) / 2, y - high - 3);
+     let mut rows: Vec<String> = vec![];
+     for y in 0..down {
+         rows.push((0..across).map(|x| {
+             let rim = x == 0 || y == 0 || x == across - 1 || y == down - 1;
+-            let first = shell::written(&no, x - (across - shell::long(&no)) / 2, y - 2);
+-            let second = !name.is_empty() && shell::written(&name, x - (across - shell::long(&name)) / 2, y - 8);
+-            if rim { '2' } else if first || second { '0' } else { '4' }
++            let first = shell::written(&no, (x - (across - long) / 2).div_euclid(much), (y - 2).div_euclid(much));
++            if rim { '2' } else if first || much == 1 && called(x, y) { '0' } else { '4' }
+         }).collect());
+     }
+     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
++    let red: Vec<String> = (0..down).map(|y| (0..across).map(|x| if called(x, y) { '3' } else { '_' }).collect()).collect();
++    let red: Vec<&str> = red.iter().map(|r| r.as_str()).collect();
+     let q = wide * T / across as f32;
+     w.iron(at, |b| {
+         b.cube([0.0, 0.0, -0.3], [wide * T + 0.4, down as f32 * q + 0.4, 0.5], k.metal);
+         b.plate_at([-wide * T * 0.5, down as f32 * q * 0.5, 0.0], [q, 0.0, 0.0], [0.0, -q, 0.0], &rows, k.bare);
++        if much > 1 && !name.is_empty() { b.plate_at([-wide * T * 0.5, down as f32 * q * 0.5, 0.03], [q, 0.0, 0.0], [0.0, -q, 0.0], &red, paint(0x9C2A24, 0.1)); }
+     });
+ }
+ /// What a day felt like, as a colour.
+@@ -654,6 +660,22 @@ pub fn shaped(d: &Drawn) -> Shaped {
+     let off = |m: Affine3A| Affine3A { translation: m.translation - glam::Vec3A::from(mid), ..m };
+     Shaped { loose: Loose { body, face: Surf::default(), atlas, mien: Canvas::filled(1, 1, Rgb::BLACK), lo: lo - mid, hi: hi - mid, mid, root: off(root.unwrap_or(Affine3A::IDENTITY)) }, hold: Hold { grip: off(grip), lamp: lamp.map(|p| p - mid), hangs, plate, foot: foot.map(|p| p * size - mid), own: own.map(large).map(off), less } }
+ }
++/// The same for whoever paints it for a square in a bag, who looks at everything from in front: turned so that one sees what it is.
++pub fn for_a_picture(kind: &str, mut l: Loose) -> Loose {
++    let m = match kind {
++        // (what lies in a palm is looked at from above)
++        "lodestar" => Mat3::from_rotation_x(-0.95),
++        "valuer" => Mat3::from_rotation_y(0.35) * Mat3::from_rotation_x(-0.62),
++        // its eyes are at the back
++        "hindsight" => Mat3::from_rotation_y(2.45) * Mat3::from_rotation_x(0.10),
++        "stitch" | "latchkey" => Mat3::from_rotation_y(-0.75),
++        _ => return l,
++    };
++    l.body.pos.iter_mut().for_each(|p| *p = (m * Vec3::from(*p)).into());
++    l.body.nrm.iter_mut().for_each(|p| *p = (m * Vec3::from(*p)).into());
++    (l.lo, l.hi) = l.body.pos.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(Vec3::from(*p)), b.max(Vec3::from(*p))));
++    l
++}
+ pub fn shape(d: &Drawn) -> Loose {
+     shaped(d).loose
+ }
+diff --git a/rust/crates/bloom_core/src/world/things.rs b/rust/crates/bloom_core/src/world/things.rs
+index 31e10f1..b1f20f2 100644
+--- a/rust/crates/bloom_core/src/world/things.rs
++++ b/rust/crates/bloom_core/src/world/things.rs
+@@ -1102,7 +1102,7 @@ pub fn sapling_icon(kin: u32, size: i32) -> Canvas {
+ pub fn likeness(s: &item::Stack, size: i32) -> Canvas {
+     // (what somebody has been made into looks like them)
+     if let Some(d) = crate::life::wrought::drawn(s, None).filter(|_| s.piece.is_none()) {
+-        return super::parts::drawn(&crate::droid::wrought::shape(&d), size, size);
++        return super::parts::drawn(&crate::droid::wrought::for_a_picture(d.kind, crate::droid::wrought::shape(&d)), size, size);
+     }
+     match (&s.wear, item::prop_of(s.id), s.make) {
+         (Some(g), ..) => wear_icon(g, size),
+diff --git a/rust/crates/bloom_godot/src/parts.rs b/rust/crates/bloom_godot/src/parts.rs
+index c688bc6..643e3cb 100644
+--- a/rust/crates/bloom_godot/src/parts.rs
++++ b/rust/crates/bloom_godot/src/parts.rs
+@@ -211,7 +211,7 @@ impl Bench {
+                     last.len() - 1
+                 });
+                 let (q, hold) = &last[i].1;
+-                let made = match want { Want::Form(_) => Made::Form(Box::new(cut(q.clone())), *hold), Want::Picture(_, w, h) => Made::Picture(parts::drawn(q, w, h)) };
++                let made = match want { Want::Form(_) => Made::Form(Box::new(cut(q.clone())), *hold), Want::Picture(_, w, h) => Made::Picture(match &l { What::Part(_) => parts::drawn(q, w, h), What::Good(d) => parts::drawn(&wrought::for_a_picture(d.kind, q.clone()), w, h) }) };
+                 if tx.send((want, made)).is_err() {
+                     return;
+                 }

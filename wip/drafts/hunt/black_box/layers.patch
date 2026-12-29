@@ -1,0 +1,159 @@
+commit 599fafa63c75c25c2952ed8d2b68519cd40a8bbc
+Author: Claude <noreply@anthropic.com>
+Date:   Tue Dec 29 10:14:35 2026 +0000
+
+    lead: Whoever changes the layers on which they are drawn is taken out of the picture for that moment: up to 4.7 the engine otherwise keeps a lamp in its books that is gone, and the game ended when somebody was picked up or bought on a page about androids
+
+diff --git a/rust/crates/bloom_godot/src/arms.rs b/rust/crates/bloom_godot/src/arms.rs
+index 2f9c253..945fbc1 100644
+--- a/rust/crates/bloom_godot/src/arms.rs
++++ b/rust/crates/bloom_godot/src/arms.rs
+@@ -300,7 +300,7 @@ impl Arm {
+         }
+         let node = self.node.as_mut().expect("just hung there");
+         node.set_transform(conv::xf(&body, 1.0));
+-        node.set_layer_mask(layer);
++        conv::layers(node, layer);
+         node.set_instance_shader_parameter("cell_light", &light.to_variant());
+         let live = if s.load > 0 || f.weapon.load == 0 { 0.35 } else { 0.0 };
+         node.set_instance_shader_parameter("pulse", &Vector4::new((live + s.charge * 1.6).min(2.0), s.heat, 1.0, 1.2 + s.charge * 7.0).to_variant());
+@@ -339,7 +339,7 @@ impl Arm {
+             }
+             if let (Some((_, m)), Some((_, at))) = (&mut self.cargo[i], want) {
+                 m.set_transform(conv::xf(&at, 1.0 / 32.0));
+-                m.set_layer_mask(layer);
++                conv::layers(m, layer);
+                 m.set_instance_shader_parameter("cell_light", &light.to_variant());
+             }
+         }
+@@ -357,7 +357,7 @@ impl Arm {
+         let (_, q, t) = at.to_scale_rotation_translation();
+         let node = self.node.as_mut().expect("just hung there");
+         node.set_transform(conv::xf(&Affine3A::from_rotation_translation(q, t), 1.0));
+-        node.set_layer_mask(layer);
++        conv::layers(node, layer);
+         node.set_instance_shader_parameter("cell_light", &light.to_variant());
+         node.set_instance_shader_parameter("lamp_from", &Vector4::new(0.0, 0.0, 0.0, if light.w > 0.96 { 1.0 } else { 0.0 }).to_variant());
+     }
+@@ -412,7 +412,7 @@ impl Arm {
+             self.lash = Some((m, k));
+         }
+         let Some((m, k)) = &mut self.lash else { return };
+-        m.set_layer_mask(layer);
++        conv::layers(m, layer);
+         m.set_instance_shader_parameter("cell_light", &light.to_variant());
+         let mut rs = RenderingServer::singleton();
+         for i in 0..bloom_arms::piece::LASH {
+diff --git a/rust/crates/bloom_godot/src/cast.rs b/rust/crates/bloom_godot/src/cast.rs
+index f960071..3ad3554 100644
+--- a/rust/crates/bloom_godot/src/cast.rs
++++ b/rust/crates/bloom_godot/src/cast.rs
+@@ -147,7 +147,7 @@ impl Held {
+             }
+         }
+         if let Some(m) = &mut self.node {
+-            m.set_layer_mask(layer);
++            conv::layers(m, layer);
+             m.set_transform(conv::xf(&in_hand(grip, id as u16, right), 1.0 / 32.0));
+             conv::lit(m, light);
+         }
+@@ -1082,7 +1082,7 @@ impl Cast {
+             if let (Some(c), Some(a)) = (&mut d.collar, rig.anim.as_ref()) {
+                 let at = a.frames.0[B::Neck.i()] * Affine3A::from_translation(Vec3::Y * NECK * a.shape.neck_r);
+                 c.set_transform(conv::xf(&at, 1.0 / 32.0));
+-                c.set_layer_mask(layer);
++                conv::layers(c, layer);
+                 conv::lit(c, &d.lit);
+             }
+             if mill.is_some() || lie.is_some() && rig.anim.as_ref().is_some_and(|a| !a.has_trunk()) {
+diff --git a/rust/crates/bloom_godot/src/conv.rs b/rust/crates/bloom_godot/src/conv.rs
+index cdc1856..03eb810 100644
+--- a/rust/crates/bloom_godot/src/conv.rs
++++ b/rust/crates/bloom_godot/src/conv.rs
+@@ -4,7 +4,7 @@ use bloom_core::body::mesh::Surf;
+ use bloom_core::color::Canvas;
+ use godot::classes::image::Format;
+ use godot::classes::mesh::{ArrayFormat, ArrayType, PrimitiveType};
+-use godot::classes::{ArrayMesh, Image, ImageTexture};
++use godot::classes::{ArrayMesh, Image, ImageTexture, MeshInstance3D, RenderingServer};
+ use godot::prelude::*;
+ 
+ pub fn v3(v: glam::Vec3) -> Vector3 {
+@@ -20,12 +20,28 @@ pub fn cell(l: &bloom_core::world::lit::Lit) -> Vector4 {
+     Vector4::new(c[0], c[1], c[2], c[3])
+ }
+ /// Tell something that moves how it is lit, and what has come down on it.
+-pub fn lit(m: &mut Gd<godot::classes::MeshInstance3D>, l: &bloom_core::world::lit::Lit) {
++pub fn lit(m: &mut Gd<MeshInstance3D>, l: &bloom_core::world::lit::Lit) {
+     m.set_instance_shader_parameter("cell_light", &cell(l).to_variant());
+     m.set_instance_shader_parameter("lamp_from", &Vector4::new(l.from.x, l.from.y, l.from.z, l.sun).to_variant());
+     m.set_instance_shader_parameter("weathered", &Vector4::new(l.wet, l.snow, l.dust, 0.0).to_variant());
+ }
+ 
++/// Put something that is drawn on these layers: which cameras see it, and which lamps shine on it. Whatever is drawn already changes its layers by this and by nothing else.
++///
++/// The engine writes down for each lamp which bodies it shines on, and for each body which lamps; and when it strikes that out again it looks at the layers of both, as they are by then. Up to 4.7 it does
++/// not mind if a body has changed its layers in between (`RendererSceneCull::instance_set_layer_mask`; it does since 4.8): the lamp goes, what is written down about it stays with the body, and when the
++/// body moves next the game ends. That was so on every page about an android: the lamp that stands beside whoever is behind the glass shines on one layer only, on which they are for as long as the page
++/// is open. So the body is taken out of the picture for the moment in which that happens, and everything about it is struck out while it still fits.
++pub fn layers(node: &mut Gd<MeshInstance3D>, mask: u32) {
++    if node.get_layer_mask() == mask {
++        return;
++    }
++    let (mut rs, me) = (RenderingServer::singleton(), node.get_instance());
++    rs.instance_set_visible(me, false);
++    node.set_layer_mask(mask);
++    rs.instance_set_visible(me, node.is_visible_in_tree());
++}
++
+ /// A skinning matrix with its translation brought from texels to metres.
+ pub fn xf(m: &glam::Affine3A, scale: f32) -> Transform3D {
+     let (x, y, z, t) = (m.matrix3.x_axis, m.matrix3.y_axis, m.matrix3.z_axis, m.translation);
+diff --git a/rust/crates/bloom_godot/src/heads.rs b/rust/crates/bloom_godot/src/heads.rs
+index 2545712..66b4fe5 100644
+--- a/rust/crates/bloom_godot/src/heads.rs
++++ b/rust/crates/bloom_godot/src/heads.rs
+@@ -212,7 +212,7 @@ impl Heads {
+             let step = std::mem::take(&mut o.owed);
+             o.works(&rig, step, self.clock, night, rain, you, cast, dist, &mut self.floor, &mut self.heard, &mut |s| air.machine(s, &mut Blocks(Reader::new(store))));
+             if let Some(n) = self.floor.node(MINE | o.prop as u64) {
+-                n.set_layer_mask(if sits { 1 | 8 } else { 1 });
++                conv::layers(n, if sits { 1 | 8 } else { 1 });
+             }
+             if !o.dealt.is_empty() { o.lays_them_out(dist, parent, store) }
+         }
+diff --git a/rust/crates/bloom_godot/src/parts.rs b/rust/crates/bloom_godot/src/parts.rs
+index 259ac51..5c0f4a9 100644
+--- a/rust/crates/bloom_godot/src/parts.rs
++++ b/rust/crates/bloom_godot/src/parts.rs
+@@ -366,7 +366,7 @@ impl Bit {
+         }
+         if let Some(n) = &mut self.node {
+             n.set_transform(conv::xf(&at(self.lo, self.hi), 1.0));
+-            n.set_layer_mask(layer);
++            conv::layers(n, layer);
+         }
+         true
+     }
+@@ -393,7 +393,7 @@ impl Bit {
+         }
+         if let Some(n) = &mut self.node {
+             n.set_transform(conv::xf(at, 1.0));
+-            n.set_layer_mask(layer);
++            conv::layers(n, layer);
+         }
+     }
+     /// The box it fills in its own space, metres, and where in that the joint is that it was on by: as soon as there is anything to be seen of it.
+diff --git a/rust/crates/bloom_godot/src/rig.rs b/rust/crates/bloom_godot/src/rig.rs
+index 4b9ac90..0c59664 100644
+--- a/rust/crates/bloom_godot/src/rig.rs
++++ b/rust/crates/bloom_godot/src/rig.rs
+@@ -246,7 +246,7 @@ impl NpcRig {
+         if self.layer != m {
+             self.layer = m;
+             if let Some(i) = &mut self.inst {
+-                i.set_layer_mask(m);
++                conv::layers(i, m);
+             }
+         }
+     }

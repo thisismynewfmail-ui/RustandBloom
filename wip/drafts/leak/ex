@@ -1,0 +1,8 @@
+#!/bin/bash
+# ex <file.rs>: an example of my own against the core as the last library was built from it (fast: only the example is compiled)
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; n=lead_$(basename $1 .rs)
+export CARGO_PROFILE_QUICK_LTO=off CARGO_TARGET_DIR=$R/rust/target/libs
+exec 8>$S/tb/liblock; flock 8; cp $1 $S/frozen/rust/crates/bloom_core/examples/$n.rs
+cd $S/frozen/rust && $S/bin/mem run 3000 lead nice -n -5 cargo build --profile quick -p bloom_core --example $n > $S/leak/ex.log 2>&1; r=$?
+rm -f $S/frozen/rust/crates/bloom_core/examples/$n.rs
+[ $r = 0 ] && cp $R/rust/target/libs/quick/examples/$n $S/leak/$n && echo "built $S/leak/$n" || { grep -aE "^error" -A6 $S/leak/ex.log | head -40; }

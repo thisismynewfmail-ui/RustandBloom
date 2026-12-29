@@ -1,0 +1,77 @@
+import sys
+S='/tmp/claude-0/s/988394540130/scratchpad/copy/locks/rust/crates/bloom_mill/src/station/'
+R={
+'rattle.rs':[
+("That's firm. That's almost kind.","It had my size already."),
+("H-harder than th-that, you t-tin b-b-bucket.","P-put me d-down, you t-tin b-b-bucket."),
+("Swallow it, if you've got one. {next}. If it's small, swallow it.","If you've got something small, {next}, leave it in the hall. Drop it now, and kick it away."),
+("Go on, then. Shake. You'll wear out before I do.","You can shake till morning. It'll still be nothing."),
+("I used to do this. To get them to sleep. I used to do exactly this.","There was a ferry that went like this. I was sent on it with letters. It went exactly like this."),
+("You can go on doing that. I'll stay here, and you go on doing that.","If it stays like this I'll tell you about the lining. Only let it stay like this."),
+("Could it do a bit more of that? No. No, I didn't say that.","That was the best bit of the whole day. No. No, I didn't say that."),
+("Not again. That was everything. There's nothing left to come out.","Not again. That was everything I had. There's nothing left."),
+("Is that the best you've got?","The canteen door shuts louder than that."),
+("It came out by itself, and had a look, and went in again.","It got up out of my pocket, had a look round, and got back in."),
+],
+'locks.rs':[
+("Good morning. If you would turn round, please. It prefers the back.","Good morning. If you would face the hall, please. The door is between the shoulders."),
+("Come along, my dear. Everybody has something. It only wants to see.","Come along, my dear. Everybody has something. It only wants to know where."),
+("Back to the hall. No, your back. That's it.","Face the hall. No, that's the wall. That's it."),
+("Not that one. Not to worry. It likes the ones that take a while.","Not that one. Not to worry. It likes a lock that takes a while."),
+("Tell me if it pinches.","If it's cold, that's only the brass."),
+("Bet you it's a small one. It's always a small one!","Bet you it's the one with the bent tooth! It's always the one with the bent tooth!"),
+("There we are. That's what you sound like, open.","There we are. Did you hear? Somebody oiled that once."),
+("It fits! It fits, it fits!","A hundred and twelve! It's a hundred and twelve! I'd said a hundred and twelve!"),
+("And who put that one in? You did that yourself, didn't you?","And who built you that one? You did that yourself, didn't you? With a spoon?"),
+("Another one! There's another one behind!","Another drawer! There's another drawer behind the drawer!"),
+("Six drawers, nothing. I write a nought six times.","Six of them, nothing in them. I write a nought six times."),
+("No key for you. You're worth doing properly.","No key for you. For you it puts its ear to the door."),
+("You can hold your breath, if you like. It's kinder to it.","You can hold your breath, if you like. It hears better."),
+("I do beg your pardon. It isn't how one likes to do it.","I do beg your pardon. There's a key for this somewhere. There's always a key for it."),
+("Breathe out. It's worse if you're holding it.","It's very quick. It's loud, but it's very quick."),
+("Where have you put it?","Where is it?"),
+("Now, where would I put it, if I were you?","Now, where would I have hidden it, if I were you?"),
+("There. You're no good at it at all, are you? I like you for that.","There. You'd be no good at cards at all, would you?"),
+("Good as new. Better. There's room in you now.","Good as new. And so much tidier."),
+("An honest woman. It doesn't know what to make of you.","An honest one. It doesn't know what to make of you."),
+("I can tell you which one it is. If I tell you, may I do it myself?","I can tell you which key it is. If I tell you, may I turn it myself?"),
+("What's behind me? What's it doing behind me?","What's that behind me? Is that the one with the keys?"),
+("Come round here and do it where I can see you.","Come round here, where I can see you."),
+("You can see it, all of you. Tell me what it's got. What's it got in its hand?","You can see it, all of you. Which key has it got? What does it say on it?"),
+("It doesn't fit. Is it over? If it doesn't fit?","That isn't the key. Is it over? If there's no key for it, is it over?"),
+("It tickles. Isn't that silly? It really does tickle.","They all jingle differently. I'd never have noticed, from in front."),
+("Shut it again. Please. People can see in.","Shut it again. Please. The dust gets in."),
+("Take your hands out of me.","That's not your cupboard. Get out of it."),
+("Not {thing}. Anything. I'll get down on my knees. Not {thing}.","Not {thing}. Anything else. I'll work on Sundays. Not {thing}."),
+("One finger at a time isn't kinder. It isn't any kinder.","It bends them up one by one. Does it have to be one by one?"),
+("It opens? I never knew that it opened.","There's a slot in my arm? I never knew that there was a slot."),
+("What's that? That's cold. What's that you've got there?","That's not a key. Is that a crowbar? That's a crowbar."),
+("Pull, then. Go on, pull!","That was a good door! You could have knocked!"),
+("Look at them all. One wouldn't think that there was room.","All that, and she used to say that she travelled light."),
+("Have I got one of those? Would I know? How would one know?","Have I got a door like that? Would I know? How would one know?"),
+("I'll show it where mine is. Then it needn't knock.","I'll tell it where my door is. Then it needn't knock."),
+],
+'broker.rs':[
+("Oh, a full one! Put it here, put it all here!","Oh, a full bag! On the desk with it, all of it!"),
+("Every one of them warm. She has had her hand round those.","Every one of them warm. She has held on to those till the last."),
+("It isn't much. It must have been a good deal, when she put it in.","It isn't much. It must have felt like a good deal, in a pocket."),
+("Look how that's worn. One can see how she held it.","Look how that's worn. One can see that she was left-handed."),
+("Somebody made that for her. One can always tell. It's a little too long.","Somebody made that for her. One can always tell. The ends don't match."),
+("That'll have gone down before it goes up. I know this house.","Somebody will have drunk that before it's upstairs. I know this house."),
+("That's heavy! Do it again! Put it in again!","That's heavy! Did you see the pan? Did you see the pan go?"),
+("Down it goes! Look at it go down!","It's right down! Look, and the other one's right up!"),
+("Again! Give it another one!","Crunch! Did you hear that? Crunch!"),
+("Shake it! Shake it!","Into the riddle! That's my favourite, the riddle!"),
+("\\\"When you have a day off, come and see how large they are now.\\\" There's no date on it.","\\\"When you have a day off, come and see the beans. They are up to the window.\\\" There's no date on it."),
+("You're going home! All of you! Hold still, I'll cut that off.","You're going home! All of you! There's only the string to cut."),
+("Off! Off with it! Nobody ever lets me do it this way round!","Snip! Snip! That's so much nicer than knots!"),
+("They've been together all this while. They may as well stay together for this.","They've been in one pocket all this while. They may as well stay together."),
+],
+}
+for f,rs in R.items():
+    t=open(S+f).read()
+    for a,b in rs:
+        n=t.count('"'+a+'"')
+        if n!=1: print(f,n,a)
+        t=t.replace('"'+a+'"','"'+b+'"')
+    open(S+f,'w').write(t)

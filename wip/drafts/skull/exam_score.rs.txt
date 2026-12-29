@@ -1,0 +1,528 @@
+
+// ------------------------------------------------------------------------------------------------ what it does
+
+const FACE: Spot = Spot::Limb(J::Face, Vec3::ZERO);
+const CARD: P3 = [0.0, 2.42, -1.56];
+
+impl Moth {
+    /// All that moves here belongs to the score; it begins as it hangs there: wide open.
+    fn begins(&self, s: &mut Score) {
+        for w in 0..2 { for i in 0..5 {
+            let a = Moth::angles(w, i, 1.0);
+            s.mine(self.fin[w][i]);
+            s.mine(self.lens[w][i]);
+            s.set(self.fin[w][i], Dof::RY, a[0]);
+            s.set(self.fin[w][i], Dof::RZ, a[1]);
+            s.set(self.lens[w][i], Dof::RY, a[2]);
+        } }
+        for b in [self.pupil, self.drum, self.pen] { s.mine(b); }
+        for b in [self.held, self.stroke, self.label[0], self.label[1], self.figure[1], self.figure[2]] { s.set(b, Dof::Size, -1.0); }
+        for l in self.door { s.mine_lamp(l); s.lamp(l, 0.0, 0.01, 0.03); }
+        s.rests(self.eye, Spot::On(self.at, Vec3::ZERO), Way::To(Spot::On(self.to, Vec3::ZERO)));
+    }
+    /// One lens comes before their eye (0) or goes back to where it hangs (1), its finger bending round them.
+    fn finger(&self, s: &mut Score, w: usize, i: usize, t: f32, secs: f32, k: f32, e: Ease) -> f32 {
+        let a = Moth::angles(w, i, k);
+        // (coming, it swings round first and sinks then; going, the other way about)
+        let (first, then) = if k < 0.5 { (0.0, 0.18) } else { (0.18, 0.0) };
+        s.go(self.fin[w][i], Dof::RY, t + secs * first, secs * 0.82, a[0], e);
+        s.go(self.lens[w][i], Dof::RY, t + secs * first, secs * 0.82, a[2], Ease::Soft);
+        let q = s.go(self.fin[w][i], Dof::RZ, t + secs * then, secs * 0.82, a[1], if k < 0.5 { Ease::Hit } else { Ease::Soft });
+        if k < 0.5 { s.sound(q - 0.03, "arm.mill.lens", Spot::On(self.lens[w][i], Vec3::ZERO), 0.45, 1.12 - 0.07 * i as f32); }
+        t + secs
+    }
+    /// So many lenses come before each eye, one after another: from the smallest, from the largest, the one eye first or both by turns. Says when the last has.
+    fn shuts(&self, s: &mut Score, t: f32, one: f32, step: f32, many: usize) -> f32 {
+        let from = if s.dice.chance(0.5) { 0 } else { 5 - many };
+        let mut v: Vec<(usize, usize)> = (from..from + many).flat_map(|i| [(0, i), (1, i)]).collect();
+        match s.dice.below(4) { 0 => {} 1 => v.reverse(), 2 => v.sort_by_key(|q| (q.0, 9 - q.1)), _ => s.dice.shuffle(&mut v) }
+        let mut t = t;
+        let mut end = t;
+        for (w, i) in v { let secs = one * s.dice.range(0.85, 1.2); let e = *s.dice.pick(&[Ease::Oil, Ease::Snap, Ease::Stalk]); end = f32::max(end, self.finger(s, w, i, t, secs, 0.0, e)); t += step * s.dice.range(0.6, 1.4); }
+        end
+    }
+    /// All of them go back at once, or one after another.
+    fn spreads(&self, s: &mut Score, t: f32, secs: f32, step: f32) -> f32 {
+        let mut v: Vec<(usize, usize)> = (0..5).flat_map(|i| [(0, i), (1, i)]).collect();
+        if s.dice.chance(0.5) { v.reverse(); }
+        let mut end = t;
+        for (n, (w, i)) in v.into_iter().enumerate() {
+            // (whatever has swung out of the way hangs straight again)
+            if s.now(self.lens[w][i], Dof::RZ, t).abs() > 1.0 { s.go(self.lens[w][i], Dof::RZ, t + step * n as f32, secs * 0.6, 0.0, Ease::Soft); }
+            if s.now(self.fin[w][i], Dof::RY, t).abs() < OPEN.abs() - 1.0 { end = f32::max(end, self.finger(s, w, i, t + step * n as f32, secs, 1.0, Ease::Oil)); }
+        }
+        s.sound(t, "arm.mill.glide", Spot::at([0.0, 2.0, -0.6]), 0.4, 1.1);
+        end
+    }
+    /// A lens is flicked out of the way on its pivot, or falls back before the eye.
+    fn flicks(&self, s: &mut Score, w: usize, i: usize, t: f32, out: bool) -> f32 {
+        let x = if w == 0 { -1.0 } else { 1.0 };
+        let q = s.go(self.lens[w][i], Dof::RZ, t, if out { 0.20 } else { 0.26 }, if out { -x * 108.0 } else { 0.0 }, if out { Ease::Snap } else { Ease::Hit });
+        s.sound(if out { t } else { q - 0.03 }, if out { "arm.mill.tap" } else { "arm.mill.lens" }, Spot::On(self.lens[w][i], Vec3::ZERO), 0.4, 1.0 + 0.08 * i as f32);
+        q
+    }
+    /// The lantern shows them another card.
+    fn card(&self, s: &mut Score, t: f32, n: i32) -> f32 {
+        // (it is made with the first towards the gallery: whoever is in it sees the one behind)
+        let to = 180.0 - 60.0 * n as f32;
+        s.sound(t, "arm.mill.points", Spot::On(self.drum, Vec3::ZERO), 0.4, 1.0);
+        s.go(self.drum, Dof::RY, t, 0.45, to, Ease::Snap)
+    }
+    /// The needle writes: so long, so wide, so fast.
+    fn writes(&self, s: &mut Score, t: f32, secs: f32, wide: f32, rate: f32) {
+        let mut q = t;
+        let mut x = 1.0;
+        while q < t + secs { let long = s.dice.range(0.6, 1.4) / rate; let to = x * wide * s.dice.range(0.3, 1.0); q = s.go(self.pen, Dof::X, q, long, to, Ease::Line); x = -x; }
+        s.go(self.pen, Dof::X, q, 0.15, 0.0, Ease::Soft);
+        s.hum(t, secs, "arm.on.mill.pen", Spot::On(self.pen, Vec3::ZERO), 0.25 + 3.0 * wide, 0.9 + rate * 0.02);
+    }
+    /// The eye goes there with its middle and looks at something.
+    fn looks(&self, s: &mut Score, eye: &mut Hand, middle: P3, to: Vec3, at: Way, secs: f32, e: Ease) {
+        s.point(eye, at, secs * 0.6);
+        s.to(eye, Spot::At(front(middle.into(), to)), secs, e);
+    }
+    fn wide(&self, s: &mut Score, t: f32, secs: f32, v: f32) { s.go(self.pupil, Dof::Size, t, secs, v, Ease::Soft); }
+    /// It shuts for a moment, as anybody's does.
+    fn blinks(&self, s: &mut Score, eye: &Hand, t: f32, open: f32) {
+        let h = Hand { t, ..*eye };
+        s.open(&h, 0.0, 0.09, Ease::Line);
+        let h = Hand { t: t + 0.12, ..*eye };
+        s.open(&h, open, 0.13, Ease::Line);
+    }
+    /// One of the five lamps goes on: that is where they go. It hesitates, or a wrong one is on for a moment.
+    fn tells(&self, s: &mut Score, t: f32, j: &Job) -> f32 {
+        let n = (j.kind % 5) as usize;
+        let mut t = t;
+        if s.dice.chance(0.35) { let o = (n + s.dice.int(1, 4) as usize) % 5; s.lamp(self.door[o], t, 0.05, 0.9); s.lamp(self.door[o], t + 0.6, 0.05, 0.03); s.sound(t, "arm.mill.relay", Spot::at([-1.6, 1.9, 1.2]), 0.4, 1.0); t += 0.9; }
+        for (dt, v) in [(0.0, 0.8), (0.07, 0.1), (0.13, 1.0)] { s.lamp(self.door[n], t + dt, 0.03, v); }
+        s.sound(t, "arm.mill.relay", Spot::at([-1.6, 1.9, 1.2]), 0.6, 0.9);
+        s.sees(0, t + 0.2, Some(Spot::at([-1.62, 1.9, 1.1])));
+        t + 0.4
+    }
+    /// The hand takes the fork off its peg.
+    fn takes_fork(&self, s: &mut Score, h: &mut Hand, m: &Hands) {
+        let at = Spot::at([-1.72, 1.13, -0.42]);
+        s.point(h, Way::DOWN, 0.4);
+        s.open(h, 0.8, 0.3, Ease::Soft);
+        s.to(h, at.off([0.0, 0.42, 0.0]), m.secsish(0.8), Ease::Soft);
+        s.to(h, at.off([0.0, 0.05, 0.0]), m.secsish(0.35), Ease::Oil);
+        s.open(h, 0.05, 0.15, Ease::Hit);
+        s.wait(h, 0.16);
+        s.sound(h.t, "arm.mill.take", at, 0.3, 1.5);
+        s.go(self.fork, Dof::Size, h.t, 0.01, -1.0, Ease::Line);
+        s.go(self.held, Dof::Size, h.t, 0.01, 0.0, Ease::Line);
+        s.to(h, at.off([0.0, 0.40, 0.0]), m.secsish(0.4), Ease::Soft);
+    }
+    fn hangs_fork(&self, s: &mut Score, h: &mut Hand, m: &Hands) {
+        let at = Spot::at([-1.72, 1.13, -0.42]);
+        s.point(h, Way::DOWN, 0.4);
+        s.to(h, at.off([0.0, 0.40, 0.0]), m.secsish(0.8), Ease::Soft);
+        s.to(h, at.off([0.0, 0.05, 0.0]), m.secsish(0.35), Ease::Soft);
+        s.go(self.fork, Dof::Size, h.t, 0.01, 0.0, Ease::Line);
+        s.go(self.held, Dof::Size, h.t, 0.01, -1.0, Ease::Line);
+        s.sound(h.t, "arm.mill.tap", at, 0.3, 1.6);
+        s.open(h, 0.8, 0.15, Ease::Out);
+        s.to(h, at.off([0.0, 0.36, 0.0]), m.secsish(0.3), Ease::Soft);
+    }
+}
+/// They shut their eyes against the light, and open them again.
+fn blink(s: &mut Score, t: f32, long: f32) {
+    for e in 0..2 { s.lid(0, e, t, 0.0, Some(1.0)); s.lid(0, e, t + 0.01, 0.09, Some(0.05)); s.lid(0, e, t + long, 0.16, Some(1.0)); s.lid(0, e, t + long + 0.2, 0.0, None); }
+}
+/// They say so many words, or something says them with their lips.
+fn speaks(s: &mut Score, t: f32, secs: f32, loud: f32) {
+    let mut q = t;
+    while q < t + secs { let v = loud * s.dice.range(0.35, 1.0); s.lips(0, q, 0.08, Some(v)); q += s.dice.range(0.10, 0.19); }
+    s.lips(0, t + secs, 0.12, Some(0.0));
+    s.lips(0, t + secs + 0.15, 0.0, None);
+}
+
+fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
+    let mut s = Score::new(rig, j.seed);
+    let d = robin::Robin::of(rig);
+    let q = Moth::of(rig);
+    q.begins(&mut s);
+    let t = d.comes(&mut s, rig, j);
+    s.sees(0, 0.0, Some(Spot::On(rig.arms[q.eye].tool, Vec3::ZERO)));
+    if !j.awake { s.power(0, 0.0, 0.0, Some(0.0)); for e in 0..2 { s.lid(0, e, 0.0, 0.0, Some(0.3)); } }
+    let t = match j.option { 0 => sight(&mut s, rig, &q, j, t), 1 => voice(&mut s, rig, &q, j, t), 2 => past(&mut s, rig, &q, j, t), _ => price(&mut s, rig, &q, j, t) };
+    let e = d.goes(&mut s, t);
+    s.sound(e - 0.45, "arm.mill.clip", Spot::On(d.cup, Vec3::Y * 0.1), 0.8, 1.0);
+    for l in q.door { s.lamp(l, e, 0.01, 0.03); }
+    s.done()
+}
+
+/// "Better, or worse?"
+fn sight(s: &mut Score, _: &Rig, q: &Moth, j: &Job, t0: f32) -> f32 {
+    let c = j.cruel;
+    let m = Hands::new(c, 0.2, 1.3 - 0.45 * c);
+    let (face, card, you) = (Vec3::from(EYES), Vec3::from(CARD), Spot::On(q.you, Vec3::ZERO));
+    let x = s.dice.sign();
+    let mut eye = s.hand_at(q.eye, t0 * 0.4);
+    s.open(&eye, 1.0, 0.4, Ease::Snap);
+    // ---- it has a look at them first, from quite near; and its pupil says what it thinks of them
+    q.looks(s, &mut eye, [x * 0.26, 2.10, -1.20], face, Way::To(FACE), m.secsish(0.9), Ease::Stalk);
+    q.wide(s, eye.t - 0.5, 0.6, 0.75);
+    let w = m.secsish(0.3 + 1.1 * c);
+    s.wait(&mut eye, w);
+    // ---- and the wings shut
+    let many = if c < 0.3 { 3 } else { *s.dice.pick(&[3usize, 4, 5, 5]) };
+    s.say(eye.t - 0.2, Voice::Head, "still");
+    let mut n = s.dice.int(0, 1);
+    q.card(s, t0 + 0.2, n);
+    let shut = q.shuts(s, eye.t - 0.5, m.secsish(0.62), m.secsish(0.17), many);
+    s.sees(0, shut - 0.6, Some(Spot::at(CARD)));
+    s.cue(shut - 0.4, What::Dread(0.15));
+    // the eye settles over their crown, and reads the same card as they do
+    let over = [x * 0.24, 2.12, -0.86];
+    q.looks(s, &mut eye, over, card, Way::To(Spot::at(CARD)), m.secsish(0.8), Ease::Oil);
+    q.wide(s, eye.t - 0.4, 0.5, -0.25);
+    let mut t = shut.max(eye.t) + 0.2;
+    s.say(t, Voice::Head, "read");
+    s.deed(t + 0.6, Deed::Ask);
+    t += 1.0 + 0.4 * c;
+    s.say(t, Voice::Victim, "reads");
+    if j.awake { speaks(s, t, 0.8, 0.5); }
+    q.writes(s, t + 0.1, 0.9, 0.05, 11.0);
+    t += 1.2;
+    // ---- one lens out, another in; and it is asked, and asked again
+    let rounds = 1 + s.dice.int(0, 1) + (c > 0.5) as i32;
+    let mut last = (9usize, 9usize);
+    for r in 0..rounds {
+        let mut one = (s.dice.below(2), s.dice.below(many.min(3)) + if many < 5 { 0 } else { 1 });
+        if one == last { one.0 = 1 - one.0; }
+        last = one;
+        eye.t = eye.t.max(t - 0.2);
+        // (it looks at the lens, not at them)
+        if s.dice.chance(0.5) { q.looks(s, &mut eye, [x * 0.20, 2.14, -1.16], face, Way::To(FACE), m.secsish(0.5), Ease::Snap); q.wide(s, eye.t - 0.2, 0.3, 0.35); }
+        let a = q.flicks(s, one.0, one.1, t, true);
+        s.say(a + 0.25, Voice::Head, "better");
+        let b = a + 0.9 + 0.6 * c;
+        s.say(b, Voice::Victim, "better");
+        if j.awake { speaks(s, b, 0.35, 0.5); }
+        t = b + 0.6;
+        if s.dice.chance(0.7) {
+            t = q.flicks(s, one.0, one.1, t, false);
+            s.say(t + 0.2, Voice::Head, "worse");
+            if j.awake { s.say(t + 0.9 + 0.5 * c, Voice::Victim, "worse"); speaks(s, t + 0.9 + 0.5 * c, 0.4, 0.5); }
+            t += 1.5 + 0.6 * c;
+        }
+        q.writes(s, t - 0.4, 0.4, 0.03, 9.0);
+        if r + 1 < rounds {
+            // the next card; one of them hangs upside down, and nobody says so
+            n = if s.dice.chance(0.35) { 2 } else { n + s.dice.int(1, 3) * if s.dice.chance(0.5) { 1 } else { -1 } };
+            t = q.card(s, t, n) + 0.2;
+            if n == 2 { s.say(t + 0.8, Voice::Victim, "upside"); s.say(t + 2.0, Voice::Head, "upside"); s.sees(0, t + 0.5, Some(you)); s.sees(0, t + 1.3, Some(Spot::at(CARD))); t += 2.4; }
+        }
+        q.looks(s, &mut eye, over, card, Way::To(Spot::at(CARD)), m.secsish(0.5), Ease::Soft);
+    }
+    // ---- it has seen enough. It looks at them once more, past all the glass, and the wings open
+    eye.t = eye.t.max(t);
+    q.looks(s, &mut eye, [x * 0.34, 2.02, -1.30], face, Way::To(FACE), m.secsish(0.6), Ease::Snap);
+    q.blinks(s, &eye, eye.t + 0.1, 1.0);
+    let w = 0.5 + 1.0 * c;
+    s.wait(&mut eye, w);
+    let step = if s.dice.chance(0.5) { 0.0 } else { 0.07 };
+    let open = q.spreads(s, eye.t, m.secsish(0.9), step);
+    if j.awake { blink(s, open - 0.4, 0.35); }
+    s.sees(0, open, Some(you));
+    s.say(open - 0.2, Voice::Head, "done");
+    let t = q.tells(s, open + 0.2, j);
+    s.deed(t, Deed::Serve(0));
+    // (it goes on looking after them)
+    eye.t = eye.t.max(t);
+    q.wide(s, t, 0.6, 0.2);
+    s.wait(&mut eye, 1.0);
+    s.home(&mut eye, 1.3);
+    t + 0.3 + 0.5 * c
+}
+
+/// Louder. Softer. The needle draws it; it is kept for bells and doors.
+fn voice(s: &mut Score, rig: &Rig, q: &Moth, j: &Job, t0: f32) -> f32 {
+    let c = j.cruel;
+    let m = Hands::new(c, 0.2, 1.3 - 0.4 * c);
+    let you = Spot::On(q.you, Vec3::ZERO);
+    let mut hand = s.hand_at(q.hand, 0.2);
+    let mut eye = s.hand_at(q.eye, t0 * 0.5);
+    s.open(&eye, 1.0, 0.3, Ease::Snap);
+    q.looks(s, &mut eye, [0.80, 1.66, -0.62], EYES.into(), Way::To(FACE), m.secsish(1.0), Ease::Oil);
+    q.takes_fork(s, &mut hand, &m);
+    hand.t = hand.t.max(t0 - 0.2);
+    // ---- it is struck on the rim of the table, and set against the jaw
+    let rim = Spot::at([TABLE[0] - 0.62, TABLE[1] + 0.10, TABLE[2] - 0.30]);
+    let jaw = Spot::limb(J::Face, [-0.165, -0.115, 0.085]);
+    let mut t = t0;
+    for i in 0..if s.dice.chance(0.4 + 0.3 * c) { 2 } else { 1 } {
+        s.point(&hand, Way::dir([0.3, -1.0, 0.1]), 0.3);
+        s.to(&mut hand, rim.off([-0.10, 0.34, 0.0]), m.secsish(0.6), Ease::Soft);
+        s.to(&mut hand, rim.off([0.0, 0.22, 0.0]), 0.12, Ease::Hit);
+        s.sound(hand.t, "arm.mill.fork", rim, 0.7, 1.0);
+        s.fx(hand.t, 0.10, Fx::Dust, rim, [0.0, 1.0, 0.0], 0.3);
+        s.to(&mut hand, rim.off([-0.06, 0.36, -0.05]), 0.25, Ease::Out);
+        s.shake(&hand, 1.4, 0.003, 30.0);
+        // (all her glass sings with it)
+        for w in 0..2 { for k in 0..5 { let b = q.lens[w][k]; for n in 0..8 { s.go(b, Dof::RZ, hand.t + 0.07 * n as f32, 0.07, if n == 7 { 0.0 } else if n % 2 == 0 { 3.5 } else { -3.5 }, Ease::Line); } } }
+        s.point(&hand, Way::Body(J::Face, Vec3::new(1.0, 0.25, 0.15).normalize()), 0.4);
+        s.to(&mut hand, jaw.off([-0.20, 0.05, 0.0]), m.secsish(0.5), Ease::Soft);
+        s.to(&mut hand, jaw.off([-0.10, 0.02, 0.0]), m.secsish(0.25), Ease::Oil);
+        if i == 0 { s.say(hand.t - 0.4, Voice::Head, "fork"); }
+        s.cue(hand.t, What::Hurt(0.06));
+        // it goes right through the head, and shakes the light in it
+        let at = hand.t;
+        for n in 0..9 { let a = 0.012 * (1.0 - n as f32 / 9.0) * if n % 2 == 0 { 1.0 } else { -1.0 }; s.perch(0, at + 0.06 * n as f32, 0.06, rig.at("robin.neck"), Quat::from_rotation_y(a * 3.0), Ease::Line); }
+        s.perch(0, at + 0.56, 0.10, rig.at("robin.neck"), Quat::IDENTITY, Ease::Line);
+        for n in 0..5 { s.power(0, at + 0.1 * n as f32, 0.05, Some(if n % 2 == 0 { 1.25 } else { 0.85 })); }
+        s.power(0, at + 0.6, 0.0, None);
+        s.wait(&mut hand, m.secsish(0.5));
+        t = hand.t;
+    }
+    // ---- a sentence; louder; softer. The eye shuts, to hear better
+    let refuses = j.awake && s.dice.chance(0.10 + 0.40 * j.fight);
+    s.deed(t + 0.2, Deed::Ask);
+    s.say(t + 0.1, Voice::Head, "say");
+    let mut order = vec![("says", 0.55, 0.055, "louder"), ("loud", 1.0, 0.135, "softer"), ("soft", 0.22, 0.018, "enough")];
+    if s.dice.chance(0.35) { order.swap(1, 2); order[0].3 = "softer"; order[1].3 = "louder"; order[2].3 = "enough"; }
+    t += 1.3;
+    for (i, (what, loud, wide, next)) in order.into_iter().enumerate() {
+        let long = s.dice.range(1.4, 2.2) * (0.8 + 0.4 * c);
+        if loud < 0.3 { eye.t = eye.t.max(t - 0.5); q.looks(s, &mut eye, [0.56, 1.62, -0.72], EYES.into(), Way::To(FACE), 0.5, Ease::Stalk); s.open(&eye, 0.0, 0.5, Ease::Soft); }
+        if refuses {
+            // ---- they press their lips together: the line stays flat, and that is filed as well
+            s.lips(0, t, 0.05, Some(0.0));
+            s.sees(0, t, Some(you));
+            q.writes(s, t, long, 0.002, 6.0);
+            if i == 0 { s.say(t + long * 0.6, Voice::Head, "flat"); }
+        } else {
+            s.say(t, Voice::Victim, what);
+            if j.awake { speaks(s, t, long, loud); }
+            q.writes(s, t + 0.05, long, wide, 13.0 + 8.0 * loud);
+            if loud > 0.9 { s.cue(t + 0.2, What::Jolt(0.02)); q.wide(s, t, 0.3, -0.35); }
+            s.sees(0, t, Some(if loud > 0.9 { Spot::On(rig.arms[q.eye].tool, Vec3::ZERO) } else { Spot::On(q.pen, Vec3::ZERO) }));
+        }
+        t += long + 0.3;
+        s.say(t, Voice::Head, next);
+        t += 0.9 + 0.8 * c;
+    }
+    eye.t = eye.t.max(t - 0.6);
+    s.open(&eye, 1.0, 0.3, Ease::Snap);
+    q.wide(s, eye.t, 0.4, 0.3);
+    // ---- the strip is torn off, and hung up with the others
+    s.point(&hand, Way::dir([0.4, -0.9, 0.2]), 0.4);
+    s.to(&mut hand, jaw.off([-0.30, 0.16, -0.10]), 0.4, Ease::Soft);
+    s.sound(t - 0.3, "arm.mill.snip", Spot::On(q.pen, Vec3::ZERO), 0.5, 0.9);
+    s.sound(t, "arm.mill.rustle", Spot::On(q.pen, Vec3::ZERO), 0.4, 1.0);
+    s.deed(t, Deed::Serve(1));
+    s.sees(0, t - 0.2, Some(Spot::On(q.pen, Vec3::ZERO)));
+    q.hangs_fork(s, &mut hand, &m);
+    s.home(&mut hand, 0.8);
+    s.wait(&mut eye, 0.5 + c);
+    s.home(&mut eye, 1.2);
+    let e = q.tells(s, t + 0.6, j);
+    e.max(hand.t - 1.6)
+}
+
+/// "What do you remember best?" And then it waits.
+fn past(s: &mut Score, rig: &Rig, q: &Moth, j: &Job, t0: f32) -> f32 {
+    let c = j.cruel;
+    let m = Hands::new(c, 0.1, 1.05 - 0.25 * c);
+    let you = Spot::On(q.you, Vec3::ZERO);
+    let x = s.dice.sign();
+    let mut eye = s.hand_at(q.eye, t0 * 0.5);
+    // ---- the light goes down, the card is one that has been rubbed out; and the eye comes to their cheek
+    s.lamp(q.lamp, t0, 1.6, 0.35);
+    q.card(s, t0 + 0.3, 3);
+    s.open(&eye, 0.55, 0.8, Ease::Soft);
+    let near = [x * 0.74, 1.60, -0.80];
+    q.looks(s, &mut eye, [x * 0.92, 1.86, -0.62], EYES.into(), Way::To(FACE), m.secsish(1.3), Ease::Oil);
+    q.looks(s, &mut eye, near, EYES.into(), Way::To(FACE), m.secsish(0.9), Ease::Stalk);
+    s.sees(0, eye.t - 0.6, Some(Spot::On(rig.arms[q.eye].tool, Vec3::ZERO)));
+    s.cue(eye.t - 0.4, What::Dread(0.12));
+    let mut t = eye.t + 0.4;
+    s.say(t, Voice::Head, "best");
+    s.deed(t + 1.2, Deed::Ask);
+    s.sees(0, t + 1.5, Some(Spot::at([x * -0.6, 0.6, -2.6])));
+    // ---- it waits. Nothing happens; only its pupil grows
+    t += 1.6;
+    let waits = s.dice.range(6.0, 9.0) + 4.0 * c;
+    q.wide(s, t, waits * 0.9, 1.05);
+    let places = [Spot::at([-0.6, 0.5, -2.6]), Spot::at([0.9, 2.9, -3.0]), you, Spot::at([0.0, 1.2, -3.4]), Spot::at([1.8, 1.4, -2.2])];
+    let mut u = t + s.dice.range(0.8, 1.6);
+    while u < t + waits - 1.6 { let p = *s.dice.pick(&places); s.sees(0, u, Some(p)); if s.dice.chance(0.4) { blink(s, u - 0.1, 0.12); } u += s.dice.range(1.0, 2.4); }
+    let b = t + waits * s.dice.range(0.3, 0.6);
+    q.blinks(s, &eye, b, 0.55);
+    t += waits;
+    // ---- they say it. It does not write at once: it looks; and then it writes all of it down
+    let tale = s.dice.range(4.0, 6.0);
+    s.say(t, Voice::Victim, "tells");
+    if j.awake { speaks(s, t, tale, 0.45); }
+    s.sees(0, t, Some(Spot::at([-0.5, 0.9, -3.0])));
+    s.sees(0, t + tale * 0.7, Some(Spot::On(rig.arms[q.eye].tool, Vec3::ZERO)));
+    let lies = j.awake && s.dice.chance(0.12 + 0.25 * j.fight);
+    if lies {
+        // (it is not true: the needle knows it before the eye does)
+        q.writes(s, t + 0.3, 1.0, 0.03, 9.0);
+        q.writes(s, t + 1.5, 1.6, 0.14, 26.0);
+        q.wide(s, t + 2.6, 0.12, -0.55);
+        s.open(&Hand { t: t + 2.6, ..eye }, 1.0, 0.12, Ease::Snap);
+        s.say(t + 3.4, Voice::Head, "lies");
+        s.sees(0, t + 3.2, Some(Spot::On(q.pen, Vec3::ZERO)));
+        s.cue(t + 3.4, What::Dread(0.3));
+        t += tale.max(4.6) + 1.0;
+        s.say(t, Voice::Victim, "truth");
+        if j.awake { speaks(s, t, 2.2, 0.3); }
+        q.wide(s, t, 1.4, 0.9);
+        t += 2.4;
+    } else { q.writes(s, t + 0.8, tale, 0.05, 12.0); t += tale + 0.6; }
+    // ---- after one word of it, it asks again
+    eye.t = eye.t.max(t - 0.6);
+    q.looks(s, &mut eye, [x * 0.66, 1.58, -0.90], EYES.into(), Way::To(FACE), m.secsish(0.9), Ease::Stalk);
+    s.say(t + 0.4, Voice::Head, "more");
+    s.say(t + 2.0, Voice::Victim, "more");
+    if j.awake { speaks(s, t + 2.0, 1.6, 0.4); }
+    q.writes(s, t + 2.2, 1.7, 0.05, 12.0);
+    t += 4.2;
+    if j.option == 2 {
+        // ---- and who else ought to be looked for?
+        s.say(t, Voice::Head, "who");
+        s.deed(t + 0.8, Deed::Ask);
+        s.sees(0, t + 0.6, Some(you));
+        let w = 1.8 + 2.0 * c;
+        let tells = s.dice.chance(0.6);
+        s.say(t + w, Voice::Victim, if tells { "name" } else { "nobody" });
+        if j.awake { speaks(s, t + w, 0.7, 0.3); }
+        q.writes(s, t + w + 0.2, 0.9, 0.05, 12.0);
+        if tells { s.cue(t + w + 1.0, What::Dread(0.35)); }
+        t += w + 1.6;
+    }
+    // ---- that was all it wanted to know. The sheet goes ahead
+    s.say(t, Voice::Head, "thanks");
+    s.sound(t + 0.5, "arm.mill.snip", Spot::On(q.pen, Vec3::ZERO), 0.5, 0.9);
+    s.sound(t + 0.9, "arm.mill.tube", Spot::at([1.3, 1.6, -0.9]), 0.6, 1.0);
+    s.deed(t + 0.9, Deed::Serve(2));
+    s.sees(0, t + 0.8, Some(Spot::On(q.pen, Vec3::ZERO)));
+    s.lamp(q.lamp, t + 0.4, 1.0, 1.0);
+    q.wide(s, t + 0.3, 0.8, 0.0);
+    eye.t = eye.t.max(t + 0.4);
+    s.open(&eye, 0.85, 0.4, Ease::Soft);
+    s.home(&mut eye, 1.6);
+    q.tells(s, t + 1.2, j) + 0.3
+}
+
+/// A lid, a tooth, a label, a figure.
+fn price(s: &mut Score, rig: &Rig, q: &Moth, j: &Job, t0: f32) -> f32 {
+    let c = j.cruel;
+    let m = Hands::new(c, 0.3, 1.55 - 0.55 * c);
+    let x = s.dice.sign();
+    let mut eye = s.hand_at(q.eye, t0 * 0.5);
+    let mut hand = s.hand_at(q.hand, t0 * 0.3);
+    s.open(&eye, 1.0, 0.3, Ease::Snap);
+    q.looks(s, &mut eye, [x * 0.30, 2.06, -1.26], EYES.into(), Way::To(FACE), m.secsish(0.8), Ease::Snap);
+    let from = Vec3::new(-0.8, 0.12, -0.7);
+    let way = Way::Body(J::Face, -from.normalize());
+    let mut looked = [0usize, 1];
+    if s.dice.chance(0.5) { looked.reverse(); }
+    hand.t = hand.t.max(t0 - 0.5);
+    s.sees(0, t0 - 0.2, Some(Spot::On(rig.arms[q.hand].tool, Vec3::ZERO)));
+    for what in looked {
+        if what == 0 {
+            // ---- an eye is held open with two fingers, and the great one looks into it
+            let e = s.dice.below(2);
+            let ex = if e == 0 { -0.085 } else { 0.085 };
+            let lid = FACE.off([ex, 0.055, -0.015]);
+            s.point(&hand, way, 0.4);
+            s.open(&hand, 0.5, 0.3, Ease::Soft);
+            s.comes_near(&mut hand, &m, lid, from, 0.18);
+            s.to(&mut hand, lid.off([0.0, -0.03, 0.0]), m.secsish(0.25), Ease::Oil);
+            s.open(&hand, 0.12, 0.12, Ease::Hit);
+            s.sound(hand.t, "arm.mill.lid", lid, 0.3, 1.3);
+            s.lid(0, e, hand.t, 0.0, Some(1.0));
+            s.lid(0, 1 - e, hand.t, 0.10, Some(0.35));
+            s.lid(0, e, hand.t + 0.05, m.secsish(0.25), Some(1.2));
+            s.to(&mut hand, lid.off([0.0, 0.012, 0.0]), m.secsish(0.25), Ease::Oil);
+            eye.t = eye.t.max(hand.t - 0.5);
+            q.looks(s, &mut eye, [ex * 2.0 + 0.10 * x, 1.86, -1.42], EYES.into(), Way::To(FACE.off([ex, 0.0, 0.0])), 0.45, Ease::Stalk);
+            q.wide(s, eye.t, 0.3, -0.45);
+            s.eyes(0, hand.t, Some(Spot::On(rig.arms[q.eye].tool, Vec3::NEG_Y * 0.4)));
+            let w = m.secsish(0.4 + 1.0 * c);
+            s.wait(&mut hand, w);
+            s.cue(hand.t - w * 0.5, What::Hurt(0.08));
+            s.eyes(0, hand.t, None);
+            s.open(&hand, 0.6, 0.12, Ease::Out);
+            for i in 0..2 { s.lid(0, i, hand.t, 0.08, Some(0.1)); s.lid(0, i, hand.t + 0.22, 0.15, Some(1.0)); s.lid(0, i, hand.t + 0.45, 0.0, None); }
+            s.to(&mut hand, lid.off((from * 0.22).into()), m.secsish(0.3), Ease::Soft);
+        } else {
+            // ---- the lips are parted; a tooth is tapped, and one hears whether it is their own
+            let lip = FACE.off([0.0, -0.115, -0.020]);
+            s.point(&hand, way, 0.4);
+            s.open(&hand, 0.15, 0.3, Ease::Soft);
+            s.comes_near(&mut hand, &m, lip, from, 0.16);
+            s.to(&mut hand, lip.off([0.0, 0.0, -0.01]), m.secsish(0.25), Ease::Oil);
+            s.lips(0, hand.t, 0.15, Some(0.55));
+            s.open(&hand, 0.4, 0.15, Ease::Soft);
+            s.wait(&mut hand, 0.2);
+            for _ in 0..s.dice.int(1, 2) { s.to(&mut hand, lip.off([0.0, 0.004, 0.012]), 0.09, Ease::Hit); s.sound(hand.t, "arm.mill.tooth", lip, 0.45, 1.2); s.to(&mut hand, lip.off([0.0, 0.0, -0.02]), 0.16, Ease::Out); }
+            eye.t = eye.t.max(hand.t - 0.7);
+            q.looks(s, &mut eye, [-0.10 * x, 1.90, -1.46], EYES.into(), Way::To(FACE.off([0.0, -0.10, 0.0])), 0.4, Ease::Snap);
+            let w = m.secsish(0.2 + 0.7 * c);
+            s.wait(&mut hand, w);
+            s.lips(0, hand.t, 0.12, Some(0.0));
+            s.lips(0, hand.t + 0.2, 0.0, None);
+            s.to(&mut hand, lip.off((from * 0.22).into()), m.secsish(0.3), Ease::Soft);
+        }
+        s.say(hand.t - 0.1, Voice::Head, if what == 0 { "lid" } else { "tooth" });
+    }
+    // ---- a label
+    let reel = Spot::at([-1.54, 1.10, -0.44]);
+    s.point(&hand, Way::DOWN, 0.4);
+    s.to(&mut hand, reel.off([0.0, 0.22, 0.0]), m.secsish(0.6), Ease::Soft);
+    s.to(&mut hand, reel, m.secsish(0.25), Ease::Oil);
+    s.open(&hand, 0.04, 0.12, Ease::Hit);
+    s.sound(hand.t + 0.1, "arm.mill.tag", reel, 0.4, 1.1);
+    s.go(q.label[0], Dof::Size, hand.t + 0.12, 0.05, 0.0, Ease::Line);
+    s.wait(&mut hand, 0.2);
+    let tie = Spot::limb(J::Neck, [-0.10, 0.02, -0.13]);
+    s.point(&hand, Way::Body(J::Neck, Vec3::new(0.7, -0.2, 0.7).normalize()), 0.5);
+    s.to(&mut hand, reel.off([0.1, 0.26, 0.0]), m.secsish(0.3), Ease::Soft);
+    s.to(&mut hand, tie.off([-0.20, 0.06, -0.18]), m.secsish(0.6), Ease::Soft);
+    s.to(&mut hand, tie, m.secsish(0.3), Ease::Oil);
+    s.sees(0, hand.t - 0.3, Some(Spot::at([1.30, 1.62, -0.95])));
+    // ---- and the figure turns over: too high; a stroke through it, before their eyes; and lower
+    let mut t = hand.t;
+    let flap = |s: &mut Score, t: f32, off: Id, on: Id| { s.go(off, Dof::Size, t, 0.02, -1.0, Ease::Line); s.go(on, Dof::Size, t, 0.02, 0.0, Ease::Line); s.set(on, Dof::RX, 70.0); s.go(on, Dof::RX, t, 0.22, 0.0, Ease::Hit); s.sound(t, "arm.mill.flapdown", Spot::On(on, Vec3::ZERO), 0.5, 1.1); };
+    if s.dice.chance(0.45 + 0.35 * c) {
+        flap(s, t, q.figure[0], q.figure[1]);
+        s.say(t + 0.3, Voice::Head, "high");
+        let w = 0.9 + 1.1 * c;
+        s.go(q.stroke, Dof::Size, t + w, 0.12, 0.0, Ease::Hit);
+        s.sound(t + w, "arm.mill.chalk", Spot::On(q.stroke, Vec3::ZERO), 0.6, 0.8);
+        s.cue(t + w, What::Dread(0.2));
+        t += w + 0.7;
+        s.go(q.stroke, Dof::Size, t, 0.02, -1.0, Ease::Line);
+        flap(s, t, q.figure[1], q.figure[2]);
+    } else { flap(s, t, q.figure[0], q.figure[2]); }
+    s.say(t + 0.35, Voice::Head, "figure");
+    s.say(t + 1.3, Voice::Victim, "figure");
+    s.open(&hand, 0.7, 0.15, Ease::Out);
+    hand.t = hand.t.max(t - 0.2);
+    s.go(q.label[0], Dof::Size, hand.t, 0.02, -1.0, Ease::Line);
+    s.go(q.label[1], Dof::Size, hand.t, 0.02, 0.0, Ease::Line);
+    s.go(q.label[1], Dof::RX, hand.t, 0.5, -10.0, Ease::Out);
+    s.go(q.label[1], Dof::RX, hand.t + 0.5, 0.7, 0.0, Ease::Soft);
+    s.to(&mut hand, tie.off([-0.22, 0.02, -0.20]), m.secsish(0.35), Ease::Out);
+    // ---- the hand comes down on it once, flat: sold
+    s.open(&hand, 0.0, 0.2, Ease::Snap);
+    s.to(&mut hand, tie.off([-0.05, 0.02, -0.05]), 0.12, Ease::Hit);
+    s.sound(hand.t, "arm.mill.stamp", tie, 0.6, 1.2);
+    s.deed(hand.t, Deed::Stamp);
+    s.to(&mut hand, tie.off([-0.24, 0.10, -0.22]), 0.3, Ease::Out);
+    s.home(&mut hand, 0.9);
+    let t = q.tells(s, t + 1.0, j);
+    s.deed(t, Deed::Serve(3));
+    eye.t = eye.t.max(t - 0.8);
+    s.home(&mut eye, 1.1);
+    // (the label goes with them; the board is wiped)
+    let end = t.max(hand.t - 0.8) + 0.2;
+    s.go(q.label[1], Dof::Size, end, 0.05, -1.0, Ease::Line);
+    flap(s, end + 0.6, q.figure[2], q.figure[0]);
+    end
+}

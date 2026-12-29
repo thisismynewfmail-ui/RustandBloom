@@ -1,0 +1,185 @@
+# What world_ways said and did, in order (182 steps), until everything was paused on 28 December at 13:59
+
+**12:39** I'll start by reading the notes in full, as the brief requires.
+- 12:39 Bash: List the notes folder
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/30_frame.md
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/36_contract.md
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/41_working_rules.md
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/42_interfaces.md
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/40_how_to_build_a_station.md
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/33_flow.md
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/21_buildings.md
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/22_props_machines.md
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/24_android_bodies.md
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/28_saves_tests_tools.md
+- 12:39 Bash: Read note 29 section 10 and short notes
+- 12:39 Bash: See the state of the tree
+- 12:39 Bash: Sizes of bridge and mill sources
+- 12:39 Bash: Read line.rs and track.rs
+- 12:39 Bash: Read the Look of the works
+- 12:39 Bash: Read the house (mill.rs)
+- 12:39 Bash: Read course, numbers, rails
+- 12:39 Bash: Read plan.rs and flow.rs
+- 12:39 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/civ/own/mill/course.rs
+- 12:39 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/civ/own/mill/numbers.rs
+- 12:39 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/civ/own/mill/rails.rs
+- 12:39 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/plan.rs
+- 12:39 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/flow.rs
+- 12:39 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/mill.rs
+- 12:39 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/milled.rs
+- 12:39 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/mill_show.rs
+- 12:39 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/mill_hall.rs
+- 12:39 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/heads.rs
+- 12:40 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/cast.rs
+- 12:40 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/world.rs
+- 12:40 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/parts.rs
+- 12:40 Bash: Read hanger, cup, belt, idle stations
+- 12:40 Bash: Read dock, robin, station mod
+- 12:40 Bash: Read NpcRig
+- 12:40 Bash: Read NpcRig first part
+- 12:40 Bash: Read mill rig.rs part 1
+- 12:40 Bash: Read mill rig.rs part 2
+- 12:40 Bash: Read body.rs and held.rs
+- 12:40 Bash: Rest of held.rs, API of mill modules
+- 12:40 Bash: List shaders/scripts and read mill shaders
+- 12:40 Bash: Read body.rs
+- 12:40 Bash: Read held.rs first part
+- 12:40 Bash: Read held.rs second part
+- 12:40 Bash: Read life/mill/mod.rs and the stubs
+- 12:40 Bash: Read bloom_mill works.rs first part
+- 12:40 Bash: Read toy.rs
+- 12:40 Bash: See scratchpad and machine load
+- 12:40 Bash: Read build tools and running processes
+- 12:40 Bash: Read lib.rs and rest of works.rs
+- 12:41 Bash: Look at the house builder's quick compile scripts
+- 12:41 Bash: Read testing docs and mill page
+- 12:41 Bash: Read house rules docs and shot script
+- 12:41 Bash: Find the pressed bodies code
+- 12:41 Bash: Read bale.rs beginning
+- 12:41 Bash: Where Berth::Line is used
+- 12:41 Bash: How Stage places those on the Line
+- 12:41 Bash: Read sim.rs and Puppet
+- 12:41 Bash: Read laid.rs and lit.rs
+- 12:43 Bash: Read droid/form.rs
+- 12:43 Bash: Rest of droid/pressed.rs
+- 12:43 Bash: Read world/parts.rs and conv.rs
+- 12:43 Bash: Read mill_air.rs first part
+- 12:43 Bash: Aiming in hands.rs
+- 12:43 Bash: Functions of play.rs
+- 12:43 Bash: Read aim and player_move in play.rs
+- 12:43 Bash: Read porter.rs and hull
+- 12:43 Bash: Aim and Verb types, verbs rest
+- 12:44 Bash: Set up my own copy of the mill crate
+- 12:44 Bash: Read kit.rs
+- 12:44 Bash: Rest of kit.rs and stuff.rs
+- 12:44 Bash: Prepare crate copy and start a first build
+- 12:44 Bash: Score API
+- 12:44 Bash: What the layout and flow builders have so far
+- 12:44 Bash: Peek at the plant builder's work in progress
+- 12:44 Bash: See the courses file so far and tools
+- 12:44 Bash: Read the plant builder's run.rs draft part 1
+- 12:44 Bash: Read the plant builder's run.rs draft part 2
+- 12:44 Bash: Read the layout builder's newer course.rs
+- 12:45 Bash: Check build state
+- 12:45 Bash: Look at what works.rs keeps
+- 12:48 Bash: Check build and dice helpers
+- 12:49 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/ways/src/ride.rs
+- 12:50 Bash: Add tests to ride.rs and compile
+- 12:52 Bash: Check build progress and tree
+- 12:52 Bash: Read person shader and light include
+- 12:53 Bash: Read the stage builder's files
+- 12:53 Bash: Read trial file and see changes to shared files
+- 12:53 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/works.rs
+- 12:53 ListAgents: {}
+- 12:53 Bash: Check builds and who works on what
+- 12:53 Bash: See how the stage builder hooked things in
+- 12:53 Bash: Read bridge pressed.rs
+- 12:54 Bash: Remove the clock from ride.rs, works.rs has one
+- 12:54 Bash: Prepare a slimmed development crate
+- 12:54 Bash: Make the slim crate and build it
+- 13:04 Bash: Check build state and load
+- 13:04 Bash: What is new in the tree
+- 13:04 Bash: Read the trial works
+- 13:04 Bash: Read the newer look.rs
+- 13:05 Bash: Check slim build
+- 13:05 Bash: Read the software renderer API
+- 13:05 Bash: Find my own running compilers
+- 13:05 Bash: Stop my own stale builds
+- 13:06 Bash: Build the slim crate's tests in the background
+- 13:08 Bash: Check build; shapes API
+- 13:08 Bash: New files in the crate and courses
+- 13:08 Bash: Fix the slim crate and rebuild
+- 13:12 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/ways/src/ways.rs
+- 13:12 Bash: Check test build
+- 13:12 Bash: Fix slim crate, build with ways.rs
+- 13:17 Bash: Run the ride tests
+- 13:17 Bash: Read the drawing scene API
+- 13:18 Bash: Write an example that draws the ways, build it
+- 13:25 Bash: Build and draw rail, cups and belt
+- 13:25 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/ways/pics/rail.png
+- 13:25 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/ways/pics/cups.png
+- 13:25 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/ways/pics/belt.png
+- 13:25 Bash: Draw chute, gullet, lift, wire, rope and shaft
+- 13:25 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/ways/pics/sheet1.png
+- 13:26 Bash: Re-read the frame in works.rs
+- 13:26 Bash: Read shown.rs and the works studio script
+- 13:26 Bash: Read goods, the ways stub and the house part of works.rs
+- 13:26 Bash: See the state of the tree now
+- 13:26 Bash: See notes and build helper scripts
+- 13:26 Bash: Re-read mill.rs
+- 13:26 Bash: Re-read the shader and vertex struct
+- 13:26 Bash: Re-read my ride.rs
+- 13:26 Bash: Re-read hanger, cup and dock
+- 13:27 Bash: Read the current look.rs and the house's functions
+- 13:27 Bash: Read loose.rs and list mill functions
+- 13:27 Bash: Compare my copy with the tree
+- 13:27 Bash: Find how to ask the house for its blocks
+- 13:27 Bash: See how a house can be drawn on a canvas by itself
+- 13:27 Bash: Find box shapes of blocks; see the newer course.rs
+- 13:28 Bash: Re-read the trial feed
+- 13:28 Bash: Read the building owner's newer course.rs and cut.rs
+- 13:28 Bash: Read block boxes
+- 13:28 Bash: Look at how much room each way is given
+- 13:28 Bash: Fit my ways into the room the house gives them
+- 13:29 Bash: Rework hoists, add a mast for frames, build
+- 13:32 Bash: Draw the reworked ways
+- 13:32 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/ways/pics/sheet1.png
+- 13:33 Bash: Add tests for the ways and run them with ride's
+- 13:36 Bash: See Rig's private parts
+- 13:36 Bash: Move many() to rig.rs, fix tests
+- 13:36 Bash: Rebuild and run tests again
+- 13:39 Bash: Hand ride.rs and ways.rs into the tree
+- 13:39 Bash: See how the cast treats veiled, unseen and held people
+- 13:39 Bash: Re-read milled.rs
+- 13:40 Bash: Read how cast draws each person each frame
+- 13:40 Bash: Read Held/Body and Score::held
+- 13:40 Bash: Read cargo, ware, offers and the store
+- 13:40 Bash: Read the furniture of the house and who uses the store
+- 13:41 Bash: Add my block to mill.rs and the shader
+- 13:41 Bash: Read how a limb is hung and how long it is
+- 13:41 Bash: Read where kept things lie
+- 13:41 Bash: See how blocks are held and limb forms measured
+- 13:41 Bash: Read how a station's One is drawn in works.rs
+- 13:41 Bash: How somebody who is a block is held
+- 13:41 Bash: Read how the crosshair picks, and how movers push the player
+- 13:41 Bash: Where the simulation puts those on the Line, and how it aims
+- 13:43 Bash: Read the sound structures and Lump::bulk
+- 13:43 Bash: How somebody stands on a plate; what the cast tells; robin and dock motion
+- 13:43 Bash: Last details before writing works_ways.rs
+- 13:44 Bash: Add beside(), rides() and the called-to field
+- 13:45 Bash: How large a limb is; how somebody stands
+- 13:45 Bash: Find Lump::bulk; how receive stands somebody
+- 13:45 Bash: Carriers by way; an accessor in cast.rs
+- 13:48 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/ways/works_ways.rs
+- 13:49 Bash: Check the names I use
+- 13:49 Bash: Put works_ways.rs into the tree and build
+- 13:49 Bash: Wait for the build
+- 13:53 Bash: Read how single parts are cut and served
+- 13:53 Bash: Check on the build
+- 13:55 Bash: Order of a frame; how the player moves among moving things
+- 13:56 Bash: Read how skins are painted, for the crowd
+- 13:56 Bash: Read the person's shader
+- 13:56 Bash: Vertex colours; build state
+- 13:58 Bash: Write the module that draws many as one
+- 13:58 Bash: Fix imports, add two functions to the sheet
+- 13:58 Bash: Check on the build again

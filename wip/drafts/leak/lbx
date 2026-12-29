@@ -1,0 +1,15 @@
+#!/bin/bash
+# lbx <folder with files of bloom_godot/src> <play folder>: a library with a few files of mine in it, for me alone. The next `lb` puts the frozen copy right by itself (it compares every file).
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; D=$S/tb
+export CARGO_PROFILE_QUICK_LTO=off CARGO_TARGET_DIR=$R/rust/target/libs
+exec 8>$D/liblock; flock 8
+$S/bin/mem take 5600 build $$ "the lead's library"
+exec 4>$D/heavy; while :; do f=$(cat $D/first 2>/dev/null); if [ -z "$f" ] || ! kill -0 $f 2>/dev/null; then flock -n 4 && break; fi; sleep 1; done
+( cd $R && git archive HEAD rust ) | ( cd $S/frozen && rm -rf rust.new && mkdir rust.new && tar xpf - -C rust.new )
+cp $1/*.rs $S/frozen/rust.new/rust/crates/bloom_godot/src/
+for f in $1/core/anim_*.rs; do [ -f "$f" ] && cp $f $S/frozen/rust.new/rust/crates/bloom_core/src/anim/$(basename $f | sed s/^anim_//); done
+cd $S/frozen && ( cd rust.new/rust && find . -type f ) | sort > .now && ( cd rust && find . -type f ) | sort > .was && comm -13 .now .was | while read f; do rm -f "rust/$f"; done
+while read f; do cmp -s "rust.new/rust/$f" "rust/$f" || { mkdir -p "rust/$(dirname "$f")"; mv -f "rust.new/rust/$f" "rust/$f" && touch "rust/$f"; }; done < .now; rm -rf rust.new
+cd $S/frozen/rust && nice -n -12 cargo build --profile quick -p bloom_godot --lib > $S/leak/lbx.log 2>&1; r=$?
+$S/bin/mem free $$
+if [ $r = 0 ]; then so=$(ls -t $R/rust/target/libs/quick/build/bloom_godot/*/out/libbloom_godot.so | head -1); cp "$so" $2/godot/bin/.new && mv -f $2/godot/bin/.new $2/godot/bin/libbloom_godot.so; ( cd $R && git archive HEAD godot ':(exclude)godot/bin' ) | tar xf - -C $2; echo "done $(date -u +%H:%M:%S) of $(cd $R && git rev-parse --short HEAD)"; else grep -aE "^error" -A7 $S/leak/lbx.log | head -30; fi

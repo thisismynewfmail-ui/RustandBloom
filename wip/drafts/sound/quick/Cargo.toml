@@ -1,0 +1,22 @@
+[package]
+name = "ear"
+version = "0.1.0"
+edition = "2021"
+autoexamples = false
+[lib]
+path = "../bench/src/lib.rs"
+[[example]]
+name = "hear"
+path = "../bench/examples/hear.rs"
+[workspace]
+[dependencies]
+bloom_arms = { path = "/home/user/RustandBloom/rust/crates/bloom_arms" }
+glam = { version = "0.30", features = ["serde"] }
+serde = { version = "1", features = ["derive", "rc"] }
+[profile.quick]
+inherits = "dev"
+opt-level = 1
+debug = false
+codegen-units = 256
+[profile.quick.package."*"]
+opt-level = 3

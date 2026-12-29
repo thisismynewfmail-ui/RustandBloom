@@ -1,0 +1,6 @@
+#!/bin/bash
+# copy <name>: a copy of the sources of your own, as they are in the shared tree now: $S/copy/<name>. Work in there and nowhere else; hand in with `handin <name> "what it is"`.
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; C=$S/copy/${1:?a name}
+[ -d $C ] && { echo "it is there already: $C (newest of the shared tree into it: takein $1)"; exit 0; }
+mkdir -p $S/copy; exec 7>$S/tb/gate; flock 7
+git -C $R worktree add -q --detach $C HEAD && echo "yours: $C, made from $(git -C $C log --oneline -1 | cut -c1-90)"

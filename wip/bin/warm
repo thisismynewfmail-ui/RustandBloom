@@ -1,0 +1,12 @@
+#!/bin/bash
+# warm: lays the built libraries of other people's crates (godot, serde, glam ...) into the rust/target of the worktree one stands in, so that nobody builds them twice. Hard links: costs no disk. Run once, before the first build, from rust/.
+set -e
+from=/home/user/RustandBloom/rust/target/quick; to=$(pwd)/target/quick
+[ -e "$to/.warm" ] && { echo "warm already"; exit 0; }
+mkdir -p "$to"
+for d in build deps .fingerprint; do
+  [ -d "$from/$d" ] || continue
+  mkdir -p "$to/$d"
+  ( cd "$from/$d" && find . -maxdepth 1 -mindepth 1 ! -name '*bloom*' -print0 | xargs -0 -r cp -alf -t "$to/$d" )
+done
+touch "$to/.warm"; echo "warm: $(ls "$to/build" | wc -l) crates"

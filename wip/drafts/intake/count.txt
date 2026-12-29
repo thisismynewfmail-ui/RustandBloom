@@ -1,0 +1,2 @@
+house 0: 183 ways, 44 stations
+house 1: 177 ways, 42 stations
