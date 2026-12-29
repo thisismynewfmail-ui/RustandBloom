@@ -998,7 +998,8 @@ pub mod tests {
     fn of_mind(s: &mut Society, id: Id, open: f32, neuro: f32, consc: f32, govern: f32) {
         s.p_mut(id).pheno();
         let ph = s.p_mut(id).pheno.as_mut().map(std::sync::Arc::make_mut).expect("it has a nature");
-        (ph.temper.open, ph.temper.neuro, ph.temper.consc) = (open, neuro, consc);
+        // (and whatever else counts for how bold one is, is as it is with most: it is not to depend on whom the dice have made)
+        (ph.temper.open, ph.temper.neuro, ph.temper.consc, ph.temper.extra) = (open, neuro, consc, 0.5);
         s.p_mut(id).tags.retain(|t| !["adventurous", "brave", "bold", "curious", "restless", "anxious", "shy", "timid", "cautious", "worrier"].contains(&t.as_str()));
         s.p_mut(id).droid.as_deref_mut().expect("made").govern = govern;
     }
