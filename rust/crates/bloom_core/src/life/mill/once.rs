@@ -322,8 +322,8 @@ mod tests {
                     match q.droid.as_ref().map(|d| d.berth) {
                         Some(Berth::Set(a, b)) => { racks += 1; if !places.iter().any(|k| (k.prop, k.place) == (a, b)) { bad.push(format!("{} is in no rack that is there", q.name())); } if !seen.insert((a, b)) { bad.push(format!("{} is where somebody else is", q.name())); } }
                         Some(Berth::Line(..)) => line += 1,
-                        // (whoever is at a bench while nobody looks on is written down as being where the bench is)
-                        Some(Berth::Free) | None => { free += 1; if !has_room(&p, Vec3::from(q.at), 1) && !benches.iter().any(|b| b.distance(Vec3::from(q.at)) < 0.8) { bad.push(format!("{} stands in a wall, at {:?}", q.name(), q.at)); } }
+                        // (while nobody looks on, whoever is at a bench is written down as being where the bench is, and whoever is on the way as being somewhere on the straight line there)
+                        Some(Berth::Free) | None => { free += 1; let goes = st.soc.errands[q.id as usize].as_ref().is_some_and(|e| st.soc.clock.t <= e.arrive); if !goes && !has_room(&p, Vec3::from(q.at), 1) && !benches.iter().any(|b| b.distance(Vec3::from(q.at)) < 0.8) { bad.push(format!("{} stands in a wall, at {:?}", q.name(), q.at)); } }
                         _ => {}
                     }
                 }
