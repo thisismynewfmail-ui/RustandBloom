@@ -27,7 +27,7 @@ use crate::droid::{Berth, Change, Class, Past, Seat};
 use crate::rng::{hash, Rng};
 use crate::time::{Clock, DAY};
 use crate::world::berths::{self, Trade};
-use crate::world::props::p;
+use crate::world::props::{p, Prop};
 use glam::{Quat, Vec3};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -431,7 +431,10 @@ impl Stage {
         if !self.you.here {
             return;
         }
-        let v = self.about(self.you.pos, 46.0, 14.0, |q| one_at_least(q.kind) && q.id >> 31 == 0);
+        let mut v = self.about(self.you.pos, 46.0, 14.0, |q| one_at_least(q.kind) && q.id >> 31 == 0);
+        // (where two of a sort are in sight it is the nearer one that one comes to first)
+        let far = |q: &Prop| (Vec3::from(q.pos) - self.you.pos).length_squared();
+        v.sort_by(|a, b| far(a).total_cmp(&far(b)));
         for q in v {
             if self.soc.heads.looked.contains(&q.id) {
                 continue;
