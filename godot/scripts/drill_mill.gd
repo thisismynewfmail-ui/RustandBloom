@@ -26,6 +26,8 @@ func parts() -> Array[Callable]:
 
 ## Down into it, on to one of its floors, with its machines set up and its people in them.
 func _down(at: Vector3) -> bool:
+	# (whatever window is open is shut: with one before one's eyes one aims at nothing)
+	game.shut_all()
 	var w: BloomWorld = game.world
 	if _house.is_empty():
 		for n in ["recycling centre", "reclamation yard"]:
@@ -39,12 +41,18 @@ func _down(at: Vector3) -> bool:
 		if not d._check("one stands before it", await d._until(func(): w.player_at(_house["entry"] + Vector3(0, 0.6, 0)); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, 400.0)):
 			return false
 		_black = w.exhibits().size() > 0 and int(game.args.get("culture", "2")) == 3
-	elif w.works_there().is_empty():
-		# (one has been somewhere else meanwhile)
+	if not _is_it():
+		# (one has been somewhere else meanwhile, or in another one)
 		w.player_at(_house["entry"] + Vector3(0, 0.6, 0))
-		d._check("one is back there", await d._until(func(): w.player_at(_house["entry"] + Vector3(0, 0.6, 0)); return not w.works_there().is_empty() and w.frame(0.0, game.player.cam.global_position) == 0, 400.0))
+		d._check("one is there", await d._until(func(): w.player_at(_house["entry"] + Vector3(0, 0.6, 0)); return _is_it() and w.frame(0.0, game.player.cam.global_position) == 0, 400.0))
 	await _to(at)
 	return true
+
+
+## Is the works that is in sight the one that is meant? (`works_spot` goes by the one that is.)
+func _is_it() -> bool:
+	var v: Array = game.world.works_there()
+	return not v.is_empty() and v[0]["town"] == _house["town"] and v[0]["house"] == _house["lot"]
 
 
 ## To a place in the house's own room (feet), and there until everything round it is there as well.
@@ -211,9 +219,11 @@ func _mill_cups() -> void:
 		d._check("a head goes by in its cup: %s, %s" % [p.aimed["name"], p.aimed["sub"]], String(p.aimed["sub"]).begins_with("lot"))
 		came = _again(q["tok"]).get("at", q["at"])
 		await _press("alt")
-		if d._check("%s takes them out of it" % Prefs.hint("alt"), await d._until(func(): return p.bears() == q["id"], 2.0)):
+		if await d._until(func(): return p.bears() == q["id"], 2.0):
+			d._check("%s takes them out of it" % Prefs.hint("alt"), true)
 			got = q["id"]
 			break
+		_said("they are not in one's hands: %s; one aims at %s, %.2f m; they are %s %.2f" % [_told(), p.aimed.get("name", "nothing"), p.aimed.get("dist", -1.0), _again(q["tok"]).get("where", "nowhere"), _again(q["tok"]).get("far", 0.0)])
 	if not d._check("one has a head out of a cup between one's hands", got > 0):
 		return
 	d._check("and the cup is empty", _there("head").all(func(q): return q["id"] != got))
@@ -450,8 +460,12 @@ func _mill_cubes() -> void:
 		_said("the one at %s, the other at %s, and oneself at %s" % [w.works_spot(w.feet_of(id), true), w.works_spot(w.feet_of(on), true), w.works_spot(w.player_spot(), true)])
 	d._check("the one stands on the other: %.2f m higher, %.2f m to the side" % [up.y, Vector2(up.x, up.z).length()], top and up.y > 0.25 and up.y < 0.9 and Vector2(up.x, up.z).length() < 0.5)
 	for who: int in [on, id]:
-		# (into the middle of the block: the crown of whoever is in it is its upper edge)
-		await d._until(func(): _look(w.feet_of(who) + Vector3(0, 0.26, 0)); return int(p.aimed.get("id", 0)) == who, 3.0)
+		# (into the middle of the block, from whichever side the other one is not in the way)
+		for go in 6:
+			w.player_at(w.settle(w.feet_of(who) + Vector3(1.8, 0.3, 0.0).rotated(Vector3.UP, go * 1.05)))
+			await d._wait(0.2)
+			if await d._until(func(): _look(w.feet_of(who) + Vector3(0, 0.26, 0)); return int(p.aimed.get("id", 0)) == who and p.aimed.get("dist", 9.0) < 3.2, 1.0):
+				break
 		await _press("use")
 		if d._check("one can talk to each of them: %s" % w.person(who).get("name", ""), await d._until(d._shows.bind("meet"), 2.0) and game.screen.id == who):
 			await d._wait(1.0)
@@ -474,6 +488,9 @@ func _off_the_wall(but: Array, talk: bool) -> int:
 		# (one that is awake, if there is any: the others have nothing to say)
 		if not "awake" in p.aimed["sub"] and q != v.back():
 			continue
+		# (a labour robot is too much for anybody's arms: the same button only shows what it is made of)
+		if not p.aimed.get("lift", false):
+			continue
 		d._check("one of them: %s, %s" % [p.aimed["name"], p.aimed["sub"]], "pressed" in p.aimed["sub"])
 		if talk:
 			await _press("use")
@@ -484,10 +501,11 @@ func _off_the_wall(but: Array, talk: bool) -> int:
 				await d._wait(0.3)
 			await _on(q["tok"], q["id"], 1.0)
 		await _press("alt")
-		await d._wait(0.6)
-		if p.bears() == q["id"]:
+		if await d._until(func(): return p.bears() == q["id"], 3.0):
 			return q["id"]
 		_said(_told())
+		game.shut_all()
+		await d._wait(0.2)
 	return 0
 
 
