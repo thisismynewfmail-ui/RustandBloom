@@ -230,7 +230,7 @@ func _attended() -> void:
 
 ## Everything it can do, by name.
 func _all_of(make: String) -> Array:
-	var v := ["in", "out", "dark", "wake", "torn"] + REST[make]
+	var v: Array = ["in", "out", "dark", "wake", "torn"] + REST[make]
 	for k: Array in KEYS[make]:
 		if k[1].size() == 1:
 			v.append(k[1][0])

@@ -640,6 +640,9 @@ func outcome(d: Dictionary) -> void:
 		open("bag", {"mirror": true})
 	elif d.has("book"):
 		open("pages", {"page": "book", "title": d["book"], "text": d["text"], "paper": d.get("paper", "Book"), "sign": d.get("sign", "book"), "seed": d.get("seed", 0), "kind": d.get("kind", 0)})
+	elif d.has("mill"):
+		# (a scrap works: which of its pages, and at which of its machines, or at which board of its shelves: before the board with bills on it, which has nothing to do with that)
+		open(d["mill"], d)
 	elif d.has("board"):
 		open("pages", {"page": "board"})
 	elif d.has("talk"):
@@ -663,9 +666,6 @@ func outcome(d: Dictionary) -> void:
 		open("works", {"lot": d["works"], "page": d.get("at", 0)})
 	elif d.has("showroom"):
 		open("showroom", {"lot": d["showroom"]})
-	elif d.has("mill"):
-		# (a scrap works: which of its pages, and at which of its machines, or which of its shelves)
-		open(d["mill"], d)
 
 
 func sound(n: String, v := 1.0) -> void:
