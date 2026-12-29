@@ -432,7 +432,7 @@ mod tests {
     }
 
     /// Of every sort that stands in the streets of a town there is one at least that somebody is in: there is a post that knows the way, a crossing where one is stopped, a box that tells one's
-    /// fortune. And of what stands in its houses nearly every town has somebody in some of each.
+    /// fortune. (Where there are fewer heads than sorts nobody sits in a second lamp before there is somebody in the first post.) And of what stands in its houses there is somebody in some of each.
     #[test]
     fn whoever_looks_for_one_finds_somebody_in_it() {
         let s = world(5);
@@ -445,10 +445,14 @@ mod tests {
                 let k = of.entry(q.kind).or_default();
                 *k = (k.0 + 1, k.1 + s.whoever_is_in(q.prop).iter().any(|w| w.0 == q.place) as usize);
             }
-            for (k, (n, m)) in &of { assert!(*m > 0 || *k == p::HEAD_HEAP, "{}: nobody is in any of its {n} {}s", h.name, berths::make_of(*k).unwrap_or("?")) }
+            let mut here: BTreeMap<u16, usize> = BTreeMap::new();
             for i in within(&s).into_iter().filter(|i| s.p(*i).town == h.id) {
-                if let Some(m) = s.p(i).perch.as_ref().and_then(|k| k.kind).and_then(berths::make_of) { *kinds.entry(m).or_default() += 1; }
+                let Some(k) = s.p(i).perch.as_ref().and_then(|k| k.kind) else { continue };
+                if let Some(m) = berths::make_of(k) { *kinds.entry(m).or_default() += 1; }
+                if !s.p(i).home.is_some_and(|q| machina::unmakes(s.arch((q.town, q.lot)))) { *here.entry(k).or_default() += 1; }
             }
+            let twice = here.values().any(|n| *n > 1);
+            for (k, (n, m)) in &of { assert!(*m > 0 || *k == p::HEAD_HEAP || !twice, "{}: nobody is in any of its {n} {}s, and {here:?}", h.name, berths::make_of(*k).unwrap_or("?")) }
             said.push(format!("{}: {:?}", h.name, of.iter().map(|(k, n)| (berths::make_of(*k).unwrap_or("?"), n.1)).collect::<Vec<_>>()));
         }
         eprintln!("{}\n{kinds:?}", said.join("\n"));

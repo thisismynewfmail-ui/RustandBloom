@@ -275,6 +275,8 @@ func _try(make: String, q: Dictionary, last: bool) -> bool:
 	var id: int = q["who"]
 	if id != 0:
 		await _where_it_ought_to_be(make, q, id)
+		if make == "rack" and int(w.droid(id)["owner"]) == 0:
+			await _bought(q, id)
 		w.droid_tweak(id, "mine", 1)
 	else:
 		await _nobody(make, q)
@@ -315,6 +317,38 @@ func _where_it_ought_to_be(make: String, q: Dictionary, id: int) -> void:
 	var face: Vector3 = game.world.head_of(id)
 	d._check("%s is in it, %.2f m up, where it has a place for them (%.2f m off, %.2f by the books), and is drawn there (%.2f m from the neck to the head)" % [game.world.droid(id).get("given", "somebody"), v[0]["is"].y - o["at"].y, off, by_the_books, face.distance_to(v[0]["is"])],
 		off < 0.26 and by_the_books < 0.05 and face != Vector3.ZERO and face.distance_to(v[0]["is"]) < 0.75)
+
+
+## Whoever hangs on a rack in a shop is paid for, in the window in which one speaks to them: what stands under their chin, and that once. They are punched, and then it lets go of them. (And back they go.)
+func _bought(q: Dictionary, id: int) -> void:
+	var w: BloomWorld = game.world
+	w.tweak(1, "coins", 900.0)
+	var ticket := 0.0
+	for h: Dictionary in _one(q["prop"]).get("who", []):
+		if h["id"] == id:
+			ticket = h["tag"]
+	var open: bool = await _on_the_face(id)
+	await d._press("use")
+	open = await d._until(d._shows.bind("meet"), 3.0) and open
+	await d._wait(0.4)
+	var at: int = game.screen.talk["choices"].find_custom(func(c): return c["ask"] == "Buy") if open else -1
+	if not d._check("one can buy %s by speaking to them, for the %d that stand under their chin" % [w.droid(id)["given"], int(ticket)], at >= 0):
+		game.shut_all()
+		return
+	game.screen._first = maxi(game.screen._chips().find_custom(func(c): return c["at"] == at), 0)
+	await d._wait(0.1)
+	var purse := _coins()
+	await d._click("c%d" % at)
+	await d._wait(0.3)
+	game.shut_all()
+	var r := await _through(q["prop"], id)
+	var o := await _through(q["prop"], id)
+	d._check("paid once (%.0f), punched (%s, %.1f s), and let go of (%s, %.1f s): %s" % [purse - _coins(), r["what"], r["took"], o["what"], o["took"], r["words"]],
+		absf(purse - _coins() - ticket) < 0.6 and _as_it_says("rack", r, ["sold"]) and _as_it_says("rack", o, ["out"]) and w.droid(id)["berth"] == "held" and int(w.droid(id)["owner"]) == 1)
+	w.tweak(1, "coins", 60.0)
+	await _still(q["prop"])
+	if w.droid(id)["berth"] == "held":
+		await _puts_in(q, id)
 
 
 ## With nobody in it: what the first key does then, and that nothing else is to be had.
