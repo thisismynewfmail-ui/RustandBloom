@@ -2771,7 +2771,9 @@ impl Stage {
                 // (down into a works, and up out of it, from landing to landing)
                 let stairs = self.soc.by_the_stairs(a.pos, to);
                 let first = stairs.first().copied().unwrap_or(to);
-                if flat(first - a.pos).length() > 40.0 { a.far = self.streets(a.pos, first).into(); }
+                // (in a great works it is as far as that from one end to the other, and nobody goes round by the street for it)
+                let own = |p: Vec3| self.soc.land.lot_at(p.x.floor() as i32, p.z.floor() as i32);
+                if flat(first - a.pos).length() > 40.0 && own(first).is_none_or(|l| own(a.pos) != Some(l)) { a.far = self.streets(a.pos, first).into(); }
                 a.far.extend(stairs);
             }
             // the next bend in the street, or the next landing, or the thing itself

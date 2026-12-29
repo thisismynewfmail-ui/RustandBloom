@@ -10,6 +10,7 @@
 //!         | slide  | lery  | |                                | | lery  | lane  |
 //! ```
 
+use crate::civ::own::mill::numbers::House;
 use crate::world::block::{E, N, S, W};
 use bloom_mill::plan;
 use bloom_mill::plan_great::{FLOORS, LEFT, RIGHT};
@@ -148,6 +149,46 @@ pub fn spec(n: u8, id: &str, long: f32) -> Spec {
     let long = match id { "press.w" => 1.0, "press.e" => 2.0, _ => match id.strip_prefix("stand.").and_then(|k| k.parse().ok()) { Some(k) => k, None => if long > 0.0 { long } else { 1.0 } } };
     Spec { variant: station::variant(id), long, house: plan::look(n) }
 }
+
+/// Where the desk of a machine stands, in the machine's own room: beside it, before the pier, as everywhere; and in five places a little further on, because there is a wall, or somebody comes by there.
+pub fn desk(n: u8, id: &str) -> [f32; 2] {
+    match (great(n).kuro, id) { (_, "graft.a") => [-3.25, -2.7], (_, "hopper.a" | "hopper.b") | (false, "tally") => [-2.4, -2.7], (true, "tally") => [-3.1, -1.6], _ => [-2.7, -2.7] }
+}
+
+/// The two great works, as far as they can be asked the same questions as the others: where their front rooms are, how far down they go. Where everything else is in them stands further down, and where one walks in
+/// `walk.rs`.
+pub const METRO: House = House {
+    great: true,
+    kuro: false,
+    w: 92,
+    d: 92,
+    sh: (26, 26, 65, 89),
+    decks: &[0, -7, -14, -21, -28, -35, -42, -49],
+    hung: &[],
+    hall: -49,
+    bays: &[],
+    stairs: [((73, 19, 76, 24), S), ((15, 19, 18, 24), S)],
+    hoist: (82, 2, 85, 5),
+    riser: (6, 2, 7, 3),
+    fire: (46.0, 84.7, 4.7),
+    lid: 22,
+    hut: (26, 26, 65, 89),
+    eaves: 22,
+    intake: (51, 13, 80, 24),
+    store: (10, 13, 24, 24),
+    door: 70,
+    back: 70,
+    shop: (18, 18),
+    up: (73, 19),
+    lane: (83, 0, 90, 90),
+    sinks: 25.0,
+    turns: &[],
+    loop_: [0.0; 4],
+    line: [0.0; 4],
+    turn: 1.6,
+    meet: 0.0,
+};
+pub const KURO: House = House { kuro: true, intake: (44, 13, 58, 24), store: (63, 13, 71, 24), door: 61, back: 61, shop: (30, 30), lid: 56, eaves: 56, ..METRO };
 
 /// Something that stands and carries, or that nothing may go through: its two corners in the house's own room.
 #[derive(Clone, Debug, PartialEq)]

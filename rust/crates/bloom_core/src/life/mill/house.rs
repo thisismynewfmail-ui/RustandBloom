@@ -4,7 +4,8 @@
 
 use super::Place;
 use crate::civ::own::kit::Rect;
-use crate::civ::own::machina::{unmakes, RECLAIM_YARD};
+use crate::civ::own::great::{house_of, walk};
+use crate::civ::own::machina::unmakes;
 use crate::civ::own::mill::{course::{self, boxed, solid}, ends, landings, numbers::{self, House}};
 use crate::life::person::Id;
 use crate::life::society::Society;
@@ -22,10 +23,10 @@ fn within(q: Vec3, (x0, z0, x1, z1): Rect) -> bool {
 }
 
 impl Society {
-    /// Which of the two houses stands on a lot, and how its room lies in the world. None: something else stands there.
+    /// Which of the four houses stands on a lot, and how its room lies in the world. None: something else stands there.
     pub fn works_at(&self, l: Place) -> Option<(&'static House, Affine3A)> {
         let q = self.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?;
-        unmakes(q.order.arch).then(|| (numbers::house((q.order.arch == RECLAIM_YARD) as u8), course::in_the_world(&q.stand)))
+        unmakes(q.order.arch).then(|| (numbers::house(house_of(q.order.arch)), course::in_the_world(&q.stand)))
     }
     fn works_round(&self, at: Vec3) -> Option<(Place, &'static House, Affine3A)> {
         let l = self.land.lot_at(at.x.floor() as i32, at.z.floor() as i32)?;
@@ -38,6 +39,8 @@ impl Society {
         let p = self.p(id);
         if p.role.law() || [p.home, p.post].iter().flatten().any(|q| (q.town, q.lot) == l) || self.lots.get(&l).is_some_and(|f| f.owner == id || f.staff.contains(&id)) { return false; }
         let q = room.inverse().transform_point3(at);
+        // (in a great one there is no door that is locked: whoever has gone too far down hears about it otherwise)
+        if h.great { return false; }
         let stair = h.stairs[0].0;
         q.y > -0.5 && q.y < 6.0 && (within(q, h.intake) || within(q, h.store) || q.x < h.hut.0 as f32 && !within(q, (0, 4, stair.2 + 1, 10)))
     }
@@ -49,13 +52,14 @@ impl Society {
     }
     /// Is this one of the places that [`Society::by_the_stairs`] names?
     pub(in crate::life) fn on_a_landing(&self, at: Vec3) -> bool {
-        self.works_round(at).is_some_and(|(_, h, t)| { let q = t.inverse().transform_point3(at); h.stairs.iter().any(|(r, _)| within(q, (r.0 - 1, r.1 - 1, r.2 + 1, r.3 + 1))) })
+        self.works_round(at).is_some_and(|(_, h, t)| { let q = t.inverse().transform_point3(at); if h.great { walk::on_a_stair(q) } else { h.stairs.iter().any(|(r, _)| within(q, (r.0 - 1, r.1 - 1, r.2 + 1, r.3 + 1))) } })
     }
     /// From one floor of a works to another: through the door of whichever stair is nearer, from landing to landing, and out by the door on the other floor. Nothing, if both are on one floor.
     pub(in crate::life) fn by_the_stairs(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
         let Some((_, h, room)) = self.works_round(to).or_else(|| self.works_round(from)) else { return vec![] };
         let back = room.inverse();
         let (a, b) = (back.transform_point3(from), back.transform_point3(to));
+        if h.great { return walk::route(a, b).into_iter().map(|p| room.transform_point3(p)).collect(); }
         let floors = h.heights();
         // (whoever is in the street is on the ground floor)
         let on = |p: Vec3| if p.x < 0.0 || p.z < 0.0 || p.x > h.w as f32 || p.z > h.d as f32 { floors.len() - 1 } else { floors.iter().rposition(|f| p.y > *f as f32 + 0.3).unwrap_or(0) };

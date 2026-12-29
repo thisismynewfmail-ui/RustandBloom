@@ -904,7 +904,8 @@ impl Stage {
             None => None,
             Some((w, shape, pieces, grade)) => {
                 let of = super::wrought::of_print(super::wrought::print_on(s)).unwrap_or((droid::Class::Basic, 3, 7));
-                if self.me().bag.slots.iter().filter(|t| t.is_none()).count() < pieces { return Err(FULL) }
+                let taken = self.me().bag.slots.iter().flatten().count();
+                if taken + pieces > BAG { return Err(FULL) }
                 let mut v = self.soc.is_had_for_nothing(w.id, of, grade, shape, PLAYER)?;
                 more = v.split_off(1.min(v.len()));
                 v.pop()

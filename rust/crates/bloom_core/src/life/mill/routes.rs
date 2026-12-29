@@ -8,7 +8,7 @@
 
 use super::{key, place_of, Arrival, Bulk, Cargo, Dial, Id, It, Lever, Load, Mill, Order, Place, Spot, Step, Ware, GATE};
 use crate::civ::arch::{Cat, ARCHES, RECYCLER, TOWN_HALL};
-use crate::civ::own::machina::RECLAIM_YARD;
+use crate::civ::own::great::house_of;
 use crate::droid::{Berth, Change, Class, Limb, Lump, Past, Seat};
 use crate::life::double::{Form, Kind};
 use crate::life::item::{Stack, SCRAP};
@@ -129,7 +129,7 @@ impl Society {
     pub(in crate::life) fn has_a_works(&mut self, l: Place) -> bool {
         if self.works.mills.at(l).is_some() { return true; }
         if self.arch(l) != RECYCLER || !self.land.stands(l) || !self.lots.contains_key(&l) { return false; }
-        let house = (self.drawn(l) == RECLAIM_YARD) as u8;
+        let house = house_of(self.drawn(l));
         self.is_built(l, house);
         true
     }

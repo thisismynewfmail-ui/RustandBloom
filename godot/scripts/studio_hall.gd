@@ -9,8 +9,9 @@ extends RefCounted
 const BEAT := 1.165
 ## From where, and at what, in the room of the house: x = 92 - a, height, z = b, as the drawings have a (from the left wall) and b (from the street).
 const VIEWS := {
-	"v3": "46,9.1,28.2>46,-22,72",      # the door: from the balcony down the hall
-	"v4": "46,-25.4,61.6>71,-18,50",    # the bridge on -28, the left wall: when it moves
+	"v3": "42.5,9.6,28.7>45,-24,66",    # the door: from the balcony down the hall
+	"v4": "53.5,-25.4,61.6>67,-18,54",  # the bridge on -28, the left wall: when it moves
+	"v4b": "68.8,-12.3,56.4>64.4,-11.2,49.6", # and from the gallery on -14, beside somebody who hangs there
 	"v5": "67.5,2.6,40>62,1.4,54",      # the left gallery on 0, face to face with somebody at the pier
 	"v6": "46,18.7,41>43,18.6,70",      # between the wheels, the great lamp in one's face
 	"v7": "46,-46.4,29>46,-38,80",      # the floor, from the street end

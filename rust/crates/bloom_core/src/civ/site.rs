@@ -180,7 +180,7 @@ impl Planner<'_> {
         self.apart(a, tier) || self.somewhere(a, tier, 96, &[0.36, 0.42, 0.48, 0.54, 0.60, 0.66, 0.72, 0.78, 0.84, 0.90, 0.96, 1.02], 60, 48)
     }
     /// So many ways round and so far out each time (shares of its radius), with at most so much water, and so much of a slope.
-    fn somewhere(&mut self, a: u16, tier: f32, ways: i32, out: &[f32], damp: i32, steep: i16) -> bool {
+    pub(super) fn somewhere(&mut self, a: u16, tier: f32, ways: i32, out: &[f32], damp: i32, steep: i16) -> bool {
         let o = self.order(a, tier);
         let (w, d) = plan::footprint(&o);
         let (cx, cz, rad) = (self.s.x, self.s.z, self.t.radius);
@@ -213,7 +213,9 @@ impl Planner<'_> {
                 if !ok || wet > damp || hi - lo > steep {
                     continue;
                 }
-                let score = -(wet as f32) * 5.0 - (hi - lo) as f32 * 1.6 - road as f32 * 0.35 - (far - 0.66).abs() * 14.0;
+                let mut score = -(wet as f32) * 5.0 - (hi - lo) as f32 * 1.6 - road as f32 * 0.35 - (far - 0.66).abs() * 14.0;
+                // (a great scrap works stands sooner among those who work than before anybody's window)
+                if super::own::great::is_great(a) && self.quarter(mx as f32, mz as f32) == Some(super::ward::Quarter::Works) { score += 20.0; }
                 if best.as_ref().is_none_or(|b| score > b.0) {
                     best = Some((score, Stand { x, y: (lo as i32 + hi as i32) / 4, z, rot: f as u8, w, d }));
                 }

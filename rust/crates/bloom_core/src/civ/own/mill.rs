@@ -534,11 +534,11 @@ pub fn bare(k: &mut Work, h: &House, l: &Layout) {
 /// Lots as they were written down when there was only a yard on them, or a works that was drawn otherwise (`drawn`: as which of its drawings, [`numbers::DRAWN`]): what is to be found there is noted anew. Says how
 /// many there were. (What becomes of whoever was there: `life/mill/once.rs`.)
 pub fn afresh(lots: &mut [crate::civ::town::Lot], drawn: u16) -> usize {
-    use crate::civ::own::machina::{unmakes, RECLAIM_YARD};
+    use crate::civ::own::{great::house_of, machina::unmakes};
     let mut n = 0;
     for l in lots.iter_mut().filter(|l| unmakes(l.order.arch)) {
         // (one knows a yard by its door)
-        if drawn == numbers::DRAWN && l.stand.uncell(l.entry[0], l.entry[2]) == (house((l.order.arch == RECLAIM_YARD) as u8).door, 0) { continue; }
+        if drawn == numbers::DRAWN && l.stand.uncell(l.entry[0], l.entry[2]) == (house(house_of(l.order.arch)).door, 0) { continue; }
         *l = crate::civ::town::Lot { plot: l.plot, ..crate::civ::town::inspect(&l.order, l.stand) };
         n += 1;
     }

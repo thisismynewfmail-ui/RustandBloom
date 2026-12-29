@@ -8,6 +8,7 @@
 
 use crate::conv;
 use crate::great::{self, Great};
+use crate::mill_air::Cone;
 use crate::works::{Here, Moment};
 use bloom_mill::pulse::{gear, Pulse};
 use glam::{Affine3A, Mat3, Vec3};
@@ -34,6 +35,11 @@ fn where_it_is(beat: f64) -> [f32; 2] {
     let u = beat.max(0.0) % gear::TAP as f64;
     let k = |on: f64, off: f64| ((u - on).min(off - u).clamp(0.0, 1.0)) as f32;
     [k(TAPPED + 0.5, gear::TAP as f64 - 0.5), k(0.0, TAPPED - 0.5)]
+}
+
+/// How much of it there is up there just now, behind whoever hangs on the wheels.
+pub fn up_there(beat: f64) -> f32 {
+    where_it_is(beat)[0]
 }
 
 #[derive(Default)]
@@ -86,6 +92,8 @@ impl Shade {
         let c = |v: f32| v.max(0.0).powf(1.0 / 2.2);
         l.set_color(Color::from_rgb(c(p.hue[0]), c(p.hue[1]), c(p.hue[2])));
         l.set_param(Param::ENERGY, p.power * much * m.air.dusk.shade);
+        // (and one sees it: the smoke stands in its light, and whoever goes by before it is black)
+        m.air.cones.push(Cone { at: from, way: -z, hue: p.hue, power: 1.6 * much * p.power, reach: 30.0, wide: (WIDE + 2.0).to_radians().cos() });
         true
     }
 }

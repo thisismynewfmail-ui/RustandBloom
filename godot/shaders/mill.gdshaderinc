@@ -52,6 +52,11 @@ void vertex() {
 	int b = at + 4 + int(n.x * n.y * n.z + 0.5) + 4 * (int(CUSTOM0.x * 255.0 + 0.5) + 256 * int(CUSTOM0.y * 255.0 + 0.5));
 	vec4 x = number(b), y = number(b + 1), z = number(b + 2), p = vec4(VERTEX, 1.0);
 	own = vec4(number(b + 3).xyz, CUSTOM0.z);
+	// (whoever hangs in a great hall has a small lamp over their head, that lights them and nothing else. Of one of many nobody asks for its soil: above two that number is how brightly the lamp burns)
+	float hook = max(own.z - 2.0, 0.0);
+	if (own.z > 1.5) own.z = 0.0;
+	vec3 lamp = vec3(0.0, -0.62, -0.38) - VERTEX;
+	hook *= max(dot(NORMAL, normalize(lamp)) * 0.85 + 0.15, 0.0) / (1.0 + dot(lamp, lamp) * 4.5);
 	creeps = step(0.1, CUSTOM0.w) * step(CUSTOM0.w, 0.4);
 	// (links and slats run along their part: how far, that part says itself)
 	p.z -= number(b + 3).w * step(0.4, CUSTOM0.w);
@@ -60,7 +65,7 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec4 cell = cell_at(hall > 0.5 ? int(hall + 0.5) : at + 1, VERTEX + NORMAL * 0.15);
-	shade = light_on(kindled(cell, wpos), wnrm, 1.0) + fire_on(wpos, wnrm);
+	shade = light_on(kindled(cell, wpos), wnrm, 1.0) + fire_on(wpos, wnrm) + vec3(1.0, 0.62, 0.27) * hook * 1.5;
 	sunny = under_clouds(wpos) * beyond(cell.a, distance(wpos, CAMERA_POSITION_WORLD));
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	// with the roofs off a part goes as a whole

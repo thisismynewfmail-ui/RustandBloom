@@ -42,7 +42,7 @@ const POOLS: usize = 72;
 const HALOES: usize = 112;
 /// The same in one of the great houses, by what the picture is allowed to cost: clouds and flames; cones and haloes.
 const CLOUDS_GREAT: [usize; 4] = [512, 1024, 1536, 1536];
-const HALOES_GREAT: [usize; 4] = [0, 96, 160, 224];
+const HALOES_GREAT: [usize; 4] = [0, 128, 256, 320];
 /// Embers that go up through all of a great hall, and windows through which light comes in slanting. (Of these there is something to be seen of half: the sun is only ever on one side.)
 const EMBERS: [usize; 4] = [0, 300, 600, 900];
 const RAYS: usize = 16;
@@ -52,6 +52,7 @@ const PASSES: usize = 16;
 const FIRES: usize = 4;
 pub const FIRES_GREAT: usize = 8;
 const LAMPS: usize = 10;
+const LAMPS_GREAT: [usize; 4] = [3, 6, 10, 12];
 const SHIMMERS: usize = 3;
 /// How many may set out in one frame, whoever sends them.
 const BORN: [usize; 2] = [190, 30];
@@ -392,7 +393,7 @@ impl Nodes {
             (n, mm)
         };
         let (embers, rays) = (many(&card, &m[7], EMBERS[3], false), many(&cube, &m[8], RAYS, true));
-        let lamps = (0..LAMPS).map(|_| {
+        let lamps = (0..LAMPS_GREAT[3]).map(|_| {
             let mut l = OmniLight3D::new_alloc();
             l.set_visible(false);
             l.set_param(Param::SPECULAR, 0.1);
@@ -452,6 +453,10 @@ pub struct Air {
     carried: FxHashMap<usize, (Vec3, f32)>,
     /// how far one sees things in the house one is in
     sight: Sight,
+    /// how many beats a great house has had: its blowers go by that
+    beat: Option<f64>,
+    /// how much it holds its breath: then nothing blows into its fires
+    held: f32,
     fresh: Vec<Born>,
     emits: Vec<Emit>,
     /// how many have set out in this frame, hard and soft
@@ -523,7 +528,8 @@ impl Air {
         self.felt.clear();
         self.wants.clear();
         self.carried.clear();
-        self.sight = *Sight::of(self.works.as_ref().and_then(|w| w.house).unwrap_or(0));
+        self.sight = *Sight::of(self.works.as_ref().and_then(|w| w.house).unwrap_or(0), false);
+        (self.beat, self.held) = (None, 0.0);
         self.tries(&[]);
     }
     /// Other numbers for its light, for whoever stands in it and tries them out: `dusk.shaft`, `dusk.lamp` and so on ([`Dusk::knob`]).
@@ -569,12 +575,24 @@ impl Air {
     pub fn fume(&self) -> (f32, f32) {
         let Some(w) = &self.works else { return (0.0, 1.0) };
         let out = (w.lo - self.eye).max(self.eye - w.hi).max_element();
-        let gain = self.felt.first().and_then(|f| w.fires.get(f.i)).map_or(1.0, |h| h.gain(self.clock, self.calm));
+        let gain = self.felt.first().and_then(|f| w.fires.get(f.i)).map_or(1.0, |h| self.gains(h));
         (w.thick(self.eye.y, self.dusk.upstairs) * (1.0 - out / 1.5).clamp(0.0, 1.0), gain)
     }
     /// Is the eye in one of the houses, 0 .. 1; how far it is open in there; and is it the black one? (For whoever has the last word about the picture: `sky.rs`.)
     pub fn indoors(&self) -> [f32; 3] {
         self.works.as_ref().and_then(|w| w.house.map(|h| [w.within(self.eye), self.dusk.eye, great::black(h) as f32])).unwrap_or([0.0, 1.0, 0.0])
+    }
+    /// How far one sees in there just now.
+    pub fn sees(&mut self, s: &Sight) {
+        self.sight = *s;
+    }
+    /// Which beat it is in the great house one is in, and how much of its breath it holds, 0 .. 1: said once in every picture.
+    pub fn beats(&mut self, beat: f64, held: f32) {
+        (self.beat, self.held) = (Some(beat), held);
+    }
+    /// How much of its light one of the fires gives just now.
+    fn gains(&self, h: &Hearth) -> f32 {
+        match self.beat { Some(b) => h.blown(self.clock, b, self.calm) * (1.0 - 0.30 * self.held), None => h.gain(self.clock, self.calm) }
     }
     /// How much of the light there is that stands in the shaft just now: the pit under it, that breathes; the door of the furnace; and whatever is poured down there.
     fn breath(&self) -> f32 {
@@ -584,7 +602,7 @@ impl Air {
         let pour = self.pours.iter().filter(|p| p.0.y < slab).map(|p| p.1.min(1.4)).fold(0.0, f32::max).max(self.felt.iter().map(|f| f.pour).fold(0.0, f32::max));
         // (one long breath to seven seconds, under all that flickers)
         let slow = if self.calm { 0.0 } else { (self.clock * std::f32::consts::TAU / 6.6).sin() * 0.11 + (self.clock * std::f32::consts::TAU / 23.0).sin() * 0.05 };
-        w.fires.get(1).map_or(1.0, |h| h.gain(self.clock, self.calm)) * (0.86 + 0.20 * door + slow) + 0.55 * pour
+        w.fires.get(1).map_or(1.0, |h| self.gains(h)) * (0.86 + 0.20 * door + slow) + 0.55 * pour
     }
     /// How many of what sets out there are worth the trouble. Large things are seen from farther off.
     fn share(&self, at: Vec3, much: f32, what: Fx) -> f32 {
@@ -765,7 +783,8 @@ impl Air {
         self.felt.sort_by_key(|f| f.i != 0);
         for (o, f) in out.iter_mut().zip(&self.felt) {
             let h = Hearth { open: f.open, pour: f.pour, ..w.fires[f.i] };
-            *o = (Hearth { power: h.power * f.k, ..h }, 1.0 + (h.gain(self.clock, self.calm) - 1.0) * f.k);
+            let gain = match self.beat { Some(b) => h.blown(self.clock, b, self.calm) * (1.0 - 0.30 * self.held), None => h.gain(self.clock, self.calm) };
+            *o = (Hearth { power: h.power * f.k, ..h }, 1.0 + (gain - 1.0) * f.k);
         }
         out
     }
@@ -860,7 +879,7 @@ impl Air {
         // (the nearest; but one that burns twice as brightly, or reaches twice as far, is there from further off as well)
         let rank = |q: &(u64, Vec3, [f32; 3], f32)| q.1.distance_squared(eye) / (q.2[0].max(q.2[1]).max(q.2[2]).max(0.05) * q.3).max(0.2);
         self.lamps.sort_unstable_by(|a, b| rank(a).total_cmp(&rank(b)));
-        let few = [3, 5, 8, LAMPS][self.fine];
+        let few = if hall { LAMPS_GREAT[self.fine] } else { [3, 5, 8, LAMPS][self.fine] };
         // (whoever comes next in line is where the last of them has faded: so none goes out at a stroke because one has taken a step)
         let cut = self.lamps.get(few).map_or(1e6, &rank).max(1e-3);
         let left = |q: &(u64, Vec3, [f32; 3], f32)| ((cut - rank(q)) / (cut * 0.3)).clamp(0.0, 1.0) * ((32.0 - q.1.distance(eye)) / 4.0).clamp(0.0, 1.0);

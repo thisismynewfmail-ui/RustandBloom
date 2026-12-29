@@ -12,9 +12,10 @@
 //! *a* is metres from the left wall as one comes in, *b* metres from the street, as on the drawings; the room of the house has x = 92 - a, z = b, and the pavement at nought.
 
 use crate::great::{self, Great};
-use crate::mill_air::{Ray, Shines, Vent, Works};
+use crate::mill_air::{Cone, Ray, Shines, Vent, Works};
 use crate::mill_lamps::{self, Lamp};
 use crate::great_shade::Place;
+use crate::great_window::Window;
 use crate::works_trial::{now as as_they_are, trunk, whole, FOLK, HEADS};
 use bloom_core::anim::servo::Make as Built;
 use bloom_core::anim::Stance;
@@ -44,11 +45,11 @@ use bloom_mill::lights::Fixture;
 use bloom_mill::plan;
 use bloom_mill::pulse::{gear, LONG};
 use bloom_mill::ride::{Lay, Net};
-use bloom_mill::score::{Fx, Score};
-use bloom_mill::station::{self, Job, Mind, Spec};
+use bloom_mill::score::{Fx, Score, BEAT};
+use bloom_mill::station::{self, takes, Job, Mind, Spec};
 use bloom_mill::track::Track;
 use bloom_mill::works::{Docket, What};
-use glam::{Affine3A, IVec3, Vec3};
+use glam::{Affine3A, IVec3, Vec2, Vec3};
 use godot::prelude::*;
 use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
@@ -152,6 +153,8 @@ pub fn block(house: u8, a: i32, y: i32, b: i32) -> Option<State> {
         return Some(s.hall);
     }
     if t < 14 + i { return Some(s.rock); }
+    // (a lamp in the edge over every place where the row that falls hangs, and over every one where it comes home: they go from light to light, with seven metres of dark between)
+    if h == 0 && y > FLOOR && left && t == EDGE + i - 1 && edges(y, b) { return Some(LAMP_WARM); }
     if h == 0 && y > FLOOR { return Some(if t >= EDGE + i - 1 { s.edge } else if t >= GALLERY + i { if worn(a, y, b, 0.8) { LUGS_POOL } else { s.deck } } else if worn(a, y, b, 0.75) { if k == 1 { SLABS_BLACK_POOL } else { SLABS_DEEP_POOL } } else { s.slab }); }
     if t == 14 + i { return Some(if h == 6 { UMBER_TOP } else if h <= 3 { if worn(a, y, b, 0.88) { if k == 1 { JET_GONE } else { TEETH_GONE } } else { s.low } } else { s.high }); }
     let pier = (b - ROW.0) % BAY == 0;
@@ -160,6 +163,11 @@ pub fn block(house: u8, a: i32, y: i32, b: i32) -> Option<State> {
     // (light for whoever only sees it from the other side: a lamp over every box, in the blocks)
     if h == 5 && t == BOX + 3 + i && (b - ROW.0) % BAY == 4 { return Some(if left { LAMPLIGHT } else { st(LAMP_TUBE, shape::BEAM_Z) }); }
     Some(AIR)
+}
+/// Does the row that falls in this hall hang, or come home, under the edge of the floor at this height, so far from the street?
+fn edges(y: i32, b: i32) -> bool {
+    let n = (-7 - y).div_euclid(7);
+    (b == 41 || b == 42) && y >= -7 || (0..=4).contains(&n) && [48 + 8 * n, 40 + 8 * n].iter().any(|e| (b == e + 1 || b == e + 2) && (*e > 40 || n == 0)) && b < ROW.1 - 1
 }
 /// What stands in the middle of the hall: she who is fed, the cabin on its legs, the mast, the bridges, the stairs, the beams.
 fn middle(house: u8, a: i32, y: i32, b: i32) -> Option<State> {
@@ -172,13 +180,12 @@ fn middle(house: u8, a: i32, y: i32, b: i32) -> Option<State> {
     // ---- the old lady: masonry from the floor up through the roof, with four eyes, a mouth, and fire in her joints
     let slim = if y < -28 { 0 } else if y < -7 { 1 } else { 2 };
     if within(a, 41 + slim, 51 - slim) && within(b, 80 + slim, BACK) {
+        // (she herself is a machine as high as four storeys, `station/old.rs`: this is only her neck)
+        if y < -20 { return None; }
         let (u, v) = ((a as f32 - 45.5).abs(), 84.5 - b as f32);
         if u + v.max(0.0) > 7.6 - slim as f32 * 0.6 { return None; }
-        if within(a, 44, 48) && within(y, -48, -44) { return Some(if b < 83 { if y == -48 { EMBER } else { AIR } } else if y < -46 { EMBER } else { MAGMA }); }
-        if within(a, 45, 47) && y == -38 && b < 81 { return Some(AIR); }
-        if (y == -31 || y == -24) && (within(a, 43, 45) || within(a, 47, 49)) && b == 80 + slim { return Some(EMBER); }
         if y.rem_euclid(7) == 0 { return Some(RIVETED); }
-        return Some(if hash01(3, &[a as i64, y as i64, b as i64]) < if y < -21 { 0.05 } else { 0.012 } { EMBER } else if worn(a, y, b, 0.60) { BURNT_RUN } else { BURNT });
+        return Some(if hash01(3, &[a as i64, y as i64, b as i64]) < 0.012 { EMBER } else if worn(a, y, b, 0.60) { BURNT_RUN } else { BURNT });
     }
     // (her two sisters have a flue each, as thick as a man is tall, up the wall behind them)
     if (within(a, 35, 38) || within(a, 54, 57)) && within(b, 87, 90) && y > -40 { return Some(if y.rem_euclid(5) == 0 { RIVETED } else { RUST_HEAVY }); }
@@ -221,17 +228,14 @@ fn middle(house: u8, a: i32, y: i32, b: i32) -> Option<State> {
     // ---- beams: under the roof for the wheels, over the floor for the bells, and three to run on
     if k == 0 && y == 21 && [42, 50, 58, 66].contains(&b) && t >= 25 { return Some(st(STEEL_DARK, shape::BEAM_X)); }
     if y == -33 && (b == 70 || b == 75) || y == -36 && b == 67 { if t >= EDGE + i { return Some(if b == 67 { RUST_PLATE } else { RIVETED }); } }
-    for (at, b0) in BELLS { if y == at + 2 && b == b0 && t >= EDGE + i { return Some(st(STEEL_DARK, shape::BEAM_X)); } }
-    // (the arm on which the great lamp hangs)
-    let l = LANTERN[k as usize];
-    if y == 20 && b == 79 && within(a, (l.x as i32).min(43), (l.x as i32).max(48)) { return Some(IRON_WEEP); }
-    if a == l.x as i32 && b == 79 && within(y, 17, 20) { return Some(if y == 18 { LAMP_WARM } else { IRON_WEEP }); }
+    for (at, b0, _) in BELLS { if y == at + 2 && b == b0 && t >= EDGE + i { return Some(st(STEEL_DARK, shape::BEAM_X)); } }
     None
 }
-/// The bells that light the hall hang in pairs, at a 36 and 56: so high, and so far from the street.
-const BELLS: [(i32, i32); 8] = [(-34, 31), (-34, 45), (-34, 59), (-34, 73), (-21, 62), (-7, 46), (0, 71), (26, 54)];
+/// The bells that light the hall hang in pairs: so high, so far from the street, and how far either is from the left. (The beam they hang from goes from wall to wall, and passes between the places where the rows fall. Those over
+/// the bridges hang at their ends: whoever stands on one to see the walls move does not stand in the light of a lamp, or there would be nothing beyond it.)
+const BELLS: [(i32, i32, [f32; 2]); 8] = [(-34, 31, [36.0, 56.0]), (-34, 45, [36.0, 56.0]), (-34, 61, [36.0, 56.0]), (-34, 77, [36.0, 56.0]), (-21, 62, [30.5, 61.5]), (-7, 46, [30.5, 61.5]), (0, 71, [36.0, 56.0]), (26, 54, [36.0, 56.0])];
 /// Where the great lamp hangs beside her neck, in either house: a, y, b.
-pub const LANTERN: [Vec3; 2] = [Vec3::new(38.0, 18.5, 77.8), Vec3::new(54.0, 18.5, 77.8)];
+pub const LANTERN: [Vec3; 2] = [Vec3::new(38.0, 18.5, 78.1), Vec3::new(54.0, 18.5, 78.1)];
 /// A place on the drawing in the room of the house.
 pub fn at(a: f32, b: f32, y: f32) -> Vec3 {
     Vec3::new(LOT as f32 - a, y, b)
@@ -288,13 +292,14 @@ const STANDS: &[(&str, &str, i32, f32, f32, char)] = &[
     ("usher.a", "usher", -7, 38.9, 77.0, 'S'), ("usher.b", "usher", -7, 46.2, 77.0, 'S'), ("usher.c", "usher", -7, 53.4, 77.0, 'S'),
     ("press.w", "tower", -49, 19.5, 34.0, 'E'), ("press.e", "tower", -49, 72.5, 34.0, 'W'), ("furnace.a", "furnace", -49, 36.6, 83.6, 'S'), ("furnace.b", "furnace", -49, 55.4, 83.6, 'S'),
     ("cast.a", "cast", -49, 37.0, 70.5, 'S'), ("cast.b", "cast", -49, 55.0, 70.5, 'S'), ("forge.a", "forge", -49, 36.4, 52.6, 'E'), ("forge.b", "forge", -49, 55.6, 50.0, 'W'), ("book", "book", -49, 36.3, 41.0, 'W'),
-    ("ladle.a", "ladle", -49, 46.0, 72.4, 'E'),
+    ("ladle.a", "ladle", -49, 46.0, 72.4, 'E'), ("old", "old", -49, 46.0, 84.7, 'S'), ("two", "two", -49, 30.0, 88.0, 'S'), ("regulator", "regulator", 14, 46.0, 27.9, 'S'), ("points", "points", 14, 46.0, 54.0, 'S'),
+    ("lantern", "lantern", 17, 38.0, 78.1, 'S'),
 ];
 /// As long as a machine has not been built there stands one of about its size in its box.
 fn stands_in(make: &str) -> &'static str {
     match make {
         "clasp" => "wipe", "crossing" => "graft", "fitting" => "rebuild", "saddler" => "unwind", "rasp" => "lamps", "last" => "strip", "husk" => "pull", "harp" => "drain", "parlour" => "interview", "proof" => "quiet", "graver" => "exam",
-        "round" => "headline", "usher" => "head_frame", "stand" => "mangle", "tower" => "cuber", _ => "",
+        "round" => "headline", "usher" => "hang", _ => "",
     }
 }
 /// (`plinths`: only what there is)
@@ -303,9 +308,13 @@ fn layout(house: u8, plinths: bool) -> Layout {
         let own = station::by_id(make).or_else(|| if plinths { None } else { station::by_id(stands_in(make)) })?;
         let i = inset(house, floor) as f32;
         let a = if a < 27.0 && way == 'E' { a + i } else if a > 65.0 && way == 'W' { a - i } else { a };
+        // (two hang where they are wanted, and not on a floor)
+        let (a, y) = match id { "regulator" => (a, 15.3), "lantern" => { let l = LANTERN[great::black(house) as usize]; (l.x, l.y) }, _ => (a, floor as f32 + 1.0) };
         let dir = match way { 'E' => W, 'W' => E, 'S' => N, _ => S };
-        let p = at(a, b, floor as f32 + 1.0);
-        let spec = Spec { variant: (a as u32 + b as u32) as u8 % 3, long: if make == "ladle" { 24.0 } else { 1.0 }, house: great::black(house) };
+        let p = at(a, b, y);
+        // (which of the two towers it is, and which of the five rolls)
+        let long = match id { "ladle.a" => 24.0, "press.e" | "stand.2" => 2.0, "stand.3" => 3.0, "stand.4" => 4.0, "stand.5" => 5.0, _ => 1.0 };
+        let spec = Spec { variant: (a as u32 + b as u32) as u8 % 3, long, house: great::black(house) };
         let at = numbers::stands((p.x, p.z), p.y, dir);
         Some(Machine { id, make: own.id, floor: floor as i8, bay: 0, at, dir, spec, places: vec![], desk: at * Affine3A::from_translation(Vec3::new(2.4, 0.0, -3.0)) })
     }).collect();
@@ -394,7 +403,7 @@ fn rounds(house: u8, plan: &Layout) -> Rounds {
             let to = node();
             let from = of(n - 1).unwrap_or(a);
             // (after the last box they do not fall any more in this hall: they go out by the door behind the fires)
-            let out = if n == boxes.len() { at(LINE, 84.4, edge.y) } else { edge };
+            let out = if n == boxes.len() { at(LINE, 82.6, edge.y) } else { edge };
             own.push(lay(&mut ways, format!("row3.{}.out", f + 7), Kind::Rail, from, to, f + 7, &[gate(n - 1, 2.6), out], (HALL, HALL)));
             a = to;
         }
@@ -421,13 +430,15 @@ fn lamps(house: u8, plan: &Layout) -> Vec<Lamp> {
     let lamp = |is: Fixture, hook: Affine3A, of: Option<u8>| Lamp { is, hook, of, storey: floor(hook.translation.y - 1.0) as u8, seed: (hook.translation.x * 131.0 + hook.translation.y * 17.0 + hook.translation.z * 7.0) as u32, rest: rests(is) };
     // ---- over every machine the lamp that such a one has in the towns, and as it hangs there; for one that is new a plain one over whoever stands before it
     let (town, laid) = (mill_lamps::laid(k), course::layout(k));
-    let mut v: Vec<Lamp> = plan.machines.iter().enumerate().map(|(n, m)| {
+    let mut v: Vec<Lamp> = plan.machines.iter().enumerate().filter(|(_, m)| !matches!(m.id, "lantern" | "regulator" | "points" | "old" | "ladle.a" | "two")).map(|(n, m)| {
         let known = town.iter().find_map(|l| { let q = &laid.machines[l.of? as usize]; (q.make == m.make).then(|| (l.is, q.at.inverse() * l.hook)) });
         let (is, hook) = known.unwrap_or((if k == 1 { Fixture::Carbide } else { Fixture::Shade }, Affine3A::from_translation(Vec3::new(0.0, 5.6, -2.4))));
-        lamp(is, m.at * hook, Some(n as u8))
+        // (on the left they are amber, and on the right white: so one knows where one is)
+        let right = m.at.translation.x < LOT as f32 * 0.5 - 15.0 && m.floor > FLOOR as i8;
+        lamp(if right && is == Fixture::Shade { Fixture::Carbide } else { is }, m.at * hook, Some(n as u8))
     }).collect();
     // ---- and the bells, two by two, over the hall
-    for (y, b) in BELLS { for a in [36.0, 56.0] { v.push(lamp(Fixture::Hood, Affine3A::from_translation(at(a, b as f32 + 0.5, y as f32 + 2.35)), None)); } }
+    for (y, b, a) in BELLS { for a in a { v.push(lamp(Fixture::Hood, Affine3A::from_translation(at(a, b as f32 + 0.5, y as f32 + 2.35)), None)); } }
     v
 }
 fn air(house: u8) -> Works {
@@ -454,6 +465,9 @@ fn air(house: u8) -> Works {
     }
     for (a, b, much) in [(44.0, 50.0, 5.0), (48.2, 52.0, 6.0), (45.0, 55.5, 6.0), (47.6, 58.0, 5.0)] { w.vents.push(up(v(a, b, -54.6), Fx::Fire, much)); }
     for (a, b) in [(44.6, 51.0), (47.4, 56.6)] { w.vents.extend([up(v(a, b, -53.0), Fx::Embers, 2.6), up(v(a, b, -52.0), Fx::Smoke, 3.0)]); }
+    // ---- the lamps of whoever has been emptied there: forty of them on hooks along the parapet of -35, that glow and light nothing
+    let j = inset(house, -35) as f32;
+    w.lamps = (0..40).map(|n| { let r = |q: i64| hash01(35, &[n, q]); Cone { power: 0.5 + 0.3 * r(1), ..Cone::small(v(26.3 + j, 50.4 + 0.6 * n as f32, -32.55 + 0.12 * r(2)), if r(3) < 0.2 { [0.45, 0.80, 1.0] } else { [1.0, 0.70, 0.34] }, 1.1) } }).collect();
     if k == 0 {
         // the windows of the hall, seven on either side; by night a lamp in the lane shines in at two of them
         let window = |left: bool, n: i32, from: Shines, down: f32, hue: [f32; 3], power: f32| {
@@ -477,8 +491,29 @@ fn shade(house: u8) -> [Place; 2] {
     [Place { from: at(l.x, l.z - 0.1, l.y), at: at(46.0, 26.0, 17.0), hue: up, power: 1.0 }, Place { from: at(46.0, 79.7, -47.0), at: at(46.0, 26.0, -38.0), hue: if k == 1 { [1.0, 0.42, 0.20] } else { [1.0, 0.60, 0.26] }, power: 1.25 }]
 }
 
+/// What there is to be seen of it from the street: the round window over the door, and in the black house a slit as high as the wall.
+fn window(house: u8) -> Window {
+    if great::black(house) == 0 { Window { at: at(46.0, 24.96, 19.0), half: Vec2::splat(7.0), round: true, bars: 3.0 } } else { Window { at: at(45.5, 24.96, 29.5), half: Vec2::new(1.5, 22.5), round: false, bars: 4.0 } }
+}
+/// On a shelf in the cabin, at the window that looks at the fires: she herself, the two towers and one of the wheels' drops, at a twentieth of their size.
+fn cases() -> Vec<(&'static str, Affine3A, f32)> {
+    [("press.w", 43.0), ("old", 46.0), ("press.e", 49.0)].map(|(id, a)| (id, Affine3A::from_translation(at(a, 58.2, -26.0)), 0.05)).to_vec()
+}
+
 // ------------------------------------------------------------------------------------------ the hall as it runs
 
+/// What a station does there over and over: out of what that is written, what it is called, how long it takes by its own score, and when.
+#[derive(Clone, Copy)]
+struct Does { job: Job, option: &'static str, long: f32, takes: u8, how: How }
+#[derive(Clone, Copy, PartialEq)]
+enum How {
+    /// somebody comes into it with every stroke: it is one of the falling row
+    Row,
+    /// again as soon as it is through, after a moment
+    Over,
+    /// what is heavy goes by the beat of the house: once in so many, beginning with that one of them; `same`: whoever is in it stays in it
+    Beats { every: u32, on: u32, same: bool },
+}
 struct Trial {
     house: u8,
     stand: Stand,
@@ -489,10 +524,12 @@ struct Trial {
     /// how many beats are between two strokes, and with which beat it has begun
     every: u32,
     from: f64,
+    /// and with which one the current goes, if it does
+    out: f64,
     secs: f64,
     seen: f32,
-    /// how long what each station does over and over takes, and out of what it is written
-    jobs: Vec<Option<(Job, &'static str, f32, bool)>>,
+    /// what each station does over and over
+    jobs: Vec<Option<Does>>,
     heads: Vec<u8>,
     names: Vec<Arc<str>>,
     sent: FxHashMap<Id, u64>,
@@ -502,7 +539,7 @@ struct Trial {
 static IT: Mutex<Option<Trial>> = Mutex::new(None);
 
 /// Put it up, instead of the land that would be there: `hall` meridian or kurogane; `beat` with which beat of a stroke it begins; `every` how many beats there are between two; `plinths=1` nothing in place of machines
-/// that have not been built; `falls`, `home`, `in`: other beats for the fall itself.
+/// that have not been built; `falls`, `home`, `in`: other beats for the fall itself; `out` with which beat the current goes from all of the house, for forty-eight of them.
 #[allow(clippy::type_complexity)]
 pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A, Vec<(String, Vec3, Vec3)>)> {
     let words = |k: &str| o.get(k).map(|v| v.to_string()).unwrap_or_default();
@@ -521,12 +558,14 @@ pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A
     let net = Net { ways: ways.net.ways.clone() };
     let stroke = Stroke { falls: num("falls", fall::FALLS), home: num("home", fall::HOME), within: num("in", fall::IN), ..Stroke::default() };
     let every = num("every", gear::STROKE as f32).max(32.0) as u32;
-    great::tells(Great { house, every, stroke, wide: [LOT as f32; 2], drawn: vec![true; net.ways.len()], net, solid: Box::new(move |p| solid(house, p)), lamps, air, doors: vec![("furnace.a", 1), ("furnace.b", 2), ("ladle.a", 4)], shade: shade(house), plan });
+    great::tells(Great { house, every, stroke, wide: [LOT as f32; 2], drawn: vec![true; net.ways.len()], net, solid: Box::new(move |p| solid(house, p)), lamps, air, doors: vec![("furnace.a", 1), ("furnace.b", 2), ("ladle.a", 4)], cases: cases(), window: Some(window(house)), shade: shade(house), plan });
     let plan = &great::known(house)?.plan;
     let g = plan::graph(great::black(house), &|_| None);
-    let heads = plan.machines.iter().map(|m| g.posts.iter().find(|p| p.make == m.make).map_or(0, |p| match p.runs { Runs::Heads(n) => n, _ => 0 })).collect();
+    // (as many heads as run such a one in the towns; and of one that is new, as many as it has collars for)
+    let collars = |m: &Machine| station::by_id(m.make).map_or(0, |k| k.bones(&m.spec).sockets.iter().filter(|s| s.name.starts_with("neck.")).count() as u8);
+    let heads = plan.machines.iter().map(|m| g.posts.iter().find(|p| p.make == m.make).map_or_else(|| collars(m), |p| match p.runs { Runs::Heads(n) => n, _ => 0 })).collect();
     let mut t = Trial {
-        house, room, plan, stroke, every, from: num("beat", 108.0) as f64, secs: 0.0, seen: -1.0, jobs: vec![], heads, names: ways.net.ways.iter().map(|w| w.id.as_str().into()).collect(), ways,
+        house, room, plan, stroke, every, from: num("beat", 108.0) as f64, out: num("out", -1.0) as f64, secs: 0.0, seen: -1.0, jobs: vec![], heads, names: ways.net.ways.iter().map(|w| w.id.as_str().into()).collect(), ways,
         sent: Default::default(), puppets: vec![], looks: vec![], stand: stand.clone(),
     };
     t.jobs = plan.machines.iter().enumerate().map(|(n, m)| t.job(n, m)).collect();
@@ -585,18 +624,31 @@ fn left(step: usize) -> (What, u8) {
 }
 impl Trial {
     /// What a station does there over and over: the first thing it can do with somebody whole, or with what there is left of them; and how long that takes, by its own score.
-    fn job(&self, n: usize, m: &Machine) -> Option<(Job, &'static str, f32, bool)> {
-        use bloom_mill::station::takes;
+    fn job(&self, n: usize, m: &Machine) -> Option<Does> {
         let make = station::by_id(m.make)?;
         let row = boxed(self, m.id);
-        // (whoever stands empty in the drawing is empty here: only so many hang in the boxes at a time)
-        if m.make == "ladle" {
-            // (up, across the whole hall and back, over and over: it is the sun of the place)
-            let option = make.option("over")?;
-            let job = Job { option, seed: 5, has: 0, much: 1.0, at: Vec3::new(0.0, 0.0, -12.0), ..Default::default() };
+        // (the great ones; and the ladle, that goes up, across the whole hall and back, over and over: it is the sun of the place)
+        let great = match m.id {
+            "ladle.a" => Some(("over", How::Over)),
+            "old" => Some(("tap", How::Beats { every: gear::TAP, on: 0, same: false })),
+            "regulator" => Some(("beat", How::Beats { every: 64, on: 0, same: true })),
+            "press.w" => Some(("brick", How::Beats { every: 64, on: 0, same: false })),
+            "press.e" => Some(("bar", How::Beats { every: 64, on: 32, same: false })),
+            "points" => Some(("call", How::Beats { every: 16, on: 8, same: false })),
+            "two" => Some(("look", How::Beats { every: 32, on: 20, same: false })),
+            "stand.1" | "stand.2" | "stand.3" | "stand.4" | "stand.5" => Some(("iron", How::Beats { every: 128, on: 24 * (m.spec.long as u32 - 1), same: false })),
+            _ => None,
+        };
+        if let Some((option, how)) = great {
+            let option = make.option(option)?;
+            let q = &make.options[option as usize];
+            let whole = q.takes & takes::BODY != 0;
+            let beat = if let How::Beats { on, .. } = how { on } else { 0 };
+            let job = Job { option, seed: 5 + n as u64 * 31, has: if whole { 0x3F } else { 0 }, tall: 1.65, grade: 4, awake: whole, cruel: 0.5, fight: 0.6, much: 1.0, at: Vec3::new(0.0, 0.0, -12.0), beat, ..Default::default() };
             let s = (make.score)(&make.bones(&m.spec), &m.spec, &job);
-            return Some((job, make.options[option as usize].id, s.long, false));
+            return Some(Does { job, option: q.id, long: s.long, takes: q.takes, how });
         }
+        // (whoever stands empty in the drawing is empty here: only so many hang in the boxes at a time)
         let busy = row.is_some() || matches!(m.id, "undoer.a" | "undoer.b" | "header.a" | "drain.a" | "drain.b" | "lamps.a" | "unwind.a" | "jaws" | "pull" | "header.d" | "strip.a" | "strip.b" | "sorter.a" | "interview.a" | "interview.b" | "cuber.a" | "mangle");
         if !busy { return None; }
         let has = match row { Some(s) => left(s).1, None if matches!(m.make, "drain" | "lamps" | "unwind" | "jaws") => 0x02, None if m.make == "header" => 0x03, _ => 0x3F };
@@ -605,7 +657,7 @@ impl Trial {
         let job = Job { option: option as u8, seed: 77 + n as u64 * 31, has, tall: 1.65, grade: 4, awake: has & 1 != 0, cruel: 0.5, fight: 0.6, much: 0.5, ..Default::default() };
         let rig = make.bones(&m.spec);
         let s: Score = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (make.score)(&rig, &m.spec, &job))).ok()?;
-        Some((job, make.options[option].id, s.long, row.is_some()))
+        Some(Does { job, option: make.options[option].id, long: s.long, takes: make.options[option].takes, how: if row.is_some() { How::Row } else { How::Over } })
     }
     fn piece(&self, tok: Tok, d: &Docket) -> Piece {
         let is = match d.what { What::Frame => Seen::Empty, What::Trunk => trunk(d).map_or(Seen::Empty, Seen::Part), _ => Seen::Soul(FOLK + d.lot) };
@@ -657,36 +709,53 @@ impl Trial {
         let mind = |k: u32| { let r = |n: i64| hash01(k as u64, &[n, 77]); Mind { there: true, on: true, glad: r(1) * 1.4 - 0.4, fear: r(2) * 0.5, cross: r(3) * 0.6, size: Vec3::new(0.36, 0.38, 0.36), class: 0, ..Default::default() } };
         let stations: Vec<Station> = self.plan.machines.iter().enumerate().map(|(i, m)| {
             let mut doing = None;
-            if let Some((job, option, long, row)) = &self.jobs[i] {
-                let option = *option;
-                let (t, turn, who, tok) = if *row {
-                    let k = boxed(self, m.id).unwrap_or(0);
-                    match &inside[k] {
-                        Some((d, tok)) => {
-                            // (it has the time there is until the next stroke)
-                            let have = (every as f32 - home) * self.stroke.beat;
-                            (((u - home) * self.stroke.beat * (*long / have).clamp(0.7, 1.4)).min(long - 0.05), (n * 32 + k as i64) as u64, d.clone(), *tok)
-                        }
-                        None => return self.idle(i, m, mind),
+            if let Some(Does { job, option, long, takes, how }) = self.jobs[i] {
+                let whole = |lot: u32| body(lot, if job.has & 1 != 0 { What::Body } else { What::Trunk }, job.has);
+                let mut job = job;
+                let (t, rate, turn, who, tok) = match how {
+                    How::Row => {
+                        let k = boxed(self, m.id).unwrap_or(0);
+                        let Some((d, tok)) = &inside[k] else { return self.idle(i, m, mind) };
+                        // (it has the time there is until the next stroke)
+                        let have = (every as f32 - home) * self.stroke.beat;
+                        (((u - home) * self.stroke.beat * (long / have).clamp(0.7, 1.4)).min(long - 0.05), 1.0, (n * 32 + k as i64) as u64, d.clone(), *tok)
                     }
-                } else {
-                    let round = *long as f64 + 6.0;
-                    let s = self.secs + i as f64 * 7.3;
-                    let t = (s % round) as f32;
-                    if t > *long { return self.idle(i, m, mind); }
-                    (t, (s / round) as u64 * 256 + i as u64, body(7000 + i as u32, if job.has & 1 != 0 { What::Body } else { What::Trunk }, job.has), 0x4000 + i as Tok)
+                    How::Over => {
+                        let round = long as f64 + 6.0;
+                        let s = self.secs + i as f64 * 7.3;
+                        let t = (s % round) as f32;
+                        if t > long { return self.idle(i, m, mind); }
+                        (t, 1.0, (s / round) as u64 * 256 + i as u64, whole(7000 + i as u32), 0x4000 + i as Tok)
+                    }
+                    How::Beats { every, on, same } => {
+                        // (a beat of a score is as long as one of the house when nobody has touched the wheel: what falls on a beat there falls on one here)
+                        let k = ((beat - on as f64) / every as f64).floor().max(0.0);
+                        let into = beat - on as f64 - k * every as f64;
+                        let t = (into * BEAT as f64) as f32;
+                        if into < 0.0 || t > long { return self.idle(i, m, mind); }
+                        job.beat = (k * every as f64) as u32 + on;
+                        let who = 20_000 + i as u32 * 64 + if same { 0 } else { k as u32 % 64 };
+                        (t, BEAT / self.stroke.beat, k as u64 * 256 + i as u64, whole(who), 0x1_0000 + who)
+                    }
                 };
-                if m.make == "ladle" {
-                    let load = Piece { tok, what: What::Load, is: Seen::Load { of: Bulk::Metal, kg: 6000.0, hot: true }, plate: Plate::default(), to: None };
-                    doing = Some(Doing { option, job: *job, t, rate: 1.0, long: *long, done: 0, who: vec![Some(load)], things: vec![], hands: 0, turn });
-                    return Station { doing, state: 0.9, ..self.idle(i, m, mind) };
-                }
-                if who.some { all.push((who.clone(), m.spot([0.0, 1.5, -0.8]))); }
-                doing = Some(Doing { option, job: Job { tall: who.cm as f32 / 100.0, seed: job.seed + turn, ..*job }, t, rate: 1.0, long: *long, done: 0, who: vec![Some(self.piece(tok, &who))], things: vec![], hands: 0, turn });
+                let nobody = takes & (takes::BODY | takes::TRUNK) == 0;
+                let who = if nobody {
+                    // (what runs, or has just stopped running; or there is nothing in it at all)
+                    let load = Piece { tok, what: What::Load, is: Seen::Load { of: Bulk::Metal, kg: if m.make == "ladle" { 6000.0 } else { 90.0 }, hot: true }, plate: Plate::default(), to: None };
+                    if takes & takes::LOAD != 0 { vec![Some(load)] } else { vec![] }
+                } else {
+                    if who.some { all.push((who.clone(), m.spot([0.0, 1.5, -0.8]))); }
+                    (job.tall, job.seed) = (who.cm as f32 / 100.0, job.seed + turn);
+                    vec![Some(self.piece(tok, &who))]
+                };
+                doing = Some(Doing { option, job, t, rate, long, done: 0, who, things: vec![], hands: 0, turn });
+                if m.make == "ladle" || how == (How::Beats { every: 64, on: 0, same: true }) { return Station { doing, state: 0.9, ..self.idle(i, m, mind) }; }
             }
             Station { doing, ..self.idle(i, m, mind) }
         }).collect();
         for (i, m) in self.plan.machines.iter().enumerate() { for k in 0..self.heads[i] as u32 { let id = i as u32 * 8 + k; all.push((Docket { what: What::Head, lot: HEADS + id, some: true, on: true, ..Docket::default() }, m.spot([0.0, 1.5, -1.0]))); } }
+        let dark = self.out >= 0.0 && beat >= self.out && beat < self.out + 48.0;
+        let stations = stations.into_iter().map(|s| Station { dark: s.dark || dark, ..s }).collect();
         // ---- and everybody who is somebody in it, for whoever draws people
         for (d, at) in all {
             let id = if d.lot >= HEADS { d.lot } else { FOLK + d.lot };
@@ -695,11 +764,57 @@ impl Trial {
         }
         let speed = |w: Tr| self.ways.rings.iter().find(|r| r.ways.contains(&w)).map_or(0.0, |r| r.speed);
         let ways = on.into_iter().enumerate().map(|(i, mut q)| { q.sort_by(|a, b| b.0.total_cmp(&a.0)); Way { tr: i as Tr, id: self.names[i].clone(), long: net.ways[i].long(), speed: speed(i as Tr), on: q } }).collect();
-        Look { lot: (0, 0), house: self.house, now, stations, ways, kept: vec![], with: vec![], yours: vec![], does: vec![], next: vec![], power: 0xFF, still: vec![], tank: [120.0; 8], board: [900.0, 340.0], hooter: 900.0 }
+        Look { lot: (0, 0), house: self.house, now, stations, ways, kept: vec![], with: vec![], yours: vec![], does: vec![], next: vec![], power: if dark { 0 } else { 0xFF }, still: vec![], tank: [120.0; 8], board: [900.0, 340.0], hooter: 900.0 }
     }
     /// One that has nobody in it just now.
     fn idle(&self, i: usize, m: &Machine, mind: impl Fn(u32) -> Mind) -> Station {
         let heads = (0..self.heads[i] as u32).map(|k| (HEADS + i as u32 * 8 + k, mind(i as u32 * 8 + k))).collect();
         Station { st: i as St, id: m.id, make: m.make, doing: None, halt: false, stuck: false, dark: false, still: false, heads, state: 0.4, empty: 20.0 }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever hangs in this hall, wherever the rails and the fall take them, has nothing of the house in their way: not under them, not beside them; and nobody hangs lower than a head over the floor of the hall.
+    #[test]
+    fn nobody_in_the_hall_hangs_in_a_wall() {
+        for house in [2, 3] {
+            let r = rounds(house, &layout(house, false));
+            for w in &r.net.ways {
+                let mut s = 0.0;
+                while s <= w.long() {
+                    let p = w.at(s).0;
+                    for i in 0..10 { for (x, z) in [(0.0, 0.0), (0.4, 0.0), (-0.4, 0.0), (0.0, 0.4), (0.0, -0.4)] {
+                        let q = p + Vec3::new(x, -0.12 - 0.33 * i as f32, z);
+                        assert!(!solid(house, q), "house {house}, {}, {s:.1} m along it: there is something at a {:.1}, b {:.1}, {:.1}", w.id, LOT as f32 - q.x, q.z, q.y);
+                    } }
+                    assert!(p.y - 3.1 > FLOOR as f32 + 1.0 + 1.6, "{}", w.id);
+                    s += 0.25;
+                }
+            }
+        }
+    }
+    /// The ways are cut into stretches, each of them a model: every way is in one, and only what goes from wall to wall or all along the hall is longer than a wall is high.
+    #[test]
+    fn the_ways_are_cut_into_stretches() {
+        let r = rounds(2, &layout(2, false));
+        let v = bloom_mill::ways::stretches(&r.net);
+        assert_eq!(v.iter().map(|g| g.1.len()).sum::<usize>(), r.net.ways.len());
+        for (name, ways) in v.iter().filter(|g| !g.0.ends_with(".all")) {
+            let (lo, hi) = ways.iter().flat_map(|t| r.net.way(*t).track.points().to_vec()).fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
+            assert!((hi - lo).max_element() < 56.0, "{name}: {}", hi - lo);
+        }
+    }
+    /// The wheels go on by a hook every four beats: so a shadow goes over the window in every bar of two.
+    #[test]
+    fn a_hook_goes_by_every_four_beats() {
+        for house in [2, 3] {
+            for r in &rounds(house, &layout(house, false)).rings[..2] {
+                let beats = r.long / r.places as f32 / r.speed / fall::Stroke::default().beat;
+                assert!((beats - 4.0).abs() < 0.08, "{beats}");
+            }
+        }
     }
 }

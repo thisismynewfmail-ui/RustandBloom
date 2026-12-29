@@ -20,7 +20,7 @@ use bloom_core::body::build;
 use bloom_core::body::mesh::Surf;
 use bloom_core::body::skeleton::{Rest, B, NB};
 use bloom_core::droid::Seat;
-use bloom_mill::body::{Body, Held, Part};
+use bloom_mill::body::{Body, Gait, Goes, Held, Part, J};
 use glam::{Affine3A, Quat, Vec3};
 use godot::classes::{ArrayMesh, MeshInstance3D, RenderingServer};
 use godot::prelude::*;
@@ -43,6 +43,36 @@ pub struct Milled {
     pub due: Option<Due>,
     /// they hang there, or lie there, and nothing is being done to them: it is enough to work them out once in so many pictures. (0: in every one)
     pub every: u32,
+}
+
+/// Somebody whom nothing holds, and who goes by themselves in the middle of a machine (`Held::goes`): on the spot, upright, and what is under them comes towards them.
+#[derive(Clone, Copy)]
+pub struct Goer {
+    /// where they stand, in the world
+    pub node: Affine3A,
+    yaw: f32,
+    ahead: Vec3,
+    goes: Goes,
+}
+impl Goer {
+    pub fn of(m: &Milled) -> Option<Goer> {
+        let goes = m.held.goes?;
+        let at = m.room * goes.at;
+        let ahead = at.transform_vector3(Vec3::NEG_Z).with_y(0.0).normalize_or(Vec3::NEG_Z);
+        let yaw = (-ahead.x).atan2(-ahead.z);
+        Some(Goer { node: Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), at.translation.into()), yaw, ahead, goes })
+    }
+    /// What they are told. The ground stands still in the world in which they go, and they get on in it by the steps they have in the street; they are only drawn so much further back.
+    pub fn tells<'a>(&self, m: &Milled, tall: f32, d: &Drive<'a>, level: &'a dyn Fn(f32, f32, f32) -> (f32, Vec3)) -> Drive<'a> {
+        let (at, on) = (Vec3::from(self.node.translation), self.ahead * self.goes.gone);
+        let sees = m.held.sees.map_or(at + self.ahead * 4.0 + Vec3::Y * tall * 0.85, |s| m.room.transform_point3(s));
+        let stance = if self.goes.falls.abs() > 0.5 { Stance::Down } else if self.goes.sits > 0.5 { Stance::Floor } else if self.goes.gait == Gait::Fours { Stance::Trot } else { Stance::Stand };
+        Drive { pos: at + on, yaw: self.yaw, vel: self.ahead * self.goes.speed, stance, gaze: Some(sees + on), ground: level, ..*d }
+    }
+    /// How high the ground is there, everywhere.
+    pub fn high(&self) -> f32 {
+        self.node.translation.y
+    }
 }
 
 /// Which part of somebody hangs on that bone. (What is round the hips is the trunk's, and so is the neck, up to where the head goes on.)
@@ -191,6 +221,8 @@ impl NpcRig {
 struct Parted {
     trunk: Gd<NpcRig>,
     make: Make,
+    /// their head only stands somewhere else, and what is left of them does what it wants (`Held::apart`)
+    lives: bool,
     /// where the end of the neck was, seen from the joint that the machine goes by; and how long ago that was
     from: Affine3A,
     t: f32,
@@ -233,8 +265,10 @@ impl Pieces {
     pub fn hold(&mut self, rig: &mut NpcRig, m: &Milled, make: &Make, on: &mut Gd<Node3D>, long_ago: bool) -> Make {
         self.held = true;
         if let Some(due) = m.due { rig.press_soon(due); }
+        // (a head that has been stood opposite the rest of them is off them as well, but has not left them: `lives`)
+        let halves = m.held.apart.filter(|_| m.off.iter().all(|p| p.0 != Part::Head)).map(|at| (Part::Head, at));
         // (whoever has been built again since without it has none that could be cut off them; but the piece is there still)
-        let taken = m.off.iter().fold(0, |b, p| b | p.0.bit());
+        let taken = m.off.iter().chain(&halves).fold(0, |b, p| b | p.0.bit());
         let off = taken & rig.has();
         let headless = off & Part::Head.bit() != 0;
         // ---- what has been put back on them
@@ -263,7 +297,7 @@ impl Pieces {
             }
         }
         // ---- what has come off
-        for (p, _) in &m.off {
+        for (p, at) in m.off.iter().chain(&halves) {
             let s = Seat::ALL[*p as usize];
             if off & bit(s) == 0 {
                 continue;
@@ -271,19 +305,21 @@ impl Pieces {
             if s.hook().is_some() {
                 if self.limbs.iter().all(|l| l.0 != s) {
                     if let Some(mut q) = rig.piece(s, on) {
+                        // (an arm that has been set, joint by joint, stays as it has been set)
+                        if let Some(b) = s.hook().filter(|i| *i < 2).map(|i| m.held.bent[i]).filter(|b| b.iter().any(Option::is_some)) { q.shed.holds(&b); }
                         if long_ago { q.shed.settle(); }
                         self.limbs.push((s, q));
                     }
                 }
             } else if s == Seat::Head && self.parted.is_none() {
                 let from = match rig.anim.as_ref().filter(|a| a.has_trunk() && !long_ago) {
+                    // (`apart` is the end of their neck itself, and no joint under it)
+                    Some(a) if halves.is_some() => a.node().map_or(Affine3A::IDENTITY, |n| (m.room * *at).inverse() * n * metres(a.neck_now())),
                     Some(a) => metres(a.frames.0[B::Neck.i()]).inverse() * metres(a.neck_now()),
                     None => Affine3A::IDENTITY,
                 };
                 if let Some(trunk) = rig.trunk(on) {
-                    let mut left = Make { on: false, charge: 0.0, ghost: false, ..*make };
-                    left.parts[0] = None;
-                    self.parted = Some(Box::new(Parted { trunk, make: left, from, t: if long_ago { 9.0 } else { 0.0 } }));
+                    self.parted = Some(Box::new(Parted { trunk, make: *make, lives: halves.is_some(), from, t: if long_ago { 9.0 } else { 0.0 } }));
                 }
             }
         }
@@ -299,15 +335,18 @@ impl Pieces {
         }
         let Some(k) = rig.measure else { return left };
         if let Some(p) = &mut self.parted {
+            p.lives = halves.is_some();
+            p.make = if p.lives { *make } else { Make { on: false, charge: 0.0, ghost: false, ..*make } };
+            p.make.parts[0] = None;
             gone(&mut p.make, off);
             // (the hands have not heard yet: for some seconds they go on closing on something, and open again)
             let since = p.t;
             let ease = |u: f32| { let u = u.clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
-            let late = ease((since - 0.6) / 0.5) * (1.0 - ease((since - 6.5) / 2.0));
+            let late = if p.lives { 0.0 } else { ease((since - 0.6) / 0.5) * (1.0 - ease((since - 6.5) / 2.0)) };
             let fist = [0usize, 1].map(|i| m.held.fist[i].or((late > 0.01).then(|| 0.25 + 0.7 * late * (since * 1.9 + i as f32 * 1.3).sin().max(0.0).powi(2))));
             let mut t = p.trunk.bind_mut();
             t.without(off);
-            let h = Held { fight: 0.0, sees: None, mask: Default::default(), fist, ..m.held.clone() };
+            let h = Held { fight: if p.lives { m.held.fight } else { 0.0 }, sees: None, mask: Default::default(), fist, ..m.held.clone() };
             if let Some(a) = &mut t.anim {
                 let h = Hold::of(&h, &m.room, a, &k);
                 a.held_by(Some(h));
@@ -316,16 +355,21 @@ impl Pieces {
         // (whoever is a block by now is where the chamber is that has made it, or where the machine has the middle of it)
         let block = rig.figure().and_then(|f| f.pressed.as_ref()).map(|q| m.room * m.held.crush.as_ref().map_or(m.held.seat, |c| c.room) * Affine3A::from_translation(Vec3::NEG_Y * q.size[1] * 0.5));
         let Some(a) = &mut rig.anim else { return left };
-        let hold = if let Some(seat) = block { Hold { seat, neck: true, fight: m.held.fight, sees: m.held.sees.map(|s| m.room.transform_point3(s)), ..Default::default() } } else { match (&self.parted, m.off.iter().find(|p| p.0 == Part::Head)) {
+        let hold = if let Some(seat) = block { Hold { seat, neck: true, fight: m.held.fight, sees: m.held.sees.map(|s| m.room.transform_point3(s)), ..Default::default() } } else { match (&self.parted, m.off.iter().chain(&halves).find(|p| p.0 == Part::Head)) {
             (Some(p), Some((_, joint))) => {
                 // (it goes by the joint that was under it; and from where it was to where such a thing is on that, in a moment or two)
                 let k = { let u = (p.t / 0.4).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
                 let (q, at) = (Quat::from_mat3a(&p.from.matrix3).slerp(Quat::IDENTITY, k), Vec3::from(p.from.translation) * (1.0 - k));
                 let seat = m.room * *joint * Affine3A::from_rotation_translation(q, at);
-                Hold { seat, neck: true, fight: m.held.fight.max(0.25), sees: m.held.sees.map(|s| m.room.transform_point3(s)), mask: bloom_mill::body::Mask { gaze: m.held.mask.gaze.map(|s| m.room.transform_point3(s)), ..m.held.mask }, ..Default::default() }
+                Hold { seat, neck: true, fight: m.held.fight.max(0.25), sees: m.held.sees.map(|s| m.room.transform_point3(s)), mask: bloom_mill::body::Mask { gaze: m.held.mask.gaze.map(|s| m.room.transform_point3(s)), ..m.held.mask }, asks: m.held.asks, ..Default::default() }
             }
             _ => Hold::of(&m.held, &m.room, a, &k),
         } };
+        if m.held.goes.is_some() && self.parted.is_none() {
+            // (nothing has hold of them: they go, and `cast.rs` says over what)
+            if a.is_held() { a.held_by(None); a.teleport(); }
+            return left;
+        }
         a.held_by(Some(hold));
         if m.hurts > 0.0 {
             a.hurts(m.hurts);
@@ -338,21 +382,31 @@ impl Pieces {
         p.t += dt;
         let mut t = p.trunk.bind_mut();
         let Some(a) = &mut t.anim else { return };
-        a.update(dt, &Drive { mood: Default::default(), signs: Default::default(), talk: 0.0, act: Act::None, gaze: None, tgt: None, stance: Stance::Stand, make: Some(&p.make), ..*d });
+        // (what has only been taken from under its head feels what that feels)
+        let (mood, signs) = if p.lives { (d.mood, d.signs) } else { Default::default() };
+        a.update(dt, &Drive { mood, signs, talk: 0.0, act: Act::None, gaze: None, tgt: None, stance: Stance::Stand, make: Some(&p.make), ..*d });
         let node = a.node();
         t.show(None);
         if let Some(n) = node {
             t.base_mut().set_transform(conv::xf(&n, 1.0));
         }
     }
-    /// Where the joints of whatever the machine has hold of are now, in its room: of them, or of the trunk that they left there.
-    pub fn body(&self, rig: &NpcRig, room: &Affine3A) -> Option<Body> {
+    /// Where the joints of whatever the machine has hold of are now, in its room: of them, or of the trunk that they left there. `stands`: where they are, if nothing holds them.
+    pub fn body(&self, rig: &NpcRig, room: &Affine3A, stands: Option<Affine3A>) -> Option<Body> {
         if let Some(p) = &self.parted {
             let t = p.trunk.bind();
             let node = t.anim.as_ref()?.node()?;
-            return Some(t.anim.as_ref()?.body(&node, room, rig.measure.as_ref()?, rig.has() & !t.gone()));
+            let mut b = t.anim.as_ref()?.body(&node, room, rig.measure.as_ref()?, rig.has() & !t.gone());
+            if p.lives {
+                // (their head and their face are where those are)
+                let own = rig.anim.as_ref()?;
+                let h = own.body(&own.node()?, room, rig.measure.as_ref()?, Part::Head.bit());
+                for j in [J::Head, J::Face] { b.at[j as usize] = h.at[j as usize]; }
+                b.has |= Part::Head.bit();
+            }
+            return Some(b);
         }
-        rig.body(&rig.anim.as_ref()?.node()?, room)
+        rig.body(&rig.anim.as_ref()?.node().or(stands)?, room)
     }
     /// After everything has moved: whatever has come off hangs where it is now. `m` as the machine has it by then.
     pub fn hang(&mut self, rig: &mut NpcRig, m: &Milled, dt: f32) {

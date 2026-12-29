@@ -11,6 +11,8 @@
 //! `works_ways.rs` says in every picture who is far off, and where ([`Many::far`]); as long as nothing has been put together for them they are drawn by themselves.
 
 use crate::cast::Cast;
+use crate::great;
+use crate::great_far::{self, Due, Frame};
 use crate::mill::{Cooked, Floor, Kind};
 use bloom_core::anim::habit::{habit, Habit};
 use bloom_core::body::build::{descends, PersonMesh};
@@ -41,10 +43,8 @@ const WAITS: u32 = 45;
 const FORGETS: u32 = 1200;
 /// Whoever is farther than that is one of many, and whoever is nearer than this is somebody again, metres.
 pub const FAR: f32 = 13.0;
+/// (For whoever hangs in a frame that is a matter of the house, `great::Sight::dolls`: one sees longer whether somebody pulls at a cuff.)
 pub const NEAR: f32 = 11.0;
-/// The same for whoever hangs in a frame: one sees longer whether somebody pulls at a cuff.
-pub const HUNG_FAR: f32 = 17.0;
-pub const HUNG_NEAR: f32 = 14.5;
 /// And of them nothing is drawn that is finer than that, metres.
 const GRAIN: f32 = 0.025;
 const NAME: &str = "many";
@@ -62,6 +62,8 @@ pub enum Look {
     Soul(Box<Drawn>),
     /// the same with the frame they hang in, or that frame with nobody in it: how it is made, where its parts are, and from the place by which the rail has it to there
     Hung(Option<Box<Drawn>>, Arc<Rig>, Vec<Affine3A>, Affine3A),
+    /// somebody who hangs in one and has never had a doll: how they hang there is worked out for this (`great_far.rs`)
+    Due(Box<Due>),
 }
 pub type Drawn = (PersonMesh, Frames, FaceState, Affine3A, Option<(Class, u8)>);
 /// A head that is not quite still, however far off it is: whose way of looking about it has (nobody's: it is off), and where the joint is that it turns on, as one hangs or stands there.
@@ -70,6 +72,9 @@ struct Looks { row: &'static Habit, on: Vec3 }
 /// Where in a house they are, who are put together: a number for that, and how far it goes, in the house's own room; and so far over the place by which something has them one looks for them.
 #[derive(Clone, Copy, Debug)]
 pub struct Place { pub no: u32, pub lo: Vec3, pub hi: Vec3, pub mid: f32 }
+
+/// The number of the place that a great hall is: whoever hangs in it, on whichever way.
+pub const HALL: u32 = 2999;
 
 struct Job { kind: Kind, v: Vec<(u64, Look)> }
 struct Made { kind: Kind, cooked: Cooked, roots: Vec<Affine3A>, looks: Vec<Option<Looks>>, reach: f32 }
@@ -96,6 +101,8 @@ struct Crowd {
     /// how many places round them have been asked how light it is there, and have all of them been, once?
     lit: usize,
     bright: bool,
+    /// how brightly the lamps over their heads were last said to burn
+    hooks: f32,
     /// seconds since any of them was seen, and who is looked for next
     unseen: f32,
     next: usize,
@@ -121,6 +128,8 @@ pub struct Many {
     asked: u32,
     /// how many may be asked in one picture what they look like
     asks: u32,
+    /// how brightly the lamps burn over the heads of whoever hangs in a great hall
+    pub hooks: f32,
     turn: usize,
 }
 
@@ -132,8 +141,16 @@ impl Skin {
 }
 /// What one of them looks like in the round, and from where something has it to there.
 struct Seen { parts: Vec<Skin>, root: Affine3A, looks: Option<Looks> }
-fn seen(l: Look, frame: &mut Option<(Arc<Rig>, Arc<Canvas>)>) -> Seen {
+/// `hooks`: whoever hangs there has a small lamp over their head.
+fn seen(l: Look, frame: &mut Option<(Arc<Rig>, Arc<Canvas>)>, plain: &mut [Option<Frame>; 2], hooks: bool) -> Seen {
     match l {
+        Look::Due(q) => {
+            let f = plain[q.black as usize & 1].get_or_insert_with(|| Frame::of(q.black));
+            let who = q.is.make.filter(|k| k.on).map(|k| (k.class, k.model));
+            let Some((a, node)) = great_far::hangs(&q, f) else { return Seen { parts: vec![], root: Affine3A::IDENTITY, looks: None } };
+            let (rig, bones) = (f.rig.clone(), f.bones.clone());
+            seen(Look::Hung(Some(Box::new((q.mesh, a.frames.clone(), a.face, node, who))), rig, bones, Affine3A::IDENTITY), frame, plain, hooks)
+        }
         Look::Part(l) => {
             let mut q = form::loose(&l);
             let sheet = parts::cropped(&q.atlas, &mut q.body).unwrap_or(q.atlas);
@@ -151,11 +168,31 @@ fn seen(l: Look, frame: &mut Option<(Arc<Rig>, Arc<Canvas>)>) -> Seen {
             let at: Vec<Affine3A> = bones.iter().map(|b| root * *b).collect();
             let mut parts = vec![iron(&rig, &rig.idx, &at, sheet, true), iron(&rig, &rig.open, &at, sheet, false)];
             let mut own_looks = None;
+            let lamp = who.is_some() && hooks;
             if let Some(q) = who { let own = q.3; own_looks = looks(&q, &own); parts.extend(baked(*q, &own, true)); }
             for q in &mut parts { coarser(q, GRAIN); }
+            if lamp { parts.push(bulb(root.transform_point3(HOOK))); }
             Seen { parts, root: Affine3A::IDENTITY, looks: own_looks }
         }
     }
+}
+/// In a great hall there is a small lamp at every hook, before and over the head of whoever hangs there: so far from the rail. (`mill.gdshaderinc` has the same.)
+pub const HOOK: Vec3 = Vec3::new(0.0, -0.62, -0.38);
+/// What one sees of it: something as large as a plum that burns.
+fn bulb(at: Vec3) -> Skin {
+    let mut s = Surf::default();
+    for (n, u, v) in [(Vec3::X, Vec3::Y, Vec3::Z), (Vec3::NEG_X, Vec3::Z, Vec3::Y), (Vec3::Y, Vec3::Z, Vec3::X), (Vec3::NEG_Y, Vec3::X, Vec3::Z), (Vec3::Z, Vec3::X, Vec3::Y), (Vec3::NEG_Z, Vec3::Y, Vec3::X)] {
+        let k = s.pos.len() as u32;
+        for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            s.pos.push((at + (n + u * a + v * b) * 0.028).into());
+            s.nrm.push(n.into());
+            s.uv.push([0.5, 0.5]);
+        }
+        s.idx.extend([k, k + 1, k + 2, k, k + 2, k + 3]);
+    }
+    let mut c = Canvas::new(1, 1);
+    c.put(0, 0, [255, 226, 176, 128]);
+    Skin { own: true, whole: true, polish: vec![0.0; 24], ..Skin::of(s, c) }
 }
 /// Whether whoever that is looks about. (Not somebody who is off; and nobody who was born hangs here.) `to`: from their own space to that of the model.
 fn looks((_, fr, _, _, who): &Drawn, to: &Affine3A) -> Option<Looks> {
@@ -311,9 +348,9 @@ fn shop() -> (Sender<Job>, Receiver<Made>) {
     let (tx, done) = unbounded();
     bloom_core::crew::run("gatherer", move || {
         // (one frame is made as the next: it is painted once)
-        let mut frame = None;
+        let (mut frame, mut plain) = (None, [None, None]);
         while let Ok(j) = rx.recv() {
-            let v: Vec<Seen> = j.v.into_iter().map(|l| seen(l.1, &mut frame)).collect();
+            let v: Vec<Seen> = j.v.into_iter().map(|l| seen(l.1, &mut frame, &mut plain, great::is(j.kind.house))).collect();
             let reach = v.iter().flat_map(|s| s.parts.iter().flat_map(|q| q.s.pos.iter()).map(|p| s.root.transform_point3(Vec3::from(*p)).length_squared())).fold(0.04, f32::max).sqrt();
             let r = together(&v);
             if tx.send(Made { kind: j.kind, roots: v.iter().map(|s| s.root).collect(), looks: v.iter().map(|s| s.looks).collect(), reach, cooked: Cooked::of(r, Vec3::ZERO, Vec3::ONE) }).is_err() { return; }
@@ -401,6 +438,10 @@ impl Many {
             c.lit += 60;
             if c.lit >= n { (c.lit, c.bright) = (0, true); }
         }
+        for c in self.all.iter_mut().filter(|c| c.up && c.of.no == HALL && c.hooks != self.hooks) {
+            c.hooks = self.hooks;
+            floor.hooked(c.key, 0, c.who.len() * 2, c.hooks);
+        }
         // ---- whoever is near again, or is not there, is put away
         for c in self.all.iter_mut().filter(|c| c.up) {
             for i in 0..c.who.len() {
@@ -466,7 +507,7 @@ impl Many {
         let v: Vec<(u64, Waits)> = who.iter().filter_map(|k| Some((*k, self.wait.remove(k)?))).collect();
         for (i, (k, _)) in v.iter().enumerate() { self.at.insert(*k, (key, i)); }
         let (n, of) = (v.len(), v[0].1.of);
-        self.all.push(Crowd { kind, key, of, who, roots: vec![Affine3A::IDENTITY; n], at: vec![nowhere(); n], looks: vec![None; n], heads: vec![(Affine3A::IDENTITY, 1.0); n], clock: 0.0, came: false, up: false, said: vec![beat; n], gone: vec![true; n], lit: 0, bright: false, unseen: 0.0, next: 0, reach: 1.0 });
+        self.all.push(Crowd { kind, key, of, who, roots: vec![Affine3A::IDENTITY; n], at: vec![nowhere(); n], looks: vec![None; n], heads: vec![(Affine3A::IDENTITY, 1.0); n], clock: 0.0, came: false, up: false, said: vec![beat; n], gone: vec![true; n], lit: 0, bright: false, hooks: 0.0, unseen: 0.0, next: 0, reach: 1.0 });
         let _ = jobs.send(Job { kind, v: v.into_iter().map(|q| (q.0, q.1.look)).collect() });
     }
     /// How many models, and how many are drawn in them just now.
@@ -481,6 +522,11 @@ pub fn as_drawn(cast: &Cast, id: Id, at: &Affine3A) -> Option<Look> {
 fn drawn(cast: &Cast, id: Id, at: &Affine3A) -> Option<Drawn> {
     let (mesh, frames, face, node) = cast.as_seen(id)?;
     Some((mesh, frames, face, at.inverse() * node, cast.told(id).and_then(|q| q.make).filter(|k| k.on).map(|k| (k.class, k.model))))
+}
+/// Somebody who hangs in a frame and has no doll: what there is of them already. `black`: the look of the house.
+pub fn as_due(cast: &Cast, id: Id, black: u8) -> Option<Look> {
+    let (look, mesh, is) = cast.made(id)?;
+    Some(Look::Due(Box::new(Due { mesh: mesh.clone(), look: look.clone(), is: is.clone(), black })))
 }
 /// The same for whoever hangs in a frame, and for the frame (`rig`, with its parts at `bones`, in the space that `room` takes into the world); `at`: as the rail has it, leaning as it leans just now.
 pub fn as_hung(cast: &Cast, who: Option<Id>, at: &Affine3A, rig: Arc<Rig>, bones: &[Affine3A], room: &Affine3A) -> Option<Look> {

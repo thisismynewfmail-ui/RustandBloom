@@ -27,8 +27,9 @@ use crate::pressed::Due;
 use crate::rig::NpcRig;
 use crate::second::{Frames, Second, Table};
 use crate::works_goods::Goods;
-use crate::great_shade::Shade;
+use crate::great_shade::{self, Shade};
 use crate::great_stroke::Walls;
+use crate::great_window::Glass;
 use crate::works_ways::Ways;
 use bloom_core::anim::held::Hold;
 use bloom_core::anim::servo::Make as Built;
@@ -64,6 +65,8 @@ pub const STATION: u64 = 1 << 41;
 pub const WAY: u64 = 1 << 42;
 /// What light there is all through a great hall, once for everything in it that goes all through it ([`light_of`]).
 const HALL: u64 = 1 << 44;
+/// And the small ones that stand in glass cases there.
+const CASE: u64 = 1 << 45;
 pub fn light_of(h: &Here) -> Option<u64> {
     great::is(h.house).then_some(HALL | h.no << 32)
 }
@@ -306,6 +309,8 @@ struct One {
     /// in a great hall: is it among those that are worked out in this picture? And in which it was last
     may: Option<bool>,
     last: u32,
+    /// how far off it counts as, against how far it is: what is as high as a house is as large in the picture from far off as others are from near by. (In the towns nothing is)
+    near: f32,
     /// how it had hold of them when it was last worked out, and who sits in its collars
     held: Vec<(Id, Milled)>,
     seated: Vec<(Id, Affine3A, bloom_mill::body::Mask)>,
@@ -329,7 +334,7 @@ impl One {
         let at = *room * m.at;
         Some(One {
             st, make, spec: m.spec, kind: Kind::of(make.id, &m.spec), key: STATION | no << 32 | st as u64, at, back: at.inverse(), it: None, run: None, asked: None, came: None, ran: st as f32 * 3.7, rate: 0.0, power: 1.0, clocks: Clocks::default(),
-            seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, turned: true, may: None, last: 0, held: vec![], seated: vec![], within: vec![], ear: Ear::default(), hums: vec![], burns: vec![], blocks: vec![], irons: vec![], casts: FxHashMap::default(), second: None, waits: None,
+            seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, turned: true, may: None, last: 0, near: 1.0, held: vec![], seated: vec![], within: vec![], ear: Ear::default(), hums: vec![], burns: vec![], blocks: vec![], irons: vec![], casts: FxHashMap::default(), second: None, waits: None,
         })
     }
     /// How much light it wants over it: little as long as nobody is in it, and none without current.
@@ -410,15 +415,15 @@ impl One {
     }
     /// Is it in the picture? (Whatever is near is, wall or no wall: one steps round a corner sooner than one can look.)
     fn drawn(&self) -> bool {
-        self.seen || self.dist < 11.0
+        self.seen || self.dist * self.near < 11.0
     }
     /// How often it is worked out just now, in pictures; 0: not at all.
     fn every(&self, m: &Moment) -> u32 {
-        let busy = self.run.is_some();
-        if !self.seen { return if self.dist < 11.0 { 4 } else if busy && self.dist < m.sight.machines { 30 } else { 0 }; }
+        let (busy, dist) = (self.run.is_some(), self.dist * self.near);
+        if !self.seen { return if dist < 11.0 { 4 } else if busy && self.dist < m.sight.machines { 30 } else { 0 }; }
         let behind = self.dist > 5.0 && (self.mid() - m.eye).dot(m.facing) < -1.0;
         // (what only breathes may do that in every other picture; what has hold of somebody is worked out as often as they are)
-        let e = if busy { if self.dist < 20.0 { 1 } else if self.dist < 34.0 { 2 } else { 4 } } else if self.dist < NEAR { 1 } else if self.dist < 18.0 { 2 } else if self.dist < 30.0 { 3 } else { 6 };
+        let e = if busy { if dist < 20.0 { 1 } else if dist < 34.0 { 2 } else { 4 } } else if dist < NEAR { 1 } else if dist < 18.0 { 2 } else if dist < 30.0 { 3 } else { 6 };
         if behind { e * 4 } else { e }
     }
 
@@ -736,6 +741,8 @@ struct House {
     shade: Shade,
     /// and its walls, that move
     walls: Walls,
+    /// and its window over the street
+    glass: Glass,
     /// whose lattice of light is looked at next
     turn: usize,
 }
@@ -812,6 +819,8 @@ pub struct Works {
     pub hums: Vec<Hums>,
     pub soon: Vec<&'static str>,
     jolts: Vec<(Vec3, f32)>,
+    /// pictures come too slowly: what goes on in a great hall takes its time (`great::Sight::EASY`)
+    easy: bool,
     /// whose air it is that one breathes
     airs: Option<(u16, u16)>,
     /// trunks with nobody on them, and whose looks have been handed to the tailors
@@ -841,7 +850,7 @@ impl Works {
                     let all = plan.machines.iter().enumerate().filter_map(|(i, m)| One::new(no, i as St, m, &room)).collect();
                     let mut clock = Clock::default();
                     clock.hears(l.now);
-                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), lamps: Lamps::default(), grown: Grown::default(), cage: Cage::default(), shade: Shade::default(), walls: Walls::default(), turn: 0 });
+                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), lamps: Lamps::default(), grown: Grown::default(), cage: Cage::default(), shade: Shade::default(), walls: Walls::default(), glass: Glass::default(), turn: 0 });
                 }
             }
         }
@@ -890,6 +899,7 @@ impl Works {
         cast.veiled.clear();
         cast.unseen.clear();
         cast.many.clear();
+        cast.spare.clear();
         for h in &self.houses {
             let all = h.look.stations.iter().filter_map(|s| s.doing.as_ref()).flat_map(|d| d.who.iter().flatten()).chain(h.look.ways.iter().flat_map(|w| w.on.iter().map(|p| &p.1))).chain(h.look.kept.iter().map(|k| &k.2));
             cast.veiled.extend(all.filter_map(|p| if let Seen::Pair(_, b) = p.is { Some(b) } else { None }));
@@ -903,7 +913,7 @@ impl Works {
             if !stay { h.ways.leaves(h.no); gone.push(h.no); }
             stay
         });
-        for no in gone { floor.keep(|k| k & (STATION | WAY | LAMP | HALL) == 0 || k >> 32 & 0xFF != no); }
+        for no in gone { floor.keep(|k| k & (STATION | WAY | LAMP | HALL | CASE) == 0 || k >> 32 & 0xFF != no); }
         // (whoever has only gone round the corner finds everything as it was. Whoever stays away for some minutes gets the room back that all of it takes up)
         let was = self.away;
         self.away = if self.houses.is_empty() { was + dt } else { 0.0 };
@@ -916,12 +926,13 @@ impl Works {
         }
         for h in self.houses.iter().filter(|h| !great::is(h.house)) { self.fronts.has(h.lot, h.house, h.room); }
         crate::laps::lap("works: fronts", || self.fronts.show(floor, on, store));
-        let Works { houses, hands, goods, said, clock, heard, hums, soon, jolts, writer, halves, frames, .. } = self;
+        let Works { houses, hands, goods, said, clock, heard, hums, soon, jolts, writer, halves, frames, easy, airs, .. } = self;
         let w = writer.get_or_insert_with(Writer::default);
         while let Ok((key, turn, score)) = w.done.try_recv() { if let Some(o) = houses.iter_mut().flat_map(|h| &mut h.all).find(|o| o.key == key) { o.came = Some((turn, score)); } }
         let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, sight: &Sight::TOWN, hands, goods, said, asks: &w.jobs };
         for h in houses {
-            m.sight = Sight::of(h.house);
+            m.sight = Sight::of(h.house, *easy);
+            if *airs == Some(h.lot) { m.air.sees(m.sight); }
             h.sets_up(&mut m);
             let (mut all, mut ways) = (std::mem::take(&mut h.all), std::mem::take(&mut h.ways));
             let here = h.here();
@@ -935,6 +946,7 @@ impl Works {
                     let mut r = Reader::new(m.store);
                     m.floor.hall_lit(k, &mut |p| round_it(&mut r, p));
                 }
+                m.air.beats(great_shade::beat(&here), h.walls.held());
                 takes_turns(&mut all, &m);
             }
             for o in &mut all { o.stands(&here, here.look.stations.iter().find(|s| s.st == o.st), &mut m); }
@@ -956,11 +968,11 @@ impl Works {
     /// And after they have been drawn.
     #[allow(clippy::too_many_arguments)]
     pub fn after(&mut self, dt: f32, eye: Vec3, facing: Vec3, you: &You, night: f32, rain: f32, cast: &mut Cast, floor: &mut Floor, air: &mut Air, on: &mut Gd<Node3D>, store: &Arc<Store>) {
-        let Works { houses, hands, goods, said, clock, heard, hums, soon, jolts, writer, .. } = self;
+        let Works { houses, hands, goods, said, clock, heard, hums, soon, jolts, writer, easy, .. } = self;
         let Some(w) = writer else { return };
         let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, sight: &Sight::TOWN, hands, goods, said, asks: &w.jobs };
         for h in houses {
-            m.sight = Sight::of(h.house);
+            m.sight = Sight::of(h.house, *easy);
             let mut all = std::mem::take(&mut h.all);
             let mut ways = std::mem::take(&mut h.ways);
             let here = h.here();
@@ -974,6 +986,12 @@ impl Works {
                 let mut walls = std::mem::take(&mut h.walls);
                 walls.show(&h.here(), &g.stroke, g, &mut m);
                 h.walls = walls;
+                let mut glass = std::mem::take(&mut h.glass);
+                glass.show(&h.here(), g, &mut m);
+                h.glass = glass;
+                for (n, (id, at, scale)) in g.cases.iter().enumerate() {
+                    if let Some(st) = g.plan.machines.iter().position(|q| q.id == *id) { m.floor.twin(CASE | h.no << 32 | n as u64, STATION | h.no << 32 | st as u64, &(h.room * *at), *scale, m.on); }
+                }
             }
             // (its lamps: only of the one whose air one breathes)
             let mut lamps = std::mem::take(&mut h.lamps);
@@ -1005,6 +1023,14 @@ impl Works {
         if crate::works_trial::stand((0, 0)).is_some() || crate::mill_hall::stand().is_some() { tells(m.cast, &mut self.were, dt); }
         if self.heard.len() > 96 { let n = self.heard.len() - 96; self.heard.drain(..n); }
         self.soon.truncate(96);
+    }
+    /// Pictures come too slowly, or do not any more (`godot/scripts/smooth.gd`).
+    pub fn goes_easy(&mut self, easy: bool) {
+        self.easy = easy;
+    }
+    /// Is the one whose air one breathes one of the great ones?
+    pub fn is_great(&self) -> bool {
+        self.houses.iter().any(|h| great::is(h.house) && self.airs == Some(h.lot))
     }
     /// Where the floor has shaken since one asked last, and how hard one feels it who stands there.
     pub fn shakes(&mut self, at: Vec3) -> f32 {
@@ -1038,19 +1064,11 @@ impl Works {
 }
 /// So many pages of the sheet a great house takes up.
 const PAGES: usize = 192;
-/// In a great hall a hundred machines are in the picture at once, and all of them move. The ten that count most are worked out in every picture, the next fourteen in every other, the rest in every sixth; and never more
-/// than fourteen in one picture, whoever has waited longest first. (What stays a picture longer as it was is far off: there a hand's breadth is a dot.)
+/// Whose turn it is in this picture, in a great hall ([`great::dues`]). One in which there is somebody counts for more than one that only breathes, and one that is as high as a house for more than one in a bay.
 fn takes_turns(all: &mut [One], m: &Moment) {
-    const MOST: usize = 14;
-    let mut v: Vec<(f32, usize, u32)> = all.iter().enumerate().filter_map(|(i, o)| { let e = o.every(m); (e > 0).then(|| (o.dist * if o.run.is_some() { 0.6 } else { 1.0 }, i, e)) }).collect();
-    v.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-    let mut due: Vec<(f32, usize)> = v.iter().enumerate().filter_map(|(n, (_, i, e))| {
-        let late = all[*i].beat.wrapping_add(1).wrapping_sub(all[*i].last) as f32 / (*e).max(if n < 10 { 1 } else if n < 24 { 2 } else { 6 }) as f32;
-        (late >= 1.0).then_some((late, *i))
-    }).collect();
-    due.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for o in all.iter_mut() { o.may = Some(false); }
-    for (_, i) in due.into_iter().take(MOST) { all[i].may = Some(true); }
+    for o in all.iter_mut() { (o.may, o.near) = (Some(false), (4.0 / o.make.room[2]).min(1.0)); }
+    let v: Vec<(f32, u32, u32)> = all.iter().map(|o| (o.dist * o.near * if o.run.is_some() { 0.6 } else { 1.0 }, o.every(m), o.beat.wrapping_add(1).wrapping_sub(o.last))).collect();
+    for i in great::dues(&v, m.sight.turns) { all[i].may = Some(true); }
 }
 /// How much of a house runs, 0 .. 1.
 fn runs(all: &[One]) -> f32 {

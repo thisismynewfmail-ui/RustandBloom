@@ -2249,7 +2249,7 @@ impl BloomWorld {
                     self.late = 0;
                     for e in &self.news {
                         if let Event::Say { who, .. } | Event::Call { whose: who, .. } = e {
-                            if let Some(w) = st.soc.p(*who).droid.as_ref().and_then(|d| d.berth.wrought()).and_then(|n| st.soc.page(n)) {
+                            if let Some(w) = st.soc.p(*who).droid.as_ref().and_then(|d| d.berth.wrought().or(d.into)).and_then(|n| st.soc.page(n)) {
                                 let p = st.soc.p(*who);
                                 within.insert(*who, if p.tie(PLAYER).is_some_and(|t| t.known > 0.0) { p.given.clone() } else { format!("The {}", w.ware().name) });
                             }

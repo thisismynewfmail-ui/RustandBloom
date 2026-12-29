@@ -3,6 +3,7 @@
 //! All of it in the house's own room: x to the left hand of whoever comes in from the street, z away from it, y = 0 the slab of the pavement; so whoever stands on a floor `f` has their
 //! feet at `f + 1`. Everything else (`mill.rs` draws the house, `course.rs` lays the ways through it) is worked out from here, and nothing is written down twice.
 
+use crate::civ::own::great;
 use crate::civ::own::kit::Rect;
 use crate::world::block::{DIR, E, N, S, W};
 use bloom_mill::station::Spec;
@@ -21,6 +22,8 @@ pub struct Bay {
 }
 /// Everything that has to agree with everything else, for one of the two houses.
 pub struct House {
+    /// one of the two that stand in the capitals
+    pub great: bool,
     pub kuro: bool,
     pub w: i32,
     pub d: i32,
@@ -64,6 +67,7 @@ pub struct House {
 }
 
 pub const METRO: House = House {
+    great: false,
     kuro: false,
     w: 33,
     d: 37,
@@ -97,6 +101,7 @@ pub const METRO: House = House {
     meet: 18.4,
 };
 pub const KURO: House = House {
+    great: false,
     kuro: true,
     w: 27,
     d: 33,
@@ -129,13 +134,14 @@ pub const KURO: House = House {
     turn: 1.6,
     meet: 13.4,
 };
+/// 0 and 1 are the works of the towns, 2 and 3 the great ones; the odd ones are black.
 pub fn house(n: u8) -> &'static House {
-    if n == 1 { &KURO } else { &METRO }
+    match n { 1 => &KURO, 2 => &great::numbers::METRO, 3 => &great::numbers::KURO, _ => &METRO }
 }
 
 impl House {
     pub fn number(&self) -> u8 {
-        self.kuro as u8
+        self.kuro as u8 + 2 * self.great as u8
     }
     pub fn bay(&self, n: u8) -> &Bay {
         self.bays.iter().find(|b| b.n == n).expect("a bay")
@@ -151,7 +157,7 @@ impl House {
     /// The well of the cage in which one goes up and down who hangs on nothing: two by two, toward which side one gets out of it, and at which floors it stops, from the top down. (The black house has
     /// none: whoever has any business down there comes down by the stair, or on the Line.)
     pub fn cage(&self) -> Option<(Rect, usize, &'static [i32])> {
-        (!self.kuro).then_some(((27, 31, 28, 32), W, &[0, -7, -14, -21, -28, -47]))
+        (!self.kuro && !self.great).then_some(((27, 31, 28, 32), W, &[0, -7, -14, -21, -28, -47]))
     }
     /// Where the cage is at such a time, seconds: how high its floor is, how fast it goes, upward more than nought, and how far its gate stands open, 0 .. 1. It goes by itself, down through all the house and up
     /// again, and at every floor it stands for as long as it takes to count to nine.
@@ -185,7 +191,7 @@ impl House {
     }
     /// Every height at which somebody can step off a stair, from the bottom up.
     pub fn heights(&self) -> Vec<i32> {
-        let mut v = vec![self.hall];
+        let mut v = if self.great { vec![] } else { vec![self.hall] };
         v.extend(self.hung.iter().rev());
         v.extend(self.decks.iter().rev());
         v
