@@ -13,6 +13,7 @@
 //! put her in, or taken her out, long before the last finger has shut, or opened.
 
 use crate::cast::Cast;
+use crate::conv;
 use crate::mill::{Floor, Kind};
 use crate::mill_air::{Air, Blocks, Step};
 use crate::parts::Bit;
@@ -334,7 +335,9 @@ impl One {
                 let Some(rig) = &self.rig else { return };
                 let Some(score) = d.score(self.make, rig) else { return };
                 self.turns_to_something_else();
-                self.came = (d.what == "in").then(|| cast.neck(d.head).map(|n| (d.head, n, 0.0))).flatten();
+                // (out of somebody's hands, that is. Whoever has been put there in the books does not come flying from the other end of the town)
+                let near = |n: &Affine3A| (Vec3::from(n.translation) - self.pos).length() < 4.5;
+                self.came = (d.what == "in").then(|| cast.neck(d.head).filter(near).map(|n| (d.head, n, 0.0))).flatten();
                 self.running = Some(Running { doing: *d, score, t: d.t, heard: if d.t < 0.3 { -1.0 } else { d.t } });
             }
             (None, Some(r)) if r.t >= r.score.long || r.t > 0.3 => {
@@ -408,7 +411,8 @@ impl One {
             for (b, w) in f.bones.iter_mut().zip(&self.was) { *b = between(w, b, k) }
         }
         // ---- and where that has everybody's heads
-        let gone = run.filter(|r| matches!(r.doing.what, "out" | "torn" | "thief") && r.t < r.score.carried_until(r.doing.place as usize).max(served(&r.score, r.doing.long))).map(|r| (r.doing.place as usize, r.doing.head));
+        // (whoever has been paid for is in somebody's hands in the books; here it is punched first, and then they are let go of)
+        let gone = run.filter(|r| r.doing.what == "sold" || matches!(r.doing.what, "out" | "torn" | "thief") && r.t < r.score.carried_until(r.doing.place as usize).max(served(&r.score, r.doing.long))).map(|r| (r.doing.place as usize, r.doing.head));
         for i in 0..self.necks.len() {
             let id = self.heads[i].map(|h| h.id).or_else(|| gone.filter(|g| g.0 == i && g.1 != 0).map(|g| g.1));
             let Some(id) = id else { self.seats[i] = None; continue };
@@ -573,6 +577,28 @@ impl Heads {
     pub fn how_far(&self, at: Vec3) -> f32 {
         self.all.values().filter_map(|o| o.running.as_ref().map(|r| ((o.pos - at).length(), r.t))).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(-1.0, |v| v.1)
     }
+    /// Every one that is near enough to be drawn, the nearest first: which thing it stands on and where, who is in it and where their neck is, and where it ought to be; what it is about, for whom,
+    /// how far it has got with that, how long it takes, and at which second it has done it.
+    pub fn each(&self, at: Vec3) -> VarArray {
+        let mut v: Vec<&One> = self.all.values().collect();
+        v.sort_by(|a, b| (a.pos - at).length().total_cmp(&(b.pos - at).length()));
+        v.into_iter().map(|o| {
+            let who: VarArray = o.heads.iter().enumerate().filter_map(|(i, h)| {
+                let h = (*h)?;
+                let ought = Vec3::from((o.at * berths::seat_at(o.kind, i as u8)).translation);
+                let is = o.seats[i].as_ref().filter(|s| s.0 == h.id).map_or(Vec3::ZERO, |s| s.1.translation.into());
+                Some(vdict! { "id" => h.id as i64, "place" => i as i64, "is" => conv::v3(is), "ought" => conv::v3(ought), "on" => h.mind.on, "tag" => h.mind.tag }.to_variant())
+            }).collect();
+            let mut d = vdict! { "prop" => o.prop as i64, "make" => o.make.id, "at" => conv::v3(o.pos), "yaw" => o.at.to_scale_rotation_translation().1.to_euler(glam::EulerRot::YXZ).0, "dist" => (o.pos - at).length(), "ready" => o.rig.is_some(), "places" => berths::sockets(o.kind) as i64, "state" => o.state, "who" => &who, "what" => "" };
+            if let Some(r) = &o.running {
+                let served = r.score.cues.iter().find(|c| matches!(c.what, What::Deed(bloom_mill::score::Deed::Serve(0)))).map_or(-1.0, |c| c.t);
+                for (k, x) in [("t", r.t), ("long", r.score.long), ("serves", served)] { d.set(k, x); }
+                d.set("what", r.doing.what);
+                for (k, x) in [("by", r.doing.by), ("head", r.doing.head), ("place", r.doing.place as u32), ("turn", r.doing.turn)] { d.set(k, x as i64); }
+            }
+            d.to_variant()
+        }).collect()
+    }
     /// Has everything been put together that is near? (For photographs: there nobody has the time to wait and see.)
     pub fn ready(&self) -> bool {
         self.all.values().all(|o| o.rig.is_some())
@@ -582,10 +608,11 @@ impl Heads {
 #[godot_api(secondary)]
 impl BloomWorld {
     /// How many of them have been put together, and is that all there are near by? And how far the nearest has got with what it is about, in seconds: under nought, if it is about nothing.
+    /// `each`: every one of them by itself, the nearest first (`Heads::each`).
     #[func]
     fn heads_ready(&self) -> VarDictionary {
         let (works, machines) = self.works.count();
-        vdict! { "works" => works as i64, "machines" => machines as i64, "standing" => self.heads.standing() as i64, "near" => self.heads.count() as i64, "ready" => self.heads.ready(), "t" => self.heads.how_far(self.play.pos), "pages" => self.heads.floor.pages() as i64, "sent" => self.heads.floor.sent as i64, "k_triangles" => self.heads.floor.weighs().0 as i64, "k_seen" => self.heads.floor.weighs().1 as i64, "heaviest" => self.heads.floor.weighs().2.as_str() }
+        vdict! { "each" => &self.heads.each(self.play.pos), "works" => works as i64, "machines" => machines as i64, "standing" => self.heads.standing() as i64, "near" => self.heads.count() as i64, "ready" => self.heads.ready(), "t" => self.heads.how_far(self.play.pos), "pages" => self.heads.floor.pages() as i64, "sent" => self.heads.floor.sent as i64, "k_triangles" => self.heads.floor.weighs().0 as i64, "k_seen" => self.heads.floor.weighs().1 as i64, "heaviest" => self.heads.floor.weighs().2.as_str() }
     }
     /// For photographs, and for whoever goes through all that there is: whichever is nearest does that now (`Choice::id`). `by` is who has asked for it: 0 nobody, 1 the player. Says how
     /// long that will take; nought, if it cannot be had.

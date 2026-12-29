@@ -248,6 +248,10 @@ impl Lay {
     pub fn kept(&self) -> bool {
         self.was != Berth::Free
     }
+    /// Where they were when last looked at.
+    pub(super) fn berth(&self) -> Berth {
+        self.was
+    }
     /// How high the highest of them is.
     pub fn top(&self) -> f32 {
         self.fall.at.y + self.stone.high(self.fall.turn)

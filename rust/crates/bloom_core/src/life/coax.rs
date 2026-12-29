@@ -65,6 +65,8 @@ pub enum Come {
     Bought(Id),
     /// out of the player's hands, and back to whoever has the papers, or lives with whoever has (`shown`)
     Give(Id),
+    /// what it is in does that (`talk::Ask::Does`)
+    Does(u8),
 }
 
 /// What it comes to when one of them is asked along: how likely it is to say yes, what speaks for it more than anything else, and
@@ -459,6 +461,11 @@ impl Parley {
                 Ask::Bye => { self.over = true; self.acts.push(Upshot::Leave); Some("...".into()) }
                 _ => Some("...".into()),
             };
+        }
+        if let Ask::Does(k) = ask {
+            // (it is done, and nothing is said about it here: whoever is in there says what there is to say when the limb has done it)
+            (self.over, _) = (true, self.acts.push(Upshot::Droid(Come::Does(k))));
+            return Some("...".into());
         }
         let feel = |s: &mut Society, like: f32, trust: f32| {
             let t = s.p_mut(id).tie_mut(PLAYER, now);
@@ -901,6 +908,7 @@ impl Stage {
                 String::new()
             }
             Come::Give(to) => self.gives_back(to)?,
+            Come::Does(k) => self.has_it_done(id, k)?,
             Come::Lift => { self.lift(PLAYER, id)?; self.it_knows(id); String::new() }
             Come::SetDown => {
                 // (whoever is in the bag is taken out of it first)

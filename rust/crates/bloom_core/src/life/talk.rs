@@ -808,6 +808,8 @@ pub enum Ask {
     Plead,
     /// to whoever hangs in the scrap works, or works there, or stands behind one of its counters (`mill::ask`)
     Mill(super::mill::ask::Say),
+    /// of whoever is in something that runs on a head: what it can do, by its number among the options of its make (`doing::to_be_had_of`)
+    Does(u8),
 }
 
 /// The words of it, and a space between each and the next, and at either end.
@@ -913,6 +915,8 @@ pub struct Carried {
     /// one of those who were made, who is only a head, in the player's hands; or some other part that was somebody's (`shown`)
     pub head: Id,
     pub part: Option<crate::droid::Limb>,
+    /// whoever they are talking to is on a rack, and has come forward for that (`doing`)
+    pub forward: bool,
 }
 /// One in particular that is being haggled over: what is asked for it, and how often it has been tried.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -985,6 +989,8 @@ impl Parley {
             let mut v = self.of_it(s);
             let at = v.len().saturating_sub(1);
             v.splice(at..at, self.of_the_mill(s).into_iter().chain(self.of_what_is_held(s)));
+            // (whoever is in a till is asked about that first)
+            v.splice(0..0, self.of_what_it_is_in(s));
             return v;
         }
         // one does not ask a child what the granary's paying
@@ -1570,7 +1576,7 @@ impl Parley {
             Ask::Pay if won => { s.p_mut(PLAYER).coins -= 15.0; s.p_mut(id).coins += 15.0; self.settle(s, true); "I never saw you.".into() }
             Ask::Pay => { feel(s, -0.05, -0.1); "You think that's what this is about?".into() }
             // (of these nobody is asked who does not know the answer: `coax`)
-            Ask::Make | Ask::Whose | Ask::Before | Ask::Hurts | Ask::Want | Ask::Set | Ask::Vouch | Ask::Danger | Ask::NoOrder | Ask::Return | Ask::Mend | Ask::Fit | Ask::Off | Ask::Wake | Ask::Quiet | Ask::Free | Ask::Cost | Ask::Buy | Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry | Ask::Face | Ask::WhoseWas | Ask::GiveBack | Ask::Bail | Ask::Plead | Ask::Mill(_) => "I don't know what you mean.".into(),
+            Ask::Make | Ask::Whose | Ask::Before | Ask::Hurts | Ask::Want | Ask::Set | Ask::Vouch | Ask::Danger | Ask::NoOrder | Ask::Return | Ask::Mend | Ask::Fit | Ask::Off | Ask::Wake | Ask::Quiet | Ask::Free | Ask::Cost | Ask::Buy | Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry | Ask::Face | Ask::WhoseWas | Ask::GiveBack | Ask::Bail | Ask::Plead | Ask::Mill(_) | Ask::Does(_) => "I don't know what you mean.".into(),
             Ask::Bye => {
                 self.over = true;
                 if self.hostile && !self.calmed { self.acts.push(Upshot::Attack); say(s, Topic::Threat, r) } else { self.acts.push(Upshot::Leave); say(s, Topic::Bye, r) }

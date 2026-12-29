@@ -999,7 +999,13 @@ impl Stage {
                     }
                 }
                 (Berth::Free, None) => self.refit(id),
-                _ => self.put_android(id, berth, at),
+                _ => {
+                    let was = self.get(id).and_then(|a| a.lay.as_ref().map(|l| l.berth()));
+                    self.put_android(id, berth, at);
+                    if let Berth::Set(prop, place) = berth {
+                        if was.is_some_and(|w| w != berth) { self.is_there_all_at_once(id, prop, place) }
+                    }
+                }
             }
             if let Some(at) = changed {
                 self.events.push(Event::Sound { name: "servo", at, loud: 0.45 });

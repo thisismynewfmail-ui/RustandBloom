@@ -62,6 +62,12 @@ impl BloomWorld {
         let Some(sim) = self.sim.clone() else { return };
         let mut st = sim.stage.lock();
         let st = &mut *st;
+        if let Some(Ask::Does(k)) = c.as_ref().map(|c| c.ask) {
+            // (that is not talk: the window shuts, and it does it)
+            p.acts.push(talk::Upshot::Droid(bloom_core::life::coax::Come::Does(k)));
+            p.over = true;
+            return;
+        }
         let mut r = st.rng.fork("answer");
         let up = st.brain.up();
         match (c, words) {

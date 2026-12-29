@@ -766,10 +766,13 @@ impl BloomWorld {
                     out.set("paid", n);
                 }
                 // whatever has been agreed with one that was made, or about one
-                Upshot::Droid(c) => match st.come_of(id, c) {
-                    Ok(s) | Err(s) if !s.is_empty() => out.set("say", s.as_str()),
-                    _ => {}
-                },
+                Upshot::Droid(c) => {
+                    if matches!(c, bloom_core::life::coax::Come::Does(_)) { out.set("does", true); }
+                    match st.come_of(id, c) {
+                        Ok(s) | Err(s) if !s.is_empty() => out.set("say", s.as_str()),
+                        _ => {}
+                    }
+                }
             }
         }
         out
@@ -2488,7 +2491,7 @@ impl BloomWorld {
         let st = sim.stage.lock();
         let q = st.soc.p(p.with);
         let t = q.tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
-        let ch: VarArray = p.choices(&st.soc).iter().map(|c| vdict! { "ask" => format!("{:?}", c.ask).as_str(), "text" => c.text.as_str(), "skill" => c.check.map_or("", |k| k.0.name()), "odds" => c.check.map_or(-1.0, |k| k.1) }.to_variant()).collect();
+        let ch: VarArray = p.choices(&st.soc).iter().map(|c| vdict! { "ask" => format!("{:?}", c.ask).as_str(), "chip" => p.chip(&st.soc, c), "text" => c.text.as_str(), "skill" => c.check.map_or("", |k| k.0.name()), "odds" => c.check.map_or(-1.0, |k| k.1) }.to_variant()).collect();
         let said: VarArray = p.said.iter().map(|(me, s)| vdict! { "me" => *me, "text" => s.as_str() }.to_variant()).collect();
         vdict! {
             "id" => p.with as i64, "name" => if t.known > 0.05 { q.name() } else { q.stranger(&st.soc.clock).to_string() }.as_str(), "role" => q.role.title(), "said" => &said, "choices" => &ch, "over" => p.over, "waiting" => p.waiting, "phone" => p.phone, "free" => st.brain.up(), "hostile" => p.hostile && !p.calmed,

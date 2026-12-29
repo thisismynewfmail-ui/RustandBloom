@@ -346,6 +346,7 @@ impl Stage {
         // (there are two of it, and both have been waiting to see)
         self.soc.first_of_the_two(by, id);
         let long = self.soc.p(id).perch.as_ref().map_or(0.0, |k| k.quiet);
+        let strange = self.soc.p(id).tie(by).is_none_or(|t| t.trust < 0.2);
         let c = match from {
             Berth::Bagged(_) => Cue::OutOfBag,
             Berth::Set(q, _) => {
@@ -353,7 +354,8 @@ impl Stage {
                 if trade.is_some_and(|t| t.work()) {
                     self.soc.p_mut(id).need.add("purpose", -0.12);
                 }
-                if theirs && by != PLAYER && self.soc.p(id).tie(by).is_none_or(|t| t.trust < 0.2) {
+                // (out of a lamp nobody is taken but with a screwdriver, whoever does it)
+                if theirs && strange && (by != PLAYER || trade == Some(Trade::Light) && self.soc.p(id).wakeful()) {
                     // it can do nothing about it but shout
                     self.noises.push(Noise { at, loud: 26.0, by: id, dire: false, plea: Plea::None });
                     Cue::Stolen
@@ -381,7 +383,10 @@ impl Stage {
                 // works from above)
                 let what = if q.kind == p::HEAD_LAMP && c == Cue::Stolen { "thief" } else { "out" };
                 // (a till has a hand, and may have somebody by the sleeve with it whom it does not trust)
-                self.does_so(&q, Wish { head: id, after: vec![After::Cries(c, 0.5), After::Holds(0.2)], ..Wish::new(what, i, by) });
+                let w = Wish { head: id, after: vec![After::Cries(c, 0.5), After::Holds(0.2)], ..Wish::new(what, i, by) };
+                // (whoever has been paid for a moment ago is punched first. Everybody but the player goes and gets them when that is over: `is_sold`)
+                let sold = by == PLAYER && q.kind == p::HEAD_SHELF && self.soc.p(id).droid.as_ref().is_some_and(|d| d.owner == by && d.past.iter().rev().any(|x| x.what == crate::droid::Change::Sold && x.by == by && self.soc.clock.t - x.when < 0.2));
+                if sold { self.is_punched_and_let_go(&q, w) } else { self.does_so(&q, w); }
                 self.one_fewer(at, id);
                 return;
             }

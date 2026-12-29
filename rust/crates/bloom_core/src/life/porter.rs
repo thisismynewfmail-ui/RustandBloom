@@ -163,7 +163,7 @@ impl Stage {
     }
     /// What is asked of a till, a terminal or a fortune box is asked of whoever is in it. With nobody in it there is not much to it. (What they say to it
     /// one hears when they have done it: `doing`.)
-    fn asks_whoever_is_in(&mut self, v: Verb, q: &Prop) -> Option<Then> {
+    pub(super) fn asks_whoever_is_in(&mut self, v: Verb, q: &Prop) -> Option<Then> {
         let awake = self.whoever_is_in(q.id).into_iter().find(|v| self.soc.p(v.1).wakeful()).map(|v| v.1);
         let what = match (q.kind, v) {
             // (it is asked round and round, and it has three things to say)
