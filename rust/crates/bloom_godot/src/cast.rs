@@ -1326,6 +1326,14 @@ impl Cast {
         let (p, _) = rig.stuff()?;
         Some((p.clone(), rig.anim.as_ref()?.frames.clone(), rig.face.clone(), d.node))
     }
+    /// Where the bottom of somebody's spine is who stands on their own feet just now, and which way they look, in the world: for whatever takes hold of them next. Nothing, of whoever is not to be
+    /// seen, or lies there.
+    pub(crate) fn on_their_feet(&self, id: Id) -> Option<Affine3A> {
+        let d = self.dolls.get(&id).filter(|d| d.age > 4 && !d.hidden && !d.lies() && d.born.is_none())?;
+        let rig = d.rig.bind();
+        let up = rig.anim.as_ref()?.frames.pos(bloom_core::body::skeleton::B::Pelvis) / bloom_core::body::shape::PX;
+        Some(Affine3A::from_rotation_translation(Quat::from_rotation_y(d.yaw), d.node.transform_point3(up)))
+    }
     /// Does one see them just now, by themselves or among many?
     pub(crate) fn is_seen(&self, id: Id) -> bool {
         self.many.contains_key(&id) || self.dolls.get(&id).is_some_and(|d| !d.hidden && d.walled == 0 && d.age > 4 && d.rig.is_visible())

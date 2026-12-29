@@ -189,6 +189,7 @@ func _mill_cups() -> void:
 		return
 	await _empty()
 	var got := 0
+	var came := Vector3.ZERO  # where the cup went by
 	for go in 40:
 		var v := _there("head", "on", "ring21")
 		if v.is_empty():
@@ -199,6 +200,7 @@ func _mill_cups() -> void:
 		if not await _on(q["tok"], q["id"], 2.0) or p.aimed["dist"] > 3.3:
 			continue
 		d._check("a head goes by in its cup: %s, %s" % [p.aimed["name"], p.aimed["sub"]], String(p.aimed["sub"]).begins_with("lot"))
+		came = _again(q["tok"]).get("at", q["at"])
 		await _press("alt")
 		if d._check("%s takes them out of it" % Prefs.hint("alt"), await d._until(func(): return p.bears() == q["id"], 2.0)):
 			got = q["id"]
@@ -210,7 +212,7 @@ func _mill_cups() -> void:
 	# ---- and back
 	var back := false
 	for go in 60:
-		p.look_at_point(w.works_spot(Vector3(8.3 if _black else 9.5, -16.7, 15.0 + sin(go * 0.7) * 3.0), false))
+		p.look_at_point(came + Vector3(sin(go * 0.7) * 0.25, -0.12 * (go % 3), cos(go * 0.7) * 0.25))
 		await d._wait(0.12)
 		if p.aimed.get("hand", "") == "Put them in the cup":
 			await _press("alt")
@@ -247,8 +249,14 @@ func _mill_limbs() -> void:
 		return
 	d._check("there is one less on the pegs", _again(took["tok"]).is_empty())
 	# ---- back on its peg
-	_look(took["at"])
-	d._check("the belt says that it could hang there again", await d._until(func(): return p.aimed.get("hand", "") == "Hang it up", 2.0))
+	# (what hangs beside it may be in the way: a little lower, a little higher)
+	var says := false
+	for go in 12:
+		_look(took["at"] + Vector3(0, -0.06 * (go % 6), 0))
+		says = await d._until(func(): return p.aimed.get("hand", "") == "Hang it up", 0.4)
+		if says:
+			break
+	d._check("the belt says that it could hang there again", says)
 	await _press("alt")
 	d._check("and there it hangs", await d._until(func(): return not p._held().get("part", false) and _there("limb", "kept", "pegs").any(func(q): return q["at"].distance_to(took["at"]) < 0.6), 3.0))
 	# ---- off a belt, if anything lies on one

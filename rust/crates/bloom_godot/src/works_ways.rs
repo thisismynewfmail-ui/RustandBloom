@@ -598,7 +598,8 @@ impl Ways {
         }
         let was = r.at;
         (r.goes, r.fall) = (true, None);
-        let at = r.soft.step(m.dt, &Affine3A::from_rotation_translation(turn, at), speed.abs() * m.dt * 1.8 + 0.01);
+        // (if somebody has the world go faster than the picture, it goes farther from one to the next)
+        let at = r.soft.step(m.dt, &Affine3A::from_rotation_translation(turn, at), speed.abs() * m.dt * h.pace.clamp(1.0, 40.0) * 1.8 + 0.01);
         let step = Vec3::from(at.translation - was.translation).length();
         if step < 0.5 { r.gone += step; }
         (r.at, r.tr, r.s) = (at, tr, s);
@@ -898,7 +899,7 @@ impl Ways {
         r.key = key;
         if r.among {
             if r.held.take().is_some() { m.gone(h, p); }
-            r.drawn = None;
+            r.drawn = limb.then_some(at * own);
             return;
         }
         if !r.shown || (r.tick % 8 != 0 && r.held.is_some() && r.fall.is_none() && r.asks.is_none()) { return; }

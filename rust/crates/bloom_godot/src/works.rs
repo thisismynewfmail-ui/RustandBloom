@@ -146,6 +146,8 @@ impl Moment<'_> {
     /// then, and they are taken from there to here within some tenths of a second.
     pub fn holds(&mut self, id: Id, by: u64, mut m: Milled) {
         let head = m.off.iter().find(|p| p.0 == Part::Head).map(|p| p.1);
+        // (whoever has only just been called has stood in the hall until now, on their own feet)
+        if !self.hands.knows(id) { if let Some(seat) = self.cast.on_their_feet(id) { self.hands.stood(id, seat); } }
         // (stations are asked first: whoever has been taken from the rail is not on the rail any more, whatever that says)
         if self.hands.holds(id, by, &m.room, &mut m.held, head.as_ref(), self.dt) {
             self.cast.milled.insert(id, m);

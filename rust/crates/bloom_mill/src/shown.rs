@@ -154,6 +154,15 @@ impl Hands {
         h.now = Grip::of(room, held, head);
         true
     }
+    /// Has anything had them lately?
+    pub fn knows(&self, id: u32) -> bool {
+        self.who.contains_key(&id)
+    }
+    /// They are on their own feet yet, and the bottom of their spine is there, in the world: whatever takes hold of them now takes them from where they stand.
+    pub fn stood(&mut self, id: u32, seat: Affine3A) {
+        let beat = self.beat.wrapping_sub(1);
+        self.who.entry(id).or_insert_with(|| Had { by: 0, now: Grip { seat, neck: false, pins: vec![] }, from: None, t: 0.0, long: HANDS, beat });
+    }
     /// Nobody has them in this picture, and they are where they were in the last one.
     pub fn stays(&mut self, id: u32) {
         if let Some(h) = self.who.get_mut(&id) { h.beat = self.beat; }
@@ -248,6 +257,24 @@ mod tests {
         // (stopped, it stands; and it does not run past its end)
         assert_eq!(along(None, 7.0, 0.0, 20.0, 0.3), 7.0);
         assert_eq!(along(None, 19.95, 1.0, 20.0, 0.3), 20.0);
+    }
+    /// Whoever has stood in the hall until now, on their own feet, is not on the scales in the next picture: they are taken there from where they stood.
+    #[test]
+    fn whoever_is_called_up_comes_from_where_they_stood() {
+        let mut h = Hands::default();
+        let hall = Vec3::new(2.1, 0.95, 0.4);
+        assert!(!h.knows(7));
+        h.stood(7, Affine3A::from_translation(hall));
+        let mut was = hall;
+        for i in 0..90 {
+            h.turns();
+            let mut q = Held { seat: Affine3A::from_translation(Vec3::new(0.0, 1.0, 0.0)), ..Default::default() };
+            assert!(h.holds(7, 3, &Affine3A::IDENTITY, &mut q, None, 1.0 / 60.0));
+            let at = Vec3::from(q.seat.translation);
+            assert!(at.distance(was) < 0.09, "{i}: {} at once", at.distance(was));
+            was = at;
+        }
+        assert!(h.knows(7) && was.distance(Vec3::new(0.0, 1.0, 0.0)) < 1e-4, "{was}");
     }
     /// Whoever goes from one hand into another goes there, and does not jump; and nobody who was not there is taken from anywhere.
     #[test]
