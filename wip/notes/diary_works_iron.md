@@ -1,0 +1,198 @@
+# What works_iron said and did, in order (185 steps), until everything was paused on 28 December at 13:59
+
+**11:20** I'll start by reading the notes the brief names.
+- 11:20 Bash: List notes folder and scratchpad
+- 11:20 Bash: Show repository status and recent history
+- 11:20 Bash: Read the frame note
+- 11:20 Bash: Read the contract
+- 11:20 Bash: Read working rules and interfaces
+- 11:20 Bash: Read the flow and how to build a station
+- 11:20 Bash: List headings of the two station books
+- 11:20 Bash: Read book A common pages and entries 23, 26, 27, 28
+- 11:20 Bash: Read book B common pages and entries 22 to 28
+- 11:21 Bash: Inspect the bloom_mill crate layout and machine load
+- 11:21 Bash: Read my three station stubs and the plain stand-in
+- 11:21 Bash: Read station/mod.rs
+- 11:21 Bash: Read kit.rs
+- 11:21 Bash: Read shapes.rs and arm.rs
+- 11:21 Bash: Read score.rs
+- 11:21 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/kit.rs
+- 11:21 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/kit.rs
+- 11:21 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/shapes.rs
+- 11:21 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/arm.rs
+
+**11:21** Now score.rs in pieces, then phrases, body, rig, dock, robin.
+- 11:21 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/score.rs
+- 11:21 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/score.rs
+- 11:21 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/phrases.rs
+- 11:21 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/body.rs
+- 11:21 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/rig.rs
+- 11:21 Bash: Read dock.rs and robin.rs
+- 11:21 Bash: Read undoer.rs (pattern station)
+- 11:21 Bash: Read cuber.rs (pattern station)
+- 11:21 Bash: Read squash.rs and doll.rs
+- 11:21 Bash: Read check.rs, stuff.rs, fly.rs
+- 11:21 Bash: Read the mill picture tool
+- 11:21 Bash: Read draw.rs
+- 11:21 Bash: Read paint.rs first part
+- 11:21 Bash: Read rest of paint.rs, dice.rs and lib.rs
+- 11:21 Bash: Read carriers and tracks
+- 11:21 Bash: List mill scratch folder and helper scripts
+- 11:21 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes2.png
+- 11:21 Bash: List try-out station code from book B
+- 11:21 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes.png
+- 11:21 Bash: Read the try-out builds for book, wall and helper dropper
+- 11:21 Bash: See what the other builders have in progress
+- 11:21 Bash: Find how the plant and house refer to my stations
+- 11:22 Bash: See how the core uses the millwright crate and what held/pressed builders have
+- 11:22 Bash: Look at new anim and bridge code by the other builders
+- 11:25 Bash: See how other builders set up their copies and sync scripts
+- 11:25 Bash: Read neighbouring station stubs and the available dolls
+- 11:26 Bash: Set up my own working copy of the crate and build it
+- 11:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/d1.png
+- 11:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/stuffs.png
+- 11:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/cube.png
+- 11:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/all.png
+- 11:29 Bash: List others' pictures, read start of throat.rs
+- 11:39 Bash: Skim extending guide for comment style
+- 11:39 Bash: Check for newly handed-in stations by others
+- 11:45 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/src/station/cast.rs
+- 11:48 Bash: Apply geometry corrections to cast.rs
+- 11:48 Bash: Outline of cast.rs
+- 11:50 Bash: Rewrite the second half of cast.rs with cleaner structure and build
+- 11:51 Bash: Fix import and borrow errors in cast.rs
+- 11:51 Bash: Fix borrow errors and rebuild
+
+**11:52** Builds. First look: silhouette and one of the moments, small.
+- 11:52 Bash: Render first pictures of the casting wheel
+- 11:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/c1.png
+- 11:52 Bash: Render the wheel in the dark from three viewpoints
+- 11:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/c2.png
+- 11:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/c4.png
+- 11:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/c3.png
+- 11:52 Bash: Render the stamping sequence close up
+- 11:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/c5.png
+- 11:53 Bash: Render the eleven numbers being struck, close
+- 11:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/c6.png
+- 11:54 Bash: Render the other three options at the slope
+- 11:54 Bash: Stack the three rows into one picture
+- 11:54 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/c7.png
+- 11:55 Bash: Improve skull, figures, mask; rebuild; render idle and notice
+- 11:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/c11.png
+- 11:56 Bash: Take the newest shared files and see what changed
+- 11:56 Bash: Read the newest version of the picture tool
+- 11:56 Bash: See what others have added to shared engine files
+- 11:56 Bash: See changes in doll, draw, fly and the interface notes
+- 11:56 Bash: List the score's current functions and rebuild with new shared files
+- 11:59 Bash: Read the new parts of score.rs
+- 11:59 Bash: See the changes to station/mod.rs and new files
+- 11:59 Bash: Read the rest of idle.rs and where the plant refers to my stations
+- 11:59 Bash: Read how sounds rest and how the plant treats places and deeds
+- 11:59 Bash: List existing mill sound names
+- 11:59 Bash: See sound names in the sound builder's bench and the plant's offers
+- 11:59 Bash: Read what the plant builder assumes of my stations
+- 11:59 Bash: Read job hints and rules in the plant, and the list of one-off sounds
+- 12:00 Bash: Read the plant's offers for the book and the full sound lists
+- 12:02 Bash: Check the new degree of freedom and tool internals
+- 12:03 Bash: Write and apply small engine additions for castings and kept cubes in my copy
+- 12:06 Bash: Write the first half of the book station
+- 12:07 Bash: Add pages, panes, railings, shelf to the book
+- 12:10 Bash: Append habit and the reader's working vocabulary to the book
+- 12:13 Bash: Write the likeness score and fix part order
+
+**12:13** Now the bust, the railings and the plates.
+- 12:14 Bash: Write bust, railings and plates; build
+- 12:15 Bash: Fix borrow errors and rebuild
+- 12:18 Bash: First look at the book: idle in plain light and noticing somebody in the dark
+- 12:18 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/b12.png
+- 12:19 Bash: Tighten the pages round the hollow, rebuild, render the likeness from beginning to end
+- 12:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/b3.png
+- 12:23 Bash: Deepen the hollows, cool the colours, look at key moments close up
+- 12:23 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/b4.png
+- 12:25 Bash: Add a cue printer, tune heat, list timelines
+- 12:26 Bash: Sync, patch the dry sheet, rebuild, list timelines
+- 12:27 Bash: See the current HoldPart to adapt the patch
+- 12:27 Bash: Adapt patch, rebuild, list timelines
+- 12:33 Bash: Hand in the engine additions; fix the bust; render it
+- 12:35 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/b56.png
+- 12:35 Bash: Check the tree's picture tool to adapt my patch
+- 12:36 Bash: Adapt the tool patch to the newest version, test in my copy
+
+**12:41** Now apply the tool patch to the tree while it still fits, and improve how the book treats the face of whoever is in it.
+- 12:42 Bash: Turn the victims so that their faces are seen, rebuild, render
+- 12:42 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/b7.png
+- 12:44 Bash: Give the casting its four parts; rebuild; render
+- 12:44 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/b7.png
+- 12:47 Bash: Let the victims look at whoever stands there; render likeness, railings, plates
+- 12:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/b11.png
+- 12:52 Bash: Run the station check for the wheel and the book
+- 12:52 Bash: Fix pins of missing limbs, check, and render four seeds side by side
+- 12:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/moulds/b13.png
+- 12:56 Bash: Sync, build against the newest shared files, hand in the first version of two stations
+- 13:06 Bash: Look at shared foundry pieces and the state of the build
+- 13:06 Bash: See how the house places my stations and what the plant code does with kept cubes
+- 13:07 Bash: Read how the house places the wall and how jobs are filled in
+- 13:07 Bash: See how the core fills a Job and what it says of the wall
+- 13:07 Bash: See how the house's ways find the sockets of stations
+- 13:07 Bash: See what is using the processor and whether my build is alive
+- 13:07 Bash: See which modules my copy really needs, to trim it
+- 13:07 Bash: Check the build, read the station list
+- 13:07 Bash: See what depends on what, to cut the copy down to my stations
+- 13:08 ToolSearch: {"query": "select:TaskStop"}
+- 13:08 Bash: See which modules can be left out of a slim copy
+- 13:08 TaskStop: {"task_id": "b8txaa78p"}
+- 13:08 Bash: Stop my slow build's successor plan: make a slim copy of the crate and build it
+- 13:12 Bash: See what throat.rs wants of the head machines
+- 13:12 Bash: Leave those lines out; build the slim copy
+- 13:16 Bash: Check both stations with the slim build and hand in the first version
+- 13:17 Bash: Read the wall's stub and the bench's signatures
+- 13:17 Bash: Read the shapes, arms and rig signatures
+- 13:17 Bash: Read the score's and phrases' signatures
+- 13:17 Bash: Read jobs, moods and minds as a station sees them
+- 13:17 Bash: Read deeds, effects, cues and how a block is held
+- 13:17 Bash: Read the materials and how the picture tool makes a cube of somebody
+- 13:17 Bash: List the helpers I made for the wheel, to use again
+- 13:17 Bash: Read the materials table and my hand and finger helpers
+- 13:17 Bash: Read how arms are put together
+- 13:17 Bash: Read spots, ways, arms, reach, poses
+- 13:17 Bash: Read the shared idle helpers, dice and the lists of sounds
+- 13:17 Bash: See how I did habits and notice for the book
+- 13:18 Bash: Read how acts of idleness are written
+- 13:18 Bash: Read again everything the design notes say about the Mason
+- 13:18 Bash: Read the two designs of the Mason in full and what the plan says of its ways
+- 13:18 Bash: See what the core and the courses do with the wall's sockets
+- 13:19 Bash: See whether faces in cubes can move their eyes
+- 13:19 Bash: See how the bridge draws those who are kept
+- 13:19 Bash: Read how faces get their looks and how a cube is made from a doll
+- 13:19 Bash: Read how the picture tool shows cubes, kept or held
+- 13:19 Bash: See how the game's picture shows whoever is kept in the wall
+- 13:19 Bash: Find where kept persons become puppets with a gaze
+- 13:19 Bash: See the state of the bridge's drawing of what is kept
+- 13:22 Bash: Read what the plant tells the wall, and how a cube leaves the press
+- 13:22 Bash: Read the plain station's doors and what the check asks
+- 13:22 Bash: Read the wall's offers and how a cube lies as it comes and goes
+- 13:22 Bash: Look at my palm helper, how the wheel's frame is made, and the phrases
+- 13:23 Bash: Read how spines, hoses and chains are laid
+- 13:23 Bash: Read the words of the score again, in full
+- 13:26 Bash: Read the kinds of motion, cords and spines
+- 13:26 Bash: Read how shapes are given to the bench: lofts, tapers, sheets, plates
+- 13:28 Bash: See how I used bare arms, rides and lamps before; and the outline of the wheel's score
+- 13:30 Bash: Move the palm helper to where the hand is made
+- 13:32 Bash: Write the wall: its lines, its places, and what it is made of
+- 13:35 Bash: Write the one astride: how it goes, lifts, turns, looks, knocks, greases, sucks
+- 13:37 Bash: Write the scores and habits of the wall, and build
+- 13:38 Bash: Mend the borrows, take in what the shared files want now, build
+- 13:39 Bash: Mend the rest and build again
+- 13:44 Bash: Render the first look at the wall when idle, in plain and in works light
+- 13:46 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/slim/s1.png
+- 13:46 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/slim/s2.png
+- 13:46 Bash: Print the timelines and check the wall
+- 13:46 Bash: Render one whole laying of a cube
+- 13:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/slim/s3.png
+- 13:49 Bash: Let the kept ones look where they are told, in my copy of the picture tool
+- 13:50 Bash: Take the size of the face from its skin, and build again
+
+**13:50** Now close-ups of the decisive moments of the wall.
+- 13:50 Bash: Render close-ups of greasing, reading, the hand and the shove
+- 13:50 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/slim/s4.png
+- 13:55 Bash: Clear the view onto the tray; look at the hand from below, and at a fetching

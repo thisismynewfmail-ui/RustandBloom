@@ -1,0 +1,20 @@
+# Diary: pages (somebody in a thing; the common ground of all that is made in the great works)
+
+Copy: S/copy/pages, made 29 Dec 16:55 from 8876fca. Brief: notes/metro/briefs/pages.md. Contract: 73_goods.md 2.0, 5, 6.
+
+* 16:55 Read: common, brief, 70, 71, decisions, 45, 73 whole, r_products. The tree is closed for the second upload (tb/only: porter intake locks heads); until it opens I read and write in my copy.
+* 17:05 The lead has given all the files (news 16:57). Read by now: every place in the core and the bridge that has to be touched (list below). What is decided:
+  * number on the carrier: `wrought: u32` in `Piece`, `Stack`, `Garment`, `Vehicle` (0 is left out of the save); furniture carries it as its `seed` / `make[2]`. `Stack::no()` answers for whichever carrier it is.
+  * `Society.wrought` (pages) and `Society.next_wrought` (never given twice); both left out of the save when there are none, so that old worlds grow by nothing.
+  * way E: `Berth::Wrought(no)`, `Droid.into = Some(no)`, no torso, no limbs, never a doll on the stage (like `Bagged`); where she is = whoever has it, else `page.last`.
+  * look round: near by twice a second spread over the steps, everything once a night. Twice: the farther one gets a page of its own with nobody in it. Nowhere two nights running: a head on the counter, page closed.
+  * order of writing: arms/piece (done) -> item, wardrobe, fleet, droid/mod -> wrought/{mod,wares,good,helps,whereis} -> the arms of Berth -> save -> tests -> first page of the book.
+* 17:26 Step 1 is WRITTEN in S/copy/pages (nothing compiled yet, the tree is closed): life/wrought/{mod,wares,good,whereis,helps,acts,words,tests}.rs, droid/wrought.rs (only the two colours so far), number on Stack/Garment/Piece/Vehicle, Droid.into, Berth::Wrought (18 places), Change::Wrought, Perch::Wrought, thirteen Cues with 260 lines, eleven things and four garments at the ends, ledger, save, the door asked at lock, rock, bench, wound, stair (Person::gait), armour, rain, dark, counter; Store and broker do not melt numbers; page of the book + README.
+  Next: as soon as tb/only is gone: `S/bin/handin pages "..."` until it compiles, then `S/bin/tb life::wrought docs ledger save body::wardrobe life::plaint life::item`. Meanwhile step 2 (droid/wrought.rs shape) in a lab of my own after S/motion/lab.
+18:24 Step 2: droid/wrought.rs draws all thirteen that are carried or worn, out of real limbs (engine: bit, laid, iron on the bench, eye, beads, plate, islands packed into one painting); six hands and thirteen sheets of a hundred looked at (shots/pages/*.png), lead told 18:06. bloom_arms: seventeenth maker Works (outside of Maker::ALL), parts/great.rs, of.rs, coats/works.rs. Bridge: goods.rs (note/seen/icon/tell/lying/hold/lamps/Lanterns), parts.rs draws things on the fitter's thread, cast.rs, play.rs (hand, icon, ground, use, brolly, stick), sim.rs, ask.rs. Core: wrought/uses.rs (the button, what they do unasked), plenty.rs page 'Great works', wrought/tried.rs (15 tests). NOTHING of it has been compiled but bloom_arms and droid/wrought.rs (lab): tb/only is still there. Next: how plates and helm are worn (bits on bones, no change to people's bodies), then the gate.
+
+## 18:59 (UTC)
+* The lead's four mends are done in droid/wrought.rs and bloom_arms/coats/works.rs (GREAT_IRON, _BRASS, _ZINC, _PIN, _HIDE, _WIRE): black iron, brass only as a collar, canes straight with a foot (labour: forearm on a shaft), sidearm hand clear, cord in the hair's colour (`wound`, `wound_on` follows the arm). Lab target now lies in S/pages_lab/target (not in the copy any more).
+* Dolls of what is made for `table`: `wares dolls <dir>` writes S/mill/wares/<kind>_<step>.doll.
+* Merged 97ddf25 (hands.rs: `deft` + `lent_a_hand`). Tree open since 18:46. FIRST handin with everything runs since 18:56 (S/pages_lab/handin.log); expect many errors, nothing of core and bridge has ever been compiled.
+* New since: ui/good_card.gd (card), hooks in screen/plenty/hud, `how_it_is`, `the_button`, studio mode=goods, words good= given= laid=, show_good, show_good_at, show_grown, good_roll, good_model, good_picture.

@@ -1,0 +1,9 @@
+Initialize godot-rust (API v4.6.stable.official, runtime v4.8.stable.official, safeguards balanced)
+ERROR: GDExtension configuration file must contain a "configuration/entry_symbol" key: 'res://bin/bloom.gdextension'.
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:318)
+ERROR: Can't open GDExtension dynamic library: 'res://bin/bloom.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:809)
+ERROR: Error loading extension: 'res://bin/bloom.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:339)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+

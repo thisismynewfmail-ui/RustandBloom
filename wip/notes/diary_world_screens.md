@@ -1,0 +1,321 @@
+# What world_screens said and did, in order (318 steps), until everything was paused on 28 December at 13:59
+
+**12:39** I'll start by reading the notes in full.
+- 12:39 Bash: List the notes folder with sizes
+- 12:39 Bash: Read the frame note
+- 12:39 Bash: Read the contract
+- 12:39 Bash: Read working rules, interfaces, left behind and sounds
+- 12:39 Bash: Read how to build a station and the flow note
+- 12:39 Bash: Read the Godot UI note
+- 12:39 Bash: Read the bridge note
+- 12:39 Bash: Read the Godot UI note, first part
+- 12:39 Bash: Read the Godot UI note, second part
+- 12:39 Bash: Read the bridge note, first part
+- 12:39 Bash: Read the bridge note, second part
+- 12:39 Bash: Read the bridge note, third part
+- 12:39 Bash: Read the bridge note, last part
+- 12:39 Bash: Read props and machines note, first part
+- 12:39 Bash: Read props note rest and list sections of 26 and 29
+- 12:39 Bash: Read live people note, first part
+- 12:39 Bash: Read live people note, rest
+- 12:39 Bash: Read head machines note sections 7 to 11
+- 12:40 Bash: List sections of head machines design note
+- 12:40 Bash: List sections of station books
+- 12:40 Bash: Read the copyist design
+- 12:40 Bash: Read book B's house rules, scales and counting-house
+- 12:40 Bash: Read book A's rules and ends of both books
+- 12:40 Bash: Look at repository state and mill related files
+- 12:40 Bash: Look at scratchpad tools
+- 12:40 Bash: Read life/mill/mod.rs
+- 12:40 Bash: Read life/mill/desk.rs
+- 12:40 Bash: Read life/mill/ask.rs, ledger.rs, look.rs
+- 12:40 Bash: Read life/mill/shop.rs, run.rs, lives.rs
+- 12:40 Bash: Read desk.rs first part
+- 12:40 Bash: Read desk.rs second part
+- 12:40 Bash: Read shop.rs
+- 12:40 Bash: Read look.rs, ledger.rs, run.rs, deeds.rs, routes.rs
+- 12:40 Bash: Read bloom_mill works.rs first part
+- 12:40 Bash: Read bloom_mill works.rs second part
+- 12:40 Bash: Read bloom_mill plan.rs
+- 12:40 Bash: Read bloom_mill station/mod.rs
+- 12:40 Bash: Read bloom_mill works.rs, middle
+- 12:40 Bash: List the public API of works.rs and flow.rs
+- 12:40 Bash: List Godot scripts
+- 12:40 Bash: Read the existing works page
+- 12:41 Bash: Read yard page and droid page base class
+- 12:41 Bash: Read screen base class
+- 12:41 Bash: Read the UI brushes
+- 12:41 Bash: Read UI brushes, part 2
+- 12:41 Bash: Read UI brushes, part 3
+- 12:41 Bash: Read droid card and leaf
+- 12:41 Bash: Read showroom and another pages
+- 12:41 Bash: Show recently modified source files
+- 12:41 Bash: Read life/mill/ask.rs
+- 12:41 Bash: Read life/mill/talk.rs
+- 12:41 Bash: Read life/mill/crew.rs and taste.rs
+- 12:41 Bash: Show recently modified source files with times
+- 12:41 Bash: Read crew.rs first part
+- 12:41 Bash: Read taste.rs and beginning of victims.rs
+- 12:41 Bash: Show recent commits and busy processes
+- 12:41 Bash: Look at the bridge file list and registry of screens
+- 12:41 Bash: List android bridge functions
+- 12:42 Bash: List the mill scratch folders
+- 12:42 Bash: Search for the plant builder's drafts
+- 12:42 Bash: Read the plant builder's draft of run.rs
+- 12:42 Bash: Read the rest of the plant builder's draft and neighbours' folders
+- 12:42 ListAgents: {}
+- 12:42 Bash: Look at what opens pages
+- 12:42 Bash: Find where works pages get opened
+- 12:42 Bash: Read civ/own/mill.rs
+- 12:42 Bash: Read the building's numbers and courses
+- 12:43 Bash: Read flow.rs structures and controls
+- 12:43 Bash: Read what stations offer
+- 12:43 Bash: Read begin, leaves, over, taken
+- 12:43 Bash: List all options of all stations
+- 12:43 Bash: Read the options list
+- 12:43 Bash: Read copyist bridge and core API
+- 12:43 Bash: Check disk space and start a library build for my play folder
+- 12:43 Bash: Read how the talk window handles the camera
+- 12:43 Bash: See how pages keep the edges and how the camera is steered
+- 12:43 Bash: Read the interface documentation
+- 12:43 Bash: Read the extending guide
+- 12:43 Bash: Look at the kinds of paper
+- 12:43 Bash: Look at how papers are drawn
+- 12:43 Bash: See how items carry text
+- 12:43 Bash: Find how paper in the hand is read
+- 12:43 Bash: Look at papers.rs
+- 12:43 Bash: Check the library build
+- 12:44 Bash: Look at how text is bound to things
+- 12:44 Bash: Look at bind_text and at printed answers of the question post
+- 12:44 Bash: Search for the text binding functions
+- 12:44 Bash: See how pages.gd shows a paper
+- 12:44 Bash: List the helper tools
+- 12:44 Bash: See the end of the furniture table
+- 12:44 Bash: Read the building's draft of the street floor
+- 12:44 Bash: Check builds and the plant's files
+- 12:44 Bash: See how windows are shown in the studio
+- 12:44 Bash: Find the newest library and test results
+- 12:45 Bash: Lay out a private copy of the project to try pages in
+- 12:45 Bash: Try the studio once in the private copy
+- 12:47 Bash: Check controller support and key commands
+- 12:47 Bash: Read how somebody is taken in at the yard
+- 12:48 Bash: List functions about trade in androids and parts
+- 12:48 Bash: Read the yard's trade with the player
+- 12:48 Bash: Read what is for sale and how it is bought
+- 12:48 Bash: Read the android bridge helpers
+- 12:48 Bash: Read the android bridge's trade functions
+- 12:48 Bash: Read talk.rs first part
+- 12:48 Bash: List topics of the words there are
+- 12:48 Bash: Look for existing pictures of the windows
+- 12:49 Read: /home/user/RustandBloom/docs/img/android_yard.jpg
+- 12:49 Read: /home/user/RustandBloom/docs/img/android_bench.jpg
+- 12:49 Bash: List screens pictures
+- 12:49 Read: /tmp/claude-0/s/988394540130/scratchpad/screens/pic/w_yard.png
+- 12:49 Read: /tmp/claude-0/s/988394540130/scratchpad/screens/pic/w_mend.png
+- 12:49 Bash: See how windows were mocked before
+- 12:49 Bash: Read the mock world script
+- 12:49 Bash: Read the live session tools and the rest of the mock world
+- 12:49 Bash: List script classes and prepare the mock folder
+- 12:50 Bash: List plates, painted and flat icons
+- 12:50 Bash: Look at the metal plates' definition
+- 12:51 Write: /home/user/RustandBloom/godot/scripts/ui/works_iron.gd
+- 12:52 Write: /home/user/RustandBloom/godot/scripts/ui/works_page.gd
+- 12:52 Bash: Check builds; see how the game photographs pages
+- 12:53 Write: /home/user/RustandBloom/godot/scripts/ui/works_desk.gd
+- 12:53 Bash: Build the mock setup and photograph the desk page
+- 12:58 Bash: Rework the mock runner and photograph the desk
+- 12:59 Bash: Fix the script, check it, and photograph again
+- 13:04 Bash: Run the mock with timing prints
+- 13:09 Bash: Run the mock in the background with line-buffered output
+- 13:10 Bash: Look at helper functions for the desk
+- 13:10 Bash: Look at the rest of crew.rs
+- 13:10 Bash: Read kindness, guests, and the lever in crew.rs
+- 13:10 Bash: See how the mock is getting on
+- 13:10 Bash: See what the mock is waiting for
+- 13:10 Bash: See how the processor is shared
+- 13:10 Bash: Look at the xvfb wrapper and give my run a normal share
+- 13:11 Bash: Wait for the pictures
+- 13:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/desks/pics/desk_a.png
+- 13:12 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/desks/pics/desk_b.png
+- 13:12 Bash: Look at the mirror camera
+- 13:13 Bash: Rework the desk's layout and check the scripts
+- 13:14 Bash: Look at speech and creative mode in the core
+- 13:14 Bash: Read the stage half of talk.rs
+- 13:14 Bash: Read the new mod.rs first part
+- 13:14 Bash: Read routes.rs first part
+- 13:14 Bash: Read routes.rs second part
+- 13:14 Bash: Read mod.rs second part
+- 13:15 Bash: Read look.rs
+- 13:15 Bash: Read the landed run.rs
+- 13:15 Bash: Read the rest of run.rs and list the functions of the new files
+- 13:15 Bash: Read the flow's idle rule, letting down, and the levers
+- 13:15 Bash: Start a new library build and look at the stage builder's bridge file
+- 13:16 Bash: Look up small helpers I need
+- 13:16 Bash: See test helpers and the keepers' words
+- 13:16 Bash: Read how a job ends and how limbs wear
+- 13:16 Bash: Look up bystanders and tones, and check the build
+- 13:16 Bash: Look up the stage's own fields
+- 13:18 Write: /home/user/RustandBloom/rust/crates/bloom_core/src/life/mill/own_hands.rs
+- 13:18 Bash: Look at how papers are built as furniture
+- 13:19 Bash: See how the new works furniture is used
+- 13:19 Bash: Read the verbs and what furniture opens
+- 13:19 Bash: See the state of the works module and the build
+- 13:19 Bash: See the tree's state and the notes
+- 13:19 Bash: Read the new note of what was asked for
+- 13:19 Bash: See who is compiling now
+- 13:19 Bash: Check the names my file leans on
+- 13:19 Bash: Read the rest of the works' own module file
+- 13:19 Bash: See what furniture the new house has
+- 13:19 Bash: Look at how paper goods are stored
+- 13:20 Bash: Read the building's main file
+- 13:20 Bash: Read the course file of the building
+- 13:20 Bash: See the posts of both houses
+- 13:20 Bash: Re-read the build wrappers and the ear
+- 13:20 Bash: Read the meaning of a furniture line
+- 13:20 Bash: Read the macro and the tests of the furniture
+- 13:20 Bash: See who goes through all furniture kinds
+- 13:20 Bash: Re-read the first part of the intake's own rules
+- 13:20 Bash: Re-read the rules of giving up, finding and having back
+- 13:20 Bash: Read the second half of the intake's rules
+- 13:20 Bash: Re-read the store's rules
+- 13:20 Bash: List what the old yard page asks of the bridge
+- 13:20 Bash: See how haggling is done elsewhere
+- 13:20 Bash: Read the haggling rules
+- 13:21 Bash: Read the old yard's rules
+- 13:21 Bash: Read how things are sold to a yard now
+- 13:21 Bash: Re-read how somebody comes in over the scales
+- 13:21 Bash: Read what the scales do with whoever is called up
+- 13:21 Bash: Read how one buys an android from a house
+- 13:21 Bash: Read the choices of the scales and list the stations
+- 13:21 Bash: Re-read the plan of the houses
+- 13:22 Bash: Read what the clerk is asked and how somebody is handed over
+- 13:22 Bash: Read errands, what comes next, and rebuilding
+- 13:22 Bash: Read the wall of drums' choices and the letters
+- 13:22 Bash: See what creative mode does with money and leave
+- 13:22 Bash: See who else uses the clerk and the ledger
+- 13:22 Bash: See how the pages treat creative mode
+- 13:22 Bash: Re-read what the player can already say at the counters
+- 13:22 Bash: See how written papers are read and laid down
+- 13:22 Bash: See the kinds of leaf the reading page knows
+- 13:23 Bash: Read the ledger file
+- 13:23 Bash: See how the list of prices is written and how papers are filled
+- 13:23 Bash: Read the list of prices on the wall
+- 13:23 Bash: List the topics there are words for
+- 13:23 Bash: Read levers, hours and the board of kilos
+- 13:24 Bash: Re-read how a job begins
+- 13:24 Bash: Re-read what is told to whoever draws it
+- 13:24 Bash: Re-read how a hand's humour reaches a job
+- 13:24 Bash: Read what is remembered about whoever pulled a lever
+- 13:25 Write: /home/user/RustandBloom/rust/crates/bloom_core/src/life/mill/slips.rs
+- 13:25 Bash: See what can be said of somebody's looks
+- 13:25 Bash: Look up score lengths, tracks and mains
+- 13:26 Bash: Re-read tokens, places and mains of the flow
+- 13:26 Bash: Look up the shop's money functions
+- 13:28 Write: /home/user/RustandBloom/rust/crates/bloom_core/src/life/mill/wall.rs
+- 13:28 Bash: Look up what is paid for parts and by whom
+- 13:28 Bash: Look up goods of metal and what fits whom
+- 13:29 Bash: See how haggling and dropping things work elsewhere
+- 13:29 Bash: Read the rules of fitting a part
+- 13:29 Bash: Find the rule that says whether a part goes on somebody
+- 13:29 Bash: See how a likeness is made and how long an arm is
+- 13:30 Write: /home/user/RustandBloom/rust/crates/bloom_core/src/life/mill/bargain.rs
+- 13:31 Bash: Check the names of seats and slots
+- 13:31 Bash: Tidy my files and find the places where they hook in
+- 13:31 Bash: See the new dials somebody has put in
+- 13:31 Bash: Hook my files into the works
+- 13:31 Bash: Learn how papers are modelled
+- 13:31 Bash: See the textures of paper and the tests a new thing has to pass
+- 13:32 Bash: Write the paper as furniture and add it to the table
+- 13:32 Bash: Hook the paper into the pen, and the form into the scales
+- 13:33 Bash: Hand out tickets everywhere and read how pages are opened
+- 13:33 Bash: See what the building's builder furnishes the rooms with
+- 13:33 Bash: Check on the builds
+- 13:33 Bash: Read how the building is to be furnished
+- 13:33 Bash: See what failed last and queue a check of the core
+- 13:33 Bash: Find everything that opens the old yard page
+- 13:33 Bash: Read how a talk's upshot opens pages
+- 13:33 Bash: Read how a thing's verbs are drawn up and the test of what opens what
+- 13:33 Bash: See how the copying page is opened today
+- 13:33 Bash: Check the builds and read the copying page
+- 13:34 Bash: Route the works' furniture to the new pages
+- 13:34 Bash: Give the desk a verb of its own and route it through the bridge
+- 13:34 Bash: Check the queue of builds
+- 13:34 Bash: Read the bridge's helpers for android pages
+- 13:34 Bash: Re-read my desk page to match its keys
+- 13:34 Bash: Read how goods and people are turned into dictionaries
+- 13:36 Bash: Write the bridge for the works' pages
+- 13:36 Bash: See how somebody's look is made, for the trying-on
+- 13:36 Bash: Finish the bridge and add the dials and the envelope
+- 13:37 Bash: See whether what is ticked has any effect later on
+- 13:37 Bash: Let the envelope do something, and re-read the page's base
+- 13:37 Bash: List the brushes and the window kit
+- 13:37 Bash: Re-read my brushes and the shared ones
+- 13:37 Bash: Check the builds and re-read the android pages' base
+- 13:38 Bash: Write the page of the Intake
+- 13:39 Bash: Add paper brushes
+- 13:39 Bash: See how a doll is shown on a page
+- 13:40 Bash: Write the page of the Store
+- 13:40 Bash: See what does not compile in the core
+- 13:40 Bash: Check which of my small edits are still there
+- 13:40 Bash: Put my lost line back and fix the first errors
+- 13:41 Bash: Fix the errors, add two bridge calls, and queue another check
+- 13:43 Bash: Write the drawing of the house and the counting-house page
+- 13:43 Bash: Parse the new pages and look at my stand-in world
+- 13:45 Bash: Write canned answers for the other pages and photograph all of them
+- 13:46 Bash: See how the other tests set up a works to stand in
+- 13:46 Bash: Check the pictures and the build
+- 13:46 Bash: See how a stage is set up in these tests
+- 13:46 Bash: Fix the last borrow and read the stage helper
+- 13:46 Bash: See who changed my file, and the errors of the mock run
+- 13:47 Bash: List the painted icons and pictograms there are
+- 13:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/desks/pics/desk_c.png
+- 13:47 Bash: Find the names of the painted icons
+- 13:47 Bash: Fix the dockets, and list the icons
+- 13:47 Bash: Use icons that exist
+- 13:50 Bash: Write the tests for everything one can do there
+- 13:50 Bash: Learn how a test brings somebody onto the stage
+- 13:50 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/desks/pics/intake_a.png
+- 13:50 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/desks/pics/store_a.png
+- 13:50 Bash: Improve both counters after looking at them
+- 13:51 Bash: Fix the keys' colours and the tests' helpers
+- 13:51 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/desks/pics/tally_a.png
+- 13:51 Bash: See the last error and queue another check
+- 13:51 Bash: Prepare the black house's pictures and read how a leaf is shown
+- 13:51 Bash: Draw the works' papers in the hand of whoever reads them
+- 13:54 Bash: Register the pages in the game and read what used the old one
+- 13:54 Bash: Point the soak, the windows and the help at the new pages
+- 13:54 Bash: Rewrite the drill of the yard for the new pages
+- 13:54 Bash: Remove the old page, check the build, and photograph the black house in a small window
+- 13:54 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/desks/pics/tally_b.png
+- 13:54 Bash: Open the counters' pages from talk, and read the map page
+- 13:55 Bash: Check builds and pictures
+- 13:55 Bash: See where a visitor's floor is noted and how the map's panel works
+- 13:55 Bash: Read how the map lays out its panels, and where visitors are noted
+- 13:55 Bash: See where there is room on the map
+- 13:55 Bash: Put the floors of a works one knows on the map
+- 13:56 Bash: Find the nearest works for the map, and look at the build
+- 13:56 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/desks/pics/k_desk.png
+- 13:56 Bash: Read how labels are fitted
+- 13:56 Bash: Break long words on the plates, and check the queue
+- 13:56 Bash: Re-read what the copyist's form is to be
+- 13:56 Bash: Read the rest of the copying page
+- 13:56 Bash: See what the copyist's own rules already have to be said
+- 13:57 Bash: Read where a copy can be ordered
+- 13:57 Bash: See how the house begins a copy, and what the form's page finds
+- 13:57 Bash: Let the player's lever at the copyist do what the house's does
+- 13:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/desks/pics/k_intake.png
+- 13:57 Bash: Say on the form when one has not got the money, and give the copyist's desk its form
+- 13:57 Bash: Look at the builds again
+- 13:57 Bash: See which build is running and whether it has my bridge file
+- 13:57 Bash: Look at the running game that takes orders
+- 13:57 Bash: See the picture tool and the words the game takes
+- 13:58 Bash: Set up a running game of my own that takes orders
+- 13:58 Bash: Hand the docket over, take the ticket in, and offer names to whoever has no letters
+- 13:58 Bash: Let one talk to her while it is being done
+- 13:58 Bash: See which offers the house itself would not take up
+- 13:59 Bash: Say what is against it where the machine itself would
+- 13:59 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/desks/pics/k_tally.png
+- 13:59 Bash: See what is compiling and who holds the turn
+- 13:59 Bash: Tell where one stands at a desk, and write the first orders for the running game
+- 13:59 Bash: Remove the old yard's bridge functions, which nothing calls any more
+- 13:59 Bash: Tidy what the removal leaves behind

@@ -1,0 +1,17 @@
+extends RefCounted
+var d: Node
+var game: Node
+var w: BloomWorld
+var f: RefCounted
+func run(drill: Node, g: Node) -> void:
+	d = drill
+	game = g
+	w = g.world
+	if not game.has_meta("film_lib"):
+		var s := GDScript.new()
+		s.source_code = FileAccess.get_file_as_string("/tmp/claude-0/s/988394540130/scratchpad/double/film_lib.gd")
+		s.reload()
+		game.set_meta("film_script", s)
+		game.set_meta("film_lib", s.new(d, g))
+	f = game.get_meta("film_lib")
+	await go()

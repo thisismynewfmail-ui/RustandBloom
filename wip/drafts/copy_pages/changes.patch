@@ -1,0 +1,310 @@
+diff --git a/rust/crates/bloom_core/src/droid/wrought.rs b/rust/crates/bloom_core/src/droid/wrought.rs
+index bf11307..efe8d99 100644
+--- a/rust/crates/bloom_core/src/droid/wrought.rs
++++ b/rust/crates/bloom_core/src/droid/wrought.rs
+@@ -1309,7 +1309,7 @@ fn sidearm(w: &mut Work) {
+         });
+     }
+     // (of what stands over some wrists like a roof the hood knows nothing)
+-    let up = Vec3::new(wrist.x, top_of(&q, to, wrist, 0.012 * big, 0.016 * big).min(wrist.y + q.thick + 0.016 * big), wrist.z);
++    let up = Vec3::new(wrist.x, top_of(&q, to, wrist, 0.012 * big, 0.016 * big).min(wrist.y + 0.024 * big + 0.004), wrist.z);
+     if w.at(2) {
+         // ---- a hood over the bent wrist, no wider than that, and on it the eye
+         w.b.cube([wrist.x * T, up.y * T + 0.22, wrist.z * T - 0.5 * big], [1.9 * big, 0.55, 3.2 * big], k.trim);
+diff --git a/rust/crates/bloom_core/src/life/face.rs b/rust/crates/bloom_core/src/life/face.rs
+index d4dd2bd..e024188 100644
+--- a/rust/crates/bloom_core/src/life/face.rs
++++ b/rust/crates/bloom_core/src/life/face.rs
+@@ -114,6 +114,8 @@ impl Stage {
+                 (n.company, n.fun) = ((n.company + 0.05).min(1.0), (n.fun + 0.015).min(1.0));
+             }
+         }
++        // (and it is what whoever is in a thing waits for)
++        if t.said.len() > t.kept { if let Some(no) = self.soc.made_into(t.with).map(|w| w.no) { self.soc.a_word_for(no) } }
+         t.kept = t.said.len();
+     }
+ 
+diff --git a/rust/crates/bloom_core/src/life/wrought/acts.rs b/rust/crates/bloom_core/src/life/wrought/acts.rs
+index d3c59e5..a6c90b0 100644
+--- a/rust/crates/bloom_core/src/life/wrought/acts.rs
++++ b/rust/crates/bloom_core/src/life/wrought/acts.rs
+@@ -9,7 +9,7 @@ use crate::life::hands::Then;
+ use crate::life::item::{CELL, HAND_LANTERN, OIL, WEAR0, WIRE};
+ use crate::life::person::Voice;
+ use crate::life::plaint::Cue;
+-use crate::life::stage::{Event, Stage};
++use crate::life::stage::{Event, Noise, Plea, Stage};
+ use glam::Vec3;
+ use rustc_hash::FxHashMap;
+ 
+@@ -53,7 +53,16 @@ pub struct Unsaid {
+     /// when somebody next knocks in a chest; and the clock, the last time that anybody looked at it
+     pub(super) knocks: f32,
+     pub(super) clock: f64,
++    /// how whoever has it had it when anybody last looked, and how often it had been used by then
++    how: FxHashMap<u32, (Kept, u32)>,
++    /// who is calling out because she has been taken from somebody, and until when
++    cries: Vec<(u32, f32)>,
++    /// on what the player's hand lies, and for how long
++    pub(super) laid: (u32, f32),
+ }
++/// Where whoever has one of them has it.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Kept { Away, Hand, Worn, Lying }
+ impl Unsaid {
+     /// Has nobody spoken of that one for so long? From now on somebody has.
+     pub(super) fn told(&mut self, who: Id, now: f32, secs: f32) -> bool {
+@@ -151,14 +160,90 @@ impl Stage {
+             return;
+         }
+         let now = self.soc.clock.t;
++        // (not theirs, and nobody has given it to them: she calls out, for eight seconds, and says so)
++        if self.taken_from(who, to).is_some() {
++            self.unsaid.cries.push((no, self.time + 8.0));
++            let text = words::TAKEN[(whereis::chance(self.soc.seed, no, now, 0x7A4E) * words::TAKEN.len() as f32) as usize % words::TAKEN.len()];
++            let at = self.where_is_it(no).map_or(self.you.pos, |q| q.0);
++            self.is_heard(no, who, to, at, text.to_string(), 0.9);
++            return;
++        }
+         let by = self.soc.page(no).map_or(0, |w| w.by);
+         // (whoever gave them up, and has them in their hand now for the first time)
+         let known = self.soc.p(who).tie(to).is_some_and(|t| t.known > 0.05);
+-        let why = Some(if to == by && by != 0 && from != by { Cue::Named } else { Cue::Handed });
++        // (and out of the hands of somebody she has been with for a while: then she is lent, as far as she can tell)
++        let from_a_friend = from != 0 && from != who && self.soc.p(who).tie(from).is_some_and(|t| t.known > 0.3);
++        let why = Some(if to == by && by != 0 && from != by { Cue::Named } else if from_a_friend { Cue::Lent } else { Cue::Handed });
+         self.soc.p_mut(who).tie_mut(to, now).known += if known { 0.0 } else { 0.02 };
+         self.unsaid.due.insert(no, (why, to, now + 30.0));
+     }
+ 
++    /// Whose she is, if that is not whoever has her, and they are somebody who can still be called.
++    fn taken_from(&self, who: Id, by: Id) -> Option<Id> {
++        let own = self.soc.p(who).droid.as_deref().map_or(0, |d| d.owner);
++        (own != 0 && by != 0 && own != by && own != who && self.soc.people.get(own as usize).is_some_and(|q| q.alive()) && !self.soc.too_young(own)).then_some(own)
++    }
++    fn how_they_have_it(&self, no: u32, by: Id) -> Kept {
++        if by == 0 { return Kept::Lying }
++        let q = self.soc.p(by);
++        if q.wear.items.iter().any(|g| g.wrought == no) { return Kept::Worn }
++        let out = if by == PLAYER {
++            q.bag.slots.get(self.you.slot).and_then(|s| s.as_ref()).is_some_and(|s| s.no() == no)
++        } else {
++            self.get(by).is_some_and(|a| q.bag.iter().chain(q.hand.iter()).any(|s| s.no() == no && a.hold.contains(&s.id)))
++        };
++        if out { Kept::Hand } else { Kept::Away }
++    }
++    /// She says something, wherever she is: out of one's own hand or bag there is nobody to be seen who says it.
++    pub(super) fn is_heard(&mut self, no: u32, who: Id, by: Id, at: Vec3, text: String, loud: f32) {
++        self.unsaid.hush = 3.4 + text.chars().count() as f32 * 0.052;
++        if by == PLAYER {
++            let now = self.soc.clock.t;
++            self.soc.p_mut(who).keep_word(now, Voice::Them, text.clone());
++            self.events.push(Event::Call { whose: who, at: at + Vec3::Y * 1.1, text, loud });
++        } else {
++            self.speak_from(who, by, at + Vec3::Y * 1.1, text, loud);
++        }
++    }
++    /// What has been done with it since anybody last looked is an occasion to say something; and so is somebody there whom she had lived with.
++    fn notices(&mut self, no: u32, who: Id, by: Id, at: Vec3) {
++        let (is, uses) = (self.how_they_have_it(no, by), self.soc.page(no).map_or(0, |w| w.uses));
++        let (was, had) = self.unsaid.how.insert(no, (is, uses)).unwrap_or((is, uses));
++        let now = self.soc.clock.t;
++        let seed = self.soc.seed;
++        let p = |k: i64| whereis::chance(seed, no, now, k);
++        let mut why = match (was, is) {
++            (a, Kept::Worn) if a != Kept::Worn => Some((Cue::Worn, by)),
++            (Kept::Hand, Kept::Away) if p(0x71) < 0.3 => Some((Cue::PutAway, by)),
++            _ if uses > had && p(0x72) < 0.12 => Some((Cue::Used, by)),
++            _ => None,
++        };
++        if why.is_none() && matches!(is, Kept::Hand | Kept::Worn) {
++            let her = self.soc.p(who);
++            let old = self.live.iter().flatten().filter(|a| a.id != by && (a.pos - at).length() < 9.0).find(|a| her.tie(a.id).is_some_and(|t| t.known > 0.45)).map(|a| a.id);
++            why = old.filter(|i| !self.soc.too_young(*i) && self.unsaid.told(*i ^ 0x4B1D_0000, self.time, 900.0)).map(|i| (Cue::Kin, i));
++        }
++        if let Some((c, to)) = why { self.unsaid.due.entry(no).or_insert((Some(c), to, now + 15.0)); }
++    }
++    /// Whoever has been taken from somebody, and sees them there, calls them by their name, once a minute; unless she would rather stay where she is.
++    fn calls_for_whose_she_is(&mut self, no: u32, who: Id, by: Id, at: Vec3) -> Option<String> {
++        let own = self.taken_from(who, by)?;
++        if !matches!(self.how_they_have_it(no, by), Kept::Hand | Kept::Worn) || (self.get(own)?.pos - at).length() > 12.0 {
++            return None;
++        }
++        let like = |i: Id| self.soc.p(who).tie(i).map_or(0.0, |t| t.like);
++        if like(by) > like(own) + 0.2 || !self.unsaid.told(u32::MAX - no, self.time, 60.0) {
++            return None;
++        }
++        self.noises.push(Noise { at: at + Vec3::Y, loud: 14.0, by: who, dire: false, plea: Plea::Help });
++        let (whose, own) = (self.soc.p(own).given.clone(), self.soc.p(who).given.clone());
++        Some(match (whereis::chance(self.soc.seed, no, self.soc.clock.t, 0x0E11) * 3.0) as u8 {
++            0 => format!("{whose}! Here! It is {own}!"),
++            1 => format!("There is {whose}. {whose}! They have got me, over here!"),
++            _ => format!("{whose}! It is me. I did not go by myself."),
++        })
++    }
++
+     /// One step of all of those near by who are awake in something: the lights that are carried, and one at a time has something to say.
+     pub(super) fn they_go_on(&mut self, dt: f32, turn: u32) {
+         self.unsaid.hush -= dt;
+@@ -172,8 +257,11 @@ impl Stage {
+             let (_, no, text) = self.unsaid.late.swap_remove(i);
+             self.says_in_ones_ear(no, text, 0.3);
+         }
+-        if self.unsaid.hush > 0.0 || self.you.in_talk {
+-            return;
++        // ---- whoever has just been taken from somebody calls out
++        let time = self.time;
++        self.unsaid.cries.retain(|c| c.1 > time);
++        for no in self.unsaid.cries.iter().map(|c| c.0).collect::<Vec<_>>() {
++            if let (Some((at, _)), Some(who)) = (self.where_is_it(no), self.soc.soul_of(no)) { self.noises.push(Noise { at: at + Vec3::Y, loud: 16.0, by: who, dire: false, plea: Plea::Help }) }
+         }
+         // ---- whoever is within earshot
+         let here = self.you.pos;
+@@ -191,6 +279,14 @@ impl Stage {
+         }
+         v.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+         v.truncate(8);
++        for (_, no, who, by, at) in v.iter().copied() { self.notices(no, who, by, at) }
++        if self.unsaid.hush > 0.0 || self.you.in_talk {
++            return;
++        }
++        if let Some((no, who, by, at, text)) = v.iter().copied().find_map(|(_, no, who, by, at)| self.calls_for_whose_she_is(no, who, by, at).map(|t| (no, who, by, at, t))) {
++            self.is_heard(no, who, by, at, text, 0.9);
++            return;
++        }
+         let now = self.soc.clock.t;
+         self.unsaid.due.retain(|_, d| d.2 > now);
+         for (_, no, who, by, at) in v {
+@@ -208,15 +304,7 @@ impl Stage {
+                 continue;
+             }
+             let Some(text) = self.soc.what_it_says(no, why, to) else { continue };
+-            let secs = 0.9 + text.chars().count() as f32 * 0.052;
+-            self.unsaid.hush = secs + 2.5;
+-            if by == PLAYER {
+-                // (from one's own bag, or one's own hand: there is nobody to be seen who says it)
+-                self.soc.p_mut(who).keep_word(now, Voice::Them, text.clone());
+-                self.events.push(Event::Call { whose: who, at: at + Vec3::Y * 1.1, text, loud: 0.45 });
+-            } else {
+-                self.speak_from(who, by, at + Vec3::Y * 1.1, text, 0.4);
+-            }
++            self.is_heard(no, who, by, at, text, if by == PLAYER { 0.45 } else { 0.4 });
+             break;
+         }
+     }
+diff --git a/rust/crates/bloom_core/src/life/wrought/tried.rs b/rust/crates/bloom_core/src/life/wrought/tried.rs
+index e451132..fbbfe1c 100644
+--- a/rust/crates/bloom_core/src/life/wrought/tried.rs
++++ b/rust/crates/bloom_core/src/life/wrought/tried.rs
+@@ -284,6 +284,32 @@ fn whoever_has_plenty_of_everything_has_these_too() {
+     assert!(st.help_yourself(&row.sample(0), 1, None).is_err());
+ }
+ 
++/// Whoever is out of doors in the dark has it in their hand, whoever is in the rain is under it, and whoever is lame leans on it; and it goes back into the bag when their hands are wanted. Nobody has told
++/// them to, and it is the same thing that does the same for the player.
++#[test]
++fn townspeople_take_out_what_they_have_when_it_is_wanted() {
++    let mut st = stage();
++    let v = grown(&st.soc, 1)[0];
++    let of: Vec<u32> = ["lantern", "brolly", "stick"].into_iter().map(|k| made(&mut st.soc, k, Class::Basic, v).0).collect();
++    let mut a = Live::new(v, Vec3::new(4.0, 64.0, 4.0), 0.0, 1.7, 3);
++    let day = (st.soc.clock.t / DAY).floor() * DAY;
++    let mut has = |st: &mut Stage, hour: f64, rain: f32| -> u16 {
++        (st.soc.clock.t, st.soc.rain) = (day + hour * HOUR, rain);
++        st.takes_out_what_it_is_for(&mut a);
++        a.hold[1]
++    };
++    assert_eq!((has(&mut st, 12.0, 0.0), has(&mut st, 23.0, 0.0), has(&mut st, 12.0, 0.0)), (0, HAND_LANTERN, 0));
++    assert_eq!((has(&mut st, 12.0, 1.0), has(&mut st, 23.0, 1.0)), (BROLLY, BROLLY));
++    assert!(st.soc.page(of[0]).is_some_and(|w| w.set == 2) && st.soc.page(of[1]).is_some_and(|w| w.set == 2));
++    let mut r = Rng::new(9);
++    st.soc.p_mut(v).hurt(crate::life::med::Part::ShinR, item::How::Crush, 60.0, 0.0, &mut r);
++    assert!(st.soc.p(v).own_gait() < 0.8 && has(&mut st, 12.0, 0.0) == item::WALKING_STICK);
++    // ---- with something else to do there is nothing in their hand
++    a.act = crate::anim::clip::Act::PickUp;
++    st.takes_out_what_it_is_for(&mut a);
++    assert_eq!(a.hold[1], 0);
++}
++
+ /// Nothing, as long as there is nothing to say; and how many days are left, what it wants, and whether anybody is at home.
+ #[test]
+ fn its_card_says_how_it_is_with_it() {
+@@ -313,3 +339,26 @@ fn whoever_is_not_willing_does_what_the_iron_does() {
+     assert_eq!(st.soc.page(no).map(|w| w.set), Some(1), "a lamp is a lamp");
+     assert!(st.soc.p(PLAYER).bag.slots[0].as_ref().is_some_and(|s| s.id == HAND_LANTERN));
+ }
++
++/// What it costs to look round, with a hundred and twenty people about and forty of these things among them; for whoever wants to know (`-- --ignored --nocapture what_it_costs`).
++#[test]
++#[ignore]
++fn what_it_costs_to_look_about() {
++    let mut st = stage();
++    let v = grown(&st.soc, 120);
++    let kinds = WARES.iter().filter(|w| matches!(w.goes, Goes::Thing(_) | Goes::Worn(_) | Goes::Arm(_)));
++    for (i, w) in kinds.cycle().take(40).enumerate() { made(&mut st.soc, w.id, Class::ALL[i % 4], v[i]); }
++    for (i, id) in v.iter().enumerate() { beside(&mut st, *id, Vec3::new(4.0 + (i % 12) as f32 * 1.5, 64.0, 4.0 + (i / 12) as f32 * 1.5)) }
++    in_hand(&mut st, "lantern", Class::Nandroid);
++    let (mut all, mut worst) = (0.0f64, 0.0f64);
++    for _ in 0..2000 {
++        st.time += 0.05;
++        let t = std::time::Instant::now();
++        st.look_about_for_them(0.05);
++        let us = t.elapsed().as_secs_f64() * 1e6;
++        (all, worst) = (all + us, worst.max(us));
++        st.events.clear();
++    }
++    println!("{:.1} us a step, {worst:.0} at the worst; there are twenty steps in a second", all / 2000.0);
++    assert!(all / 2000.0 < 500.0);
++}
+diff --git a/rust/crates/bloom_core/src/life/wrought/uses.rs b/rust/crates/bloom_core/src/life/wrought/uses.rs
+index 018c044..3946535 100644
+--- a/rust/crates/bloom_core/src/life/wrought/uses.rs
++++ b/rust/crates/bloom_core/src/life/wrought/uses.rs
+@@ -15,6 +15,7 @@ use crate::life::hands::{Aim, Then, Verb};
+ use crate::life::item::{self, Med, Skill, What, BROLLY, HAND_LANTERN, LATCHKEY, LODESTAR, STITCH, VALUER, WALKING_STICK};
+ use crate::life::live::{dir_of, wrap, Live, React};
+ use crate::life::mind::Goal;
++use crate::life::plaint::Cue;
+ use crate::anim::Stance;
+ use crate::life::stage::{Event, Stage};
+ use crate::life::talk::compass;
+@@ -380,6 +381,9 @@ impl Stage {
+         let me = self.soc.p(PLAYER);
+         let held = me.bag.slots.get(self.you.slot).and_then(|s| s.as_ref()).filter(|s| s.no() != 0).map(|s| (s.id, s.no()));
+         let helm = me.wear.items.iter().find(|g| g.wrought != 0 && g.def().id == "hindsight").map(|g| g.wrought);
++        // (a hand laid on it for two seconds is as good as a word)
++        self.unsaid.laid = match held { Some((_, no)) if no == self.unsaid.laid.0 => (no, self.unsaid.laid.1 + dt), Some((_, no)) => (no, 0.0), None => (0, 0.0) };
++        if self.unsaid.laid.1 >= 2.0 { self.soc.a_word_for(self.unsaid.laid.0) }
+         match held {
+             Some((HAND_LANTERN, no)) => self.a_lantern_looks_about(no),
+             Some((LODESTAR, no)) => {
+@@ -416,6 +420,9 @@ impl Stage {
+             let to = if will > 0.62 { 0 } else { 2 };
+             if let Some(w) = self.soc.page_mut(no) { w.set = to }
+             self.events.push(Event::Sound { name: "click", at: here + Vec3::Y, loud: 0.3 });
++            // (she never does that without a word)
++            let until = self.soc.clock.t + 10.0;
++            if to == 2 { self.unsaid.due.insert(no, (Some(Cue::Wont), PLAYER, until)); }
+             return;
+         }
+         if set == 0 || will < UNWILLING { return }
+diff --git a/rust/crates/bloom_core/src/life/wrought/words.rs b/rust/crates/bloom_core/src/life/wrought/words.rs
+index 37345c3..1591bf6 100644
+--- a/rust/crates/bloom_core/src/life/wrought/words.rs
++++ b/rust/crates/bloom_core/src/life/wrought/words.rs
+@@ -111,6 +111,15 @@ pub fn lines(c: Cue, k: Class) -> Lines {
+     };
+     all[k as usize]
+ }
++/// What she calls when somebody takes her who has not been given her.
++pub const TAKEN: [&str; 6] = [
++    "I am not yours. It says so on the plate.",
++    "Somebody! I am being carried off, and I can't run!",
++    "That is theft. I have a number, and it is written down.",
++    "Put me back. They will look for me where I was.",
++    "Stop them, somebody! It is me that they have there!",
++    "Whose hand is this? This is not the hand!",
++];
+ /// Is that one of the occasions that only somebody in a thing has?
+ pub fn is_theirs(c: Cue) -> bool {
+     !lines(c, Class::Basic).is_empty()

@@ -1,0 +1,37 @@
+[package]
+name = "table_try"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "ttry"
+path = "src/main.rs"
+
+[dependencies]
+bloom_mill = { path = "/tmp/claude-0/s/988394540130/scratchpad/mill/table/next/rust/crates/bloom_mill" }
+glam = { version = "0.30", features = ["serde"] }
+serde = { version = "1", features = ["derive", "rc"] }
+
+[workspace]
+
+[profile.dev]
+opt-level = 2
+debug = 1
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.quick]
+inherits = "dev"
+opt-level = 1
+debug = false
+codegen-units = 256
+
+[profile.quick.package."*"]
+opt-level = 3
+
+[profile.quick.package.bloom_mill]
+opt-level = 1
+codegen-units = 64

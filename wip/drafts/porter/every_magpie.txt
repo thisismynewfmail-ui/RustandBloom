@@ -1,0 +1,6 @@
+magpie house 0, variant 0, 5 options, ten people each: nothing wrong
+magpie house 0, variant 1, 5 options, ten people each: nothing wrong
+magpie house 0, variant 2, 5 options, ten people each: nothing wrong
+magpie house 1, variant 0, 5 options, ten people each: nothing wrong
+magpie house 1, variant 1, 5 options, ten people each: nothing wrong
+magpie house 1, variant 2, 5 options, ten people each: nothing wrong

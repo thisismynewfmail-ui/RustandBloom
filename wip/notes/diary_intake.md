@@ -1,0 +1,40 @@
+# What intake said and did, in order (37 steps), until everything was paused on 29 December at 08:38
+
+**08:23** I'll start with the contract and the binding working notes.
+- 08:23 Bash: Read the contract for the intake row
+- 08:23 Bash: Read the gate rules, news, owners and asks
+- 08:23 Bash: Read the gate rules, first part
+- 08:23 Bash: Read the gate rules, remaining part
+- 08:23 Bash: Read last thirty lines of the news
+- 08:23 Bash: Read owners, asks, and the workshop layout
+- 08:23 Bash: Read remaining owners list
+- 08:23 Bash: Read recent asks and list workshop files
+- 08:23 Bash: Read the page about the scrap works, first part
+- 08:23 Bash: Read the report about the house
+- 08:23 Bash: Read the clockwork report and make my copy
+- 08:24 Bash: Read the page about the scrap works, second part
+- 08:24 Bash: Read the page on machines that move
+- 08:24 Bash: Count lines of the files involved
+- 08:24 Bash: Read the plan of the works
+- 08:24 Bash: Read the numbers of the building
+- 08:24 Bash: Read the building code, first part
+- 08:24 Bash: Read the building code, second part
+- 08:24 Bash: Read the street part of the building
+- 08:24 Bash: Read the course code of the ways
+- 08:24 Bash: Read the street part, lines 30-300
+- 08:24 Bash: Read the street part, lines 300-540
+- 08:24 Bash: Read the course code, lines 34-330
+- 08:25 Bash: List the house builder's tools
+- 08:25 Bash: Read the end of the house diary
+- 08:25 Bash: Show memory, disk and load
+- 08:25 Bash: Look at the house builder's quick compile setup
+- 08:25 Bash: Show the helper scripts of the house builder
+- 08:25 Bash: Read how memory booking works and the house tool root
+- 08:25 Bash: Read what stands inside the building
+- 08:25 Bash: Set up my own quick house tool and compile a floor plan printer
+- 08:35 Bash: Check the queue for memory, news and asks
+- 08:35 Bash: Read the newest asks in full
+- 08:37 Bash: List ready-made house viewer programs
+- 08:37 Bash: Check whether the plan tool has been built
+- 08:37 Bash: Print the ground floor plan of the municipal house
+- 08:37 Bash: Print the ground floor plan of the black house
