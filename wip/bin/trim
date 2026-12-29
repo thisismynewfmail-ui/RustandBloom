@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+# trim: test runs that only look at houses, goods, sounds or bodies need a third of what is booked for them: their booking is put right, so that others get their turn
+import os,time,json,glob,subprocess
+S='/tmp/claude-0/s/988394540130/scratchpad'; SMALL=('civ::','world::','sound::','ledger','droid::','body::','llm::','save::'); done=set()
+def names(pid):
+    out=[]
+    todo=[pid]
+    while todo:
+        p=todo.pop()
+        try: a=open(f'/proc/{p}/cmdline').read().split('\0')
+        except OSError: continue
+        out+= [x for x in a if '::' in x and not x.startswith('-')]
+        try: todo+=[int(c) for c in open(f'/proc/{p}/task/{p}/children').read().split()]
+        except OSError: pass
+    return out
+while True:
+    for f in glob.glob(S+'/tb/mem/*.json'):
+        try: j=json.load(open(f))
+        except Exception: continue
+        if j['kind']!='test' or j['mb']<=900 or j['pid'] in done or ' bin.' not in ' '+j['who'] and 'current' not in j['who']: continue
+        n=names(j['pid'])
+        if n and all(x.startswith(SMALL) for x in n): subprocess.run([S+'/bin/mem','set',str(j['pid']),'900']); done.add(j['pid'])
+        elif n: done.add(j['pid'])
+    time.sleep(10)

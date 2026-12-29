@@ -1,0 +1,6 @@
+gRack goods=head_shelf shelve=6 far=9 off=3.0 for=3 do=read at=0.8,2.0,3.2 by=1
+gFrame goods=waking_frame shelve=3 far=9 off=3.0 for=3 do=wake at=1.5,3.5,6.0 by=1
+gPost goods=head_kiosk shelve=1 far=9 off=2.8 for=3 do=way at=0.8,2.2,3.4 by=1
+gHeap goods=head_heap shelve=3 far=9 off=2.8 for=3 pitch=-14 do=look at=0.5,2.4,4.0 by=1
+gNiche goods=door_niche shelve=1 far=9 off=2.4 for=3 pitch=-20 do=answer at=0.3,1.5,2.6 by=1
+gRackNight goods=head_shelf shelve=6 far=9 off=3.0 for=3 hour=23

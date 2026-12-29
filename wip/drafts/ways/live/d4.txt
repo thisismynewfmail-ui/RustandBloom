@@ -1,0 +1,10 @@
+func go() -> void:
+	d._late = 300.0
+	var m = l.mill()
+	game.args["pad"] = "1"
+	await m._mill_line()
+	await m._mill_cups()
+	game.args.erase("pad")
+	await d._pad()
+	game.args["secs"] = "80"
+	await m._mill_seams()

@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+# fails log..: every failed test with where and why
+import re,sys
+for f in sys.argv[1:]:
+    t=open(f,errors='replace').read().replace('\0','')
+    for m in re.finditer(r"thread '([^']+)' \(?\d*\)? ?panicked at ([^\n]+)\n((?:(?!note: |\nthread '|----).*\n){1,8})",t):
+        print('##',m.group(1),'|',m.group(2)); print('   '+m.group(3).strip()[:900].replace('\n','\n   '))

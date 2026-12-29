@@ -1,0 +1,32 @@
+#!/bin/bash
+# publish <commit> "message for the libraries": puts the two libraries of exactly this commit beside it and sends both to the branch, on top of whatever stands there. From then on `save` goes on showing it, until main has it.
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; B=claude/keen-planck-53i3h2; P=$S/pause; c=$(git -C $R rev-parse "$1") || exit 1
+for w in linux windows; do [ "$(git -C $R rev-parse $(cat $S/final_bin/commit_$w):rust)" = "$(git -C $R rev-parse $c:rust)" ] || { echo "the library for $w is not made from the same source as $c"; exit 1; }; done
+m=$(git -C $R show $c:rust/crates/bloom_godot/src/lib.rs | grep -o 'bloom-bridge-[0-9a-f]*' | head -1); g=$(git -C $R show $c:godot/scripts/game.gd | grep -o 'bloom-bridge-[0-9a-f]*' | head -1)
+for f in libbloom_godot.so bloom_godot.dll; do grep -aq "$m" $S/final_bin/$f || { echo "$f does not carry the mark $m"; exit 1; }; done; [ "$m" = "$g" ] || { echo "the scripts say $g, the library $m"; exit 1; }
+exec 9>$P/lock; flock 9
+cd $S/final && git fetch -q origin main $B || exit 1
+# (main has gone on, and shows the same files as when this was made: then it goes on top of it)
+b=$(git merge-base $c origin/main); git checkout -q -f --detach $c || exit 1
+if [ "$b" != "$(git rev-parse origin/main)" ]; then
+  [ "$(git rev-parse $b^{tree})" = "$(git rev-parse origin/main^{tree})" ] || { echo "main shows something new: look at it first"; exit 1; }
+  git checkout -q -f --detach origin/main && git cherry-pick $b..$c > /dev/null || { echo "it does not go on top of main"; git cherry-pick --abort; exit 1; }
+  [ "$(git rev-parse HEAD^{tree})" = "$(git rev-parse $c^{tree})" ] || { echo "it is not the same on top of main"; exit 1; }
+fi
+cp $S/final_bin/libbloom_godot.so $S/final_bin/bloom_godot.dll godot/bin/ && git add godot/bin && git commit -q -m "$2
+
+$(cat $P/by)" || exit 1
+mine=$(git rev-parse HEAD); tip=$(git rev-parse origin/$B)
+git merge-base --is-ancestor origin/main $mine || { echo "main has gone on: this has to be put on top of it first"; exit 1; }
+# (the hourly save may have put its own on top: that shows nothing but main's files, so mine stands as it is)
+if ! git merge-base --is-ancestor $tip $mine; then
+  [ "$(git rev-parse $tip^{tree})" = "$(git rev-parse origin/main^{tree})" ] || { echo "the branch shows something that is not main's: look first"; exit 1; }
+  mine=$(git commit-tree -S $mine^{tree} -p $mine -p $tip -m "$2
+
+$(cat $P/by)") || exit 1
+fi
+git diff --stat origin/main $mine | cat
+for i in 1 2 3 4; do timeout 200 git push -q origin $mine:refs/heads/$B 2>$P/push.log; [ "$(git ls-remote origin refs/heads/$B | cut -f1)" = "$mine" ] && ok=1 && break; sleep $((2**i)); done
+[ -n "$ok" ] || { echo "NOT SENT: $(tail -3 $P/push.log | cut -c1-300)"; exit 1; }
+git fetch -q origin $B; echo $mine > $P/published
+echo "$(date -u +%H:%M:%S) on GitHub: $mine"
