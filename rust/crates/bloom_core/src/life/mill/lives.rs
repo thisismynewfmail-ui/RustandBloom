@@ -355,6 +355,32 @@ fn every_lever_can_be_got_at() {
     assert!(bad.is_empty(), "nobody can stand there:\n{}", bad.join("\n"));
 }
 
+/// And from every lever one gets to the stairs on foot, with all the machines set up as they stand: whoever works there is not shut in between two of them, and does not jump down the shaft when they want to go
+/// after somebody. (`TRIAL=levers`, `trial::levers`, says what stands in the way, and where one could stand instead.)
+#[test]
+fn from_every_lever_one_gets_to_the_stairs() {
+    let s = crate::life::society::tests::world(5);
+    let land = s.land.clone();
+    let mut bad = vec![];
+    for (n, l) in both_houses(&land, &s).into_iter().enumerate() {
+        let l = l.expect("a works of either house");
+        let mut s = crate::life::society::tests::world(5);
+        a_mill(&mut s, l);
+        let id = somebody(&mut s, l.0, Class::Basic);
+        let mut st = in_there(s, l, "hang");
+        st.set_up_the_machines();
+        let (street, store, first) = (Vec3::from(st.soc.entry(l)), st.store.clone(), st.soc.lever_of(l, "hang").expect("a lever").0);
+        st.put_here(id, first);
+        let legs = { let a = st.get(id).expect("they stand there"); st.legs(a) };
+        for o in super::crew::posts_of_a_house(n as u8) {
+            let at = st.soc.lever_of(l, o).expect("it stands somewhere").0;
+            let to = st.soc.by_the_stairs(at, street).first().copied().unwrap_or(street);
+            if !st.space.path(&store, at, to, 1.0, &legs, 20_000).1 { bad.push(format!("{}: {o}, at {at}", ["the municipal one", "the black one"][n])); }
+        }
+    }
+    assert!(bad.is_empty(), "nobody gets away from there:\n{}", bad.join("\n"));
+}
+
 /// They are at their levers, in sight as well as out of it: whoever comes down finds them there, on their feet, each at the station that is theirs; and nobody is up in the shop.
 #[test]
 fn they_are_at_their_levers() {
