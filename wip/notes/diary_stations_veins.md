@@ -1,0 +1,222 @@
+# What stations_veins said and did, in order (203 steps), until everything was paused on 28 December at 13:59
+
+**11:09** I'll start by reading the binding notes in full.
+- 11:09 Bash: List scratchpad and notes folders
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/36_contract.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/41_working_rules.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/40_how_to_build_a_station.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/42_interfaces.md
+- 11:09 Bash: Read the frame notes and list notes folder
+- 11:09 Bash: List headings of the two station books
+- 11:09 Bash: Read book A common page and entries for drain and unwind
+- 11:09 Bash: Read book A section 2, book B section A and entries for lamps, unwind, scullery
+
+**11:10** Now the code: the crate's structure and the pattern stations.
+- 11:10 Bash: List the bloom_mill crate's files
+- 11:10 Bash: Read station/mod.rs
+- 11:10 Bash: Read my four stations as they stand in
+- 11:10 Bash: Read undoer.rs pattern station
+- 11:10 Bash: Read cuber.rs pattern station
+- 11:10 Bash: Read dock, robin and hanger
+- 11:10 Bash: Read phrases.rs
+- 11:10 Bash: Read score.rs in full
+- 11:10 Bash: Read kit.rs
+- 11:10 Bash: Read shapes.rs
+- 11:10 Bash: Read score.rs lines 40-300
+- 11:10 Bash: Read score.rs lines 300-600
+- 11:10 Bash: Read score.rs lines 600-881
+- 11:10 Bash: Read kit.rs lines 60-360
+- 11:10 Bash: Read kit.rs lines 360-646
+- 11:10 Bash: Read rig.rs first half
+- 11:10 Bash: Read rig.rs second half
+- 11:10 Bash: Read arm.rs
+- 11:10 Bash: Read body.rs
+- 11:10 Bash: Read check, stuff, dice, lib
+- 11:10 Bash: Read picture tool, line and track
+- 11:10 Bash: Read paint.rs and doll.rs
+- 11:10 Bash: Read draw.rs, fly.rs, squash.rs
+- 11:10 Bash: Read the rest of the picture tool
+- 11:10 Bash: Read line, track, weaves; check the station folder
+- 11:10 Bash: Read draw.rs rest
+- 11:10 Bash: List pictures and sketches
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes2.png
+- 11:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_a_heart.png
+- 11:11 Bash: Find the heart sketch code
+- 11:11 Bash: Find the B sketches for my stations
+- 11:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/u1.png
+- 11:11 Bash: Read the rough sketches of my stations
+- 11:11 Bash: Read the left-behind note and start of flow
+- 11:11 Bash: Look up manner, and the sounds already used by name
+- 11:11 Bash: Read the manner section for heads that run machines
+- 11:11 Bash: List throat.rs's public functions
+- 11:11 Bash: Look for where the sounds are defined
+- 11:11 Bash: See how others set up their copies, and disk space
+- 11:12 Bash: Make my copy of the crate and build it
+- 11:15 Bash: Check for Score::mine, growing links, and throat's living parts
+- 11:15 Bash: Write a sync script and look at what changed in score.rs
+- 11:15 Bash: Read how a throat is built
+- 11:15 Bash: See how a score takes over a part from the habit
+- 11:15 Bash: Rebuild with newest files and list all stations
+- 11:16 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/stuffs.png
+- 11:16 Bash: Read what a stuff can do
+- 11:16 Bash: Read how things fly, and the rest of the paint
+- 11:16 Bash: Read doll.rs and how the picture tool draws people
+- 11:22 Bash: See whether others move arms in habits
+- 11:22 Bash: See whether others have changed score.rs in their copies
+- 11:22 Bash: See how others move arms in habits
+- 11:22 Bash: Look at every match on Dof and the whole of pose()
+- 11:22 Bash: Check who constructs a Pose, and re-read bend()
+- 11:23 Bash: Lay my small additions to rig.rs and score.rs over my copy and build
+- 11:23 Bash: Check whether the picture tool draws masks on station victims yet
+- 11:24 Bash: Let the picture tool show what is done to a station victim's face; build and try
+- 11:24 Bash: Apply the same small additions to the shared tree
+- 11:24 Bash: Sync back from the tree and verify it compiles as a whole
+- 11:25 Bash: Read the new "heeds" facility and interface notes
+- 11:26 Bash: See the newest words of the picture tool and phrases
+- 11:28 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/src/station/drain.rs
+- 11:28 Bash: Build the first shape of the heart and look at it in plain light
+- 11:30 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/d1.png
+- 11:30 Bash: Look at the heart in the light of the works, in both houses, and with somebody before it
+- 11:30 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/d234.png
+- 11:31 Bash: Count triangles by part
+- 11:32 Bash: Cheaper beating veins for the heart
+- 11:33 Bash: Give the heart its ribs, lacing, patches, chair and stirrups; look again
+- 11:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/d1.png
+- 11:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/d2.png
+- 11:34 Bash: Cheaper hoses that lie still
+- 11:36 Bash: Write the heart's own beat and the first of its scores
+- 11:37 Bash: Check the first score and look at twelve moments of it
+- 11:37 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/o1.png
+- 11:38 Bash: Trace the holding arm where it goes wrong
+- 11:39 Bash: Let the hands know the dock's parts; look at a cruel and a kind one
+- 11:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/o1.png
+- 11:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/o2.png
+- 11:45 Bash: Write the other four scores of the heart
+- 11:46 Bash: Check all five scores and make sheets of the new four
+- 11:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/o_low.png
+- 11:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/o_dry.png
+- 11:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/o_give.png
+- 11:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/o_fill.png
+- 11:49 Bash: Fix reaches and where they look; close-ups of needle and rod
+- 11:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/c1.png
+- 11:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/c2.png
+- 11:52 Bash: Find where a face is told to look at a place measured from itself
+- 11:52 Bash: Fix the runaway look in two phrases, point the needles sideways, and look again
+- 11:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/c1.png
+- 11:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/c2.png
+- 11:58 Bash: See how busy the machine is
+- 11:58 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/c2.png
+- 11:58 Bash: See how the pictures are lit now, and what heard.rs is
+- 11:58 Bash: Read new interface notes, idle.rs and the picture tool's lights
+- 11:58 Bash: Read idle.rs and the last phrases
+- 11:58 Bash: Read the new kinds of hand, cords and rides
+- 11:58 Bash: Read the new functions of a score
+- 11:58 Bash: Read cords, rides and limp limbs in the rig
+- 11:59 Bash: Calibrate the lamps to the new light, and look at the whole heart again
+- 12:01 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/d2.png
+- 12:02 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/d3.png
+- 12:03 Bash: Give the heart its words and compile
+- 12:05 Bash: Look at the notice and at the two in "give"
+- 12:05 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/n123.png
+- 12:05 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/g1.png
+- 12:07 Bash: Hand the heart in, take the newest kit, and look at the wringing and the rod
+- 12:07 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/w1.png
+- 12:07 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/w2.png
+- 12:16 Bash: Look at the eye tool, changes in the kit, and a neighbour's finished station
+
+**12:16** Now the second station: the lamps. I'll write the whole file: machine, habit, notice, four scores, words.
+- 12:19 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/src/station/lamps.rs
+- 12:19 Bash: Compile the lamps
+- 12:24 Bash: Check the lamps, look at the machine and at one bulb a second
+- 12:24 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/l1.png
+- 12:24 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/l2.png
+- 12:27 Bash: Darker bulbs, brighter bay; check; sheets of the other three
+- 12:27 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/l_slow.png
+- 12:27 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/l_hall.png
+- 12:27 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/l_fill.png
+- 12:34 Bash: Bulbs that are dark glass with fire in them; look at the reading
+- 12:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/l3.png
+- 12:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/l4.png
+- 12:40 Bash: Notice, black house, needles close up, and the light outside
+- 12:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/n.png
+- 12:41 Bash: Hand in the lamps; look at the hall lights and at the wringing
+- 12:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/n6.png
+- 12:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/x1.png
+- 12:45 Bash: Check the exact shape of cords, rides and numb before writing the loom
+
+**12:45** Now the loom. I'll write the whole file.
+- 12:49 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/src/station/unwind.rs
+- 12:49 Bash: Compile the loom
+- 12:50 Bash: Fix the borrow, check the loom, and look at it
+- 12:50 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u1.png
+- 12:50 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u2.png
+- 13:00 Bash: See why the build takes so long
+- 13:00 Bash: See what my copy has to compile, to make it slimmer
+- 13:01 Bash: Make a thin copy of the crate for quick turns, and build it
+- 13:01 Bash: Build the thin copy
+- 13:11 Bash: Read the check of the loom and the state of the thin build
+- 13:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u1.png
+- 13:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u2.png
+- 13:11 Bash: Fix the loom's threads and reaches; start a thin build in the background
+- 13:12 Bash: How shoulders that look to the side work
+- 13:12 Bash: Read how a sideways hand stands, and the phrases for holding things
+- 13:14 Bash: Look how far the thin build is
+
+**13:14** Builds are slow because the machine is shared; I'll write the fourth station meanwhile.
+- 13:18 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/src/station/scullery.rs
+- 13:18 Bash: Look whether the thin build has finished
+- 13:19 Bash: See what the thin copy misses
+- 13:19 Bash: Fix the thin copy and compile all four stations
+- 13:20 Bash: Fix the borrows and compile again
+- 13:21 Bash: Fix the last borrow, compile, and check loom and scullery
+- 13:28 Bash: Look at the scullery and the loom
+- 13:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/s1.png
+- 13:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/s2.png
+- 13:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u2.png
+
+**13:31** The loom and the scullery both build and pass the check. I'll go through the remaining options closely, starting with the loom.
+- 13:31 Bash: Draw the other four options of the loom
+- 13:31 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u3.png
+- 13:31 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u4.png
+- 13:31 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u5.png
+- 13:31 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u6.png
+
+**13:37** The loom passes its check and shows all five options, so I'm handing it in now and will polish it afterwards. I need to re-read my own code before I change anything.
+- 13:37 Bash: Compare my four files with those in the tree
+- 13:37 Bash: List the pieces of the loom's file
+- 13:37 Bash: See what others have changed since I last took their files
+- 13:37 Bash: Read how the loom is made and what it does by itself
+- 13:37 Bash: Read the loom's gestures
+- 13:37 Bash: Read the loom's five options
+
+**13:38** I know the loom again. One thing looks wrong: in "The hands" a thread hangs in dashes down to the feet at 12.8 s. I'll look at that close up, along with the notice and the black house.
+- 13:38 Bash: Look closely at the first thread, the notice, and the black house
+- 13:38 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u7.png
+- 13:38 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u8.png
+- 13:38 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/u9.png
+- 13:40 Bash: Read what "near" means to the picture tool and how things ride
+- 13:40 Bash: Read the picture tool's words again
+- 13:40 Bash: See what others have changed in the kit since
+- 13:40 Bash: Draw the scullery's four options close to
+- 13:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/s3.png
+- 13:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/s4.png
+- 13:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/s5.png
+- 13:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heart/s6.png
+- 13:49 Bash: Look up materials, deeds, effects and arm looks
+- 13:49 Bash: List the words of a score and of idle acts
+- 13:49 Bash: List materials and the bench's tools
+- 13:49 Bash: Read how things, seats and spots are worked out, and in what order
+- 13:49 Bash: List the materials by name
+- 13:49 Bash: Read what the check looks at, and how a picture is set up
+- 13:51 Bash: See whether idle acts are heard and which of my sound names exist
+- 13:51 Bash: See what others already listen to on my four stations
+- 13:51 Bash: Compare my sound names with those that exist
+- 13:51 Bash: Read what the sounds are, to choose names that exist
+- 13:51 Bash: Read which parts of my machines are listened to as they move
+- 13:51 Bash: Look for my sound names in the newest lists and in their test
+- 13:52 Bash: Read how acts, notices and scores are mixed
+- 13:55 Bash: Check the last details of the kit before writing
+
+**13:56** Now I'll write the new scullery out in full.
+- 13:58 Bash: Write the first half of the new scullery: words and geometry

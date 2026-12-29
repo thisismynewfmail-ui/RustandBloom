@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+# gate <name> <commit> "what it is": called by handin when it has the lock. Takes the commit of that copy, and those of everybody who stands in line behind it, one on top of the other,
+# checks all of them at once, and puts them into the shared tree, each as a commit of its own. If it does not compile, those whose files are named in the errors stay out (they are told
+# why) and the others go in; if nobody can be named, only the first one is tried by itself, and the others have their own turn.
+# What it says for each goes into tb/train/<name>.done ("<commit> <where it is now>") or tb/train/<name>.back (first line the commit, then why not).
+import os,sys,subprocess,fnmatch,re,time,glob,fcntl,json,signal
+S='/tmp/claude-0/s/988394540130/scratchpad'; R='/home/user/RustandBloom'; G=S+'/gate'; T=S+'/tb/train'; B='claude/keen-planck-53i3h2'
+N,MINE,WHAT=sys.argv[1:4]; ALONE=os.environ.get('ALONE')
+os.makedirs(T,exist_ok=True); os.environ.update(CARGO_TARGET_DIR=S+'/gate_target',CARGO_TERM_COLOR='never'); by=open(S+'/pause/by').read().rstrip('\n'); LOG=f'{S}/tb/gate_{N}.log'
+def sh(*a,cwd=G): return subprocess.run(a,cwd=cwd,capture_output=True,text=True,errors='replace')
+def out(*a,cwd=G): return sh(*a,cwd=cwd).stdout.strip()
+class Car:
+    def __init__(s,name,mine,what,since=0): s.name,s.mine,s.what,s.since,s.files,s.new=name,mine,what,since,[],None
+def line():
+    """who else stands before the gate, whoever has waited longest first"""
+    v={}
+    for f in glob.glob(T+'/*.waits'):
+        try: pid,mine,what=open(f).read().split('\n',2)
+        except ValueError: continue
+        n=os.path.basename(f)[:-6]
+        if os.path.exists('/proc/'+pid): v[n]=Car(n,mine,what.strip(),os.path.getmtime(f))
+    # (and those who came before there were trains: they sit in `flock 7`, and what they have is committed)
+    for d in os.listdir('/proc'):
+        if not d.isdigit(): continue
+        try:
+            a=open(f'/proc/{d}/cmdline').read().split('\0')
+            i=next((i for i,x in enumerate(a[:3]) if x==S+'/bin/handin'),None)
+            if i is None or len(a)<i+3: continue
+            n,w=a[i+1],a[i+2]
+            kids=open(f'/proc/{d}/task/{d}/children').read().split()
+            if n in v or not any(open(f'/proc/{k}/cmdline').read().split('\0')[:2]==['flock','7'] for k in kids): continue
+            v[n]=Car(n,out('git','rev-parse','HEAD',cwd=f'{S}/copy/{n}'),w,os.path.getmtime('/proc/'+d))
+        except (OSError,ValueError): continue
+    return [c for c in sorted(v.values(),key=lambda c:c.since) if c.name!=N and c.mine]
+OWN=[l.split() for l in open(S+'/tb/owners.txt') if l.strip() and not l.startswith('#')]
+def not_theirs(c):
+    if c.name=='lead' or os.path.exists(f'{S}/tb/pass_{c.name}'): return ''
+    # (a few lines more in a file of somebody else's are all right, if hardly anything of theirs is changed: they are told of it. What is finished and locked stays locked)
+    few={}
+    for l in out('git','diff','--cached','--numstat').split('\n'):
+        v=l.split('\t')
+        if len(v)==3 and v[0].isdigit() and int(v[0])<=20 and int(v[1])<=6: few[v[2]]=(int(v[0]),int(v[1]))
+    bad=[]
+    for f in c.files:
+        w=next((q[1:] for q in OWN if fnmatch.fnmatch(f,q[0])),['*'])
+        if w==['*'] or c.name in w: continue
+        if w!=['-'] and f in few: open(S+'/tb/small.txt','a').write(f'{c.name}: +{few[f][0]} -{few[f][1]} in {f} ({", ".join(w)})\n'); continue
+        bad.append(f'  {f}: '+('is finished and stays as it is' if w==['-'] else 'belongs to '+', '.join(w)))
+    return '\n'.join(bad)
+def clean(to):
+    sh('git','merge','--abort'); sh('git','checkout','-q','-f','--detach',to); sh('git','clean','-fdq')
+def aboard(c):
+    """on top of what is there; what is wrong with it, or nothing"""
+    was=out('git','rev-parse','HEAD')
+    if sh('git','merge','-q','--squash',c.mine).returncode:
+        d=out('git','diff','--name-only','--diff-filter=U'); clean(was)
+        return 'dispute',f"NOT TAKEN: others have changed the same lines meanwhile:\n{d}\nSay `takein {c.name}`, settle them in your copy, and hand in again."
+    if sh('git','diff','--cached','--quiet').returncode==0: return 'nothing','there is nothing in it that the shared tree does not have'
+    c.files=out('git','diff','--cached','--name-only').split('\n')
+    no='NOT TAKEN, nothing of it is in the shared tree. '
+    bad=not_theirs(c)
+    if bad:
+        clean(was); return 'back',no+f"These are not yours to change:\n{bad}\nPut them back as they are in the shared tree (git checkout {was[:9]} -- <file>), and write what you need from the others into {S}/tb/asks.txt (who, what, why); the lead reads it."
+    if re.search(r'^\+(<<<<<<<|>>>>>>>) ',sh('git','diff','--cached').stdout,re.M): clean(was); return 'back',no+'There are marks of a dispute in it.'
+    big=[f for f in out('git','diff','--cached','--name-only','--diff-filter=A').split('\n') if f and os.path.exists(f'{G}/{f}') and os.path.getsize(f'{G}/{f}')>700000]
+    if big: clean(was); return 'back',no+'These are too large: '+' '.join(big)
+    r=sh('git','commit','-q','-m',c.what+'\n\n'+by)
+    if r.returncode: clean(was); return 'back',no+'It could not be committed. '+r.stderr[-300:]
+    c.new=out('git','rev-parse','HEAD'); return 'in',''
+def check(files):
+    """does it compile: the lines that say why not"""
+    if not any(f.startswith('rust/') for f in files): return []
+    open(LOG,'w').close()
+    def run(*a):
+        with open(LOG,'a') as l: return subprocess.run(['nice','-n','-8','cargo','check','--profile','quick','--message-format','short',*a],cwd=G+'/rust',stdout=l,stderr=l).returncode==0
+    ok=True
+    if any(f.startswith('rust/crates/bloom_mill/') for f in files): ok=run('-p','bloom_mill','--lib','--tests','--examples')
+    ok=ok and run('-p','bloom_core','-p','bloom_godot','--lib') and run('-p','bloom_core','--tests')
+    if ok: return []
+    return sorted({l.rstrip()[:330] for l in open(LOG,errors='replace') if re.search(r'(^|: )error',l)}) or ['error: it did not compile, and nobody says why']
+def scripts(files):
+    """does every script of the game still open? (two that had a function of the same name kept the talk window shut for an hour)"""
+    if not any(f.startswith('godot/') and f.endswith('.gd') for f in files): return []
+    r=subprocess.run(['bash','-c',f'''so=$(ls -t {R}/rust/target/libs/quick/build/bloom_godot/*/out/libbloom_godot.so 2>/dev/null | head -1); [ -n "$so" ] && ln -f "$so" {S}/tb/check/godot/bin/libbloom_godot.so 2>/dev/null
+rm -rf /tmp/claude-0/s/988394540130/scratchpad/tb/check/godot/scripts; cp -r {G}/godot/scripts {S}/tb/check/godot/scripts; {S}/bin/scripts {S}/tb/check'''],capture_output=True,text=True,errors='replace')
+    if not [l for l in r.stdout.split('\n') if 'Parse Error' in l and 'not found in base' not in l and 'not declared in the current scope' not in l]: return []
+    return ['These scripts do not open any more:']+r.stdout.split('\n')[:20]
+def named(errors,cars):
+    """whose files stand in the errors"""
+    fs={'rust/'+m[1] for e in errors if (m:=re.match(r'(crates/\S+?\.rs):\d+',e))}|{'godot/'+m[1] for e in errors if (m:=re.search(r'res://(scripts/\S+?\.gd)',e))}
+    v=[c for c in cars if fs&set(c.files)] if fs else []
+    if v: return v
+    # (it is said of a file that none of them has touched: then it is about a name, and whoever has written that name anew, or taken it away, is meant)
+    for e in errors:
+        for w in {x.split('::')[-1] for x in re.findall(r'`([A-Za-z_][\w:]*)`',e)}:
+            for c in cars:
+                if c in v or not c.new: continue
+                d=sh('git','show','--format=',c.new,'--','*.rs','*.gd').stdout
+                if re.search(r'^[+-].*\b(fn|struct|enum|const|static|mod|trait|type|func|var)\s+'+re.escape(w)+r'\b',d,re.M): v.append(c)
+    return v
+def tell(c,ok,text): open(f'{T}/{c.name}.'+('done' if ok else 'back'),'w').write(f'{c.mine} {text}\n' if ok else f'{c.mine}\n{text}\n')
+still=[]
+def below(p):
+    v=[p]
+    try:
+        for t in os.listdir(f'/proc/{p}/task'):
+            for k in open(f'/proc/{p}/task/{t}/children').read().split(): v+=below(int(k))
+    except OSError: pass
+    return v
+def stand_still():
+    for f in glob.glob(S+'/tb/mem/*.json'):
+        try: j=json.load(open(f))
+        except (OSError,ValueError): continue
+        if j['has'] and j['kind']=='build' and j['who'] in ('the library','the tests'): still.extend(q for q in below(j['pid']) if q!=j['pid'])
+    # (should this here be ended in the middle of it, `fair` lets them go on)
+    open(S+'/tb/still','w').write(' '.join(map(str,[os.getpid()]+still)))
+    for q in still:
+        try: os.kill(q,signal.SIGSTOP)
+        except OSError: pass
+def go_on():
+    for q in reversed(still):
+        try: os.kill(q,signal.SIGCONT)
+        except OSError: pass
+    still.clear()
+    try: os.remove(S+'/tb/still')
+    except OSError: pass
+def main():
+    base=out('git','rev-parse',B,cwd=R); me=Car(N,MINE,WHAT); clean(base); t=None
+    s,why=aboard(me)
+    if s!='in': print(why); return 0 if s=='nothing' else 1
+    train=[me]
+    def room():
+        subprocess.run([S+'/bin/mem','take','3900','handin',str(os.getpid()),N]); open(S+'/tb/first','w').write(str(os.getpid()))
+        h=open(S+'/tb/heavy','w')
+        try: fcntl.flock(h,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except OSError:
+            # (somebody builds the library or the tests, which takes a quarter of an hour: they stand still for the few minutes that this takes)
+            stand_still()
+            if not still: fcntl.flock(h,fcntl.LOCK_EX)
+        os.path.exists(S+'/tb/first') and os.remove(S+'/tb/first'); return h
+    rust=lambda: any(f.startswith('rust/') for c in train for f in c.files)
+    # (first the room, then whoever stands in line by the time that there is some: it may take a while)
+    heavy=room() if rust() else None
+    for c in ([] if ALONE else line()):
+        s,why=aboard(c)
+        if s=='in': train.append(c)
+        elif s=='back': tell(c,False,why)
+        elif s=='nothing': tell(c,True,base)
+    if heavy is None and rust(): heavy=room()
+    print('(on the way together: '+', '.join(c.name for c in train)+')',flush=True) if len(train)>1 else None
+    t=time.time(); tries=0
+    while True:
+        files=[f for c in train for f in c.files]; bad=check(files) or scripts(files); tries+=1
+        if not bad: break
+        said='\n'.join(bad[:40])+f'\n(all of it: {LOG})'
+        if len(train)==1:
+            subprocess.run([S+'/bin/mem','free',str(os.getpid())]); clean(base); print(said+'\nNOT TAKEN, nothing of it is in the shared tree. It does not compile.'); return 1
+        who=[c for c in named(bad,train) if c is not me]
+        print(f'(together it does not compile: {", ".join(c.name for c in train)}; stays out: {", ".join(c.name for c in who) or "everybody but the first"})',flush=True)
+        for c in who: tell(c,False,'\n'.join(e for e in bad if named([e],[c]))[:9000]+'\nNOT TAKEN, nothing of it is in the shared tree. It does not compile, together with what went in before you ('+', '.join(x.name for x in train if x not in who)+'): say `takein`, mend it, and hand in again.')
+        rest=[c for c in train[1:] if c not in who] if who and tries<3 else []
+        clean(base); keep=[]
+        for c in [me]+rest:
+            s,why=aboard(c)
+            if s=='in': keep.append(c)
+        train=keep
+        if not train or train[0] is not me: subprocess.run([S+'/bin/mem','free',str(os.getpid())]); clean(base); print('NOT TAKEN: something is wrong with the gate; tell the lead.'); return 1
+    go_on(); subprocess.run([S+'/bin/mem','free',str(os.getpid())])
+    new=out('git','rev-parse','HEAD')
+    # (the hourly save has joined two histories meanwhile, and no file is different for that: the same goes on top of it)
+    if sh('git','merge','-q','--ff-only',new,cwd=R).returncode:
+        now=out('git','rev-parse','HEAD',cwd=R)
+        if sh('git','diff','--quiet',base,now,'--',cwd=R).returncode==0 and not out('git','status','--porcelain',cwd=R):
+            p=now
+            for c in train:
+                r=subprocess.run(['git','commit-tree',c.new+'^{tree}','-p',p],cwd=R,capture_output=True,text=True,input=out('git','log','-1','--format=%B',c.new,cwd=R)); p=r.stdout.strip()
+            new=p
+            if not new or sh('git','merge','-q','--ff-only',new,cwd=R).returncode: clean(base); print('NOT TAKEN: Somebody has written into the shared tree by hand: tell the lead.'); return 1
+        else: clean(base); print('NOT TAKEN: Somebody has written into the shared tree by hand: tell the lead.'); return 1
+    for c in train:
+        tell(c,True,new)
+        try: os.remove(f'{S}/tb/pass_{c.name}')
+        except OSError: pass
+    print(f'TAKEN ({time.time()-t:.0f} s): {WHAT[:90]}, {len(me.files)} files'+(f'; taken along: {", ".join(c.name for c in train[1:])}' if len(train)>1 else ''))
+    return 0
+try: e=main()
+finally: go_on()
+sys.exit(e)

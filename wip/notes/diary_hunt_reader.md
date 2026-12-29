@@ -1,0 +1,245 @@
+# What hunt_reader said and did, in order (242 steps), until everything was paused on 29 December at 08:38
+
+**07:53** I'll begin by getting the lay of the land.
+- 07:53 Bash: Look over the repository layout and recent history
+- 07:53 Bash: Look at the scratchpad and the shared ledger
+- 07:53 Bash: Count the lines of the bridge and the scripts
+- 07:53 Bash: See the ledger tool and what the leak folder holds
+- 07:53 Bash: Read the first third of the meeting page script
+- 07:53 Bash: Read the second third of the meeting page script
+- 07:53 Bash: Read the last third of the meeting page script
+- 07:53 Bash: Find every option that picks up or takes out a head
+- 07:53 Bash: See branches and size of history
+- 07:53 Bash: Read the showroom page script
+- 07:53 Bash: Read the droid page and mirror scripts
+- 07:53 Bash: Read the base screen script
+- 07:53 Bash: Read the first part of the game script
+- 07:53 Bash: Read the second part of the game script
+- 07:53 Bash: Read the last part of the game script
+- 07:53 Bash: Read the project settings and the top of the readme
+- 07:53 Bash: Read the build manifests and find the binding's source
+- 07:54 Bash: See how the game is started on Windows and built
+- 07:54 Bash: Find mentions of the graphics driver
+- 07:54 Bash: Make a working folder and test access to the engine's source
+- 07:54 Bash: See which graphics and debugging tools are here
+- 07:54 Bash: Read the memory-catching helpers
+- 07:54 Bash: Read the first half of the android page script
+- 07:54 Bash: Read the second half of the android page script
+- 07:54 Bash: Read the android part card script
+- 07:54 Bash: Read how pictures of parts get dry and where textures are made
+- 07:54 Bash: Read the first part of the drawing helpers
+- 07:54 Bash: Read the rest of the drawing helpers
+- 07:55 Bash: Read the first half of the body rig
+- 07:55 Bash: Read the second half of the body rig
+- 07:55 Bash: Read the conversion, entry and cache modules
+- 07:55 Bash: Read the module for whoever is in one's hands
+- 07:55 Bash: Read the first part of the cast module
+- 07:55 Bash: Read the second part of the cast module
+- 07:55 Bash: Read the last part of the cast module
+- 07:55 Bash: Read the sound player script
+- 07:55 Bash: Read the module that makes sounds and pictures
+- 07:55 Bash: See the sound mend that was made already
+- 07:55 Bash: Read the first part of the android bridge module
+- 07:55 Bash: Read the second part of the android bridge module
+- 07:55 Bash: Read the last part of the android bridge module
+- 07:56 Bash: Fetch the engine's source for this version
+- 07:56 Bash: Unpack the engine's source in its own folder
+- 07:56 Bash: See which graphics driver Windows uses by default
+- 07:56 Bash: Find how the canvas renderer looks textures up
+- 07:56 Bash: List the functions of the canvas renderer
+- 07:56 Bash: Read how a batch gets its texture and uniform set
+- 07:56 Bash: Read the canvas texture part of the texture storage
+- 07:57 Bash: Follow the pointer from a texture to its render target
+- 07:57 Bash: Read how a render target is cleared and made anew
+- 07:57 Bash: Read the first half of the module for heads in machines
+- 07:57 Bash: Read the rest of it and the racks
+- 07:57 Bash: List the merges to see what went out and when
+- 07:57 Bash: Find when each module on the path came in
+- 07:57 Bash: List the functions of the mesh storage
+- 07:57 Bash: Read how a mesh is freed and its surfaces are made
+- 07:57 Bash: Read bounds, clearing and skinning of mesh instances
+- 07:57 Bash: Read the skeleton part and its compute shader
+- 07:58 Bash: List the functions of the scene culling server
+- 07:58 Bash: Read how instances get their base, scenario and data
+- 07:58 Bash: Read how lights and geometry are paired and unpaired
+- 07:58 Bash: Read how scenario, layers, visibility and skeleton are set
+- 07:58 Bash: Follow the light's cull mask through the engine
+- 07:58 Bash: Read how an instance is updated, paired and unpaired
+- 07:58 Bash: Read how dirty instances are updated and how things are freed
+- 07:58 Bash: Read how per-instance shader values are kept
+- 07:58 Bash: Read how room for them is given out and taken back
+- 07:58 Bash: Find which shaders keep values per instance
+- 07:58 Bash: See whether the driver guards reads beyond a buffer
+- 07:59 Bash: Look in every log for the engine's own complaints
+- 07:59 Bash: See how many nodes the ground is made of
+- 07:59 Bash: Read the instance and pairing structures
+- 07:59 Bash: Read the pairing code and the dependency tracker
+- 07:59 Bash: List every light and every small window in the game
+- 07:59 Bash: Read how the player and their small windows are set up
+- 08:00 Bash: Read how the engine mixes a plain sound
+- 08:00 Bash: Read how sounds are made and which buses there are
+- 08:00 Bash: Read how the engine mixes a plain sound
+- 08:00 Bash: Read the weapon and machine sound script
+- 08:00 Bash: See how large pictures get and how threads are begun
+- 08:00 Bash: Read the simulation thread
+- 08:00 Bash: Read the module for loose pieces of androids
+- 08:01 Bash: Read how the picture on a part is cropped and drawn
+- 08:01 Bash: Read the rest of the module for loose pieces
+- 08:01 Bash: Read how a head is taken up in the simulation
+- 08:01 Bash: Find how uploads to the card are handled
+- 08:01 Bash: Read the workers that carry data to the card
+- 08:02 Bash: Read how things of the card are given back
+- 08:02 Bash: Read how a picture is first filled and how a frame ends
+- 08:02 Bash: See what the other hunters have running
+- 08:02 Bash: See which checking tools can be fetched
+- 08:02 Bash: See what the hunter with the real renderer tries, so as not to do it twice
+- 08:03 Bash: Read how the machines are drawn, first half
+- 08:03 Bash: Read how the machines are drawn, second half
+- 08:03 Bash: Read the shader everybody is drawn with
+- 08:03 Bash: Look for loops in the shaders, and read the light
+- 08:04 Bash: Read the gate to the simulation and the head of the world module
+- 08:04 Bash: Read what the world does in every frame
+- 08:04 Bash: See whether there are later versions of the engine to compare with
+- 08:04 Bash: Fetch the later engine sources and see what was mended in them
+- 08:05 Bash: List what differs between this version and its first correction
+- 08:05 Bash: Read the corrections made since
+- 08:05 Bash: List what the coming version changes in the drawing and sound code
+- 08:05 Bash: Read what the coming version mends in the scene and window code
+- 08:05 Bash: Read what it mends in the device and storage code
+- 08:05 Bash: Read what it mends in the main renderer
+- 08:05 Bash: Read what it mends in sound, windows and nodes
+- 08:05 Bash: Read the first part of the heads-up display
+- 08:05 Bash: Read the second part of the heads-up display
+- 08:05 Bash: Look for unsafe code and for clock sums that fail on Windows
+- 08:05 Bash: Look for spans of time that could be no number
+- 08:06 Bash: Measure how deep every thread's stack has ever been in the games that are running
+- 08:06 Bash: See what is running just now
+- 08:07 Bash: Read the limiter that sits on the last wire
+- 08:07 Bash: Read how sounds are mixed on the sound thread
+- 08:07 Bash: See every place where a sound is made, and the head of the mixer
+- 08:07 Bash: Read how a sound is begun and ended from the main thread
+- 08:08 Bash: List every direct dealing with the drawing server and every immediate free
+- 08:08 Bash: Find how the player's own bodies are handled
+- 08:08 Bash: Read how the ground is given to the drawing server
+- 08:08 Bash: Read how its pieces are hung up, changed and taken away
+- 08:08 Bash: Read how a scene is sorted out for one window
+- 08:08 Bash: Read how a scene is handed to the renderer
+- 08:08 Bash: Read the first half of the sorting loop
+- 08:08 Bash: Read the rest of it and the setting up of the sun's shadow
+- 08:09 Bash: See whether anybody tries the Windows build already
+- 08:09 Bash: Read how much room for its stack the Windows program asks for
+- 08:09 Bash: Read how lights are sorted into the picture
+- 08:09 Bash: Read the rest of the light sorter
+- 08:09 Bash: Read how lights are written down for the card
+- 08:09 Bash: See since when the lamp is there, and on which pages
+- 08:10 Bash: Read how small windows are ordered and drawn
+- 08:10 Bash: Read the drawing loop for all windows
+- 08:10 Bash: Read how windows are set up and given back
+- 08:11 Bash: See the ledger, the free disk and what the others are doing
+- 08:11 Bash: Read how a small window changes the world it looks into
+- 08:11 Bash: See how the window is opened with the software card
+- 08:11 Bash: See the machine, the software card and the guard tools
+- 08:11 Bash: Read the memory trap and look for other tools
+- 08:11 Bash: See how far the hunter with the real card is
+- 08:13 Bash: Read the project's settings and what the library is made of
+- 08:13 Bash: See what the Windows library is linked against
+- 08:13 Bash: Find what the binding does when a thread of ours fails
+- 08:13 Bash: List the threads of our own and what catches their failures
+- 08:13 Bash: Read the binding's handling of failures
+- 08:13 Bash: Read what the binding does on a thread that is not the first
+- 08:13 Bash: See what the first run with the software card said
+- 08:13 Bash: Read again how the table of per-thing values is handed out
+- 08:13 Bash: Look for shaders made and dropped while playing, and for pictures read back
+- 08:13 Bash: Read what is switched in the picture while playing
+- 08:13 Bash: Read what the game does only where there is a real screen
+- 08:13 Bash: List everything that runs only with a real screen or only on Windows
+- 08:13 Bash: See when the world is written down and a picture taken
+- 08:13 Bash: Read the game's keys, frames and what is done with what is heard
+- 08:14 Bash: Look up how the ground and the sky are set up
+- 08:14 Bash: Read the android pages' little windows once more
+- 08:14 Bash: Read how a body is put on its bones
+- 08:14 Bash: Read how meshes and pictures are handed to the engine
+- 08:14 Bash: See what a body can be asked for from a script
+- 08:14 Bash: See the project that belongs to the finished library
+- 08:15 Bash: Copy the finished project into my own folder
+- 08:15 Bash: Read the player's cameras and what is held in the hand
+- 08:15 Bash: Write the little scene that opens and shuts the android pages, and try it
+- 08:17 Bash: See what the android pages have in common, and whether the first try has begun
+- 08:17 Bash: Read the drawing board of the androids' pictures once more
+- 08:17 Bash: See how much of the next engine release I have to compare with
+- 08:17 Bash: List what the coming repair release changes
+- 08:17 Bash: Read what the coming repair release mends
+- 08:17 Bash: See where the release after that one differs
+- 08:17 Bash: Read what changed later in the engine's basic containers
+- 08:17 Bash: Read what changed later in the engine's objects and queues
+- 08:17 Bash: Read what changed later in the tree, the input and the Windows part
+- 08:18 Bash: See whether my little scene has begun
+- 08:18 Bash: Look at what Windows adds: the tree for screen readers
+- 08:18 Bash: See which sounds go round and round, and who starts them
+- 08:18 Bash: Read how the known sound fault was mended
+- 08:18 Bash: List the sounds that go round
+- 08:18 Bash: Look at my run and at how the sound fault had been proven
+- 08:18 Bash: Mend the name clash and check the script
+- 08:18 Bash: Read how a single sound is played and given back
+- 08:20 Bash: Start the little scene again
+- 08:20 Bash: Read how drawing recipes are made on other threads
+- 08:21 Bash: Measure how deep the threads of any game that is running go into their stacks
+- 08:21 Bash: See whether my little scene has begun
+- 08:21 Bash: Stop my own first try, which only stands there, and measure the stacks once more
+- 08:21 Bash: See what whoever tries the Windows build has found so far
+- 08:22 Bash: Read what the Windows build has said so far
+- 08:22 Bash: See whether my little scene has begun
+- 08:23 Bash: List every loop in the shaders
+- 08:23 Bash: Read the shader every body is drawn with
+- 08:23 Bash: Read the loops whose end is a number worked out on the card
+- 08:23 Bash: Read the shader of all bodies and that of the light
+- 08:23 Bash: See how far the game with the software card has come
+- 08:23 Bash: Find where the engine gives up on purpose
+- 08:23 Bash: Watch how much of the card's memory each round takes
+- 08:23 Bash: See what one of those rounds is made of
+- 08:24 Bash: See how my little scene gets on
+- 08:24 Bash: Read how things of the card are given back
+- 08:25 Bash: See how my little scene gets on
+- 08:25 Bash: Read what happens to a picture's place when it is given back
+- 08:26 Bash: Look for a tool that tells of large pieces of memory, and for large pieces in our own code
+- 08:26 Bash: Read again how the running game is driven
+- 08:26 Bash: Read the drawing board with a large screen in mind
+- 08:26 Bash: See the runs, and how large the pictures are asked for
+- 08:27 Bash: See what the checking layer can be told to check on the card itself
+- 08:27 Bash: See my run, and where skeletons are made and how many bones they have
+- 08:27 Bash: Count the bones and see who says which bone a corner hangs on
+- 08:27 Bash: Read the other places where a mesh is hung on bones
+- 08:27 Bash: See what my little scene is busy with
+- 08:28 Bash: Make the little scene lighter and start it again
+- 08:29 Bash: See which fonts are used and whether a missing letter is fetched from the system
+- 08:29 Bash: Look for letters the fonts of the game do not have
+- 08:29 Bash: See which letters each font lacks
+- 08:29 Bash: See where the sign for coins is written
+- 08:30 Bash: See the queue, and read what the engine writes down when it dies on Windows
+- 08:30 Bash: Read where the engine keeps its log and when it is written to the disk
+- 08:30 Bash: Make a second little scene of the engine's own things alone, small and quick
+- 08:32 Bash: Find how the flat pictures are gathered into heaps
+- 08:32 Bash: Read what happens when a heap of flat pictures is full
+- 08:32 Bash: Read the new kind of shared memory between processor and card
+- 08:32 Bash: Read how the flat pictures use it
+- 08:33 Bash: Read how each kind of flat picture is written into the heap, first part
+- 08:33 Bash: Read how each kind of flat picture is written into the heap, second part
+- 08:33 Bash: See how the queue stands
+- 08:33 Bash: Find every place that uses this new kind of memory
+- 08:33 Bash: Read how the numbers of every thing drawn are handed to the card
+- 08:33 Bash: Read how room for the numbers of every thing drawn is made and filled
+- 08:33 Bash: Read how the list of what is drawn is filled
+- 08:33 Bash: Read how the shadows are prepared and drawn
+- 08:34 Bash: See how the queue stands
+- 08:34 Bash: Read how the driver part hands that memory out
+- 08:34 Bash: Read what sort of the card's memory is asked for, and what happens if there is none left
+- 08:34 Bash: Read what the engine does when such a piece cannot be had
+- 08:34 Bash: See how the queue stands
+- 08:35 Bash: Put the small, quick scene into the queue instead of the large one
+- 08:35 Bash: See what the hunter with the software card has found
+- 08:37 Bash: Give the small scene as much ground as a player sees, so that the engine sorts it with several threads
+- 08:37 Bash: Read the sorting by distance on several threads, and when drawing lists are written by others
+- 08:37 Bash: Read once more, line by line, how lights and bodies are paired and parted
+- 08:37 Bash: Read what happens when a body is put on another layer, and see my run
+- 08:38 Bash: See which looping sounds have to do with androids
+- 08:38 Bash: See the queue and the run with a player's own settings

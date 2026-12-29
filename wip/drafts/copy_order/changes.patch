@@ -1,0 +1,887 @@
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index f0038da..79cc7ae 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -165,7 +165,7 @@ too. It takes some minutes and ends with `drilled: 0 failed`. With `drill=map,ja
+ it gets stuck, it says where. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is where
+ things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`** (what there is to try
+ about weapons is in `godot/scripts/drill_arms.gd`, about the page with everything there is in `godot/scripts/drill_plenty.gd`, about androids in `godot/scripts/drill_droids.gd` and `godot/scripts/drill_palms.gd`, about scrap works in `godot/scripts/drill_mill.gd`, `godot/scripts/drill_desks.gd` and
+-`godot/scripts/drill_house.gd`, about machines with heads in `godot/scripts/drill_attended.gd`), and spoil what you have added once, to see that the line notices.
++`godot/scripts/drill_house.gd`, about having something made of somebody in `godot/scripts/drill_order.gd`, about machines with heads in `godot/scripts/drill_attended.gd`), and spoil what you have added once, to see that the line notices.
+ 
+ The pointer cannot be seen without a screen. To have that looked at as well:
+ 
+diff --git a/docs/systems/made-to-order.md b/docs/systems/made-to-order.md
+index d328d11..d6847ee 100644
+--- a/docs/systems/made-to-order.md
++++ b/docs/systems/made-to-order.md
+@@ -1,7 +1,9 @@
+ # Somebody made into something, and who has ordered it
+ 
+ **Code:** `life/mill/great_house.rs` (a great works with real people in it), `life/mill/roads.rs` (the tables on its right wall), `life/mill/wishes.rs` (the green sheet: what can come of whom, what it costs, how far it has got),
+-`life/mill/pickup.rs` (the little doors, the window, four o'clock); in the clockwork `rust/crates/bloom_mill/src/orders.rs`. What the pages ask is in `works_pages.rs`. The tests are in `life/mill/ordered.rs`.
++`life/mill/pickup.rs` (the little doors, the window, four o'clock); in the clockwork `rust/crates/bloom_mill/src/orders.rs`. What the pages ask is in `works_pages.rs`; the pages themselves are
++`godot/scripts/ui/works_order.gd` (the green sheet) and `godot/scripts/ui/works_pickup.gd` (the little doors), and what is printed on green paper goes through `godot/shaders/chart.gdshader`. The tests are in `life/mill/ordered.rs`, and
++`godot/scripts/drill_order.gd` does all of it in the running game with the keys.
+ **Seen in the game:** at the Intake and in the hall by the street of the works of the two metropolises. Elsewhere nothing is made of anybody.
+ 
+ ## The idea
+@@ -22,7 +24,7 @@ one line, and it never goes backwards.
+ 
+ | When | What happens | Where |
+ |---|---|---|
+-| on the scales | the green sheet: what they can become, and why not; what is over; what it comes to | `could_be`, `what_is_over`, `comes_to` |
++| on the scales | the green sheet: what they can become, and why not; what is over; what it comes to | `could_be`, `what_is_over`, `is_to_cost` |
+ | it is signed | a page, an order, an M on the docket. Whoever signs pays, and the money lies with the order and not in the till | `signs_the_green_sheet`, `is_ordered` |
+ | the Knife Edge | a quarter turn, and there are two of them at a table: her head at the one end, what she was at the other. From here on nobody has her back | `sits_opposite` |
+ | box by box | what each box takes of her for the thing, by the fields of the chart | `TAKEN`, `is_as_far_as` |
+@@ -35,8 +37,19 @@ one line, and it never goes backwards.
+ * **What nobody has ordered** stands in the window until four. Then it goes round: whoever is in it is told back, and is made into something else, a grade worse. Whoever has been made into something three times goes by the slot, and there is an end of them in the
+   books that same second (`it_is_four_o_clock`).
+ * **There are only so many** speaking things about from one works, 120, and the player's own are not counted (`are_about`). The window stops selling them before that, and the people of the town order something with nobody in it.
++* **They are told, and tell.** At a rail beside one of the boxes whoever has signed for them is seen: if she is fond of them it takes a third of the fear off her, and if she has reason to be afraid of them it is a third more (`somebody_has_come_along`). As long as
++  something lies behind a door the box in the hall calls its number, once an hour (`the_box_calls`). After six days whoever is in it asks whoever has it, once, to be taken out of it again (`asks_to_be_taken_out`).
+ * **The people of the town** use the same functions: `has_something_made_of_them` at the scales, `Aim::Call` when it lies there, `a_day_at_the_window` for the others.
+ 
++## The two pages
++
++**The green sheet** is laid over the form as soon as somebody puts their mark before *Made into something for me*. It asks `works_wishes` when somebody else stands there or something else of what is over is marked, and never three times a
++second. On the left she is printed from the side, dressed, by an ordinary doll in a small window that holds still for it; the shader draws the outline, hatches what is taken, leaves white what is over, and puts the dotted lines between twelve fields that are given
++to it as so many sticks with a breadth. The thing beside it is no picture but the thing: put together out of her own limbs (`works_would_be`, `works_turns`), once round in twelve seconds. Her eyes go to wherever the pointer is (`sitter_sees`), and to each of the
++things she says something, once.
++
++**Pickup** has one key. When the half lies on the counter the page is put away, for what comes of it is to be seen in the hall.
++
+ ## Adding to it
+ 
+ A new thing that can be made of somebody:
+@@ -55,4 +68,4 @@ A new thing that can be made of somebody:
+ ## Tests
+ 
+ `cargo test -p bloom_core life::mill::ordered`: a great house goes on for an hour with real people in it; each of the twenty-three is ordered, made and handed over; what cannot be made gives the whole fee back; whoever goes by the slot is dead in the books that second;
+-somebody of the town does all of it alone. `cargo test -p bloom_mill orders`: the same roads with nobody in them. `cargo run --profile quick -p bloom_mill --example balance -- orders 2 1 60 5`: sixty mornings of them.
++somebody of the town does all of it alone. In the running game: `drill=order_sheet,order_comes,order_back,order_town` ([testing](../TESTING.md)). `cargo test -p bloom_mill orders`: the same roads with nobody in them. `cargo run --profile quick -p bloom_mill --example balance -- orders 2 1 60 5`: sixty mornings of them.
+diff --git a/godot/scripts/drill.gd b/godot/scripts/drill.gd
+index 4a8bff6..43104a6 100644
+--- a/godot/scripts/drill.gd
++++ b/godot/scripts/drill.gd
+@@ -12,7 +12,7 @@ extends Node
+ ##
+ ## Its world is written down in a folder of its own, which it takes away again at the end; the
+ ## settings are played with as they come with the game, and put back as they were found. What there is
+-## to try about weapons is in `drill_arms.gd`, about the page with everything there is in `drill_plenty.gd`, about androids in `drill_droids.gd` and `drill_palms.gd`, and in a scrap works in `drill_mill.gd` (with nothing but one's hands), `drill_desks.gd` (every page of it) and `drill_house.gd` (on foot), about whatever runs on a head out in the towns in `drill_attended.gd`, and about somebody of whom there are two afterwards in `drill_double.gd`. (`patience=900`: so many seconds may
++## to try about weapons is in `drill_arms.gd`, about the page with everything there is in `drill_plenty.gd`, about androids in `drill_droids.gd` and `drill_palms.gd`, and in a scrap works in `drill_mill.gd` (with nothing but one's hands), `drill_desks.gd` (every page of it), `drill_house.gd` (on foot) and `drill_order.gd` (something is ordered of somebody, and fetched), about whatever runs on a head out in the towns in `drill_attended.gd`, and about somebody of whom there are two afterwards in `drill_double.gd`. (`patience=900`: so many seconds may
+ ## go by before the world has to be there, and as many more before all of it is done, on a machine that is busy with something else; and
+ ## everything it waits for in between has that much longer as well.)
+ 
+@@ -84,6 +84,12 @@ func _ready() -> void:
+ 			kept.append(house)
+ 			for part: Callable in house.parts():
+ 				all.append(part)
++		if String(game.args.get("drill", "")).contains("order"):
++			# (something is made of somebody in one of the great works, and fetched there)
++			var made_of: RefCounted = preload("res://scripts/drill_order.gd").new(self)
++			kept.append(made_of)
++			for part: Callable in made_of.parts():
++				all.append(part)
+ 		var two: RefCounted = preload("res://scripts/drill_double.gd").new(self)
+ 		if String(game.args.get("drill", "")).contains("double"):
+ 			for part: Callable in two.parts():
+diff --git a/godot/scripts/game.gd b/godot/scripts/game.gd
+index afbb1c2..afbeb62 100644
+--- a/godot/scripts/game.gd
++++ b/godot/scripts/game.gd
+@@ -3,13 +3,14 @@ extends Node
+ ## What the program is doing right now: the title, a world being made, or a life.
+ 
+ ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
+-const EDITION := "bloom-bridge-b1025c7b"
++const EDITION := "bloom-bridge-8e808731"
+ const SCREENS := {
+ 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
+ 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
+ 	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
+ 	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "another": "res://scripts/ui/another.gd",
+ 	"works_desk": "res://scripts/ui/works_desk.gd", "works_intake": "res://scripts/ui/works_intake.gd", "works_store": "res://scripts/ui/works_store.gd", "works_tally": "res://scripts/ui/works_tally.gd",
++	"works_order": "res://scripts/ui/works_order.gd", "works_pickup": "res://scripts/ui/works_pickup.gd",
+ }
+ 
+ var world: BloomWorld
+diff --git a/godot/scripts/ui/works_intake.gd b/godot/scripts/ui/works_intake.gd
+index df38ae3..dbf9c4c 100644
+--- a/godot/scripts/ui/works_intake.gd
++++ b/godot/scripts/ui/works_intake.gd
+@@ -7,6 +7,7 @@ extends "res://scripts/ui/works_page.gd"
+ 
+ const FACE := Vector2(132, 132)
+ const HOW := [["sell", "For money"], ["trade", "Against a new one"], ["keep", "To be kept for me"], ["leave", "Left here. No name, no money"]]
++const MAKE := ["make", "Made into something for me"]  # and in a great works, where nobody is kept, that stands in the place of it: for this the green sheet is laid over the form
+ const LEFT := 286.0
+ const RIGHT := 326.0
+ const READS := 5.0  # so long the form lies there with the stamp on it, seconds
+@@ -32,6 +33,8 @@ func begin(o: Dictionary) -> void:
+ 	_glass_for(FACE)
+ 	_close = true
+ 	_look()
++	if how == "keep" and d.get("makes", false):
++		how = "sell"
+ 
+ 
+ func _look() -> void:
+@@ -119,8 +122,11 @@ func paint() -> void:
+ 	_purse(Rect2(q.end.x - 170, q.position.y + 3, 170, 36), d.get("coins", 0.0))
+ 	button("tally", Rect2(q.end.x - 374, q.position.y + 3, 194, 36), "The counting-house", func(): _on_to("works_tally"), {"emblem": "atlas", "size": 14, "tip": "Somebody is looked for there, and found; or it is found what has become of them"})
+ 	button("store", Rect2(q.end.x - 520, q.position.y + 3, 136, 36), "The Store", func(): _on_to("works_store"), {"emblem": "knapsack", "size": 14})
++	var makes: bool = d.get("makes", false)
++	if makes:
++		button("pickup", Rect2(q.end.x - 650, q.position.y + 3, 120, 36), "Pickup", func(): _on_to("works_pickup"), {"emblem": "door", "size": 14, "tip": "Whatever has been ordered is handed out there, by the street"})
+ 	var hall: Array = d.get("hall", [])
+-	UI.text(self, Vector2(q.position.x + 2, q.position.y + 27), "In the hall, waiting to be called: %s" % ", ".join(hall.slice(0, 4).map(func(h): return h["name"])) if not hall.is_empty() else "The next, please", 15, SUB, "text", 0, q.size.x - 540.0)
++	UI.text(self, Vector2(q.position.x + 2, q.position.y + 27), "In the hall, waiting to be called: %s" % ", ".join(hall.slice(0, 4).map(func(h): return h["name"])) if not hall.is_empty() else "The next, please", 15, SUB, "text", 0, q.size.x - (670.0 if makes else 540.0))
+ 	var b := Rect2(q.position + Vector2(-6, 46), q.size - Vector2(-12, 50))
+ 	Iron.slab(self, b, house)
+ 	b = b.grow(-14.0)
+@@ -211,11 +217,12 @@ func _form(r: Rect2) -> void:
+ 	y += 36.0
+ 	# ---- 2: how
+ 	y = _point(x, y, w, 2, "How")
++	var hows := HOW.map(func(h): return MAKE if h[0] == "keep" else h) if d.get("makes", false) else HOW
+ 	for i in 4:
+-		var id: String = HOW[i][0]
++		var id: String = hows[i][0]
+ 		var not_ := _not_so(id)
+ 		var b := Rect2(x + 26 + (i % 2) * (w - 26) * 0.5, y + 6 + (i / 2) * 27, (w - 26) * 0.5 - 6.0, 23)
+-		_mark("how" + id, b, HOW[i][1], how == id, func(): how = id; _done = {}; game.sound("page", 0.25), not_)
++		_mark("how" + id, b, hows[i][1], how == id, (func(): how = id; _done = {}; game.sound("page", 0.25)) if id != "make" else _green_sheet, not_)
+ 	y += 66.0
+ 	# (so many days)
+ 	if how == "keep":
+@@ -256,6 +263,12 @@ func _form(r: Rect2) -> void:
+ 	_sign(Rect2(x, y, w, r.end.y - y - 14.0), q)
+ 
+ 
++## For whoever wants something made of them there is a sheet of its own.
++func _green_sheet() -> void:
++	game.sound("page", 0.5)
++	_on_to("works_order", {"id": who, "slot": slot})
++
++
+ ## Why it cannot be done in that way.
+ func _not_so(id: String) -> String:
+ 	var q := _it()
+@@ -376,7 +389,10 @@ func _board(r: Rect2) -> float:
+ 	UI.text(self, Vector2(r.get_center().x, r.position.y + 28), "WE PAY BY THE PIECE", 18, ink, "title", 1)
+ 	UI.hair(self, Rect2(x, r.position.y + 37, w, 1.6), Color(ink, 0.8))
+ 	var y := r.position.y + 42.0
++	var makes: bool = d.get("makes", false)
+ 	for t: Dictionary in d.get("board", []):
++		if makes and t["id"] == "keep":
++			continue
+ 		var on: bool = ticks.get(t["id"], false) or t["id"] == "keep" and how == "keep"
+ 		if on and who > 0:
+ 			draw_rect(Rect2(x - 6.0, y + 1.0, w + 12.0, 25.0), Color(UI.AMBER, 0.24))
+@@ -384,7 +400,7 @@ func _board(r: Rect2) -> float:
+ 		UI.text(self, Vector2(x + w, y + 19), _coins(t["coins"]), 16, ink, "label", 2)
+ 		y += 27.0
+ 	UI.hair(self, Rect2(x, y + 5.0, w, 1.0), Color(ink, 0.6))
+-	var v := UI.flow("Had back: what was paid, and a third, and a coin a day. After a fortnight nobody is kept.", 14, w)
++	var v := UI.flow("Made into something, from \u00a45: for that there is the green one. Whatever has been ordered lies by the street for a fortnight." if makes else "Had back: what was paid, and a third, and a coin a day. After a fortnight nobody is kept.", 14, w)
+ 	for i in mini(v.size(), 3):
+ 		UI.text(self, Vector2(x, y + 24.0 + i * 18.0), v[i], 14, Color(ink, 0.85))
+ 	return r.end.y
+diff --git a/godot/scripts/ui/works_iron.gd b/godot/scripts/ui/works_iron.gd
+index b533c75..1b97de6 100644
+--- a/godot/scripts/ui/works_iron.gd
++++ b/godot/scripts/ui/works_iron.gd
+@@ -430,8 +430,8 @@ static func box(c: CanvasItem, r: Rect2, on: bool, house: int, hot := 0.0) -> vo
+ 		c.draw_polyline(PackedVector2Array([Vector2(b.x + 1, a.y - 3), Vector2(a.x + 2, b.y - 1)]), Color("22306e"), 2.2, true)
+ 
+ 
+-## A sheet of paper that lies on something, with so many copies behind it that do not lie quite straight.
+-static func sheet(c: CanvasItem, r: Rect2, house: int, copies := 0) -> void:
++## A sheet of paper that lies on something, with so many copies behind it that do not lie quite straight. (`tone`: it is not of the paper that everything else is written on.)
++static func sheet(c: CanvasItem, r: Rect2, house: int, copies := 0, tone := Color.TRANSPARENT) -> void:
+ 	r = UI.snap(r)
+ 	var m := of(house)
+ 	c.draw_rect(Rect2(r.position + Vector2(4, 7), r.size + Vector2(copies * 3.0, copies * 3.0)), Color(0, 0, 0, 0.45))
+@@ -440,7 +440,8 @@ static func sheet(c: CanvasItem, r: Rect2, house: int, copies := 0) -> void:
+ 		c.draw_set_transform(r.get_center() + Vector2(2.6, 3.0) * i, 0.0035 * i)
+ 		c.draw_rect(Rect2(-r.size * 0.5, r.size), under[(i - 1) % 2].darkened(0.06 * i))
+ 		c.draw_set_transform(Vector2.ZERO)
+-	UI.ramp(c, r, m["paper"].lightened(0.05), m["paper"].darkened(0.05))
++	var paper: Color = tone if tone.a > 0.0 else m["paper"]
++	UI.ramp(c, r, paper.lightened(0.05), paper.darkened(0.05))
+ 	c.draw_texture_rect(Leaf.grain(), r, true, Color(m["print"], 0.055))
+ 	# (it has been folded in three, and flattened out with the side of a hand)
+ 	for k: float in [0.335, 0.668]:
+diff --git a/godot/scripts/ui/works_store.gd b/godot/scripts/ui/works_store.gd
+index 30f582c..578e486 100644
+--- a/godot/scripts/ui/works_store.gd
++++ b/godot/scripts/ui/works_store.gd
+@@ -99,7 +99,7 @@ func _look() -> void:
+ 		tried = {}
+ 	var q := _it()
+ 	var id := int(q.get("id", 0))
+-	_sit(id if q.get("in_sight", false) and board != "cubes" else 0, float(q.get("tall", 1.65)))
++	_sit(id if q.get("in_sight", false) and board != "cubes" and not _is_made(q) else 0, float(q.get("tall", 1.65)))
+ 
+ 
+ func _those() -> Array:
+@@ -145,7 +145,7 @@ func _process(dt: float) -> void:
+ 		for w: Dictionary in d.get("with", []):
+ 			if int(w["id"]) == against:
+ 				tall = float(w.get("tall", 1.65))
+-	elif int(q.get("id", 0)) > 0 and not _there:
++	elif int(q.get("id", 0)) > 0 and not _there and not _is_made(q):
+ 		var id := int(q["id"])
+ 		if not _dolls.has(id):
+ 			_dolls[id] = world.works_doll(id)
+@@ -169,9 +169,11 @@ func paint() -> void:
+ 	if d.get("mill", false):
+ 		button("tally", Rect2(x - 194, q.position.y + 3, 194, 36), "The counting-house", func(): _on_to("works_tally"), {"emblem": "atlas", "size": 14})
+ 		button("intake", Rect2(x - 340, q.position.y + 3, 136, 36), "The Intake", func(): _on_to("works_intake"), {"emblem": "letter", "size": 14})
++		if d.get("makes", false):
++			button("pickup", Rect2(x - 470, q.position.y + 3, 120, 36), "Pickup", func(): _on_to("works_pickup"), {"emblem": "door", "size": 14})
+ 	else:
+ 		button("sell", Rect2(x - 194, q.position.y + 3, 194, 36), "What they have" if selling else "What you have", func(): selling = not selling, {"emblem": "coin", "size": 14, "on": selling})
+-	_short_of(Rect2(q.position.x + 2, q.position.y + 8, x - 352.0 - q.position.x, 28))
++	_short_of(Rect2(q.position.x + 2, q.position.y + 8, x - (482.0 if d.get("makes", false) else 352.0) - q.position.x, 28))
+ 	var b := Rect2(q.position + Vector2(-6, 46), q.size - Vector2(-12, 50))
+ 	Iron.slab(self, b, house)
+ 	b = b.grow(-14.0)
+@@ -302,9 +304,18 @@ func _on_it(b: Rect2, q: Dictionary, i: int) -> void:
+ 	hot(k, b, func(): _take(q["key"]))
+ 
+ 
++## Something that somebody has been made into lies there as that, whoever is in it.
++func _is_made(q: Dictionary) -> bool:
++	return board == "made" and int(q.get("look", 0)) != 0
++
++
+ ## Whatever it is, as large as there is room for it.
+ func _thing(f: Rect2, q: Dictionary) -> void:
+-	if q.has("part"):
++	if _is_made(q):
++		var t := ArmsCard._dry(BloomWorld.good_picture(q["look"], roundi(f.size.x * UI.k), roundi(f.size.y * UI.k)))
++		if t:
++			draw_texture_rect(t, f, false)
++	elif q.has("part"):
+ 		DroidCard.picture(self, f, q, world, 1.0 if q["on"] or int(q["id"]) == 0 else 0.6)
+ 	elif q.has("thing"):
+ 		var s := minf(f.size.x, f.size.y)
+diff --git a/rust/crates/bloom_core/src/life/mill/copies.rs b/rust/crates/bloom_core/src/life/mill/copies.rs
+index ceb4e4d..8c8c918 100644
+--- a/rust/crates/bloom_core/src/life/mill/copies.rs
++++ b/rust/crates/bloom_core/src/life/mill/copies.rs
+@@ -229,6 +229,8 @@ impl Society {
+ 
+ /// So long the same thing is not called again in the same place, seconds.
+ const CALLED: f32 = 25.0;
++/// What is called once in an hour of the clock on the wall, and not again until the next.
++const BY_NUMBER: i64 = 1 << 40;
+ impl Stage {
+     /// A voice without anybody, in two boxes on two walls. The one minds other people's hands whenever a press begins, and the other says in the lift which floor it is. Whoever it was taken off hears it, if she is
+     /// near enough, and now and then she says something to that.
+@@ -252,8 +254,14 @@ impl Stage {
+                 calls.push((1000 + y as i64, room.transform_point3(mid + Vec3::Y * 2.2), format!("{}.", capital(floor))));
+             }
+         }
+-        let t = self.time;
+-        self.soc.works.called.retain(|c| t - c.1 < CALLED && t >= c.1);
++        // (and in the hall by the street a number: once an hour, as long as something lies there that somebody has ordered)
++        if let Some(at) = g.find("pickup").and_then(|s| self.soc.room_of(l, s)).map(|r| r.transform_point3(Vec3::new(-3.4, 3.3, 2.4))).filter(|at| at.distance(you) < 32.0) {
++            let hour = (self.soc.clock.t / 60.0).floor() as i64;
++            calls.extend(m.orders.iter().filter(|o| o.lot != 0).filter_map(|o| Some((o, o.things.iter().find(|t| t.come == super::wishes::Come::Ready)?))).nth(hour as usize % 7).or_else(|| m.orders.iter().filter(|o| o.lot != 0).find_map(|o| Some((o, o.things.iter().find(|t| t.come == super::wishes::Come::Ready)?))))
++                .map(|(o, t)| (BY_NUMBER | hour, at, format!("Number {}. {}.", o.lot.to_string().chars().map(|c| super::talk::times(c.to_digit(10).unwrap_or(0)).replace("no", "nought")).collect::<Vec<_>>().join(" "), capital(&super::pickup::where_that_is(t.door))))));
++        }
++        let (t, long) = (self.time, 60.0 / self.soc.pace.max(0.01));
++        self.soc.works.called.retain(|c| t - c.1 < if c.0 & BY_NUMBER != 0 { long } else { CALLED } && t >= c.1);
+         calls.retain(|c| self.soc.works.called.iter().all(|k| k.0 != c.0));
+         if calls.is_empty() { return; }
+         let Some(of) = self.soc.whose_voice_it_is(l) else { return };
+diff --git a/rust/crates/bloom_core/src/life/mill/great_house.rs b/rust/crates/bloom_core/src/life/mill/great_house.rs
+index 76fe11e..25fe4a8 100644
+--- a/rust/crates/bloom_core/src/life/mill/great_house.rs
++++ b/rust/crates/bloom_core/src/life/mill/great_house.rs
+@@ -30,6 +30,16 @@ fn ring<'a>(g: &'a Graph, id: &str) -> &'a [Tr] {
+ }
+ 
+ impl Society {
++    /// For whoever tries things out, as long as no town has one of its own: from now on the works on that lot is one of the great ones, with everybody who goes about in it. No wall of it is drawn for that; it is only what goes on in there.
++    pub fn is_a_great_one(&mut self, l: Place, house: u8) {
++        let q = &mut self.works.mills;
++        q.fitted = true;
++        q.all.retain(|m| m.0 != l);
++        q.plans.remove(&l);
++        q.going.retain(|k, _| k.0 != l);
++        self.is_built(l, house);
++        self.is_full_of_people(l);
++    }
+     // ------------------------------------------------------------- in
+ 
+     /// Every five seconds: whoever waits in the hall, and whoever waits in the lane; what the lorries have brought; what lies behind the little doors; and what time it is.
+diff --git a/rust/crates/bloom_core/src/life/mill/ordered.rs b/rust/crates/bloom_core/src/life/mill/ordered.rs
+index f379a6e..cd0f010 100644
+--- a/rust/crates/bloom_core/src/life/mill/ordered.rs
++++ b/rust/crates/bloom_core/src/life/mill/ordered.rs
+@@ -23,13 +23,8 @@ use bloom_mill::works::What;
+ 
+ /// A great house on the lot of a town works. (No wall of it is drawn for that: it is only what goes on in there.)
+ fn a_great_one(s: &mut Society, l: Place, house: u8) {
+-    s.works.mills.fitted = true;
+-    s.works.mills.all.retain(|m| m.0 != l);
+-    s.works.mills.plans.remove(&l);
+-    s.works.mills.going.retain(|k, _| k.0 != l);
+-    s.is_built(l, house);
+     s.works.mills.watched = Some(l);
+-    s.is_full_of_people(l);
++    s.is_a_great_one(l, house);
+ }
+ fn mill(s: &Society, l: Place) -> &Mill {
+     s.works.mills.at(l).expect("a works")
+@@ -401,3 +396,78 @@ fn what_stands_in_the_window_can_be_had_until_four() {
+     st.hands_out_what_is_theirs();
+     assert_eq!(st.soc.page(no).map(|w| w.to), Some(PLAYER));
+ }
++/// One of the lanterns, and somebody in it, out of that works, in the hands of whoever that is.
++fn has_a_lantern(st: &mut Stage, l: Place, to: Id, seed: u32) -> u32 {
++    let no = st.soc.is_had_for_nothing("lantern", (Class::Nandroid, 0, seed), 3, 0, to).unwrap_or_else(|e| panic!("{e}"))[0].no();
++    let w = st.soc.page_mut(no).expect("a page");
++    (w.works, w.to, w.last.1) = (l, to, to);
++    no
++}
++/// There are never more of them about who can speak than it says on the wall. From a hundred on the window sells none any more; from a hundred and twenty on the people of the town have it done silent, or wait. Whoever plays is never refused,
++/// and what is theirs is not counted.
++#[test]
++fn there_are_never_more_about_than_it_says_on_the_wall() {
++    use super::pickup::{LICENCE, SHY};
++    let (mut st, y) = before_the_counter(plan::MERIDIAN);
++    let folk: Vec<Id> = st.soc.mortals(y.0 as usize).filter(|i| *i > PLAYER && { let q = st.soc.p(*i); q.adult(&st.soc.clock) && !q.made() && q.role != Role::Stock && q.home.is_some() }).take(40).collect();
++    for n in 0..SHY as u32 { has_a_lantern(&mut st, y, folk[n as usize % folk.len()], n); }
++    has_a_lantern(&mut st, y, PLAYER, 900);
++    assert_eq!(st.soc.are_about(y), SHY);
++    // ---- the window
++    let mut n = 0;
++    while !st.soc.in_the_window(y).iter().any(|w| st.soc.soul_of(w.2).is_some()) && n < 90 { goes_on(&mut st.soc, y, 1.0, |_| {}); n += 1; }
++    let no = st.soc.in_the_window(y).iter().map(|w| w.2).find(|no| st.soc.soul_of(*no).is_some()).expect("somebody in the window");
++    st.soc.p_mut(folk[0]).coins = 900.0;
++    assert!(st.soc.buys_out_of_the_window(y, folk[0], no).is_err_and(|e| e.contains("silent")));
++    st.soc.buys_out_of_the_window(y, PLAYER, no).expect("whoever plays is never refused");
++    // ---- and the scales
++    for n in SHY as u32..LICENCE as u32 { has_a_lantern(&mut st, y, folk[n as usize % folk.len()], n); }
++    assert_eq!(st.soc.are_about(y), LICENCE);
++    let mut silent = 0;
++    for by in &folk[1..] {
++        st.soc.p_mut(*by).coins = 900.0;
++        let id = somebody(&mut st.soc, y, Class::Basic);
++        st.soc.give_android(id, *by);
++        st.soc.p_mut(id).town = y.0;
++        if st.soc.has_something_made_of_them(*by, id, y, Why::Worn).is_none() { continue; }
++        let o = mill(&st.soc, y).orders.iter().rev().find(|o| o.by == *by).expect("an order");
++        assert!(o.things.iter().all(|t| !ware(&t.kind).expect("a row").awake()), "{:?}", o.things);
++        silent += 1;
++    }
++    println!("{silent} of {} had something with nobody in it", folk.len() - 1);
++    assert_eq!(st.soc.are_about(y), LICENCE);
++    let mine = theirs(&mut st, y, Class::Nandroid);
++    st.signs_the_green_sheet(y, Brought::Who(mine), &wants("lodestar"), Why::None).expect("whoever plays is never refused");
++}
++/// Whoever comes along is seen: it takes a third of the fear off whoever is fond of them, and whoever has reason to be afraid of them has a third more of it; once. Nobody who waits in the street is seen by anybody.
++#[test]
++fn whoever_comes_along_is_seen() {
++    for (like, k) in [(0.6, 2.0 / 3.0), (-0.5, 4.0 / 3.0)] {
++        let (mut st, y) = before_the_counter(plan::MERIDIAN);
++        let id = theirs(&mut st, y, Class::Nandroid);
++        st.signs_the_green_sheet(y, Brought::Who(id), &wants("lodestar"), Why::None).expect("signed");
++        let order = mill(&st.soc, y).orders.iter().find(|o| o.by == PLAYER).expect("an order").no;
++        let box_ = st.soc.works.mills.plans[&y].find("usher.a").expect("the ushers");
++        let (now, at) = (st.soc.clock.t, st.soc.room_of(y, box_).expect("a room").translation);
++        st.soc.p_mut(id).tie_mut(PLAYER, now).like = like;
++        st.soc.p_mut(id).mood.fear = 0.6;
++        st.soc.works.mills.watched = Some(y);
++        st.soc.works.mills.eye = Some(glam::Vec3::from(at) + glam::Vec3::new(40.0, 0.0, 0.0));
++        st.soc.somebody_has_come_along(y, box_, order, id);
++        assert!((st.soc.p(id).mood.fear - 0.6).abs() < 1e-3, "nobody is there");
++        st.soc.works.mills.eye = Some(glam::Vec3::from(at) + glam::Vec3::new(2.0, 1.6, 0.0));
++        for _ in 0..2 { st.soc.somebody_has_come_along(y, box_, order, id); }
++        assert!((st.soc.p(id).mood.fear - 0.6 * k).abs() < 1e-3, "{like}: {}", st.soc.p(id).mood.fear);
++    }
++}
++/// After six days whoever is in something asks whoever has it to have them taken out of it again: once, and not a second time.
++#[test]
++fn after_six_days_they_ask_once() {
++    let (mut st, y) = before_the_counter(plan::MERIDIAN);
++    let no = has_a_lantern(&mut st, y, PLAYER, 7);
++    let now = st.soc.clock.t;
++    for (days, asks) in [(1.0, false), (2.5, false), (6.5, true), (7.0, false), (30.0, false)] {
++        st.soc.page_mut(no).expect("a page").made = now - days * crate::time::DAY;
++        assert_eq!(st.asks_to_be_taken_out(no, PLAYER).is_some(), asks, "after {days} days");
++    }
++}
+diff --git a/rust/crates/bloom_core/src/life/mill/pickup.rs b/rust/crates/bloom_core/src/life/mill/pickup.rs
+index c1d7b00..55191b4 100644
+--- a/rust/crates/bloom_core/src/life/mill/pickup.rs
++++ b/rust/crates/bloom_core/src/life/mill/pickup.rs
+@@ -114,6 +114,13 @@ pub struct Door {
+     pub yours: bool,
+ }
+ 
++/// What the people of the town say at the counter to whoever they have fetched there; and of what has nobody in it.
++const SAID_TO_HER: [&str; 7] = [
++    "There you are. It is not far.", "You will want to see where you are going to be. It is by the window.", "Nobody is going to stare at you. I have told them.", "Say something, so that I know it is you.",
++    "We shall go round by the river. You always liked that.", "I did not know whether one says good evening. Good evening.", "I had cleared a shelf. Now I think that you had better be in the kitchen, with us.",
++];
++const SAID_OF_IT: [&str; 6] = ["So that is what is left of it.", "It is lighter than I thought.", "They said that one need not whisper.", "Well. It will be of use.", "It says her name on it. I had not thought of that.", "Is there no bag for it? Then I shall carry it like this."];
++
+ impl Society {
+     /// So many that can speak are about from that works: in somebody's hand, on somebody's shelf, on their own feet. Those that lie there yet are not about, and the player's are not counted.
+     pub(in crate::life) fn are_about(&self, l: Place) -> usize {
+@@ -211,6 +218,11 @@ impl Society {
+             self.noted(who);
+         }
+         self.works.mills.handed.push(Handed { no, shape, to: c.by, lot: l });
++        // (somebody of the town says something to it, before they have it in their hand or after)
++        if c.by > PLAYER && self.live.contains(&c.by) {
++            let v: &[&str] = if who != 0 { &SAID_TO_HER } else { &SAID_OF_IT };
++            self.works.aloud.push((c.by, who, v[hash(self.seed, &[c.by as i64, no as i64, 0x5A1D7]) as usize % v.len()].to_string(), 0.5));
++        }
+         // (the half is worth nothing any more; and if something more has been ordered of the same person it says so)
+         if c.asks != Asks::Buys { if self.works.mills.at(l).is_none_or(|m| !m.orders.iter().any(|o| o.no == c.order && c.order != 0)) { self.gives_up_the_ticket(c.by, lot); } else { self.is_printed_anew(l, c.order); } }
+     }
+@@ -534,6 +546,26 @@ impl Stage {
+         }
+         Ok(match asks { Asks::Look => "The door is opened for you, and shut again.".into(), Asks::Lost => "You have not got your half. It is held up, and asked whether you are the one.".into(), _ => "You lay your half on the counter.".to_string() })
+     }
++    /// One of the halves in one's bag is laid on the counter, whichever that is: one that fits; one that is worth nothing any more, because nobody has come for a fortnight; or half of something else.
++    pub fn lays_a_half_down(&mut self, l: Place, lot: u32) -> Result<String, String> {
++        let Some(m) = self.soc.works.mills.at(l) else { return Err("There is no works here.".into()) };
++        if let Some(o) = m.orders.iter().find(|o| o.what == Errand::Made && o.by == PLAYER && o.lot == lot && lot != 0).map(|o| o.no) { return self.fetches_there(l, o); }
++        if !self.creative && !self.soc.is_in(PLAYER, l) { return Err("One would have to go there.".into()); }
++        let Some(s) = self.soc.plan_at(l).and_then(|g| g.find("pickup")) else { return Err("There are no little doors here.".into()) };
++        if m.counter.iter().any(|c| c.by == PLAYER) || m.task(s).is_some_and(|t| t.call.as_ref().is_some_and(|c| c.by == PLAYER)) { return Err("One thing after the other. The arm has only the one hand.".into()); }
++        let been = m.page(lot).is_some_and(|t| t.by == PLAYER && t.steps.iter().any(|s| matches!(s.1, Step::Ready(..))) && !t.steps.iter().any(|s| matches!(s.1, Step::Fetched(_))));
++        let still = been && m.works.flow.kept(s).any(|(_, t)| t.c.docket.lot == lot && t.c.docket.what == What::Ware && t.c.docket.errand == Errand::None);
++        let now = self.soc.clock.t;
++        if let Some(m) = self.soc.works.mills.at_mut(l) {
++            m.counter.push(Call { by: PLAYER, asks: if been { Asks::Late } else { Asks::Wrong }, tok: 0, order: 0, since: now });
++            m.works.flow.nudge(s);
++        }
++        Ok(match (been, still) {
++            (true, true) => "You are late. It is not behind its door any more: it stands in the window, until four, for whoever would like to have it.".into(),
++            (true, false) => "You are late. It is not behind its door any more, and it is not in the window either.".into(),
++            _ => "The arm lays it to one half after the other, and gives it back. That is half of something else.".into(),
++        })
++    }
+     /// Somebody is to be taken out of what they are: it lies in one's bag, or stands beside one. It is paid for, and laid on a tray. In half a day she stands there again, on a plain body.
+     pub fn has_them_taken_out(&mut self, l: Place, no: u32) -> Result<Left, String> {
+         if !self.creative && !self.soc.is_in(PLAYER, l) { return Err("One would have to go there.".into()); }
+@@ -620,6 +652,21 @@ impl Stage {
+         }
+         all
+     }
++    /// After six days, or three if there is no patience in them, whoever is in something asks whoever has it to have them taken out of it: once. If nothing comes of it they do not ask again.
++    pub(in crate::life) fn asks_to_be_taken_out(&mut self, no: u32, by: Id) -> Option<String> {
++        let w = self.soc.page(no).filter(|w| !w.begged && w.who != 0 && by != 0 && w.last.1 == by)?;
++        let (who, since) = (w.who, self.soc.clock.t - w.made);
++        let q = self.soc.p(who);
++        let hasty = q.has_tag("hot-tempered") || q.nature().temper.self_control < -0.2;
++        if since < if hasty { 3.0 } else { 6.0 } * DAY || !q.wakeful() { return None; }
++        self.soc.page_mut(no)?.begged = true;
++        // (where there is no such counter in the world nobody can have heard of it)
++        self.soc.works.mills.plans.iter().find(|(_, g)| g.find("pickup").is_some())?;
++        let v = ["I have thought about it for some days now. Would you have me taken out of it? They do that where the little doors are. It is twenty coins. I shall only ask the once.",
++            "There is something that I should like to ask, and you may say no. They can take one out of it again, where you fetched me. I should be on a plain body, and I should not mind that. That is all. I have asked.",
++            "I am told that it can be undone. It costs twenty. I would not say so if I had not thought it over."];
++        Some(v[hash(self.soc.seed, &[no as i64, who as i64, 0xA5C]) as usize % v.len()].into())
++    }
+     /// The nearest box on a wall rings, and it is whoever is in it. (Where there is nobody in it the Librarian has rung, and there is only the line about it.)
+     fn it_rings_for_you(&mut self, l: Place, order: u32, no: u32) {
+         let Some(who) = self.soc.soul_of(no).filter(|w| self.soc.p(*w).wakeful()) else { return };
+diff --git a/rust/crates/bloom_core/src/life/mill/roads.rs b/rust/crates/bloom_core/src/life/mill/roads.rs
+index 9fbf9ba..2c2988a 100644
+--- a/rust/crates/bloom_core/src/life/mill/roads.rs
++++ b/rust/crates/bloom_core/src/life/mill/roads.rs
+@@ -180,6 +180,9 @@ impl Table {
+     }
+ }
+ 
++/// So much somebody has to like whoever has come along that it is a help.
++const FOND: f32 = 0.30;
++
+ impl Society {
+     /// What lies on the cloth of such a table, as far as it has got: for whoever draws it. (`kind`: what it is to be.)
+     pub fn drawn_on_the_cloth(&self, l: Place, w: &Table, kind: &str) -> Option<crate::droid::wrought::Drawn> {
+@@ -290,6 +293,21 @@ impl Society {
+         if let Some(w) = self.table_mut(l, t) { w.is_as_far_as(m.id, stop.min(boxes), kept); w.step = w.step.max(stop); }
+         self.reads_again(l, t);
+         self.has_come_as_far_as(l, d.order, m.id, if stop > boxes { Come::Tried } else { Come::Making(stop) });
++        self.somebody_has_come_along(l, s, d.order, self.table(l, t).map_or(0, |w| w.who));
++    }
++    /// Whoever has signed for them has come along, and stands at the rail before one of the boxes: they have been seen. It takes a third of the fear off whoever is fond of them; and whoever has reason to be afraid of them has a third more.
++    /// (Of the people of the town one in four comes along.)
++    pub(super) fn somebody_has_come_along(&mut self, l: Place, s: St, order: u32, who: Id) {
++        if who == 0 || !self.p(who).wakeful() { return; }
++        let Some(by) = self.works.mills.at(l).and_then(|m| m.orders.iter().find(|o| o.no == order && order != 0)).filter(|o| o.wish.as_ref().is_some_and(|w| !w.along)).map(|o| o.by) else { return };
++        let there = if by == PLAYER { self.stands_before_it(l, s, by) } else { by != 0 && self.p(by).alive() && crate::rng::hash01(self.seed, &[by as i64, order as i64, 0xA1006]) < 0.25 };
++        if !there { return; }
++        if let Some(w) = self.works.mills.at_mut(l).and_then(|m| m.orders.iter_mut().find(|o| o.no == order)).and_then(|o| o.wish.as_mut()) { w.along = true; }
++        let (like, now) = (self.p(who).tie(by).map_or(0.0, |t| t.like), self.clock.t);
++        let k = if like >= FOND { 2.0 / 3.0 } else if like < -0.1 { 4.0 / 3.0 } else { return };
++        let q = self.p_mut(who);
++        q.mood.fear = (q.mood.fear * k).min(1.0);
++        q.note(now, if k < 1.0 { "They have come along. I could see them the whole time, up at the rail. I held quite still, so that they should not worry.".into() } else { "They stood up at the rail and looked on. I had hoped that it would be anybody else.".to_string() }, 0.6, vec![by]);
+     }
+     /// It has not done what it is for. It is tried once more; and if that is no good either whoever has ordered it has their money back that minute.
+     fn has_not_done_it(&mut self, l: Place, t: Tok) {
+@@ -540,18 +558,21 @@ impl Society {
+     /// Another body under the same head: that of one of the service models, and their own arms on it, where they have been asked to keep them. (What such a one looks like, and what it can do, is another matter: `life::wrought`.)
+     pub(super) fn has_another_body(&mut self, id: Id, models: &[&str], own: &[Limb]) {
+         let seed = hash(self.seed, &[id as i64, 0xB0D1E5]) as u32;
+-        let Some((class, model)) = models.get(seed as usize % models.len().max(1)).and_then(|m| book::by_id(m)) else { return };
+-        let gear = book::model(class, model);
+-        let part = |s: Seat, k: u32| Limb { first: id, ..Limb::new(class, model, s, seed.wrapping_mul(31).wrapping_add(k)) };
+-        let arm = |s: Seat| own.iter().find(|l| l.seat == s).copied();
+         let Some(d) = self.p_mut(id).droid.as_deref_mut() else { return };
+-        d.torso = Some(part(Seat::Torso, 1));
+-        d.limbs = if class == Class::Misc { [arm(Seat::ArmL), arm(Seat::ArmR), None, None] } else { [arm(Seat::ArmL), arm(Seat::ArmR), gear.gear.legs().then(|| part(Seat::LegL, 4)), gear.gear.legs().then(|| part(Seat::LegR, 5))] };
+-        d.own = [0.4; 5];
++        let Some((torso, limbs)) = another_body(id, models, own, seed) else { return };
++        (d.torso, d.limbs, d.own) = (Some(torso), limbs, [0.4; 5]);
+         self.p_mut(id).refitted();
+         self.noted(id);
+     }
+ }
++/// The trunk of one of those models, and what hangs on it: arms of their own, and its own legs, if it goes on any.
++pub(super) fn another_body(id: Id, models: &[&str], own: &[Limb], seed: u32) -> Option<(Limb, [Option<Limb>; 4])> {
++    let (class, model) = models.get(seed as usize % models.len().max(1)).and_then(|m| book::by_id(m))?;
++    let legs = class != Class::Misc && book::model(class, model).gear.legs();
++    let part = |s: Seat, k: u32| Limb { first: id, ..Limb::new(class, model, s, seed.wrapping_mul(31).wrapping_add(k)) };
++    let arm = |s: Seat| own.iter().find(|l| l.seat == s).copied();
++    Some((part(Seat::Torso, 1), [arm(Seat::ArmL), arm(Seat::ArmR), legs.then(|| part(Seat::LegL, 4)), legs.then(|| part(Seat::LegR, 5))]))
++}
+ /// How somebody takes what is asked of them, as a machine is told it (`station::Job::temper`).
+ pub(super) fn as_a_number(t: Temper) -> u8 {
+     use Temper::*;
+diff --git a/rust/crates/bloom_core/src/life/mill/wishes.rs b/rust/crates/bloom_core/src/life/mill/wishes.rs
+index 60682c9..de4f0b9 100644
+--- a/rust/crates/bloom_core/src/life/mill/wishes.rs
++++ b/rust/crates/bloom_core/src/life/mill/wishes.rs
+@@ -83,6 +83,8 @@ pub struct Wish {
+     /// since when they have been waited for at the place where she is asked, by the clock of the house; and whether the box has rung for them
+     pub waits: u64,
+     pub rung: bool,
++    /// they have come along, and she has seen them
++    pub along: bool,
+ }
+ 
+ /// What somebody would like to have, as they have written it down: into what, what else of what is over, and the ticks.
+@@ -275,7 +277,7 @@ pub const HERS: [(&str, &str); 23] = [
+     ("nightwatch", "All of it? The whole night?"),
+     ("journeyman", "What would I be making?"),
+     ("wireless", "Would I know what I was saying?"),
+-    ("roadster", "I can't ride. Does that matter?"),
++    ("roadster", "I never learnt to ride a bicycle. Does that matter?"),
+     ("backbone", "Is there nobody in that one? Could it be that one?"),
+     ("sidearm", "I should have to know whom for."),
+     ("longeye", "How far away are they?"),
+@@ -408,6 +410,14 @@ impl Society {
+         Some(crate::droid::wrought::Drawn { shape, ..page.drawn(crate::droid::wrought::WHOLE) })
+     }
+ 
++    /// And of whatever goes about on a body of its own: they, as they would stand there.
++    pub fn as_they_would_stand(&self, id: Id, kind: &str) -> Option<Droid> {
++        let Goes::Walks(models) = ware(kind)?.goes else { return None };
++        let d = self.people.get(id as usize).filter(|_| id != 0)?.droid.as_deref()?;
++        let (torso, limbs) = super::roads::another_body(id, models, &taken_for(ware(kind)?, d), hash(self.seed, &[id as i64, 0xB0D1E5]) as u32)?;
++        Some(Droid { torso: Some(torso), limbs, own: [0.4; 5], ..d.clone() })
++    }
++
+     // ------------------------------------------------------------- signed
+ 
+     /// It is signed: what is to be made of whom, for whom, and what has been paid. Whoever it is about stands in the hall already (`gives_up`), or it is a thing that lies on the counter. The number of the order. (Whether whoever signs has the
+@@ -643,7 +653,7 @@ pub const TABS: [(Line, &str); 7] = [(Line::Kennels, "Beasts"), (Line::Mews, "Wh
+ 
+ impl crate::life::stage::Stage {
+     /// What is on the scales, or could be: somebody who stands beside one, or something in one's bag.
+-    fn stuff_of(&self, what: Brought) -> Option<(Stuff, Option<Lump>)> {
++    pub fn stuff_of(&self, what: Brought) -> Option<(Stuff, Option<Lump>)> {
+         match what {
+             Brought::Who(id) => Some((Stuff::of_somebody(id, self.soc.p(id).droid.as_deref()?), None)),
+             Brought::Slot(i) => { let x = **self.soc.p(PLAYER).bag.slots.get(i)?.as_ref()?.lump.as_ref()?; Some((Stuff::of_a_part(&x), Some(x))) }
+diff --git a/rust/crates/bloom_core/src/life/wrought/acts.rs b/rust/crates/bloom_core/src/life/wrought/acts.rs
+index 4e74fc6..22d20ff 100644
+--- a/rust/crates/bloom_core/src/life/wrought/acts.rs
++++ b/rust/crates/bloom_core/src/life/wrought/acts.rs
+@@ -400,6 +400,10 @@ impl Stage {
+             self.is_heard(who, by, at, text, 0.45);
+             return;
+         }
++        if let Some((who, by, at, text)) = v.iter().copied().find_map(|(_, no, who, by, at)| self.asks_to_be_taken_out(no, by).map(|t| (who, by, at, t))) {
++            self.is_heard(who, by, at, text, 0.5);
++            return;
++        }
+         let now = self.soc.clock.t;
+         self.unsaid.due.retain(|_, d| d.2 > now);
+         // ---- whoever has a full cell, and nothing to do, and is not shut away in the dark, hums
+diff --git a/rust/crates/bloom_core/src/life/wrought/mod.rs b/rust/crates/bloom_core/src/life/wrought/mod.rs
+index dcbd4e6..34541a5 100644
+--- a/rust/crates/bloom_core/src/life/wrought/mod.rs
++++ b/rust/crates/bloom_core/src/life/wrought/mod.rs
+@@ -136,6 +136,9 @@ pub struct Wrought {
+     /// for how many nights nobody has found it
+     #[serde(skip_serializing_if = "nought")]
+     pub missed: u8,
++    /// whoever is in it has asked once to be taken out of it again (`life/mill/pickup.rs`)
++    #[serde(skip_serializing_if = "std::ops::Not::not")]
++    pub begged: bool,
+     /// of whoever knows what everything is worth: in which month she last said what she would fetch herself, and how much that was
+     #[serde(skip_serializing_if = "Option::is_none")]
+     pub tells: Option<(i32, f32)>,
+diff --git a/rust/crates/bloom_godot/src/cast.rs b/rust/crates/bloom_godot/src/cast.rs
+index f226b26..a33a620 100644
+--- a/rust/crates/bloom_godot/src/cast.rs
++++ b/rust/crates/bloom_godot/src/cast.rs
+@@ -178,8 +178,9 @@ pub struct Scene {
+ 
+ pub struct Cast {
+     pub scene: Option<Scene>,
+-    /// whoever is being looked at in a small window of their own
++    /// whoever is being looked at in a small window of their own; and what they look at there, if a page has something before them that they can read
+     pub sitter: Id,
++    pub sees: Option<Vec3>,
+     pub frozen: bool,
+     dolls: FxHashMap<Id, Doll>,
+     jobs: Sender<Job>,
+@@ -263,7 +264,7 @@ impl Cast {
+                 }
+             });
+         }
+-        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), goods: Default::default(), plates: Default::default(), lamps: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
++        Cast { scene: None, sitter: 0, sees: None, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), goods: Default::default(), plates: Default::default(), lamps: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
+     }
+ 
+     /// The ring at the front of somebody's collar, wherever their neck has got to and however
+@@ -963,6 +964,7 @@ impl Cast {
+             // (whoever lies askew, trunk and all, does not know that they do: `laid::askew`)
+             let seen = set.and_then(|s| s.1.gaze);
+             let (gaze, wind) = if set.is_some() { laid::askew(&d.node, pos, yaw, seen.unwrap_or(p.gaze), self.wind) } else if lie.is_some() && make.is_some_and(|m| !m.only_head()) { laid::askew(&d.node, pos, yaw, p.gaze, self.wind) } else { (p.gaze, self.wind) };
++            let gaze = self.sees.filter(|_| *id == self.sitter && set.is_none()).unwrap_or(gaze);
+             // whoever has somebody between their hands, or a body, holds it so that it does not fall; whatever else they are about
+             let act = if carries && p.act == Act::None { Act::Behold } else { p.act };
+             let act = if mill.is_some() { Act::None } else { act };
+diff --git a/rust/crates/bloom_godot/src/lib.rs b/rust/crates/bloom_godot/src/lib.rs
+index 09356ac..29808f1 100644
+--- a/rust/crates/bloom_godot/src/lib.rs
++++ b/rust/crates/bloom_godot/src/lib.rs
+@@ -66,7 +66,7 @@ use godot::prelude::*;
+ 
+ /// Which scripts this library belongs to. `tests/bridge.rs` works it out from everything that is offered here, `game.gd` has the
+ /// same, and the start scripts look for it in the compiled file before they start anything.
+-pub const EDITION: &str = "bloom-bridge-b1025c7b";
++pub const EDITION: &str = "bloom-bridge-8e808731";
+ 
+ struct Bloom;
+ 
+diff --git a/rust/crates/bloom_godot/src/play.rs b/rust/crates/bloom_godot/src/play.rs
+index af58f19..7b8fabb 100644
+--- a/rust/crates/bloom_godot/src/play.rs
++++ b/rust/crates/bloom_godot/src/play.rs
+@@ -2382,6 +2382,13 @@ impl BloomWorld {
+             c.sitter = id as Id;
+         }
+     }
++    /// And what they look at meanwhile: whatever lies between them and whoever looks at them. Nought: whatever they like.
++    #[func]
++    fn sitter_sees(&mut self, at: Vector3) {
++        if let Some(c) = &mut self.cast {
++            c.sees = (at != Vector3::ZERO).then(|| conv::g3(at));
++        }
++    }
+     /// What lies about within forty metres, or round one's eye: `id item at age`; and of a weapon, or of a piece of somebody (`part`), `look`
+     /// (which one), `pose` (how it lies) and `rest` (whether it still moves). Nothing at all when the simulation is in the middle of something: then
+     /// everything lies where it did a moment ago.
+diff --git a/rust/crates/bloom_godot/src/works_pages.rs b/rust/crates/bloom_godot/src/works_pages.rs
+index 49b3037..6f81b28 100644
+--- a/rust/crates/bloom_godot/src/works_pages.rs
++++ b/rust/crates/bloom_godot/src/works_pages.rs
+@@ -11,7 +11,7 @@ use bloom_core::body::build::PersonLook;
+ use bloom_core::civ::own::mill::layout;
+ use bloom_core::droid::code::Cast;
+ use bloom_core::droid::form::Figure;
+-use bloom_core::droid::Droid;
++use bloom_core::droid::{Droid, Lump};
+ use bloom_core::life::mill::bargain::{Brought, Have, Shown, Way};
+ use bloom_core::life::mill::belongings;
+ use bloom_core::life::mill::desk::{Found, Still, Ticks, Why, BOARD};
+@@ -20,10 +20,12 @@ use bloom_core::life::mill::pickup::{self, where_that_is};
+ use bloom_core::life::mill::shop::{as_goods, Goods, BOARDS};
+ use bloom_core::life::mill::wall::{By, Card, GROUNDS};
+ use bloom_core::life::mill::wishes::{self, as_it_stands, Come, Wished, TICKS};
+-use bloom_core::life::mill::{Dial, It};
+-use bloom_core::life::item::Stack;
++use bloom_core::life::mill::{Dial, It, Step};
++use bloom_core::life::item::{self, Stack};
+ use bloom_core::life::person::{Id, PLAYER};
+ use bloom_core::life::stage::Stage;
++use bloom_core::life::wrought::wares::{self, Goes};
++use bloom_core::life::wrought;
+ use bloom_core::time::DAY;
+ use bloom_mill::flow::circuit;
+ use bloom_mill::plan;
+@@ -55,7 +57,7 @@ fn desk(st: &Stage, q: &Desk) -> VarDictionary {
+     let first = q.within.iter().chain(&q.waits).find(|c| c.who != 0).map_or(0, |c| c.who);
+     let ways: VarArray = JAM.iter().map(|w| vdict! { "id" => w.0, "name" => w.1, "about" => w.2, "why" => "" }.to_variant()).collect();
+     let mut d = vdict! {
+-        "name" => q.name, "floor_name" => q.floor, "bay" => q.bay as i64, "house" => q.house as i64, "eye" => conv::v3(q.eye), "stand" => conv::v3(q.stand), "hands" => &vdict! { "id" => q.hand as i64, "words" => q.hands.as_str() },
++        "name" => q.name, "floor_name" => q.floor, "bay" => q.bay as i64, "house" => plan::look(q.house) as i64, "eye" => conv::v3(q.eye), "stand" => conv::v3(q.stand), "hands" => &vdict! { "id" => q.hand as i64, "words" => q.hands.as_str() },
+         "state" => q.stands.id(), "struck" => q.struck, "words" => q.words.as_str(), "option" => q.option.unwrap_or(""), "t" => q.t, "long" => q.long, "done" => q.done[0] as i64, "deeds" => q.done[1] as i64,
+         "levers" => &levers, "in_it" => &all(&q.within), "waits" => &all(&q.waits), "say" => st.says_at_the_desk(first).0.as_str(), "coins" => st.soc.p(PLAYER).coins, "clips" => &clips(),
+     };
+@@ -76,6 +78,11 @@ fn good_dict(st: &Stage, no: u32) -> VarDictionary {
+     if let Some(s) = st.soc.goods_of(no, 0).first() { crate::goods::tell(&st.soc, s, &mut d); d.set("thing", &stack_dict(s)); } else if let Some(w) = st.soc.page(no) { d.extend_dictionary(&vdict! { "good" => w.ware().id, "no" => no as i64, "grade" => w.grade as i64, "awake" => w.who != 0 }, true); }
+     d
+ }
++/// The limb, or whatever hangs together, that lies in that place of one's bag.
++fn part_of(st: &Stage, what: Brought) -> Option<Lump> {
++    let Brought::Slot(i) = what else { return None };
++    st.soc.p(PLAYER).bag.slots.get(i)?.as_ref()?.lump.as_deref().copied()
++}
+ /// What stands on the green sheet, as the page has it.
+ fn wished(o: &VarDictionary) -> Wished {
+     let on = |k: &str| o.get(k).and_then(|v| v.try_to::<bool>().ok()).unwrap_or(false);
+@@ -249,7 +256,7 @@ impl BloomWorld {
+             if let Some(c) = &on { d.set("scales", &caller(st, c)); }
+             // (in a great house they make things; and there nobody is kept who is only kept)
+             d.set("makes", plan::is_great(m.house));
+-            d.extend_dictionary(&vdict! { "house" => m.house as i64, "with" => &with, "newer" => &newer, "board" => &board, "reasons" => &reasons, "tickets" => &tickets, "hall" => &hall, "coins" => st.soc.p(PLAYER).coins }, true);
++            d.extend_dictionary(&vdict! { "house" => plan::look(m.house) as i64, "with" => &with, "newer" => &newer, "board" => &board, "reasons" => &reasons, "tickets" => &tickets, "hall" => &hall, "coins" => st.soc.p(PLAYER).coins }, true);
+             d
+         })
+         .unwrap_or_default()
+@@ -299,16 +306,22 @@ impl BloomWorld {
+         let more: Vec<String> = more.as_slice().iter().map(|s| s.to_string()).collect();
+         self.stage(|st| {
+             let Some(s) = st.wishes_there(l, what, &more) else { return VarDictionary::new() };
+-            let part = if let Brought::Slot(i) = what { st.soc.p(PLAYER).bag.slots.get(i).and_then(|s| s.as_ref()).and_then(|s| s.lump.as_deref()).copied() } else { None };
+-            let mut d = st.soc.people.get(s.who as usize).filter(|_| s.who != 0).and_then(|q| q.droid.as_deref()).map_or_else(VarDictionary::new, |b| { let mut d = head_dict(b); d.set("tall", b.tall()); d });
++            let part = part_of(st, what);
++            let mut d = match st.soc.people.get(s.who as usize).filter(|_| s.who != 0).and_then(|q| q.droid.as_deref()) {
++                Some(b) => { let mut d = head_dict(b); d.set("tall", b.tall()); d }
++                None => part.map_or_else(VarDictionary::new, part_dict),
++            };
++            let works = house(st, l).and_then(|h| h.get("name")).map_or(String::new(), |n| n.to_string());
+             let things: VarArray = s.rows.iter().map(|r| {
+-                let over: VarArray = r.over.iter().map(|o| vdict! { "id" => o.0, "name" => bloom_core::life::wrought::wares::ware(o.0).map_or(o.0, |w| w.name), "fee" => bloom_core::life::wrought::wares::ware(o.0).map_or(0.0, |w| w.fee), "why" => o.1.err().unwrap_or("") }.to_variant()).collect();
++                let over: VarArray = r.over.iter().map(|o| vdict! { "id" => o.0, "name" => wares::ware(o.0).map_or(o.0, |w| w.name), "fee" => wares::ware(o.0).map_or(0.0, |w| w.fee), "why" => o.1.err().unwrap_or("") }.to_variant()).collect();
+                 let takes: PackedInt32Array = r.takes.iter().map(|f| *f as i32).collect::<Vec<_>>().into();
++                // (where one can say which of several it is to be: the irons at the end of a helve)
++                let shapes: PackedStringArray = match r.ware.goes { Goes::Thing(v) if v.len() > 1 => v.iter().map(|k| GString::from(item::def(*k).name.split(' ').next_back().unwrap_or(""))).collect::<Vec<_>>().into(), _ => PackedStringArray::new() };
+                 let look = st.soc.as_it_would_be(l, &s.stuff, part.as_ref(), r.ware.id, 0).filter(|_| crate::goods::has_a_shape(r.ware)).map_or(0, |q| crate::goods::note(&q));
+                 vdict! {
+                     "id" => r.ware.id, "name" => r.ware.name, "tab" => wishes::TABS.iter().position(|t| t.0 == r.ware.line).unwrap_or(0) as i64, "card" => r.ware.card, "fee" => r.fee, "takes" => &takes, "grade" => r.grade as i64, "awake" => r.ware.awake(),
+-                    "arms" => r.could.unwrap_or(0) as i64, "why" => r.could.err().unwrap_or(""), "says" => r.says, "minutes" => r.minutes, "over" => &over, "look" => look,
+-                    "does" => bloom_core::life::wrought::uses::as_good_as(r.ware, r.grade).as_str(), "is" => r.ware.is, "weapon" => matches!(r.ware.goes, bloom_core::life::wrought::wares::Goes::Arm(_)),
++                    "arms" => r.could.unwrap_or(0) as i64, "why" => r.could.err().unwrap_or(""), "says" => r.says, "minutes" => r.minutes, "over" => &over, "look" => look, "shapes" => &shapes,
++                    "does" => wrought::uses::as_good_as(r.ware, r.grade).as_str(), "is" => r.ware.is, "weapon" => matches!(r.ware.goes, Goes::Arm(_)),
+                 }.to_variant()
+             }).collect();
+             let tabs: PackedStringArray = wishes::TABS.iter().map(|t| GString::from(t.1)).collect::<Vec<_>>().into();
+@@ -316,10 +329,10 @@ impl BloomWorld {
+             let words = |t: &str| { let t = t.replace("{them}", them).replace("{their}", their); if let Some(r) = t.strip_prefix("{they}") { format!("{}{}{r}", they[..1].to_uppercase(), &they[1..]) } else { t.replace("{they}", they) } };
+             let black = st.soc.works.mills.at(l).is_some_and(|m| plan::look(m.house) == plan::KURO);
+             let ticks: VarArray = TICKS.iter().filter(|t| t.0 != "free" || black).map(|t| vdict! { "id" => t.0, "name" => words(t.1).as_str(), "coins" => t.2 }.to_variant()).collect();
+-            let fields: PackedStringArray = bloom_core::life::wrought::wares::FIELDS.iter().map(|f| GString::from(*f)).collect::<Vec<_>>().into();
++            let fields: PackedStringArray = wares::FIELDS.iter().map(|f| GString::from(*f)).collect::<Vec<_>>().into();
+             let clerk: PackedStringArray = wishes::CLERK.iter().map(|c| GString::from(&c.replace("her yourself", &format!("{them} yourself")).replace("She has one spine", &format!("{}{} has one spine", they[..1].to_uppercase(), &they[1..])))).collect::<Vec<_>>().into();
+             d.extend_dictionary(&vdict! {
+-                "id" => s.who as i64, "name" => s.name.as_str(), "why" => s.why.as_deref().unwrap_or(""), "clerk" => s.clerk.0, "clerk_says" => s.clerk.1, "says" => &clerk, "any" => wishes::ANY[(s.who % 2) as usize], "cut" => s.cut, "round" => s.round,
++                "id" => s.who as i64, "name" => s.name.as_str(), "works" => works.as_str(), "house" => plan::look(st.soc.works.mills.at(l).map_or(0, |m| m.house)) as i64, "on" => s.who != 0 && st.soc.p(s.who).wakeful(), "why" => s.why.as_deref().unwrap_or(""), "clerk" => s.clerk.0, "clerk_says" => s.clerk.1, "says" => &clerk, "any" => wishes::ANY[(s.who % 2) as usize], "cut" => s.cut, "round" => s.round,
+                 "things" => &things, "tabs" => &tabs, "ticks" => &ticks, "fields" => &fields, "has" => &vdict! { "left" => s.stuff.arms[0], "right" => s.stuff.arms[1], "back" => s.stuff.back, "shins" => s.stuff.shins, "head" => s.who != 0 },
+                 "coins" => st.soc.p(PLAYER).coins, "hour" => st.soc.clock.hour(), "pace" => st.soc.pace,
+             }, true);
+@@ -327,6 +340,29 @@ impl BloomWorld {
+         })
+         .unwrap_or_default()
+     }
++    /// What would come of them, large, for the plate that goes round: something in the hand or on somebody (`look`, to be asked for with `works_turns`), somebody on another body (`doll`, as `works_doll` has it, and how `tall`), or whatever has a
++    /// picture in a slot (`thing`). Asked when something else is pointed at.
++    #[func]
++    fn works_would_be(&self, lot: Vector2i, who: i64, slot: i64, kind: GString, shape: i64) -> VarDictionary {
++        let (l, kind) = (lot_of(lot), kind.to_string());
++        let what = if who > 0 { Brought::Who(who as Id) } else { Brought::Slot(slot.max(0) as usize) };
++        self.stage(|st| {
++            let (Some(w), Some(s)) = (wares::ware(&kind), st.stuff_of(what).map(|s| s.0)) else { return VarDictionary::new() };
++            if let Some(d) = st.soc.as_they_would_stand(s.who, w.id) { return vdict! { "doll" => figure_of(st, s.who, &d).as_str(), "tall" => d.tall() }; }
++            let part = part_of(st, what);
++            let q = st.soc.as_it_would_be(l, &s, part.as_ref(), w.id, shape.clamp(0, 9) as u8);
++            if crate::goods::has_a_shape(w) { return q.map_or_else(VarDictionary::new, |q| vdict! { "look" => crate::goods::note(&q) }); }
++            let print = q.and_then(|q| q.parts.first().map(wrought::print_of)).unwrap_or(0);
++            wrought::looks_like(w, print, st.soc.would_come_out(s.who, w.id), 0).map_or_else(VarDictionary::new, |s| vdict! { "thing" => &stack_dict(&s) })
++        })
++        .unwrap_or_default()
++    }
++    /// One of them in the round, as soon as it has been put together: `mesh`, and the box it fills (`lo`, `hi`). Until then nothing: ask again.
++    #[func]
++    fn works_turns(&self, look: i64) -> VarDictionary {
++        let Some((q, _)) = crate::goods::seen(look).and_then(|d| crate::parts::good(&d)) else { return VarDictionary::new() };
++        vdict! { "mesh" => &q.mesh, "lo" => conv::v3(q.lo), "hi" => conv::v3(q.hi) }
++    }
+     /// What it comes to as it stands on the sheet: `who` or `slot`, `kind shape more plate`, and what is ticked (`off myself keeps bare free`). `word`, why it cannot be; or `all`, what it costs, the `arms` of the house, and what is made, one
+     /// after the other (`things`).
+     #[func]
+@@ -344,6 +380,12 @@ impl BloomWorld {
+         }
+     }
+ 
++    /// For trying things out, as long as no town has one of its own: the works on that lot is one of the two great ones from now on (2 or 3), with everybody who goes about in it. No wall of it is drawn.
++    #[func]
++    fn works_becomes(&self, lot: Vector2i, house: i64) -> bool {
++        self.stage(|st| st.soc.is_a_great_one(lot_of(lot), house.clamp(2, 3) as u8)).is_some()
++    }
++
+     // ------------------------------------------------------------- Pickup
+ 
+     /// The little doors: what one has ordered there (`orders`: `order lot name what words come door where no minutes days ready half`), the `doors` as they stand (`n lamp what no who coins yours`), how many are about who can speak (`about`, and
+@@ -370,15 +412,23 @@ impl BloomWorld {
+                 vdict! { "n" => q.n as i64, "lamp" => q.lamp as i64, "what" => what.as_str(), "no" => q.no as i64, "who" => who.as_str(), "coins" => q.coins, "yours" => q.yours, "where" => where_that_is(q.n).as_str() }.to_variant()
+             }).collect();
+             let within: VarArray = st.soc.p(PLAYER).bag.iter().filter(|s| st.soc.soul_of(s.no()).is_some()).map(|s| { let mut d = good_dict(st, s.no()); d.set("name", st.soc.soul_of(s.no()).map_or(String::new(), |w| st.soc.p(w).given.clone()).as_str()); d.to_variant() }).collect();
++            // (halves that nothing lies behind any more, or that belong to something else)
++            let live: Vec<u32> = m.orders.iter().filter(|o| o.what == bloom_mill::works::Errand::Made && o.by == PLAYER).map(|o| o.lot).collect();
++            let old: VarArray = halves.iter().filter(|n| !live.contains(n)).filter_map(|n| m.page(*n).map(|t| (n, t))).map(|(n, t)| vdict! { "lot" => *n as i64, "name" => t.name.as_str(), "words" => if t.steps.iter().any(|s| matches!(s.1, Step::Fetched(_))) { "It has been fetched" } else if t.steps.iter().any(|s| matches!(s.1, Step::Ready(..))) { "Nobody came for it" } else { "Half of something else" } }.to_variant()).collect();
+             let mut d = house(st, l).unwrap_or_default();
+             d.extend_dictionary(&vdict! {
+-                "house" => m.house as i64, "orders" => &orders, "doors" => &doors, "within" => &within, "about" => (st.soc.shows_at_pickup(l)[3] & 0xFFFF) as i64, "most" => pickup::LICENCE as i64, "coins" => st.soc.p(PLAYER).coins, "hour" => st.soc.clock.hour(),
++                "house" => plan::look(m.house) as i64, "old" => &old, "orders" => &orders, "doors" => &doors, "within" => &within, "about" => (st.soc.shows_at_pickup(l)[3] & 0xFFFF) as i64, "most" => pickup::LICENCE as i64, "coins" => st.soc.p(PLAYER).coins, "hour" => st.soc.clock.hour(),
+                 "busy" => m.counter.iter().any(|c| c.by == PLAYER) || m.tasks.iter().any(|t| t.1.call.as_ref().is_some_and(|c| c.by == PLAYER)), "out_of_it" => pickup::OUT_OF_IT, "no_half" => pickup::NO_HALF,
+             }, true);
+             d
+         })
+         .unwrap_or_default()
+     }
++    /// One of the halves in one's bag is laid on the counter, whichever that is, by its number. `word`, or what is `said`.
++    #[func]
++    fn works_half(&self, lot: Vector2i, no: i64) -> VarDictionary {
++        answer(self.stage(|st| st.lays_a_half_down(lot_of(lot), no.max(0) as u32)))
++    }
+     /// One's half is laid on the counter, for that order; or (`look`) the door is only to be opened. `word`, or what is `said`.
+     #[func]
+     fn works_fetch(&self, lot: Vector2i, order: i64, look: bool) -> VarDictionary {
+@@ -426,7 +476,7 @@ impl BloomWorld {
+             let yours: VarArray = hers.iter().filter(|h| h.lump.is_some()).map(|h| have(st, h).to_variant()).collect();
+             let wants: PackedStringArray = st.wanted_here(l).iter().map(GString::from).collect::<Vec<_>>().into();
+             let mut d = house(st, l).unwrap_or_default();
+-            d.extend_dictionary(&vdict! { "house" => st.soc.works.mills.at(l).map_or(0, |m| m.house) as i64, "mill" => st.soc.works.mills.at(l).is_some(), "things" => &things, "boards" => &boards, "with" => &with, "yours" => &yours, "wants" => &wants, "coins" => st.soc.p(PLAYER).coins }, true);
++            d.extend_dictionary(&vdict! { "house" => plan::look(st.soc.works.mills.at(l).map_or(0, |m| m.house)) as i64, "makes" => great, "mill" => st.soc.works.mills.at(l).is_some(), "things" => &things, "boards" => &boards, "with" => &with, "yours" => &yours, "wants" => &wants, "coins" => st.soc.p(PLAYER).coins }, true);
+             d
+         })
+         .unwrap_or_default()
+@@ -489,7 +539,7 @@ impl BloomWorld {
+             let by: VarArray = By::ALL.iter().map(|b| vdict! { "id" => b.id(), "text" => b.text() }.to_variant()).collect();
+             let mut d = house(st, l).unwrap_or_default();
+             d.extend_dictionary(&vdict! {
+-                "house" => m.house as i64, "due" => m.quota() as f32 / 1000.0, "done" => m.shift.1 as f32 / 1000.0, "more" => m.due as i64, "shift" => m.shift.0, "hooter" => f.now.saturating_sub(m.hooter) as f32 / 1000.0, "dinner" => m.dinner,
++                "house" => plan::look(m.house) as i64, "due" => m.quota() as f32 / 1000.0, "done" => m.shift.1 as f32 / 1000.0, "more" => m.due as i64, "shift" => m.shift.0, "hooter" => f.now.saturating_sub(m.hooter) as f32 / 1000.0, "dinner" => m.dinner,
+                 "floors" => &floors, "mains" => &mains, "all_still" => f.power != u8::MAX, "mine" => mine, "grounds" => &grounds, "by" => &by, "coins" => st.soc.p(PLAYER).coins, "clips" => &clips(),
+                 "mercy" => m.works.rules.mercy, "haste" => m.works.rules.haste, "price" => m.works.rules.price,
+             }, true);

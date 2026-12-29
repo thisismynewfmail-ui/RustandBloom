@@ -1,0 +1,91 @@
+218 of them
+  0.54 x 100 degrees  magpie magnet (n 16): head at 16.43
+  0.53 x 100 degrees  magpie eye (n 0): head at 11.60
+  0.53 x 100 degrees  magpie dear (n 8): head at 34.93
+  0.53 x 100 degrees  magpie by itself, 25: head at 25.90
+  0.53 x 100 degrees  magpie eye (n 15): head at 12.73
+  0.53 x 100 degrees  magpie last (n 2): head at 22.30
+  0.53 x 100 degrees  magpie last (n 12): head at 5.00
+  0.52 x 100 degrees  magpie by itself, 39: head at 25.87
+  0.52 x 100 degrees  magpie magnet (n 6): head at 15.90
+  0.52 x 100 degrees  magpie last (n 7): head at 15.23
+  0.52 x 100 degrees  magpie by itself, 35: head at 25.73
+  0.52 x 100 degrees  magpie dear (n 3): head at 18.63
+  0.52 x 100 degrees  magpie dear (n 18): head at 26.33
+  0.52 x 100 degrees  magpie eye (n 10): head at 13.33
+  0.51 x 100 degrees  magpie by itself, 27: head at 25.30
+  0.50 x 100 degrees  magpie by itself, 41: head at 25.80
+  0.50 x 100 degrees  magpie by itself, 31: head at 25.50
+  0.48 x 100 degrees  magpie by itself, 29: head at 25.93
+  0.47 x 100 degrees  magpie by itself, 33: head at 25.43
+  0.46 x 100 degrees  magpie by itself, 37: head at 25.77
+  0.45 x 100 degrees  magpie by itself, 21: head at 25.93
+  0.43 m  magpie eye (n 5): neck.elbow at 5.20
+  0.43 m  magpie eye (n 5): neck.hand at 5.20
+  0.43 x 100 degrees  magpie nest (n 4): head at 29.87
+  0.42 m  magpie by itself, 20: neck.elbow at 22.77
+  0.42 m  magpie by itself, 20: neck.hand at 22.77
+  0.42 m  magpie by itself, 22: neck.elbow at 22.77
+  0.42 m  magpie by itself, 22: neck.hand at 22.77
+  0.42 m  magpie by itself, 24: neck.elbow at 22.77
+  0.42 m  magpie by itself, 24: neck.hand at 22.77
+  0.42 m  magpie by itself, 26: neck.elbow at 22.77
+  0.42 m  magpie by itself, 26: neck.hand at 22.77
+  0.42 m  magpie by itself, 28: neck.elbow at 22.77
+  0.42 m  magpie by itself, 28: neck.hand at 22.77
+  0.42 m  magpie by itself, 30: neck.elbow at 22.77
+  0.42 m  magpie by itself, 30: neck.hand at 22.77
+  0.42 m  magpie by itself, 32: neck.elbow at 22.77
+  0.42 m  magpie by itself, 32: neck.hand at 22.77
+  0.42 m  magpie by itself, 34: neck.elbow at 22.77
+  0.42 m  magpie by itself, 34: neck.hand at 22.77
+  0.42 m  magpie by itself, 36: neck.elbow at 22.77
+  0.42 m  magpie by itself, 36: neck.hand at 22.77
+  0.42 m  magpie by itself, 38: neck.elbow at 22.77
+  0.42 m  magpie by itself, 38: neck.hand at 22.77
+  0.42 m  magpie by itself, 40: neck.elbow at 22.77
+  0.42 m  magpie by itself, 40: neck.hand at 22.77
+  0.42 m  magpie by itself, 42: neck.elbow at 22.77
+  0.42 m  magpie by itself, 42: neck.hand at 22.77
+  0.42 x 100 degrees  magpie nest (n 19): head at 11.57
+  0.40 m  magpie eye (n 15): neck.elbow at 5.03
+  0.40 m  magpie eye (n 15): neck.hand at 5.03
+  0.39 x 100 degrees  magpie eye (n 15): bird at 0.10
+  0.38 x 100 degrees  magpie dear (n 13): bird at 0.10
+  0.38 m  magpie dear (n 18): leg.r.elbow at 28.47
+  0.38 m  magpie nest (n 9): neck.elbow at 7.63
+  0.38 m  magpie nest (n 9): neck.hand at 7.63
+  0.38 x 100 degrees  magpie dear (n 13): head at 9.80
+  0.38 x 100 degrees  magpie nest (n 9): head at 9.87
+  0.38 x 100 degrees  magpie eye (n 10): bird at 0.10
+  0.38 x 100 degrees  magpie eye (n 0): bird at 0.07
+  0.38 x 100 degrees  magpie eye (n 5): head at 11.10
+  0.38 x 100 degrees  magpie magnet (n 1): bird at 0.10
+  0.38 m  magpie eye (n 10): neck.elbow at 4.30
+  0.38 m  magpie eye (n 10): neck.hand at 4.30
+  0.38 m  magpie dear (n 13): neck.elbow at 7.53
+  0.38 m  magpie dear (n 13): neck.hand at 7.53
+  0.37 x 100 degrees  magpie by itself, 23: head at 2.90
+  0.37 x 100 degrees  magpie by itself, 42: head at 2.60
+  0.37 x 100 degrees  magpie by itself, 38: head at 2.50
+  0.37 x 100 degrees  magpie by itself, 22: head at 2.23
+  0.37 x 100 degrees  magpie by itself, 43: head at 2.57
+  0.37 x 100 degrees  magpie by itself, 26: head at 2.23
+  0.37 x 100 degrees  magpie by itself, 28: head at 2.33
+  0.37 x 100 degrees  magpie by itself, 36: head at 2.80
+  0.37 x 100 degrees  magpie by itself, 40: head at 2.70
+  0.37 x 100 degrees  magpie by itself, 20: head at 2.57
+  0.37 x 100 degrees  magpie by itself, 30: head at 2.67
+  0.37 x 100 degrees  magpie by itself, 32: head at 2.63
+  0.37 x 100 degrees  magpie by itself, 34: head at 2.27
+  0.36 x 100 degrees  magpie by itself, 24: head at 2.80
+  0.36 m  magpie eye (n 0): neck.elbow at 4.57
+  0.36 m  magpie eye (n 0): neck.hand at 4.57
+  0.36 x 100 degrees  magpie nest (n 14): head at 16.67
+  0.36 m  magpie last (n 17): neck.elbow at 12.70
+  0.36 m  magpie last (n 17): neck.hand at 12.70
+  0.34 m  magpie by itself, 35: neck.elbow at 1.20
+  0.34 m  magpie by itself, 35: neck.hand at 1.20
+  0.34 m  magpie by itself, 23: neck.elbow at 1.80
+  0.34 m  magpie by itself, 23: neck.hand at 1.80
+  0.34 m  magpie by itself, 43: neck.elbow at 1.47

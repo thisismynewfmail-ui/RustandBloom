@@ -1,0 +1,14 @@
+# Brief `giants`: the great machines of the house
+
+Contract: 72_house.md sections 1, 2, 4 (the table "new here"), 5 (one shaft, gears of two), 7 (the great views) and 8; decision 14 (set pieces are ensembles: a leader and members, one seed, one clock; whatever leaves one is at the next in the same second). How a machine is built: S/notes/40_how_to_build_a_station.md, docs/systems/machines-that-move.md, S/notes/metro/r_kit.md, and the largest that are there: station/furnace.rs, ladle.rs, magnet.rs, cuber.rs, shredder.rs, copyist.rs.
+You work in bloom_mill alone, one file for each: station/regulator.rs, tower.rs, two.rs, points.rs, old.rs, hat.rs, stand.rs; and in bloom_core/src/sound/arms/mill*.rs for their sounds. The five pictures (steel mills: 27.webp and 28 to 31.jpg in /tmp/claude-0/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/images/; look at all five with your own eyes; for the mood only, nothing is copied, they never go into the repository) are what they are to do to somebody who stands before them; the language is that of the machines there are: bone and iron, one side repaired with the wrong part, something alive in it that moves all the time.
+
+In this order, each handed in as soon as it is whole, an empty MAKE for each first:
+1. `regulator`, **the Tongue**: somebody in a frame, 1.35 m under a pivot, there and back in 2.33 s, upright, before the round window; the house takes its beat from it (pulse.rs of the builder `music`). What it does to whoever hangs there, what they say on every seventh swing; what happens when the frame is taken off its screw.
+2. `tower`, twice in the house: **Monday and Tuesday**, 13 x 9 x 19 m. A ram like a lower jaw, one blow in four beats, left, right, as if something walked. A brick of somebody, a bar of somebody; the face at one end. The first of all pictures: from the floor, a person as high as its shoe.
+3. `two`, **the Two**, grown out of the pier: two heads, three arms, and what they say to whoever has come until her own head is over the slot.
+4. `points`, **the Pointsman**, on his mast under the two wheels: eight arms, eight gates, a dial, a bell.
+5. `old` with `hat`, **the old lady**: 28 m of masonry with four eyes of fire, a slot, a mouth, the lantern on an arm beside her neck; tapped once in ten minutes, and everybody turns their back; the hat that takes whoever comes up the skip.
+6. `stand`, five that are one: **the rolls**, 32 m, a bar of somebody goes from box to box, flatter each time.
+They are seen from fifty metres and from two: a coarse form of each (r_light 3 B) that reads as itself against fire, and close by enough to look at for ten minutes. At most 45,000 triangles for a giant close by.
+Prove it: `mill check` without a fault for every option, both houses; every person in them at the right second in the right form, still somebody; blows on the beat; strips of every option; and one picture of each with somebody beside it for size.

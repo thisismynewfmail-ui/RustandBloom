@@ -1,0 +1,1 @@
+fn main(){ let a: glam::Vec3 = bloom_core::civ::own::kit::v(1.0,2.0,3.0); let q: bloom_core::world::chunk::ColRef = std::sync::Arc::new(parking_lot::RwLock::new(bloom_core::world::chunk::Column::empty(0,0))); println!("{a} {}", q.read().cx); }

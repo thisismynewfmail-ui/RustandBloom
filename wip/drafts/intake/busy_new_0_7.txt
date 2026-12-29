@@ -1,0 +1,288 @@
+== house 0, half hour 1: 1449 jobs; hanging 29 and 29 nobody's; frames empty 43; gate 0; came 196; two alike running for 100 s
+   nobody new because: the hall is full 29%, enough on the way 1%, no frames 0%; the wheel has 4.8
+   at work within five minutes: [28, 36, 34, 35, 37, 38]
+   weigh       79%   42 jobs  waits    0 s, at the most    0   nobody called 21%
+   receive     56%   39 jobs  waits   21 s, at the most  102   on their way 28%, nobody called 15%, no room: receive.hang 1%
+   hang        73%   45 jobs  waits   20 s, at the most  145   nobody called 15%, on their way 12%
+   strip       52%   19 jobs  waits   31 s, at the most   56   nobody called 39%, on their way 9%
+   sorter      63%   22 jobs  waits   29 s, at the most   57   nobody called 30%, on their way 8%
+   gills       41%   25 jobs  waits   16 s, at the most   31   on their way 49%, nobody called 10%
+   interview   22%   10 jobs  waits    8 s, at the most    8   nobody called 51%, on their way 27%
+   tally        0%    0 jobs  waits    0 s, at the most    0   nobody called 100%
+   undoer.a    76%   16 jobs  waits   43 s, at the most   94   on their way 24%, nobody called 0%
+   undoer.b    70%   18 jobs  waits   42 s, at the most  106   on their way 24%, no room:  3%, nobody called 3%
+   pull        39%   15 jobs  waits   20 s, at the most   47   on their way 53%, nobody called 8%
+   header      78%   27 jobs  waits   38 s, at the most   62   nobody called 16%, on their way 6%
+   drain       77%   31 jobs  waits   23 s, at the most   52   on their way 19%, nobody called 4%
+   lamps       30%   12 jobs  waits   40 s, at the most   56   nobody called 55%, on their way 15%
+   unwind      73%   27 jobs  waits   35 s, at the most   64   nobody called 21%, on their way 5%, no room: out.unwind 1%
+   headline    74%  211 jobs  waits    4 s, at the most    9   on their way 22%, nobody called 4%
+   exam        37%   31 jobs  waits   14 s, at the most   26   on their way 47%, nobody called 16%
+   wipe        11%    8 jobs  waits    0 s, at the most    0   nobody called 70%, on their way 20%
+   quiet        4%    5 jobs  waits    0 s, at the most    0   nobody called 78%, on their way 18%
+   vault       69%   41 jobs  waits   20 s, at the most   48   nobody called 21%, on their way 9%
+   scullery    86%   57 jobs  waits   31 s, at the most  120   nobody called 11%, on their way 3%
+   rebuild      2%    2 jobs  waits    0 s, at the most    0   nobody called 71%, on their way 27%
+   graft        6%    2 jobs  waits    0 s, at the most    0   nobody called 54%, on their way 41%
+   copyist     16%    2 jobs  waits    0 s, at the most    0   on their way 43%, nobody called 41%
+   hopper      99%  178 jobs  waits    0 s, at the most    0   on their way 1%
+   shredder    73%   86 jobs  waits   13 s, at the most   35   on their way 24%, nobody called 3%
+   jaws        94%   93 jobs  waits   15 s, at the most   44   on their way 4%, nobody called 2%
+   book         3%    2 jobs  waits    0 s, at the most    0   nobody called 67%, no room:  25%, on their way 6%
+   mangle      33%   16 jobs  waits   81 s, at the most  219   on their way 46%, nobody called 20%
+   cuber       85%   41 jobs  waits   57 s, at the most  421   on their way 15%, nobody called 0%
+   furnace     95%   61 jobs  waits   34 s, at the most   80   on their way 3%, nobody called 1%, no room:  0%
+   ladle       73%   21 jobs  waits    7 s, at the most   14   nobody called 26%, on their way 1%
+   cast        63%   17 jobs  waits   16 s, at the most   36   nobody called 30%, on their way 7%
+   forge       15%   10 jobs  waits    0 s, at the most    0   nobody called 58%, on their way 27%
+   stacker     80%   51 jobs  waits   28 s, at the most  126   on their way 11%, nobody called 9%
+   magnet      69%   36 jobs  waits    0 s, at the most    0   on their way 21%, nobody called 10%
+   porter      25%   23 jobs  waits    0 s, at the most    0   nobody called 43%, on their way 32%
+   magpie      27%   23 jobs  waits    8 s, at the most   15   nobody called 72%, on their way 1%
+   rattle      25%   22 jobs  waits   14 s, at the most   47   nobody called 66%, on their way 6%, no room: rattle.locks 4%
+   locks       36%   21 jobs  waits   17 s, at the most   91   nobody called 64%, on their way 1%
+   broker      41%   41 jobs  waits   12 s, at the most   26   nobody called 36%, on their way 23%
+   from the front to a letter: 571 s on the average, 1430 at the most
+   frames 101, rush 0, paid for 0
+   heads on the ring 16
+   wall 60, pegs 84, stack 80, heap 1, crop 17, bath 11, yard 0, wheel 5
+== house 0, half hour 2: 1511 jobs; hanging 35 and 23 nobody's; frames empty 43; gate 0; came 247; two alike running for 19 s
+   nobody new because: the hall is full 28%, enough on the way 0%, no frames 0%; the wheel has 4.3
+   at work within five minutes: [39, 39, 38, 34, 34, 34]
+   weigh       91%   47 jobs  waits   26 s, at the most   26   nobody called 9%
+   receive     67%   47 jobs  waits   13 s, at the most   46   on their way 25%, nobody called 8%
+   hang        79%   54 jobs  waits   15 s, at the most   33   on their way 16%, nobody called 5%
+   strip       76%   28 jobs  waits   33 s, at the most   70   nobody called 16%, on their way 8%
+   sorter      98%   32 jobs  waits   42 s, at the most   80   on their way 1%, nobody called 1%
+   gills       14%   10 jobs  waits    0 s, at the most    0   nobody called 66%, on their way 20%
+   interview   16%    7 jobs  waits   17 s, at the most   25   nobody called 66%, on their way 18%
+   tally        0%    0 jobs  waits    0 s, at the most    0   nobody called 100%
+   undoer.a    66%   16 jobs  waits   38 s, at the most   67   on their way 29%, nobody called 4%
+   undoer.b    61%   14 jobs  waits   59 s, at the most  100   nobody called 25%, on their way 14%
+   pull        60%   18 jobs  waits   54 s, at the most  271   on their way 30%, nobody called 11%
+   header      93%   27 jobs  waits   44 s, at the most  260   on their way 7%
+   drain       48%   18 jobs  waits   20 s, at the most   36   nobody called 42%, on their way 11%
+   lamps       23%    9 jobs  waits   45 s, at the most   53   nobody called 68%, on their way 9%
+   unwind      75%   27 jobs  waits   35 s, at the most   51   on their way 17%, nobody called 8%
+   headline    74%  209 jobs  waits    3 s, at the most    8   on their way 24%, nobody called 2%
+   exam        41%   38 jobs  waits    9 s, at the most   14   on their way 55%, nobody called 4%
+   wipe        29%   13 jobs  waits   50 s, at the most   50   nobody called 42%, on their way 29%
+   quiet        5%    6 jobs  waits   23 s, at the most   23   nobody called 65%, on their way 30%
+   vault       90%   60 jobs  waits   15 s, at the most   32   on their way 10%
+   scullery   100%   65 jobs  waits   50 s, at the most  324   
+   rebuild      6%    4 jobs  waits    0 s, at the most    0   nobody called 73%, on their way 21%
+   graft        4%    1 jobs  waits    0 s, at the most    0   nobody called 75%, on their way 22%
+   copyist     17%    2 jobs  waits   44 s, at the most   44   nobody called 59%, on their way 24%
+   hopper     100%  170 jobs  waits    8 s, at the most    9   
+   shredder    88%   94 jobs  waits   17 s, at the most   81   on their way 12%
+   jaws        99%   94 jobs  waits   17 s, at the most   89   on their way 1%
+   book         6%    2 jobs  waits   28 s, at the most   28   nobody called 51%, no room:  40%, on their way 4%
+   mangle      15%   11 jobs  waits   28 s, at the most   50   nobody called 50%, on their way 32%, no room: mangle.stacker 3%
+   cuber       91%   35 jobs  waits   79 s, at the most  382   no room: cuber.stacker 7%, on their way 2%, about to 1%
+   furnace     89%   59 jobs  waits   34 s, at the most   94   on their way 10%, nobody called 1%
+   ladle       67%   20 jobs  waits   22 s, at the most  103   nobody called 32%, on their way 1%
+   cast        69%   17 jobs  waits   22 s, at the most   38   nobody called 26%, on their way 6%
+   forge       20%   11 jobs  waits    0 s, at the most    0   nobody called 54%, on their way 26%
+   stacker    100%   72 jobs  waits   65 s, at the most  302   
+   magnet      63%   28 jobs  waits    0 s, at the most    0   on their way 25%, nobody called 12%
+   porter      28%   24 jobs  waits    8 s, at the most    8   on their way 37%, nobody called 34%, about to 0%
+   magpie      27%   24 jobs  waits   10 s, at the most   15   nobody called 72%, on their way 1%
+   rattle      26%   24 jobs  waits   14 s, at the most   23   nobody called 66%, on their way 7%, no room: rattle.locks 1%
+   locks       37%   25 jobs  waits    9 s, at the most   14   nobody called 62%, on their way 1%
+   broker      60%   49 jobs  waits   15 s, at the most   93   on their way 25%, nobody called 15%
+   from the front to a letter: 498 s on the average, 622 at the most
+   frames 101, rush 0, paid for 0
+   heads on the ring 21
+   wall 59, pegs 83, stack 89, heap 1, crop 7, bath 0, yard 7, wheel 3
+== house 0, half hour 3: 1488 jobs; hanging 45 and 29 nobody's; frames empty 27; gate 2; came 291; two alike running for 0 s
+   nobody new because: the hall is full 26%, enough on the way 0%, no frames 1%; the wheel has 3.7
+   at work within five minutes: [36, 40, 36, 36, 37, 35]
+   weigh       77%   39 jobs  waits    0 s, at the most    0   nobody called 23%
+   receive     58%   39 jobs  waits   15 s, at the most   34   on their way 22%, nobody called 20%
+   hang        71%   46 jobs  waits   17 s, at the most   36   on their way 16%, nobody called 14%
+   strip       77%   28 jobs  waits   29 s, at the most   56   nobody called 16%, on their way 7%
+   sorter      96%   33 jobs  waits   41 s, at the most   86   on their way 4%, nobody called 0%
+   gills       32%   19 jobs  waits   18 s, at the most   38   nobody called 40%, on their way 27%
+   interview   34%   16 jobs  waits   20 s, at the most   25   on their way 33%, nobody called 32%
+   tally        0%    0 jobs  waits    0 s, at the most    0   nobody called 100%
+   undoer.a    75%   15 jobs  waits   45 s, at the most  104   on their way 21%, nobody called 4%
+   undoer.b    79%   20 jobs  waits   58 s, at the most   96   on their way 20%, nobody called 1%
+   pull        28%   12 jobs  waits   32 s, at the most   36   on their way 50%, nobody called 22%
+   header      92%   27 jobs  waits   42 s, at the most   74   on their way 8%
+   drain       67%   27 jobs  waits   28 s, at the most   49   on their way 19%, nobody called 14%
+   lamps       40%   16 jobs  waits   18 s, at the most   37   nobody called 43%, on their way 16%
+   unwind      79%   28 jobs  waits   33 s, at the most   94   on their way 18%, nobody called 3%
+   headline    77%  224 jobs  waits    2 s, at the most    7   on their way 22%, nobody called 1%
+   exam        46%   43 jobs  waits   10 s, at the most   29   on their way 54%, nobody called 0%
+   wipe        25%   15 jobs  waits   31 s, at the most   51   nobody called 42%, on their way 33%
+   quiet        4%    4 jobs  waits    0 s, at the most    0   nobody called 79%, on their way 17%
+   vault       98%   67 jobs  waits   15 s, at the most   33   on their way 2%
+   scullery    91%   54 jobs  waits   49 s, at the most  381   on their way 9%, nobody called 0%
+   rebuild      5%    4 jobs  waits    0 s, at the most    0   nobody called 67%, on their way 28%
+   graft        3%    1 jobs  waits    0 s, at the most    0   nobody called 79%, on their way 18%
+   copyist      6%    2 jobs  waits    0 s, at the most    0   nobody called 58%, on their way 36%
+   hopper     100%  165 jobs  waits    2 s, at the most    4   on their way 0%
+   shredder    68%   78 jobs  waits   12 s, at the most   20   on their way 26%, nobody called 6%
+   jaws        96%   93 jobs  waits   17 s, at the most   55   on their way 4%, nobody called 0%
+   book        11%    3 jobs  waits   56 s, at the most   87   nobody called 76%, on their way 7%, no room:  6%
+   mangle       5%    4 jobs  waits    1 s, at the most    1   nobody called 79%, on their way 16%
+   cuber       75%   28 jobs  waits  133 s, at the most  463   no room: cuber.stacker 23%, about to 2%
+   furnace     87%   57 jobs  waits   40 s, at the most  119   on their way 11%, nobody called 1%
+   ladle       58%   18 jobs  waits    5 s, at the most    8   nobody called 41%, on their way 1%
+   cast        63%   17 jobs  waits   24 s, at the most   43   nobody called 29%, on their way 8%
+   forge       19%   12 jobs  waits    6 s, at the most    6   nobody called 55%, on their way 26%
+   stacker    100%   72 jobs  waits   70 s, at the most  266   
+   magnet      68%   28 jobs  waits    0 s, at the most    0   on their way 19%, nobody called 12%
+   porter      25%   21 jobs  waits    9 s, at the most   14   nobody called 45%, on their way 29%, about to 0%
+   magpie      42%   21 jobs  waits   56 s, at the most  284   nobody called 58%, on their way 1%
+   rattle      26%   22 jobs  waits   13 s, at the most   24   nobody called 67%, on their way 6%, no room: rattle.locks 1%
+   locks       28%   22 jobs  waits    9 s, at the most   17   nobody called 71%, on their way 1%
+   broker      52%   48 jobs  waits   12 s, at the most   30   on their way 27%, nobody called 22%
+   from the front to a letter: 556 s on the average, 1431 at the most
+   frames 101, rush 0, paid for 0
+   heads on the ring 15
+   wall 64, pegs 85, stack 89, heap 1, crop 10, bath 5, yard 10, wheel 7
+== house 0, half hour 4: 1415 jobs; hanging 39 and 32 nobody's; frames empty 30; gate 1; came 323; two alike running for 0 s
+   nobody new because: the hall is full 13%, enough on the way 0%, no frames 0%; the wheel has 4.5
+   at work within five minutes: [36, 34, 38, 35, 35, 37]
+   weigh       55%   29 jobs  waits    0 s, at the most    0   nobody called 45%
+   receive     44%   31 jobs  waits    8 s, at the most   18   nobody called 33%, on their way 23%
+   hang        54%   36 jobs  waits   12 s, at the most   29   nobody called 26%, on their way 20%
+   strip       65%   23 jobs  waits   29 s, at the most   60   nobody called 23%, on their way 12%
+   sorter      84%   25 jobs  waits   38 s, at the most   87   nobody called 10%, on their way 6%
+   gills       21%   12 jobs  waits    9 s, at the most   13   nobody called 55%, on their way 24%
+   interview   10%    4 jobs  waits    0 s, at the most    0   nobody called 71%, on their way 18%
+   tally        0%    0 jobs  waits    0 s, at the most    0   nobody called 100%
+   undoer.a    70%   15 jobs  waits   37 s, at the most   94   on their way 21%, nobody called 9%
+   undoer.b    70%   18 jobs  waits   38 s, at the most   74   on their way 28%, nobody called 2%
+   pull        17%    8 jobs  waits    0 s, at the most    0   on their way 51%, nobody called 32%
+   header      98%   26 jobs  waits   54 s, at the most   81   on their way 2%
+   drain       72%   28 jobs  waits   21 s, at the most   50   on their way 21%, nobody called 7%
+   lamps       46%   18 jobs  waits   18 s, at the most   37   nobody called 42%, on their way 12%
+   unwind      83%   30 jobs  waits   28 s, at the most   44   on their way 17%
+   headline    78%  192 jobs  waits   41 s, at the most  190   on their way 22%
+   exam        40%   37 jobs  waits   16 s, at the most   29   on their way 51%, nobody called 9%
+   wipe        20%   12 jobs  waits    0 s, at the most    0   nobody called 51%, on their way 29%
+   quiet        3%    5 jobs  waits    0 s, at the most    0   nobody called 76%, on their way 20%
+   vault      100%   67 jobs  waits   15 s, at the most   31   
+   scullery   100%   64 jobs  waits   52 s, at the most  461   
+   rebuild      7%    5 jobs  waits   29 s, at the most   29   nobody called 69%, on their way 24%
+   graft        6%    2 jobs  waits   23 s, at the most   23   nobody called 74%, on their way 20%
+   copyist     22%    2 jobs  waits    0 s, at the most    0   on their way 43%, nobody called 35%
+   hopper     100%  167 jobs  waits    6 s, at the most    8   
+   shredder    96%  106 jobs  waits   17 s, at the most   90   on their way 4%
+   jaws        99%   89 jobs  waits   19 s, at the most  123   on their way 1%
+   book         0%    0 jobs  waits    0 s, at the most    0   nobody called 100%, on their way 0%
+   mangle      19%   10 jobs  waits   84 s, at the most  112   nobody called 50%, on their way 32%
+   cuber       74%   29 jobs  waits  152 s, at the most  553   no room: cuber.stacker 24%, about to 2%, on their way 0%
+   furnace     96%   59 jobs  waits   32 s, at the most  126   on their way 4%
+   ladle       62%   19 jobs  waits    8 s, at the most   11   nobody called 37%, on their way 1%
+   cast        75%   19 jobs  waits   23 s, at the most   52   nobody called 15%, on their way 9%
+   forge       20%   13 jobs  waits    0 s, at the most    0   nobody called 48%, on their way 32%
+   stacker    100%   74 jobs  waits   72 s, at the most  278   
+   magnet      72%   27 jobs  waits    0 s, at the most    0   on their way 19%, nobody called 9%
+   porter      23%   17 jobs  waits    4 s, at the most    6   nobody called 57%, on their way 20%, about to 0%
+   magpie      19%   17 jobs  waits    5 s, at the most   12   nobody called 80%, on their way 1%
+   rattle      20%   17 jobs  waits    7 s, at the most   10   nobody called 75%, on their way 4%, about to 1%
+   locks       26%   17 jobs  waits   20 s, at the most   20   nobody called 74%, on their way 1%
+   broker      44%   46 jobs  waits    9 s, at the most   23   nobody called 37%, on their way 20%
+   from the front to a letter: 718 s on the average, 1540 at the most
+   frames 101, rush 0, paid for 0
+   heads on the ring 15
+   wall 62, pegs 83, stack 89, heap 1, crop 9, bath 0, yard 10, wheel 6
+== house 0, half hour 5: 1483 jobs; hanging 38 and 29 nobody's; frames empty 34; gate 1; came 367; two alike running for 0 s
+   nobody new because: the hall is full 27%, enough on the way 0%, no frames 11%; the wheel has 4.0
+   at work within five minutes: [37, 37, 36, 36, 37, 36]
+   weigh       83%   41 jobs  waits    0 s, at the most    0   nobody called 17%
+   receive     58%   39 jobs  waits   11 s, at the most   22   on their way 31%, nobody called 11%
+   hang        65%   44 jobs  waits   15 s, at the most   46   on their way 24%, nobody called 11%
+   strip       63%   22 jobs  waits   21 s, at the most   43   nobody called 28%, on their way 9%
+   sorter      82%   26 jobs  waits   36 s, at the most   82   nobody called 12%, on their way 7%
+   gills       18%   11 jobs  waits   17 s, at the most   33   nobody called 60%, on their way 22%
+   interview   25%   12 jobs  waits   10 s, at the most   11   nobody called 49%, on their way 26%
+   tally        0%    0 jobs  waits    0 s, at the most    0   nobody called 100%
+   undoer.a    49%   12 jobs  waits   30 s, at the most   36   on their way 42%, nobody called 9%
+   undoer.b    63%   13 jobs  waits   55 s, at the most   89   on their way 30%, nobody called 6%, no room:  1%
+   pull        27%   10 jobs  waits   18 s, at the most   18   on their way 61%, nobody called 11%
+   header      99%   28 jobs  waits   48 s, at the most   82   on their way 1%
+   drain       61%   24 jobs  waits    6 s, at the most   11   on their way 21%, nobody called 18%
+   lamps       24%   10 jobs  waits    0 s, at the most    0   nobody called 64%, on their way 12%
+   unwind      75%   27 jobs  waits   37 s, at the most   67   on their way 20%, nobody called 4%, no room: out.unwind 1%
+   headline    82%  203 jobs  waits   16 s, at the most   73   on their way 18%
+   exam        45%   42 jobs  waits    9 s, at the most   27   on their way 51%, nobody called 4%
+   wipe        21%   13 jobs  waits   15 s, at the most   15   nobody called 47%, on their way 32%
+   quiet        4%    4 jobs  waits    0 s, at the most    0   nobody called 82%, on their way 14%
+   vault       99%   67 jobs  waits   14 s, at the most   32   on their way 1%
+   scullery   100%   65 jobs  waits   50 s, at the most  306   
+   rebuild      8%    6 jobs  waits   15 s, at the most   15   no room:  39%, nobody called 36%, on their way 17%
+   graft        0%    0 jobs  waits    0 s, at the most    0   nobody called 91%, on their way 9%
+   copyist      0%    0 jobs  waits    0 s, at the most    0   nobody called 89%, on their way 11%
+   hopper     100%  175 jobs  waits    0 s, at the most    0   on their way 0%
+   shredder    79%   92 jobs  waits   14 s, at the most   54   on their way 20%, nobody called 1%
+   jaws        97%   91 jobs  waits   17 s, at the most   46   on their way 3%
+   book         9%    3 jobs  waits  574 s, at the most  574   no room:  57%, nobody called 28%, on their way 6%
+   mangle      18%    8 jobs  waits    0 s, at the most    0   nobody called 44%, on their way 38%
+   cuber       78%   28 jobs  waits  124 s, at the most  677   no room: cuber.stacker 20%, about to 1%
+   furnace     97%   60 jobs  waits   34 s, at the most   99   on their way 3%, nobody called 0%
+   ladle       69%   23 jobs  waits    5 s, at the most    8   nobody called 30%, on their way 2%
+   cast        68%   19 jobs  waits   16 s, at the most   27   nobody called 23%, on their way 10%
+   forge       23%   14 jobs  waits   31 s, at the most   31   nobody called 44%, on their way 33%
+   stacker    100%   72 jobs  waits   96 s, at the most  626   
+   magnet      71%   29 jobs  waits    0 s, at the most    0   on their way 17%, nobody called 12%
+   porter      33%   25 jobs  waits    0 s, at the most    0   on their way 38%, nobody called 29%
+   magpie      26%   24 jobs  waits    4 s, at the most    5   nobody called 73%, on their way 1%
+   rattle      27%   24 jobs  waits   49 s, at the most  111   nobody called 60%, on their way 7%, no room: rattle.locks 6%
+   locks       42%   24 jobs  waits   28 s, at the most  101   nobody called 57%, on their way 1%
+   broker      53%   53 jobs  waits   10 s, at the most   28   on their way 28%, nobody called 20%
+   from the front to a letter: 917 s on the average, 5220 at the most
+   frames 101, rush 0, paid for 0
+   heads on the ring 24
+   wall 60, pegs 85, stack 89, heap 0, crop 6, bath 0, yard 10, wheel 3
+== house 0, half hour 6: 1395 jobs; hanging 41 and 30 nobody's; frames empty 30; gate 1; came 402; two alike running for 38 s
+   nobody new because: the hall is full 22%, enough on the way 0%, no frames 2%; the wheel has 4.5
+   at work within five minutes: [40, 34, 32, 32, 37, 37]
+   weigh       66%   36 jobs  waits    2 s, at the most    2   nobody called 34%
+   receive     51%   36 jobs  waits   17 s, at the most   72   nobody called 28%, on their way 22%
+   hang        65%   43 jobs  waits   19 s, at the most   45   on their way 21%, nobody called 14%
+   strip       32%   14 jobs  waits   32 s, at the most   63   nobody called 63%, on their way 4%
+   sorter      66%   24 jobs  waits   39 s, at the most   85   nobody called 22%, on their way 13%
+   gills       22%   14 jobs  waits   21 s, at the most   32   nobody called 63%, on their way 15%
+   interview   21%    9 jobs  waits   28 s, at the most   39   nobody called 53%, on their way 25%
+   tally        0%    0 jobs  waits    0 s, at the most    0   nobody called 100%
+   undoer.a    68%   16 jobs  waits   44 s, at the most   85   on their way 30%, nobody called 2%
+   undoer.b    69%   18 jobs  waits   52 s, at the most   81   on their way 22%, nobody called 9%
+   pull        35%   13 jobs  waits   24 s, at the most   32   on their way 38%, nobody called 27%
+   header      96%   25 jobs  waits   53 s, at the most   95   on their way 4%
+   drain       59%   23 jobs  waits   19 s, at the most   41   nobody called 26%, on their way 14%
+   lamps       38%   14 jobs  waits   12 s, at the most   21   nobody called 53%, on their way 10%
+   unwind      80%   28 jobs  waits   38 s, at the most   80   on their way 15%, nobody called 3%, no room: out.unwind 2%
+   headline    73%  209 jobs  waits    3 s, at the most    6   on their way 27%
+   exam        41%   37 jobs  waits   14 s, at the most   23   on their way 57%, nobody called 2%
+   wipe        20%   12 jobs  waits    0 s, at the most    0   nobody called 49%, on their way 31%
+   quiet        4%    5 jobs  waits    0 s, at the most    0   nobody called 75%, on their way 21%
+   vault      100%   67 jobs  waits   13 s, at the most   27   on their way 0%
+   scullery   100%   65 jobs  waits   54 s, at the most  411   
+   rebuild     16%    9 jobs  waits  129 s, at the most  129   on their way 45%, nobody called 32%, no room:  7%
+   graft       10%    3 jobs  waits   22 s, at the most   22   nobody called 66%, on their way 24%
+   copyist      9%    1 jobs  waits    0 s, at the most    0   nobody called 68%, on their way 23%
+   hopper     100%  168 jobs  waits    0 s, at the most    0   
+   shredder    91%   99 jobs  waits   16 s, at the most   87   on their way 9%, nobody called 0%
+   jaws        98%   93 jobs  waits   17 s, at the most   53   on their way 2%
+   book        14%    6 jobs  waits  382 s, at the most  546   no room:  42%, nobody called 35%, on their way 8%
+   mangle      13%   10 jobs  waits    4 s, at the most    4   on their way 52%, nobody called 34%
+   cuber       69%   29 jobs  waits  153 s, at the most  659   no room: cuber.stacker 28%, about to 3%
+   furnace     94%   56 jobs  waits   48 s, at the most  177   on their way 6%
+   ladle       66%   20 jobs  waits    8 s, at the most   12   nobody called 33%, on their way 1%
+   cast        61%   15 jobs  waits   15 s, at the most   28   nobody called 32%, on their way 7%
+   forge       31%   15 jobs  waits   58 s, at the most  171   nobody called 36%, on their way 33%
+   stacker    100%   73 jobs  waits   69 s, at the most  165   
+   magnet      63%   29 jobs  waits    0 s, at the most    0   on their way 24%, nobody called 12%
+   porter      11%   10 jobs  waits    0 s, at the most    0   nobody called 73%, on their way 16%
+   magpie      17%   10 jobs  waits    9 s, at the most    9   nobody called 83%, on their way 0%
+   rattle      11%   10 jobs  waits    3 s, at the most    3   nobody called 85%, on their way 3%, about to 0%
+   locks       13%   10 jobs  waits    6 s, at the most   11   nobody called 87%, on their way 0%
+   broker      19%   21 jobs  waits   11 s, at the most   22   nobody called 68%, on their way 13%
+   from the front to a letter: 983 s on the average, 2250 at the most
+   frames 101, rush 0, paid for 0
+   heads on the ring 16
+   wall 62, pegs 84, stack 89, heap 3, crop 8, bath 1, yard 10, wheel 5

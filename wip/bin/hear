@@ -1,0 +1,10 @@
+#!/bin/bash
+# hear [names ..]: waits until somebody asks the lead something (a line to lead with please, a question mark, owners or a pass in it), or until everybody named has written to the lead; then says what has been written
+S=/tmp/claude-0/s/988394540130/scratchpad; A=$S/tb/asks.txt; n=$(grep -c "" $A)
+new() { tail -n +$((n+1)) $A | grep -E "\(machine\) [a-z]+ -> *[a-z, ]*lead"; }
+while true; do
+  new | grep -E "\-> *lead" | grep -qiE "please|\?|owners|pass_" && break
+  if [ $# -gt 0 ]; then all=1; for w in "$@"; do new | grep -q "(machine) $w ->" || all=; done; [ -n "$all" ] && break; fi
+  sleep 15
+done
+date -u +%H:%M; tail -n +$((n+1)) $A | cut -c1-1600

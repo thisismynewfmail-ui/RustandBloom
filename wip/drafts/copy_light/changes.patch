@@ -1,0 +1,642 @@
+diff --git a/godot/shaders/mill_halo.gdshader b/godot/shaders/mill_halo.gdshader
+index d708d67..35d0bbc 100644
+--- a/godot/shaders/mill_halo.gdshader
++++ b/godot/shaders/mill_halo.gdshader
+@@ -7,6 +7,7 @@ render_mode unshaded, blend_add, cull_disabled, skip_vertex_transform, depth_tes
+ 
+ uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+ global uniform float works_clock;
++global uniform vec4 works_bank; // (w: it is one of the great houses)
+ float hash12(vec2 p) {
+ 	vec3 q = fract(vec3(p.xyx) * 0.1031);
+ 	q += dot(q, q.yzx + 33.33);
+@@ -53,5 +54,11 @@ void fragment() {
+ 		float smoke = 0.55 + 0.90 * soft(vec2(past.x + past.z, past.y * 1.3 + works_clock * 0.17) * 1.15 + mid.xz);
+ 		much = much * (exp(-off * 7.0) + 0.02) + 1.5 * round_ / (0.75 + near) * k * inside * smoke;
+ 	}
++	// (in a great hall one stands under lamps that are as large as a house: whoever is in the light of one sees what it falls on, and not the light)
++	if (works_bank.w > 0.0) {
++		vec3 out_ = eye - mid;
++		float in_it = max(1.0 - length(out_) / own.x, 0.0) * (own.y > -0.99 ? 0.35 + 0.65 * smoothstep(own.y - 0.05, own.y + 0.15, dot(out_, way) / max(length(out_), 1e-3)) : 1.0);
++		much *= 1.0 - 0.9 * smoothstep(0.0, 0.5, in_it);
++	}
+ 	ALBEDO = hue * own.z * much;
+ }
+diff --git a/godot/shaders/mill_shaft.gdshader b/godot/shaders/mill_shaft.gdshader
+index 8107356..86b947c 100644
+--- a/godot/shaders/mill_shaft.gdshader
++++ b/godot/shaders/mill_shaft.gdshader
+@@ -69,9 +69,10 @@ void fragment() {
+ 	float from = max(max(max(n.x, n.y), n.z), 0.15), to = min(min(min(f.x, f.y), f.z), far);
+ 	if (to <= from) discard;
+ 	float long_ = to - from, sum = 0.0;
+-	// (looked at in a few places along the line, each picture dot a little farther on than the next: so the bars do not stand in steps)
+-	float jitter = rnd(floor(FRAGCOORD.xy * 0.5));
+-	int steps = finery > 2.5 ? 7 : 4;
++	// (looked at in a few places along the line, each picture dot a little farther on than the next, and in such an order that no two neighbours are nearly the same: so the bars do not stand in steps, and there is no
++	// grain in it either)
++	float jitter = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
++	int steps = finery > 2.5 ? 9 : 6;
+ 	for (int i = 0; i < steps; i++) {
+ 		float on = mix(from, to, (float(i) + jitter) / float(steps));
+ 		vec3 q = p + w * on;
+diff --git a/rust/crates/bloom_core/ledger/blocks.txt b/rust/crates/bloom_core/ledger/blocks.txt
+index 18a1459..86d147b 100644
+--- a/rust/crates/bloom_core/ledger/blocks.txt
++++ b/rust/crates/bloom_core/ledger/blocks.txt
+@@ -629,3 +629,4 @@ tubes: E
+ tubes: S
+ tubes: O
+ tubes: R
++limelight
+diff --git a/rust/crates/bloom_core/src/civ/own/great/lamps.rs b/rust/crates/bloom_core/src/civ/own/great/lamps.rs
+index 5b8072b..cef0e9e 100644
+--- a/rust/crates/bloom_core/src/civ/own/great/lamps.rs
++++ b/rust/crates/bloom_core/src/civ/own/great/lamps.rs
+@@ -43,7 +43,8 @@ impl List {
+         let deep = match is { Fixture::Hood => -2.3, Fixture::Basket => 1.5, Fixture::Cage => -0.22, _ => -0.42 };
+         let p = hook.transform_point3(Vec3::Y * deep);
+         let way = if is == Fixture::Basket { Vec3::ZERO } else { hook.transform_vector3(Vec3::NEG_Y) };
+-        self.v.push(Lamp { make, floor, of, at: p, way, shine: make.shine(self.kuro), blocks: vec![(p.floor().as_ivec3(), LAMPLIGHT)], why, fixture: Some((is, hook)) });
++        let light = if matches!(is, Fixture::Carbide | Fixture::Eyes) { LIMELIGHT } else { LAMPLIGHT };
++        self.v.push(Lamp { make, floor, of, at: p, way, shine: make.shine(self.kuro), blocks: vec![(p.floor().as_ivec3(), light)], why, fixture: Some((is, hook)) });
+     }
+     /// One that hangs plumb.
+     fn hangs(&mut self, make: Make, floor: i32, is: Fixture, p: Vec3, why: &'static str) {
+@@ -65,6 +66,8 @@ impl List {
+     /// The lamp over a machine that stands in a box: as near as may be to where one stands who sees the face of whoever is in it, and turned to them.
+     fn over_it(&mut self, m: &Machine) {
+         let (is, why) = over(m.make, self.kuro);
++        // (the left wall is warm and the right one cold, in either house: so one knows at a glance on which side of the scales one is)
++        let is = match is { Fixture::Shade | Fixture::Carbide => if m.at.translation.x > WIDE * 0.5 { Fixture::Shade } else { Fixture::Carbide }, _ => is };
+         let top = m.floor as f32 + 7.0;
+         let mut tries: Vec<(f32, f32)> = (-11..=11).flat_map(|i| (-10..=4).map(move |j| (i as f32 * 0.3, j as f32 * 0.3 - 0.9))).collect();
+         let (x0, z0) = if is == Fixture::Cage { (-2.7, -2.6) } else { (0.0, -2.3) };
+diff --git a/rust/crates/bloom_core/src/life/mill/look.rs b/rust/crates/bloom_core/src/life/mill/look.rs
+index 5008379..840a622 100644
+--- a/rust/crates/bloom_core/src/life/mill/look.rs
++++ b/rust/crates/bloom_core/src/life/mill/look.rs
+@@ -16,6 +16,7 @@ use crate::world::props::p;
+ use bloom_mill::body::Ask;
+ use bloom_mill::flow::{circuit, End, Graph, Kind, Ms, St, Tok, Token, Tr, Where};
+ use bloom_mill::station::{self, Job, Mind};
++use bloom_mill::{gears, pulse};
+ use bloom_mill::works::{Errand, Letter, What, ASIDE, ROW};
+ use glam::Vec3;
+ use std::sync::Arc;
+@@ -145,6 +146,15 @@ pub struct With {
+     pub job: Job,
+     pub goods: Vec<(u8, Arc<Ware>)>,
+ }
++/// One of the walls of a great house, a row that falls or a road on which tables rise: all who are in it go on in the same moment (`bloom_mill::gears`), and whoever draws that has to know which moment it was.
++#[derive(Clone, Debug, PartialEq)]
++pub struct Wall {
++    /// the ways that go with it
++    pub ways: Vec<Tr>,
++    /// with which beat of the house its last stroke has begun, and with which it is due again
++    pub since: f64,
++    pub next: f64,
++}
+ /// Everything there is to be seen of one works.
+ #[derive(Clone, Debug, PartialEq)]
+ pub struct Look {
+@@ -160,6 +170,8 @@ pub struct Look {
+     pub with: Vec<With>,
+     /// and those of them whom the one who is looking on has brought there: they know who that is
+     pub yours: Vec<Tok>,
++    /// in a great house: its walls that move
++    pub walls: Vec<Wall>,
+     /// a bit for every circuit that has current (`flow::circuit`), and the floors that have been stopped
+     pub power: u8,
+     pub still: Vec<i8>,
+@@ -237,8 +249,17 @@ impl Society {
+                 heads: heads.into_iter().map(|h| (h.1, mind_of(self.p(h.1), None))).collect(), state: self.how_full(m, g, s), empty,
+             }
+         }).collect();
++        // ---- the walls of a great house: when each of them has set out last; and whatever goes with one is as fast as that is just now
++        let walls = g.gears.iter().flat_map(|q| q.gangs.iter().zip(&f.gangs)).map(|(a, m)| Wall { ways: a.ways.clone(), since: if m.moving || m.gone > 0 { m.since as f64 } else { -1e9 }, next: m.next as f64 }).collect();
++        let falls = |t: usize| {
++            let q = g.gears.as_ref()?;
++            let k = q.goes_with(t as Tr)?;
++            let (m, u) = (&f.gangs[k], f.pulse.at(f.now) - f.gangs[k].since as f64);
++            let at = |u: f64| gears::along(&g.ways[t], u, q.gangs[k].road) as f32 / 1e6;
++            Some(if m.moving { (at(u + 0.02) - at(u - 0.02)) / (0.04 * pulse::LONG as f32 / 1000.0) } else { 0.0 })
++        };
+         let ways = g.ways.iter().zip(&f.lanes).enumerate().map(|(t, (w, q))| Way {
+-            tr: t as Tr, id: w.id.as_str().into(), long: w.um as f32 / 1e6, speed: if f.moves(g, t) { f.mm_s(w) as f32 / 1000.0 } else { 0.0 },
++            tr: t as Tr, id: w.id.as_str().into(), long: w.um as f32 / 1e6, speed: falls(t).unwrap_or_else(|| if f.moves(g, t) { f.mm_s(w) as f32 / 1000.0 } else { 0.0 }),
+             on: q.q.iter().filter_map(|(t, um)| Some((*um as f32 / 1e6, piece(*t)?))).collect(),
+         }).collect();
+         let kept = f.toks.iter().filter_map(|t| if let Where::Kept(s, n) = t.at { Some((s, n, of(t))) } else { None }).collect();
+@@ -255,7 +276,7 @@ impl Society {
+         let next = |w: &bloom_mill::flow::Stretch| if let End::At(s) = w.to { ROW.iter().position(|r| *r == g.posts[s as usize].id) } else { None };
+         let with = g.ways.iter().zip(&f.lanes).filter(|(w, _)| w.kind == Kind::Plate).filter_map(|(w, q)| Some((next(w)?, q))).flat_map(|(i, q)| q.q.iter().filter_map(move |(t, _)| self.what_they_carry(l, m, *t, i))).collect();
+         Some(Look {
+-            lot: l, house: m.house, now: f.now as f64 / 1000.0, stations, ways, kept, with, yours, power: f.power, still: f.still.clone(), tank: m.tank.map(|g| g as f32 / 1000.0),
++            lot: l, house: m.house, now: f.now as f64 / 1000.0, stations, ways, kept, with, yours, walls, power: f.power, still: f.still.clone(), tank: m.tank.map(|g| g as f32 / 1000.0),
+             board: [m.quota() as f32 / 1000.0, m.shift.1 as f32 / 1000.0], hooter: secs(f.now.saturating_sub(m.hooter)), does, next: due,
+         })
+     }
+diff --git a/rust/crates/bloom_core/src/life/plenty.rs b/rust/crates/bloom_core/src/life/plenty.rs
+index b85d20e..60b3d08 100644
+--- a/rust/crates/bloom_core/src/life/plenty.rs
++++ b/rust/crates/bloom_core/src/life/plenty.rs
+@@ -254,7 +254,7 @@ const SORTED: &[Page] = &[
+ 
+ /// Whatever there is no having: nothing at all, and the light of a lamp.
+ fn is_nothing(id: u16) -> bool {
+-    matches!(id, block::AIR | block::LAMPLIGHT)
++    matches!(id, block::AIR | block::LAMPLIGHT | block::LIMELIGHT)
+ }
+ /// What a name says of the thing itself, before it says what has become of it: "bile-green tile", of all six of them.
+ fn stem(name: &str) -> &str {
+diff --git a/rust/crates/bloom_core/src/world/block.rs b/rust/crates/bloom_core/src/world/block.rs
+index 1bfd498..a2ad4e2 100644
+--- a/rust/crates/bloom_core/src/world/block.rs
++++ b/rust/crates/bloom_core/src/world/block.rs
+@@ -799,6 +799,8 @@ blocks! {
+     TUBE_S "tubes: S" Mat ["iron_weep" "tube_s" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+     TUBE_O "tubes: O" Mat ["iron_weep" "tube_o" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+     TUBE_R "tubes: R" Mat ["iron_weep" "tube_r" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
++    // ---- the same as lamplight, of a lamp that burns white
++    LIMELIGHT "limelight" Air ["stone" "stone" "stone"] (12, 13, 13) 0.0 0, 0.0 0.0;
+ }
+ 
+ #[inline]
+diff --git a/rust/crates/bloom_godot/src/great.rs b/rust/crates/bloom_godot/src/great.rs
+index 4b0c6c9..930b3fc 100644
+--- a/rust/crates/bloom_godot/src/great.rs
++++ b/rust/crates/bloom_godot/src/great.rs
+@@ -80,8 +80,7 @@ pub struct Great {
+     pub doors: Vec<(&'static str, usize)>,
+     /// which of its machines stand somewhere in it once more, small, in a glass case, and do there what the great ones do: a station by its name; where, in the house's own room; and how large
+     pub cases: Vec<(&'static str, Affine3A, f32)>,
+-    /// its walls move once in so many beats, and in what times (`bloom_mill/src/fall.rs`)
+-    pub every: u32,
++    /// in what times those of its walls move on which somebody falls (`bloom_mill/src/fall.rs`). With which beat each of them sets out is said by `Look::walls`
+     pub stroke: Stroke,
+     /// what the street sees of whoever goes by up there, if it has such a window (`great_window.rs`)
+     pub window: Option<Window>,
+diff --git a/rust/crates/bloom_godot/src/great_stroke.rs b/rust/crates/bloom_godot/src/great_stroke.rs
+index b4cd81d..63568d7 100644
+--- a/rust/crates/bloom_godot/src/great_stroke.rs
++++ b/rust/crates/bloom_godot/src/great_stroke.rs
+@@ -7,6 +7,7 @@
+ use crate::great::Great;
+ use crate::works::{Here, Moment, WAY};
+ use crate::great_shade::beat;
++use bloom_core::life::mill::look::Wall;
+ use bloom_mill::fall::{self, Stroke};
+ use bloom_mill::score::Fx;
+ use glam::{Affine3A, Vec3};
+@@ -21,63 +22,91 @@ const DARK: f32 = 2.0;
+ /// Where the first of them hangs, and the last, metres from the street.
+ const HALL: [f32; 2] = [26.0, 100.0];
+ 
++/// One of the walls: a row that falls, or a road on which tables rise. All of it goes in the same moment, and each of them in a time of its own.
++struct One {
++    /// whoever goes with it falls; tables rise, and nobody hears more of that than a winch
++    down: bool,
++    s: Stroke,
++    /// where they come home, in the world; and where they are let go of
++    feet: Vec<Vec3>,
++    edges: Vec<Vec3>,
++    /// how many beats into its stroke it is
++    u: f32,
++    /// seconds since its last knock
++    since: f32,
++}
++impl One {
++    fn of(h: &Here, g: &Great, w: &Wall) -> One {
++        let v: Vec<_> = w.ways.iter().filter_map(|t| g.net.ways.get(*t as usize)).map(|l| (l.at(0.0).0, l.at(l.long()).0)).collect();
++        let down = v.iter().map(|(a, b)| a.y - b.y).sum::<f32>() >= 0.0;
++        // (whoever comes in has not just heard it)
++        One { down, s: if down { g.stroke } else { Stroke::ROAD }, edges: v.iter().map(|q| h.room.transform_point3(q.0)).collect(), feet: v.iter().map(|q| h.room.transform_point3(q.1)).collect(), u: f32::MAX, since: 9.0 }
++    }
++    /// How much the whole house holds its breath for it, 0 .. 1; and how much light its lamps have, against what they should have.
++    fn breath(&self) -> (f32, f32) {
++        let (u, s) = (self.u, &self.s);
++        let ease = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
++        let held = if u < s.out || u >= s.falls { 0.0 } else { ease((u - s.out) / (s.falls - s.out)) };
++        let light = match u {
++            u if u < 0.0 => 1.0,
++            u if u < s.out => 1.0 - 0.12 * ease(u / s.out),
++            u if u < s.falls => 0.88 - 0.46 * held,
++            u if u < s.home => 1.10,
++            u if u < s.home + 3.0 => 0.78 + 0.22 * ease((u - s.home) / 3.0),
++            _ => 1.0,
++        };
++        // (a road by itself is a small thing beside a row of people)
++        if self.down { (held, light) } else { (0.3 * held, 1.0 + 0.25 * (light - 1.0)) }
++    }
++}
++fn near(v: &[Vec3], eye: Vec3) -> Vec3 {
++    v.iter().copied().min_by(|p, q| p.distance_squared(eye).total_cmp(&q.distance_squared(eye))).unwrap_or(eye)
++}
++
+ #[derive(Default)]
+ pub struct Walls {
+     /// how many beats the house had had in the last picture
+     last: Option<f64>,
+-    /// seconds since the last knock
+-    since: f32,
++    of: Vec<One>,
+     /// how far the dark has come down the hall, metres from the street (nought: there is none); and from the world into the room of the house
+     front: f32,
+     back: Affine3A,
+-    /// how much light its lamps have just now, against what they should have; and how much the whole house holds its breath, 0 .. 1
+-    breath: f32,
++    /// how much light the lamps have just now, against what they should have; and how much the whole house holds its breath, 0 .. 1
++    breath: Option<f32>,
+     held: f32,
+-    /// where they come home, in the world; and where they are let go of
+-    feet: Vec<Vec3>,
+-    edges: Vec<Vec3>,
+ }
+ impl Walls {
+     /// How brightly the lamps burn that hang near a place where somebody has just come home, 0 .. 1; and those places.
+     pub fn dark(&self, at: Vec3) -> f32 {
+-        let mains = self.breath() * if self.front > 0.0 {
++        let mains = self.breath.unwrap_or(1.0) * if self.front > 0.0 {
+             let q = self.back.transform_point3(at);
+             // (of two that hang side by side the right one a bar later; and each stumbles once before it is out)
+             let left = q.z + if q.x < 46.0 { 2.0 * DARK } else { 0.0 } - self.front;
+             if left < 0.0 { 0.0 } else if left < 0.5 { 0.25 } else if left < 0.8 { 0.9 } else if left < 1.0 { 0.4 } else { 1.0 }
+         } else { 1.0 };
+-        if self.since > 2.4 || !self.feet.iter().any(|p| p.distance_squared(at) < 90.0) { return mains; }
++        let Some(w) = self.of.iter().filter(|w| w.down && w.since <= 2.4).find(|w| w.feet.iter().any(|p| p.distance_squared(at) < 90.0)) else { return mains };
+         // (each comes up again in a time of its own, and stumbles once)
+         let own = (at.x * 0.37 + at.y * 0.61 + at.z * 0.23).fract().abs();
+-        let t = self.since - 0.10 - 0.55 * own;
++        let t = w.since - 0.10 - 0.55 * own;
+         if t < 0.0 { return 0.03 * mains; }
+         if t > 0.16 && t < 0.26 { return 0.25 * mains; }
+         (t / 0.5).min(1.0) * mains
+     }
+     /// While they hang there the brakes have all the weight of the walls, and the lamps feel it: in those four beats they sink, all through the house, and the fires with them. When it is let go of they are bright for the
+-    /// two beats that it takes, brighter than they were.
+-    fn breathes(&mut self, u: f32, s: &Stroke, calm: bool) {
+-        let ease = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+-        self.held = if u < s.out || u >= s.falls { 0.0 } else { ease((u - s.out) / (s.falls - s.out)) };
+-        self.breath = match u {
+-            u if u < s.out => 1.0 - 0.12 * ease(u / s.out),
+-            u if u < s.falls => 0.88 - 0.46 * self.held,
+-            u if u < s.home => 1.10,
+-            u if u < s.home + 3.0 => 0.78 + 0.22 * ease((u - s.home) / 3.0),
+-            _ => 1.0,
+-        };
++    /// two beats that it takes, brighter than they were. If more than one of the walls is on its way the one has the say that weighs the most.
++    fn breathes(&mut self, calm: bool) {
++        let v: Vec<_> = self.of.iter().map(One::breath).collect();
++        self.held = v.iter().fold(0.0, |k, b| b.0.max(k));
++        let light = v.iter().map(|b| b.1).max_by(|a, b| (a - 1.0).abs().total_cmp(&(b - 1.0).abs())).unwrap_or(1.0);
+         // (whoever cannot bear flicker sees them sink a little, and nothing else)
+-        if calm { self.breath = 1.0 - 0.2 * self.held; }
+-    }
+-    fn breath(&self) -> f32 {
+-        if self.feet.is_empty() { 1.0 } else { self.breath }
++        self.breath = Some(if calm { 1.0 - 0.2 * self.held } else { light });
+     }
+     /// How much of the breath of the house is being held just now.
+     pub fn held(&self) -> f32 {
+         self.held
+     }
+     /// The current has gone from the whole house, or it has come back.
+-    fn mains(&mut self, h: &Here, s: &Stroke, m: &mut Moment) {
++    fn mains(&mut self, h: &Here, m: &mut Moment) {
+         let out = h.look.power == 0;
+         if !out && self.front <= 0.0 { return; }
+         let was = self.front;
+@@ -85,7 +114,7 @@ impl Walls {
+             (self.front, self.back) = (HALL[0], h.room.inverse());
+             m.heard.push(("arm.mill.breaker_off", m.eye + Vec3::Y * 6.0, 1.0, 0.6));
+         }
+-        let step = m.dt * DARK / s.beat;
++        let step = m.dt * DARK / Stroke::default().beat;
+         self.front = if out { (self.front + step).min(HALL[1]) } else { let f = self.front - 3.0 * step; if f < HALL[0] { 0.0 } else { f } };
+         // (one hears each of them)
+         let bar = |f: f32| (f / (2.0 * DARK)).floor();
+@@ -95,61 +124,65 @@ impl Walls {
+             m.heard.push((if out { "arm.mill.relay" } else { "arm.mill.breaker_on" }, from, 0.7, if out { 0.7 } else { 0.9 }));
+         }
+     }
+-    pub fn show(&mut self, h: &Here, s: &Stroke, g: &Great, m: &mut Moment) {
+-        if self.feet.is_empty() {
+-            for w in g.net.ways.iter().filter(|w| w.id.starts_with("drop.")) {
+-                self.edges.push(h.room.transform_point3(w.at(0.0).0));
+-                self.feet.push(h.room.transform_point3(w.at(w.long()).0));
+-            }
+-            // (whoever comes in has not just heard it)
+-            self.since = 9.0;
+-        }
+-        self.since += m.dt;
+-        self.mains(h, s, m);
++    pub fn show(&mut self, h: &Here, g: &Great, m: &mut Moment) {
++        if self.of.len() != h.look.walls.len() { self.of = h.look.walls.iter().map(|w| One::of(h, g, w)).collect(); }
++        self.mains(h, m);
+         let now = beat(h);
+-        self.breathes((now % g.every.max(32) as f64) as f32, s, m.air.calm());
+         let last = self.last.replace(now).unwrap_or(now);
+-        if now <= last || now - last > 4.0 || self.feet.is_empty() { return; }
+-        // (beats into the stroke; the bell is before it, and belongs to the end of the one before)
+-        let every = g.every.max(32) as f64;
+-        let (a, b) = ((last % every) as f32, (now % every) as f32);
+-        let past = |u: f32| { let u = if u < 0.0 { u + every as f32 } else { u }; if a <= b { a < u && u <= b } else { u > a || u <= b } };
+-        let near = |v: &[Vec3]| v.iter().copied().min_by(|p, q| p.distance_squared(m.eye).total_cmp(&q.distance_squared(m.eye))).unwrap_or(m.eye);
++        // (whoever has been away for longer than a bar has missed it)
++        let went = now > last && now - last < 4.0;
+         let comes = |p: Vec3, far: f32| m.eye + (p - m.eye).clamp_length_max(far);
+-        let (edge, foot) = (near(&self.edges), near(&self.feet));
+-        let bell = h.room.transform_point3(Vec3::new(46.0, 14.0, 54.0));
+-        if past(fall::BELL) { m.heard.push(("arm.mill.bell_line", comes(bell, 14.0), 0.8, 0.84)); }
+-        if past(0.0) { m.heard.push(("arm.mill.drag", comes(edge, 12.0), 0.8, 0.8)); }
+-        if past(s.out) {
+-            m.heard.push(("arm.mill.carrier_stop", comes(edge, 12.0), 0.5, 0.8));
+-            m.heard.push(("arm.mill.still", m.eye, 1.0, (s.falls - s.out) * s.beat / 4.5));
+-        }
+-        if past(s.falls) { m.heard.push(("arm.mill.unhook", comes(edge, 10.0), 0.9, 0.7)); }
+-        if past(s.home) {
+-            self.since = 0.0;
+-            m.heard.push(("arm.mill.press_home", comes(foot, COMES), 1.0, 0.78));
+-            m.heard.push(("arm.mill.still", m.eye, 1.0, 0.30));
+-            for p in &self.feet {
+-                // (what shakes shakes there; one feels it all over the house)
+-                m.jolts.push((*p - Vec3::Y * 2.4, 0.9));
+-                m.cast.jolted(*p - Vec3::Y * 2.4, 0.9);
+-                if p.distance(m.eye) > SEEN { continue; }
+-                m.air.lets_go(*p + Vec3::Y * 0.15, Vec3::Y, Fx::Sparks, 1.6, 0.35);
+-                m.air.lets_go(*p - Vec3::Y * 0.1, Vec3::NEG_Y, Fx::Dust, 1.8, 0.5);
++        let bell = comes(h.room.transform_point3(Vec3::new(46.0, 14.0, 54.0)), 14.0);
++        let mut rung = false;
++        let (mut heard, mut hums, mut knocks) = (vec![], vec![], vec![]);
++        for (k, (o, w)) in self.of.iter_mut().zip(&h.look.walls).enumerate() {
++            o.since += m.dt;
++            o.u = (now - w.since) as f32;
++            if o.feet.is_empty() || !went { continue; }
++            let (a, u, s) = ((last - w.since) as f32, o.u, o.s);
++            let past = |x: f32| a < x && x <= u;
++            let (edge, foot) = (near(&o.edges, m.eye), near(&o.feet, m.eye));
++            // (one bell for all of them that are due with the same beat)
++            let due = w.next + fall::BELL as f64;
++            if last < due && due <= now && o.down && !rung { rung = true; heard.push(("arm.mill.bell_line", bell, 0.8, 0.84)); }
++            let loud = if o.down { 1.0 } else { 0.4 };
++            if past(0.0) { heard.push(("arm.mill.drag", comes(edge, 12.0), 0.8 * loud, 0.8)); }
++            if past(s.out) {
++                heard.push(("arm.mill.carrier_stop", comes(edge, 12.0), 0.5 * loud, 0.8));
++                if o.down { heard.push(("arm.mill.still", m.eye, 1.0, (s.falls - s.out) * s.beat / 4.5)); }
++            }
++            if past(s.falls) { heard.push(("arm.mill.unhook", comes(edge, 10.0), 0.9 * loud, 0.7)); }
++            if past(s.home) {
++                o.since = 0.0;
++                heard.push(("arm.mill.press_home", comes(foot, COMES), loud, if o.down { 0.78 } else { 1.1 }));
++                if o.down {
++                    heard.push(("arm.mill.still", m.eye, 1.0, 0.30));
++                    knocks.extend(o.feet.iter().copied());
++                }
++            }
++            // ---- the slabs run, and whoever falls has wind about them
++            let runs = |on: f32, off: f32| u > on && u < off;
++            let key = WAY | h.no << 32 | 0x3000_0001 + 2 * k as u64;
++            if runs(0.0, s.out) || runs(s.home, s.within) { hums.push((key, "arm.on.mill.crane", comes(if u < s.out { edge } else { foot }, 12.0), 0.42 * loud, 0.72)); }
++            if runs(s.falls, s.home) {
++                let v = s.down(u).1 * fall::STOREY;
++                hums.push((key + 1, "arm.on.mill.chainrun", comes(edge.lerp(foot, s.down(u).0), 8.0), (0.15 + 0.15 * v).min(1.0) * loud, 0.7 + 0.11 * v));
+             }
+-            m.jolts.push((m.eye - Vec3::Y * 1.6, 0.30));
+-            m.air.blow(0.45);
+-        }
+-        // ---- the slabs run, and whoever falls has wind about them
+-        let u = b;
+-        let runs = |on: f32, off: f32| u > on && u < off;
+-        if runs(0.0, s.out) || runs(s.home, s.within) {
+-            m.hums.push((WAY | h.no << 32 | 0x3000_0001, "arm.on.mill.crane", comes(if u < s.out { edge } else { foot }, 12.0), 0.42, 0.72));
+         }
+-        if runs(s.falls, s.home) {
+-            let v = s.down(u).1 * fall::STOREY;
+-            m.hums.push((WAY | h.no << 32 | 0x3000_0002, "arm.on.mill.chainrun", comes(edge.lerp(foot, s.down(u).0), 8.0), (0.15 + 0.15 * v).min(1.0), 0.7 + 0.11 * v));
++        self.breathes(m.air.calm());
++        m.heard.append(&mut heard);
++        m.hums.append(&mut hums);
++        if knocks.is_empty() { return; }
++        for p in &knocks {
++            // (what shakes shakes there; one feels it all over the house)
++            m.jolts.push((*p - Vec3::Y * 2.4, 0.9));
++            m.cast.jolted(*p - Vec3::Y * 2.4, 0.9);
++            if p.distance(m.eye) > SEEN { continue; }
++            m.air.lets_go(*p + Vec3::Y * 0.15, Vec3::Y, Fx::Sparks, 1.6, 0.35);
++            m.air.lets_go(*p - Vec3::Y * 0.1, Vec3::NEG_Y, Fx::Dust, 1.8, 0.5);
+         }
++        m.jolts.push((m.eye - Vec3::Y * 1.6, 0.30));
++        m.air.blow(0.45);
+     }
+ }
+ 
+@@ -157,24 +190,36 @@ impl Walls {
+ mod tests {
+     use super::*;
+ 
++    fn row(u: f32) -> One {
++        One { down: true, s: Stroke::default(), feet: vec![Vec3::ZERO], edges: vec![Vec3::Y * 7.0], u, since: 9.0 }
++    }
++
+     /// Without current the dark comes down the hall from the street: whoever stands at the fires still has light when it has gone out over the others, and of two bells side by side the right one is the last.
+     #[test]
+     fn the_dark_comes_down_the_hall() {
+         let lamp = |a: f32, b: f32| Vec3::new(92.0 - a, -34.0, b);
+-        let w = Walls { since: 9.0, front: 46.0, ..Default::default() };
++        let w = Walls { front: 46.0, ..Default::default() };
+         assert_eq!([31.0, 45.0, 61.0, 77.0].map(|b| w.dark(lamp(36.0, b))), [0.0, 0.0, 1.0, 1.0]);
+         assert_eq!(w.dark(lamp(56.0, 45.0)), 1.0);
+-        assert_eq!(Walls { since: 9.0, ..Default::default() }.dark(lamp(36.0, 31.0)), 1.0, "as long as there is current there is light");
++        assert_eq!(Walls::default().dark(lamp(36.0, 31.0)), 1.0, "as long as there is current there is light");
+     }
+     /// Before the walls move the light goes down, slowly, for as long as they hang there; when they are let go of it is there at a stroke; and long before the next time everything is as it was.
+     #[test]
+     fn the_house_holds_its_breath() {
+         let s = Stroke::default();
+-        let mut w = Walls { feet: vec![Vec3::ZERO], since: 9.0, ..Default::default() };
+-        let mut at = |u: f32| { w.breathes(u, &s, false); w.breath() };
++        let at = |u: f32| { let mut w = Walls { of: vec![row(u)], ..Default::default() }; w.breathes(false); w.dark(Vec3::ONE * 50.0) };
+         let hangs: Vec<f32> = (0..=20).map(|i| at(s.out + (s.falls - s.out - 0.01) * i as f32 / 20.0)).collect();
+         assert!(hangs.windows(2).all(|p| p[1] <= p[0]) && hangs[20] < 0.45, "{hangs:?}");
+         assert!(at(s.falls + 0.1) > 1.0);
+-        assert_eq!((at(60.0), at(120.0)), (1.0, 1.0));
++        assert_eq!((at(60.0), at(120.0), at(f32::MAX)), (1.0, 1.0, 1.0));
++    }
++    /// A row and a road hang in the same beats, though the road has set out four beats later; and when a road goes by itself nobody but those beside it holds their breath.
++    #[test]
++    fn a_road_by_itself_is_a_small_thing() {
++        let road = |u: f32| One { down: false, s: Stroke::ROAD, u, ..row(0.0) };
++        let held = |v: Vec<One>| { let mut w = Walls { of: v, ..Default::default() }; w.breathes(false); w.held() };
++        assert_eq!(held(vec![row(11.0), road(7.0)]), held(vec![row(11.0)]));
++        assert!(held(vec![row(200.0), road(7.0)]) < 0.35);
++        assert_eq!((row(0.0).s.falls, row(0.0).s.home), (Stroke::ROAD.falls + 4.0, Stroke::ROAD.home + 4.0));
+     }
+ }
+diff --git a/rust/crates/bloom_godot/src/mill_hall.rs b/rust/crates/bloom_godot/src/mill_hall.rs
+index 1166603..c622543 100644
+--- a/rust/crates/bloom_godot/src/mill_hall.rs
++++ b/rust/crates/bloom_godot/src/mill_hall.rs
+@@ -161,7 +161,7 @@ pub fn block(house: u8, a: i32, y: i32, b: i32) -> Option<State> {
+     if pier && t < GALLERY - 1 + i { return Some(if h == 6 { RIVETED } else if h <= 3 { s.low } else if worn(a, y, b, 0.8) { UMBER_RUN } else { s.high }); }
+     if h == 1 && t == EDGE + i - 1 && y > FLOOR { return Some(st(s.rail, shape::PLATE + if left { W as u16 } else { E as u16 })); }
+     // (light for whoever only sees it from the other side: a lamp over every box, in the blocks)
+-    if h == 5 && t == BOX + 3 + i && (b - ROW.0) % BAY == 4 { return Some(if left { LAMPLIGHT } else { st(LAMP_TUBE, shape::BEAM_Z) }); }
++    if h == 5 && t == BOX + 3 + i && (b - ROW.0) % BAY == 4 { return Some(if left { LAMPLIGHT } else { LIMELIGHT }); }
+     Some(AIR)
+ }
+ /// Does the row that falls in this hall hang, or come home, under the edge of the floor at this height, so far from the street?
+@@ -242,7 +242,7 @@ pub fn at(a: f32, b: f32, y: f32) -> Vec3 {
+ }
+ fn solid(house: u8, p: Vec3) -> bool {
+     let q = p.floor().as_ivec3();
+-    match block(house, LOT - 1 - q.x, q.y, q.z) { Some(s) if s == AIR || id(s) == LAMPLIGHT => false, Some(s) => full_opaque(s) || { let mut v = vec![]; boxes(s, 0, &mut v); let f = p - p.floor(); v.iter().any(|b| f.x >= b[0] && f.y >= b[1] && f.z >= b[2] && f.x <= b[3] && f.y <= b[4] && f.z <= b[5]) }, None => p.y < 0.0 }
++    match block(house, LOT - 1 - q.x, q.y, q.z) { Some(s) if s == AIR || matches!(id(s), LAMPLIGHT | LIMELIGHT) => false, Some(s) => full_opaque(s) || { let mut v = vec![]; boxes(s, 0, &mut v); let f = p - p.floor(); v.iter().any(|b| f.x >= b[0] && f.y >= b[1] && f.z >= b[2] && f.x <= b[3] && f.y <= b[4] && f.z <= b[5]) }, None => p.y < 0.0 }
+ }
+ 
+ struct Ground { o: IVec3, house: u8 }
+@@ -385,7 +385,7 @@ fn rounds(house: u8, plan: &Layout) -> Rounds {
+     for f in [14, 7, 0] {
+         let q = at(LINE + inset(house, f - 7) as f32, 42.0, f as f32 + RAIL);
+         let to = node();
+-        let w = lay(&mut ways, format!("drop.pier3.{f}"), Kind::Lift, last, to, f - 7, &[q, q - Vec3::Y * fall::STOREY], (WALL, WALL));
++        let w = lay(&mut ways, format!("drop.pier3.{f}"), Kind::Drop, last, to, f - 7, &[q, q - Vec3::Y * fall::STOREY], (WALL, WALL));
+         last = to;
+         steps.push(Step { leg: Leg { edge: 0.0, foot: fall::STOREY, long: fall::STOREY }, ways: vec![w], to: None });
+     }
+@@ -409,7 +409,7 @@ fn rounds(house: u8, plan: &Layout) -> Rounds {
+         }
+         if n < boxes.len() {
+             let foot = node();
+-            own.push(lay(&mut ways, format!("drop.row3.{f}"), Kind::Lift, a, foot, f, &[edge, edge - Vec3::Y * fall::STOREY], if n == 0 { (WALL, WALL) } else { (HALL, HALL) }));
++            own.push(lay(&mut ways, format!("drop.row3.{f}"), Kind::Drop, a, foot, f, &[edge, edge - Vec3::Y * fall::STOREY], if n == 0 { (WALL, WALL) } else { (HALL, HALL) }));
+             let to = of(n).unwrap_or(foot);
+             own.push(lay(&mut ways, format!("row3.{f}.in"), Kind::Rail, foot, to, f, &[edge - Vec3::Y * fall::STOREY, gate(n, -2.6)], if n == 0 { (WALL, WALL) } else { (HALL, HALL + std::f32::consts::PI) }));
+         }
+@@ -433,9 +433,9 @@ fn lamps(house: u8, plan: &Layout) -> Vec<Lamp> {
+     let mut v: Vec<Lamp> = plan.machines.iter().enumerate().filter(|(_, m)| !matches!(m.id, "lantern" | "regulator" | "points" | "old" | "ladle.a" | "two")).map(|(n, m)| {
+         let known = town.iter().find_map(|l| { let q = &laid.machines[l.of? as usize]; (q.make == m.make).then(|| (l.is, q.at.inverse() * l.hook)) });
+         let (is, hook) = known.unwrap_or((if k == 1 { Fixture::Carbide } else { Fixture::Shade }, Affine3A::from_translation(Vec3::new(0.0, 5.6, -2.4))));
+-        // (on the left they are amber, and on the right white: so one knows where one is)
+-        let right = m.at.translation.x < LOT as f32 * 0.5 - 15.0 && m.floor > FLOOR as i8;
+-        lamp(if right && is == Fixture::Shade { Fixture::Carbide } else { is }, m.at * hook, Some(n as u8))
++        // (on the left they are amber, and on the right white: so one knows where one is. Only where somebody is taken apart it is as light as day, on either side)
++        let is = match is { Fixture::Shade | Fixture::Carbide => if m.at.translation.x > LOT as f32 * 0.5 { Fixture::Shade } else { Fixture::Carbide }, _ => is };
++        lamp(is, m.at * hook, Some(n as u8))
+     }).collect();
+     // ---- and the bells, two by two, over the hall
+     for (y, b, a) in BELLS { for a in a { v.push(lamp(Fixture::Hood, Affine3A::from_translation(at(a, b as f32 + 0.5, y as f32 + 2.35)), None)); } }
+@@ -558,7 +558,7 @@ pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A
+     let net = Net { ways: ways.net.ways.clone() };
+     let stroke = Stroke { falls: num("falls", fall::FALLS), home: num("home", fall::HOME), within: num("in", fall::IN), ..Stroke::default() };
+     let every = num("every", gear::STROKE as f32).max(32.0) as u32;
+-    great::tells(Great { house, every, stroke, wide: [LOT as f32; 2], drawn: vec![true; net.ways.len()], net, solid: Box::new(move |p| solid(house, p)), lamps, air, doors: vec![("furnace.a", 1), ("furnace.b", 2), ("ladle.a", 4)], cases: cases(), window: Some(window(house)), shade: shade(house), plan });
++    great::tells(Great { house, stroke, wide: [LOT as f32; 2], drawn: vec![true; net.ways.len()], net, solid: Box::new(move |p| solid(house, p)), lamps, air, doors: vec![("furnace.a", 1), ("furnace.b", 2), ("ladle.a", 4)], cases: cases(), window: Some(window(house)), shade: shade(house), plan });
+     let plan = &great::known(house)?.plan;
+     let g = plan::graph(great::black(house), &|_| None);
+     // (as many heads as run such a one in the towns; and of one that is new, as many as it has collars for)
+@@ -762,9 +762,12 @@ impl Trial {
+             let at = self.room.transform_point3(at);
+             self.puppets.push(somebody(id, &d, at, self.secs, &mut self.sent, &mut self.looks));
+         }
+-        let speed = |w: Tr| self.ways.rings.iter().find(|r| r.ways.contains(&w)).map_or(0.0, |r| r.speed);
++        // (whatever goes with the wall is as fast as whoever hangs in it, at every moment)
++        let falls = |w: Tr| self.ways.steps.iter().find(|s| s.ways.contains(&w)).map(|s| s.leg.speed(&self.stroke, u));
++        let speed = |w: Tr| self.ways.rings.iter().find(|r| r.ways.contains(&w)).map(|r| r.speed).or_else(|| falls(w)).unwrap_or(0.0);
++        let row = Wall { ways: self.ways.steps.iter().flat_map(|s| s.ways.iter().copied()).collect(), since: n as f64 * every, next: (n + 1) as f64 * every };
+         let ways = on.into_iter().enumerate().map(|(i, mut q)| { q.sort_by(|a, b| b.0.total_cmp(&a.0)); Way { tr: i as Tr, id: self.names[i].clone(), long: net.ways[i].long(), speed: speed(i as Tr), on: q } }).collect();
+-        Look { lot: (0, 0), house: self.house, now, stations, ways, kept: vec![], with: vec![], yours: vec![], does: vec![], next: vec![], power: if dark { 0 } else { 0xFF }, still: vec![], tank: [120.0; 8], board: [900.0, 340.0], hooter: 900.0 }
++        Look { lot: (0, 0), house: self.house, now, stations, ways, kept: vec![], with: vec![], yours: vec![], walls: vec![row], does: vec![], next: vec![], power: if dark { 0 } else { 0xFF }, still: vec![], tank: [120.0; 8], board: [900.0, 340.0], hooter: 900.0 }
+     }
+     /// One that has nobody in it just now.
+     fn idle(&self, i: usize, m: &Machine, mind: impl Fn(u32) -> Mind) -> Station {
+diff --git a/rust/crates/bloom_godot/src/works.rs b/rust/crates/bloom_godot/src/works.rs
+index a7129d7..61c6bb6 100644
+--- a/rust/crates/bloom_godot/src/works.rs
++++ b/rust/crates/bloom_godot/src/works.rs
+@@ -432,6 +432,8 @@ impl One {
+         let every = self.every(m);
+         self.owed += m.dt;
+         self.beat = self.beat.wrapping_add(1);
++        // (whoever runs it sits in its collars, and as long as it has not come there are none: in a great hall one would see their heads hang in the dark by themselves, from the one end to the other)
++        if self.it.is_none() && great::is(h.house) { self.within = s.map_or(vec![], |s| s.heads.iter().map(|q| q.0).collect()); }
+         let first = self.run.as_ref().is_some_and(|r| !r.begun);
+         // (what it did before has come to an end: that is seen, or heard to stop, once, even from round the corner)
+         let turned = self.turned && self.dist < m.sight.machines;
+@@ -984,7 +986,7 @@ impl Works {
+             crate::laps::lap("works: ways, after", || ways.after(&here, &mut m));
+             if let Some(g) = great::known(h.house) {
+                 let mut walls = std::mem::take(&mut h.walls);
+-                walls.show(&h.here(), &g.stroke, g, &mut m);
++                walls.show(&h.here(), g, &mut m);
+                 h.walls = walls;
+                 let mut glass = std::mem::take(&mut h.glass);
+                 glass.show(&h.here(), g, &mut m);
+diff --git a/rust/crates/bloom_godot/src/works_trial.rs b/rust/crates/bloom_godot/src/works_trial.rs
+index 4f625e6..c37058e 100644
+--- a/rust/crates/bloom_godot/src/works_trial.rs
++++ b/rust/crates/bloom_godot/src/works_trial.rs
+@@ -330,6 +330,6 @@ impl Trial {
+         const ASKS: [Ask; 12] = [Ask::Pull(0), Ask::Pull(1), Ask::Plead, Ask::Bargain, Ask::Talk, Ask::Warn, Ask::Names, Ask::Sing, Ask::Count, Ask::Friend(0), Ask::Friend(1), Ask::GiveUp];
+         let does = f.toks.iter().filter(|t| matches!(t.at, Where::On(_))).map(|t| { let n = (self.ms / 10_000.0 + hash01(t.id as u64, &[5]) as f64) as i64; (t.id, ASKS[(hash01(t.id as u64, &[n, 6]) * 11.99) as usize], n) }).collect();
+         let next = f.posts.iter().enumerate().filter_map(|(s, q)| { let r = q.run.as_ref().filter(|r| !r.over && f.runs(g, s))?; r.due.get(r.done as usize).filter(|d| **d > r.t).map(|d| (s as St, (d - r.t) as f32 / 1000.0)) }).collect();
+-        Look { lot: (0, 0), house: self.house, now: self.ms / 1000.0, stations, ways, kept, with, yours: vec![], power: f.power, still: f.still.clone(), tank: [120.0; 8], board: [900.0, 340.0], hooter: (clock % 900.0) as f32, does, next }
++        Look { lot: (0, 0), house: self.house, now: self.ms / 1000.0, stations, ways, kept, with, yours: vec![], walls: vec![], power: f.power, still: f.still.clone(), tank: [120.0; 8], board: [900.0, 340.0], hooter: (clock % 900.0) as f32, does, next }
+     }
+ }
+diff --git a/rust/crates/bloom_mill/src/fall.rs b/rust/crates/bloom_mill/src/fall.rs
+index 5b7da7b..c9d514a 100644
+--- a/rust/crates/bloom_mill/src/fall.rs
++++ b/rust/crates/bloom_mill/src/fall.rs
+@@ -46,6 +46,8 @@ fn ease(u: f32) -> f32 {
+     u * u * (3.0 - 2.0 * u)
+ }
+ impl Stroke {
++    /// The same for a road on which tables rise, in beats of its own: it sets out four beats after the rows; hangs, goes up and is there in the same beats as they; and has less far to go.
++    pub const ROAD: Stroke = Stroke { out: 4.0, falls: 8.0, home: 10.0, within: 12.0, beat: LONG as f32 / 1000.0 };
+     /// How much of the way out to the edge is behind them, 0 .. 1: `u` beats into the stroke.
+     pub fn out(&self, u: f32) -> f32 {
+         ease(u / self.out.max(0.01))
+diff --git a/rust/crates/bloom_mill/src/hall.rs b/rust/crates/bloom_mill/src/hall.rs
+index 168294c..fa84a8e 100644
+--- a/rust/crates/bloom_mill/src/hall.rs
++++ b/rust/crates/bloom_mill/src/hall.rs
+@@ -143,9 +143,9 @@ impl Dusk {
+     };
+     /// The great works of Meridian: one hall, three times as wide as that shaft and twice as high, with eight fires in it. What glowed over ten metres would be a wall of orange over sixty: so there the smoke is black, and
+     /// seen only where a lamp or a fire stands in it, and what lies between two lights is dark. Distance ends in black. Lamps keep a colour of their own, for its left wall is amber and its right one white.
+-    pub const MERIDIAN: Dusk = Dusk { wet: 0.85, swarm: 1.0, rays: 1.0, own: 0.35, feet: 0.012, shaft: 0.50, climbs: 28.0, column: 0.0012, haze: [0.0016, 0.0006, 0.0002], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 1.0, hides: 0.008, shade: 12.0, ..Dusk::METRO };
++    pub const MERIDIAN: Dusk = Dusk { flood: 1.2, steep: 0.8, wet: 0.85, swarm: 1.0, rays: 1.0, own: 0.35, feet: 0.005, shaft: 0.50, climbs: 28.0, column: 0.0002, haze: [0.0016, 0.0006, 0.0002], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 0.4, hides: 0.008, shade: 12.0, ..Dusk::METRO };
+     /// And that of Kurogane.
+-    pub const KUROGANE: Dusk = Dusk { wet: 1.0, swarm: 0.7, rays: 1.0, own: 0.45, feet: 0.020, shaft: 0.42, climbs: 24.0, column: 0.0010, haze: [0.0010, 0.0004, 0.0004], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 1.0, hides: 0.008, shade: 12.0, ..Dusk::KURO };
++    pub const KUROGANE: Dusk = Dusk { flood: 1.1, steep: 0.8, wet: 1.0, swarm: 0.7, rays: 1.0, own: 0.45, feet: 0.006, shaft: 0.42, climbs: 24.0, column: 0.0002, haze: [0.0010, 0.0004, 0.0004], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 0.4, hides: 0.008, shade: 12.0, ..Dusk::KURO };
+     /// By the number of the house: 0 and 1 in a town, 2 and 3 the great ones.
+     pub fn of(house: u8) -> Dusk {
+         match house { 0 => Dusk::METRO, 1 => Dusk::KURO, h if h & 1 == 0 => Dusk::MERIDIAN, _ => Dusk::KUROGANE }
+@@ -364,7 +364,10 @@ mod tests {
+     fn a_great_house_has_the_colours_of_its_people() {
+         for (n, town) in [(2u8, 0u8), (3, 1)] {
+             let (g, t) = (Dusk::of(n), Dusk::of(town));
+-            assert_eq!((g.hue, g.haze, g.fire, g.lamp), (t.hue, t.haze, t.fire, t.lamp));
++            assert_eq!((g.hue, g.fire, g.lamp), (t.hue, t.fire, t.lamp));
++            assert!(g.haze.iter().zip(t.haze).all(|(a, b)| *a < b * 0.35), "distance ends in black");
++            // (`lamp_light` has no end at 1.4: a lamp may not be brighter than that in the cell it hangs in, or what is beside it turns green)
++            assert!(g.flood < 1.3 && t.flood < 1.3);
+             assert!(g.column < t.column * 0.5 && g.hides < t.hides && g.climbs > t.climbs && g.bank > 0.0 && t.bank == 0.0 && t.reaches == 0.0);
+         }
+         assert_ne!(Dusk::of(2).hue, Dusk::of(3).hue);
+diff --git a/rust/crates/bloom_mill/src/ways.rs b/rust/crates/bloom_mill/src/ways.rs
+index 7a0b28c..e0475d6 100644
+--- a/rust/crates/bloom_mill/src/ways.rs
++++ b/rust/crates/bloom_mill/src/ways.rs
+@@ -170,7 +170,9 @@ pub fn rows(net: &Net, which: &[Tr], house: u8, solid: &dyn Fn(Vec3) -> bool) ->
+         let w = net.way(*t);
+         if w.long() < 0.05 { continue; }
+         match w.kind {
+-            Kind::Rail | Kind::Drop => y.rail(*t),
++            Kind::Rail => y.rail(*t),
++            // (a rail would go through the middle of whoever goes down it: one girder, over them on the way out and behind their back on the way down)
++            Kind::Drop => y.mast(*t),
+             Kind::Cups => y.guides(*t),
+             Kind::Belt => y.belt(*t),
+             Kind::Chute => if long_throat(w) { y.cage(*t) } else { y.slide(*t) },

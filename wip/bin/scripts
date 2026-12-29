@@ -1,0 +1,7 @@
+#!/bin/bash
+# scripts <folder with godot/ in it, read in already>: does every script of the game open? (names those that do not, and why). ENGINE=<path> for another engine
+S=/tmp/claude-0/s/988394540130/scratchpad; G=${ENGINE:-$S/godot_bin/Godot_v4.8-stable_linux.x86_64}; o=$(mktemp $S/tb/scripts.XXXX)
+HOME=$S/eng/home XDG_DATA_HOME=$S/eng/data_imp_s timeout 100 $G --headless --audio-driver Dummy --path $1/godot -s $S/metro/all_scripts.gd > $o 2>&1
+# (compiling stops at `Prefs`, which nobody knows without the title page; whatever cannot be read at all is a "Parse Error")
+bad=$(grep -E "Parse Error" -A1 $o | grep -v "^--" | sed 's/SCRIPT ERROR: //; s/^ *at: GDScript::reload/   in/' | cut -c1-300); n=$(grep -c "^scripts:" $o)
+if [ -n "$bad" ]; then echo "THESE SCRIPTS DO NOT OPEN:"; echo "$bad"; e=1; elif [ "$n" = 0 ]; then echo "the engine did not get to the end: $(tail -2 $o | cut -c1-200)"; e=2; else echo "every script opens ($(grep '^scripts:' $o | grep -o '[0-9]* read'))"; e=0; fi; rm -f $o; exit $e

@@ -1,0 +1,33 @@
+== crossing one
+   cradle through their shoe: who 0: 89.1 s, beats -8.0 to 72.9 | who 2: 89.1 s, beats -8.0 to 72.9 | who 6: 12.7 s, beats -7.9 to 48.1
+   cradle.loop through their shoe: who 3: 0.7 s, beats 24.4 to 25.8 | who 5: 0.4 s, beats 17.8 to 19.0 | who 8: 89.1 s, beats -8.0 to 72.9
+   cradle through their left arm: who 6: 1.5 s, beats 46.0 to 47.3 | who 8: 2.0 s, beats 43.7 to 45.5
+   cradle through their right arm: who 6: 1.4 s, beats 46.0 to 47.2 | who 8: 1.9 s, beats 43.8 to 45.5
+   cradle.collar through their left arm: who 1: 0.1 s, beats 32.0 to 32.0
+== crossing both
+   cradle through their shoe: who 3: 96.8 s, beats -8.0 to 79.9 | who 4: 96.8 s, beats -8.0 to 79.9 | who 5: 96.8 s, beats -8.0 to 79.9
+   cradle.loop through their shoe: who 1: 96.8 s, beats -8.0 to 79.9 | who 3: 0.6 s, beats 24.4 to 25.7 | who 5: 0.7 s, beats 17.8 to 19.4 | who 8: 0.7 s, beats 35.5 to 36.7
+   cradle through their right arm: who 2: 1.5 s, beats 43.6 to 44.9 | who 6: 1.7 s, beats 45.8 to 47.3 | who 8: 0.8 s, beats 44.6 to 45.3
+   cradle through their left arm: who 6: 1.6 s, beats 45.9 to 47.3
+   cradle.collar through their left arm: who 1: 0.1 s, beats 32.0 to 32.0
+== crossing oil
+   cradle through their shoe: who 0: 94.6 s, beats -8.0 to 77.9 | who 1: 94.6 s, beats -8.0 to 77.9 | who 2: 93.1 s, beats -8.0 to 77.9 | who 3: 94.6 s, beats -8.0 to 77.9 | who 5: 94.6 s, beats -8.0 to 77.9 | who 6: 94.6 s, beats -8.0 to 77.9
+   cradle through their left arm: who 8: 2.2 s, beats 43.5 to 45.5
+   cradle through their right arm: who 8: 2.1 s, beats 43.6 to 45.5
+   cradle.loop through their shoe: who 3: 0.5 s, beats 24.4 to 25.7 | who 5: 0.6 s, beats 17.8 to 19.4
+   cradle.collar through their left arm: who 1: 0.1 s, beats 32.0 to 32.0
+== crossing but
+   cradle through their shoe: who 1: 84.7 s, beats -8.0 to 68.9 | who 2: 84.7 s, beats -8.0 to 68.9 | who 4: 84.7 s, beats -8.0 to 68.9 | who 8: 84.7 s, beats -8.0 to 68.9
+   cradle.loop through their shoe: who 0: 0.8 s, beats 35.7 to 37.5 | who 1: 0.6 s, beats 23.0 to 24.6 | who 5: 84.7 s, beats -8.0 to 68.9 | who 8: 0.6 s, beats 30.5 to 31.9
+   cradle through their right arm: who 0: 1.5 s, beats 26.4 to 27.6
+   cradle through their left arm: who 0: 1.0 s, beats 26.9 to 27.7
+   cradle.collar through their left arm: who 1: 0.1 s, beats 37.5 to 37.5 | who 3: 0.1 s, beats 30.9 to 30.9
+   cradle.collar through their right arm: who 2: 0.1 s, beats 37.3 to 37.3 | who 6: 0.1 s, beats 35.3 to 35.3
+== crossing dark
+   cradle.loop through their shoe: who 5: 67.1 s, beats -8.0 to 52.9
+== crossing home
+   cradle through their shoe: who 6: 64.9 s, beats -8.0 to 50.9
+   cradle through their left arm: who 0: 1.5 s, beats 30.2 to 31.5 | who 8: 1.8 s, beats 31.9 to 33.5
+   cradle through their right arm: who 0: 1.3 s, beats 30.2 to 31.5 | who 8: 1.6 s, beats 32.1 to 33.5
+   cradle.loop through their shoe: who 0: 0.8 s, beats 34.4 to 35.9 | who 2: 0.4 s, beats 35.4 to 36.4 | who 3: 0.8 s, beats 29.5 to 31.1
+   cradle.collar through their left arm: who 1: 0.1 s, beats 32.6 to 32.6 | who 3: 0.1 s, beats 36.5 to 36.5

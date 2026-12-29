@@ -1,0 +1,43 @@
+diff --git a/rust/crates/bloom_mill/examples/great.rs b/rust/crates/bloom_mill/examples/great.rs
+index 06abe4a..05d8733 100644
+--- a/rust/crates/bloom_mill/examples/great.rs
++++ b/rust/crates/bloom_mill/examples/great.rs
+@@ -152,6 +152,8 @@ fn main() {
+     let fine = doll.finer(0.04);
+     let mut fig = doll.figure.clone();
+     fig.has = n("has", 63.0) as u8;
++    // (somebody of another height, `tall=2.4`: right in every joint, for `through` and `high`; drawn they look like a doll that has been pulled)
++    if o.contains_key("tall") { fig = Figure { has: fig.has, ..Figure::new(n("tall", 1.65)) }; }
+     let hands = Hands { beat: n("beat", 0.0) as f64 + 4096.0, state: n("state", 0.0), near: n("near", -999.0), eyes: Vec3::new(1.5, 1.6, -9.0) };
+     let grain = n("grain", 0.0);
+     let heads: Vec<Doll> = o.get("heads").copied().unwrap_or("basic,nan_grey").split(',').map(load).collect();
+diff --git a/rust/crates/bloom_mill/src/station/hat.rs b/rust/crates/bloom_mill/src/station/hat.rs
+index db1f25f..c1e3a34 100644
+--- a/rust/crates/bloom_mill/src/station/hat.rs
++++ b/rust/crates/bloom_mill/src/station/hat.rs
+@@ -284,6 +284,12 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
+     let shut = next(j, up + secs(4.0), 4.0, 0.0);
+     let o = d.rolls(&mut s, shut + secs(0.5), secs(3.0), &GOES, [0.0, -92.0], Ease::In);
+     d.is_sent_off(&mut s, o);
++    // (whoever is taller than it is high in there goes down on their heels before the lid comes)
++    let stoops = ((j.tall - 2.0) / 0.9).clamp(0.0, 1.0);
++    if stoops > 0.0 {
++        s.fold(0, shut - secs(2.4), secs(1.0), 0.30 + 0.55 * stoops, Ease::Soft);
++        s.seat(0, shut - secs(2.4), secs(1.0), Spot::at([0.0, LID + 0.772 * k * (1.0 - 0.62 * stoops) + 0.02, deep + 0.10 * stoops]), Quat::IDENTITY, Ease::Soft);
++    }
+     s.sees(0, shut - secs(1.2), Some(Spot::at([0.0, 9.0, -2.0])));
+     if talks { s.say(shut - secs(1.3), Voice::Victim, "dark"); }
+     s.cue(shut - secs(1.0), What::Dread(1.0));
+diff --git a/rust/crates/bloom_mill/src/station/tower.rs b/rust/crates/bloom_mill/src/station/tower.rs
+index d2c0901..1e76d15 100644
+--- a/rust/crates/bloom_mill/src/station/tower.rs
++++ b/rust/crates/bloom_mill/src/station/tower.rs
+@@ -199,7 +199,7 @@ fn hand(s: &Spec) -> f32 {
+ /// that is two courses high, or four. A bar is as long as they were tall, but for a quarter.
+ pub fn comes_out(option: u8, s: &Spec, tall: f32) -> Vec3 {
+     let n = if tall > 2.3 { 4.0 } else if tall > 1.92 { 2.0 } else { 1.0 };
+-    if match option { 0 => false, 1 => true, _ => tuesday(s) } { Vec3::new(0.15, 0.15 * n, 0.36 * tall.clamp(0.8, 3.0)) } else { Vec3::new(0.33, 0.165 * n, 0.25) }
++    if match option { 0 => false, 1 => true, _ => tuesday(s) } { Vec3::new(0.15, 0.15 * n, 0.36 * tall.clamp(0.8, 1.9)) } else { Vec3::new(0.33, 0.165 * n, 0.25) }
+ }
+ /// Where the die is, so many beats after a blow (nought: the teeth are shut): it struck so deep, and is going to strike so deep next time.
+ fn stands(u: f32, was: f32, will: f32) -> f32 {

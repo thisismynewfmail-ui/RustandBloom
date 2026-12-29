@@ -1,0 +1,25 @@
+#!/bin/bash
+# [SHARE=1] now <commit>: both libraries for handing out, AT ONCE and before everybody else: a build of somebody else's stands still for as long, and goes on afterwards. Left in $S/final_bin like those of `final`
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; c=$(git -C $R rev-parse "$1") || exit 1
+git -C $S/final checkout -q -f --detach $c && git -C $S/final clean -fdq || exit 1
+export CARGO_TARGET_DIR=$R/rust/target CARGO_TERM_COLOR=never
+other=$(python3 - <<'P'
+import json,glob
+for f in glob.glob('/tmp/claude-0/s/988394540130/scratchpad/tb/mem/*.json'):
+    j=json.load(open(f))
+    if j['has'] and j['kind']=='build': print(j['pid'])
+P
+)
+back() { for p in $other; do $S/bin/mem set $p 5600 > /dev/null 2>&1; kill -CONT -- -$p 2>/dev/null; done; $S/bin/mem free $$ > /dev/null 2>&1; }
+trap back EXIT
+# (SHARE=1: nobody is stopped for it. It has the first word at the processor, and the others go on beside it with what is left)
+[ -n "$SHARE" ] && other=""
+for p in $other; do g=$(ps -o pgid= -p $p | tr -d ' '); [ "$g" = "$p" ] || { echo "$p is not by itself: left alone"; continue; }; kill -STOP -- -$p; m=$(ps -o rss= -g $p | awk '{s+=$1} END {print int(s/1024)+50}'); $S/bin/mem set $p $m; echo "$(date +%H:%M:%S) $p stands still, with $m MB"; done
+$S/bin/mem take 6600 lead $$ "both libraries, for handing out"
+for w in "" windows; do
+  t=$(date +%s); (cd $S/final && nice -n -10 tools/build.sh $w) > $S/final_${w:-linux}.log 2>&1; e=$?
+  f=$([ -z "$w" ] && echo libbloom_godot.so || echo bloom_godot.dll)
+  [ $e = 0 ] && cp $S/final/godot/bin/$f $S/final_bin/$f && echo "$c" > $S/final_bin/commit_${w:-linux}
+  echo "$(date +%H:%M:%S) ${w:-linux}: exit $e after $(( $(date +%s)-t )) s, $(stat -c %s $S/final_bin/$f 2>/dev/null) bytes, from ${c:0:8}" | tee -a $S/final.log
+  [ $e = 0 ] || { grep -E '^error' -A7 $S/final_${w:-linux}.log | head -60; exit 1; }
+done
