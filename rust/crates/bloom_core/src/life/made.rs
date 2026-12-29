@@ -1931,7 +1931,7 @@ pub mod tests {
         eprintln!("people, about, in something, in a window: {all:?}; who goes in and out: {out:?}");
         assert!(out[0] > out[1] * 4, "{out:?}");
         for (c, n) in all {
-            assert!((n[1] + n[2] + n[3]) as f32 <= n[0] as f32 * if c == KURO { 0.66 } else { 0.54 }, "{c}: {n:?}");
+            assert!((n[1] + n[2] + n[3]) as f32 <= n[0] as f32 * if c == KURO { 0.54 } else { 0.44 }, "{c}: {n:?}");
         }
     }
 

@@ -3539,20 +3539,36 @@ mod tests {
     }
 
     /// For whoever wants to see for themselves how often any of them is made use of by people whom nobody has told to: a day in a town of the pale people and one in a town of the black ones, from
-    /// `FROM` for `HOURS`. (`TRIAL=street tb/current life::doing::tests::a_day_in_a_town --nocapture`)
+    /// `FROM` for `HOURS`; in a new world, or in one that has been put away (`WORLD=/its/folder`, and nothing is written there). (`TRIAL=street tb/current life::doing::tests::a_day_in_a_town --nocapture`)
     #[test]
     fn a_day_in_a_town() {
         let num = |k: &str, or: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
         if !std::env::var("TRIAL").is_ok_and(|t| t.split(',').any(|t| t == "street")) { return }
         for c in [crate::civ::style::METRO, crate::civ::style::KURO] {
             if num("CULTURE", c as f64) as u8 != c { continue }
-            let mut s = super::super::society::tests::world(5);
+            let t = std::time::Instant::now();
+            let mut s = match std::env::var("WORLD") {
+                Ok(dir) => {
+                    let mut k = crate::save::Keeper::new(dir);
+                    let card = k.card().expect("a world that has been put away");
+                    let land = k.land(Arc::new(crate::world::map::Map::of(card.seed, card.version)), &|_, _| {}).expect("its towns");
+                    let t = std::time::Instant::now();
+                    let s = k.open(Arc::new(land), Default::default()).expect("it can be opened").soc;
+                    eprintln!("opened in {:.1} s, {} people", t.elapsed().as_secs_f64(), s.people.len());
+                    s
+                }
+                Err(_) => super::super::society::tests::world(5),
+            };
+            eprintln!("(it is there after {:.0} s)", t.elapsed().as_secs_f64());
             s.advance(s.clock.t + 6.0 * crate::time::HOUR);
             let v = towns_of(&s, c);
             let ti = v[(num("TOWN", 0.0) as usize).min(v.len() - 1)];
             let t = std::time::Instant::now();
             let n = hours_in_a_town(s, ti, num("FROM", 6.0), num("HOURS", 24.0) as usize, true);
             for ((make, what, by), k) in &n { eprintln!("    {make:>9} {what:<9} {by:<11} {k}"); }
+            let mut sorts: std::collections::BTreeMap<&str, [usize; 2]> = Default::default();
+            for ((make, _, by), k) in &n { sorts.entry(make).or_default()[(*by == "somebody") as usize] += k; }
+            eprintln!("  {} sorts of eleven (by itself, and asked by somebody): {sorts:?}", sorts.len());
             eprintln!("  in {:.0} s", t.elapsed().as_secs_f64());
         }
     }

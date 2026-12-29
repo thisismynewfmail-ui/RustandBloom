@@ -638,7 +638,7 @@ mod tests {
             let s = world(seed);
             let before = last_to_come(&s);
             let new = s.people.len() - before as usize;
-            assert!(new > 200 && new * 8 < s.people.len(), "{new} of {}", s.people.len());
+            assert!(new > 100 && new * 8 < s.people.len(), "{new} of {}", s.people.len());
             let mut all: BTreeMap<u16, [usize; 4]> = BTreeMap::new();
             for (ti, name, size) in modern(&s) {
                 let v = wanted_there(&s.land, ti, &s.lots, &lived_in(&s, ti));

@@ -62,7 +62,7 @@ everybody else, with dice of their own, so that nobody who is there is anybody e
 * and in a town or a capital in two glass bells and two waking frames at the least, if there are so many (`TO_BE_SEEN`).
 
 No town has more of them for that than one to every eight who are there (`FOR_EVERY`), nor so many that there would be more who were made than were born; where that is not enough, every sort has its share of it.
-In a world with the seed 5 these are some three hundred and fifty people of seventeen thousand. In its two capitals somebody sits in 14 of 23 tills, 19 of 32 terminals, 7 of 10 answering boxes, 8 of 12 posts, 6 of 9
+In a world with the seed 5 these are some three hundred and sixty people of seventeen thousand. In its two capitals somebody sits in 14 of 23 tills, 19 of 32 terminals, 7 of 10 answering boxes, 8 of 12 posts, 6 of 9
 fortune boxes and 11 of 19 signals; before, it was 3, 1, 0, 0, 2 and 6. (The rest stand where nobody works.)
 
 A world that was put away before there were so many has them once, when it is next opened (`manned` in `save.rs`). **Nobody is ever put where somebody has been taken out.** From now on those places are written down
