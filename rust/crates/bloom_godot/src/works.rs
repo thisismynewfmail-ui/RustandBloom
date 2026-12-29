@@ -167,6 +167,10 @@ impl Moment<'_> {
         self.goods.lies(key, p, &at, self.on, &mut || { let c = bloom_core::world::lit::light(&mut Reader::new(store), at.translation.into()); Vector4::new(c[0], c[1], c[2], c[3]) });
         at
     }
+    /// Where it lay in the last picture, whoever had it then.
+    pub fn lay(&self, h: &Here, p: &Piece) -> Option<Affine3A> {
+        self.goods.lay(h.key(p.tok))
+    }
     /// It is going to lie about soon ([`Moment::lies`]), and is to be ready by then.
     pub fn expects(&mut self, h: &Here, p: &Piece) {
         self.goods.expects(h.key(p.tok), p);

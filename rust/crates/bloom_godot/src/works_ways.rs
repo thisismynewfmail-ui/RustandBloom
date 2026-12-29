@@ -32,6 +32,7 @@ use bloom_mill::flow::{End, Kind as Goes, St, Tok, Tr};
 use bloom_mill::plan;
 use bloom_mill::ride::{between, wrap, yaw_of, At, Lay, Net, Runs, Soft, Swing, Told, Trail};
 use bloom_mill::rig::{Frame, Pose, Rig};
+use bloom_mill::shown::between as part_way;
 use bloom_mill::station::{cup, hanger, picker, Now, Spec};
 use bloom_mill::ways::{self, Carrier, Rows, LINK, TRAY};
 use bloom_mill::works::What;
@@ -293,6 +294,8 @@ struct Rider {
     raw: Option<Vec3>,
     drawn: Option<Affine3A>,
     asks: Option<(Affine3A, f32)>,
+    /// a machine has let go of it over the middle of a belt, and in the books it lies at the beginning: where it lies, so many metres along the belt that is, and how far it is on its way down to it (0 .. 1)
+    mouth: Option<(Affine3A, f32, f32)>,
 }
 impl Rider {
     fn new(tok: Tok) -> Rider {
@@ -300,7 +303,7 @@ impl Rider {
         let r = |n: u32| (seed >> n & 255) as f32 / 255.0;
         Rider {
             beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, tick: seed as u32, owed: 0.0,
-            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None,
+            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None, mouth: None,
         }
     }
     /// How often it is worked out just now, in pictures.
@@ -574,7 +577,16 @@ impl Ways {
             Mount::Bed | Mount::Slide | Mount::Cage => { let d = w.at(s).1; let x = Vec3::new(yaw.cos(), 0.0, -yaw.sin()); let x = (x - d * x.dot(d)).normalize_or(Vec3::X); Quat::from_mat3(&Mat3::from_cols(x, x.cross(d), -d)) }
             _ => Quat::from_rotation_y(yaw),
         };
-        if is_a_limb(p) { self.hand.is_asked(r, at); }
+        if is_a_limb(p) {
+            // (some machines have two mouths over one belt: whatever comes out of the farther one waits there until its place on the belt comes by)
+            if r.raw.is_none() && how == Mount::Bed {
+                if let Some(q) = m.lay(h, p).map(|q| h.room.inverse() * q) {
+                    let (over, far) = w.track.near(q.translation.into());
+                    if far < 2.2 && over > s + 1.2 { r.mouth = Some((q, over, 0.0)); }
+                }
+            }
+            self.hand.is_asked(r, at);
+        }
         let was = r.at;
         (r.goes, r.fall) = (true, None);
         let at = r.soft.step(m.dt, &Affine3A::from_rotation_translation(turn, at), speed.abs() * m.dt * 1.8 + 0.01);
@@ -782,7 +794,21 @@ impl Ways {
                     Mount::Tray => limb_lies(size, &mut d, 0.12, 0.0),
                     _ => limb_lies(size, &mut d, 0.55, 0.0),
                 };
-                let at = self.by_the_hand(h, m, p, r, h.room.inverse() * bed * own, size.y);
+                let to = h.room.inverse() * bed * own;
+                // (nobody has seen it go down: then it has)
+                if r.mouth.is_some_and(|q| q.2 == 0.0 && r.s > q.1 + 0.5) { r.mouth = None; }
+                let at = match r.mouth {
+                    Some((q, over, _)) if r.s < over => { r.drawn = Some(q); q }
+                    Some((q, over, t)) => {
+                        let t = t + dt / 0.45;
+                        r.mouth = (t < 1.0).then_some((q, over, t));
+                        let k = t.min(1.0);
+                        let at = part_way(&q, &to, k * k * (3.0 - 2.0 * k));
+                        r.drawn = Some(at);
+                        at
+                    }
+                    None => self.by_the_hand(h, m, p, r, to, size.y),
+                };
                 m.lies(h, p, h.key(3) | WAY, h.room * at);
             }
             Seen::Part(_) | Seen::Block(_) => { m.lies(h, p, h.key(3) | WAY, bed * lying(size, &mut d)); }

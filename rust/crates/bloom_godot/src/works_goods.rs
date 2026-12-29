@@ -117,6 +117,10 @@ impl Goods {
             _ => {}
         }
     }
+    /// Where it was drawn last, if it has a node.
+    pub fn lay(&self, key: u64) -> Option<Affine3A> {
+        self.all.get(&key).map(|g| g.at)
+    }
     /// It is not there any more, from now on: it is on somebody, or gone.
     pub fn none(&mut self, key: u64) {
         self.all.remove(&key);
