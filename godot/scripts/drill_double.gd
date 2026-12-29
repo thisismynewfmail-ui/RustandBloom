@@ -254,7 +254,16 @@ func _begins(id: int, k: String) -> bool:
 	w.live(true, 2.0 if below else 4.0)
 	if below:
 		d._check("%s: she is on the cup that goes in there: %s" % [k, _of(id).get("way", "nothing is written down")], _of(id).get("way", "") != "" or not _of(id).get("waits", true))
-	var ok: bool = await _until(id, func(): return not _of(id).get("waits", true), 200.0) >= 0.0
+	var ok: bool = await _until(id, func(): return not _of(id).get("waits", true), 200.0 if below else 60.0) >= 0.0
+	if not ok and not below:
+		# (there are houses with one pair of hands in them, and those come in when they come in. One sleeps on it, a quarter of an hour at a time)
+		d._because("it is %s, %s, and it says: %s Near by: %s" % [game.hud.me.get("date", "some day"), game.hud.me.get("time", "some time"), _of(id).get("why", ""), ", ".join(w.faces(30.0).map(func(f): return "%s, %s" % [f.get("name", f["id"]), f["doing"]]))])
+		for go in 200:
+			if not _of(id).get("waits", true):
+				break
+			w.sleep(0.25)
+			await d._wait(0.1)
+		ok = not _of(id).get("waits", true)
 	w.live(true, 1.0)
 	d._check("%s: it has begun (%s at the lever), %.1f hours after it was signed%s" % [k, _of(id).get("hands", "") if _of(id).get("hands", "") != "" else "nobody", (desks._clock() - from) / 60.0, "" if ok else ". It says: %s %s" % [_of(id).get("why", ""), _of(id).get("way", "")]], ok)
 	if ok:
@@ -533,8 +542,9 @@ func _double_half() -> void:
 		var it := int(_of(id)["copy"])
 		game.shut_all()
 		var why: String = await _takes(it, id)
-		var got: bool = await d._until(func(): return w.droid(it).get("berth", "") == "held", 3.0)
-		d._check("%s: the other one can be taken out of there with what it has got: %s (%s)" % [where, _how(it), why], got and not w.droid(it)["on"] and int(w.droid(it)["owner"]) == 1)
+		# (it is written down in the books of the house a moment later whose it is now)
+		var got: bool = await d._until(func(): return w.droid(it).get("berth", "") == "held", 3.0) and await d._until(func(): return int(w.droid(it)["owner"]) == 1, 10.0)
+		d._check("%s: the other one can be taken out of there with what it has got: %s (%s)" % [where, _how(it), why], got and not w.droid(it)["on"])
 		if not got:
 			await _done_with([id, it])
 			continue
