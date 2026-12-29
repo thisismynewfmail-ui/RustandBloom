@@ -325,6 +325,7 @@ impl Society {
             return if c.takes == takes::NOTHING { no("It does that by itself, when it has the time.") } else { no("There is nobody at the gate.") };
         };
         if c.takes != takes::NOTHING && c.takes & d.what.takes() == 0 { return (wants(c.takes).into(), true); }
+        if g.posts[s as usize].make == "hang" && matches!(c.id, "upright" | "narrow" | "basket") && !m.works.flow.kept(s).any(|k| k.1.c.docket.what == What::Frame) { return no("There is no empty frame on the wheel."); }
         let w = other.get_or_insert_with(|| m.works.clone());
         let Some(t) = m.works.flow.at_door(g, s).first().map(|t| t.1) else { return no("There is nobody at the gate.") };
         let mut would = |change: &dyn Fn(&mut Docket)| {
@@ -348,7 +349,9 @@ impl Society {
         for w2 in g.ways_out(s) { w.flow.lanes[w2 as usize].q.clear(); }
         let yes = w.offers_to(g, s, true).iter().any(|o| o.option == c.id);
         *other = None;
-        if yes { no("There is no room for what would come out of it. Something has to go first.") } else { ("Not with this one.".into(), true) }
+        if yes { return no("There is no room for what would come out of it. Something has to go first."); }
+        if matches!(c.id, "give" | "pair") { return no("It wants two of them, one behind the other."); }
+        ("Not with this one.".into(), true)
     }
 
     /// All there is to be seen on the desk of a station.

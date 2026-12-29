@@ -383,7 +383,9 @@ impl Society {
         if matches!(d.what, What::Cube | What::Load | What::Ware | What::Frame) { return v; }
         let mut on = if let Where::On(w) = t.at { f.along(t.id).map(|a| (w, g.ways[w as usize].um.saturating_sub(a.1) as f32 / 1e6)) } else { None };
         for k in 0..9 {
-            let to = (if k == 0 { t.to } else { None }).or_else(|| m.works.next_for(&d).into_iter().find_map(|n| g.find(n)));
+            // (until they hang in a frame there is one way for everybody: over the scales, on to the tongue, and to whoever hangs them up)
+            let carried = match from.map(|s| g.posts[s as usize].make) { Some("weigh") if !d.framed => g.find("receive"), Some("receive") if !d.framed => g.find("hang"), _ => None };
+            let to = (if k == 0 { t.to } else { None }).or(carried).or_else(|| m.works.next_for(&d).into_iter().find_map(|n| g.find(n)));
             let Some(s) = to else {
                 // ---- nobody has called them yet: they go round until somebody does
                 if d.begun || d.letter == Letter::None || d.what != What::Body { break; }
@@ -394,7 +396,7 @@ impl Society {
                 continue;
             };
             // (more than that nobody can say)
-            if v.last().is_some_and(|n| n.st == s) { break; }
+            if v.last().map(|n| n.st).or(from) == Some(s) { break; }
             let post = &g.posts[s as usize];
             let way = match (on.take(), from) {
                 (Some((w, left)), _) => left + if g.ways[w as usize].to == bloom_mill::flow::End::At(s) { 0.0 } else { g.far(w, s).map_or(40.0, |u| u as f32 / 1e6) },
@@ -410,6 +412,7 @@ impl Society {
                 // (from there on they are only the head, and what hangs there is nobody)
                 "undoer" | "header" => { d.what = What::Head; (d.errand, d.begun) = (Errand::None, false); }
                 "pull" => for p in Part::LIMBS { d.has &= !p.bit(); },
+                "hang" => d.framed = true,
                 "cuber" | "mangle" => { d.what = What::Cube; secs += usual(m.house, s); if let Some(p) = g.find("stacker") { v.push(Next { st: p, name: "the stack".into(), floor: g.posts[p as usize].floor, secs: secs + 60.0, last: true }); } break; }
                 // (what she will say nobody knows)
                 "sorter" if d.letter == Letter::None => break,

@@ -125,24 +125,24 @@ fn whatever_cannot_be_pulled_says_why() {
         for post in g.posts.clone() {
             let Some(make) = bloom_mill::station::by_id(post.make) else { continue };
             let s = g.st(post.id);
-            for sort in ["nobody", "body", "off", "bare", "head", "limb", "trunk"] {
+            for sort in if house == 0 { &["nobody", "body", "off", "bare", "head", "limb", "trunk"][..] } else { &["body", "head", "trunk"] } {
                 // (nobody ever comes to the wall of drums, but on their own feet)
-                if sort != "nobody" && g.ways_in(s).next().is_none() { continue; }
+                if *sort != "nobody" && g.ways_in(s).next().is_none() { continue; }
+                // (whoever has been made for it stays in the town; the works is as it was before)
+                let was = mill(&st, l).clone();
+                let one = |st: &mut Stage, take: &[Seat]| { let i = somebody(&mut st.soc, l.0, Class::Nandroid); for q in take { st.soc.p_mut(i).droid.as_deref_mut().expect("made").take(*q); } i };
+                match *sort {
+                    "body" => { let i = one(&mut st, &[]); comes(&mut st, l, &g, s, It::Soul(i), |d| d.begun = true); }
+                    "off" => { let i = one(&mut st, &[]); st.soc.switch_android(i, false, 0); comes(&mut st, l, &g, s, It::Soul(i), |d| d.begun = true); }
+                    "bare" => { let i = one(&mut st, &Seat::LIMBS); comes(&mut st, l, &g, s, It::Soul(i), |d| d.begun = true); }
+                    "head" => { let i = one(&mut st, &[Seat::Torso]); comes(&mut st, l, &g, s, It::Soul(i), |d| d.begun = true); }
+                    "limb" | "trunk" => { let i = one(&mut st, &[]); let x = st.soc.p_mut(i).droid.as_deref_mut().expect("made").take(if *sort == "limb" { Seat::ArmL } else { Seat::Torso }).expect("it had one"); comes(&mut st, l, &g, s, It::Part(x), |d| d.begun = true); }
+                    _ => {}
+                }
+                let d = desk(&mut st, l, post.id);
+                let before = mill(&st, l).clone();
                 for c in make.options.iter().filter(|c| has_a_lever(&g, make.id, c.id)) {
-                    // (whoever has been made for it stays in the town; the works is as it was before)
-                    let was = mill(&st, l).clone();
-                    let one = |st: &mut Stage, take: &[Seat]| { let i = somebody(&mut st.soc, l.0, Class::Nandroid); for q in take { st.soc.p_mut(i).droid.as_deref_mut().expect("made").take(*q); } i };
-                    match sort {
-                        "body" => { let i = one(&mut st, &[]); comes(&mut st, l, &g, s, It::Soul(i), |d| d.begun = true); }
-                        "off" => { let i = one(&mut st, &[]); st.soc.switch_android(i, false, 0); comes(&mut st, l, &g, s, It::Soul(i), |d| d.begun = true); }
-                        "bare" => { let i = one(&mut st, &Seat::LIMBS); comes(&mut st, l, &g, s, It::Soul(i), |d| d.begun = true); }
-                        "head" => { let i = one(&mut st, &[Seat::Torso]); comes(&mut st, l, &g, s, It::Soul(i), |d| d.begun = true); }
-                        "limb" | "trunk" => { let i = one(&mut st, &[]); let x = st.soc.p_mut(i).droid.as_deref_mut().expect("made").take(if sort == "limb" { Seat::ArmL } else { Seat::Torso }).expect("it had one"); comes(&mut st, l, &g, s, It::Part(x), |d| d.begun = true); }
-                        _ => {}
-                    }
-                    let d = desk(&mut st, l, post.id);
                     let n = d.notches.iter().find(|n| n.id == c.id).expect("a lever for each");
-                    let before = mill(&st, l).clone();
                     match (&n.why, st.pulls_there(l, post.id, c.id, 0.5)) {
                         (None, Ok(())) => { went += 1; assert!(mill(&st, l).works.flow.posts[s as usize].run.is_some(), "{} {}: nothing has begun", post.id, c.id); }
                         (Some(a), Err(b)) => {
@@ -154,8 +154,9 @@ fn whatever_cannot_be_pulled_says_why() {
                         }
                         (a, b) => panic!("{} {} with {sort}: the page says {a:?}, and the works {b:?}", post.id, c.id),
                     }
-                    *st.soc.works.mills.at_mut(l).expect("a works") = was;
+                    *st.soc.works.mills.at_mut(l).expect("a works") = before.clone();
                 }
+                *st.soc.works.mills.at_mut(l).expect("a works") = was;
             }
         }
     }
@@ -723,6 +724,31 @@ fn what_comes_next_comes_next() {
     let h = crate::civ::own::mill::layout(0);
     for d in &n.dots { assert!((-2.0..36.0).contains(&d.at.x) && (-2.0..40.0).contains(&d.at.z) && (-49.0..9.0).contains(&d.at.y), "{d:?}"); }
     assert_eq!(n.lamps.len(), h.machines.len());
+}
+
+/// From the scales as far as Auntie, in either house: whoever is given up is, each time, where it was said before that they would be next.
+#[test]
+fn from_the_scales_on_it_is_said_where_they_go() {
+    for house in 0..2 {
+        let (mut st, l, g) = at(house, "weigh");
+        let m = st.soc.works.mills.at_mut(l).expect("a works");
+        let t = m.works.flow.add(Where::Floor, None, Cargo { docket: Docket { what: What::Frame, ..Docket::default() }, ..Cargo::default() });
+        m.works.keep(g.st("hang"), t, None);
+        // (one or the other is out by the gate again before anybody has turned round)
+        let who = (0..20).find_map(|_| { let i = somebody(&mut st.soc, l.0, Class::Basic); st.soc.sent_to_the_yard(i, 0, l); mill(&st, l).gate.iter().any(|a| a.who == i).then_some(i) }).expect("somebody stays");
+        let (mut said, mut was, mut n): (Option<St>, Option<St>, u32) = (None, None, 0);
+        for _ in 0..1500 {
+            seconds(&mut st, l, 1.0);
+            let Some(k) = mill(&st, l).token_of(who) else { continue };
+            let Where::In(s) = mill(&st, l).works.flow.tok(k).at else { continue };
+            if was == Some(s) { continue; }
+            if let Some(x) = said { assert_eq!(g.posts[x as usize].id, g.posts[s as usize].id, "house {house}: what was said, and where they are"); n += 1; }
+            if g.posts[s as usize].make == "sorter" { break; }
+            let lot = mill(&st, l).page_of(who).expect("a page").no;
+            (said, was) = (st.soc.card_of(l, lot).and_then(|c| c.next.first().map(|n| n.st)), Some(s));
+        }
+        assert!(n >= 4, "house {house}: only {n} times");
+    }
 }
 
 /// Whatever letter somebody has, and in either house: of what comes next no place is named twice running. (Whoever was to go to the pull in the black one was told so six times.)

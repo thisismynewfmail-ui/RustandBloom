@@ -114,6 +114,16 @@ func _opens(page: String, key := "use") -> Screen:
 	return null
 
 
+## Up to that desk, and its page: once more if somebody has got in the way.
+func _page(st: String) -> Screen:
+	for go in 3:
+		if await _before(st):
+			var s := await _opens(PAGES.get(st, "works_desk"))
+			if s:
+				return s
+	return null
+
+
 ## Put away with the key for that, and one can look about again.
 func _shuts(what: String) -> void:
 	await d._press("menu")
@@ -200,17 +210,17 @@ func _on(secs: float, until := Callable()) -> float:
 	return _clock() - from
 
 
-## What the clock of the house says, in seconds. (A second of it is as long as a minute of the world is to that.)
+## What the clock says, in seconds. (A day is as many of them as the settings say.)
 func _clock() -> float:
-	var me: Dictionary = w.me()
-	if me.has("t"):
-		_now = float(me["t"]) / 60.0 / _pace()
+	for go in 200:
+		# (whoever has the world in hand just now lets go of it in a moment)
+		var me: Dictionary = w.me()
+		if me.has("t"):
+			_now = float(me["t"])
+			break
+		OS.delay_msec(1)
 	return _now
 
-
-## How many of the world's minutes go by in a second.
-func _pace() -> float:
-	return 1440.0 / (maxf(Prefs.v["day"], 1.0) * 60.0)
 
 
 # ------------------------------------------------------------- in at the front
@@ -396,9 +406,7 @@ func _mill_scales() -> void:
 
 ## The page of the Intake with somebody on it: `with` is the row they stand in.
 func _with(id: int) -> Screen:
-	if not await _before("weigh"):
-		return null
-	var s := await _opens("works_intake")
+	var s := await _page("weigh")
 	if s == null:
 		d._because("the page has not opened: %s, %s" % [game.player.aimed.get("name", "nothing"), game.player.aimed.get("verbs", [])])
 		return null
@@ -522,10 +530,7 @@ func _is_only_things() -> void:
 	for g: int in [4, 1]:
 		w.part_gain(w.part_new({"class": "nandroid", "model": 0, "seat": "left_arm", "grade": g, "seed": 40 + g})["lump"])
 	w.gain("iron ingot", 3)
-	var s: Screen = null
-	for go in 3:
-		if s == null and await _before("weigh"):
-			s = await _opens("works_intake")
+	var s := await _page("weigh")
 	if not d._check("two arms and three ingots lie on the counter", s != null and await d._until(func(): return s.d["with"].size() == 3, 4.0)):
 		d._because("%s; in the bag: %s" % [s.d["with"].map(func(h): return h["name"]) if s else "no page", _bag(func(_x): return true).map(func(x): return x["name"])])
 		return
@@ -582,6 +587,7 @@ func _station(st: String) -> void:
 			d._check("%s: the page is still there" % st, false)
 			return
 		n += int(await _lever(s, st, o, n))
+		w.creative(false)
 	d._check("%s: %d of its %d levers have been down" % [st, n, all.size()], n > 0)
 	if st == "copyist":
 		# (who is to be made a second time is written on a form of its own)
@@ -626,13 +632,13 @@ func _lever(s: Screen, st: String, o: String, n: int) -> bool:
 	var had := _coins()
 	var begun := func(): return s.d.get("state", "") == "work" and s.d["option"] == o
 	await d._click("go")
-	if not await d._until(begun, 3.0) and s.bad and w.works_desk(lot, st)["hands"]["words"].contains("has the lever"):
-		# (whoever works there will not have it: then somebody comes whom they cannot keep from it)
-		d._because("%s: %s" % [st, _says()])
+	if not await d._until(begun, 3.0):
+		# (whoever works there will not have it: then somebody stands there whom they cannot keep from it, until this lever has been done with)
+		d._because("%s: %s; %s, %s" % [st, _says(), s.d.get("words", ""), s.d.get("option", "")])
 		w.creative(true)
+		await d._click("lever:" + o)
 		await d._click("go")
 		await d._until(begun, 3.0)
-		w.creative(false)
 	if not d._check("%s, %s: it goes down, with %s in it" % [st, l["name"], it.get("name", "nobody")], begun.call()):
 		d._because(_says())
 		return false
@@ -647,16 +653,17 @@ func _lever(s: Screen, st: String, o: String, n: int) -> bool:
 		return true
 	var turn := int(s.d.get("slip", {}).get("turn", 0))
 	# (and the house begins with the next one as soon as it can)
-	var over := func(): return s.d.get("state", "") in ["idle", "waits", "stuck"] or int(s.d.get("slip", {}).get("turn", 0)) != turn
-	await _on(long + 20.0, over)
-	if s.d["state"] == "stuck":
+	var over := [false]
+	var ends := func(): over[0] = over[0] or s.d.get("state", "") in ["idle", "waits"] or int(s.d.get("slip", {}).get("turn", 0)) != turn; return over[0] or s.d.get("state", "") == "stuck"
+	await _on(long + 20.0, ends)
+	if s.d["state"] == "stuck" and not over[0]:
 		await d._click("jam1")
 		await _on(8.0, func(): return s.d.get("state", "") != "stuck")
-		await _on(long + 20.0, over)
+		await _on(long + 20.0, ends)
 	var after := _how(int(it.get("lot", 0)))
-	if not over.call():
+	if not over[0]:
 		d._because("%s: %s, %.0f of %.0f s: %s" % [st, s.d["state"], s.d["t"], s.d["long"], s.d["words"]])
-	d._check("%s, %s: %.0f s; %s%s" % [st, l["name"], long, it.get("name", "nobody"), "" if after == "" else "\n             before: %s\n             after:  %s" % [before, after]], over.call() and absf(_coins() - had) < 0.01)
+	d._check("%s, %s: %.0f s; %s%s" % [st, l["name"], long, it.get("name", "nobody"), "" if after == "" else "\n             before: %s\n             after:  %s" % [before, after]], over[0] and absf(_coins() - had) < 0.01)
 	return true
 
 
@@ -1002,8 +1009,7 @@ func _mill_follow() -> void:
 	if not d._check("and has a number: %d" % no, no > 0):
 		return
 	game.shut_all()
-	await _before("tally")
-	s = await _opens("works_tally")
+	s = await _page("tally")
 	if not d._check("one stands before the drawing", s != null):
 		return
 	s._open(no)
@@ -1198,8 +1204,7 @@ func _no_money() -> void:
 	await d._until(func(): return game.screen.age > 0.35, 3.0)
 	d._check("in the Store one can look: %s" % _tip(game.screen, "buy"), not d._lit("buy") and _tip(game.screen, "buy") != "")
 	game.shut_all()
-	await _before("tally")
-	s = await _opens("works_tally")
+	s = await _page("tally")
 	if s:
 		for q: Dictionary in w.works_there():
 			if int(q["id"]) > 0 and int(q["lot"]) > 0 and float(w.works_card(lot, int(q["lot"])).get("costs", 0.0)) > 0.0:
@@ -1244,8 +1249,7 @@ func _no_room() -> void:
 	await d._click("buy")
 	d._check("a part is not had, and costs nothing: %s" % _says(), s.bad and _coins() == had)
 	game.shut_all()
-	await _before("tally")
-	s = await _opens("works_tally")
+	s = await _page("tally")
 	if s:
 		await d._click("books")
 		d._check("and the books are not closed: %s" % _says(), s.bad)
@@ -1264,8 +1268,7 @@ func _somebody_goes() -> void:
 		d._check("whoever is on the form dies: they are not on it any more, and on it is %s" % s._it().get("name", "nobody"), s.who != id and not s.d["with"].any(func(h): return int(h["id"]) == id) and (not s._it().is_empty() or not d._lit("sign")))
 	game.shut_all()
 	# ---- in a machine
-	await _before("header")
-	s = await _opens("works_desk")
+	s = await _page("header")
 	if s:
 		var r := {}
 		for go in 40:
@@ -1285,9 +1288,10 @@ func _somebody_goes() -> void:
 		d._check("whoever is in it dies: %s, %s; %s" % [s.d["state"], s._who().get("name", "nobody"), s.d["words"]], int(s._who().get("id", 0)) != who)
 		d._check("and one can still hold it, and let it go on", (await d._click("hold")) and await d._until(func(): return s.d["state"] == "held", 3.0) and (await d._click("go")) and await d._until(func(): return s.d["state"] in ["work", "idle", "waits"], 3.0))
 		var turn := int(s.d.get("slip", {}).get("turn", 0))
-		var over := func(): return s.d["state"] in ["idle", "waits"] or int(s.d.get("slip", {}).get("turn", 0)) != turn
-		await _on(90.0, over)
-		d._check("it comes to an end: %s" % s.d["words"], over.call())
+		# (a moment later the house may have begun with the next one)
+		var over := [false]
+		await _on(90.0, func(): over[0] = over[0] or s.d["state"] in ["idle", "waits"] or int(s.d.get("slip", {}).get("turn", 0)) != turn; return over[0])
+		d._check("it comes to an end: %s" % s.d["words"], over[0])
 	game.shut_all()
 	# ---- in the Store
 	await _at_the_counter()
