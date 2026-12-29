@@ -118,7 +118,8 @@ impl Society {
     pub(super) fn at_the_copyist(&mut self, l: Place, s: St, d: Deed) {
         let Some(m) = self.works.mills.at(l) else { return };
         let Some(r) = m.works.flow.posts[s as usize].run.as_ref() else { return };
-        let Some((of, lot, order)) = r.toks.first().and_then(|t| m.works.flow.get(*t)).and_then(|t| Some((t.c.who()?, t.c.docket.lot, t.c.docket.order))) else { return };
+        // (whoever has been moved is the only one there by the end of it: the old one has gone down the mouth, and is nobody any more in these books)
+        let Some((of, lot, order)) = r.toks.iter().filter_map(|t| m.works.flow.get(*t)).find_map(|t| Some((t.c.who()?, t.c.docket.lot, t.c.docket.order))) else { return };
         let (first, t, long) = (r.toks[0], r.t as f32 / 1000.0, r.long as f32 / 1000.0);
         let Some(no) = self.copy_of(l, of) else { return };
         // ---- how far it has got, for whoever looks on from the desk; and whether somebody there has the lever up
