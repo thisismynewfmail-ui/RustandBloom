@@ -1,0 +1,12 @@
+func go() -> void:
+	d._late = 300.0
+	game.args["culture"] = "3"
+	game.args["pad"] = "1"
+	var m = l.mill()
+	print("-- feet, black")
+	await m._mill_feet()
+	print("-- cubes, black")
+	await m._mill_cubes()
+	print("-- line, black")
+	await m._mill_line()
+	print("-- the end of the black one")

@@ -1,0 +1,77 @@
+diff --git a/rust/crates/bloom_core/src/life/mill/loose.rs b/rust/crates/bloom_core/src/life/mill/loose.rs
+index 0da4365..302dcf1 100644
+--- a/rust/crates/bloom_core/src/life/mill/loose.rs
++++ b/rust/crates/bloom_core/src/life/mill/loose.rs
+@@ -82,6 +82,11 @@ impl Stage {
+     pub fn could_be_let_down(&self, id: Id) -> bool {
+         self.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.line().is_some() && d.torso.is_some() && !is_flat(d))
+     }
++    /// What the key for that says: whoever hangs there has cuffs, and whoever stands on one of the round plates behind the Intake has none.
++    pub fn how_one_lets_them_down(&self, id: Id) -> &'static str {
++        let on = |k, tok| { let l = place_of(k); let w = if let Where::On(w) = self.soc.works.mills.at(l)?.works.flow.get(tok)?.at { w } else { return None }; Some(self.soc.works.mills.plans.get(&l)?.ways[w as usize].kind == Kind::Plate) };
++        if self.soc.p(id).droid.as_deref().and_then(|d| d.berth.line()).and_then(|b| on(b.0, b.1)) == Some(true) { "Help them down" } else { "Undo the cuffs" }
++    }
+     /// Somebody's cuffs are undone, by whoever that is, or by themselves (nought). They come down on their feet, if they have any.
+     pub fn lets_down(&mut self, id: Id, by: Id) -> Result<(), String> {
+         let no = |s: &str| Err(s.to_string());
+diff --git a/rust/crates/bloom_core/src/life/mill/own_hands.rs b/rust/crates/bloom_core/src/life/mill/own_hands.rs
+index 88bd9ac..96bd80a 100644
+--- a/rust/crates/bloom_core/src/life/mill/own_hands.rs
++++ b/rust/crates/bloom_core/src/life/mill/own_hands.rs
+@@ -376,7 +376,7 @@ impl Society {
+         let first = within.first().or(waits.first().filter(|_| run.is_none()));
+         let q = layout(m.house).machines.get(s as usize)?;
+         Some(Desk {
+-            st: s, name: make.name, floor: plan::floor_name(post.floor), bay: post.bay, house: m.house, hand, hands: self.who_has_it(l, m, hand), stands, struck, words: how_it_stands(stands, first, waits.first(), done, run.is_some()),
++            st: s, name: make.name, floor: plan::whereabouts(post), bay: post.bay, house: m.house, hand, hands: self.who_has_it(l, m, hand), stands, struck, words: how_it_stands(stands, first, waits.first(), done, run.is_some()),
+             option: task.and_then(|t| make.options.get(t.job.option as usize)).map(|c| c.id), notches: self.notches(l, g, s, make.options).into_iter().filter(|n| has_a_lever(g, make.id, n.id)).collect(),
+             t: run.map_or(0.0, |r| r.t as f32 / 1000.0), long: run.map_or(0.0, |r| r.long as f32 / 1000.0), done, within, waits,
+             slip: self.works.mills.desks.slips.iter().find(|x| x.lot == l && x.st == s).cloned(),
+diff --git a/rust/crates/bloom_core/src/life/mill/slips.rs b/rust/crates/bloom_core/src/life/mill/slips.rs
+index da7d0d1..c01e7bf 100644
+--- a/rust/crates/bloom_core/src/life/mill/slips.rs
++++ b/rust/crates/bloom_core/src/life/mill/slips.rs
+@@ -202,12 +202,14 @@ impl Society {
+         let t = m.task(s)?;
+         let r = m.works.flow.posts[s as usize].run.as_ref()?;
+         let c = make.options.get(t.job.option as usize)?;
+-        let mut v = vec![format!("{}, bay {}", capital(make.name), post.bay), format!("# {}", c.name.to_uppercase())];
++        let mut v = vec![if post.bay == 0 { format!("{}, {}", capital(make.name), bloom_mill::plan::whereabouts(post)) } else { format!("{}, bay {}", capital(make.name), post.bay) }, format!("# {}", c.name.to_uppercase())];
+         for tok in r.toks.iter().filter(|t| **t != 0) {
+             let q = self.as_on_a_desk(m, m.works.flow.get(*tok)?, 0.0);
+             v.push(format!("Lot {}: {}", lot_no(q.no), if q.who != 0 { format!("{}, {}", q.name, q.state) } else { q.name }));
+             v.push(format!("{:.1} kilos. {}: {}", q.kg, q.letter.letter(), q.letter.means()));
+         }
++        // (behind the Intake it is written down what somebody had with them)
++        if !t.goods.is_empty() { v.push(format!("With them: {}", crate::droid::list(&t.goods.iter().take(6).map(|h| crate::life::item::def(h.id).name.to_string()).collect::<Vec<_>>()))); }
+         v.push("--".into());
+         v.push(format!("At {}, {}", self.clock.clock(), plan::floor_name(post.floor)));
+         v.push(format!("It takes {}.", secs(r.long as f32 / 1000.0)));
+diff --git a/rust/crates/bloom_godot/src/play.rs b/rust/crates/bloom_godot/src/play.rs
+index 9d3defb..f8fe677 100644
+--- a/rust/crates/bloom_godot/src/play.rs
++++ b/rust/crates/bloom_godot/src/play.rs
+@@ -1266,7 +1266,7 @@ impl BloomWorld {
+         // (whoever hangs there whole can be let down)
+         let cuffed = matches!(&a, Aim::Person { id, dist, .. } if *dist < 3.4 && st.could_be_let_down(*id));
+         let loose = bare && (cuffed || peg.is_some() && whose_rack(&st, &a) == 0 || st.loose_part(&a));
+-        let hand = match &part { _ if goes.is_some() => match &goes { Some((.., Ok(t))) => t, _ => "" }, _ if cuffed && bare => "Undo the cuffs", Some(Ok(o)) => o.text(), Some(Err(_)) => "", None => st.hand_does(&a).or((up.is_some() || loose).then_some(if peg.is_some() { "Take it down" } else { "Pick it up" })).unwrap_or("") };
++        let hand = match &part { _ if goes.is_some() => match &goes { Some((.., Ok(t))) => t, _ => "" }, _ if cuffed && bare => if let Aim::Person { id, .. } = &a { st.how_one_lets_them_down(*id) } else { "" }, Some(Ok(o)) => o.text(), Some(Err(_)) => "", None => st.hand_does(&a).or((up.is_some() || loose).then_some(if peg.is_some() { "Take it down" } else { "Pick it up" })).unwrap_or("") };
+         let (droid, boot) = (matches!(&a, Aim::Person { id, .. } if st.soc.p(*id).made()), st.bootable(&a));
+         let hung = matches!(&a, Aim::Person { id, .. } if st.on_the_plate(*id).is_some());
+         // masonry has its edges drawn. What hangs on it, stands on it or can be used is a thing, and is marked as things are; and no
+diff --git a/rust/crates/bloom_mill/src/plan.rs b/rust/crates/bloom_mill/src/plan.rs
+index a385eb9..4d04127 100644
+--- a/rust/crates/bloom_mill/src/plan.rs
++++ b/rust/crates/bloom_mill/src/plan.rs
+@@ -28,6 +28,10 @@ pub fn floors(house: u8) -> &'static [i8] {
+ pub fn floor_name(floor: i8) -> &'static str {
+     match floor { 0 => "the street", -7 => "Receiving", -14 => "Taking apart", -21 => "Heads", -28 => "Making", -35 => "the Crop", -41 | -40 => "the breaking deck", _ => "the foundry" }
+ }
++/// Where one of them stands, as one would tell somebody the way.
++pub fn whereabouts(p: &Stand) -> &'static str {
++    if p.floor == 0 && matches!(p.id, "porter" | "magpie" | "rattle" | "locks" | "broker") { "behind the Intake" } else { floor_name(p.floor) }
++}
+ /// Frames in all, hung full or empty. On four hundred metres of rail that is one every four and a half: whoever stands in the shaft and looks up sees them hang one over the other, on every floor.
+ pub fn frames(house: u8) -> usize {
+     if house == KURO { 90 } else { 96 }

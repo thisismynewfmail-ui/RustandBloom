@@ -1,0 +1,169 @@
+S looks Any Stand still. She wants to see you.
+S looks Exact Head up. Arms loose. She's looking.
+S looks Fond Look at her. Isn't she something, when she's looking?
+S looks Sour Let her look. It's quicker.
+S looks Soft She only looks. It's only the looking, now.
+S looks Keen Watch her head go! Watch!
+S there Any There. She's found it.
+S there Exact One.
+S there Fond Clever bird.
+S there Sour That took her long enough.
+S there Soft I'm sorry. She's seen it.
+S there Keen There! Did you see that? There!
+S once_more Any There's one more.
+S once_more Exact One more. She isn't wrong.
+S once_more Fond Did you think she'd forgotten it?
+S once_more Sour There's always one more.
+S once_more Soft You should have let her have it at once.
+S once_more Keen I knew it! I knew there was one more!
+S nothing Any Nothing. She'll sulk all evening.
+S nothing Exact Nil. Next.
+S nothing Fond Poor bird. Better luck with the next.
+S nothing Sour That's her offended, then.
+S nothing Soft There's nothing there. Leave it be, now.
+S nothing Keen Nothing? Not so much as a button?
+S ask Any She'd like to know what it is to you.
+S ask Exact One thing at a time. Look at each.
+S ask Fond She doesn't look at the things, you know. She looks at your face.
+S ask Sour Don't pull a face. She reads them.
+S ask Soft Try not to look at it. Try not to mind.
+S ask Keen Now watch. She always knows.
+S that_one Any That one.
+S that_one Exact That one. Noted.
+S that_one Fond Oh, she does have an eye for it.
+S that_one Sour It's always the one with the story.
+S that_one Soft You looked at it. I saw you look.
+S that_one Keen That one! I'd have said that one!
+S crown Any Hands away from your pockets.
+S crown Exact Current in three. Two. One.
+S crown Fond She hates this. Look at her holding on.
+S crown Sour Stand clear. That thing's had my keys twice this week.
+S crown Soft It won't hurt. It's only things it wants.
+S crown Keen Here they come!
+S back Any Give it back, then. There's a good bird.
+S back Exact Property to be returned. All of it.
+S back Fond She knows where everything is. She always knows.
+S back Sour This is going to take all night.
+S back Soft You're getting them back. You really are.
+S back Keen Not that one. Not that one. That one!
+V here Any It's looking at my pocket.
+V here Any That isn't an eye. That's for looking at watches.
+V here Any Hello, bird.
+V here Any It has knives. It's all knives.
+V here Pleads Somebody call it off. Please.
+V here Pleads Don't let it look at me like that. Please.
+V here Bargains There's a coin in there. One coin. Take that, and we're done.
+V here Bargains Look at the next one. The next one looks much richer than I do.
+V here Fights Shoo! Go on! Shoo!
+V here Fights An inch nearer, and I'll have one of those knives out of you.
+V here Talks My neighbour fed one on the sill. It brought her buttons. It was smaller. It was very much smaller.
+V here Talks They can count, you know. Up to nine. I read that somewhere. Up to nine.
+V here Warns Keep your hands off your pockets. That's how it knows which one.
+V here Warns Don't look at what you've got. It watches where you look.
+V here Proud I have nothing that would interest you.
+V here Proud Stare as long as you like. I was brought up not to.
+V here Numb It's only looking. Let it look.
+V here Numb It knows already. It's only making sure.
+V dear Any Not that.
+V dear Any Not the {thing}!
+V dear Any Give that back. That's not just any {thing}.
+V dear Pleads Please. Not the {thing}. Anything else.
+V dear Pleads Don't drop it. Please don't drop it.
+V dear Bargains Take the rest. Take all the rest, and leave me that.
+V dear Bargains I'll find you something shinier. I will. I know where.
+V dear Fights Drop it! Drop it, you thieving scrapheap!
+V dear Fights I'll wring your neck. All two metres of it!
+V dear Talks It isn't worth anything. It really isn't. It really, really isn't.
+V dear Talks It's an ordinary {thing}. There are thousands. You can see it's ordinary.
+V dear Warns Don't let your face do anything. It goes by your face.
+V dear Proud I see. That one. Naturally.
+V dear Proud Have it, then. You will never know what it is.
+V dear Numb Yes. That's the one.
+V dear Numb I knew it would be that.
+V mine Any That's mine.
+V mine Any That's my {thing}.
+V mine Pleads That's mine. Could I have it back? Please?
+V mine Bargains Half. We could say half.
+V mine Fights Mine! Can you say that? Mine!
+V mine Fights Let go!
+V mine Talks It's only a {thing}. People have them. It's perfectly usual.
+V mine Warns It likes it if you pull. Don't pull.
+V mine Proud I shall want a receipt for that.
+V mine Numb Take it.
+V gone Any That's everything. There isn't anything else.
+V gone Any It didn't even want them. It's looking for the next one already.
+V gone Any I never knew how much they weighed.
+V gone Pleads Could somebody write down whose they were?
+V gone Bargains You've had your share. Now let me go.
+V gone Fights I hope you choke on it.
+V gone Talks Well. Less to carry. That's what one says, isn't it? Less to carry.
+V gone Warns It doesn't stop when you're empty. It stops when it's bored.
+V gone Proud I trust that will be all.
+V gone Numb Nothing left to look at.
+V gone Numb Empty. All right.
+V nothing Any I've nothing. I told the other one. I've nothing.
+V nothing Any Look all you like.
+V nothing Pleads There's nothing there. Please believe it.
+V nothing Bargains If I had anything, you could have it.
+V nothing Fights Nothing! Nothing! Are you deaf as well?
+V nothing Talks Fluff. There's some fluff. I could offer you fluff.
+V nothing Warns It's worse if you've nothing. It takes longer.
+V nothing Proud I have never owned anything it could want.
+V nothing Numb There was nothing before I came here, either.
+V crown Any What's that coming down?
+V crown Any Even the bird's holding on.
+V crown Pleads Not that thing. Please, not that thing.
+V crown Bargains I'll turn them out myself! I'll turn out my own pockets!
+V crown Fights Get it away from over me!
+V crown Talks It's a lamp. It's a sort of lamp. They've hung it rather low, that's all.
+V crown Warns Hands up! Get your hands away from your pockets!
+V crown Proud How very elaborate, for small change.
+V crown Numb Here it comes.
+V pulls Any It's moving. It's moving in my pocket.
+V pulls Any It's standing up by itself!
+V pulls Pleads Make it stop. Please, make it stop.
+V pulls Bargains All right! All right, take it!
+V pulls Fights Oh no, you don't!
+V pulls Talks That's only physics. That's perfectly ordinary physics.
+V pulls Warns If there's iron in you, hold on to something!
+V pulls Proud My things are not in the habit of doing that.
+V pulls Numb There it goes.
+V over Any Is it finished?
+V over Any It's stopped. I think it's stopped.
+V over Pleads Let that be all. Please, let that be all.
+V over Bargains That was fair. That was very fair. Can I go now?
+V over Fights That's right, turn round. Go on.
+V over Talks There. That wasn't so bad. Was it? That wasn't so bad.
+V over Warns Don't breathe out yet.
+V over Proud Thank you. That will do.
+V over Numb It's never finished.
+V plays Any It's doing that on purpose.
+V plays Any It nearly dropped it!
+V plays Pleads Careful! Please, careful!
+V plays Bargains You can keep it, if you'll stop throwing it!
+V plays Fights Stop playing with it!
+V plays Talks It's only playing. Cats do that as well. Cats do that all the time.
+V plays Warns Don't clap. It'll only do it again.
+V plays Proud I am not going to look.
+V plays Numb Drop it, then.
+V back Any Is that for me?
+V back Any That's it. That's mine. How did it know?
+V back Any It's still warm. No. It's the lamp.
+V back Pleads Don't take it away again. Please.
+V back Bargains Keep half of it. No, I mean it. Keep half.
+V back Fights And the rest! There was more!
+V back Talks Thank you. One says thank you, doesn't one? To a bird. Thank you.
+V back Warns Put it away quickly. It's looking at it again.
+V back Proud I should think so, too.
+V back Numb What would I do with it now?
+W watches Any Have you got anything on you?
+W watches Any Look at it looking.
+W watches Any It likes that one.
+W watches Any They say it knows what you'd save from a fire.
+W watches Any I leave my keys at home when I come here.
+W watches Any It's never hurt anybody. It only takes.
+W watches Any Is it alive?
+W watches Any How does it decide?
+W watches Any Somebody must have taught it. Mustn't they?
+W watches Any Don't wave. It'll think you've got something.
+W watches Any All that, and it wants a button.
