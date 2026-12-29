@@ -327,6 +327,7 @@ impl Cast {
     }
     /// Where somebody stands, and how tall they are; of whoever lies about, the lowest of them, and how high that is.
     pub fn at(&self, id: Id) -> Option<(Vec3, f32)> {
+        if let Some((mid, high)) = self.block(id) { return Some((mid - Vec3::Y * high, high * 2.0)); }
         let d = self.dolls.get(&id)?;
         if d.lies() {
             let (m, high) = (self.skull_at(id)?, d.skull()?.max_element());
@@ -341,8 +342,18 @@ impl Cast {
         let a = rig.anim.as_ref()?;
         Some(conv::xf(&d.node, 1.0) * conv::xf(&a.frames.0[B::Head.i()], 1.0 / 32.0))
     }
+    /// Of whoever is a block, and of nobody else: its middle, and how far that is from where it rests. (Their bones are where they would be if they were anybody still: words that went by those hung
+    /// in the air a pace beside a plate.)
+    fn block(&self, id: Id) -> Option<(Vec3, f32)> {
+        let d = self.dolls.get(&id)?;
+        d.rig.bind().figure()?.pressed.as_ref()?;
+        let (lo, hi) = d.boxed()?;
+        let (h, m) = ((hi - lo) * 0.5, d.node.matrix3);
+        Some((d.node.transform_point3((lo + hi) * 0.5), m.x_axis.y.abs() * h.x + m.y_axis.y.abs() * h.y + m.z_axis.y.abs() * h.z))
+    }
     /// The middle of somebody's face, however large a head they have and whichever way it lies.
     pub fn face(&self, id: Id) -> Option<Vec3> {
+        if let Some((mid, _)) = self.block(id) { return Some(mid); }
         let (d, t) = (self.dolls.get(&id)?, self.head(id)?);
         // (which is 0.18 of a metre up in a head of the usual size)
         let up = if d.made() { d.rig.bind().anim.as_ref()?.shape.head_h / 32.0 * 0.457 } else { 0.18 };
@@ -350,6 +361,7 @@ impl Cast {
     }
     /// Where words over their head go: along their own neck while they stand on their feet, and straight up over whoever lies there.
     pub fn crown(&self, id: Id) -> Option<Vec3> {
+        if let Some((mid, high)) = self.block(id) { return Some(mid + Vec3::Y * (high + 0.12)); }
         let d = self.dolls.get(&id)?;
         // (whoever is in a machine may hang there by their feet)
         if d.lies() || self.milled.contains_key(&id) {
