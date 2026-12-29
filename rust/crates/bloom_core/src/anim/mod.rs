@@ -357,8 +357,8 @@ impl Animator {
             return;
         }
         self.blink = 0.24;
-        // (a head by itself has no back for it to go through, and no hips for that to turn about: it shuts its eyes)
-        if !self.has_trunk() {
+        // (a head by itself has no back for it to go through, and no hips for that to turn about: it shuts its eyes. That is asked of its shape: in its first picture nobody has said yet how it gets about)
+        if !self.has_trunk() || self.shape.shoulder < 1.0 {
             return;
         }
         let f = (force / 12.0).min(4.0);
