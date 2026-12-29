@@ -60,6 +60,7 @@ first model of every class says nothing but its own gesture: by that one the cla
 | `dark` | which part of them goes later than usual when the current does, how slowly, and how they are in the end |
 | `frame` | how soon a frame hangs still that they hang in, and how hard they jolt it |
 | `often`, `winds`, `sees_it_coming` | how often they do what only they do; whether they run down and stop until somebody has turned the key; whether they begin with it a second and a half before something happens |
+| `skirted` | the skirt they have on is a part of their body and does not give: their legs keep to it as to one of cloth |
 | `own` | what only this one does |
 
 **What only this one does** is told, in a few lines beside the row, by somebody who has a hundred words for it (`Own` in `anim/own.rs`): `nods`, `wrist`, `looks`, `lids`, `wait`. Every move begins now and takes as long as it says; `wait` lets time go by. It is

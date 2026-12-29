@@ -175,6 +175,27 @@ mod tests {
         a.body(&a.node().unwrap(), room, m, 63)
     }
 
+    /// Whoever goes about on wheels, tracks or brushes, or on nothing, stands on a belt on those, and faces the way the feet of anybody else would point; and whoever sits on a tray sits on it, however long
+    /// their legs are.
+    #[test]
+    fn whoever_rolls_stands_on_a_belt() {
+        let room = Affine3A::from_rotation_translation(Quat::from_rotation_y(0.8), Vec3::new(20.0, 4.0, 9.0));
+        let mut had = 0;
+        for model in 0..crate::droid::book::models(Class::Misc).len() as u8 {
+            let (mut a, make, m, _) = somebody(Class::Misc, model, &[]);
+            if !make.gear.rolls() { continue; }
+            had += 1;
+            let h = Held { seat: crate::anim::habit::Habit::laid(make.lies(0.2), m.tall / 1.65), floor: Some(0.0), fight: 0.5, ..Default::default() };
+            hang(&mut a, &make, &m, &h, &room, 1.5);
+            let node = room.inverse() * a.node().unwrap();
+            let (up, ahead) = (node.transform_vector3(Vec3::Y), node.transform_vector3(Vec3::NEG_Z));
+            assert!(up.y > 0.98 && ahead.z < -0.98, "{}: up {up:.2}, ahead {ahead:.2}", make.model);
+            let high = node.translation.y + a.floats();
+            assert!(high.abs() < 0.03, "{}: what it stands on is {high:.2} m over the belt", make.model);
+        }
+        assert!(had > 6, "{had}");
+    }
+
     /// What a machine has hold of is where the machine has it, in the machine's own room, whichever way that stands in the world.
     #[test]
     fn a_machine_and_whoever_is_in_it_mean_the_same() {

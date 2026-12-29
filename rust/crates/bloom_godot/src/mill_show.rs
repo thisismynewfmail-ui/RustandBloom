@@ -4,7 +4,7 @@
 use crate::conv;
 use crate::mill::{Floor, Kind};
 use crate::mill_air::{Air, Bare, Works};
-use crate::milled::{Milled, Pieces};
+use crate::milled::{Goer, Milled, Pieces};
 use crate::parts::{self, Bit};
 use crate::pressed::Due;
 use crate::rig::NpcRig;
@@ -356,7 +356,7 @@ impl MillShow {
                 let gone = r.gone() | later;
                 r.without(gone);
             }
-            if let Some(b) = w.pieces.body(&w.rig.bind(), &m.room) {
+            if let Some(b) = w.pieces.body(&w.rig.bind(), &m.room, Goer::of(m).map(|g| g.node)) {
                 if i < self.bodies.len() { self.bodies[i] = b } else { self.bodies.push(b) }
             }
         }
@@ -427,9 +427,14 @@ fn breathes(w: &mut Who, m: &Milled, dt: f32, first: bool, me: &mut Gd<Node3D>, 
         pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: m.held.sees, mood: w.mood, signs: Signs { light: 0.3, ..Default::default() }, talk: w.talk, hurt: [0.0; 6], shock: 0.0, seat: 0.45, wind: Vec3::ZERO, hold: [0; 2], arm: None, view: None, reel: None,
         woe: Default::default(), make: Some(&left), ground,
     };
+    let goes = Goer::of(m);
+    let high = goes.map_or(0.0, |g| g.high());
+    let level = |_: f32, _: f32, _: f32| (high, Vec3::Y);
+    let d = match &goes { Some(g) => g.tells(m, 1.65, &d, &level), None => d };
     if let Some(a) = &mut r.anim {
         a.update(dt, &d);
     }
     drop(r);
     w.pieces.follow(dt, &d);
+    if let Some(g) = goes { w.rig.set_transform(conv::xf(&g.node, 1.0)); }
 }

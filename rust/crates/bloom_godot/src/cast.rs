@@ -6,7 +6,7 @@
 use crate::conv;
 use crate::arms::Arm;
 use crate::laps::fine;
-use crate::milled::{Milled, Pieces};
+use crate::milled::{Goer, Milled, Pieces};
 use crate::parts::Bit;
 use crate::rig::NpcRig;
 use crate::terrain::BloomTerrain;
@@ -864,8 +864,11 @@ impl Cast {
                 (_, Some(n)) => n,
                 _ => Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos),
             };
+            // (whoever goes by themselves in the middle of a machine stands on the spot there)
+            let goes = mill.as_ref().and_then(Goer::of);
             // whoever is held is where that has them, as of the last picture: where they have got to in this one is known when they have moved
             let node = match &mill {
+                _ if goes.is_some() => goes.expect("just now").node,
                 Some(m) => d.rig.bind().anim.as_ref().and_then(|a| a.node()).unwrap_or_else(|| m.room * m.held.seat * Affine3A::from_translation(Vec3::NEG_Y * if m.held.neck { 0.0 } else { d.now.tall * 0.46 })),
                 None => node,
             };
@@ -1001,9 +1004,11 @@ impl Cast {
                         make: make.as_ref(),
                         ground: &ground,
                 };
+                let level = |_: f32, _: f32, _: f32| (pos.y, Vec3::Y);
+                let drive = match (&goes, &mill) { (Some(g), Some(m)) => g.tells(m, p.tall, &drive, &level), _ => drive };
                 fine("people: joints", || a.update(step, &drive));
                 d.pieces.follow(step, &drive);
-                fell = a.footfall.filter(|_| within.is_none());
+                fell = a.footfall.filter(|_| within.is_none() && goes.is_none());
                 if let Some(q) = perch.as_ref().filter(|_| p.stance != Stance::Down) {
                     q.hold(a);
                 }
@@ -1050,11 +1055,11 @@ impl Cast {
             }
             if let Some(m) = &mill {
                 // and where that has got them is where they are, and the machine hears of it
-                if let Some(n) = rig.anim.as_ref().and_then(|a| a.node()) {
+                if let Some(n) = rig.anim.as_ref().and_then(|a| a.node()).or(goes.map(|g| g.node)) {
                     d.node = n;
                 }
                 fine("people: pieces", || d.pieces.hang(&mut rig, m, step));
-                if let Some(b) = d.pieces.body(&rig, &m.room) {
+                if let Some(b) = d.pieces.body(&rig, &m.room, goes.map(|g| g.node)) {
                     self.bodies.insert(*id, b);
                 }
             }

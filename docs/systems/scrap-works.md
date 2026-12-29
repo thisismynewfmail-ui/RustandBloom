@@ -299,7 +299,7 @@ Who draws what:
 | | |
 |---|---|
 | `bloom_godot/src/mill.rs` | all machines there are: a mesh and a painting to each make, and one sheet of numbers for the lot |
-| `bloom_godot/src/milled.rs`, `anim/held.rs` | somebody whom a machine has hold of: how they are held, and a limb that comes off in that very picture without anybody being built again |
+| `bloom_godot/src/milled.rs`, `anim/held.rs` | somebody whom a machine has hold of: how they are held, and a limb that comes off in that very picture without anybody being built again. A head that is stood somewhere else goes on being that of the rest of them, and both of them live (`Held::apart`); and whom nothing holds goes on the spot, on rollers or in a wheel, as they go in the street (`Goer`) |
 | `bloom_godot/src/pressed.rs`, `droid/pressed.rs` | somebody between the walls of a press, and what they are afterwards. Their own shape is bent, every corner of it: nobody is swapped for a block |
 | `bloom_godot/src/works_goods.rs` | what lies about and is nobody. It has one node for as long as it is in sight, whoever has hold of it |
 | `bloom_godot/src/works_many.rs` | a wall of eighty heads: from a dozen metres off, a dozen of them are one model, and their heads go on looking about and shutting their eyes, each as long and as far as is its way. Whoever comes near has a face of their own again in the same picture |
