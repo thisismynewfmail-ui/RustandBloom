@@ -378,6 +378,13 @@ impl Stage {
         waits.or_else(|| b.now.iter().find(|u| u.doing.head == id && matches!(u.doing.what, "out" | "thief")).map(|u| (u.gives - u.doing.t).max(0.0)).filter(|s| *s > 0.0))
     }
 
+    /// Somebody is being shut into one of these, or let out of it: what there is to say about that they say when it has come to that (`After::Cries`), and not as soon as anybody has hold of them.
+    pub(super) fn has_still_to_say(&self, id: Id) -> bool {
+        let moved = |what: &str| matches!(what, "in" | "thrown" | "out" | "torn" | "thief");
+        let b = &self.heads.busy;
+        b.now.iter().any(|u| u.doing.head == id && u.worded && moved(u.doing.what) && u.doing.t <= u.serves) || b.next.iter().any(|n| n.1.head == id && moved(n.1.what))
+    }
+
     /// The lead that a voice comes through has been drawn, and what is left of it is only what they have in themselves.
     pub fn speaks_thinly(&self, id: Id) -> bool {
         self.heads.busy.now.iter().any(|u| u.doing.head == id && matches!(u.doing.what, "out" | "torn" | "thief") && u.doing.t > u.doing.long.min(1.6) * if u.doing.what == "out" { 1.0 } else { 0.0 })
@@ -1019,8 +1026,9 @@ impl Stage {
             "chosen" => { self.asks_there(PLAYER, &q, Some(place), what, 0.0, Some(eye)); }
             "price" if q.kind == p::HEAD_SHELF => {
                 // (a tenth off. The figures are turned under her chin)
-                self.heads.busy.tickets.insert(id, self.soc.on_their_ticket(id));
-                if let Some(d) = self.soc.p_mut(id).droid.as_deref_mut() { d.price = d.price.map(|p| (p * 0.9).floor().max(1.0)) }
+                let Some(p) = self.soc.asked_for_them(id) else { return Err("Nobody asks anything for them.".into()) };
+                self.heads.busy.tickets.insert(id, p);
+                if let Some(d) = self.soc.p_mut(id).droid.as_deref_mut() { d.price = Some((p * 0.9).floor().max(1.0)) }
                 self.marked_down(id, prop, place, at);
             }
             "wiped" | "dust" => self.is_wiped(PLAYER, id),
@@ -1295,19 +1303,7 @@ impl Stage {
     pub(super) fn has_come_forward(&self, id: Id) -> bool {
         matches!(self.soc.p(id).droid.as_ref().map(|d| d.berth), Some(Berth::Set(prop, place)) if self.stands_forward(prop, place))
     }
-    /// Whoever has a ticket on them and is spoken to by somebody who could pay for them comes forward for that; and when nobody has come back for them for a while, they go in again.
-    fn comes_forward_for_you(&mut self, id: Id, prop: u32, place: u8, at: Vec3) {
-        if !self.get(id).is_some_and(|a| a.busy_with_you) || self.soc.asked_for_them(id).is_none() {
-            return;
-        }
-        if self.stands_forward(prop, place) {
-            if let Some(f) = self.heads.busy.forward.get_mut(&prop) { (f.by, f.until) = (PLAYER, self.time + 6.0) }
-        } else if !self.is_to(prop, "chosen") {
-            let Some(q) = self.the_thing(prop, at).filter(|q| q.kind == p::HEAD_SHELF) else { return };
-            let eye = self.you.eye;
-            self.asks_there(PLAYER, &q, Some(place), "chosen", 0.0, Some(eye));
-        }
-    }
+    /// When nobody has come back for them for a while, they go in again.
     fn nobody_has_come_back_for_them(&mut self) {
         let now = self.time;
         let v: Vec<(u32, Forward)> = self.heads.busy.forward.iter().filter(|f| now > f.1.until).map(|f| (*f.0, *f.1)).collect();
@@ -1491,7 +1487,6 @@ impl Stage {
                 Some(Trade::Door) => self.is_in_to_nobody(id, at),
                 Some(Trade::Wait) => {
                     self.marked_down(id, prop, place, at);
-                    self.comes_forward_for_you(id, prop, place, at);
                     self.settles_as_somebody_goes_by(id, prop, place, at);
                 }
                 _ => {}
@@ -1517,9 +1512,10 @@ impl Stage {
         if self.soc.p(id).perch.as_ref().is_none_or(|k| k.kind != Some(p::HEAD_SHELF)) {
             return;
         }
-        let p = self.soc.on_their_ticket(id);
+        // (the first price there is on somebody is no less than any before it)
+        let Some(p) = self.soc.asked_for_them(id) else { self.heads.busy.tickets.remove(&id); return };
         let was = *self.heads.busy.tickets.entry(id).or_insert(p);
-        if p < was && self.soc.asked_for_them(id).is_some() {
+        if p < was {
             if self.is_about(prop).is_some() { return }
             if let Some(q) = self.the_thing(prop, at) { self.does(&q, place, "price", 0, p, Vec3::ZERO); }
             if let Some(a) = self.get_mut(id) { a.feel("sadness", 0.25) }
@@ -2572,6 +2568,8 @@ mod tests {
         let d = st.soc.about_a_part(who, Some(y)).expect("there is money enough");
         assert!(d.head == will && st.soc.p(will).droid.as_ref().is_some_and(|d| d.owner == who && d.berth == Berth::Set(q.id, place)));
         let mut a = st.live[i].take().expect("there");
+        // (it may be another rack than the one that they stood before; and nobody walks here)
+        a.pos = berths::placed(&q, place).transform_point3(-Vec3::Z * 0.8).with_y(q.pos[1]);
         a.plan.clear();
         a.plan.push_back(Step::Stay(Stay::Mill));
         st.is_sold(&mut a, will);
@@ -2585,7 +2583,7 @@ mod tests {
             held += (st.soc.p(will).droid.as_ref().is_some_and(|d| d.berth == Berth::Held(who))) as i32;
             over || held > 200
         });
-        assert!(held > 0 && st.whoever_is_in(q.id).iter().all(|v| v.1 != will));
+        assert!(held > 0 && st.whoever_is_in(q.id).iter().all(|v| v.1 != will), "held for {held}: {:?}", st.soc.p(will).droid.as_ref().map(|d| d.berth));
     }
 
     /// Whatever comes to somebody in the middle of it, there are words for it; and every noise that one of these makes has a name by which it is made.
@@ -2835,8 +2833,8 @@ mod tests {
     #[test]
     fn it_settles_and_it_closes_without_anybodys_hands() {
         let mut st = room();
-        st.you.here = false;
         let (q, id) = put(&mut st, p::HEAD_HEAP, Class::Labor);
+        st.you.here = false;
         let who = somebody(&mut st, Vec3::new(4.5, 64.0, 4.0), &[]);
         for (go, what) in [(1.4, Some("settle")), (0.0, None)] {
             st.get_mut(who).expect("there").vel = Vec3::X * go;
@@ -2918,36 +2916,51 @@ mod tests {
         assert!(idle < 0.5 && busy < 1.5, "{idle} and {busy} ms");
     }
 
-    /// The spot by a door of that town from which most of them are near that have somebody awake in them; and what they are.
-    fn busiest(s: &Society, ti: u16) -> ([f32; 3], Vec<berths::Place>) {
-        let v: Vec<berths::Place> = berths::of_town(&s.land, ti, 6000).into_iter().filter(|q| s.whoever_is_in(q.prop).iter().any(|x| x.0 == q.place && s.p(x.1).wakeful())).collect();
-        let near = |e: [f32; 3]| -> Vec<berths::Place> { v.iter().filter(|q| (q.at[0] - e[0]).hypot(q.at[2] - e[2]) < 42.0).copied().collect() };
-        let sorts = |v: &[berths::Place]| v.iter().map(|q| q.kind).collect::<std::collections::BTreeSet<_>>().len();
-        (0..s.land.towns[ti as usize].lots.len() as u16).filter(|l| s.land.stands((ti, *l))).map(|l| s.entry((ti, l))).map(|e| { let v = near(e); (sorts(&v) * 4 + v.len().min(24), e, v) }).max_by_key(|x| x.0).map(|x| (x.1, x.2)).expect("a town with doors")
+    /// Where in a town all sorts of them are to be seen with as few steps as can be: one door after another, each with as many sorts near it as possible that one has not seen yet; and what there is.
+    /// (Only those with somebody awake in them.)
+    fn tour(s: &Society, ti: u16, most: usize) -> Vec<([f32; 3], Vec<berths::Place>)> {
+        let v: Vec<berths::Place> = berths::of_town(&s.land, ti, 6000).into_iter().filter(|q| q.place == 0 && s.whoever_is_in(q.prop).iter().any(|x| s.p(x.1).wakeful())).collect();
+        let far = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).hypot(a[2] - b[2]);
+        let doors: Vec<([f32; 3], Vec<berths::Place>)> = (0..s.land.towns[ti as usize].lots.len() as u16).filter(|l| s.land.stands((ti, *l))).map(|l| s.entry((ti, l))).map(|e| (e, v.iter().filter(|q| far(q.at, e) < 26.0 && (q.at[1] - e[1]).abs() < 9.0).copied().collect())).collect();
+        let mut had: FxHashMap<u16, f32> = FxHashMap::default();
+        let mut out: Vec<([f32; 3], Vec<berths::Place>)> = vec![];
+        for _ in 0..most {
+            let of = |v: &[berths::Place]| v.iter().fold(std::collections::BTreeMap::<u16, f32>::new(), |mut m, q| { *m.entry(q.kind).or_default() += 1.0; m });
+            let worth = |v: &[berths::Place]| of(v).into_iter().map(|(k, n)| 10.0 / (1.0 + 2.0 * had.get(&k).copied().unwrap_or(0.0)) + 0.5 * n.min(4.0)).sum::<f32>();
+            let Some(d) = doors.iter().filter(|d| !d.1.is_empty() && out.iter().all(|o| far(o.0, d.0) > 20.0)).max_by(|a, b| worth(&a.1).total_cmp(&worth(&b.1))).cloned() else { break };
+            for k in of(&d.1).into_keys() { *had.entry(k).or_default() += 1.0 }
+            out.push(d);
+        }
+        out
     }
-    /// Some hours in a street of a town, and nobody is told to do anything: how often each of them has been about something, what, and for whom. (`turn` counts them, so nothing is missed that is over
-    /// between two looks.)
-    fn hours_in_a_street(s: Society, ti: u16, from: f64, hours: f64, tell: bool) -> std::collections::BTreeMap<(&'static str, &'static str, &'static str), usize> {
-        let (e, v) = busiest(&s, ti);
+    /// Some hours in a town, each at another corner of it, and nobody is told to do anything: how often each of them has been about something, what, and for whom. (`turn` counts them, so nothing is
+    /// missed that is over between two looks.)
+    fn hours_in_a_town(s: Society, ti: u16, from: f64, hours: usize, tell: bool) -> std::collections::BTreeMap<(&'static str, &'static str, &'static str), usize> {
+        let v = tour(&s, ti, 8);
         let mut st = Stage::new(s, Default::default());
-        lay_street(&st, e);
         at_hour(&mut st.soc, from);
-        // (whoever looks on is not there: nobody walks round them, or speaks to them)
-        (st.you.here, st.you.pos, st.you.eye) = (false, Vec3::from(e), Vec3::from(e) + Vec3::Y * 1.6);
-        let kinds = v.iter().fold(std::collections::BTreeMap::<&str, usize>::new(), |mut m, q| { *m.entry(berths::make_of(q.kind).unwrap_or("?")).or_default() += 1; m });
-        if tell { eprintln!("{} ({}), at {e:?}: {kinds:?}", st.soc.land.history.places[ti as usize].name, st.soc.land.towns[ti as usize].culture); }
+        if tell { eprintln!("{} ({})", st.soc.land.history.places[ti as usize].name, st.soc.land.towns[ti as usize].culture); }
         let mut n = std::collections::BTreeMap::new();
         let mut last: FxHashMap<u32, u32> = FxHashMap::default();
-        let (mut told, until) = (st.soc.clock.hour().floor(), st.soc.clock.t + hours * crate::time::HOUR);
-        while st.soc.clock.t < until {
-            st.tick(0.05);
-            for d in st.doings() {
-                if last.insert(d.prop, d.turn) != Some(d.turn) { *n.entry((d.make, d.what, match d.by { 0 => "by itself", PLAYER => "the player", _ => "somebody" })).or_default() += 1; }
+        for h in 0..hours {
+            let (e, there) = &v[h % v.len()];
+            if h < v.len() { lay_street(&st, *e) }
+            // (whoever looks on is not there: nobody walks round them, or speaks to them)
+            (st.you.here, st.you.pos, st.you.eye) = (false, Vec3::from(*e), Vec3::from(*e) + Vec3::Y * 1.6);
+            let (until, mut ms, mut k) = (st.soc.clock.t + crate::time::HOUR, 0.0, 0);
+            let before: usize = n.values().sum();
+            while st.soc.clock.t < until {
+                let t = std::time::Instant::now();
+                st.tick(0.05);
+                (ms, k) = (ms + t.elapsed().as_secs_f64() * 1e3, k + 1);
+                for d in st.doings() {
+                    if last.insert(d.prop, d.turn) != Some(d.turn) { *n.entry((d.make, d.what, match d.by { 0 => "by itself", PLAYER => "the player", _ => "somebody" })).or_default() += 1; }
+                }
+                st.events.clear();
             }
-            st.events.clear();
-            if tell && st.soc.clock.hour().floor() != told {
-                told = st.soc.clock.hour().floor();
-                eprintln!("  {told:>2}: {} there, {} of them on their feet; {:?}; so far {}", st.live.iter().flatten().count(), st.live.iter().flatten().filter(|a| a.lay.is_none()).count(), st.laps.now.map(|x| (x * 100.0).round() / 100.0), n.values().sum::<usize>());
+            if tell {
+                let kinds = there.iter().fold(std::collections::BTreeMap::<&str, usize>::new(), |mut m, q| { *m.entry(berths::make_of(q.kind).unwrap_or("?")).or_default() += 1; m });
+                eprintln!("  {:>5.2}: {} there, {} of them on their feet; {kinds:?}; {} more; {:.1} ms a step", st.soc.clock.hour(), st.live.iter().flatten().count(), st.live.iter().flatten().filter(|a| a.lay.is_none()).count(), n.values().sum::<usize>() - before, ms / k as f64);
             }
         }
         n
@@ -2961,10 +2974,10 @@ mod tests {
         v
     }
 
-    /// For whoever wants to see for themselves how often any of them is made use of by people whom nobody has told to: a day in a street of the pale people and one in a street of the black ones, from
-    /// `FROM` for `HOURS`. (`TRIAL=street tb/current life::doing::tests::a_day_in_a_street --nocapture`)
+    /// For whoever wants to see for themselves how often any of them is made use of by people whom nobody has told to: a day in a town of the pale people and one in a town of the black ones, from
+    /// `FROM` for `HOURS`. (`TRIAL=street tb/current life::doing::tests::a_day_in_a_town --nocapture`)
     #[test]
-    fn a_day_in_a_street() {
+    fn a_day_in_a_town() {
         let num = |k: &str, or: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
         if !std::env::var("TRIAL").is_ok_and(|t| t.split(',').any(|t| t == "street")) { return }
         for c in [crate::civ::style::METRO, crate::civ::style::KURO] {
@@ -2974,7 +2987,7 @@ mod tests {
             let v = towns_of(&s, c);
             let ti = v[(num("TOWN", 0.0) as usize).min(v.len() - 1)];
             let t = std::time::Instant::now();
-            let n = hours_in_a_street(s, ti, num("FROM", 6.0), num("HOURS", 24.0), true);
+            let n = hours_in_a_town(s, ti, num("FROM", 6.0), num("HOURS", 24.0) as usize, true);
             for ((make, what, by), k) in &n { eprintln!("    {make:>9} {what:<9} {by:<11} {k}"); }
             eprintln!("  in {:.0} s", t.elapsed().as_secs_f64());
         }

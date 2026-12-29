@@ -29,6 +29,7 @@ use crate::world::berths::{self, Trade};
 use crate::world::props::p;
 use glam::{Quat, Vec3};
 use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
 
 /// One place for one head, and how well off whoever put it there was.
 struct Placeholder {
@@ -171,6 +172,7 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
         // (and where there is a yard, those who would have been on its shelves are)
         let most = if yard.is_some() { (most * 2).div_ceil(3) } else { most };
         let v = if modern { berths::by_turns(land, ti as u16, most, &mut r) } else { berths::in_street(t) };
+        let all_there = if modern { v.clone() } else { vec![] };
         // ---- how likely each of them is to have somebody in it
         let mut want: Vec<(f32, berths::Place)> = v.into_iter().filter(|q| q.kind != p::HEAD_SHELF || q.lot.is_none() || q.lot != yard).map(|q| {
             let k = match berths::trade_of(q.kind) {
@@ -199,6 +201,8 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
             n += 1;
             chosen.push(q);
         }
+        let hall = chosen.len() - n;
+        one_of_each(&all_there, &mut chosen[hall..]);
         for q in chosen {
             let id = all.len() as Id;
             let slot = Placeholder { prop: q.prop, place: q.place, kind: q.kind, at: q.at, yaw: q.yaw, tier: q.tier };
@@ -224,6 +228,25 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
             let by = if near.is_empty() { *r.pick(&folk) } else { *r.pick(&near) };
             faces(all, id, by, &near, &folk, clock, &mut r);
         }
+    }
+}
+/// Of whatever there is for a head in a town, there is somebody in one at the least: a post that one can ask, a till that knows what things cost, a box that tells one's fortune. There are many more
+/// lamps than there is of anything else; whoever would have been in one of those is in that instead, and there are no more of them for it.
+fn one_of_each(there: &[berths::Place], chosen: &mut [berths::Place]) {
+    let serves = |k: u16| berths::trade_of(k).is_some_and(|t| t != Trade::Wait) || k == p::WAKING_FRAME;
+    let mut many: BTreeMap<u16, usize> = BTreeMap::new();
+    for q in chosen.iter() { *many.entry(q.kind).or_default() += 1; }
+    let mut lacks: Vec<berths::Place> = vec![];
+    for q in there {
+        if serves(q.kind) && !many.contains_key(&q.kind) && lacks.iter().all(|o| o.kind != q.kind) { lacks.push(*q) }
+    }
+    for q in lacks {
+        // (from the end, of whatever there is most of: so that as many as can be are who they were)
+        let Some((kind, _)) = many.iter().filter(|m| *m.1 > 2).max_by_key(|m| *m.1).map(|m| (*m.0, *m.1)) else { break };
+        let Some(i) = chosen.iter().rposition(|o| o.kind == kind) else { break };
+        *many.entry(kind).or_default() -= 1;
+        *many.entry(q.kind).or_default() += 1;
+        chosen[i] = q;
     }
 }
 /// The house that keeps the town.
@@ -326,7 +349,6 @@ mod tests {
     use super::*;
     use crate::civ::history::NOW;
     use crate::civ::style::{KURO, METRO};
-    use std::collections::BTreeMap;
 
     /// Whoever is in something because it has a place for a head. (Those who stand in a window with a ticket on them have come there by
     /// another door.)
@@ -404,5 +426,29 @@ mod tests {
         }
         eprintln!("{} heads; {row} of {halls} yards have a rack of them that is as good as full", v.len());
         assert!(row * 10 >= halls * 9, "{row} of {halls}");
+    }
+
+    /// Of every sort that stands in the streets of a town there is one at least that somebody is in: there is a post that knows the way, a crossing where one is stopped, a box that tells one's
+    /// fortune. And of what stands in its houses nearly every town has somebody in some of each.
+    #[test]
+    fn whoever_looks_for_one_finds_somebody_in_it() {
+        let s = world(5);
+        let mut said = vec![];
+        let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+        for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && matches!(h.kind, Size::Capital | Size::Town) && s.souls(h.id as usize) > 0) {
+            let street = berths::in_street(&s.land.towns[h.id as usize]);
+            let mut of: BTreeMap<u16, (usize, usize)> = BTreeMap::new();
+            for q in &street {
+                let k = of.entry(q.kind).or_default();
+                *k = (k.0 + 1, k.1 + s.whoever_is_in(q.prop).iter().any(|w| w.0 == q.place) as usize);
+            }
+            for (k, (n, m)) in &of { assert!(*m > 0 || *k == p::HEAD_HEAP, "{}: nobody is in any of its {n} {}s", h.name, berths::make_of(*k).unwrap_or("?")) }
+            for i in within(&s).into_iter().filter(|i| s.p(*i).town == h.id) {
+                if let Some(m) = s.p(i).perch.as_ref().and_then(|k| k.kind).and_then(berths::make_of) { *kinds.entry(m).or_default() += 1; }
+            }
+            said.push(format!("{}: {:?}", h.name, of.iter().map(|(k, n)| (berths::make_of(*k).unwrap_or("?"), n.1)).collect::<Vec<_>>()));
+        }
+        eprintln!("{}\n{kinds:?}", said.join("\n"));
+        assert!(kinds.len() >= 10, "{kinds:?}");
     }
 }
