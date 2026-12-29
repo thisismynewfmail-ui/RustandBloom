@@ -39,6 +39,8 @@ pub struct Loose {
     /// who has them by the wrists, and since when, stage seconds
     pub held: Id,
     pub since: f32,
+    /// who is on the way to them already: they do not give up because it goes down one stair and up another
+    pub after: Id,
 }
 /// So near one has to be to take hold of somebody.
 const REACH: f32 = 1.25;
@@ -115,7 +117,7 @@ impl Stage {
         if by != 0 { self.soc.has_let_one_down(l, by, id); }
         let mut r = Rng::new(hash(self.soc.seed, &[id as i64, (self.time * 2.0) as i64, 0x100E]));
         self.soc.works.mills.ear.loose.retain(|x| x.who != id);
-        self.soc.works.mills.ear.loose.push(Loose { who: id, of: l, by, docket, held: 0, since: self.time });
+        self.soc.works.mills.ear.loose.push(Loose { who: id, of: l, by, docket, held: 0, since: self.time, after: 0 });
         self.runs_for_it(id, l, by);
         let q = self.soc.p(id);
         if let Some(t) = pick(&[HANGING], Voice::Victim, "freed", manner(q, None), &Known::new(), &|_| false, &mut r) { self.says_there(id, if by == id { 0 } else { by }, t, 0.35); }
@@ -204,10 +206,12 @@ impl Stage {
     pub(super) fn goes_after(&mut self, a: &mut Live, l: Place, ways: &Ways, relish: f32, dt: f32) -> Option<Vec3> {
         if relish < 0.25 || ways.bent == Bent::Soft { return None; }
         let me = a.id;
-        let (who, held, pos, eye) = self.soc.works.mills.ear.loose.iter().filter(|x| x.of == l && (x.held == 0 || x.held == me)).filter_map(|x| self.get(x.who).map(|o| (x.who, x.held, o.pos, o.eye()))).filter(|x| { let d = x.2 - a.pos; d.length() < 16.0 && d.y.abs() < 5.0 }).min_by(|x, y| (x.2 - a.pos).length().total_cmp(&(y.2 - a.pos).length()))?;
+        let (who, held, pos, eye, on_it) = self.soc.works.mills.ear.loose.iter().filter(|x| x.of == l && (x.held == 0 || x.held == me)).filter_map(|x| self.get(x.who).map(|o| (x.who, x.held, o.pos, o.eye(), x.after == me))).filter(|x| { let d = x.2 - a.pos; let (far, high) = if x.4 { (40.0, 9.0) } else { (16.0, 5.0) }; d.length() < far && d.y.abs() < high }).min_by(|x, y| (x.2 - a.pos).length().total_cmp(&(y.2 - a.pos).length()))?;
         // (whoever does not care goes as far as it is no trouble)
         if ways.bent == Bent::Sour && held == 0 && (pos - a.pos).length() > 5.0 { return None; }
         a.focus = Focus { at: eye, who, pull: 2.0, until: self.time + 0.4 };
+        // (between a lever and the other side of the shaft there may be a machine that nobody walks through: then it is once down and up again, and they are not lost sight of on the way)
+        if !on_it { if let Some(x) = self.soc.works.mills.ear.loose.iter_mut().find(|x| x.who == who && x.after == 0) { x.after = me; } }
         if (pos - a.pos).length() > if held == me { REACH + 0.5 } else { REACH } {
             return match self.go(a, pos, REACH * 0.8, Pace::Run, dt) {
                 Reach::Going(v) => { (a.act, a.tgt) = (Act::None, None); Some(v) }

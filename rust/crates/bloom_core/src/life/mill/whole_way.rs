@@ -116,6 +116,11 @@ fn until_auntie_says(st: &mut Stage, l: Place, g: &Graph, c: Class, years: f32, 
     let mut had: Vec<String> = vec![];
     for _ in 0..90 {
         let (owner, id) = a_household(st, l, c, years);
+        // (into the fire as they are go those who are worth nothing any more: hardly ever a whole one, and one in seven of those who are worn through)
+        if letter == Letter::D {
+            let d = st.soc.p_mut(id).droid.as_deref_mut().expect("made");
+            for x in d.limbs.iter_mut().flatten().chain(d.torso.as_mut()).chain(std::iter::once(&mut d.head)) { for _ in 0..12 { if x.grade > 1 { let n = 60.0 * x.class.tough(); x.wear_by(n); } } }
+        }
         let by = st.soc.p(owner).name();
         let coins = money(&st.soc);
         let mut d = Diary::new(id);
