@@ -670,7 +670,7 @@ func _in_the_middle(s: Screen, st: String) -> void:
 			here.append(q["id"])
 	await d._until(func(): return s.d["state"] == "work", 2.0)
 	await d._click("red")
-	var all: bool = here.all(func(x): return w.works_desk(lot, x)["state"] == "struck")
+	var all: bool = here.all(func(x): return w.works_desk(lot, x)["struck"])
 	t = w.works_desk(lot, st)["t"]
 	await d._wait(0.8)
 	d._check("%s: the red one, and all of %s stands (%d machines): %s" % [st, floor_, here.size(), _says()], all and absf(w.works_desk(lot, st)["t"] - t) < 0.01)
