@@ -61,6 +61,7 @@ func _ready() -> void:
 	arms.game = game
 	add_child(arms)
 	band.game = game
+	arms.mill.band = band
 	add_child(band)
 
 
@@ -137,6 +138,9 @@ func hush(who: int, secs: float) -> void:
 func speak(e: Dictionary) -> void:
 	# (nobody says two things at once)
 	_speech = _speech.filter(func(s): return s["who"] != e["who"])
+	# (a verse is sung: the band of the works sees to that)
+	if e.get("sung", false):
+		return
 	# (and whoever is busy crying out has to get their breath back first)
 	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": maxf(_mute.get(e["who"], 0.0) - _t, 0.0), "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"]), "broken": float(e.get("broken", 0.0)), "dull": bool(e.get("dull", false))})
 	if _speech.size() > 8:

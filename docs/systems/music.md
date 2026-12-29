@@ -34,7 +34,7 @@ one stands: whoever is not in the hall hears it through the wall.
 | File | What is in it |
 |---|---|
 | `sound/great.rs` | `Band`, who plays; `Mood`, what it is told; `Levels`, how loud each of its ten voices is; `Has`, what is heard once |
-| `sound/great/tunes.rs` | the tunes, the chords, the short way in which they are written, and the eight notes that everybody has of their own (`eight`) |
+| `sound/great/tunes.rs` | the tunes, the chords, the short way in which they are written, the verses that are said there with what a mouth does on every note of them (`VERSES`), and the eight notes that everybody has of their own (`eight`) |
 | `sound/great/page.rs` | the words in which a phrase is written: `sings`, `spun`, `lays`, `rolls`, `beats`, `walks`, `one` |
 | `sound/great/halls.rs` | how a stroke goes (`plays`), what every hall may play (`SHARED`), what is heard everywhere, being looked for, being hunted, and how loud things are (`mix`) |
 | `sound/great/left.rs` | the great hall, the wheels, the left wall storey by storey, the floor, the fires, the middle |
@@ -43,6 +43,7 @@ one stands: whoever is not in the hall hears it through the wall.
 | `sound/great/hands.rs` | the instruments: fifty of them, built out of what there is in such a house |
 | `sound/great/strands.rs` | what they are made of: things struck, held, plucked, beaten, rubbed, and air |
 | `sound/great/choir.rs` | whoever hangs there and sings. There is no other choir |
+| `sound/great/tuned.rs` | what the band does not play and what goes with it: whatever is struck is brought into its chord (`rings`, `into`), and whatever is made out of somebody has their eight notes (`carried`) |
 | `sound/great/place.rs` | which hall one is in |
 | `sound/great/keeps.rs` | how what is made ahead comes on the beat, though house and sound card have clocks of their own |
 | `sound/great/tests.rs` | what has to hold, whoever writes for it next |
@@ -104,6 +105,27 @@ In the works of a town no walls move. There the band plays the same halls by the
 godot --headless --path godot -- play band=drill seed=5 culture=2 hour=14
 ```
 
+## Who sings, and what
+
+Nobody sings but those who hang there. Each of them holds a note of the chord that stands, as high as they speak, for as long as their breath lasts; whoever goes past nearest has the tune. Whoever is hurt stops in the middle of it, and the
+note of somebody who has ended is not taken by anybody for eight bars.
+
+There are verses that are said there (`"sing"` in `life/mill/words.rs`). While the band plays they are not said but sung: `mill_band::sings` knows the words, and the choir begins with the next bar, with a mouth that does what every syllable
+wants (`Verse::mouth`: what it begins with, and what it opens to). With the second line the next one along the rail comes in, a third below, or an octave away if their voice lies there. One of them is not from there: *Oh, the big wheel turns*
+is the house's own tune, sung by somebody who has not given up, and it is the only place in the score where somebody leads it home without getting out.
+
+To add a verse: its words in `life/mill/words.rs`, a tune with a note for every syllable, and a line in `VERSES`. The test counts them.
+
+## What goes with it
+
+**One's own heart.** Whoever is looked for hears a second heart beside the great one, quicker, as much as they are afraid. When nobody looks any more the two of them come together within a minute, until there is only one (`Own` in `sound/great.rs`).
+
+**Whatever is struck.** A hook that falls into its eye, a bell, a plate: while the band plays, whatever rings is played a little faster or slower, by a semitone at the most, so that it lies in the chord that stands (`MillBand::tuned`; the players are in
+`godot/scripts/mill_noise.gd`). What only knocks stays as it is. So whatever happens happens in the piece.
+
+**What is made of somebody.** Everybody has eight notes of their own (`tunes::eight`), and the first seven ask for the eighth. `MillBand.carried(who, how, class, black, whole)` gives them to whatever somebody has been made into: `"ticks"` for something that
+turns (it goes round, and as long as the last is missing it limps), `"hums"`, `"box"`. Until it has been fetched, `whole` is false.
+
 ## Nothing is heard twice
 
 A phrase is worked out from four numbers (which house, which day, which phrase it is, which hall), so it is the same whenever somebody asks for it, and nothing about it has to be saved. No two are alike,
@@ -147,5 +169,5 @@ The numbers beside it say how loud it is as one hears it (it is meant to be abou
 `cargo test -p bloom_core -- sound::great`
 
 They say that every phrase of twenty minutes in every hall can be played; that within an hour nothing is played twice; that every note ends; that there is no seam where one half of a beat is joined to the next;
-that it is never too loud and never dead; that nobody sings who does not hang there; that a hunt is heard with the next beat, a new hall with the next bar, and a blow when it falls; and that all of it goes by
+that it is never too loud and never dead; that nobody sings who does not hang there, and that whoever says a verse sings it, on its own notes, with the bar; that one's own heart comes to rest in the great one; that what is struck comes into the chord, and never by more than a semitone; that a hunt is heard with the next beat, a new hall with the next bar, and a blow when it falls; and that all of it goes by
 the clock of the house, whatever somebody does at the wheel, with a sound card that runs a thousandth too fast.

@@ -673,6 +673,18 @@ impl Strand {
     pub fn goes_to(&mut self, hz: f32, secs: f32) {
         if let Strand::Tone(q) = self { q.goes_to(hz, secs); }
     }
+    /// A mouth that has shut says something else when it opens again: that is how it rings then.
+    pub fn says(&mut self, hard: Wave) {
+        if let Strand::Tone(q) = self { q.h.hard = hard; }
+    }
+    /// It opens as far as that within so many seconds (0 shut, 1 as wide as it goes), and stays so.
+    pub fn opens_to(&mut self, open: f32, secs: f32) {
+        if let Strand::Tone(q) = self {
+            let t = q.n as f32 / RATE;
+            let now = q.h.open.at(t);
+            q.h.open = Line::of(&[(t, now), (t + secs, open)]);
+        }
+    }
     /// And louder or softer, and stays so.
     pub fn swells_to(&mut self, loud: f32, secs: f32) {
         if let Strand::Tone(q) = self {

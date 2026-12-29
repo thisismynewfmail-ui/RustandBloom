@@ -273,3 +273,68 @@ fn hands_are_level() {
         assert!((-34.0..-6.0).contains(&d), "{h:?}: {d:.1} decibels");
     }
 }
+/// Whoever says a verse that everybody knows there sings it, from the next bar on, on the notes that belong to its words; and with the second line of it the next one comes in. Somebody who is not there does not; and nobody does whom somebody is after.
+#[test]
+fn whoever_says_a_verse_sings_it() {
+    let who = singers(4);
+    for verse in 0..tunes::VERSES.len() as u8 {
+        let t = tunes::VERSES[verse as usize].tune;
+        let mut band = Band::new(verse as u64 as u8 & 1, 5);
+        // (in the seventh phrase of a stroke, in which nobody has the tune)
+        let says = |half: u64| if half >= 197 { vec![(1, Has::Sings(who[2].id, verse))] } else { vec![] };
+        let (mut first, mut second, mut loud) = (vec![], BTreeSet::new(), 0.0f32);
+        for half in 192u64..224 {
+            let mut hangs = who.clone();
+            hangs.iter_mut().for_each(|w| w.rides = false);
+            let h = band.goes(half, &Mood { hall: Hall::Necks, hangs, has: says(half), ..Mood::default() });
+            for (id, high, tune) in band.choir.who() {
+                if !tune { continue; }
+                if id == who[2].id { first.push((half, high)); } else { second.insert((half, id)); }
+            }
+            if let Some(m) = h.mouths.iter().flatten().find(|m| m.0 == who[2].id) { if (200..200 + t.long() as u64 * 2).contains(&half) { loud = loud.max(m.1.iter().fold(0.0, |a, x| a.max(x.abs()))); } }
+        }
+        // it begins with the bar after the one in which it was said, and lasts as long as the verse
+        assert_eq!(first.first().map(|f| f.0), Some(200), "verse {verse}");
+        assert!(first.last().is_some_and(|f| (f.0 as f32 - (199.0 + t.long() * 2.0)).abs() <= 1.0), "verse {verse}: {first:?}");
+        assert!(loud > 0.05, "verse {verse}: one hears nothing of it, {loud}");
+        // it goes up and down as the tune does
+        let v = t.steps();
+        let (up, down) = (v.iter().map(|s| s.step).max().unwrap_or(0), v.iter().map(|s| s.step).min().unwrap_or(0));
+        let (hi, lo) = (first.iter().map(|f| f.1).fold(f32::MIN, f32::max), first.iter().map(|f| f.1).fold(f32::MAX, f32::min));
+        assert!(hi - lo >= (up - down) as f32 && hi - lo <= (up - down) as f32 * 2.0 + 2.0, "verse {verse}: from {lo} to {hi}");
+        // the next one, and nobody else, with the second line
+        if t.long() > 4.5 {
+            assert_eq!(second.first().map(|s| s.0), Some(208), "verse {verse}");
+            assert_eq!(second.iter().map(|s| s.1).collect::<BTreeSet<_>>().len(), 1);
+        } else { assert!(second.is_empty()); }
+    }
+    // somebody is after one: nobody sings
+    let mut band = Band::new(0, 5);
+    for half in 192u64..224 {
+        band.goes(half, &Mood { hall: Hall::Necks, hangs: who.clone(), hunted: 1.0, has: vec![(1, Has::Sings(who[2].id, 1))], ..Mood::default() });
+        assert!(half < 195 || band.choir.who().next().is_none());
+    }
+    // and nobody sings who is not there
+    let mut band = Band::new(0, 5);
+    for half in 192u64..224 { band.goes(half, &Mood { hall: Hall::Necks, has: vec![(1, Has::Sings(99, 1))], ..Mood::default() }); assert!(!band.choir.sings()); }
+}
+/// One's own heart is quicker as long as one is afraid; it comes to rest in the great one, on its beat, and then nobody hears it any more.
+#[test]
+fn ones_own_heart_comes_to_rest() {
+    for phase in [0u64, 3, 7] {
+        let mut own = Own::default();
+        let mut v = vec![];
+        for half in 0u64..400 {
+            let m = Mood { hunted: if half < 21 + phase { 1.0 } else { 0.0 }, ..Mood::default() };
+            if let Some((off, hard)) = own.goes(half, &m) { v.push((half as f32 * HALF + off, hard)); }
+        }
+        let gaps: Vec<f32> = v.windows(2).map(|w| w[1].0 - w[0].0).collect();
+        assert!(gaps[4..12].iter().all(|g| *g < 0.62), "{gaps:?}");
+        assert!(gaps.iter().all(|g| (0.45..1.35).contains(g)), "{gaps:?}");
+        let last = v[v.len() - 1];
+        assert!((last.0 - last.0.round()).abs() < 0.06 && last.1 < 0.27, "it stops at {last:?}");
+        assert!((40.0..110.0).contains(&last.0), "it is heard until beat {}", last.0);
+    }
+    let mut own = Own::default();
+    assert!((0u64..200).all(|half| own.goes(half, &Mood::default()).is_none()));
+}

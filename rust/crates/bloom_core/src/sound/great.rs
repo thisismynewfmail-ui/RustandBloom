@@ -26,6 +26,7 @@ pub mod place;
 pub mod shops;
 pub mod strands;
 pub mod street;
+pub mod tuned;
 pub mod tunes;
 
 use choir::{Choir, Singer};
@@ -72,6 +73,8 @@ pub enum Has {
     Four,
     /// something that was made of somebody is handed over: the last of eight notes
     Fetched(u64),
+    /// somebody who hangs there has said one of the verses that everybody knows (`tunes::VERSES`): so they sing it
+    Sings(u64, u8),
 }
 /// Somebody one knows is on the Line.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -173,6 +176,36 @@ struct Written {
     page: Page,
 }
 
+/// One's own heart, beside the great one: as much quicker as one is afraid. As one grows calm it comes nearer and nearer to the other, until the two of them are one, and nobody hears that there were two.
+#[derive(Clone, Copy, Debug, Default)]
+struct Own {
+    /// how often it has beaten, against how often the house has
+    at: f64,
+    fear: f32,
+}
+impl Own {
+    /// Half a beat goes by. If it beats in that time: how many beats from its beginning, and how hard.
+    fn goes(&mut self, half: u64, mood: &Mood) -> Option<(f32, f32)> {
+        const STEPS: usize = 24;
+        let to = if mood.hunted > 0.5 { 1.0 } else { 0.8 * mood.seen.clamp(0.0, 1.0) };
+        // (one is afraid at once, and calm after a minute)
+        self.fear += (to - self.fear) * if to > self.fear { 0.35 } else { 0.035 };
+        let from = half as f64 * HALF as f64;
+        if self.fear < 0.04 { self.at = from + HALF as f64; return None; }
+        let mut beats = None;
+        for i in 0..STEPS {
+            let off = i as f64 / STEPS as f64 * HALF as f64;
+            // (each of the two pulls at the other, and the less one is afraid the more)
+            let apart = (self.at - from - off) * std::f64::consts::TAU;
+            let quick = 1.0 + 0.85 * self.fear as f64 - 0.30 * (1.0 - self.fear as f64 / 0.4).max(0.0) * apart.sin();
+            let was = self.at.floor();
+            self.at += quick * HALF as f64 / STEPS as f64;
+            if self.at.floor() > was && beats.is_none() { beats = Some((off as f32, 0.24 + 0.46 * self.fear)); }
+        }
+        beats
+    }
+}
+
 /// The band of one house.
 pub struct Band {
     house: u8,
@@ -186,6 +219,9 @@ pub struct Band {
     /// by how much all of it has been shifted: the house's own semitone, and what somebody at the wheel has done to it, after which the voices are only led bit by bit
     key: f32,
     leans: f32,
+    own: Own,
+    /// somebody sings with words: as much as whoever else has a tune leaves it to them, a moment ago and now
+    yields: (f32, f32),
     heard: u64,
     began: bool,
     left: Vec<f32>,
@@ -195,7 +231,7 @@ pub struct Band {
 impl Band {
     /// Of a great house: 0 the municipal one, 1 the black one.
     pub fn new(house: u8, seed: u64) -> Band {
-        Band { house, seed, town: false, hall: Hall::Nave, state: State::Calm, pages: vec![], plays: vec![], choir: Choir::new(seed), key: 0.0, leans: 0.0, heard: 0, began: false, left: vec![], right: vec![] }
+        Band { house, seed, town: false, hall: Hall::Nave, state: State::Calm, pages: vec![], plays: vec![], choir: Choir::new(seed), key: 0.0, leans: 0.0, own: Own::default(), yields: (0.0, 0.0), heard: 0, began: false, left: vec![], right: vec![] }
     }
     /// Of the works of an ordinary town, where no walls move: the same halls, and nothing in them of a stroke, and the house stays where it is.
     pub fn of_a_town(house: u8, seed: u64) -> Band {
@@ -275,14 +311,19 @@ impl Band {
         // ---- what comes down is met
         let from = half as f64 * HALF as f64;
         for b in mood.blows.iter().filter(|b| b.at >= from && b.at < from + HALF as f64) { self.meets(b, (b.at - from) as f32, half, secs, chord); }
+        // ---- one's own heart (whoever runs has no time to hear it: in a hunt it is written)
+        if let Some((off, hard)) = self.own.goes(half, mood).filter(|_| self.state != State::Hunted) {
+            for (at, high, k) in [(off, 9.0, 1.0), (off + 0.19, 7.0, 0.6)] { self.starts(&Note { on: On::Heart, hand: Hand::Heart, at: 0.0, long: 0.3, high, to: high, loud: hard * k, side: 0.0, how: 0.3 }, at, half, secs, chord); }
+        }
         // ---- what has happened
         for (no, h) in &mood.has {
             if *no <= self.heard { continue; }
             self.heard = *no;
             for q in halls::happens(*h, chord, self.house == 1) { self.starts(&q, q.at.clamp(0.0, 8.0), half, secs, chord); }
-            if let Has::Ended(who) = h { self.choir.loses(*who, half); }
+            match h { Has::Ended(who) => self.choir.loses(*who, half), Has::Sings(who, verse) => self.choir.asks(*who, *verse, half), _ => {} }
         }
         // ---- and all of it on to the tape
+        self.yields = (self.yields.1, (self.yields.1 + if self.choir.words() { 0.4 } else { -0.2 }).clamp(0.0, 1.0));
         let mut out = Half { strips: Default::default(), mouths: Default::default(), long, chord, key: self.key + self.leans };
         self.tapes(long, &mut out);
         self.choir.sings_on(half, long, secs, chord, self.key + self.leans, mood, &mut out);
@@ -317,7 +358,9 @@ impl Band {
             self.plays.retain(|s| s.wait > 0 || !s.strands.is_empty());
             // (what is too much for a tape is bent, and not cut)
             let bent = |x: f32| { let y = x.abs(); if y <= 0.5 { x } else { x.signum() * (0.5 + 0.42 * ((y - 0.5) / 0.42).tanh()) } };
-            out.strips[on as usize] = Some(self.left.iter().zip(&self.right).map(|(l, r)| [bent(*l), bent(*r)]).collect());
+            let less = match on { On::Box => 0.65, On::Points => 0.5, On::Horn => 0.6, On::Pipes => 0.35, On::Bow => 0.25, _ => 0.0 };
+            let (g, to) = (1.0 - less * self.yields.0, less * (self.yields.0 - self.yields.1) / long.max(1) as f32);
+            out.strips[on as usize] = Some(self.left.iter().zip(&self.right).enumerate().map(|(i, (l, r))| { let g = g + to * i as f32; [bent(*l) * g, bent(*r) * g] }).collect());
         }
     }
     fn starts(&mut self, q: &Note, off: f32, half: u64, secs: f32, chord: Chord) {

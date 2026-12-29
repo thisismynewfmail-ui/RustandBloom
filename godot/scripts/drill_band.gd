@@ -90,9 +90,14 @@ func _walk() -> void:
 			continue
 		had[make] = true
 		await _is_at(name, Vector3(q["at"]) + Vector3(q["size"]).normalized() * 2.4 + Vector3(0, 0.1, 0), secs)
-	# ---- somebody is after one; and nobody is any more
+	# ---- somebody looks for one; somebody is after one; and nobody is any more. And what is heard once
 	if only == "":
-		print("band: %s" % band.tells())
+		for q in [["looked for", {"seen": 0.8, "crouch": true}], ["hunted", {"foes": 2}], ["left alone", {}]]:
+			band.instead = q[1]
+			await _says(q[0], secs)
+		for what in ["ended", "bought", "fetched", "out"]:
+			band.hears(what, 77)
+			await _says(what, 6.0)
 	if _tape:
 		_tape.set_recording_active(false)
 		var wav := _tape.get_recording()
@@ -109,6 +114,10 @@ func _is_at(what: String, at: Vector3, secs: float) -> void:
 	w.player_at(at)
 	await _until(func(): return w.frame(0.0, game.player.cam.global_position) == 0, 60.0)
 	w.player_at(at)
+	await _says(what, secs)
+
+
+func _says(what: String, secs: float) -> void:
 	await _wait(secs)
 	var t: Dictionary = band.tells()
 	if t.is_empty():

@@ -5,12 +5,15 @@
 //! (`HUNG`, `LAMP`), in the key that is just sounding. When something hurts somebody they stop, in the middle of it. And when it is over with one of them, the note they had is not
 //! taken by anybody for eight bars.
 //!
+//! Whoever *says* one of the verses that everybody knows there does not say it, they sing it, with a mouth that does what the words want ([`Choir::asks`], `VERSES`); and with the second line of it
+//! the next one along the rail comes in.
+//!
 //! The four who are nearest are heard from where they are ([`super::Half::mouths`]); the others together, from all round.
 
 use super::hands::Play;
 use super::page::On;
 use super::strands::*;
-use super::tunes::{Chord, HUNG, LAMP, MAJOR, MINOR};
+use super::tunes::{Chord, Step, MAJOR, MINOR, VERSES};
 use super::{halls, Half, Mood, DO, HALF, MOUTHS};
 use crate::rng::hash;
 
@@ -61,18 +64,38 @@ const SHUT: [(f32, f32, f32); 4] = [(265.0, 0.40, 1.0), (1050.0, 0.22, 0.10), (2
 const ROUND: [(f32, f32, f32); 4] = [(390.0, 0.32, 1.0), (830.0, 0.22, 0.38), (2450.0, 0.16, 0.06), (3300.0, 0.16, 0.035)];
 const OPEN: [(f32, f32, f32); 4] = [(740.0, 0.26, 1.0), (1180.0, 0.18, 0.62), (2650.0, 0.15, 0.20), (3500.0, 0.15, 0.12)];
 
-/// A voice at that height: a wave with the mouth shut and one with it open.
-fn waves(class: usize, hz: f32, wide: bool, seed: u64) -> (Wave, Wave) {
+/// And what it does for each vowel: a e i o u; and how far it is open then.
+const VOWELS: [([(f32, f32, f32); 4], f32); 5] = [
+    (OPEN, 0.95),
+    ([(520.0, 0.26, 1.0), (1850.0, 0.15, 0.46), (2500.0, 0.14, 0.26), (3500.0, 0.15, 0.12)], 0.85),
+    ([(320.0, 0.30, 1.0), (2250.0, 0.14, 0.40), (2950.0, 0.14, 0.28), (3600.0, 0.14, 0.12)], 0.80),
+    ([(470.0, 0.28, 1.0), (880.0, 0.20, 0.55), (2400.0, 0.16, 0.07), (3300.0, 0.16, 0.035)], 0.90),
+    ([(340.0, 0.32, 1.0), (780.0, 0.22, 0.30), (2250.0, 0.16, 0.05), (3300.0, 0.16, 0.03)], 0.80),
+];
+
+/// The wave of a voice at that height, with a mouth like that; `fall`, how much less there is of whatever lies higher.
+fn rung(class: usize, hz: f32, m: &[(f32, f32, f32); 4], fall: f32, seed: u64) -> Wave {
     let b = &BOXES[class.min(4)];
-    let part = move |m: &'static [(f32, f32, f32); 4], fall: f32| move |k: usize, hz: f32| {
+    let mut w = wave(hz, seed, false, |k, hz| {
         let mouth: f32 = m.iter().map(|(f, w, g)| { let u = (hz / (f * b.size)).ln() / w; g * (-u * u).exp() }).sum::<f32>() + 0.015;
         // (what the loudspeaker lets through)
         let lo = (hz / b.band.0).powi(2);
         let hi = (hz / b.band.1).powi(4);
         mouth / (k as f32).powf(fall) * (lo / (1.0 + lo)).sqrt() / (1.0 + hi)
-    };
-    let even = |mut w: Wave| { let r = (w.iter().map(|x| x * x).sum::<f32>() / w.len() as f32).sqrt().max(1e-6); w.iter_mut().for_each(|x| *x *= 0.20 / r); w };
-    (even(wave(hz, seed, false, part(&SHUT, 0.55))), even(wave(hz, seed, false, part(if wide { &OPEN } else { &ROUND }, 0.40))))
+    });
+    let r = (w.iter().map(|x| x * x).sum::<f32>() / w.len() as f32).sqrt().max(1e-6);
+    w.iter_mut().for_each(|x| *x *= 0.20 / r);
+    w
+}
+/// A voice at that height: a wave with the mouth shut and one with it open.
+fn waves(class: usize, hz: f32, wide: bool, seed: u64) -> (Wave, Wave) {
+    (rung(class, hz, &SHUT, 0.55, seed), rung(class, hz, if wide { &OPEN } else { &ROUND }, 0.40, seed))
+}
+/// What lips and teeth do before a vowel, if one hears anything of it: something short, that high and that loud.
+fn lips(c: Option<u8>, class: usize, loud: f32, seed: u64) -> Option<Strand> {
+    let (hz, q, long, g): (f32, f32, f32, f32) = match c? { b'p' => (800.0, 1.2, 0.012, 0.8), b't' => (3400.0, 0.9, 0.010, 0.8), b'k' => (1700.0, 0.8, 0.016, 0.8), b's' => (5200.0, 0.5, 0.070, 0.45), b'f' => (3600.0, 0.9, 0.045, 0.25), _ => return None };
+    let hz = hz.min(BOXES[class.min(4)].band.1 * 0.85);
+    Some(Strand::Air(Box::new(Air::new(Line::flat(hz), q, Line::of(&[(0.0, 0.0), (0.002, loud * g), (long, loud * g * 0.6), (long + 0.02, 0.0)]), 0.0, 0.0, None, seed))))
 }
 /// For whoever wants one note of a voice by itself.
 pub fn sung(q: &Play, class: usize) -> Vec<Strand> {
@@ -85,16 +108,38 @@ enum Act {
     To(f32, f32),
     Level(f32, f32),
     Fade(f32),
+    /// the mouth shuts, and as much is still heard; and it opens again: what it says, how far, how loud
+    Shut(f32),
+    Opens(Wave, f32, f32),
 }
+/// What somebody is singing: from which half beat on, which of the [`VERSES`], and whether with its words. Whoever has only joined in has begun with its second line; and whoever began it sings so many semitones above or below what is written.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Sings {
+    from: u64,
+    verse: u8,
+    words: bool,
+    joined: bool,
+    up: f32,
+}
+impl Sings {
+    /// How far into the verse they are, in beats.
+    fn so_far(&self, half: u64) -> f32 {
+        (half - self.from) as f32 * HALF + if self.joined { LINE } else { 0.0 }
+    }
+}
+/// How long the first line of a verse is, in beats.
+const LINE: f32 = 4.0;
 struct One {
     who: Singer,
     voice: Option<Strand>,
+    /// what their lips do, and after how many values it begins
+    lips: Vec<(usize, Strand)>,
     /// what they hold, in semitones over `do` as it stands
     high: f32,
     /// until which half beat their breath lasts, or from which they will sing again
     until: u64,
-    /// they have the tune, and from which half beat on
-    tune: Option<u64>,
+    /// they have the tune
+    tune: Option<Sings>,
     /// they have been hurt, and have nothing to sing until then
     dumb: u64,
     mouth: Option<usize>,
@@ -106,17 +151,28 @@ pub struct Choir {
     all: Vec<One>,
     /// notes that nobody takes, and until when
     lost: Vec<(i32, u64)>,
+    /// who has said one of the verses, which, and in which half beat
+    asked: Vec<(u64, u8, u64)>,
 }
 impl Choir {
     pub fn new(seed: u64) -> Choir {
-        Choir { seed, all: vec![], lost: vec![] }
+        Choir { seed, all: vec![], lost: vec![], asked: vec![] }
     }
     pub fn sings(&self) -> bool {
         self.all.iter().any(|o| o.voice.is_some())
     }
+    /// Does somebody sing with words?
+    pub fn words(&self) -> bool {
+        self.all.iter().any(|o| o.voice.is_some() && o.tune.is_some_and(|s| s.words))
+    }
     /// Who sings just now, how high, and whether it is the tune.
     pub fn who(&self) -> impl Iterator<Item = (u64, f32, bool)> + '_ {
         self.all.iter().filter(|o| o.voice.is_some()).map(|o| (o.who.id, o.high, o.tune.is_some()))
+    }
+    /// Whoever hangs there and has said one of the verses sings it, from the next bar on.
+    pub fn asks(&mut self, who: u64, verse: u8, half: u64) {
+        self.asked.retain(|a| a.0 != who);
+        self.asked.push((who, verse, half));
     }
     /// It is over with that one.
     pub fn loses(&mut self, who: u64, half: u64) {
@@ -130,11 +186,14 @@ impl Choir {
     pub fn sings_on(&mut self, half: u64, long: usize, secs: f32, chord: Chord, key: f32, mood: &Mood, out: &mut Half) {
         self.lost.retain(|l| l.1 > half);
         // ---- who is there: whoever sings already keeps their place as long as they are not much farther off than somebody else
-        let mut near: Vec<(f32, Singer)> = mood.hangs.iter().map(|s| (s.far * if self.all.iter().any(|o| o.who.id == s.id && o.voice.is_some()) { 0.7 } else { 1.0 }, *s)).collect();
+        let mut near: Vec<(f32, Singer)> = mood.hangs.iter().map(|s| {
+            let words = self.asked.iter().any(|a| a.0 == s.id) || self.all.iter().any(|o| o.who.id == s.id && o.tune.is_some_and(|t| t.words));
+            (s.far * if words { 0.0 } else if self.all.iter().any(|o| o.who.id == s.id && o.voice.is_some()) { 0.7 } else { 1.0 }, *s)
+        }).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.id.cmp(&b.1.id)));
         near.truncate(MOST);
         for o in &mut self.all { match near.iter().find(|n| n.1.id == o.who.id) { Some(n) => { o.who = n.1; o.gone = false; } None => o.gone = true } }
-        for (_, s) in &near { if !self.all.iter().any(|o| o.who.id == s.id) { self.all.push(One { who: *s, voice: None, high: 0.0, until: half + hash(self.seed, &[s.id as i64, half as i64]) % 6, tune: None, dumb: 0, mouth: None, gone: false }); } }
+        for (_, s) in &near { if !self.all.iter().any(|o| o.who.id == s.id) { self.all.push(One { who: *s, voice: None, high: 0.0, until: half + hash(self.seed, &[s.id as i64, half as i64]) % 6, lips: vec![], tune: None, dumb: 0, mouth: None, gone: false }); } }
         self.all.retain(|o| !o.gone || o.voice.is_some());
         // ---- what is to be sung in this phrase
         let (n, at) = (half / 32, half % 32);
@@ -143,6 +202,22 @@ impl Choir {
         // (the nearest of those who go past has the tune, if nobody has it yet; and in a verse everybody has it)
         let has = self.all.iter().any(|o| o.tune.is_some() && o.voice.is_some());
         let first = self.all.iter().filter(|o| o.who.rides && o.who.far < 14.0 && o.dumb <= half && !o.gone && o.who.class != 3).min_by(|a, b| a.who.far.total_cmp(&b.who.far)).map(|o| o.who.id);
+        // ---- somebody has said one of the verses: they begin with the bar; and whoever is nearest of the others joins in with the second line
+        if mood.hunted > 0.5 { self.asked.clear(); }
+        self.asked.retain(|a| a.2 + 12 > half);
+        let mut begins: Vec<(u64, Sings)> = vec![];
+        if half % 4 == 0 {
+            let all = &self.all;
+            self.asked.retain(|a| {
+                let there = all.iter().any(|o| o.who.id == a.0 && !o.gone && o.dumb <= half);
+                if there { begins.push((a.0, Sings { from: half, verse: a.1, words: true, joined: false, up: 0.0 })); }
+                !there
+            });
+            if let Some((own, s)) = all.iter().find_map(|o| o.tune.filter(|s| s.words && !s.joined && s.so_far(half) == LINE && VERSES[s.verse as usize % VERSES.len()].tune.long() > LINE + 0.5).map(|s| (o.who.id, s))) {
+                let next = all.iter().filter(|o| o.who.id != own && !o.gone && o.dumb <= half && o.who.far < 24.0 && !o.tune.is_some_and(|t| t.words)).min_by(|a, b| a.who.far.total_cmp(&b.who.far));
+                if let Some(o) = next { begins.push((o.who.id, Sings { from: half, joined: true, ..s })); }
+            }
+        }
         let taken: Vec<i32> = self.all.iter().filter(|o| o.voice.is_some()).map(|o| o.high.round() as i32).collect();
         let mut taken = taken;
         // ---- each of them
@@ -157,13 +232,16 @@ impl Choir {
             let mut acts: Vec<(usize, Act)> = vec![];
             if o.who.hurts > 0.25 { o.dumb = half + 40; }
             let mine = match part { Part::Still => false, Part::Holds(k) => (hash(self.seed, &[o.who.id as i64, n as i64]) % 1000) as f32 / 1000.0 < k, Part::Verse => true };
-            let stops = o.dumb > half || o.gone || part == Part::Still && (o.tune.is_none() || n % 8 == 4);
+            // (who sings the words of it is not told to leave off, but by somebody who is after one)
+            let begins = begins.iter().find(|b| b.0 == o.who.id).map(|b| b.1);
+            let words = begins.is_some() || o.tune.is_some_and(|s| s.words);
+            let stops = o.dumb > half || o.gone || mood.hunted > 0.5 || !words && part == Part::Still && (o.tune.is_none() || n % 8 == 4);
             if o.voice.is_some() && stops {
                 // (whoever is hurt stops in the middle; whoever only goes out of hearing gets to the end of their breath)
                 acts.push((0, Act::Fade(if o.dumb > half || n % 8 == 4 && at == 0 { 0.05 } else if mood.hunted > 0.5 { 0.2 } else { 0.9 })));
                 o.tune = None;
                 o.until = half + 8;
-            } else if o.voice.is_some() && half >= o.until && o.tune.is_none() {
+            } else if o.voice.is_some() && half >= o.until && o.tune.is_none() && !words {
                 acts.push((0, Act::Fade(0.5)));
                 o.until = half + 1 + r % 4;
             }
@@ -172,29 +250,47 @@ impl Choir {
             // ---- the tune: a verse is eight beats, and begins with every other bar of two
             if !ends && o.dumb <= half && !o.gone && at % 16 == 0 && o.tune.is_none() && part != Part::Still && (part == Part::Verse || first == Some(o.who.id) && !has) {
                 if o.voice.is_some() { acts.push((0, Act::Level(loud * 0.85, 0.2))); }
-                o.tune = Some(half);
+                o.tune = Some(Sings { from: half, verse: ((half / 16) % 2) as u8, words: false, joined: false, up: 0.0 });
             }
-            if let Some(from) = o.tune {
-                let verse = (from / 16) % 2;
-                let into = (half - from) as f32 * HALF;
-                let t = if verse == 0 { &HUNG } else { &LAMP };
+            if let Some(s) = begins.filter(|_| !stops) { o.tune = Some(s); }
+            if let Some(s) = o.tune {
+                let verse = &VERSES[s.verse as usize % VERSES.len()];
+                let into = s.so_far(half);
+                let t = verse.tune;
+                // (whoever has the words is listened to; whoever joins in does not want to be the louder of the two)
+                let loud = loud * if !s.words { 1.0 } else if s.joined { 1.5 } else { 2.0 };
                 // (in the mode that stands: whoever hears a major chord sings it bright)
                 let bright = chord.has(4.0) && chord.root == 0 || chord.has(9.0) && !chord.has(8.0);
                 let scale = if bright { &MAJOR } else { &MINOR };
                 // (put where they can sing it)
                 let up = ((mid - 5.0) / 12.0).round() * 12.0;
+                if !s.joined { o.tune = Some(Sings { up, ..s }); }
+                // (two who sing at the same height do not sing the same)
+                let third = s.joined && (up - s.up).abs() < 1.0;
                 if into >= t.long() { o.tune = None; o.until = half + 2 + r % 6; if o.voice.is_some() { acts.push((0, Act::Fade(0.25))); } }
                 else {
                     let v = t.steps();
                     let last = v.len() - 1;
+                    let mouth = if s.words { verse.says() } else { vec![] };
                     for (k, s) in v.iter().enumerate().filter(|(_, s)| s.at >= into - 1e-3 && s.at < into + HALF - 1e-3) {
-                        let mut h = s.high(scale);
+                        let mut h = if third { Step { step: s.step - 2, ..*s } } else { *s }.high(scale);
                         if (s.at - s.at.round()).abs() < 1e-3 && !chord.has(h) { let near = chord.near(h); if (near - h).abs() < 1.6 { h = near; } }
                         let h = h + up;
                         let w = ((s.at - into).max(0.0) * secs * RATE) as usize;
                         o.high = h;
                         let hz = DO * 2f32.powf((h + key) / 12.0);
-                        if o.voice.is_none() && w < long { o.voice = Some(voice(class, hz, loud * 0.9, o.who.id, 0.10, false)); acts.push((w, Act::To(hz, 0.01))); if w > 0 { acts.insert(0, (0, Act::Level(0.0, 0.001))); acts.push((w, Act::Level(loud * 0.9, 0.12))); } }
+                        if let Some(says) = mouth.get(k) {
+                            // ---- with the words: before every syllable the mouth shuts, and it opens again to what comes next
+                            if o.voice.is_none() { o.voice = Some(voice(class, hz, loud * 0.18, o.who.id, 0.02, false)); if w > 0 { acts.insert(0, (0, Act::Level(0.0, 0.001))); } }
+                            for (j, (c, to)) in says.iter().enumerate() {
+                                let w = w + (j as f32 * s.long / says.len() as f32 * secs * RATE) as usize;
+                                acts.push((w, Act::Shut(loud * 0.18)));
+                                acts.push((w, Act::To(hz, 0.05)));
+                                if let Some(q) = lips(*c, class, loud, o.who.id ^ (k as u64) << 9) { o.lips.push((w + 420, q)); }
+                                let (m, open) = to.map_or((&ROUND, 0.05), |v| { let v = &VOWELS[v as usize % 5]; (&v.0, v.1) });
+                                acts.push((w + 900, Act::Opens(rung(class, hz, m, 0.40, o.who.id), open, loud * if k == last { 0.85 } else { 1.0 })));
+                            }
+                        } else if o.voice.is_none() && w < long { o.voice = Some(voice(class, hz, loud * 0.9, o.who.id, 0.10, false)); acts.push((w, Act::To(hz, 0.01))); if w > 0 { acts.insert(0, (0, Act::Level(0.0, 0.001))); acts.push((w, Act::Level(loud * 0.9, 0.12))); } }
                         else { acts.push((w, Act::Level(loud * 0.42, 0.035))); acts.push((w, Act::To(hz, 0.075))); acts.push((w + 1300, Act::Level(loud * if k == last { 0.7 } else { 0.9 }, 0.10))); }
                     }
                 }
@@ -229,7 +325,7 @@ impl Choir {
                 }
             }
             // ---- and on to the tape
-            let Some(q) = &mut o.voice else { o.mouth = None; continue };
+            let Some(q) = &mut o.voice else { o.mouth = None; o.lips.clear(); continue };
             if o.mouth.is_none() && o.who.far < 16.0 && !free.is_empty() { o.mouth = Some(free.remove(0)); }
             let (mut l, mut r) = (vec![0.0f32; long], vec![0.0f32; long]);
             acts.sort_by_key(|a| a.0);
@@ -238,9 +334,20 @@ impl Choir {
             for (w, a) in acts {
                 let w = w.min(long);
                 if w > from { lives &= q.run(&mut l[from..w], &mut r[from..w]); from = w; }
-                match a { Act::To(hz, s) => q.goes_to(hz, s), Act::Level(g, s) => q.swells_to(g, s), Act::Fade(s) => q.fades(s) }
+                match a {
+                    Act::To(hz, s) => q.goes_to(hz, s),
+                    Act::Level(g, s) => q.swells_to(g, s),
+                    Act::Fade(s) => q.fades(s),
+                    Act::Shut(g) => { q.opens_to(0.04, 0.02); q.swells_to(g, 0.022); }
+                    Act::Opens(m, o, g) => { q.says(m); q.opens_to(o, 0.06); q.swells_to(g, 0.05); }
+                }
             }
             lives &= q.run(&mut l[from..], &mut r[from..]);
+            o.lips.retain_mut(|(wait, s)| {
+                if *wait >= long { *wait -= long; return true; }
+                let w = std::mem::take(wait);
+                s.run(&mut l[w..], &mut r[w..])
+            });
             if !lives { o.voice = None; }
             match o.mouth {
                 Some(m) => { out.mouths[m] = Some((o.who.id, l.iter().zip(&r).map(|(a, b)| (a + b) * std::f32::consts::FRAC_1_SQRT_2).collect())); }
