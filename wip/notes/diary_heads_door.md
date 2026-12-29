@@ -1,0 +1,558 @@
+# What heads_door said and did, in order (549 steps), until everything was paused on 28 December at 13:59
+
+**10:52** I'll start by reading the binding rules and the design notes.
+- 10:52 Bash: Read working rules and list notes
+- 10:52 Bash: Read left-behind and interfaces notes
+- 10:52 Bash: Read the head machine design, first half
+- 10:52 Bash: Read the head machine design, second half
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/35_head_machines.md
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/40_how_to_build_a_station.md
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/30_frame.md
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/29_head_machines.md
+- 10:52 Bash: Look at the tree state
+- 10:52 Bash: Look at scratchpad, tools, disk and processes
+- 10:52 Bash: Read the tool scripts
+- 10:52 Bash: Check disk, memory and processes
+- 10:52 Bash: Read the build helper scripts
+- 10:52 Bash: Size of the modules
+- 10:52 Bash: Read bloom_mill lib, station/mod and body
+- 10:53 Bash: Read the score module, first half
+- 10:53 Bash: Read the score module, second half
+- 10:53 Bash: Read rig.rs
+- 10:53 Bash: Read cup, hanger, check, dice
+- 10:53 Bash: Read the bridge's mill files
+- 10:53 Bash: Read porter.rs
+- 10:53 Bash: Read attended.rs, first half
+- 10:53 Bash: Read attended.rs, second half
+- 10:53 Bash: Read attended.rs lines 555 to 820
+- 10:53 Bash: Read attended.rs tests
+- 10:53 Bash: Read pastime.rs
+- 10:53 Bash: Read handle.rs part 1
+- 10:53 Bash: Read handle.rs part 2
+- 10:53 Bash: Read handle.rs lines 470 to 760
+- 10:53 Bash: Read handle.rs lines 760 to 1130
+- 10:53 Bash: Read hands.rs part 1
+- 10:53 Bash: Read hands.rs part 2
+- 10:53 Bash: Read berth.rs part 1
+- 10:53 Bash: Read berth.rs part 2
+- 10:53 Bash: Read berth.rs part 3
+- 10:53 Bash: Read berth.rs part 4
+- 10:53 Bash: Read stage.rs part 1
+- 10:53 Bash: Read stage.rs part 2
+- 10:53 Bash: Read stage.rs part 3
+- 10:53 Bash: List functions of stage.rs
+- 10:53 Bash: Read plot, part 1
+- 10:53 Bash: Read plot, part 2
+- 10:53 Bash: Read live_one and follow_plan part 1
+- 10:53 Bash: Read follow_plan part 2
+- 10:53 Bash: Read live.rs
+- 10:53 Bash: Read the bridge's sim, quick and racks
+- 10:53 Bash: See which helpers are at work
+- 10:53 Bash: Read cast.rs part 1
+- 10:53 Bash: Read cast.rs part 2
+- 10:54 Bash: Read cast.rs part 3
+- 10:54 Bash: Read the bridge's world.rs frame loop
+- 10:54 Bash: See the briefs of the other helpers
+- 10:54 Bash: Read the briefs of the colleagues whose work touches mine
+- 10:54 Bash: Read note 22 sections 5, 9, 10
+- 10:54 Bash: Read note 22 section 15 and note 24 section 6
+- 10:55 Bash: Read goods/heads.rs
+- 10:55 Bash: Read world/berths.rs
+- 10:55 Bash: Read the rest of goods/heads.rs
+- 10:55 Bash: Read the designer's quarry of head rigs, part 1
+- 10:55 Bash: Check the manifests for the mill dependency
+- 10:55 Bash: Look at the recent commits and build folders
+- 10:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_00.png
+- 10:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_bare.png
+- 10:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_till.png
+- 10:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_lamp2.png
+- 10:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_rack.png
+- 10:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_signal.png
+- 10:56 Bash: Look at the animator's drive and face state
+- 10:56 Bash: Read face state and express
+- 10:56 Bash: Start a baseline test run in the background
+- 10:56 Bash: Read kit.rs part 1
+- 10:57 Bash: Read look_for in recall.rs
+- 10:57 Bash: Read the Order enum and its uses
+- 10:57 Bash: Check on the baseline build
+- 10:57 Bash: Read throw_switch in works.rs
+- 10:57 Bash: See how lines for the player are shown
+- 10:57 Bash: Read plaint.rs cues
+- 10:57 Bash: Read chores.rs part 1
+- 10:57 Bash: Read chores.rs part 2
+- 10:57 Bash: Read chores.rs part 3
+- 10:57 Bash: Check the baseline tests
+- 10:57 Bash: Find every use of the eleven kinds in life
+- 10:57 Bash: Check the compiler queue
+- 10:57 Bash: Read finders.rs
+- 10:57 Bash: Read the rest of bears
+- 10:57 Bash: Read comedown.rs
+- 10:57 Bash: Find where people pay
+- 10:57 Bash: Read how customers are served at a counter
+- 10:57 Bash: Check on the build
+- 10:58 Bash: See how payment works in the books
+- 10:58 Bash: See where meals and purchases are booked and how the player trades
+- 10:58 Bash: Read how errands are booked at their end
+- 10:58 Bash: Read who waits at a counter
+- 10:59 Bash: See whether the throat exists already in the colleague's copy
+- 10:59 Bash: Look at the module lists
+- 11:00 Bash: Look at the helpers the door will use
+- 11:00 Bash: Look at deeds and memories
+- 11:00 Bash: Look at gestures and prepared questions
+- 11:01 ListAgents: {}
+- 11:01 Bash: Look for the throat and new interface notes
+- 11:01 Bash: Check small helpers for sizes, weighing and paper
+- 11:01 Bash: Check papers, stacks and debts
+- 11:01 Bash: Check printed text, debts and errands
+- 11:01 Bash: Look at the person's fields
+- 11:02 Bash: See who uses the old answers
+- 11:02 Bash: Check the baseline results
+- 11:02 Bash: Look at helpers that name places and directions
+- 11:02 Bash: Look at tallies and at waking
+- 11:03 Bash: Look at how directions are said and what a tally is
+- 11:03 Bash: Check signatures needed by the door
+- 11:04 Bash: Give the core the millwright and a table from furniture to makes
+- 11:08 Write: /home/user/RustandBloom/rust/crates/bloom_core/src/life/doing.rs
+- 11:08 Bash: Read the new contract page
+- 11:08 Bash: See what has changed in the mill crate
+- 11:08 Bash: Read the interface of the throat in progress
+- 11:08 Bash: Read the head of the throat
+- 11:09 Bash: Check the clock and naming helpers
+- 11:09 Bash: Check more helper signatures
+- 11:09 Bash: Hook the door into the module list, the steps and the berths
+- 11:10 Bash: Rewrite what attended things do so that it goes by the door
+- 11:11 Bash: Rewrite what the player does with such a thing
+- 11:11 Bash: See who matches on verbs and where theft is noticed
+- 11:12 Bash: Hook verbs, trade, theft and pastimes into the door
+- 11:14 Bash: Tidy the waiting, and read where orders are carried out
+- 11:14 Bash: Read how orders are chosen, said and told
+- 11:14 Bash: Read the prepared sentences one can say to an android
+- 11:14 Bash: Read how an ask is answered
+- 11:15 Bash: Hook orders, the switch and people's plans into the door
+- 11:15 Bash: Read how empty places fill later, and the definitions of the eleven
+- 11:15 Bash: Read the comedown tests and look for the other builders' rigs
+- 11:16 Bash: Read where heads are put by hand and by others
+- 11:16 Bash: Fill the places by turns, refuse what does not fit, give staff their work, and build
+- 11:16 Bash: Read palms.rs
+- 11:16 Bash: See what the colleagues have changed in the bridge and the animator
+- 11:17 Bash: See where the palms are told whom they hold
+- 11:17 Bash: Read the first part of the bridge's world
+- 11:17 Bash: Look at the first compile of the door
+- 11:17 Bash: Read what a throat does by itself
+- 11:17 Bash: Read how scores of heads are told about bodies
+- 11:17 Bash: Check the compile and the helpers for the bridge file
+- 11:17 Bash: Check the light units and the mill shader
+- 11:17 Bash: See what the rigs in progress expect of the state and options
+- 11:19 Write: /home/user/RustandBloom/rust/crates/bloom_godot/src/heads.rs
+- 11:19 Bash: Look at the compile again
+- 11:19 Bash: Rename what clashed and compile again
+- 11:19 Bash: Look at what the player's hand holds and the bridge's module list
+- 11:19 Bash: Read the end of the face's making
+- 11:20 Bash: Give the face a way in for hooks, wires and current
+- 11:20 Bash: Carry it all through the bridge
+- 11:20 Bash: See what of the rack is drawn by the rig
+- 11:20 Bash: Find the tests that hold the furniture to its size
+- 11:20 Bash: Read the tests for the size and joints of furniture, and the bench it is built on
+- 11:20 Bash: Check the queue
+- 11:20 Bash: Check the queue and how the test runner works
+- 11:20 Bash: Read the working rules again
+- 11:20 Bash: Read the design for the head machines again
+- 11:21 Bash: Read the design, first part
+- 11:21 Bash: Read the design, second part
+- 11:21 Bash: Read the design, third part
+- 11:21 Bash: Read my own core file again, first part
+- 11:21 Bash: Read my own core file again, second part
+- 11:21 Bash: Read my own core file again, third part
+- 11:21 Bash: Read my own core file again, fourth part
+- 11:21 Bash: Read my own core file again, fifth part
+- 11:21 Bash: Read my own core file again, the tests
+- 11:21 Bash: Check the queue and which rigs exist by now
+- 11:21 Bash: Read today's housings
+- 11:21 Bash: Read the seats and the tests that hold the housings
+- 11:21 Bash: See which pictures there are of the rigs
+- 11:21 Bash: List what the designer sketched
+- 11:21 Bash: Read the sketched forms of all eleven
+- 11:21 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/p1.png
+- 11:21 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_lamp.png
+- 11:22 Bash: Check the compile and read the bench furniture is built on
+- 11:22 Bash: Find which stuffs there are for bone and dark iron
+- 11:22 Bash: Read the stuffs the machines are made of
+- 11:22 Bash: Look at the second compile
+- 11:23 Bash: Read the heap of heads as it is built today
+- 11:24 Bash: Write the new housings aside, and look at the compile
+- 11:24 Bash: See who uses the parts of limbs.rs
+- 11:24 Bash: Put the new housings in place
+- 11:25 Bash: See what the machine is busy with
+- 11:25 Bash: Find out whose the old test process is
+- 11:25 Bash: See how the pool runs tests and what is wanted
+- 11:25 Bash: See which tests of the old run are still going
+- 11:25 Bash: Read the test that does not end
+- 11:25 Bash: Read the stations' common part as it is now
+- 11:25 Bash: Read the latest interfaces note
+- 11:25 Bash: Read the rest of the common part and what is held
+- 11:25 Bash: See what the machines let their heads say
+- 11:25 Bash: Check the compile and the cues that exist
+- 11:26 Bash: See what a spot on a missing body gives
+- 11:26 Bash: Find where customers of androids are led about
+- 11:26 Bash: Check the compile
+- 11:26 Bash: Find what the shelf of heads is used for by people
+- 11:26 Bash: Read how people buy androids
+- 11:26 Bash: Read how a customer deals at the counter on the stage
+- 11:26 Bash: Read how somebody goes for a head and carries it home
+- 11:26 Bash: Read how a part or a head is dealt over the counter
+- 11:26 Bash: Check the compile
+- 11:27 Bash: Read how a lamp warns, and what lies on the ground
+- 11:27 Bash: Check the compile and where prices are marked down
+- 11:28 Bash: Mend what was known to be wrong in the door
+- 11:28 Bash: See how a body is made for a machine
+- 11:28 Bash: Mend the names and check the compile
+- 11:28 Bash: See who else is changing what just now
+- 11:29 Bash: Read how somebody is told to do something
+- 11:29 Bash: Find how an order is given by somebody
+- 11:29 Bash: Check the compile
+- 11:29 Bash: Read what people have their androids do
+- 11:29 Bash: Read how they go and say it
+- 11:29 Bash: Check the compile
+- 11:29 Bash: Look at the places these will hook into
+
+**11:29** Now the buyers at the rack, the second thoughts at the frame, and what happens to somebody the door has turned away.
+- 11:30 Bash: Write buyers at the rack, tickets, the door that says no
+- 11:30 Bash: Find the names needed
+- 11:30 Bash: Put in the last names and the lamp's warning
+- 11:31 Bash: Tidy, then build and run the tests that touch the door
+- 11:31 Bash: Read the floor that draws machines
+- 11:31 Bash: Read the rest of the floor
+- 11:31 Bash: See how light is told to a machine
+- 11:31 Bash: Read my bridge file again, first half
+- 11:31 Bash: See what the sound builder has made for the game
+- 11:31 Bash: Check what the cast offers against what I use
+- 11:32 Bash: Mend the light, the first look and the hand in the bridge
+- 11:32 Bash: See what has been settled about hums, and tidy the bridge
+- 11:32 Bash: Compare the sounds asked for with those being made
+- 11:32 Bash: See how the player gives one of them an order
+- 11:32 Bash: Read how orders come from the page and from the player's words
+- 11:32 Bash: Find where steps are put in words, and where the page asks for errands
+- 11:32 Bash: Find the page with the orders for one of them
+- 11:33 Bash: Read the page's orders
+- 11:33 Bash: Let the player tell the box at the door what to say
+- 11:33 Bash: Read what the player can do with somebody who is in one
+- 11:33 Bash: Read what can be asked of one of them in talk
+- 11:33 Bash: See how a world is put away and opened in a test
+- 11:33 Bash: Check the build and how whole steps are run in tests
+- 11:34 Bash: See how a real house is put on the stage in tests
+- 11:34 Bash: See which test helpers can be shared
+- 11:34 Bash: Read the shared helpers for real houses
+- 11:34 Bash: Check the build queue
+- 11:34 Bash: See what failed in the build before this one
+- 11:34 Bash: Mend what does not compile in my file
+- 11:34 Bash: Tidy the import and look at the warnings
+- 11:34 Bash: Clear the warnings that are mine
+- 11:34 Bash: See what else goes by whom somebody wants
+- 11:36 Bash: Write the tests for customers, buyers, the lost, and old worlds
+- 11:36 Bash: Check the names my tests use
+- 11:36 Bash: Mend names, and check a few functions the tests call
+
+**11:36** Good. Now build and run again.
+- 11:36 Bash: Build again and run the tests round the door
+- 11:36 Bash: Look for a tool that draws furniture by itself
+- 11:37 Bash: Read how the game's library is built
+- 11:37 Bash: Queue the game's library, and read the order in which life is drawn
+- 11:37 Bash: Look for what has been decided about sounds in the bridge
+- 11:37 Bash: Check the builds
+- 11:37 Bash: Offer the hums to whoever plays them
+- 11:37 Bash: Read the rest of how life is drawn
+- 11:37 Bash: Pass the darkness as it is worked out already
+- 11:37 Bash: See what happens when something runs into one
+- 11:37 Bash: Look for where carts run into things
+- 11:37 Bash: Read where vehicles meet with something solid
+- 11:37 Bash: Read how a cart's blow against something is dealt with
+- 11:37 Bash: Check the builds
+- 11:38 Bash: Find where a cart meets a post
+- 11:38 Bash: Read the bang of a cart and how a signal decides
+- 11:38 Bash: A cart that did not stop for the signal
+- 11:38 Bash: See how things lie on the ground
+- 11:38 Bash: A lamp helps somebody find what is on the ground
+- 11:38 Bash: Read how the till has been built
+- 11:38 Bash: Read what the till expects from the game
+- 11:39 Bash: Let the till know how it stands, and hold on at its own second
+- 11:39 Bash: See what the text is now
+- 11:39 Bash: Put it in again, over what somebody has mended there
+- 11:39 Bash: See the newest pictures of the rigs
+- 11:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/throat/l.png
+- 11:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/throat/in.png
+- 11:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/f1.png
+- 11:39 Bash: Read what of the lamp never moves
+- 11:39 Bash: Read what of the frame never moves, and check the build
+- 11:39 Bash: Look at the present build
+- 11:40 Bash: Read what of the till never moves
+- 11:40 Bash: Fit four housings to the machines that stand on them
+- 11:40 Bash: Read how pictures are taken in the running game
+- 11:40 Bash: Read how furniture with heads is put before the camera
+- 11:40 Bash: Read how an album of pictures is taken
+- 11:40 Bash: Read how the running game is photographed
+- 11:41 Bash: A way to have one of them do something for photographs
+- 11:41 Bash: Check the build
+- 11:41 Bash: See how what flies off a machine is going to be drawn
+- 11:41 Bash: Read the draft of who draws sparks and steam
+- 11:41 Bash: See who has the say over a head beside a door
+- 11:42 Bash: Read what makes one of them do as it is told
+- 11:42 Bash: Whoever lives behind a door has the say of what is said at it
+- 11:42 Bash: The box knows whose door it is, wherever it hangs
+- 11:42 Bash: Use the same house for how the box stands, then look at the build
+- 11:43 Bash: See how the player's hands hold somebody
+- 11:43 Bash: Read how a head is given into somebody's hands
+- 11:43 Bash: See when a head has been given away, in a score
+- 11:43 Bash: She is in the machine until she is in somebody's hands
+- 11:44 Bash: Put the comment back where it belongs
+- 11:44 Bash: Look at the build again
+- 11:44 Bash: See how a piece of somebody is drawn by itself
+- 11:44 Bash: Read how the racks in the works are filled
+- 11:44 Bash: Look at the build again
+- 11:45 Bash: Count who is in without writing it down
+- 11:45 Bash: Wait a minute and look again
+- 11:46 Bash: Join the girdle to the rail, and look at the build
+- 11:47 Bash: See the first results
+- 11:48 Bash: Rename what had the name of something else
+- 11:48 Bash: Run the tests with the build there is, and build the newest meanwhile
+- 11:49 Bash: See what is new in the crate of machines
+- 11:49 Bash: See how the tests get on
+- 11:50 Bash: See what the other rigs expect of the game
+- 11:50 Bash: See how a habit reaches a face
+- 11:50 Bash: Read how a habit has hold of a face, and see the tests
+- 11:50 Bash: Lay the machine's own hold on a face under the score's
+- 11:50 Bash: Count how often one of them has been begun again, and look at the tests
+- 11:50 Bash: See what is being compiled now
+- 11:51 Bash: Queue the library again and read the bridge once more
+- 11:51 Bash: Wait, then look at tests and builds
+- 11:53 Bash: See whose errors those are, and try again a little later
+- 11:53 Bash: Read what of the post never moves
+- 11:53 Bash: Read what of the signal never moves
+- 11:53 Bash: Read what of the box and the terminal never moves
+- 11:54 Bash: Fit four more housings, and look at tests and build
+- 11:54 Bash: Read what the exact player does with heads
+- 11:54 Bash: Read the drill with heads in things
+- 11:54 Bash: Teach the exact player to put a head to work
+- 11:54 Bash: Mend the drill, wait a minute, and look
+- 11:55 Bash: See who holds the compiler
+- 11:55 Bash: See what became of the library
+- 11:55 Bash: Queue the library, and again if it fails because of somebody else
+- 11:56 Bash: Find where one of them is told what it sits in
+- 11:56 Bash: Read what a head in something is told about where it is
+- 11:56 Bash: Let a head know what it has been given to move
+- 11:56 Bash: Wait and look at the build and the tests
+- 11:58 Bash: For pictures: somebody who is there goes up and asks
+- 11:58 Bash: A machine is always told of somebody who stands before it
+- 12:00 Bash: See how far the sounds of the machines are
+- 12:00 Bash: See how a sound is asked for by its name
+- 12:00 Bash: Wait, then look at the build and the tests
+- 12:02 Bash: See what takes the processor
+- 12:02 Bash: See how long the tests took on the quieter machine
+- 12:02 Bash: Read what failed before any of my changes
+- 12:02 Bash: Read when a shop with somebody in the till is open
+- 12:02 Bash: The test is about shops that shut at night
+- 12:03 Bash: The test is about shops that shut at night, again
+- 12:03 Bash: Compare the options of the rigs with what the stage asks for
+- 12:03 Bash: Read what every rig wants to be told
+- 12:03 Bash: Read what their second numbers mean
+- 12:03 Bash: Tell each rig what it wants to know, and shut tills say so
+- 12:03 Bash: Let the photographs ask somebody who is about, and write a first album
+- 12:04 Bash: Read what of the fortune box never moves
+- 12:04 Bash: Read the last numbers, and the heap's build
+- 12:04 Bash: Read where the castings of the heap lie
+- 12:04 Bash: Fit the fortune box and the heap
+- 12:04 Bash: Smaller castings that stay above the ground; look at the build
+- 12:06 Bash: Read how a loose piece is drawn and where its own middle is
+- 12:06 Bash: Read where the joint of a loose head is, and what a part consists of
+- 12:06 Bash: Real heads on the heap that are nobody any more
+- 12:06 Bash: Read how somebody who sits in a machine is drawn
+- 12:06 Bash: See how a head's place and its doll's go together
+- 12:07 Bash: Read the rest of how heads lie
+- 12:07 Bash: See what it means to the animator to be held
+- 12:07 Bash: Heads go as the collar goes that has them by the neck
+- 12:07 Bash: Look at the builds
+- 12:08 Bash: Look at the builds
+- 12:10 Bash: Read how it is worked out where everybody sits meanwhile
+- 12:10 Bash: Work out where all of them sit at once
+- 12:10 Bash: Look at the builds and tests
+- 12:12 Bash: Run six of my own tests in one process
+- 12:14 Bash: See whether the library is being built
+- 12:14 Bash: See how my six tests get on
+- 12:16 Bash: Wait for my tests and the library
+- 12:18 Bash: Check the housings' sizes, joints and room for heads without a compiler
+- 12:19 Bash: Join the rack's collar bones to its spine, and check the rest
+- 12:19 Bash: Check the rest of the housings
+- 12:19 Bash: Let the castings lie on the ground, and check once more
+- 12:19 Bash: Wait for the tests
+- 12:21 Bash: Wait for library and tests
+- 12:23 Bash: Find what else writes the count of a step
+- 12:23 Bash: See what takes a step away from somebody
+- 12:24 Bash: See why nobody was sent to the post
+- 12:24 Bash: Read the three ways of standing before one
+- 12:24 Bash: Nobody pays twice because a dog has barked
+- 12:24 Bash: Read why the third failed, and what the library says
+- 12:25 Bash: Mend the bridge's imports and the test of the widest head
+- 12:25 Bash: Check the last names the bridge uses
+- 12:26 Bash: Look at the light of a heap now and then only, and see the queue
+- 12:26 Bash: Queue the library and my own tests again
+- 12:26 Bash: Read the changed functions once more
+- 12:26 Bash: Count who has come forward, and do not trust the clock's last figure
+- 12:26 Bash: See what others have handed in
+- 12:26 Bash: See what the rigs have written for their heads to say
+- 12:27 Bash: See where words are chosen, and what the rigs have written
+- 12:27 Bash: Let them say what has been written for them
+- 12:27 Bash: Look at the build
+- 12:29 Bash: See whether it gets through
+- 12:30 Bash: See in whose files the errors are
+- 12:31 Bash: See what others have changed in files I work in
+- 12:31 Bash: A helper that asks again as long as somebody else is in the middle of something
+- 12:31 Bash: See who draws the works and its air by now
+- 12:31 Bash: Read what a machine has to tell the air
+- 12:31 Bash: See where the build and the library have got to
+- 12:31 Bash: Read the rest of what the air wants to be told
+- 12:32 Bash: Read my own drawing of the heads again, to see where the air goes in
+- 12:32 Bash: See in what order the frame is drawn, and where the air begins and ends
+- 12:32 Bash: Look at the builds and at what the makers of the rigs have finished
+- 12:32 Bash: See the order of the frame and what flashes light up
+- 12:32 Bash: See which rigs have lamps of their own
+- 12:32 Bash: See what the heads' rigs let go into the air
+- 12:32 Bash: See how the hall tells the air about a machine
+- 12:32 Bash: Let the sparks and the lamps of the heads be seen
+- 12:32 Bash: Keep the lamps burning between two pictures of the machine
+- 12:32 Bash: Look whether the library builds, and who plays the hums
+- 12:33 Bash: Read who plays the sounds of the machines
+- 12:33 Bash: See which hums there are for the heads, and by what name
+- 12:33 Bash: Read how the works tells what is to be heard
+- 12:33 Bash: Read how sounds find their player
+- 12:33 Bash: Read the ear that the sound builder has made
+- 12:33 Bash: See the builds again, and how the game asks for the sounds
+- 12:34 Bash: Listen to the heads' machines with the ear that has been made for that
+- 12:34 Bash: Tidy that up, and look how the library is getting on
+- 12:34 Bash: See whether the others have mended their files yet
+- 12:34 Bash: Read the errors that are near my files
+- 12:34 Bash: Read how the bell is built, to fit its foot under it
+- 12:34 Bash: Read my foot of the bell, and see which pictures of the bell there are
+- 12:35 Bash: Read the tools the housings are made with, and what a mirror is made of
+- 12:35 Bash: Look at the builds
+- 12:35 Bash: See what a looking-glass is made of here
+- 12:35 Bash: See which pictures the makers of the rigs have taken
+- 12:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/sb.png
+- 12:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/q_heap.png
+- 12:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/q_niche.png
+- 12:36 Bash: Fit the foot of the bell to its machine
+- 12:36 Bash: Check the bell's foot along with the others
+- 12:36 Bash: Look at the builds
+- 12:36 Bash: See whether the picture tool can write a machine's shape to a file
+- 12:36 Bash: See how the copies differ, to put one together with all eleven rigs
+- 12:37 Bash: See how to get the shape of a machine at rest
+- 12:37 Bash: Put a small copy together with all eleven heads' machines
+- 12:37 Bash: Build a small tool that writes the machines' shapes to files
+- 12:39 Bash: Write a comparison of each foot with its machine, seen from six sides
+- 12:39 Bash: Look at my small build and at the large ones
+- 12:41 Bash: Read the last of these errors
+- 12:41 Bash: Wait a little, and look again
+- 12:42 Bash: Read the design's section on the door in the simulation again
+- 12:42 Bash: Read my own file again from the beginning
+- 12:42 Bash: Go on reading it
+- 12:42 Bash: Go on reading it
+- 12:42 Bash: Go on reading it
+- 12:42 Bash: Look at the builds
+- 12:42 Bash: Go on reading it
+- 12:42 Bash: Go on reading it
+- 12:42 Bash: Look at the builds
+- 12:43 Bash: Check which topics the machines let their heads speak on
+- 12:43 Bash: Read what the makers have written for them to say
+- 12:43 Bash: Read what the makers have written for the other machines
+- 12:43 Bash: See what the tests compare when somebody has been answered
+- 12:43 Bash: Look at which way a curve goes, and at who speaks when in the newest machines
+- 12:43 Bash: Read the tests that compare what is said
+- 12:44 Bash: See what the figures mean that go with the answers
+
+**12:44** Now the asides: what whoever built the machines has written for their heads, said after what is so, and never against it.
+- 12:44 Bash: Let them say something of their own after what is so
+- 12:44 Bash: Look at the builds
+- 12:44 Bash: Look for other places where such a sentence is compared, and at who is in the middle of what
+- 12:44 Bash: Look at the small build
+- 12:46 Bash: Read how an album of things is taken
+- 12:46 Bash: Read the rest of it
+- 12:46 Bash: Write an album of all eleven, and look at the builds
+- 12:46 Bash: Wait for the small build
+- 12:48 Bash: See which errors are left, and who is waiting
+- 12:48 Bash: See whether that has been mended in the tree
+- 12:48 Bash: Wait again
+- 12:50 Bash: See whose errors those are, and ask again as long as need be
+- 12:50 Bash: Read the design of the eleven once more, for what the simulation owes them
+- 12:50 Bash: Look at the builds, and at the table at the end of the design
+- 12:50 Bash: See by which ways each of these can come about
+- 12:50 Bash: Read what the player's hand does to each of them
+- 12:50 Bash: Look at the builds
+- 12:50 Bash: Write out the shapes, and compare the first four with their feet
+- 12:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/door/fit_a.png
+- 12:53 Bash: Read what the frame ought to have for a back, and compare the others
+- 12:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/door/fit_b.png
+- 12:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/door/fit_c.png
+- 12:55 Bash: Compare the legs over the heap with mine
+- 12:55 Bash: Look at the builds
+- 12:55 Bash: Read where the legs over the heap stand now
+- 12:55 Bash: Measure the legs of both
+- 12:55 Bash: See whether somebody else has worked on the feet
+- 12:56 Bash: Check the feet once more with the refitted heap
+- 12:56 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/door/fit_d.png
+- 12:57 Bash: Look at the builds
+- 12:57 Bash: See who goes to a door in the course of a day
+- 12:57 Bash: Read how a day's errand becomes steps
+- 12:57 Bash: See how somebody knocks who is out on an errand
+- 12:57 Bash: Look at the builds
+- 12:57 Bash: See how customers and visitors have it
+- 12:57 Bash: Whoever is sent to somebody's door rings the box there, and pays at the till
+- 12:58 Bash: Whoever has been sent has somebody else's money; and look at the builds
+- 12:59 Bash: See whether whoever owns that file is about it
+- 12:59 Bash: Add the one arm that keeps everybody's build from going on
+- 12:59 Bash: Read the rest of my drawing of the heads again
+- 12:59 Bash: See that my part of the cast is still as I left it
+- 12:59 Bash: Look at the builds
+- 13:00 Bash: See whether that has been mended
+- 13:00 Bash: See what is missing there, and who is about it
+- 13:00 Bash: Look for the end of that match, and for its owner
+- 13:00 Bash: See what its owner is about at this moment
+- 13:01 Bash: Add the one missing case, which nobody can compile without
+- 13:01 Bash: Look at the builds
+- 13:03 Bash: See who has given two things the same name
+- 13:03 Bash: Do not let every crossing talk all day long
+- 13:03 Bash: Look at the builds
+- 13:05 Bash: See which of the two builds that is
+- 13:05 Bash: Read how a head in one of the machines is drawn now
+- 13:06 Bash: Write a small list of when each machine has done what it is asked
+- 13:08 Bash: See what is asked of the looks of furniture
+- 13:08 Bash: Read when two faces are said to fight
+- 13:08 Bash: See whether any two faces of the feet lie in one plane
+- 13:08 Bash: Mend that, and list when each machine has done what it is asked
+- 13:09 Bash: Let going quiet and coming on count as done, and see who holds on to whom
+- 13:09 Bash: Find where somebody is taken out, to let the till hold on to a sleeve
+- 13:09 Bash: See what somebody else has added to my file
+- 13:09 Bash: Read what has been added there
+- 13:09 Bash: Let the till have somebody by the sleeve whom it does not trust
+- 13:09 Bash: Lay out the project folder beforehand, so that nothing has to be imported again
+- 13:10 Bash: Wait for the build of the tests
+- 13:11 Bash: See how far the library has got
+- 13:11 Bash: Check the names I use against what they are now
+- 13:11 Bash: Read how the floor draws and shades its machines now
+- 13:11 Bash: Wait for the library's core
+- 13:13 Bash: See whether that one is being mended
+- 13:13 Bash: Look for a name that is not used any more, and wait a little
+- 13:14 Bash: Wait for the build of the tests
+- 13:16 Bash: See whether that is mended, and who is waiting
+- 13:16 Bash: Mend the one line of a test that keeps everybody waiting
+- 13:16 Bash: Wait for the library
+- 13:26 Bash: Wait for the library
+- 13:36 Bash: See whether those two have been mended in the tree
+- 13:36 Bash: Read whether the second is mended as well
+- 13:36 Bash: Read when a lamp is lit and what a signal decides
+- 13:36 Bash: Wait for the tests' build
+- 13:37 Bash: See how a head's voice is made
+- 13:37 Bash: See what makes a voice high or low
+- 13:37 Bash: Let a voice go thin while somebody is being taken out
+- 13:38 Bash: Wait for either of the two builds
+- 13:47 Bash: Read what the last rounds have failed over
+- 13:47 Bash: See whether that one is mended in the tree
+- 13:47 Bash: Wait for the library
+- 13:57 Bash: Wait for the bridge

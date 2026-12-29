@@ -1,0 +1,259 @@
+diff --git a/rust/crates/bloom_mill/examples/mill.rs b/rust/crates/bloom_mill/examples/mill.rs
+index e868139..799fc0e 100644
+--- a/rust/crates/bloom_mill/examples/mill.rs
++++ b/rust/crates/bloom_mill/examples/mill.rs
+@@ -4,6 +4,7 @@
+ //!   (a limb that lies there from the beginning, a head, somebody who is a block already: see `Score::limb`, `Score::block`)
+ //!   mill one <station> out.png [option=0|name] [seed=1] [t=0.5,2,4 | n=6] [size=620x520] [cols=3] [yaw=30] [pitch=10] [far=8] [high=2] [fov=45] [at=x,y,z]
+ //!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [crew=fem,basic,..: whoever is in it besides] [many=255] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=works|plain|mill] [user=1 ux= uz= walk=] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
++//!            [things=bag,letter,key,..: what they have about them, by the names in `station::COMMON`] [to=1,3,..: where each of it is to go] [in=2,3,..: where they have it, `station::from`] [dear=0,200,..]
+ //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
+ //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
+ //!   mill line out.png way=rail|chute|cups|pipe
+@@ -17,7 +18,7 @@
+ //! Without `t` it is shown at `n` moments from beginning to end. Dolls are real androids; `cargo run -p bloom_core --example doll -- folder` writes them, and
+ //! they are looked for in `$DOLLS`.
+ 
+-use bloom_mill::body::{Body, Figure, Held};
++use bloom_mill::body::{boxy, Body, Figure, Held, Vert4};
+ use bloom_mill::doll::Doll;
+ use bloom_mill::draw::*;
+ use bloom_mill::rig::{Frame, Pose, Rig, Spot};
+@@ -159,6 +160,31 @@ fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
+ fn mind(n: &dyn Fn(&str, f32) -> f32) -> Mind {
+     Mind { tag: n("tag", 240.0), since: n("since", 0.0), stare: n("stared", 0.0), there: n("there", 1.0) > 0.5, on: n("on", 1.0) > 0.5, glad: n("glad", 0.0), fear: n("fear", 0.1), cross: n("cross", 0.0), mute: n("mute", 0.0), pain: n("pain", 0.0), talk: n("talk", 0.0), size: Vec3::new(0.36, 0.38, 0.37), class: n("class", 2.0) as u8, gaze: Some(Vec3::new(1.5, 1.6, -5.0)) }
+ }
++/// A thing somebody has about them, as large as it is and of its sort, about its middle: the real ones are only to be had in the game.
++fn stand_in(v: &mut Vec<Vert4>, q: &station::Thing, x: Affine3A) {
++    use station::sort;
++    let s = Vec3::from(q.size).max(Vec3::splat(0.004));
++    // (so far from the middle, so large, as shares of the whole)
++    let mut bit = |at: [f32; 3], k: [f32; 3], c: [u8; 3]| boxy(v, x * Affine3A::from_translation(Vec3::from(at) * s), Vec3::from(k) * s, c);
++    let small = s.max_element() < 0.12;
++    match q.sort {
++        sort::PAPER => { bit([0.0; 3], [1.0; 3], [226, 218, 196]); bit([-0.1, 0.6, -0.2], [0.6, 0.3, 0.08], [96, 84, 92]); bit([-0.1, 0.6, 0.0], [0.6, 0.3, 0.08], [96, 84, 92]); bit([0.0, 0.6, 0.2], [0.4, 0.3, 0.08], [96, 84, 92]); }
++        sort::MONEY => for (i, (a, b)) in [(-0.3f32, -0.1f32), (0.25, 0.2), (0.0, -0.3), (0.1, 0.1)].into_iter().enumerate() { bit([a, -0.35 + 0.22 * i as f32, b], [0.42, 0.2, 0.42], if i % 2 == 0 { [214, 176, 82] } else { [186, 178, 164] }); },
++        // (whatever is long is a key: a ring, a stem, a bit; whatever is not is a watch)
++        sort::TRINKET if s.y > s.x * 2.0 => { bit([0.0, 0.38, 0.0], [1.0, 0.24, 1.0], [198, 160, 72]); bit([0.0, -0.05, 0.0], [0.3, 0.9, 0.8], [198, 160, 72]); bit([0.32, -0.36, 0.0], [0.5, 0.2, 0.8], [198, 160, 72]); }
++        sort::TRINKET => { bit([0.0; 3], [1.0; 3], [204, 170, 84]); bit([0.0, 0.0, -0.45], [0.74, 0.74, 0.2], [236, 232, 214]); bit([0.0, 0.1, -0.58], [0.08, 0.4, 0.1], [20, 20, 24]); }
++        sort::TOOL | sort::WEAPON => { bit([0.0, -0.18, 0.0], [0.34, 0.64, 0.6], [96, 62, 36]); bit([0.0, 0.32, 0.0], [1.0, 0.36, 1.0], [150, 154, 160]); }
++        sort::FOOD => { bit([0.0; 3], [1.0; 3], if small { [176, 40, 30] } else { [172, 116, 58] }); if small { bit([0.0, 0.6, 0.0], [0.1, 0.3, 0.1], [70, 50, 30]); } }
++        sort::BOTTLE => { bit([0.0, -0.15, 0.0], [1.0, 0.7, 1.0], [34, 74, 54]); bit([0.0, 0.32, 0.0], [0.42, 0.36, 0.42], [34, 74, 54]); bit([0.0, -0.15, -0.5], [0.7, 0.3, 0.04], [214, 200, 160]); }
++        sort::CLOTH => { bit([0.0, -0.25, 0.0], [1.0, 0.5, 1.0], [140, 44, 40]); bit([0.03, 0.25, 0.02], [0.94, 0.5, 0.94], [160, 58, 50]); }
++        sort::BOOK => { bit([0.0; 3], [1.0; 3], [60, 78, 104]); bit([0.03, 0.0, 0.0], [0.98, 0.7, 0.96], [222, 212, 186]); }
++        sort::PART => { bit([0.0, 0.3, 0.0], [0.8, 0.4, 0.8], [214, 209, 203]); bit([0.0, 0.06, 0.0], [0.5, 0.12, 0.5], [52, 49, 50]); bit([0.0, -0.18, 0.0], [0.7, 0.38, 0.7], [214, 209, 203]); bit([0.0, -0.43, 0.0], [0.6, 0.14, 0.4], [52, 49, 50]); }
++        sort::SOMEBODY => { bit([0.0; 3], [0.9, 0.9, 0.9], [214, 209, 203]); bit([0.0, 0.3, 0.05], [1.0, 0.42, 1.0], [90, 60, 40]); for a in [-0.2f32, 0.2] { bit([a, -0.05, -0.46], [0.16, 0.2, 0.04], [120, 226, 255]); } }
++        sort::BAG => { bit([0.0, -0.15, 0.0], [1.0, 0.7, 1.0], [104, 68, 40]); bit([0.0, 0.05, -0.45], [1.02, 0.35, 0.14], [82, 52, 30]); }
++        _ if q.mass > 8.0 => { bit([0.0, -0.05, 0.0], [1.0, 0.8, 1.0], [172, 150, 108]); bit([0.0, 0.38, 0.0], [0.5, 0.12, 0.5], [120, 100, 70]); bit([0.0, 0.46, 0.0], [0.7, 0.08, 0.7], [172, 150, 108]); }
++        _ => bit([0.0; 3], [1.0; 3], [112, 104, 98]),
++    }
++}
+ /// One moment of it. `fine`: drawn at twice the size first.
+ #[allow(clippy::too_many_arguments)]
+ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, room: &Room, nobody: bool, fine: bool) -> (Picture, f32) {
+@@ -210,6 +236,13 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
+             match doll { Some(d) => dolls.push(d.rig(&b, None)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&b)) }
+         }
+     }
++    // what they had about them, for as long as there is anything to be seen of it
++    if st.score.is_some() {
++        for (i, x) in f.things.iter().enumerate().filter(|(i, _)| p.things[*i].grow > 0.05) {
++            let Some(q) = st.job.things.get(i).filter(|q| q.there()) else { continue };
++            if st.score.as_ref().and_then(|s| s.part_of(i as u8, t)).is_none() { stand_in(&mut loose, q, *x); }
++        }
++    }
+     // whoever is a head in it sits where its collar is just now
+     let seated = if held.is_empty() || st.score.is_none() { st.company(&f, &[], t) } else { who.clone() };
+     for (i, d) in st.heads.iter().enumerate().filter(|_| st.make.sort == Sort::Head) {
+@@ -286,7 +319,10 @@ fn main() {
+             figure.has = n("has", 63.0) as u8;
+             // (by its number or by its name)
+             let option = o.get("option").map_or(0, |v| v.parse().ok().or_else(|| m.option(v)).unwrap_or_else(|| panic!("{} has no {v:?}", m.id)));
+-            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32 };
++            let mut things = [station::Thing::default(); station::THINGS];
++            for (q, w) in things.iter_mut().zip(o.get("things").copied().unwrap_or("").split(',')) { *q = station::Thing::common(w); }
++            for (i, q) in things.iter_mut().enumerate() { (q.to, q.from, q.dear) = (at(i)("to", 1.0) as u8, at(i)("in", 0.0) as u8, at(i)("dear", 0.0) as u8); }
++            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things };
+             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
+             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
+             let (lo, hi) = rig.bounds();
+@@ -393,7 +429,7 @@ fn main() {
+             let rig = m.rig(&spec);
+             let seed = n("seed", 0.0) as u64;
+             let fig = Figure { has: [63, 63, 0b001111, 0b000011][seed as usize & 3], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize & 3]) };
+-            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), ..Default::default() });
++            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), things: check::about_them(seed), ..Default::default() });
+             let k = rig.arm(o.get("arm").copied().unwrap_or("left"));
+             let (a, b) = (n("from", 0.0), n("to", 1.0));
+             let mut t = a;
+diff --git a/rust/crates/bloom_mill/src/check.rs b/rust/crates/bloom_mill/src/check.rs
+index 96a7efb..8a4553e 100644
+--- a/rust/crates/bloom_mill/src/check.rs
++++ b/rust/crates/bloom_mill/src/check.rs
+@@ -5,7 +5,7 @@ use crate::body::{Body, Figure, Held, Part, J, WHOLE};
+ use crate::kit::{Id, BASE};
+ use crate::rig::{Frame, Pose, Rig};
+ use crate::score::{Deed, Score, What};
+-use crate::station::{Job, Make, Now, Spec};
++use crate::station::{from, Job, Make, Now, Spec, Thing, THINGS};
+ use glam::Vec3;
+ 
+ /// Whoever is there when a machine runs on heads, in the order in which a score knows them: the heads by place, held as it has them or upright in their collars; and after them whoever
+@@ -131,6 +131,19 @@ fn heads(m: &Make, rig: &Rig, f: &Frame, who: &[Body], said: &str) -> Vec<String
+     bad
+ }
+ 
++/// What four sorts of people have about them, for whatever takes it off them: one thing in the hand; as much as there is room for, from a needle to a sack; nothing at all; three things that
++/// are hard to hold.
++pub fn about_them(seed: u64) -> [Thing; THINGS] {
++    let v: &[(&str, u8, u8)] = match seed % 4 {
++        0 => &[("key", from::HAND_R, 200)],
++        1 => &[("bag", from::NOWHERE, 90), ("loaf", from::BAG, 10), ("needle", from::POCKET_L, 40), ("sack", from::BAG, 20), ("watch", from::POCKET_R, 220), ("letter", from::LINING, 250), ("coins", from::POCKET_R, 60), ("head", from::BAG, 255)],
++        2 => &[],
++        _ => &[("sack", from::HAND_L, 30), ("letter", from::FIST, 250), ("rifle", from::HAND_R, 120)],
++    };
++    let mut out = [Thing::default(); THINGS];
++    for (q, (name, from, dear)) in out.iter_mut().zip(v) { *q = Thing { to: 1, from: *from, dear: *dear, ..Thing::common(name) }; }
++    out
++}
+ /// Everything that is wrong with a station, in words.
+ pub fn station(m: &Make) -> Vec<String> {
+     looked_at(m, &[0, 1, 2, 3], 1.0)
+@@ -156,7 +169,7 @@ fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
+         let one = [o as u64 % 4];
+         for seed in if seeds.is_empty() { &one[..] } else { seeds }.iter().copied() {
+             let fig = Figure { has: [WHOLE, WHOLE, 0b001111, 0b000011][seed as usize], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize]) };
+-            let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), ..Default::default() };
++            let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), things: about_them(seed), ..Default::default() };
+             let s = (m.score)(&rig, &spec, &j);
+             if !(0.5..=600.0).contains(&s.long) { bad.push(format!("{name}, {seed}: it takes {:.1} s", s.long)); }
+             if s.cues.windows(2).any(|w| w[0].t > w[1].t) { bad.push(format!("{name}, {seed}: its cues are not in order (`done` was not said)")); }
+diff --git a/rust/crates/bloom_mill/src/score.rs b/rust/crates/bloom_mill/src/score.rs
+index 059660e..597197b 100644
+--- a/rust/crates/bloom_mill/src/score.rs
++++ b/rust/crates/bloom_mill/src/score.rs
+@@ -211,6 +211,8 @@ pub enum Deed {
+     /// a part is drawn apart from them on its wires, and is the n-th thing from now on, but it is still theirs: it feels and does what they want, and can be put back
+     /// ([`Deed::Fit`]) or taken for good ([`Deed::Off`], the same number). It bends as if it were on; all of it stands where the thing does
+     Loose(Part, u8),
++    /// the n-th of the things they had about them (`Job::things`) is not theirs any more: from now on it is wherever the score has it. 255: whatever there is left of them, all at once
++    Take(u8),
+ }
+ /// Who may say something at that moment, and about what: the game finds the words.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+diff --git a/rust/crates/bloom_mill/src/station/mod.rs b/rust/crates/bloom_mill/src/station/mod.rs
+index 2e489a7..e32ba04 100644
+--- a/rust/crates/bloom_mill/src/station/mod.rs
++++ b/rust/crates/bloom_mill/src/station/mod.rs
+@@ -222,6 +222,102 @@ pub struct Now {
+     pub state: f32,
+ }
+ 
++/// What sort of thing somebody has about them, for whatever takes things off people: a word in [`Thing::sort`]. New ones at the end.
++pub mod sort {
++    pub const NOTHING: u8 = 0;
++    pub const PAPER: u8 = 1;
++    pub const MONEY: u8 = 2;
++    /// keys, thimbles, medals, a watch: small, and it shines
++    pub const TRINKET: u8 = 3;
++    pub const TOOL: u8 = 4;
++    pub const FOOD: u8 = 5;
++    pub const BOTTLE: u8 = 6;
++    pub const CLOTH: u8 = 7;
++    pub const BOOK: u8 = 8;
++    pub const WEAPON: u8 = 9;
++    /// an arm, a leg, a trunk that was in the bag
++    pub const PART: u8 = 10;
++    /// a head that was in the bag: that is somebody
++    pub const SOMEBODY: u8 = 11;
++    /// ore, planks, seeds: whatever comes by the piece
++    pub const STUFF: u8 = 12;
++    /// the bag it was all in
++    pub const BAG: u8 = 13;
++}
++/// So many things a machine can take off somebody one after another. If there are more, what is over goes with the last of them.
++pub const THINGS: usize = 8;
++/// A thing somebody has about them, as far as a machine has to know it: how large it is, and what becomes of it. The game knows which it is, and draws it.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
++#[serde(default)]
++pub struct Thing {
++    /// how wide, high and deep, metres
++    pub size: [f32; 3],
++    /// kilos
++    pub mass: f32,
++    /// what sort ([`sort`]); 0: there is no such thing
++    pub sort: u8,
++    /// where it is to go from here: the machine that judges it says what the numbers mean
++    pub to: u8,
++    /// where they have it ([`from`])
++    pub from: u8,
++    /// how much they mind that it goes: 0 not at all .. 255 they would rather go themselves
++    pub dear: u8,
++}
++/// Where somebody has a thing about them: a word in [`Thing::from`]. New ones at the end.
++pub mod from {
++    /// nobody has said; whoever takes it thinks of a place
++    pub const NOWHERE: u8 = 0;
++    pub const HAND_L: u8 = 1;
++    pub const HAND_R: u8 = 2;
++    /// in the bag. (The bag itself is known by its [`super::sort::BAG`])
++    pub const BAG: u8 = 3;
++    pub const POCKET_L: u8 = 4;
++    pub const POCKET_R: u8 = 5;
++    /// behind a hatch in their casing: between the shoulder blades, in a forearm, in a shin
++    pub const BACK: u8 = 6;
++    pub const ARM_L: u8 = 7;
++    pub const ARM_R: u8 = 8;
++    pub const SHIN_L: u8 = 9;
++    pub const SHIN_R: u8 = 10;
++    /// sewn in somewhere
++    pub const LINING: u8 = 11;
++    /// shut up in a fist
++    pub const FIST: u8 = 12;
++}
++/// A few that everybody knows, for trying a machine out: what they are called, how large, how heavy and of what sort they are.
++pub const COMMON: &[(&str, [f32; 3], f32, u8)] = &[
++    ("letter", [0.16, 0.003, 0.11], 0.01, sort::PAPER),
++    ("photo", [0.09, 0.002, 0.13], 0.005, sort::PAPER),
++    ("coins", [0.07, 0.03, 0.07], 0.3, sort::MONEY),
++    ("needle", [0.003, 0.06, 0.003], 0.001, sort::TRINKET),
++    ("key", [0.03, 0.09, 0.008], 0.03, sort::TRINKET),
++    ("watch", [0.05, 0.05, 0.015], 0.08, sort::TRINKET),
++    ("hammer", [0.12, 0.34, 0.04], 1.1, sort::TOOL),
++    ("spanner", [0.06, 0.24, 0.02], 0.5, sort::TOOL),
++    ("loaf", [0.24, 0.12, 0.12], 0.7, sort::FOOD),
++    ("apple", [0.08, 0.08, 0.08], 0.15, sort::FOOD),
++    ("bottle", [0.08, 0.28, 0.08], 0.9, sort::BOTTLE),
++    ("scarf", [0.26, 0.05, 0.20], 0.2, sort::CLOTH),
++    ("book", [0.15, 0.04, 0.21], 0.5, sort::BOOK),
++    ("knife", [0.03, 0.24, 0.02], 0.2, sort::WEAPON),
++    ("rifle", [0.08, 1.10, 0.20], 4.0, sort::WEAPON),
++    ("arm", [0.14, 0.66, 0.14], 4.5, sort::PART),
++    ("head", [0.26, 0.30, 0.26], 5.0, sort::SOMEBODY),
++    ("sack", [0.42, 0.60, 0.28], 24.0, sort::STUFF),
++    ("ore", [0.16, 0.14, 0.15], 3.0, sort::STUFF),
++    ("bag", [0.38, 0.44, 0.18], 1.2, sort::BAG),
++];
++impl Thing {
++    /// One of [`COMMON`], by its name; nothing, if there is none that is called that.
++    pub fn common(name: &str) -> Thing {
++        COMMON.iter().find(|c| c.0 == name).map_or(Thing::default(), |c| Thing { size: c.1, mass: c.2, sort: c.3, ..Default::default() })
++    }
++    /// Is there such a thing?
++    pub fn there(&self) -> bool {
++        self.sort != sort::NOTHING
++    }
++}
++
+ /// What is asked of it, of whom. (It is written down with a job that is going on: a new number in here needs no more than a default.)
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+ #[serde(default)]
+@@ -251,6 +347,8 @@ pub struct Job {
+     pub mind: Mind,
+     /// another number of its own: which card, which class, which direction
+     pub kind: u8,
++    /// what they have about them, or what lies there to be judged: the n-th of them is the n-th thing of the score ([`crate::score::Deed::Take`])
++    pub things: [Thing; THINGS],
+ }
+ 
+ /// How whoever says something is made: the victims' tempers, and the hands'.

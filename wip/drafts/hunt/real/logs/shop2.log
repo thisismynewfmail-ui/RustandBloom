@@ -1,0 +1,268 @@
+Initialize godot-rust (API v4.6.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan Debug Report: object - 94001698424768
+Searching for implicit layer manifest files
+Vulkan Debug Report: object - 94001698424768
+   In following locations:
+Vulkan Debug Report: object - 94001698424768
+      /tmp/claude-0/s/988394540130/scratchpad/real/home/.config/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /etc/xdg/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /etc/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /tmp/claude-0/s/988394540130/scratchpad/play_hunt_real/data/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /usr/local/share/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /usr/share/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /root/.nix-profile/share/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /nix/var/nix/profiles/default/share/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+   Found the following files:
+Vulkan Debug Report: object - 94001698424768
+      /etc/vulkan/implicit_layer.d/swiftshader-any-chromium.json
+Vulkan Debug Report: object - 94001698424768
+      /usr/share/vulkan/implicit_layer.d/VkLayer_MESA_device_select.json
+Vulkan Debug Report: object - 94001698424768
+Found manifest file /etc/vulkan/implicit_layer.d/swiftshader-any-chromium.json (file version 1.1.2)
+Vulkan Debug Report: object - 94001698424768
+Layer "VK_LAYER_SANDBOX_swiftshader_any_chromium" using deprecated 'vkGetInstanceProcAddr' tag which was deprecated starting with JSON file version 1.1.0. The new vkNegotiateLoaderLayerInterfaceVersion function is preferred, though for compatibility reasons it may be desirable to continue using the deprecated tag.
+Vulkan Debug Report: object - 94001698424768
+Found manifest file /usr/share/vulkan/implicit_layer.d/VkLayer_MESA_device_select.json (file version 1.0.0)
+Vulkan Debug Report: object - 94001698424768
+Searching for explicit layer manifest files
+Vulkan Debug Report: object - 94001698424768
+   In following locations:
+Vulkan Debug Report: object - 94001698424768
+      /tmp/claude-0/s/988394540130/scratchpad/real/home/.config/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /etc/xdg/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /etc/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /tmp/claude-0/s/988394540130/scratchpad/play_hunt_real/data/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /usr/local/share/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /usr/share/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /root/.nix-profile/share/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+      /nix/var/nix/profiles/default/share/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94001698424768
+   Found the following files:
+Vulkan Debug Report: object - 94001698424768
+      /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
+Vulkan Debug Report: object - 94001698424768
+      /usr/share/vulkan/explicit_layer.d/VkLayer_MESA_overlay.json
+Vulkan Debug Report: object - 94001698424768
+      /usr/share/vulkan/explicit_layer.d/VkLayer_INTEL_nullhw.json
+Vulkan Debug Report: object - 94001698424768
+Found manifest file /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json (file version 1.2.0)
+Vulkan Debug Report: object - 94001698424768
+Found manifest file /usr/share/vulkan/explicit_layer.d/VkLayer_MESA_overlay.json (file version 1.0.0)
+Vulkan Debug Report: object - 94001698424768
+Found manifest file /usr/share/vulkan/explicit_layer.d/VkLayer_INTEL_nullhw.json (file version 1.0.0)
+Vulkan Debug Report: object - 94001698424768
+Searching for driver manifest files
+Vulkan Debug Report: object - 94001698424768
+   In following locations:
+Vulkan Debug Report: object - 94001698424768
+      /usr/share/vulkan/icd.d/lvp_icd.json
+Vulkan Debug Report: object - 94001698424768
+   Found the following files:
+Vulkan Debug Report: object - 94001698424768
+      /usr/share/vulkan/icd.d/lvp_icd.json
+Vulkan Debug Report: object - 94001698424768
+Found ICD manifest file /usr/share/vulkan/icd.d/lvp_icd.json, version 1.0.1
+Vulkan Debug Report: object - 94001698424768
+Searching for ICD drivers named libvulkan_lvp.so
+Vulkan Debug Report: object - 94001698424768
+Loading layer library libVkLayer_khronos_validation.so
+Vulkan Debug Report: object - 94001698424768
+Insert instance layer "VK_LAYER_KHRONOS_validation" (libVkLayer_khronos_validation.so)
+Vulkan Debug Report: object - 94001698424768
+Loading layer library libVkLayer_MESA_device_select.so
+Vulkan Debug Report: object - 94001698424768
+Insert instance layer "VK_LAYER_MESA_device_select" (libVkLayer_MESA_device_select.so)
+Vulkan Debug Report: object - 94001698424768
+vkCreateInstance layer callstack setup to:
+Vulkan Debug Report: object - 94001698424768
+   <Application>
+Vulkan Debug Report: object - 94001698424768
+     ||
+Vulkan Debug Report: object - 94001698424768
+   <Loader>
+Vulkan Debug Report: object - 94001698424768
+     ||
+Vulkan Debug Report: object - 94001698424768
+   VK_LAYER_MESA_device_select
+Vulkan Debug Report: object - 94001698424768
+           Type: Implicit
+Vulkan Debug Report: object - 94001698424768
+               Disable Env Var:  NODEVICE_SELECT
+Vulkan Debug Report: object - 94001698424768
+           Manifest: /usr/share/vulkan/implicit_layer.d/VkLayer_MESA_device_select.json
+Vulkan Debug Report: object - 94001698424768
+           Library:  libVkLayer_MESA_device_select.so
+Vulkan Debug Report: object - 94001698424768
+     ||
+Vulkan Debug Report: object - 94001698424768
+   VK_LAYER_KHRONOS_validation
+Vulkan Debug Report: object - 94001698424768
+           Type: Explicit
+Vulkan Debug Report: object - 94001698424768
+           Manifest: /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
+Vulkan Debug Report: object - 94001698424768
+           Library:  libVkLayer_khronos_validation.so
+Vulkan Debug Report: object - 94001698424768
+     ||
+Vulkan Debug Report: object - 94001698424768
+   <Drivers>
+Vulkan Debug Report: object - 94001698424768
+Validation Information: [ WARNING-CreateInstance-status-message ] Object 0: handle = 0x557e79d7c7c0, type = VK_OBJECT_TYPE_INSTANCE; | MessageID = 0x23dfd876 | vkCreateInstance():  Khronos Validation Layer Active:
+    Settings File: None. Default location is /tmp/claude-0/s/988394540130/scratchpad/play_hunt_real/godot\vk_layer_settings.txt.
+    Current Enables: None.
+    Current Disables: None.
+
+Vulkan Debug Report: object - 94001698424768
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94001698424768
+     Original order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94001698424768
+     Sorted order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94001698424768
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94001698424768
+     Original order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94001698424768
+     Sorted order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94001698424768
+Copying old device 0 into new device 0
+Vulkan Debug Report: object - 94001698424768
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94001698424768
+     Original order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94001698424768
+     Sorted order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94001698424768
+Copying old device 0 into new device 0
+Vulkan Debug Report: object - 94001698424768
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94001698424768
+     Original order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94001698424768
+     Sorted order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94001698424768
+Copying old device 0 into new device 0
+Vulkan Debug Report: object - 94001698424768
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94001698424768
+     Original order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94001698424768
+     Sorted order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94001698424768
+Copying old device 0 into new device 0
+Vulkan Debug Report: object - 94001698424768
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94001698424768
+     Original order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94001698424768
+     Sorted order:
+Vulkan Debug Report: object - 94001698424768
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94001698424768
+Copying old device 0 into new device 0
+Vulkan Debug Report: object - 94001698424768
+Inserted device layer "VK_LAYER_KHRONOS_validation" (libVkLayer_khronos_validation.so)
+Vulkan Debug Report: object - 94001698424768
+Failed to find vkGetDeviceProcAddr in layer "libVkLayer_MESA_device_select.so"
+Vulkan Debug Report: object - 94001698424768
+vkCreateDevice layer callstack setup to:
+Vulkan Debug Report: object - 94001698424768
+   <Application>
+Vulkan Debug Report: object - 94001698424768
+     ||
+Vulkan Debug Report: object - 94001698424768
+   <Loader>
+Vulkan Debug Report: object - 94001698424768
+     ||
+Vulkan Debug Report: object - 94001698424768
+   VK_LAYER_KHRONOS_validation
+Vulkan Debug Report: object - 94001698424768
+           Type: Explicit
+Vulkan Debug Report: object - 94001698424768
+           Manifest: /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
+Vulkan Debug Report: object - 94001698424768
+           Library:  libVkLayer_khronos_validation.so
+Vulkan Debug Report: object - 94001698424768
+     ||
+Vulkan Debug Report: object - 94001698424768
+   <Device>
+Vulkan Debug Report: object - 94001698424768
+       Using "llvmpipe (LLVM 20.1.2, 256 bits)" with driver: "libvulkan_lvp.so"
+Vulkan 1.4.318 - Forward+ - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)
+
+the works are drawn anew: 1 heads in other racks, 0 people before the doors, 0 things
+REAL ["shop"], 60 rounds, dice 2, on llvmpipe (LLVM 20.1.2, 256 bits), sound PulseAudio, window (320, 180), X11
+   0.1  122 things are drawn, 35 of them with numbers of their own: { "person.gdshader": 7, "arms.gdshader": 3, "voxel_loose.gdshader": 7, "carts.gdshader": 2, "mill_shimmer.gdshader": 3, "mill.gdshader": 13 }
+the showroom of Brandt's android factory
+  82.0  round 1 showroom | 3609 MB, objects 4664, resources 103, nodes 656, orphans 0, video 339.1 MB (textures 185.2, buffers 85.1), 2 fps, frame 3752
+ 111.9  round 2 showroom | 3665 MB, objects 4737, resources 104, nodes 663, orphans 0, video 381.4 MB (textures 222.8, buffers 89.8), 1 fps, frame 3800
+ 140.3  bought Pixel A62; open: droid:<Control#524522885800>
+ 141.1  round 3 showroom | 3723 MB, objects 4862, resources 105, nodes 661, orphans 0, video 392.5 MB (textures 233.1, buffers 90.7), 1 fps, frame 3842
+ 167.7  round 4 showroom | 3824 MB, objects 4884, resources 105, nodes 662, orphans 0, video 340.7 MB (textures 187.1, buffers 84.8), 1 fps, frame 3875
+ 228.7  round 5 showroom | 3855 MB, objects 4945, resources 105, nodes 667, orphans 0, video 240.0 MB (textures 96.5, buffers 74.7), 1 fps, frame 3930
+ 263.0  round 6 showroom | 3866 MB, objects 4990, resources 105, nodes 678, orphans 0, video 241.9 MB (textures 97.3, buffers 75.8), 2 fps, frame 3982
+ 286.1  bought Prudence T80; open: droid:<Control#671222862757>
+ 286.7  round 7 showroom | 3870 MB, objects 5017, resources 105, nodes 684, orphans 0, video 399.1 MB (textures 237.2, buffers 93.1), 2 fps, frame 4024
+ 320.0  bought Professor G33; open: droid:<Control#707931410913>
+ 320.7  round 8 showroom | 3933 MB, objects 5038, resources 106, nodes 681, orphans 0, video 402.1 MB (textures 238.7, buffers 94.7), 1 fps, frame 4078
+ 337.4  bought M1 N90; open: droid:<Control#740999303806>
+ 339.8  round 9 showroom | 3710 MB, objects 5046, resources 106, nodes 685, orphans 0, video 253.3 MB (textures 107.1, buffers 77.4), 2 fps, frame 4109
+ 356.2  round 10 showroom | 3705 MB, objects 5091, resources 106, nodes 698, orphans 0, video 400.6 MB (textures 236.2, buffers 95.0), 2 fps, frame 4132
+ 380.1  bought Pixel A62; open: droid:<Control#830421863766>
+ 381.1  round 11 showroom | 3763 MB, objects 5070, resources 106, nodes 691, orphans 0, video 254.7 MB (textures 107.1, buffers 78.2), 2 fps, frame 4174
+ 407.6  bought Binny U12; open: droid:<Control#871559598782>
+ 408.1  round 12 showroom | 3798 MB, objects 5082, resources 106, nodes 694, orphans 0, video 403.6 MB (textures 239.1, buffers 95.1), 2 fps, frame 4219
+ 419.3  round 13 showroom | 3723 MB, objects 5098, resources 106, nodes 702, orphans 0, video 208.8 MB (textures 65.5, buffers 73.9), 3 fps, frame 4247
+ 428.1  round 14 showroom | 3717 MB, objects 5138, resources 106, nodes 709, orphans 0, video 302.1 MB (textures 148.9, buffers 83.7), 3 fps, frame 4274
+ 435.2  round 15 showroom | 3716 MB, objects 5111, resources 106, nodes 701, orphans 0, video 357.0 MB (textures 195.9, buffers 91.6), 3 fps, frame 4294
+ 443.2  round 16 showroom | 3726 MB, objects 5114, resources 106, nodes 701, orphans 0, video 208.8 MB (textures 65.5, buffers 73.9), 6 fps, frame 4317
+ 453.4  bought Binny U12; open: droid:<Control#1034684470106>
+ 453.5  round 17 showroom | 3718 MB, objects 5139, resources 106, nodes 705, orphans 0, video 352.2 MB (textures 193.2, buffers 89.5), 3 fps, frame 4345
+ 461.4  round 18 showroom | 3720 MB, objects 5136, resources 106, nodes 702, orphans 0, video 211.7 MB (textures 67.0, buffers 75.3), 10 fps, frame 4412
+ 477.5  bought Professor G33; open: droid:<Control#1086643506389>
+ 481.5  round 19 showroom | 3721 MB, objects 5156, resources 106, nodes 710, orphans 0, video 260.3 MB (textures 109.7, buffers 81.2), 3 fps, frame 4468
+ 499.4  round 20 showroom | 3722 MB, objects 5171, resources 106, nodes 711, orphans 0, video 360.0 MB (textures 196.9, buffers 93.7), 3 fps, frame 4506
+ 503.4  round 21 showroom | 3749 MB, objects 5177, resources 106, nodes 714, orphans 0, video 362.2 MB (textures 198.2, buffers 94.5), 2 fps, frame 4513
+ 517.5  bought Pixel A62; open: droid:<Control#1177458578443>
+ 519.4  round 22 showroom | 3722 MB, objects 5179, resources 106, nodes 716, orphans 0, video 213.6 MB (textures 67.8, buffers 76.4), 1 fps, frame 4556
+Terminated
+exit 143
+(08:34, the lead: stopped here at round 21, all of it clean. A player's own settings are view=8, folk 120, 1600x900, and all our runs had view=2: that is tried now instead, logs/big8.log. Please go on from what that shows: many things on the picture, threads that cull, the card's memory; and the guard on the pages of androids)

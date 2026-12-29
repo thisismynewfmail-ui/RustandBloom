@@ -1,0 +1,252 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan Debug Report: object - 94289061142608
+Searching for implicit layer manifest files
+Vulkan Debug Report: object - 94289061142608
+   In following locations:
+Vulkan Debug Report: object - 94289061142608
+      /tmp/claude-0/s/988394540130/scratchpad/real/home/.config/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /etc/xdg/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /etc/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /tmp/claude-0/s/988394540130/scratchpad/real/tinydata/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /usr/local/share/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /usr/share/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /root/.nix-profile/share/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /nix/var/nix/profiles/default/share/vulkan/implicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+   Found the following files:
+Vulkan Debug Report: object - 94289061142608
+      /etc/vulkan/implicit_layer.d/swiftshader-any-chromium.json
+Vulkan Debug Report: object - 94289061142608
+      /usr/share/vulkan/implicit_layer.d/VkLayer_MESA_device_select.json
+Vulkan Debug Report: object - 94289061142608
+Found manifest file /etc/vulkan/implicit_layer.d/swiftshader-any-chromium.json (file version 1.1.2)
+Vulkan Debug Report: object - 94289061142608
+Layer "VK_LAYER_SANDBOX_swiftshader_any_chromium" using deprecated 'vkGetInstanceProcAddr' tag which was deprecated starting with JSON file version 1.1.0. The new vkNegotiateLoaderLayerInterfaceVersion function is preferred, though for compatibility reasons it may be desirable to continue using the deprecated tag.
+Vulkan Debug Report: object - 94289061142608
+Found manifest file /usr/share/vulkan/implicit_layer.d/VkLayer_MESA_device_select.json (file version 1.0.0)
+Vulkan Debug Report: object - 94289061142608
+Searching for explicit layer manifest files
+Vulkan Debug Report: object - 94289061142608
+   In following locations:
+Vulkan Debug Report: object - 94289061142608
+      /tmp/claude-0/s/988394540130/scratchpad/real/home/.config/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /etc/xdg/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /etc/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /tmp/claude-0/s/988394540130/scratchpad/real/tinydata/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /usr/local/share/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /usr/share/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /root/.nix-profile/share/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+      /nix/var/nix/profiles/default/share/vulkan/explicit_layer.d
+Vulkan Debug Report: object - 94289061142608
+   Found the following files:
+Vulkan Debug Report: object - 94289061142608
+      /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
+Vulkan Debug Report: object - 94289061142608
+      /usr/share/vulkan/explicit_layer.d/VkLayer_MESA_overlay.json
+Vulkan Debug Report: object - 94289061142608
+      /usr/share/vulkan/explicit_layer.d/VkLayer_INTEL_nullhw.json
+Vulkan Debug Report: object - 94289061142608
+Found manifest file /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json (file version 1.2.0)
+Vulkan Debug Report: object - 94289061142608
+Found manifest file /usr/share/vulkan/explicit_layer.d/VkLayer_MESA_overlay.json (file version 1.0.0)
+Vulkan Debug Report: object - 94289061142608
+Found manifest file /usr/share/vulkan/explicit_layer.d/VkLayer_INTEL_nullhw.json (file version 1.0.0)
+Vulkan Debug Report: object - 94289061142608
+Searching for driver manifest files
+Vulkan Debug Report: object - 94289061142608
+   In following locations:
+Vulkan Debug Report: object - 94289061142608
+      /usr/share/vulkan/icd.d/lvp_icd.json
+Vulkan Debug Report: object - 94289061142608
+   Found the following files:
+Vulkan Debug Report: object - 94289061142608
+      /usr/share/vulkan/icd.d/lvp_icd.json
+Vulkan Debug Report: object - 94289061142608
+Found ICD manifest file /usr/share/vulkan/icd.d/lvp_icd.json, version 1.0.1
+Vulkan Debug Report: object - 94289061142608
+Searching for ICD drivers named libvulkan_lvp.so
+Vulkan Debug Report: object - 94289061142608
+Loading layer library libVkLayer_khronos_validation.so
+Vulkan Debug Report: object - 94289061142608
+Insert instance layer "VK_LAYER_KHRONOS_validation" (libVkLayer_khronos_validation.so)
+Vulkan Debug Report: object - 94289061142608
+Loading layer library libVkLayer_MESA_device_select.so
+Vulkan Debug Report: object - 94289061142608
+Insert instance layer "VK_LAYER_MESA_device_select" (libVkLayer_MESA_device_select.so)
+Vulkan Debug Report: object - 94289061142608
+vkCreateInstance layer callstack setup to:
+Vulkan Debug Report: object - 94289061142608
+   <Application>
+Vulkan Debug Report: object - 94289061142608
+     ||
+Vulkan Debug Report: object - 94289061142608
+   <Loader>
+Vulkan Debug Report: object - 94289061142608
+     ||
+Vulkan Debug Report: object - 94289061142608
+   VK_LAYER_MESA_device_select
+Vulkan Debug Report: object - 94289061142608
+           Type: Implicit
+Vulkan Debug Report: object - 94289061142608
+               Disable Env Var:  NODEVICE_SELECT
+Vulkan Debug Report: object - 94289061142608
+           Manifest: /usr/share/vulkan/implicit_layer.d/VkLayer_MESA_device_select.json
+Vulkan Debug Report: object - 94289061142608
+           Library:  libVkLayer_MESA_device_select.so
+Vulkan Debug Report: object - 94289061142608
+     ||
+Vulkan Debug Report: object - 94289061142608
+   VK_LAYER_KHRONOS_validation
+Vulkan Debug Report: object - 94289061142608
+           Type: Explicit
+Vulkan Debug Report: object - 94289061142608
+           Manifest: /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
+Vulkan Debug Report: object - 94289061142608
+           Library:  libVkLayer_khronos_validation.so
+Vulkan Debug Report: object - 94289061142608
+     ||
+Vulkan Debug Report: object - 94289061142608
+   <Drivers>
+Vulkan Debug Report: object - 94289061142608
+Validation Information: [ WARNING-CreateInstance-status-message ] Object 0: handle = 0x55c161fee050, type = VK_OBJECT_TYPE_INSTANCE; | MessageID = 0x23dfd876 | vkCreateInstance():  Khronos Validation Layer Active:
+    Settings File: None. Default location is /tmp/claude-0/s/988394540130/scratchpad/real/pages\vk_layer_settings.txt.
+    Current Enables: None.
+    Current Disables: None.
+
+Vulkan Debug Report: object - 94289061142608
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94289061142608
+     Original order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94289061142608
+     Sorted order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94289061142608
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94289061142608
+     Original order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94289061142608
+     Sorted order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94289061142608
+Copying old device 0 into new device 0
+Vulkan Debug Report: object - 94289061142608
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94289061142608
+     Original order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94289061142608
+     Sorted order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94289061142608
+Copying old device 0 into new device 0
+Vulkan Debug Report: object - 94289061142608
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94289061142608
+     Original order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94289061142608
+     Sorted order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94289061142608
+Copying old device 0 into new device 0
+Vulkan Debug Report: object - 94289061142608
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94289061142608
+     Original order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94289061142608
+     Sorted order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94289061142608
+Copying old device 0 into new device 0
+Vulkan Debug Report: object - 94289061142608
+linux_read_sorted_physical_devices:
+Vulkan Debug Report: object - 94289061142608
+     Original order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)
+Vulkan Debug Report: object - 94289061142608
+     Sorted order:
+Vulkan Debug Report: object - 94289061142608
+           [0] llvmpipe (LLVM 20.1.2, 256 bits)  
+Vulkan Debug Report: object - 94289061142608
+Copying old device 0 into new device 0
+Vulkan Debug Report: object - 94289061142608
+Inserted device layer "VK_LAYER_KHRONOS_validation" (libVkLayer_khronos_validation.so)
+Vulkan Debug Report: object - 94289061142608
+Failed to find vkGetDeviceProcAddr in layer "libVkLayer_MESA_device_select.so"
+Vulkan Debug Report: object - 94289061142608
+vkCreateDevice layer callstack setup to:
+Vulkan Debug Report: object - 94289061142608
+   <Application>
+Vulkan Debug Report: object - 94289061142608
+     ||
+Vulkan Debug Report: object - 94289061142608
+   <Loader>
+Vulkan Debug Report: object - 94289061142608
+     ||
+Vulkan Debug Report: object - 94289061142608
+   VK_LAYER_KHRONOS_validation
+Vulkan Debug Report: object - 94289061142608
+           Type: Explicit
+Vulkan Debug Report: object - 94289061142608
+           Manifest: /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
+Vulkan Debug Report: object - 94289061142608
+           Library:  libVkLayer_khronos_validation.so
+Vulkan Debug Report: object - 94289061142608
+     ||
+Vulkan Debug Report: object - 94289061142608
+   <Device>
+Vulkan Debug Report: object - 94289061142608
+       Using "llvmpipe (LLVM 20.1.2, 256 bits)" with driver: "libvulkan_lvp.so"
+Vulkan 1.4.318 - Forward+ - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)
+
+on llvmpipe (LLVM 20.1.2, 256 bits)
+SCRIPT ERROR: Out of bounds get index '1' (on base: 'PackedStringArray')
+          at: _process (res://m.gd:152)
+          GDScript backtrace (most recent call first):
+              [0] _process (res://m.gd:152)
+SCRIPT ERROR: Out of bounds get index '1' (on base: 'PackedStringArray')
+          at: _process (res://m.gd:152)
+          GDScript backtrace (most recent call first):
+              [0] _process (res://m.gd:152)
+SCRIPT ERROR: Out of bounds get index '1' (on base: 'PackedStringArray')
+          at: _process (res://m.gd:152)
+          GDScript backtrace (most recent call first):
+              [0] _process (res://m.gd:152)
+SCRIPT ERROR: Out of bounds get index '1' (on base: 'PackedStringArray')
+          at: _process (res://m.gd:152)
+          GDScript backtrace (most recent call first):
+              [0] _process (res://m.gd:152)
+survived 900
+Vulkan Debug Report: object - 94289061142608
+Unloading layer library libVkLayer_MESA_device_select.so
+Vulkan Debug Report: object - 94289061142608
+Unloading layer library libVkLayer_khronos_validation.so
+exit 0

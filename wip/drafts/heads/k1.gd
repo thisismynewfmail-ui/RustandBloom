@@ -1,0 +1,10 @@
+func go() -> void:
+	var s = GDScript.new()
+	s.source_code = FileAccess.get_file_as_string("res://scripts/drill_attended.gd")
+	s.reload()
+	var a = s.new(d)
+	a.parts()
+	game.args["culture"] = "3"
+	d.bad = 0
+	await a._attended()
+	print("bad ", d.bad)

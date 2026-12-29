@@ -1,0 +1,71 @@
+diff --git a/godot/scripts/drill_double.gd b/godot/scripts/drill_double.gd
+index 523f56c..c85fa5f 100644
+--- a/godot/scripts/drill_double.gd
++++ b/godot/scripts/drill_double.gd
+@@ -628,6 +628,8 @@ func _double_film() -> void:
+ 	if DisplayServer.get_name() == "headless":
+ 		d._because("without a window there is nothing to be looked at")
+ 		return
++	# (nobody looks before it has begun)
++	game.get_viewport().disable_3d = true
+ 	if not await _to_the_works():
+ 		return
+ 	w.tweak(1, "coins", 200000.0)
+@@ -651,6 +653,7 @@ func _double_film() -> void:
+ func _pictures(k: String, kind_of: String, times: Array) -> Array:
+ 	var tour: GDScript = preload("res://scripts/studio_tour.gd")
+ 	w.live(true, 1.0)
++	game.get_viewport().disable_3d = true
+ 	var id := await _mine(k, {"class": kind_of, "worn": 0.0, "grade": 4})
+ 	if not await _signs(id, k, {"ask": false}) or not await _begins(id, k):
+ 		return []
+diff --git a/rust/crates/bloom_core/src/life/double.rs b/rust/crates/bloom_core/src/life/double.rs
+index 959bf44..f855243 100644
+--- a/rust/crates/bloom_core/src/life/double.rs
++++ b/rust/crates/bloom_core/src/life/double.rs
+@@ -428,6 +428,10 @@ impl Copying {
+     pub fn may_be_turned(&self) -> bool {
+         matches!(self.form.kind, Kind::True | Kind::Gentle) && self.form.rest == 0
+     }
++    /// Who sits there when it is over, in the order in which a station knows them: both of them; or, if it said "moved" on the form, only the new one.
++    pub(super) fn who_looks(&self) -> Vec<Id> {
++        if self.out { vec![self.copy] } else if self.copy != 0 { vec![self.form.of, self.copy] } else { vec![] }
++    }
+     /// Which of its pieces it has makes it as good as that, if it is stopped here.
+     fn grade_so_far(&self) -> u8 {
+         let any = |v: std::ops::RangeInclusive<u32>| v.into_iter().any(|k| self.has >> k & 1 == 1);
+@@ -2972,7 +2976,8 @@ impl Stage {
+     }
+     /// Has one got her with one, before the very machine that is to do it?
+     fn stands_before_it_with(&mut self, l: Place, id: Id) -> bool {
+-        let with = self.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.bearer() == Some(PLAYER)) || self.get(id).is_some_and(|a| a.pos.distance(self.you.pos) < 12.0);
++        let at = self.get(id).map_or_else(|| Vec3::from(self.soc.whereabouts(id)), |a| a.pos);
++        let with = self.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.bearer() == Some(PLAYER)) || at.distance(self.you.pos) < 14.0;
+         with && self.soc.has_a_copyist(l) && self.at_a_desk(l, "copyist").is_ok()
+     }
+     /// What is on the pane while a bead is in the gate, besides the words: a face, as she has kept it, and the look that it had. Nothing, if it is about nobody.
+diff --git a/rust/crates/bloom_core/src/life/mill/copies.rs b/rust/crates/bloom_core/src/life/mill/copies.rs
+index 7edb156..6b34963 100644
+--- a/rust/crates/bloom_core/src/life/mill/copies.rs
++++ b/rust/crates/bloom_core/src/life/mill/copies.rs
+@@ -56,17 +56,16 @@ impl Society {
+     pub(super) fn wait_to_be_chosen(&mut self, l: Place, g: &Graph, s: St) -> bool {
+         if g.posts[s as usize].id != "copyist" || !self.is_looked_at(l, s) { return false; }
+         let there = self.who_sits_there(l, s);
+-        let [of, id] = there[..] else { return false };
+-        let Some(no) = self.copy_of(l, of).filter(|no| self.copying(*no).is_some_and(|c| c.copy == id && c.run == Run::Over && c.who == PLAYER && c.stays == 0.0)) else { return false };
++        let Some(no) = there.first().and_then(|i| self.copy_of(l, *i)).filter(|no| self.copying(*no).is_some_and(|c| c.who_looks() == there && c.run == Run::Over && c.who == PLAYER && c.stays == 0.0)) else { return false };
+         self.look_at_whoever_it_is(no, true);
+         true
+     }
+     /// He has chosen, or has gone away, or has had his time: whoever is still in it is let go of.
+     pub(in crate::life) fn are_let_go_of(&mut self, no: u32) {
+-        let Some((l, of, id, since)) = self.copying(no).map(|c| (c.lot, c.form.of, c.copy, c.stays)) else { return };
++        let Some((l, both, since)) = self.copying(no).map(|c| (c.lot, c.who_looks(), c.stays)) else { return };
+         let Some(s) = self.works.mills.plans.get(&l).and_then(|g| g.find("copyist")) else { return };
+         let there = self.who_sits_there(l, s);
+-        if there == [of, id] && self.is_looked_at(l, s) && self.clock.t - since < 30.0 * self.pace as f64 { return; }
++        if there == both && self.is_looked_at(l, s) && self.clock.t - since < 30.0 * self.pace as f64 { return; }
+         self.look_at_whoever_it_is(no, false);
+         if let Some(m) = self.works.mills.at_mut(l) { m.works.flow.cut_short(s); }
+     }

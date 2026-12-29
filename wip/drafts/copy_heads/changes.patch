@@ -1,0 +1,74 @@
+diff --git a/godot/scripts/drill_attended.gd b/godot/scripts/drill_attended.gd
+index c3283b8..6538edb 100644
+--- a/godot/scripts/drill_attended.gd
++++ b/godot/scripts/drill_attended.gd
+@@ -737,14 +737,22 @@ func _attended_day() -> void:
+ 
+ # ------------------------------------------------------------- what it costs
+ 
+-## Six of them in one street, with somebody in each: what drawing them costs, and what they cost whoever keeps the books.
++## Six of them in a row, with somebody in each: what drawing them costs. Out where there are no others.
+ func _attended_cost() -> void:
+ 	var w: BloomWorld = game.world
+-	await d._outside()
++	w.garden(false)
++	w.god(true)
+ 	w.live(false, 1.0)
++	var from: Vector3 = w.player_spot()
++	for go in 12:
++		if w.heads_ready()["standing"] == 0 and go > 0:
++			break
++		w.player_at(w.settle(from + Vector3(sin(go * 0.8), 0, cos(go * 0.8)) * (500.0 + 120.0 * go)))
++		await d._until(w.player_ready, 60.0)
++		w.player_at(w.settle(w.player_spot()))
++		await _go(1.0)
+ 	var ahead: Vector3 = (game.player.look_dir() * Vector3(1, 0, 1)).normalized()
+-	var frames := 200
+-	var bare := await _laps(frames, false)
++	var bare := await _laps(false)
+ 	w.show_goods(PackedStringArray(["attended light", "attended signal", "question post", "attended till", "attended terminal", "head rack"]), w.settle(w.player_spot() + ahead * 6.0), game.player.yaw + PI, 2.6)
+ 	await _go(0.5)
+ 	for i in 11:
+@@ -753,16 +761,17 @@ func _attended_cost() -> void:
+ 		w.show_in(id, 24.0)
+ 	d._check("they stand there", await d._until(func(): return w.heads_ready()["ready"] and w.heads_ready()["standing"] >= 6, 90.0))
+ 	await _go(8.0)
+-	var rest := await _laps(frames, false)
+-	var busy := await _laps(frames, true)
+-	d._because("a frame: %.3f ms without them, %.3f with six of them at rest, %.3f with all of them about something" % [bare, rest, busy])
+-	d._check("six of them cost next to nothing (%.2f and %.2f ms a frame)" % [rest - bare, busy - bare], rest - bare < 1.5 and busy - bare < 3.0)
++	var rest := await _laps(false)
++	var busy := await _laps(true)
++	d._because("a frame, the middle one of all: %.2f ms without them, %.2f with six of them at rest, %.2f with all of them about something" % [bare, rest, busy])
++	d._check("six of them cost next to nothing (%.2f and %.2f ms a frame)" % [rest - bare, busy - bare], rest - bare < 2.0 and busy - bare < 4.0)
+ 	w.live(true, 1.0)
+ 
+ 
+-## Milliseconds a frame that go into the heads and whatever they are in, as the thread itself counts them.
+-func _laps(frames: int, busy: bool) -> float:
++## Milliseconds that go into the heads and whatever they are in, in the middle one of so many frames: whatever else the machine has to do meanwhile makes some of them long, and not that one.
++func _laps(busy: bool, frames := 160) -> float:
+ 	var w: BloomWorld = game.world
++	var all: Array[float] = []
+ 	w.laps()
+ 	for i in frames:
+ 		if busy and i % 20 == 0:
+@@ -771,11 +780,13 @@ func _laps(frames: int, busy: bool) -> float:
+ 					w.head_tries("%s#%d" % [MIDDLE[o["make"]], o["prop"]], 1)
+ 		w.live_on(beat)
+ 		await game.get_tree().process_frame
+-	var ms := 0.0
+-	for q: Array in w.laps():
+-		if String(q[0]).contains("heads and what they run"):
+-			ms += q[1]
+-	return ms / frames
++		var ms := 0.0
++		for q: Array in w.laps():
++			if String(q[0]).contains("heads and what they run"):
++				ms += q[1]
++		all.append(ms)
++	all.sort()
++	return all[all.size() / 2]
+ 
+ 
+ # ------------------------------------------------------------- what it looks like

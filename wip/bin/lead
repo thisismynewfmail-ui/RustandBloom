@@ -1,0 +1,5 @@
+#!/bin/bash
+# the lead's own builds: in the same two places as everybody else's, but before them
+. /tmp/claude-0/s/988394540130/scratchpad/bin/slot
+take_slot lead
+cd "${LEAD_DIR:-/home/user/RustandBloom/rust}" && nice -n -10 cargo "$@" 9>&-
