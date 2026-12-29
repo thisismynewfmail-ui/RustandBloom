@@ -1222,11 +1222,18 @@ impl Land {
         // ---- things in the street
         for (k, (kind, x, z, face)) in t.kit.iter().enumerate() {
             let (lx, lz) = (x.floor() as i32 - ox, z.floor() as i32 - oz);
-            // (where a heap lies no sheet of iron lies as well, and no grass grows: whoever is at the edge of it would be in there. As far as it goes, also where that is into the next column)
-            if matches!(*kind, props::p::HEAD_HEAP | props::p::PART_HEAP) {
+            // (where a heap lies no sheet of iron lies as well, and nothing grows: whoever is at the edge of it would be in there. As far as it goes, also where that is into the next column)
+            let heap = matches!(*kind, props::p::HEAD_HEAP | props::p::PART_HEAP);
+            if heap {
                 for (a, b) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (lx + a, lz + b))).filter(|(a, b)| (0..CS).contains(a) && (0..CS).contains(b)) {
-                    if let Some(j) = t.ix(ox + a, oz + b).filter(|j| t.tile.at(*j) == GREEN) {
-                        col.set(a, (t.h2.at(j) as i32).div_euclid(2) + 1, b, AIR);
+                    let Some(j) = t.ix(ox + a, oz + b) else { continue };
+                    let y = (t.h2.at(j) as i32).div_euclid(2) + 1;
+                    match t.tile.at(j) {
+                        GREEN => col.set(a, y, b, AIR),
+                        WILD => for q in y - 4..=y + 4 {
+                            if matches!(fast()[id(col.get(a, q, b)) as usize].kind, crate::world::block::Kind::Plant) { col.set(a, q, b, AIR) }
+                        },
+                        _ => {}
                     }
                 }
             }
@@ -1237,7 +1244,11 @@ impl Land {
             if t.wet.at(j) || t.tile.at(j) == LOT {
                 continue;
             }
-            let y = t.stands_at(*kind, j);
+            let mut y = t.stands_at(*kind, j);
+            if heap && t.tile.at(j) == WILD {
+                // (out at the edge of a town the ground is as high as it has always been, and not as high as the town would have it)
+                if let Some(q) = (y as i32 - 4..=y as i32 + 4).rev().find(|q| full_opaque(col.get(lx, q - 1, lz)) && passable(col.get(lx, *q, lz))) { y = q as f32 }
+            }
             let tier = t.tier_of(x.floor() as i32, z.floor() as i32).round().clamp(0.0, 4.0) as u8;
             push_prop(col, *kind, [*x, y, *z], -face * std::f32::consts::FRAC_PI_2, c, tier, hash(t.seed, &[k as i64]));
         }
@@ -1547,30 +1558,35 @@ mod tests {
         assert_ne!(s.land.lot_at(mid.0, mid.1), Some((t, l)), "it is still said to stand there");
     }
 
-    /// On ground that is nobody's there lies a sheet of iron here, and dry grass grows there; but not in a heap, or whoever lies at the edge of it would lie in the iron. And a heap lies on the ground and
-    /// not above it.
+    /// On ground that is nobody's there lies a sheet of iron here, and dry grass grows there; but not in a heap, or whoever lies at the edge of it would lie in the iron. And a heap lies on the ground, neither
+    /// above it nor in it, and is to be found there by whoever goes by the books of the town.
     #[test]
     fn nothing_lies_in_a_heap() {
         let s = crate::life::society::tests::world(5);
         let (land, mut cols) = (s.land.clone(), FxHashMap::<(i32, i32), Column>::default());
         let g = Generator { map: land.map.clone(), over: Some(land.clone()) };
-        let (mut n, mut hangs) = (0, vec![]);
+        let (mut n, mut lies, mut hangs) = (0, vec![], vec![]);
         for t in land.towns.iter().filter(|t| matches!(t.culture, METRO | KURO)) {
             for (kind, x, z, _) in t.kit.iter().filter(|k| matches!(k.0, props::p::HEAD_HEAP | props::p::PART_HEAP)) {
-                let (x, z) = (x.floor() as i32, z.floor() as i32);
-                let j = t.ix(x, z).expect("in the town");
+                let (wx, wz) = (x.floor() as i32, z.floor() as i32);
+                let j = t.ix(wx, wz).expect("in the town");
                 if t.wet.at(j) || t.tile.at(j) == LOT { continue }
+                for c in (-1..=1).flat_map(|a| (-1..=1).map(move |b| ((wx + a) >> 5, (wz + b) >> 5))) { cols.entry(c).or_insert_with(|| g.column(c.0, c.1)); }
+                let at = |x: i32, y: i32, z: i32| cols[&(x >> 5, z >> 5)].get(x & 31, y, z & 31);
+                let Some(q) = cols[&(wx >> 5, wz >> 5)].props.iter().find(|q| q.kind == *kind && (q.pos[0] - x).abs() + (q.pos[2] - z).abs() < 0.01) else { hangs.push(format!("none at {wx} {wz}")); continue };
                 n += 1;
-                let foot = (t.stands_at(*kind, j) * 2.0) as i32;
-                let mut at = |x: i32, y: i32, z: i32| cols.entry((x >> 5, z >> 5)).or_insert_with(|| g.column(x >> 5, z >> 5)).get(x & 31, y, z & 31);
-                for (wx, wz) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (x + a, z + b))).filter(|q| t.tile_at(q.0, q.1) == GREEN) {
-                    assert_eq!(at(wx, foot.div_euclid(2), wz), AIR, "at {wx} {wz}");
+                let (foot, by_the_books) = (q.pos[1], t.stands_at(*kind, j));
+                if (foot - by_the_books).abs() > 4.0 || passable(at(wx, foot.ceil() as i32 - 1, wz)) || !passable(at(wx, foot.floor() as i32, wz)) && foot.fract() == 0.0 {
+                    hangs.push(format!("at {wx} {foot} {wz}, by the books {by_the_books}, tile {}, held {}", t.tile.at(j), t.hold.at(j)));
                 }
-                if at(x, (foot - 1).div_euclid(2), z) == AIR { hangs.push((x, z, t.tile.at(j), foot)) }
+                for (a, b) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (wx + a, wz + b))).filter(|q| matches!(t.tile_at(q.0, q.1), GREEN | WILD)) {
+                    let v = at(a, foot.floor() as i32, b);
+                    if v != AIR && !full_opaque(v) { lies.push(format!("{} at {a} {foot} {b}, tile {}", id(v), t.tile_at(a, b))) }
+                }
             }
         }
-        eprintln!("{n} heaps, {} of them above the ground: {hangs:?}", hangs.len());
-        assert!(n > 6 && hangs.is_empty(), "{n}, {hangs:?}");
+        eprintln!("{n} heaps; what lies in them: {lies:?}; and these do not lie on the ground: {hangs:?}");
+        assert!(n > 6 && lies.is_empty() && hangs.is_empty(), "{n} heaps; what lies in them: {lies:?}; and these do not lie on the ground: {hangs:?}");
     }
 
     /// Whoever digs there first, a road that is laid afterwards has no holes in it.
