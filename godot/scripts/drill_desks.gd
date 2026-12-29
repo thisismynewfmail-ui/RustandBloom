@@ -420,7 +420,20 @@ func _with(id: int) -> Screen:
 	await d._click("with%d" % i)
 	if s.who != id:
 		d._because("the row has been pressed, and the form is about %d" % s.who)
+	await _in_the_face(s, "the Intake")
 	return s if s.who == id else null
+
+
+## Whoever is behind the glass on a page is looked in the face, whichever way they have it.
+func _in_the_face(s: Screen, where: String) -> void:
+	await d._wait(0.3)
+	if s != game.screen or not s._close or s._sitting <= 0 or not s._there:
+		return
+	var id: int = s._sitting
+	var beside := func() -> float: return rad_to_deg(s.face.cam.global_basis.z.angle_to(w.face_way(id)))
+	var ok: bool = await d._until(func(): return game.screen != s or s._sitting != id or not s._there or beside.call() < 60.0, 3.0)
+	if game.screen == s and s._sitting == id and s._there:
+		d._check("%s: one looks %s in the face, or %.0f degrees beside it" % [where, _name(id), beside.call()], ok)
 
 
 ## Signed, and what came of it: how many coins more one has, and what the form had said that it would come to.
@@ -581,6 +594,7 @@ func _station(st: String) -> void:
 	if not d._check("%s: %s; it says: %s" % [st, s.d.get("name", "") if s else "nothing opens", s.d.get("words", "") if s else ""], s != null and s.st == st and s.d["levers"].size() > 0):
 		game.shut_all()
 		return
+	await _in_the_face(s, st)
 	var all: Array = s.d["levers"].map(func(l): return l["id"])
 	var n := 0
 	for o: String in all:
@@ -775,6 +789,7 @@ func _board(s: Screen, b: Dictionary, one: int) -> void:
 	var v: Array = s._those()
 	var q: Dictionary = s._it()
 	d._check("%s: %d of them; the first: %s, %s, lot %d, %.2f; %s" % [b["name"], v.size(), q.get("name", ""), q.get("words", ""), q.get("lot", 0), q.get("asks", 0.0), " ".join(q.get("story", []))], s.board == id and v.size() == int(b["n"]) and not q.is_empty() and q["asks"] > 0.0 and q["story"].size() > 0)
+	d._check("%s: and there is a picture of each" % b["name"], v.all(func(x): return x.has("part") or not x.has("thing") and id in ["cubes", "plates", "metal"] or x.has("thing") and UI.pic(x["thing"], w, 40.0) != null))
 	if v.size() > 1:
 		await d._click("thing1")
 		q = s._it()

@@ -401,7 +401,8 @@ impl Society {
             let post = &g.posts[s as usize];
             let way = match (on.take(), from) {
                 (Some((w, left)), _) => left + if g.ways[w as usize].to == bloom_mill::flow::End::At(s) { 0.0 } else { g.far(w, s).map_or(40.0, |u| u as f32 / 1e6) },
-                (None, Some(a)) => g.ways_out(a).filter_map(|w| g.far(w, s).map(|u| u as f32 / 1e6)).fold(f32::INFINITY, f32::min).min(120.0),
+                // (it may be nearly the whole way round: then it says so, and not one thing in there and another as soon as they are out)
+                (None, Some(a)) => g.ways_out(a).filter_map(|w| g.far(w, s).map(|u| (u + g.ways[w as usize].um as u64) as f32 / 1e6)).reduce(f32::min).unwrap_or(40.0),
                 _ => 20.0,
             };
             secs += way / speed;

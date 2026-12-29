@@ -285,7 +285,11 @@ func _on_it(b: Rect2, q: Dictionary, i: int) -> void:
 		Iron.punched(self, Vector2(t.position.x + 5, t.position.y + 12), Iron.spaced(int(q["lot"])), 12)
 	else:
 		UI.text(self, Vector2(t.position.x + 5, t.position.y + 12), "no number", 12, Color(0.1, 0.1, 0.12, 0.8))
-	UI.text(self, Vector2(t.position.x + 5, t.end.y - 4.0), q["name"], 12, Color("14161a"), "label", 0, t.size.x - 9.0)
+	# (a long name is written smaller, and not cut off)
+	var px := 12
+	while px > 9 and UI.width(q["name"], px, "label") > t.size.x - 9.0:
+		px -= 1
+	UI.text(self, Vector2(t.position.x + 5, t.end.y - 4.0), q["name"], px, Color("14161a"), "label", 0, t.size.x - 9.0)
 	var price := _coins(q["asks"])
 	var w := UI.width(price, 13, "label") + 10.0
 	var p := Rect2(t.end.x - w + 4.0, t.position.y - 9.0, w, 17.0)
