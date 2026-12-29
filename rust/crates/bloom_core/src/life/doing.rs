@@ -1586,7 +1586,8 @@ impl Stage {
         }
         let Some(l) = self.soc.p(id).home.map(|h| (h.town, h.lot)) else { return };
         let who = self.near(at, 3.4).filter(|s| s.kind == Being::Person && !s.head && !s.down && s.vel.length() > 0.4 && s.vel.dot(at - s.pos) > 0.0 && (s.pos.y - at.y).abs() < 2.5).map(|s| s.id).find(|w| self.soc.p(*w).home.is_some_and(|h| (h.town, h.lot) == l));
-        let Some(who) = who.filter(|w| self.has_not_thought_of(prop, *w, 90.0)) else { return };
+        // (it is whoever is in there who has seen them; what they thought themselves when they came past is another matter)
+        let Some(who) = who.filter(|w| self.has_not_thought_of(id, *w, 90.0)) else { return };
         let Some(q) = self.the_thing(prop, at) else { return };
         self.does_so(&q, Wish { after: vec![After::Cries(Cue::Greets, 0.5)], ..Wish::new("friend", place, who) });
     }
@@ -1599,7 +1600,7 @@ impl Stage {
         let Some(l) = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32).or_else(|| self.soc.p(id).home.map(|h| (h.town, h.lot))) else { return };
         let theirs = |s: &Self, w: Id| { let p = s.soc.p(w); p.adult(&s.soc.clock) && (p.home.is_some_and(|h| (h.town, h.lot) == l) || s.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&w))) };
         let who = self.near(at, 9.0).filter(|s| s.kind == Being::Person && !s.head && !s.down && (s.pos.y - at.y).abs() < 2.5).map(|s| s.id).find(|w| theirs(self, *w) && self.get(*w).is_some_and(|a| a.hands > 0 && self.has_a_moment(a)));
-        let Some(who) = who.filter(|w| self.has_not_thought_of(prop, *w, 60.0)) else { return };
+        let Some(who) = who.filter(|w| self.has_not_thought_of(id, *w, 60.0)) else { return };
         let Some(q) = self.the_thing(prop, at) else { return };
         let to = self.before(&q);
         if let Some(a) = self.get_mut(who) {

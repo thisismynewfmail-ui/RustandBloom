@@ -271,7 +271,11 @@ func _try(make: String, q: Dictionary, last: bool) -> bool:
 			d._because("a %s at %s, from %s: %s; looking at %s" % [name, q["at"], w.player_spot(), _one(prop), game.player.aimed.get("name", "nothing")])
 		return false
 	print("---- %s, %s" % [name, q["town"]])
-	var id: int = q["who"]
+	# (whoever was in it when the round began may have been fetched since: there is a works in the town)
+	var id: int = _who_is_in(q)
+	if id != 0 and w.droid(id).get("class", "") == "labor" and make == "heap":
+		# (a loader's head is more than one can lift: somebody lighter comes to lie beside it)
+		id = 0
 	if id == 0 and not make in ["rack", "heap"]:
 		# (in the first of its sort that one comes to in a town somebody is found by looking, if there is nobody in any other)
 		await _go(14.0)
@@ -562,12 +566,18 @@ func _nobody_now(make: String, q: Dictionary) -> void:
 	var w: BloomWorld = game.world
 	var v: Array = w.droids_carried()
 	for i: int in v:
-		w.droid_stow(i)
+		_heard(w.droid_stow(i))
 	await _go(0.4)
 	await _nobody(make, q)
 	for i: int in v:
-		w.droid_lift(i)
+		_heard(w.droid_lift(i))
 	await _go(0.4)
+
+
+## Why something could not be done, if it could not.
+func _heard(no: String) -> void:
+	if no != "":
+		d._because("(%s)" % no)
 
 
 # ------------------------------------------------------------- with everybody else
