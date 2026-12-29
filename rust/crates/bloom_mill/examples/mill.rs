@@ -4,7 +4,7 @@
 //!   (a limb that lies there from the beginning, a head, somebody who is a block already: see `Score::limb`, `Score::block`)
 //!   mill one <station> out.png [option=0|name] [seed=1] [t=0.5,2,4 | n=6] [size=620x520] [cols=3] [yaw=30] [pitch=10] [far=8] [high=2] [fov=45] [at=x,y,z]
 //!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [crew=fem,basic,..: whoever is in it besides] [many=255] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=works|plain|mill] [user=1 ux= uz= walk=] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
-//!            [things=bag,letter,key,..: what they have about them, by the names in `station::COMMON`] [to=1,3,..: where each of it is to go]
+//!            [things=bag,letter,key,..: what they have about them, by the names in `station::COMMON`] [to=1,3,..: where each of it is to go] [in=2,3,..: where they have it, `station::from`] [dear=0,200,..]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
 //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
 //!   mill line out.png way=rail|chute|cups|pipe
@@ -18,7 +18,7 @@
 //! Without `t` it is shown at `n` moments from beginning to end. Dolls are real androids; `cargo run -p bloom_core --example doll -- folder` writes them, and
 //! they are looked for in `$DOLLS`.
 
-use bloom_mill::body::{Body, Figure, Held};
+use bloom_mill::body::{boxy, Body, Figure, Held, Vert4};
 use bloom_mill::doll::Doll;
 use bloom_mill::draw::*;
 use bloom_mill::rig::{Frame, Pose, Rig, Spot};
@@ -160,6 +160,31 @@ fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
 fn mind(n: &dyn Fn(&str, f32) -> f32) -> Mind {
     Mind { tag: n("tag", 240.0), since: n("since", 0.0), stare: n("stared", 0.0), there: n("there", 1.0) > 0.5, on: n("on", 1.0) > 0.5, glad: n("glad", 0.0), fear: n("fear", 0.1), cross: n("cross", 0.0), mute: n("mute", 0.0), pain: n("pain", 0.0), talk: n("talk", 0.0), size: Vec3::new(0.36, 0.38, 0.37), class: n("class", 2.0) as u8, gaze: Some(Vec3::new(1.5, 1.6, -5.0)) }
 }
+/// A thing somebody has about them, as large as it is and of its sort, about its middle: the real ones are only to be had in the game.
+fn stand_in(v: &mut Vec<Vert4>, q: &station::Thing, x: Affine3A) {
+    use station::sort;
+    let s = Vec3::from(q.size).max(Vec3::splat(0.004));
+    // (so far from the middle, so large, as shares of the whole)
+    let mut bit = |at: [f32; 3], k: [f32; 3], c: [u8; 3]| boxy(v, x * Affine3A::from_translation(Vec3::from(at) * s), Vec3::from(k) * s, c);
+    let small = s.max_element() < 0.12;
+    match q.sort {
+        sort::PAPER => { bit([0.0; 3], [1.0; 3], [226, 218, 196]); bit([-0.1, 0.6, -0.2], [0.6, 0.3, 0.08], [96, 84, 92]); bit([-0.1, 0.6, 0.0], [0.6, 0.3, 0.08], [96, 84, 92]); bit([0.0, 0.6, 0.2], [0.4, 0.3, 0.08], [96, 84, 92]); }
+        sort::MONEY => for (i, (a, b)) in [(-0.3f32, -0.1f32), (0.25, 0.2), (0.0, -0.3), (0.1, 0.1)].into_iter().enumerate() { bit([a, -0.35 + 0.22 * i as f32, b], [0.42, 0.2, 0.42], if i % 2 == 0 { [214, 176, 82] } else { [186, 178, 164] }); },
+        // (whatever is long is a key: a ring, a stem, a bit; whatever is not is a watch)
+        sort::TRINKET if s.y > s.x * 2.0 => { bit([0.0, 0.38, 0.0], [1.0, 0.24, 1.0], [198, 160, 72]); bit([0.0, -0.05, 0.0], [0.3, 0.9, 0.8], [198, 160, 72]); bit([0.32, -0.36, 0.0], [0.5, 0.2, 0.8], [198, 160, 72]); }
+        sort::TRINKET => { bit([0.0; 3], [1.0; 3], [204, 170, 84]); bit([0.0, 0.0, -0.45], [0.74, 0.74, 0.2], [236, 232, 214]); bit([0.0, 0.1, -0.58], [0.08, 0.4, 0.1], [20, 20, 24]); }
+        sort::TOOL | sort::WEAPON => { bit([0.0, -0.18, 0.0], [0.34, 0.64, 0.6], [96, 62, 36]); bit([0.0, 0.32, 0.0], [1.0, 0.36, 1.0], [150, 154, 160]); }
+        sort::FOOD => { bit([0.0; 3], [1.0; 3], if small { [176, 40, 30] } else { [172, 116, 58] }); if small { bit([0.0, 0.6, 0.0], [0.1, 0.3, 0.1], [70, 50, 30]); } }
+        sort::BOTTLE => { bit([0.0, -0.15, 0.0], [1.0, 0.7, 1.0], [34, 74, 54]); bit([0.0, 0.32, 0.0], [0.42, 0.36, 0.42], [34, 74, 54]); bit([0.0, -0.15, -0.5], [0.7, 0.3, 0.04], [214, 200, 160]); }
+        sort::CLOTH => { bit([0.0, -0.25, 0.0], [1.0, 0.5, 1.0], [140, 44, 40]); bit([0.03, 0.25, 0.02], [0.94, 0.5, 0.94], [160, 58, 50]); }
+        sort::BOOK => { bit([0.0; 3], [1.0; 3], [60, 78, 104]); bit([0.03, 0.0, 0.0], [0.98, 0.7, 0.96], [222, 212, 186]); }
+        sort::PART => { bit([0.0, 0.3, 0.0], [0.8, 0.4, 0.8], [214, 209, 203]); bit([0.0, 0.06, 0.0], [0.5, 0.12, 0.5], [52, 49, 50]); bit([0.0, -0.18, 0.0], [0.7, 0.38, 0.7], [214, 209, 203]); bit([0.0, -0.43, 0.0], [0.6, 0.14, 0.4], [52, 49, 50]); }
+        sort::SOMEBODY => { bit([0.0; 3], [0.9, 0.9, 0.9], [214, 209, 203]); bit([0.0, 0.3, 0.05], [1.0, 0.42, 1.0], [90, 60, 40]); for a in [-0.2f32, 0.2] { bit([a, -0.05, -0.46], [0.16, 0.2, 0.04], [120, 226, 255]); } }
+        sort::BAG => { bit([0.0, -0.15, 0.0], [1.0, 0.7, 1.0], [104, 68, 40]); bit([0.0, 0.05, -0.45], [1.02, 0.35, 0.14], [82, 52, 30]); }
+        _ if q.mass > 8.0 => { bit([0.0, -0.05, 0.0], [1.0, 0.8, 1.0], [172, 150, 108]); bit([0.0, 0.38, 0.0], [0.5, 0.12, 0.5], [120, 100, 70]); bit([0.0, 0.46, 0.0], [0.7, 0.08, 0.7], [172, 150, 108]); }
+        _ => bit([0.0; 3], [1.0; 3], [112, 104, 98]),
+    }
+}
 /// One moment of it. `fine`: drawn at twice the size first.
 #[allow(clippy::too_many_arguments)]
 fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, room: &Room, nobody: bool, fine: bool) -> (Picture, f32) {
@@ -209,6 +234,13 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
             let Some(part) = st.score.as_ref().and_then(|s| if s.apart(t).iter().any(|q| q.1 == i as u8) { None } else { s.part_of(i as u8, t) }) else { continue };
             let b = st.figure.piece(part).moved(*x);
             match doll { Some(d) => dolls.push(d.rig(&b, None)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&b)) }
+        }
+    }
+    // what they had about them, for as long as there is anything to be seen of it
+    if st.score.is_some() {
+        for (i, x) in f.things.iter().enumerate().filter(|(i, _)| p.things[*i].grow > 0.05) {
+            let Some(q) = st.job.things.get(i).filter(|q| q.there()) else { continue };
+            if st.score.as_ref().and_then(|s| s.part_of(i as u8, t)).is_none() { stand_in(&mut loose, q, *x); }
         }
     }
     // whoever is a head in it sits where its collar is just now
@@ -289,7 +321,7 @@ fn main() {
             let option = o.get("option").map_or(0, |v| v.parse().ok().or_else(|| m.option(v)).unwrap_or_else(|| panic!("{} has no {v:?}", m.id)));
             let mut things = [station::Thing::default(); station::THINGS];
             for (q, w) in things.iter_mut().zip(o.get("things").copied().unwrap_or("").split(',')) { *q = station::Thing::common(w); }
-            for (i, q) in things.iter_mut().enumerate() { q.to = at(i)("to", 1.0) as u8; }
+            for (i, q) in things.iter_mut().enumerate() { (q.to, q.from, q.dear) = (at(i)("to", 1.0) as u8, at(i)("in", 0.0) as u8, at(i)("dear", 0.0) as u8); }
             let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things };
             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
@@ -397,7 +429,7 @@ fn main() {
             let rig = m.rig(&spec);
             let seed = n("seed", 0.0) as u64;
             let fig = Figure { has: [63, 63, 0b001111, 0b000011][seed as usize & 3], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize & 3]) };
-            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), ..Default::default() });
+            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), things: check::about_them(seed), ..Default::default() });
             let k = rig.arm(o.get("arm").copied().unwrap_or("left"));
             let (a, b) = (n("from", 0.0), n("to", 1.0));
             let mut t = a;

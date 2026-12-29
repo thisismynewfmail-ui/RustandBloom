@@ -47,8 +47,10 @@ pub mod jaws;
 pub mod ladle;
 pub mod lamps;
 pub mod magnet;
+pub mod magpie;
 pub mod mangle;
 pub mod plain;
+pub mod porter;
 pub mod pull;
 pub mod quiet;
 pub mod rebuild;
@@ -262,6 +264,31 @@ pub struct Thing {
     pub sort: u8,
     /// where it is to go from here: the machine that judges it says what the numbers mean
     pub to: u8,
+    /// where they have it ([`from`])
+    pub from: u8,
+    /// how much they mind that it goes: 0 not at all .. 255 they would rather go themselves
+    pub dear: u8,
+}
+/// Where somebody has a thing about them: a word in [`Thing::from`]. New ones at the end.
+pub mod from {
+    /// nobody has said; whoever takes it thinks of a place
+    pub const NOWHERE: u8 = 0;
+    pub const HAND_L: u8 = 1;
+    pub const HAND_R: u8 = 2;
+    /// in the bag. (The bag itself is known by its [`super::sort::BAG`])
+    pub const BAG: u8 = 3;
+    pub const POCKET_L: u8 = 4;
+    pub const POCKET_R: u8 = 5;
+    /// behind a hatch in their casing: between the shoulder blades, in a forearm, in a shin
+    pub const BACK: u8 = 6;
+    pub const ARM_L: u8 = 7;
+    pub const ARM_R: u8 = 8;
+    pub const SHIN_L: u8 = 9;
+    pub const SHIN_R: u8 = 10;
+    /// sewn in somewhere
+    pub const LINING: u8 = 11;
+    /// shut up in a fist
+    pub const FIST: u8 = 12;
 }
 /// A few that everybody knows, for trying a machine out: what they are called, how large, how heavy and of what sort they are.
 pub const COMMON: &[(&str, [f32; 3], f32, u8)] = &[
@@ -289,7 +316,11 @@ pub const COMMON: &[(&str, [f32; 3], f32, u8)] = &[
 impl Thing {
     /// One of [`COMMON`], by its name; nothing, if there is none that is called that.
     pub fn common(name: &str) -> Thing {
-        COMMON.iter().find(|c| c.0 == name).map_or(Thing::default(), |c| Thing { size: c.1, mass: c.2, sort: c.3, to: 0 })
+        COMMON.iter().find(|c| c.0 == name).map_or(Thing::default(), |c| Thing { size: c.1, mass: c.2, sort: c.3, ..Default::default() })
+    }
+    /// Is there such a thing?
+    pub fn there(&self) -> bool {
+        self.sort != sort::NOTHING
     }
 }
 
@@ -373,6 +404,7 @@ pub const ALL: &[Make] = &[
     head_terminal::MAKE,
     copyist::MAKE,
     picker::MAKE,
+    porter::MAKE, magpie::MAKE,
     rattle::MAKE, locks::MAKE, broker::MAKE,
 ];
 /// What is said at a station.
@@ -422,6 +454,8 @@ pub const SAID: &[(&str, &[Line])] = &[
     ("post", head_post::LINES),
     ("frame", head_frame::LINES),
     ("rack", head_rack::LINES),
+    ("porter", porter::LINES),
+    ("magpie", magpie::LINES),
     ("rattle", rattle::LINES),
     ("locks", locks::LINES),
     ("broker", broker::LINES),

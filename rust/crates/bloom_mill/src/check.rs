@@ -5,7 +5,7 @@ use crate::body::{Body, Figure, Held, Part, J, WHOLE};
 use crate::kit::{Id, BASE};
 use crate::rig::{Frame, Pose, Rig};
 use crate::score::{Deed, Score, What};
-use crate::station::{Job, Make, Now, Spec};
+use crate::station::{from, Job, Make, Now, Spec, Thing, THINGS};
 use glam::Vec3;
 
 /// Whoever is there when a machine runs on heads, in the order in which a score knows them: the heads by place, held as it has them or upright in their collars; and after them whoever
@@ -131,6 +131,19 @@ fn heads(m: &Make, rig: &Rig, f: &Frame, who: &[Body], said: &str) -> Vec<String
     bad
 }
 
+/// What four sorts of people have about them, for whatever takes it off them: one thing in the hand; as much as there is room for, from a needle to a sack; nothing at all; three things that
+/// are hard to hold.
+pub fn about_them(seed: u64) -> [Thing; THINGS] {
+    let v: &[(&str, u8, u8)] = match seed % 4 {
+        0 => &[("key", from::HAND_R, 200)],
+        1 => &[("bag", from::NOWHERE, 90), ("loaf", from::BAG, 10), ("needle", from::POCKET_L, 40), ("sack", from::BAG, 20), ("watch", from::POCKET_R, 220), ("letter", from::LINING, 250), ("coins", from::POCKET_R, 60), ("head", from::BAG, 255)],
+        2 => &[],
+        _ => &[("sack", from::HAND_L, 30), ("letter", from::FIST, 250), ("rifle", from::HAND_R, 120)],
+    };
+    let mut out = [Thing::default(); THINGS];
+    for (q, (name, from, dear)) in out.iter_mut().zip(v) { *q = Thing { to: 1, from: *from, dear: *dear, ..Thing::common(name) }; }
+    out
+}
 /// Everything that is wrong with a station, in words.
 pub fn station(m: &Make) -> Vec<String> {
     looked_at(m, &[0, 1, 2, 3], 1.0)
@@ -156,7 +169,7 @@ fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
         let one = [o as u64 % 4];
         for seed in if seeds.is_empty() { &one[..] } else { seeds }.iter().copied() {
             let fig = Figure { has: [WHOLE, WHOLE, 0b001111, 0b000011][seed as usize], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize]) };
-            let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), ..Default::default() };
+            let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), things: about_them(seed), ..Default::default() };
             let s = (m.score)(&rig, &spec, &j);
             if !(0.5..=600.0).contains(&s.long) { bad.push(format!("{name}, {seed}: it takes {:.1} s", s.long)); }
             if s.cues.windows(2).any(|w| w[0].t > w[1].t) { bad.push(format!("{name}, {seed}: its cues are not in order (`done` was not said)")); }
