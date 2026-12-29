@@ -669,7 +669,7 @@ impl<C: Slip + Default> Works<C> {
         let on = |id: &str| g.find_way(id).map_or(0, |t| self.flow.lanes[t as usize].q.len());
         let wheel = self.flow.kept(hang).count();
         let coming = hall + on("weigh.receive") + on("receive.hang");
-        // (a lorry brings so many as there is time for: whoever finds the gate taken where they go through one's pockets, or before Auntie, is twenty minutes on the way all round the house before they come
+        // (a lorry brings so many as there is time for: whoever finds the gate taken where they go through one's pockets, or before Auntie, is ten or twelve minutes on the way all round the house before they come
         // past it again, and nobody has so much as said a word to them)
         let new = |strip: bool| self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && d.some && d.letter == Letter::None && d.clipped("strip") == strip }).count();
         let (pockets, letter) = (new(false) + coming, new(true));
