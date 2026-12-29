@@ -60,7 +60,9 @@ door, and the rest on foot. Out of sight that is all there is to it, and the thi
 In sight the same person walks up to it, gets on and drives (`Step::Board`, `Step::Drive`, `Auto`). They keep to their side,
 slow for corners, stop for whatever is ahead (`look_out`), ring if they have a bell, back out of a dead end, and after enough of
 that get down and walk. Whoever drives out of sight becomes a sum again, and the other way about (`drive_out`, `drive_in`).
-Never more than `ABOUT` of them move near the player, and nobody appears or arrives in front of anybody's eyes.
+Never more than `ABOUT` of them move near the player, and nobody appears or arrives in front of anybody's eyes. Whoever is there
+by the books, and one stands just where they are to draw up, goes round the block (`roll_on`) and comes up the last of the road
+from where one does not see them begin. While hours go by at once (`let_pass`) nobody is looking, and they are simply there.
 
 `road::Net` is made of the streets of the town plan and the tiles under them: nodes, links, and slots along the kerbs. Streets
 may run at any angle, and a bend may be laid in as many short pieces as it takes: pieces that go on from one another are one
