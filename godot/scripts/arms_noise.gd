@@ -148,6 +148,7 @@ func _player3(far: float, dull := -7.0) -> Voice:
 	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 	p.attenuation_filter_cutoff_hz = 3200.0
 	p.attenuation_filter_db = dull
+	p.process_physics_priority = 10000  # (`Sounds.TURN`)
 	v.node = p
 	add_child(p)
 	return v
@@ -319,9 +320,12 @@ func _mine(n: String, loud: float, pitch: float, whose: String, most: int, bus :
 		return null
 	var p: AudioStreamPlayer = v.node
 	p.stream = s
+	# (while nobody mixes, for this one may be playing yet: `Door` in `sounds.gd`)
+	AudioServer.lock()
 	p.volume_db = linear_to_db(clampf(loud, 0.01, 1.4))
-	p.pitch_scale = clampf(pitch, 0.3, 3.0)
 	p.bus = _room() if bus == "World" and _open < 0.3 else bus
+	AudioServer.unlock()
+	p.pitch_scale = clampf(pitch, 0.3, 3.0)
 	p.play()
 	_busy(v, whose, loud)
 	return v
@@ -812,7 +816,11 @@ func _going_on(dt: float) -> void:
 			p.queue_free()
 			_on.erase(k)
 			continue
-		p.volume_db = linear_to_db(maxf(q["now"], 0.001))
+		var db := linear_to_db(maxf(q["now"], 0.001))
+		if absf(p.volume_db - db) > 0.0005:
+			AudioServer.lock()
+			p.volume_db = db
+			AudioServer.unlock()
 		if p is AudioStreamPlayer3D:
 			p.max_db = p.volume_db
 			p.global_position = p.global_position.lerp(q["at"], 1.0 - exp(-dt * 25.0))

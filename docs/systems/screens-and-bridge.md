@@ -97,6 +97,12 @@ pressed: `press` and `under` in `godot/scripts/ui/hud.gd`, explained in [the int
 itself sounds like (wind, rain, sand, crickets, and what calls in each country by day and by night) is `air` in
 `bloom_godot/src/ask.rs`, and `_air` in `godot/scripts/sounds.gd` plays it.
 
+**Whoever plays is told how loud to be only while nobody mixes.** The engine keeps that word on a slip of its own, and throws an old one away two pictures after
+a new one has been written, whether whoever mixes has finished copying it or not; on a processor that has too much to do that ends the game without a word. So every
+`volume_db` of an `AudioStreamPlayer` that may be playing goes through `_so_loud` (or stands between `AudioServer.lock()` and `AudioServer.unlock()`), and every
+`AudioStreamPlayer3D` gets `process_physics_priority = Sounds.TURN`: the engine writes the slips of those by itself, in every step of the world, and `Door`, in the
+same file, sees to it that they do so one right after the other, behind a shut door.
+
 What machines say, those of the scrap works and those with a head in them, is made in `sound/arms/mill.rs` and played by `godot/scripts/mill_noise.gd`: names begin with
 `arm.mill.` (once) or `arm.on.mill.` (until it is told to stop), and it is the machine itself that says what is to be heard of it.
 
