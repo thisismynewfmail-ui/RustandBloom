@@ -433,10 +433,10 @@ pub const AWAY: Five = [
         "I'll look at you, then. You'll do. You'll do very well.",
     ],
     &[
-        "Oh, thank you. Thank you. I didn't like to ask.", "I'll shut my eyes, if that's all right. You'll tell me if it wakes?", "You're very kind. Is it far along? No, don't tell me.", "I kept thinking that I ought to look, for its sake. I can't. Do you think that it minds?", "Could you stay where I can see you? You needn't do anything.",
+        "Oh, thank you. Thank you. I didn't like to ask.", "I'll shut my eyes, if that's all right. You'll tell me if it wakes?", "You're very kind. Is it nearly done? No, don't tell me.", "I kept thinking that I ought to look, for its sake. I can't. Do you think that it minds?", "Could you stay where I can see you? You needn't do anything.",
         "That's so much better. I can feel it still, but I needn't see whose it is.",
     ],
-    &["Ta.", "Good. Rather look at the wall.", "Didn't know that came off. Ta.", "Stand there a bit. You're something to look at.", "That's a weight off. Funny. It's only a pad.", "If it touches me I'll jump. Can't help that."],
+    &["Ta.", "Good. Rather look at the wall.", "Didn't know that came off. Ta.", "Stand there a bit. Gives me something to look at.", "That's a weight off. Funny. It's only a pad.", "If it touches me I'll jump. Can't help that."],
     &[
         "It opens! Did you know that it opens?", "I can see the door! I can see you! Hello!", "I don't have to look? Really? I'm not going to look, then!", "You're my favourite! I haven't known you long, but you are!", "Is it still doing it? Don't say! I'm looking at your shoes!", "If I look over there it isn't happening! It's happening a bit!",
     ],

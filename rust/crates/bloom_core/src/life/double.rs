@@ -4643,6 +4643,7 @@ mod tests {
         assert!(took > 0.0, "it crosses nobody's mind");
         let (of, owner, id) = done(&s).expect("just now");
         let (thinker, when) = thought.expect("somebody has thought of it first");
+        assert!(s.clock.t - when < 8.0 * DAY, "whoever has made up their mind does not put it off for weeks: {:.1} days", (s.clock.t - when) / DAY);
         eprintln!("{} has thought of it, and {:.1} hours after that {} looks at {}", s.p(thinker).name(), (s.clock.t - when) / HOUR, s.p(of).name(), s.p(id).name());
         assert!(took > 1.0 && s.p(owner).coins < 3950.0 && s.p(of).memory.iter().any(|m| m.act == Deed::Copied && m.by == owner), "it was they who had it done, and they have paid for it");
         until(&mut s, 3.0, |s| s.works.copies.iter().all(|c| c.form.of != of)).unwrap_or_else(|| panic!("it is not cleared away: {}", how_it_stands(&s, y, of)));
@@ -4702,5 +4703,32 @@ mod tests {
         assert!(!clock(&st.soc).2);
         goes_on(&mut st.soc, y, of, 0.5, |s| s.copying(no).is_none_or(|c| c.opened > 0.0));
         assert!(st.soc.copying(no).is_some_and(|c| c.copy != 0));
+    }
+
+    /// The hall is full of people who have been brought. Whoever has been paid for goes over the scales before all of them, and from there straight down to where it is done.
+    #[test]
+    fn whoever_has_been_paid_for_goes_before_the_others() {
+        let (mut s, y) = down_there();
+        let others: Vec<Id> = (0..5).map(|k| her(&mut s, y, Class::ALL[k % 5]).0).collect();
+        for o in &others {
+            s.sent_to_the_yard(*o, 0, y);
+        }
+        let (of, [owner, ..]) = her(&mut s, y, Class::Nandroid);
+        s.copying_for(y, owner, plain(of, Kind::True), 90.0, Run::Waits);
+        let gate: Vec<Id> = s.works.mills.at(y).expect("a works").gate.iter().map(|a| a.who).collect();
+        assert!(gate.len() >= 4 && gate[0] == of, "{gate:?}, and she is {of}");
+        // ---- where she is, and since when
+        let from = s.clock.t;
+        let mut way: Vec<(String, f64)> = vec![];
+        while s.works.copies.iter().all(|c| c.form.of != of) && s.clock.t < from + DAY {
+            let at = s.asks_after(y, of).map(|x| x.state).unwrap_or_default();
+            if way.last().is_none_or(|w| w.0 != at) { way.push((at, (s.clock.t - from) / s.pace as f64)); }
+            s.clock.t += 0.25;
+            s.runs_on(y, s.clock.t);
+        }
+        let took = (s.clock.t - from) / s.pace as f64;
+        for (at, t) in &way { eprintln!("  after {t:.0} s: {at}") }
+        eprintln!("in the cradle after {took:.0} s");
+        assert!(took < 420.0, "{took:.0} seconds, and somebody stands there and waits for her");
     }
 }

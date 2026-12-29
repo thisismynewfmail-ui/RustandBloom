@@ -23,6 +23,14 @@ impl Society {
         let (of, now) = (form.of, self.clock.t);
         let no = self.is_written_down_for_it(l, by, form, coins);
         self.stands_in_the_hall(l, Arrival { who: of, by, at: now, letter: Letter::K, ..Arrival::default() });
+        // (somebody has paid for this one. She goes before all those who have only been brought, and after whoever has been paid for before her)
+        if let Some(m) = self.works.mills.at_mut(l) {
+            if let Some(k) = m.gate.iter().position(|a| a.who == of) {
+                let a = m.gate.remove(k);
+                let n = m.gate.iter().take_while(|q| q.letter == Letter::K).count();
+                m.gate.insert(n, a);
+            }
+        }
         no
     }
     /// The same at the desk of the station itself. Whoever has come all the way down with her does not send her up to the scales again: she is set on the cup that goes in there, and is in the cradle within the minute,

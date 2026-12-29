@@ -548,6 +548,13 @@ impl Society {
         }
         let owner = d.owner;
         if owner != 0 && (self.works.wants.contains_key(&owner) || !self.p(owner).alive()) {
+            // (whoever works by day cannot be there as long as they are open. After some nights of thinking about it it is decided, and then one takes a morning off for it: `mind::weigh`)
+            if let Some(w) = self.works.wants.get_mut(&owner).filter(|w| w.whom == id && matches!(w.aim, Aim::Copy(_))) {
+                w.much = (w.much + 0.04).min(1.0);
+                if now - w.since > 20.0 * DAY {
+                    self.works.wants.remove(&owner);
+                }
+            }
             return;
         }
         let mut r = daily(self, 0x0571, id as i64);
