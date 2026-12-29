@@ -272,7 +272,7 @@ mod tests {
         (Job { option: o, seed: n * 977 + 5, has: fig.has, tall: fig.build.tall, grade: 4, awake: n % 5 != 4, cruel: (n % 3) as f32 / 2.0, fight: (n % 4) as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), things, place: (n % 8) as u8, ..Default::default() }, fig)
     }
     /// The machines of the row that are mine: which they are, and which of their options take one thing, and which none.
-    const ROW: &[(&str, &[&str], &[&str])] = &[("rattle", &["note"], &["listen"])];
+    const ROW: &[(&str, &[&str], &[&str])] = &[("rattle", &["note"], &["listen"]), ("locks", &["looked"], &["shut"])];
 
     /// Every thing somebody has about them is taken once: at a second at which the machine has it, and they have not; and by the end it has gone on to the belt, by its middle over the belt.
     #[test]
@@ -312,7 +312,7 @@ mod tests {
                         let want = if none.contains(&c.id) { 0 } else if one.contains(&c.id) { there.min(1) } else { there };
                         if had != want { bad.push(format!("{name}: {had} of {there} are taken")); }
                         if !(6.0..=75.0).contains(&s.long) { bad.push(format!("{name}: it takes {:.1} s", s.long)); }
-                        if there == 0 && s.long > 32.0 { bad.push(format!("{name}: whoever has nothing stands there for {:.1} s", s.long)); }
+                        if there == 0 && s.long > 24.0 { bad.push(format!("{name}: whoever has nothing stands there for {:.1} s", s.long)); }
                     }
                 }
             }

@@ -43,6 +43,7 @@ pub const ONCE: &[&str] = &[
     "trial", "beat", "door", "in", "turn", "dry", "ring", "port", "draw", "drip", "bar", "plate", "pane", "gut", "arc", "feel", "pot", "reed",
     "brush", "bead", "knot", "weep", "index", "roller", "copy.eye", "still", "alarm", "crackle", "label", "socket_turn", "switch",
     "bell_one", "paper", "crumble", "cut", "glass", "heart", "hose", "root_in", "squelch", "vein",
+    "ear", "jolted", "pocket", "lastone", "sounding", "wrongkey", "rightkey", "unfolds", "toad", "weighed", "tongue",
 ];
 /// The same from a long way off, at half the rate.
 pub const FAR: &[&str] = &[
@@ -57,6 +58,7 @@ pub const ON: &[&str] = &[
     "organ", "choir", "heart", "bridge", "winch", "carrier", "rollers", "mast", "wires", "simmer", "lamp", "lampgas", "needles", "breath",
     "head.breath", "gut", "arc", "wire", "stir",
     "cord", "hums", "lift", "screw", "brush", "pitch", "neck",
+    "tremble", "keys", "riddle",
 ];
 /// Other words for the same.
 const ALSO: &[(&str, &str)] = &[

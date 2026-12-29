@@ -840,7 +840,7 @@ impl<'a> Ear<'a> {
             let note = (1.0 - (1.0 + t.mass * 9.0).ln() / 217.0f32.ln() + d.range(-0.07, 0.07)).clamp(0.02, 0.98);
             // (the n-th thing of the score is the n-th of theirs, whether there is one or not)
             let q = s.thing(Spot::On(rig.bone("plate"), at * k), lies);
-            s.size(q, 0.0, 0.0, 0.0, Ease::Line);
+            s.size(q, 0.0, 0.0, GONE, Ease::Line);
             if t.sort != sort::NOTHING { bits.push(Bit { i: i as u8, sort: t.sort, at, out: out.normalize(), note, big, lies, half: half * 0.5, wide: wide * 0.5 }); }
         }
         let t = std::array::from_fn(|i| s.hand(rig.arm(TRUMPETS[i].name)));
@@ -880,6 +880,7 @@ impl<'a> Ear<'a> {
         for i in 0..5 {
             let late = s.dice.range(0.0, 0.14);
             if i == near || i == 4 && b.at.y > 1.1 {
+                s.sound(t + late, "arm.mill.ear", Spot::At(self.post(i)), 0.45, 1.25 - 0.09 * i as f32);
                 let o = b.out * (0.17 + b.wide.min(0.12)) + Vec3::new(0.0, if b.at.y < 1.0 { -0.05 } else { 0.03 }, if i == 4 { 0.08 } else { -0.04 });
                 self.send(s, i, t + late, 0.26, c + o, Spot::At(c), Ease::Snap);
             } else {
@@ -899,7 +900,7 @@ impl<'a> Ear<'a> {
         let a = 0.030 / hz.max(2.0) * much;
         for n in ["shake.b", "shake.c"] { s.go(self.part(n), Dof::Y, t, long, a, Ease::Soft); }
         s.spin(self.part("wheel"), Vec3::Z, t, long, -hz / KNUCKLES as f32);
-        s.hum_to(t, long, "arm.on.mill.shake", Spot::on(self.cage, [0.0, 0.1, 0.4]), [0.75 * loud.min(1.2), 0.75 * much.min(1.2)], [was / 8.0, hz / 8.0]);
+        s.hum_to(t, long, "arm.on.mill.tremble", Spot::on(self.cage, [0.0, 0.1, 0.4]), [0.75 * loud.min(1.2), 0.75 * much.min(1.2)], [was / 8.0, hz / 8.0]);
         s.hum_to(t, long, "arm.on.mill.flywheel", Spot::on(self.part("wheel"), [0.0; 3]), [0.5 * loud.min(1.0), 0.5 * much.min(1.0)], [was / 8.0, hz / 8.0]);
         self.pace.push((t + long, hz));
         t + long
@@ -909,7 +910,7 @@ impl<'a> Ear<'a> {
         let hz = self.pace.last().map_or(6.0, |p| p.1);
         let much = (s.now(self.part("shake.b"), Dof::Y, t) * hz / 0.030).clamp(0.0, 1.4);
         if much > 0.02 {
-            s.hum(t, long, "arm.on.mill.shake", Spot::on(self.cage, [0.0, 0.1, 0.4]), 0.75 * much, hz / 8.0);
+            s.hum(t, long, "arm.on.mill.tremble", Spot::on(self.cage, [0.0, 0.1, 0.4]), 0.75 * much, hz / 8.0);
             s.hum(t, long, "arm.on.mill.flywheel", Spot::on(self.part("wheel"), [0.0; 3]), 0.5 * much.min(1.0), hz / 8.0);
         }
         s.end(t + long);
@@ -1110,7 +1111,7 @@ impl<'a> Ear<'a> {
     /// lies on the fan has been dancing until then. Says when the last of it is off the fan.
     fn sweeps(&mut self, s: &mut Score, t: f32) -> f32 {
         self.dances(s, t);
-        let long = 1.05;
+        let long = if self.fell.is_empty() { 0.50 } else { 1.05 };
         for (i, n) in BLADE.into_iter().enumerate() {
             let open = 15.0 + 30.0 * (i / 2) as f32;
             s.go(self.part(n), Dof::RY, t + long * (1.0 - open / 165.0), long * open / 165.0, 0.0, Ease::Line);
@@ -1146,7 +1147,7 @@ impl<'a> Ear<'a> {
         for b in &small {
             s.lay(b.i, q, 0.15, Spot::on(mouth, [0.0, -0.01, -0.02]), b.lies, Ease::In, [0.0, 0.05, 0.0]);
             s.lay(b.i, q + 0.15, 0.10, Spot::on(mouth, [0.0, 0.0, 0.10]), b.lies, Ease::Line, [0.0; 3]);
-            s.size(b.i, q + 0.17, 0.07, 0.0, Ease::Line);
+            s.size(b.i, q + 0.17, 0.07, GONE, Ease::Line);
             s.go(mouth, Dof::Size, q + 0.05, 0.10, 0.16, Ease::Out);
             s.go(mouth, Dof::Size, q + 0.15, 0.10, -0.06, Ease::Out);
             s.go(mouth, Dof::Size, q + 0.25, 0.08, 0.0, Ease::Soft);
@@ -1169,7 +1170,7 @@ impl<'a> Ear<'a> {
         let (n, loud, high) = lands(b.sort);
         s.sound(q, n, Spot::At(at.with_y(BELT[0])), loud * 0.6, high);
         s.deed(q, Deed::Out(b.i, 1));
-        s.size(b.i, q + 0.03, 0.03, 0.0, Ease::Line);
+        s.size(b.i, q + 0.03, 0.03, GONE, Ease::Line);
     }
     /// The barrow: three at a time, under the snail, up to the belt, and over. Says when the last of it is off the fan.
     fn carts(&self, s: &mut Score, t: f32, all: &[Bit]) -> f32 {
@@ -1202,7 +1203,7 @@ impl<'a> Ear<'a> {
                 let (n, loud, high) = lands(g.sort);
                 s.sound(e, n, Spot::At(at), loud * 0.8, high);
                 s.deed(e, Deed::Out(g.i, 1));
-                s.size(g.i, e + 0.03, 0.03, 0.0, Ease::Line);
+                s.size(g.i, e + 0.03, 0.03, GONE, Ease::Line);
             }
             let q = q + 0.16 * lot.len() as f32 + 0.15;
             s.go(b, Dof::RX, q, 0.3, 0.0, Ease::Soft);
@@ -1326,6 +1327,7 @@ impl<'a> Ear<'a> {
             let o = if i == 4 { Vec3::new(0.05, 0.12, 0.24) } else { Vec3::new(if left { -0.24 } else { 0.24 }, 0.02, -0.03) };
             let late = s.dice.range(0.0, 0.3) * slow;
             self.send(s, i, t + late, 0.55 * slow, c + o, Spot::At(c), Ease::Stalk);
+            if i % 2 == 0 { s.sound(t + late, "arm.mill.ear", Spot::At(c + o), 0.35, 1.1 - 0.06 * i as f32); }
             let h = self.t[i];
             let r = s.dice.range(-20.0, 20.0);
             s.roll(&h, r, 0.4, Ease::Soft);
@@ -1336,6 +1338,8 @@ impl<'a> Ear<'a> {
         s.end(t + long);
         t + long
     }
+    /// What falls in the quiet is heard for longer than all the rest of it together, if it is of metal: it goes round on its edge until it lies.
+    fn rings_out(&self, s: &mut Score, b: &Bit, t: f32) { if matches!(b.sort, sort::MONEY | sort::TRINKET) { s.sound(t + 0.02, "arm.mill.lastone", Spot::thing(b.i), 0.85, 0.9 + 0.25 * b.note); } }
     /// It goes to a note, and past it, and back, and has it: each time by less.
     fn seeks(&mut self, s: &mut Score, t: f32, note: f32, much: f32, goes: usize) -> f32 {
         let mut from = ((self.pace.last().map_or(6.0, |p| p.1) - 4.2) / 8.0).clamp(0.0, 1.0);
@@ -1386,7 +1390,7 @@ impl Ear<'_> {
     fn quiet(&mut self, s: &mut Score) {
         let t = self.begins(s, false);
         self.says(s, t - 0.6, "held");
-        let long = s.dice.range(1.3, 1.9) + 0.6 * self.j.cruel;
+        let long = if self.bits.is_empty() { 0.8 } else { s.dice.range(1.3, 1.9) + 0.6 * self.j.cruel };
         let t = self.hears(s, t, long);
         if self.bits.is_empty() { return self.nothing(s, t); }
         // ---- in which order: from below, from above, or as the note takes it
@@ -1406,6 +1410,7 @@ impl Ear<'_> {
             let stay = (s.dice.range(0.65, 1.05) - 0.035 * order.len() as f32).max(0.45);
             self.all_to(s, t - 0.05, b);
             self.answers(s, t, stay + 0.2, b.note);
+            s.sound(t + stay - 0.72, "arm.mill.pocket", Spot::On(self.p.plate, b.at * self.k), 0.55, 0.8 + 0.5 * b.note);
             self.shakes(s, t, 0.25, hertz(b.note), 1.35);
             self.stays(s, t + 0.25, stay - 0.1);
             let e = self.lets_go(s, b, t + 0.02, t + stay);
@@ -1427,6 +1432,7 @@ impl Ear<'_> {
         let mut q = q;
         if let Some(b) = last {
             q = self.lets_go(s, &b, q - 0.05, q + 0.12);
+            self.rings_out(s, &b, q);
             self.all_down(s, q + 0.06, &b);
             self.says(s, q + 0.7, "last");
             if order.len() < 3 { s.say(q + 1.9, Voice::Watcher, "watches"); }
@@ -1448,27 +1454,28 @@ impl Ear<'_> {
     /// It has heard nothing. That happens; and it does not believe it.
     fn nothing(&mut self, s: &mut Score, t: f32) {
         let start = t;
-        let mut t = self.shakes(s, t, 0.6, 4.0, 0.8);
-        self.says(s, t + 0.2, "nothing");
-        for (n, (from, to, long)) in [(0.0f32, 1.0f32, 1.5f32), (1.0, 0.25, 0.9)].into_iter().enumerate() {
-            self.passes(s, t, long, from, to);
-            t = self.shakes(s, t, long, hertz(to), 0.8 + 0.35 * n as f32);
-        }
-        let t = self.stops(s, t, 0.5);
-        self.chatters(s, start + 0.4, t);
+        let t = self.shakes(s, t, 0.35, 4.0, 0.8);
+        self.says(s, t, "nothing");
+        let long = 0.9 + 0.7 * self.j.cruel;
+        self.passes(s, t, long, 0.0, 1.0);
+        let t = self.shakes(s, t, long, hertz(1.0), 1.1);
+        let t = self.stops(s, t, 0.4);
+        self.chatters(s, start + 0.2, t);
         // ---- the trumpets look at one another; and then the small hammer is asked for
         let look = [(0usize, 1usize), (1, 0), (2, 3), (3, 2)];
-        for (a, b) in look { let q = self.post(a); let to = self.post(b); self.send(s, a, t + 0.15 + 0.1 * a as f32, 0.35, q + Vec3::Y * 0.10, Spot::At(to), Ease::Snap); }
-        let q = self.knocks(s, t + 0.8, &[Vec3::new(0.12, 1.12, 0.11), Vec3::new(0.10, 0.98, 0.11), Vec3::new(0.05, 1.08, 0.11)]);
+        for (a, b) in look { let q = self.post(a); let to = self.post(b); self.send(s, a, t + 0.05 * a as f32, 0.28, q + Vec3::Y * 0.10, Spot::At(to), Ease::Snap); }
+        let v = [Vec3::new(0.12, 1.12, 0.11), Vec3::new(0.10, 0.98, 0.11), Vec3::new(0.05, 1.08, 0.11)];
+        let n = if self.j.cruel > 0.6 { 3 } else { 1 + s.dice.below(2) };
+        let q = self.knocks(s, t - 0.15, &v[..n]);
         self.writes(s, q, 0.15);
-        let long = 1.0 + self.j.cruel;
-        let q = self.hears(s, q, long);
+        let long = 0.4 + self.j.cruel;
+        let q = self.hears(s, q - 0.1, long);
         // (it draws a long breath, all of it, and gives them up)
         let h = self.hangs();
         self.nods(s, q, 0.5, h + 12.0, Ease::Soft);
         s.sound(q, "arm.mill.breath", Spot::on(self.part("horn"), [0.0, 0.0, -0.8]), 0.7, 0.8);
         for i in 0..5 { let p = self.post(i); self.send(s, i, q + 0.1 * i as f32, 0.7, p + Vec3::new(p.x * 0.10, -0.18, 0.0), Spot::At(p + Vec3::new(p.x * 0.2, -2.0, -0.3)), Ease::Soft); }
-        let end = self.ends(s, q + 0.7);
+        let end = self.ends(s, q + 0.35);
         self.says(s, end - 2.4, "gone");
     }
     /// The small hammer knocks at them: on the shoulder blade, on the back of the arm; never harder than one knocks at a door. The trumpets come and hear what it says. Places as on whoever is
@@ -1508,7 +1515,7 @@ impl Ear<'_> {
         s.dice.shuffle(&mut order);
         order.sort_by_key(|b| !b.big as u8);
         let each = (2.5 - 0.15 * order.len() as f32).max(1.25) * (0.9 + 0.35 * self.j.cruel);
-        let n = order.len().max(2) as f32;
+        let n = if order.is_empty() { 0.6 } else { order.len().max(2) as f32 };
         let all = 1.8 + each * n + 0.8;
         // ---- they are rocked: the plate to and fro, the horn over it the other way, and the trumpets keep time with it like people who listen to somebody sing
         let (mut q, mut side) = (t + 0.5, s.dice.sign());
@@ -1538,9 +1545,9 @@ impl Ear<'_> {
             if n % 3 == 0 { self.says(s, e + 0.25, "falls"); }
             t += each;
         }
-        if order.is_empty() { t = self.stays(s, t, each * 2.0); self.writes(s, t - 1.0, 0.12); }
+        if order.is_empty() { t = self.stays(s, t, each * 0.6); self.writes(s, t - 1.0, 0.12); }
         // ---- and it dies away, as a cradle does that nobody pushes any more
-        let q = self.shakes(s, t, 1.4, 2.2, 0.0);
+        let q = self.shakes(s, t, if order.is_empty() { 0.8 } else { 1.4 }, 2.2, 0.0);
         s.spin(self.part("wheel"), Vec3::Z, q, 0.6, 0.0);
         self.chatters(s, start + 1.0, q);
         s.sound(q - 0.4, "arm.mill.hush", Spot::on(self.part("horn"), [0.0, 0.0, -0.8]), 0.5, 0.9);
@@ -1596,9 +1603,8 @@ impl Ear<'_> {
         s.go(lever, Dof::RZ, hit, 0.035, -9.5, Ease::Out);
         s.go(lever, Dof::RZ, hit + 0.035, 0.28, 2.0, Ease::Soft);
         s.go(lever, Dof::RZ, hit + 0.32, 0.2, 0.0, Ease::Soft);
-        s.sound(hit, "arm.mill.blow", on, 1.0, 0.8);
-        s.sound(hit + 0.01, "arm.mill.anvil", on, 0.8, 0.7);
-        s.sound(hit + 0.03, "arm.mill.crunch", Spot::on(self.cage, [0.0, 0.1, 0.4]), 0.5, 0.9);
+        s.sound(hit, "arm.mill.jolted", on, 1.0, 1.0);
+        s.sound(hit + 0.01, "arm.mill.anvil", on, 0.5, 0.7);
         s.cue(hit, What::Jolt(0.8));
         s.cue(hit, What::Dread(0.6));
         s.cue(hit, What::Hurt(0.08));
@@ -1635,6 +1641,7 @@ impl Ear<'_> {
         let mut q = self.hears(s, jump + 0.3, long);
         if let Some(b) = last.map(|i| bits[i]) {
             q = self.lets_go(s, &b, q - 0.1, q + 0.1);
+            self.rings_out(s, &b, q);
             self.all_down(s, q + 0.06, &b);
             self.says(s, q + 0.6, "last");
             q += 0.9;
@@ -1675,7 +1682,7 @@ impl Ear<'_> {
     fn note(&mut self, s: &mut Score) {
         let t = self.begins(s, false);
         let b = self.bits.iter().find(|b| b.i == self.j.place).or_else(|| self.bits.iter().max_by(|a, b| self.j.things[a.i as usize].mass.total_cmp(&self.j.things[b.i as usize].mass))).copied();
-        let Some(b) = b else { let t = self.hears(s, t, 1.2); return self.nothing(s, t) };
+        let Some(b) = b else { let t = self.hears(s, t, 0.8); return self.nothing(s, t) };
         self.says(s, t - 0.5, "one note");
         self.all_to(s, t - 0.4, &b);
         s.lamp(light(self.rig, "horn"), t, 0.3, 1.6);
@@ -1687,6 +1694,7 @@ impl Ear<'_> {
         let grow = s.dice.range(1.6, 2.4) + 1.0 * self.j.cruel;
         self.answers(s, t, grow + 0.6, b.note);
         self.shakes(s, t, grow, hertz(b.note), 1.5);
+        s.sound(t, "arm.mill.pocket", Spot::On(self.p.plate, b.at * self.k), 0.8, 0.8 + 0.5 * b.note);
         s.hum_to(t, grow + 0.3, "arm.on.mill.song", Spot::on(self.part("horn"), [0.0, 0.0, -0.8]), [0.15, 0.7], [0.6 + 0.8 * b.note; 2]);
         self.says(s, t + grow * 0.4, "sings");
         self.writes(s, t + grow * 0.5, 1.0);
@@ -1732,7 +1740,7 @@ impl Ear<'_> {
         let deep = Spot::on(hand, [0.0, -bell[0] * 0.55, 0.0]);
         let e = s.lay(b.i, e, 0.14, deep, b.lies, Ease::In, [0.0; 3]);
         s.deed(e, Deed::Take(b.i));
-        s.size(b.i, e - 0.02, 0.10, 0.0, Ease::Line);
+        s.size(b.i, e - 0.02, 0.10, GONE, Ease::Line);
         s.sound(e, "arm.mill.swallow", deep, 0.6, 1.3);
         self.writes(s, e, 1.2);
         // ---- down its neck; and out of the spout like everything else
@@ -1765,7 +1773,7 @@ impl Ear<'_> {
             let o = s.dice.range(-0.25, 0.25);
             s.lay(b.i, q + 0.30, 0.12, p(0.060 + b.wide * 0.5), Quat::from_rotation_z(o) * b.lies, Ease::Line, [0.0; 3]);
             s.lay(b.i, q + stay * 0.75, 0.20, p(0.0), b.lies, Ease::Soft, [0.0; 3]);
-            s.size(b.i, q + stay * 0.75 + 0.20, 0.05, 0.0, Ease::Line);
+            s.size(b.i, q + stay * 0.75 + 0.20, 0.05, GONE, Ease::Line);
             if self.j.awake { s.sees(0, q + 0.1, Some(Spot::thing(b.i))); }
             self.writes(s, q + 0.25, 0.7 + 0.5 * (1.0 - b.note));
             if n % 3 == 1 { self.says(s, q + 0.4, "heard"); }
@@ -1773,17 +1781,18 @@ impl Ear<'_> {
         }
         if bits.is_empty() {
             self.says(s, t - 0.4, "nothing");
-            t = self.knocks(s, t, &[Vec3::new(-0.10, 1.10, 0.115), Vec3::new(0.10, 1.10, 0.115), Vec3::new(0.0, 0.98, 0.115), Vec3::new(0.08, 0.90, 0.115)]);
+            t = self.knocks(s, t - 0.3, &[Vec3::new(-0.10, 1.10, 0.115), Vec3::new(0.06, 0.98, 0.115)]);
             self.writes(s, t, 0.1);
         }
         // ---- it is all written down: the drum goes round once, and the sheet is torn off
         let drum = self.part("drum");
-        s.go(drum, Dof::RX, t, 1.1, -300.0, Ease::Soft);
+        let round = if bits.is_empty() { 0.6 } else { 1.1 };
+        s.go(drum, Dof::RX, t, round, -300.0, Ease::Soft);
         s.sound(t, "arm.mill.tape", Spot::on(drum, [0.0; 3]), 0.6, 1.0);
-        s.sound(t + 1.1, "arm.mill.tear", Spot::on(drum, [0.0; 3]), 0.35, 1.6);
-        s.deed(t + 1.1, Deed::Ask);
-        s.deed(t + 1.15, Deed::Serve(0));
-        let end = self.ends(s, t + 0.8);
+        s.sound(t + round, "arm.mill.tear", Spot::on(drum, [0.0; 3]), 0.35, 1.6);
+        s.deed(t + round, Deed::Ask);
+        s.deed(t + round + 0.05, Deed::Serve(0));
+        let end = self.ends(s, t + round * 0.7);
         self.says(s, end - 2.2, "kept");
     }
 }
@@ -1811,13 +1820,13 @@ pub const LINES: &[Line] = {
         l(Victim, "held", Talks, "One feels like something that is about to be posted."),
         l(Victim, "held", Warns, "It has you by the boots first. Then the arms. After that you can't turn round."),
         l(Victim, "held", Proud, "I can stand by myself, thank you."),
-        l(Victim, "held", Numb, "That's firm. That's almost kind."),
+        l(Victim, "held", Numb, "It had my size already."),
         // ---- shaken
         l(Victim, "shaken", Any, "I-I-I c-can hear m-my own t-teeth."),
         l(Victim, "shaken", Any, "It's in m-my knees. It's in m-my n-name."),
         l(Victim, "shaken", Pleads, "St-st-stop it. P-please. I'll t-turn them out m-myself."),
         l(Victim, "shaken", Bargains, "T-ten. I'll g-give you t-ten to st-stop."),
-        l(Victim, "shaken", Fights, "H-harder than th-that, you t-tin b-b-bucket."),
+        l(Victim, "shaken", Fights, "P-put me d-down, you t-tin b-b-bucket."),
         l(Victim, "shaken", Talks, "L-like the c-coach to Oakh-h-haven. Only w-without the v-view."),
         l(Victim, "shaken", Warns, "K-keep your t-tongue in, wh-when it's you. K-keep it in."),
         l(Victim, "shaken", Proud, "I am p-p-perfectly c-comfortable."),
@@ -1851,7 +1860,7 @@ pub const LINES: &[Line] = {
         l(Victim, "gone", Bargains, "I'll come back for that. I'll pay for it, if I have to."),
         l(Victim, "gone", Fights, "I'll remember where you keep it."),
         l(Victim, "gone", Talks, "Well. That's one way of tidying up."),
-        l(Victim, "gone", Warns, "Swallow it, if you've got one. {next}. If it's small, swallow it."),
+        l(Victim, "gone", Warns, "If you've got something small, {next}, leave it in the hall. Drop it now, and kick it away."),
         l(Victim, "gone", Proud, "You might have asked."),
         l(Victim, "gone", Numb, "Who's next?"),
         // ---- there is nothing
@@ -1859,23 +1868,23 @@ pub const LINES: &[Line] = {
         l(Victim, "nothing", Any, "I've never had pockets. Nobody ever gave me any."),
         l(Victim, "nothing", Pleads, "Does it go on until there's something? There isn't going to be anything."),
         l(Victim, "nothing", Bargains, "Shall I bring you something next time? I could bring you something."),
-        l(Victim, "nothing", Fights, "Go on, then. Shake. You'll wear out before I do."),
+        l(Victim, "nothing", Fights, "You can shake till morning. It'll still be nothing."),
         l(Victim, "nothing", Talks, "It looks quite put out. I'm sorry. I didn't know that I was coming."),
         l(Victim, "nothing", Warns, "It doesn't believe you. Bring it a button. Anything."),
         l(Victim, "nothing", Proud, "I have nothing. I have never owed anybody anything, either."),
         l(Victim, "nothing", Numb, "That's what I sound like, then."),
         // ---- softly
         l(Victim, "soft", Any, "It's humming. Do you hear? It's humming something."),
-        l(Victim, "soft", Any, "I used to do this. To get them to sleep. I used to do exactly this."),
+        l(Victim, "soft", Any, "There was a ferry that went like this. I was sent on it with letters. It went exactly like this."),
         l(Victim, "soft", Pleads, "Don't be nice about it. Please don't be nice about it."),
-        l(Victim, "soft", Bargains, "You can go on doing that. I'll stay here, and you go on doing that."),
+        l(Victim, "soft", Bargains, "If it stays like this I'll tell you about the lining. Only let it stay like this."),
         l(Victim, "soft", Fights, "I'm not going to sleep. You'd like that."),
         l(Victim, "soft", Talks, "It's like the boats. I was on a boat once. In a crate, but still."),
         l(Victim, "soft", Warns, "It's a trick. Don't put your head down."),
         l(Victim, "soft", Proud, "I do not need to be rocked."),
         l(Victim, "soft", Numb, "Mm."),
         l(Victim, "quiet", Any, "Why did it stop?"),
-        l(Victim, "quiet", Pleads, "Could it do a bit more of that? No. No, I didn't say that."),
+        l(Victim, "quiet", Pleads, "That was the best bit of the whole day. No. No, I didn't say that."),
         l(Victim, "quiet", Fights, "I was awake. I was awake all the time."),
         l(Victim, "quiet", Talks, "I know that tune. There's a verse that they leave out."),
         l(Victim, "quiet", Numb, "I nearly told it everything."),
@@ -1889,9 +1898,9 @@ pub const LINES: &[Line] = {
         l(Victim, "wound", Proud, "I shall not shut my eyes."),
         l(Victim, "wound", Numb, "Somebody ought to say when."),
         l(Victim, "blow", Any, "Is that all of me? Did all of me come down again?"),
-        l(Victim, "blow", Pleads, "Not again. That was everything. There's nothing left to come out."),
+        l(Victim, "blow", Pleads, "Not again. That was everything I had. There's nothing left."),
         l(Victim, "blow", Bargains, "Once. You said once. It says once on the button."),
-        l(Victim, "blow", Fights, "Is that the best you've got?"),
+        l(Victim, "blow", Fights, "The canteen door shuts louder than that."),
         l(Victim, "blow", Talks, "I beg your pardon? I can't hear you. I can't hear anybody."),
         l(Victim, "blow", Warns, "Don't hold on to it. It takes your fingers with it."),
         l(Victim, "blow", Proud, "Well. That was loud."),
@@ -1918,7 +1927,7 @@ pub const LINES: &[Line] = {
         l(Victim, "listen", Talks, "It's knocking. Come in. Oh, dear. I shouldn't have said that."),
         l(Victim, "listen", Proud, "You will find me quite sound."),
         l(Victim, "listen", Numb, "Nobody's home."),
-        l(Victim, "heard", Any, "It came out by itself, and had a look, and went in again."),
+        l(Victim, "heard", Any, "It got up out of my pocket, had a look round, and got back in."),
         l(Victim, "heard", Pleads, "Don't write that down. Please, that's private."),
         l(Victim, "heard", Bargains, "If you leave that out I'll tell you about somebody else's."),
         l(Victim, "heard", Talks, "That one was a present. You may put that down too."),

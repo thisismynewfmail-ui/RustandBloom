@@ -1560,6 +1560,119 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
         // nobody moves. One hears how large the place is
         "still" => { let mut a = t(3.0); a.air(0.0, &[(0.0, 420.0), (2.6, 170.0)], 0.7, &[(0.0, 0.0), (0.3, 0.30), (2.7, 0.0)]); for (q, w) in [(0.31, 0.5), (0.74, 0.3), (1.42, 0.35), (2.30, 0.2)] { a.struck(q, v(1500.0, 2500.0), 0.05, STEEL, 0.00008, w); } a.told(-31.0) }
 
+        // ------------------------------------------------- what somebody has with them, and how it is found
+        // an ear of bone turns round to somebody, and has heard something
+        "ear" => {
+            let mut a = t(0.7);
+            let l = [0.24, 0.17, 0.31, 0.20][way];
+            a.servo(0.0, &[(0.0, 0.3), (l * 0.5, 0.8), (l, 0.2)], 0.35, &[(0.0, 0.0), (0.02, 0.22), (l - 0.02, 0.18), (l, 0.0)]);
+            // (there is a wind in its bell while it turns)
+            a.air(0.0, &[(0.0, 900.0), (l * 0.5, 1650.0), (l, 560.0)], 0.20, &[(0.0, 0.0), (l * 0.5, 0.42), (l, 0.14), (l + 0.16, 0.0)]);
+            a.struck(l, 640.0, 1.6, SHELL, 0.0007, 0.6);
+            a.tic(l, 0.95, 0.35);
+            a.told(-25.0)
+        }
+        // what hung up there has come down, once; and everything that somebody has with them is in the air
+        "jolted" => {
+            let mut a = t(2.0);
+            a.thump(0.0, 124.0, 41.0, 0.020, 0.105, 2.1);
+            a.struck(0.0, 151.0, 1.2, CAST, 0.0018, 1.2);
+            a.struck(0.0, 404.0, 0.35, PLATE, 0.0006, 0.6);
+            a.tear(0.0, 1400.0, 380.0, 0.7, 0.0005, 0.030, 1.3);
+            for i in 0..13 { let q = v(0.17, 0.70); a.struck(q, v(900.0, 3300.0), 0.35, [LINK, BRASS, TIN][i % 3], 0.0002, v(0.18, 0.55) * (1.1 - q)); }
+            a.house(0.5);
+            a.told(-12.0)
+        }
+        // the note is the right one: in a pocket, through the cloth, something answers
+        "pocket" => {
+            let mut a = t(1.1);
+            let f = [1560.0, 1980.0, 1320.0, 2340.0][way];
+            let (mut q, mut gap) = (0.0, 0.092);
+            while q < 0.72 { a.struck(q, f * v(0.99, 1.01), 0.30, BRASS, 0.0007, 0.25 + q); a.air(q, &[(0.0, 700.0), (0.02, 480.0)], 0.7, &[(0.0, 0.0), (0.003, 0.30), (0.02, 0.0)]); q += gap; gap = (gap * 0.90_f32).max(0.0215); }
+            a.tone(0.10, &[(0.0, f * 0.251), (0.64, f * 0.25)], 0.05, (23.0, 0.004), &[(0.0, 0.0), (0.55, 0.22), (0.66, 0.0)]);
+            a.told(-23.5)
+        }
+        // it had stopped. Then one more: it falls on its edge, and goes round, and round, and lies
+        "lastone" => {
+            let mut a = t(2.4);
+            let f = [2420.0, 2890.0, 2140.0, 3260.0][way];
+            for (q, w) in [(0.0, 1.0), (0.225, 0.55), (0.365, 0.32)] { a.struck(q, f, 0.7, BRASS, 0.00008, w); a.struck(q, 342.0, 0.25, PLATE, 0.0005, 0.4 * w); }
+            let (mut q, mut gap) = (0.47, 0.104);
+            while q < 1.78 { a.struck(q, f * 0.707 * v(0.99, 1.01), 0.12, BRASS, 0.0002, 0.34 - 0.10 * q); a.struck(q, 338.0, 0.08, PLATE, 0.0008, 0.12); q += gap; gap = (gap * 0.945_f32).max(0.0135); }
+            a.struck(1.82, f * 0.66, 0.16, BRASS, 0.0004, 0.35);
+            a.told(-23.0)
+        }
+        // a disc of bone, on somebody's back: full; full; and there it is hollow
+        "sounding" => {
+            let mut a = t(1.0);
+            for (q, f, w) in [(0.0, 486.0, 0.8), (0.175, 498.0, 0.8)] { a.struck(q, f, 0.8, WOOD, 0.0006, w); a.struck(q, f * 1.93, 0.6, SHELL, 0.0004, w * 0.5); }
+            a.struck(0.380, 268.0, 2.2, WOOD, 0.0008, 1.0);
+            a.tone(0.380, &[(0.0, 134.0), (0.34, 131.0)], 0.10, (0.0, 0.0), &[(0.0, 0.55), (0.06, 0.34), (0.36, 0.0)]);
+            a.air(0.380, &[(0.0, 420.0), (0.3, 250.0)], 0.25, &[(0.0, 0.0), (0.01, 0.35), (0.32, 0.0)]);
+            a.told(-20.5)
+        }
+        // over four wards, and in; a little to the left; no; and out again
+        "wrongkey" => {
+            let mut a = t(0.8);
+            let l = [0.0, 0.04, -0.03, 0.09][way];
+            for i in 0..4 { a.tic(0.019 * i as f32, 1.0 - 0.06 * i as f32, 0.30 + 0.07 * i as f32); }
+            a.creak(0.115, &[(0.0, 170.0), (0.075 + l, 58.0)], 1180.0, 0.5, STEEL, 0.3, &[(0.0, 0.25), (0.065 + l, 0.45), (0.080 + l, 0.0)]);
+            a.clack(0.195 + l, 508.0, 0.0004, 0.85);
+            a.clack(0.285 + l, 545.0, 0.0004, 0.45);
+            for i in 0..3 { a.tic(0.390 + l + 0.017 * i as f32, 0.88 + 0.06 * i as f32, 0.30 - 0.05 * i as f32); }
+            a.told(-21.5)
+        }
+        // five of them, one after another, each a little higher; round; and what has been shut for years lets go
+        "rightkey" => {
+            let mut a = t(1.8);
+            for i in 0..4 { a.tic(0.017 * i as f32, 1.0 - 0.06 * i as f32, 0.30); }
+            for (i, k) in [1.0, 1.122, 1.260, 1.335, 1.498].into_iter().enumerate() { let q = 0.160 + 0.085 * i as f32; a.struck(q, 880.0 * k, 0.9, BRASS, 0.0001, 0.42 + 0.07 * i as f32); a.tic(q, 1.0, 0.25); }
+            a.clack(0.660, 300.0, 0.0007, 1.0);
+            a.struck(0.660, 610.0, 0.35, STEEL, 0.0002, 0.5);
+            a.air(0.735, &[(0.0, 520.0), (0.5, 1350.0)], 0.45, &[(0.0, 0.0), (0.06, 0.60), (0.62, 0.0)]);
+            a.creak(0.780, &[(0.0, 14.0), (0.30, 36.0)], 402.0, 0.6, CAST, 0.3, &[(0.0, 0.0), (0.12, 0.30), (0.32, 0.0)]);
+            a.told(-18.0)
+        }
+        // six drawers on twelve hinges, each out of the one before it, as those of a sewing box
+        "unfolds" => {
+            let mut a = t(1.5);
+            for i in 0..6 {
+                let q = 0.02 + [0.118, 0.092, 0.140, 0.105][way] * i as f32;
+                a.creak(q, &[(0.0, 60.0), (0.085, 150.0)], 520.0 + 66.0 * i as f32, 0.6, WOOD, 0.3, &[(0.0, 0.1), (0.07, 0.40), (0.090, 0.0)]);
+                a.clack(q + 0.088, 392.0 * 1.0595f32.powi(i), 0.0004, 0.75);
+                a.struck(q + 0.088, v(2100.0, 3300.0), 0.3, BRASS, 0.0001, 0.22);
+            }
+            a.told(-18.5)
+        }
+        // of iron, and it has it, and it goes down; and a bell, as with every other till
+        "toad" => {
+            let mut a = t(2.0);
+            a.clack(0.0, 268.0, 0.0006, 1.1);
+            a.struck(0.0, 505.0, 0.5, TIN, 0.0002, 0.8);
+            for i in 0..7 { a.struck(0.05 + 0.031 * i as f32 + v(0.0, 0.02), v(2500.0, 3400.0), 0.35, BRASS, 0.0001, 0.42 - 0.04 * i as f32); }
+            a.blob(0.35, 0.17, 118.0, 215.0, 1.2);
+            a.blob(0.49, 0.13, 175.0, 104.0, 0.8);
+            a.struck(0.76, 1490.0, 0.8, &[(1.0, 0.40, 1.0), (1.006, 0.38, 0.6), (2.72, 0.16, 0.4), (5.2, 0.07, 0.2)], 0.0001, 0.75);
+            a.told(-17.0)
+        }
+        // down it goes on its three chains, comes to its stop, and thinks about it
+        "weighed" => {
+            let mut a = t(1.7);
+            for i in 0..8 { a.struck(0.024 * i as f32 + v(0.0, 0.008), v(1050.0, 1600.0), 0.8, LINK, 0.0003, 0.34); }
+            a.creak(0.02, &[(0.0, 20.0), (0.20, 46.0), (0.33, 13.0)], 610.0, 0.7, BRASS, 0.2, &[(0.0, 0.1), (0.2, 0.40), (0.34, 0.0)]);
+            for (q, w) in [(0.300, 0.95), (0.655, 0.36), (0.960, 0.20), (1.235, 0.10)] { a.struck(q, 392.0, 0.8, RING, 0.0007, w); }
+            a.told(-19.5)
+        }
+        // so much leather, flat on the belt; and it draws
+        "tongue" => {
+            let mut a = t(0.9);
+            a.thump(0.0, 250.0, 108.0, 0.010, 0.030, 1.2);
+            a.tear(0.0, 1500.0, 480.0, 0.7, 0.0008, 0.022, 1.5);
+            a.creak(0.080, &[(0.0, 26.0), (0.34, 70.0)], 288.0, 0.9, WOOD, 0.45, &[(0.0, 0.0), (0.12, 0.45), (0.36, 0.0)]);
+            for i in 0..7 { a.struck(0.10 + 0.045 * i as f32, 720.0, 0.4, LINK, 0.0005, 0.22); }
+            a.told(-19.5)
+        }
+
         // ------------------------------------------------- from a long way off: out in the street, or eight floors further down
         // the hammer. In the feet first
         "far.thud" => afar(seed, 2.2, -17.0, |a| { a.thump(0.0, 78.0, 34.0, 0.045, 0.170, 2.0); a.struck(0.0, 94.4, 1.3, CAST, 0.0030, 0.9); a.tear(0.0, 500.0, 180.0, 0.9, 0.002, 0.05, 1.0); }),

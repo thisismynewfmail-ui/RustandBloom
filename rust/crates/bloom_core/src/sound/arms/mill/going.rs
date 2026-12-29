@@ -708,6 +708,39 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
         }
         // one length of a neck out of the other, on a rack with fine teeth
         "neck" => { let mut a = r(1.76); for i in 0..44 { a.struck(1.76 * i as f32 / 44.0, 1360.0 + 45.0 * (i % 4) as f32, 0.30, TIN, 0.0002, if i % 11 == 0 { 0.55 } else { 0.24 }); } let mut a = a.folded(1.76); a.turns(284.1, 0.4, 0.16, (25.0, 0.30), (25.0, 0.010)); a.turns(852.3, 0.2, 0.05, (25.0, 0.4), OFF); a.draught(3600.0, 0.5, 0.05, (1.14, 0.4)); a.cased_round(0.30, 0.45); a.round(-23.5) }
+        // eleven times a second, under somebody's soles, and everything they have with them has something to say to it
+        "tremble" => {
+            let mut a = r(2.2);
+            for i in 0..24 { let q = 2.2 * i as f32 / 24.0; a.thump(q, 96.0, 56.0, 0.012, 0.026, if i % 2 == 0 { 1.0 } else { 0.70 }); a.struck(q + 0.012, 236.0 + 9.0 * (i % 5) as f32, 0.22, PLATE, 0.0012, 0.42); a.struck(q + 0.046, 610.0 + 35.0 * (i % 3) as f32, 0.5, WOOD, 0.0005, 0.34); }
+            for i in 0..46 { a.struck(v(0.0, 2.18), v(1300.0, 3700.0), 0.30, if i % 2 == 0 { LINK } else { BRASS }, 0.0002, v(0.05, 0.30)); }
+            let mut a = a.folded(2.2);
+            a.turns(87.3, 0.7, 0.16, (10.909, 0.5), (10.909, 0.010));
+            a.cased_round(1.40, 0.50);
+            a.round(-17.5)
+        }
+        // three hundred of them on three rings, and none of them is hers
+        "keys" => {
+            let mut a = r(3.3);
+            for i in 0..84 { a.struck(v(0.0, 3.28), v(2100.0, 5400.0), v(0.15, 0.55), if i % 2 == 0 { BRASS } else { STEEL }, 0.00010, v(0.06, 0.45)); }
+            for i in 0..12 { a.struck(3.3 * i as f32 / 12.0, 1240.0, 0.25, TIN, 0.0002, 0.30); }
+            let mut a = a.folded(3.3);
+            a.turns(148.0, 0.4, 0.05, (3.636, 0.3), OFF);
+            a.draught(5200.0, 0.7, 0.04, (3.636, 0.5));
+            a.round(-25.0)
+        }
+        // to and fro, and what does not go through the holes goes round
+        "riddle" => {
+            let mut a = r(2.4);
+            for i in 0..8 {
+                let q = 0.3 * i as f32;
+                a.air(q, &[(0.0, 1300.0), (0.13, 2700.0), (0.27, 1500.0)], 0.7, &[(0.0, 0.0), (0.10, 0.60), (0.28, 0.0)]);
+                a.struck(q + 0.008, 282.0 + 22.0 * (i % 2) as f32, 1.0, WOOD, 0.0009, 0.8);
+                for n in 0..6 { a.struck(q + v(0.02, 0.27), v(620.0, 2500.0), 0.25, [TIN, BRASS, LINK][n % 3], 0.0004, v(0.12, 0.55)); }
+            }
+            let mut a = a.folded(2.4);
+            a.draught(3600.0, 0.8, 0.05, (3.333, 0.7));
+            a.round(-20.0)
+        }
         _ => return None,
     })
 }
