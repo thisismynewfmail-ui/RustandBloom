@@ -12,7 +12,7 @@ use super::*;
 use crate::body::{Part, J};
 use crate::kit::{Id, F, P3};
 use crate::paint::{Ramp, Stuff, Weave};
-use crate::rig::{Reach, Rests, Spot, Way};
+use crate::rig::{Heeds, Reach, Rests, Spot, Way};
 use crate::score::{Deed, Dof, Ease, What};
 use crate::stuff as S;
 use glam::{Affine3A, Quat};
@@ -162,9 +162,14 @@ pub fn plays(rig: &Rig, s: &Spec, p: &mut Pose, n: &Now, id: &str, secs: f32, ac
         let b = &rig.bones[r.0 as usize];
         let (_, turn, at) = b.rest.to_scale_rotation_translation();
         let still = (Spot::On(b.on, at), turn);
-        p.rode.push((r.0, Rests { from: still, to: still, mix: 1.0, arc: Vec3::ZERO, grow: 1.0 }, 1.0 - k));
+        // (a part that its habit has on something anyhow goes back to that)
+        let was = p.rides.iter().find(|w| w.0 == r.0).map(|w| w.1).unwrap_or(Rests { from: still, to: still, mix: 1.0, arc: Vec3::ZERO, grow: 1.0 });
+        p.rides.retain(|w| w.0 != r.0);
+        p.rode.retain(|w| w.0 != r.0);
+        p.rode.push((r.0, was, 1.0 - k));
         p.rides.push(r);
     }
+    for h in q.heeds { p.heeds.push(Heeds { much: h.much * k, ..h }); }
     p.says.extend(q.says);
 }
 /// What the plate does by itself: call it in the machine's habit. With nobody in the machine there is none.
