@@ -78,10 +78,12 @@ contacts is anybody's to do (`SEEN_TO`), if they can reach that high.
 
 **Everybody else** does it on foot. A customer goes up to the till and pays there (`pays_at`), somebody who does not know the way asks at the post (`steps_to_the_post`), whoever
 visits rings (`steps_to_the_bell`), a buyer has them come forward on the rack, one after the other, and says which (`has_them_come_forward`). Whoever comes past stops at one now
-and then without wanting anything (`somebody_stops_at_it`), somebody finds the switch of a lamp at three in the morning, a till has seen a hand in the drawer, a signal holds up a
-cart that has not stopped for it. And they do things of their own: a lamp looks after somebody as far as the corner, and a pace further. Whoever waits in a waking frame is put
-out when the house shuts, and somebody wakes them when it opens. Out of sight none of that is played: the same comes of it by arithmetic, as with everything
-([carried](androids-carried.md)).
+and then without wanting anything (`somebody_stops_at_it`); towards evening whoever goes round with the lamps finds the switch of one that has gone out, and in a house whoever
+works there does, once a day (`somebody_finds_the_switch`); and once a day somebody of the house winds the glass (`somebody_winds_it`). A till has seen a hand in the drawer, and a
+signal holds up a cart that has not stopped for it. And they do things of their own: a lamp looks after somebody as far as the corner, and a pace further; a signal lets one across
+who walks up to it, now and then also when nothing is coming; the box beside a door knows whoever lives there when they come home, and does not ask who that is
+(`somebody_comes_home`). Whoever waits in a waking frame is put out when the house shuts, and somebody wakes them when it opens. Out of sight none of that is played: the same comes
+of it by arithmetic, as with everything ([carried](androids-carried.md)).
 
 **The words** are each machine's own (`LINES` in its file) and otherwise those of `life/doing.rs`. She says what is so, and now and then something of her own after it, which is
 never against what she has just said. A fortune is one of eight plates. There is a ninth. It is black, and one time in thirty it comes, and what stands on it is true
@@ -161,7 +163,7 @@ cargo test -p bloom_core -- life::doing life::attended life::double life::twins 
 godot --headless --path godot --fixed-fps 20 -- play drill=attended,attended_far,attended_by,attended_day,attended_cost seed=5 culture=2 patience=900 view=3
 ```
 
-The first goes through everything that can be asked of any of them, by anybody: it is paid for at once and said at its second, whoever walks off has nothing, a customer is
-answered as the player is, somebody is taken out in the middle of it, six of them in one street cost next to nothing. The second does it with real keys in a real street
-(`godot/scripts/drill_attended.gd`). `attended_album` makes pictures of all of them at work. To look at one by itself: `mode=mill make=till`
+The first goes through everything that can be asked of any of them, by anybody: it is paid for at once and said at its second, whoever walks off has nothing, a customer is answered
+as the player is, somebody is taken out in the middle of it, six of them in one street cost next to nothing. The second does it with real keys in a real street
+(`godot/scripts/drill_attended.gd`). `attended_album out=/somewhere` makes two pictures of each of them at work, in a window. To look at one by itself: `mode=mill make=till`
 ([machines that move](machines-that-move.md)).

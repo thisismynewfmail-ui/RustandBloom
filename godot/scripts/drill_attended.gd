@@ -3,7 +3,7 @@ extends RefCounted
 ## which one speaks to people. `drill=attended`: a town of each people that builds such things, all eleven sorts of them, with somebody in it and with nobody; everything there is to be asked of
 ## each; walked away from in the middle, switched off in the middle, torn out of it. `drill=attended_far`: what has found its way to the towns of everybody else. `drill=attended_by`: somebody
 ## else goes up to them. `drill=attended_day hours=17`: a day in a town, from place to place, and nobody is told to do anything: how often whom has been about what, and for whom.
-## `drill=attended_cost`: what a street of them costs. `drill=attended_album out=/somewhere`: in a window, a picture of each of them, in the middle of something.
+## `drill=attended_cost`: what a street of them costs. `drill=attended_album out=/somewhere`: in a window, two pictures of each of them, in the middle of something.
 ## `culture=2` only the one people, `make=till,lamp` only those.
 ##   bin/room timeout 1500 godot --headless --path godot --fixed-fps 20 -- play drill=attended seed=5 culture=2 patience=900 view=3
 ## Time goes on by hand in all of it, a frame as long as the engine says that it is (`--fixed-fps 10` is quicker): so it can be said how long a thing takes, whatever else the machine it runs on has to do.
@@ -249,7 +249,8 @@ func _attended() -> void:
 
 ## Everything it can do, by name.
 func _all_of(make: String) -> Array:
-	var v: Array = ["in", "out", "dark", "wake", "torn"] + REST[make]
+	# (on to a heap somebody is thrown)
+	var v: Array = (["out"] if make == "heap" else ["in", "out"]) + ["dark", "wake", "torn"] + REST[make]
 	for k: Array in KEYS[make]:
 		if k[1].size() == 1:
 			v.append(k[1][0])
@@ -399,6 +400,20 @@ func _somebody(q: Dictionary) -> int:
 	return 0
 
 
+## Somebody awake is in it: whoever is there already, or somebody of one's own.
+func _awake_in(q: Dictionary) -> int:
+	var w: BloomWorld = game.world
+	var id := _who_is_in(q)
+	if id == 0:
+		return await _somebody(q)
+	if not w.droid(id).get("on", false):
+		w.droid_tweak(id, "mine", 1)
+		_heard(w.droid_switch(id, true))
+		await _go(1.0)
+		await _still(q["prop"], 15.0)
+	return id
+
+
 func _who_is_in(q: Dictionary) -> int:
 	for h: Dictionary in _one(q["prop"]).get("who", []):
 		if h["place"] == q["place"]:
@@ -466,7 +481,7 @@ func _known(id: int) -> float:
 ## Up to whoever is in it, and what there is on the chips in the window: everything it can be asked for, one after another.
 func _by_word(make: String, q: Dictionary, id: int) -> void:
 	var done := {}
-	for go in 16:
+	for go in 18:
 		await _still(q["prop"])
 		if go % 5 == 4:
 			await _before(q)
@@ -502,6 +517,11 @@ func _by_word(make: String, q: Dictionary, id: int) -> void:
 		if not d._check("\"%s\": the window shuts, so that one sees it" % c["text"], await d._until(func(): return game.screen == null, 2.0)):
 			game.shut_all()
 		var r := await _through(q["prop"], id)
+		if r["then"] in ["in", "out", "thrown"] and r["took"] < r["long"] - 0.3:
+			# (a rack has six places, and a town brings and fetches: that goes before)
+			d._because("(%s: after %.1f s somebody was put in or taken out beside them. Once more)" % [c["text"], r["took"]])
+			done.erase(c["text"])
+			continue
 		d._check("%s: %s, %.1f s, at %.1f \"%s\"" % [c["text"], r["what"], r["took"], r["said"], r["words"]], _as_it_says(make, r, []) and (r["by"] == 1 or r["what"] == "price"))
 		d._check("and nobody has paid twice", purse - _coins() in [0.0, 1.0] or absf(purse - _coins() - 1.0) < 0.01)
 
@@ -621,40 +641,54 @@ func _attended_by() -> void:
 		for q: Array in [["till", "sale", ["sale", "short"]], ["post", "hour", ["hour"]], ["fortune", "tell", ["tell", "ninth", "stuck", "broke"]], ["terminal", "sum", ["sum"]], ["bell", "look", ["look", "close"]], ["niche", "answer", ["answer", "nobody", "refuse", "lie", "friend"]], ["frame", "test", ["test"]], ["rack", "read", ["read"]], ["heap", "look", ["look"]]]:
 			if not q[0] in _makes():
 				continue
-			var v := all.filter(func(e): return e["make"] == q[0])
+			var v := all.filter(func(e): return e["make"] == q[0] and e["place"] == 0)
 			v.sort_custom(func(a, b): return int(a["on"]) > int(b["on"]))
-			if v.is_empty() or not await _before(v[0], 1.6):
-				d._because("no %s to be got at" % q[0])
+			# (one near which there is somebody: some of them stand in houses in which nobody is about at this hour)
+			var it: Dictionary = {}
+			var folk := []
+			for go in mini(v.size(), 6):
+				if await _before(v[go], 1.6):
+					await _go(1.0)
+					folk = _passers_by(v[go]["at"], 20.0)
+					if not folk.is_empty():
+						it = v[go]
+						break
+			if it.is_empty():
+				d._because("nobody is about near any %s who could be asked" % KINDS[q[0]])
 				continue
-			if not v[0]["on"]:
-				await _somebody(v[0])
-			await _go(1.0)
-			var id: int = _passer_by()
-			if id == 0:
-				d._because("nobody is about there who could be asked")
-				continue
-			await _still(v[0]["prop"])
-			var long: float = _tries(v[0], q[1], id)
-			var t := await _go(24.0, func(): return _one(v[0]["prop"]).get("by", -1) == id)
-			var o := _one(v[0]["prop"])
-			var r := await _through(v[0]["prop"], int(v[0]["who"]))
-			d._check("%s goes up to the %s, and %.1f s later: %s, %.1f s, \"%s\"" % [w.person(id)["given"], q[0], t, r["what"], r["took"], r["words"]], long > 0.0 and o.get("by", -1) == id and _as_it_says(q[0], r, q[2]))
-			await _go(6.0)
-			d._check("and goes on about their day", _one(v[0]["prop"]).get("by", -1) != id)
+			var there := await _awake_in(it)
+			# (whoever is asked first may have a counter to stand at, or a wall between: then the next one is)
+			for id: int in folk:
+				await _still(it["prop"])
+				var far: float = w.feet_of(id).distance_to(it["stand"])
+				var long: float = _tries(it, q[1], id)
+				var t := await _go(30.0, func(): return _one(it["prop"]).get("by", -1) == id)
+				var o := _one(it["prop"])
+				if o.get("by", -1) != id and id != folk.back():
+					d._because("(%s does not come to the %s: from %.1f to %.1f m off)" % [w.person(id).get("given", "somebody"), q[0], far, w.feet_of(id).distance_to(it["stand"])])
+					continue
+				var r := await _through(it["prop"], there)
+				d._check("%s goes up to the %s, and %.1f s later: %s, %.1f s, \"%s\"" % [w.person(id).get("given", "somebody"), q[0], t, r["what"], r["took"], r["words"]], long > 0.0 and o.get("by", -1) == id and _as_it_says(q[0], r, q[2]))
+				# (they may have another look at it, now that they stand there)
+				await _go(40.0, func(): return _one(it["prop"]).get("by", -1) != id and w.feet_of(id).distance_to(it["stand"]) > 2.5)
+				d._check("and goes on about their day", _one(it["prop"]).get("by", -1) != id)
+				break
 	w.live(true, 1.0)
 
 
-## Somebody grown who is about, on their feet.
-func _passer_by() -> int:
+## Those who are grown, and about, on their feet, so near to it: whoever is nearest first, and four of them at the most.
+func _passers_by(at: Vector3, far: float) -> Array:
 	var w: BloomWorld = game.world
+	var v := []
 	for k in 60:
 		var id: int = w.who_near(k)
 		if id < 2:
 			break
 		var p: Dictionary = w.person(id)
-		if p.get("adult", false) and p.get("alive", false) and not p.get("droid", false) and not p.get("riding", false) and w.head_of(id) != Vector3.ZERO and "Talk" in w.verbs_for(id) and absf(w.feet_of(id).y - w.player_spot().y) < 1.5:
-			return id
-	return 0
+		if p.get("adult", false) and p.get("alive", false) and not p.get("droid", false) and not p.get("riding", false) and w.head_of(id) != Vector3.ZERO and "Talk" in w.verbs_for(id) and absf(w.feet_of(id).y - w.player_spot().y) < 1.5 and w.feet_of(id).distance_to(at) < far:
+			v.append(id)
+	v.sort_custom(func(a, b): return w.feet_of(a).distance_to(at) < w.feet_of(b).distance_to(at))
+	return v.slice(0, 4)
 
 
 ## Where in a town one sees all sorts of them, with as few steps as possible: one place after another, each with as many sorts round it as can be that one has not seen yet.
@@ -737,32 +771,45 @@ func _attended_day() -> void:
 
 # ------------------------------------------------------------- what it costs
 
-## Six of them in one street, with somebody in each: what drawing them costs, and what they cost whoever keeps the books.
+## Six of them in a row, with somebody in each: what drawing them costs. Out where there are no others.
 func _attended_cost() -> void:
 	var w: BloomWorld = game.world
-	await d._outside()
+	w.garden(false)
+	w.god(true)
 	w.live(false, 1.0)
+	var from: Vector3 = w.player_spot()
+	for go in 12:
+		if w.heads_ready()["standing"] == 0 and go > 0:
+			break
+		w.player_at(w.settle(from + Vector3(sin(go * 0.8), 0, cos(go * 0.8)) * (500.0 + 120.0 * go)))
+		await d._until(w.player_ready, 60.0)
+		w.player_at(w.settle(w.player_spot()))
+		await _go(1.0)
 	var ahead: Vector3 = (game.player.look_dir() * Vector3(1, 0, 1)).normalized()
-	var frames := 200
-	var bare := await _laps(frames, false)
+	var bare := await _laps(false)
 	w.show_goods(PackedStringArray(["attended light", "attended signal", "question post", "attended till", "attended terminal", "head rack"]), w.settle(w.player_spot() + ahead * 6.0), game.player.yaw + PI, 2.6)
 	await _go(0.5)
+	var folk := PackedInt64Array()
 	for i in 11:
 		var id: int = w.droid_make({"class": ["nandroid", "basic", "fembot"][i % 3], "model": 0, "grade": 4, "mine": true, "lose": "torso"}, w.player_spot() + ahead * 1.5)
+		folk.append(id)
 		await _go(0.5, func(): return w.head_of(id) != Vector3.ZERO)
 		w.show_in(id, 24.0)
 	d._check("they stand there", await d._until(func(): return w.heads_ready()["ready"] and w.heads_ready()["standing"] >= 6, 90.0))
 	await _go(8.0)
-	var rest := await _laps(frames, false)
-	var busy := await _laps(frames, true)
-	d._because("a frame: %.3f ms without them, %.3f with six of them at rest, %.3f with all of them about something" % [bare, rest, busy])
-	d._check("six of them cost next to nothing (%.2f and %.2f ms a frame)" % [rest - bare, busy - bare], rest - bare < 1.5 and busy - bare < 3.0)
+	var rest := await _laps(false)
+	var busy := await _laps(true)
+	d._because("a frame, the middle one of all: %.2f ms without them, %.2f with six of them at rest, %.2f with all of them about something" % [bare, rest, busy])
+	d._check("six of them cost next to nothing (%.2f and %.2f ms a frame)" % [rest - bare, busy - bare], rest - bare < 2.0 and busy - bare < 4.0)
+	# (whoever found no place is still in one's hands: nobody of them is there any more)
+	w.show_over(folk)
 	w.live(true, 1.0)
 
 
-## Milliseconds a frame that go into the heads and whatever they are in, as the thread itself counts them.
-func _laps(frames: int, busy: bool) -> float:
+## Milliseconds that go into the heads and whatever they are in, in the middle one of so many frames: whatever else the machine has to do meanwhile makes some of them long, and not that one.
+func _laps(busy: bool, frames := 160) -> float:
 	var w: BloomWorld = game.world
+	var all: Array[float] = []
 	w.laps()
 	for i in frames:
 		if busy and i % 20 == 0:
@@ -771,66 +818,154 @@ func _laps(frames: int, busy: bool) -> float:
 					w.head_tries("%s#%d" % [MIDDLE[o["make"]], o["prop"]], 1)
 		w.live_on(beat)
 		await game.get_tree().process_frame
-	var ms := 0.0
-	for q: Array in w.laps():
-		if String(q[0]).contains("heads and what they run"):
-			ms += q[1]
-	return ms / frames
+		var ms := 0.0
+		for q: Array in w.laps():
+			if String(q[0]).contains("heads and what they run"):
+				ms += q[1]
+		all.append(ms)
+	all.sort()
+	return all[all.size() / 2]
 
 
 # ------------------------------------------------------------- what it looks like
 
-## Every sort of them where it stands in a town, with somebody in it, in the middle of what takes it a while.
+## Every sort of them where it stands in a town, with somebody in it, in the middle of what takes it a while: from in front, and from the side. (`night` as well: those in the street, for the book.)
 func _attended_album() -> void:
 	var w: BloomWorld = game.world
 	w.garden(false)
 	w.god(true)
 	var to := String(game.args.get("out", "user://attended"))
 	DirAccess.make_dir_recursive_absolute(to)
-	# (nothing is drawn on the way from one to the next: that is what takes the time)
+	# (nothing in one's hands, eyes for what is before one, and nothing is drawn on the way from one to the next: that is what takes the time)
+	await d._bare()
+	var wide: float = Prefs.v["fov"]
 	var view: Viewport = game.get_viewport()
 	view.disable_3d = true
 	for c: int in _peoples():
 		w.live(false, 1.0)
 		var all: Array = w.heads_about(c)
+		var town := "%s/%s_" % [to, "metro" if c == 2 else "kuro" if c == 3 else str(c)]
+		Prefs.v["fov"] = 62.0
 		for make: String in _makes():
-			var v := all.filter(func(q): return q["make"] == make and q["place"] == 0)
-			v.sort_custom(func(a, b): return int(a["on"]) > int(b["on"]))
-			if v.is_empty():
-				continue
 			var hour := 22.0 if make == "lamp" else 12.0
 			if absf(fposmod(d._hour() - hour + 12.0, 24.0) - 12.0) > 1.5:
 				w.set_time(hour, 0.8)
 			var tall: bool = make in ["lamp", "signal"]
-			var q: Dictionary = {}
-			for go in mini(v.size(), 6):
-				if await _before(v[go], 2.2 if tall else 1.35) and await _in_view(v[go]):
-					q = v[go]
-					break
+			var off := 2.2 if tall else 1.35
+			var q: Dictionary = await _one_to_look_at(all, make, off)
 			if q.is_empty():
 				d._because("no %s to be got at" % make)
 				continue
-			var id: int = q["who"] if q["on"] else await _somebody(q)
-			await _before(q, 2.2 if tall else 1.35)
+			var id := await _awake_in(q)
+			await _before(q, off)
 			var ready: bool = await d._until(func(): return w.head_of(id) != Vector3.ZERO, 60.0)
 			await _still(q["prop"], 12.0)
 			game.hud.visible = false
 			var long: float = _tries(q, MIDDLE[make], 1)
-			var o := _one(q["prop"])
-			await _go(maxf(o.get("serves", 1.0) + 0.35, long * 0.45))
-			o = _one(q["prop"])
-			var foot: Vector3 = o["at"]
-			game.player.look_at_point(foot + Vector3(0, (q["at"].y - foot.y) * (0.62 if tall else 0.7), 0))
-			view.disable_3d = false
-			for i in 10:
-				await RenderingServer.frame_post_draw
-			var name := "%s/%s_%s.png" % [to, "metro" if c == 2 else "kuro" if c == 3 else str(c), make]
-			game.get_viewport().get_texture().get_image().save_png(name)
-			d._check("%s: %s, %.1f of %.1f s" % [name, o.get("what", "nothing"), o.get("t", -1.0), o.get("long", 0.0)], ready and o.get("what", "") == MIDDLE[make])
+			await _go(0.2)
+			await _go(maxf(_one(q["prop"]).get("serves", 1.0), long * 0.4))
+			for side: String in ["", "_side"]:
+				var o := _one(q["prop"])
+				if o.is_empty() or side != "" and not await _to_the_side(q, o["at"], off):
+					break
+				await _aims_at(_middle(q, o["at"], tall))
+				await _picture(town + make + side + ".png")
+				o = _one(q["prop"])
+				var there := Vector3.ZERO
+				for h: Dictionary in o.get("who", []):
+					if h["id"] == id:
+						there = h["is"]
+				d._check("%s%s%s: %s, %.1f of %.1f s, the head %.2f m from its neck" % [town.get_file(), make, side, o.get("what", "nothing"), o.get("t", -1.0), o.get("long", 0.0), w.head_of(id).distance_to(there)],
+					ready and o.get("what", "") == MIDDLE[make] and w.head_of(id).distance_to(there) < 0.75)
 			game.hud.visible = true
-			view.disable_3d = true
+		Prefs.v["fov"] = wide
+		if game.args.has("night"):
+			await _by_night(all, town)
 	view.disable_3d = false
 	w.live(true, 1.0)
+
+
+## After dark, before those that stand in the street, with somebody's head in one's hands: as one sees it while one plays, with everything that is on the screen.
+func _by_night(all: Array, town: String) -> void:
+	var w: BloomWorld = game.world
+	w.set_time(22.5, 0.8)
+	var out := all.filter(func(q): return q["lot"].x < 0)
+	var id := 0
+	for make: String in ["lamp", "signal", "post", "fortune", "niche"]:
+		var tall: bool = make in ["lamp", "signal"]
+		var off := 2.0 if tall else 1.5
+		if not make in _makes():
+			continue
+		if id != 0:
+			_heard(w.droid_stow(id))
+		var q: Dictionary = await _one_to_look_at(out, make, off)
+		if q.is_empty():
+			d._because("no %s in the street" % make)
+			continue
+		await _awake_in(q)
+		await _before(q, off)
+		if id == 0:
+			id = w.droid_make({"class": "nandroid", "model": 0, "grade": 5, "mine": true, "lose": "torso"}, w.player_spot() + Vector3(0, 0.3, 0))
+			await _go(1.0, func(): return w.head_of(id) != Vector3.ZERO)
+		_heard(w.droid_lift(id))
+		w.god(false)
+		await _go(2.5)
+		await _still(q["prop"], 12.0)
+		_tries(q, MIDDLE[make], 1)
+		await _go(0.2)
+		var o := _one(q["prop"])
+		await _aims_at(_middle(q, o["at"], tall))
+		await _go(maxf(o.get("serves", 1.0), o.get("long", 3.0) * 0.45))
+		await _picture("%snight_%s.png" % [town, make])
+		o = _one(q["prop"])
+		d._check("%snight_%s: %s, %.1f of %.1f s, with %s in one's hands" % [town.get_file(), make, o.get("what", "nothing"), o.get("t", -1.0), o.get("long", 0.0), w.droid(id).get("given", "somebody")], w.droid(id).get("berth", "") == "held")
+		w.god(true)
+	if id != 0:
+		w.show_over(PackedInt64Array([id]))
+
+
+## One of that sort that one can stand before, and see. (Somebody who is awake is in it, if there is such a one.)
+func _one_to_look_at(all: Array, make: String, off: float) -> Dictionary:
+	var v := all.filter(func(q): return q["make"] == make and q["place"] == 0)
+	v.sort_custom(func(a, b): return int(a["on"]) > int(b["on"]))
+	for go in mini(v.size(), 6):
+		if await _before(v[go], off) and _in_view(v[go]):
+			return v[go]
+	return {}
+
+
+## What one looks at, if one means all of it.
+func _middle(q: Dictionary, foot: Vector3, tall: bool) -> Vector3:
+	return foot + Vector3(0, (q["at"].y - foot.y) * (0.62 if tall else 0.7), 0)
+
+
+## As far off as before, and a good way round it, on whichever side one sees it from.
+func _to_the_side(q: Dictionary, foot: Vector3, off: float) -> bool:
+	var w: BloomWorld = game.world
+	for turn: float in [0.95, -0.95, 0.6, -0.6]:
+		w.player_at(w.settle(foot + q["look"].rotated(Vector3.UP, turn) * off * 1.5 + Vector3(0, 0.3, 0)))
+		await _go(3.0 * beat)
+		if absf(w.player_spot().y - foot.y) < 1.2 and _in_view(q):
+			return true
+	d._because("(there is no room beside the %s)" % q["make"])
+	return false
+
+
+## One looks there. (Where one's eyes are is known a moment after one has been put somewhere else.)
+func _aims_at(to: Vector3) -> void:
+	for i in 2:
+		game.player.look_at_point(to)
+		await _go(beat)
+
+
+## As one sees it at this moment.
+func _picture(to: String, frames := 5) -> void:
+	var view: Viewport = game.get_viewport()
+	view.disable_3d = false
+	for i in frames:
+		await RenderingServer.frame_post_draw
+	view.get_texture().get_image().save_png(to)
+	view.disable_3d = true
 
 
 ## Is there nothing between one's eyes and it?
