@@ -718,7 +718,7 @@ impl<'a> Case<'a> {
         self.d.owner == 0 && self.d.firm.is_some()
     }
     pub fn ticket(&self) -> bool {
-        self.d.price.is_some()
+        self.s.asked_for_them(self.me.id).is_some()
     }
     /// Its own, and knows it.
     pub fn free(&self) -> bool {
@@ -925,7 +925,7 @@ impl<'a> Case<'a> {
             "hour" => clock_words(Some(put_there(me).0).filter(|t| *t > 0.0 && self.now - t < DAY).map_or(s.clock.hour() - 3.0, |t| ((t / HOUR) % 24.0) as f32)),
             "dark" => span(&s.clock, HOUR * if matches!(of, Cog::Woken | Cog::Hello) { self.dark_h } else { self.longest }),
             "years" => { let y = self.years(); if y < 0.95 { "less than a year".into() } else { span(&s.clock, y as f64 * s.clock.year_days() as f64 * DAY) } }
-            "price" => count(d.price.unwrap_or_else(|| d.worth()).max(1.0)),
+            "price" => count(s.asked_for_them(me.id).unwrap_or_else(|| d.worth()).max(1.0)),
             "charge" => count((d.charge * 100.0).max(1.0)),
             "away" => count(self.away.max(2.0)),
             "grade" => d.head.grade_name().into(),

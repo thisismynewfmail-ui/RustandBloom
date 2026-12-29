@@ -50,7 +50,7 @@ impl Stage {
                 Berth::Rig(..) | Berth::Line(..) => v.push(Verb::Take),
                 _ => {}
             }
-            if d.price.is_some() {
+            if self.soc.asked_for_them(*id).is_some() {
                 // (there is a number on it, and somebody who will want to see the money)
                 v.push(Verb::Trade);
             }

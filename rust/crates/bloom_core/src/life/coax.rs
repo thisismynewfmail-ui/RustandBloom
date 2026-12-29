@@ -373,7 +373,8 @@ impl Parley {
             }
         }
         // ---- money
-        if let (Some(p), Some(_)) = (d.price, d.firm.filter(|_| self.here())) {
+        // (what is under their chin is what is asked at the counter, also where nobody has written that down yet)
+        if let (Some(p), Some(_)) = (s.asked_for_them(q.id), d.firm.filter(|_| self.here())) {
             if me.coins >= p {
                 add(Ask::Buy, format!("I'll take you home with me. ({p:.0} coins, to the desk)"), None);
             } else if new(Ask::Cost) {
@@ -936,7 +937,7 @@ impl Stage {
                 format!("{name} belongs to nobody.")
             }
             Come::Buy => {
-                let Some(l) = self.soc.p(id).droid.as_ref().filter(|d| d.price.is_some()).and_then(|d| d.firm) else { return Err("There is no ticket on it.".into()) };
+                let Some(l) = self.soc.p(id).droid.as_ref().filter(|_| self.soc.asked_for_them(id).is_some()).and_then(|d| d.firm) else { return Err("There is no ticket on it.".into()) };
                 let it = self.buy_droid(PLAYER, l, Wanted::Standing(id))?;
                 self.it_knows(it);
                 self.has_its_say(it, PLAYER, Cog::Sold, None);

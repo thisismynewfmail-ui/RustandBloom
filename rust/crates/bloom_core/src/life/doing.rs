@@ -3034,6 +3034,49 @@ mod tests {
         assert!(on(&st));
     }
 
+    /// Whoever hangs on a rack in a shop can be paid for there and then, also if nobody has written a ticket for them yet: it costs what stands under their chin, and that once; they are punched, and let
+    /// go of. Whoever goes off with them without that has stolen them, and knows it.
+    #[test]
+    fn one_pays_before_one_takes_them_off_the_rack() {
+        use super::super::bay::tests::both;
+        use super::super::coax::Come;
+        use super::super::hours::tests::lay;
+        use super::super::talk::{Ask, Parley};
+        let (s, _, y) = both();
+        let mut st = Stage::new(s, Default::default());
+        let e = st.soc.entry(y);
+        lay(&st, e, 3);
+        let v: Vec<Id> = st.soc.on_the_shelves(y).into_iter().filter(|i| { let q = st.soc.p(*i); q.wakeful() && q.perch.as_ref().is_some_and(|k| k.kind == Some(p::HEAD_SHELF)) && q.droid.as_ref().is_some_and(|d| d.price.is_none()) }).take(2).collect();
+        assert_eq!(v.len(), 2, "there are some for whom nobody has written a ticket");
+        (st.me().died, st.me().coins) = (None, 900.0);
+        let stolen = |st: &Stage| st.soc.p(PLAYER).memory.iter().filter(|m| m.act == Deed::Stole && m.by == PLAYER).count();
+        for (id, pays) in [(v[0], true), (v[1], false)] {
+            let Some(Berth::Set(prop, _)) = st.soc.p(id).droid.as_ref().map(|d| d.berth) else { panic!("on a rack") };
+            let at = Vec3::from(st.soc.whereabouts(id));
+            let q = st.the_thing(prop, at).expect("it stands there");
+            let to = at.with_y(q.pos[1]) + dir_of(q.yaw) * 0.9;
+            (st.you.here, st.you.pos, st.you.eye) = (true, to, to + Vec3::Y * 1.6);
+            for w in st.soc.whoever_is_in(prop) { st.embody(w.1); }
+            st.glance_for_test();
+            let (asked, purse) = (st.soc.on_their_ticket(id), st.me().coins);
+            if pays {
+                let p = Parley::open(&st.soc, id, false, &mut Rng::new(3));
+                let c = p.choices(&st.soc).into_iter().find(|c| c.ask == Ask::Buy).expect("one can buy them");
+                assert!(c.text.contains(&format!("{asked:.0} coins")), "{}: {asked}", c.text);
+                st.come_of(id, Come::Buy).expect("paid for");
+                assert!(st.is_to(prop, "sold") && st.is_to(prop, "out"), "punched, and then let go of");
+            } else {
+                st.lift(PLAYER, id).expect("nobody holds one's hands");
+                assert!(!st.is_to(prop, "sold") && st.is_to(prop, "out"));
+            }
+            assert_eq!(st.soc.p(id).droid.as_ref().map(|d| (d.berth, d.owner == PLAYER)), Some((Berth::Held(PLAYER), pays)));
+            assert!((purse - st.me().coins - if pays { asked } else { 0.0 }).abs() < 0.01, "{purse} and {}: {asked}", st.me().coins);
+            assert_eq!(stolen(&st), !pays as usize);
+            st.put_android(id, Berth::Free, to);
+            go_on(&mut st, 0.2);
+        }
+    }
+
     /// Six of them in one street, each about something all the time, and with somebody who asks for more: that is not to be felt. (A step is fifty thousandths of a second. What is measured is the best
     /// of several goes: the machine that runs this has a good deal else to do.)
     #[test]

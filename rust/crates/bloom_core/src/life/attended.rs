@@ -331,6 +331,9 @@ impl Stage {
         let here = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32);
         // out of somebody's lamp, or off somebody's table: that is one thing. Out of the gutter is another
         let theirs = owned && holder != by && match from { Berth::Set(..) => true, Berth::Free => here.is_some() && here == self.soc.p(id).home.map(|h| (h.town, h.lot)), _ => false } && !self.soc.p(by).home.is_some_and(|h| Some((h.town, h.lot)) == here);
+        // (whoever hangs in a shop with a number under their chin is the shop's until somebody has paid: one does not walk off with them any more than with a loaf)
+        let unpaid = by == PLAYER && matches!(from, Berth::Set(..)) && self.soc.p(id).droid.as_ref().is_some_and(|d| d.owner == 0) && self.soc.asked_for_them(id).is_some() && self.soc.rank_with(by, id) < super::sayso::Rank::Work;
+        let theirs = theirs || unpaid;
         if theirs {
             let worth = self.soc.p(id).droid.as_ref().map_or(0.0, |d| d.worth());
             if by == PLAYER {
