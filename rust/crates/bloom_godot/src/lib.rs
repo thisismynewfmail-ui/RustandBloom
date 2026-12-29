@@ -65,6 +65,11 @@ struct Bloom;
 
 #[gdextension]
 unsafe impl ExtensionLibrary for Bloom {
+    fn on_stage_init(stage: InitStage) {
+        if stage == InitStage::Scene {
+            few_heaps();
+        }
+    }
     fn on_stage_deinit(stage: InitStage) {
         if stage == InitStage::Scene {
             kept::give_back();
@@ -77,6 +82,27 @@ unsafe impl ExtensionLibrary for Bloom {
             }
             // SAFETY: ends the process at once, which is the point
             unsafe { _exit(0) }
+        }
+    }
+}
+
+/// On Linux the system lays a heap of its own for nearly every thread that asks it for memory, and keeps in each of them what has been given back. Here a dozen threads make bodies, machines
+/// and ground, and hand them over to another one: what the game holds without needing it grew to more than a gigabyte within half an hour in a scrap works. So all of them share three heaps, and
+/// whatever is large is asked of the system by itself and given back to it at once.
+fn few_heaps() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        extern "C" {
+            fn mallopt(what: std::ffi::c_int, to: std::ffi::c_int) -> std::ffi::c_int;
+        }
+        const HEAPS: std::ffi::c_int = -8;
+        const LARGE: std::ffi::c_int = -3;
+        const LEFT_AT_THE_END: std::ffi::c_int = -1;
+        // SAFETY: tells the allocator how it is to go about it from now on; what has been handed out already stays as it is
+        unsafe {
+            mallopt(HEAPS, 3);
+            mallopt(LARGE, 2 << 20);
+            mallopt(LEFT_AT_THE_END, 32 << 20);
         }
     }
 }
