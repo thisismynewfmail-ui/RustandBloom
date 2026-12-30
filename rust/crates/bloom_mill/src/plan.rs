@@ -2,7 +2,8 @@
 //! and the house (`civ/own/mill.rs` in the core) gives every way its course through the building, by its name, from the socket [`Stretch::off`] of the station it
 //! leaves to the socket [`Stretch::into`] of the one it goes to. As long as it has not, a way is as long as is written here.
 //!
-//! There are two houses: 0 the municipal one (METRO), 1 the black one (KURO).
+//! There are two houses: 0 the municipal one (METRO), 1 the black one (KURO). And there are two more, of another size altogether, one to each metropolis: 2 and 3. Those have a plan of their own (`plan_great.rs`), and
+//! whoever asks here gets it: `n & 1` is how a house looks ([`look`]), `n >> 1` whether it is a great one ([`is_great`]).
 //!
 //! **The Line** is a closed ring of rail. From `J7` it winds down round the shaft past every floor to the breaking deck, goes once round over the pit and the
 //! fires (`fires`), and up again (`up`, nearly three times as fast) to `S7`. Whoever is not called anywhere stays on it and comes round again. At every floor with a loop there is
@@ -15,26 +16,47 @@
 //! To add a station: its line in [`posts`], its ways in [`graph`], and what becomes of whoever gets there in `works.rs`. Its name is for ever, for a works is saved by
 //! names. Nothing that waits for several things may hang on a way that stands as a whole.
 
-use crate::flow::{circuit as c, End, Graph, Kind, Runs, St, Stand, Stretch, Tr, Um};
-use crate::station;
+use crate::flow::{circuit as c, Car, End, Graph, Kind, Nd, Runs, St, Stand, Stretch, Tr, Um};
+use crate::{plan_great, station};
 
 pub const METRO: u8 = 0;
 pub const KURO: u8 = 1;
+/// So many houses there are.
+pub const HOUSES: u8 = 4;
+/// How it looks: 0 like the municipal one, 1 like the black one. Whoever has a table of two asks with this.
+pub fn look(house: u8) -> u8 {
+    house & 1
+}
+/// Is it one of the two great ones?
+pub fn is_great(house: u8) -> bool {
+    house >> 1 == 1
+}
 /// The floors, from the street down. The breaking deck hangs in the foundry.
 pub fn floors(house: u8) -> &'static [i8] {
+    if is_great(house) { return &plan_great::FLOORS; }
     if house == KURO { &[0, -7, -14, -21, -28, -35, -41, -47] } else { &[0, -7, -14, -21, -28, -40, -47] }
 }
 /// What people there call a floor.
 pub fn floor_name(floor: i8) -> &'static str {
     match floor { 0 => "the street", -7 => "Receiving", -14 => "Taking apart", -21 => "Heads", -28 => "Making", -35 => "the Crop", -41 | -40 => "the breaking deck", _ => "the foundry" }
 }
+/// The same in that house: in a great one the storeys have other names.
+pub fn floor_name_in(house: u8, floor: i8) -> &'static str {
+    if is_great(house) { plan_great::floor_name(floor) } else { floor_name(floor) }
+}
+/// Where one of them stands, as one would tell somebody the way.
+pub fn whereabouts(p: &Stand) -> &'static str {
+    if p.floor == 0 && matches!(p.id, "porter" | "magpie" | "rattle" | "locks" | "broker") { "behind the Intake" } else { floor_name(p.floor) }
+}
 /// Frames in all, hung full or empty. On four hundred metres of rail that is one every four and a half: whoever stands in the shaft and looks up sees them hang one over the other, on every floor.
 pub fn frames(house: u8) -> usize {
+    if is_great(house) { return plan_great::FRAMES; }
     if house == KURO { 90 } else { 96 }
 }
 
 /// Every place at which something is done, in one house or the other.
 pub fn posts(house: u8) -> Vec<Stand> {
+    if is_great(house) { return plan_great::posts(house); }
     let k = house == KURO;
     let deck = if k { -41 } else { -40 };
     let mut v = vec![];
@@ -85,8 +107,17 @@ pub fn posts(house: u8) -> Vec<Stand> {
     p("forge", "forge", -47, [0, 0], c::FOUNDRY, Runs::Heads(1), 0, 0.0);
     p("stacker", "stacker", -47, [0, 0], c::FOUNDRY, Runs::Staff, 90, 0.0);
     p("magnet", "magnet", -47, [0, 0], c::FOUNDRY, Runs::Heads(1), 16, if k { 21.0 } else { 27.0 });
+    // ---- the row behind the Intake, round the mouth of the shaft: it takes off them what they have with them, before anything else is done
+    p("porter", "porter", 0, [0, 0], c::UPPER, Runs::Staff, 0, 0.0);
+    p("magpie", "magpie", 0, [0, 0], c::UPPER, Runs::Nobody, 0, 0.0);
+    p("rattle", "rattle", 0, [0, 0], c::UPPER, Runs::Nobody, 0, 0.0);
+    p("locks", "locks", 0, [0, 0], c::UPPER, Runs::Staff, 0, 0.0);
+    // (in the crate beside him lies what is kept for somebody)
+    p("broker", "broker", 0, [0, 0], c::UPPER, Runs::Heads(1), CRATE, 0.0);
     v
 }
+/// So many things lie at most in the broker's crate, for those who are to be had back.
+pub const CRATE: u16 = 60;
 
 /// How fast the rails go, metres a second: a step in two seconds along the Line, a little more along a gallery and to a gate, and as fast as one walks where it goes up with nobody to be seen to.
 /// (It has to be slow enough for a face to be looked into, and quick enough that nobody at a lever stands about: a frame is a good half hour on its way from the wheel to the wheel.)
@@ -112,7 +143,7 @@ impl Draft<'_> {
     /// A station, if there is one of that name; else a switch, made when it is first spoken of.
     fn end(&mut self, id: &str) -> End {
         if let Some(i) = self.posts.iter().position(|p| p.id == id) { return End::At(i as St); }
-        End::Node(self.nodes.iter().position(|n| n == id).unwrap_or_else(|| { self.nodes.push(id.into()); self.nodes.len() - 1 }) as u8)
+        End::Node(self.nodes.iter().position(|n| n == id).unwrap_or_else(|| { self.nodes.push(id.into()); self.nodes.len() - 1 }) as Nd)
     }
     /// A way: its name, its sort, from where and to where; how long it is in metres as long as nobody has laid it; how fast; for how many. A station's name may be
     /// followed by the number of the way out of it (`header.1`), or of the way in (`hopper.2`).
@@ -129,6 +160,10 @@ impl Draft<'_> {
             Kind::Lift => (2.0, true, c::LIFTS),
             Kind::Wire => (0.7, false, c::LIFTS),
             Kind::Line => (1.1, false, c::LIFTS),
+            // (an arm's length between one and the next)
+            Kind::Plate => (1.4, false, c::BELTS),
+            // (there are none in these two houses)
+            Kind::Drop | Kind::Pipe => (1.0, false, c::LIFTS),
         };
         let usual = (m * self.k).max(0.5);
         let m = (self.long)(id).unwrap_or(usual).max(0.5);
@@ -136,16 +171,29 @@ impl Draft<'_> {
         // sixth before it has got to the other end)
         let far = if matches!(kind, Kind::Belt | Kind::Lift) { m / usual } else { 1.0 };
         let (v, cap) = if far > 1.5 { (v * (far / 1.5).min(2.2), cap.saturating_add(((m - usual) / 10.0) as u8)) } else { (v, cap) };
-        const OUT: [&str; 6] = ["out.0", "out.1", "out.2", "out.3", "out.4", "out.5"];
+        const OUT: [&str; 8] = ["out.0", "out.1", "out.2", "out.3", "out.4", "out.5", "out.6", "out.7"];
         const IN: [&str; 4] = ["in", "in.1", "in.2", "in.3"];
-        let first = outs.trailing_zeros().min(5) as usize;
+        let first = outs.trailing_zeros().min(7) as usize;
         self.ways.push(Stretch {
             id: id.into(), kind, from: a, to: b, outs,
             off: if matches!(a, End::At(_)) { OUT[first] } else { "" },
             into: if matches!(b, End::At(_)) { IN[ins.trailing_zeros().min(3) as usize] } else { "" },
             um: (m as f64 * 1e6) as Um, mm_s: (v * 1000.0).round() as u32, pitch: (pitch as f64 * 1e6) as Um,
-            cap: cap.min((m / pitch) as u8 + 1).max(1), rigid, main: false, circuit, floor,
+            cap: cap.min((m / pitch) as u8 + 1).max(1), rigid, main: false, circuit, floor, mouths: vec![], car: Car::Any, line: 0, through: false, fall: [0; 2],
         });
+    }
+    /// A belt for things and not for limbs: they lie so close on it, and as many as that is long; and the stations it goes past put theirs down on it as well: which, how far along it as long as nobody has
+    /// laid it.
+    #[allow(clippy::too_many_arguments)]
+    fn tray(&mut self, id: &str, from: &str, to: &str, m: f32, v: f32, by: &[(&str, f32)], floor: i8) {
+        const APART: f32 = 0.42;
+        self.way(id, Kind::Belt, from, to, m, v, 200, floor);
+        let far: Vec<(u8, u8, f32)> = by.iter().filter_map(|(s, m)| { let (s, outs) = split(s); let End::At(n) = self.end(s) else { return None }; Some((n, outs, (self.long)(&format!("{id}@{s}")).unwrap_or(m * self.k))) }).collect();
+        let Some(w) = self.ways.last_mut() else { return };
+        w.pitch = (APART * 1e6) as Um;
+        w.mm_s = (v * 1000.0).round() as u32;
+        w.cap = ((w.um / w.pitch) as usize + 1).min(120) as u8;
+        w.mouths = far.into_iter().map(|(s, o, m)| (s, o, ((m as f64 * 1e6) as Um).min(w.um))).collect();
     }
     /// The way on from a switch, for whoever is not called.
     fn on(&mut self, node: &str, way: &str) {
@@ -185,6 +233,7 @@ fn split(id: &str) -> (&str, u8) {
 
 /// The plan of a house. `long` says how many metres long a way has been laid; where it says nothing, it is as long as one would think.
 pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
+    if is_great(house) { return plan_great::graph(house, long); }
     let kuro = house == KURO;
     let deck = if kuro { -41 } else { -40 };
     let mut d = Draft { posts: posts(house), nodes: vec![], ways: vec![], on: vec![], k: if kuro { 0.85 } else { 1.0 }, long };
@@ -324,6 +373,20 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     d.way("forge.store", Lift, "forge.1", "store", 52.0, 0.6, 6, -47);
     d.way("forge.stacker", Belt, "forge.2", "stacker.1", 12.0, 0.30, 2, -47);
 
+    // ================================================================ the row behind the Intake
+    // (whoever has been weighed and stands on their own feet goes on on a round plate: out over the shaft, past the four who take off them what they have with them, and then down to the tongue. Whoever cannot
+    // stand, and what is nobody, sinks through the floor behind the scales as ever)
+    d.way("weigh.porter", Plate, "weigh.0", "porter", 21.0, 0.55, 6, 0);
+    d.way("porter.magpie", Plate, "porter.0", "magpie", 0.6, 0.55, 1, 0);
+    d.way("magpie.rattle", Plate, "magpie.0", "rattle", 5.0, 0.55, 3, 0);
+    d.way("rattle.locks", Plate, "rattle.0", "locks", 0.6, 0.55, 1, 0);
+    d.way("locks.receive", Plate, "locks.0", "receive", 38.0, 0.70, 12, 0);
+    // (what they had comes along behind all of them, to the broker; and from there up into the Store on a wire, or, if it is somebody, up to the scales. What is of no use to anybody goes down a flap in the
+    // floor behind him, and nobody has seen it go)
+    d.tray("row.belt", "porter.1", "broker.1", 31.5, 0.42, &[("porter.1", 4.45), ("magpie.1", 9.6), ("rattle.1", 22.0), ("locks.1", 27.2)], 0);
+    d.way("broker.store", Wire, "broker.1", "store", 30.0, 3.6, 12, 0);
+    d.way("broker.hall", Wire, "broker.6", "weigh.2", 30.0, 2.4, 8, 0);
+
     // ---- the switches of the cups and chutes where everybody knows where they go
     let on: Vec<(&str, &str)> = d.on.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
     Graph::new(d.posts.clone(), d.ways.clone(), d.nodes.clone(), &on)
@@ -336,7 +399,7 @@ pub fn nominal(house: u8, id: &str) -> Option<f32> {
 }
 /// The ways out of a station that a deed means by such a number.
 pub fn outs(g: &Graph, s: St, n: u8) -> Vec<Tr> {
-    g.ways_out(s).filter(|t| g.ways[*t as usize].outs >> n & 1 == 1).collect()
+    g.ways_out(s).filter(|t| g.mouth(*t, s).0 >> n & 1 == 1).collect()
 }
 
 #[cfg(test)]
@@ -353,11 +416,11 @@ mod tests {
             println!("{house}: {} stations, {} ways, {} switches", g.posts.len(), g.ways.len(), g.nodes.len());
             // ---- out of the Line's first switch one gets to every station that has a dock
             for s in ["hang", "strip", "sorter", "gills", "interview", "undoer.a", "pull", "header", "drain", "lamps", "unwind", "hopper", "pegs", "rebuild", "jaws", "shredder", "mangle", "cuber", "furnace"] {
-                for (n, id) in g.nodes.iter().enumerate().filter(|n| n.1.starts_with('S') || n.1.starts_with('J')) { assert!(g.leads(n as u8, g.st(s)).is_some(), "{house}: from {id} nobody gets to {s}"); }
+                for (n, id) in g.nodes.iter().enumerate().filter(|n| n.1.starts_with('S') || n.1.starts_with('J')) { assert!(g.leads(n as Nd, g.st(s)).is_some(), "{house}: from {id} nobody gets to {s}"); }
             }
             // ---- and with a cup under one to every one that takes heads
             for s in ["headline", "exam", "wipe", "quiet", "vault", "graft", "copyist", "rebuild", "header"] {
-                for n in ["r.in", "r.down", "q.in", "q.up", "w.up"] { let k = g.nodes.iter().position(|q| q == n).expect(n); assert!(g.leads(k as u8, g.st(s)).is_some(), "{house}: from {n} no head gets to {s}"); }
+                for n in ["r.in", "r.down", "q.in", "q.up", "w.up"] { let k = g.nodes.iter().position(|q| q == n).expect(n); assert!(g.leads(k as Nd, g.st(s)).is_some(), "{house}: from {n} no head gets to {s}"); }
             }
             for (i, p) in g.posts.iter().enumerate() {
                 if matches!(p.id, "tally" | "yard") { continue; }

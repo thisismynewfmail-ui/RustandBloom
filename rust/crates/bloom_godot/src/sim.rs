@@ -10,6 +10,7 @@ use bloom_core::droid::code::Cast as Boards;
 use bloom_core::droid::{Berth, Lump};
 use bloom_core::life::beast::Shape;
 use bloom_core::life::doing::{Doing, Seated};
+use bloom_core::life::double::Half;
 use bloom_core::life::drive::{Shape as Vehicle, Vid};
 use bloom_core::life::item::seat_of;
 use bloom_core::life::leash::Tether;
@@ -47,12 +48,18 @@ pub struct Out {
     /// whoever is between somebody's hands, and whose; and which pieces of somebody anybody has in theirs, left and right
     pub borne: FxHashMap<Id, Id>,
     pub bears: FxHashMap<Id, [Option<Lump>; 2]>,
+    /// the same for things that somebody has been made into (`goods.rs`); and the lamps among them that are lit, near by
+    pub goods: FxHashMap<Id, crate::goods::Pair>,
+    pub plates: FxHashMap<Id, crate::goods::Worn>,
+    pub lamps: Vec<crate::goods::Lamp>,
     /// what everything that runs on a head is about, who is in which of them and how they feel, and how it stands (`life::doing`)
     pub doing: Vec<Doing>,
     pub seated: Vec<Seated>,
     pub states: Vec<(u32, f32)>,
     /// everything there is to be seen of the scrap works that is near (`life::mill::look`)
     pub mills: Vec<Arc<Look>>,
+    /// and whoever is being put together by hand, as far as they are (`life::double`)
+    pub halves: Vec<Half>,
     /// vehicles that have moved or changed since they were last fetched, and all that are there
     pub wheels: FxHashMap<Vid, Vehicle>,
     pub yard: Vec<Vid>,
@@ -188,6 +195,10 @@ impl Sim {
                 (p.id, p.hold.map(|h| seat_of(h).and_then(|_| bag.iter().find(|s| s.id == h && !s.locked())).and_then(|s| s.lump.as_deref().copied())))
             })
             .collect();
+        // (and which lantern, which brolly: that very one)
+        let goods = v.iter().filter(|p| p.hold.iter().any(|h| crate::goods::maybe(*h))).map(|p| (p.id, p.hold.map(|h| crate::goods::in_hand_of(&st.soc, p.id, h)))).collect();
+        let plates = v.iter().map(|p| p.id).chain([bloom_core::life::person::PLAYER]).filter(|i| st.soc.p(*i).wear.items.iter().any(|g| g.wrought != 0)).map(|i| (i, crate::goods::worn_by(&st.soc, i))).collect();
+        let lamps = crate::goods::lamps(st);
         let near = st.soc.fleet.near.clone();
         let mut wheels = vec![];
         let mut yard = Vec::with_capacity(near.len());
@@ -201,7 +212,7 @@ impl Sim {
         }
         let ride = st.ridden();
         let heads = (st.doings(), st.seated_heads(), st.how_they_stand());
-        let mills = crate::works::looks(st);
+        let (mills, halves) = (crate::works::looks(st), st.halves());
         // (a works to try things in has people of its own, whom nobody in the books knows)
         let mut v = v;
         crate::works_trial::folk(&mut v, &mut looks);
@@ -229,8 +240,9 @@ impl Sim {
         o.clock = Some(clock);
         o.tethers = st.tethers();
         (o.kept, o.makes, o.borne, o.bears) = (kept, makes, borne, bears);
+        (o.goods, o.plates, o.lamps) = (goods, plates, lamps);
         (o.doing, o.seated, o.states) = heads;
-        o.mills = mills;
+        (o.mills, o.halves) = (mills, halves);
         o.ms += (ms - o.ms) * 0.05;
     }
 }

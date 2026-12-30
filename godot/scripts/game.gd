@@ -3,7 +3,7 @@ extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
 ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
-const EDITION := "bloom-bridge-e158d4a1"
+const EDITION := "bloom-bridge-1186df3b"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
@@ -411,7 +411,7 @@ func _senses(dt: float) -> void:
 func prefer() -> void:
 	if world == null or world.sky == null:
 		return
-	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": int(smooth.now("folk")), "bright": Prefs.v["bright_night"]})
+	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": int(smooth.now("folk")), "works": smooth.now("works"), "bright": Prefs.v["bright_night"]})
 	world.mind_set(Prefs.mind())
 	world.sky.shadow_distance(smooth.now("shadows"))
 	world.sky.dress(int(smooth.now("finery")))

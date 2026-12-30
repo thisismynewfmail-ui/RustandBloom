@@ -3,6 +3,7 @@ extends Control
 ## A window: black glass in a metal frame, with things to press on it. Screens paint themselves
 ## every frame and say, while painting, what can be pressed.
 
+const GoodCard := preload("res://scripts/ui/good_card.gd")  # of what somebody has been made into
 var _skins := []
 var game: Node
 var world: BloomWorld
@@ -110,6 +111,8 @@ func _draw() -> void:
 		ArmsCard.tip(self, mouse, _card[0], world, _in_hand(), _card[1])
 	elif _card != null and DroidCard.is_part(_card[0]):
 		DroidCard.tip(self, mouse, _card[0], world, _card[1])
+	elif _card != null and GoodCard.is_one(_card[0]):
+		GoodCard.tip(self, mouse, _card[0], _card[1])
 	elif _card != null:
 		UI.explain(self, mouse, _card[0], _card[1])
 	elif _tip != "":

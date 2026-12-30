@@ -300,7 +300,7 @@ fn whatever_is_done_to_it_it_works_again_next_day() {
         let souls: Vec<(u32, Id, Where)> = mill(&s, y).souls().collect();
         match kind {
             0 => { let st = r.below(g.posts.len()) as St; s.has_the_lever_down(y, Lever::Station(st), true, who); }
-            1 => { let w = r.below(g.ways.len()) as u8; s.has_the_lever_down(y, Lever::Way(w), true, who); }
+            1 => { let w = r.below(g.ways.len()) as bloom_mill::flow::Tr; s.has_the_lever_down(y, Lever::Way(w), true, who); }
             2 => { let c = r.below(circuit::NAMES.len()) as u8; s.has_the_lever_down(y, Lever::Mains(c), true, who); }
             3 => { let f = g.posts[r.below(g.posts.len())].floor; s.has_the_lever_down(y, Lever::Floor(f), true, who); }
             4 => { s.has_the_lever_down(y, Lever::All, true, who); }
@@ -715,8 +715,9 @@ fn it_is_at_work_while_somebody_looks() {
             eprintln!("   less than half of the time: {slow:?}");
             assert!(five.iter().all(|f| f.len() >= 20), "in some five minutes hardly anything is at work: {:?}", five.iter().map(|f| f.len()).collect::<Vec<_>>());
             assert!(low >= 16, "there was a time when only {low} hung there");
-            // (the second careful bay takes what the first has not got the time for)
-            assert!(slow.iter().all(|t| t.starts_with("undoer.b") || t.starts_with("cuber")) && share("undoer.b") > 0.2 && share("cuber") > 0.3, "{slow:?}");
+            // (the second careful bay takes what the first has not got the time for. And whoever comes to the strip has been through the row, one after the other, with nothing in their pockets any more: as a rule it is at
+            // work for six tenths of the time, and in one half hour of ten for less than half of it)
+            assert!(slow.iter().all(|t| ["undoer.b", "cuber", "strip"].iter().any(|s| t.starts_with(s))) && share("undoer.b") > 0.2 && share("cuber") > 0.3 && share("strip") > 0.35, "{slow:?}");
         }
         all_there(&s, l);
         in_order(&s);

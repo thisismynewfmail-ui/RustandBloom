@@ -2,7 +2,7 @@
 
 **Code:** `anim/mod.rs` (the animator), `anim/clip.rs` (gestures), `anim/affect.rs` (posture and gait from
 feeling), `anim/reel.rs` (what a blow does), `anim/ik.rs` (limbs and springs), `anim/chain.rs` (hair), `anim/cloth.rs` ([skirts](cloth.md)),
-`anim/links.rs` (iron chain), `anim/expr.rs` (faces); whoever was put together and not born has [two more](androids-moving.md), and whomever a machine has hold of
+`anim/links.rs` (iron chain), `anim/expr.rs` (faces); whoever was put together and not born has [some more](androids-moving.md), and whomever a machine has hold of
 [three](#in-the-hold-of-a-machine). On screen: `bloom_godot/src/rig.rs`, `bloom_godot/src/cast.rs`.
 
 ## The idea
@@ -54,7 +54,18 @@ Whoever hangs in the [scrap works](scrap-works.md) is moved by the same animator
 point it has them for good, which joints are clamped and where, how much life is left in the rest. `anim/grasp.rs` puts that into the animator's words (`Hold`), and tells the machine afterwards where their joints have got to, for
 the tool that is after a shoulder has to go where the shoulder is. `anim/held.rs` does the rest: a clamp is done last of all, for it does not ask a motor (`Pin`); a limb with nothing in it is two weights on two strings (`Swing`);
 and a limb with something in it does what it can, one thing after another and never the same twice running (`Bout`): wrenches at the cuff, kicks, tries with the free hand to get the other one loose, holds it out against whatever is coming.
-How much of that, and which, is who they are (`MANNERS`), what they feel, and how much is left in them.
+How much of that, and which, is who they are (`MANNERS` for the class, a row of `anim/habit.rs` [for the model](androids-moving.md#nobody-is-only-their-class)), what they feel, and how much is left in them.
+
+A third of it is what only this one does (`Effort::Own`). Some of the rest anybody does, each in the way of their own works (`anim/common.rs`): a hand towards the next one, a look over the shoulder, a breath that is not let out before a gate, going slack and coming to with a start, one ear to something, holding on,
+leaning out to see past the one before them.
+
+**What a machine can ask for** (`bloom_mill::body::Held`): `asks` wants something of them, once (`Ask`: plead, warn, sing, reach for the one beside them, nod, raise a hand ..), and whatever they are in the middle of has to wait: each does it in their own way, and once. It is also how what stands
+in the books is seen: whoever is said to be learning the names of the others by heart does that. `play` is how far a cuff lets a hand go, metres: nought is one that is bolted on; within that it is their own. (A score says the two with `Score::asks` and `Score::gives`.) `lifts` is how far their seat gives when they draw themselves up by the wrists. `bent` sets an arm joint by joint, and there it stays, off them as
+well (`Shed::holds`); `palm` turns the palm of a hand somewhere, by the forearm; and with `sits` they sit, level, the knees together, the skirt over them.
+`floor` is the top of whatever they have been put on, and nothing of them goes through it: whoever lies on a belt has their head on it, however large it is, some on their back and some on their side (`Make::lies`), and whoever goes on wheels stands on them; on the tray of a hoist one draws
+one's knees up, and whoever wears a skirt kneels there and sits on their heels.
+
+**What a machine hears of them**: `Animator::tug`. Whoever pulls at a cuff has it give, whoever throws their weight about has the frame swing, and whoever swings it far enough holds against it.
 
 What is done to a face from outside, a hook at a lid, wires at the corners of a mouth, is laid over it at the very end (`anim/mask.rs`). They go on feeling what they feel, and as soon as the hook lets go there is their own face again.
 

@@ -27,6 +27,30 @@ var _wheel_t := 0.0
 var _mute := {}  # who has no breath left for words, and until when
 ## everything weapons say, and whoever they are used on: `arms_noise.gd` has all of it, and is told of it by `blaze.gd`
 var arms: Node3D = preload("res://scripts/arms_noise.gd").new()
+## the band of the great works, that plays by what happens there: as long as it does nobody else plays
+var band: Node3D = preload("res://scripts/works_band.gd").new()
+## Whatever is heard from somewhere has its turn in this order among all that lives in the world: after everything else, and one right after the other (`Door`).
+const TURN := 10000
+
+
+## The engine has a hole in it, and this is what is put into it. How loud somebody is who is playing stands on a slip of paper. Whoever mixes takes the slip and copies it; whoever says that it is to be louder writes a
+## new one, and the old one is thrown away two pictures later, whether that copy is finished or not (`audio_server.cpp`, `_mix_step` and `update`). It only wants a processor that has too much to do and holds up whoever
+## mixes just then, and the game is gone without a word. So a new slip is only ever written while nobody mixes. We do that ourselves wherever we write one (`_so_loud`); but for whatever is heard from somewhere the engine
+## writes one by itself, sixty times a second. So all of those come last, one after the other; right before them this shuts the door on whoever mixes, and right after them the other one opens it.
+class Door extends Node:
+	var _opens := false
+
+	func _init(opens: bool) -> void:
+		_opens = opens
+		# (whether the world stands still or not: a door that only shuts would be the end of all sound)
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		process_physics_priority = TURN + 1 if opens else TURN - 1
+
+	func _physics_process(_dt: float) -> void:
+		if _opens:
+			AudioServer.unlock()
+		else:
+			AudioServer.lock()
 
 
 func _ready() -> void:
@@ -37,6 +61,7 @@ func _ready() -> void:
 		p.unit_size = 5.0
 		p.max_distance = 70.0
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
+		p.process_physics_priority = TURN
 		add_child(p)
 		_pool.append(p)
 	for i in 8:
@@ -54,10 +79,18 @@ func _ready() -> void:
 	_song.bus = "Music"
 	_song.unit_size = 8.0
 	_song.max_distance = 60.0
+	_song.process_physics_priority = TURN
 	add_child(_song)
+	# (not on a Mac: whoever mixes there does not wait at a shut door but goes away, and that is a piece of silence each time. Nobody holds them up for as long as two pictures either.)
+	if OS.get_name() != "macOS":
+		add_child(Door.new(false))
+		add_child(Door.new(true))
 	arms.ears = self
 	arms.game = game
 	add_child(arms)
+	band.game = game
+	arms.mill.band = band
+	add_child(band)
 
 
 ## Nothing, if it is still being made: ask again in a moment. (None is made here. A gust of wind takes as long as three pictures.)
@@ -98,7 +131,8 @@ func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0, wait := 1.0) -> void:
 	a.unit_size = 5.0 * sqrt(far / 70.0) * far / 70.0 if far > 70.0 else 5.0
 	a.global_position = p
 	a.volume_db = linear_to_db(clampf(loud, 0.02, 1.5))
-	a.pitch_scale = pitch * randf_range(0.94, 1.06)
+	# (somebody's own eight notes are as high as they are)
+	a.pitch_scale = pitch * (1.0 if n.begins_with("own.") else randf_range(0.94, 1.06))
 	a.bus = "World"
 	a.play()
 
@@ -114,7 +148,7 @@ func flat(n: String, v := 1.0, wait := 0.5) -> void:
 	var a := _flat[_j]
 	_j = (_j + 1) % _flat.size()
 	a.stream = s
-	a.volume_db = linear_to_db(clampf(v, 0.02, 1.2) * 0.7)
+	_so_loud(a, linear_to_db(clampf(v, 0.02, 1.2) * 0.7))
 	a.pitch_scale = randf_range(0.96, 1.04)
 	a.play()
 
@@ -132,6 +166,9 @@ func hush(who: int, secs: float) -> void:
 func speak(e: Dictionary) -> void:
 	# (nobody says two things at once)
 	_speech = _speech.filter(func(s): return s["who"] != e["who"])
+	# (a verse is sung: the band of the works sees to that)
+	if e.get("sung", false):
+		return
 	# (and whoever is busy crying out has to get their breath back first)
 	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": maxf(_mute.get(e["who"], 0.0) - _t, 0.0), "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"]), "broken": float(e.get("broken", 0.0)), "dull": bool(e.get("dull", false))})
 	if _speech.size() > 8:
@@ -242,7 +279,7 @@ func _bed(n: String, v: float, dt: float) -> void:
 	if now < 0.002 and v < 0.002:
 		if p.playing:
 			p.stop()
-		p.volume_db = -60.0
+		_so_loud(p, -60.0)
 		return
 	if not p.playing:
 		if not _cache.has(n):
@@ -252,7 +289,15 @@ func _bed(n: String, v: float, dt: float) -> void:
 			_cache[n] = s
 		p.stream = _cache[n]
 		p.play(randf() * 3.0)
-	p.volume_db = linear_to_db(maxf(now, 0.001))
+	_so_loud(p, linear_to_db(maxf(now, 0.001)))
+
+
+## Only what has changed is said, and while nobody mixes: why, stands at `Door`.
+static func _so_loud(p: AudioStreamPlayer, db: float) -> void:
+	if absf(p.volume_db - db) > 0.0005:
+		AudioServer.lock()
+		p.volume_db = db
+		AudioServer.unlock()
 
 
 ## Weather, insects, the hum of a crowd, and one's own heart.
@@ -262,7 +307,9 @@ func _air(dt: float) -> void:
 		a = game.world.air()
 	var open: float = a.get("open", 0.0)
 	arms.air(open)
-	arms.mill.place(a.get("mill", {}))
+	var mill: Dictionary = a.get("mill", {})
+	mill["band"] = band.plays()
+	arms.mill.place(mill)
 	if game.playing:
 		var m: Array = game.world.mill_heard()
 		arms.mill.hear(m[0], m[1], m[2])
@@ -317,6 +364,7 @@ func _rolling(dt: float) -> void:
 						p.max_distance = 90.0
 						p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
 						p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+						p.process_physics_priority = TURN
 						p.volume_db = -60.0
 						p.stream = _cache[s[0]]
 						add_child(p)
@@ -346,8 +394,10 @@ func _score(dt: float) -> void:
 		_want = "9"
 	elif game.world:
 		_want = game.world.score()
+	if band.plays():
+		_want = ""
 	if _want != _have:
-		_music.volume_db = move_toward(_music.volume_db, -50.0, dt * 22.0)
+		_so_loud(_music, move_toward(_music.volume_db, -50.0, dt * 22.0))
 		if _music.volume_db > -45.0 and _music.playing:
 			return
 		_have = _want
@@ -364,10 +414,10 @@ func _score(dt: float) -> void:
 			_tunes[_have] = s
 			_begin(_have, s)
 	elif _music.playing:
-		_music.volume_db = move_toward(_music.volume_db, -7.0 if not game.playing else -16.0, dt * 7.0)
+		_so_loud(_music, move_toward(_music.volume_db, -7.0 if not game.playing else -16.0, dt * 7.0))
 
 
 func _begin(_w: String, s: AudioStream) -> void:
 	_music.stream = s
-	_music.volume_db = -40.0
+	_so_loud(_music, -40.0)
 	_music.play()

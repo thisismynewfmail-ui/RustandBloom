@@ -5,6 +5,7 @@
 
 use crate::body::wardrobe::{self, Garment};
 use crate::droid::{self, Limb, Lump, Seat};
+use crate::life::wrought;
 use crate::rng::Rng;
 pub use bloom_arms::{Action, Class, Harm as How, Hold, Maker, Piece, Trick};
 use crate::world::block::{self, *};
@@ -36,7 +37,7 @@ pub enum What {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Tool { Axe, Pick, Shovel, Hoe, Hammer, Saw, Sickle, Shears, Needle, Rod, Lockpick, Lighter, Compass, Map, Cuffs, Rope, Phone, Scanner, Collar }
+pub enum Tool { Axe, Pick, Shovel, Hoe, Hammer, Saw, Sickle, Shears, Needle, Rod, Lockpick, Lighter, Compass, Map, Cuffs, Rope, Phone, Scanner, Collar, /** opens what its hand has opened before (`life::wrought`) */ Latchkey, /** to lean on */ Cane, Brolly, Lamp }
 
 /// What a weapon does, as a fight reckons with it. For one in particular, `Stack::arm`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -317,6 +318,18 @@ things! {
     DROID_LEG "android leg" Part, 1 40.0 8.0 (0xD8D4CC 0x3A3E48);
     // nine sentences of somebody's, and nobody (`life::double`)
     VOICE_BOX "voice box" Material, 1 12.0 0.6 (0x2E2A28 0xC89A48);
+    // ---- made out of somebody, in the great works. What each of them really is stands on the page of its number (`life::wrought`)
+    LATCHKEY "latchkey" Use(Tool::Latchkey), 1 8.0 0.7 (0xD8D4CC 0x2E2A28);
+    HELVE_PICK "helve pick" Use(Tool::Pick), 1 7.0 3.1 (0xD8D4CC 0x2E2A28);
+    HELVE_SHOVEL "helve shovel" Use(Tool::Shovel), 1 7.0 2.9 (0xD8D4CC 0x2E2A28);
+    HELVE_AXE "helve axe" Use(Tool::Axe), 1 7.0 3.0 (0xD8D4CC 0x2E2A28);
+    HELVE_HAMMER "helve hammer" Use(Tool::Hammer), 1 7.0 2.8 (0xD8D4CC 0x2E2A28);
+    STITCH "stitch" Use(Tool::Needle), 1 8.0 0.8 (0xD8D4CC 0xC89A48);
+    WALKING_STICK "walking stick" Use(Tool::Cane), 1 5.0 2.4 (0xD8D4CC 0xC89A48);
+    BROLLY "brolly" Use(Tool::Brolly), 1 9.0 1.3 (0x4A5A78 0x2E2A28);
+    HAND_LANTERN "hand lantern" Use(Tool::Lamp), 1 10.0 1.6 (0xF0C878 0xC89A48);
+    LODESTAR "lodestar" Use(Tool::Compass), 1 11.0 0.3 (0xC89A48 0x3A8AA0);
+    VALUER "valuer" Use(Tool::Scanner), 1 12.0 0.2 (0xC89A48 0x3A8AA0);
 }
 
 fn table() -> &'static HashMap<u16, Def> {
@@ -378,7 +391,9 @@ pub fn some(n: u16, name: &str) -> String {
         return if n == 1 { format!("a measure of {name}") } else { format!("{count} measures of {name}") };
     }
     if n == 1 {
-        return if name.ends_with('s') && !name.ends_with("ss") { format!("some {name}") } else { format!("{} {name}", if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }) };
+        // (a dish of pears is one dish)
+        let head = name.split_once(" of ").map_or(name, |q| q.0);
+        return if head.ends_with('s') && !head.ends_with("ss") { format!("some {name}") } else { format!("{} {name}", if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }) };
     }
     let (head, rest) = name.split_once(" of ").map_or((name, String::new()), |(a, b)| (a, format!(" of {b}")));
     let more = match head {
@@ -405,7 +420,7 @@ pub fn seat_of(id: u16) -> Option<Seat> {
 /// What stays where it fell until somebody bends down for it, and is not walked into the bag like a lump of coal: a weapon, and
 /// anything that was a piece of somebody.
 pub fn stays(id: u16) -> bool {
-    class_of(id).is_some() || seat_of(id).is_some()
+    class_of(id).is_some() || seat_of(id).is_some() || wrought::wares::is_ware(id)
 }
 
 /// Which kind of weapon an item is.
@@ -456,6 +471,10 @@ pub struct Stack {
     /// Of a block: how it has been cut (`block::cut`), and it goes down the way it is cut. Nought is whole.
     #[serde(default, skip_serializing_if = "whole")]
     pub cut: u8,
+    /// The number on it, if it was made out of somebody: there is a page about it (`life::wrought`). A garment and a weapon carry
+    /// theirs themselves, and a piece of furniture has it for the number of its copy: ask `no`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub wrought: u32,
 }
 fn whole(v: &u8) -> bool {
     *v == 0
@@ -476,12 +495,12 @@ impl Stack {
         let data = match def(id).kind { What::Weapon(_) => class_of(id).map_or(0, |c| Piece::plain(c).facts().load as u32), What::Food { .. } => 100, _ => 0 };
         // (and an arm that nobody has said anything more about is as plain an arm as there is)
         let lump = seat_of(id).map(|s| Box::new(Lump::from(Limb::new(droid::Class::Basic, 0, s, id as u32))));
-        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, piece: None, lump, cut: 0 }
+        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, piece: None, lump, cut: 0, wrought: 0 }
     }
     /// A piece of an android, with whatever is still fitted to it.
     pub fn part(l: Lump) -> Stack {
         let id = match l.limb.seat { Seat::Head => DROID_HEAD, Seat::Torso => DROID_TORSO, s if s.arm() => DROID_ARM, _ => DROID_LEG };
-        Stack { id, n: 1, q: 6 - l.limb.grade.clamp(1, 5), data: 0, wear: None, text: None, owner: 0, make: None, piece: None, lump: Some(Box::new(l)), cut: 0 }
+        Stack { id, n: 1, q: 6 - l.limb.grade.clamp(1, 5), data: 0, wear: None, text: None, owner: 0, make: None, piece: None, lump: Some(Box::new(l)), cut: 0, wrought: 0 }
     }
     /// A weapon out of the smith's hands, with as much in it as it holds.
     pub fn armed(p: Piece) -> Stack {
@@ -501,10 +520,14 @@ impl Stack {
         Some(Arm { how: w.harm, damage: w.damage, reach: w.reach, pace: w.pace, ammo: feed(p.class), load: w.load, spread: w.spread, pellets: w.pellets, two: p.class.two(), noise: w.noise, flies: p.class.flies(), speed: w.speed, kick: w.kick, reload: w.reload, extra: w.extra, jam: w.jam, knack: w.knack, brawn: w.brawn, piece: Some(p) })
     }
     pub fn garment(g: Garment) -> Stack {
-        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, piece: None, lump: None, cut: 0 }
+        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, piece: None, lump: None, cut: 0, wrought: 0 }
     }
     pub fn def(&self) -> &'static Def {
         def(self.id)
+    }
+    /// The number of what was made out of somebody, whichever way it is carried; nought is anything else.
+    pub fn no(&self) -> u32 {
+        [self.wrought, self.wear.as_ref().map_or(0, |g| g.wrought), self.piece.map_or(0, |p| p.wrought), self.make.filter(|_| wrought::wares::is_fixture(self.id)).map_or(0, |m| m[2])].into_iter().find(|n| *n != 0).unwrap_or(0)
     }
     /// A collar that is round somebody's neck, and a head with somebody in it: the things in a bag that cannot leave it like
     /// any other. (Whoever is in that head has gone nowhere: `Droid::berth` says where they are.)
@@ -526,6 +549,8 @@ impl Stack {
             None if self.ticket().is_some() => self.text.clone().unwrap_or_default(),
             None if self.piece.is_some() => self.facts().map_or_else(String::new, |w| w.name.clone()),
             None if self.lump.is_some() => self.lump.as_ref().map_or_else(String::new, |l| l.label()),
+            // (what stands on the plate goes with it wherever it goes)
+            None if self.wrought != 0 => match &self.text { Some(t) => format!("{} \"{t}\"", self.def().name), None => format!("{} No. {}", self.def().name, self.wrought) },
             None if self.drained() => props::empty(self.def().name),
             None => match CUTS.get(self.cut as usize) {
                 // (a carpet is one already)
@@ -554,6 +579,9 @@ impl Stack {
         if let Some((_, v)) = self.ticket() {
             return v;
         }
+        if self.no() != 0 {
+            return wrought::wares::resale(self);
+        }
         if let Some(w) = self.facts().filter(|_| self.piece.is_some()) {
             return w.value;
         }
@@ -565,6 +593,10 @@ impl Stack {
     }
     /// Goods lose a grade every time they change hands.
     pub fn trade(&mut self) {
+        // (what was somebody wears by being used, and not by being sold)
+        if self.no() != 0 {
+            return;
+        }
         if matches!(self.def().kind, What::Goods | What::Use(_) | What::Weapon(_) | What::Wear) {
             self.q = (self.q + 1).min(5);
             if let Some(p) = &mut self.piece {
@@ -581,7 +613,7 @@ impl Stack {
     }
     /// Will it go on the same pile?
     pub fn joins(&self, o: &Stack) -> bool {
-        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.lump.is_none() && o.lump.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.piece == o.piece && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
+        self.wrought == 0 && o.wrought == 0 && self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.lump.is_none() && o.lump.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.piece == o.piece && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
     }
 }
 
@@ -598,7 +630,7 @@ impl Bag {
         self.slots.iter().flatten()
     }
     pub fn count(&self, id: u16) -> u32 {
-        self.iter().filter(|s| s.id == id).map(|s| s.n as u32).sum()
+        self.iter().filter(|s| s.id == id && s.no() == 0).map(|s| s.n as u32).sum()
     }
     pub fn find(&self, f: impl Fn(&Stack) -> bool) -> Option<usize> {
         self.slots.iter().position(|s| s.as_ref().is_some_and(&f))
@@ -638,7 +670,7 @@ impl Bag {
         let mut left = n;
         for t in &mut self.slots {
             if let Some(s) = t {
-                if s.id == id {
+                if s.id == id && s.no() == 0 {
                     let k = s.n.min(left);
                     s.n -= k;
                     left -= k;
@@ -660,7 +692,7 @@ impl Bag {
             if left == 0 {
                 break;
             }
-            let Some(s) = t.as_mut().filter(|s| s.id == id) else { continue };
+            let Some(s) = t.as_mut().filter(|s| s.id == id && s.no() == 0) else { continue };
             let k = s.n.min(left);
             out.push(Stack { n: k, ..s.clone() });
             s.n -= k;
@@ -718,9 +750,10 @@ pub fn will_do(want: u16, have: u16) -> bool {
     want == have || want == OAK && BOARDS.contains(&have)
 }
 impl Bag {
-    /// How many there are of what a recipe asks for, and of whatever would do instead.
+    /// How many there are of what a recipe asks for, and of whatever would do instead. (Here, in `count` and in whatever takes by
+    /// kind, a thing with a number on it is not one of its kind: nobody pays with it by accident, and no recipe eats it.)
     pub fn enough(&self, want: u16) -> u32 {
-        self.iter().filter(|s| will_do(want, s.id)).map(|s| s.n as u32).sum()
+        self.iter().filter(|s| will_do(want, s.id) && s.no() == 0).map(|s| s.n as u32).sum()
     }
     /// Take what a recipe asks for: the very thing first, then what would do instead.
     pub fn spend(&mut self, want: u16, n: u16) -> u16 {

@@ -461,6 +461,7 @@ impl Stage {
             }
             Berth::Rig(..) => "on top of something that goes about".into(),
             Berth::Line(..) => self.soc.where_it_hangs(id).unwrap_or_else(|| "in the scrap works".into()),
+            Berth::Wrought(n) => self.soc.how_it_is_in(n),
             Berth::Free if d.go() == Go::Not => "lying there".into(),
             Berth::Free => String::new(),
         }
@@ -602,6 +603,7 @@ impl Society {
                     Change::Scrapped => format!("Taken to pieces{}", by(p.by, "by")),
                     Change::Pressed => format!("{}{}", capital(d.block().filter(|q| q.when == p.when).map_or("pressed", |q| q.how.done())), by(p.by, "by")),
                     Change::Opened => format!("Cut open again{}", by(p.by, "by the leave of")),
+                    Change::Wrought => format!("Made into something{}", by(p.by, "for")),
                     // (of the one who was there it is said that there is another; and of that one, out of whom it was made)
                     Change::Copied => match d.twin().filter(|t| t.second && (p.when - t.when).abs() < 60.0).and_then(|t| t.others.first()) {
                         Some(o) => format!("Made, out of {}{}", self.people.get(*o as usize).map_or("somebody".into(), |q| q.name()), by(p.by, "for")),

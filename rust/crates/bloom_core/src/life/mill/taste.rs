@@ -63,6 +63,11 @@ pub static TASTES: &[Taste] = tastes! {
     "wipe" { "days" -2 0 0 3; "name" 7 3 3 3; "trade" 5 3 2 4; "all" 9 7 5 2; "show" 6 5 10 0; "back" -7 4 2 7; }
     "quiet" { "sleep" -3 0 2 4; "key" -1 -5 0 2; "doze" 8 0 1 1; "wake" 4 1 3 0; "tell" 9 3 6 0; }
     "vault" { "put" 0 0 0 3; "fetch" 0 0 1 3; "call" 4 4 7 3; "part" 8 2 2 3; "wall" 6 1 1 2; "dark" -2 2 0 3; }
+    "husk" { "back" 3 4 6 7; "all" 5 2 4 5; "caps" 2 -3 4 2; "spine" 8 3 8 0; "show" 6 9 8 5; }
+    "last" { "suit" 3 5 4 7; "flank" 1 2 4 5; "blank" 2 2 6 5; "arc" 1 1 3 5; "helm" 2 1 4 5; "spare" -4 -3 -3 1; }
+    "rasp" { "bit" 5 5 6 7; "trigger" 6 5 8 5; "governor" 7 3 7 3; "edge" 0 0 3 4; "point" 2 2 2 8; "foot" 0 -3 1 4; "gloss" -2 1 5 9; }
+    "harp" { "wheel" 7 7 8 9; "lash" 3 0 9 3; "true" -3 1 3 7; }
+    "saddler" { "saddle" 4 4 8 7; "canopy" 4 4 8 6; "straps" 0 1 3 5; "cap" 0 -1 1 4; "baskets" 2 3 5 6; "net" -3 -2 0 6; "bag" -4 2 0 8; "grip" -1 -1 1 6; }
     "graft" { "pot" 4 3 4 6; "works" 5 4 4 6; "two" 9 4 8 2; "out" 2 3 2 5; }
     "copyist" { "true" 1 4 4 6; "gentle" -4 5 3 8; "knows" 4 4 5 5; "other" 5 2 4 2; "voice" 6 -4 2 1; "part" 8 1 6 -4; "moved" -1 5 4 7; "turn" 6 0 9 0; }
     "rebuild" { "own" -5 5 0 9; "odd" 4 1 4 -2; "limb" -2 2 0 5; "offer" 3 6 10 1; }
@@ -79,6 +84,22 @@ pub static TASTES: &[Taste] = tastes! {
     "cast" { "pigs" 0 0 1 2; "hooks" 0 1 1 3; "blanks" 1 1 2 4; "weights" 0 1 0 3; }
     "book" { "likeness" 5 5 8 6; "bust" 6 3 6 3; "iron" 0 1 1 3; "zincs" 0 1 0 3; }
     "forge" { "hook" 0 1 1 3; "hoop" 3 1 4 3; "plate" 0 1 1 3; "true" 0 3 0 7; "egg" 9 6 9 1; }
+    "porter" { "one" 2 4 3 5; "all" 4 -5 3 -5; "hold" 6 5 6 1; "carry" -2 3 2 6; "back" -8 1 1 4; }
+    "magpie" { "eye" 2 2 4 3; "magnet" 3 -4 5 -3; "last" 5 5 3 2; "dear" 7 1 6 0; "nest" -8 2 3 3; }
+    "rattle" { "softly" 1 4 1 6; "quiet" 4 6 3 3; "blow" 8 -6 7 -7; "note" 5 5 8 4; "listen" -3 -2 0 3; }
+    "locks" { "keys" 3 5 3 6; "ear" 2 4 2 8; "bar" 8 -5 5 -8; "looked" 6 1 5 1; "shut" -7 1 1 5; }
+    "broker" { "piece" 1 3 2 6; "heap" 2 -7 1 -6; "aloud" 7 4 8 1; "whose" 5 6 8 2; "back" -8 1 1 3; }
+    "regulator" { "beat" 0 2 4 8; "on" 3 2 6 6; "off" -2 0 2 6; "slip" -8 -3 8 -8; "motor" 0 0 -2 1; }
+    "tower" { "brick" 4 2 5 7; "bar" 5 3 6 6; "rest" 0 -2 -2 3; "lean" 9 9 7 1; "egg" 2 4 9 -3; }
+    "two" { "hold" -4 6 3 8; "let" 2 -6 -3 -4; "look" 3 2 4 -2; }
+    "points" { "call" 1 1 3 6; "all" 4 -4 9 -3; "ask" 8 6 6 0; "bell" 1 0 7 2; "dial" 1 2 1 7; }
+    "old" { "slot" 4 0 3 5; "tap" 0 4 8 8; "blast" 2 2 9 -3; }
+    "hat" { "lid" 5 2 4 7; "turn" -5 1 2 -2; }
+    "stand" { "roll" 4 3 3 6; "twice" 8 7 4 1; "iron" 0 0 2 2; }
+    "pickup" { "over" -3 2 5 5; "show" 2 0 3 1; "wrong" 1 0 3 3; "late" 4 2 4 2; "lost" 5 5 8 5; "back" -8 4 5 6; }
+    "proof" { "picture" 6 4 9 5; "far" 4 5 7 5; "plate" 1 2 7 3; "strike" 2 1 7 2; "stair" 0 4 5 5; "locks" 2 3 4 5; "dark" 5 4 7 4; "names" 4 4 6 5; }
+    "graver" { "ask" 7 4 6 6; "once" 1 0 1 3; "name" -5 5 5 6; "number" 2 -4 0 0; "blank" 1 -5 -1 -1; }
+    "parlour" { "step" 4 6 9 5; "garden" 4 6 6 5; "bench" 2 5 5 6; "shelf" 4 4 6 4; "burglar" 8 7 8 2; }
 };
 /// What one of them is like; nothing out of the ordinary, if nobody has thought about it. (A works has two of some: `undoer.a`.)
 pub fn taste(make: &str, option: &str) -> Taste {

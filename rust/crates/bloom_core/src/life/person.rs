@@ -752,8 +752,17 @@ impl Person {
     pub fn bare(&self) -> f32 {
         if self.made() { 0.0 } else { self.wear.exposure() }
     }
-    /// How well they get about, 1 being whoever there is nothing wrong with: 0 not at all.
-    pub fn gait(&self) -> f32 {
+    /// How well they get about by themselves, 1 being whoever there is nothing wrong with: 0 not at all.
+    pub fn own_gait(&self) -> f32 {
         self.droid.as_ref().map_or_else(|| self.body.gait(), |d| if d.moves() { d.able().speed * super::spark::hale(d, &self.body) } else { 0.0 })
+    }
+    /// And with whatever they have to lean on.
+    pub fn gait(&self) -> f32 {
+        let own = self.own_gait();
+        // (whoever has a hand to lean on goes no slower than that, as long as there is a leg under them. Of the player it is known elsewhere what they hold)
+        if own <= 0.0 || own > 0.75 || self.id == PLAYER || self.body.legs().into_iter().fold(0.0, f32::max) < 0.3 {
+            return own;
+        }
+        self.helped(super::wrought::wares::Does::Lean).map_or(own, |h| own.max(h.much))
     }
 }

@@ -34,7 +34,8 @@ pub fn armour(p: &Person, part: Part) -> f32 {
         2 | 3 => &[Slot::Jacket, Slot::Hands, Slot::OuterTop],
         _ => &[Slot::OuterBottom, Slot::FeetOuter],
     };
-    slots.iter().filter_map(|s| p.wear.get(*s)).map(|g| g.def().armor * (1.15 - 0.15 * g.quality as f32)).fold(0.0, f32::max)
+    // (what was somebody's back has a number of its own, and covers what it covers)
+    slots.iter().filter_map(|s| p.wear.get(*s)).map(|g| if g.wrought != 0 { super::wrought::helps::covers(g, part) } else { g.def().armor * (1.15 - 0.15 * g.quality as f32) }).fold(0.0, f32::max)
 }
 
 /// The best thing to hand for hurting someone, or for stopping them.
@@ -565,6 +566,7 @@ impl Stage {
         let arm = if gun { butt(&arm) } else { arm };
         let foe = self.shielded(foe, a.pos).map_or(foe, |q| q.id);
         let v = self.in_the_way(a.id, a.pos, dir_of(a.yaw), arm.reach, foe, &arm, s);
+        if let Some(p) = a.wield.piece.filter(|p| p.wrought != 0) { self.it_cracks(a.id, a.pos, &p) }
         if v.is_empty() {
             return;
         }
@@ -629,6 +631,7 @@ impl Stage {
             w.blood = (w.blood + 0.14).min(1.0);
         }
         self.wound(who, by, h, side, &arm, k, dir);
+        if let Some(p) = w.piece.filter(|p| p.wrought != 0) { self.it_has_what_they_held(by, who, &p) }
     }
     /// A weapon with a mind of its own does something nobody asked it to.
     fn goes_wrong(&mut self, a: &mut Live, arm: &Arm) {

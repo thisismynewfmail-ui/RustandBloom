@@ -1,6 +1,7 @@
 //! Every sound in the game, made from noise, springs and air.
 
 pub mod arms;
+pub mod great;
 
 use crate::rng::{hash_str, Rng};
 use std::f32::consts::{PI, TAU};
@@ -167,6 +168,15 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
     let mut g = Rng::new(seed ^ 7);
     let mut v = |lo: f32, hi: f32| g.range(lo, hi);
     let t = |s: f32| Tape::new(s, seed);
+    // ---- one of the eight notes that are somebody's own (`life::wrought::tune`): so many semitones over the `do` of the house, two octaves up, on whatever a thing has about it that will ring
+    if let Some(high) = name.strip_prefix("own.").and_then(|n| n.parse::<f32>().ok()) {
+        let f = great::DO * 4.0 * 2f32.powf(high / 12.0);
+        let mut a = t(1.3);
+        a.ring(0.0, f, 0.26, 1.0);
+        a.ring(0.0, f * 2.76, 0.07, 0.22);
+        a.ring(0.0, f * 5.40, 0.02, 0.12);
+        return a.done(0.38);
+    }
     match name {
         // ---- feet
         "soil_step" => { let mut a = t(0.16); a.hiss(0.0, 0.10, v(300.0, 420.0), 160.0, 0.9, 0.004, 1.0); a.hiss(0.012, 0.13, 1800.0, 900.0, 1.4, 0.012, 0.35); a.done(0.5) }
@@ -603,7 +613,7 @@ mod tests {
     }
     #[test]
     fn sounds_are_heard_and_end() {
-        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
+        for n in ["own.0", "own.23", "soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
             fit(n, 1);
         }
         for k in 0..5 {

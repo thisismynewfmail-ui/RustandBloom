@@ -502,7 +502,7 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
         "grade" => d.head.grade as i64, "grade_name" => d.head.grade_name(), "hue" => hue(GRADE_HUE[d.head.grade.min(5) as usize]), "on" => d.on, "boot" => d.boot, "charge" => d.charge, "dread" => d.dread, "govern" => d.govern, "bears" => bears(d.dread), "governed" => governed(d.govern),
         "whose" => st.papers_words(id).as_str(), "owner" => d.owner as i64, "price" => d.price.unwrap_or(-1.0), "serves" => st.post_words(id).as_str(), "say" => st.speaks_of_itself(id).as_str(), "status" => s.status(id).as_str(), "able" => &able(d), "goes" => goes_about(d),
         "parts" => &parts, "sockets" => &names(Seat::ALL.into_iter().filter(|s| d.socket(*s) && (!s.arm() || d.torso.is_some_and(|t| t.model().arms))).collect()), "lacks" => &names(d.lacks().collect()), "past" => &past, "portable" => d.portable(),
-        "berth" => match d.berth { Berth::Free => "free", Berth::Held(_) => "held", Berth::Bagged(_) => "bagged", Berth::Set(..) => "set", Berth::Rig(..) => "rig", Berth::Line(..) => "line" }, "with" => d.berth.bearer().unwrap_or(0) as i64, "where" => st.berth_words(id).as_str(),
+        "berth" => match d.berth { Berth::Free => "free", Berth::Held(_) => "held", Berth::Bagged(_) => "bagged", Berth::Set(..) => "set", Berth::Rig(..) => "rig", Berth::Line(..) => "line", Berth::Wrought(_) => "wrought" }, "with" => d.berth.bearer().unwrap_or(0) as i64, "where" => st.berth_words(id).as_str(),
     };
     out.set("pressed", d.block().map_or("", |b| b.how.word()));
     out.set("may", st.may_touch(PLAYER, id).err().unwrap_or_default().as_str());

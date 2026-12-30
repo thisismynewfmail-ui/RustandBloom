@@ -248,7 +248,7 @@ impl Stage {
             let note = if owner == 0 { None } else if owner != PLAYER { Some(format!("The papers are in the name of {}. Nobody will ask twice.", self.soc.p(owner).name())) } else { None };
             let why = if self.soc.being_seen_to(id, None) { Some(format!("They have {} on the bench.", q.given)) } else { self.may_touch(PLAYER, id).err() };
             let pays = self.soc.gives_for_somebody(l, id);
-            let note = note.or(self.is_short_of(l, pays));
+            let note = note.or(self.is_short_of(l, pays)).or_else(|| super::belongings::goes_as_well(q));
             v.push(Have { what: Brought::Who(id), name: q.given.clone(), state: super::desk::what_is_left(d), kg: d.mass(), pays: pays.min(self.soc.till(l)), who: id, on: q.wakeful(), lump: None, note, why });
         }
         for (i, s) in self.soc.p(PLAYER).bag.slots.iter().enumerate() {

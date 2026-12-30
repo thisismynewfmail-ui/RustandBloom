@@ -502,6 +502,8 @@ finishes! {
     "off the merry-go-round" Nobody 0.4 4 (value 2.0, cool 0.16) nobody::off_the_merry_go_round;
     "a bit of the piano" Nobody 0.4 4 (value 2.1, cool 0.18) nobody::a_bit_of_the_piano;
     // ---- (so much for Nobody)
+    // ---- the great works
+    "in their own colours" Works 1.0 0 () works::their_own;
 }
 
 #[cfg(test)]

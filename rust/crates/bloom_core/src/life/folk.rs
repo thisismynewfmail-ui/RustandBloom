@@ -1317,6 +1317,8 @@ pub fn populate(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) 
     // and after them, whoever there is no more of than fits into a lamp
     super::comedown::people_the_places(land, &mut all, &lots, clock, seed);
     super::bay::open_houses(land, &mut all, &mut lots, clock, seed);
+    // and last of all those without whom there would be nobody in two of three tills (`comedown::and_more`)
+    super::comedown::and_more(land, &mut all, &lots, clock, seed, &[], &[]);
     (all, lots)
 }
 

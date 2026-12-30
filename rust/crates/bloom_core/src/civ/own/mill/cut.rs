@@ -15,7 +15,7 @@ use glam::{IVec3, Vec3};
 use rustc_hash::FxHashMap;
 
 /// Every cell a way goes through, with all that is on it, and whether it stays under the middle of that cell and so under the floor.
-pub(super) fn through(l: &Layout, mut f: impl FnMut(IVec3, &super::course::Course, Vec3, Vec3)) {
+pub(in crate::civ::own) fn through(l: &Layout, mut f: impl FnMut(IVec3, &super::course::Course, Vec3, Vec3)) {
     for w in l.ways.iter().filter(|w| w.drawn) {
         let g = girth(w.kind);
         let long = w.track.long();
@@ -54,10 +54,16 @@ pub(super) fn aslant(lo: Vec3, hi: Vec3) -> bool {
 }
 /// Cut them. Where a way stays under the floor that people walk on, they get a grating to walk on.
 pub(super) fn pierce(k: &mut Work, h: &House, q: &Skin, l: &Layout) {
+    // (machines that stand lower than a deck or a girder and are higher than that go through it as well)
+    let low = *h.decks.last().unwrap();
+    holes(k, l, q.edge, &|m| ((m.floor as i32) < low).then_some(low), &|c| whole(h, c), &|y| h.decks.contains(&y) || h.hung.contains(&y));
+}
+/// The same for any house: what the rim round a hole is made of; up to which height a machine makes one for itself; what is never cut; and at which heights people walk.
+pub(in crate::civ::own) fn holes(k: &mut Work, l: &Layout, edge: Id, high: &dyn Fn(&super::course::Machine) -> Option<i32>, whole: &dyn Fn(IVec3) -> bool, deck: &dyn Fn(i32) -> bool) {
     // (how high the top of what goes there comes in this cell; and how much of the cell it needs)
     let mut holes: FxHashMap<IVec3, (f32, [f32; 6])> = FxHashMap::default();
     through(l, |c, w, p, _| {
-        if whole(h, c) { return; }
+        if whole(c) { return; }
         let s = k.c.get(c.x, c.y, c.z);
         let there = s != AIR && s != KEEP && !passable(s);
         if !there && !holes.contains_key(&c) { return; }
@@ -67,11 +73,9 @@ pub(super) fn pierce(k: &mut Work, h: &House, q: &Skin, l: &Layout) {
         let (lo, hi) = (p - Vec3::new(g.side, g.down, g.side) - c.as_vec3(), p + Vec3::new(g.side, g.up, g.side) - c.as_vec3());
         for i in 0..3 { o.1[i] = o.1[i].min(lo[i].max(0.0)); o.1[i + 3] = o.1[i + 3].max(hi[i].min(1.0)); }
     });
-    // (machines that stand lower than a deck or a girder and are higher than that go through it as well)
-    let low = *h.decks.last().unwrap();
     for m in &l.machines {
         let Some(make) = bloom_mill::station::by_id(m.make) else { continue };
-        if m.floor as i32 >= low { continue; }
+        let Some(low) = high(m) else { continue };
         let r = make.bones(&m.spec);
         let f = r.solve(&r.still(), &[]);
         for b in &r.lumps {
@@ -82,7 +86,7 @@ pub(super) fn pierce(k: &mut Work, h: &House, q: &Skin, l: &Layout) {
             let (a, e) = ((lo - 0.06).floor().as_ivec3(), (hi + 0.06).floor().as_ivec3());
             for y in a.y.max(m.floor as i32 + 1)..=e.y.min(low - 1) { for z in a.z..=e.z { for x in a.x..=e.x {
                 let c = IVec3::new(x, y, z);
-                if whole(h, c) { continue; }
+                if whole(c) { continue; }
                 let s = k.c.get(x, y, z);
                 if (s == AIR || s == KEEP || passable(s)) && !holes.contains_key(&c) { continue; }
                 let o = holes.entry(c).or_insert((0.0, [1.0, 1.0, 1.0, 0.0, 0.0, 0.0]));
@@ -96,7 +100,7 @@ pub(super) fn pierce(k: &mut Work, h: &House, q: &Skin, l: &Layout) {
     let left: Vec<(IVec3, State)> = holes.iter().filter_map(|(c, (_, need))| {
         let s = k.c.get(c.x, c.y, c.z);
         if meta(s) & 31 != shape::CUBE || fast()[id(s) as usize].kind != crate::world::block::Kind::Mat { return None; }
-        let deck = h.decks.contains(&c.y) || h.hung.contains(&c.y);
+        let deck = deck(c.y);
         let under = loads.iter().any(|b| (b[1] - c.y as f32 - 1.0).abs() < 0.1 && b[0] < c.x as f32 + 1.0 && b[3] > c.x as f32 && b[2] < c.z as f32 + 1.0 && b[5] > c.z as f32);
         rest(need, deck && !under).map(|m| (*c, st(id(s), m)))
     }).collect();
@@ -107,21 +111,20 @@ pub(super) fn pierce(k: &mut Work, h: &House, q: &Skin, l: &Layout) {
         // ---- a rim round it
         for d in SIX {
             let e = *c + d;
-            if holes.contains_key(&e) || whole(h, e) { continue; }
+            if holes.contains_key(&e) || whole(e) { continue; }
             let s = k.c.get(e.x, e.y, e.z);
             if s == KEEP || s == AIR || passable(s) || fast()[id(s) as usize].kind != crate::world::block::Kind::Mat || matches!(id(s), HAZARD | WARNED | EMBER | MAGMA) { continue; }
             // (thin ones stay thin; what is glazed stays glazed)
-            if matches!(meta(s) & 31, shape::CUBE | shape::PANEL..=14 | shape::PLATE..=25) { k.put(e.x, e.y, e.z, st(q.edge, meta(s) & 31)); }
+            if matches!(meta(s) & 31, shape::CUBE | shape::PANEL..=14 | shape::PLATE..=25) { k.put(e.x, e.y, e.z, st(edge, meta(s) & 31)); }
         }
         // ---- a grating over what goes along in the floor
-        let deck = h.decks.contains(&c.y) || h.hung.contains(&c.y);
-        if deck && *top < 0.92 && k.free(c.x, c.y, c.z) && k.free(c.x, c.y + 1, c.z) { k.put(c.x, c.y, c.z, st(GRATE, shape::CEIL)); }
+        if deck(c.y) && *top < 0.92 && k.free(c.x, c.y, c.z) && k.free(c.x, c.y + 1, c.z) { k.put(c.x, c.y, c.z, st(GRATE, shape::CEIL)); }
     }
 }
 /// Everything that goes along the ways, by the cubic metre, as large as it is: for whoever puts up something thin beside it.
-pub(super) struct Sweep { at: FxHashMap<IVec3, Vec<[f32; 6]>> }
+pub(in crate::civ::own) struct Sweep { at: FxHashMap<IVec3, Vec<[f32; 6]>> }
 impl Sweep {
-    pub(super) fn of(l: &Layout) -> Sweep {
+    pub(in crate::civ::own) fn of(l: &Layout) -> Sweep {
         let mut at: FxHashMap<IVec3, Vec<[f32; 6]>> = FxHashMap::default();
         for w in l.ways.iter().filter(|w| w.drawn) {
             let (g, long) = (girth(w.kind), w.track.long());
@@ -137,12 +140,12 @@ impl Sweep {
         Sweep { at }
     }
     /// Does nothing go by within so much of a place?
-    pub(super) fn free(&self, p: Vec3, r: f32) -> bool {
+    pub(in crate::civ::own) fn free(&self, p: Vec3, r: f32) -> bool {
         let (lo, hi) = ((p - r).floor().as_ivec3(), (p + r).floor().as_ivec3());
         !(lo.y..=hi.y).any(|y| (lo.z..=hi.z).any(|z| (lo.x..=hi.x).any(|x| self.at.get(&IVec3::new(x, y, z)).into_iter().flatten().any(|v| p.clamp(Vec3::new(v[0], v[1], v[2]), Vec3::new(v[3], v[4], v[5])).distance_squared(p) < r * r))))
     }
     /// Would a sheet on that side of the cell be in nobody's way?
-    pub(super) fn clear(&self, x: i32, y: i32, z: i32, side: usize) -> bool {
+    pub(in crate::civ::own) fn clear(&self, x: i32, y: i32, z: i32, side: usize) -> bool {
         let (a, b, c) = (x as f32, y as f32, z as f32);
         let q = match side { N => [a, b, c, a + 1.0, b + 1.0, c + 0.13], E => [a + 0.87, b, c, a + 1.0, b + 1.0, c + 1.0], S => [a, b, c + 0.87, a + 1.0, b + 1.0, c + 1.0], _ => [a, b, c, a + 0.13, b + 1.0, c + 1.0] };
         !self.at.get(&IVec3::new(x, y, z)).into_iter().flatten().any(|v| (0..3).all(|i| v[i] < q[i + 3] && q[i] < v[i + 3]))
@@ -153,7 +156,7 @@ impl Sweep {
 
 /// How far apart they are held.
 fn apart(k: Kind) -> f32 {
-    match k { Kind::Rail => 3.4, Kind::Belt => 2.6, Kind::Chute => 2.8, Kind::Cups => 2.4, Kind::Lift => 3.4, Kind::Wire => 9.0, Kind::Line => 5.0 }
+    match k { Kind::Rail => 3.4, Kind::Belt => 2.6, Kind::Chute => 2.8, Kind::Cups => 2.4, Kind::Lift => 3.4, Kind::Wire => 9.0, Kind::Line => 5.0, Kind::Plate => 6.0, Kind::Drop => 3.4, Kind::Pipe => 4.0 }
 }
 /// Everything that goes along the ways, by the cubic metre: so that nobody drives a rod through somebody's head.
 struct Traffic { at: FxHashMap<IVec3, Vec<(u16, f32, Vec3, Girth)>> }

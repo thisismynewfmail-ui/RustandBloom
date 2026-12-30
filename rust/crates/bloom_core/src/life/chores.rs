@@ -933,6 +933,8 @@ impl Stage {
         a.tend.sees_to(who, self.time);
         self.it_says(a, who, Says::Nurse, &Slots { you: self.soc.p(who).given.clone(), ..Default::default() }, 0.4);
         let k = self.soc.p(a.id).skill(super::item::Skill::Medicine) + 0.1;
+        // (or somebody else's hand, that they have with them)
+        let k = self.soc.helped(a.id, super::wrought::wares::Does::Close).map_or(k, |h| k.max(h.much));
         if self.soc.p(who).body.plight() > 0.12 && !self.soc.p(who).made() {
             self.soc.mend(who, a.id, k);
         }
@@ -945,6 +947,8 @@ impl Stage {
         let quiet = a.say.is_none() && a.chat.is_none();
         match r.end {
             End::Asked => self.has_come_about(a, j.id, j.at, j.secs),
+            // (what stands under a glass has somebody in it, who has it done to them)
+            _ if r.act == Act::Dust && j.kind == p::HEAD_BELL => self.is_dusted(a.id, j.id, j.secs),
             End::Wiped | End::Greeted => {
                 if r.end == End::Wiped { self.wiped_where_it_is(a.id, j.id, j.secs) }
                 let s = of(self, j.id);

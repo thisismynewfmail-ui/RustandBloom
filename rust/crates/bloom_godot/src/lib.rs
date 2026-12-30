@@ -13,6 +13,7 @@ mod dash;
 mod drive;
 mod droids;
 mod gard;
+mod goods;
 mod flock;
 mod heads;
 mod herd;
@@ -23,7 +24,13 @@ mod lid;
 mod marks;
 mod mill;
 mod mill_air;
+mod mill_band;
 mod mill_ear;
+mod great;
+mod great_far;
+mod great_shade;
+mod great_stroke;
+mod great_window;
 mod mill_hall;
 mod mill_growth;
 mod mill_lamps;
@@ -42,6 +49,7 @@ mod quick;
 mod racks;
 mod restless;
 mod rig;
+mod second;
 mod sim;
 mod sky;
 mod terrain;
@@ -60,7 +68,7 @@ use godot::prelude::*;
 
 /// Which scripts this library belongs to. `tests/bridge.rs` works it out from everything that is offered here, `game.gd` has the
 /// same, and the start scripts look for it in the compiled file before they start anything.
-pub const EDITION: &str = "bloom-bridge-e158d4a1";
+pub const EDITION: &str = "bloom-bridge-1186df3b";
 
 struct Bloom;
 

@@ -14,6 +14,7 @@ use crate::works_ways::Ways;
 use crate::world::BloomWorld;
 use bloom_core::life::mill::look::{Look, Piece, Seen};
 use bloom_core::life::mill::touch::There;
+use bloom_core::life::mill::Ware;
 use bloom_core::life::person::Id;
 use bloom_mill::flow::Tok;
 use glam::Vec3;
@@ -198,10 +199,14 @@ struct Was {
 pub struct Seams {
     were: FxHashMap<(u64, Tok), Was>,
 }
+/// What each of the things is called that were in somebody's pocket.
+fn names(p: &Piece) -> PackedStringArray {
+    match &p.is { Seen::Ware(w) => if let Ware::Goods(v) = &**w { v.iter().map(|s| GString::from(&bloom_core::life::mill::belongings::a(s))).collect() } else { PackedStringArray::new() }, _ => PackedStringArray::new() }
+}
 /// What sort of thing it is, in a word.
 fn word(p: &Piece) -> &'static str {
     use bloom_mill::works::What::*;
-    match p.what { Frame => "frame", Body => "body", Trunk => "trunk", Head => "head", Limb => "limb", Cube => "cube", Load => "load", Ware => "ware" }
+    match p.what { Frame => "frame", Body => "body", Trunk => "trunk", Head => "head", Limb => "limb", Cube => "cube", Load => "load", Ware => "ware", Table => "table", Work => "somebody at a table" }
 }
 impl Works {
     /// Everything there is in sight, and what has it: the way so and so, so many metres along it; or the station; or the place that a station keeps it in.
@@ -230,7 +235,7 @@ impl Works {
 #[godot_api(secondary)]
 impl BloomWorld {
     /// Everything that is under way, at work or put away in the works that one is in, as it is drawn just now: `tok`; `id`, who it is (0: nobody); `what`: frame body trunk head limb cube load ware;
-    /// `how`: on in kept; `where`, the way or the station; `far`, so many metres along it; `at`, where one sees it (nought, if one does not); `lot`, `letter`, `lump`, by which it could be asked for; `seen`: they are in the picture, by themselves or as one of many.
+    /// `how`: on in kept; `where`, the way or the station; `far`, so many metres along it; `at`, where one sees it (nought, if one does not); `lot`, `letter`, `lump`, by which it could be asked for; `names`, of what was in somebody's pocket; `seen`: they are in the picture, by themselves or as one of many.
     #[func]
     fn works_there(&self) -> VarArray {
         let Some(cast) = &self.cast else { return VarArray::new() };
@@ -238,7 +243,7 @@ impl BloomWorld {
             let id = h.who(p).filter(|i| !is_nobody(*i)).unwrap_or(0);
             vdict! {
                 "tok" => p.tok as i64, "id" => id as i64, "what" => word(p), "how" => how, "where" => at.as_str(), "far" => far, "at" => self.works.drawn_at(&h, ways, p, cast).map_or(Vector3::ZERO, conv::v3),
-                "lot" => p.plate.lot as i64, "letter" => p.plate.letter.letter().to_string().as_str(), "town" => h.lot.0 as i64, "house" => h.lot.1 as i64, "seen" => id != 0 && cast.is_seen(id),
+                "lot" => p.plate.lot as i64, "letter" => p.plate.letter.letter().to_string().as_str(), "town" => h.lot.0 as i64, "house" => h.lot.1 as i64, "seen" => id != 0 && cast.is_seen(id), "names" => &names(p),
             }.to_variant()
         }).collect()
     }
@@ -272,7 +277,7 @@ impl BloomWorld {
             if h.who(p).is_some_and(|i| !cast.is_seen(i)) { continue; }
             let Some(q) = self.works.drawn_at(&h, ways, p, cast).filter(|q| (*q - self.play.eye).length() < 40.0) else { continue };
             // (so fast it can go there: the wire goes as fast as somebody runs, and what falls falls)
-            let fast = match (how, at.as_str()) { ("on", "strip.store") => 7.5, ("kept", "hopper") => 12.0, ("on", "vault.store" | "parts.wash") => 7.5, ("on", "yard.hopper" | "mouth.hopper" | "pull.mouth" | "parts.wash" | "parts.mouth" | "weigh.parts" | "chute.breaking" | "jaws.heap" | "shredder.heap" | "magnet.furnace") => 4.5, _ => 3.0 };
+            let fast = match (how, at.as_str()) { ("on", "strip.store") => 7.5, ("kept", "hopper") => 12.0, ("on", "vault.store" | "parts.wash") => 7.5, ("on", "broker.store" | "broker.hall") => 5.0, ("on", "yard.hopper" | "mouth.hopper" | "pull.mouth" | "parts.wash" | "parts.mouth" | "weigh.parts" | "chute.breaking" | "jaws.heap" | "shredder.heap" | "magnet.furnace") => 4.5, _ => 3.0 };
             let by = format!("{how} {at} {far:.2}");
             let who = h.who(p).filter(|i| !is_nobody(*i));
             let name = format!("{} {}{}", word(p), p.tok, who.map_or(String::new(), |i| format!(" ({i})")));

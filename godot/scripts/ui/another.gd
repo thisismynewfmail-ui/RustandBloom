@@ -1,7 +1,8 @@
 extends DroidPage
 ## Somebody is to be made a second time. On the left whose head it could be, in the middle the form, which has five lines, and on the right whoever it is
 ## about, who has not been asked. Once that is signed the same page shows how far it has got: what is being done, what is on the wire, whose face goes
-## with it, and a lever. When it is over there are two of them, and nothing here asks which of them one means (`life/double.rs`).
+## with it, and a lever; and one has a hand free for as long as it takes. When it is over there are two of them, and nothing here asks which of them one
+## means (`life/double.rs`).
 
 const GLASS := Vector2(300, 330)
 const WARM := Color("f0a848")
@@ -9,21 +10,26 @@ const COLD := Color("6fb4ff")
 const DULL := Color("3f7f6c")
 const TOLD := [["Yes", 1], ["No", 0], ["Not required", -1]]
 const NOTCH := ["", "the frame", "the plates", "the hair", "the paint"]
+const HAND := [["pad", "Open the pad", "She need not look any more. It is the kindest thing one can do there, and she jumps more easily"], ["wire", "Touch the wire", "It is not thick"], ["turn", "Once round, in the dark", "When it is over. Nobody can say any more which is which, but the two of them"]]
 
 var lot := Vector2i.ZERO
 var d := {}
-var necks := []  # whoever is with one and was made
+var necks := []  # whoever is with one and was made, and whoever of one's own stands about in that house
 var id := 0
 var offers := []
 var kind := "moved"
 var mint := true
 var told := -1
 var notch := 3
+var rest := false  # only what is missing, of somebody who was left in the dark in the middle of it
+var brought := []  # heads that nobody is in, and that one has with one
+var into := -1  # which of them, by its place in the bag
 var asked := false
 var answer := ""
 var said := ""
 var bad := false
 var under := {}  # what is under way
+var done := {}  # those that are over, and that one has seen: by their numbers
 var faces := {}  # those that have been on the pane, by the bead they go with
 var other := false  # is it the other one one is looking at?
 var _t := 0.0
@@ -49,14 +55,15 @@ func _look() -> void:
 	d = world.works_finds(lot)
 	var all: Array = world.copy_state(lot)
 	var was := int(under.get("no", 0))
+	all = all.filter(func(q): return not q["over"] or not done.has(int(q["no"])))
 	under = all[0] if not all.is_empty() else {}
 	if int(under.get("no", 0)) != was:
 		faces.clear()
 		other = false
+		said = ""
 	var ids := {}
-	for p: Dictionary in d.get("parts", []):
-		if int(p["id"]) > 1:
-			ids[int(p["id"])] = true
+	for i: int in world.copy_whom(lot):
+		ids[i] = true
 	necks = ids.keys().map(func(i): return world.droid(i)).filter(func(w): return not w.is_empty())
 	if not under.is_empty():
 		var who: Dictionary = world.droid(int(under["copy"] if other and under["opened"] else under["of"]))
@@ -66,6 +73,9 @@ func _look() -> void:
 		id = int(necks[0]["id"]) if not necks.is_empty() else 0
 		_forget()
 	offers = world.copy_offers(id) if id > 0 else []
+	brought = world.copy_heads(id) if id > 0 else []
+	if not brought.any(func(h): return int(h["slot"]) == into):
+		into = -1
 	var w := _who()
 	_sit(id if w.get("in_sight", false) else 0, w.get("tall", 1.65))
 
@@ -74,6 +84,7 @@ func _forget() -> void:
 	asked = false
 	answer = ""
 	said = ""
+	rest = false
 
 
 func _who() -> Dictionary:
@@ -106,7 +117,7 @@ func paint() -> void:
 
 func _whose(r: Rect2) -> void:
 	if necks.is_empty():
-		nothing(r, "part_head", "There is nobody with you who was made. They would have to have a head here.")
+		nothing(r, "part_head", "There is nobody here of your own who was made. They would have to have a head here.")
 		return
 	rows("whose", r, necks.size(), 62.0, func(i: int, b: Rect2):
 		var who: Dictionary = necks[i]
@@ -144,12 +155,26 @@ func _form(r: Rect2) -> void:
 		if on:
 			UI.icon(self, Vector2(c.position.x + 13, c.get_center().y), "check", 12.0)
 		UI.text(self, Vector2(c.position.x + 28, c.get_center().y + 5), p["name"], 15, UI.GLOW if on else NAME, "label", 0, w - 130.0)
-		UI.text(self, Vector2(c.end.x - 10, c.get_center().y + 5), _coins(p["mint"] if mint else p["price"]), 14, UI.COIN, "label", 2)
+		UI.text(self, Vector2(c.end.x - 10, c.get_center().y + 5), _coins(_asked_for(p)), 14, UI.COIN, "label", 2)
 		hot("kind%d" % i, c, func(): kind = p["kind"]; said = "", p["about"])
 		y += 29.0
 	y += 6.0
 	y += para(Vector2(x, y), o["about"], w, 14, SUB, 2) + 8.0
-	if kind == "part":
+	var half: bool = kind == "true" and int(o["rest"]) > 0
+	if kind == "other" and not brought.is_empty():
+		# (one after the other, if one has several with one)
+		var slots := brought.map(func(h): return int(h["slot"]))
+		var h: Dictionary = brought[maxi(slots.find(into), 0)]
+		var next: int = slots[(slots.find(into) + 1) % slots.size()]
+		UI.text(self, Vector2(x, y + 19), "Which head", 13, UI.DIM)
+		button("theirs", Rect2(x + 120.0, y, (w - 120.0) / 2.0 - 5.0, 28), "One of theirs", func(): into = -1, {"on": into < 0, "size": 13, "tip": "Whatever there is in the magazine that is not hers"})
+		button("mine", Rect2(x + 120.0 + (w - 120.0) / 2.0, y, (w - 120.0) / 2.0 - 5.0, 28), UI.fit("Yours: %s" % h["part"]["model"], 13, "label", (w - 120.0) / 2.0 - 20.0), func(): into = next, {"on": into >= 0, "size": 13, "tip": "%s, which you have with you" % sentence(h["part"]["plain"])})
+	elif half:
+		var three := [["As it is", "With whatever has been done to it"], ["As it was", "As on the day it was made"], ["Only the rest", "%s was left in the dark in the middle of it, and is to have what is missing. Bring both" % o["rest_name"]]]
+		UI.text(self, Vector2(x, y + 19), "As it is, or", 13, UI.DIM)
+		for n in 3:
+			button("mint%d" % n, Rect2(x + 120.0 + n * ((w - 120.0) / 3.0), y, (w - 120.0) / 3.0 - 5.0, 28), three[n][0], func(): rest = n == 2; mint = n == 1 or n == 2 and mint, {"on": rest if n == 2 else not rest and mint == (n == 1), "size": 13, "tip": three[n][1]})
+	elif kind == "part":
 		UI.text(self, Vector2(x, y + 19), "As far as", 13, UI.DIM)
 		for n in range(1, 5):
 			button("n%d" % n, Rect2(x + 120.0 + (n - 1) * ((w - 120.0) / 4.0), y, (w - 120.0) / 4.0 - 5.0, 28), sentence(NOTCH[n]), func(): notch = n, {"on": notch == n, "size": 13})
@@ -162,7 +187,11 @@ func _form(r: Rect2) -> void:
 	for n in 3:
 		button("told%d" % n, Rect2(x + 120.0 + n * ((w - 120.0) / 3.0), y, (w - 120.0) / 3.0 - 5.0, 28), TOLD[n][0], func(): told = TOLD[n][1], {"on": told == TOLD[n][1], "size": 13})
 	y += 40.0
-	var price: float = o["mint"] if mint or kind == "moved" else o["price"]
+	var price := _asked_for(o)
+	if half and rest:
+		price = o["rest_price"]
+	elif kind == "other" and into >= 0:
+		price = brought.filter(func(h): return int(h["slot"]) == into)[0]["price"]
 	var short: bool = price > d.get("coins", 0.0)
 	UI.hair(self, Rect2(x, y, w, 1), UI.FAINT)
 	UI.lit(self, Vector2(x, y + 34), _coins(price), 22, UI.RED if short else UI.COIN, "head")
@@ -170,6 +199,13 @@ func _form(r: Rect2) -> void:
 	_twice_over("sign", Rect2(x + w - 210.0, y + 10.0, 210.0, 44.0), "Sign", "Signed, then?", _sign, {"emblem": "doc", "tone": "amber", "size": 18, "off": short, "tip": "You have not got that" if short else ""})
 	if said != "":
 		para(Vector2(x, y + 66.0), said, w, 14, UI.AMBER if bad else UI.GLOW, 3)
+
+
+## What is asked for that, as it has been filled in so far.
+func _asked_for(o: Dictionary) -> float:
+	if o["kind"] == "part":
+		return o["steps"][notch - 1]
+	return o["mint"] if mint or o["kind"] == "moved" else o["price"]
 
 
 func _asks(x: float, y: float, w: float, line: String, what: String) -> float:
@@ -180,7 +216,7 @@ func _asks(x: float, y: float, w: float, line: String, what: String) -> float:
 
 
 func _sign() -> void:
-	var a: Dictionary = world.copy_sign(lot, {"id": id, "kind": kind, "mint": mint, "told": told, "asked": asked, "notch": notch})
+	var a: Dictionary = world.copy_sign(lot, {"id": id, "kind": kind, "mint": mint, "told": told, "asked": asked, "notch": notch, "rest": int(_offer().get("rest", 0)) if rest and kind == "true" else 0, "into": into if kind == "other" else -1})
 	bad = a["word"] != ""
 	said = a["word"]
 	game.sound("click" if bad else "page", 0.6)
@@ -237,11 +273,11 @@ func _watch_it(r: Rect2) -> void:
 	var z := r.position.y + 382.0
 	var line := String(under["words"]) + "."
 	if under["way"] != "":
-		line = "%s has gone in over the scales: %s." % [String(under["first"]).get_slice(" ", 0), under["way"]]
+		line = "%s is on the way to it: %s." % [String(under["first"]).get_slice(" ", 0), under["way"]]
 	elif under["waits"]:
-		line = "They wait until there is somebody at the lever, and two places side by side."
+		line = under["why"] if under["why"] != "" else "They are about to begin."
 	elif under["over"]:
-		line = "It is done, and they are on their way up." if under["below"] else "They both look at you."
+		line = "It is done, and there is nobody there who would look at you: only a voice, in a box." if under["copy"] == 0 else "They both look at you." if under["stays"] or not under["below"] else "It is done, and they are on their way up."
 	z += para(Vector2(x, z), line, w, 18, INK, 2) + 8.0
 	if under["hands"] != "" and not under["over"]:
 		UI.text(self, Vector2(x, z + 12), "%s is at the lever." % under["hands"], 14, SUB, "text", 0, w)
@@ -260,8 +296,27 @@ func _watch_it(r: Rect2) -> void:
 				var i := int(under["of"])
 				game.shut(self)
 				game.meet(i), {"emblem": "talk", "size": 15, "off": why != "", "tip": why if why != "" else "She has her head in a collar, and hears everything"})
-	elif under["over"] and not under["below"]:
-		para(Vector2(x, z), "Whichever of them you pick up first is the one you meant. They both know that.", w, 15, SUB, 2)
+		# (and there is a pad that opens, and a wire, and a table that goes round)
+		for i in HAND.size():
+			var h: Array = HAND[i]
+			var not_so: String = under["no_" + h[0]]
+			button("do_" + h[0], Rect2(x + i * (w / 3.0), z + 54.0, w / 3.0 - 8.0, 34), h[1], func(): _lay_a_hand(h[0]), {"size": 14, "off": not_so != "", "tip": not_so if not_so != "" else h[2]})
+		if said != "":
+			para(Vector2(x, z + 98.0), said, w, 15, UI.CYAN if not bad else UI.AMBER, 2)
+	elif under["over"]:
+		if under["stays"] or not under["below"]:
+			para(Vector2(x, z), "Whichever of them you pick up first is the one you meant. They both know that." if under["copy"] != 0 else "It is in your bag.", w, 15, SUB, 2)
+		# (there is a new form for whoever comes next)
+		button("again", Rect2(x, z + 44.0, 230, 38), "Another form", func(): done[int(under["no"])] = true; game.sound("page", 0.6); _look(), {"emblem": "letter", "size": 15})
+
+
+## One stands there, and has a hand free. What comes of it stands below, and is heard over there as well.
+func _lay_a_hand(what: String) -> void:
+	var a: Dictionary = world.copy_hand(int(under["no"]), what)
+	bad = not a["done"]
+	said = a["word"]
+	game.sound("click" if bad else ("tick" if what == "wire" else "lever"), 0.5)
+	_look()
 
 
 ## What is in the gate just now: whose face that is, how long ago it was, and what she would say of it.

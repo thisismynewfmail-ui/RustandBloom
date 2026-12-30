@@ -288,6 +288,8 @@ fn rules(m: Maker) -> &'static [Rule] {
             (3.0, Own, Any, "What {was} {under}"), (2.0, Own, Any, "The {first} {stone}"), (2.0, Own, Any, "{door} Without {house}"), (1.6, Own, Any, "Older Than {rain}"), (1.2, Own, Any, "Heavier Than {rain}"), (1.4, Own, Any, "The {stone} {under}"), (2.0, Own, Any, "{high} {under}"),
             (3.0, Own, Any, "What {burn} {under}"), (2.2, Own, Any, "The {eff} {stone}"), (1.4, Own, Any, "The {eff} {stone} {under}"), (1.2, Own, Any, "{eff} {door} Without {house}"),
         ],
+        // (what they are called stands on their page, and until somebody has read that they are called what they are)
+        Maker::Works => &[(1.0, One, Any, "{noun}")],
         Maker::Nobody => &[
             (3.4, One, Any, "{noun}, {retired}"), (1.4, Own, Any, "Somebody's {noun}"), (1.2, One, Any, "{noun}, {retired} and {retired}"), (1.0, One, Any, "Former {noun}"), (1.0, One, Any, "{nearly} {noun}"), (1.0, Own, Any, "What's Left of the {noun}"), (1.8, Own, Any, "The Good {noun}"),
             (2.4, One, Any, "{eff} {noun}"), (2.0, One, Any, "{eff} {noun}, {retired}"), (1.0, Own, Any, "Somebody's {eff} {noun}"),
@@ -299,6 +301,9 @@ fn rules(m: Maker) -> &'static [Rule] {
 fn nouns(m: Maker, c: Class) -> Words {
     use Class::*;
     match (m, c) {
+        (Maker::Works, Whip) => &["Backbone"],
+        (Maker::Works, Long) => &["Longeye"],
+        (Maker::Works, _) => &["Sidearm"],
         (Maker::Hob, Scatter) => &["Fowler", "Goose Gun", "Duck Gun", "Crow-Scarer", "Blunderbuss"],
         (Maker::Hob, Shotgun) => &["Rook Gun", "Barn Gun", "Fox Gun", "Bird Gun"],
         (Maker::Hob, Rifle) => &["Deer Gun", "Stalker", "Rabbit Gun", "Hill Rifle"],

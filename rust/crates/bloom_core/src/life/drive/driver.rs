@@ -671,26 +671,41 @@ impl Stage {
         if !t.gone || now >= t.due || set_out != t.set_out {
             return None;
         }
-        let (p, d) = t.at(now);
-        let c = self.you.pos;
-        let far = (p.x - c.x).hypot(p.y - c.z);
-        let to = Vec3::new(p.x - c.x, 0.0, p.y - c.z).normalize_or_zero();
+        let (c, look) = (self.you.pos, self.you.look);
         // never out of thin air in front of the player
-        if far < 24.0 || far < 62.0 && to.dot(self.you.look) > 0.1 || self.moving() >= ABOUT {
+        let seen = |p: Vec2| {
+            let far = (p.x - c.x).hypot(p.y - c.z);
+            far < 24.0 || far < 62.0 && Vec3::new(p.x - c.x, 0.0, p.y - c.z).normalize_or_zero().dot(look) > 0.1
+        };
+        if self.moving() >= ABOUT {
             return Some(false);
         }
-        let y = self.soc.land.level(p.x, p.y);
-        if self.soc.fleet.near.iter().filter_map(|o| self.soc.fleet.get(*o)).any(|o| o.id != t.id && (Vec2::new(o.pos.x, o.pos.z) - p).length() < 6.5) {
-            return Some(false);
+        let run = t.run(now);
+        let mut tries = vec![run];
+        if t.due - now < 0.7 && seen(t.after(run).0) {
+            // (they are all but there, and that is just where somebody waits for them, who would wait for ever: so they come up the last of the
+            // road once more, from where one does not see them begin)
+            tries = (1..60).map(|k| run - k as f32 * 7.0).take_while(|r| *r > 0.0).filter(|r| { let p = t.after(*r).0; !seen(p) && (p.x - c.x).hypot(p.y - c.z) < 100.0 }).take(8).collect();
         }
         let make = self.soc.fleet.get(t.id)?.make;
         let store = self.store.clone();
-        let mut lie = std::mem::take(&mut self.lie);
-        let space = &mut self.space;
-        let at = Place { pos: Vec3::new(p.x, y, p.y), yaw: yaw_of(Vec3::new(d.x, 0.0, d.y)) };
-        let ok = fits(&store, &mut |x, z| space.spans(&store, x, z), make, &at, &mut lie);
-        self.lie = lie;
-        let Some(y) = ok else { return Some(false) };
+        let mut from = None;
+        for run in tries {
+            let (p, d) = t.after(run);
+            if seen(p) || self.soc.fleet.near.iter().filter_map(|o| self.soc.fleet.get(*o)).any(|o| o.id != t.id && (Vec2::new(o.pos.x, o.pos.z) - p).length() < 6.5) {
+                continue;
+            }
+            let at = Place { pos: Vec3::new(p.x, self.soc.land.level(p.x, p.y), p.y), yaw: yaw_of(Vec3::new(d.x, 0.0, d.y)) };
+            let mut lie = std::mem::take(&mut self.lie);
+            let space = &mut self.space;
+            let ok = fits(&store, &mut |x, z| space.spans(&store, x, z), make, &at, &mut lie);
+            self.lie = lie;
+            if let Some(y) = ok {
+                from = Some((at, y, d, run));
+                break;
+            }
+        }
+        let Some((at, y, d, gone)) = from else { return Some(false) };
         let line = match &t.line {
             Some(l) => l.to_vec(),
             None => {
@@ -703,12 +718,11 @@ impl Stage {
         // the first corner still ahead
         let mut i = 0;
         let (mut run, mut a) = (0.0, Vec2::new(t.from.0.x, t.from.0.z));
-        let done = t.far * ((now - t.out) / (t.due - t.out).max(0.01)) as f32;
         for (k, (b, _)) in line.iter().enumerate() {
             run += (*b - a).length();
             a = *b;
             i = k;
-            if run > done + 1.0 {
+            if run > gone + 1.0 {
                 break;
             }
         }

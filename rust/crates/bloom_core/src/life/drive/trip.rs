@@ -85,10 +85,17 @@ impl Trip {
     }
     /// Where on its way it is.
     pub fn at(&self, now: f64) -> (Vec2, Vec2) {
-        let k = ((now - self.out) / (self.due - self.out).max(0.01)).clamp(0.0, 1.0) as f32;
+        self.after(self.run(now))
+    }
+    /// How many metres of it are behind it by then.
+    pub fn run(&self, now: f64) -> f32 {
+        self.far * ((now - self.out) / (self.due - self.out).max(0.01)).clamp(0.0, 1.0) as f32
+    }
+    /// Where it is after so many metres, and which way it goes there.
+    pub fn after(&self, run: f32) -> (Vec2, Vec2) {
         let ends = [Vec2::new(self.from.0.x, self.from.0.z), Vec2::new(self.to.0.x, self.to.0.z)];
-        let Some(line) = &self.line else { return (ends[0].lerp(ends[1], k), (ends[1] - ends[0]).normalize_or(Vec2::NEG_Y)) };
-        let mut left = self.far * k;
+        let Some(line) = &self.line else { return (ends[0].lerp(ends[1], (run / self.far.max(0.01)).clamp(0.0, 1.0)), (ends[1] - ends[0]).normalize_or(Vec2::NEG_Y)) };
+        let mut left = run;
         let mut a = ends[0];
         for (b, _) in line.iter() {
             let d = (*b - a).length();
@@ -367,9 +374,9 @@ impl Society {
                 // where it is now, so that a map or a passer-by may say so
                 let (at, f) = t.at(now);
                 let mut done = now >= t.due;
-                if done && self.fleet.eye.is_some_and(|e| (e - t.to.0).length() < 100.0) {
+                if done && self.fleet.eye.is_some_and(|e| (e.x - t.to.0.x).hypot(e.z - t.to.0.z) < crate::life::stage::REACH) {
                     // not out of thin air in front of the player: round the block once more, until
-                    // they are seen to come or are not looked for
+                    // they are seen to come (`drive_in`, which is asked no farther off than this) or are not looked for
                     done = false;
                     if let Some(q) = self.fleet.trips.get_mut(&who) {
                         q.due = now + 0.6;

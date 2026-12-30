@@ -534,11 +534,11 @@ pub fn bare(k: &mut Work, h: &House, l: &Layout) {
 /// Lots as they were written down when there was only a yard on them, or a works that was drawn otherwise (`drawn`: as which of its drawings, [`numbers::DRAWN`]): what is to be found there is noted anew. Says how
 /// many there were. (What becomes of whoever was there: `life/mill/once.rs`.)
 pub fn afresh(lots: &mut [crate::civ::town::Lot], drawn: u16) -> usize {
-    use crate::civ::own::machina::{unmakes, RECLAIM_YARD};
+    use crate::civ::own::{great::house_of, machina::unmakes};
     let mut n = 0;
     for l in lots.iter_mut().filter(|l| unmakes(l.order.arch)) {
         // (one knows a yard by its door)
-        if drawn == numbers::DRAWN && l.stand.uncell(l.entry[0], l.entry[2]) == (house((l.order.arch == RECLAIM_YARD) as u8).door, 0) { continue; }
+        if drawn == numbers::DRAWN && l.stand.uncell(l.entry[0], l.entry[2]) == (house(house_of(l.order.arch)).door, 0) { continue; }
         *l = crate::civ::town::Lot { plot: l.plot, ..crate::civ::town::inspect(&l.order, l.stand) };
         n += 1;
     }
@@ -712,6 +712,28 @@ mod tests {
             }
         }
         held(bad);
+    }
+    /// For whoever has moved a machine, a wall or the mouth of something: `LAY=metro` or `LAY=kuro` lays the ways of that house anew and writes them into `courses.txt`: all of them, or with
+    /// `WAYS=weigh.receive,belt*` only those (a star stands for whatever follows), and the others stay where they are. Says what could not be laid. Asked for nothing it does nothing.
+    #[test]
+    fn the_ways_are_laid_anew_for_whoever_asks() {
+        let Ok(name) = std::env::var("LAY") else { return };
+        let n = ["metro", "kuro"].iter().position(|h| *h == name).expect("LAY=metro or LAY=kuro") as u8;
+        let only = std::env::var("WAYS").unwrap_or("*".into());
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/src/civ/own/mill/courses.txt");
+        let was = std::fs::read_to_string(file).expect("it lies beside the house");
+        let again = |l: &str| { let id = l.split(' ').nth(1).unwrap_or(""); only.split(',').any(|w| w.strip_suffix('*').map_or(w == id, |w| id.starts_with(w))) };
+        let keep: String = was.lines().filter(|l| l.split(' ').next() == Some(&name) && !again(l)).map(|l| format!("{l}\n")).collect();
+        let o = order(n == 1, 2, 7);
+        let (h, s) = (house(n), crate::civ::style::style_as(o.culture, 2, 0, 3));
+        let mut r = crate::rng::Rng::new(5);
+        let mut k = Work::new(&o, &s, h.w, h.d, &mut r);
+        bare(&mut k, h, &Layout::new(n, ""));
+        let laid = course::lay_all(n, &k.c, &keep, &mut |s| eprintln!("{s}"));
+        eprintln!("{name}: {} ways, {} of them as they were", laid.lines().count(), keep.lines().count());
+        // (the other house stays as it is, and in its place)
+        let other: String = was.lines().filter(|l| l.split(' ').next() != Some(&name)).map(|l| format!("{l}\n")).collect();
+        std::fs::write(file, if n == 0 { laid + &other } else { other + &laid }).expect("it can be written");
     }
     /// From the street to the desk of every station, on foot: down a stair, along a gallery. Whoever is three metres tall as well.
     #[test]

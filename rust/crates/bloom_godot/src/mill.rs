@@ -3,9 +3,13 @@
 //! which something has changed (whatever stands still, or is not to be seen, costs nothing); nothing else about a machine is ever sent again.
 //!
 //! A machine is lit by a lattice: what light there is every two metres round it, in the same stretch of the sheet, so that a press six metres
-//! high stands in the same dusk as the wall behind it (`mill.gdshader`).
+//! high stands in the same dusk as the wall behind it (`mill.gdshader`). What goes all through a great hall has none of its own: there is one for the hall ([`Floor::hall`]), and they all read that.
+//!
+//! Every model has itself in it twice more, without whatever is finer than six centimetres, and than thirteen (`bloom_mill/src/coarse.rs`). Which of them is drawn the engine decides, by how large such a
+//! grain is in the picture: nothing here knows of it, it costs no node and no call, and a shadow is drawn in the same way.
 
 use crate::conv;
+use bloom_mill::coarse::coarse;
 use bloom_mill::rig::{Frame, Pose, Rig};
 use bloom_mill::station::{self, Spec};
 use crossbeam_channel::{unbounded, Receiver, Sender};
@@ -35,6 +39,11 @@ const PIECE: usize = 12_000;
 /// A model that is as long as a house is cut up into pieces of that size, metres, and so many triangles: what is behind one's back is not drawn, and it goes to the card piece by piece.
 const CELL: Vec3 = Vec3::new(11.0, 7.0, 11.0);
 const LARGE: usize = 24_000;
+/// What is left out of the coarser forms of a model, metres; and from how far off they are taken: the smaller, the nearer (at .62 the first counts for a little more than a dot of a picture with 1080 lines).
+const GRAINS: [f32; 2] = [0.06, 0.13];
+const BIAS: f32 = 0.62;
+/// So many of them put machines together at a time.
+const MILLWRIGHTS: usize = 3;
 
 /// Which model: the make, and which one of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -60,6 +69,34 @@ struct Faces {
     uv: Vec<Vector2>,
     on: Vec<u8>,
     idx: Vec<i32>,
+    /// the sides of its coarser forms, each with its grain, the finest first. (Their corners stand after all the others)
+    less: Vec<(f32, Vec<i32>)>,
+}
+impl Faces {
+    /// It, and its coarser forms with it.
+    fn and_coarser(mut self) -> Faces {
+        // (what is hardly anything is drawn as it is)
+        if self.idx.len() < 3 * 200 { return self; }
+        let at: Vec<Vec3> = self.pos.iter().map(|p| conv::g3(*p)).collect();
+        let part: Vec<u16> = self.on.chunks_exact(4).map(|o| o[0] as u16 | (o[1] as u16) << 8).collect();
+        let idx: Vec<u32> = self.idx.iter().map(|i| *i as u32).collect();
+        let mut last = idx.len();
+        for g in GRAINS {
+            let c = coarse(&at, &part, &idx, g);
+            if c.idx.is_empty() || c.idx.len() * 10 > last * 9 { continue; }
+            last = c.idx.len();
+            let n = self.pos.len() as i32;
+            for (p, w) in c.at.iter().zip(&c.was) {
+                let w = *w as usize;
+                self.pos.push(conv::v3(*p));
+                self.nrm.push(self.nrm[w]);
+                self.uv.push(self.uv[w]);
+                self.on.extend_from_within(w * 4..w * 4 + 4);
+            }
+            self.less.push((g, c.idx.iter().map(|i| *i as i32 + n).collect()));
+        }
+        self
+    }
 }
 /// All that can be done without the engine.
 pub struct Cooked {
@@ -86,7 +123,7 @@ pub struct Model {
 fn faces(r: &Rig, idx: &[u32]) -> Faces {
     // only the corners that are wanted, in the order they come
     let mut at: FxHashMap<u32, i32> = FxHashMap::default();
-    let mut f = Faces { pos: vec![], nrm: vec![], uv: vec![], on: vec![], idx: Vec::with_capacity(idx.len()) };
+    let mut f = Faces { pos: vec![], nrm: vec![], uv: vec![], on: vec![], idx: Vec::with_capacity(idx.len()), less: vec![] };
     for t in idx.chunks_exact(3) {
         // (they are wound the other way over there; the engine takes clockwise for the front)
         for i in [t[0], t[2], t[1]] {
@@ -101,7 +138,7 @@ fn faces(r: &Rig, idx: &[u32]) -> Faces {
             f.idx.push(k);
         }
     }
-    f
+    f.and_coarser()
 }
 /// The painting, and it again at half the size, and at half of that, as the engine wants them. Holes do not count.
 fn smaller(w: i32, h: i32, px: &[[u8; 4]]) -> Vec<u8> {
@@ -195,7 +232,9 @@ impl Coming {
         });
         let mut own = room.map(|r| (ArrayMesh::new_gd(), r));
         let mesh = own.as_mut().map_or(&mut self.mesh, |o| &mut o.0);
-        mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &a.upcast_any_array()).flags(ArrayFormat::from_ord(flags)).done();
+        let mut less = VarDictionary::new();
+        for (g, idx) in f.less { less.set(g, &PackedInt32Array::from(idx)); }
+        mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &a.upcast_any_array()).lods(&less).flags(ArrayFormat::from_ord(flags)).done();
         let i = mesh.get_surface_count() - 1;
         mesh.surface_set_material(i, &*mat);
         if let Some((m, (lo, hi))) = own { self.cuts.push((m, lo, hi)); }
@@ -223,6 +262,8 @@ struct Stand {
     /// does it throw a shadow just now?
     dark: bool,
 }
+/// What light there is all through a hall, for everything that has none of its own: where that stands on the sheet, and of how many places it is known by now.
+struct Hall { first: usize, texels: usize, grid: IVec3, lo: Vec3, step: f32, at: Affine3A, next: usize, bright: bool }
 
 /// Everything that has been set up, and the sheet they are all written on.
 #[derive(Default)]
@@ -241,6 +282,11 @@ pub struct Floor {
     pub sent: usize,
     /// how its lamps burn, worked out for one after another
     glow: Vec<f32>,
+    halls: FxHashMap<u64, Hall>,
+    /// small ones that stand as a great one stands ([`Floor::twin`]): of which one, and what is drawn of it
+    twins: FxHashMap<u64, (u64, Gd<MeshInstance3D>)>,
+    /// (for whoever tries it out: from how far off the coarser forms are taken, in place of [`BIAS`])
+    bias: Option<f32>,
 }
 
 impl Floor {
@@ -261,13 +307,16 @@ impl Floor {
             let (jobs, _) = self.shop.get_or_insert_with(|| {
                 let (jobs, rx) = unbounded::<Kind>();
                 let (tx, done) = unbounded();
-                bloom_core::crew::run("millwright", move || {
-                    while let Ok(k) = rx.recv() {
-                        if tx.send((k, cook(&k))).is_err() {
-                            return;
+                for _ in 0..MILLWRIGHTS {
+                    let (rx, tx) = (rx.clone(), tx.clone());
+                    bloom_core::crew::run("millwright", move || {
+                        while let Ok(k) = rx.recv() {
+                            if tx.send((k, cook(&k))).is_err() {
+                                return;
+                            }
                         }
-                    }
-                });
+                    });
+                }
                 (jobs, done)
             });
             let _ = jobs.send(k);
@@ -287,6 +336,50 @@ impl Floor {
         }
     }
 
+    /// For whoever wants to see what the coarser forms do: from how far off they are taken (as [`BIAS`]; a hundred: never).
+    pub fn coarse(&mut self, bias: f32) {
+        if self.bias.replace(bias) == Some(bias) { return; }
+        for s in self.stands.values_mut() { for n in std::iter::once(&mut s.node).chain(&mut s.more) { n.set_lod_bias(bias); } }
+    }
+    /// There is going to be a great deal on it: so many pages at once, and not a few more every time.
+    pub fn reserves(&mut self, pages: usize) {
+        if pages <= self.stale.len() { return; }
+        self.stale.resize(pages, true);
+        self.numbers.resize(pages * PAGE * 4, 0.0);
+        self.sheet = None;
+    }
+    /// One lattice of light for all of a hall, `step` metres from place to place, for whatever goes all through it: in the room that `at` takes into the world, from here to there.
+    pub fn hall(&mut self, key: u64, at: Affine3A, lo: Vec3, hi: Vec3, step: f32) {
+        if self.halls.contains_key(&key) { return; }
+        let grid = ((hi - lo) / step).ceil().as_ivec3() + IVec3::ONE;
+        let texels = HEAD + (grid.x * grid.y * grid.z) as usize;
+        let first = self.take(texels);
+        let n = &mut self.numbers[first * 4..(first + texels) * 4];
+        n.fill(0.0);
+        n[4..12].copy_from_slice(&[lo.x, lo.y, lo.z, 1.0 / step, grid.x as f32, grid.y as f32, grid.z as f32, 0.0]);
+        self.wrote(first, texels);
+        self.halls.insert(key, Hall { first, texels, grid, lo, step, at, next: 0, bright: false });
+    }
+    /// How light it is at some of its places, the next in turn: all of them within a second or so as long as it is new, and then a few in every picture. Says whether all of them have been looked at, once.
+    pub fn hall_lit(&mut self, key: u64, f: &mut dyn FnMut(Vec3) -> [f32; 4]) -> bool {
+        let Some(h) = self.halls.get_mut(&key) else { return true };
+        let (g, all) = (h.grid, (h.grid.x * h.grid.y * h.grid.z) as usize);
+        let (from, n) = (h.next, if h.bright { 120 } else { 400 });
+        let to = (from + n).min(all);
+        for i in from..to {
+            let q = h.lo + IVec3::new(i as i32 % g.x, i as i32 / g.x % g.y, i as i32 / (g.x * g.y)).as_vec3() * h.step;
+            let l = f(Vec3::from(h.at.transform_point3(q)));
+            self.numbers[(h.first + HEAD + i) * 4..][..4].copy_from_slice(&l);
+        }
+        h.next = if to == all { 0 } else { to };
+        h.bright |= to == all;
+        let (first, bright) = (h.first + HEAD, h.bright);
+        self.wrote(first + from, to - from);
+        bright
+    }
+    pub fn hall_bright(&self, key: u64) -> bool {
+        self.halls.get(&key).is_none_or(|h| h.bright)
+    }
     fn take(&mut self, n: usize) -> usize {
         if let Some(i) = self.free.iter().position(|f| f.1 >= n) {
             let (at, long) = self.free[i];
@@ -316,6 +409,11 @@ impl Floor {
     }
     /// The same, for one whose parts go about in more room than it takes up itself, as a train of cups does: from here to there, in its own room.
     pub fn put_in(&mut self, key: u64, kind: Kind, at: Affine3A, room: Option<(Vec3, Vec3)>, on: &mut Gd<Node3D>, now: bool) -> bool {
+        self.put_under(key, kind, at, room, None, on, now)
+    }
+    /// The same, for one that goes all through a hall and stands in that one's light ([`Floor::hall`], whose room is its own).
+    #[allow(clippy::too_many_arguments)]
+    pub fn put_under(&mut self, key: u64, kind: Kind, at: Affine3A, room: Option<(Vec3, Vec3)>, hall: Option<u64>, on: &mut Gd<Node3D>, now: bool) -> bool {
         if let Some(s) = self.stands.get_mut(&key) {
             if s.at != at {
                 s.at = at;
@@ -325,7 +423,8 @@ impl Floor {
         }
         let Some(model) = self.model(kind, now) else { return false };
         let (lo, hi) = room.unwrap_or((model.lo, model.hi));
-        let grid = ((hi - lo) / STEP).ceil().as_ivec3() + IVec3::ONE;
+        let hall = hall.and_then(|k| self.halls.get(&k)).map(|h| h.first);
+        let grid = if hall.is_some() { IVec3::ZERO } else { ((hi - lo) / STEP).ceil().as_ivec3() + IVec3::ONE };
         let texels = HEAD + (grid.x * grid.y * grid.z) as usize + model.rig.bones.len() * 4;
         let first = self.take(texels);
         let mut node = MeshInstance3D::new_alloc();
@@ -334,17 +433,21 @@ impl Floor {
         node.set_custom_aabb(Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
         node.set_transform(conv::xf(&at, 1.0));
         node.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
+        node.set_lod_bias(self.bias.unwrap_or(BIAS));
         let more: Vec<Gd<MeshInstance3D>> = model.cuts.iter().map(|(m, lo, hi)| {
             let mut c = MeshInstance3D::new_alloc();
             c.set_mesh(m);
             c.set_instance_shader_parameter("first", &(first as f32).to_variant());
             c.set_custom_aabb(Aabb::new(conv::v3(*lo), conv::v3(*hi - *lo)));
             c.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
+            c.set_lod_bias(self.bias.unwrap_or(BIAS));
             node.add_child(&c);
             c
         }).collect();
         on.add_child(&node);
         let n = &mut self.numbers[first * 4..];
+        // (the first of them says where the light of the hall begins, if it is that; and a hall may be laid out anew while this stands)
+        n[0] = hall.map_or(0.0, |h| h as f32 + 1.0);
         n[4..12].copy_from_slice(&[lo.x, lo.y, lo.z, 1.0 / STEP, grid.x as f32, grid.y as f32, grid.z as f32, 0.0]);
         // (whoever stood there before has left numbers behind)
         n[HEAD * 4..texels * 4].fill(0.0);
@@ -352,6 +455,28 @@ impl Floor {
         self.stands.insert(key, Stand { model, node, more, at, first, texels, grid, lo, dark: false });
         let (p, f) = { let r = &self.stands[&key].model.rig; let p = r.still(); let f = r.solve(&p, &[]); (p, f) };
         self.pose(key, &p, &f);
+        true
+    }
+    /// One of them once more, small, as in a glass case. It has no numbers of its own and is not worked out: it reads those of the great one, and so does at every moment what that one does, with the same person in it and in
+    /// the light that one stands in. Says whether it is there: the great one has to stand, and when that goes this goes with it.
+    pub fn twin(&mut self, key: u64, of: u64, at: &Affine3A, scale: f32, on: &mut Gd<Node3D>) -> bool {
+        let Some(s) = self.stands.get(&of) else { return false };
+        let first = s.first as f32;
+        let q = self.twins.entry(key).or_insert_with(|| {
+            let part = |mesh: &Gd<ArrayMesh>, lo: Vec3, hi: Vec3| {
+                let mut n = MeshInstance3D::new_alloc();
+                n.set_mesh(mesh);
+                n.set_instance_shader_parameter("first", &first.to_variant());
+                n.set_custom_aabb(Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
+                n.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
+                n
+            };
+            let mut n = part(&s.model.mesh, s.model.lo, s.model.hi);
+            for (m, lo, hi) in &s.model.cuts { n.add_child(&part(m, *lo, *hi)); }
+            on.add_child(&n);
+            (of, n)
+        });
+        q.1.set_transform(conv::xf(at, scale));
         true
     }
     /// Take away whatever is not wanted any more.
@@ -363,6 +488,11 @@ impl Floor {
                 self.free.push((s.first, s.texels));
             }
         }
+        let stands = &self.stands;
+        self.twins.retain(|k, (of, n)| { let stays = f(*k) && stands.contains_key(of); if !stays { n.queue_free(); } stays });
+        // (and the light of a hall in which nothing stands any more)
+        let gone: Vec<u64> = self.halls.keys().copied().filter(|k| !f(*k)).collect();
+        for k in gone { if let Some(h) = self.halls.remove(&k) { self.free.push((h.first, h.texels)); } }
     }
     pub fn rig(&self, key: u64) -> Option<Arc<Rig>> {
         self.stands.get(&key).map(|s| s.model.rig.clone())
@@ -410,6 +540,16 @@ impl Floor {
                 s.dark = want;
                 for n in std::iter::once(&mut s.node).chain(&mut s.more) { n.set_cast_shadows_setting(if want { S::ON } else { S::OFF }); }
             }
+        }
+    }
+    /// The same for a great house, by the number of each as well: whatever is as large as the house itself has its corner nowhere near.
+    pub fn shades(&mut self, f: &dyn Fn(u64, Vec3) -> bool) {
+        use godot::classes::geometry_instance_3d::ShadowCastingSetting as S;
+        for (k, s) in &mut self.stands {
+            let want = f(*k, s.at.translation.into());
+            if want == s.dark { continue; }
+            s.dark = want;
+            for n in std::iter::once(&mut s.node).chain(&mut s.more) { n.set_cast_shadows_setting(if want { S::ON } else { S::OFF }); }
         }
     }
     /// All that has been written goes to the card, at once: page by page, and only those on which something has changed.
@@ -535,6 +675,11 @@ impl Floor {
         let mut changed = false;
         for b in from..from + n { if let Some(q) = self.of_part(key, b) { changed |= q[15] != by; q[15] = by; } }
         if let Some(i) = self.starts(key, from).filter(|_| changed) { self.wrote(i, n * 4); }
+    }
+    /// Over the head of whoever these parts are hangs a small lamp, that lights them and nothing else, and burns so brightly. (Where the soil of a machine's part stands: of somebody nobody asks for that.)
+    pub fn hooked(&mut self, key: u64, from: usize, n: usize, burns: f32) {
+        for b in from..from + n { if let Some(q) = self.of_part(key, b) { q[14] = 2.0 + burns; } }
+        if let Some(i) = self.starts(key, from) { self.wrote(i, n * 4); }
     }
     /// It stands in the same room as another one, and in the same light.
     pub fn lit_like(&mut self, key: u64, other: u64) {

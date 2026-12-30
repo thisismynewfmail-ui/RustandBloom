@@ -127,7 +127,9 @@ impl Stage {
         let open = (self.store.light(at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32) >> 12) as f32 / 15.0;
         // a house is never quite as cold as the street, nor quite as hot
         let t = 18.0 + (outdoors(self.soc.cold) - 18.0) * (0.35 + 0.65 * open);
-        let wet = self.you.wet.max(self.soc.rain * open).min(1.0);
+        // (under somebody's coat, cut in eight, it does not rain)
+        let rain = if self.under_a_brolly() { 0.0 } else { self.soc.rain };
+        let wet = self.you.wet.max(rain * open).min(1.0);
         let wear = &self.soc.p(PLAYER).wear;
         let warm: f32 = wear.items.iter().filter(|g| !wear.off.contains(&g.slot())).map(|g| g.def().warm).sum();
         // what is soaked is only half a coat
@@ -165,7 +167,7 @@ impl Stage {
         // alone, in the dark
         let friend = |a: &super::live::Live| (a.pos - c).length() < 14.0 && self.soc.p(a.id).tie(PLAYER).is_some_and(|t| t.like > 0.15);
         if self.soc.clock.is_night() && self.you.lit < 0.25 && !self.live.iter().flatten().any(|a| friend(a)) {
-            t += if town { 0.3 } else { 0.5 };
+            t += if town { 0.3 } else { 0.5 } * self.not_alone_in_the_dark(town);
         }
         if town && self.bounty() > 0.5 {
             t += 0.2;
@@ -246,6 +248,11 @@ impl Stage {
     /// Close one's eyes and let the hours go by. Whoever goes about with the player is there
     /// when they wake. Returns how many hours it came to: blood wakes one before morning.
     pub fn sleep(&mut self, hours: f32) -> f32 {
+        // (whoever has a pair of eyes at the back of their head, or somebody across their door, does not go to sleep before whoever means them harm)
+        if self.somebody_stays_awake() && self.live.iter().flatten().any(|a| matches!(a.react, super::live::React::Fight { foe: PLAYER, .. }) && (a.pos - self.you.pos).length() < 40.0) {
+            self.toast(Tone::Warn, "You are told to stay awake. There is somebody.");
+            return 0.0;
+        }
         let with = self.company();
         // under a blanket
         let feels = bundled(self.air(), 1.6);

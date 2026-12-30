@@ -16,6 +16,7 @@ use bloom_core::anim::clip::Act;
 use bloom_core::body::mesh::Surf;
 use bloom_core::color::Canvas;
 use bloom_core::droid::form::{self, Loose};
+use bloom_core::droid::wrought::{self, Drawn, Hold};
 use bloom_core::droid::{book, Berth, Class, Droid, Limb, Lump, Seat, Soil, GRADE_HUE};
 use bloom_core::life::carry;
 use bloom_core::life::hands::{Box_, Thing};
@@ -142,6 +143,20 @@ pub(crate) fn serve(c: Cut) -> Look {
     Look { mesh, lo: c.lo, hi: c.hi, root: c.root }
 }
 
+/// What is to be drawn: a piece of somebody, or a thing that has been made of pieces of somebody (`goods.rs`).
+enum What {
+    Part(Lump),
+    Good(Box<Drawn>),
+}
+impl What {
+    fn made(&self) -> (Loose, Hold) {
+        match self {
+            What::Part(l) => (form::loose(l), Hold::default()),
+            What::Good(d) => { let q = wrought::shaped(d); (q.loose, q.hold) }
+        }
+    }
+}
+
 /// What is wanted of a part: its shape, or a picture of it so wide and so high.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Want {
@@ -149,7 +164,7 @@ enum Want {
     Picture(u64, i32, i32),
 }
 enum Made {
-    Form(Box<Cut>),
+    Form(Box<Cut>, Hold),
     Picture(Canvas),
 }
 /// How many shapes are kept, how many bytes of pictures, and how much is hung up in one frame (a shape counts as three pictures).
@@ -158,12 +173,14 @@ const ROOM: usize = 20 << 20;
 const A_FRAME: i32 = 4;
 
 struct Bench {
-    jobs: Sender<(Want, Lump)>,
+    jobs: Sender<(Want, What)>,
     done: Receiver<(Want, Made)>,
     asked: FxHashSet<Want>,
     dry: Vec<(Want, Made)>,
     /// and the last frame in which anybody had any use for each
     forms: FxHashMap<u64, (Look, u64)>,
+    /// how one takes hold of those among them that are things
+    holds: FxHashMap<u64, Hold>,
     hung: FxHashMap<Want, (Gd<ImageTexture>, u64)>,
     bytes: usize,
     frame: u64,
@@ -171,12 +188,12 @@ struct Bench {
 }
 impl Bench {
     fn new() -> Bench {
-        let (jobs, rx) = unbounded::<(Want, Lump)>();
+        let (jobs, rx) = unbounded::<(Want, What)>();
         let (tx, done) = unbounded();
         bloom_core::crew::run("fitter", move || {
-            let mut pile: Vec<(Want, Lump)> = vec![];
+            let mut pile: Vec<(Want, What)> = vec![];
             // (one is often wanted small and large and in the round, one after the other)
-            let mut last: Vec<(u64, Loose)> = vec![];
+            let mut last: Vec<(u64, (Loose, Hold))> = vec![];
             loop {
                 if pile.is_empty() {
                     match rx.recv() { Ok(j) => pile.push(j), Err(_) => return }
@@ -190,17 +207,17 @@ impl Bench {
                     if last.len() > 4 {
                         last.remove(0);
                     }
-                    last.push((key, form::loose(&l)));
+                    last.push((key, l.made()));
                     last.len() - 1
                 });
-                let q = &last[i].1;
-                let made = match want { Want::Form(_) => Made::Form(Box::new(cut(q.clone()))), Want::Picture(_, w, h) => Made::Picture(parts::drawn(q, w, h)) };
+                let (q, hold) = &last[i].1;
+                let made = match want { Want::Form(_) => Made::Form(Box::new(cut(q.clone())), *hold), Want::Picture(_, w, h) => Made::Picture(match &l { What::Part(_) => parts::drawn(q, w, h), What::Good(d) => parts::drawn(&wrought::for_a_picture(d.kind, q.clone()), w, h) }) };
                 if tx.send((want, made)).is_err() {
                     return;
                 }
             }
         });
-        Bench { jobs, done, asked: Default::default(), dry: vec![], forms: Default::default(), hung: Default::default(), bytes: 0, frame: 0, left: 0 }
+        Bench { jobs, done, asked: Default::default(), dry: vec![], forms: Default::default(), holds: Default::default(), hung: Default::default(), bytes: 0, frame: 0, left: 0 }
     }
     /// Hang up what is finished, a little in every frame, and take down what nobody has looked at for longest.
     fn turn(&mut self) {
@@ -215,10 +232,11 @@ impl Bench {
             let Some((want, made)) = self.dry.pop() else { break };
             self.asked.remove(&want);
             match made {
-                Made::Form(c) => {
+                Made::Form(c, hold) => {
                     self.left -= 3;
                     if let Want::Form(k) = want {
                         self.forms.insert(k, (serve(*c), now));
+                        self.holds.insert(k, hold);
                     }
                 }
                 Made::Picture(c) => {
@@ -234,6 +252,7 @@ impl Bench {
             for (t, k) in v.into_iter().take(MOST / 4) {
                 if t + 600 < now {
                     self.forms.remove(&k);
+                    self.holds.remove(&k);
                 }
             }
         }
@@ -251,10 +270,29 @@ impl Bench {
             }
         }
     }
-    fn ask(&mut self, w: Want, l: &Lump) {
+    fn ask(&mut self, w: Want, l: impl FnOnce() -> What) {
         if self.asked.insert(w) {
-            let _ = self.jobs.send((w, *l));
+            let _ = self.jobs.send((w, l()));
         }
+    }
+    /// What it looks like in the round, if that is ready; and if it is not, it is wanted.
+    fn form(&mut self, k: u64, l: impl FnOnce() -> What) -> Option<Look> {
+        self.turn();
+        if let Some(q) = self.forms.get_mut(&k) {
+            q.1 = self.frame;
+            return Some(q.0.clone());
+        }
+        self.ask(Want::Form(k), l);
+        None
+    }
+    fn picture(&mut self, want: Want, l: impl FnOnce() -> What) -> Option<Gd<ImageTexture>> {
+        self.turn();
+        if let Some(q) = self.hung.get_mut(&want) {
+            q.1 = self.frame;
+            return Some(q.0.clone());
+        }
+        self.ask(want, l);
+        None
     }
 }
 thread_local! {
@@ -278,16 +316,23 @@ fn which(l: &Lump) -> u64 {
 }
 /// What a part looks like in the round, if that is ready. Asking for it is asking for it to be made.
 pub fn look(l: &Lump) -> Option<Look> {
-    let k = which(l);
+    bench(|b| b.form(which(l), || What::Part(*l)))
+}
+/// The same for a thing that has been made of somebody, and how one takes hold of it.
+pub fn good(d: &Drawn) -> Option<(Look, Hold)> {
+    let k = d.key();
     bench(|b| {
-        b.turn();
-        if let Some(q) = b.forms.get_mut(&k) {
-            q.1 = b.frame;
-            return Some(q.0.clone());
-        }
-        b.ask(Want::Form(k), l);
-        None
+        let q = b.form(k, || What::Good(Box::new(d.clone())))?;
+        Some((q, *b.holds.get(&k)?))
     })
+}
+/// And at once, for the studio.
+pub fn good_now(d: &Drawn) -> (Look, Hold) {
+    let q = wrought::shaped(d);
+    (serve(cut(q.loose)), q.hold)
+}
+pub fn good_picture(d: &Drawn, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
+    bench(|b| b.picture(Want::Picture(d.key(), w.clamp(16, 1024), h.clamp(16, 1024)), || What::Good(Box::new(d.clone()))))
 }
 /// The same for whoever cannot wait for it: the studio, which has only this one picture to take.
 pub fn look_now(l: &Lump) -> Look {
@@ -299,21 +344,15 @@ pub fn look_now(l: &Lump) -> Look {
 }
 /// A picture of it, `w` by `h`. Nothing, for as long as it takes to draw: ask again.
 pub fn picture(l: &Lump, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
-    let want = Want::Picture(which(l), w.clamp(16, 1024), h.clamp(16, 1024));
-    bench(|b| {
-        b.turn();
-        if let Some(q) = b.hung.get_mut(&want) {
-            q.1 = b.frame;
-            return Some(q.0.clone());
-        }
-        b.ask(want, l);
-        None
-    })
+    bench(|b| b.picture(Want::Picture(which(l), w.clamp(16, 1024), h.clamp(16, 1024)), || What::Part(*l)))
 }
 /// Slots come in a dozen sizes, and the one that is chosen swells: they share a few pictures.
 pub fn icon(l: &Lump, px: i32) -> Option<Gd<ImageTexture>> {
-    let s = (px.clamp(16, 256) + 15) / 16 * 16;
+    let s = shared(px);
     picture(l, s, s)
+}
+pub fn shared(px: i32) -> i32 {
+    (px.clamp(16, 256) + 15) / 16 * 16
 }
 
 // ------------------------------------------------------------------ in the world
@@ -394,6 +433,15 @@ impl Bit {
         if let Some(n) = &mut self.node {
             n.set_transform(conv::xf(at, 1.0));
             conv::layers(n, layer);
+        }
+    }
+    /// Seen through that (`Held::show`): what is held right before the eye is drawn a little nearer than it is, and throws no shadow.
+    pub fn lens(&mut self, inset: Vector2) {
+        if let Some(n) = &mut self.node {
+            n.set_instance_shader_parameter("inset", &inset.to_variant());
+            if inset.y > 0.0 {
+                n.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+            }
         }
     }
     /// The box it fills in its own space, metres, and where in that the joint is that it was on by: as soon as there is anything to be seen of it.
@@ -597,17 +645,18 @@ impl BloomWorld {
     /// to draw.
     #[func]
     fn part_icon(look: i64, px: i64) -> Option<Gd<ImageTexture>> {
-        icon(&seen(look)?, px as i32)
+        match seen(look) { Some(l) => icon(&l, px as i32), None => crate::goods::icon(look, px as i32) }
     }
     /// The part itself, its middle at nought, hanging as it does on a body. Nothing, until it has been drawn.
     #[func]
     fn part_mesh(look: i64) -> Option<Gd<ArrayMesh>> {
-        self::look(&seen(look)?).map(|q| q.mesh)
+        match seen(look) { Some(l) => self::look(&l).map(|q| q.mesh), None => good(&*crate::goods::seen(look)?).map(|q| q.0.mesh) }
     }
     /// The box it fills, metres.
     #[func]
     fn part_box(look: i64) -> Aabb {
-        let (lo, hi) = seen(look).map_or((Vec3::ZERO, Vec3::ZERO), |l| self::look(&l).map_or_else(|| l.bulk(), |q| (q.lo, q.hi)));
+        let thing = || crate::goods::seen(look).and_then(|d| good(&d)).map_or((Vec3::ZERO, Vec3::ZERO), |q| (q.0.lo, q.0.hi));
+        let (lo, hi) = seen(look).map_or_else(thing, |l| self::look(&l).map_or_else(|| l.bulk(), |q| (q.lo, q.hi)));
         Aabb::new(conv::v3(lo), conv::v3(hi - lo))
     }
     /// One part to order, as a slot would show it: `class model seat grade seed coat holes dirt rust soot oil`, `bare` for a body with nothing on

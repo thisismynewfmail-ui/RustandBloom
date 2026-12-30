@@ -44,6 +44,7 @@ pub mod visitor;
 pub mod husbandry;
 pub mod elder;
 pub mod nobody;
+pub mod works;
 /// blades, whoever makes them
 pub mod steel;
 
@@ -87,6 +88,7 @@ pub fn of(m: Maker) -> &'static Coat {
         Maker::Husbandry => &husbandry::COAT,
         Maker::Elder => &elder::COAT,
         Maker::Nobody => &nobody::COAT,
+        Maker::Works => &works::COAT,
     }
 }
 /// Those of one maker, by the name of its file.
@@ -108,6 +110,7 @@ pub fn by_name(maker: &str) -> &'static [(&'static str, Mat)] {
         "husbandry" => husbandry::mats::MATS,
         "elder" => elder::mats::MATS,
         "nobody" => nobody::mats::MATS,
+        "works" => works::mats::MATS,
         "steel" => steel::mats::MATS,
         _ => crate::look::MATS,
     }
@@ -116,7 +119,7 @@ pub fn by_name(maker: &str) -> &'static [(&'static str, Mat)] {
 pub fn mats() -> impl Iterator<Item = &'static (&'static str, Mat)> {
     [
         crate::look::MATS,
-        hob::mats::MATS, verrier::mats::MATS, union::mats::MATS, quietline::mats::MATS, raijin::mats::MATS, eisenbart::mats::MATS, shirakawa::mats::MATS, cinderlock::mats::MATS, wrackham::mats::MATS, sethar::mats::MATS, gutter::mats::MATS, tarnish::mats::MATS, visitor::mats::MATS, husbandry::mats::MATS, elder::mats::MATS, nobody::mats::MATS,
+        hob::mats::MATS, verrier::mats::MATS, union::mats::MATS, quietline::mats::MATS, raijin::mats::MATS, eisenbart::mats::MATS, shirakawa::mats::MATS, cinderlock::mats::MATS, wrackham::mats::MATS, sethar::mats::MATS, gutter::mats::MATS, tarnish::mats::MATS, visitor::mats::MATS, husbandry::mats::MATS, elder::mats::MATS, nobody::mats::MATS, works::mats::MATS,
         steel::mats::MATS,
     ].into_iter().flatten()
 }

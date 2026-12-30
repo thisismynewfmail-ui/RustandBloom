@@ -29,7 +29,7 @@ use bloom_mill::flow::{circuit, Graph, Ms, St, Tok, Where, NO};
 use bloom_mill::plan;
 use bloom_mill::score::Voice;
 use bloom_mill::station::{self, Job};
-use bloom_mill::works::{Docket, Errand, Letter, What, CLIPS};
+use bloom_mill::works::{Docket, Errand, Letter, What, CLIPS, ROW};
 use glam::{Affine3A, Vec3};
 use std::sync::OnceLock;
 
@@ -383,9 +383,17 @@ impl Society {
         };
         if matches!(d.what, What::Cube | What::Load | What::Ware | What::Frame) { return v; }
         let mut on = if let Where::On(w) = t.at { f.along(t.id).map(|a| (w, g.ways[w as usize].um.saturating_sub(a.1) as f32 / 1e6)) } else { None };
-        for k in 0..9 {
+        for k in 0..13 {
             // (until they hang in a frame there is one way for everybody: over the scales, on to the tongue, and to whoever hangs them up)
-            let carried = match from.map(|s| g.posts[s as usize].make) { Some("weigh") if !d.framed => g.find("receive"), Some("receive") if !d.framed => g.find("hang"), _ => None };
+            // (and whoever stands on their own feet goes past the four first who go through their pockets)
+            let carried = match from.map(|s| g.posts[s as usize].make) {
+                _ if d.framed => None,
+                Some("weigh") if d.goes_through_the_row() => g.find(ROW[0]),
+                Some("weigh") => g.find("receive"),
+                Some("receive") => g.find("hang"),
+                Some(o) => ROW.iter().position(|r| *r == o).and_then(|i| g.find(ROW.get(i + 1).copied().unwrap_or("receive"))),
+                None => None,
+            };
             let to = (if k == 0 { t.to } else { None }).or(carried).or_else(|| m.works.next_for(&d).into_iter().find_map(|n| g.find(n)));
             let Some(s) = to else {
                 // ---- nobody has called them yet: they go round until somebody does
@@ -408,7 +416,7 @@ impl Society {
             secs += way / speed;
             let last = matches!(post.make, "jaws" | "shredder" | "furnace") || post.id == "vault" || post.id == "stacker";
             v.push(Next { st: s, name: station::by_id(post.make).map_or(post.id, |m| m.name).to_string(), floor: post.floor, secs, last });
-            if last || v.len() >= 7 { break; }
+            if last || v.len() >= 11 { break; }
             comes_out(&mut d, post.make, "");
             match post.make {
                 "cuber" | "mangle" => { d.what = What::Cube; secs += usual(m.house, s); if let Some(p) = g.find("stacker") { v.push(Next { st: p, name: "the stack".into(), floor: g.posts[p as usize].floor, secs: secs + 60.0, last: true }); } break; }

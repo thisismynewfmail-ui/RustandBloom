@@ -18,6 +18,7 @@ pub mod mark;
 pub mod mech;
 pub mod model;
 pub mod name;
+pub mod of;
 pub mod paint;
 pub mod parts;
 pub mod piece;

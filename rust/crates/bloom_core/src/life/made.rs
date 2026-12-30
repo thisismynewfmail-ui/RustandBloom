@@ -947,6 +947,7 @@ impl Society {
             _ if !d.on => "somebody has switched it off",
             _ if d.berth.line().is_some() => "it hangs in the scrap works",
             _ if d.berth.fixed() => "it has been fitted there",
+            _ if d.berth.wrought().is_some() => "it has been made into something",
             _ if d.berth.bearer().is_some() => "it is being carried",
             _ if d.price.is_some() => "there is a ticket on it",
             _ => "there is nothing to go on",
@@ -1481,6 +1482,7 @@ impl Society {
     }
     /// Every loose part there is with a number of somebody's on it, wherever it is kept.
     pub(super) fn rename_lumps(&mut self, re: impl Fn(&mut Id) + Copy) {
+        self.rename_pages(re);
         let of = |s: &mut Stack| if let Some(l) = &mut s.lump { l.rename(re) };
         for p in &mut self.people {
             p.bag.slots.iter_mut().flatten().chain(&mut p.hand).for_each(of);
@@ -1526,7 +1528,7 @@ impl Stage {
     /// somebody's bag is in the dark, and not to be seen at all.
     pub(super) fn as_it_was_put(&mut self, id: Id) {
         let q = self.soc.p(id);
-        let Some(d) = q.droid.as_ref().filter(|d| !matches!(d.berth, Berth::Bagged(_)) && !self.soc.out_with_the_cart(id)) else { return };
+        let Some(d) = q.droid.as_ref().filter(|d| !matches!(d.berth, Berth::Bagged(_) | Berth::Wrought(_)) && !self.soc.out_with_the_cart(id)) else { return };
         if matches!(d.berth, Berth::Held(w) if w != super::person::PLAYER && !self.at.contains_key(&w)) {
             // (it is seen when whoever has it in their hands is seen)
             return;
@@ -1647,10 +1649,8 @@ impl Stage {
     /// Somebody has put it somewhere, to the finger's breadth. What goes into a bag is not there any more, to look at.
     pub fn put_android(&mut self, id: Id, berth: Berth, at: Vec3) {
         if let Some(i) = self.at.get(&id).copied() {
-            if matches!(berth, Berth::Bagged(_)) {
-                self.at.remove(&id);
-                self.live[i] = None;
-                self.soc.live.remove(&id);
+            if matches!(berth, Berth::Bagged(_) | Berth::Wrought(_)) {
+                self.leaves_the_stage(id);
             } else if let Some(a) = &mut self.live[i] {
                 (a.pos, a.vel, a.anchored) = (at, Vec3::ZERO, berth != Berth::Free);
             }
@@ -1920,7 +1920,8 @@ pub mod tests {
                 continue;
             }
             eprintln!("{:22} {:?} {} people, {} about, {} in something, {} in a window: {:.0} to a hundred", h.name, h.kind, n[0], n[1], n[2], n[3], (n[1] + n[2] + n[3]) as f32 * 100.0 / n[0] as f32);
-            assert!(n[1] * 100 <= n[0] * 37 && (n[1] + n[2] + n[3]) * 100 <= n[0] * 64, "{}: {n:?}", h.name);
+            // (whoever is in a till or a terminal goes nowhere: there may be one of them for every eight who are there besides, `comedown::and_more`)
+            assert!(n[1] * 100 <= n[0] * 37 && (n[1] + n[2] + n[3]) * 100 <= n[0] * 64 + s.towns[ti].folk.len() * 13 && n[1] + n[2] + n[3] <= n[0], "{}: {n:?}", h.name);
             // ---- on the pavement, and not at home, nor behind a counter
             for i in &s.towns[ti].folk {
                 let p = s.p(*i);
@@ -1930,7 +1931,7 @@ pub mod tests {
         eprintln!("people, about, in something, in a window: {all:?}; who goes in and out: {out:?}");
         assert!(out[0] > out[1] * 4, "{out:?}");
         for (c, n) in all {
-            assert!((n[1] + n[2] + n[3]) as f32 <= n[0] as f32 * if c == KURO { 0.52 } else { 0.42 }, "{c}: {n:?}");
+            assert!((n[1] + n[2] + n[3]) as f32 <= n[0] as f32 * if c == KURO { 0.54 } else { 0.44 }, "{c}: {n:?}");
         }
     }
 

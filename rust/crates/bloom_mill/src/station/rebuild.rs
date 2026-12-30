@@ -628,7 +628,7 @@ impl Puppet<'_> {
                 let mut t = self.arm(s, free, t, [0.52, 0.16, -0.16], 0.4, Ease::Soft);
                 for i in 0..2 {
                     t = self.face(s, free, t + 0.12, [0.19, 0.06, -0.15], 0.14, Ease::Hit);
-                    s.sound(t, "arm.mill.kiss", Spot::limb(J::Face, [0.0; 3]), 0.8, 0.9 + 0.1 * i as f32);
+                    s.sound(t, "arm.mill.unstick", Spot::limb(J::Face, [0.0; 3]), 0.8, 0.9 + 0.1 * i as f32);
                     s.cue(t, What::Hurt(0.18));
                     s.shows(0, t, 0.5, Feeling::Pain, 0.9);
                     t = self.arm(s, free, t + 0.05, [0.50, 0.14, -0.20], 0.3, Ease::Out);

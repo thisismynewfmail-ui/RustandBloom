@@ -70,18 +70,43 @@ void fragment() {
 		vec2 off = max(max(hearth_shaft.xy - there.xz, there.xz - hearth_shaft.zw), vec2(0.0));
 		sum = hue * (1.0 - left) * (works_shaft.w > 0.0 && there.y > hearth_slab.x ? 0.16 + 0.55 * exp(-length(off) / 3.5) * exp(-max(there.y - hearth_slab.x, 0.0) / works_shaft.y) : 1.0);
 		// round every fire
-		mat4 fires = mat4(hearth_a, hearth_b, hearth_c, hearth_d);
-		for (int i = 0; i < 4; i++) {
-			if (hearth_far[i] <= 0.0) break;
-			vec3 h = fires[i].xyz - eye;
-			float t0 = dot(h, d), off2 = max(dot(h, h) - t0 * t0, 0.0);
-			float near = sqrt(off2 + 0.5 + 0.5 * hearth_power[i]);
-			float k = max(1.0 - sqrt(off2) / hearth_far[i], 0.0);
-			float along = (atan((ab.y - t0) / near) - atan((ab.x - t0) / near)) / near;
-			vec3 at = eye + d * clamp(t0, ab.x, ab.y);
-			float smoky = 0.62 + 0.76 * soft(vec2(at.x + at.z, at.y * 1.4 - works_clock * 0.55) * 0.42 + float(i) * 7.0);
-			float much = air.z * to_metre * hearth_power[i] * fires[i].w * along * k * k * k * exp(-to_metre * (clamp(t0, ab.x, ab.y) - ab.x)) * smoky;
-			sum += much * fire_hue(min(near / hearth_far[i] * 2.4, 1.0));
+		for (int j = 0; j < 2; j++) {
+			mat4 fires = j == 0 ? mat4(hearth_a, hearth_b, hearth_c, hearth_d) : mat4(hearth_e, hearth_f, hearth_g, hearth_h);
+			vec4 reach = j == 0 ? hearth_far : hearth_far_too, power = j == 0 ? hearth_power : hearth_power_too;
+			for (int i = 0; i < 4; i++) {
+				if (reach[i] <= 0.0) break;
+				vec3 h = fires[i].xyz - eye;
+				float t0 = dot(h, d), off2 = max(dot(h, h) - t0 * t0, 0.0);
+				float near = sqrt(off2 + 0.5 + 0.5 * power[i]);
+				float k = max(1.0 - sqrt(off2) / reach[i], 0.0);
+				float along = (atan((ab.y - t0) / near) - atan((ab.x - t0) / near)) / near;
+				vec3 at = eye + d * clamp(t0, ab.x, ab.y);
+				float smoky = 0.62 + 0.76 * soft(vec2(at.x + at.z, at.y * 1.4 - works_clock * 0.55) * 0.42 + float(i + j * 4) * 7.0);
+				float much = air.z * to_metre * power[i] * fires[i].w * along * k * k * k * exp(-to_metre * (clamp(t0, ab.x, ab.y) - ab.x)) * smoky;
+				sum += much * fire_hue(min(near / reach[i] * 2.4, 1.0));
+			}
+			if (hearth_far_too.x <= 0.0) break;
+		}
+	}
+	// half way up a great hall the smoke lies in a bank: whoever stands over it sees the fires through it as from a hill at night, and whoever stands under it sees what hangs up there no more, only its lamps
+	if (works_bank.z > 0.0) {
+		float mid = (works_bank.x + works_bank.y) * 0.5, half_ = (works_bank.y - works_bank.x) * 0.5;
+		vec2 in_ = inside(eye, inv, vec3(hearth_shaft.x, works_bank.x, hearth_shaft.y), vec3(hearth_shaft.z, works_bank.y, hearth_shaft.w), far);
+		in_.x = max(in_.x, 1.0);
+		if (in_.y > in_.x) {
+			float at_ = (in_.x + in_.y) * 0.5, long_ = in_.y - in_.x;
+			vec3 a = eye + d * mix(in_.x, in_.y, 0.35), b = eye + d * mix(in_.x, in_.y, 0.7);
+			// (thickest in its middle; and it lies in folds, that creep toward the street)
+			float deep = 0.5 * (max(1.0 - abs(a.y - mid) / half_, 0.0) + max(1.0 - abs(b.y - mid) / half_, 0.0));
+			vec2 creep = vec2(works_clock * 0.05, -works_clock * 0.16);
+			float folds = soft(a.xz * 0.085 + creep) * 0.55 + soft(b.xz * 0.21 + creep * 1.7 + 5.0) * 0.30 + soft(vec2(a.x + a.z, a.y * 2.2 - works_clock * 0.1) * 0.33) * 0.15;
+			float much = works_bank.z * long_ * (0.35 + 0.65 * deep) * smoothstep(0.24, 0.74, folds) * 1.5;
+			float hides = exp(-much), before = exp(-to_metre * max(in_.x - CLEAR, 0.0));
+			// (lit from underneath by whatever burns there just now)
+			vec3 lit = fire_on(vec3(at_ * d.xz + eye.xz, mid).xzy - vec3(0.0, half_ * 0.6, 0.0), vec3(0.0, -1.0, 0.0));
+			lit *= mix(0.50, 1.15, smoothstep(-0.5, 0.6, -d.y)) * (0.55 + 0.75 * folds);
+			sum = sum * mix(1.0, hides, clamp((far - in_.x) / max(far, 1.0), 0.0, 1.0) * before) + (lit * 0.42 + hue * 0.8) * (1.0 - hides) * before;
+			left *= hides;
 		}
 	}
 	// the smoke over them, as it stands in the shaft: brightest at the bottom, in rolls that climb; what hangs in it is black before it
@@ -100,7 +125,7 @@ void fragment() {
 		// (smoke throws light on the way it was going: whoever looks down into it looks into the fire, and whoever looks up from the pit sees how black it is)
 		many *= mix(0.14, 1.30, smoothstep(-0.65, 0.85, -d.y));
 		float behind = exp(-to_metre * max(up.x - CLEAR, 0.0) * 1.2);
-		float hides = exp(-many * 0.034);
+		float hides = exp(-many * (works_bank.w > 0.0 ? works_bank.w : 0.034));
 		sum = mix(sum, sum * hides, behind) + works_shaft.w * works_shaft.x * many * behind * fire_hue(clamp(0.22 + 0.62 * min(a, b) + 0.25 * max(d.y, 0.0), 0.0, 1.0));
 		left *= mix(1.0, hides, behind);
 	}

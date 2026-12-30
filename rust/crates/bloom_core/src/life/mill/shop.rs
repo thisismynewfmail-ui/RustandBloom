@@ -198,8 +198,10 @@ impl Society {
         let no = m.store.iter().map(|o| o.no).max().unwrap_or(0) + 1;
         m.store.push(Offer { no, it, lot, coins, since: now });
         // (there is only so much room. What has lain there longest, and is nobody, goes down again as metal)
-        while m.store.len() > 90 {
-            let Some(k) = m.store.iter().position(|o| !matches!(o.it, It::Soul(_) | It::Pair(..) | It::Ware(Ware::Grafted { .. }))) else { break };
+        // (and what has a number on it was somebody, or has somebody in it: that is not melted, and is not counted)
+        let numbered = |o: &Offer| matches!(&o.it, It::Ware(Ware::Goods(v)) if v.iter().any(|s| s.no() != 0));
+        while m.store.iter().filter(|o| !numbered(o)).count() > 90 {
+            let Some(k) = m.store.iter().position(|o| !matches!(o.it, It::Soul(_) | It::Pair(..) | It::Ware(Ware::Grafted { .. })) && !numbered(o)) else { break };
             let o = m.store.remove(k);
             let g = match &o.it { It::Load(l) => l.grams, It::Block(v) => (v.iter().map(|x| x.mass()).sum::<f32>() * 1000.0) as u32, _ => 1000 };
             m.tank[Bulk::Metal as usize] += g as u64;

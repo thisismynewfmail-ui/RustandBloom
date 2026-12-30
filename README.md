@@ -180,6 +180,12 @@ with a pretty face, and none of them is indifferent to it.
 | **Labour robots** | girders and hydraulics, some of them three metres tall; nothing can be sewn for them |
 | **Service machines** | sweepers, crawlers, carriers, scrapbots, and heads in lamps, tills and signals |
 
+No two models move alike. Each of them has a way of its own to stand, to walk, to hang, to be afraid and to go dark, and one
+thing that only that model does when nobody has told it to do anything: the stewardess shows where the exits are, the
+secretary types, and one of the nandroids says her prayers.
+
+![Six of them with nothing to do: a stewardess, a secretary, two nandroids, a nurse, a labour robot](docs/img/android_ways.jpg)
+
 There are twenty models of each, and each one that is made has boards of its own that make it differ from the
 next. The **right mouse button** with nothing in your hand (or **F**) opens any of them: what it is made of,
 what it carries, how good each part is, what it makes of you, and a key to **pick up** whoever is nothing but a
@@ -205,7 +211,9 @@ and stand at a machine that finds every part you have with you and mends what yo
 tiled hall and a shop. You can give somebody up there for money, for a newer one, or for a fortnight; and in the shop everything
 has a number on it, and came through that door. The rest goes down forty-seven metres: a shaft, galleries round it,
 and a machine in every bay. Whoever is given up hangs on a rail that winds down past all of it. A head they call Auntie says
-what becomes of them, and from then on they are gone through, taken apart, drained, read, pressed, melted, sold in pieces,
+what becomes of them. Then five machines in a row relieve them of everything they have with them: one for the hands and the bag,
+one for the pockets, one that shakes loose what is left, one for whatever is locked, and a broker who goes through all of it and
+has a use for nearly everything. From then on they are taken apart, drained, read, pressed, melted, sold in pieces,
 and now and then put together again. None of that is a show. It is done to somebody who has a name, by others who were put
 together out of what was left over and mostly like their work, and it goes on when nobody looks.
 
@@ -227,6 +235,8 @@ a box that tells fortunes: each has been built round somebody's head and has giv
 hand turns your coin over, a finger points down the street, a blade comes down before your chest and folds again. Speak to whoever is in
 there, and you see what else they can do. And there is a machine that makes a second one out of a head while the first
 one watches; from then on there are two, and both of them remember having been the first.
+
+![Somebody is made a second time, and looks on: from the empty stand to the open eyes](docs/img/android_twice.jpg)
 
 ![Night: a head in one's hands, and others who look on](docs/img/android_night.jpg)
 

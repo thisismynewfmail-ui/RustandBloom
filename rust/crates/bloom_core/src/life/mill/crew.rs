@@ -98,7 +98,7 @@ struct Opening {
     relish: [f32; 2],
 }
 macro_rules! openings { ($($p:literal $a:literal $m:literal $r:ident $g:literal $b:ident $x:literal $y:literal;)+) => { &[$(Opening { post: $p, also: $a, make: $m, role: Role::$r, given: $g, bent: Bent::$b, relish: [$x, $y] }),+] } }
-/// In the order in which a house fills them: a small one has the first eight.
+/// In the order in which a house fills them: a small one has the first eight, and those of the row behind the Intake.
 const OPENINGS: &[Opening] = openings! {
     "hang" "strip" "knacker" Labourer "Slip" Keen 0.74 0.95;
     "lamps" "unwind" "remnant" Porter "Sister" Soft 0.0 0.05;
@@ -112,15 +112,25 @@ const OPENINGS: &[Opening] = openings! {
     "rebuild" "graft" "gleaner" Mechanic "Outfitter" Exact 0.36 0.52;
     "book" "mangle" "gleaner" Mechanic "Pattern" Keen 0.56 0.78;
     "pegs" "rebuild" "remnant" Porter "Tally" Sour 0.30 0.44;
+    "porter" "locks" "remnant" Porter "Boots" Fond 0.58 0.80;
+    "locks" "porter" "gleaner" Mechanic "Tumbler" Exact 0.44 0.66;
 };
+/// Of the row behind the Intake there are two that somebody works, the last of the list: every house has them, however small it is.
+const ROW: usize = 2;
+/// The places there are in a house.
+fn openings(house: u8, tier: u8) -> impl Iterator<Item = &'static Opening> {
+    let (old, row) = OPENINGS.split_at(OPENINGS.len() - ROW);
+    // (the black house has no book)
+    old.iter().filter(move |o| !(house == 1 && o.post == "book")).take(hands_of_a_house(tier) - row.len()).chain(row)
+}
 /// The levers of a house that somebody has.
 pub fn posts_of_a_house(house: u8) -> impl Iterator<Item = &'static str> {
     // (the black house has no book)
-    OPENINGS.iter().map(|o| o.post).filter(move |p| !(house == 1 && *p == "book"))
+    openings(house, 4).map(|o| o.post)
 }
 /// How many a house has.
 pub fn hands_of_a_house(tier: u8) -> usize {
-    8 + tier.min(4) as usize
+    8 + ROW + tier.min(4) as usize
 }
 /// How long somebody who has found themselves on the list goes on working there, days.
 const NOTICE: f64 = 3.0;
@@ -164,7 +174,7 @@ impl Mill {
 /// own room. (`TRIAL=levers`, `trial::levers`, says where one could.)
 const BESIDE: &[(u8, &str, [f32; 2])] = &[
     (0, "lamps", [-2.5, -1.5]), (0, "graft", [-2.5, -3.0]), (0, "pull", [-3.0, -3.0]), (0, "strip", [-3.0, -3.0]), (0, "ladle", [-3.0, -1.5]), (0, "unwind", [-2.5, -1.5]), (0, "rebuild", [-2.0, -1.5]), (0, "pegs", [-2.5, -1.5]),
-    (1, "ladle", [-3.0, -1.0]), (1, "rebuild", [-3.0, -1.0]), (1, "pegs", [-2.5, -1.5]),
+    (1, "ladle", [-3.0, -1.0]), (1, "rebuild", [-3.0, -1.0]), (1, "pegs", [-2.5, -1.5]), (1, "locks", [2.4, -2.9]), (1, "porter", [-3.0, -1.5]),
 ];
 
 impl Society {
@@ -198,8 +208,7 @@ impl Society {
         let Some(m) = self.works.mills.at(l) else { return };
         let tier = self.land.towns[l.0 as usize].lots.get(l.1 as usize).map_or(2, |q| q.order.tier);
         let have = |p: &str| m.crew.iter().any(|h| h.post == p);
-        // (the black house has no book)
-        let open: Vec<&Opening> = OPENINGS.iter().filter(|o| !(m.house == 1 && o.post == "book")).take(hands_of_a_house(tier)).filter(|o| !have(o.post)).collect();
+        let open: Vec<&Opening> = openings(m.house, tier).filter(|o| !have(o.post)).collect();
         for o in open { self.puts_one_together(l, o); }
         self.finds_a_mate(l);
     }
@@ -276,7 +285,7 @@ impl Society {
     fn has_said_yes(&mut self, l: Place, id: Id) -> bool {
         let Some(m) = self.works.mills.at(l) else { return false };
         let tier = self.land.towns[l.0 as usize].lots.get(l.1 as usize).map_or(2, |q| q.order.tier);
-        let Some(o) = OPENINGS.iter().filter(|o| !(m.house == 1 && o.post == "book")).take(hands_of_a_house(tier)).find(|o| !m.crew.iter().any(|h| h.post == o.post)) else { return false };
+        let Some(o) = openings(m.house, tier).find(|o| !m.crew.iter().any(|h| h.post == o.post)) else { return false };
         let (bent, relish) = takes_to_it(self.p(id));
         self.assign_android(id, l, o.role);
         let now = self.clock.t;
@@ -924,11 +933,12 @@ impl Stage {
         let v: &[Act] = match h.ways.bent {
             // (whoever is on the list has read it)
             _ if h.ways.listed > 0.0 => &[Act::Droop, Act::SeeHand, Act::Wring, Act::HugSelf, Act::None],
-            Fond => &[Act::None, Act::None, Act::Scrub, Act::Dust, Act::Preen],
-            Keen => &[Act::Tap, Act::Fidget, Act::LookAround, Act::Bounce, Act::None],
-            Exact => &[Act::Write, Act::None, Act::WristRound, Act::SelfTest, Act::LookAround],
-            Sour => &[Act::Slouch, Act::CrossArms, Act::RubNeck, Act::Sigh, Act::None],
-            Soft => &[Act::Wring, Act::HugSelf, Act::None, Act::SeeHand, Act::Droop],
+            // (and what only this one does, all of them: `anim::habit`)
+            Fond => &[Act::None, Act::None, Act::Scrub, Act::Dust, Act::Preen, Act::Own, Act::Own],
+            Keen => &[Act::Tap, Act::Fidget, Act::LookAround, Act::Bounce, Act::None, Act::Own, Act::Own],
+            Exact => &[Act::Write, Act::None, Act::WristRound, Act::SelfTest, Act::LookAround, Act::Own, Act::Own],
+            Sour => &[Act::Slouch, Act::CrossArms, Act::RubNeck, Act::Sigh, Act::None, Act::Own, Act::Own],
+            Soft => &[Act::Wring, Act::HugSelf, Act::None, Act::SeeHand, Act::Droop, Act::Own, Act::Own],
         };
         a.act = *a.rng.pick(v);
         a.tgt = matches!(a.act, Act::Scrub | Act::Write | Act::Dust).then_some(stand + dir_of(yaw) * 0.75 + Vec3::Y * 1.0);

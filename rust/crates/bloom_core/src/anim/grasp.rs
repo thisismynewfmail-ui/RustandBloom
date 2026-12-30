@@ -7,13 +7,14 @@
 //! Both are measured alike. A joint of a machine (`J`) is a joint of theirs; only the head and the face are places on a head. If somebody is nothing but a
 //! head, the rest of them is where it would be if they had it.
 
+use super::gait::Way;
 use super::held::{Hold, Pin};
 use super::Animator;
 use crate::body::build::PersonMesh;
 use crate::body::skeleton::B;
 use crate::droid::form::Figure;
 use bloom_mill::body::{Body, Build, Held, Mask, J, NJ};
-use glam::{Affine3A, Vec3};
+use glam::{Affine3A, Quat, Vec3};
 
 /// How high over the joint it turns on the middle of a head is, of all its height. (`bloom_mill::doll` has the same.)
 const MIDDLE: f32 = 0.48;
@@ -74,7 +75,9 @@ impl Hold {
         let mut up = if only_head && !h.neck { 0.436 * k } else { 0.0 };
         // whoever stands there stands on their own soles, whatever their legs are like
         let own = |b: B| a.rest.at(b).y / 32.0;
-        let stands = h.pins.iter().filter(|p| h.floor.is_some() && matches!(p.0, J::AnkleL | J::AnkleR)).map(|p| p.2).fold(0.0, f32::max);
+        // (but not whoever sits on that floor with their knees drawn up)
+        let high = h.floor.is_some_and(|y| h.seat.translation.y - y > 0.45 * k);
+        let stands = h.pins.iter().filter(|p| high && matches!(p.0, J::AnkleL | J::AnkleR)).map(|p| p.2).fold(0.0, f32::max);
         let sole = own(B::FootL).max(own(B::FootR)) - 0.081 * k;
         if stands > 0.0 && !only_head {
             up += (own(B::Pelvis) - 0.772 * k) * stands;
@@ -84,8 +87,17 @@ impl Hold {
             let p = if h.floor.is_some() && matches!(j, J::AnkleL | J::AnkleR) { *p + Vec3::Y * sole } else { *p };
             Pin { on, off, at: world(p), firm: *w }
         });
+        let mut seat = *room * h.seat * Affine3A::from_translation(Vec3::Y * up);
+        // whoever goes about on wheels, on brushes or in the air is not laid on their back: they stand where they have been put, and face the way their feet would have gone
+        if let Some(y) = h.floor.filter(|_| !only_head && a.way() == Way::Roll) {
+            let along = seat.transform_vector3(Vec3::NEG_Y);
+            if along.y.abs() < 0.5 {
+                let at = Vec3::from(seat.translation).with_y(world(Vec3::Y * y).y + own(B::Pelvis) - a.floats());
+                seat = Affine3A::from_rotation_translation(Quat::from_rotation_y((-along.x).atan2(-along.z)), at);
+            }
+        }
         Hold {
-            seat: *room * h.seat * Affine3A::from_translation(Vec3::Y * up),
+            seat,
             neck: h.neck || only_head,
             pins: pins.collect(),
             fight: h.fight,
@@ -95,6 +107,12 @@ impl Hold {
             fist: h.fist,
             numb: h.numb,
             mask: Mask { gaze: h.mask.gaze.map(world), ..h.mask },
+            play: h.play,
+            lifts: h.lifts,
+            asks: h.asks,
+            bent: h.bent,
+            palm: h.palm.map(|p| p.map(|(way, much)| (room.transform_vector3(way), much))),
+            sits: h.sits,
         }
     }
 }
@@ -155,6 +173,27 @@ mod tests {
             a.update(1.0 / 60.0, &d);
         }
         a.body(&a.node().unwrap(), room, m, 63)
+    }
+
+    /// Whoever goes about on wheels, tracks or brushes, or on nothing, stands on a belt on those, and faces the way the feet of anybody else would point; and whoever sits on a tray sits on it, however long
+    /// their legs are.
+    #[test]
+    fn whoever_rolls_stands_on_a_belt() {
+        let room = Affine3A::from_rotation_translation(Quat::from_rotation_y(0.8), Vec3::new(20.0, 4.0, 9.0));
+        let mut had = 0;
+        for model in 0..crate::droid::book::models(Class::Misc).len() as u8 {
+            let (mut a, make, m, _) = somebody(Class::Misc, model, &[]);
+            if !make.gear.rolls() { continue; }
+            had += 1;
+            let h = Held { seat: crate::anim::habit::Habit::laid(make.lies(0.2), m.tall / 1.65), floor: Some(0.0), fight: 0.5, ..Default::default() };
+            hang(&mut a, &make, &m, &h, &room, 1.5);
+            let node = room.inverse() * a.node().unwrap();
+            let (up, ahead) = (node.transform_vector3(Vec3::Y), node.transform_vector3(Vec3::NEG_Z));
+            assert!(up.y > 0.98 && ahead.z < -0.98, "{}: up {up:.2}, ahead {ahead:.2}", make.model);
+            let high = node.translation.y + a.floats();
+            assert!(high.abs() < 0.03, "{}: what it stands on is {high:.2} m over the belt", make.model);
+        }
+        assert!(had > 6, "{had}");
     }
 
     /// What a machine has hold of is where the machine has it, in the machine's own room, whichever way that stands in the world.

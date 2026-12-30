@@ -15,6 +15,17 @@
 //! and for so many more there is nobody in; `[when=0.7,3,6,9,12,15,20,27]` are the moments themselves, and `[falls=99]` keeps the strip from laying them
 //! down. `[loose=arm_l] [shut=0,0.5,1] [view=side,side,side]` is an arm that does not know yet that it has come off, with its hand so far closed;
 //! `[ruined=0,1] [at=head]` an eye behind which the lamp has gone.
+//!
+//! Somebody who is held (`anim/held.rs`), as the ways of a scrap works have them: `hold=rail` in a frame on the Line, `hold=cup` a head on the chain, `hold=rack` a head on a shelf,
+//! `hold=belt` on their back or on their side (`[lies=0]`), `hold=tray` sitting in a hoist, `hold=free` by the hips and nothing else. `[who=clementine,kestrel,prompt]` whoever it is, of any class, one under the other;
+//! `[tries=Wrench]` what they do about it from the first picture on (the names of `Effort`), `[side=-1]` which way, `[takes=3]` for so many seconds; `[fight=0.5]`, or as much as goes with
+//! what they feel. `[sees=1,0.4,-2]` what they have before their eyes, from the middle of their seat; `[warm=2,1,-3]` where the fire is; `[soon=1.5]` something comes in so many seconds; `[gate=1]` they have been called. `[again=1]` over and over, as often as they like, and
+//! `[told=1]` says in numbers how far each of them goes.
+//! `droids out.ppm hold=rail who=prompt,vesper,clementine,yellowback,gutterbrush tries=Own frames=10 span=4 mood=fear:0.4`
+use bloom_core::anim::grasp::Measure;
+use bloom_core::anim::habit::Habit;
+use bloom_core::anim::held::Hold;
+use bloom_core::anim::own::About;
 use bloom_core::anim::reel::{Reel, Woe};
 use bloom_core::anim::servo::Make;
 use bloom_core::anim::{expr::Signs, Animator, Drive, Stance, Style};
@@ -22,13 +33,16 @@ use bloom_core::body::build::{build, PersonLook, PersonMesh};
 use bloom_core::body::face::{paint, FaceState};
 use bloom_core::body::mesh::Surf;
 use bloom_core::body::shape::Condition;
-use bloom_core::body::skeleton::NB;
+use bloom_core::body::skeleton::{B, NB};
 use bloom_core::body::wardrobe::{def, Garment, Outfit};
 use bloom_core::color::Canvas;
 use bloom_core::droid::{book, code, form, founder, Class, Droid, Gear, Go, Limb, Lump, Seat};
 use bloom_core::life::med::Part;
 use bloom_core::mood::Mood;
-use bloom_core::rng::Rng;
+use bloom_core::rng::{hash01, Rng};
+use bloom_mill::body::{Held, J};
+use bloom_mill::ride::Swing;
+use bloom_mill::station::hanger;
 use glam::{Affine3A, Quat, Vec3};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -185,6 +199,150 @@ impl Turn<'_> {
     }
 }
 
+/// A bar of whatever has them, from one place to another, metres.
+#[derive(Clone, Copy)]
+struct Bar { a: Vec3, b: Vec3, thick: f32, c: [u8; 3] }
+const IRON: [u8; 3] = [0x3A, 0x38, 0x36];
+const BONE: [u8; 3] = [0xA8, 0x9C, 0x84];
+fn bar(p: &mut Pic, at: (i32, i32), box_: (i32, i32), q: &Bar, view: Quat, mid: Vec3, scale: f32) {
+    let mut s = Surf::default();
+    let y = (q.b - q.a).normalize_or(Vec3::Y);
+    let x = y.any_orthonormal_vector();
+    let z = x.cross(y);
+    let (half, long) = (q.thick * 0.5, (q.b - q.a).length() * 0.5);
+    for (n, a, b, ha, hb, hn) in [(x, y, z, long, half, half), (-x, z, y, half, long, half), (z, x, y, half, long, half), (-z, y, x, long, half, half), (y, z, x, half, half, long), (-y, x, z, half, half, long)] {
+        let k = s.pos.len() as u32;
+        for (i, j) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            s.pos.push(((q.a + q.b) * 0.5 + n * hn + a * ha * i + b * hb * j).into());
+            s.nrm.push(n.into());
+            s.uv.push([0.0; 2]);
+            s.col.push([q.c[0], q.c[1], q.c[2], 255]);
+        }
+        s.idx.extend([k, k + 1, k + 2, k, k + 2, k + 3]);
+    }
+    let mut white = Canvas::new(1, 1);
+    white.px[0] = [255; 4];
+    draw(p, at, box_, &s, &white, None, view, mid, scale);
+}
+
+/// One moment of somebody who is held: their joints, in the world and in texels; their face; what has them; and what they are in the middle of.
+struct Moment { mats: Vec<Affine3A>, face: FaceState, bars: Vec<Bar>, doing: String }
+/// How far each of so many numbers goes, from its least to its most, and the fastest that any of them goes, a second.
+#[derive(Default)]
+struct Reach { lo: Vec<f32>, hi: Vec<f32>, was: Vec<f32>, fast: Vec<f32> }
+impl Reach {
+    fn see(&mut self, v: &[f32], dt: f32) {
+        if self.lo.is_empty() { (self.lo, self.hi, self.was, self.fast) = (v.to_vec(), v.to_vec(), v.to_vec(), vec![0.0; v.len()]); }
+        for (i, v) in v.iter().enumerate() { (self.lo[i], self.hi[i], self.fast[i], self.was[i]) = (self.lo[i].min(*v), self.hi[i].max(*v), self.fast[i].max((v - self.was[i]).abs() / dt), *v); }
+    }
+}
+/// Forward, round to their right and down on their right: a turn in the words that clips have for it, degrees.
+fn words(q: Quat) -> [f32; 3] {
+    let (y, x, z) = q.to_euler(glam::EulerRot::YXZ);
+    [-x.to_degrees(), -y.to_degrees(), -z.to_degrees()]
+}
+
+/// So high over the ground the rail is in these pictures, metres.
+const RAIL: f32 = 2.62;
+impl Turn<'_> {
+    /// The same for whoever is held. What holds them does as it does in a works (`works_ways.rs` in the bridge): a frame swings with them, and gives where they pull at it.
+    fn hangs(&self, how: &str, an: &mut Animator, rest: &bloom_core::body::skeleton::Rest, of: &Measure, mood: Mood, shots: usize) -> Vec<Moment> {
+        let (warm, span) = (self.n("warm", 3.0), self.n("span", 4.0));
+        let every = span / (shots.max(2) - 1) as f32;
+        let when: Vec<f32> = self.o.get("when").map_or(vec![], |w| w.split(',').filter_map(|x| x.parse().ok()).collect());
+        let dt = 1.0 / 60.0;
+        let gate = self.n("gate", 0.0) > 0.5;
+        let raw = self.o.get("fight").and_then(|v| v.parse().ok()).unwrap_or(match how {
+            "rail" => ((0.10 + 0.55 * mood.fear + 0.75 * mood.anger + 0.35 * mood.pain) * if gate { 1.5 } else { 1.0 }).clamp(0.0, 1.0),
+            "cup" => 0.25,
+            _ => 0.15 + 0.6 * (mood.fear + mood.anger).clamp(0.0, 1.0),
+        });
+        let wants: Vec<&str> = self.o.get("tries").map_or(vec![], |v| v.split(',').collect());
+        let (mut swing, mut out, mut t) = (Swing::default(), vec![], -warm);
+        let (up, seed) = ((of.tall / 1.65 - 1.0) * 0.26, self.n("seed", 1.0) as u64);
+        let mut begun = 0;
+        let mut far = Reach::default();
+        while out.len() < shots {
+            // ---- they pull at a cuff, and throw their weight about: the frame goes with it, and the cuff gives a hand's breadth
+            let tug = an.tug();
+            // ---- what holds them, and how
+            let (room, held, bars) = match how {
+                "rail" => {
+                    let along = Vec3::new(0.0, RAIL, -self.n("speed", 0.0) * t);
+                    swing.step(dt, along, 0.0, 1.35, 0.38, tug.weight);
+                    let clock = t + warm + (seed % 97) as f32;
+                    let stir = |hz: f32, k: u64| bloom_mill::dice::stir(clock * hz, seed ^ k);
+                    let lean = swing.lean();
+                    let turn = Quat::from_rotation_y((stir(0.11, 9) * 7.0 - tug.turn).to_radians()) * Quat::from_rotation_x((lean[0] + stir(0.33, 0) * 1.6).to_radians()) * Quat::from_rotation_z((lean[1] + stir(0.27, 5) * 1.9).to_radians());
+                    let frame = Affine3A::from_rotation_translation(turn, Vec3::NEG_Y * 0.32);
+                    let on = |x: f32, y: f32, z: f32| frame.transform_point3(Vec3::new(x, y, z));
+                    let give = |i: usize| Vec3::new(0.0, -0.055, -0.03) * tug.cuff[i];
+                    let cuff = [0, 1].map(|i| on(if i == 0 { -0.38 } else { 0.38 }, -0.80, -0.06) + give(i));
+                    let loops = [0, 1].map(|i| on(if i == 0 { -hanger::ANKLE } else { hanger::ANKLE }, -2.12, 0.10));
+                    let held = Held {
+                        seat: frame * Affine3A::from_translation(Vec3::Y * (0.32 - hanger::SEAT - up)),
+                        pins: vec![(J::WristL, cuff[0], 1.0), (J::WristR, cuff[1], 1.0), (J::AnkleL, loops[0], 0.7), (J::AnkleR, loops[1], 0.7)],
+                        fight: raw * 0.8,
+                        lifts: 0.08,
+                        ..Default::default()
+                    };
+                    let mut v = vec![Bar { a: Vec3::NEG_Y * 0.32, b: Vec3::ZERO, thick: 0.05, c: IRON }, Bar { a: on(-0.52, -0.22, 0.02), b: on(0.52, -0.22, 0.02), thick: 0.05, c: BONE }];
+                    let spine = [on(0.0, -0.16, 0.10), on(0.0, -0.62, 0.23), on(0.0, -1.10, 0.23), on(0.0, -1.54, 0.19)];
+                    v.extend(spine.windows(2).map(|w| Bar { a: w[0], b: w[1], thick: 0.05, c: BONE }));
+                    for i in 0..2 {
+                        let s = if i == 0 { -1.0f32 } else { 1.0 };
+                        v.push(Bar { a: on(s * 0.475, -0.22, 0.02), b: cuff[i], thick: 0.018, c: IRON });
+                        v.push(Bar { a: cuff[i] + Vec3::Y * 0.05, b: cuff[i] - Vec3::Y * 0.05, thick: 0.10, c: IRON });
+                        v.push(Bar { a: on(s * 0.1, -1.52, 0.16), b: loops[i], thick: 0.014, c: IRON });
+                    }
+                    (Affine3A::from_translation(along), held, v)
+                }
+                "cup" => (Affine3A::from_translation(Vec3::Y * 0.4), Held { seat: Affine3A::from_quat(Quat::from_rotation_y(0.05 * (t * 0.7).sin()) * Quat::from_rotation_z(0.04 * (t * 1.9).sin())), neck: true, fight: raw, ..Default::default() }, vec![Bar { a: Vec3::NEG_Y * 0.10, b: Vec3::NEG_Y * 0.005, thick: 0.22, c: BONE }]),
+                "belt" => (Affine3A::from_translation(Vec3::Y * 0.8), Held { seat: Habit::laid(self.n("lies", self.make.lies(hash01(seed, &[41]))), of.tall / 1.65), floor: Some(0.0), fight: raw, ..Default::default() }, vec![Bar { a: Vec3::new(0.0, -0.04, -1.1), b: Vec3::new(0.0, -0.04, 1.1), thick: 0.07, c: IRON }]),
+                "tray" => (Affine3A::from_translation(Vec3::Y * 0.5), Held { seat: Affine3A::from_translation(Vec3::new(0.0, 0.10, 0.14)), floor: Some(0.0), pins: vec![(J::AnkleL, Vec3::new(-0.055, 0.08, -0.24), 0.8), (J::AnkleR, Vec3::new(0.055, 0.08, -0.24), 0.8)], fight: raw, ..Default::default() }, vec![Bar { a: Vec3::new(-0.4, -0.02, 0.0), b: Vec3::new(0.4, -0.02, 0.0), thick: 0.04, c: IRON }]),
+                _ => (Affine3A::from_translation(Vec3::Y * 1.4), Held { fight: raw, ..Default::default() }, vec![]),
+            };
+            let eyes = self.v("sees").map(|g| g + Vec3::from(held.seat.translation));
+            let held = Held { sees: eyes, ..held };
+            // (there is somebody before them and somebody after them, and whoever looks on)
+            let face = |z: f32| Some(room.transform_point3(Vec3::new(0.0, 0.8, z)) + Vec3::from(held.seat.translation));
+            an.hears(About { you: eyes.map(|g| room.transform_point3(g)), next: [face(-2.4), face(2.4)], soon: (self.n("soon", 0.0) > 0.0).then(|| (self.n("soon", 0.0) - t, room.transform_point3(Vec3::new(1.4, -0.4, -1.8)))).filter(|s| s.0 > 0.0), work: None, warm: self.v("warm").map(|p| (p, 0.8)), voice: None });
+            // (a head on a shelf is not held: it stands there as it was put)
+            if how != "rack" { an.held_by(Some(Hold::of(&held, &room, an, of))); }
+            let again = self.n("again", 0.0) > 0.5 && t - begun as f32 * self.n("takes", 4.0) >= 0.0;
+            if t >= 0.0 && begun == 0 || again {
+                if let Some(w) = wants.get(begun % wants.len().max(1)) { if !an.tries(w, self.n("side", 1.0), self.n("takes", 4.0)) { eprintln!("there is no such thing as {w}"); } }
+                begun += 1;
+            }
+            let ground = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+            let gaze = eyes.map(|g| room.transform_point3(g)).or(self.v("gaze"));
+            an.update(dt, &Drive {
+                pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: if how == "rack" { Stance::Head } else { Stance::Held }, act: bloom_core::anim::Act::from_name(self.o.get("act").copied().unwrap_or("")), rate: 1.0, tgt: None, gaze, mood, signs: Signs { light: 1.0, ..Default::default() },
+                talk: self.n("talk", 0.0), hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Woe::default(), make: Some(&self.make), ground: &ground,
+            });
+            if t >= 0.0 {
+                let r = |b: B| an.frames.rot(b);
+                let (chest, hips, head) = (words(r(B::Pelvis).inverse() * r(B::Chest)), words(r(B::Pelvis)), words(r(B::Chest).inverse() * r(B::Head)));
+                let hand = |b: B, f: B| [words(r(f).inverse() * r(b))[1], an.pose.rot[b.i()].to_axis_angle().1.to_degrees(), an.pose.rot[(if b == B::HandL { B::FingL } else { B::FingR }).i()].to_axis_angle().1.to_degrees()];
+                let sway = an.node().map_or([0.0; 2], |n| { let u = n.transform_vector3(Vec3::Y); [u.z.asin().to_degrees(), u.x.asin().to_degrees()] });
+                far.see(&[chest.as_slice(), &hips, &head, &hand(B::HandL, B::FArmL), &hand(B::HandR, B::FArmR), &sway, &[an.face.lid[0] * 100.0, an.face.open * 100.0, an.face.power * 100.0]].concat(), dt);
+            }
+            if t >= when.get(out.len()).copied().unwrap_or(every * out.len() as f32) - 1e-4 {
+                let node = an.node().unwrap_or(Affine3A::IDENTITY);
+                let node = Affine3A { translation: node.translation * 32.0, ..node };
+                let bars = bars.into_iter().map(|b| Bar { a: room.transform_point3(b.a), b: room.transform_point3(b.b), ..b }).collect();
+                out.push(Moment { mats: (0..NB).map(|b| node * an.frames.skin(rest, b)).collect(), face: an.face, bars, doing: an.doing() });
+            }
+            t += dt;
+        }
+        if self.n("told", 0.0) > 0.5 {
+            let v: Vec<String> = ["chest", "hips", "head", "left", "right", "frame", "face"].iter().enumerate().map(|(k, n)| { let (a, b) = [(0, 3), (3, 6), (6, 9), (9, 12), (12, 15), (15, 17), (17, 20)][k]; format!("{n} {}", (a..b).map(|i| format!("{:.0}", far.hi[i] - far.lo[i])).collect::<Vec<_>>().join("/")) }).collect();
+            println!("goes: {} | fastest, degrees a second: chest {:.0}, head {:.0}", v.join("  "), far.fast[..3].iter().fold(0.0f32, |a, b| a.max(*b)), far.fast[6..9].iter().fold(0.0f32, |a, b| a.max(*b)));
+        }
+        out
+    }
+}
+
 fn dressed(what: &str, a: u32) -> Outfit {
     let mut o = Outfit::default();
     for w in what.split('+') {
@@ -208,16 +366,27 @@ fn main() {
         Some(v) => v.split(',').filter_map(|w| w.parse().ok().or_else(|| book::models(class).iter().position(|m| m.id == w))).collect(),
         None => (n("first", 0.0) as usize..all).take(n("count", 99.0) as usize).collect(),
     };
+    let list: Vec<(Class, usize)> = match o.get("who") {
+        Some(v) => v.split(',').flat_map(|w| match (book::by_id(w), w.split_once(':')) {
+            (Some((c, i)), _) => vec![(c, i as usize)],
+            // (`nandroid:3-7`, or all of them: `nandroid:`)
+            (_, Some((c, n))) => { let c = Class::by_name(c).unwrap_or(class); let (a, b) = n.split_once('-').unwrap_or((n, n)); (a.parse().unwrap_or(0)..=b.parse().unwrap_or(book::models(c).len() - 1).min(book::models(c).len() - 1)).map(|i| (c, i)).collect() }
+            _ => { eprintln!("nobody is called {w}"); vec![] }
+        }).collect(),
+        None => list.into_iter().map(|m| (class, m)).collect(),
+    };
+    let hold = o.get("hold").copied();
     let views: Vec<&str> = o.get("view").copied().unwrap_or("three").split(',').collect();
     let grades: Vec<u8> = o.get("grade").copied().unwrap_or("5").split(',').filter_map(|g| g.parse().ok()).collect();
     let (cw, ch) = o.get("cell").and_then(|c| c.split_once('x')).map_or(if o.contains_key("frames") { (190, 260) } else { (300, 420) }, |(a, b)| (a.parse().unwrap_or(300), b.parse().unwrap_or(420)));
-    let shots: Vec<(usize, u8, &str)> = list.iter().flat_map(|m| grades.iter().flat_map(|g| views.iter().map(|v| (*m, *g, *v)).collect::<Vec<_>>()).collect::<Vec<_>>()).collect();
+    let shots: Vec<((Class, usize), u8, &str)> = list.iter().flat_map(|m| grades.iter().flat_map(|g| views.iter().map(|v| (*m, *g, *v)).collect::<Vec<_>>()).collect::<Vec<_>>()).collect();
     let frames = o.get("when").map_or(n("frames", 0.0) as usize, |w| w.split(',').count());
     let cols = if frames > 0 { frames as i32 } else { n("cols", (shots.len() as f32).min(5.0)).max(1.0) as i32 };
     let rows = if frames > 0 { shots.len() as i32 } else { (shots.len() as i32 + cols - 1) / cols };
     let mut p = Pic { w: cols * cw, h: rows * ch, px: vec![[0x70, 0x72, 0x64]; (cols * cw * rows * ch) as usize], z: vec![f32::MIN; (cols * cw * rows * ch) as usize] };
     let (mut tris, mut took) = (0, 0.0f32);
-    for (i, (mi, grade, v)) in shots.iter().enumerate() {
+    for (i, ((class, mi), grade, v)) in shots.iter().enumerate() {
+        let class = *class;
         let mut r = Rng::new(n("seed", 1.0) as u64 * 977 + *mi as u64);
         let mut d = Droid::new(class, *mi as u8, &mut r);
         let genes = founder(class, &mut r);
@@ -236,6 +405,7 @@ fn main() {
             let lump = if s == Seat::Torso { let mut x = Droid::new(c, m, &mut r); let mut l = x.take(Seat::Torso).expect("a body"); l.limb.grade = *grade; l } else { Limb { grade: *grade, ..Limb::new(c, m, s, r.next_u64() as u32) }.into() };
             if let Err(e) = d.fit(lump, s) { eprintln!("{w}: {}", e.text()); }
         }
+        if matches!(hold, Some("cup" | "rack")) { d.take(Seat::Torso); }
         d.on = n("off", 0.0) < 0.5;
         if o.contains_key("sick") {
             for s in n("which", 24.0).to_string().chars().filter_map(|c| Seat::ALL.get(c.to_digit(10)? as usize).copied()) { if let Some(l) = d.limb_mut(s) { l.grade = n("sick", 2.0) as u8; } }
@@ -249,7 +419,7 @@ fn main() {
         }
         let f = form::Figure::of(&d, cast, 0.9);
         let dress = match d.model().art { book::Art::Nan(a) => a.dress, _ => 0x3A4A6A };
-        let look = PersonLook { pheno: d.model().build.person(cast.size), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: o.get("wear").map(|w| dressed(w, dress)).unwrap_or_default(), seed: 7 + *mi as u64, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(Arc::new(f.clone())) };
+        let look = PersonLook { pheno: d.model().build.person(cast.size), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: o.get("wear").copied().or((class == Class::Nandroid && frames > 0).then_some("maiddress")).map(|w| dressed(w, dress)).unwrap_or_default(), seed: 7 + *mi as u64, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(Arc::new(f.clone())) };
         let (ox, oy) = ((i as i32 % cols) * cw, (i as i32 / cols) * ch);
         let yaw = match *v { "front" => std::f32::consts::PI, "side" => std::f32::consts::FRAC_PI_2, "back" => 0.0, "left" => -std::f32::consts::FRAC_PI_2, "rear" => 0.65, _ => std::f32::consts::PI - 0.62 };
         let view = Quat::from_rotation_x(n("pitch", 0.10)) * Quat::from_rotation_y(yaw);
@@ -283,6 +453,22 @@ fn main() {
         let mut an = Animator::new(m.shape.clone(), Style::of(false, 0.5, 0.4, 0.6), true, 3 + *mi as u64);
         let mut mood = Mood::default();
         for w in o.get("mood").copied().unwrap_or("").split(',') { if let Some((k, v)) = w.split_once(':') { mood.add(k, v.parse().unwrap_or(0.0)); } }
+        if let (Some(how), true) = (hold, frames > 0) {
+            let of = Measure::of(&m, &f);
+            let play = Turn { o: &o, make: Make { held: true, ..make }, shape_h: m.shape.h / 32.0 }.hangs(how, &mut an, &m.rest, &of, mood, frames);
+            let view = Quat::from_rotation_x(n("pitch", if how == "belt" { 0.5 } else { 0.04 })) * Quat::from_rotation_y(yaw);
+            let (mid, tall) = match how { "rail" => (Vec3::new(0.0, RAIL - 1.62, 0.0), 2.25), "cup" | "rack" => (Vec3::new(0.0, if how == "cup" { 0.4 } else { 0.0 } + m.shape.h / 64.0, 0.0), m.shape.h / 32.0 * 1.35), "belt" => (Vec3::new(0.0, 0.9, 0.0), 1.9), "tray" => (Vec3::new(0.0, 1.0, 0.0), 1.5), _ => (Vec3::new(0.0, 1.45, 0.0), 2.1) };
+            let sc = ch as f32 / n("tall", tall) * n("zoom", 1.0);
+            for (k, q) in play.iter().enumerate() {
+                let at = (k as i32 * cw, i as i32 * ch);
+                let mid = mid + Vec3::Z * if n("speed", 0.0) != 0.0 { Vec3::from(q.mats[1].translation).z / 32.0 } else { 0.0 };
+                for b in &q.bars { bar(&mut p, at, (cw, ch), b, view, mid, sc); }
+                draw(&mut p, at, (cw, ch), &m.body, &m.atlas, Some(&q.mats), view, mid, sc);
+                draw(&mut p, at, (cw, ch), &m.face, &paint(&m.look, &q.face), Some(&q.mats), view, mid, sc);
+            }
+            if n("says", 0.0) > 0.5 { println!("{}: {}", d.model().id, play.iter().map(|q| q.doing.as_str()).collect::<Vec<_>>().join(" | ")); }
+            continue;
+        }
         if frames > 0 {
             let play = Turn { o: &o, make, shape_h: m.shape.h / 32.0 }.play(&mut an, &m.rest, mood, frames);
             let view = Quat::from_rotation_x(n("pitch", 0.22)) * Quat::from_rotation_y(yaw);
@@ -315,12 +501,12 @@ fn main() {
         if o.contains_key("tears") { st.tears = n("tears", 0.0); }
         let mats: Vec<Affine3A> = (0..NB).map(|b| an.frames.skin(&m.rest, b)).collect();
         let tall = m.shape.h / 32.0;
-        let hy = an.frames.pos(bloom_core::body::skeleton::B::Head) / 32.0;
+        let hy = an.frames.pos(B::Head) / 32.0;
         let (mid, sc) = match o.get("at").copied().unwrap_or("body") {
             "head" => (Vec3::new(0.0, hy.y + m.shape.head_h / 64.0 * 1.15, 0.0), ch as f32 / (m.shape.head_h / 32.0 * 2.15)),
-            "hand" => (an.frames.pos(bloom_core::body::skeleton::B::HandR) / 32.0, ch as f32 / 0.42),
-            "foot" => (an.frames.pos(bloom_core::body::skeleton::B::FootR) / 32.0, ch as f32 / 0.62),
-            "chest" => (an.frames.pos(bloom_core::body::skeleton::B::Chest) / 32.0, ch as f32 / 0.95),
+            "hand" => (an.frames.pos(B::HandR) / 32.0, ch as f32 / 0.42),
+            "foot" => (an.frames.pos(B::FootR) / 32.0, ch as f32 / 0.62),
+            "chest" => (an.frames.pos(B::Chest) / 32.0, ch as f32 / 0.95),
             _ => (Vec3::new(0.0, tall * 0.53, 0.0), ch as f32 * 0.86 / n("tall", tall)),
         };
         let sc = sc * n("zoom", 1.0);
@@ -331,7 +517,7 @@ fn main() {
     out.extend(p.px.iter().flatten());
     std::fs::write(&a[1], out).expect("somewhere to write");
     println!("{} pictures, {} triangles each, {:.1} ms each to build", shots.len(), tris / shots.len().max(1), took / shots.len().max(1) as f32);
-    for (i, (m, g, v)) in shots.iter().enumerate() {
-        println!("{},{}: {} grade {g} {v}", i as i32 % cols, i as i32 / cols, book::models(class)[*m].id);
+    for (i, ((c, m), g, v)) in shots.iter().enumerate() {
+        println!("{},{}: {} grade {g} {v}", i as i32 % cols, i as i32 / cols, book::models(*c)[*m].id);
     }
 }

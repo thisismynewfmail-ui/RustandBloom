@@ -176,16 +176,19 @@ impl Ear {
     }
 }
 
-/// What of a part is looked at: its size along one of its axes, or how far it has turned about one, in degrees.
+/// What of a part is looked at: its size along one of its axes, how far it has turned about one, in degrees, or how far it has slid along one.
 #[derive(Clone, Copy, Debug)]
 enum Of {
     Size(usize),
     Angle(usize),
+    /// how far it has slid along it, metres
+    Slide(usize),
 }
 impl Of {
     fn look(self, p: &Pose, b: crate::kit::Id) -> f32 {
         match self {
             Of::Size(a) => p.grow[b as usize][a],
+            Of::Slide(a) => p.slide[b as usize][a],
             Of::Angle(a) => { let q = p.turn[b as usize]; let d = (2.0 * [q.x, q.y, q.z][a].atan2(q.w)).to_degrees(); if d > 180.0 { d - 360.0 } else if d < -180.0 { d + 360.0 } else { d } }
         }
     }
@@ -254,7 +257,24 @@ fn goes(id: &str) -> &'static [Goes] {
         Goes { fills: DRAWS, pitch: [0.9, 0.9], ..it("fold.r0", Of::Size(1), When::Back(0.03), "arm.mill.breath", 0.5) },
     ];
     const BAG: &[Goes] = &[Goes { always: true, pitch: [1.25, 1.25], fills: Some(("arm.on.mill.head.lung", 0.26, 0.25)), ..it("bag0", Of::Size(2), When::Back(0.02), "arm.mill.head.breath", 0.34) }];
+    // ---- the great ones: what strikes there strikes whether there is anybody under it or not
+    const TONGUE: &[Goes] = &[
+        it("spark.l", Of::Angle(2), When::Under(-6.9), "arm.mill.tock", 0.62),
+        Goes { pitch: [0.89, 0.89], ..it("spark.r", Of::Angle(2), When::Under(-6.9), "arm.mill.tock", 0.62) },
+        Goes { pitch: [0.90, 1.10], ..it("prod", Of::Angle(2), When::Ends(2.2), "arm.mill.relay", 0.34) },
+    ];
+    const RAM: &[Goes] = &[
+        it("falls.1", Of::Slide(1), When::Under(-0.98), "arm.mill.monday", 0.85),
+        it("falls.2", Of::Slide(1), When::Under(-0.98), "arm.mill.tuesday", 0.85),
+        it("shuts", Of::Slide(1), When::Under(-0.5), "arm.mill.teeth", 0.5),
+    ];
+    const LUNG: &[Goes] = &[Goes { pitch: [0.82, 0.82], ..it("lung", Of::Size(2), When::Back(0.03), "arm.mill.breath", 0.30) }];
+    const HOOK: &[Goes] = &[it("hook", Of::Slide(1), When::Under(-0.5), "arm.mill.pawl", 0.42)];
     match id {
+        "regulator" => TONGUE,
+        "tower" => RAM,
+        "two" => LUNG,
+        "points" => HOOK,
         "drain" => HEART,
         "quiet" => CLOCK,
         "lamps" => LUNGS,
@@ -294,6 +314,11 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
     match id {
         "weigh" => &[("arm.on.mill.simmer", [1.6, 1.2, 0.6], 0.5, 1.0)],
         "tally" => &[("arm.on.mill.drums", [0.0, 2.0, 1.6], 0.5, 1.0)],
+        "porter" => &[("arm.on.mill.lungs", [0.0, 2.9, 0.7], 0.30, 1.25)],
+        "magpie" => &[("arm.on.mill.watches", [-0.3, 2.3, 0.5], 0.8, 1.0)],
+        "rattle" => &[("arm.on.mill.pendulum", [0.0, 2.2, 0.9], 0.30, 0.8), ("arm.on.mill.head.breath", [0.0, 2.2, 0.0], 0.18, 0.6)],
+        "locks" => &[("arm.on.mill.keys", [0.0, 2.35, 1.1], 0.35, 0.9)],
+        "broker" => &[("arm.on.mill.lampgas", [1.66, 0.7, 0.44], 0.35, 0.8), ("arm.on.mill.ticker", [0.0, 2.25, 0.4], 0.25, 0.9)],
         "receive" => &[("arm.on.mill.throat", [0.0, 1.6, 1.4], 0.45, 1.1)],
         "hang" => &[("arm.on.mill.wheel", [0.0, 3.0, 0.6], 0.7, 0.72)],
         "strip" => &[("arm.on.mill.wires", [0.0, 3.6, 1.8], 0.6, 1.0)],
@@ -312,6 +337,11 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
         "quiet" => &[("arm.on.mill.lampgas", [-0.8, 2.0, 0.2], 0.7, 1.0)],
         "vault" => &[("arm.on.mill.murmur", [-1.6, 1.8, 1.6], 0.9, 1.0), ("arm.on.mill.whisper", [1.7, 3.0, 1.6], 0.6, 1.0)],
         "graft" => &[("arm.on.mill.gasring", [1.5, 0.9, 0.6], 0.8, 0.9), ("arm.on.mill.stir", [1.5, 0.9, 0.6], 0.5, 1.0)],
+        "husk" => &[("arm.on.mill.drip", [0.9, 0.2, 1.0], 0.40, 1.1)],
+        "last" => &[("arm.on.mill.gasring", [1.7, 0.9, 0.9], 0.55, 0.8)],
+        "rasp" => &[("arm.on.mill.keys", [0.0, 1.8, 1.2], 0.25, 1.2)],
+        "harp" => &[("arm.on.mill.wires", [0.0, 2.6, 0.9], 0.35, 1.2)],
+        "saddler" => &[("arm.on.mill.reels", [0.0, 2.6, 1.0], 0.30, 1.1)],
         "copyist" => &[("arm.on.mill.copy.stir", [-1.05, 0.9, -0.45], 0.5, 1.0), ("arm.on.mill.copy.lungs", [0.0, 2.6, 1.9], 0.5, 1.1)],
         "rebuild" => &[("arm.on.mill.mains", [-1.8, 1.0, 1.4], 0.4, 1.0)],
         "scullery" => &[("arm.on.mill.boil", [0.0, 0.9, 0.8], 0.8, 1.0)],
@@ -327,6 +357,18 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
         "cast" => &[("arm.on.mill.drip", [0.8, 0.5, 0.0], 0.9, 0.9), ("arm.on.mill.steam", [-0.8, 1.2, 0.4], 0.5, 0.95)],
         "book" => &[("arm.on.mill.gasring", [0.6, 0.8, 0.4], 0.8, 0.8)],
         "forge" => &[("arm.on.mill.steamwait", [0.0, 4.0, 0.4], 0.9, 1.0), ("arm.on.mill.oven", [1.9, 1.0, 1.0], 0.8, 1.0)],
+        "regulator" => &[("arm.on.mill.wires", [0.0, 4.4, 0.7], 0.25, 0.8)],
+        "tower" => &[("arm.on.mill.pump", [1.6, 17.0, 0.0], 0.8, 0.6)],
+        "two" => &[("arm.on.mill.lungs", [0.4, 2.0, 0.3], 0.30, 0.8)],
+        "points" => &[("arm.on.mill.wires", [0.0, 3.2, 0.0], 0.55, 1.1)],
+        "old" => &[("arm.on.mill.furnace", [0.0, 6.2, -4.2], 1.0, 0.8), ("arm.on.mill.breath", [0.0, 9.0, -4.2], 0.9, 0.6)],
+        "hat" => &[("arm.on.mill.roar", [0.0, 6.8, 2.4], 0.35, 1.2), ("arm.on.mill.throat", [0.0, 0.6, 0.0], 0.6, 0.7)],
+        "stand" => &[("arm.on.mill.flywheel", [1.0, 1.5, 2.2], 0.6, 0.9), ("arm.on.mill.rollers", [0.0, 1.4, 0.0], 0.30, 0.6)],
+        // (behind some of the doors somebody hums; and over the window there is a clock)
+        "pickup" => &[("arm.on.mill.murmur", [0.0, 2.0, 1.0], 0.24, 1.25), ("arm.on.mill.clockwork", [0.0, 3.6, -1.2], 0.18, 1.3)],
+        "proof" => &[("arm.on.mill.throat", [0.0, 4.4, 1.6], 0.30, 0.7)],
+        "graver" => &[("arm.on.mill.pen", [0.0, 1.2, -0.4], 0.14, 1.2)],
+        "parlour" => &[("arm.on.mill.clockwork", [0.0, 1.4, 0.0], 0.20, 0.7)],
         "lamp" => &[("arm.on.mill.lamp", [0.0, 2.0, 0.0], 0.35, 1.2)],
         "signal" => &[("arm.on.mill.head.clockwork", [0.0, 2.4, 0.0], 0.20, 0.8)],
         // ---- built round a head, or six: small, and close to one's ear

@@ -131,6 +131,9 @@ pub struct Works {
     /// and when anything was last heard of the work itself, stage seconds
     #[serde(skip)]
     pub hummed: f32,
+    /// what a box on the wall of a scrap works has called last, and where, and when (`life::mill::copies`)
+    #[serde(skip)]
+    pub called: Vec<(i64, f32)>,
 }
 impl Works {
     /// Somebody has changed places with somebody else in the books: every number in it that is a person's.

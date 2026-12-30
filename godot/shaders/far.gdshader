@@ -66,6 +66,15 @@ void fragment() {
 		}
 	} else if (kind == 6) {
 		glow = 0.35 + 0.65 * night;
+	} else if (kind == 7 && abs(n.y) < 0.5) {
+		// a hall of the works: tall panes with fire behind all of them, and with every beat in there its blowers push. By night that is seen from the other end of the town
+		float u = abs(n.x) > abs(n.z) ? wpos.z : wpos.x;
+		vec2 q = vec2(u / 4.0, wpos.y / 9.0), pane = floor(q), f = fract(q);
+		if (f.x > 0.16 && f.x < 0.84 && f.y > 0.12 && f.y < 0.90) {
+			float r = hash12(pane + 5.0), push = exp(-3.0 * fract(TIME / 1.165));
+			c = mix(vec3(1.0, 0.52, 0.17), vec3(1.0, 0.29, 0.07), r);
+			glow = (0.25 + 0.75 * night) * (0.60 + 0.40 * push) * (0.55 + 0.45 * r) * (1.15 - 0.45 * f.y);
+		}
 	}
 	if (kind != 3 && g.r > 0.01) {
 		// Snow comes on in patches of a few metres, on a crown twig by twig. Farther off than one could tell

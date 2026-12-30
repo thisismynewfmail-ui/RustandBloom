@@ -82,6 +82,11 @@ impl Stage {
     pub fn could_be_let_down(&self, id: Id) -> bool {
         self.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.line().is_some() && d.torso.is_some() && !is_flat(d))
     }
+    /// What the key for that says: whoever hangs there has cuffs, and whoever stands on one of the round plates behind the Intake has none.
+    pub fn how_one_lets_them_down(&self, id: Id) -> &'static str {
+        let on = |k, tok| { let l = place_of(k); let w = if let Where::On(w) = self.soc.works.mills.at(l)?.works.flow.get(tok)?.at { w } else { return None }; Some(self.soc.works.mills.plans.get(&l)?.ways[w as usize].kind == Kind::Plate) };
+        if self.soc.p(id).droid.as_deref().and_then(|d| d.berth.line()).and_then(|b| on(b.0, b.1)) == Some(true) { "Help them down" } else { "Undo the cuffs" }
+    }
     /// Somebody's cuffs are undone, by whoever that is, or by themselves (nought). They come down on their feet, if they have any.
     pub fn lets_down(&mut self, id: Id, by: Id) -> Result<(), String> {
         let no = |s: &str| Err(s.to_string());

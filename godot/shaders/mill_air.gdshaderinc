@@ -9,7 +9,7 @@
 
 // one row of four to each kind, out of the table in `fly.rs`: what becomes of it, how far it strays, how much of its speed it keeps, up and along;
 // how hot at first and at last, how long a streak, how solid; the colour it is seen in at first; and at last
-uniform vec4 kinds[68];
+uniform vec4 kinds[72];
 
 const int STREAK = 0;
 const int DROP = 1;

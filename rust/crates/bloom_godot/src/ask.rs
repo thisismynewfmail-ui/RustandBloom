@@ -47,6 +47,13 @@ impl BloomWorld {
     /// The nearest place where androids are taken apart, as far as its noise carries: the middle of its ground, how far off that is, and how far one is inside: 0 in the
     /// street, a little in its yard, 1 under its roof or under the ground it stands on.
     fn mill_near(&self, p: Vec3, open: f32) -> Option<(Vec3, f32, f32)> {
+        self.mill_seen(p, open).map(|m| (m.0, m.1, m.2))
+    }
+    /// The same from wherever one looks, and which of the kinds of works it is (`civ/own/machina.rs`).
+    pub(crate) fn mill_by(&self, p: Vec3) -> Option<(Vec3, f32, f32, u16)> {
+        self.mill_seen(p, self.light_at(conv::v3(p)).w)
+    }
+    fn mill_seen(&self, p: Vec3, open: f32) -> Option<(Vec3, f32, f32, u16)> {
         let l = self.land.as_ref()?;
         let t = l.map_at(p.x.floor() as i32, p.z.floor() as i32)?;
         let all = t.lots.iter().enumerate().filter(|(i, q)| bloom_core::civ::own::machina::unmakes(q.order.arch) && l.stands((t.place, *i as u16)));
@@ -54,7 +61,7 @@ impl BloomWorld {
             let (w, d) = q.stand.span();
             let mid = Vec3::new(q.stand.x as f32 + w as f32 * 0.5, q.stand.y as f32, q.stand.z as f32 + d as f32 * 0.5);
             let out = (p.x - mid.x).abs() > w as f32 * 0.5 || (p.z - mid.z).abs() > d as f32 * 0.5;
-            (mid, mid.distance(p), if out { 0.0 } else if open < 0.25 || p.y < mid.y - 1.5 { 1.0 } else { 0.3 })
+            (mid, mid.distance(p), if out { 0.0 } else if open < 0.25 || p.y < mid.y - 1.5 { 1.0 } else { 0.3 }, q.order.arch)
         })
         .filter(|q| q.1 < 190.0)
         .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -112,11 +119,17 @@ impl BloomWorld {
             st.most = f("folk", 120.0) as usize;
         });
         self.clock.hold = hold;
+        self.works.goes_easy(f("works", 1.0) < 0.75);
         if let Some(s) = &mut self.sky {
             s.set("bright_night", &(f("bright", 0.0) > 0.5).to_variant());
         }
     }
 
+    /// Is one in, or near, one of the two great halls of the works? (What goes on in there can be made less of, if pictures come too slowly.)
+    #[func]
+    fn in_a_great_hall(&self) -> bool {
+        self.works.is_great()
+    }
     /// Somewhere to wake up inside a works.
     #[func]
     fn pen_of(&self, works: i64) -> Vector3 {
@@ -214,6 +227,10 @@ impl BloomWorld {
             }
             for a in st.live.iter().flatten().filter(|a| matches!(a.react, bloom_core::life::live::React::Fight { foe: PLAYER, .. })) {
                 add("sword", a.pos.into(), Color::from_rgb(1.0, 0.4, 0.35), "");
+            }
+            // (whoever a pair of eyes at the back of one's head has just spoken of: `wrought/uses.rs`)
+            for (_, at) in st.behind_you() {
+                add("eye", at.into(), Color::from_rgb(1.0, 0.72, 0.30), "");
             }
             if let Some(f) = s.people.iter().skip(2).find(|p| p.favourite && p.alive()) {
                 add("heart", s.whereabouts(f.id), Color::from_rgb(1.0, 0.55, 0.7), &f.given);

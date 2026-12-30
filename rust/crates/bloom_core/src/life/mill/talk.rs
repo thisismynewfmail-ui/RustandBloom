@@ -8,7 +8,7 @@
 //! works there has (`crew.rs`): that is written on a list ([`Said`]), and whoever is meant says it, if there is anybody near enough to hear, one after the other on each floor.
 
 use super::victims::{called, is_flat, manner, About, Does, Word};
-use super::words::{AFTER, CREW, HANGING, KEEPERS, OWNERS, PRESSED, RIDING, SHELVED};
+use super::words::{AFTER, CREW, HANGING, KEEPERS, OWNERS, PRESSED, RIDING, ROW, SHELVED};
 use super::{Id, It, Place, Said, Step};
 use crate::life::clockwork::voice;
 use crate::life::person::{Deed, PLAYER};
@@ -144,6 +144,8 @@ pub struct Ear {
     /// whoever has been let down, or has let themselves down, and is not out yet; and whoever is about to
     pub loose: Vec<super::loose::Loose>,
     pub drops: Vec<Id>,
+    /// what somebody who stands in the row behind the Intake has just thrown over the edge
+    pub thrown: Vec<(Id, crate::life::item::Stack)>,
     /// the bell has rung, and the Line goes faster
     pub rung: bool,
 }
@@ -189,7 +191,14 @@ impl Society {
     pub(in crate::life) fn may_say(&mut self, l: Place, who: Voice, about: &'static str, victim: Id, hands: Id, after: Ms) {
         if self.works.mills.watched != Some(l) { return; }
         let Some(now) = self.works.mills.at(l).map(|m| m.works.flow.now) else { return };
-        if self.works.mills.said.len() < 60 { self.works.mills.said.push(Said { lot: l, st: NO, who, about, victim, hands, when: now + after }); }
+        if self.works.mills.said.len() < 60 { self.works.mills.said.push(Said { lot: l, st: NO, who, about, victim, hands, when: now + after, thing: None }); }
+    }
+    /// The same, about such a thing: whoever says it says what it is called.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::life) fn may_say_of(&mut self, l: Place, who: Voice, about: &'static str, victim: Id, hands: Id, after: Ms, thing: Option<String>) {
+        let n = self.works.mills.said.len();
+        self.may_say(l, who, about, victim, hands, after);
+        if let Some(s) = self.works.mills.said.get_mut(n) { s.thing = thing; }
     }
     /// What somebody has seen once that somebody else would rather they had not: a sentence without a full stop.
     pub(in crate::life) fn what_they_know(&self, id: Id) -> Option<String> {
@@ -224,6 +233,7 @@ impl Society {
     fn known_at_work(&self, l: Place, hand: Id, victim: Id) -> Known {
         let given = |i: Id| self.people.get(i as usize).filter(|_| i != 0).map(|q| q.given.clone());
         let mut k = Known::new().with("day", part_of_day(self.clock.hour())).with("today", crate::time::DAYS[self.clock.weekday()]).maybe("you", given(hand)).maybe("name", given(victim));
+        if victim != 0 { for (w, p) in ["they", "them", "their"].into_iter().zip(super::desk::pronouns(self.p(victim))) { k.set(w, p); } }
         let Some(m) = self.works.mills.at(l) else { return k };
         if let Some(t) = m.lots.iter().rev().find(|t| t.who == victim && victim != 0) { k.set("no", t.no.to_string()); }
         if let Some(tok) = m.token_of(victim) {
@@ -257,19 +267,21 @@ impl Society {
             let kept = self.works.mills.at(l).and_then(|m| m.token_of(s.victim).and_then(|t| m.works.flow.get(t))).is_some_and(|t| matches!(t.at, Where::Kept(..)));
             about = if kept && r.chance(0.45) { "wall" } else if plate { "plate" } else { "cube" };
         }
+        // (what is said at a machine of the row that nobody works is said by whoever stands next door)
+        let hands = if s.hands == 0 && s.who == Voice::Staff && s.st != NO { self.stands_next_door(l, g.posts[s.st as usize].id) } else { s.hands };
         let (who, temper, sets, k, to, loud): (Id, Temper, Vec<&[Line]>, Known, Id, f32) = match s.who {
             Voice::Victim if up(s.victim) => {
                 let to = match s.about { "begs" | "word" | "offer" => if a.guest != 0 { a.guest } else { a.hand }, "next" => a.near[1].max(if a.near[1] == 0 { a.near[0] } else { 0 }), "friend" | "names" => inside.as_ref().map_or(0, |i| i.friend), _ => 0 };
                 let gone = inside.as_ref().map_or(0.0, |i| i.gone);
-                (s.victim, manner(self.p(s.victim), inside.as_ref()), if flat { vec![own, PRESSED] } else if head { vec![own, RIDING, SHELVED] } else { vec![own, HANGING] }, self.known_there(l, s.victim, &a, s.hands), to, (0.52 - 0.22 * gone) * if flat { 0.6 } else { 1.0 })
+                (s.victim, manner(self.p(s.victim), inside.as_ref()), if flat { vec![own, PRESSED] } else if head { vec![own, RIDING, SHELVED] } else { vec![own, HANGING, ROW] }, self.known_there(l, s.victim, &a, s.hands).maybe("whose", if s.thing.is_some() { self.dearest_thing(l, s.victim).map(|h| self.whose_that_was(s.victim, &h.0.it)).filter(|i| *i != 0).map(|i| self.p(i).given.clone()) } else { None }), to, (0.52 - 0.22 * gone) * if flat { 0.6 } else { 1.0 })
             }
-            Voice::Staff if up(s.hands) => {
+            Voice::Staff if up(hands) => {
                 let m = self.works.mills.at(l)?;
                 // (whoever is built into the thing and runs it has a way of their own as well)
-                let t = m.hand(s.hands).map_or_else(|| super::crew::takes_to_it(self.p(s.hands)).0.temper(), |h| h.ways.bent.temper());
-                let to = match s.about { "mates" | "bet" | "won" => m.hand(s.hands).map_or(0, |h| h.ways.mate), "you" | "regular" | "thief" | "freer" => a.guest.max(m.guests.iter().find(|g| g.there).map_or(0, |g| g.who)), _ => s.victim };
+                let t = m.hand(hands).map_or_else(|| super::crew::takes_to_it(self.p(hands)).0.temper(), |h| h.ways.bent.temper());
+                let to = match s.about { "mates" | "bet" | "won" => m.hand(hands).map_or(0, |h| h.ways.mate), "you" | "regular" | "thief" | "freer" => a.guest.max(m.guests.iter().find(|g| g.there).map_or(0, |g| g.who)), _ => s.victim };
                 let soft = matches!(s.about, "gills" | "loosens") || t == Temper::Soft;
-                (s.hands, t, vec![own, CREW], self.at_the_gate(l, g, s.st, self.known_at_work(l, s.hands, s.victim)), to, if soft { 0.22 } else if t == Temper::Keen { 0.62 } else { 0.48 })
+                (hands, t, vec![own, CREW], self.at_the_gate(l, g, s.st, self.known_at_work(l, hands, s.victim)), to, if soft { 0.22 } else if t == Temper::Keen { 0.62 } else { 0.48 })
             }
             Voice::Head => {
                 let id = self.works.mills.at(l)?.built.iter().filter(|b| b.0 == s.st).map(|b| b.2).find(|i| up(*i))?;
@@ -282,13 +294,15 @@ impl Society {
                 (id, manner(self.p(id), m.inside(id)), vec![own, HANGING], self.known_there(l, id, &a, s.hands), s.victim, 0.45)
             }
             Voice::Watcher => {
-                // (whoever hangs at the gate, and looks in; if there is nobody it is not said)
-                let id = self.whoever_is_next(l, g, s.st).filter(|i| up(*i) && *i != s.victim)?;
+                // (whoever hangs at the gate, and looks in; if there is nobody it is not said. And when a thing is held up before all of them it is a matter for whoever it was taken from)
+                let id = if s.st != NO && g.posts[s.st as usize].id == "broker" { self.whoever_has_to_say(l, g, s.victim, &up)? } else { self.whoever_is_next(l, g, s.st).filter(|i| up(*i) && *i != s.victim)? };
                 let m = self.works.mills.at(l)?;
                 (id, manner(self.p(id), m.inside(id)), vec![own], self.known_there(l, id, &a, s.hands), 0, 0.40)
             }
             _ => return None,
         };
+        // (whoever speaks of a thing knows what it is called)
+        let k = k.maybe("thing", s.thing.clone());
         let ear = &self.works.mills.ear;
         let t = pick(&sets, if matches!(s.who, Voice::Second | Voice::Watcher) && !has(&sets, s.who, about) { Voice::Victim } else { s.who }, about, temper, &k, &|t| ear.had(t), &mut r)?;
         self.works.mills.ear.keep(&t);
@@ -368,6 +382,14 @@ impl Society {
             Where::Kept(..) => "You have been put away: on a shelf with others, in rows, by price. ".into(),
             Where::Floor => String::new(),
         };
+        // ---- what they had with them, and have not any more; or have still, for another minute
+        if !flat {
+            if let Some(i) = i.filter(|i| !i.lost.is_empty()) { o += &format!("Everything that you had with you has been taken off you, very politely, one thing after the other: {}. Your hands go to your pockets, and there is nothing in them. ", listed(&i.lost.iter().take(4).map(|x| x.what.as_str()).collect::<Vec<_>>())); }
+            else if matches!(t.at, Where::On(w) if g.ways[w as usize].kind == bloom_mill::flow::Kind::Plate) {
+                o += "You stand on a small round plate that takes you along, one behind the other, out over the shaft, and you can see that the ones before you have everything taken out of their pockets. ";
+                if let Some((h, _)) = self.dearest_thing(l, id) { o += &format!("What you mind most is {}. ", super::belongings::the(&h.it)); }
+            }
+        }
         if let Some(i) = i {
             if a.rounds >= 2 { o += &format!("You have been round {} times. ", times(a.rounds as u32)); }
             if let Some(n) = i.next().filter(|_| !matches!(t.at, Where::In(_)) && !flat) { o += &if i.sure > 0.9 { format!("What comes next for you is {n}, and you can see it from here. ") } else { format!("You think that what comes next is {n}. Somebody said so, or you have seen others go in. ") }; }
@@ -439,6 +461,7 @@ impl Society {
         if m.neck > 0.15 { o += "You cannot bear a hand near the back of your neck. "; }
         if m.chain > 0.15 { o += "A chain, or two clicks, and you stop in the middle of a word. "; }
         if m.heat > 0.15 { o += "You do not stand near a fire. "; }
+        if m.pocket > 0.15 { if let Some(x) = m.lost.first() { o += &format!("Your hand still goes to the pocket where {x} was. "); } }
         if !m.names.is_empty() { o += &format!("You know the names of {} who hung beside you: {}. You say them over, so that they are somewhere. ", times(m.names.len() as u32), listed(&m.names.iter().take(5).map(|n| n.1.as_str()).collect::<Vec<_>>())); }
         if m.by != 0 { o += &format!("It was {} who signed. ", self.name(m.by)); }
         if m.thanks != 0 { o += &format!("It was {} who got you out. ", self.name(m.thanks)); }
@@ -463,6 +486,7 @@ impl Stage {
         let Some(l) = self.soc.works.mills.watched else {
             if !self.soc.works.mills.said.is_empty() { self.soc.works.mills.said.clear(); }
             self.soc.works.mills.ear.drops.clear();
+            for (_, s) in std::mem::take(&mut self.soc.works.mills.ear.thrown) { if let Some(l) = self.soc.works.mills.all.first().map(|m| m.0) { self.soc.is_scrap(l, &s); } }
             return;
         };
         let Some(g) = self.soc.works.mills.plans.get(&l).cloned() else { return };
@@ -471,6 +495,8 @@ impl Stage {
         self.what_is_said_there(l, &g);
         self.whoever_only_looks(l, dt);
         self.who_is_loose(l, &g);
+        self.what_is_thrown_down(l);
+        self.who_hears_it(l);
         self.at_the_levers(l, &g, dt);
     }
     /// The player, and anybody else who does not work there and is on a gallery.
@@ -572,10 +598,27 @@ impl Stage {
             let back = -crate::life::live::dir_of(yaw);
             let behind = self.near(pos, 1.25).any(|s| s.id != id && !s.head && { let d = s.pos - pos; d.length() > 0.2 && d.normalize_or_zero().dot(back) > 0.55 });
             let heard = noise.iter().any(|n| (*n - eye).length() < 9.0);
-            let about = if behind && r.chance(1.6 * m.neck * dt) { "neck" } else if heard && r.chance(0.5 * m.chain) { "chain" } else { continue };
-            let Some(t) = pick(&[AFTER], Voice::Victim, about, manner(self.soc.p(id), None), &Known::new(), &|t| self.soc.works.mills.ear.had(t), &mut r) else { continue };
+            // (what they had with them that morning is in their hand again: somebody has looked for it, and has found it, and has brought it)
+            if let Some(x) = m.lost.iter().find(|x| Society::has_again(self.soc.p(id), x)).cloned() {
+                if let Some(m) = self.soc.p_mut(id).droid.as_deref_mut().and_then(|d| d.marks.as_deref_mut()) { m.lost.retain(|y| *y != x); m.pocket = if m.lost.is_empty() { 0.0 } else { m.pocket * 0.5 }; }
+                self.soc.has_been_brought(id, &x);
+                let Some(t) = pick(&[AFTER], Voice::Victim, "again", manner(self.soc.p(id), None), &Known::new().with("thing", x), &|_| false, &mut r) else { continue };
+                let t = voice(t, self.soc.p(id), &mut r);
+                if let Some(a) = self.get_mut(id) { a.play(crate::anim::clip::Act::SeeHand, 2.8); a.feel("joy", 0.5); }
+                self.says_there(id, 0, t, 0.4);
+                continue;
+            }
+            let about = if behind && r.chance(1.6 * m.neck * dt) { "neck" } else if heard && r.chance(0.5 * m.chain) { "chain" } else if r.chance(m.pocket * dt / 45.0) { "pocket" } else { continue };
+            let k = Known::new().maybe("thing", m.lost.first().cloned());
+            let Some(t) = pick(&[AFTER], Voice::Victim, about, manner(self.soc.p(id), None), &k, &|t| self.soc.works.mills.ear.had(t), &mut r) else { continue };
             self.soc.works.mills.ear.keep(&t);
             let t = voice(t, self.soc.p(id), &mut r);
+            // (a hand goes to where something was, and comes back with nothing in it)
+            if about == "pocket" {
+                if let Some(a) = self.get_mut(id) { a.play(crate::anim::clip::Act::SeeHand, 2.2); a.feel("sadness", 0.15 * m.pocket); }
+                self.says_there(id, 0, t, 0.3);
+                continue;
+            }
             let k = if about == "neck" { m.neck } else { m.chain };
             if let Some(a) = self.get_mut(id) {
                 a.feel("fear", 0.35 + 0.4 * k);
@@ -596,14 +639,14 @@ pub(in crate::life) fn is_anybody(it: &It) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::words::BROUGHT;
+    use super::super::words::{BROUGHT, SORTED};
     use super::*;
 
-    const ALL: [&[Line]; 9] = [HANGING, RIDING, PRESSED, SHELVED, AFTER, CREW, OWNERS, BROUGHT, KEEPERS];
+    const ALL: [&[Line]; 11] = [HANGING, ROW, SORTED, RIDING, PRESSED, SHELVED, AFTER, CREW, OWNERS, BROUGHT, KEEPERS];
     fn known() -> Known {
         let mut k = Known::new();
-        for s in ["name", "you", "other", "dear"] { k.set(s, "Winifred"); }
-        for (s, w) in [("no", "4711"), ("bay", "the collar"), ("n", "three"), ("know", "the baker has a second set of books"), ("part", "arm"), ("hook", "nine"), ("day", "morning"), ("today", "Moonday"), ("they", "she"), ("them", "her"), ("their", "her"), ("state", "one arm, no legs, awake"), ("when", "yesterday, at four"), ("others", "Bess, Rusty and somebody who would not say"), ("long", "eleven years")] { k.set(s, w); }
+        for s in ["name", "you", "other", "dear", "whose"] { k.set(s, "Winifred"); }
+        for (s, w) in [("thing", "the locket"), ("things", "A locket: in the Store."), ("no", "4711"), ("bay", "the collar"), ("n", "three"), ("know", "the baker has a second set of books"), ("part", "arm"), ("hook", "nine"), ("day", "morning"), ("today", "Moonday"), ("they", "she"), ("them", "her"), ("their", "her"), ("state", "one arm, no legs, awake"), ("when", "yesterday, at four"), ("others", "Bess, Rusty and somebody who would not say"), ("long", "eleven years")] { k.set(s, w); }
         k
     }
 

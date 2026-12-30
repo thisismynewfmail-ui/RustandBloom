@@ -142,6 +142,7 @@ pub mod neat;
 pub mod tarnish;
 pub mod gilt;
 pub mod union;
+pub mod great;
 
 const NO: &[Slot] = &[];
 macro_rules! table {
@@ -1970,4 +1971,9 @@ table! {
     "calling card" Charm string::calling_card, [Crossbow], [Verrier 0.8], 0, (cool 0.02);
     "house number" Charm string::house_number, [Bow], [Nobody 0.7], 0, (cool 0.02);
     "spare jar" Under string::spare_jar, [Flamer Emitter], [Sethar 0.7], 0, (reload 0.8, weight 1.05);
+    // ---- the great works: of somebody, and to order
+    "handle bound for one" Frame great::bound_handle, [Whip], [Works 1.0], 0, ();
+    "ball of a shoulder" Stock great::shoulder_ball, [Whip], [Works 1.0], 0, ();
+    "fourteen bones" Barrel great::backbone, [Whip], [Works 1.0], 0, (reach 1.158);
+    "fourteen great bones" Barrel great::great_backbone, [Whip], [Works 1.0], 0, (damage 1.375, pace 1.263, reach 1.158, weight 2.4);
 }

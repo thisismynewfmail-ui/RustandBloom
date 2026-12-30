@@ -63,6 +63,7 @@ var goods := {}
 var shown := {}  # eased meters
 var words := ""
 var phone := false
+var within := ""  # what they have been made into: then there is nobody to be seen, and what one can do is talk
 var asks := []  # what they have put to us
 var hand := {}  # work of theirs we have finished
 var log := []
@@ -91,10 +92,13 @@ func begin(o: Dictionary) -> void:
 	if who.is_empty():
 		close.call_deferred()
 		return
+	within = who.get("within", "")
 	world.hold(id, true)
+	var wire := phone
+	phone = phone or within != ""
 	_look()
 	if phone or "Talk" in _verbs:
-		talk = world.talk_open(id, phone)
+		talk = world.talk_open(id, wire)
 	_fetch(true)
 	if o.has("trade"):
 		_counter_open("trade")
@@ -273,7 +277,7 @@ func paint() -> void:
 	var r := UI.snap(_box())
 	hot("window", r, Callable())
 	var angry: bool = talk.get("hostile", false) or not who["alive"]
-	UI.window(self, r, "Call" if phone else "Talk", "handset" if phone else "talk", "lamp_red" if angry else ("lamp_ice" if talk.get("waiting", false) or _musing else "lamp_green"), 0.86 + 0.14 * sin(age * 2.1))
+	UI.window(self, r, "Call" if phone and within == "" else "Talk", "handset" if phone and within == "" else "talk", "lamp_red" if angry else ("lamp_ice" if talk.get("waiting", false) or _musing else "lamp_green"), 0.86 + 0.14 * sin(age * 2.1))
 	shut_key("shut", r, close, "Leave it there")
 	var p := _page()
 	_name(Rect2(p.position - Vector2(0, 46), Vector2(p.size.x, 40)), angry)
@@ -922,6 +926,8 @@ func _ware(c: Rect2, s: Dictionary, k: String, mine: bool) -> void:
 		word = "%s ¤%.2f%s." % ["They give" if mine else "They want", one, " each, ¤%.2f for the lot" % (one * s["n"]) if s["n"] > 1 else ""]
 		if not ok:
 			word += " They have not got it." if mine else " You have not got it."
+		# (whoever has an eye on their wrist hears it click: `Stage::clicks`)
+		word += ["", " It clicks once on your wrist: let it go." if mine else " It clicks once on your wrist: take it.", " It clicks twice on your wrist: %s it." % ("keep" if mine else "leave"), " It clicks three times on your wrist: that is not what they say it is."][int(s.get("click", 0))]
 	_card = [s, word]
 
 

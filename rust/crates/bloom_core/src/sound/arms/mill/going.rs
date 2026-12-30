@@ -405,6 +405,20 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.aside(-18.5)
         }
         // a flame as large as a hand, blue, for hours
+        // a tray of coals: they hold their breath, tick as they fall in on themselves, and draw it again
+        "coals" => {
+            let mut a = r(5.5);
+            for _ in 0..15 { let q = v(0.0, 5.4); a.struck(q, v(1650.0, 3400.0), 0.05, TIN, 0.0001, v(0.10, 0.45)); }
+            for _ in 0..22 { a.tear(v(0.0, 5.4), v(3800.0, 6800.0), 2400.0, 0.8, 0.0002, v(0.001, 0.003), v(0.08, 0.5)); }
+            let mut a = a.folded(5.5);
+            let mut b = t(5.5);
+            b.draught(165.0, 0.9, 0.62, (0.1818, 0.55));
+            b.draught(880.0, 0.7, 0.22, (0.1818, 0.60));
+            b.draught(3900.0, 0.7, 0.07, (0.3636, 0.5));
+            b.restless(13.0, 0.35);
+            a.lay(&b, 0.0, 1.0);
+            a.round(-23.0)
+        }
         "gasring" => {
             let mut a = t(3.0);
             a.draught(520.0, 0.5, 0.30, (1.3, 0.2));
@@ -708,6 +722,63 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
         }
         // one length of a neck out of the other, on a rack with fine teeth
         "neck" => { let mut a = r(1.76); for i in 0..44 { a.struck(1.76 * i as f32 / 44.0, 1360.0 + 45.0 * (i % 4) as f32, 0.30, TIN, 0.0002, if i % 11 == 0 { 0.55 } else { 0.24 }); } let mut a = a.folded(1.76); a.turns(284.1, 0.4, 0.16, (25.0, 0.30), (25.0, 0.010)); a.turns(852.3, 0.2, 0.05, (25.0, 0.4), OFF); a.draught(3600.0, 0.5, 0.05, (1.14, 0.4)); a.cased_round(0.30, 0.45); a.round(-23.5) }
+        // eleven times a second, under somebody's soles, and everything they have with them has something to say to it
+        "tremble" => {
+            let mut a = r(2.2);
+            for i in 0..24 { let q = 2.2 * i as f32 / 24.0; a.thump(q, 96.0, 56.0, 0.012, 0.026, if i % 2 == 0 { 1.0 } else { 0.70 }); a.struck(q + 0.012, 236.0 + 9.0 * (i % 5) as f32, 0.22, PLATE, 0.0012, 0.42); a.struck(q + 0.046, 610.0 + 35.0 * (i % 3) as f32, 0.5, WOOD, 0.0005, 0.34); }
+            for i in 0..46 { a.struck(v(0.0, 2.18), v(1300.0, 3700.0), 0.30, if i % 2 == 0 { LINK } else { BRASS }, 0.0002, v(0.05, 0.30)); }
+            let mut a = a.folded(2.2);
+            a.turns(87.3, 0.7, 0.16, (10.909, 0.5), (10.909, 0.010));
+            a.cased_round(1.40, 0.50);
+            a.round(-17.5)
+        }
+        // three hundred of them on three rings, and none of them is hers
+        "keys" => {
+            let mut a = r(3.3);
+            for i in 0..84 { a.struck(v(0.0, 3.28), v(2100.0, 5400.0), v(0.15, 0.55), if i % 2 == 0 { BRASS } else { STEEL }, 0.00010, v(0.06, 0.45)); }
+            for i in 0..12 { a.struck(3.3 * i as f32 / 12.0, 1240.0, 0.25, TIN, 0.0002, 0.30); }
+            let mut a = a.folded(3.3);
+            a.turns(148.0, 0.4, 0.05, (3.636, 0.3), OFF);
+            a.draught(5200.0, 0.7, 0.04, (3.636, 0.5));
+            a.round(-25.0)
+        }
+        // to and fro, and what does not go through the holes goes round
+        "riddle" => {
+            let mut a = r(2.4);
+            for i in 0..8 {
+                let q = 0.3 * i as f32;
+                a.air(q, &[(0.0, 1300.0), (0.13, 2700.0), (0.27, 1500.0)], 0.7, &[(0.0, 0.0), (0.10, 0.60), (0.28, 0.0)]);
+                a.struck(q + 0.008, 282.0 + 22.0 * (i % 2) as f32, 1.0, WOOD, 0.0009, 0.8);
+                for n in 0..6 { a.struck(q + v(0.02, 0.27), v(620.0, 2500.0), 0.25, [TIN, BRASS, LINK][n % 3], 0.0004, v(0.12, 0.55)); }
+            }
+            let mut a = a.folded(2.4);
+            a.draught(3600.0, 0.8, 0.05, (3.333, 0.7));
+            a.round(-20.0)
+        }
+        // three watches, and no two of them agree. It has them where others have a heart
+        "watches" => { let mut a = r(3.0); for (n, f, w) in [(15, 2650.0, 0.55), (12, 1900.0, 0.45), (18, 3300.0, 0.30)] { for i in 0..n { let q = 0.01 + 3.0 * i as f32 / n as f32; a.struck(q, f * if i % 2 == 0 { 1.0 } else { 0.94 }, 0.22, BRASS, 0.00006, w); a.tic(q, 0.75, w * 0.35); } } a.folded(3.0).round(-26.5) }
+        // a stage of planks goes round on iron rollers: a joint in the ring under it, and one of the rollers is not quite round
+        "turntable" => {
+            let mut a = r(4.4);
+            for i in 0..8 { let q = 0.55 * i as f32; a.struck(q, if i % 4 == 1 { 176.0 } else { 204.0 }, 0.9, CAST, 0.0018, if i % 4 == 1 { 0.75 } else { 0.35 }); a.thump(q, 92.0, 56.0, 0.014, 0.040, 0.55); }
+            for q in [0.90f32, 3.10] { a.creak(q, &[(0.0, 24.0), (0.5, 41.0), (0.8, 20.0)], 310.0, 1.1, WOOD, 0.5, &[(0.0, 0.0), (0.2, 0.34), (0.7, 0.20), (0.85, 0.0)]); }
+            let mut a = a.folded(4.4);
+            a.draught(118.0, 0.8, 0.42, (1.8, 0.25));
+            a.draught(420.0, 0.7, 0.10, (1.8, 0.4));
+            a.cased_round(1.60, 0.60);
+            a.aside(-20.5)
+        }
+        // rain on a small roof of tin over a step: each drop by itself, and a gutter that is full
+        "rainpane" => {
+            let mut a = r(4.0);
+            for _ in 0..230 { a.struck(v(0.0, 3.98), v(1250.0, 2900.0), 0.10, TIN, 0.00016, v(0.05, 0.34)); }
+            for _ in 0..16 { let f = v(520.0, 900.0); a.blob(v(0.0, 3.9), 0.030, f, f * 1.9, v(0.25, 0.6)); }
+            let mut a = a.folded(4.0);
+            a.draught(4200.0, 0.9, 0.20, (0.5, 0.2));
+            a.draught(900.0, 0.8, 0.07, (0.5, 0.3));
+            a.restless(6.0, 0.15);
+            a.round(-21.0)
+        }
         _ => return None,
     })
 }

@@ -9,9 +9,10 @@
 //! another ([`Score::take`], [`Score::give`]); what flies, drips and glows ([`Score::fx`]); and cues ([`Cue`]): the moments at which something
 //! is heard, or really done to somebody by the game.
 
-use crate::body::{Body, Crush, Feeling, Held, Mask, Part, J};
+use crate::body::{Ask, Bend, Body, Crush, Feeling, Gait, Goes, Held, Mask, Part, HANGS, J};
 use crate::dice::{stir, Dice};
 use crate::kit::Id;
+use crate::peel::Plate;
 use crate::rig::{Frame, Heeds, Pose, Reach, Rests, Rig, Spot, Way};
 use glam::{Quat, Vec3};
 
@@ -43,6 +44,8 @@ pub enum Ease {
     Drop,
     /// It gives up half way: stops there from so many hundredths of its time to so many, and is then driven through the rest by something stronger.
     Driven(u8, u8),
+    /// From the one side to the other, as a pendulum goes: slowest at both ends, and nothing pushes it.
+    Sway,
 }
 impl Ease {
     pub fn at(self, x: f32) -> f32 {
@@ -59,6 +62,7 @@ impl Ease {
             Ease::Oil => { let r = 0.12; let v = 1.0 / (1.0 - r); if x < r { v * x * x / (2.0 * r) } else if x > 1.0 - r { 1.0 - v * (1.0 - x) * (1.0 - x) / (2.0 * r) } else { v * (x - r * 0.5) } }
             Ease::Notch(n) => { let n = n.max(1) as f32; let i = (x * n).floor().min(n - 1.0); let u = x * n - i; (i + soft((u / 0.45).min(1.0))) / n }
             Ease::Drop => x * x,
+            Ease::Sway => 0.5 - 0.5 * (x * std::f32::consts::PI).cos(),
             Ease::Driven(a, b) => { let (a, b) = (a.clamp(5, 80) as f32 / 100.0, b.clamp(6, 95) as f32 / 100.0); if x < a { soft(x / a) * 0.5 } else if x < b { 0.5 } else { 0.5 + 0.5 * Ease::Hit.at((x - b) / (1.0 - b)) } }
         }
     }
@@ -211,10 +215,12 @@ pub enum Deed {
     /// a part is drawn apart from them on its wires, and is the n-th thing from now on, but it is still theirs: it feels and does what they want, and can be put back
     /// ([`Deed::Fit`]) or taken for good ([`Deed::Off`], the same number). It bends as if it were on; all of it stands where the thing does
     Loose(Part, u8),
+    /// the n-th of the things they had about them (`Job::things`) is not theirs any more: from now on it is wherever the score has it. 255: whatever there is left of them, all at once
+    Take(u8),
 }
 /// Who may say something at that moment, and about what: the game finds the words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Voice { Victim, Staff, Head, Watcher, /** whoever is being made out of the one who is in it */ Second }
+pub enum Voice { Victim, Staff, Head, Watcher, /** whoever is being made out of the one who is in it */ Second, /** whoever has signed for the one who is in it, and has come, and stands there */ Owner }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum What {
@@ -320,7 +326,74 @@ struct HoldPart {
     fist: [Vec<(f32, f32, Option<f32>)>; 2],
     numb: Vec<(f32, Part, bool)>,
     floor: Vec<(f32, Option<Spot>)>,
+    /// their arms, joint by joint
+    bent: [BentPart; 2],
+    palm: [Vec<(f32, f32, Option<Vec3>)>; 2],
+    sits: Track,
+    /// where their head is that is not on them any more, from the first of these on; and up to when
+    apart: Vec<Key<Lay>>,
+    joined: f32,
+    goes: Option<Box<GoPart>>,
+    has: Vec<(f32, u8)>,
+    /// what is wanted of them, and from when on so much play there is in what has their wrists and ankles
+    asks: Vec<(f32, Ask)>,
+    play: Vec<(f32, [f32; 4])>,
 }
+/// How an arm is bent: elbow, wrist, fingers, thumb, each by itself, and each only from its first word on.
+#[derive(Clone, Debug, Default)]
+struct BentPart([Vec<(f32, f32, Option<f32>, Ease)>; 4]);
+impl BentPart {
+    fn at(&self, t: f32) -> Bend {
+        std::array::from_fn(|j| {
+            let v = &self.0[j];
+            let k = v.partition_point(|q| q.0 <= t);
+            let (t0, long, to, e) = *v.get(k.checked_sub(1)?)?;
+            // (it sets out from where it had got to; and the first time from how such a hand hangs)
+            let was = if k > 1 { let (a, l, v1, e1) = v[k - 2]; let from = if k > 2 { v[k - 3].2 } else { None }.unwrap_or(HANGS[j]); v1.map(|b| from + (b - from) * e1.at((t0 - a) / l.max(1e-3))) } else { None }.unwrap_or(HANGS[j]);
+            let u = (t - t0) / long.max(1e-3);
+            match to { Some(b) => Some(was + (b - was) * e.at(u)), None if u < 1.0 => Some(was + (HANGS[j] - was) * e.at(u)), None => None }
+        })
+    }
+    fn sorted(&mut self) {
+        for v in &mut self.0 { v.sort_by(|a, b| a.0.total_cmp(&b.0)); }
+    }
+}
+/// Somebody who goes by themselves.
+#[derive(Clone, Debug)]
+struct GoPart {
+    gait: Gait,
+    tall: f32,
+    at: Vec<Key<Lay>>,
+    speed: Track,
+    sits: Track,
+    falls: Track,
+    until: f32,
+    /// how many strides they have made by then, every tenth of a second (put in order by [`Score::done`])
+    strides: Vec<f32>,
+}
+impl GoPart {
+    const STEP: f32 = 0.1;
+    fn strides_at(&self, t: f32) -> f32 {
+        let x = (t - self.at[0].t).max(0.0) / Self::STEP;
+        let i = x.floor() as usize;
+        match (self.strides.get(i), self.strides.get(i + 1)) { (Some(a), Some(b)) => a + (b - a) * (x - i as f32), _ => self.strides.last().copied().unwrap_or(0.0) }
+    }
+}
+/// How much of a limb a thing is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Share {
+    #[default]
+    All,
+    /// from the joint in the middle on: forearm and hand
+    Lower,
+    /// as far as that joint
+    Upper,
+    /// a hand's breadth over the wrist, and the hand
+    Hand,
+}
+/// Whose arm is meant: one that is on somebody (which of those in it; 0 their left, 1 their right), or was until the machine took it; or one that lay there by itself from the beginning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Limb { On(u8, usize), Thing(u8) }
 /// What is done to a face, thread by thread; each has hold of it only from its first word on, and until it is told to let go.
 #[derive(Clone, Debug, Default)]
 struct MaskPart {
@@ -360,6 +433,13 @@ pub struct Score {
     cords: Vec<(usize, CordPart)>,
     things: Vec<ThingPart>,
     loose: Vec<(u8, Part)>,
+    /// arms that lay there by themselves, and how they are bent; things that are only some of a limb; and which of the things is what is being made
+    bends: Vec<(u8, BentPart)>,
+    shares: Vec<(u8, Share)>,
+    rests: Vec<(u8, u8)>,
+    /// things that are a plate of whoever is in it
+    plates: Vec<(u8, Plate)>,
+    pub work: Option<u8>,
     holds: Vec<HoldPart>,
     pub fx: Vec<Emit>,
     pub hums: Vec<Hum>,
@@ -368,7 +448,7 @@ pub struct Score {
 
 impl Score {
     pub fn new(rig: &Rig, seed: u64) -> Score {
-        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], rides: vec![], cords: vec![], things: vec![], loose: vec![], holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
+        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], rides: vec![], cords: vec![], things: vec![], loose: vec![], bends: vec![], shares: vec![], rests: vec![], plates: vec![], work: None, holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
         for (p, a) in s.arms.iter_mut().zip(&rig.arms) {
             let on = rig.bones[a.foot as usize].on;
             let x = rig.bones[a.foot as usize].rest;
@@ -468,6 +548,10 @@ impl Score {
         self.until(t + long);
         t + long
     }
+    /// Where it was told to be last, if it was told anything: a place, and how it is turned there.
+    pub fn rode_to(&self, b: Id) -> Option<(Spot, Quat)> {
+        self.rides.iter().find(|r| r.0 == b).and_then(|r| r.1.last()).map(|k| (k.v.at, k.v.turn))
+    }
     /// Back to its joint, as it was made.
     pub fn returns(&mut self, rig: &Rig, b: Id, t: f32, long: f32, e: Ease, arc: [f32; 3]) -> f32 {
         let q = &rig.bones[b as usize];
@@ -560,6 +644,10 @@ impl Score {
     pub fn shake(&mut self, h: &Hand, long: f32, much: f32, rate: f32) {
         self.shakes.push(Shake { arm: h.arm, t: h.t, long, much, rate });
     }
+    /// How far round it holds its tool since it was told so last.
+    pub fn rolled_to(&self, arm: usize) -> f32 {
+        self.arms[arm].roll.0.last().map_or(0.0, |k| k.v)
+    }
     /// Everybody waits for the slowest.
     pub fn meet(&mut self, h: &mut [&mut Hand]) -> f32 {
         let t = h.iter().map(|h| h.t).fold(0.0, f32::max);
@@ -604,6 +692,88 @@ impl Score {
     }
     pub fn things(&self) -> usize {
         self.things.len()
+    }
+    /// What is being made here lies there as it begins: the game knows what it is and draws it as far as it has got (and as far as the next [`Deed::Serve`] takes it). It lies as a limb does:
+    /// the joint its first part was on by is at that place, and the part goes from there along -y of it. Says which thing it is.
+    pub fn making(&mut self, at: Spot, turn: Quat) -> u8 {
+        let i = self.thing(at, turn);
+        self.work = Some(i);
+        i
+    }
+    /// Only so much of the limb is that thing. (Then its place is that of the joint where it begins: the elbow for [`Share::Lower`], the wrist for [`Share::Hand`].)
+    pub fn share(&mut self, i: u8, s: Share) {
+        self.shares.push((i, s));
+    }
+    /// That thing is what is left of the limb another was cut from: it comes into the world when the other does.
+    pub fn rest_of(&mut self, i: u8, of: u8) {
+        self.rests.push((i, of));
+        self.share(i, Share::Upper);
+    }
+    /// A plate of whoever is in it: on them, where it always was, until it is peeled off ([`Score::peels`]), and from then on a thing like another. Its place is that of its middle, its outside looks
+    /// to -z of it ([`Plate::stands`]). `tall`: how tall they are. Says which thing it is.
+    pub fn plate(&mut self, p: Plate, tall: f32) -> u8 {
+        let x = p.stands(tall);
+        let i = self.thing(Spot::Limb(p.joint(), x.translation.into()), p.turn());
+        self.plates.push((i, p));
+        i
+    }
+    /// Which plate that thing is, if it is one.
+    pub fn plate_of(&self, i: u8) -> Option<Plate> {
+        self.plates.iter().find(|q| q.0 == i).map(|q| q.1)
+    }
+    /// It comes away from them: the shell of that part is the n-th thing from this second on, and what was under it is bare.
+    pub fn peels(&mut self, t: f32, i: u8) {
+        if let Some(p) = self.plate_of(i) { self.deed(t, Deed::Peel(p.of())); }
+    }
+    /// The plates that have come off them by then.
+    pub fn peeled(&self, t: f32) -> Vec<Plate> {
+        self.plates.iter().map(|q| q.1).filter(|p| self.cues.iter().any(|c| c.t <= t && c.what == What::Deed(Deed::Peel(p.of())))).collect()
+    }
+    pub fn share_of(&self, i: u8) -> Share {
+        self.shares.iter().find(|q| q.0 == i).map_or(Share::All, |q| q.1)
+    }
+
+    // ------------------------------------------------------------- arms that are bent, joint by joint
+
+    /// One joint of an arm (`body::ELBOW`, `WRIST`, `FINGERS`, `THUMB`) goes to so many degrees and stays there, whatever becomes of the arm: when it comes off, and when the score is over
+    /// ([`Score::pose_left`]). `None`: it is left to whoever's it is. (An elbow bends as it must while the wrist is held.)
+    #[allow(clippy::too_many_arguments)]
+    pub fn bends(&mut self, whose: Limb, joint: usize, t: f32, long: f32, deg: Option<f32>, e: Ease) -> f32 {
+        let part = match whose {
+            Limb::On(who, side) => { let Some(h) = self.holds.get_mut(who as usize) else { return t + long }; &mut h.bent[side] }
+            Limb::Thing(i) => { let k = self.bends.iter().position(|b| b.0 == i).unwrap_or_else(|| { self.bends.push((i, BentPart::default())); self.bends.len() - 1 }); &mut self.bends[k].1 }
+        };
+        part.0[joint].push((t, long, deg, e));
+        self.until(t + long);
+        t + long
+    }
+    /// A hand shuts, or opens: all four fingers and the thumb after them.
+    pub fn shuts(&mut self, whose: Limb, t: f32, long: f32, fingers: f32, thumb: f32, e: Ease) -> f32 {
+        self.bends(whose, crate::body::FINGERS, t, long * 0.85, Some(fingers), e);
+        self.bends(whose, crate::body::THUMB, t + long * 0.25, long * 0.75, Some(thumb), e)
+    }
+    /// How an arm is bent just then, as far as anybody has said so.
+    pub fn bent(&self, whose: Limb, t: f32) -> Bend {
+        match whose {
+            Limb::On(who, side) => self.holds.get(who as usize).map_or([None; 4], |h| h.bent[side].at(t)),
+            Limb::Thing(i) => self.bends.iter().find(|b| b.0 == i).map_or([None; 4], |b| b.1.at(t)),
+        }
+    }
+    /// Which arm the n-th thing is, if it is one: whoever's it was until it came off, and otherwise its own.
+    pub fn limb_of(&self, i: u8) -> Option<Limb> {
+        if let Some(l) = self.loose.iter().find(|l| l.0 == i) { return l.1.arm().then_some(Limb::Thing(i)); }
+        self.cues.iter().find_map(|c| match c.what { What::Deed(Deed::Off(p, k) | Deed::Loose(p, k)) if k == i && p.arm() => Some(Limb::On(0, (p == Part::ArmR) as usize)), _ => None })
+    }
+    /// How their two arms are bent when all of it is over, in whole degrees: what the game writes down of a hand that holds on to something for good. Theirs, or those that lay there.
+    pub fn pose_left(&self) -> [[i16; 4]; 2] {
+        let mut out = [[0i16; 4]; 2];
+        for (side, o) in out.iter_mut().enumerate() {
+            let own = self.bent(Limb::On(0, side), self.long);
+            let part = [Part::ArmL, Part::ArmR][side];
+            let lay = self.loose.iter().find(|l| l.1 == part).map_or([None; 4], |l| self.bent(Limb::Thing(l.0), self.long));
+            for j in 0..4 { o[j] = own[j].or(lay[j]).unwrap_or(0.0).round() as i16; }
+        }
+        out
     }
     /// It is not there, or not all of it: 0 .. 1 of its size.
     pub fn size(&mut self, i: u8, t: f32, long: f32, to: f32, e: Ease) {
@@ -786,9 +956,99 @@ impl Score {
         self.pin(who, j, h.t, 0.15, Spot::On(a.tool, Vec3::NEG_Y * a.l3), 1.0, Ease::Soft);
         h.t += 0.15;
     }
+    // ------------------------------------------------------------- somebody in two halves
+
+    /// From `t` on they are in two halves: their head is there, by the end of its neck, and is theirs, and looks out from there; and what is left of them stays where it is held, and does what the
+    /// head wants, as far as it is not numb. Said again it goes from there to another place. With `t` and `long` nought: that is how they are when it begins.
+    #[allow(clippy::too_many_arguments)]
+    pub fn parted(&mut self, who: u8, t: f32, long: f32, at: Spot, turn: Quat, e: Ease, arc: [f32; 3]) -> f32 {
+        while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
+        let h = &mut self.holds[who as usize];
+        if h.joined == 0.0 { h.joined = f32::MAX; }
+        let k = &mut h.apart;
+        match k.last().copied() {
+            Some(l) => { let t = t.max(l.t); k.push(Key { t, v: Lay { arc: Vec3::ZERO, ..l.v }, e: Ease::Line }); k.push(Key { t: t + long.max(0.01), v: Lay { at, turn, arc: arc.into() }, e }); }
+            None => k.push(Key { t, v: Lay { at, turn, arc: Vec3::ZERO }, e: Ease::Line }),
+        }
+        self.until(t + long);
+        t + long
+    }
+    /// From then on the head is on them again: on somebody, that is, and no longer by itself.
+    pub fn joins(&mut self, who: u8, t: f32) {
+        if let Some(h) = self.of(who) { h.joined = t; }
+    }
+    /// From then on there is so much of them (`Part::bit`), whatever the job says: of a body, for example, that has no head yet, and then has one.
+    pub fn consists(&mut self, who: u8, t: f32, has: u8) {
+        while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
+        self.holds[who as usize].has.push((t, has));
+    }
+    /// The palm of a hand of theirs is turned that way (0 their left, 1 their right), as far as a forearm can be turned; or left to them.
+    pub fn palm(&mut self, who: u8, side: usize, t: f32, long: f32, way: Option<Vec3>) {
+        if let Some(h) = self.of(who) { h.palm[side].push((t, long, way)); }
+        self.until(t + long);
+    }
+    /// They come to sit, 0 .. 1: their thighs lie level before them, and their skirt over their knees.
+    pub fn sits(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
+        if let Some(h) = self.of(who) {
+            if t <= 0.0 && long <= 0.0 { h.sits = Track(vec![Key { t: 0.0, v: to, e: Ease::Line }]); } else { h.sits.go(t, long, to, e); }
+        }
+        self.until(t + long);
+    }
+
+    // ------------------------------------------------------------- somebody who goes by themselves
+
+    /// Whoever is the so-manieth in it stands there on their own feet from `t` on, and goes by the gait they have ([`Score::paces`]): `at` is the ground between their feet, `turn` which way they
+    /// look (0: along -z). Said again they are carried there, standing.
+    #[allow(clippy::too_many_arguments)]
+    pub fn goes(&mut self, who: u8, t: f32, long: f32, gait: Gait, tall: f32, at: Spot, turn: Quat, e: Ease) -> f32 {
+        while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
+        let h = &mut self.holds[who as usize];
+        let v = Lay { at, turn, arc: Vec3::ZERO };
+        match &mut h.goes {
+            Some(g) => { let l = *g.at.last().expect("they stand somewhere"); let t = t.max(l.t); g.at.push(Key { t, v: l.v, e: Ease::Line }); g.at.push(Key { t: t + long.max(0.01), v, e }); }
+            None => h.goes = Some(Box::new(GoPart { gait, tall, at: vec![Key { t, v, e: Ease::Line }], speed: Track::default(), sits: Track::default(), falls: Track::default(), until: f32::MAX, strides: vec![] })),
+        }
+        self.until(t + long);
+        t + long
+    }
+    /// The ground comes towards them so fast from then on, metres a second, and they go with it.
+    pub fn paces(&mut self, who: u8, t: f32, long: f32, speed: f32) -> f32 {
+        if let Some(g) = self.of(who).and_then(|h| h.goes.as_mut()) { g.speed.go(t, long, speed, Ease::Soft); }
+        self.until(t + long);
+        t + long
+    }
+    /// They sit down (1), or get up again (0).
+    pub fn sits_down(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) -> f32 {
+        if let Some(g) = self.of(who).and_then(|h| h.goes.as_mut()) { g.sits.go(t, long, to, e); }
+        self.until(t + long);
+        t + long
+    }
+    /// They fall over to one side (-1 their left, 1 their right), or get up again (0).
+    pub fn falls(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) -> f32 {
+        if let Some(g) = self.of(who).and_then(|h| h.goes.as_mut()) { g.falls.go(t, long, to, e); }
+        self.until(t + long);
+        t + long
+    }
+    /// Something has hold of them again from then on ([`Score::seat`], [`Score::pin`]).
+    pub fn seized_again(&mut self, who: u8, t: f32) {
+        if let Some(g) = self.of(who).and_then(|h| h.goes.as_mut()) { g.until = t; }
+    }
+    /// How many metres they have gone by then: for whatever turns under them.
+    pub fn gone(&self, who: u8, t: f32) -> f32 {
+        self.holds.get(who as usize).and_then(|h| h.goes.as_ref()).map_or(0.0, |g| g.speed.sum(t))
+    }
+
     /// How much they fight it, 0..1, from then on.
     pub fn fight(&mut self, who: u8, t: f32, long: f32, to: f32) {
         if let Some(h) = self.of(who) { h.fight.go(t, long, to, Ease::Soft); }
+    }
+    /// Something is wanted of them at that moment, once: a nod, a hand held out, what only this one does ([`Ask`]). Whoever it is does it in a way of their own.
+    pub fn asks(&mut self, who: u8, t: f32, what: Ask) {
+        if let Some(h) = self.of(who) { h.asks.push((t, what)); }
+    }
+    /// From then on there is so much play in what has hold of their wrists, left and right, and of their ankles, metres: a cuff on a chain, and no clamp.
+    pub fn gives(&mut self, who: u8, t: f32, play: [f32; 4]) {
+        if let Some(h) = self.of(who) { h.play.push((t, play)); }
     }
     /// How far they are folded up, 0..1, from then on: what a press does with whoever is in it.
     pub fn fold(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
@@ -905,7 +1165,16 @@ impl Score {
             m.like.sort_by(|a, b| a.0.total_cmp(&b.0));
             m.show.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
+        for (_, b) in &mut self.bends { b.sorted(); }
+        let long = self.long;
         for h in &mut self.holds {
+            for b in &mut h.bent { b.sorted(); }
+            for p in &mut h.palm { p.sort_by(|a, b| a.0.total_cmp(&b.0)); }
+            if let Some(g) = &mut h.goes {
+                let (t0, n) = (g.at[0].t, ((long - g.at[0].t).max(0.0) / GoPart::STEP).ceil() as usize + 2);
+                let mut sum = 0.0;
+                g.strides = (0..n).map(|i| { let was = sum; sum += g.gait.strides(g.speed.at(t0 + (i as f32 + 0.5) * GoPart::STEP), g.tall) * GoPart::STEP; was }).collect();
+            }
             for f in &mut h.fist { f.sort_by(|a, b| a.0.total_cmp(&b.0)); }
             h.numb.sort_by(|a, b| a.0.total_cmp(&b.0));
             h.floor.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -921,6 +1190,7 @@ impl Score {
     }
     /// Which part of somebody the n-th thing is just then: once it has come off them, or from the beginning ([`Score::limb`]), until it is fastened to somebody.
     pub fn part_of(&self, i: u8, t: f32) -> Option<Part> {
+        if let Some(r) = self.rests.iter().find(|r| r.0 == i) { return self.part_of(r.1, t); }
         let mut p = self.loose.iter().find(|l| l.0 == i).map(|l| l.1);
         for c in self.cues.iter().take_while(|c| c.t <= t) {
             match c.what { What::Deed(Deed::Off(q, k) | Deed::Loose(q, k)) if k == i => p = Some(q), What::Deed(Deed::Fit(k)) if k == i => p = None, _ => {} }
@@ -1075,18 +1345,49 @@ impl Score {
     pub fn held(&self, rig: &Rig, p: &Pose, f: &Frame, who: &[Body], t: f32) -> Vec<Held> {
         let at = |s: Spot| rig.frame(s, p, who, &f.bones, 0);
         self.holds.iter().map(|h| {
-            let mut out = Held { fight: h.fight.at(t), fold: h.fold.at(t), ..Default::default() };
-            if h.seat.is_empty() {
+            let mut out = Held { fight: h.fight.at(t), fold: h.fold.at(t), sits: h.sits.at(t).clamp(0.0, 1.0), ..Default::default() };
+            out.asks = h.asks.iter().filter(|q| q.0 <= t && t < q.0 + 0.9).max_by(|a, b| a.0.total_cmp(&b.0)).map(|q| q.1);
+            out.play = h.play.iter().filter(|q| q.0 <= t).max_by(|a, b| a.0.total_cmp(&b.0)).map_or([0.0; 4], |q| q.1);
+            let lies = |keys: &[Key<Lay>]| {
+                let k = keys.partition_point(|k| k.t <= t).max(1);
+                let get = |l: &Lay| { let (_, q, p) = at(l.at).to_scale_rotation_translation(); (q * l.turn, p) };
+                let a = get(&keys[k - 1].v);
+                let (q, p) = match keys.get(k) {
+                    Some(b) => { let m = b.e.at((t - keys[k - 1].t) / (b.t - keys[k - 1].t).max(1e-4)); let to = get(&b.v); (a.0.slerp(to.0, m), a.1.lerp(to.1, m) + b.v.arc * (4.0 * m.clamp(0.0, 1.0) * (1.0 - m.clamp(0.0, 1.0)))) }
+                    None => a,
+                };
+                glam::Affine3A::from_rotation_translation(q, p)
+            };
+            if h.apart.first().is_some_and(|k| t >= k.t) && t < h.joined { out.apart = Some(lies(&h.apart)); }
+            if let Some(g) = h.goes.as_ref().filter(|g| t >= g.at[0].t && t < g.until) {
+                let x = lies(&g.at);
+                out.seat = x;
+                out.goes = Some(Goes { at: x, gait: g.gait, speed: g.speed.at(t), gone: g.speed.sum(t), strides: g.strides_at(t), sits: g.sits.at(t), falls: g.falls.at(t) });
+            }
+            for s in 0..2 {
+                out.bent[s] = h.bent[s].at(t);
+                let v = &h.palm[s];
+                let k = v.partition_point(|q| q.0 <= t);
+                out.palm[s] = if k == 0 { None } else {
+                    let (t0, long, to) = v[k - 1];
+                    let u = Ease::Soft.at((t - t0) / long.max(1e-3));
+                    match (if k > 1 { v[k - 2].2 } else { None }, to) { (Some(a), Some(b)) => Some((a.lerp(b, u).normalize_or(b), 1.0)), (None, Some(b)) => Some((b, u)), (Some(a), None) if u < 1.0 => Some((a, 1.0 - u)), _ => None }
+                };
+            }
+            out.has = h.has.iter().rev().find(|q| q.0 <= t).map(|q| q.1);
+            if h.seat.is_empty() && h.goes.is_none() {
                 return out;
             }
-            let k = h.seat.partition_point(|k| k.t <= t).max(1);
             let one = |v: (Spot, Quat)| { let (_, q, p) = at(v.0).to_scale_rotation_translation(); (q * v.1, p) };
-            let a = one(h.seat[k - 1].v);
-            let (q, w) = match h.seat.get(k) {
-                Some(b) => { let m = b.e.at((t - h.seat[k - 1].t) / (b.t - h.seat[k - 1].t).max(1e-4)); let b = one(b.v); (a.0.slerp(b.0, m), a.1.lerp(b.1, m)) }
-                None => a,
-            };
-            out.seat = glam::Affine3A::from_rotation_translation(q, w);
+            if !h.seat.is_empty() {
+                let k = h.seat.partition_point(|k| k.t <= t).max(1);
+                let a = one(h.seat[k - 1].v);
+                let (q, w) = match h.seat.get(k) {
+                    Some(b) => { let m = b.e.at((t - h.seat[k - 1].t) / (b.t - h.seat[k - 1].t).max(1e-4)); let b = one(b.v); (a.0.slerp(b.0, m), a.1.lerp(b.1, m)) }
+                    None => a,
+                };
+                out.seat = glam::Affine3A::from_rotation_translation(q, w);
+            }
             for (j, keys) in &h.pins {
                 let k = keys.partition_point(|k| k.t <= t).max(1);
                 let a = keys[k - 1].v;
@@ -1154,7 +1455,7 @@ mod tests {
 
     #[test]
     fn every_way_of_going_somewhere_gets_there() {
-        for e in [Ease::Line, Ease::Soft, Ease::In, Ease::Out, Ease::Snap, Ease::Hit, Ease::Stalk, Ease::Oil, Ease::Notch(4), Ease::Drop, Ease::Driven(30, 75)] {
+        for e in [Ease::Line, Ease::Soft, Ease::In, Ease::Out, Ease::Snap, Ease::Hit, Ease::Stalk, Ease::Oil, Ease::Notch(4), Ease::Drop, Ease::Driven(30, 75), Ease::Sway] {
             assert!(e.at(0.0).abs() < 1e-4 && (e.at(1.0) - 1.0).abs() < 1e-3, "{e:?} {} {}", e.at(0.0), e.at(1.0));
             for i in 0..200 {
                 let (a, b) = (e.at(i as f32 / 200.0), e.at((i + 1) as f32 / 200.0));

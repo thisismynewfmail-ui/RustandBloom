@@ -82,6 +82,8 @@ impl Default for You {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Say { who: Id, to: Id, text: String, secs: f32, loud: f32 },
+    /// a box on a wall says something, in somebody's voice, and there is nobody in it
+    Call { whose: Id, at: Vec3, text: String, loud: f32 },
     Sound { name: &'static str, at: Vec3, loud: f32 },
     Block { x: i32, y: i32, z: i32 },
     /// a door moved: the light is the same but the picture is not
@@ -416,6 +418,11 @@ pub struct Stage {
     pub taken: FxHashSet<u32>,
     /// what hangs from the player's rod
     pub line: Option<super::water::Line>,
+    /// up to which day everything has been looked through for whoever has been made into something (`wrought::whereis`)
+    pub(super) looked: i64,
+    /// lights that somebody carries, for whoever sees by them: where, and how far they reach (`wrought::acts`)
+    pub carried_lights: Vec<super::wrought::acts::Lit>,
+    pub(super) unsaid: super::wrought::acts::Unsaid,
 }
 
 /// What somebody carries for all to see, apart from what is in their hand: the longest thing over the shoulder, and
@@ -588,6 +595,9 @@ impl Stage {
             sparks: Default::default(),
             taken: FxHashSet::default(),
             line: None,
+            looked: i64::MIN,
+            carried_lights: vec![],
+            unsaid: Default::default(),
         }
     }
 
@@ -666,6 +676,7 @@ impl Stage {
         self.loose(dt);
         self.strewn(dt);
         self.mind_heads(dt);
+        self.look_about_for_them(dt);
         self.at_the_works(dt);
         self.in_the_mill(dt);
         self.on_the_way_there();
@@ -825,6 +836,12 @@ impl Stage {
             });
         }
         self.shade_beasts();
+        // (by the light of a lamp that somebody carries one is seen as by day)
+        if !self.carried_lights.is_empty() {
+            for s in &mut self.shades {
+                s.lit = self.carried_lights.iter().map(|l| l.at_that(s.pos + Vec3::Y)).fold(s.lit, f32::max);
+            }
+        }
         for (i, s) in self.shades.iter().enumerate() {
             self.grid.entry(((s.pos.x / 8.0).floor() as i32, (s.pos.z / 8.0).floor() as i32)).or_default().push(i as u16);
         }
@@ -1066,7 +1083,10 @@ impl Stage {
                 self.retire(*a);
             }
         }
+        // (nobody looks on meanwhile: whoever was driving up to where one lies has got there by the end of it, `Society::roll_on`)
+        let eye = self.soc.fleet.eye.take();
         self.soc.advance(to);
+        self.soc.fleet.eye = eye;
         self.look_again();
     }
     /// It is not the hour it was a moment ago: see at once to whatever goes by the hour.
@@ -1577,6 +1597,8 @@ impl Stage {
                 if let Some((at, mid)) = e.lot.and_then(|l| self.out_in_front(a, l)) {
                     s.extend([Step::Go { to: at, ok: 0.4, pace: Pace::Walk }, Step::Face(mid), Step::Stay(Stay::Outside)]);
                 } else {
+                    // (and where one has to pay to come in one does that first, if there is somebody in the till)
+                    if let Some(l) = e.lot.filter(|_| !there) { s.extend(self.steps_to_come_in(l, to)); }
                     s.push_back(Step::Go { to, ok: 1.6, pace: Pace::Walk });
                     if stay == Stay::Watch || a0 == CASINO {
                         self.settle(&mut s, to, true, Pace::Walk);
@@ -1771,6 +1793,15 @@ impl Stage {
                 s.push_back(Step::Stay(Stay::Hide));
             }
             Goal::Charge => s = self.steps_to_the_wall(a, to, e.lot),
+        }
+        // somebody keeps the files there, and there is something one would like to know first; and before that there may be somebody in a box beside the door
+        if let Some(l) = e.lot.filter(|_| !there) {
+            let mut first = self.some_look_into_the_heap(a, &e, l);
+            first.extend(self.some_ring_first(a, &e, l));
+            first.extend(self.steps_to_the_files(a, &e, l, to));
+            for k in first.into_iter().rev() {
+                s.push_front(k);
+            }
         }
         // whoever has been told where that is by somebody in a post on the corner has it pointed out to them first
         if let Some(l) = e.lot.filter(|_| !there) {
@@ -2078,8 +2109,10 @@ impl Stage {
         a.t += dt;
         let now = self.soc.clock.t;
         let over = self.soc.errands[a.id as usize].as_ref().is_none_or(|e| now >= e.until && (a.arrived || now >= e.until + 90.0)) || self.pressing(a);
-        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Haggle { .. } | Step::Try { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) && !a.plan.front().is_some_and(|s| s.firm()) || a.plan.is_empty() {
-            self.turn_page(a);
+        // (they are on their way to the till, or to whoever keeps the files: that comes first)
+        let last = a.arrived && matches!((a.plan.front(), a.plan.get(1)), (Some(Step::Go { .. }), Some(Step::Pay { .. } | Step::Ask { .. }))) && now < self.soc.errands[a.id as usize].as_ref().map_or(now, |e| e.until + 240.0);
+        if over && !last && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Haggle { .. } | Step::Try { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) && !a.plan.front().is_some_and(|s| s.firm()) || a.plan.is_empty() {
+            if !self.before_they_go(a) { self.turn_page(a); }
             return Vec3::ZERO;
         }
         // a rifle lying in the road is not walked past
@@ -2099,6 +2132,12 @@ impl Stage {
                     // the cart cannot be got at: then without it
                     a.plan.pop_front();
                     self.on_foot(a);
+                    return Vec3::ZERO;
+                }
+                Reach::Cannot if matches!(a.plan.get(1), Some(Step::Ask { .. } | Step::Pay { .. })) => {
+                    // one cannot get at the till, or the box, or whatever it is: then without that. It is not what one has come for
+                    a.plan.drain(..2);
+                    a.t = 0.0;
                     return Vec3::ZERO;
                 }
                 Reach::Cannot => {
@@ -2732,7 +2771,9 @@ impl Stage {
                 // (down into a works, and up out of it, from landing to landing)
                 let stairs = self.soc.by_the_stairs(a.pos, to);
                 let first = stairs.first().copied().unwrap_or(to);
-                if flat(first - a.pos).length() > 40.0 { a.far = self.streets(a.pos, first).into(); }
+                // (in a great works it is as far as that from one end to the other, and nobody goes round by the street for it)
+                let own = |p: Vec3| self.soc.land.lot_at(p.x.floor() as i32, p.z.floor() as i32);
+                if flat(first - a.pos).length() > 40.0 && own(first).is_none_or(|l| own(a.pos) != Some(l)) { a.far = self.streets(a.pos, first).into(); }
                 a.far.extend(stairs);
             }
             // the next bend in the street, or the next landing, or the thing itself

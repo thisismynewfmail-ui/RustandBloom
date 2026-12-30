@@ -32,7 +32,7 @@ const RUNS: &[(&str, &str, Class)] = &[
     ("weigh", "Cashier", Class::Basic), ("tally", "Clerk", Class::Basic), ("receive", "Usher", Class::Fembot), ("sorter", "Auntie", Class::Nandroid), ("interview", "Registrar", Class::Basic),
     ("undoer.a", "Valet", Class::Basic), ("undoer.b", "Dresser", Class::Nandroid), ("header", "Barber", Class::Basic), ("drain", "Count", Class::Basic), ("exam", "Doctor", Class::Nandroid),
     ("wipe", "Reader", Class::Fembot), ("quiet", "Nurse", Class::Nandroid), ("vault", "Librarian", Class::Nandroid), ("hopper", "Cook", Class::Basic), ("shredder", "Twin", Class::Fembot),
-    ("cuber", "Packer", Class::Basic), ("furnace", "Stoker", Class::Basic), ("forge", "Smith", Class::Basic), ("magnet", "Crane", Class::Basic),
+    ("cuber", "Packer", Class::Basic), ("furnace", "Stoker", Class::Basic), ("forge", "Smith", Class::Basic), ("magnet", "Crane", Class::Basic), ("broker", "Broker", Class::Basic),
 ];
 /// What somebody is called there whose head runs a station.
 pub(super) fn is_run_by(station: &str) -> Option<&'static str> {
@@ -159,6 +159,8 @@ impl Society {
         for clips in [&["weigh", "receive", "hang"][..], &["weigh", "receive", "hang", "strip"]] {
             let Some(t) = self.an_empty_frame(l, &g) else { break };
             let (id, lot) = self.somebody_with_a_past(l, l.0, As::Hung, if clips.len() > 3 { 0.05 } else { 0.0 }, &[], &mut r);
+            // (whoever hangs has been past the four behind the Intake)
+            self.has_nothing_with_them(id);
             let mut d = Docket { framed: true, lot, since: now, looked: now, ..Docket::default() };
             self.reads_the_scales(&It::Soul(id), &mut d);
             clips.iter().for_each(|c| d.clip(c));
@@ -335,6 +337,7 @@ impl Society {
     pub(super) fn somebody_off_the_cart(&mut self, l: Place, tag: u64) {
         let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, tag as i64, 0xCA27]));
         let (id, _) = self.somebody_with_a_past(l, l.0, As::Hung, 0.0, &[], &mut r);
+        self.has_something_with_them(id);
         let now = self.clock.t;
         let calm = r.chance(0.12);
         self.stands_in_the_hall(l, Arrival { who: id, at: now, calm, ..Arrival::default() });
@@ -343,6 +346,8 @@ impl Society {
     pub(super) fn is_unloaded(&mut self, l: Place, from: u16, read: bool, r: &mut Rng) {
         let folk: Vec<Id> = if from == l.0 { vec![] } else { self.mortals(from as usize).filter(|i| *i > PLAYER && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock }).collect() };
         let (id, lot) = self.somebody_with_a_past(l, from, As::Hung, 0.0, &folk, r);
+        // (whoever has a letter already has been through their pockets there, or on the way)
+        if read { self.has_nothing_with_them(id); } else { self.has_something_with_them(id); }
         let now = self.clock.t;
         let calm = r.chance(0.10);
         if let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.page_mut(lot)) { t.ticks.off = calm; }
@@ -402,6 +407,7 @@ impl Society {
         // (what they had about them has gone up in the baskets, and what was over it)
         if like != As::Hung || days > 0.0 {
             q.bag.slots.iter_mut().for_each(|s| *s = Option::None);
+            q.hand = Option::None;
             use crate::body::wardrobe::Slot;
             q.wear.items.retain(|w| !matches!(w.slot(), Slot::Hat | Slot::Back | Slot::Jacket | Slot::Waist | Slot::Neck | Slot::Hands | Slot::FeetOuter));
             q.closet.clear();
@@ -444,7 +450,7 @@ impl Society {
         self.p_mut(id).refitted();
         // ---- what goes on in them by now
         let since = then;
-        let seen = ["weigh", "receive", "hang", "strip", "sorter", "furnace", "shredder", "jaws", "cuber"].iter().filter(|c| days > 0.0 && (matches!(**c, "weigh" | "receive" | "hang" | "strip" | "sorter") || r.chance(0.5))).filter_map(|c| clip(c)).fold(0u64, |b, c| b | 1 << c);
+        let seen = ["weigh", "porter", "magpie", "rattle", "locks", "receive", "hang", "strip", "sorter", "furnace", "shredder", "jaws", "cuber"].iter().filter(|c| days > 0.0 && (matches!(**c, "weigh" | "porter" | "magpie" | "rattle" | "locks" | "receive" | "hang" | "strip" | "sorter") || r.chance(0.5))).filter_map(|c| clip(c)).fold(0u64, |b, c| b | 1 << c);
         let (hope, gone) = ((0.75 - 0.05 * days + r.range(-0.2, 0.2)).clamp(0.0, 0.9), (0.02 * days + r.range(-0.1, 0.3)).clamp(0.0, 0.95));
         if let Some(m) = self.works.mills.at_mut(l) { let i = m.inside_mut(id, since); (i.since, i.seen, i.hope, i.gone, i.turn) = (since, seen, hope, gone, 5); }
         (id, lot)
@@ -462,11 +468,19 @@ impl Society {
 
     // ------------------------------------------------------------- those whose heads run it
 
+    /// A house out of a world in which there was no row behind the Intake yet: whoever is to run the last of it is built in there now, and there are two more places to be filled.
+    pub(super) fn has_a_row_from_now_on(&mut self, l: Place, g: &Graph) {
+        let Some(m) = self.works.mills.at(l) else { return };
+        let (built, crew) = (!m.built.is_empty(), !m.crew.is_empty());
+        if built { self.by_other_dice(&[l.0 as i64, l.1 as i64, 0xB0118], |s| s.whoever_runs_it(l, g)); }
+        if crew { self.hires(l); }
+    }
     /// Each station that is run by a head has one, and it is somebody's: they have been at it for years.
     fn whoever_runs_it(&mut self, l: Place, g: &Graph) {
         for (s, post) in g.posts.iter().enumerate() {
             let Runs::Heads(n) = post.runs else { continue };
             let Some(&(_, given, class)) = RUNS.iter().find(|r| r.0 == post.id) else { continue };
+            if self.works.mills.at(l).is_some_and(|m| m.built.iter().any(|b| b.0 as usize == s)) { continue; }
             let mut twin: Option<Limb> = None;
             for k in 0..n {
                 let id = self.one_to_run_it(l, s as St, k, given, class, twin);
@@ -544,6 +558,6 @@ impl Society {
     }
 }
 /// The closed ring of the Line: its ways one after the other, how long each is and how fast it goes.
-fn round(g: &Graph) -> Vec<(u8, Um, u32)> {
-    g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == Kind::Rail && !w.id.starts_with("loop")).map(|(i, w)| (i as u8, w.um, w.mm_s)).collect()
+fn round(g: &Graph) -> Vec<(bloom_mill::flow::Tr, Um, u32)> {
+    g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == Kind::Rail && !w.id.starts_with("loop")).map(|(i, w)| (i as bloom_mill::flow::Tr, w.um, w.mm_s)).collect()
 }

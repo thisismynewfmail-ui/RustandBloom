@@ -13,6 +13,7 @@ extends Control
 ## The metal is `UI` and `world/plate.rs`; the lines on the left are `Notes`, the map is `Mini`,
 ## the tray of capsules is `Canister`, and whatever is only there for weapons is `ArmsHud`.
 
+const GoodCard := preload("res://scripts/ui/good_card.gd")  # of what somebody has been made into
 ## Every need and its picture (`world/emblem.rs`), in the order the world counts them.
 const NEEDS := [["food", "food"], ["water", "water"], ["sleep", "energy3"], ["relief", "bladder"], ["wash", "hygiene"], ["company", "company"], ["fun", "fun"], ["comfort", "comfort"], ["safety", "safety"], ["purpose", "purpose"]]
 ## The six that have a card of their own: picture, name, which need it is (-1 for the body's
@@ -627,11 +628,12 @@ func _arrange() -> void:
 ## a weapon.
 func _lay_open(gone: float) -> void:
 	var s = aim.get("item")
-	var a := _seen_t if gone < 0.1 and DroidCard.is_part(s) and not s.get("somebody", false) and not DroidCard.about(s, world).is_empty() else 0.0
+	var good := GoodCard.is_one(s)
+	var a := _seen_t if gone < 0.1 and good or gone < 0.1 and DroidCard.is_part(s) and not s.get("somebody", false) and not DroidCard.about(s, world).is_empty() else 0.0
 	_piece.fade(a)
 	if _piece.visible:
-		_piece.keep([s["lump"], s["grade"], ArmsCard.wet()])
-		_piece_high = DroidCard.card(null, Vector2.ZERO, s, world)
+		_piece.keep([s.get("look", 0), s.get("info", ""), ArmsCard.wet()] if good else [s["lump"], s["grade"], ArmsCard.wet()])
+		_piece_high = GoodCard.card(null, Vector2.ZERO, s) if good else DroidCard.card(null, Vector2.ZERO, s, world)
 		# (clear of a word of welcome above it, and of the belt below)
 		_piece.hang(Vector2(size.x * 0.5 + 160.0 + 40.0 * (1.0 - a), clampf((size.y - _piece_high) * 0.5, 92.0, maxf(size.y - _piece_high - 130.0, 92.0))))
 
@@ -640,6 +642,8 @@ func _paint_piece(c: Pane) -> void:
 	var s = aim.get("item")
 	if DroidCard.is_part(s):
 		DroidCard.card(c, Vector2.ZERO, s, world)
+	elif GoodCard.is_one(s):
+		GoodCard.card(c, Vector2.ZERO, s)
 
 
 ## How far something that throbs has got, in eight steps: for less than one of them nothing is
@@ -1156,6 +1160,11 @@ func _good_for() -> Array:
 		return arms.keys(it)
 	if it.has("part"):
 		return _of_somebody(it)
+	if it.has("good") and aim.get("hand", "") == "":
+		var v := [[Prefs.hint("alt"), it["use"]]] if it.get("use", "") != "" else []
+		if int(it.get("who", 0)) > 0 and aim.get("kind", "none") != "person" and aim.get("verbs", PackedStringArray()).is_empty():
+			v.append([Prefs.hint("use"), "talk to it"])
+		return v
 	if it["name"] != "NPC collar":
 		return [[Prefs.hint("alt"), aim["hand"]]] if aim.get("hand", "") != "" else []
 	if me["chain"] != "":

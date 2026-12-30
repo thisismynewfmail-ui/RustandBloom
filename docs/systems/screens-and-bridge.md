@@ -29,7 +29,8 @@
 | `mill.rs`, `milled.rs`, `pressed.rs` | machines, all from one sheet of numbers; whomever one has hold of; and whoever is between its walls: [machines that move](machines-that-move.md) |
 | `mill_air.rs`, `mill_lamps.rs`, `mill_growth.rs`, `mill_ear.rs` | fire, sparks and smoke of the works; its lamps; what has grown in it; what is heard of it |
 | `heads.rs` | whatever runs on somebody's head, in the street and in the houses: [machines with heads](machines-with-heads.md) |
-| `mill_show.rs`, `mill_hall.rs`, `works_trial.rs` | for looking at them: a machine by itself, a hall of fire and air, a whole works in a meadow |
+| `great.rs`, `great_stroke.rs`, `great_shade.rs` | the great houses of the two capitals: what is known of one, how its walls move, and its great lamp: [the great works](great-works.md) |
+| `mill_show.rs`, `mill_hall.rs`, `works_trial.rs` | for looking at them: a machine by itself, a great hall with everything in it, a whole works in a meadow |
 
 A frame: `BloomWorld::frame` streams terrain, drives the sky, takes the newest `Out`, moves the cast between the last two
 snapshots, and hands `Event`s to `happenings()`. `godot/scripts/fx.gd` and `godot/scripts/sounds.gd` turn those into what
@@ -95,6 +96,12 @@ pressed: `press` and `under` in `godot/scripts/ui/hud.gd`, explained in [the int
 `Event::Sound { name, at, loud }`; in a script `game.sound("tick", 0.4)` or `game.ears.at("chain", where, 0.6)`. What the air
 itself sounds like (wind, rain, sand, crickets, and what calls in each country by day and by night) is `air` in
 `bloom_godot/src/ask.rs`, and `_air` in `godot/scripts/sounds.gd` plays it.
+
+**Whoever plays is told how loud to be only while nobody mixes.** The engine keeps that word on a slip of its own, and throws an old one away two pictures after
+a new one has been written, whether whoever mixes has finished copying it or not; on a processor that has too much to do that ends the game without a word. So every
+`volume_db` of an `AudioStreamPlayer` that may be playing goes through `_so_loud` (or stands between `AudioServer.lock()` and `AudioServer.unlock()`), and every
+`AudioStreamPlayer3D` gets `process_physics_priority = Sounds.TURN`: the engine writes the slips of those by itself, in every step of the world, and `Door`, in the
+same file, sees to it that they do so one right after the other, behind a shut door.
 
 What machines say, those of the scrap works and those with a head in them, is made in `sound/arms/mill.rs` and played by `godot/scripts/mill_noise.gd`: names begin with
 `arm.mill.` (once) or `arm.on.mill.` (until it is told to stop), and it is the machine itself that says what is to be heard of it.

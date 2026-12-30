@@ -376,7 +376,7 @@ impl Society {
         let first = within.first().or(waits.first().filter(|_| run.is_none()));
         let q = layout(m.house).machines.get(s as usize)?;
         Some(Desk {
-            st: s, name: make.name, floor: plan::floor_name(post.floor), bay: post.bay, house: m.house, hand, hands: self.who_has_it(l, m, hand), stands, struck, words: how_it_stands(stands, first, waits.first(), done, run.is_some()),
+            st: s, name: make.name, floor: plan::whereabouts(post), bay: post.bay, house: m.house, hand, hands: self.who_has_it(l, m, hand), stands, struck, words: how_it_stands(stands, first, waits.first(), done, run.is_some()),
             option: task.and_then(|t| make.options.get(t.job.option as usize)).map(|c| c.id), notches: self.notches(l, g, s, make.options).into_iter().filter(|n| has_a_lever(g, make.id, n.id)).collect(),
             t: run.map_or(0.0, |r| r.t as f32 / 1000.0), long: run.map_or(0.0, |r| r.long as f32 / 1000.0), done, within, waits,
             slip: self.works.mills.desks.slips.iter().find(|x| x.lot == l && x.st == s).cloned(),
@@ -484,7 +484,7 @@ impl Stage {
         Some((format!("the desk of {}", make.name), how.into()))
     }
     /// Which station that is, and whether one stands near enough to its desk to have a hand on it. Err: why one has not.
-    fn at_a_desk(&mut self, l: Place, st: &str) -> Result<St, String> {
+    pub(in crate::life) fn at_a_desk(&mut self, l: Place, st: &str) -> Result<St, String> {
         let Some(g) = self.soc.plan_at(l) else { return Err("There is no works here.".into()) };
         let Some(s) = g.find(st).filter(|s| station::by_id(g.posts[*s as usize].make).is_some()) else { return Err("Nothing stands here that has a desk.".into()) };
         let house = self.soc.works.mills.at(l).map_or(0, |m| m.house);
@@ -719,6 +719,8 @@ enum Sort {
     Arm, Trunk, Cube,
     /// iron, by the hundredweight; and the same, white; and an empty frame on the wheel
     Iron, Hot, Frame,
+    /// something that was in somebody's pocket
+    Thing,
 }
 /// What there has to be at a station so that a lever of it is good for something: what it is; by which way it has come (`in`: to its gate; `kept`: it is there already); what it has been fetched for,
 /// and under which letter.
@@ -732,6 +734,11 @@ fn needs(post: &str, option: &str) -> Vec<Needs> {
     let so = |n: usize, w: Sort, way: &'static str, (e, l): (E, L)| vec![(w, way, e, l); n];
     match (post.split('.').next().unwrap_or(post), option) {
         ("weigh", "back") => one(Whole, "receive.weigh", up),
+        ("porter", _) => one(Whole, "weigh.porter", none),
+        ("magpie", _) => one(Whole, "porter.magpie", none),
+        ("rattle", _) => one(Whole, "magpie.rattle", none),
+        ("locks", _) => one(Whole, "rattle.locks", none),
+        ("broker", _) => so(4, Thing, "row.belt", none),
         ("receive", "back") => one(Whole, "hang.receive", up),
         ("receive", "floor") => one(Big, "weigh.receive", none),
         ("receive", _) => one(Whole, "weigh.receive", none),
@@ -830,7 +837,7 @@ impl Society {
         for w in g.ways_in(s).collect::<Vec<_>>() { while let Some(t) = self.works.mills.at(l).and_then(|m| m.works.flow.first(g, w)) { self.stands_aside(l, g, t); } }
         self.works.mills.next_order += 1;
         let (order, now) = (self.works.mills.next_order, self.clock.t);
-        let (mut who, mut behind) = (0, vec![]);
+        let (mut who, mut behind, mut bag) = (0, vec![], 0);
         for (k, (what, way, errand, letter)) in v.iter().enumerate() {
             if *what == Sort::Frame {
                 // (there is one there as a rule)
@@ -840,7 +847,7 @@ impl Society {
                 }
                 continue;
             }
-            let Some(it) = self.is_made_for_it(l, *what, option, (order as u64) << 8 | k as u64) else { continue };
+            let Some(it) = self.is_made_for_it(l, *what, option, (order as u64) << 8 | k as u64, bloom_mill::works::ROW.contains(&g.posts[s as usize].id)) else { continue };
             let Some(way) = (match *way { "kept" => Some(None), "in" => g.find_way(&format!("in.{}", g.posts[s as usize].id)).map(Some), w => g.find_way(w).map(Some) }) else { continue };
             let soul = Cargo { docket: Docket::default(), it: it.clone() }.who().unwrap_or(0);
             let mut d = Docket { what: if *what == Sort::Cube { What::Cube } else { What::default() }, letter: *letter, errand: *errand, begun: true, ..Docket::default() };
@@ -849,6 +856,11 @@ impl Society {
             self.reads_the_scales(&it, &mut d);
             d.framed = way.is_some_and(|w| g.ways[w as usize].kind == bloom_mill::flow::Kind::Rail || g.ways[w as usize].id == "in.furnace") && matches!(d.what, What::Body | What::Trunk);
             d.lot = if soul != 0 { self.opens_a_page(l, soul, 0, "stands there to be tried", 0.0) } else { self.works.mills.next_lot += 1; self.works.mills.next_lot };
+            // (and what lies on that belt was all in the same bag)
+            if let It::Ware(super::Ware::Goods(v)) = &it {
+                if bag == 0 { bag = d.lot; } else { d.lot = bag; }
+                (d.goes, d.grams) = (self.is_bound_for(l, d.lot, &d, &v[0]), (v[0].mass() * 1000.0) as u32);
+            }
             // (of whoever is to have back what was theirs it is their own)
             if option == "own" && k > 0 { if let Some(m) = self.works.mills.at(l) { d.lot = m.page_of(who).map_or(d.lot, |t| t.no); } }
             let Some(m) = self.works.mills.at_mut(l) else { return who };
@@ -896,11 +908,12 @@ impl Society {
         self.is_there_now(l, t);
     }
     /// One of that sort. Nobody has ever seen them before.
-    fn is_made_for_it(&mut self, l: Place, what: Sort, option: &str, no: u64) -> Option<It> {
+    fn is_made_for_it(&mut self, l: Place, what: Sort, option: &str, no: u64, way_of_the_row: bool) -> Option<It> {
         let iron = |hot: bool, kg: u32| Some(It::Load(Load { of: super::Bulk::Metal, grams: kg * 1000, lots: vec![], hot }));
         match what {
             Sort::Iron => return iron(false, 24),
             Sort::Hot => return iron(true, 100),
+            Sort::Thing => { let v = super::belongings::what_people_have(no >> 8); return Some(It::Ware(super::Ware::Goods(vec![v[(no & 0xFF) as usize % v.len()].clone()]))); }
             Sort::Trunk | Sort::Arm => {
                 let mut x = (0..12).map(|k| self.a_body_of_nobodys(l, no << 4 | k)).find(|x| x.on[0].is_some() && x.limb.grade >= 2)?;
                 if what == Sort::Trunk { x.limb.grade = x.limb.grade.max(4); return Some(It::Part(x)); }
@@ -920,6 +933,10 @@ impl Society {
         (d.owner, d.firm, d.price) = (0, Some(l), None);
         let gone: &[Seat] = match what { Sort::Head | Sort::HeadOff => &[Seat::Torso], Sort::Bare => &Seat::LIMBS, Sort::OneArm => &[Seat::ArmL], _ => &[] };
         for x in gone { d.take(*x); }
+        // (whoever stands before one of those who go through pockets has something in them)
+        if way_of_the_row { for s in super::belongings::what_people_have(no) { let _ = self.people[id as usize].bag.add(s); } self.people[id as usize].coins += 11.0; }
+        let q = self.p_mut(id);
+        let d = q.droid.as_deref_mut()?;
         // (whoever is to be rinsed has been somewhere)
         for x in Seat::ALL { if let Some(x) = d.limb_mut(x) { x.soil = [7; 4]; } }
         q.refitted();

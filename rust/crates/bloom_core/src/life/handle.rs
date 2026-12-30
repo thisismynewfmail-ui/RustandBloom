@@ -389,6 +389,10 @@ impl Stage {
         }
         // (one apple is as good as another)
         s.make = Some([q.culture as u32, q.tier as u32, if food || matches!(d.what, Use::Dish) { 0 } else { q.seed }]);
+        if let Some(w) = self.soc.page(s.no()) {
+            // (how good it is stands on its page, and whose name is on the plate)
+            (s.q, s.text) = (super::wrought::wares::scales(w.grade).q, (!w.plate.is_empty()).then(|| w.plate.clone()));
+        }
         s
     }
     /// And out of it again.

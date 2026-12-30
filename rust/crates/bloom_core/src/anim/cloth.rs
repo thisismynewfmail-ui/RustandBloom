@@ -46,6 +46,8 @@ pub struct Under {
     /// something has hold of them, that drops, throws and pulls them about as nobody goes who goes by themselves: whatever they wear goes along with them all the
     /// way, and nothing of it stays behind and is over their head
     pub held: bool,
+    /// one sees that it hangs, and not how: it goes where it is laid, and is only kept off their legs
+    pub far: bool,
 }
 
 /// Both legs at once, as cloth sees them.
@@ -418,6 +420,13 @@ impl Cloth {
             0.6 + 0.4 * (self.clock * 2.7 + c * 1.3).sin() + 0.25 * (self.clock * 7.1 + c * 2.1 + r).sin()
         });
 
+        if on.far && !fresh {
+            let k = 1.0 - (-dt / 0.09).exp();
+            for i in 0..N { (was[i], m[i]) = (m[i], m[i].lerp(laid.at[i], k)); }
+            self.sew(&mut m, &pins, &laid);
+            self.hold_out(&mut m, &mut was, &pins, &legs, &laid);
+            sub = 0;
+        }
         for _ in 0..sub {
             for i in 0..N {
                 let v = own + (m[i] - was[i] - own) * keep;

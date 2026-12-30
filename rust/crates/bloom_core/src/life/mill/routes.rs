@@ -6,9 +6,9 @@
 //!
 //! What it earns and what it gives are numbers (`Rules::price`), and nobody lives by carrying the same arm from one counter to the other: that is seen to in `works.rs`.
 
-use super::{key, place_of, Arrival, Bulk, Cargo, Dial, Id, It, Lever, Load, Mill, Order, Place, Spot, Step, GATE};
+use super::{key, place_of, Arrival, Bulk, Cargo, Dial, Id, It, Lever, Load, Mill, Order, Place, Spot, Step, Ware, GATE};
 use crate::civ::arch::{Cat, ARCHES, RECYCLER, TOWN_HALL};
-use crate::civ::own::machina::RECLAIM_YARD;
+use crate::civ::own::great::house_of;
 use crate::droid::{Berth, Change, Class, Limb, Lump, Past, Seat};
 use crate::life::double::{Form, Kind};
 use crate::life::item::{Stack, SCRAP};
@@ -129,7 +129,7 @@ impl Society {
     pub(in crate::life) fn has_a_works(&mut self, l: Place) -> bool {
         if self.works.mills.at(l).is_some() { return true; }
         if self.arch(l) != RECYCLER || !self.land.stands(l) || !self.lots.contains_key(&l) { return false; }
-        let house = (self.drawn(l) == RECLAIM_YARD) as u8;
+        let house = house_of(self.drawn(l));
         self.is_built(l, house);
         true
     }
@@ -161,7 +161,8 @@ impl Society {
                 self.is_up_in_the_store(l, Cargo { docket: Docket { lot, ..d }, it });
                 continue;
             }
-            let way = match d.what { What::Head => "weigh.riser", What::Limb => "weigh.parts", _ => "weigh.receive" };
+            // (whoever stands on their own feet goes past the four behind the wall first, who take off them what they have with them)
+            let way = match d.what { What::Head => "weigh.riser", What::Limb => "weigh.parts", _ if a.who != 0 && d.goes_through_the_row() && g.find_way("weigh.porter").is_some() => "weigh.porter", _ => "weigh.receive" };
             let Some(t) = g.find_way(way) else { return false };
             let Some(m) = self.works.mills.at_mut(l) else { return false };
             if !m.works.flow.room(g, t) { return false; }
@@ -276,7 +277,7 @@ impl Society {
         true
     }
     /// It lies on a way of the works from now on.
-    fn falls_on(&mut self, l: Place, t: u8, it: It, lot: u32) -> Tok {
+    fn falls_on(&mut self, l: Place, t: bloom_mill::flow::Tr, it: It, lot: u32) -> Tok {
         let mut d = Docket::default();
         self.reads_the_scales(&it, &mut d);
         self.works.mills.next_lot += (lot == 0) as u32;
@@ -557,6 +558,7 @@ impl Society {
                 if !self.takes_the_offer(l, id) { self.into_the_store(l, Cargo { docket: c.docket.clone(), it: It::Soul(id) }); }
             },
             Left::Store(c) => self.is_up_in_the_store(l, c),
+            Left::Hall(c) => self.is_up_in_the_hall(l, c),
         }
     }
     /// Whoever is not in the works any more: they are nowhere in it by the books either.
@@ -832,6 +834,7 @@ impl Society {
         let shift = (self.clock.t / (DAY / 3.0) - 0.75).floor() as i64;
         if m.shift.0 != shift {
             m.shift = (shift, 0);
+            m.asked = (0.0, self.clock.t);
             m.hooter = now;
             m.works.rules.short = m.works.rules.short.saturating_add(2).min(10);
         }
@@ -841,8 +844,11 @@ impl Society {
             if dinner != m.dinner && !m.stopped.iter().any(|s| s.0 == Lever::Station(j)) { m.dinner = dinner; m.works.flow.posts[j as usize].halt = dinner; }
         }
         // ---- what there is to be done in a shift, and how much of it has been; nobody hurries at four in the morning
-        let due = m.quota() as f32 * ((self.clock.t / (DAY / 3.0) - 0.75).rem_euclid(1.0)) as f32;
-        let behind = ((due - m.shift.1 as f32) / m.quota().max(1) as f32).clamp(0.0, 1.0);
+        // (of the time before somebody came no more is asked than there was then. A house that was put away before this was written down has always gone as it goes now)
+        let gone = (self.clock.t / (DAY / 3.0) - 0.75).rem_euclid(1.0);
+        if m.asked.1 <= 0.0 { m.asked = (m.pace() * gone, self.clock.t); }
+        m.asked = (m.asked.0 + m.pace() * ((self.clock.t - m.asked.1) / (DAY / 3.0)).clamp(0.0, 1.0), self.clock.t);
+        let behind = ((m.asked.0 as f32 * m.asks_for() as f32 / 10.0 - m.shift.1 as f32) / m.quota().max(1) as f32).clamp(0.0, 1.0);
         let to = (0.22 + 0.9 * behind + if (1.0..5.0).contains(&hour) { -0.10 } else { 0.0 }).clamp(0.05, 1.0);
         if m.dials[Dial::Haste as usize].is_none() { m.works.rules.haste += (to - m.works.rules.haste) * 0.01; }
         // ---- somebody comes, sees that it stands, and wonders why
@@ -1025,6 +1031,7 @@ impl Stage {
         // (whose it was is on the zinc, and the zinc stays on the belt: so it is written down)
         if let It::Part(x) = &t.c.it { m.is_off(t.c.docket.lot, x); }
         m.works.taken(&g, tok);
+        if let It::Ware(Ware::Goods(v)) = &t.c.it { for x in v { self.soc.is_listed(l, t.c.docket.lot, x, super::belongings::MISSING); } }
         for s in v { let _ = self.soc.p_mut(PLAYER).bag.add(s); }
         self.events.push(Event::Sound { name: "metal", at: self.you.pos + glam::Vec3::Y, loud: 0.5 });
         Ok(name)
@@ -1045,10 +1052,21 @@ impl Mill {
         }
         true
     }
-    /// So many kilograms are due in a shift: grams.
+    /// So many kilograms are due in a shift: grams. What was due until now, and what is due until the end of it if the house goes on as it goes just now.
     pub fn quota(&self) -> u64 {
-        // (and if somebody has asked for more, more)
-        (if self.house == 1 { 520_000 } else { 700_000 }) * (10 + 2 * self.due.clamp(-2, 2) as i64) as u64 / 10
+        let left = 1.0 - (self.asked.1 / (DAY / 3.0) - 0.75).rem_euclid(1.0);
+        let usual = if self.asked.1 <= 0.0 { self.pace() } else { self.asked.0 + self.pace() * left };
+        // (in whole kilos; and if somebody has asked for more, more)
+        (usual / 1000.0).round() as u64 * 1000 * self.asks_for() / 10
+    }
+    /// Tenths of what is usual.
+    fn asks_for(&self) -> u64 {
+        (10 + 2 * self.due.clamp(-2, 2) as i64) as u64
+    }
+    /// About as many grams as go through in a shift when nobody asks for anything (`TRIAL=kilos` measures it): with somebody there, and on short time, when nobody has been there for days. So
+    /// the shift is now a little behind and now a little ahead, and whoever wants more of it has them hurry.
+    fn pace(&self) -> f64 {
+        match (self.house == 1, self.works.rules.full) { (false, true) => 6_600_000.0, (true, true) => 7_000_000.0, (false, false) => 700_000.0, (true, false) => 520_000.0 }
     }
     /// So much has been got through.
     pub(super) fn got_through(&mut self, grams: u32) {

@@ -88,6 +88,7 @@ pub fn step_text(s: &Step) -> String {
         Step::Missing => "not where it ought to be".into(),
         Step::Ended(_) => "ended".into(),
         Step::Sent(_) => "sent on to another house".into(),
+        Step::CoatOff => "hat, coat and shoes off".into(),
     }
 }
 /// The board by the door, with what somebody has ticked on it.
@@ -202,12 +203,14 @@ impl Society {
         let t = m.task(s)?;
         let r = m.works.flow.posts[s as usize].run.as_ref()?;
         let c = make.options.get(t.job.option as usize)?;
-        let mut v = vec![format!("{}, bay {}", capital(make.name), post.bay), format!("# {}", c.name.to_uppercase())];
+        let mut v = vec![if post.bay == 0 { format!("{}, {}", capital(make.name), bloom_mill::plan::whereabouts(post)) } else { format!("{}, bay {}", capital(make.name), post.bay) }, format!("# {}", c.name.to_uppercase())];
         for tok in r.toks.iter().filter(|t| **t != 0) {
             let q = self.as_on_a_desk(m, m.works.flow.get(*tok)?, 0.0);
             v.push(format!("Lot {}: {}", lot_no(q.no), if q.who != 0 { format!("{}, {}", q.name, q.state) } else { q.name }));
             v.push(format!("{:.1} kilos. {}: {}", q.kg, q.letter.letter(), q.letter.means()));
         }
+        // (behind the Intake it is written down what somebody had with them)
+        if !t.goods.is_empty() { v.push(format!("With them: {}", crate::droid::list(&t.goods.iter().take(6).map(|h| crate::life::item::def(h.id).name.to_string()).collect::<Vec<_>>()))); }
         v.push("--".into());
         v.push(format!("At {}, {}", self.clock.clock(), plan::floor_name(post.floor)));
         v.push(format!("It takes {}.", secs(r.long as f32 / 1000.0)));

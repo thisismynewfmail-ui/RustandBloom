@@ -20,13 +20,16 @@ pub struct Girth {
 }
 pub fn girth(k: Kind) -> Girth {
     match k {
-        Kind::Rail => Girth { side: 0.8, up: 0.3, down: 2.9 },
+        Kind::Rail | Kind::Drop => Girth { side: 0.8, up: 0.3, down: 2.9 },
+        Kind::Pipe => Girth { side: 0.2, up: 0.2, down: 0.2 },
         Kind::Belt => Girth { side: 0.55, up: 0.85, down: 0.35 },
         Kind::Cups => Girth { side: 0.35, up: 0.75, down: 0.25 },
         Kind::Chute => Girth { side: 0.5, up: 0.6, down: 0.4 },
         Kind::Lift => Girth { side: 0.45, up: 0.9, down: 0.3 },
         Kind::Wire => Girth { side: 0.3, up: 0.15, down: 0.5 },
         Kind::Line => Girth { side: 0.35, up: 0.2, down: 0.9 },
+        // (somebody stands on it, and holds their elbows in)
+        Kind::Plate => Girth { side: 0.46, up: 1.9, down: 0.10 },
     }
 }
 

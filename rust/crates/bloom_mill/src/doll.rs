@@ -4,6 +4,7 @@
 use crate::body::{Body, Build, Figure, Part, J, NJ, WHOLE};
 use crate::kit::BASE;
 use crate::bale::{bale, strips, Bale, Form, Grain, Skin};
+use crate::peel::Plate;
 use crate::rig::{Rig, Vert};
 use crate::squash::{Far, Press};
 use glam::{Affine3A, Mat3, Vec2, Vec3};
@@ -106,6 +107,10 @@ impl Doll {
     }
     /// The same with their hands shut so far, left and right.
     pub fn bones_with(&self, b: &Body, fist: [f32; 2]) -> Vec<Affine3A> {
+        self.bones_bent(b, fist.map(|f| [f * 88.0, f * 34.0]), 0.0)
+    }
+    /// The same, fingers and thumb of either hand by degrees, and sitting or not (0 .. 1): then their skirt lies over their knees.
+    pub fn bones_bent(&self, b: &Body, hands: [[f32; 2]; 2], sits: f32) -> Vec<Affine3A> {
         let of = |j: J| {
             // (a joint and the bone that turns about it are at the same place, but for the head, whose middle is meant)
             b.at(j) * Affine3A::from_translation(-self.figure.build.pos(j))
@@ -118,14 +123,26 @@ impl Doll {
                 Affine3A::from_rotation_translation(qa.slerp(qb, 0.5), at) * Affine3A::from_translation(-self.rest[2])
             }
             // (fingers, and a thumb across them)
-            10 | 11 | 16 | 17 if fist[i / 16] > 0.0 => {
+            10 | 11 | 16 | 17 if hands[i / 16][(i % 6 != 4) as usize] != 0.0 => {
                 let s = if i < 12 { 1.0 } else { -1.0 };
-                let deg = fist[i / 16] * if i % 6 == 4 { 88.0 } else { 34.0 };
+                let deg = hands[i / 16][(i % 6 != 4) as usize];
                 of(FIRST[i]) * Affine3A::from_translation(self.rest[i]) * Affine3A::from_rotation_z((s * deg).to_radians()) * Affine3A::from_translation(-self.rest[i])
             }
             0..=23 => of(FIRST[i]),
             24 | 25 => of(J::AnkleR),
             26..=34 => of(J::Head),
+            // a skirt lies over the knees of whoever sits: before them it is over their thighs, and behind them under
+            _ if sits > 0.0 => {
+                let s = of(J::Seat);
+                let hip = Vec3::new(self.rest[i].x, self.rest[1].y, self.rest[i].z);
+                let wide = self.rest[35..].iter().map(|r| (r.z - self.rest[1].z).abs()).fold(0.02, f32::max);
+                let front = -(self.rest[i].z - self.rest[1].z) / wide;
+                let at = s.transform_point3(hip + Vec3::Y * sits * self.figure.build.tall / 1.65 * (0.012 + 0.052 * front));
+                let x = b.at(J::Seat).transform_vector3(Vec3::X);
+                let x = Vec3::new(x.x, 0.0, x.z).normalize_or(Vec3::X);
+                let down = Affine3A::from_mat3_translation(Mat3::from_cols(x, Vec3::Y, x.cross(Vec3::Y)), at);
+                down * Affine3A::from_rotation_x((84.0 * sits).to_radians()) * Affine3A::from_translation(-hip)
+            }
             // a skirt hangs, and hangs down
             _ => { let s = of(J::Seat); let hip = Vec3::new(self.rest[i].x, self.rest[1].y, self.rest[i].z); let at = s.transform_point3(hip); let x = b.at(J::Seat).transform_vector3(Vec3::X); let x = Vec3::new(x.x, 0.0, x.z).normalize_or(Vec3::X); Affine3A::from_mat3_translation(Mat3::from_cols(x, Vec3::Y, x.cross(Vec3::Y)), at) * Affine3A::from_translation(-hip) }
         }).collect()
@@ -269,7 +286,93 @@ impl Doll {
     }
     /// The same with their hands shut so far, left and right.
     pub fn rig_with(&self, b: &Body, fist: [f32; 2], press: Option<&dyn Fn(Vec3) -> Vec3>) -> Rig {
-        let m = self.bones_with(b, fist);
+        self.skinned(b, self.bones_with(b, fist), press, &|_, _| true)
+    }
+    /// The same as somebody who is held like that has them: their hands joint by joint, and sitting, if they sit.
+    pub fn rig_held(&self, b: &Body, h: &crate::body::Held) -> Rig {
+        use crate::body::{FINGERS, THUMB};
+        let hands = std::array::from_fn(|i| { let f = h.fist[i].unwrap_or(0.0); [h.bent[i][FINGERS].unwrap_or(f * 88.0), h.bent[i][THUMB].unwrap_or(f * 34.0)] });
+        self.skinned(b, self.bones_bent(b, hands, h.sits), None, &|_, _| true)
+    }
+    /// Where a plate of theirs is cut out of them ([`Plate`]), as they stand: from how high to how high, a place on the plane behind which it does not go, which way is out, and its middle. Nothing, if
+    /// there is nothing of that sort on them.
+    fn cut(&self, p: Plate) -> Option<([f32; 2], Vec3, Vec3, Vec3)> {
+        let s = &self.body;
+        // (of the part by itself: a skirt is not a part of anybody)
+        let own: Vec<Vec3> = (0..s.pos.len()).filter(|i| { let k = (0..4).max_by(|a, b| s.wgt[*i][*a].total_cmp(&s.wgt[*i][*b])).unwrap_or(0); let b = s.bone[*i][k] as usize; b < 35 && Self::part(b) == p.of() }).map(|i| s.pos[i]).collect();
+        let boxed = |v: &mut dyn Iterator<Item = Vec3>| v.fold((Vec3::MAX, Vec3::MIN), |b, q| (b.0.min(q), b.1.max(q)));
+        let (lo, hi) = boxed(&mut own.iter().copied());
+        if lo.x > hi.x { return None; }
+        let band = p.band(lo.y, hi.y);
+        let (lo, hi) = boxed(&mut own.iter().copied().filter(|q| q.y >= band[0] && q.y <= band[1]));
+        if lo.x > hi.x { return None; }
+        let (at, out) = p.half(lo, hi);
+        let (lo, hi) = boxed(&mut own.iter().copied().filter(|q| q.y >= band[0] && q.y <= band[1] && (*q - at).dot(out) >= 0.0));
+        (lo.x < hi.x).then(|| (band, at, out, (lo + hi) * 0.5))
+    }
+    /// A plate of theirs by itself: where its middle is, its outside to -z of that. Its inside is dark. What is thinner than a hand is cut as finely as this doll is made ([`Doll::finer`]).
+    /// `casing`: they have something on, and what is under that is of such a colour.
+    pub fn plate(&self, p: Plate, at: Affine3A, casing: Option<[u8; 3]>) -> Option<Rig> {
+        let (band, on, out, mid) = self.cut(p)?;
+        let m = at * Affine3A::from_quat(p.turn().inverse()) * Affine3A::from_translation(-mid);
+        let b = Body { has: p.of().bit(), ..Body::default() };
+        let mut r = self.skinned(&b, vec![m; self.rest.len()], None, &|bone, q| bone < 35 && Self::part(bone) == p.of() && q.y >= band[0] && q.y <= band[1] && (q - on).dot(out) >= 0.0);
+        if let Some(c) = casing {
+            let w = r.w as usize;
+            for (i, q) in r.px.iter_mut().enumerate() { let k = 0.90 + 0.10 * crate::dice::at((i % w) as i32 / 2, (i / w) as i32 / 2, 7); if q[3] > 0 { *q = [(c[0] as f32 * k) as u8, (c[1] as f32 * k) as u8, (c[2] as f32 * k) as u8, 255]; } }
+            for v in &mut r.verts { v.tint = [255; 3]; }
+        }
+        Self::lined(&mut r);
+        Some(r)
+    }
+    /// What is left of them without such plates: held like that, and where a back has been one sees what is behind it. `cloth`: they have something on, and that stays as it is.
+    pub fn rig_without(&self, b: &Body, h: &crate::body::Held, off: &[Plate], cloth: bool) -> Vec<Rig> {
+        let mut out = vec![];
+        if cloth || off.is_empty() { return vec![self.rig_held(b, h)]; }
+        let cuts: Vec<(Plate, _)> = off.iter().filter_map(|p| self.cut(*p).map(|c| (*p, c))).collect();
+        use crate::body::{FINGERS, THUMB};
+        let hands = std::array::from_fn(|i| { let f = h.fist[i].unwrap_or(0.0); [h.bent[i][FINGERS].unwrap_or(f * 88.0), h.bent[i][THUMB].unwrap_or(f * 34.0)] });
+        let mut r = self.skinned(b, self.bones_bent(b, hands, h.sits), None, &|bone, q| !cuts.iter().any(|(p, (band, on, out, _))| bone < 35 && Self::part(bone) == p.of() && q.y >= band[0] && q.y <= band[1] && (q - *on).dot(*out) >= 0.0));
+        Self::lined(&mut r);
+        out.push(r);
+        if off.contains(&Plate::Back) {
+            let mut k = crate::kit::Bench::new(5);
+            crate::peel::under(&mut k);
+            let mut f = Rig::of(k);
+            let x = b.at(J::Chest) * Affine3A::from_scale(Vec3::splat(b.tall / 1.65));
+            for v in &mut f.verts { (v.p, v.n) = (x.transform_point3(v.p), x.transform_vector3(v.n).normalize_or(Vec3::Y)); }
+            out.push(f);
+        }
+        out
+    }
+    /// The same shell seen from within: dark, and a little farther in.
+    fn lined(r: &mut Rig) {
+        let base = r.verts.len() as u32;
+        let inner: Vec<Vert> = r.verts.iter().map(|v| Vert { p: v.p - v.n * 0.006, n: -v.n, tint: v.tint.map(|c| (c as f32 * 0.26) as u8), ..*v }).collect();
+        r.verts.extend(inner);
+        let back: Vec<u32> = r.idx.chunks_exact(3).flat_map(|t| [t[0] + base, t[2] + base, t[1] + base]).collect();
+        r.idx.extend(back);
+    }
+    /// An arm by itself, or so much of it as is wanted, bent like that, and lying there: `at` is where the joint is that it begins at ([`crate::score::Share`]).
+    pub fn arm(&self, right: bool, bend: &crate::body::Bend, share: crate::score::Share, at: Affine3A) -> Rig {
+        use crate::body::{FINGERS, HANGS, THUMB};
+        use crate::score::Share;
+        let b = self.figure.arm_bent(right, bend);
+        let first = if right { 13 } else { 7 };
+        let begins = b.at(match (share, right) { (Share::All | Share::Upper, false) => J::ShoulderL, (Share::All | Share::Upper, true) => J::ShoulderR, (Share::Lower, false) => J::ElbowL, (Share::Lower, true) => J::ElbowR, (Share::Hand, false) => J::WristL, (Share::Hand, true) => J::WristR });
+        // (a wrist that is bent is bent against what there is over it: the hand is measured from the forearm)
+        let begins = if share == Share::Hand { let e = b.at(if right { J::ElbowR } else { J::ElbowL }); Affine3A { matrix3: e.matrix3, translation: begins.translation } } else { begins };
+        let b = b.moved(at * begins.inverse());
+        let hand = [bend[FINGERS].unwrap_or(HANGS[FINGERS]), bend[THUMB].unwrap_or(HANGS[THUMB])];
+        let (wrist, k) = (self.rest[first + 2].y, self.figure.build.tall / 1.65);
+        self.skinned(&b, self.bones_bent(&b, [hand; 2], 0.0), None, &|bone, p| match share { Share::All => true, Share::Upper => bone == first, Share::Lower => bone > first, Share::Hand => bone > first + 1 || bone == first + 1 && p.y < wrist + 0.115 * k })
+    }
+    /// Something that has been written to a file in the same way and is not somebody, or not any more: all of it, as it is, there.
+    pub fn thing(&self, at: Affine3A) -> Rig {
+        self.skinned(&Body { has: WHOLE, ..Default::default() }, vec![at; 256], None, &|_, _| true)
+    }
+    /// `keep`: which of their corners are wanted at all, by the bone each hangs on and where it is as they stand.
+    fn skinned(&self, b: &Body, m: Vec<Affine3A>, press: Option<&dyn Fn(Vec3) -> Vec3>, keep: &dyn Fn(usize, Vec3) -> bool) -> Rig {
         let w = self.body.w.max(self.face.w);
         let mut out = Rig::bare(w, self.body.h + self.face.h);
         out.px = vec![[0; 4]; (w * out.h) as usize];
@@ -277,6 +380,7 @@ impl Doll {
             for y in 0..s.h { for x in 0..s.w { let mut p = s.px[(y * s.w + x) as usize]; p[3] = if p[3] < 128 { 0 } else if (230..252).contains(&p[3]) { 190 } else if (204..228).contains(&p[3]) { 236 } else { 255 }; out.px[((y0 + y) * w + x) as usize] = p; } }
             let base = out.verts.len() as u32;
             let mut own = vec![];
+            let mut wanted = vec![];
             for i in 0..s.pos.len() {
                 let (mut p, mut n) = (Vec3::ZERO, Vec3::ZERO);
                 let mut top = (0.0, 0usize);
@@ -290,11 +394,12 @@ impl Doll {
                 }
                 if let Some(f) = press { p = f(p); }
                 own.push(Self::part(top.1));
+                wanted.push(keep(top.1, s.pos[i]));
                 let c = s.col[i];
                 out.verts.push(Vert { p, n: n.normalize_or(Vec3::Y), uv: Vec2::new(s.uv[i].x * s.w as f32 / w as f32, (y0 as f32 + s.uv[i].y * s.h as f32) / out.h as f32), bone: BASE, polish: 0.3, tint: [c[0], c[1], c[2]], mark: 0 });
             }
             for t in s.idx.chunks_exact(3) {
-                if t.iter().any(|i| b.has & own[*i as usize].bit() == 0) { continue; }
+                if t.iter().any(|i| b.has & own[*i as usize].bit() == 0 || !wanted[*i as usize]) { continue; }
                 // (pressed, a face looks wherever it has got to)
                 let q = [t[0] + base, t[1] + base, t[2] + base];
                 if press.is_some() {

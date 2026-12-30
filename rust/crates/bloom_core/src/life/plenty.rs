@@ -16,6 +16,7 @@ use super::person::PLAYER;
 use super::plant::{self, Kin};
 use super::society::Society;
 use super::stage::Stage;
+use super::wrought::wares::{self, Goes, WARES};
 use crate::body::wardrobe::{self, Garment, Slot};
 use crate::civ::style::PEOPLES;
 use crate::color::Rgb;
@@ -50,6 +51,8 @@ pub enum Of {
     Kinds(Vec<u16>),
     Arm(Class),
     Part(Seat),
+    /// something that somebody has been made into, by its row (`wrought::wares`)
+    Good(&'static str),
 }
 
 /// What has been asked for: `which` of them, `by` whom, how `good`, and `like` what. Nought is any.
@@ -58,6 +61,7 @@ pub enum Of {
 /// |---|---|---|---|---|
 /// | a weapon | | its maker | its grade | what it is loaded with |
 /// | part of an android | its class | its model | its grade | its coat of paint |
+/// | made of somebody | their class | their model | its grade | its shape, if it has several |
 /// | something to wear | the garment | | how worn it is | |
 /// | furniture | the thing | whose make | how fine | |
 /// | a flower | | its colour | how it is built | what is on its petals |
@@ -97,7 +101,7 @@ pub struct Choice {
 /// they come in their table; `#a` for the block of that name, where something else is called the same; `!tag` for all furniture with
 /// that tag, as if each of them had been named, and `@tag` for whatever has it and has not been named anywhere. Without a name each of
 /// them has a place of its own; and with `~a..b` those have one together that are called the same as far as the first comma or colon.
-/// `%arms` and `%parts` are all kinds of weapons, and all that comes off an android.
+/// `%arms` and `%parts` are all kinds of weapons, and all that comes off an android; `%goods` is whatever the great works make out of somebody.
 type Page = (&'static str, &'static str, &'static str, &'static [(&'static str, &'static str)]);
 
 /// What is sorted where. (Everything that is not named here finds a place by itself, on the page where one would look for it.)
@@ -242,6 +246,7 @@ const SORTED: &[Page] = &[
         ("Painted with a broom", "plate painted with a broom; plate painted red with a broom"), ("Bulbs in enamel", "bulbs in enamel; red bulbs in enamel"), ("Black rubber", "black rubber strips; black rubber strips, worn; curtain of black rubber"), ("Sooty panes", "sooty panes; sooty panes with fire behind them"),
         ("Letters in enamel", "enamel plate: I..enamel plate: R"), ("Letters in light", "tubes: I..tubes: R"), ("", "station desk; frame of pegs; shelf of belongings; list of prices"), ("Slips", "half of a ticket..slip off a desk; @worksslip"),
     ]),
+    ("Great works", "hand", "what has been made of somebody. In some of it they are awake", &[("", "%goods")]),
     ("Strange", "stare", "nobody remembers buying these", &[
         ("", "!odd; nest of black glass..bier of black stone; plague doctor's coat; candle on a skull; eye stalk; bone flower"), ("To hurt somebody", "iron maiden; pillory; scold's bridle; @torture; @torturetop"),
     ]),
@@ -334,6 +339,8 @@ fn sorted() -> (Vec<Sort>, Vec<String>) {
                 let w = w.trim_start_matches('~');
                 if w == "%arms" {
                     ids.extend(Class::ALL.iter().map(|c| id_of(*c)));
+                } else if w == "%goods" {
+                    ids.extend(WARES.iter().filter(|w| matches!(w.goes, Goes::Thing(_) | Goes::Worn(_))).flat_map(|w| w.items()));
                 } else if w == "%parts" {
                     ids.extend([DROID_HEAD, DROID_TORSO, DROID_ARM, DROID_LEG]);
                 } else if let Some(t) = w.strip_prefix('!') {
@@ -381,6 +388,10 @@ fn sorted() -> (Vec<Sort>, Vec<String>) {
                 rows.push(Row { name: called.into(), of: Of::Kinds(ids) });
             }
         }
+        if words_of(name).contains(&"%goods") {
+            // (weapons have the number of any weapon of their kind, and are among those as well)
+            rows.extend(WARES.iter().filter(|w| matches!(w.goes, Goes::Arm(_))).map(|w| Row { name: w.name.into(), of: Of::Good(w.id) }));
+        }
         Sort { name, sign, says, rows }
     }).collect();
     // and all the rest by what it is
@@ -391,8 +402,17 @@ fn sorted() -> (Vec<Sort>, Vec<String>) {
     }
     (out, wrong)
 }
+/// All that is named on a page.
+fn words_of(page: &str) -> Vec<&'static str> {
+    SORTED.iter().filter(|s| s.0 == page).flat_map(|s| s.3).flat_map(|r| r.1.split(';').map(str::trim)).collect()
+}
 /// A place of its own for that, or a share in the one that is called so.
 fn put(rows: &mut Vec<Row>, id: u16, place: &str) {
+    if let Some(w) = wares::of_item(id).filter(|w| matches!(w.goes, Goes::Thing(_) | Goes::Worn(_))) {
+        // (four sorts of helve are one thing, and so are three pieces of one back)
+        if rows.iter().all(|r| r.of != Of::Good(w.id)) { rows.push(Row { name: w.name.into(), of: Of::Good(w.id) }) }
+        return;
+    }
     if let Some(c) = class_of(id) {
         rows.push(Row { name: c.plural().into(), of: Of::Arm(c) });
         return;
@@ -489,6 +509,16 @@ fn models(c: droid::Class, s: Seat) -> impl Iterator<Item = (usize, &'static boo
     book::models(c).iter().enumerate().filter(move |m| (!s.arm() || m.1.arms) && (!s.leg() || m.1.gear.legs()))
 }
 
+/// The models that such a thing can be made of: they have whatever it takes.
+fn makings(w: &wares::Ware, c: droid::Class) -> impl Iterator<Item = (usize, &'static book::Model)> + use<> {
+    let (arms, legs) = (w.arm || w.takes.iter().any(|f| matches!(f, 9 | 10)), w.takes.contains(&11));
+    book::sold(c).map(|(i, m)| (i as usize, m)).filter(move |(_, m)| (!arms || m.arms) && (!legs || m.gear.legs()))
+}
+/// The shapes that one of them comes in, by name.
+fn shapes(w: &wares::Ware) -> Vec<(u32, String)> {
+    match w.goes { Goes::Thing(v) if v.len() > 1 => v.iter().enumerate().map(|(i, k)| (i as u32 + 1, item::def(*k).name.to_string())).collect(), _ => vec![] }
+}
+
 impl Row {
     /// What can be asked for, now that so much has been. (Where there is only one answer, nobody is asked.)
     pub fn choices(&self, a: &Ask) -> Vec<Choice> {
@@ -531,6 +561,15 @@ impl Row {
                 list(2, NEW, (0..5).rev().map(|g| (g as u32 + 1, droid::GRADES[g].to_string())).collect());
                 list(3, "As it came", book::SPRAYS.iter().enumerate().map(|(i, c)| (i as u32 + 1, c.0.to_string())).collect());
             }
+            Of::Good(k) => {
+                let w = wares::ware(k).expect("it stands among them");
+                list(0, "Any class", droid::Class::ALL.into_iter().filter(|c| makings(w, *c).next().is_some()).map(|c| (c as u32 + 1, c.name().to_string())).collect());
+                if let Some(c) = droid::Class::ALL.into_iter().find(|c| *c as u32 + 1 == a.which) {
+                    list(1, "Any model", makings(w, c).map(|(i, m)| (i as u32 + 1, m.name.to_string())).collect());
+                }
+                list(2, NEW, (1..=5u32).rev().map(|g| (g, WORN[5 - g as usize].to_string())).collect());
+                list(3, "Any kind", shapes(w));
+            }
         }
         out
     }
@@ -560,6 +599,7 @@ impl Row {
             },
             Of::Arm(c) => format!("from {} makers", Maker::ALL.iter().filter(|m| m.can_make(*c)).count()),
             Of::Part(s) => format!("of {} models", droid::Class::ALL.into_iter().map(|c| models(c, *s).count()).sum::<usize>()),
+            Of::Good(k) => wares::ware(k).map_or(String::new(), |w| w.card.trim_end_matches('.').to_string()),
         }
     }
     /// What it is called, with whatever has been asked for: "rifles, Cinderlock".
@@ -622,6 +662,16 @@ impl Row {
                 (l.grade, l.coat) = (if a.good == 0 { 5 } else { (a.good - 1).min(5) as u8 }, a.like.min(book::SPRAYS.len() as u32) as u8);
                 Some(Stack::part(Lump::from(l)))
             }
+            Of::Good(k) => {
+                let w = wares::ware(k)?;
+                let of: Vec<droid::Class> = droid::Class::ALL.into_iter().filter(|c| (a.which == 0 || *c as u32 + 1 == a.which) && makings(w, *c).next().is_some()).collect();
+                let c = *(!of.is_empty()).then(|| r.pick(&of))?;
+                let of: Vec<usize> = makings(w, c).map(|m| m.0).filter(|m| a.by == 0 || *m as u32 + 1 == a.by).collect();
+                let m = *(!of.is_empty()).then(|| r.pick(&of))?;
+                let print = super::wrought::print_of(&Limb::new(c, m as u8, Seat::ArmR, r.next_u64() as u32 & 0x1F_FFFF));
+                let grade = if a.good == 0 { 5 } else { a.good.min(5) as u8 };
+                super::wrought::looks_like(w, print, grade, (a.like.max(1) - 1) as u8)
+            }
         }
     }
     /// The one that stands on the page for all of them.
@@ -638,12 +688,18 @@ impl Row {
                 Ask { by: m as u32 + 1, good: 4, ..Ask::default() }
             }
             Of::Part(_) => Ask { which: droid::Class::Basic as u32 + 1, by: 1, ..Ask::default() },
+            // (in yellow, as they stand in every catalogue)
+            Of::Good(_) => Ask { which: droid::Class::Basic as u32 + 1, by: 4, like: 1, ..Ask::default() },
         };
         self.one(&a, home, false, self.dice(&a)).expect("there is one of everything")
     }
     /// Dice of its own for each of them, so that whatever stands for it is the same one whenever one looks.
     pub fn dice(&self, a: &Ask) -> u64 {
-        hash(0x1E27, &[match &self.of { Of::Kinds(v) => v[0] as i64, Of::Arm(c) => 9000 + *c as i64, Of::Part(s) => 9500 + *s as i64 }, a.which as i64, a.by as i64, a.good as i64, a.like as i64])
+        hash(0x1E27, &[match &self.of { Of::Kinds(v) => v[0] as i64, Of::Arm(c) => 9000 + *c as i64, Of::Part(s) => 9500 + *s as i64, Of::Good(k) => crate::rng::hash_str(9800, k) as i64 }, a.which as i64, a.by as i64, a.good as i64, a.like as i64])
+    }
+    /// What it is, if it is something that somebody has been made into.
+    pub fn good(&self) -> Option<&'static wares::Ware> {
+        if let Of::Good(k) = self.of { wares::ware(k) } else { None }
     }
     /// Many at once, to choose from. The first question that is still open is answered in every way there is: one out of every workshop, or
     /// one of every grade; and if there are few answers, there are several to each. With none open they are all alike in what was
@@ -782,9 +838,10 @@ pub fn find(words: &str) -> Vec<Found> {
                         hit(7, Ask::default());
                     }
                 }
-                Of::Part(seat) => {
-                    let rest = left(&[seat.name(), &place, "android parts"]);
-                    let score = if rest.len() == words.len() { 6 } else { fit(seat.name()) };
+                Of::Part(_) | Of::Good(_) => {
+                    let (name, sort) = match &row.of { Of::Part(seat) => (seat.name(), "android parts"), _ => (row.name.as_str(), "great works") };
+                    let rest = left(&[name, &place, sort]);
+                    let score = if rest.len() == words.len() { 6 } else { fit(name) };
                     // (a model is one of a class, and nobody says of which)
                     let mut ask = Ask::default();
                     if answer(row, &mut ask, &rest) {
@@ -841,6 +898,20 @@ impl Stage {
             self.me().coins += if n == 0 { 100.0 } else { n as f32 };
             return Ok(None);
         }
+        // ---- somebody has to have been made into it, and there has to be a page about that
+        let mut more: Vec<Stack> = vec![];
+        let own = match super::wrought::what_it_is(s).filter(|_| s.no() == 0) {
+            None => None,
+            Some((w, shape, pieces, grade)) => {
+                let of = super::wrought::of_print(super::wrought::print_on(s)).unwrap_or((droid::Class::Basic, 3, 7));
+                let taken = self.me().bag.slots.iter().flatten().count();
+                if taken + pieces > BAG { return Err(FULL) }
+                let mut v = self.soc.is_had_for_nothing(w.id, of, grade, shape, PLAYER)?;
+                more = v.split_off(1.min(v.len()));
+                v.pop()
+            }
+        };
+        let s = own.as_ref().unwrap_or(s);
         let max = s.def().stack.max(1);
         let s = Stack { n: if n == 0 { max } else { n.min(max) }, owner: 0, ..self.soc.raised(s) };
         let bag = &mut self.me().bag;
@@ -863,6 +934,7 @@ impl Stage {
             Some(t) => t.n = t.n.saturating_add(n).min(max),
             t => *t = Some(s),
         }
+        more.into_iter().for_each(|s| { bag.add(s); });
         // (and something to feed it with, as whoever hands out weapons sees to: into the bag and not onto the belt, if there is room)
         let feed = class_of(id).map_or(0, feed);
         if feed != 0 && bag.count(feed) < 12 {
@@ -899,7 +971,7 @@ mod tests {
     use super::*;
 
     fn kinds(r: &Row) -> Vec<u16> {
-        match &r.of { Of::Kinds(v) => v.clone(), Of::Arm(c) => vec![id_of(*c)], Of::Part(Seat::Head) => vec![DROID_HEAD], Of::Part(Seat::Torso) => vec![DROID_TORSO], Of::Part(s) => vec![if s.arm() { DROID_ARM } else { DROID_LEG }] }
+        match &r.of { Of::Kinds(v) => v.clone(), Of::Arm(c) => vec![id_of(*c)], Of::Part(Seat::Head) => vec![DROID_HEAD], Of::Good(k) => wares::ware(k).map_or(vec![], |w| match w.goes { Goes::Arm(v) => v.iter().map(|c| id_of(*c)).collect(), _ => w.items() }), Of::Part(Seat::Torso) => vec![DROID_TORSO], Of::Part(s) => vec![if s.arm() { DROID_ARM } else { DROID_LEG }] }
     }
     fn open(name: &str) -> &'static Row {
         sorts().iter().flat_map(|s| &s.rows).find(|r| r.name == name).unwrap_or_else(|| panic!("a place for {name}"))
@@ -916,7 +988,8 @@ mod tests {
             for r in &s.rows {
                 assert!(!kinds(r).is_empty() && !r.name.is_empty(), "an empty place under {}", s.name);
                 // (both arms are called an arm)
-                kinds(r).into_iter().filter(|_| !matches!(r.of, Of::Part(Seat::ArmL | Seat::LegL))).for_each(|i| n.entry(i).or_default().push(format!("{}: {}", s.name, r.name)));
+                // (nor is a weapon out of the great works a kind of its own)
+                kinds(r).into_iter().filter(|_| !matches!(r.of, Of::Part(Seat::ArmL | Seat::LegL)) && r.good().is_none_or(|w| !matches!(w.goes, Goes::Arm(_)))).for_each(|i| n.entry(i).or_default().push(format!("{}: {}", s.name, r.name)));
             }
         }
         for i in item::all() {
@@ -994,7 +1067,12 @@ mod tests {
                         let b = Bloom::of(&plant::to_order(s.make.expect("how it was ordered")));
                         assert!(plant::asked_as(&b).into_iter().zip([a.by, a.good, a.like]).all(|(is, wanted)| wanted == 0 || is == wanted) && bloom(s) == plant::encode(&b), "{a:?} is not {b:?}");
                     }
-                    if let Some(g) = &s.wear {
+                    if let Some(w) = r.good() {
+                        // (as good as was asked for, and of that model; and there is nobody in it yet)
+                        let (k, _, _, g) = super::super::wrought::what_it_is(s).expect("one of them");
+                        let of = super::super::wrought::of_print(super::super::wrought::print_on(s)).expect("it was somebody's");
+                        assert!(k.id == w.id && s.no() == 0 && (a.good == 0 && g == 5 || g as u32 == a.good) && (a.which == 0 || of.0 as u32 + 1 == a.which) && (a.by == 0 || of.1 as u32 + 1 == a.by), "{}: {a:?} is not {s:?}", r.name);
+                    } else if let Some(g) = &s.wear {
                         assert!(g.quality as u32 == a.good.max(1) && g.def == s.id - WEAR0 && g.def().a.iter().any(|c| Rgb::hex(*c) == g.a), "{}: {a:?} is not {g:?}", r.name);
                     } else {
                         assert!(s.id < WEAR0, "{} is only the name of one, and nobody can put that on", r.name);

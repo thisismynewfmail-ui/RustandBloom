@@ -13,6 +13,8 @@ use glam::Vec3;
 pub const NEAR: [f32; 3] = [1.0, 0.50, 0.15];
 pub const AFAR: [f32; 3] = [1.0, 0.33, 0.032];
 
+/// So many of them are felt at a time: four in a house of a town, and eight in a great hall.
+pub const FIRES: usize = 8;
 /// A fire that the whole hall answers to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hearth {
@@ -40,6 +42,19 @@ impl Hearth {
         // (the whole house breathes with one beat: the blowers)
         let beat = if calm { 0.0 } else { (clock * std::f32::consts::TAU / 1.1).sin() * 0.018 };
         ((0.94 + waver + beat) * (0.22 + 0.78 * self.open) + 0.40 * self.pour * (1.0 + waver)).max(0.0)
+    }
+}
+
+impl Hearth {
+    /// The same in one of the great houses, where the blowers go on the beat of the house (`pulse.rs`) and are as large as a room: with every beat a push, and all fires at once. `beat`: how many there have been, with
+    /// what is left over of the last.
+    pub fn blown(&self, clock: f32, beat: f64, calm: bool) -> f32 {
+        let s = self.seed as u64;
+        let waver = if calm { 0.0 } else { stir(clock * 2.6, s) * 0.075 + stir(clock * 6.3, s ^ 91) * 0.045 + stir(clock * 0.45, s ^ 17) * 0.05 };
+        // (it is in the fire a moment after it has been heard, and dies away before the next)
+        let u = (beat - 0.12).rem_euclid(1.0) as f32;
+        let push = if calm { 0.0 } else { 0.105 * (u * 9.0).min(1.0) * (-u * 3.2).exp() - 0.028 };
+        ((0.94 + waver * 0.8 + push) * (0.22 + 0.78 * self.open) + 0.40 * self.pour * (1.0 + waver)).max(0.0)
     }
 }
 
@@ -98,6 +113,17 @@ pub struct Dusk {
     pub eye: f32,
     /// how many embers go up the shaft, to the second
     pub embers: f32,
+    /// a great house has more: how much farther than in a shaft its fires are seen from beside the hall, metres; how thick the bank of smoke is that hangs half way up; and how much the smoke over the fires takes
+    /// away of what is behind it, to the metre (in a shaft that is written in the shader)
+    pub reaches: f32,
+    pub bank: f32,
+    pub hides: f32,
+    /// how wet its floors are, how many embers go up through all of it (a share of nine hundred), and how brightly the light stands in the air that comes in through its windows
+    pub wet: f32,
+    pub swarm: f32,
+    pub rays: f32,
+    /// and how strong its one great lamp is, that throws whoever goes by before it on a wall
+    pub shade: f32,
 }
 impl Default for Dusk {
     fn default() -> Dusk {
@@ -108,22 +134,28 @@ impl Dusk {
     /// The municipal house: amber and rust, as if it had been standing in a grate for a hundred years.
     pub const METRO: Dusk = Dusk {
         flood: 0.50, steep: 1.50, own: 0.80, hue: [1.0, 0.50, 0.17], feet: 0.045, shaft: 0.95, climbs: 18.0, column: 0.022, fire: 1.0, lamp: 5.2, cone: 1.8, small: 1.0, halo: 1.0, flash: 1.0,
-        soot: 1.0, upstairs: 0.62, haze: [0.020, 0.0066, 0.0007], eye: 1.20, embers: 11.0,
+        soot: 1.0, upstairs: 0.62, haze: [0.020, 0.0066, 0.0007], eye: 1.20, embers: 11.0, reaches: 0.0, bank: 0.0, hides: 0.034, wet: 0.0, swarm: 0.0, rays: 0.0, shade: 0.0,
     };
     /// The black one: carbide, and blood; and a good deal less of either.
     pub const KURO: Dusk = Dusk {
         flood: 0.80, steep: 1.65, own: 0.85, hue: [0.86, 0.90, 1.0], feet: 0.12, shaft: 0.72, climbs: 15.0, column: 0.018, fire: 0.85, lamp: 9.0, cone: 2.0, small: 1.2, halo: 0.9, flash: 1.0,
-        soot: 1.0, upstairs: 0.55, haze: [0.0088, 0.0024, 0.0018], eye: 1.15, embers: 7.0,
+        soot: 1.0, upstairs: 0.55, haze: [0.0088, 0.0024, 0.0018], eye: 1.15, embers: 7.0, reaches: 0.0, bank: 0.0, hides: 0.034, wet: 0.0, swarm: 0.0, rays: 0.0, shade: 0.0,
     };
+    /// The great works of Meridian: one hall, three times as wide as that shaft and twice as high, with eight fires in it. What glowed over ten metres would be a wall of orange over sixty: so there the smoke is black, and
+    /// seen only where a lamp or a fire stands in it, and what lies between two lights is dark. Distance ends in black. Lamps keep a colour of their own, for its left wall is amber and its right one white.
+    pub const MERIDIAN: Dusk = Dusk { wet: 0.85, swarm: 1.0, rays: 1.0, own: 0.35, feet: 0.012, shaft: 0.50, climbs: 28.0, column: 0.0012, haze: [0.0016, 0.0006, 0.0002], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 1.0, hides: 0.008, shade: 12.0, ..Dusk::METRO };
+    /// And that of Kurogane.
+    pub const KUROGANE: Dusk = Dusk { wet: 1.0, swarm: 0.7, rays: 1.0, own: 0.45, feet: 0.020, shaft: 0.42, climbs: 24.0, column: 0.0010, haze: [0.0010, 0.0004, 0.0004], soot: 0.875, upstairs: 1.0, embers: 0.0, reaches: 4.5, bank: 1.0, hides: 0.008, shade: 12.0, ..Dusk::KURO };
+    /// By the number of the house: 0 and 1 in a town, 2 and 3 the great ones.
     pub fn of(house: u8) -> Dusk {
-        if house == 1 { Dusk::KURO } else { Dusk::METRO }
+        match house { 0 => Dusk::METRO, 1 => Dusk::KURO, h if h & 1 == 0 => Dusk::MERIDIAN, _ => Dusk::KUROGANE }
     }
     /// One of them, by its name.
     pub fn knob(&mut self, name: &str) -> Option<&mut f32> {
         Some(match name {
             "flood" => &mut self.flood, "steep" => &mut self.steep, "own" => &mut self.own, "red" => &mut self.hue[0], "green" => &mut self.hue[1], "blue" => &mut self.hue[2], "feet" => &mut self.feet,
             "shaft" => &mut self.shaft, "climbs" => &mut self.climbs, "column" => &mut self.column, "fire" => &mut self.fire, "lamp" => &mut self.lamp, "cone" => &mut self.cone, "small" => &mut self.small, "halo" => &mut self.halo,
-            "flash" => &mut self.flash, "soot" => &mut self.soot, "upstairs" => &mut self.upstairs, "eye" => &mut self.eye, "embers" => &mut self.embers,
+            "flash" => &mut self.flash, "soot" => &mut self.soot, "upstairs" => &mut self.upstairs, "eye" => &mut self.eye, "embers" => &mut self.embers, "reaches" => &mut self.reaches, "bank" => &mut self.bank, "wet" => &mut self.wet, "swarm" => &mut self.swarm, "rays" => &mut self.rays, "hides" => &mut self.hides, "haze" => &mut self.haze[0], "shade" => &mut self.shade,
             _ => return None,
         })
     }
@@ -152,7 +184,7 @@ fn smooth(a: f32, b: f32, x: f32) -> f32 {
 /// The flood of a cell near hearths, as much of it as there is just now. (Only what is warm wavers; a cold lamp beside it does not.)
 pub fn kindle(l: [f32; 3], w: Vec3, fires: &[(Hearth, f32)]) -> [f32; 3] {
     let mut g = 1.0;
-    for (h, gain) in fires.iter().take(4) {
+    for (h, gain) in fires.iter().take(FIRES) {
         let k = 1.0 - smooth(h.reach * 0.25, h.reach * 0.6, h.at.distance(w));
         g *= 1.0 + (gain - 1.0) * k;
     }
@@ -162,7 +194,7 @@ pub fn kindle(l: [f32; 3], w: Vec3, fires: &[(Hearth, f32)]) -> [f32; 3] {
 /// What the hearths throw on a face that looks that way: more on whatever is turned to them, and a little round the corner.
 pub fn fire_on(w: Vec3, n: Vec3, fires: &[(Hearth, f32)]) -> [f32; 3] {
     let mut sum = [0.0; 3];
-    for (h, gain) in fires.iter().take(4) {
+    for (h, gain) in fires.iter().take(FIRES) {
         let d = h.at - w;
         let r = d.length();
         let k = (1.0 - r / h.reach).max(0.0);
@@ -179,7 +211,7 @@ pub fn glint(w: Vec3, n: Vec3, look: Vec3, polish: f32, grain: f32, fires: &[(He
     let mut sum = [0.0; 3];
     if polish < 0.3 { return sum; }
     let back = look - n * 2.0 * look.dot(n);
-    for (h, gain) in fires.iter().take(4) {
+    for (h, gain) in fires.iter().take(FIRES) {
         let d = h.at - w;
         let r = d.length();
         let k = (1.0 - r / h.reach).max(0.0);
@@ -213,7 +245,7 @@ pub fn through(c: [f32; 3], eye: Vec3, d: Vec3, far: f32, fires: &[(Hearth, f32)
     let left = (-thick).exp();
     let mut sum = [0, 1, 2].map(|i| c[i] * left + z.hue[i] * (1.0 - left));
     // round every fire it shines: as much as there is of the light all along the line, which one can work out
-    for (h, gain) in fires.iter().take(4) {
+    for (h, gain) in fires.iter().take(FIRES) {
         let t0 = (h.at - eye).dot(d);
         let off2 = (eye + d * t0 - h.at).length_squared();
         let near = (off2 + 0.5 + 0.5 * h.power).sqrt();
@@ -267,6 +299,19 @@ impl Cone {
 mod tests {
     use super::*;
 
+    /// In a great house the blowers go on the beat, all of them on the same one: with it every fire gives more, before the next it gives less, and over a minute it is as bright as those of a town.
+    #[test]
+    fn a_great_house_breathes_on_its_beat() {
+        let (a, b) = (Hearth { seed: 1, ..Default::default() }, Hearth { seed: 7, ..Default::default() });
+        for h in [a, b] {
+            let mean = |u: f64| (0..60).map(|i| h.blown((i as f64 * 1.165) as f32, i as f64 + u, false)).sum::<f32>() / 60.0;
+            assert!(mean(0.24) > mean(0.05) + 0.05, "{} and {}", mean(0.24), mean(0.05));
+            let all = |f: &dyn Fn(f32) -> f32| (0..6000).map(|i| f(i as f32 * 0.01)).sum::<f32>() / 6000.0;
+            let (new, old) = (all(&|t| h.blown(t, t as f64 / 1.165, false)), all(&|t| h.gain(t, false)));
+            assert!((new / old - 1.0).abs() < 0.04, "{new} and {old}");
+        }
+        assert_eq!(a.blown(3.0, 0.2, true), a.blown(9.0, 7.9, true), "whoever cannot bear flicker sees none");
+    }
     /// Under a lamp that hangs in soot there is a cone of light, over it next to nothing; and a wall before it hides it.
     #[test]
     fn a_lamp_in_soot_has_a_cone() {
@@ -313,6 +358,16 @@ mod tests {
         assert_eq!(after(&z, "uniform vec3 hue = vec3"), d.hue);
         assert_eq!(after(&z, "uniform vec4 air = vec4")[1..3], [d.hangs, d.glow]);
         assert_eq!(after(&z, "CLEAR = "), [CLEAR]);
+    }
+    /// A great house looks like the town house of its people, and has the air of a hall: nobody who asks for a number gets the brown one for the black.
+    #[test]
+    fn a_great_house_has_the_colours_of_its_people() {
+        for (n, town) in [(2u8, 0u8), (3, 1)] {
+            let (g, t) = (Dusk::of(n), Dusk::of(town));
+            assert_eq!((g.hue, g.haze, g.fire, g.lamp), (t.hue, t.haze, t.fire, t.lamp));
+            assert!(g.column < t.column * 0.5 && g.hides < t.hides && g.climbs > t.climbs && g.bank > 0.0 && t.bank == 0.0 && t.reaches == 0.0);
+        }
+        assert_ne!(Dusk::of(2).hue, Dusk::of(3).hue);
     }
     /// Outside the hall there is no haze in the way, and through all of it one sees less than half.
     #[test]

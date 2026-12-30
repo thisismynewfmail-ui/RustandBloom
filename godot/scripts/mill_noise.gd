@@ -28,7 +28,7 @@ const KEEP := 40.0
 ## How far from it one hears a thing as loud as it is, metres: what lies at the edge of what one can hear at all; what is small; what is not here, 4; and what the house
 ## hears. All that has more than seven carries as far as sound carries, and what has less is lost among everything else.
 const REACH := {
-	"petal": 1.4, "brush": 1.4, "pen": 1.4, "weep": 1.4, "feel": 1.4, "leaf": 1.6, "carbon": 1.6, "kiss": 1.6, "filament": 1.8, "solder": 1.8, "whisper": 1.8, "rustle": 1.8, "hush": 2.0, "roller": 1.8, "needles": 1.8,
+	"petal": 1.4, "brush": 1.4, "pen": 1.4, "weep": 1.4, "feel": 1.4, "leaf": 1.6, "carbon": 1.6, "unstick": 1.6, "filament": 1.8, "solder": 1.8, "whisper": 1.8, "rustle": 1.8, "hush": 2.0, "roller": 1.8, "needles": 1.8,
 	"paper": 1.8, "lampgas": 1.6, "lamp": 1.8, "wire": 2.4, "stir": 1.8, "breath": 3.0, "gut": 2.2, "clockwork": 1.8, "ticker": 2.0, "drip": 2.2, "simmer": 2.2, "gasring": 2.2, "vein": 2.4, "reels": 2.4, "wheel": 2.6, "wires": 3.5,
 	"tap": 2.6, "tick": 1.8, "relay": 2.0, "button": 2.0, "finger": 2.0, "knuckle": 2.4, "felt": 2.4, "comb": 2.0, "snip": 2.6, "snick": 2.2, "key": 3.0, "lens": 2.2, "root": 2.4, "thread": 2.2, "coin": 2.6, "coins": 3.0, "note": 3.0,
 	"ticket": 2.6, "tag": 2.6, "strip": 2.2, "slot": 2.2, "type": 2.4, "home": 2.6, "print": 2.8, "chalk": 2.4, "port": 2.4, "draw": 2.4, "plug": 2.8, "unplug": 2.8, "eye": 2.4, "scan": 3.0, "needle": 2.4, "bead": 2.6, "knot": 2.2,
@@ -40,9 +40,11 @@ const REACH := {
 	"hoist": 8.0, "ladle_tip": 13.0, "pour_start": 12.0, "slag": 8.0, "bail": 10.0, "dropload": 14.0, "petals": 13.0, "ringout": 12.0, "ram4": 8.0, "cube_out": 9.0, "cube_drop": 12.0, "stack": 9.0, "chute": 8.0, "tumble": 10.0,
 	"stripfall": 7.5, "clang": 17.0, "let": 13.0, "lift": 7.5, "bars": 9.0, "beat": 12.0, "lean": 8.0, "tube": 7.0, "zing": 6.0, "run": 6.0, "turn": 8.0,
 	"far": 26.0, "still": 6.0,
+	"monday": 36.0, "tuesday": 36.0, "teeth": 14.0, "tock": 9.0, "gulp": 9.0,
 	"burst": 7.5, "clank": 8.0, 
 	"tin": 5.0, "alarm": 8.0, "crackle": 3.0, "label": 2.0, "switch": 3.0, "bell_one": 5.0, "crumble": 6.0, "cut": 5.0,
 	"glass": 2.0, "hose": 8.0, "squelch": 3.0, "neck": 3.0, "cord": 3.0, "slide": 5.0, "lung": 3.0, "hums": 2.5,
+	"desk_bell": 9.0, "glove": 2.4, "prise": 2.8, "lining": 3.0, "chatter": 6.5, "peck": 3.0, "glint": 1.8, "knives": 4.5, "caught": 8.0, "perch": 3.5, "hoard": 4.0, "watches": 1.6,
 	"heart": 15.0, "furnace": 13.0, "pour": 11.0, "jaws": 15.0, "shredder": 13.0, "shake": 10.0, "crane": 12.0, "bridge": 13.0, "water": 9.0, "wash": 7.5, "grind": 8.0, "saw": 7.0, "weld": 7.0, "pump": 6.0, "fan": 7.5, "belt": 5.0,
 	"rail": 5.0, "chainrun": 6.0, "magnet": 11.0, "flywheel": 9.0, "growl": 9.0, "shafts": 9.0, "capstan": 7.0, "winch": 6.0, "steamwait": 8.0, "choir": 16.0, "organ": 8.0,
 }
@@ -91,6 +93,8 @@ var arms: Node3D  # has them made, and keeps them (`arms_noise.gd`)
 var game: Node
 var _once: Array[Voice] = []
 var _on: Array[Voice] = []
+## the band of the works: while it plays, whatever is struck rings in its chord (`works_band.gd`)
+var band: Node3D
 var _late := []  # still on its way
 var _used := {}  # a name: when it was last wanted
 var _tidy := 20.0
@@ -169,6 +173,7 @@ func _player() -> Voice:
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 	p.panning_strength = 0.8
+	p.process_physics_priority = 10000  # (`Sounds.TURN`)
 	p.volume_db = -80.0
 	p.max_db = -80.0
 	v.node = p
@@ -433,7 +438,8 @@ func _now(n: String, p: Vector3, loud: float, pitch: float) -> void:
 	v.node.stream = s
 	v.node.global_position = p
 	# (everything here is exact; but not quite the same exact thing twice)
-	v.node.pitch_scale = clampf(pitch * randf_range(0.985, 1.015), 0.25, 4.0)
+	var high := pitch * randf_range(0.985, 1.015)
+	v.node.pitch_scale = clampf(band.tuned(s, high) if band else high, 0.25, 4.0)
 	v.node.bus = _bus(d)
 	v.high = loud
 	_tell(v, loud)
@@ -568,7 +574,8 @@ func _house(dt: float) -> void:
 	var near := _t - _heart < 2.6
 	for n: String in BEDS:
 		var want: float = lerpf(BEDS[n][0], BEDS[n][1], deep) * _in * _breath * (run if n != "arm.on.mill.choir" else 1.0)
-		if near and n.ends_with("heart"):
+		# (and where a band plays it has the heart, the hum and whoever sings itself: `works_band.gd`)
+		if near and n.ends_with("heart") or _where.get("band", false):
 			want = 0.0
 		var p: AudioStreamPlayer = _beds.get(n)
 		if p == null:
@@ -589,7 +596,11 @@ func _house(dt: float) -> void:
 			p.queue_free()
 			_beds.erase(n)
 			continue
-		p.volume_db = linear_to_db(maxf(now, 0.0005))
+		# (the engine is told what has changed, and while nobody mixes: `Door` in `sounds.gd` says why)
+		if absf(p.volume_db - linear_to_db(maxf(now, 0.0005))) > 0.0005:
+			AudioServer.lock()
+			p.volume_db = linear_to_db(maxf(now, 0.0005))
+			AudioServer.unlock()
 	if not _where.has("at") or run < 0.05 or game != null and not game.playing:
 		return
 	var top: Vector3 = _where["at"]

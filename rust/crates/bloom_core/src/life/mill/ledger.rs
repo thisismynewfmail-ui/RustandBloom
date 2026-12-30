@@ -115,6 +115,8 @@ impl Society {
                 d.cm = (b.tall() * 100.0) as u16;
                 d.worth = b.worth().min(60_000.0) as u16;
                 d.soil = b.all().map(|(_, l)| dirt(l)).max().unwrap_or(0);
+                // (as long as they stand on their own feet and have not been past the four behind the Intake)
+                d.pockets = if d.goes_through_the_row() && !d.framed { super::belongings::pockets(q) } else { [0; 4] };
             }
             It::Part(l) => {
                 (d.some, d.on, d.walks) = (false, false, false);

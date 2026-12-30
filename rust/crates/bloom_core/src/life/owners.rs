@@ -205,7 +205,7 @@ impl Society {
     }
     /// How much it is on their mind just now, 0..1, for whoever is deciding what to do next.
     pub(super) fn part_pull(&self, id: Id) -> f32 {
-        if self.works.jobs.is_empty() && self.works.wants.is_empty() && self.works.copies.is_empty() {
+        if self.works.jobs.is_empty() && self.works.wants.is_empty() && self.works.copies.is_empty() && self.works.mills.all.is_empty() {
             return 0.0;
         }
         if self.waits_for_a_copy(id).is_some_and(|l| l.0 == self.p(id).town) || self.works.jobs.iter().any(|j| j.has(id) && !j.ready() && j.lot.0 == self.p(id).town) {
@@ -548,6 +548,13 @@ impl Society {
         }
         let owner = d.owner;
         if owner != 0 && (self.works.wants.contains_key(&owner) || !self.p(owner).alive()) {
+            // (whoever works by day cannot be there as long as they are open. After some nights of thinking about it it is decided, and then one takes a morning off for it: `mind::weigh`)
+            if let Some(w) = self.works.wants.get_mut(&owner).filter(|w| w.whom == id && matches!(w.aim, Aim::Copy(_))) {
+                w.much = (w.much + 0.04).min(1.0);
+                if now - w.since > 20.0 * DAY {
+                    self.works.wants.remove(&owner);
+                }
+            }
             return;
         }
         let mut r = daily(self, 0x0571, id as i64);
@@ -1440,7 +1447,8 @@ mod tests {
         }
         eprintln!("{first} of them in the first town, and {} now; on the benches: {asked:?}, {done} of them done; on their minds: {minds:?}; gone: {gone:?}", kinds(&s));
         in_order(&s);
-        assert!(asked.len() >= 4 && done > 20, "{asked:?} {done}");
+        // (somebody is mended there, a part is mended, and one is fitted. Another colour, or somebody new, is wanted in some forty days and in others not; and nobody is taken apart there any more: that is the scrap works)
+        assert!(asked.len() >= 3 && done > 20, "{asked:?} {done}");
         assert!(minds.len() >= 4, "{minds:?}");
         for (l, makes) in s.houses() {
             if s.lots[&l].staff.is_empty() {
@@ -1454,8 +1462,8 @@ mod tests {
         let mean = |f: &dyn Fn(f32) -> bool| { let w: Vec<f32> = v.iter().filter(|q| f(q.0)).map(|q| q.1).collect(); (w.iter().sum::<f32>() / w.len().max(1) as f32, w.len()) };
         let (rich, poor) = (mean(&|c| c >= 3.0), mean(&|c| c <= 1.0));
         eprintln!("with the rich {rich:?}, with the poor {poor:?}");
-        // (two dozen of them, in two towns: that says which way it goes, and not how far)
-        assert!(rich.1 + poor.1 > 15 && rich.0 > poor.0);
+        // (a dozen of them, in two towns, for by then many a one has been sold: that says which way it goes, and not how far)
+        assert!(rich.1 + poor.1 > 9 && rich.0 > poor.0);
         // (nobody lies on a bench that nobody has written anything down about)
         for q in everyone(&s) {
             let d = droid(&s, q.id);

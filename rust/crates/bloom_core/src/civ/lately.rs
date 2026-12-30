@@ -14,7 +14,7 @@
 
 use super::arch::*;
 use super::canvas::*;
-use super::own::machina;
+use super::own::{great, machina};
 use super::plan::Order;
 use super::style::*;
 use super::town::{Front, Planner, Town};
@@ -405,6 +405,13 @@ fn lost(c: &Canvas) -> usize {
     n
 }
 
+/// Is there to be a box beside its front door in which somebody asks who is there? (They are the dice of `arrive`: so one knows it without having to draw the house.)
+pub(crate) fn is_answered(o: &Order) -> bool {
+    let (a, tier) = (kin(o.arch), o.tier.min(4) as usize);
+    let mut dice = Rng::new(hash(o.seed, &[0x1A7E, 1000]));
+    let yes = ANSWERED.iter().fold(false, |yes, (who, odds)| dice.chance(odds[tier] as f32 / 100.0) && who.contains(&a) || yes);
+    yes && matches!(o.culture, METRO | KURO) && o.wear <= 45
+}
 /// Set down in a finished house whatever has come into it since. Nothing in it is moved, and nothing is in anybody's way.
 pub(super) fn arrive(c: &mut Canvas, o: &Order) {
     let modern = matches!(o.culture, METRO | KURO);
@@ -457,9 +464,18 @@ pub(super) fn arrive(c: &mut Canvas, o: &Order) {
 
 /// Is this one of the two that every town and capital of theirs is to have? (Then it is not left to chance: `owed`.)
 pub(super) fn due(who: u8, a: u16) -> bool {
-    matches!(who, METRO | KURO) && machina::both(who).contains(&a)
+    matches!(who, METRO | KURO) && machina::both(who).contains(&a) || great::is_great(a)
 }
 impl Planner<'_> {
+    /// The capital of a modern people has the great works in place of the one that every town has. It takes as much ground as fifteen houses, and so it chooses before anybody else does; if there is no good ground for it, it is
+    /// built on water that has been filled in. With dice of its own.
+    pub(super) fn great_yard(&mut self) {
+        let Some(a) = great::of(self.s.culture).filter(|_| self.s.kind == Size::Capital && great::stand()) else { return };
+        let theirs = std::mem::replace(&mut self.r, Rng::new(hash(self.s.seed, &[0x1A7E, 92])));
+        let tier = (self.s.wealth - 0.5).clamp(0.0, 4.0);
+        if !self.apart_somehow(a, tier) { self.somewhere(a, tier, 96, &[0.44, 0.52, 0.60, 0.68, 0.76, 0.84, 0.92, 1.0], i32::MAX, i16::MAX); }
+        self.r = theirs;
+    }
     /// See to it that both are there: along a street, as any other trade would be, or, if there was no room on one, on
     /// ground of its own with a road round it. With dice of its own, so that nobody else is given another address for it.
     /// Says whether any streets had to go.
@@ -471,6 +487,8 @@ impl Planner<'_> {
         let theirs = std::mem::replace(&mut self.r, Rng::new(hash(self.s.seed, &[0x1A7E, 2])));
         let mut any = false;
         for a in machina::both(who) {
+            // (a capital has the great one by now: `great_yard`)
+            if machina::unmakes(a) && self.t.lots.iter().any(|l| great::is_great(l.order.arch)) { continue; }
             self.deal(&[(a, if machina::makes(a) { 2 } else { 3 })], fronts);
             if !self.t.lots.iter().any(|l| l.order.arch == a) {
                 // (the ones who make them are shown the better ground)

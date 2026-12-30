@@ -79,15 +79,24 @@ pub struct Inside {
     pub bearer: Id,
     /// the one who cannot bear it has told them something, in the noise of the water
     pub whispered: bool,
+    /// the one thing that they have shut a hand on, by its kind; which moments of the row behind the Intake they have had, a bit each; and what they minded most of what went there (`row.rs`)
+    #[serde(skip_serializing_if = "nought")]
+    pub fist: u16,
+    pub row: u8,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<super::row::Lost>,
     pub last: Option<Does>,
     /// the turn before this one
     pub turn: i64,
+}
+fn nought(v: &u16) -> bool {
+    *v == 0
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Serialize, Deserialize)]
 pub enum Word { #[default] Kept, Asked, Promised, Taken }
 impl Default for Inside {
     fn default() -> Inside {
-        Inside { who: 0, since: 0.0, ahead: None, sure: 0.0, seen: 0, hope: 0.6, gone: 0.0, friend: 0, names: vec![], cuff: 0.0, begged: 0, offered: 0, heard: 0, dear: 0, word: Word::Kept, bearer: 0, whispered: false, last: None, turn: 0 }
+        Inside { who: 0, since: 0.0, ahead: None, sure: 0.0, seen: 0, hope: 0.6, gone: 0.0, friend: 0, names: vec![], cuff: 0.0, begged: 0, offered: 0, heard: 0, dear: 0, word: Word::Kept, bearer: 0, whispered: false, fist: 0, row: 0, lost: vec![], last: None, turn: 0 }
     }
 }
 impl Inside {
@@ -240,6 +249,10 @@ pub struct Marks {
     pub amber: f32,
     pub high: f32,
     pub heat: f32,
+    /// and of a pocket that is empty: a hand goes there; and what it is after
+    pub pocket: f32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<String>,
     /// those whom they learnt by heart, for they are the only place where those are still written down
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub names: Vec<(Id, String)>,
@@ -260,7 +273,7 @@ impl Marks {
     /// A night goes by, and takes a little with it. Half of it is gone in two months; the last of it stays.
     pub(in crate::life) fn fades(&mut self, nerve: f32) {
         let k = 0.5f32.powf(1.0 / (40.0 + 45.0 * nerve));
-        for v in [&mut self.neck, &mut self.chain, &mut self.amber, &mut self.high, &mut self.heat] {
+        for v in [&mut self.neck, &mut self.chain, &mut self.amber, &mut self.high, &mut self.heat, &mut self.pocket] {
             let last = 0.12f32.min(*v);
             *v = last + (*v - last) * k;
         }
@@ -453,7 +466,7 @@ impl Society {
         }
     }
     /// Two of them have hung beside each other for another while.
-    fn knows_a_little_more(&mut self, who: Id, whom: Id, known: f32, like: f32) {
+    pub(super) fn knows_a_little_more(&mut self, who: Id, whom: Id, known: f32, like: f32) {
         let now = self.clock.t;
         let t = self.p_mut(who).tie_mut(whom, now);
         t.known = (t.known + known).min(1.0);
@@ -476,7 +489,7 @@ impl Society {
         *f = (*f + 1.3 * by * (1.0 - *f).max(0.0)).clamp(0.0, 1.0);
     }
     /// They have gone past a switch, and whoever hangs there has seen what is at it.
-    pub(in crate::life) fn goes_past(&mut self, l: Place, g: &bloom_mill::flow::Graph, tok: Tok, node: u8) {
+    pub(in crate::life) fn goes_past(&mut self, l: Place, g: &bloom_mill::flow::Graph, tok: Tok, node: bloom_mill::flow::Nd) {
         let Some(m) = self.works.mills.at(l) else { return };
         let Some(id) = m.works.flow.get(tok).and_then(|t| t.c.who()) else { return };
         if !self.p(id).wakeful() { return; }
@@ -680,6 +693,8 @@ impl Society {
         d.marks = Some(Box::new(Marks {
             out: now, hours: was.hours + hours, seen: was.seen | i.seen, by, thanks,
             neck: up(was.neck, 0.55 + 0.45 * has("header")), chain: up(was.chain, 0.8 + 0.2 * has("pull")), amber: up(was.amber, 0.5 + 0.3 * has("sorter")), high: up(was.high, 0.6), heat: up(was.heat, 0.35 + 0.65 * has("furnace")),
+            pocket: if i.lost.is_empty() { was.pocket } else { up(was.pocket, 0.35 + 0.65 * i.lost[0].dear as f32 / 255.0) },
+            lost: if i.lost.is_empty() { was.lost.clone() } else { i.lost.iter().map(|x| x.what.clone()).collect() },
             names: all,
         }));
         d.dread = (d.dread + 0.2 * deep).min(1.0);

@@ -504,6 +504,7 @@ impl Stage {
             Berth::Held(w) => w,
             Berth::Bagged(_) | Berth::Set(..) | Berth::Line(..) => 0,
             Berth::Rig(v, _) => self.soc.fleet.get(v).map_or(0, |v| v.owner),
+            Berth::Wrought(n) => self.soc.page(n).map_or(0, |w| w.last.1),
             Berth::Free => match self.get(it).map(|a| (a.bound, a.react)) {
                 Some((Bound::Led, _)) => if self.leash(it).is_some_and(|l| l.held) { PLAYER } else { 0 },
                 Some((Bound::Cuffed | Bound::Tied, React::Follow { who })) => who,

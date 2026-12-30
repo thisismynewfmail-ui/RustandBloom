@@ -247,6 +247,8 @@ fn hand(who: Option<Maker>) -> Hand {
         // gristle
         Some(Maker::Husbandry) => h(0.78, 0.35, 1.1, 0.7, 1.0, &[(140.0, 0.050, 0.9), (233.0, 0.040, 0.6), (391.0, 0.026, 0.3)]),
         Some(Maker::Elder) => h(0.55, 0.0, 1.6, 1.6, 0.0, &[(98.0, 0.200, 0.9), (147.0, 0.140, 0.6), (261.0, 0.060, 0.4), (520.0, 0.030, 0.2)]),
+        // iron, a pin, and something hollow round both
+        Some(Maker::Works) => h(0.88, 0.7, 1.0, 0.9, 0.2, &[(294.0, 0.060, 0.8), (587.0, 0.045, 0.5), (1174.0, 0.030, 0.35), (2349.0, 0.016, 0.2)]),
         Some(Maker::Nobody) => h(1.06, 0.6, 0.6, 0.55, 0.3, &[(410.0, 0.020, 0.7), (983.0, 0.016, 0.6), (1874.0, 0.022, 0.5), (3310.0, 0.012, 0.4)]),
     }
 }
@@ -683,6 +685,8 @@ fn manner(a: &mut Tape, x: usize, who: Option<Maker>, h: &Hand, k: f32, v: &mut 
         }
         // the ground says it
         Some(Maker::Elder) => { a.hold(0.0, 1.15, 41.0, 34.5, 0.0, 0.003, 1.05, (3.1, 0.015), 1.7 * k); a.hold(0.0, 0.9, 82.5, 69.0, 0.1, 0.003, 0.85, (3.1, 0.015), 0.6 * k); bell(a, 0.0, 1.3, 0.9); a.tear(0.0, 230.0, 90.0, 0.7, 0.002, 0.18, 1.1 * k); a.tear(0.05, 1200.0, 420.0, 0.8, 0.10, 0.12, 0.10 * k); }
+        // whatever it was before, it rings in it once
+        Some(Maker::Works) => a.chime(0.0, v(0.97, 1.03), 0.9, h.ring, 0.5 * k),
         // a fence, a spring and a tin
         Some(Maker::Nobody) => { a.chime(0.0, v(0.85, 1.2), 1.0, h.ring, 0.6 * k); a.patter(0.02, 0.28, 9, 500.0, 2800.0, 0.014, 0.42 * k); a.spring(v(0.03, 0.05), v(520.0, 760.0), 0.7 * k); }
     }

@@ -6,13 +6,15 @@
 use crate::conv;
 use crate::arms::Arm;
 use crate::laps::fine;
-use crate::milled::{Milled, Pieces};
+use crate::milled::{Goer, Milled, Pieces};
 use crate::parts::Bit;
 use crate::rig::NpcRig;
 use crate::terrain::BloomTerrain;
 use crate::works::is_nobody;
 use bloom_core::anim::clip::Act;
+use bloom_core::anim::held::Tug;
 use bloom_core::anim::links::Round;
+use bloom_core::anim::own::About;
 use bloom_core::anim::reel::{Reel, Woe};
 use bloom_core::anim::servo::Make;
 use bloom_core::anim::{laid, wield, Animator, Drive, Stance};
@@ -65,8 +67,9 @@ struct Doll {
     /// from their own space to the world, metres: where they stand; or, of whoever is only a head, where the way that lies puts the
     /// rest of them (`anim::laid`)
     node: Affine3A,
-    /// pieces of somebody in their hands
+    /// pieces of somebody in their hands; and what they have on that was somebody
     bits: [Bit; 2],
+    plates: Vec<Bit>,
     /// where they last left a rut, of whoever goes about on something that turns, or on their belly
     rut: Option<Vec3>,
     collar: Option<Gd<MeshInstance3D>>,
@@ -90,7 +93,7 @@ impl Doll {
         let node = Affine3A::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.pos);
         // (spread, so that not everybody is due in the same frame)
         let beat = if p.make.is_some() { p.id % 16 } else { p.id % 5 };
-        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), room: Vec3::ZERO, freed: None, far: None, now: p }
+        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, plates: vec![], bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), room: Vec3::ZERO, freed: None, far: None, now: p }
     }
     /// Is this only a head, or a head on a trunk, that lies as it was put?
     fn lies(&self) -> bool {
@@ -208,6 +211,10 @@ pub struct Cast {
     /// whoever is between somebody's hands, and whose; and which pieces of somebody people have in theirs, left and right
     pub borne: FxHashMap<Id, Id>,
     pub bears: FxHashMap<Id, [Option<Lump>; 2]>,
+    /// which things they have there that somebody has been made into; and where the lamps among those are seen to be, by their number
+    pub goods: FxHashMap<Id, crate::goods::Pair>,
+    pub plates: FxHashMap<Id, crate::goods::Worn>,
+    pub lamps: FxHashMap<u32, Vec3>,
     /// what those in the canister are put together out of, who were put together
     pub makes: FxHashMap<Id, Make>,
     /// whom the player has between their own hands, and where they are seen to be: they are drawn with the arms (`palms.rs`)
@@ -225,6 +232,8 @@ pub struct Cast {
     pub unseen: rustc_hash::FxHashSet<Id>,
     /// whoever is one of many just now, and is drawn with them by somebody else (`works_many.rs`): by what something has them, in the world
     pub many: FxHashMap<Id, Affine3A>,
+    /// whoever hangs so far off in a great hall that they need no doll as long as they have none (`great_far.rs`): said anew for every picture
+    pub spare: rustc_hash::FxHashSet<Id>,
     /// from where one looked in the last picture
     from: Vec3,
     pub bodies: FxHashMap<Id, bloom_mill::body::Body>,
@@ -256,7 +265,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), spare: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), goods: Default::default(), plates: Default::default(), lamps: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -452,6 +461,14 @@ impl Cast {
     pub fn told(&self, id: Id) -> Option<&Puppet> {
         self.dolls.get(&id).map(|d| &d.now)
     }
+    /// What whoever hangs there does to whatever they hang in, at this moment (`Animator::tug`): whoever draws that has it give and swing by it.
+    pub fn tug(&self, id: Id) -> Tug {
+        self.dolls.get(&id).and_then(|d| d.rig.bind().anim.as_ref().map(|a| a.tug())).unwrap_or_default()
+    }
+    /// What goes on about somebody, for them to make something of (`Animator::hears`).
+    pub fn tells(&mut self, id: Id, a: About) {
+        if let Some(d) = self.dolls.get_mut(&id) { if let Some(q) = &mut d.rig.bind_mut().anim { q.hears(a); } }
+    }
     /// What somebody has their eyes on.
     pub fn gaze(&self, id: Id) -> Option<Vec3> {
         self.dolls.get(&id).map(|d| d.now.gaze)
@@ -459,6 +476,10 @@ impl Cast {
     /// On their feet, and not a head on a shelf.
     pub fn is_up(&self, id: Id) -> bool {
         self.dolls.get(&id).is_some_and(|d| !d.lies() && !is_nobody(id) && !self.milled.contains_key(&id))
+    }
+    /// What somebody's face is doing just now, whoever has hold of it.
+    pub fn mien(&self, id: Id) -> Option<bloom_core::body::face::FaceState> {
+        self.dolls.get(&id)?.rig.bind().anim.as_ref().map(|a| a.face)
     }
     /// What somebody is put together from, as they are drawn just now.
     pub fn figure(&self, id: Id) -> Option<bloom_core::droid::form::Figure> {
@@ -633,6 +654,7 @@ impl Cast {
                 h.clear();
             }
             d.bits.iter_mut().for_each(|b| b.clear());
+            d.plates.clear();
             let make = d.now.make.or_else(|| self.makes.get(id).copied()).map(|m| Make { held: true, turn: None, ..m });
             let arrived = (d.pos - pos).length() > 3.0;
             d.pos = pos;
@@ -676,7 +698,7 @@ impl Cast {
         }
         // dress one at most in one frame, nearest first: whoever comes to a town would see it stop for a crowd
         let c = conv::g3(cam);
-        let mut wait: Vec<(f32, Id)> = self.latest.iter().filter(|p| self.ready.contains_key(&p.id)).map(|p| ((p.pos - c).length(), p.id)).collect();
+        let mut wait: Vec<(f32, Id)> = self.latest.iter().filter(|p| self.ready.contains_key(&p.id) && !self.spare.contains(&p.id)).map(|p| ((p.pos - c).length(), p.id)).collect();
         wait.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (_, id) in wait.into_iter().take(1) {
             let (key, look, mesh) = self.ready.remove(&id).expect("listed above");
@@ -751,6 +773,7 @@ impl Cast {
             let set = self.set.get(id).copied().filter(|_| mill.is_none());
             let cradle = self.borne.get(id).filter(|_| set.is_none() && mill.is_none()).and_then(|by| self.cradle(*by, *id));
             let burden = self.bears.get(id).copied().unwrap_or_default();
+            let own_things = self.goods.get(id).cloned().unwrap_or_default();
             let carries = self.borne.values().any(|by| by == id) || burden.iter().flatten().any(parts::both_hands);
             let broad = if carries { self.breadth(*id, &burden) } else { 0.0 };
             let Some(d) = self.dolls.get_mut(id) else { continue };
@@ -841,8 +864,11 @@ impl Cast {
                 (_, Some(n)) => n,
                 _ => Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos),
             };
+            // (whoever goes by themselves in the middle of a machine stands on the spot there)
+            let goes = mill.as_ref().and_then(Goer::of);
             // whoever is held is where that has them, as of the last picture: where they have got to in this one is known when they have moved
             let node = match &mill {
+                _ if goes.is_some() => goes.expect("just now").node,
                 Some(m) => d.rig.bind().anim.as_ref().and_then(|a| a.node()).unwrap_or_else(|| m.room * m.held.seat * Affine3A::from_translation(Vec3::NEG_Y * if m.held.neck { 0.0 } else { d.now.tall * 0.46 })),
                 None => node,
             };
@@ -953,6 +979,8 @@ impl Cast {
                 // (whatever has hold of their face has it as long as it has)
                 if mill.is_none() { a.mask = set.map(|s| s.1); }
                 a.broad = broad;
+                // (seventy who hang there, half of them in skirts, are more than all the machines together)
+                a.far = mill.is_some() && dist > 8.0;
                 let drive = Drive {
                         pos, yaw,
                         vel: p.vel,
@@ -968,7 +996,7 @@ impl Cast {
                         shock: p.shock,
                         seat: p.seat,
                         wind,
-                        hold: if p.arm.is_some() || carries { [0; 2] } else { p.hold.map(grip_of) },
+                        hold: if p.arm.is_some() || carries { [0; 2] } else { [0, 1].map(|s| if own_things[s].as_deref().is_some_and(|d| d.kind == "brolly" && d.set == 2) { 3 } else { grip_of(p.hold[s]) }) },
                         arm: p.arm.as_ref().filter(|_| perch.is_none()),
                         view: None,
                         reel: p.reel,
@@ -976,9 +1004,11 @@ impl Cast {
                         make: make.as_ref(),
                         ground: &ground,
                 };
+                let level = |_: f32, _: f32, _: f32| (pos.y, Vec3::Y);
+                let drive = match (&goes, &mill) { (Some(g), Some(m)) => g.tells(m, p.tall, &drive, &level), _ => drive };
                 fine("people: joints", || a.update(step, &drive));
                 d.pieces.follow(step, &drive);
-                fell = a.footfall.filter(|_| within.is_none());
+                fell = a.footfall.filter(|_| within.is_none() && goes.is_none());
                 if let Some(q) = perch.as_ref().filter(|_| p.stance != Stance::Down) {
                     q.hold(a);
                 }
@@ -1025,11 +1055,11 @@ impl Cast {
             }
             if let Some(m) = &mill {
                 // and where that has got them is where they are, and the machine hears of it
-                if let Some(n) = rig.anim.as_ref().and_then(|a| a.node()) {
+                if let Some(n) = rig.anim.as_ref().and_then(|a| a.node()).or(goes.map(|g| g.node)) {
                     d.node = n;
                 }
                 fine("people: pieces", || d.pieces.hang(&mut rig, m, step));
-                if let Some(b) = d.pieces.body(&rig, &m.room) {
+                if let Some(b) = d.pieces.body(&rig, &m.room, goes.map(|g| g.node)) {
                     self.bodies.insert(*id, b);
                 }
             }
@@ -1087,6 +1117,7 @@ impl Cast {
                 d.rig.set_transform(conv::xf(&node, 1.0));
                 d.hands.iter_mut().for_each(|h| h.clear());
                 d.bits.iter_mut().for_each(|b| b.clear());
+                d.plates.clear();
                 d.slung.iter_mut().for_each(|a| a.clear());
                 d.arm.clear();
                 continue;
@@ -1111,11 +1142,26 @@ impl Cast {
                 d.slung[i].rest(&mut on, h.map(|h| h.0), h.map_or(Affine3A::IDENTITY, |h| h.1), conv::cell(&d.lit), layer, false);
                 d.slung[i].lit(&d.lit);
             }
+            // what they have on that was somebody
+            let v = self.plates.get(id).map_or(&[][..], |v| v.as_slice());
+            if dist < 45.0 && !v.is_empty() || !d.plates.is_empty() {
+                let rig = d.rig.clone();
+                let rig = rig.bind();
+                if let Some(a) = &rig.anim { crate::goods::wear(&mut d.plates, &mut on, if dist < 45.0 { v } else { &[] }, a, &d.lit, Vector2::new(1.0, 0.0), layer); }
+            }
             for s in 0..2 {
                 // (and nothing hangs in the air where a hand would be, if there were one)
                 let what = p.hold[s];
                 let want = if dist < 45.0 && p.arm.is_none() && there[s] && item::seat_of(what).is_none() { what } else { 0 };
                 if let Some(g) = &grips {
+                    // (what somebody has been made into looks like them. Until that has been drawn it looks like any such thing)
+                    if let Some(own) = own_things[s].as_deref().filter(|_| want != 0) {
+                        if crate::goods::hold(&mut d.bits[s], &mut on, Some(own), &g[s], &d.lit, Vector2::new(1.0, 0.0), layer) {
+                            d.hands[s].clear();
+                            if let Some(p) = crate::goods::shines(&g[s], own) { self.lamps.insert(own.no, node.transform_point3(p)); }
+                            continue;
+                        }
+                    }
                     d.hands[s].show(&mut d.rig, want as u32, &g[s], s == 1, terrain, &d.lit, Vector2::new(1.0, 0.0), layer);
                     let l = burden[s].as_ref().filter(|_| dist < 45.0 && there[s]);
                     d.bits[s].show(&mut on, l, &|lo, hi| held_so(l, g, s, eyes, lo, hi), Vector2::new(1.0, 0.0), layer);
@@ -1353,6 +1399,17 @@ impl Cast {
     /// Does one see them just now, by themselves or among many?
     pub(crate) fn is_seen(&self, id: Id) -> bool {
         self.many.contains_key(&id) || self.dolls.get(&id).is_some_and(|d| !d.hidden && d.walled == 0 && d.age > 4 && d.rig.is_visible())
+    }
+    /// Somebody for whom there is no doll (yet): the number of what they look like, that, what the tailor has made of it, and how they are. Nothing, as long as the tailor is not through.
+    pub(crate) fn made(&self, id: Id) -> Option<(&PersonLook, &PersonMesh, &Puppet)> {
+        let (_, look, mesh) = self.ready.get(&id)?;
+        Some((&**look, &**mesh, self.latest.iter().find(|p| p.id == id)?))
+    }
+    pub(crate) fn made_as(&self, id: Id) -> Option<u64> {
+        self.ready.get(&id).map(|r| r.0)
+    }
+    pub(crate) fn has_doll(&self, id: Id) -> bool {
+        self.dolls.contains_key(&id)
     }
     /// A number that is another when they look different.
     pub(crate) fn looks(&self, id: Id) -> Option<u64> {

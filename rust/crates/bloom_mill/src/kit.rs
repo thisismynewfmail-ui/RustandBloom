@@ -71,6 +71,11 @@ pub struct Lamp {
     pub reach: f32,
 }
 
+/// What a part has the colour of, if it was somebody's: of whoever is in the machine just now. It is painted in some pale stuff, and the colour is laid over that by whoever draws it, who knows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Hers { /** their casing */ Shell, /** its second colour, and its edges */ Second, Trim, Hair, /** the two colours of the coat they came in */ Coat, Lining, /** what looks out of their eyes */ Eyes }
+
 /// Which faces of a solid are meant. `L` is at -x, `Front` at -z.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum F { R, L, Top, Under, Front, Back, Skin, Sides, Ends, All }
@@ -108,6 +113,8 @@ pub struct Bench {
     pub shortest: Vec<usize>,
     /// what nobody walks through: corners below and above, in the room it stands in
     pub solid: Vec<[f32; 6]>,
+    /// parts that have the colour of whoever is in it ([`Hers`])
+    pub hers: Vec<(Id, Hers)>,
     pub dice: Dice,
     /// for the painting only, so that whatever is made has the same parts whether it is painted or not
     paint: Dice,
@@ -146,7 +153,7 @@ impl Bench {
     pub fn new(seed: u64) -> Bench {
         Bench {
             bones: vec![Bone { name: "base".into(), on: 0, rest: Affine3A::IDENTITY, free: false }],
-            faces: vec![], tiles: vec![], lumps: vec![], sockets: vec![], lamps: vec![], joins: vec![], arms: vec![], sideways: vec![], shortest: vec![], solid: vec![], dice: Dice::new(seed), paint: Dice::new(crate::dice::mix(seed ^ 0xC010)), dry: false, bare: false, bone: BASE, xf: Affine3A::IDENTITY,
+            faces: vec![], tiles: vec![], lumps: vec![], sockets: vec![], lamps: vec![], joins: vec![], arms: vec![], sideways: vec![], shortest: vec![], solid: vec![], hers: vec![], dice: Dice::new(seed), paint: Dice::new(crate::dice::mix(seed ^ 0xC010)), dry: false, bare: false, bone: BASE, xf: Affine3A::IDENTITY,
         }
     }
 
@@ -184,6 +191,10 @@ impl Bench {
         let b = self.bone_r(name, at, deg);
         self.on(b, f);
         b
+    }
+    /// All there is on that part has such a colour of whoever is in the machine. (What is not to have it goes on a part of its own.)
+    pub fn hers(&mut self, b: Id, what: Hers) {
+        self.hers.push((b, what));
     }
     /// What is being made just now.
     pub fn now(&self) -> Id {
@@ -473,6 +484,33 @@ impl Bench {
         self.brim(&a, &b, out);
         self.skin(&outer, [true, false], out)
     }
+    /// A ring that is open in the middle, so that one can look or fall through it (a [`Bench::lathe`] is closed at its ends). The line goes once round its section: how far from the middle, how high.
+    pub fn collar(&mut self, at: P3, line: &[[f32; 2]], n: usize, m: Stuff) -> Cut<'_> {
+        let c = v(at);
+        let rings: Vec<Vec<Vec3>> = line.iter().map(|q| Self::round(c + Vec3::Y * q[1], Vec3::Y, q[0].max(0.002), n)).collect();
+        self.lump(rings.iter().flatten().copied());
+        if self.dry { return Cut { b: self, of: vec![] }; }
+        let mid = line.iter().fold(Vec2::ZERO, |a, q| a + Vec2::from(*q)) / line.len() as f32;
+        let mut of = vec![];
+        for j in 0..line.len() {
+            let l = (j + 1) % line.len();
+            let (a, b, p, q) = (&rings[j], &rings[l], Vec2::from(line[j]), Vec2::from(line[l]));
+            // (which way this side of it looks: away from the middle of the section)
+            let side = (q - p).perp().normalize_or(Vec2::Y);
+            let side = if side.dot((p + q) * 0.5 - mid) < 0.0 { -side } else { side };
+            let (w, h) = (count(p.x.max(q.x) * std::f32::consts::TAU).max(n as i32), count((q - p).length()));
+            let t = self.tile(m, w, h, if side.y.abs() > 0.7 { Vec3::Y * side.y } else { Vec3::NEG_Z });
+            for i in 0..n {
+                let k = (i + 1) % n;
+                let to = (a[i] + a[k] + b[i] + b[k]) * 0.25 - c;
+                let out = Vec3::new(to.x, 0.0, to.z).normalize_or(Vec3::Z) * side.x + Vec3::Y * side.y;
+                let (u0, u1) = (i as f32 / n as f32 * w as f32, (i + 1) as f32 / n as f32 * w as f32);
+                self.lay([b[i], a[i], a[k], b[k]], out, [Vec2::new(u0, 0.0), Vec2::new(u0, h as f32), Vec2::new(u1, h as f32), Vec2::new(u1, 0.0)], t, false);
+            }
+            of.push((if side.y > 0.7 { F::Top } else if side.y < -0.7 { F::Under } else { F::Skin }, t));
+        }
+        Cut { b: self, of }
+    }
     /// A flat ring between two rounds of corners, looking up.
     fn brim(&mut self, a: &[Vec3], b: &[Vec3], m: Stuff) {
         if self.dry { return; }
@@ -654,6 +692,14 @@ impl Cut<'_> {
     /// Stencilled letters: so far from the left and from above, in metres, `size` squares to a stroke.
     pub fn stencil(self, on: F, at: [f32; 2], s: &str, size: i32, c: u32) -> Self {
         self.draw(on, |t, _| t.stencil((at[0] / TEXEL) as i32, (at[1] / TEXEL) as i32, s, size, c, 0.34))
+    }
+    /// Letters in the middle of the face that somebody goes over with a brush every year: nothing of them has come off.
+    pub fn kept(self, on: F, s: &str, size: i32, c: u32) -> Self {
+        self.draw(on, |t, _| {
+            let w = s.chars().count() as i32 * 4 * size - size;
+            let (u, v) = ((t.w - w) / 2, (t.h - 5 * size) / 2);
+            t.stencil(u, v, s, size, c, 0.0);
+        })
     }
     /// The same in the middle of the face.
     pub fn sign(self, on: F, s: &str, size: i32, c: u32) -> Self {

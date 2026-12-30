@@ -1,5 +1,8 @@
 //! Whose work it is. Every people has a workshop or two of its own; and then there are those who are
 //! not a people.
+//!
+//! And there is one that makes nothing for a shelf: what comes out of the great works has been somebody, and is made of that somebody, to order. Nobody ever finds such a piece among those
+//! that are made up by chance, so it stands outside of [`Maker::ALL`].
 
 use crate::class::{Class, Era};
 use serde::{Deserialize, Serialize};
@@ -11,7 +14,10 @@ macro_rules! makers {
         #[repr(u8)]
         pub enum Maker { $($(#[$doc])* $id),* }
         impl Maker {
-            pub const ALL: &'static [Maker] = &[$(Maker::$id),*];
+            /// all of them, and the last is the one that makes nothing by chance
+            pub const EVERY: &'static [Maker] = &[$(Maker::$id),*];
+            /// those that anybody might have something from
+            pub const ALL: &'static [Maker] = Maker::EVERY.split_at(16).0;
             /// as it is stamped on the frame
             pub fn name(self) -> &'static str { match self { $(Maker::$id => $name),* } }
             /// "a pistol out of the Cinderlock works"
@@ -60,6 +66,8 @@ makers! {
     Elder "the ones before" "from before anybody" None, Star, "(it is heavier when one is afraid)", "breaks what is not there";
     /// whatever was lying about
     Nobody "nobody in particular" "made by nobody in particular" None, Plain, "It was a fence.", "costs nothing";
+    /// out of somebody, to order (`parts/great.rs`)
+    Works "the great works" "out of the great works" None, Common, "Give me your hand.", "has been somebody";
 }
 
 impl Maker {
@@ -102,6 +110,8 @@ impl Maker {
             Maker::Visitor => &[(Ray, 1.0), (Rail, 0.6), (Long, 0.6), (Curved, 0.15), (Spear, 0.2), (Emitter, 0.2), (Arc, 0.2), (Baton, 0.1)],
             Maker::Husbandry => &[(Prod, 1.0), (Emitter, 0.6), (Arc, 0.3), (Baton, 0.3), (Knife, 0.3), (Whip, 0.2), (Bill, 0.2), (Rotary, 0.05)],
             Maker::Elder => &[(Great, 1.0), (Mace, 0.8), (Spear, 0.8), (Sword, 0.8), (Emitter, 0.4), (Knife, 0.4)],
+            // (to order, and by hand: never by chance)
+            Maker::Works => &[],
             Maker::Nobody => &[(Board, 1.0), (Cudgel, 1.0), (Knife, 0.4), (Spear, 0.4), (Bow, 0.2), (Hatchet, 0.2), (Mace, 0.2), (Whip, 0.2)],
         }
     }

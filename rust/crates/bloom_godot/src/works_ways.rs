@@ -9,12 +9,16 @@
 //! said anew; a frame has a model of its own, but only as long as somebody can see it. Whoever hangs behind a wall hangs there, and swings not.
 
 use crate::cast::meets_box;
+use crate::great;
 use crate::heads::round_it;
 use crate::laps::fine;
 use crate::mill::{Cooked, Floor, Kind};
 use crate::milled::Milled;
-use crate::works::{Here, Moment, WAY};
-use crate::works_many::{self, as_drawn, as_hung, Look, Many};
+use crate::works::{light_of, Here, Moment, WAY};
+use crate::works_many::{self, as_drawn, as_due, as_hung, Look, Many};
+use bloom_core::anim::habit::{habit, Habit};
+use bloom_core::anim::held::Tug;
+use bloom_core::anim::own::About;
 use bloom_core::civ::canvas::KEEP;
 use bloom_core::civ::own::kit::Work;
 use bloom_core::civ::own::mill::{self, numbers};
@@ -22,19 +26,20 @@ use bloom_core::civ::plan::Order;
 use bloom_core::civ::style::{style_as, KURO, METRO};
 use bloom_core::droid::pressed::mould;
 use bloom_core::droid::Seat;
-use bloom_core::life::mill::look::{Piece, Seen};
+use bloom_core::life::mill::look::{theirs, Piece, Seen};
+use bloom_core::life::mill::Ware;
 use bloom_core::life::person::Id;
-use bloom_core::rng::Rng;
+use bloom_core::rng::{hash01, Rng};
 use bloom_core::world::block::{boxes, AIR};
 use bloom_core::world::chunk::Reader;
-use bloom_mill::body::{Held, Mask, J};
+use bloom_mill::body::{Ask, Held, Mask, J};
 use bloom_mill::dice::{mix, stir, Dice};
 use bloom_mill::flow::{End, Kind as Goes, St, Tok, Tr};
 use bloom_mill::plan;
 use bloom_mill::ride::{between, wrap, yaw_of, At, Lay, Net, Runs, Soft, Swing, Told, Trail};
 use bloom_mill::rig::{Frame, Pose, Rig};
 use bloom_mill::shown::between as part_way;
-use bloom_mill::station::{cup, hanger, picker, Now, Spec};
+use bloom_mill::station::{cup, hanger, picker, porter_score as porter, Now, Spec};
 use bloom_mill::ways::{self, Carrier, Rows, LINK, TRAY};
 use bloom_mill::works::What;
 use crossbeam_channel::{unbounded, Receiver, Sender};
@@ -44,8 +49,6 @@ use std::sync::Arc;
 
 /// Whoever is nearer than that is worked out in every picture, metres.
 const NEAR: f32 = 15.0;
-/// So far one sees them at all.
-const FAR: f32 = 58.0;
 /// So far down from the rail there is the middle of whoever hangs in a frame.
 const MIDDLE: f32 = 1.75;
 
@@ -108,7 +111,8 @@ fn beds(net: &Net, drawn: &[bool]) -> Vec<Bed> {
         for i in 0..n {
             let (a, b) = (w.at(w.long() * i as f32 / n as f32).0, w.at(w.long() * (i + 1) as f32 / n as f32).0);
             let way = (b - a).normalize_or(Vec3::Z);
-            let side = Vec3::new(way.z, 0.0, -way.x).normalize_or(Vec3::X).abs() * (ways::WIDE * 0.5 + 0.06);
+            let wide = if w.id == bloom_mill::works::TRAY { ways::NARROW } else { ways::WIDE };
+            let side = Vec3::new(way.z, 0.0, -way.x).normalize_or(Vec3::X).abs() * (wide * 0.5 + 0.06);
             let (lo, hi) = (a.min(b) - side, a.max(b) + side);
             v.push(Bed { tr: t as Tr, lo: lo - Vec3::Y * 0.24, hi, way });
         }
@@ -118,7 +122,11 @@ fn beds(net: &Net, drawn: &[bool]) -> Vec<Bed> {
 enum Came { Yard(Arc<Yard>, usize), Part(usize, Arc<Part>, Option<Cooked>), Scrap(Kind, Cooked) }
 
 /// Is there anything of the house at a place in its own room?
-fn stands(n: u8) -> impl Fn(Vec3) -> bool {
+fn stands(n: u8) -> Box<dyn Fn(Vec3) -> bool> {
+    if let Some(g) = great::known(n) { return Box::new(move |p| (g.solid)(p)); }
+    Box::new(stands_in_a_town(n))
+}
+fn stands_in_a_town(n: u8) -> impl Fn(Vec3) -> bool {
     let h = numbers::house(n);
     let order = Order { arch: if n == 1 { 301 } else { 299 }, culture: if n == 1 { KURO } else { METRO }, tier: 2, seed: 7, attached: [false; 4], w: h.w, d: h.d, look: 0, wear: 0, fit: None };
     let (mut r, style) = (Rng::new(5), style_as(order.culture, 2, 0, 3));
@@ -157,13 +165,17 @@ fn shapes(s: &Spec) -> (FxHashMap<Bears, Shape>, FxHashMap<Bears, Rig>) {
 }
 /// The whole of it, on a thread of its own: `known` are the models that are there already, `eye` from where one looks in the house's room. What is nearest comes first.
 fn builds(n: u8, known: Vec<Kind>, eye: Vec3, to: Sender<Came>) {
-    let laid = mill::layout(n);
-    let g = plan::graph(n, &|id| laid.long(id));
-    let drawn: Vec<bool> = g.ways.iter().map(|w| laid.way(&w.id).is_some_and(|c| c.drawn)).collect();
-    let net = Net::new(&g, &|id| laid.way(id).filter(|c| c.drawn).map(|c| c.track.clone()));
-    let spec = Spec { variant: 0, house: n, long: 1.0 };
+    let (net, drawn) = match great::known(n) {
+        Some(g) => (g.net.clone(), g.drawn.clone()),
+        None => {
+            let laid = mill::layout(n);
+            let g = plan::graph(n, &|id| laid.long(id));
+            (Net::new(&g, &|id| laid.way(id).filter(|c| c.drawn).map(|c| c.track.clone())), g.ways.iter().map(|w| laid.way(&w.id).is_some_and(|c| c.drawn)).collect::<Vec<bool>>())
+        }
+    };
+    let spec = Spec { variant: 0, house: great::black(n), long: 1.0 };
     let (forms, rigs) = shapes(&spec);
-    let mut groups: Vec<Vec<Tr>> = ways::groups(&net).into_iter().map(|q| q.1.into_iter().filter(|t| drawn[*t as usize]).collect::<Vec<_>>()).filter(|v| !v.is_empty()).collect();
+    let mut groups: Vec<Vec<Tr>> = if great::is(n) { ways::stretches(&net) } else { ways::groups(&net) }.into_iter().map(|q| q.1.into_iter().filter(|t| drawn[*t as usize]).collect::<Vec<_>>()).filter(|v| !v.is_empty()).collect();
     let far = |v: &Vec<Tr>| v.iter().map(|t| net.way(*t).track.near(eye)).map(|q| q.1).fold(f32::MAX, f32::min);
     groups.sort_by(|a, b| far(a).total_cmp(&far(b)));
     let mut of = vec![0u8; net.ways.len()];
@@ -187,7 +199,7 @@ fn builds(n: u8, known: Vec<Kind>, eye: Vec3, to: Sender<Came>) {
     }
 }
 fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bool, rigs: &FxHashMap<Bears, Rig>, known: &[Kind]) -> (Part, Option<Cooked>) {
-    let mut rows = ways::rows(net, which, n, solid);
+    let mut rows = ways::rows(net, which, great::black(n), solid);
     let mut rig = std::mem::take(&mut rows.rig);
     let rests = rig.solve(&rig.still(), &[]).bones;
     // ---- how much room it takes up, and whatever goes on it
@@ -200,11 +212,14 @@ fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bo
     for t in which {
         let w = net.way(*t);
         let k = (w.long() / w.pitch.max(0.2)).ceil() as usize + 1;
-        for c in Carrier::on(w) { more(Bears::On(*c), if *c == Carrier::Tub { 2 } else { k }); }
+        for c in Carrier::on(w) { more(Bears::On(*c), if *c == Carrier::Tub { 2 } else if Carrier::BAGS.contains(c) { 4 } else { k }); }
         if matches!(w.kind, Goes::Belt | Goes::Chute) && !ways::long_throat(w) { more(Bears::Heap, 1); }
     }
     for (what, k) in want {
         let r = &rigs[&what];
+        // (what travels goes from one end of the hall to the other, and the engine takes the whole of it for as near as its nearest corner: so it is made of less from the beginning)
+        let less = great::is(n).then(|| bloom_mill::coarse::less(r, 0.025));
+        let r = less.as_ref().unwrap_or(r);
         // (heaps come in fives, one of each shape)
         let k = if what == Bears::Heap { k.div_ceil(2).max(1) } else { k };
         let from = rig.bones.len();
@@ -221,19 +236,22 @@ fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bo
 
 /// How something is carried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Mount { Frame, Cup, Bed, Slide, Cage, Tray, Plate, Basket, Peg }
+enum Mount { Frame, Cup, Bed, Slide, Cage, Tray, Plate, Basket, Peg, /** a round plate in a slot, and whoever stands on it */ Disc }
 fn mount(w: &Lay) -> Mount {
     match w.kind {
-        Goes::Rail => Mount::Frame,
+        Goes::Rail | Goes::Drop => Mount::Frame,
         Goes::Lift if ways::has_frames(&w.id) => Mount::Frame,
         Goes::Lift if w.id == "weigh.receive" => Mount::Plate,
         Goes::Lift => Mount::Tray,
         Goes::Cups => Mount::Cup,
         Goes::Belt => Mount::Bed,
+        // (what is blown through a pipe goes unseen, like what falls down a long throat)
+        Goes::Pipe => Mount::Cage,
         Goes::Chute if ways::long_throat(w) => Mount::Cage,
         Goes::Chute => Mount::Slide,
         Goes::Wire => Mount::Basket,
         Goes::Line => Mount::Peg,
+        Goes::Plate => Mount::Disc,
     }
 }
 /// What somebody has their eyes on. (Nothing: whatever the simulation says, or whatever they like.)
@@ -248,6 +266,12 @@ enum Eyes {
     Who(Id),
     /// a place in the house's room: their own cuffs, the light over them, where they are being taken
     At(Vec3),
+    /// what was theirs until a minute ago, and goes along the belt behind them
+    Thing(Tok),
+}
+/// What has been taken off whoever that is, as far as it lies on the belt behind the row still: it has their number on it.
+fn was_theirs<'a>(h: &'a Here, p: &'a Piece) -> impl Iterator<Item = &'a Piece> + 'a {
+    h.look.ways.iter().filter(|w| &*w.id == bloom_mill::works::TRAY).flat_map(|w| &w.on).map(|o| &o.1).filter(move |o| o.plate.lot == p.plate.lot && p.plate.lot != 0)
 }
 
 /// One of them, as it was seen last.
@@ -286,9 +310,15 @@ struct Rider {
     eyes: Eyes,
     until: f32,
     turn: f32,
-    /// they pull at a cuff: which, since when, how hard; and when they do again
-    tug: (u8, f32, f32),
-    next: f32,
+    /// what their body does to the frame, as it was seen last (`Animator::tug`)
+    tug: Tug,
+    /// whoever hangs before them on the same way, and whoever comes after them
+    beside: [Option<Id>; 2],
+    /// which of their turns has been seen last (`Look::does`); what is wanted of them just now, and until when
+    seen: Option<i64>,
+    wants: Option<(Ask, f32)>,
+    /// when the last switch was thrown that they have heard of (`Ways::clack`)
+    clack: f32,
     size: Option<Vec3>,
     /// it was under way in the last picture; and it has come off the end of that, and falls: from where, and for how long
     goes: bool,
@@ -303,6 +333,8 @@ struct Rider {
     asks: Option<(Affine3A, f32)>,
     /// a machine has let go of it over the middle of a belt, and in the books it lies at the beginning: where it lies, so many metres along the belt that is, and how far it is on its way down to it (0 .. 1)
     mouth: Option<(Affine3A, f32, f32)>,
+    /// something that was somebody's: how it lies on what carries it. As it has been put down, if anybody has seen that; and else as such a thing lies by itself
+    lies: Option<Affine3A>,
 }
 impl Rider {
     fn new(tok: Tok) -> Rider {
@@ -310,7 +342,7 @@ impl Rider {
         let r = |n: u32| (seed >> n & 255) as f32 / 255.0;
         Rider {
             beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, among: false, key: 0, anew: false, tick: seed as u32, owed: 0.0,
-            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None, mouth: None,
+            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: Tug::default(), beside: [None; 2], seen: None, wants: None, clack: 0.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None, mouth: None, lies: None,
         }
     }
     /// How often it is worked out just now, in pictures.
@@ -326,7 +358,7 @@ impl Rider {
         // (of what is far off and behind something it is enough to know it a moment later)
         self.peek = if self.dist < 18.0 { 0.11 } else if self.shown { 0.24 } else { 0.38 } + (self.seed % 7) as f32 * 0.01;
         let behind = self.dist > 6.0 && (mid - m.eye).dot(m.facing) < -0.2 * self.dist;
-        let open = !behind && self.dist < FAR && (self.dist < 2.5 || [0.0, high, -high].iter().any(|y| m.shows(mid + Vec3::Y * *y)));
+        let open = !behind && self.dist < m.sight.ways && (self.dist < 2.5 || [0.0, high, -high].iter().any(|y| m.shows(mid + Vec3::Y * *y)));
         self.blind = if open { 0 } else { (self.blind + 1).min(9) };
         self.shown = self.blind < 2;
     }
@@ -351,17 +383,29 @@ impl Rider {
         let q = Quat::from_mat3a(&from.matrix3).normalize().slerp(Quat::from_mat3a(&to.matrix3).normalize(), k) * over;
         (Affine3A::from_rotation_translation(q, Vec3::new(a.x + (b.x - a.x) * k, a.y - high * k * k, a.z + (b.z - a.z) * k)), None)
     }
-    /// They have had enough of it, or have been frightened by what they see: a pull at one of the cuffs, and the frame goes with it.
-    fn pulls(&mut self, dt: f32, fight: f32, ear: Option<Vec3>, m: &mut Moment) {
-        self.tug.1 += dt;
-        self.next -= dt;
-        if self.next > 0.0 || fight < 0.02 { return; }
-        let mut d = Dice::new(self.seed ^ (self.gone * 91.0) as u64 ^ (m.clock * 13.0) as u64);
-        let hard = (fight * d.range(0.45, 1.1)).min(1.0);
-        self.next = d.range(0.5, 5.5) / (0.35 + fight * 1.6);
-        self.tug = (d.below(2) as u8, 0.0, hard);
-        self.swing.knock([d.range(-0.30, 0.30) * hard, if self.tug.0 == 0 { 0.22 } else { -0.22 } * hard]);
-        if let Some(p) = ear.filter(|_| hard > 0.3 && self.dist < 11.0) { m.heard.push(("arm.mill.chain", p, 0.16 + 0.42 * hard, d.range(0.9, 1.15))); }
+    /// What whoever hangs there does to whatever they hang in, as their body has it at this moment; and what is heard of it when they begin to pull at a cuff.
+    fn pulls(&mut self, id: Id, ear: Vec3, m: &mut Moment) {
+        let (was, now) = (self.tug, m.cast.tug(id));
+        self.tug = now;
+        for i in 0..2 {
+            if now.cuff[i] > 0.34 && was.cuff[i] <= 0.34 && self.dist < 11.0 {
+                let mut d = Dice::new(self.seed ^ (m.clock * 13.0) as u64);
+                m.heard.push(("arm.mill.chain", ear, 0.16 + 0.42 * d.range(0.3, 1.0) * now.weight[0].hypot(now.weight[1]).clamp(0.5, 2.0) * 0.5, d.range(0.9, 1.15)));
+            }
+        }
+    }
+    /// What the books say that they have just done is wanted of their body: once, for as long as it takes to be heard.
+    fn wants(&mut self, clock: f32, does: Option<&(Ask, i64)>) -> Option<Ask> {
+        if let Some((ask, turn)) = does {
+            // (what they did before anybody saw them has been done)
+            if self.seen.is_some_and(|s| s != *turn) { self.wants = Some((*ask, clock + 1.2)); }
+            self.seen = Some(*turn);
+        }
+        if let Some((ask, until)) = self.wants {
+            // (something that has only just been wanted, by whoever had no clock)
+            self.wants = if until == f32::INFINITY { Some((ask, clock + 1.2)) } else { Some((ask, until)).filter(|_| clock < until && until < clock + 9.0) };
+        }
+        self.wants.map(|w| w.0)
     }
 }
 
@@ -447,6 +491,13 @@ pub struct Ways {
     close: Vec<bool>,
     /// where somebody is at work on somebody, in the house's room, and on whom
     works: Vec<(St, Vec3, Option<Id>)>,
+    /// what whoever is under way has done about it last, by the books; and by which picture's clock something is done to somebody next, at which station
+    does: FxHashMap<Tok, (Ask, i64)>,
+    next: Vec<(St, f64)>,
+    /// where it is warm: over the melt, in the house's room
+    fire: Option<Vec3>,
+    /// the last switch that has been thrown: where, in the house's room, and when, by the clock of the picture
+    clack: Option<(Vec3, f32)>,
     /// whoever has come into something that slides, and where it is wide just now
     swells: Vec<(Tr, f32, f32)>,
     /// the nearest place of each way, and how far that is
@@ -468,7 +519,7 @@ impl Ways {
         if h.news { fine("ways: the word", || self.hears(h, net)); }
         self.runs.step(dt, net.ways.len(), |t| h.look.ways.get(t as usize).map_or(0.0, |w| w.speed * net.way(t).k));
         self.beat = self.beat.wrapping_add(1);
-        self.many.begins();
+        self.many.begins(if great::is(h.house) { 4 } else { 1 });
         let own = h.room.inverse().transform_point3(m.eye);
         let beat = self.beat as usize;
         self.due = self.parts.iter().zip(&self.stood).enumerate().map(|(i, (p, q))| p.as_ref().filter(|_| q.shown).is_some_and(|p| {
@@ -521,7 +572,8 @@ impl Ways {
         let (eye, store, bare) = (m.eye, m.store, m.cast.bare);
         let r = &mut Reader::new(store);
         let shows = |p: Vec3| bare || bloom_core::life::space::shows(&mut Reader::new(store), eye, p);
-        fine("ways: far off", || self.many.ends(WAY | h.no << 32, h.house, &h.room, eye, m.dt, &shows, &mut |p| round_it(r, p), m.floor, m.on));
+        self.many.hooks = (h.look.power != 0) as u8 as f32;
+        fine("ways: far off", || self.many.ends(WAY | h.no << 32, h.house, &h.room, eye, m.dt, &shows, &mut |p| round_it(r, p), light_of(h), m.floor, m.on));
     }
     /// One has gone too far away: whatever it has put on the sheet is taken off it. (Nodes go when this does.)
     pub fn leaves(&mut self, _h: u64) {
@@ -533,7 +585,7 @@ impl Ways {
     fn takes_in(&mut self, h: &Here, m: &mut Moment) {
         let Some(rx) = &self.came else {
             let (tx, rx) = unbounded();
-            let known: Vec<Kind> = (0..32).map(|i| Kind { make: PART, variant: i, house: h.house, long: 0 }).chain((0..ways::HEAPS).map(|i| Kind { make: SCRAP, variant: i as u8, house: 0, long: 0 })).filter(|k| m.floor.knows(*k)).collect();
+            let known: Vec<Kind> = (0..128).map(|i| Kind { make: PART, variant: i, house: h.house, long: 0 }).chain((0..ways::HEAPS).map(|i| Kind { make: SCRAP, variant: i as u8, house: 0, long: 0 })).filter(|k| m.floor.knows(*k)).collect();
             let (n, eye) = (h.house, h.room.inverse().transform_point3(m.eye));
             bloom_core::crew::run("linesman", move || builds(n, known, eye, tx));
             self.came = Some(rx);
@@ -572,6 +624,31 @@ impl Ways {
             let who = s.doing.iter().flat_map(|d| d.who.iter().flatten()).find_map(|p| h.who(p));
             self.works.push((s.st, h.plan.machines[s.st as usize].spot([0.0, 1.5, -0.8]), who));
         }
+        // ---- what they do about it, and what is about to be done to somebody
+        self.does.clear();
+        self.does.extend(l.does.iter().map(|(t, ask, turn)| (*t, (*ask, *turn))));
+        self.next.clear();
+        self.next.extend(l.next.iter().map(|(st, secs)| (*st, l.now + *secs as f64)));
+        if self.fire.is_none() { self.fire = net.find("fires").map(|t| net.way(t)).map(|w| w.at(w.long() * 0.5).0 - Vec3::Y * 3.0); }
+    }
+    /// What goes on about somebody who hangs there, said to them, a few times a second: whoever looks on, whoever is beside them, what is being done to somebody near by and when the next of it comes, and
+    /// where it is warm.
+    fn hears_of_it(&self, h: &Here, m: &mut Moment, id: Id, r: &Rider, face: Vec3) {
+        if r.dist > 16.0 || (r.tick + r.lit as u32) % 6 != 0 { return; }
+        let own = h.room.inverse().transform_point3(face);
+        let near = self.works.iter().filter(|w| w.2 != Some(id)).map(|w| (w, w.1.distance(own))).filter(|w| w.1 < 8.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|w| *w.0);
+        let at = |(_, at, who): (St, Vec3, Option<Id>)| who.and_then(|id| m.cast.face(id)).unwrap_or(h.room.transform_point3(at));
+        let soon = near.and_then(|w| { let left = (self.next.iter().find(|n| n.0 == w.0)?.1 - h.now) as f32; (0.0..2.6).contains(&left).then(|| (left, at(w))) });
+        let warm = self.fire.map(|q| (h.room.transform_point3(q), 1.0 - q.distance(own) / 16.0)).filter(|w| w.1 > 0.0);
+        let a = About {
+            you: (m.you.here && m.eye.distance(face) < 9.0).then_some(m.eye),
+            soon,
+            next: r.beside.map(|q| q.and_then(|id| m.cast.face(id))),
+            work: near.map(at),
+            warm,
+            voice: None,
+        };
+        m.cast.tells(id, a);
     }
 
     // ------------------------------------------------------------- under way
@@ -620,18 +697,25 @@ impl Ways {
         let brakes = r.speed - speed;
         r.speed = speed;
         let who = h.who(p);
+        if how == Mount::Frame && who.is_some() { m.air.passes(room.transform_point3(Vec3::NEG_Y * MIDDLE)); }
         match how {
-            Mount::Frame => self.hangs(h, m, p, who, r, &room, dt, brakes),
+            Mount::Frame => self.hangs(h, m, p, who, r, &room, brakes),
             Mount::Cup => self.rides(h, m, yard, p, who, r, dt),
-            Mount::Basket => { r.swing.step(dt, at.translation.into(), yaw, 0.35, 1.1, [0.0; 2]); self.adds(yard, tr, Bears::On(Carrier::Basket), at, leans(&r.swing), true, 0.0, 0.0, 0) }
+            Mount::Basket => {
+                r.swing.step(dt, at.translation.into(), yaw, 0.35, 1.1, [0.0; 2]);
+                // (what comes from the broker is in it as what it is, and one sees it from below: a hat, a hammer, somebody)
+                let own = w.id.starts_with("broker.");
+                self.adds(yard, tr, Bears::On(Carrier::Basket), at, leans(&r.swing), !own, 0.0, 0.0, 0);
+                if own { self.is_in_a_basket(h, m, p, who, r, &(room * Affine3A::from_quat(leans(&r.swing)))); }
+            }
             _ => self.carries(h, m, yard, how, p, who, r, &room, dt),
         }
     }
 
     /// In a suspension frame: it swings, out of its speed, the bends and the stops, and out of whatever they do about it.
     #[allow(clippy::too_many_arguments)]
-    fn hangs(&mut self, h: &Here, m: &mut Moment, p: &Piece, who: Option<Id>, r: &mut Rider, room: &Affine3A, dt: f32, brakes: f32) {
-        let kind = Kind { make: FRAME, variant: 0, house: h.house, long: 100 };
+    fn hangs(&mut self, h: &Here, m: &mut Moment, p: &Piece, who: Option<Id>, r: &mut Rider, room: &Affine3A, brakes: f32) {
+        let kind = Kind { make: FRAME, variant: 0, house: great::black(h.house), long: 100 };
         // ---- how they are
         let (fight, tall, on) = who.and_then(|id| m.cast.told(id)).map_or((0.0, 1.65, false), |q| {
             let on = q.make.is_some_and(|k| k.on && k.parts[0].is_some()) && matches!(p.is, Seen::Soul(_));
@@ -640,9 +724,11 @@ impl Ways {
         // (whoever hangs before somebody's gate has seen enough)
         let gate = p.to.is_some() && r.speed.abs() < 0.02;
         let fight = (fight * if gate { 1.5 } else { 1.0 }).clamp(0.0, 1.0);
+        let row = who.and_then(|id| m.cast.told(id)).and_then(|q| q.make).map(|k| habit(k.class, k.model));
+        let frame = row.map_or([1.0; 2], |h| h.frame);
         if brakes > 0.10 {
             if r.dist < 13.0 { m.heard.push(("arm.mill.carrier_stop", room.translation.into(), 0.22 + brakes, 1.1)); }
-            r.swing.knock([-0.35 * brakes.min(1.0), 0.0]);
+            r.swing.knock([-0.35 * brakes.min(1.0) / frame[0].sqrt(), 0.0]);
         }
         let up = (tall / 1.65 - 1.0) * 0.26;
         let every = r.every();
@@ -663,6 +749,7 @@ impl Ways {
             r.held = None;
             r.owed = 0.0;
             let Some(id) = who else { return };
+            if great::is(h.house) && r.dist > m.sight.dolls[1] { m.cast.spare.insert(id); }
             m.holds(id, h.key(1) | WAY, Milled { room: *room, held: at_rest(up), ..Default::default() });
             return;
         }
@@ -675,7 +762,7 @@ impl Ways {
         let Some(key) = r.stand else { return };
         let there = m.floor.put(key, kind, *room, m.on, false);
         let ear: Vec3 = room.transform_point3(Vec3::NEG_Y);
-        r.pulls(dt, if on { fight } else { 0.0 }, Some(ear), m);
+        match who.filter(|_| on) { Some(id) => r.pulls(id, ear, m), None => r.tug = Tug::default() }
         let Some(rig) = m.floor.rig(key).filter(|_| there) else {
             if let Some(id) = who { m.holds(id, h.key(1) | WAY, Milled { room: *room, held: at_rest(up), ..Default::default() }); }
             return;
@@ -684,20 +771,18 @@ impl Ways {
             let owed = std::mem::take(&mut r.owed);
             let yaw = yaw_of(r.at.transform_vector3(Vec3::NEG_Z));
             // (what is long swings slowly)
-            let shakes = rough(r);
-            r.swing.step(owed, r.at.translation.into(), yaw, 1.35, 0.38, shakes);
+            let (shakes, tug) = (rough(r), r.tug);
+            // (and whoever throws their weight about has it swing; how soon it hangs still again is a matter of who hangs in it)
+            r.swing.step(owed, r.at.translation.into(), yaw, 1.35, 0.38 * frame[0], [0, 1].map(|i| shakes[i] + tug.weight[i] * frame[1]));
             let pose = r.pose.get_or_insert_with(|| rig.still());
             rig.still_into(pose);
             let now = Now { clock: m.clock + (r.seed % 97) as f32, run: r.gone, rate: 1.0, awake: on as u8 as f32, lean: r.swing.lean(), seed: r.seed as u32, ..Default::default() };
             hanger::lives(&rig, "", pose, &now);
             // ---- a cuff that is pulled at gives a hand's breadth, and no more
-            let (side, t, hard) = r.tug;
-            let k = if t < 0.16 { t / 0.16 } else { (1.0 - (t - 0.16) / 0.7).max(0.0) };
-            if k > 0.0 {
-                let b = rig.bone(["cuff.l", "cuff.r"][side as usize]);
-                pose.slide(b, Vec3::new(0.0, -0.055, -0.05 * stir(t * 9.0, r.seed)) * k * hard);
-                pose.turn(rig.bone("swing"), Vec3::Y, if side == 0 { 7.0 } else { -7.0 } * k * hard);
+            for (i, b) in ["cuff.l", "cuff.r"].into_iter().enumerate() {
+                if tug.cuff[i] > 0.01 { pose.slide(rig.bone(b), Vec3::new(0.0, -0.055, -0.05 * stir(m.clock * 5.0, r.seed ^ i as u64)) * tug.cuff[i]); }
             }
+            if tug.turn.abs() > 0.05 { pose.turn(rig.bone("swing"), Vec3::Y, -tug.turn); }
             rig.solve_into(pose, &[], &mut r.frame);
             m.floor.pose(key, pose, &r.frame);
             let f = &r.frame;
@@ -705,7 +790,8 @@ impl Ways {
             r.held = Some(Held {
                 seat: f.bones[rig.bone("swing") as usize] * Affine3A::from_translation(Vec3::new(0.0, 0.32 - hanger::SEAT - up, 0.0)),
                 pins: vec![(J::WristL, at("cuff.l"), 1.0), (J::WristR, at("cuff.r"), 1.0), (J::AnkleL, at("loop.l"), 0.7), (J::AnkleR, at("loop.r"), 0.7)],
-                fight: (fight * (0.35 + 0.65 * k.max(0.35))).clamp(0.0, 1.0),
+                fight: (fight * 0.8).clamp(0.0, 1.0),
+                lifts: 0.08,
                 ..Default::default()
             });
         }
@@ -715,9 +801,12 @@ impl Ways {
             m.floor.light(key, &mut |p| round_it(q, p));
         }
         let Some(id) = who else { return };
+        if great::is(h.house) { shines(h, m, &(*room * Affine3A::from_quat(leans(&r.swing))), Some(p.tok)); }
         let sees = if on { self.looks_at(h, m, id, p, r, ear + Vec3::Y * 0.35) } else { None };
+        if on { self.hears_of_it(h, m, id, r, ear + Vec3::Y * 0.35); }
         let mut held = r.held.clone().unwrap_or_default();
         held.sees = sees.map(|q| room.inverse().transform_point3(q));
+        held.asks = r.wants(m.clock, self.does.get(&p.tok)).filter(|_| on);
         m.holds(id, h.key(1) | WAY, Milled { room: *room, held, every: r.every(), ..Default::default() });
     }
 
@@ -749,7 +838,9 @@ impl Ways {
             r.at = hook;
             if far { return; }
         }
-        m.holds(id, h.key(2) | WAY, Milled { room: h.room, held: Held { seat, neck: true, fight: 0.25, sees: sees.map(|q| h.room.inverse().transform_point3(q)), ..Default::default() }, every: r.every(), ..Default::default() });
+        if on && r.shown { self.hears_of_it(h, m, id, r, h.room.transform_point3(face)); }
+        let asks = r.wants(m.clock, self.does.get(&p.tok)).filter(|_| on);
+        m.holds(id, h.key(2) | WAY, Milled { room: h.room, held: Held { seat, neck: true, fight: 0.25, sees: sees.map(|q| h.room.inverse().transform_point3(q)), asks, ..Default::default() }, every: r.every(), ..Default::default() });
     }
 
     /// On a belt, in a chute, on the shelf of a hoist, on a peg: whatever it is, it lies there as it has come to lie, or hangs by what one has it by.
@@ -773,6 +864,7 @@ impl Ways {
                 *room * Affine3A::from_quat(leans(&r.swing)) * Affine3A::from_translation(Vec3::NEG_Y * 0.30)
             }
             Mount::Plate => { self.adds(yard, r.tr, Bears::On(Carrier::Plate), r.at, Quat::IDENTITY, true, 0.0, 0.0, 0); *room }
+            Mount::Disc => { self.adds(yard, r.tr, Bears::On(Carrier::Disc), r.at, Quat::IDENTITY, true, 0.0, 0.0, 0); *room }
             Mount::Cage => *room * Affine3A::from_translation(Vec3::NEG_Y * ways::SINKS),
             _ => *room * Affine3A::from_translation(Vec3::Y * 0.02),
         };
@@ -783,7 +875,9 @@ impl Ways {
             let on = m.cast.told(id).is_some_and(|q| q.make.is_some_and(|k| k.on)) && matches!(p.is, Seen::Soul(_) | Seen::Pair(..));
             let fear = m.cast.told(id).map_or(0.0, |q| q.mood.get("fear") + q.mood.get("anger")).clamp(0.0, 1.0);
             let sees = if on && r.shown && r.dist < 22.0 { self.looks_at(h, m, id, p, r, bed.transform_point3(Vec3::Y * 0.3)) } else { None };
-            let mut held = Held { fight: if on { 0.15 + 0.6 * fear } else { 0.0 }, sees: sees.map(|q| bed.inverse().transform_point3(q)), ..Default::default() };
+            if on && r.shown { self.hears_of_it(h, m, id, r, bed.transform_point3(Vec3::Y * 0.3)); }
+            let asks = r.wants(m.clock, self.does.get(&p.tok)).filter(|_| on);
+            let mut held = Held { fight: if on { 0.15 + 0.6 * fear } else { 0.0 }, sees: sees.map(|q| bed.inverse().transform_point3(q)), asks, ..Default::default() };
             match p.what {
                 What::Head => { (held.neck, held.seat) = (true, if how == Mount::Tray { Affine3A::from_rotation_y(d.range(-0.5, 0.5)) } else { Affine3A::from_translation(Vec3::new(0.0, 0.11, 0.0)) * Affine3A::from_quat(Quat::from_rotation_y(d.range(-3.0, 3.0)) * Quat::from_rotation_x(1.35)) }); }
                 What::Cube | What::Load => held.seat = lying(size, &mut d),
@@ -794,12 +888,26 @@ impl Ways {
                     held.floor = Some(0.0);
                     held.pins = vec![(J::AnkleL, Vec3::new(-0.070, 0.081, -0.02) * t, 1.0), (J::AnkleR, Vec3::new(0.070, 0.081, 0.03) * t, 1.0), (J::WristL, Vec3::new(-0.40, 1.02, -0.06), 0.8), (J::WristR, Vec3::new(0.40, 1.02, -0.06), 0.8)];
                 }
+                _ if how == Mount::Disc => {
+                    // (as in the machines it goes through, `station::rattle_plate`: in the shoe, feet together, and their hands are their own)
+                    let t = m.cast.told(id).map_or(1.0, |q| q.tall / 1.65).clamp(0.5, 2.0);
+                    held.seat = Affine3A::from_translation(Vec3::new(0.0, 0.770 * t, 0.012));
+                    held.floor = Some(0.0);
+                    held.pins = vec![(J::AnkleL, Vec3::new(-0.055 * t.min(1.25), 0.081 * t, 0.0), 1.0), (J::AnkleR, Vec3::new(0.055 * t.min(1.25), 0.081 * t, 0.0), 1.0)];
+                    held.fight *= 0.35;
+                    self.has_with_them(h, m, yard, p, r, room, &mut held);
+                }
                 _ if how == Mount::Tray => {
                     held.seat = Affine3A::from_translation(Vec3::new(0.0, 0.10, 0.14));
+                    held.floor = Some(0.0);
                     held.pins = vec![(J::AnkleL, Vec3::new(-0.055, 0.08, -0.24), 0.8), (J::AnkleR, Vec3::new(0.055, 0.08, -0.24), 0.8)];
                 }
-                // (on their backs, feet first)
-                _ => held.seat = Affine3A::from_translation(Vec3::new(d.range(-0.06, 0.06), 0.13, 0.0)) * Affine3A::from_quat(Quat::from_rotation_y(d.range(-0.10, 0.10)) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                // (feet first, on their backs; or on their side, whoever is one to make themselves small)
+                _ => {
+                    let (t, side) = m.cast.told(id).map_or((1.0, 0.0), |q| (q.tall / 1.65, q.make.map_or(0.0, |k| k.lies(hash01(r.seed, &[41])))));
+                    held.floor = Some(0.0);
+                    held.seat = Affine3A::from_translation(Vec3::X * d.range(-0.06, 0.06)) * Affine3A::from_rotation_y(d.range(-0.10, 0.10)) * Habit::laid(side, t);
+                }
             }
             m.holds(id, h.key(3) | WAY, Milled { room: bed, held, every: r.every(), ..Default::default() });
             return;
@@ -835,9 +943,55 @@ impl Ways {
                 m.lies(h, p, h.key(3) | WAY, h.room * at);
             }
             Seen::Part(_) | Seen::Block(_) => { m.lies(h, p, h.key(3) | WAY, bed * lying(size, &mut d)); }
+            Seen::Ware(w) if matches!(**w, Ware::Goods(_)) => {
+                // (it goes on as it has been put down)
+                let own = *r.lies.get_or_insert_with(|| {
+                    let was = m.lay(h, p).map(|q| bed.inverse() * q).filter(|q| { let t = q.translation; t.x.abs() < 0.34 && t.z.abs() < 0.6 && (-0.1..0.7).contains(&t.y) });
+                    was.map_or_else(|| lies_down(size, &mut d), |q| Affine3A { translation: q.translation.with_z(0.0), ..q })
+                });
+                m.lies(h, p, h.key(3) | WAY, bed * own);
+            }
             Seen::Load { hot, .. } => { let at = h.room.inverse() * bed; self.adds(yard, r.tr, Bears::Heap, at, Quat::from_rotation_y(d.range(-3.0, 3.0)), true, 0.0, if *hot { 0.8 } else { 0.0 }, r.seed as usize); }
             _ => {}
         }
+    }
+
+    /// What whoever stands on such a plate is holding, and the bag that they have over their shoulder or in their hand: the very same, and in the same place, as the first of the row finds it in his first second
+    /// (`station::porter::carried`).
+    #[allow(clippy::too_many_arguments)]
+    fn has_with_them(&mut self, h: &Here, m: &mut Moment, yard: &Yard, p: &Piece, r: &Rider, room: &Affine3A, held: &mut Held) {
+        let Some(w) = h.look.with.iter().find(|w| w.tok == p.tok).filter(|_| r.shown) else { return };
+        let c = porter::carried(&w.job);
+        for (i, at) in c.wrists.into_iter().enumerate() {
+            let Some(at) = at else { continue };
+            held.pins.push(([J::WristL, J::WristR][i], at, 1.0));
+            held.fist[i] = Some(if w.job.awake { 0.86 } else { 0.45 });
+        }
+        if let Some((n, at)) = c.bag {
+            let at = r.at * at;
+            self.adds(yard, r.tr, Bears::On(Carrier::BAGS[n as usize % 3]), at, Quat::IDENTITY, true, 0.0, 0.0, 0);
+        }
+        for (n, at) in c.things {
+            let Some(g) = w.goods.iter().find(|g| g.0 == n) else { continue };
+            let q = Piece { tok: theirs(p.tok, n), what: What::Ware, is: Seen::Ware(g.1.clone()), plate: Default::default(), to: None };
+            m.lies(h, &q, h.key(3) | WAY, *room * at);
+        }
+    }
+
+    /// In a wire basket on a wire: on the bottom of it, or standing in it and looking out over the rim; and whoever is somebody looks out as well.
+    fn is_in_a_basket(&mut self, h: &Here, m: &mut Moment, p: &Piece, who: Option<Id>, r: &mut Rider, hook: &Affine3A) {
+        let mut d = Dice::new(r.seed);
+        if let Some(id) = who {
+            let bed = *hook * Affine3A::from_translation(Vec3::Y * (LOW + 0.10));
+            let on = r.shown && r.dist < 22.0 && m.cast.told(id).is_some_and(|q| q.make.is_some_and(|k| k.on));
+            let sees = if on { self.looks_at(h, m, id, p, r, bed.transform_point3(Vec3::Y * 0.2)) } else { None };
+            m.holds(id, h.key(3) | WAY, Milled { room: bed, held: Held { neck: true, seat: Affine3A::from_rotation_y(d.range(-0.4, 0.4)), fight: if on { 0.3 } else { 0.0 }, sees: sees.map(|q| bed.inverse().transform_point3(q)), ..Default::default() }, every: r.every(), ..Default::default() });
+            return;
+        }
+        if !r.shown { if std::mem::take(&mut r.laid) { m.gone(h, p); } return; }
+        r.laid = true;
+        let size = *r.size.get_or_insert_with(|| size_of(p, None, m));
+        m.lies(h, p, h.key(3) | WAY, *hook * Affine3A::from_translation(Vec3::Y * LOW) * in_the_basket(size, &mut d));
     }
 
     // ------------------------------------------------------------- what is kept
@@ -1074,19 +1228,38 @@ impl Ways {
     /// The same for whoever hangs in a frame, and for a frame with nobody in it: from the other side of the shaft they are one of a dozen.
     fn is_far_across(&mut self, h: &Here, m: &mut Moment, p: &Piece, who: Option<Id>, r: &Rider) -> bool {
         if who.is_some_and(|id| m.cast.is_taken(id)) || who.is_none() && !matches!(p.is, Seen::Empty) { return false; }
+        if let Some(id) = who.filter(|id| great::is(h.house) && !m.cast.has_doll(*id)) { return self.needs_no_doll(h, m, id, r); }
         let key = match who { Some(id) => match m.cast.looks(id) { Some(k) => mix(k ^ (id as u64) << 32 ^ 0xF4A3), None => return false }, None => mix(p.tok as u64 ^ 0xE3B7_0000_0000) };
-        if r.dist < if self.many.has(key) { works_many::HUNG_NEAR } else { works_many::HUNG_FAR } { return false; }
+        if r.dist < m.sight.dolls[self.many.has(key) as usize] { return false; }
         let Some(yard) = self.yard.as_ref() else { return false };
         let no = yard.of[r.tr as usize];
         let Some(q) = self.parts.get(no as usize).and_then(|p| p.as_ref()) else { return false };
-        let of = works_many::Place { no: 2000 + no as u32, lo: q.lo - Vec3::Y * 2.4, hi: q.hi, mid: -MIDDLE };
+        // (a great hall is one room: whoever has fallen in it is on another way a moment later, and still one of the same dozen)
+        let of = works_many::Place { no: if great::is(h.house) { works_many::HALL } else { 2000 + no as u32 }, lo: q.lo - Vec3::Y * 2.4, hi: q.hi, mid: -MIDDLE };
         let (at, room) = (r.at * Affine3A::from_quat(leans(&r.swing)), h.room * r.at);
         let world = h.room * at;
         // (they are taken as they hang there just now: as long as nobody has worked that out there is nothing to be taken)
         let rig = r.stand.filter(|_| r.held.is_some()).and_then(|k| m.floor.rig(k));
         let cast = &*m.cast;
         if !self.many.far(key, of, || as_hung(cast, who, &world, rig?, &r.frame.bones, &room), &at, m.floor) { return false; }
-        if let Some(id) = who { m.cast.many.insert(id, world); }
+        if let Some(id) = who { m.cast.many.insert(id, world); if great::is(h.house) { shines(h, m, &world, None); } }
+        true
+    }
+
+    /// In a great hall: somebody who has no doll (`great_far.rs`). As long as they are far off they do not get one, and are one of a dozen as soon as whoever makes them is through; when they come near they are that still
+    /// until their doll is there. (For some seconds after one has come in there is nobody in their place: that is why the first sight of such a hall is behind a door.)
+    fn needs_no_doll(&mut self, h: &Here, m: &mut Moment, id: Id, r: &Rider) -> bool {
+        if r.dist > m.sight.dolls[1] { m.cast.spare.insert(id); }
+        let Some(k) = m.cast.made_as(id) else { return true };
+        let at = r.at * Affine3A::from_quat(leans(&r.swing));
+        let mid = Vec3::from(at.translation);
+        let of = works_many::Place { no: works_many::HALL, lo: mid - 4.0, hi: mid + 4.0, mid: -MIDDLE };
+        let (cast, black) = (&*m.cast, great::black(h.house));
+        if self.many.far(mix(k ^ (id as u64) << 32 ^ 0xF4A3), of, || as_due(cast, id, black), &at, m.floor) {
+            let world = h.room * at;
+            m.cast.many.insert(id, world);
+            shines(h, m, &world, None);
+        }
         true
     }
 
@@ -1167,7 +1340,8 @@ impl Ways {
         // (its foot goes ahead when it is turned about x, and to the right about z)
         r.swing.knock([-own.z / 1.5, own.x / 1.5]);
         r.until = r.until.min(0.0);
-        r.next = r.next.min(0.4);
+        // (they hold tight, or look who that was)
+        r.wants = Some((if r.seed.wrapping_add(self.beat as u64) & 2 == 0 { Ask::Brace } else { Ask::Behind }, f32::INFINITY));
     }
     /// What one can stand on that goes somewhere, between two corners in the world: how much room it takes up, and how whoever stands on it is carried, metres a second.
     pub(crate) fn beds(&self, h: &Here, lo: Vec3, hi: Vec3, out: &mut Vec<([f32; 6], Vec3)>) {
@@ -1194,21 +1368,58 @@ impl Ways {
     /// What somebody has their eyes on just now, in the world: whoever stands before them, whatever is being done to somebody in the bay they go by, the next one on the rail, their own
     /// hands. Nothing: whatever they have been said to look at.
     fn looks_at(&mut self, h: &Here, m: &Moment, id: Id, p: &Piece, r: &mut Rider, face: Vec3) -> Option<Vec3> {
+        // (a switch is thrown, and heads turn to it one after another, down the rail as far as it is heard: eight metres in a second. Whoever has no eyes for machines does not)
+        if let Some((at, t)) = self.clack.filter(|c| c.1 != r.clack) {
+            let far = at.distance(h.room.inverse().transform_point3(face));
+            if far > 24.0 || m.clock < t || m.clock > t + 6.0 { r.clack = t; }
+            else if m.clock > t + 0.12 + far / 8.0 {
+                r.clack = t;
+                let mut d = Dice::new(r.seed ^ (t * 7.0) as u64);
+                let work = m.cast.told(id).and_then(|q| q.make).map_or(1.0, |k| habit(k.class, k.model).eyes.work);
+                if d.chance((0.2 + 0.55 * work).min(0.95) * (1.0 - far / 40.0)) { (r.eyes, r.until) = (Eyes::At(at), m.clock + d.range(0.7, 1.8)); }
+            }
+        }
         if m.clock > r.until || r.until > m.clock + 30.0 {
             let mut d = Dice::new(r.seed ^ (m.clock * 7.0) as u64);
-            r.until = m.clock + d.range(1.1, 4.6);
+            // (what somebody has eyes for, and for how long, is as it was with whatever they did before they hung here)
+            let e = m.cast.told(id).and_then(|q| q.make).map_or(&bloom_core::anim::habit::SEES, |k| &habit(k.class, k.model).eyes);
+            r.until = m.clock + d.range(e.secs[0], e.secs[1]);
+            r.beside = [1.0f32, -1.0].map(|way| self.is_beside(h, r, way));
             // (whoever talks looks at whomever they talk to)
             let talks = m.cast.told(id).is_some_and(|q| q.talk > 0.0);
-            let you = m.you.here && m.eye.distance(face) < 7.5;
+            // (whoever has been brought there by whoever is looking on looks for them, and right across the shaft)
+            let yours = h.look.yours.contains(&p.tok);
+            let you = m.you.here && m.eye.distance(face) < if yours { 26.0 } else { 7.5 };
             let own = h.room.inverse().transform_point3(face);
             let near = self.works.iter().filter(|w| w.2 != Some(id)).map(|w| (w.0, w.1.distance(own))).filter(|w| w.1 < 7.5).min_by(|a, b| a.1.total_cmp(&b.1));
             // (whoever has been called and hangs before the gate has eyes for one thing only)
             let called = p.to.filter(|st| near.is_some_and(|n| n.0 == *st));
-            let q = d.f();
-            r.eyes = if talks { Eyes::Own } else if let Some(st) = called.filter(|_| q < 0.72) { Eyes::There(st) } else if you && q < 0.62 { Eyes::You } else if let Some((st, _)) = near.filter(|_| q < 0.88) { Eyes::There(st) } else if q < 0.94 {
-                Eyes::At(own + Vec3::new(d.range(-0.4, 0.4), if d.chance(0.5) { 0.9 } else { -0.8 }, d.range(-0.4, 0.4)))
-            } else { Eyes::Own };
-            if d.chance(0.12) { if let Some(o) = m.cast.near(face, 3.4).map(|q| q.1).find(|o| *o != id) { r.eyes = Eyes::Who(o); } }
+            let next = r.beside[if d.chance(0.6) { 0 } else { 1 }].or(r.beside[0]).or(r.beside[1]);
+            let at = |up: f32, d: &mut Dice| Eyes::At(own + Vec3::new(d.range(-0.4, 0.4), up, d.range(-0.4, 0.4)));
+            let hands = |d: &mut Dice| Eyes::At(own + Vec3::new(if d.chance(0.5) { 0.36 } else { -0.36 }, 0.46, 0.0));
+            // each of them with how much there is to be said for it
+            let of = [
+                if you { (if yours { 2.4 } else { 1.5 }) * e.you } else { 0.0 },
+                if let Some(st) = called { if near.is_some_and(|n| n.0 == st) { 2.6 * e.work } else { 0.0 } } else if near.is_some() { 0.9 * e.work } else { 0.0 },
+                if next.is_some() { 0.34 * e.next } else { 0.0 },
+                0.10 * e.up, 0.12 * e.down, 0.05 * e.hands, 0.18,
+            ];
+            let mut q = d.f() * of.iter().sum::<f32>();
+            let n = of.iter().position(|w| { q -= w; q < 0.0 }).unwrap_or(6);
+            r.eyes = if talks { Eyes::Own } else {
+                match (n, near, next) {
+                    (0, ..) => Eyes::You,
+                    (1, Some((st, _)), _) => Eyes::There(called.unwrap_or(st)),
+                    (2, _, Some(o)) => Eyes::Who(o),
+                    (3, ..) => at(0.9, &mut d),
+                    (4, ..) => at(-0.8, &mut d),
+                    (5, ..) => hands(&mut d),
+                    _ => Eyes::Own,
+                }
+            };
+            // (and after what was theirs)
+            if !talks && d.chance(0.4) { if let Some(o) = was_theirs(h, p).find(|o| m.lay(h, o).is_some_and(|a| Vec3::from(a.translation).distance(face) < 7.0)) { r.eyes = Eyes::Thing(o.tok); } }
+            if d.chance(0.10) { if let Some(o) = m.cast.near(face, 3.4).map(|q| q.1).find(|o| *o != id) { r.eyes = Eyes::Who(o); } }
         }
         match r.eyes {
             Eyes::Own => None,
@@ -1218,8 +1429,16 @@ impl Ways {
                 who.and_then(|id| m.cast.face(id)).or(Some(h.room.transform_point3(*at)))
             }
             Eyes::Who(id) => m.cast.face(id),
+            Eyes::Thing(t) => was_theirs(h, p).find(|o| o.tok == t).and_then(|o| m.lay(h, o)).map(|a| a.translation.into()),
             Eyes::At(q) => Some(h.room.transform_point3(q)),
         }
+    }
+
+    /// Whoever goes along the same way next before them (1), or next after them (-1), if that is not far.
+    fn is_beside(&self, h: &Here, r: &Rider, way: f32) -> Option<Id> {
+        let w = h.look.ways.iter().find(|w| w.tr == r.tr)?;
+        let own = w.on.iter().min_by(|a, b| (a.0 - r.s).abs().total_cmp(&(b.0 - r.s).abs()))?.1.tok;
+        w.on.iter().filter(|q| q.1.tok != own && (q.0 - r.s) * way > 0.0 && (q.0 - r.s).abs() < 4.5).min_by(|a, b| (a.0 - r.s).abs().total_cmp(&(b.0 - r.s).abs())).and_then(|q| h.who(&q.1))
     }
 
     // ------------------------------------------------------------- and all the rest
@@ -1250,18 +1469,18 @@ impl Ways {
                 for _ in 0..if q.shown { 2 } else { 6 } {
                     q.mark = (q.mark + 7) % p.rows.marks.len();
                     let w = h.room.transform_point3(p.rows.marks[q.mark]);
-                    if w.distance(m.eye) < 60.0 && m.shows(w) { q.seen = 0.0; break; }
+                    if w.distance(m.eye) < m.sight.marks && m.shows(w) { q.seen = 0.0; break; }
                 }
             }
             let want = q.seen < 1.6;
             if want && !q.up {
-                if !m.floor.put_in(key, p.kind, h.room, Some((p.lo, p.hi)), m.on, false) { continue; }
+                let hall = light_of(h);
+                if !m.floor.put_under(key, p.kind, h.room, Some((p.lo, p.hi)), hall, m.on, false) { continue; }
                 (q.up, q.shown) = (true, true);
                 if let Some(d) = self.due.get_mut(i) { *d = true; }
                 q.used = p.pools.iter().map(|o| o.n).collect();
-                let r = &mut Reader::new(m.store);
                 q.lit = 0;
-                m.floor.light(key, &mut |p| round_it(r, p));
+                if hall.is_none() { let r = &mut Reader::new(m.store); m.floor.light(key, &mut |p| round_it(r, p)); }
             }
             if q.up && want != q.shown {
                 q.shown = want;
@@ -1269,7 +1488,7 @@ impl Ways {
                 if let Some(n) = m.floor.node(key) { n.set_visible(want); }
             }
             // (one of them after another is looked at again: lamps go out now and then, and that is all)
-            if q.up && q.shown && i == self.beat as usize % self.parts.len().max(1) {
+            if q.up && q.shown && i == self.beat as usize % self.parts.len().max(1) && light_of(h).is_none() {
                 let r = &mut Reader::new(m.store);
                 let n = m.floor.light_some(key, q.lit, 90, &mut |p| round_it(r, p));
                 q.lit = if q.lit + 90 >= n { 0 } else { q.lit + 90 };
@@ -1317,6 +1536,7 @@ impl Ways {
                 let was = *t;
                 *t = (*t + if on { m.dt / 0.28 } else { -m.dt / 0.5 }).clamp(0.0, 1.0);
                 if was == *t { continue; }
+                if (was - 0.5) * (*t - 0.5) <= 0.0 && on { self.clack = Some((q.at, m.clock)); }
                 if (was - 0.5) * (*t - 0.5) <= 0.0 { let w = h.room.transform_point3(q.at); if w.distance(m.eye) < 26.0 { m.heard.push(("arm.mill.switch_rail", w, 0.7, if on { 1.0 } else { 0.9 })); } }
                 let k = *t * *t * (3.0 - 2.0 * *t);
                 m.floor.part(key, q.tongue as usize, &(p.rests[q.tongue as usize] * Affine3A::from_rotation_y((q.deg * k).to_radians())), 0.0, 1.0);
@@ -1376,7 +1596,7 @@ impl Ways {
             let p = h.room.transform_point3(w.at(s).0);
             self.ears[self.ear] = (p, p.distance(m.eye));
         }
-        for (k, name, loud, far, most) in [(Goes::Rail, "arm.on.mill.rail", 0.34, 13.0, 3usize), (Goes::Belt, "arm.on.mill.belt", 0.55, 14.0, 2), (Goes::Cups, "arm.on.mill.chainrun", 0.42, 11.0, 2), (Goes::Lift, "arm.on.mill.chainrun", 0.5, 12.0, 2), (Goes::Wire, "arm.on.mill.wires", 0.4, 10.0, 1), (Goes::Line, "arm.on.mill.rollers", 0.4, 10.0, 1)] {
+        for (k, name, loud, far, most) in [(Goes::Rail, "arm.on.mill.rail", 0.34, 13.0, 3usize), (Goes::Belt, "arm.on.mill.belt", 0.55, 14.0, 2), (Goes::Cups, "arm.on.mill.chainrun", 0.42, 11.0, 2), (Goes::Lift, "arm.on.mill.chainrun", 0.5, 12.0, 2), (Goes::Wire, "arm.on.mill.wires", 0.4, 10.0, 1), (Goes::Line, "arm.on.mill.rollers", 0.4, 10.0, 1), (Goes::Plate, "arm.on.mill.rollers", 0.34, 9.0, 2)] {
             let mut near: Vec<(usize, f32)> = (0..n).filter(|t| y.net.way(*t as Tr).kind == k && y.drawn[*t] && self.ears[*t].1 < far && self.runs.speed.get(*t).is_some_and(|v| *v > 0.03)).map(|t| (t, self.ears[t].1)).collect();
             near.sort_by(|a, b| a.1.total_cmp(&b.1));
             for (t, d) in near.into_iter().take(most) {
@@ -1389,6 +1609,16 @@ impl Ways {
 
 // ------------------------------------------------------------------------------------------ small things
 
+/// The small lamp at every hook in a great hall, over whoever hangs there at `at` (in the world): from far off a point of light and their face under it (`works_many.rs`), and from near by (`near`: under which docket) a lamp.
+fn shines(h: &Here, m: &mut Moment, at: &Affine3A, near: Option<Tok>) {
+    const HUE: [f32; 3] = [1.0, 0.62, 0.27];
+    if h.look.power == 0 { return; }
+    let p = at.transform_point3(works_many::HOOK);
+    match near {
+        Some(tok) => m.air.lamp(WAY | h.no << 32 | 0x9000_0000 | (tok & 0xFFF_FFFF) as u64, p, HUE.map(|c| c * 1.2), 2.4),
+        None => m.air.cones.push(crate::mill_air::Cone { power: 0.30, ..crate::mill_air::Cone::small(p, HUE, 1.4) }),
+    }
+}
 fn key_of(h: &Here, i: usize) -> u64 {
     WAY | h.no << 32 | 0x8000_0000 | i as u64
 }
@@ -1419,8 +1649,32 @@ fn size_of(p: &Piece, who: Option<Id>, m: &Moment) -> Vec3 {
         Seen::Part(l) => box_of(l),
         Seen::Block(v) => { let trunk = v.iter().any(|l| l.seat() == Seat::Torso); Vec3::splat(mould(if trunk { p.plate.kg.max(4.0) } else { p.plate.kg.max(4.0) * 0.30 })) }
         Seen::Soul(_) | Seen::Pair(..) => match who.and_then(|id| m.cast.figure(id)).and_then(|f| f.pressed.map(|q| Vec3::from(q.size))) { Some(s) => s, None if p.what == What::Cube => Vec3::splat(mould(p.plate.kg.max(8.0))), None => Vec3::new(0.5, if p.what == What::Head { 0.3 } else { 1.6 }, 0.3) },
+        Seen::Ware(w) => if let Ware::Goods(v) = &**w { crate::works_goods::size_of(v) } else { Vec3::splat(0.3) },
         _ => Vec3::splat(0.3),
     }
+}
+/// So far under the wire is the bottom of a basket, metres (`ways::carrier`).
+const LOW: f32 = -0.49;
+/// How something lies that has a place for itself: its longest side the way the belt goes, and the thinnest of the others up. Where its middle is, over what it lies on.
+fn lies_down(size: Vec3, d: &mut Dice) -> Affine3A {
+    use std::f32::consts::FRAC_PI_2;
+    let yaw = Quat::from_rotation_y(d.range(-0.20, 0.20));
+    let turn = if size.y > 1.25 * size.x.max(size.z) {
+        // (over on to its face, or on to its side)
+        yaw * Quat::from_rotation_x(-FRAC_PI_2) * if size.x < size.z { Quat::from_rotation_y(FRAC_PI_2) } else { Quat::IDENTITY }
+    } else if size.x > size.z { yaw * Quat::from_rotation_y(FRAC_PI_2) } else { yaw };
+    let m = Mat3::from_quat(turn);
+    let high = m.x_axis.y.abs() * size.x + m.y_axis.y.abs() * size.y + m.z_axis.y.abs() * size.z;
+    Affine3A::from_rotation_translation(turn, Vec3::Y * high * 0.5)
+}
+/// And in a basket that is two hands wide: whatever is longer than that stands in it, and leans.
+fn in_the_basket(size: Vec3, d: &mut Dice) -> Affine3A {
+    let long = size.max_element();
+    if long < 0.34 { return lies_down(size, d); }
+    let own = if size.y >= long { Vec3::Y } else if size.x >= long { Vec3::X } else { Vec3::Z };
+    let side = if d.chance(0.5) { 1.0f32 } else { -1.0 };
+    let way = Vec3::new(0.34 * side, 0.94, 0.0).normalize();
+    Affine3A::from_rotation_translation(Quat::from_rotation_arc(own, way) * Quat::from_axis_angle(own, d.range(-0.6, 0.6)), Vec3::new(-0.10 * side, 0.03, 0.0) + way * long * 0.5)
 }
 /// The middle of a block, or of a plate, that lies on something: a plate lies flat, with its face up.
 fn lying(size: Vec3, d: &mut Dice) -> Affine3A {

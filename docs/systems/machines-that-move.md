@@ -42,6 +42,13 @@ to their shape (`Crush`). The game bends the real person accordingly and hands b
 reach for that. Nobody is ever swapped for a prop: a limb in a gripper is the limb, and whoever has been pressed into a cube is in
 it, by the same function for every corner of them (`Press::inside`).
 
+A hand of theirs shuts as far as it is told to, joint by joint, and so does one that lies on a tray by itself (`Score::shuts`, `Score::bends`). A part of them may be somewhere else without
+ceasing to be theirs (`Score::parted`, `Score::joins`). And they may have been put on another body than the one they came with, on four legs, on wheels or on nothing: that is stood somewhere, the ground is
+drawn away under it, and its feet come after by themselves (`Score::goes`, `Score::paces`). All of that was made for [the table for two](table-for-two.md), and any machine may do it.
+
+Something can be wanted of them as well (`Score::asks`): a nod, a hand held out, or what only this one does, at that moment and once; [every model does it in a way of its
+own](androids-moving.md). And a cuff can hang on a chain and not be bolted on (`Score::gives`): so far their hands are their own.
+
 Their left is at -x when they look along -z, and that is how they stand in nearly everything.
 
 They are as good or as bad as the real one is: a grade, a class, how frightened, how awake. How a machine holds somebody becomes a pose in `anim/grasp.rs` and `anim/held.rs`
@@ -63,6 +70,14 @@ waits at the gate, looking in. Where something stands open behind the rail, jaws
 (`rust/crates/bloom_mill/src/station/robin.rs`), a table with three places: one comes, one is worked on, one goes. What the great ones at the bottom have in common, metal that
 runs and cranes that let down a load, is in `rust/crates/bloom_mill/src/station/foundry.rs`; and what holds a head wherever one has been built in, in `rust/crates/bloom_mill/src/station/throat.rs`. Everything else has
 sockets of its own (`in`, `out.0`, `out.1`), and whoever builds the house brings belts and chutes to them.
+
+In the row behind the Intake nobody hangs. They come **standing, on a round plate** that runs in a slot (`rust/crates/bloom_mill/src/station/rattle_plate.rs`), in on the one side and out on the other, their feet in a
+shoe of felt; and two posts with a cuff come up out of it if a machine wants their hands still. What those machines are about is not whoever stands there but **what they have with them**. `Job::things` says of up to
+eight things how large each is, how heavy, what sort (`station::sort`), where they have it (`station::from`), how much they mind, and where it goes from there. The n-th thing of a score is the n-th of those: `Deed::Take`
+says from which second on it is not theirs any more, `Deed::Out` when it lies on the belt, or has gone where the broker sends it, and `Deed::Fit` when it is in their hand again. The score only knows how large it is. The game
+draws the very thing, whatever it is, wherever the score has it.
+Seven are too large for a bay, and strike on the beat of the house whether anybody lies under them or not: [the great machines](great-machines.md).
+
 `rust/crates/bloom_mill/src/station/plain.rs` stands in for a machine that nobody has built yet: a plinth that does what is owed and
 nothing else, so that the works runs all the same.
 

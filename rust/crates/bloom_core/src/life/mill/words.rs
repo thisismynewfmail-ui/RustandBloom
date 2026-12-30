@@ -7,7 +7,7 @@
 //!
 //! `{name}` whoever is in it, `{no}` their number, `{you}` whoever is spoken to, if the one who speaks knows it, `{other}` somebody who hangs near, `{bay}` what is next, by
 //! the name it has there, `{n}` how often, `{dear}` whom they miss most, `{know}` something they saw and nobody else knows, `{part}` arm, `{hook}` which frame, `{day}` morning, `{today}` Moonday,
-//! `{long}` how long, `{they}`, `{them}`, `{their}` whoever it is about.
+//! `{thing}` the locket, `{whose}` who gave it to them, `{long}` how long, `{they}`, `{them}`, `{their}` whoever it is about.
 
 use bloom_mill::score::Voice;
 use bloom_mill::station::{Line, Temper};
@@ -19,6 +19,131 @@ macro_rules! says {
 }
 
 says! {
+// ================================================================ in the row behind the Intake, on a round plate, one behind the other
+ROW: Victim {
+    // whoever has nothing with them
+    "poor" {
+        Any "I haven't anything. You're welcome to look." "There was a button. I sewed it on again." "Nothing. They always say 'nothing', don't they? But it's nothing.";
+        Pleads "I would have brought something, if anybody had told me to bring something.";
+        Bargains "There's nothing on me. There's something at home. I could go and fetch it.";
+        Fights "Go on, look. Turn out every pocket there is. There's a hole in the left one.";
+        Talks "They look twice. I would look twice myself, if somebody told me that they had nothing.";
+        Warns "If you've nothing, say it once. If you say it twice they look harder.";
+        Proud "I own nothing. I never did. It has been a great convenience.";
+        Numb "Nothing. There was something. No.";
+    }
+    // for the one thing
+    "mine" {
+        Any "Not {thing}. Everything else, and not {thing}." "Could I keep {thing}? It's no use to anybody. It's no use to anybody but me.";
+        Pleads "I'll go wherever you like. Only let me keep hold of {thing}." "I shan't be any trouble. Not {thing}. I shan't be any trouble at all.";
+        Bargains "Have the lot, and leave me {thing}. That's more than fair." "There's a man in the market who'd give you ten for all of that. I only want {thing}.";
+        Fights "You can have {thing} when you've had the arm that's holding it." "Put one finger on {thing}. One. Go on.";
+        Talks "I've carried {thing} about for years. One gets used to the weight. It isn't heavy. It isn't that.";
+        Warns "It's {thing} that they'll want. They'll want yours as well. Have you got anything of yours?";
+        Proud "I should like {thing} to be written down by its proper name. It is not 'sundries'.";
+        Numb "That's {thing}. It was.";
+    }
+    // a hand is shut, and there is something in it
+    "fist" {
+        Any "There's nothing in this hand. It's only shut." "I always hold it like that.";
+        Pleads "Don't look at my hand. I'm not hiding anything. I've never hidden anything.";
+        Bargains "I'll open the other one for you. Look. That one's open.";
+        Fights "You'll need a bar.";
+        Talks "It's the damp. It gets into the fingers, and then they won't open. It's quite common.";
+        Warns "Shut your hand on it now, and don't open it until you've been asked twice.";
+        Proud "My hand is shut because I choose to have it shut.";
+        Numb "It's in here. I can feel the edge of it.";
+    }
+    // to whoever stands next to them
+    "passed" {
+        Any "Here. Take {thing}. They've not been to you yet." "You have {thing}. You've a minute longer than I have.";
+        Pleads "Will you hold {thing}? Only until I'm through. Only until then.";
+        Bargains "Hold {thing} for me, and I'll tell you what they do next.";
+        Fights "Take {thing}. If they want it they can ask both of us.";
+        Talks "Would you mind {thing} for me? One says that to people on trains.";
+        Warns "Take {thing}, and keep it on the side where they've looked. They don't look there again.";
+        Proud "I'd be obliged if you would look after {thing}. I don't ask that of everybody.";
+        Numb "You have it.";
+    }
+    // over the edge
+    "thrown" {
+        Any "There goes {thing}. Now nobody has it." "I'd sooner that the fire had it than you.";
+        Pleads "I didn't want to. I didn't want you to have it either.";
+        Bargains "You ought to have asked what I wanted for {thing}. It's too late now.";
+        Fights "Go down there and get it!";
+        Talks "Count. I make it three. It's a very long way, that.";
+        Warns "Throw it. Throw it now, while there's nobody at the rail.";
+        Proud "It was not for sale.";
+        Numb "It's gone down. I didn't hear it stop.";
+    }
+    // whose it was
+    "hers" {
+        Any "That's from {whose}. {whose} gave me that." "{whose} gave me {thing}. It was raining.";
+        Pleads "It isn't mine to give. It's from {whose}. {whose} will ask me where it is.";
+        Bargains "{whose} would pay to have {thing} back. You could ask. You could ask today.";
+        Fights "{whose} put that into my hand. You take yours away from it.";
+        Talks "I said that I couldn't possibly. And {whose} said, don't be silly, and that was {thing}.";
+        Warns "If you've anything of anybody's, say their name. They write it down. It may get back.";
+        Proud "It was a present. From {whose}. I was given presents.";
+        Numb "From {whose}. Once.";
+    }
+    // they have seen it done to the one before them
+    "watches" {
+        Any "That coat has eleven pockets. I'd have said four." "They say thank you. Did you hear? They say thank you for every single thing.";
+        Pleads "Is it all of it? Do they take all of it?";
+        Bargains "There's a number on it. If there's a number there's somebody one can talk to.";
+        Fights "I'd like to see them try that with me. I expect that I shall.";
+        Talks "It's very thorough. I've worked for people who weren't half so thorough with the silver.";
+        Warns "They found that in no time. Don't put it up your sleeve.";
+        Proud "They folded it. They needn't have folded it.";
+        Numb "That was everything there was of that one. It's on a belt.";
+    }
+    // held out before anybody has asked
+    "handed" {
+        Any "Here's {thing}. You needn't look for it." "I'll give it to you. Then it was I who gave it.";
+        Pleads "There. That's all of it. You needn't go looking.";
+        Bargains "I'm giving you {thing}. Put down that I gave it.";
+        Fights "Here. I hope that it's heavy.";
+        Talks "I thought that I'd save you the bother. You've a good many to get through.";
+        Warns "Hold it out. It's quicker, and they're quieter about it.";
+        Proud "I prefer to hand it over myself.";
+        Numb "Here.";
+    }
+    // and behind the last of them
+    "bare" {
+        Any "I had pockets this morning." "It's odd how light one is." "That's {thing}, on the belt. That's my number on it.";
+        Pleads "I keep feeling for {thing}. It was in here. It was always in here.";
+        Bargains "There must be a window where one goes to ask for it back. There's always a window.";
+        Fights "I want {thing} back. I'm not going down there without {thing}.";
+        Talks "All that, and it went by in a minute and a half. One thinks that one has so much.";
+        Warns "They didn't ask me what I know. That's still in here. Remember that.";
+        Proud "They have my things. That is all that they have.";
+        Numb "Two hands. Nothing in them.";
+    }
+    // somebody has brought it to them
+    "again" {
+        Any "It's {thing}. Somebody has had it in their hand. It's warm." "You went and got it. You went all the way and got it.";
+        Pleads "Don't let them see that I have it. Stand there. Stand so that they don't see.";
+        Bargains "That makes me one thing up on them. I've never been one up on anybody.";
+        Fights "Now let them come.";
+        Talks "I'd just been thinking what I should say about {thing}, if anybody asked. And nobody was going to ask.";
+        Warns "They'll have it again at the next door. Never mind. I've had it twice now.";
+        Proud "Thank you. I should like that to be written down as well.";
+        Numb "Oh. It's mine. I know that it's mine.";
+    }
+}
+// ================================================================ he who sits at the end of the belt behind the Intake, and has had all of it before him
+SORTED: Head {
+    // asked what has become of somebody's things
+    "things" {
+        Any "Lot {no}. {things}" "{name}. I have it in front of me. {things}" "One forgets a face. One does not forget a hammer. {things}";
+    }
+    // of somebody who had nothing
+    "no things" {
+        Any "Lot {no} came with two hands, and there was nothing in them. It was very restful." "Nothing. I looked twice, because one does.";
+    }
+}
+
 // ================================================================ on the Line
 HANGING: Victim {
     // let go of for the first time, and there is no floor
@@ -403,6 +528,28 @@ AFTER: Victim {
         Any "When it's quiet I hear the one behind me. There isn't one behind me." "I've counted the hooks in here. There are four. There's nobody on them. I looked.";
         Proud "I sleep very well, thank you. We don't sleep. That was a manner of speaking.";
     }
+    // a hand has gone to a pocket
+    "pocket" {
+        Any "I still go to that pocket." "There was {thing} in there. I know that there isn't. I look all the same.";
+        Pleads "Do you think that somebody has {thing} now? Do you think that they're looking after it?";
+        Bargains "If you ever see {thing} anywhere, I'd give something for it.";
+        Fights "They had no right to {thing}. They hadn't any right to it at all.";
+        Talks "One does it without thinking. Like feeling for the banister.";
+        Warns "Don't carry anything about with you that you can't say goodbye to.";
+        Proud "It's only a habit. I had {thing} for a long time.";
+        Numb "Empty.";
+    }
+    // and then there is something in it again
+    "again" {
+        Any "That's mine. That's the very one. Where did you find it?" "It's {thing}. I'd stopped looking. I want you to know that I'd stopped looking.";
+        Pleads "Can I keep it this time?";
+        Bargains "What do I owe you? No. Whatever it is, I owe you that.";
+        Fights "They said that it was gone. They looked me in the face and said that it was gone.";
+        Talks "I had a whole speech for this. I've had it ready for weeks, and now I don't seem to have it on me.";
+        Warns "Don't ever tell anybody how much I minded.";
+        Proud "I knew that it would turn up. I didn't. I didn't know that at all.";
+        Numb "It's {thing}. It's here. It's in my hand.";
+    }
     // asked about it, or not asked
     "tell" {
         Any "They were very polite. I tell people that, and they think that I'm making a joke." "There's a yard, and there's a stair, and then there's a long way down. People don't know about the long way down." "They ask whether it hurt. That isn't the thing that I'd ask.";
@@ -639,6 +786,8 @@ OWNERS: Watcher {
     "looks.not" { Any "Is there another way out?" "Don't call after me. It isn't fair, to call after somebody."; }
     "trade" { Any "What would you give me for this one, against that one?" "Can the new one do what this one does? {they} can find things."; }
     "bag" { Any "I found it. I don't know whose it is. It talks." "It's been under the stairs for a year. I can't sleep." "I don't want anything for it. I only want it not to be in the house."; }
+    // through the wall, while they are still standing at the counter
+    "wall" { Any "Is that {name}? I can hear somebody. They're only talking." "What's that rattling?" "I gave {name} a locket once. I didn't think to ask for it back." "I ought to have gone through the pockets myself." "Somebody's saying thank you, in there. Over and over. Can you hear it?" "How long does it, no. I don't want to know how long it takes."; }
     "fetch" { Any "I've come about {name}. I've got the slip. I had it here." "One may, may one not? Within the fortnight. It says so." "I've changed my mind. I don't care what it costs. What does it cost?"; }
     "late" { Any "What time on {today}?" "Yesterday? I was going to come yesterday. I had my coat on." "Could I have something? I don't mind what."; }
     "copy" { Any "I want another. The same. So that there's one if anything happens to this one." "Will it know that it isn't? The other one, I mean. Will it know?"; }

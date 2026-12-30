@@ -57,8 +57,15 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [what only one people builds](systems/own-structures.md) ·
 [where androids are made, kept and taken apart](systems/androids-places.md) ·
 [the scrap works: who comes in, what is done to them, and where they come out again](systems/scrap-works.md) ·
+[the two great ones, in the metropolises: a pair of scales, and everything in it goes by one beat](systems/great-works.md) ·
+[the great works of the capitals: one hall, two walls that move](systems/great-works.md) ·
+[what is made in them is tried, signed and handed over](systems/tried-and-handed-over.md) ·
 [machines that run on somebody's head, and somebody made a second time](systems/machines-with-heads.md) ·
+[things with somebody in them, and things that were a part of somebody](systems/things-with-somebody-in-them.md) ·
 [machines that move, and take hold of somebody](systems/machines-that-move.md) ·
+[the five that work on what she was: plates, keys, strings and straps](systems/what-she-was.md) ·
+[the great ones, that strike whether anybody is there or not](systems/great-machines.md) ·
+[the table for two](systems/table-for-two.md) ·
 [places that grow, and new ones](systems/settlements.md) ·
 [explorers](systems/explorers.md) ·
 [lost cities, and who lives there](systems/lost-cities.md) ·
@@ -77,6 +84,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [the collar, the chain and ropes](systems/collar-and-chain.md) ·
 [how the interface looks: the page, metal, glass and icons](systems/interface.md) ·
 [the windows about androids: one of them, the factory, the showroom](systems/androids-windows.md) ·
+[the music of the great works](systems/music.md) ·
 [screens, keys, sounds and the bridge to the engine](systems/screens-and-bridge.md)
 
 ## How each page is laid out

@@ -29,6 +29,9 @@ fn none() -> [u16; SLOTS] {
 fn is_zero(v: &u8) -> bool {
     *v == 0
 }
+fn has_none(v: &u32) -> bool {
+    *v == 0
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Piece {
@@ -56,6 +59,10 @@ pub struct Piece {
     /// lives it has taken; somebody has been keeping count
     #[serde(default, skip_serializing_if = "is_zero")]
     pub tally: u8,
+    /// it has been made out of somebody, and this is the number on it: there is a page about it elsewhere (`bloom_core::life::wrought`).
+    /// Nought for every weapon that is only a weapon
+    #[serde(default, skip_serializing_if = "has_none")]
+    pub wrought: u32,
 }
 
 /// Where a part stands in the table, by its name.
@@ -101,7 +108,22 @@ impl Piece {
         if quirk[0] == quirk[1] {
             quirk[1] = 0;
         }
-        Piece { maker, class, grade, seed: d.next() as u32, part, finish, load, quirk, story: 0, worn: 0, tally: 0 }
+        Piece { maker, class, grade, seed: d.next() as u32, part, finish, load, quirk, story: 0, worn: 0, tally: 0, wrought: 0 }
+    }
+    /// What the great works make of somebody: a weapon of that kind, this good (0 to 4). `print` says which limb it was, `no` is its number, and `heavy` if they were built to lift.
+    pub fn great(class: Class, heavy: bool, grade: u8, print: u32, no: u32) -> Piece {
+        let mut d = Dice::new(print as u64 ^ (no as u64) << 32 ^ 0x6EA7);
+        let grade = grade.min(4);
+        let mut part = none();
+        if class == Class::Whip {
+            for id in ["handle bound for one", "ball of a shoulder", if heavy { "fourteen great bones" } else { "fourteen bones" }] {
+                if let Some(n) = part_no(id) { part[PARTS[n as usize - 1].slot as usize] = n; }
+            }
+        } else {
+            // (a barrel is a barrel: what there is round it is what the service puts there, and that in their own colours)
+            part = Piece::forge(Maker::Union, class, grade, &mut d).part;
+        }
+        Piece { maker: Maker::Works, class, grade, seed: print, part, finish: finish::no("in their own colours").unwrap_or(0), load: Load::Plain, quirk: [0; 2], story: 0, worn: 0, tally: 0, wrought: no }
     }
     /// One of those that people tell each other about: always the same parts.
     pub fn storied(k: usize, d: &mut Dice) -> Piece {
@@ -113,7 +135,7 @@ impl Piece {
             }
         }
         let quirk = [0, 1].map(|i| s.quirks.get(i).and_then(|q| crate::quirk::no(q)).unwrap_or(0));
-        Piece { maker: s.maker, class: s.class, grade: s.grade, seed: if s.seed != 0 { s.seed } else { d.next() as u32 }, part, finish: finish::no(s.finish).unwrap_or(0), load: s.load, quirk, story: k as u16 + 1, worn: 0, tally: 0 }
+        Piece { maker: s.maker, class: s.class, grade: s.grade, seed: if s.seed != 0 { s.seed } else { d.next() as u32 }, part, finish: finish::no(s.finish).unwrap_or(0), load: s.load, quirk, story: k as u16 + 1, worn: 0, tally: 0, wrought: 0 }
     }
     pub fn story(&self) -> Option<&'static crate::story::Story> {
         STORIES.get((self.story as usize).checked_sub(1)?)
@@ -146,7 +168,9 @@ impl Piece {
         for p in self.part {
             k = crate::dice::mix(k ^ p as u64);
         }
-        crate::dice::mix(k ^ self.load as u64 ^ (self.worn as u64 / 25) << 8 ^ (self.tally.min(12) as u64) << 16)
+        let k = crate::dice::mix(k ^ self.load as u64 ^ (self.worn as u64 / 25) << 8 ^ (self.tally.min(12) as u64) << 16);
+        // (whose it was is to be seen on it, and that is said by its number)
+        if self.wrought == 0 { k } else { crate::dice::mix(k ^ (self.wrought as u64) << 24 ^ crate::of::known(self.wrought).map_or(0, |o| o.key())) }
     }
 
     /// Put it together.
@@ -156,6 +180,9 @@ impl Piece {
         let mut look = (fin.look)(&mut d);
         if self.load != Load::Plain {
             look.glow = self.load.mat();
+        }
+        if let Some(o) = crate::of::known(self.wrought) {
+            look = o.laid_over(look);
         }
         let mut b = Bench::new(look.sorted(), self.dice("paint"));
         let mut w = self.dice("whim");
@@ -183,6 +210,11 @@ impl Piece {
             return None;
         }
         let whole = self.build();
+        if self.maker == Maker::Works {
+            let mut b = Bench::new(whole.look, self.dice("lash"));
+            crate::parts::great::unrolled(&mut b, &whole.look, long / LASH as f32, self.part.contains(&part_no("fourteen great bones").unwrap_or(0)));
+            return Some(Model::of(b));
+        }
         let mut hues: Vec<[u8; 4]> = whole.faces.iter().filter(|f| f.bone == Bone::Cover).flat_map(|f| whole.tiles[f.tile as usize].px.iter().copied()).filter(|p| p[3] > 200).collect();
         if hues.is_empty() {
             return None;
@@ -319,6 +351,7 @@ fn pick_load(maker: Maker, class: Class, grade: u8, d: &mut Dice) -> Load {
         Maker::Husbandry => &[(Marrow, 1.6), (Spark, 2.0), (Hum, 1.0), (Sting, 1.0)],
         Maker::Elder => &[(Shove, 1.6), (Hum, 1.6), (Rime, 1.0)],
         Maker::Nobody => &[(Ember, 0.6)],
+        Maker::Works => return Plain,
     };
     // what fell with the star is never ordinary
     if maker == Maker::Visitor || class == Class::Ray || d.chance(p) {
@@ -393,7 +426,9 @@ impl Piece {
         let mut d = self.dice("numbers");
         let g = self.grade.min(5) as usize;
         let (good, dear) = ([0.80, 0.94, 1.03, 1.14, 1.28, 1.46][g], [0.35, 0.85, 1.4, 2.6, 5.5, 16.0][g]);
-        let mut off = |w: f32| d.near(1.0, w);
+        // (made to measure: of these one is as good as the next of its grade)
+        let loose = if self.maker == Maker::Works { 0.0 } else { 1.0 };
+        let mut off = |w: f32| d.near(1.0, w * loose);
         let old = self.worn.min(100) as f32 / 100.0;
         let action = self.action();
         let mut harm = b.harm;

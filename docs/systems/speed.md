@@ -55,6 +55,14 @@ card on which something has changed. Many of a kind are one model: all ways of a
 (`bloom_godot/src/works_many.rs`, put together on a thread; whoever comes near has a doll of their own again in the same picture). Nothing that flies is touched again after
 it has set out: the card works out the rest. And what has gone to the card is not kept a second time beside it; that was seven hundred megabytes.
 
+**Every machine is in its own model three times** (`bloom_mill/src/coarse.rs`, `bloom_godot/src/mill.rs`): as it is, without what is finer than six centimetres, and without what is finer than thirteen. The engine
+takes the coarser one where such a grain is hardly more than a dot of the picture. That is no node more and no call more, and the same holds for ways, lamps, growth, crowds and shadows. The outermost faces
+of every piece stay where they are, or rails and chains would vanish.
+
+**In a great hall** ([the great works](great-works.md)) a hundred machines are in the picture at once. The ten that count most are worked out in every picture, fourteen in every other, the rest in every sixth, and never more
+than fourteen in one. Whatever goes all through the hall stands in one light, a place every four metres, and has none of its own. All pages of the sheet are laid out when one comes near, and three hands
+put the machines together.
+
 **The thread that draws waits for nobody.** The simulation has the stage to itself for a while, twenty times a second. What is
 asked for over and over uses `BloomWorld::glance`, which takes what it last heard if the stage is busy. The plans of houses come
 from `Land::at_hand`, sounds from `BloomArt.noise`: each of them says *not yet* and has it made on another thread.
@@ -62,6 +70,7 @@ Threads that make things (`crew::humble`) stand back whenever the one that draws
 
 **Keep it smooth.** `godot/scripts/smooth.gd` looks at how long pictures take, a second and a half at a time. If they come too slowly twice
 running it takes away what is missed least: `CARD` is the order when the graphics card is behind, `HEAD` when the processor is.
+(The first of those is only felt in one of the great halls of the works: what is far off in there moves in larger steps, and fewer of whoever hangs near have a doll of their own, `great::Sight::EASY`.)
 When there has been room for a while the last thing comes back, and if that was too much, it is not tried again for a long time.
 What the player has chosen in the settings is the most there is, and nothing is written into it. The overseer's view is a picture of its
 own: what has to go from that one comes back to the street with whoever plays. Any other page over the picture puts all this off. Where there are to be fewer dots than

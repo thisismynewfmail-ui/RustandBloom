@@ -214,6 +214,10 @@ fn names_of(v: impl IntoIterator<Item = String>) -> PackedStringArray {
 fn bytes(v: &[i16]) -> Vec<u8> {
     v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
+/// So many values, for a player; `round`: it begins again at its end.
+pub(crate) fn wave(v: &[i16], round: bool, rate: f32) -> Gd<AudioStreamWav> {
+    wav(&bytes(v), round, rate)
+}
 fn wav(v: &[u8], round: bool, rate: f32) -> Gd<AudioStreamWav> {
     let mut w = AudioStreamWav::new_gd();
     w.set_format(Format::FORMAT_16_BITS);

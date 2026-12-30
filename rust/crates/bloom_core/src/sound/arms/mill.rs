@@ -28,7 +28,7 @@ pub use air::tune;
 /// Heard once. In a score: `s.sound(t, "arm.mill.clamp", at, loud, pitch)`, at the moment at which the thing touches.
 pub const ONCE: &[&str] = &[
     "tap", "clamp", "slip", "bolt", "screw", "latch", "unlatch", "hook", "hook_home", "unhook", "plug", "unplug", "skull", "collar", "cuff", "unclip",
-    "clip", "strap", "pin", "peg", "button", "finger", "knuckle", "felt", "petal", "kiss", "comb", "snip", "key", "keyturn", "tick", "groan",
+    "clip", "strap", "pin", "peg", "button", "finger", "knuckle", "felt", "petal", "unstick", "comb", "snip", "key", "keyturn", "tick", "groan",
     "strain", "tear", "joint", "lean", "taut", "give", "cord", "twang", "whip", "chain", "drop", "press", "press_home", "stroke", "ram", "ram_back",
     "bite", "bitebig", "crack", "snap", "crunch", "jaw", "tooth", "toggle", "shred_catch", "take", "chew", "stall", "reverse", "hammer", "blow",
     "anvil", "roll", "stamp", "stampdown", "platen", "fold", "saw_start", "saw_stop", "needle", "drain", "vent", "valve", "hiss", "gush", "drip_big",
@@ -39,10 +39,15 @@ pub const ONCE: &[&str] = &[
     "chute", "slide", "tumble", "stripfall", "clang", "hop", "let", "lift", "coins", "coin", "flapdown", "lid", "drawer", "zing", "bars", "ring3",
     "ring1", "ticket", "tag", "print", "type", "home", "slot", "strip", "pen", "chalk", "punch", "leaf", "carbon", "note", "carry", "drum", "points",
     "spool", "wind", "thread", "filament", "rustle", "snick", "stick", "wipe", "lullaby", "last", "copy_wake", "fork", "lens", "whisper", "hush",
-    "needles", "ribs", "lick", "root", "pitch", "rivet", "tape", "talon", "pawl", "ratchet", "blade", "seal", "squeak", "poise", "treadle", "rose",
+    "needles", "ribs", "haul", "root", "pitch", "rivet", "tape", "talon", "pawl", "ratchet", "blade", "seal", "squeak", "poise", "treadle", "rose",
     "trial", "beat", "door", "in", "turn", "dry", "ring", "port", "draw", "drip", "bar", "plate", "pane", "gut", "arc", "feel", "pot", "reed",
     "brush", "bead", "knot", "weep", "index", "roller", "copy.eye", "still", "alarm", "crackle", "label", "socket_turn", "switch",
     "bell_one", "paper", "crumble", "cut", "glass", "heart", "hose", "root_in", "squelch", "vein",
+    "ear", "jolted", "pocket", "lastone", "sounding", "wrongkey", "rightkey", "unfolds", "toad", "weighed", "tongue",
+    "desk_bell", "glove", "prise", "lining", "chatter", "peck", "glint", "knives", "caught", "perch", "hoard",
+    "beak", "envelope", "bones", "umbrella", "furl", "sheeted", "tack", "stroke1", "spoke", "clicked", "awl", "gore",
+    "tock", "monday", "tuesday", "teeth", "gulp",
+    "littledoor", "halves", "hat", "card", "burin",
 ];
 /// The same from a long way off, at half the rate.
 pub const FAR: &[&str] = &[
@@ -57,6 +62,10 @@ pub const ON: &[&str] = &[
     "organ", "choir", "heart", "bridge", "winch", "carrier", "rollers", "mast", "wires", "simmer", "lamp", "lampgas", "needles", "breath",
     "head.breath", "gut", "arc", "wire", "stir",
     "cord", "hums", "lift", "screw", "brush", "pitch", "neck",
+    "tremble", "keys", "riddle",
+    "watches",
+    "coals",
+    "turntable", "rainpane",
 ];
 /// Other words for the same.
 const ALSO: &[(&str, &str)] = &[
@@ -166,7 +175,8 @@ mod tests {
         }
         eprintln!("all of it takes {:?} and {kb} KB", t.elapsed());
         // (all of it at once; nobody ever has that. The player keeps the forty megabytes that were wanted last: `KEEP` in `mill_noise.gd`)
-        assert!(kb < 80_000, "it takes {kb} KB");
+        // (the works of the towns had 79 megabytes of them; the great houses and their workshops may bring a fifth more)
+        assert!(kb < 96_000, "it takes {kb} KB");
     }
 
     /// Where it comes round again there is nothing to be heard: no step, no hole, no hump.

@@ -66,6 +66,10 @@ impl Society {
     pub fn minds_the_till(&self, l: Place) -> bool {
         self.attendants(l, Trade::Till).next().is_some()
     }
+    /// And is there somebody among the files who knows where everything is written down?
+    pub(super) fn keeps_the_files(&self, l: Place) -> bool {
+        self.attendants(l, Trade::Reckon).next().is_some()
+    }
     /// Those in a house who have eyes, and cannot look the other way.
     pub fn always_there(&self, l: Place) -> Vec<Id> {
         self.present(l).filter(|i| self.p(*i).wakeful() && self.trade_there(*i).is_some_and(|t| t.work() || t == Trade::Show)).take(6).collect()
@@ -123,6 +127,7 @@ impl Society {
             Berth::Bagged(w) => format!("in {} bag, where it is dark", if w == PLAYER { "your".to_string() } else { format!("{}'s", self.p(w).given) }),
             Berth::Rig(v, _) => format!("on {}: {whole}", self.fleet.get(v).map_or("something with wheels".to_string(), |v| if v.owner == PLAYER { format!("your {}", v.spec().name) } else { format!("somebody's {}", v.spec().name) })),
             Berth::Line(..) => self.where_it_hangs(id).unwrap_or_else(|| "in the scrap works".into()),
+            Berth::Wrought(n) => self.how_it_is_in(n),
             Berth::Free => {
                 let l = self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32);
                 let home = l.is_some() && l == q.home.map(|h| (h.town, h.lot));
@@ -178,6 +183,8 @@ impl Society {
             (Berth::Bagged(_) | Berth::Line(..), _) => 0.0,
             (Berth::Held(_), _) => 1.0,
             (Berth::Rig(..), _) => 0.6,
+            // (whoever has them about them has a word for them now and then; and in a drawer there is nobody)
+            (Berth::Wrought(n), _) => if self.page(n).is_some_and(|w| w.last.1 != 0) { 0.45 } else { 0.0 },
             (_, Some(_)) => (folk.len() as f32 * 0.35).min(1.2),
             // (in the street)
             _ if self.land.town_at(at[0] as i32, at[2] as i32).is_some() => if day { 0.9 } else { 0.18 },
@@ -802,7 +809,16 @@ impl Stage {
             self.does(q, place, "slow", s.id, 0.0, s.pos + Vec3::Y);
             return;
         }
-        let Some(cart) = coming else { return };
+        let Some(cart) = coming else {
+            // (nothing comes, and the road is anybody's. But whoever is up there has seen somebody walk up to it, and it is what they are there for: now and then somebody is let across)
+            let walks = folk.iter().find(|s| s.vel.length() > 0.5 && s.vel.dot(at - s.pos) > 0.0).map(|s| (s.id, s.pos));
+            if let Some((who, to)) = walks.filter(|w| !quiet && self.is_about(q.id).is_none() && self.has_not_thought_of(id, w.0, 60.0)) {
+                if hash01(self.soc.seed ^ 0xC2055, &[id as i64, who as i64, (now / 20.0) as i64]) < 0.4 {
+                    self.does(q, place, "go", 0, 0.0, to + Vec3::Y);
+                }
+            }
+            return;
+        };
         if waits.is_empty() || was.is_some_and(|s| s.cross == cross && !s.rest) {
             return;
         }

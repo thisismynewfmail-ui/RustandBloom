@@ -104,11 +104,16 @@ pub struct Roll {
     pub(super) streets: FxHashMap<u16, Arc<Vec<berths::Place>>>,
     /// glass bells that have been looked into (`attended`)
     pub(super) looked: FxHashSet<u32>,
+    /// and the places out of which somebody has been taken, by whoever that was, for as long as there is nobody else in them: it is not for nothing that there is nobody there (`comedown::and_more`)
+    left: FxHashSet<(u32, u8)>,
 }
 impl Roll {
     fn strike(&mut self, id: Id) {
         match self.last.remove(&id) {
-            Some(Berth::Set(q, _)) => if let Some(v) = self.within.get_mut(&q) { v.retain(|x| *x != id); if v.is_empty() { self.within.remove(&q); } },
+            Some(Berth::Set(q, i)) => {
+                self.left.insert((q, i));
+                if let Some(v) = self.within.get_mut(&q) { v.retain(|x| *x != id); if v.is_empty() { self.within.remove(&q); } }
+            }
             Some(Berth::Held(w) | Berth::Bagged(w)) => if let Some(v) = self.with.get_mut(&w) { v.retain(|x| *x != id); if v.is_empty() { self.with.remove(&w); } },
             Some(Berth::Rig(c, _)) => if let Some(v) = self.on.get_mut(&c) { v.retain(|x| *x != id); if v.is_empty() { self.on.remove(&c); } },
             _ => {}
@@ -118,7 +123,7 @@ impl Roll {
         self.strike(id);
         self.last.insert(id, b);
         match b {
-            Berth::Set(q, _) => self.within.entry(q).or_default().push(id),
+            Berth::Set(q, i) => { self.left.remove(&(q, i)); self.within.entry(q).or_default().push(id); }
             Berth::Held(w) | Berth::Bagged(w) => self.with.entry(w).or_default().push(id),
             Berth::Rig(c, _) => self.on.entry(c).or_default().push(id),
             _ => {}
@@ -137,6 +142,19 @@ impl Society {
         for i in 2..self.people.len() as Id {
             self.noted(i);
         }
+    }
+    /// The places out of which somebody has been taken, for whoever writes that down; and as it was written down.
+    pub(crate) fn emptied(&self) -> Vec<(u32, u8)> {
+        let mut v: Vec<(u32, u8)> = self.heads.left.iter().copied().collect();
+        v.sort_unstable();
+        v
+    }
+    pub(crate) fn have_been_emptied(&mut self, v: Vec<(u32, u8)>) {
+        self.heads.left = v.into_iter().filter(|q| !self.heads.within.contains_key(&q.0)).collect();
+    }
+    /// Has somebody been taken out of it?
+    pub(super) fn has_been_emptied(&self, prop: u32) -> bool {
+        self.heads.left.iter().any(|q| q.0 == prop)
     }
     /// One of them has been put somewhere, or has got up.
     pub(super) fn noted(&mut self, id: Id) {
@@ -175,7 +193,7 @@ impl Society {
     }
     /// Whoever may be anywhere, because they have been carried there: not only near the place whose people they are.
     pub(super) fn strays(&self) -> Vec<Id> {
-        let mut v: Vec<Id> = self.heads.last.iter().filter(|(_, b)| !matches!(b, Berth::Bagged(_) | Berth::Line(..))).map(|(i, _)| *i).collect();
+        let mut v: Vec<Id> = self.heads.last.iter().filter(|(_, b)| !matches!(b, Berth::Bagged(_) | Berth::Line(..) | Berth::Wrought(_))).map(|(i, _)| *i).collect();
         v.sort_unstable();
         v
     }
@@ -350,9 +368,9 @@ impl Stage {
         }
     }
 
-    /// The thing with that number, wherever about there it stands, or hangs.
+    /// The thing with that number, wherever about there it stands, or hangs. (At the edge of a town a heap lies as high as the ground is there, and that may be a good deal lower than the town would have it: `Land::stamp`.)
     pub(super) fn the_thing(&self, id: u32, near: Vec3) -> Option<Prop> {
-        self.about(near, 4.5, 7.0, |q| q.id == id).into_iter().next()
+        self.about(near, 4.5, 17.0, |q| q.id == id).into_iter().next()
     }
     /// Where the end of the neck of whoever is in that place of it goes. Whoever has a trunk to their head sits in the straps.
     pub(super) fn seat_in(&self, q: &Prop, place: u8, id: Id) -> Option<Affine3A> {
@@ -1276,6 +1294,8 @@ impl Stage {
                             }
                         }
                     }
+                    // (whoever is in there for good is taken along with it, wherever it goes)
+                    None if self.soc.goes_with_it(id) => self.leaves_the_stage(id),
                     None => {
                         let mut r = self.rng.fork("adrift");
                         self.falls_out(id, Vec3::new(r.range(-0.9, 0.9), 0.3, r.range(-0.9, 0.9)));

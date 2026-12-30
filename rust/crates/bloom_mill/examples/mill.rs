@@ -4,6 +4,7 @@
 //!   (a limb that lies there from the beginning, a head, somebody who is a block already: see `Score::limb`, `Score::block`)
 //!   mill one <station> out.png [option=0|name] [seed=1] [t=0.5,2,4 | n=6] [size=620x520] [cols=3] [yaw=30] [pitch=10] [far=8] [high=2] [fov=45] [at=x,y,z]
 //!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [crew=fem,basic,..: whoever is in it besides] [many=255] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=works|plain|mill] [user=1 ux= uz= walk=] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
+//!            [things=bag,letter,key,..: what they have about them, by the names in `station::COMMON`] [to=1,3,..: where each of it is to go] [in=2,3,..: where they have it, `station::from`] [dear=0,200,..]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
 //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
 //!   mill line out.png way=rail|chute|cups|pipe
@@ -17,7 +18,7 @@
 //! Without `t` it is shown at `n` moments from beginning to end. Dolls are real androids; `cargo run -p bloom_core --example doll -- folder` writes them, and
 //! they are looked for in `$DOLLS`.
 
-use bloom_mill::body::{Body, Figure, Held};
+use bloom_mill::body::{boxy, Body, Figure, Held, Vert4};
 use bloom_mill::doll::Doll;
 use bloom_mill::draw::*;
 use bloom_mill::rig::{Frame, Pose, Rig, Spot};
@@ -51,6 +52,9 @@ struct Stage<'a> {
     /// a few of those who are kept there, made once; and which of them is in which place
     stock: Vec<Rig>,
     kept: Vec<Option<usize>>,
+    /// what is made of people, by its place among the wares, out of files; and which of them lies in which place
+    wares: HashMap<u8, Doll>,
+    shelf: Vec<(u16, u8)>,
 }
 impl Stage<'_> {
     /// Whoever is the n-th in it.
@@ -109,7 +113,7 @@ impl Stage<'_> {
         for _ in 0..4 {
             held = self.score.as_ref().map(|s| s.held(&self.rig, &p, &f, &who, t)).unwrap_or_default();
             let has = self.score.as_ref().map_or(self.figure.has, |s| s.left(self.figure.has, t));
-            who = if self.make.sort == Sort::Head { self.company(&f, &held, t) } else { held.iter().enumerate().map(|(i, h)| Figure { has, ..self.nth(&None, if h.iron.is_some() { 0 } else { i }).map_or(self.figure.clone(), |d| d.figure.clone()) }.pose(h, t)).collect() };
+            who = if self.make.sort == Sort::Head { self.company(&f, &held, t) } else { held.iter().enumerate().map(|(i, h)| Figure { has: h.there(has), ..self.nth(&None, if h.iron.is_some() { 0 } else { i }).map_or(self.figure.clone(), |d| d.figure.clone()) }.pose(h, t)).collect() };
             f = self.rig.solve(&p, &who);
         }
         (p, f, who, held)
@@ -148,8 +152,17 @@ const COOLED: [f32; 4] = [1.0, 0.90, 0.78, 0.66];
 /// The rail that the house brings to whatever has a dock.
 fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
     use bloom_mill::station::dock::*;
-    if rig.sockets.iter().all(|s| s.name != "dock") { return vec![]; }
+    use bloom_mill::station::cradle;
     let v = |p: [f32; 3]| Vec3::from(p);
+    // (the one for tables, to where one stands in this machine)
+    if let (true, Some(b)) = (rig.sockets.iter().any(|s| s.name == "in" && s.at.distance(v(cradle::GATE)) < 0.01), rig.has("cradle")) {
+        let at: [f32; 3] = rig.bones[b as usize].rest.translation.into();
+        let (mut i, mut o) = (cradle::way_in(at), cradle::way_out(at));
+        (i[0][2], o[2][2]) = (-6.0, -6.0);
+        i[2] = [o[0][0] - 0.05, i[2][1], i[2][2]];
+        return [i, o].iter().map(|p| bloom_mill::line::build(&bloom_mill::track::Track::new(&p.map(v), 1.0, false), bloom_mill::line::Way::Rail, house)).collect();
+    }
+    if rig.sockets.iter().all(|s| s.name != "dock") { return vec![]; }
     let (i, o) = (way_in(), way_out());
     let a = [Vec3::new(i[0][0], RAIL, -6.0), v(i[1]), v(i[2]) + Vec3::X * PIECE];
     let b = [v(o[0]) - Vec3::X * PIECE, v(o[1]), Vec3::new(o[2][0], RAIL, -6.0)];
@@ -158,6 +171,31 @@ fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
 /// How a head feels, by words.
 fn mind(n: &dyn Fn(&str, f32) -> f32) -> Mind {
     Mind { tag: n("tag", 240.0), since: n("since", 0.0), stare: n("stared", 0.0), there: n("there", 1.0) > 0.5, on: n("on", 1.0) > 0.5, glad: n("glad", 0.0), fear: n("fear", 0.1), cross: n("cross", 0.0), mute: n("mute", 0.0), pain: n("pain", 0.0), talk: n("talk", 0.0), size: Vec3::new(0.36, 0.38, 0.37), class: n("class", 2.0) as u8, gaze: Some(Vec3::new(1.5, 1.6, -5.0)) }
+}
+/// A thing somebody has about them, as large as it is and of its sort, about its middle: the real ones are only to be had in the game.
+fn stand_in(v: &mut Vec<Vert4>, q: &station::Thing, x: Affine3A) {
+    use station::sort;
+    let s = Vec3::from(q.size).max(Vec3::splat(0.004));
+    // (so far from the middle, so large, as shares of the whole)
+    let mut bit = |at: [f32; 3], k: [f32; 3], c: [u8; 3]| boxy(v, x * Affine3A::from_translation(Vec3::from(at) * s), Vec3::from(k) * s, c);
+    let small = s.max_element() < 0.12;
+    match q.sort {
+        sort::PAPER => { bit([0.0; 3], [1.0; 3], [226, 218, 196]); bit([-0.1, 0.6, -0.2], [0.6, 0.3, 0.08], [96, 84, 92]); bit([-0.1, 0.6, 0.0], [0.6, 0.3, 0.08], [96, 84, 92]); bit([0.0, 0.6, 0.2], [0.4, 0.3, 0.08], [96, 84, 92]); }
+        sort::MONEY => for (i, (a, b)) in [(-0.3f32, -0.1f32), (0.25, 0.2), (0.0, -0.3), (0.1, 0.1)].into_iter().enumerate() { bit([a, -0.35 + 0.22 * i as f32, b], [0.42, 0.2, 0.42], if i % 2 == 0 { [214, 176, 82] } else { [186, 178, 164] }); },
+        // (whatever is long is a key: a ring, a stem, a bit; whatever is not is a watch)
+        sort::TRINKET if s.y > s.x * 2.0 => { bit([0.0, 0.38, 0.0], [1.0, 0.24, 1.0], [198, 160, 72]); bit([0.0, -0.05, 0.0], [0.3, 0.9, 0.8], [198, 160, 72]); bit([0.32, -0.36, 0.0], [0.5, 0.2, 0.8], [198, 160, 72]); }
+        sort::TRINKET => { bit([0.0; 3], [1.0; 3], [204, 170, 84]); bit([0.0, 0.0, -0.45], [0.74, 0.74, 0.2], [236, 232, 214]); bit([0.0, 0.1, -0.58], [0.08, 0.4, 0.1], [20, 20, 24]); }
+        sort::TOOL | sort::WEAPON => { bit([0.0, -0.18, 0.0], [0.34, 0.64, 0.6], [96, 62, 36]); bit([0.0, 0.32, 0.0], [1.0, 0.36, 1.0], [150, 154, 160]); }
+        sort::FOOD => { bit([0.0; 3], [1.0; 3], if small { [176, 40, 30] } else { [172, 116, 58] }); if small { bit([0.0, 0.6, 0.0], [0.1, 0.3, 0.1], [70, 50, 30]); } }
+        sort::BOTTLE => { bit([0.0, -0.15, 0.0], [1.0, 0.7, 1.0], [34, 74, 54]); bit([0.0, 0.32, 0.0], [0.42, 0.36, 0.42], [34, 74, 54]); bit([0.0, -0.15, -0.5], [0.7, 0.3, 0.04], [214, 200, 160]); }
+        sort::CLOTH => { bit([0.0, -0.25, 0.0], [1.0, 0.5, 1.0], [140, 44, 40]); bit([0.03, 0.25, 0.02], [0.94, 0.5, 0.94], [160, 58, 50]); }
+        sort::BOOK => { bit([0.0; 3], [1.0; 3], [60, 78, 104]); bit([0.03, 0.0, 0.0], [0.98, 0.7, 0.96], [222, 212, 186]); }
+        sort::PART => { bit([0.0, 0.3, 0.0], [0.8, 0.4, 0.8], [214, 209, 203]); bit([0.0, 0.06, 0.0], [0.5, 0.12, 0.5], [52, 49, 50]); bit([0.0, -0.18, 0.0], [0.7, 0.38, 0.7], [214, 209, 203]); bit([0.0, -0.43, 0.0], [0.6, 0.14, 0.4], [52, 49, 50]); }
+        sort::SOMEBODY => { bit([0.0; 3], [0.9, 0.9, 0.9], [214, 209, 203]); bit([0.0, 0.3, 0.05], [1.0, 0.42, 1.0], [90, 60, 40]); for a in [-0.2f32, 0.2] { bit([a, -0.05, -0.46], [0.16, 0.2, 0.04], [120, 226, 255]); } }
+        sort::BAG => { bit([0.0, -0.15, 0.0], [1.0, 0.7, 1.0], [104, 68, 40]); bit([0.0, 0.05, -0.45], [1.02, 0.35, 0.14], [82, 52, 30]); }
+        _ if q.mass > 8.0 => { bit([0.0, -0.05, 0.0], [1.0, 0.8, 1.0], [172, 150, 108]); bit([0.0, 0.38, 0.0], [0.5, 0.12, 0.5], [120, 100, 70]); bit([0.0, 0.46, 0.0], [0.7, 0.08, 0.7], [172, 150, 108]); }
+        _ => bit([0.0; 3], [1.0; 3], [112, 104, 98]),
+    }
 }
 /// One moment of it. `fine`: drawn at twice the size first.
 #[allow(clippy::too_many_arguments)]
@@ -199,15 +237,42 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
                 (Some(d), Some(c)) if c.fill > 0.999 && c.nip.is_none() && c.heat <= 0.0 => dolls.push(st.baled(d, b.has, h.seat, c)),
                 (Some(d), Some(c)) => { let p = bloom_mill::squash::Press::of(c, 7, Some(st.far())); dolls.push(st.fine().unwrap_or(d).rig(&b, Some(&|q| p.at(q)))); }
                 // (what is done to their face is seen here as well)
-                (Some(_), None) => { let d = st.nth(doll, i).expect("there is one"); let mut r = d.rig_with(&b, fist, None); d.faced(&mut r, &b, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
-                _ => loose.extend(st.figure.boxes(&b)),
+                (Some(_), None) => { let d = st.nth(doll, i).expect("there is one"); let mut r = d.rig_held(&b, h); d.faced(&mut r, &b, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
+                _ => loose.extend(Figure { has: b.has, ..st.figure.clone() }.boxes(&b)),
+            }
+            // (a head that is theirs and stands somewhere else)
+            if let Some(q) = st.figure.head_of(h, t).filter(|_| h.has.unwrap_or(st.score.as_ref().map_or(63, |s| s.left(st.figure.has, 0.0))) & 1 != 0) {
+                // (in the game it has the face of how they feel. Here they all have one that smiles a little, and nobody does that there)
+                let h = &Held { mask: bloom_mill::body::Mask { smile: h.mask.smile.or(Some(-0.3)), ..h.mask }, ..h.clone() };
+                match st.nth(doll, i) { Some(d) => { let q = d.figure.head_of(h, t).unwrap_or(q); let mut r = d.rig(&q, None); d.faced(&mut r, &q, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); } None => loose.extend(Figure { has: 1, ..st.figure.clone() }.boxes(&q)) }
             }
         }
         // whatever it handles that was a part of somebody
         for (i, x) in f.things.iter().enumerate() {
             let Some(part) = st.score.as_ref().and_then(|s| if s.apart(t).iter().any(|q| q.1 == i as u8) { None } else { s.part_of(i as u8, t) }) else { continue };
+            // (a head that has come off somebody who is still there in two halves has been drawn already)
+            if part == bloom_mill::body::Part::Head && held.first().is_some_and(|h| h.apart.is_some()) { continue; }
+            let s = st.score.as_ref().expect("there is something it handles");
+            if let Some(l) = s.limb_of(i as u8) {
+                let (bend, right) = (s.bent(l, t), part == bloom_mill::body::Part::ArmR);
+                if bend.iter().any(|b| b.is_some()) || s.share_of(i as u8) != bloom_mill::score::Share::All {
+                    match doll { Some(_) => dolls.push(st.fine().expect("there is one").arm(right, &bend, s.share_of(i as u8), *x)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&st.figure.arm_bent(right, &bend).moved(*x))) }
+                    continue;
+                }
+            }
             let b = st.figure.piece(part).moved(*x);
             match doll { Some(d) => dolls.push(d.rig(&b, None)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&b)) }
+        }
+    }
+    // what is being made there, or handed over, or tried: the real thing, if it is there in a file
+    let ware = |k: u8, x: Affine3A| st.wares.get(&k).map(|d| d.thing(x * Affine3A::from_translation(Vec3::Y * station::customer_hands::begins_at(k))));
+    if let Some((i, x)) = st.score.as_ref().and_then(|s| s.work).and_then(|i| f.things.get(i as usize).map(|x| (i as usize, *x))).filter(|(i, _)| p.things[*i].grow > 0.05) { let _ = i; dolls.extend(ware(st.job.kind, x)); }
+    for (n, k) in &st.shelf { if st.score.is_some() && *n == st.job.place as u16 { continue; } dolls.extend(ware(*k, station::pickup::lies(&st.spec, *k, *n))); }
+    // what they had about them, for as long as there is anything to be seen of it
+    if st.score.is_some() {
+        for (i, x) in f.things.iter().enumerate().filter(|(i, _)| p.things[*i].grow > 0.05) {
+            let Some(q) = st.job.things.get(i).filter(|q| q.there()) else { continue };
+            if st.score.as_ref().and_then(|s| s.part_of(i as u8, t)).is_none() { stand_in(&mut loose, q, *x); }
         }
     }
     // whoever is a head in it sits where its collar is just now
@@ -286,7 +351,10 @@ fn main() {
             figure.has = n("has", 63.0) as u8;
             // (by its number or by its name)
             let option = o.get("option").map_or(0, |v| v.parse().ok().or_else(|| m.option(v)).unwrap_or_else(|| panic!("{} has no {v:?}", m.id)));
-            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32 };
+            let mut things = [station::Thing::default(); station::THINGS];
+            for (q, w) in things.iter_mut().zip(o.get("things").copied().unwrap_or("").split(',')) { *q = station::Thing::common(w); }
+            for (i, q) in things.iter_mut().enumerate() { (q.to, q.from, q.dear) = (at(i)("to", 1.0) as u8, at(i)("in", 0.0) as u8, at(i)("dear", 0.0) as u8); }
+            let job = Job { option, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32, things, temper: n("temper", 0.0) as u8, asked: n("asked", 0.0) as u8, beat: n("beat", 0.0) as u32, word: { let mut w = [0u8; 20]; for (a, b) in w.iter_mut().zip(o.get("word").copied().unwrap_or("Elsie Brandt").bytes()) { *a = b; } w } };
             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
             let (lo, hi) = rig.bounds();
@@ -295,7 +363,7 @@ fn main() {
             let places = rig.sockets.iter().filter(|s| s.name.starts_with("neck.")).count();
             let who: Vec<&str> = o.get("heads").copied().unwrap_or("nan,basic,fem,nan_grey,labor,fem_worn").split(',').collect();
             let heads: Vec<Doll> = who.iter().take(places).filter_map(|d| Doll::load(&format!("{dir}/{d}.doll"))).collect();
-            let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, clocks: Clocks { near: n("near", -999.0), stare: n("stare", -999.0), stood: 0.0, lost: n("lost", -999.0), empty: n("empty", -999.0), night: n("night", 0.0), rain: n("rain", 0.0) }, state: n("state", 0.0), ..Default::default() };
+            let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, clocks: Clocks { near: n("near", -999.0), stare: n("stare", -999.0), stood: 0.0, lost: n("lost", -999.0), empty: n("empty", -999.0), night: n("night", 0.0), rain: n("rain", 0.0) }, state: n("state", 0.0), show: [0, 1, 2, 3].map(|i| at(i)("show", 0.0) as u32), ..Default::default() };
             // (each is as large as it is, and of its own class)
             let like = |d: &Doll, name: &str| {
                 let c = d.corners(&d.figure.piece(bloom_mill::body::Part::Head));
@@ -318,7 +386,11 @@ fn main() {
                 for d in ["nan", "basic_worn", "labor", "fem", "nan_grey", "misc", "basic", "fem_worn", "nan_worn"] { for has in if d == "misc" || d == "labor" { vec![63u8] } else { vec![63u8, 15, 1] } { if let Some(q) = Doll::load(&format!("{dir}/{d}.doll")) { stock.push(block(&q.finer(0.07), has, 0.25, Affine3A::IDENTITY)); } } }
             }
             let kept = (0..n("kept", 0.0) as usize).map(|i| (!gaps.contains(&i) && !stock.is_empty()).then(|| (bloom_mill::dice::mix(i as u64 * 31 + 5) % stock.len() as u64) as usize)).collect();
-            let st = Stage { stock, kept, crew, rig, spec, heads, now, job, by, shows_user, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default() };
+            // (`wares`: what is made of people, out of the folder `$WARES`. `shelf=1`: the window of Pickup is full of it)
+            let wares: HashMap<u8, Doll> = std::env::var("WARES").ok().map(|w| station::cradle::WARES.iter().enumerate().filter_map(|(i, k)| Doll::load(&format!("{w}/{k}.doll")).or_else(|| Doll::load(&format!("{dir}/misc.doll")).filter(|_| station::customer_hands::size(i as u8 + 1) != station::customer_hands::Size::Small)).map(|d| (i as u8 + 1, d))).collect()).unwrap_or_default();
+            let of = |v: &[&str], i: u16| station::cradle::kind_of(v[(bloom_mill::dice::mix(i as u64 * 17 + 3) % v.len() as u64) as usize]);
+            let shelf: Vec<(u16, u8)> = if n("shelf", 0.0) < 0.5 { vec![] } else { (27..64u16).filter(|i| i % 7 != 3).map(|i| (i, if i < 39 { of(&["stick", "backbone", "helve", "stick", "latchkey"], i) } else { of(&["lantern", "lodestar", "hindsight", "lantern", "stitch", "valuer", "hindsight"], i) })).collect() };
+            let st = Stage { wares, shelf, stock, kept, crew, rig, spec, heads, now, job, by, shows_user, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default() };
             let times: Vec<f32> = match o.get("t") { Some(v) => v.split(',').filter_map(|v| v.parse().ok()).collect(), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };
             let (w, h) = o.get("size").and_then(|s| s.split_once('x')).map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap_or((620, 520));
             let cols = (n("cols", 3.0) as i32).min(times.len() as i32).max(1);
@@ -377,7 +449,7 @@ fn main() {
                 let now = Now { rate: 1.0, eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: 0.3, awake: 1.0, seed: 1, ..Default::default() };
                 let rails = rails(&rig, spec.house);
                 let fine = doll.as_ref().map(|d| d.finer(0.05));
-                let st = Stage { stock: vec![], kept: vec![], crew: vec![], rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
+                let st = Stage { wares: Default::default(), shelf: vec![], stock: vec![], kept: vec![], crew: vec![], rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
                 let eye = Eye { fov: 45.0, ..Eye::round(Vec3::new(0.0, m.view[0], 0.0), m.view[1], m.view[2], m.view[3] * n("far", 1.0)) };
                 let room = if o.get("light") == Some(&"plain") { Room::plain() } else { Room::works() };
                 let (mut q, _) = moment(&st, &doll, t, w, h, &eye, &room, false, false);
@@ -393,7 +465,7 @@ fn main() {
             let rig = m.rig(&spec);
             let seed = n("seed", 0.0) as u64;
             let fig = Figure { has: [63, 63, 0b001111, 0b000011][seed as usize & 3], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize & 3]) };
-            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), ..Default::default() });
+            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), things: check::about_them(seed), ..Default::default() });
             let k = rig.arm(o.get("arm").copied().unwrap_or("left"));
             let (a, b) = (n("from", 0.0), n("to", 1.0));
             let mut t = a;

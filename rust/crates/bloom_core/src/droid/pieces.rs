@@ -823,8 +823,12 @@ impl Strokes {
     }
     /// The face as it is at this moment, with so much of it painted: 0 nothing, 1 the ground, 2 the cheeks as well, 3 the lids, 4 the brows, 5 all of it.
     pub fn paint(&self, look: &FaceLook, st: &FaceState, done: f32) -> Canvas {
+        self.paint_by(look, st, std::array::from_fn(|i| (done - i as f32).clamp(0.0, 1.0)))
+    }
+    /// The same, for whoever does not keep to that order: how far each of the five has got, 0 .. 1.
+    pub fn paint_by(&self, look: &FaceLook, st: &FaceState, coats: [f32; 5]) -> Canvas {
         let mut c = face::paint(look, st);
-        if done >= 5.0 {
+        if coats.iter().all(|k| *k >= 1.0) {
             return c;
         }
         // (from the first touch to the last a stroke takes nearly all the time there is for it)
@@ -834,7 +838,7 @@ impl Strokes {
             if w == 0 {
                 continue;
             }
-            let t = on(if w == 1 { self.bed[i] } else { self.late[i] }, done - (w - 1) as f32);
+            let t = on(if w == 1 { self.bed[i] } else { self.late[i] }, coats[w as usize - 1]);
             if t >= 0.0 {
                 if t < 0.05 {
                     // still wet
@@ -845,7 +849,7 @@ impl Strokes {
                 }
                 continue;
             }
-            c.px[i] = if on(self.bed[i], done) >= 0.0 { self.under.px[i] } else { self.raw.px[i] };
+            c.px[i] = if on(self.bed[i], coats[0]) >= 0.0 { self.under.px[i] } else { self.raw.px[i] };
         }
         c
     }

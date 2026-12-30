@@ -147,9 +147,12 @@ impl Stage {
             // (of animals only a few at a glance: there are a great many of them, and most are sheep. And whoever is on a shelf
             // is easily missed, unless they say something)
             let turn = tick / 5 + a.id;
+            // (whoever has a pair of eyes at the back of their head is not crept up on)
+            let back = self.soc.helped(a.id, super::wrought::wares::Does::Behind).filter(|h| h.at == super::wrought::helps::At::Body).map(|h| h.much);
             let v: Vec<Shade> = self.near(a.pos, 34.0).filter(|s| s.id != a.id && (s.kind != Being::Beast && !s.head || (turn + s.id) % 4 == 0)).copied().collect();
             for s in v {
-                let c = self.clarity(&mut r, eye, look, &s) * by_eyes(eyes, wrap(yaw_of(s.eye - eye) - ahead));
+                let mut c = self.clarity(&mut r, eye, look, &s) * by_eyes(eyes, wrap(yaw_of(s.eye - eye) - ahead));
+                if back.is_some_and(|far| c <= 0.02 && (s.eye - eye).length() < far) { c = self.clarity(&mut r, eye, -look, &s); }
                 if c <= 0.02 {
                     continue;
                 }
@@ -202,6 +205,7 @@ impl Stage {
             }
             self.overflow(a, secs);
             self.moved_by(a);
+            self.takes_out_what_it_is_for(a);
             self.look_about(a);
             self.gaze_over(a);
             self.soc.tell_town(a.id);
