@@ -40,6 +40,13 @@ fn before(at: Spot, way: Vec3, far: f32) -> Spot {
     at.off((way.normalize_or(Vec3::NEG_Z) * far).into())
 }
 
+/// How somebody keeps time who does the same thing again and again: by how much of a step each of every four comes later than evenly, or sooner; the first always when it ought to. Thrown once for a whole piece
+/// of work, so that one hears by it who is at it, and that it is not the same as yesterday.
+pub fn rhythm(d: &mut crate::dice::Dice) -> [f32; 4] {
+    const KEEPS: [[f32; 4]; 8] = [[0.0; 4], [0.0, 0.34, 0.0, 0.34], [0.0, -0.34, 0.0, -0.34], [0.0, 0.0, 0.0, 0.5], [0.0, 0.5, 0.0, 0.0], [0.0, -0.34, 0.0, 0.34], [0.0, 0.25, 0.5, 0.25], [0.0, 0.0, -0.4, 0.0]];
+    KEEPS[d.below(8)]
+}
+
 impl Score {
     /// It comes near something from `way` (in the directions of whatever it is on) and stops `far` before it. Straight, or round about, or in two goes,
     /// or it creeps.

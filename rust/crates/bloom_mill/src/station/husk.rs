@@ -29,7 +29,7 @@ pub const MAKE: Make = Make {
         Choice { id: "back", name: "The back", about: "Drawn up out of the collar, whole. She has never seen it.", takes: takes::BODY | takes::TRUNK },
         Choice { id: "all", name: "Back, shins, forearms", about: "Whatever can be worn. What sits there keeps its place.", takes: takes::BODY | takes::TRUNK },
         Choice { id: "caps", name: "The shoulders", about: "Both at once, like two lids.", takes: takes::BODY | takes::TRUNK },
-        Choice { id: "spine", name: "What holds it up", about: "Seventeen bones, in one pull.", takes: takes::BODY | takes::TRUNK },
+        Choice { id: "spine", name: "The spine", about: "Seventeen bones, one after another. What sits there does not sit up any more.", takes: takes::BODY | takes::TRUNK },
         Choice { id: "show", name: "Let her see it", about: "The same as the second, and every piece is held before her.", takes: takes::BODY | takes::TRUNK },
     ],
     build,

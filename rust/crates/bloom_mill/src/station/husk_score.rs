@@ -10,7 +10,7 @@ use super::*;
 use crate::body::{Build, Part, FINGERS, J, THUMB};
 use crate::kit::Id;
 use crate::peel::Plate;
-use crate::phrases::{lies_in, tool_for};
+use crate::phrases::{lies_in, rhythm, tool_for};
 use crate::rig::{Spot, Way};
 use crate::score::{Deed, Dof, Ease, Fx, Hand, Limb, Voice, What};
 use glam::{Affine3A, Quat};
@@ -253,7 +253,8 @@ impl<'a> Heron<'a> {
     }
     /// It hurts, over there, and she shuts her eyes for it.
     fn winces(&self, s: &mut Score, t: f32, much: f32) {
-        s.cue(t, What::Hurt(much));
+        let how = s.dice.range(0.85, 1.2);
+        s.cue(t, What::Hurt(much * how));
         if !self.c.awake() { return; }
         for e in 0..2 { s.lid(0, e, t, 0.06, Some(0.15)); s.lid(0, e, t + 0.28 + 0.3 * much, 0.22, None); }
         s.lips(0, t, 0.08, Some(0.25 + 0.5 * much));
@@ -746,9 +747,19 @@ impl<'a> Heron<'a> {
         // ---- two clicks
         let mut order = things.clone();
         s.dice.shuffle(&mut order);
+        let when = [[10.0f32, 12.0], [9.0, 12.0], [10.0, 13.0], [9.5, 11.5]][s.dice.below(4)];
+        // (one of them may sit fast, and want to be asked twice)
+        let fast = s.dice.below(3);
         for (k, (i, n)) in order.iter().enumerate() {
-            let t = c.b([10.0, 12.0][k]);
+            let t = c.b(when[k]);
             let x = if *i == 0 { -1.0f32 } else { 1.0 };
+            if k == fast {
+                s.roll(&Hand { arm: self.neck.arm, t: t - 0.62 }, quarter + x * 3.0, 0.12, Ease::Hit);
+                s.roll(&Hand { arm: self.neck.arm, t: t - 0.40 }, quarter, 0.16, Ease::Out);
+                s.sound(t - 0.60, "arm.mill.strain", Spot::thing(*n), 0.45, 1.2);
+                self.jerks(s, t - 0.60, V(x * 0.007, 0.006, 0.0));
+                self.winces(s, t - 0.60, 0.25);
+            }
             s.roll(&Hand { arm: self.neck.arm, t: t - 0.03 }, quarter + x * 5.0, 0.08, Ease::Hit);
             s.roll(&Hand { arm: self.neck.arm, t: t + 0.10 }, quarter, 0.25, Ease::Soft);
             s.sound(t, "arm.mill.snick", Spot::thing(*n), 0.8, 0.9 + 0.08 * k as f32);
@@ -783,6 +794,8 @@ impl<'a> Heron<'a> {
         self.goes(s, Vec3::from(PANE) + V(0.0, -0.02, -0.10), down, c.b(20.0), beats(2.2), Ease::Soft, [0.0, 0.20, 0.0]);
         if c.awake() { s.sees(0, c.b(19.0), Some(Spot::thing(things[0].1))); }
         self.considers(s, c.b(21.0), quarter + s.dice.clone().sign() * 14.0);
+        // (and a counter goes along, a tooth for every hole that light comes through)
+        for i in 0..1 + s.dice.below(5) { let u = c.b(20.3 + 0.36 * i as f32) + s.dice.range(-0.05, 0.05); s.sound(u, "arm.mill.tick", Spot::At(PANE.into()), 0.30, 1.1); }
         s.roll(&Hand { arm: self.neck.arm, t: c.b(22.4) }, quarter, 0.5, Ease::Soft);
         s.say(c.b(21.4), Voice::Staff, "a pair");
         s.lamp(c.pane(), c.b(23.6), 0.4, 0.05);
@@ -859,8 +872,9 @@ impl<'a> Heron<'a> {
         let sway = s.dice.range(-0.10, 0.10);
         let up = |u: f32| nape + V(0.06 * u + sway * (u * PI).sin(), -0.035 * c.k + (long + 0.05) * u, 0.10 * u);
         let slow = [s.dice.int(3, 6) as usize, s.dice.int(9, 14) as usize];
+        let keeps = rhythm(&mut s.dice);
         for i in 0..BONES {
-            let (t, u) = (c.b(10.0 + i as f32), (i + 1) as f32 / BONES as f32);
+            let (t, u) = (c.b(10.0 + i as f32 + if slow.contains(&i) { 0.0 } else { 0.5 * keeps[i % 4] }), (i + 1) as f32 / BONES as f32);
             let hard = slow.contains(&i);
             if hard {
                 s.shake(&Hand { arm: self.neck.arm, t }, beats(0.45), 0.006, 21.0);
@@ -870,7 +884,8 @@ impl<'a> Heron<'a> {
             self.goes(s, up(u), way, a + l, l, if hard { Ease::Hit } else { Ease::Oil }, [0.0; 3]);
             s.pays(c.rig, cord, a, l, long * u, if hard { Ease::Hit } else { Ease::Oil });
             s.sound(if hard { t + beats(0.5) } else { t }, "arm.mill.bones", Spot::At(nape), 0.62, 1.12 - 0.022 * i as f32);
-            s.cue(t, What::Hurt(0.12 + 0.012 * i as f32));
+            let how = s.dice.range(0.85, 1.2);
+            s.cue(t, What::Hurt((0.12 + 0.012 * i as f32) * how));
             // (what it held up gives a little with every one)
             s.fold(0, a, l, 0.10 * u * u, Ease::Soft);
             if i % 4 == 1 { self.clenches(s, a, 0.5 + 0.4 * u); }
@@ -967,7 +982,8 @@ impl<'a> Heron<'a> {
             if s.dice.chance(0.5) { self.considers(s, c.b(n + 3.1), -s.dice.clone().sign() * 24.0); }
             n += s.dice.range(3.6, 5.4);
         }
-        if c.awake() { let a = s.dice.range(2.5, 6.0); s.say(c.b(a), Voice::Victim, "what is that"); }
+        // (some of them look at the machine, and some at who sits there, and will not have it that they know them)
+        if c.awake() { let (a, sees) = (s.dice.range(2.5, 6.0), s.dice.chance(0.4) && c.q.trunk); if sees { s.sees(0, c.b(a) - 0.5, Some(c.q.over_there())); } s.say(c.b(a), Voice::Victim, if sees { "a stranger" } else { "what is that" }); }
         s.roll(&Hand { arm: self.neck.arm, t: c.b(long - 1.2) }, 0.0, 0.8, Ease::Soft);
         let _ = (faces_fire(), tool_for);
         c.b(long)
@@ -991,7 +1007,7 @@ mod tests {
         Job { option, seed: n, has: 0b111111 & !without, tall: d.range(1.42, 2.05), grade: 1 + d.below(5) as u8, awake: n % 5 != 4, cruel: d.f(), fight: d.f(), much: [0.5, 0.0, 9.0, 26.0][(n / 2 % 4) as usize], temper: (n % 8) as u8, asked: [0, 0, 1, 2][(n / 3 % 4) as usize], at: V(d.range(-1.2, 1.2), 1.6, -2.6), ..Default::default() }
     }
     /// Every job there is at them, in both houses, with so many people to each.
-    fn every_job(runs: u64, mut look: impl FnMut(&Make, &Job, &Score, &str)) {
+    fn every_job(runs: u64, mut look: impl FnMut(&Make, &Rig, &Job, &Score, &str)) {
         for m in five() {
             for house in 0..2u8 {
                 let spec = Spec { long: 6.0, house, variant: house };
@@ -999,7 +1015,7 @@ mod tests {
                 for o in 0..m.options.len() {
                     for n in 0..runs {
                         let j = job(o as u8, n);
-                        look(&m, &j, &(m.score)(&rig, &spec, &j), &format!("{} {}, house {house}, {n}, who has {:06b}", m.id, m.options[o].id, j.has));
+                        look(&m, &rig, &j, &(m.score)(&rig, &spec, &j), &format!("{} {}, house {house}, {n}, who has {:06b}", m.id, m.options[o].id, j.has));
                     }
                 }
             }
@@ -1009,7 +1025,7 @@ mod tests {
     #[test]
     fn a_plate_comes_off_whole_and_once_and_only_where_there_is_one() {
         let mut bad = vec![];
-        every_job(16, |m, j, s, name| {
+        every_job(16, |m, _, j, s, name| {
             let off: Vec<(f32, Part)> = s.cues.iter().filter_map(|c| match c.what { What::Deed(Deed::Peel(p)) => Some((c.t, p)), _ => None }).collect();
             let mut say = |what: String| bad.push(format!("{name}: {what}"));
             if m.id != "husk" { if !off.is_empty() { say(format!("{off:?}")); } return; }
@@ -1030,13 +1046,30 @@ mod tests {
     #[test]
     fn what_is_served_is_finished() {
         let mut bad = vec![];
-        every_job(12, |_, _, s, name| {
+        every_job(12, |_, _, _, s, name| {
             let deeds: Vec<(f32, Deed)> = s.cues.iter().filter_map(|c| match c.what { What::Deed(d) => Some((c.t, d)), _ => None }).collect();
             let served: Vec<f32> = deeds.iter().filter(|d| matches!(d.1, Deed::Serve(_))).map(|d| d.0).collect();
             if served.len() != 1 { bad.push(format!("{name}: it is served {} times", served.len())); return; }
             for (t, d) in &deeds { if *t > served[0] && matches!(d, Deed::Peel(_) | Deed::Unwind(_) | Deed::Fit(_) | Deed::Wrong(_) | Deed::Ask | Deed::Off(..)) { bad.push(format!("{name}: {d:?} at {t:.2}, and it has been served at {:.2}", served[0])); } }
         });
         assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+    /// The parts of a machine are worked out once, in the order they were made: so what a hand carries has to be made after the hand, and what it reaches for before it. Otherwise it hangs a picture behind.
+    #[test]
+    fn nothing_goes_by_what_is_worked_out_only_after_it() {
+        let mut bad = std::collections::BTreeSet::new();
+        every_job(3, |m, rig, j, s, _| {
+            for i in 0..(s.long * 3.0) as usize {
+                let mut p = rig.still();
+                s.pose(&mut p, i as f32 / 3.0);
+                let on = |q: Spot| match q { Spot::On(b, _) => vec![b], Spot::Thing(i, _) => p.things.get(i as usize).map_or(vec![], |r| [r.from.0, r.to.0].into_iter().filter_map(|q| match q { Spot::On(b, _) => Some(b), _ => None }).collect()), _ => vec![] };
+                let way = |w: Way| match w { Way::With(b, _) => vec![b], Way::To(q) => on(q), _ => vec![] };
+                let mut say = |who: &str, me: Id, by: Vec<Id>| for b in by { if b > me { bad.insert(format!("{} {}: \"{who}\" goes by \"{}\"", m.id, m.options[j.option as usize].id, rig.bones[b as usize].name)); } };
+                for (b, r) in p.rides.iter().filter(|r| p.grow[r.0 as usize].x > 0.1) { say(&rig.bones[*b as usize].name, *b, [on(r.from.0), on(r.to.0)].concat()); }
+                for (a, r) in rig.arms.iter().zip(&p.reach) { if let Some(r) = r { say(&a.name, a.foot, [on(r.to), way(r.way.1), if r.mix < 1.0 { on(r.from) } else { vec![] }].concat()); } }
+            }
+        });
+        assert!(bad.is_empty(), "{}", bad.into_iter().collect::<Vec<_>>().join("\n"));
     }
     /// A great house has eight of them side by side.
     #[test]
@@ -1056,5 +1089,12 @@ mod tests {
             for t in [Temper::Pleads, Temper::Talks, Temper::Proud, Temper::Numb, Temper::Warns, Temper::Fights] { assert!(own(t) >= 5, "{}: {t:?} have {} lines", m.id, own(t)); }
             assert!(lines(m.id).len() >= 100, "{} has {} lines", m.id, lines(m.id).len());
         }
+    }
+    /// With everybody there might be, in both houses, at every moment: some minutes.
+    #[test]
+    #[ignore]
+    fn nothing_is_wrong_at_any_of_the_five_whoever_sits_there() {
+        let bad: Vec<String> = five().iter().flat_map(|m| crate::check::everybody(m, 6).into_iter().map(|b| format!("{}: {b}", m.id)).collect::<Vec<_>>()).collect();
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 }

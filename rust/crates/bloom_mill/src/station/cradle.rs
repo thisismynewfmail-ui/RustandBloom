@@ -136,7 +136,8 @@ pub fn lies(kind: u8) -> Lies {
         "latchkey" => l([-0.10, y, 0.0], along, Share::Hand, [0.0, 0.0, 10.0, 40.0], 1),
         "stitch" => l([-0.17, y + 0.10, 0.0], Quat::from_rotation_z(-0.35), Share::Hand, [0.0, -35.0, 48.0, 46.0], 1),
         "stick" => l([0.12, y, 0.0], along, Share::All, [0.0, -62.0, 30.0, 25.0], 1),
-        "brolly" => l([-0.10, y, 0.0], along, Share::Hand, [0.0, 90.0, 30.0, 25.0], 1),
+        // (shut, and from corner to corner: from the hand to the tip it is longer than the cloth, and must not end in whoever sits there)
+        "brolly" => l([-0.36, y + 0.02, 0.31], Quat::from_rotation_arc(Vec3::NEG_Y, Vec3::new(-0.56, 0.0, 0.83).normalize()), Share::Hand, [0.0, 90.0, 30.0, 25.0], 1),
         // (their wrists are bent by twenty, and its foot is to lie flat)
         "lantern" => l([-0.17, y + 0.05, 0.0], Quat::from_rotation_z(160f32.to_radians()), Share::Hand, [0.0, 20.0, 35.0, 20.0], 2),
         "doorward" => l([-0.02, y, 0.0], along, Share::Lower, [0.0, 0.0, 40.0, 40.0], 1),
@@ -146,7 +147,8 @@ pub fn lies(kind: u8) -> Lies {
         "burden" => l([-0.10, y, -0.10], along, Share::Hand, [0.0, 0.0, 60.0, 40.0], 2),
         // (on its straps, the plate up; the two pairs of cuffs hang over the edges before and behind)
         "shellback" => l([-0.17, y + 0.16, 0.0], Quat::from_rotation_y(FRAC_PI_2) * Quat::from_rotation_x(FRAC_PI_2), Share::All, [0.0; 4], 0),
-        "backbone" => l([0.26, y + 0.015, 0.0], along, Share::All, [0.0; 4], 0),
+        // (from corner to corner, for it is longer than the table is wide, and its end is not to lie under her chin)
+        "backbone" => l([0.21, y + 0.01, -0.37], Quat::from_rotation_arc(Vec3::NEG_Y, Vec3::new(-0.56, 0.0, 0.83).normalize()), Share::All, [0.0; 4], 0),
         // (her eyes to whoever is in the cup)
         "hindsight" => l([-0.17, y + 0.08, 0.0], Quat::from_rotation_y(-FRAC_PI_2), Share::All, [0.0; 4], 0),
         "valuer" => l([-0.17, y + 0.08, 0.0], Quat::IDENTITY, Share::All, [0.0; 4], 0),

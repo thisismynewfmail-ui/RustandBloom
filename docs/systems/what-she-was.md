@@ -18,8 +18,6 @@ What makes them horrible is that all of it is good work.
 
 ## Who they are
 
-They come one after another. As long as one of them is not there yet a plinth stands in its place, that does what is owed and says next to nothing.
-
 | | who it is | what it does | what it asks |
 |---|---|---|---|
 | `husk` | a heron: one leg in a tray of oil, and one drawn up; two blades as long as an arm for a bill, two black umbrellas for wings | draws whatever is plate off somebody, whole: a back, shins, forearms, shoulders, a spine; holds it against a lamp, and shows it to her | nothing. It puts its head on one side |
@@ -48,7 +46,8 @@ colour over that; its corners are marked with `rig::HERS`, and `Rig::hers` says 
 
 ### In step
 
-A great house strikes every 1.165 seconds, and a score is written in beats (see [the table](table-for-two.md#in-time)). Whatever strikes here strikes on a beat or half of one; the harp is left the beats 9 to 27 and 31 to 49, and is
+A great house strikes every 1.165 seconds, and a score is written in beats (see [the table](table-for-two.md#in-time)). Whatever strikes hard here strikes on a beat or half of one; whatever is done again and
+again by hand (a stitch, a stroke, a small hammer) keeps a time of its own, thrown once for every job (`rhythm` in `rust/crates/bloom_mill/src/phrases.rs`), so that no two jobs sound alike. The harp is left the beats 9 to 27 and 31 to 49, and is
 the only thing one hears in them. The second for which one stands there is the twenty-seventh beat: the plate gives, the edge cuts, the wheel stands true.
 
 ### What goes wrong

@@ -338,7 +338,7 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
         "vault" => &[("arm.on.mill.murmur", [-1.6, 1.8, 1.6], 0.9, 1.0), ("arm.on.mill.whisper", [1.7, 3.0, 1.6], 0.6, 1.0)],
         "graft" => &[("arm.on.mill.gasring", [1.5, 0.9, 0.6], 0.8, 0.9), ("arm.on.mill.stir", [1.5, 0.9, 0.6], 0.5, 1.0)],
         "husk" => &[("arm.on.mill.drip", [0.9, 0.2, 1.0], 0.40, 1.1)],
-        "last" => &[("arm.on.mill.gasring", [1.7, 0.9, 0.9], 0.55, 0.8)],
+        "last" => &[("arm.on.mill.coals", [1.7, 0.9, 0.9], 0.55, 0.8)],
         "rasp" => &[("arm.on.mill.keys", [0.0, 1.8, 1.2], 0.25, 1.2)],
         "harp" => &[("arm.on.mill.wires", [0.0, 2.6, 0.9], 0.35, 1.2)],
         "saddler" => &[("arm.on.mill.reels", [0.0, 2.6, 1.0], 0.30, 1.1)],
