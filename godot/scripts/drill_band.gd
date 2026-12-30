@@ -6,8 +6,9 @@ extends Node
 ##   godot --headless --path godot -- title band=drill [secs=30] [tape=/abs/out.wav]
 ## is the page before the game: for that nobody has to open a world, so it is the quickest way to see whether the band plays at all, keeps step, and never runs out of tape.
 
-## Before which machines one stands, from above. (One of each sort is enough.)
-const BEFORE := ["tally", "porter", "locks", "strip", "interview", "undoer", "header", "exam", "drain", "lamps", "unwind", "graft", "copyist", "cuber", "jaws", "furnace", "ladle"]
+## Before which machines one stands, from above. (One of each sort is enough.) The second row is only in a great house.
+const BEFORE := ["tally", "porter", "locks", "strip", "interview", "undoer", "header", "exam", "drain", "lamps", "unwind", "graft", "copyist", "cuber", "jaws", "furnace", "ladle",
+	"pickup", "round", "saddler", "husk", "parlour", "harp", "crossing", "last", "rasp", "two", "control", "hat"]
 
 var band: Node  # `works_band.gd`
 var game: Node
@@ -82,7 +83,7 @@ func _walk() -> void:
 	var w: BloomWorld = game.world
 	print("band: the world is open after %d s" % ((Time.get_ticks_msec() - t0) / 1000))
 	var l := {}
-	for n in ["recycling centre", "reclamation yard"]:
+	for n in ["great reclamation works", "great reclamation yard", "recycling centre", "reclamation yard"]:
 		if l.is_empty():
 			l = w.lot_near(n, int(game.args.get("culture", "-1")))
 	if l.is_empty():
@@ -140,4 +141,4 @@ func _says(what: String, secs: float) -> void:
 	if t.is_empty():
 		print("band: %-22s nothing is played there" % what)
 		return
-	print("band: %-22s %-8s phrase %4d beat %8.1f, %+.3f s beside it; %2d hang near, %d blows to come | %s" % [what, t["hall"], t["phrase"], t["beat"], t["off"], t["sings"], t["blows"], t["voices"]])
+	print("band: %-22s %-8s phrase %4d beat %8.1f, %+.3f s beside it, %d pictures a second; %2d hang near, %d blows to come | %s" % [what, t["hall"], t["phrase"], t["beat"], t["off"], Engine.get_frames_per_second(), t["sings"], t["blows"], t["voices"]])

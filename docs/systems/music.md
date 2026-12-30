@@ -101,7 +101,7 @@ Which clock a house goes by is asked in one place (`clock_of` in `mill_band.rs`)
 
 In the works of a town no walls move. There the band plays the same halls by the machine one stands beside (`beside` in `sound/great/place.rs`), without the stroke, and the house stays in its key (`Band::of_a_town`).
 
-`band=drill` walks through a works by itself and says in every place which voices sound there, how loud, and how far beside the beat (`godot/scripts/drill_band.gd`):
+`band=drill` walks through a works by itself (through a great one, where there is one) and says in every place which voices sound there, how loud, and how far beside the beat (`godot/scripts/drill_band.gd`):
 
 ```
 godot --headless --path godot -- play band=drill seed=5 culture=2 hour=14

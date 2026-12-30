@@ -13,7 +13,7 @@
 //! is brought into its chord ([`MillBand::tuned`]), and what has been made out of somebody has their eight notes ([`MillBand::carried`]).
 
 use crate::world::BloomWorld;
-use bloom_core::civ::own::machina;
+use bloom_core::civ::own::great;
 use bloom_core::civ::own::mill::numbers;
 use bloom_core::life::mill::look::Seen;
 use bloom_core::life::person::Id;
@@ -180,10 +180,9 @@ impl BloomWorld {
     pub(crate) fn band_stands(&self, dt: f32, foes: i64, sure: f32, towns: bool, had: &mut Had) -> Option<Stands> {
         let (pos, eye) = (self.play.pos, self.play.eye);
         let (mid, far, within, arch) = self.mill_by(eye)?;
-        // (the two great ones are numbered one after the other, as those of the towns are: `civ/own/machina.rs`)
-        let great = !matches!(arch, machina::RECYCLER | machina::RECLAIM_YARD);
+        let house = great::house_of(arch);
+        let (great, black) = (is_great(house), house & 1 == 1);
         if !great && !towns { return None; }
-        let black = if great { arch % 2 == 0 } else { arch == machina::RECLAIM_YARD };
         let hour = self.clock.hour();
         let mut m = Mood { hall: Hall::Street, runs: self.works.runs().map_or(1.0, |r| r.0), night: ((hour - 1.0) / 24.0 * std::f32::consts::TAU).cos() * 0.5 + 0.5, beat: TOWN, town: !great, ..Mood::default() };
         // ---- one hears it from three streets away, when nobody there has begun to count yet: then it goes by a clock of its own
