@@ -1,0 +1,203 @@
+diff --git a/rust/crates/bloom_core/src/civ/own/great/numbers.rs b/rust/crates/bloom_core/src/civ/own/great/numbers.rs
+index d85a679..ab7fe59 100644
+--- a/rust/crates/bloom_core/src/civ/own/great/numbers.rs
++++ b/rust/crates/bloom_core/src/civ/own/great/numbers.rs
+@@ -114,7 +114,7 @@ pub fn place(n: u8, id: &str) -> Option<Place> {
+         "ladle.a" => p(46.0, 70.6, -48.0, N),
+         "ladle.b" => p(46.0, 75.2, -48.0, N),
+         "magnet" => p(46.0, 67.6, -48.0, N),
+-        "control" => p(46.0, 54.0, -27.0, N),
++        "control" => p(46.0, 54.0, -27.0, S),
+         "usher.a" => p(g.edge[0], 77.0, -6.0, N),
+         "usher.b" => p(g.edge[1], 77.0, -6.0, N),
+         "usher.c" => p(g.edge[2], 77.0, -6.0, N),
+diff --git a/rust/crates/bloom_core/src/life/mill/taste.rs b/rust/crates/bloom_core/src/life/mill/taste.rs
+index 2e89cde..257e34b 100644
+--- a/rust/crates/bloom_core/src/life/mill/taste.rs
++++ b/rust/crates/bloom_core/src/life/mill/taste.rs
+@@ -99,6 +99,8 @@ pub static TASTES: &[Taste] = tastes! {
+     "hat" { "lid" 5 2 4 7; "turn" -5 1 2 -2; }
+     "stand" { "roll" 4 3 3 6; "twice" 8 7 4 1; "iron" 0 0 2 2; }
+     "pickup" { "over" -3 2 5 5; "show" 2 0 3 1; "wrong" 1 0 3 3; "late" 4 2 4 2; "lost" 5 5 8 5; "back" -8 4 5 6; }
++    // (nobody who works there ever chooses among those: they are what somebody has done up there, and what is seen of it)
++    "control" { "look" 0 0 2 2; "hold" 3 4 2 4; "go" 0 0 1 3; "set" 1 0 1 4; "send" 2 1 2 5; "main" 3 0 4 1; "wheel" 2 1 3 3; "dark" 4 3 7 1; "stop" 1 5 6 2; "count" 0 2 2 9; "no" 0 0 3 4; "his" 2 0 1 5; }
+     "proof" { "picture" 6 4 9 5; "far" 4 5 7 5; "plate" 1 2 7 3; "strike" 2 1 7 2; "stair" 0 4 5 5; "locks" 2 3 4 5; "dark" 5 4 7 4; "names" 4 4 6 5; }
+     "graver" { "ask" 7 4 6 6; "once" 1 0 1 3; "name" -5 5 5 6; "number" 2 -4 0 0; "blank" 1 -5 -1 -1; }
+     "parlour" { "step" 4 6 9 5; "garden" 4 6 6 5; "bench" 2 5 5 6; "shelf" 4 4 6 4; "burglar" 8 7 8 2; }
+diff --git a/rust/crates/bloom_mill/src/heard.rs b/rust/crates/bloom_mill/src/heard.rs
+index 2eac782..cf1cef2 100644
+--- a/rust/crates/bloom_mill/src/heard.rs
++++ b/rust/crates/bloom_mill/src/heard.rs
+@@ -270,11 +270,17 @@ fn goes(id: &str) -> &'static [Goes] {
+     ];
+     const LUNG: &[Goes] = &[Goes { pitch: [0.82, 0.82], ..it("lung", Of::Size(2), When::Back(0.03), "arm.mill.breath", 0.30) }];
+     const HOOK: &[Goes] = &[it("hook", Of::Slide(1), When::Under(-0.5), "arm.mill.pawl", 0.42)];
++    // (the beat of the whole house, a tooth at a time; and the bellows under the desk)
++    const DESK: &[Goes] = &[
++        Goes { pitch: [0.80, 0.71], ..it("anchor", Of::Angle(0), When::Ends(0.15), "arm.mill.tick", 0.36) },
++        Goes { pitch: [0.66, 0.66], ..it("lung0", Of::Size(1), When::Back(0.03), "arm.mill.breath", 0.22) },
++    ];
+     match id {
+         "regulator" => TONGUE,
+         "tower" => RAM,
+         "two" => LUNG,
+         "points" => HOOK,
++        "control" => DESK,
+         "drain" => HEART,
+         "quiet" => CLOCK,
+         "lamps" => LUNGS,
+@@ -368,6 +374,7 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
+         "stand" => &[("arm.on.mill.flywheel", [1.0, 1.5, 2.2], 0.6, 0.9), ("arm.on.mill.rollers", [0.0, 1.4, 0.0], 0.30, 0.6)],
+         // (behind some of the doors somebody hums; and over the window there is a clock)
+         "pickup" => &[("arm.on.mill.murmur", [0.0, 2.0, 1.0], 0.24, 1.25), ("arm.on.mill.clockwork", [0.0, 3.6, -1.2], 0.18, 1.3)],
++        "control" => &[("arm.on.mill.clockwork", [4.2, 2.6, 0.2], 0.34, 0.8), ("arm.on.mill.lungs", [0.0, 0.7, 4.0], 0.24, 0.7)],
+         "proof" => &[("arm.on.mill.throat", [0.0, 4.4, 1.6], 0.30, 0.7)],
+         "graver" => &[("arm.on.mill.pen", [0.0, 1.2, -0.4], 0.14, 1.2)],
+         "parlour" => &[("arm.on.mill.clockwork", [0.0, 1.4, 0.0], 0.20, 0.7)],
+diff --git a/rust/crates/bloom_mill/src/plan_great.rs b/rust/crates/bloom_mill/src/plan_great.rs
+index 56981f0..a990ea5 100644
+--- a/rust/crates/bloom_mill/src/plan_great.rs
++++ b/rust/crates/bloom_mill/src/plan_great.rs
+@@ -88,11 +88,11 @@ fn names() -> impl Iterator<Item = &'static str> {
+ /// Who runs it, by its make; and at the few places where two of a make are not run alike, by its name.
+ fn runs(id: &str, make: &str) -> Runs {
+     match (id, make) {
+-        (_, "shredder" | "two") => Runs::Heads(2),
++        (_, "shredder" | "two" | "control") => Runs::Heads(2),
+         ("clasp.d" | "clasp.e" | "clasp.f" | "clasp.g" | "last.b" | "last.c", _) => Runs::Heads(1),
+         ("rasp.a" | "rasp.b" | "store", _) => Runs::Staff,
+         (_, "weigh" | "receive" | "sorter" | "interview" | "tally" | "undoer" | "header" | "drain" | "exam" | "wipe" | "quiet" | "hopper" | "cuber" | "furnace" | "forge" | "magnet" | "broker") => Runs::Heads(1),
+-        (_, "crossing" | "fitting" | "parlour" | "proof" | "graver" | "pickup" | "tower" | "old" | "points" | "control" | "matron" | "tailor" | "tuner") => Runs::Heads(1),
++        (_, "crossing" | "fitting" | "parlour" | "proof" | "graver" | "pickup" | "tower" | "old" | "points" | "matron" | "tailor" | "tuner") => Runs::Heads(1),
+         (_, "hang" | "strip" | "pull" | "lamps" | "unwind" | "rebuild" | "graft" | "book" | "mangle" | "ladle" | "porter" | "locks") => Runs::Staff,
+         _ => Runs::Nobody,
+     }
+diff --git a/rust/crates/bloom_mill/src/plinth.rs b/rust/crates/bloom_mill/src/plinth.rs
+index 7d1006a..76314fa 100644
+--- a/rust/crates/bloom_mill/src/plinth.rs
++++ b/rust/crates/bloom_mill/src/plinth.rs
+@@ -41,7 +41,7 @@ macro_rules! plinths {
+             options: &[$(Choice { id: $o, name: $n, about: "", takes: $takes }),+],
+             build: |k: &mut Bench, s: &Spec| plain::build(k, s, $name, $room, Door::Own),
+             habit: |r: &Rig, _: &Spec, p: &mut Pose, n: &Now| plain::habit(r, p, n, Door::Own),
+-            score: |r: &Rig, _: &Spec, j: &Job| plays(r, j, &[$(($long, [$($at,)? MOMENT][0])),+], !matches!($id, "pickup" | "control" | "matron" | "tailor" | "tuner")),
++            score: |r: &Rig, _: &Spec, j: &Job| plays(r, j, &[$(($long, [$($at,)? MOMENT][0])),+], !matches!($id, "pickup" | "matron" | "tailor" | "tuner")),
+             view: [1.2, 0.0, 8.0, 7.0],
+         }),+];
+     };
+@@ -65,8 +65,6 @@ plinths! {
+     "proof" "the proof" [6.9, 5.6, 5.8], WORK => ["picture" "Whoever has ordered it" 46.0] ["far" "Who is that?" 50.0] ["plate" "What it holds" 34.0] ["strike" "Eleven strokes" 32.0, 25.6] ["stair" "Up and down" 42.0] ["locks" "Five doors" 36.0] ["dark" "It gets dark" 44.0] ["names" "Where is she?" 40.0];
+     "graver" "the hand that signs" [4.6, 4.6, 4.8], WORK => ["ask" "What are you?" 38.0] ["once" "Only the plate" 22.0, 18.6] ["name" "She keeps hers as well" 44.0, 40.8] ["number" "Only the number" 12.0, 7.0] ["blank" "Nothing engraved" 8.0, 4.7];
+     "pickup" "the little doors" [9.0, 4.6, 5.6], WORK => ["over" "Hand it over" 28.0, 23.3] ["show" "Only look" 14.0, 7.0] ["wrong" "Not that half" 12.0, 7.0] ["late" "You are late" 20.0, 9.3] ["lost" "No half at all" 36.0] ["back" "Take her out of it" 40.0];
+-    // ---- the one in the cabin over the middle of the hall
+-    "control" "the Foreman" [11.0, 11.0, 6.0], NOTHING => ["look" "Look" 9.3, 4.7];
+     // ---- those who ride on rails of their own
+     "matron" "the Matron" [1.8, 1.8, 1.9], NOTHING => ["tuck" "Straighten a collar" 9.3, 4.7];
+     "tailor" "the Tailor" [1.5, 1.5, 1.6], NOTHING => ["measure" "Take a measure" 9.3, 4.7];
+diff --git a/rust/crates/bloom_mill/src/station/control.rs b/rust/crates/bloom_mill/src/station/control.rs
+index 0fb9fd0..5747f1a 100644
+--- a/rust/crates/bloom_mill/src/station/control.rs
++++ b/rust/crates/bloom_mill/src/station/control.rs
+@@ -1652,3 +1652,102 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
+     for w in 0..2 { let t = d.h[w].t + 0.10; d.home(&mut s, w, t, 0.6); }
+     s.done()
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::plan_great::{FLOORS, LEFT, RIGHT};
++    use crate::rig::Frame;
++
++    fn moment(rig: &Rig, spec: &Spec, s: Option<&Score>, t: f32, n: &Now) -> Frame {
++        let mut p = rig.still();
++        (p.now, p.rate) = (n.clock, 1.0);
++        habit(rig, spec, &mut p, n);
++        if let Some(s) = s { s.pose(&mut p, t); }
++        rig.solve(&p, &[])
++    }
++    fn there(eyes: Option<Vec3>, clock: f32) -> Now {
++        Now { clock, run: clock, rate: 1.0, awake: 1.0, seed: 3, eyes, clocks: Clocks { near: if eyes.is_some() { 6.0 } else { -999.0 }, ..Default::default() }, ..Default::default() }
++    }
++
++    /// Whatever it has been told about the house it knows, to the last hook.
++    #[test]
++    fn what_it_is_told_it_knows() {
++        for k in 0..40u64 {
++            let q = mix(k ^ 0xC0);
++            let t = Told { knows: true, mains: q as u8, held: (q >> 8) as u16 & 0x7FF, brake: q >> 30 & 1 == 1, still: (q >> 32) as u8, great: mix(q) & 0xFFFF_FFFF_FFFF, small: mix(q ^ 1) & 0xF_FFFF_FFFF };
++            assert_eq!(Told::of(t.packed()), t);
++        }
++        // (and as long as nobody has said anything it is not dark in there)
++        let t = told(&Now::default());
++        assert!(!t.knows && t.mains == u8::MAX && t.held == 0);
++    }
++    /// Every box of both walls has one hole on its own board, and no two of them the same.
++    #[test]
++    fn every_box_has_a_hole_of_its_own() {
++        assert_eq!(STOREYS, FLOORS);
++        let mut seen: Vec<(u8, Vec3)> = vec![];
++        for (w, wall) in [LEFT, RIGHT].into_iter().enumerate() { for (f, row) in wall { for (c, id) in row.iter().enumerate().filter(|r| !r.1.is_empty()) {
++            let n = hole(w, FLOORS.iter().position(|x| x == f).expect("a storey"), c);
++            let at = at_hole(n).0;
++            assert!(n < STOREY && at.x * side(w) > 0.0, "{id} is on the wrong board");
++            assert!(seen.iter().all(|s| s.0 != n && s.1.distance(at) > 0.03), "{id} has no hole of its own");
++            // (and it is on the board: within the edge of it)
++            let p = pane(BOARDS + w);
++            let q = p.at.inverse().transform_point3(at);
++            assert!(q.x.abs() < p.half[0] + 0.02 && q.y.abs() < p.half[1] + 0.02, "{id} lies beside the board, at {q}");
++            seen.push((n, at));
++        } } }
++        assert!(seen.len() > 90, "only {}", seen.len());
++    }
++    /// Whoever hangs over it is upright and has a face, whatever he looks at, whatever is asked, and wherever somebody stands; and his neck is long enough for it.
++    #[test]
++    fn he_is_never_the_wrong_way_up() {
++        for house in [0u8, 1] {
++            let spec = Spec { house, ..Default::default() };
++            let rig = MAKE.bones(&spec);
++            let s = rig.sockets.iter().find(|s| s.name == "neck.0").expect("he hangs there");
++            let well = |f: &Frame, what: &str| {
++                let up = f.bones[s.bone as usize].transform_vector3(Vec3::Y).normalize();
++                assert!(up.y > 0.5, "{what}: he hangs {:.0} degrees from upright", up.y.clamp(-1.0, 1.0).acos().to_degrees());
++                let short = f.short[rig.arm("neck")];
++                assert!(short < 0.05, "{what}: his neck is {short:.2} too short");
++            };
++            for k in 0..50 { well(&moment(&rig, &spec, None, 0.0, &there(None, k as f32 * 3.1)), &format!("by himself at {:.1}", k as f32 * 3.1)); }
++            for x in [-4.4f32, -2.0, 0.0, 2.0, 4.4] { for z in [-4.6f32, -2.0, 0.0, 1.4] {
++                let eyes = V(x, 1.62, z);
++                well(&moment(&rig, &spec, None, 0.0, &there(Some(eyes), 40.0)), &format!("beside somebody at {x}, {z}"));
++                for (o, c) in MAKE.options.iter().enumerate() {
++                    let j = Job { option: o as u8, seed: 7 + o as u64, place: 60, kind: 2, many: 17, much: 0.8, at: eyes, ..Default::default() };
++                    let sc = score(&rig, &spec, &j);
++                    for i in 0..(sc.long / 0.45) as usize { let t = i as f32 * 0.45; well(&moment(&rig, &spec, Some(&sc), t, &there(Some(eyes), 40.0 + t)), &format!("{} at {t:.1}, somebody at {x}, {z}", c.id)); }
++                }
++            } }
++        }
++    }
++    /// What is heavy up there falls on the beat of the house, whenever it was asked for; and it is done in the same moment in which one sees it.
++    #[test]
++    fn what_is_heavy_falls_on_the_beat() {
++        let spec = Spec::default();
++        let rig = MAKE.bones(&spec);
++        for id in ["hold", "go", "main", "wheel", "stop", "no"] { for beat in [0u32, 5, 90] {
++            let o = MAKE.option(id).expect("it can be asked");
++            let j = Job { option: o, seed: beat as u64 + 3, place: 60, kind: 6, much: 0.9, beat, at: V(0.2, 1.6, 1.3), ..Default::default() };
++            let s = score(&rig, &spec, &j);
++            let t = s.cues.iter().find(|c| matches!(c.what, What::Deed(Deed::Serve(k)) if k == o)).unwrap_or_else(|| panic!("{id} is never done")).t;
++            let n = first(&j) + t / crate::score::BEAT;
++            assert!((n - n.round()).abs() < 0.04, "{id}: with beat {n:.2}");
++        } }
++    }
++    /// Four of the same sort, one after the other, are four different ones.
++    #[test]
++    fn no_two_are_quite_alike() {
++        let spec = Spec::default();
++        let rig = MAKE.bones(&spec);
++        for (o, c) in MAKE.options.iter().enumerate() {
++            let of = |seed: u64| score(&rig, &spec, &Job { option: o as u8, seed, place: 60, kind: 2, many: 90, much: 0.7, at: V(0.2, 1.6, 1.3), ..Default::default() }).cues.iter().map(|q| (q.t * 1000.0) as i32).collect::<Vec<_>>();
++            let v: Vec<Vec<i32>> = (0..4).map(of).collect();
++            for a in 0..4 { for b in 0..a { assert_ne!(v[a], v[b], "{}: {a} and {b}", c.id); } }
++        }
++    }
++}

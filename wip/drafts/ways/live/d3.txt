@@ -1,0 +1,6 @@
+func go() -> void:
+	d._late = 300.0
+	var m = l.mill()
+	await m._mill_limbs()
+	await m._mill_cubes()
+	await m._mill_sold()

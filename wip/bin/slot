@@ -1,0 +1,22 @@
+# sourced by cg and lead: takes one of the two places there are for heavy work on this machine (fd 9), and waits for memory
+S_=/tmp/claude-0/s/988394540130/scratchpad/slots
+room() { [ "$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)" -gt "${1:-4200}" ]; }
+take_slot() { # take_slot lead|other
+  [ "$1" = lead ] && : > "$S_/lead"
+  while :; do
+    # (with plenty of memory to spare the lead does not wait for a place)
+    if [ "$1" = lead ] && room 7600; then rm -f "$S_/lead"; return; fi
+    if [ "$1" = lead ] || [ ! -e "$S_/lead" ] || [ -n "$(find "$S_/lead" -mmin +20 2>/dev/null)" ]; then
+      for i in 1 2; do
+        exec 9>"$S_/slot$i"
+        if flock -n 9; then
+          [ "$1" = lead ] && rm -f "$S_/lead"
+          until room; do sleep 2; done
+          return
+        fi
+        exec 9>&-
+      done
+    fi
+    sleep 1
+  done
+}

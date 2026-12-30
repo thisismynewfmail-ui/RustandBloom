@@ -1,0 +1,31 @@
+test sound::arms::mill::tests::a_voice_is_heard_through_it ... ok
+test sound::arms::mill::tests::mine has been running for over 60 seconds
+beak: 0.80 s, top 18932, itself 0.13, nearest [(0.22046083, "littledoor"), (0.23545575, "chain"), (0.27288076, "cord")]
+envelope: 1.66 s, top 12870, itself 0.10, nearest [(0.29531315, "wipe"), (0.30329022, "spool"), (0.3059834, "scan")]
+bones: 0.29 s, top 18503, itself 0.10, nearest [(0.22357611, "tooth"), (0.31796497, "stamp"), (0.32769063, "clamp")]
+umbrella: 0.84 s, top 21075, itself 0.10, nearest [(0.3291292, "forkout"), (0.3295915, "squeak"), (0.33287406, "screw")]
+furl: 1.00 s, top 16254, itself 0.10, nearest [(0.49338374, "strip"), (0.5462182, "poise"), (0.55298173, "valve")]
+sheeted: 0.95 s, top 20424, itself 0.08, nearest [(0.26549023, "bite"), (0.29898992, "press_home"), (0.3022889, "haul")]
+tack: 0.19 s, top 25465, itself 0.11, nearest [(0.20217885, "snap"), (0.27387437, "tap"), (0.31533363, "peck")]
+stroke1: 0.56 s, top 6763, itself 0.19, nearest [(0.2688873, "rustle"), (0.28502807, "hook"), (0.29302835, "solder")]
+spoke: 1.13 s, top 15649, itself 0.11, nearest [(0.18473554, "twang"), (0.2680617, "gush"), (0.2855131, "taut")]
+clicked: 1.12 s, top 16452, itself 0.06, nearest [(0.32303444, "keyturn"), (0.3962346, "carry"), (0.39929006, "unfolds")]
+awl: 0.58 s, top 15010, itself 0.08, nearest [(0.39878258, "drawer"), (0.43367273, "socket_turn"), (0.44096997, "haul")]
+gore: 0.50 s, top 14440, itself 0.16, nearest [(0.33120358, "prise"), (0.34604287, "knot"), (0.35006028, "lining")]
+coals: 5.50 s, top 10268
+test sound::arms::mill::tests::mine ... ok
+test sound::arms::mill::tests::one_can_tell_them_apart_with_closed_eyes has been running for over 60 seconds
+test sound::arms::mill::tests::the_whole_house_keeps_one_time ... ok
+the most alike: [(0.18007061, "hush", "burin"), (0.18473554, "twang", "spoke"), (0.1859754, "blow", "clang"), (0.20217885, "snap", "tack"), (0.20402022, "gush", "let"), (0.20737499, "jaw", "teeth"), (0.21218112, "turn", "socket_turn"), (0.21314599, "dropload", "petals"), (0.21743174, "knives", "burin"), (0.2192693, "drop", "step"), (0.2196736, "crack", "caught"), (0.22000106, "ram", "last")]
+the most alike of what goes on: [(0.021525543, "belt", "turntable"), (0.030752739, "bridge", "turntable"), (0.031606384, "belt", "bath"), (0.03165153, "bath", "bridge"), (0.032506347, "flywheel", "furnace"), (0.033478748, "frames", "chainsway"), (0.03375279, "ram", "strain"), (0.034236647, "ring", "murmur"), (0.03425949, "vein", "gut"), (0.03442674, "gut", "stir"), (0.03472226, "ram", "organ"), (0.035869844, "chainrun", "screws")]
+thread 'sound::arms::mill::tests::one_can_tell_them_apart_with_closed_eyes' (27567) panicked at src/sound/arms/mill.rs:236:9:
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test sound::arms::mill::tests::one_can_tell_them_apart_with_closed_eyes ... FAILED
+test sound::arms::mill::tests::what_goes_on_has_no_seam ... ok
+test sound::arms::mill::tests::they_are_heard_and_they_end has been running for over 60 seconds
+thread 'sound::arms::mill::tests::they_are_heard_and_they_end' (32331) panicked at src/sound/arms/mill.rs:152:9:
+test sound::arms::mill::tests::they_are_heard_and_they_end ... FAILED
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 163.96s
+error: test failed, to rerun pass `--lib`
+peak 1033 MB
+exit 101

@@ -1,0 +1,36 @@
+func go() -> void:
+	d._late = 300.0
+	game.shut_all()
+	game.args["culture"] = "3"
+	game.args["pad"] = "1"
+	var p: Player = game.player
+	var m = l.mill()
+	if not await m._down(Vector3(9.0, -20.0, 15.0)): return
+	await m._empty()
+	var n := 0
+	var axis: int = d.Pad.PULLS.find_key("alt")
+	for go in 30:
+		var h: Array = m._there("head", "on", "ring21")
+		if h.is_empty():
+			await d._wait(1.0)
+			continue
+		var q: Dictionary = h[go % mini(h.size(), 4)]
+		await m._under(q, Vector3.ZERO)
+		if not await m._on(q["tok"], q["id"], 2.0) or p.aimed["dist"] > 3.3: continue
+		var was: Dictionary = p.aimed.duplicate()
+		var ev := []
+		d._stick(axis, 1.0)
+		for i in 4:
+			await game.get_tree().process_frame
+			ev.append([Input.is_action_pressed("alt"), int(p.aimed.get("id", 0)) == q["id"], p.bears(), snappedf(p.aimed.get("dist", -1.0), 0.01)])
+		d._stick(axis, 0.0)
+		var got: bool = await d._until(func(): return p.bears() == q["id"], 2.0)
+		n += 1
+		print(">> head ", q["lot"], " ", was["name"], " ", snappedf(was["dist"], 0.01), " ", q["where"], " %.2f" % q["far"], " got ", got, " ", ev, " told ", m._told(), " now ", m._again(q["tok"]).get("where", "nowhere"))
+		game.shut_all()
+		if got:
+			w.player_at(w.works_spot(Vector3(9.0, -20.0, 15.0), false))
+			await d._wait(0.5)
+			w.droid_down(q["id"])
+			await d._wait(0.5)
+		if n > 11: break

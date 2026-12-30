@@ -1,0 +1,5 @@
+head_try   made in   20 ms;  3702 triangles,  55 parts,  128x80  ; one moment (five times over)   476 us
+lamp       made in   21 ms;  6042 triangles,  78 parts,  256x192 ; one moment (five times over)   476 us
+hanger     made in   14 ms;  6932 triangles,  54 parts,  256x96  ; one moment (five times over)   371 us
+cup        made in   12 ms;   789 triangles,   5 parts,   64x48  ; one moment (five times over)    27 us
+belt       made in   48 ms;  5144 triangles,   5 parts,  256x320 ; one moment (five times over)     6 us

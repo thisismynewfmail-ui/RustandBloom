@@ -1,0 +1,19 @@
+[package]
+name = "ear"
+version = "0.1.0"
+edition = "2021"
+[workspace]
+[dependencies]
+bloom_mill = { path = "/tmp/claude-0/s/988394540130/scratchpad/mill/bench/lite" }
+bloom_arms = { path = "/tmp/claude-0/s/988394540130/scratchpad/copy/bench/rust/crates/bloom_arms" }
+glam = { version = "0.30", features = ["serde"] }
+serde = { version = "1", features = ["derive", "rc"] }
+rustc-hash = "2"
+[profile.quick]
+inherits = "dev"
+opt-level = 1
+debug = false
+incremental = true
+codegen-units = 64
+[profile.quick.package."*"]
+opt-level = 3

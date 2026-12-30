@@ -1,0 +1,49 @@
+ok      one's hands are empty
+ok      the porter has a desk: the porter
+ok      one: the lever goes down: 
+ok      one: and it comes to an end, after 12 seconds
+ok      all: the lever goes down: 
+ok      all: and it comes to an end, after 11 seconds
+ok      hold: the lever goes down: 
+ok      hold: and it comes to an end, after 19 seconds
+ok      carry: the lever goes down: 
+ok      carry: and it comes to an end, after 14 seconds
+ok      back: the lever goes down: 
+ok      back: and it comes to an end, after 8 seconds
+ok      the magpie has a desk: the magpie
+ok      eye: the lever goes down: 
+ok      eye: and it comes to an end, after 20 seconds
+ok      magnet: the lever goes down: 
+ok      magnet: and it comes to an end, after 13 seconds
+ok      last: the lever goes down: 
+ok      last: and it comes to an end, after 16 seconds
+ok      dear: the lever goes down: 
+ok      dear: and it comes to an end, after 20 seconds
+ok      nest: the lever goes down: 
+ok      nest: and it comes to an end, after 8 seconds
+ok      the rattle has a desk: the tremble
+ok      softly: the lever goes down: 
+ok      softly: and it comes to an end, after 12 seconds
+ok      quiet: the lever goes down: 
+ok      quiet: and it comes to an end, after 18 seconds
+ok      blow: the lever goes down: 
+ok      blow: and it comes to an end, after 15 seconds
+ok      note: the lever goes down: 
+ok      note: and it comes to an end, after 11 seconds
+ok      listen: the lever goes down: 
+ok      listen: and it comes to an end, after 11 seconds
+ok      the locks has a desk: the locksmith
+FAILED  keys: the lever goes down: Tumbler has a hand on it already. “Hands off the brass, please. Thank you
+ok      keys: and it comes to an end, after 0 seconds
+FAILED  ear: the lever goes down: Tumbler has a hand on it already. “That isn't yours to pull. There's a lis
+ok      ear: and it comes to an end, after 0 seconds
+FAILED  bar: the lever goes down: Tumbler has a hand on it already. “You'd have to be on the sheet for that.
+ok      bar: and it comes to an end, after 0 seconds
+FAILED  looked: the lever goes down: Tumbler has a hand on it already. “You've had one of ours down already.
+ok      looked: and it comes to an end, after 0 seconds
+FAILED  shut: the lever goes down: Tumbler has a hand on it already. “No. You'd let them go, wouldn't you? I
+ok      shut: and it comes to an end, after 0 seconds
+ok      the broker has a desk: the broker
+ok      piece: the lever goes down: 
+ok      piece: and it comes to an end, after 15 seconds
+ok      heap: the lever goes down: 

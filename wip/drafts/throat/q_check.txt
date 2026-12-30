@@ -1,0 +1,2 @@
+signal: signal, empty, 0, at 0.52: 12 of 25 looks at the face in place 0 are stopped by something
+    signal, empty, 1, at 0.61: 11 of 25 looks at the face in place 0 are stopped by something

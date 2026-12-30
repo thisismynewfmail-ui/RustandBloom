@@ -1,0 +1,13 @@
+# Brief `control`: the room from which one runs the whole house
+
+Contract: notes/metro/r_counter.md 3 C to 3 I and section 4 (it was written for you, with file names and traps), decisions 13 and 23, r_staff.md 12 (the Foreman: you stand inside him) and 72_house.md for where the cabin is, how one gets up to it and what one sees from it. It is begun when the great house stands.
+What is asked for, in our words: a full control room, the master control centre inside the works, from which every machine there is can be reached and run through a computer that belongs in that world.
+You work in bloom_mill/src/station/control.rs (the machine itself), bloom_core/src/life/mill/ (`works_board`, `works_send`, `works_glance`, `works_beat`, `Mill.beat`), in the bridge and in godot/scripts/ui/works_control.gd, works_eye.gd (new).
+
+1. **The computer**: paper, type bars, drums and a tube, as large as an organ, with somebody's head in it; every command and every answer is typed; a score for every sort of command, so that one sees and hears it work. Municipal: enamel, brass, green tube; black: lacquer, steel, red. Mouse, keys and pad; typing is never needed.
+2. **Everything can be run from there:** each of the hundred and more stations: look at it, hold it, set it going, choose its option, how hard, how fast; every line, ring and switch; the river; the mains (current, water, fire, air); the beat, by a wheel as tall as a man; blackout bay by bay; stop everything. And everybody who is in the house: a point on the drawing, a face, a name, what they are saying now; taken and sent elsewhere, sent up again, let go.
+3. **The eye** (idea 3 there): every lens is the head that runs that station. One sees through it; it blinks between two of them; some look away.
+4. **The windows and the wall of tubes**: from the cabin one sees both walls, all storeys; what is chosen on the tube is picked out by a lamp down there; one flat picture for a whole wall of tubes; glass cases in which the great machines stand small and do that second what the great ones do.
+5. **Whose room it is**: the Foreman lets one, or does not; he comments, advises, writes down; she who types keeps a paper of everything one has done from there, and at the end of a shift reads out how many. One can tear it off and keep it.
+6. Townspeople and staff use it too: when nobody is there things go on, and one can walk in on somebody at the wheel.
+Prove it: a drill that reaches every station of either house from the desk and does something with each; what an open page costs; that nothing that runs by itself waits for the simulation; that the eye always comes home.

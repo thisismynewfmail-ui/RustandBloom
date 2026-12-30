@@ -1,0 +1,19 @@
+#!/bin/bash
+# same [what..] : holds everybody who was born, as they are in the newest build (lb makes it along with the library), against the version before the
+# androids. what: folk (who there is in a new world), looks, faces, moves, days (30 hours of all of them, unseen), street (a minute in sight). There are no
+# androids in either world: whatever differs has been changed for people. One measurement serves everybody: whoever asks for what has been measured already
+# gets the answer at once.
+S=/tmp/claude-0/s/988394540130/scratchpad; P=$S/tb/people; W=${*:-folk moves faces looks days street}
+# (days and street are for the lead, at the end, when the machine is free: since main was merged into this tree they show main's changes as well, and prove nothing)
+case " $W " in *" days "*|*" street "*) echo "days and street are measured by the lead at the end: leave them out. Read your own hunks instead: with nobody made anywhere near, does each of your lines do exactly what stood there before?"; W=$(for w in $W; do case $w in days|street) ;; *) echo $w;; esac; done | tr '\n' ' '); [ -z "${W// /}" ] && exit 0;; esac
+[ -x $P ] || { echo "there is no $P yet: run lb once"; exit 1; }
+K=$S/tb/same_$(md5sum $P | cut -c1-12); mkdir -p $K; [ -x $K/people ] || cp $P $K/people; cd /home/user/RustandBloom/rust/crates/bloom_core
+one() { # what, its words
+  local w=$1; shift
+  ( flock 5
+    if [ ! -f $K/$w.done ]; then timeout 1500 nice -n 4 $K/people $K "$@" > $K/run_$w.log 2>&1 && touch $K/$w.done || { echo "$w: it broke off:"; tail -5 $K/run_$w.log; }; fi
+  ) 5>$K/$w.lock
+}
+for w in $W; do case $w in folk|looks|faces|moves) one $w $w;; days) one days days hours=30;; street) one street0 street culture=0 secs=60; one street2 street culture=2 secs=60;; esac; done
+python3 $S/bin/same.py $S/h_old $K $W
+echo "(measured of the library of $(stat -c %y $P | cut -c12-19); all of it: $K)"

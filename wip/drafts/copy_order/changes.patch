@@ -1,0 +1,70 @@
+diff --git a/godot/scripts/drill_order.gd b/godot/scripts/drill_order.gd
+index 9c64e8e..478df4d 100644
+--- a/godot/scripts/drill_order.gd
++++ b/godot/scripts/drill_order.gd
+@@ -5,7 +5,7 @@ extends RefCounted
+ ##   `drill=order_comes`  signed; on from state to state; one hears of it; and it is fetched at the little doors
+ ##   `drill=order_back`   thought better of before the first cut, and not after it; taken out of it again; a half that is worth nothing
+ ##   `drill=order_town`   somebody of the town orders something and fetches it, and one has only looked on
+-## As long as no town has a great works of its own the one in the town becomes one, on paper: no wall of it is drawn.
++## A world in which no capital has a great works yet makes do with the works of a town, which becomes one on paper: no wall of it is drawn. (With `BLOOM_GREAT=1` in the environment a new world has two.)
+ ##   bin/room timeout 1500 godot --headless --path godot -- play open=works5 drill=order_sheet,order_comes seed=5 culture=2 patience=400
+ 
+ const STATES := ["signed", "hung", "begun", "making", "ready"]
+@@ -32,8 +32,15 @@ func parts() -> Array[Callable]:
+ func _there() -> bool:
+ 	if lot != Vector2i.ZERO:
+ 		return true
+-	if not await h._come():
+-		return false
++	# (one of the two capitals may have one of its own, walls and all)
++	for n in ["great reclamation works", "great reclamation yard"]:
++		if h.house.is_empty():
++			h.house = game.world.lot_near(n, int(game.args.get("of", game.args.get("culture", "-1"))))
++	if h.house.is_empty():
++		if not await h._come():
++			return false
++	else:
++		await _to_the_capital()
+ 	w = h.w
+ 	if not w.works_intake(h.lot).get("makes", false):
+ 		w.works_becomes(h.lot, 3 if h.black else 2)
+@@ -44,6 +51,23 @@ func _there() -> bool:
+ 	return true
+ 
+ 
++## To the door of the works of a capital, by day.
++func _to_the_capital() -> void:
++	h.w = game.world
++	var there: Dictionary = h.house
++	h.w.creative(false)
++	h.w.god(true)
++	h.w.live(true, h.EASY)
++	h.lot = Vector2i(there["town"], there["lot"])
++	h.w.player_at(there["entry"] + Vector3(0, 0.6, 0))
++	await d._until(h.w.player_ready, 90.0)
++	var late: float = fposmod(10.0 - d._hour(), 24.0)
++	if late > 0.5 and late < 15.0:
++		h.w.sleep(late)
++	d._check("%s in %s is at work" % [there["name"], there["place"]], await d._until(func(): return not h.w.works_intake(h.lot).is_empty(), 90.0))
++	h.black = int(h.w.works_intake(h.lot).get("house", 0)) == 1
++
++
+ ## The green sheet, by way of the form: whoever that is stands on the scales, and one puts one's mark before the last of the four. With the keys.
+ func _sheet_for(id: int, steer: Callable, enter: Callable) -> Screen:
+ 	game.shut_all()
+diff --git a/godot/scripts/studio_windows.gd b/godot/scripts/studio_windows.gd
+index 1ec073e..8863e50 100644
+--- a/godot/scripts/studio_windows.gd
++++ b/godot/scripts/studio_windows.gd
+@@ -11,8 +11,9 @@ extends RefCounted
+ ## `works_order:class~nandroid:mine~1:follow~1:kind~lantern` is the green sheet, and with `works_pickup` and the same behind it whoever that is has been made into it, and lies behind one of the little doors.
+ 
+ const HOUSES := {"works": ["android factory", "android works"], "showroom": ["android factory", "android works"], "another": ["android factory", "android works"],
+-	"works_desk": SCRAP, "works_intake": SCRAP, "works_store": SCRAP, "works_tally": SCRAP, "works_order": SCRAP, "works_pickup": SCRAP}
++	"works_desk": SCRAP, "works_intake": SCRAP, "works_store": SCRAP, "works_tally": SCRAP, "works_order": GREAT, "works_pickup": GREAT}
+ const SCRAP := ["recycling centre", "reclamation yard"]
++const GREAT := ["great reclamation works", "great reclamation yard", "recycling centre", "reclamation yard"]
+ const MAKES := ["class", "model", "grade", "coat", "lose", "worn", "mine", "price", "off", "charge"]
+ const SEATS := ["left_arm", "right_leg", "torso", "right_arm", "left_leg"]
+ 
