@@ -118,6 +118,7 @@ pub mod clasp;
 pub mod clasp_score;
 pub mod usher;
 pub mod crossing;
+pub mod fitting;
 
 /// So small is a part that is not there just now.
 pub const GONE: f32 = 1e-4;
@@ -506,7 +507,7 @@ pub const ALL: &[Make] = &[
     husk::MAKE, last::MAKE, rasp::MAKE, harp::MAKE, saddler::MAKE,
     pickup::MAKE, proof::MAKE, graver::MAKE, parlour::MAKE,
     fixture::DOORWARD, fixture::NIGHTWATCH, fixture::JOURNEYMAN, fixture::WIRELESS,
-    clasp::MAKE, usher::MAKE, crossing::MAKE,
+    clasp::MAKE, usher::MAKE, crossing::MAKE, fitting::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
@@ -586,6 +587,7 @@ pub const SAID: &[(&str, &[Line])] = &[
     ("clasp", clasp::LINES),
     ("usher", usher::LINES),
     ("crossing", crossing::LINES),
+    ("fitting", fitting::LINES),
 ];
 pub fn lines(id: &str) -> &'static [Line] {
     SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)
