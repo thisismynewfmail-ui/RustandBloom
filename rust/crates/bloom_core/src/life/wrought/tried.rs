@@ -197,6 +197,43 @@ fn a_valuer_is_out_by_a_fifth_and_by_a_twentieth_after_years_at_a_till_and_value
     assert!(u.say.contains("lid shuts"));
 }
 
+/// With a cell in one's hand one looks after whoever has gone dark, and with oil after whatever is heard for want of it; and where nothing wants any it is a cell like any other. Townspeople do so by themselves.
+#[test]
+fn whoever_has_a_cell_or_oil_in_their_hand_looks_after_what_wants_it() {
+    let mut st = stage();
+    let (no, who) = in_hand(&mut st, "lantern", Class::Nandroid);
+    let (stick, _) = made(&mut st.soc, "stick", Class::Basic, PLAYER);
+    // (these two, and nothing else, but for what is in the sixth place)
+    let slots = &mut st.soc.p_mut(PLAYER).bag.slots;
+    let mut own: Vec<Option<Stack>> = std::mem::take(slots).into_iter().filter(|s| s.as_ref().is_some_and(|s| s.no() != 0)).collect();
+    own.resize(8, None);
+    *slots = own;
+    let put = |st: &mut Stage, id: u16| { st.soc.p_mut(PLAYER).bag.slots[5] = Some(Stack::new(id, 3)); };
+    put(&mut st, item::CELL);
+    assert!(st.uses_a_ware(5, &Aim::None).is_none(), "nobody wants one");
+    st.soc.switch_android(who, false, PLAYER);
+    if let Some(d) = st.soc.p_mut(who).droid.as_deref_mut() { d.charge = 0.0 }
+    assert!(st.soc.how_it_is(no, PLAYER).contains("cell"));
+    let u = st.uses_a_ware(5, &Aim::None).expect("whoever is dark");
+    let bag = &st.soc.p(PLAYER).bag;
+    assert!(u.say.contains("lantern") && st.soc.p(who).wakeful() && (bag.count(item::CELL), bag.count(item::SPENT_CELL)) == (2, 1), "{}", u.say);
+    // ---- after ten days without oil it is heard, eight metres off, whenever it moves
+    put(&mut st, item::OIL);
+    assert!(st.uses_a_ware(5, &Aim::None).is_none(), "nothing squeaks");
+    if let Some(w) = st.soc.page_mut(stick) { w.oil -= 11.0 * DAY }
+    let heard = |st: &mut Stage| { st.events.clear(); st.noises.clear(); let at = st.you.pos; st.one_of_her_notes(stick, at, 0.2); (st.events.iter().any(|e| matches!(e, Event::Sound { name: "hinge", .. })), st.noises.iter().any(|n| n.loud == 8.0)) };
+    assert_eq!(heard(&mut st), (true, true));
+    assert!(st.uses_a_ware(5, &Aim::None).is_some_and(|u| u.say.contains("stick")));
+    assert_eq!(heard(&mut st), (false, false));
+    // ---- and somebody who has one at home does all of it in the course of a day
+    let v = grown(&st.soc, 1)[0];
+    let (hers, her) = made(&mut st.soc, "lantern", Class::Basic, v);
+    if let Some(w) = st.soc.page_mut(hers) { (w.last.1, w.oil) = (v, w.oil - 20.0 * DAY) }
+    if let Some(d) = st.soc.p_mut(her).droid.as_deref_mut() { d.charge = 0.1 }
+    st.soc.is_looked_after(hers);
+    assert!(!st.soc.squeaks(hers) && st.soc.p(her).droid.as_deref().is_some_and(|d| d.charge > 0.9 && d.on));
+}
+
 /// On the first of the month she says what she would fetch herself, once, and it is never more than it was the month before, not even after somebody has mended her.
 #[test]
 fn a_valuer_says_on_the_first_of_the_month_what_she_would_fetch() {

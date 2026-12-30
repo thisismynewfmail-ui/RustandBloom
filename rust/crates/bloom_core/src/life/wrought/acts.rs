@@ -111,6 +111,13 @@ impl Society {
         }
         q.wear.items.iter_mut().filter(|g| g.wrought == no).for_each(|g| g.quality = s.q);
     }
+    /// Whoever has one at home looks after it, in the course of a day: a word, a drop of oil, and a cell before the old one is empty.
+    pub(super) fn is_looked_after(&mut self, no: u32) {
+        self.a_word_for(no);
+        self.is_oiled(no);
+        let Some((who, by)) = self.page(no).filter(|w| w.who != 0).map(|w| (w.who, w.last.1)) else { return };
+        if self.p(who).droid.as_deref().is_some_and(|d| !d.on || d.charge < 0.35) { self.wake(who, by) }
+    }
     /// Does one hear it, for want of oil?
     pub fn squeaks(&self, no: u32) -> bool {
         self.page(no).is_some_and(|w| self.clock.t - w.oil > OILED)

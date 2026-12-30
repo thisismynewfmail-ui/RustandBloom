@@ -201,6 +201,8 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         "knife" => { let mut a = t(0.16); a.hiss(0.0, 0.03, 3500.0, 1500.0, 0.8, 0.001, 0.8); a.ring(0.004, v(300.0, 360.0), 0.015, 0.8); a.done(0.4) }
         // ---- hinges
         "door_open" => { let mut a = t(0.8); a.ring(0.0, 900.0, 0.02, 0.6); a.ring(0.03, 1300.0, 0.02, 0.4); let mut x = 0.10; while x < 0.62 { a.slide(x, 0.05, v(210.0, 420.0), v(180.0, 460.0), 0.8, 0.008, v(0.05, 0.22)); x += v(0.018, 0.05); } a.dull(2600.0); a.done(0.45) }
+        // (of something small that has not been oiled for ten days)
+        "hinge" => { let mut a = t(0.34); a.slide(0.0, 0.12, v(640.0, 760.0), v(980.0, 1160.0), 0.6, 0.02, 0.5); a.slide(0.15, 0.09, v(900.0, 1000.0), v(620.0, 720.0), 0.6, 0.012, 0.3); a.done(0.28) }
         "door_shut" => { let mut a = t(0.5); a.ring(0.03, v(95.0, 115.0), 0.06, 1.0); a.ring(0.03, 230.0, 0.03, 0.6); a.hiss(0.03, 0.06, 900.0, 300.0, 0.7, 0.001, 0.9); a.ring(0.09, 1100.0, 0.02, 0.3); a.done(0.7) }
         "knock" => { let mut a = t(0.8); for i in 0..3 { let x = i as f32 * 0.19; a.ring(x, 170.0, 0.035, 1.0); a.ring(x, 390.0, 0.015, 0.6); } a.done(0.7) }
         // ---- harm
@@ -613,7 +615,7 @@ mod tests {
     }
     #[test]
     fn sounds_are_heard_and_end() {
-        for n in ["own.0", "own.23", "soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
+        for n in ["own.0", "own.23", "hinge", "soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
             fit(n, 1);
         }
         for k in 0..5 {

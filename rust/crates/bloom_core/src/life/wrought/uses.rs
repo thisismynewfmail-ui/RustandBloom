@@ -91,7 +91,7 @@ impl Society {
         if w.who == 0 {
             if w.ware().awake() { v.push("There is nobody in it any more.".into()) }
         } else if !self.p(w.who).wakeful() {
-            v.push("It is dark, and wants a full cell.".into());
+            v.push("It is dark. It wants a full cell: take one into your hand, and use it.".into());
         } else {
             if w.lit() < BEADS as u32 { v.push(format!("{} of its eleven beads are alight.", w.lit())) }
             match self.will(no, holder) {
@@ -106,7 +106,7 @@ impl Society {
             1 => v.push("It knows one door.".into()),
             n => v.push(format!("It knows {n} doors.")),
         }
-        if self.squeaks(no) { v.push("It wants oil.".into()) }
+        if self.squeaks(no) { v.push("It wants oil: take some into your hand, and use it.".into()) }
         v.join(" ")
     }
     /// How she feels about somebody, -1 to 1.
@@ -157,6 +157,9 @@ impl Stage {
     pub fn uses_a_ware(&mut self, slot: usize, a: &Aim) -> Option<Used> {
         let s = self.soc.p(PLAYER).bag.slots.get(slot)?.as_ref()?;
         let (no, id, q, print) = (s.no(), s.id, s.q, s.data);
+        if matches!(id, item::CELL | item::OIL) {
+            return self.looks_after_ones_things(id);
+        }
         if !matches!(id, HAND_LANTERN | BROLLY | LODESTAR | VALUER | STITCH | LATCHKEY) {
             return None;
         }
@@ -173,6 +176,30 @@ impl Stage {
             STITCH => self.sews(no, measure(w, Does::Sew, grade, of_print(print))),
             _ => self.sees_to_the_lock(a),
         })
+    }
+
+    /// With a cell in one's hand, or with oil: for whichever of one's things wants it most, in the bag or on oneself. Nothing, if none of them does: then it is a cell like any other.
+    fn looks_after_ones_things(&mut self, id: u16) -> Option<Used> {
+        if self.soc.wrought.is_empty() || self.soc.too_young(PLAYER) { return None }
+        let q = self.soc.p(PLAYER);
+        let mine: Vec<u32> = q.bag.iter().map(|s| s.no()).chain(q.wear.items.iter().map(|g| g.wrought)).filter(|n| *n != 0).collect();
+        let name = |s: &Stage, no: u32| s.soc.page(no).map_or("", |w| w.ware().name);
+        let at = self.you.pos + Vec3::Y * 1.1;
+        if id == item::OIL {
+            let no = mine.into_iter().filter(|n| self.soc.squeaks(*n)).min_by(|a, b| { let of = |n: &u32| self.soc.page(*n).map_or(0.0, |w| w.oil); of(a).total_cmp(&of(b)) })?;
+            if self.me().bag.take(item::OIL, 1) == 0 { return None }
+            self.soc.is_oiled(no);
+            return Some(Used { act: Some((Act::PickUp, 0.6)), ..Used::says(format!("A drop of oil for the {}. Nobody hears it any more.", name(self, no))) });
+        }
+        // (whoever has gone dark comes first, and then whoever has least)
+        let left = |n: u32| self.soc.soul_of(n).and_then(|w| self.soc.p(w).droid.as_deref()).map(|d| if d.on { d.charge } else { -1.0 });
+        let (no, had) = mine.into_iter().filter_map(|n| Some((n, left(n)?))).filter(|q| q.1 < 0.6).min_by(|a, b| a.1.total_cmp(&b.1))?;
+        if !self.soc.is_given_a_cell(no, PLAYER) { return None }
+        if let Some(rest) = self.me().bag.add(Stack::new(item::SPENT_CELL, 1)) { self.drop_at(rest, at, Vec3::ZERO) }
+        self.events.push(Event::Sound { name: if had < 0.0 { "servo" } else { "click" }, at, loud: 0.5 });
+        self.one_of_her_notes(no, at, 0.26);
+        let what = name(self, no);
+        Some(Used { act: Some((Act::PickUp, 0.8)), ..Used::says(if had < 0.0 { format!("You knock three times, and give the {what} a full cell. Somebody is there again.") } else { format!("A full cell for the {what}.") }) })
     }
 
     fn opens_and_shuts(&mut self, no: u32) -> Used {

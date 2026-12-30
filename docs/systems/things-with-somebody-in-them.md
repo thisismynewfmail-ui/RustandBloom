@@ -31,6 +31,10 @@ thing carries only the number, and a print of the limb it was made of (`print_of
 
 In all but the last `Droid::into` is the number as well. A fixture that is being carried has `Berth::Wrought` until it stands again (`goes_with_it`, `stands_there_now`).
 
+## What they need
+
+A cell in twenty-one days, for whoever is awake in one; a drop of oil in ten, or it squeaks whenever it moves, and that is heard eight metres off; and a word. One takes the cell or the oil into one's hand and uses it: it goes to whichever of one's things wants it most (`looks_after_ones_things`). Townspeople see to theirs by themselves, most of them (`is_looked_after`). Wire and oil at any bench make it a grade better.
+
 ## Where they are
 
 Things change hands through so many doors that no list of those doors would ever be whole. So there is none. `Stage::look_about_for_them` looks at what people near by have about them, and at what lies on the ground, twice

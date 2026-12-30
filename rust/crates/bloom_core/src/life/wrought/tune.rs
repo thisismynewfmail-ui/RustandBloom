@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::life::live::Focus;
-use crate::life::stage::{Event, Stage};
+use crate::life::stage::{Event, Noise, Plea, Stage};
 use crate::sound::great::tunes;
 use glam::Vec3;
 
@@ -21,8 +21,13 @@ impl Society {
     }
 }
 impl Stage {
-    /// It has moved, and that is heard: the next of the eight, and after the last of them the first.
+    /// It has moved, and that is heard: the next of the eight, and after the last of them the first. And whatever wants oil squeaks, and is heard by everybody within eight metres.
     pub(in crate::life) fn one_of_her_notes(&mut self, no: u32, at: Vec3, loud: f32) {
+        if self.soc.squeaks(no) {
+            let by = self.soc.page(no).map_or(0, |w| w.last.1);
+            self.events.push(Event::Sound { name: "hinge", at, loud: 0.35 });
+            self.noises.push(Noise { at, loud: 8.0, by, dire: false, plea: Plea::None });
+        }
         let Some(v) = self.soc.eight_notes(no) else { return };
         let k = self.unsaid.next.entry(no).or_insert(0);
         let i = *k as usize % 8;

@@ -409,7 +409,10 @@ impl Stage {
         // (whoever has one at home has had a word for it in the course of the day, most of them; and those who are good to anybody hardly ever forget it)
         let seed = self.soc.seed;
         let word: Vec<u32> = self.soc.wrought.values().filter(|w| w.who != 0 && w.last.1 > crate::life::person::PLAYER && chance(seed, w.no, now, 0x30AD) < 0.45 + 0.5 * self.soc.p(w.last.1).nature().temper.empathy).map(|w| w.no).collect();
-        word.into_iter().for_each(|no| self.soc.a_word_for(no));
+        word.into_iter().for_each(|no| self.soc.is_looked_after(no));
+        // (where there is nobody in it there is nobody to have a word with; but it is oiled all the same)
+        let now = self.soc.clock.t;
+        self.soc.wrought.values_mut().filter(|w| w.who == 0 && w.last.1 > crate::life::person::PLAYER).for_each(|w| w.oil = now);
         if !other.is_empty() {
             let new: FxHashMap<usize, u32> = other.into_iter().filter(|o| o.0 < n).map(|(i, no)| (at[i], no)).collect();
             let mut i = 0;
