@@ -25,7 +25,7 @@ use bloom_core::sound::great::strands::RATE;
 use bloom_core::sound::great::tunes::{self, Chord};
 use bloom_core::sound::great::{place, tuned, Band, Blow, Half, Has, Levels, Mood, Yours, MOUTHS};
 use bloom_mill::plan::is_great;
-use bloom_mill::pulse::{self, Pulse};
+use bloom_mill::pulse::{self, gear, Pulse};
 use bloom_mill::score::What;
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use glam::Vec3;
@@ -199,6 +199,11 @@ impl BloomWorld {
         m.beat = clock.beat();
         if great { m.far = (-own.x).max(own.x - 92.0).max(0.0).hypot((-own.z).max(own.z - 92.0).max(0.0)); }
         let beat = clock.at_secs(here.now);
+        if great {
+            // (have its walls set out with this stroke, or has somebody stopped them? What the simulation has said may be a moment old: so it is asked a little into it)
+            let into = beat.rem_euclid(gear::STROKE as f64);
+            m.walls = !(1.5..15.0).contains(&into) || here.look.walls.iter().any(|w| (w.since - (beat - into)).abs() < 6.0);
+        }
         // ---- where one is; and one is not there before one has been there for a second
         let hall = if self.works.rides(pos).is_some() { Hall::Lift } else if great { place::in_a_great_house(here.house & 1 == 1, 92.0 - own.x, own.z, own.y) } else if within < 0.5 { Hall::Street } else { self.beside_what(&here, own) };
         let was = *had.hall.get_or_insert(hall);
