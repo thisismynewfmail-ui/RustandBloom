@@ -14,7 +14,7 @@ float puddles(vec3 w, vec3 n) {
 }
 // The hall in it: whatever burns over there, seen the wrong way up, and drawn out toward whoever looks because no water there is ever quite still. (The same sum as for the haze, along the way the look goes on.)
 vec3 mirrored(vec3 w, vec3 look, float wet) {
-	vec2 q = floor(w.xz * 32.0);
+	vec2 q = floor(w.xz * 16.0);
 	vec3 n = normalize(vec3((soft_noise(w.xz * 3.1 + works_clock * 0.21) - 0.5) * 0.045, 1.0, (soft_noise(w.zx * 2.7 - works_clock * 0.17) - 0.5) * 0.045));
 	vec3 back = reflect(look, n), sum = vec3(0.0);
 	mat4 at = mat4(hearth_a, hearth_b, hearth_c, hearth_d);
@@ -34,9 +34,9 @@ vec3 mirrored(vec3 w, vec3 look, float wet) {
 		at = mat4(hearth_e, hearth_f, hearth_g, hearth_h);
 		power = hearth_power_too;
 	}
-	// (the flatter one looks at it the more there is in it, and it takes a step at a time)
-	float f = 0.06 + 0.94 * pow(clamp(1.0 + look.y, 0.0, 1.0), 3.0);
-	return floor(sum * f * wet * 9.0 + hash12(q) * 0.85) / 9.0;
+	// (the flatter one looks at it the more there is in it. It takes a step at a time, and all its colours together: else a dark red would come to pieces in it, as dots)
+	float f = 0.06 + 0.94 * pow(clamp(1.0 + look.y, 0.0, 1.0), 3.0), much = max(sum.r, max(sum.g, sum.b));
+	return sum / max(much, 1e-4) * floor(much * f * wet * 8.0 + 0.20 + hash12(q) * 0.55) / 8.0;
 }
 
 void fragment() {

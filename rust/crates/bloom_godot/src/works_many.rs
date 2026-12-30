@@ -101,8 +101,8 @@ struct Crowd {
     /// how many places round them have been asked how light it is there, and have all of them been, once?
     lit: usize,
     bright: bool,
-    /// how brightly the lamps over their heads were last said to burn
-    hooks: f32,
+    /// how brightly the lamp over the head of each was last said to burn
+    hooks: Vec<f32>,
     /// seconds since any of them was seen, and who is looked for next
     unseen: f32,
     next: usize,
@@ -128,7 +128,7 @@ pub struct Many {
     asked: u32,
     /// how many may be asked in one picture what they look like
     asks: u32,
-    /// how brightly the lamps burn over the heads of whoever hangs in a great hall
+    /// how brightly the lamp burns over the head of whoever is spoken of next, in a great hall ([`Many::far`])
     pub hooks: f32,
     turn: usize,
 }
@@ -388,6 +388,7 @@ impl Many {
                 (q.gone[i], q.at[i]) = (false, *at);
                 q.puts(i, &(*at * q.roots[i]), floor);
             }
+            if of.no == HALL && q.hooks[i] != self.hooks { q.hooks[i] = self.hooks; floor.hooked(q.key, i * 2, 2, self.hooks); }
             return true;
         }
         match self.wait.get_mut(&who) {
@@ -437,10 +438,6 @@ impl Many {
             let n = floor.light_some(c.key, c.lit, 60, light);
             c.lit += 60;
             if c.lit >= n { (c.lit, c.bright) = (0, true); }
-        }
-        for c in self.all.iter_mut().filter(|c| c.up && c.of.no == HALL && c.hooks != self.hooks) {
-            c.hooks = self.hooks;
-            floor.hooked(c.key, 0, c.who.len() * 2, c.hooks);
         }
         // ---- whoever is near again, or is not there, is put away
         for c in self.all.iter_mut().filter(|c| c.up) {
@@ -507,7 +504,7 @@ impl Many {
         let v: Vec<(u64, Waits)> = who.iter().filter_map(|k| Some((*k, self.wait.remove(k)?))).collect();
         for (i, (k, _)) in v.iter().enumerate() { self.at.insert(*k, (key, i)); }
         let (n, of) = (v.len(), v[0].1.of);
-        self.all.push(Crowd { kind, key, of, who, roots: vec![Affine3A::IDENTITY; n], at: vec![nowhere(); n], looks: vec![None; n], heads: vec![(Affine3A::IDENTITY, 1.0); n], clock: 0.0, came: false, up: false, said: vec![beat; n], gone: vec![true; n], lit: 0, bright: false, hooks: 0.0, unseen: 0.0, next: 0, reach: 1.0 });
+        self.all.push(Crowd { kind, key, of, who, roots: vec![Affine3A::IDENTITY; n], at: vec![nowhere(); n], looks: vec![None; n], heads: vec![(Affine3A::IDENTITY, 1.0); n], clock: 0.0, came: false, up: false, said: vec![beat; n], gone: vec![true; n], lit: 0, bright: false, hooks: vec![-1.0; n], unseen: 0.0, next: 0, reach: 1.0 });
         let _ = jobs.send(Job { kind, v: v.into_iter().map(|q| (q.0, q.1.look)).collect() });
     }
     /// How many models, and how many are drawn in them just now.

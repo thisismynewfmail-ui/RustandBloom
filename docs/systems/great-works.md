@@ -229,7 +229,10 @@ far off gets none: the tailor has made what they are made of, and how they hang 
 near has a doll in the next picture. Four of them are asked for in one picture, and a dozen are those who hang nearest to one another: neighbours on a rail stay neighbours.
 
 At every hook there is a small lamp, before and over the head of whoever hangs there: from far off it is a point of light with a face under it, and lights nothing else (`Floor::hooked` in `mill.rs`, `godot/shaders/mill.gdshaderinc`);
-from near by it is a lamp. So a row that comes down is a string of faces.
+from near by it is a lamp. While somebody goes with a wall it burns brighter than ever: so a row that comes down is a string of faces, and from the other side of the hall the one thing there that moves.
+
+**Who sits at a table.** Four dozen tables for two (`station/cradle.rs`) go on the same rails as the frames, each under a trolley of its own (`Ways::sits` in `works_ways.rs`): on the chair what she was, and she herself in the
+cup opposite, looking at that. Along the right wall a table always stands as it does in the boxes, with its side to the hall; everywhere else its street end goes first.
 
 **The left wall is warm and the right one cold.** Over the boxes on the left hang lamps that burn amber, on the right such as burn white, in either house; only where somebody is taken apart it is as light as day on both
 sides. In the hall one sees them from the one end to the other, and the engine has not got as many lamps as that: so each of them is besides a block that is nothing but light (`LAMPLIGHT`, `LIMELIGHT`), which floods its box
@@ -243,7 +246,7 @@ What it is like (`great_stroke.rs`): in the four beats before it the whole house
 Every wall goes by itself: `Look::walls` says with which beat each of them has set out last, so one that is late is heard when it moves, and not when it ought to have. A road of tables is a small thing beside a row of people:
 its lamps hardly sink, and it comes home with a click.
 
-**Eight fires** in place of four, two of which are carried about (`Air::carries`): a ladle that goes over the hall lights storey after storey. The shaders take the second four only where there are any
+**Eight fires** in place of four, two of which are carried about (`Air::carries`): a ladle that goes over the hall lights storey after storey, and burns over its lip as high as somebody. The shaders take the second four only where there are any
 (`hearth_far_too` in `godot/shaders/hearth.gdshaderinc`). Half way up hangs a bank of smoke (`works_bank`), lit from underneath.
 
 **What is in the air.** Some hundreds of embers go up through all of the hall, and nobody flies them: where one is follows from its number and the clock (`godot/shaders/mill_embers.gdshader`). Light comes in
