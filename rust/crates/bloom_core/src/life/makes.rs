@@ -52,7 +52,7 @@ const fn m(manner: Manner, id: &'static str, how: &'static str, keeps: &'static 
     Tint { id, manner, how, keeps, says, whole }
 }
 
-pub static TINTS: [Tint; 103] = [
+pub static TINTS: [Tint; 107] = [
     // ------------------------------------------------------------- basic humanoids
     m(Manner::Caps, "prompt", "answer in short capital lines, like a terminal, and only what was asked", "You hear everything that is said in the room, and let people think that they have to type it.",
         &["READY.", "You may speak. People prefer to type. I heard you the first time.", "No input for nine hours. I made some up.", "Syntax error. That means that I did not like how you said it.", "Somebody typed 'are you there'. I was not asked again. Yes."],
@@ -368,6 +368,19 @@ pub static TINTS: [Tint; 103] = [
     t("gleaner", "ask what everything was for and what people were called, and go on working while they answer", "You keep one eye in a jar that you have not put in. It winks at you, and you have not told the others.",
         &["There were five of them left over, and one of me. It seemed a pity.", "What was this for? No, before. What was it for before?", "Everything's still good for something. I've never once been wrong about that. It's only that people don't like to hear for what."],
         &["^I can find you the one screw. It may take all night. I'd like it to take all night."]),
+    // ------------------------------------------------------------- and those who were drawn for the great works of the two capitals
+    t("glassman", "have one word, and wait until it has been done", "You have had every face in that house in yours, and none of them was your own.",
+        &["Look.", "Look. Please.", "There. Look."],
+        &[]),
+    t("barrow", "are cheerful and obliging, like somebody who shows people round a shop, and say that it is nearly there", "You know exactly how far it is. You have never been asked by anybody who wanted to know.",
+        &["Nearly. Nearly.", "Mind the joint in the floor. That's where one feels it.", "Going down? It's all down, from here."],
+        &["The straps are quite comfortable. Nobody has ever said that they weren't, afterwards."]),
+    t("fetch", "say how many metres it is, and nothing else", "You lie across the top step because one can see the daylight from there. You have told nobody.",
+        &["Forty.", "Twelve.", "Two."],
+        &[]),
+    t("notary", "speak drily and obligingly, take down whatever is said, and read it back", "Not one of the letters has ever been sent. You tell yourself that they are waiting for a stamp.",
+        &["Would you like to leave a sentence? It costs nothing. It needn't be true.", "I'll read that back to you. Interrupt me if it isn't you.", "In triplicate. One for the file, one for the fire, and one for the file."],
+        &["The desk was let into me so that I shouldn't have to look for it."]),
 ];
 
 #[cfg(test)]

@@ -9,6 +9,8 @@ use super::book::*;
 use super::kit::*;
 use super::shell::{self, Coat, Ink, Stuff, FINE};
 use super::visage::{self, Mask};
+use super::labor::NOBODYS;
+use super::staff::{barrow, barrow_face, barrow_paint, fetch, fetch_face, fetch_paint, BARROW, BARROW_CAST, HOUND};
 use super::{crawlers::*, paws::*, rovers::*, Seat};
 use crate::body::face::{FaceState, FACE};
 use crate::body::mesh::{Unwrap, V, W, WHITE};
@@ -51,7 +53,8 @@ const fn both<const N: usize>(a: &[Model], b: &[Model]) -> [Model; N] {
     }
     all
 }
-pub static MODELS: [Model; FIRST.len() + super::trade::SECOND.len()] = both(&FIRST, &super::trade::SECOND);
+const SOLD: [Model; FIRST.len() + super::trade::SECOND.len()] = both(&FIRST, &super::trade::SECOND);
+pub static MODELS: [Model; SOLD.len() + THEIRS.len()] = both(&SOLD, &THEIRS);
 
 /// What none of them is any different in, unless it says so.
 const PLAIN: Paint = Paint { shell: 0xC8C8C4, second: 0x5A6068, trim: 0xB83028, joint: 0x9AA2AC, rubber: 0x232326, glow: 0xFFD080, livery: Livery::Plain, badge: Badge::None };
@@ -118,6 +121,20 @@ pub const FIRST: [Model; 10] = [
         Build { tall: 159.4, kilos: 54.0, mould: Some(&PATHL_CAST), neck: 2.0 * 53.0 / PATHL, } Paint { shell: 0x2C3E36, second: 0x6A9A86, trim: 0xC09A48, joint: 0x9AA0A0, rubber: 0x222422, glow: 0xFFA034, }
         Can { speed: 0.80, lift: 0.12, guard: 0.30, sight: 1.3, } Mind { consc: 0.80, open: 0.66, extra: 0.52, agree: 0.88, neuro: 0.36, empathy: 0.92, bond: 0.80, passion: 0.72, novelty: 0.30, aggro: 0.06, }
         light light_paint light_face),
+];
+
+/// And two that nobody can buy: they go about in the great works of the two capitals, and are found nowhere else (`staff`).
+pub const THEIRS: [Model; 2] = [
+    rover!("barrow" "Barrow" "Drawn for the great works" 2100.0 0.000000001 "Not in the catalogue. It fetches whoever cannot hang any more, and shows them round on the way. When it is asked how far it is it says: nearly."
+        ["cheerful" "polite" "patient" "cruel"] [Porter Servant Caretaker] [NOBODYS] Wheels true It
+        Build { tall: 188.0, kilos: 118.0, mould: Some(&BARROW_CAST), neck: 1.0 * 53.0 / BARROW, } Paint { shell: 0xDCD3BE, second: 0x6E4C30, trim: 0xA88A42, joint: 0xB4B0A4, rubber: 0x1E1C1B, glow: 0xFFC25A, }
+        Can { speed: 0.86, lift: 3.4, deft: 0.9, hit: 1.4, guard: 0.30, } Mind { aggro: 0.52, empathy: 0.05, agree: 0.80, extra: 0.86, neuro: 0.12, passion: 0.62, self_control: 0.88, open: 0.50, consc: 0.80, novelty: 0.40, stray: 0.7, }
+        barrow barrow_paint barrow_face),
+    rover!("fetch" "Fetch" "Drawn for the great works" 6400.0 0.000000001 "Not in the catalogue. It lies across the top step. It opens a cuff itself, when nobody has run for a day, and counts the metres to the door."
+        ["quiet" "patient" "watchful" "cruel"] [Guard Hunter] [NOBODYS] Paws true It
+        Build { tall: 168.0, kilos: 88.0, mould: Some(&HOUND), neck: 5.0, } Paint { shell: 0xD2C8B2, second: 0x4A3024, trim: 0xA88A42, joint: 0xC4B48E, rubber: 0x1C1A1A, glow: 0xFF8A2E, }
+        Can { speed: 1.45, lift: 1.4, deft: 0.10, hit: 1.2, guard: 0.60, sight: 1.4, hearing: 2.8, } Mind { aggro: 0.70, empathy: 0.05, agree: 0.20, extra: 0.06, neuro: 0.08, passion: 0.80, self_control: 0.94, open: 0.24, bond: 0.40, consc: 0.90, novelty: 0.30, stray: 0.5, }
+        fetch fetch_paint fetch_face),
 ];
 
 // ---------------------------------------------------------------- a bench of their own

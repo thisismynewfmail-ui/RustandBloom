@@ -121,6 +121,18 @@ pub(super) const ROWS: &[Habit] = &[
         walk: [0.4, 0.2, 0.7, 0.4, 0.9], stands: Stands { back: [4.0, 0.0, 0.0], head: [10.0, 0.0, -3.0], arms: [-3.0, 14.0, 30.0, 0.0, 0.0], ..UPRIGHT },
         idles: &[(Act::None, 7.0, 9.0), (Act::Pray, 1.0, 6.0), (Act::Nod, 0.5, 2.0)], blink: [1.8, 2.2, 1.0], frame: [2.6, 0.4], dark: Dark { late: [0.5, 0.6, 0.7, 0.3, 1.9], slow: 2.0, back: [2.0, 0.0, -4.0], head: [2.0, -10.0, -8.0] }, ..AS
     },
+    Habit {
+        id: "barrow", pace: [0.9, 0.8, 1.0], size: [0.9, 1.0], does: &[(Wrench, 0.6), (Reach, 1.6), (Slack, 1.4)], fear: Fear::GoesOn, own: crate::droid::staff_habits::barrow,
+        hangs: Hangs { head: [4.0, 0.0, 5.0], ..EASY }, eyes: Eyes { you: 2.4, next: 1.6, secs: [1.0, 3.4], ..SEES },
+        walk: [1.0, 1.3, 1.0, 0.4, 1.0], stands: Stands { back: [-2.0, 0.0, 0.0], head: [4.0, 0.0, 6.0], arms: [4.0, 2.0, 4.0, 0.0, -10.0], ..UPRIGHT },
+        idles: &[(Act::None, 4.0, 5.0), (Act::LookAround, 1.4, 4.0), (Act::Tap, 0.8, 2.4)], dark: Dark { late: [0.2, 0.2, 0.4, 0.2, 0.4], slow: 1.1, back: [-4.0, 0.0, 0.0], head: [14.0, 0.0, -12.0] }, ..AS
+    },
+    Habit {
+        id: "fetch", pace: [1.5, 1.4, 0.7], size: [1.0, 1.0], does: &[(Wrench, 0.6), (Hark, 6.0), (Kick, 0.4), (Reach, 0.1)], still: 0.9, fear: Fear::Calm, sees_it_coming: true, own: crate::droid::staff_habits::fetch,
+        hangs: Hangs { head: [6.0, 0.0, 0.0], ..EASY }, eyes: Eyes { you: 2.0, down: 0.4, secs: [3.0, 10.0], ..SEES },
+        walk: [0.4, 0.6, 1.24, 0.8, 0.8], stands: Stands { head: [8.0, 0.0, 0.0], fidget: 0.3, breath: 0.4, shift: 0.3, ..UPRIGHT },
+        idles: &[(Act::None, 9.0, 12.0), (Act::Scan, 1.0, 4.6)], blink: [3.0, 1.4, 1.0], dark: Dark { late: [0.4, 0.4, 0.4, 0.6, 0.8], slow: 1.5, back: [6.0, 0.0, 0.0], head: [16.0, 0.0, 0.0] }, ..AS
+    },
 ];
 
 /// Follows an edge with its head, from one end to the other, and back; and there is something in the corner.

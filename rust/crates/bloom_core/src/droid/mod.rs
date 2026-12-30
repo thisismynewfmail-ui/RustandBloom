@@ -42,6 +42,8 @@ pub mod pressed;
 pub mod relief;
 pub mod rovers;
 pub mod shell;
+pub mod staff;
+pub mod staff_habits;
 pub mod trade;
 pub mod trade_hall;
 pub mod trade_night;

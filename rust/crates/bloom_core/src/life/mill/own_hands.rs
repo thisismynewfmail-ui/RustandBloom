@@ -924,7 +924,7 @@ impl Society {
         let (at, culture) = (self.entry(l), self.land.towns.get(l.0 as usize)?.culture);
         let class = if what == Sort::Big { Class::Labor } else { [Class::Nandroid, Class::Basic, Class::Fembot][no as usize % 3] };
         // (the largest there is)
-        let model = if what == Sort::Big { (0..crate::droid::book::models(class).len() as u8).max_by(|a, b| crate::droid::book::model(class, *a).build.tall.total_cmp(&crate::droid::book::model(class, *b).build.tall)) } else { None };
+        let model = if what == Sort::Big { (0..crate::droid::book::anywhere(class) as u8).max_by(|a, b| crate::droid::book::model(class, *a).build.tall.total_cmp(&crate::droid::book::model(class, *b).build.tall)) } else { None };
         let id = self.make_android(&Draft { model, ..Draft::new(class, Role::None, l.0, culture) }, at);
         self.leave_post(id);
         let q = self.p_mut(id);

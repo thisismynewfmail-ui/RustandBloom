@@ -123,7 +123,7 @@ pub(super) fn colour(c: &mut Canvas, q: &Coat, seat: Seat) {
     match q.l.class { Class::Basic => basic::paint(c, q, seat), Class::Fembot => fem::paint(c, q, seat), Class::Nandroid => nan::paint(c, q, seat), Class::Labor => labor::paint(c, q, seat), Class::Misc => misc::colour(c, q, seat) }
 }
 /// The wig on a head, if it has one: which, and its colour.
-fn hair(l: &Limb, cast: &Cast) -> Option<(&'static wig::Wig, Rgb)> {
+pub(super) fn hair(l: &Limb, cast: &Cast) -> Option<(&'static wig::Wig, Rgb)> {
     let (w, c) = match l.model().art { book::Art::Nan(a) => (a.wig, a.hair), book::Art::Fem(a) => (a.wig?, a.hair), book::Art::Basic(a) => (a.wig?, a.hair), _ => return None };
     Some((w, cast.wig(Rgb::hex(c))))
 }

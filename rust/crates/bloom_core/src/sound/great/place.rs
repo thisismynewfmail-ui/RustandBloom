@@ -51,7 +51,7 @@ pub fn deep(y: f32) -> f32 {
 pub fn beside(make: &str) -> Option<Hall> {
     Some(match make {
         "weigh" | "tally" => Intake,
-        "porter" | "magpie" | "rattle" | "locks" | "broker" | "receive" | "hang" => Row,
+        "porter" | "magpie" | "rattle" | "locks" | "broker" | "receive" | "hang" | "matron" => Row,
         "strip" | "sorter" | "interview" | "gills" | "scullery" => Letters,
         "undoer" | "pull" | "rebuild" => Limbs,
         "header" | "headline" | "exam" | "vault" | "book" => Necks,
@@ -71,7 +71,7 @@ pub fn beside(make: &str) -> Option<Hall> {
         "clasp" | "last" | "tailor" => Gloves,
         "pickup" => Pickup,
         "points" | "control" => Desk,
-        "regulator" | "tower" => Nave,
+        "regulator" | "tower" | "tuner" => Nave,
         "hat" => Wheels,
         _ => return None,
     })

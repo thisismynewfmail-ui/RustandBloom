@@ -78,7 +78,7 @@ struct Trial {
 pub(crate) fn whole(lot: u32) -> (Droid, Boards, u32) {
     let mut r = Rng::new(hash(0x7E57, &[lot as i64]));
     let c = Class::ALL[r.weighted(&[0.40, 0.24, 0.28, 0.05, 0.03])];
-    let n = book::models(c).len().max(1);
+    let n = book::anywhere(c).max(1);
     let mut d = Droid::new(c, r.below(n) as u8, &mut r);
     let grade = 2 + r.below(4) as u8;
     for s in Seat::ALL {

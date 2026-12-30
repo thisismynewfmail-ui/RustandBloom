@@ -6,6 +6,7 @@
 //! where it has stood too long.
 
 pub use super::knackers::{gleaner_face as gleaner, remnant_face as remnant};
+pub use super::staff::notary_face as notary;
 use super::shell::{letter, long};
 use super::visage::{self, Mask};
 use crate::body::face::{FaceState, Glint, FACE};

@@ -506,7 +506,7 @@ pub fn armed(class: Option<Class>, maker: Option<Maker>, grade: Option<u8>, load
 }
 /// Which models of a class have such a part to give.
 fn models(c: droid::Class, s: Seat) -> impl Iterator<Item = (usize, &'static book::Model)> {
-    book::models(c).iter().enumerate().filter(move |m| (!s.arm() || m.1.arms) && (!s.leg() || m.1.gear.legs()))
+    book::models(c).iter().take(book::anywhere(c)).enumerate().filter(move |m| (!s.arm() || m.1.arms) && (!s.leg() || m.1.gear.legs()))
 }
 
 /// The models that such a thing can be made of: they have whatever it takes.

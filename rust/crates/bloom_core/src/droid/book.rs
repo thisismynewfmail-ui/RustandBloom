@@ -340,6 +340,10 @@ pub fn list(c: Class) -> Vec<String> {
 pub fn sold(c: Class) -> impl Iterator<Item = (u8, &'static Model)> + Clone {
     models(c).iter().enumerate().filter(|(_, m)| !m.homes.contains(&labor::NOBODYS)).map(|(i, m)| (i as u8, m))
 }
+/// So many of a class there are that one can come upon anywhere: all but those who were made for the great works of the two capitals, and stand at the end of their lists. No heap has the head of one of them, no box of spare parts an arm.
+pub fn anywhere(c: Class) -> usize {
+    models(c).iter().rposition(|m| !super::staff::MAKES.contains(&m.id)).map_or(0, |i| i + 1)
+}
 /// Which one somebody of these people would come by.
 pub fn pick(c: Class, culture: u8, r: &mut crate::rng::Rng) -> u8 {
     let w: Vec<f32> = sold(c).map(|(_, m)| m.common * if m.homes.is_empty() { 0.8 } else if m.homes.contains(&culture) { 1.6 } else { 0.12 }).collect();

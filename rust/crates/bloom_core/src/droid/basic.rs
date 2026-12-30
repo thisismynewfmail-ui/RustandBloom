@@ -15,6 +15,7 @@ use super::book::*;
 use super::kit::Kit;
 use super::knackers;
 use super::labor::NOBODYS;
+use super::staff::{self, STOOL};
 use super::shell::Coat;
 use super::visage::Mask;
 use super::Seat;
@@ -296,7 +297,7 @@ macro_rules! basic {
     };
 }
 
-pub static MODELS: [Model; 22] = [
+pub static MODELS: [Model; 23] = [
     basic!("prompt" "Prompt" "Amberley Office Machines" 380.0 7.0 It "Answers in capital letters, and only when it has been asked. There is a keyboard in its chest. It can hear perfectly well, but people like to type."
         ["literal" "patient" "terse" "dutiful"] [Clerk Scribe Librarian] [METRO DEEP SALT]
         Build { tall: 160.0, mould: Some(&TERMINAL), neck: 1.6, kilos: 64.0, } Paint { shell: 0xD2C4A0, second: 0x5E4838, trim: 0xB8372C, joint: 0x8C8A86, rubber: 0x33261F, glow: 0x5CFF86, } Can { speed: 0.82, deft: 1.05, lift: 0.8, } Mind { extra: 0.18, neuro: 0.44, }
@@ -388,4 +389,10 @@ pub static MODELS: [Model; 22] = [
         Build { tall: 168.0, mould: Some(&STOOP), neck: 1.2, kilos: 58.0, arms: 1.12, hands: 1.15, } Paint { shell: 0x5E564C, second: 0x3A2A20, trim: 0xCDBF9E, joint: 0xA6A49C, rubber: 0x1E1B1A, glow: 0xFFB45A, } Can { speed: 0.90, lift: 0.9, deft: 1.45, hit: 0.9, sight: 1.6, }
         Mind { empathy: 0.20, agree: 0.46, aggro: 0.46, self_control: 0.80, neuro: 0.34, extra: 0.52, open: 0.86, novelty: 0.84, consc: 0.78, learn: 0.80, passion: 0.60, stray: 0.75, }
         knackers gleaner gleaner gleaner gleaner gleaner_paint gleaner),
+    // ---- not for sale either: whoever goes about on foot in the great works of the two capitals (`staff`)
+    basic!("notary" "Notary" "Drawn for the great works" 2600.0 0.000000001 He "Not in the catalogue. He takes down what they would like to have said, reads it back, and files it. When somebody asks after one of them he puts on the face, and says it."
+        ["polite" "bookish" "patient" "cruel"] [Clerk Scribe Judge] [NOBODYS]
+        Build { tall: 174.0, mould: Some(&STOOL), neck: 0.8, kilos: 92.0, } Paint { shell: 0x2A2730, second: 0x6E4A2E, trim: 0xDDD2B8, joint: 0xBCA056, rubber: 0x1C1A1C, glow: 0xF6E7C0, } Can { speed: 0.72, lift: 0.9, deft: 1.50, hit: 0.5, sight: 1.3, hearing: 1.5, }
+        Mind { empathy: 0.05, agree: 0.70, aggro: 0.36, self_control: 0.96, neuro: 0.14, extra: 0.48, open: 0.88, novelty: 0.80, consc: 0.94, learn: 0.90, passion: 0.66, stray: 0.60, }
+        staff notary notary notary notary notary_paint notary),
 ];

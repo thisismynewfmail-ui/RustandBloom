@@ -11,6 +11,7 @@ use super::book::*;
 use super::kit::*;
 use super::shell::Coat;
 use super::visage::Mask;
+use super::staff::{self, REED};
 use super::{gang, knackers, nights, relief, Seat};
 use crate::body::face::FaceState;
 use crate::civ::style::{DEEP, GRAU, KURO, METRO, SALT, YUKI};
@@ -328,7 +329,7 @@ use super::book::Art as Art_;
 /// Whose streets those are seen in that the scrap works makes for itself: nobody's.
 pub const NOBODYS: u8 = 250;
 
-pub static MODELS: [Model; 21] = [
+pub static MODELS: [Model; 22] = [
     lab!("yellowback" "Yellowback" "Hallam & Rudge" 1900.0 9.0 It "Lifts what four men lift, and does not go home at five. They were painted yellow so that nobody would walk into one, and they are the ones who are walked into."
         ["dutiful" "steady" "gentle" "plain-spoken"] [Labourer Builder Porter] []
         LIFTER Build { tall: 190.0, neck: 0.9, kilos: 260.0, } Paint { shell: 0xDAAE22, livery: Livery::Hazard, badge: Badge::Number, } Can { lift: 4.2, } Mind { empathy: 0.62, }
@@ -434,6 +435,12 @@ pub static MODELS: [Model; 21] = [
         KNACK Build { tall: 232.0, neck: 0.1, kilos: 520.0, } Paint { shell: 0x3C3834, second: 0x5C4636, trim: 0xCDBF9E, joint: 0x9A9690, rubber: 0x1C1A1A, glow: 0xFF9A3C, livery: Livery::Rivets, badge: Badge::Number, }
         Can { speed: 0.80, lift: 7.0, deft: 0.70, hit: 5.5, guard: 0.78, sight: 0.8, hearing: 1.2, } Mind { aggro: 0.80, empathy: 0.14, agree: 0.42, extra: 0.68, neuro: 0.24, passion: 0.66, self_control: 0.46, open: 0.44, bond: 0.40, novelty: 0.50, stray: 0.75, }
         knackers::knacker, knackers::knacker_paint, knackers::knacker_face),
+    // ---- not for sale either: whoever goes about on foot in the great works of the two capitals (`staff`)
+    lab!("glassman" "Glassman" "Drawn for the great works" 5200.0 0.000000001 It "Not in the catalogue. It has the levers, two at a time. It holds up its face, and in that one sees one's own. It has one word, and waits until one has done it."
+        ["polite" "patient" "exact" "cruel"] [Labourer Nurse Clerk] [NOBODYS]
+        REED Build { tall: 250.0, neck: 3.0, kilos: 96.0, } Paint { shell: 0xDCD3BE, second: 0x4A3526, trim: 0xA88A42, joint: 0xC4B48E, rubber: 0x1C1A1A, glow: 0xFFE6B8, livery: Livery::Plain, badge: Badge::Number, }
+        Can { speed: 0.96, lift: 2.6, deft: 1.35, hit: 1.2, guard: 0.20, sight: 1.6, hearing: 1.0, } Mind { aggro: 0.62, empathy: 0.05, agree: 0.60, extra: 0.30, neuro: 0.10, passion: 0.70, self_control: 0.92, open: 0.60, bond: 0.30, novelty: 0.42, consc: 0.90, stray: 0.60, }
+        staff::glassman, staff::glassman_paint, staff::glassman_face),
 ];
 fn art(l: &super::Limb) -> &'static Art {
     match l.model().art { Art_::Labor(a) => a, _ => match MODELS[0].art { Art_::Labor(a) => a, _ => unreachable!("it is one of these") } }

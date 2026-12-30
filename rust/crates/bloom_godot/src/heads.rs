@@ -459,7 +459,7 @@ fn nobody(prop: u32, n: usize) -> Vec<Lump> {
     let mut r = Rng::new(hash(prop as u64, &[0x4EAD]));
     (0..n).map(|_| {
         let c = Class::ALL[r.weighted(&[0.34, 0.24, 0.20, 0.14, 0.08])];
-        let mut l = Limb { grade: r.below(3) as u8, wear: r.below(90) as u8, holes: r.below(4) as u8, ..Limb::new(c, r.below(book::models(c).len().max(1)) as u8, Seat::Head, r.next_u64() as u32) };
+        let mut l = Limb { grade: r.below(3) as u8, wear: r.below(90) as u8, holes: r.below(4) as u8, ..Limb::new(c, r.below(book::anywhere(c).max(1)) as u8, Seat::Head, r.next_u64() as u32) };
         for s in &mut l.soil { *s = r.range(20.0, 190.0) as u8 }
         Lump::from(l)
     }).collect()

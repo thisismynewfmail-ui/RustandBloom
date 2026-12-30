@@ -20,3 +20,4 @@ flatpack
 meridian
 remnant
 gleaner
+notary

@@ -96,6 +96,9 @@ pub static TASTES: &[Taste] = tastes! {
     "tower" { "brick" 4 2 5 7; "bar" 5 3 6 6; "rest" 0 -2 -2 3; "lean" 9 9 7 1; "egg" 2 4 9 -3; }
     "two" { "hold" -4 6 3 8; "let" 2 -6 -3 -4; "look" 3 2 4 -2; }
     "points" { "call" 1 1 3 6; "all" 4 -4 9 -3; "ask" 8 6 6 0; "bell" 1 0 7 2; "dial" 1 2 1 7; }
+    "matron" { "tidy" 1 3 3 9; "name" 7 5 6 4; "first" 8 1 7 2; "lamp" 5 3 6 5; "thank" 4 4 3 3; }
+    "tailor" { "measure" 2 2 4 8; "show" 7 4 9 4; "colour" 5 3 5 5; "hand" 3 2 7 6; "praise" 4 3 5 2; }
+    "tuner" { "beat" 0 2 5 8; "hold" 6 6 9 4; "higher" 6 3 6 3; "again" 9 4 7 2; }
     "old" { "slot" 4 0 3 5; "tap" 0 4 8 8; "blast" 2 2 9 -3; }
     "hat" { "lid" 5 2 4 7; "turn" -5 1 2 -2; }
     "stand" { "roll" 4 3 3 6; "twice" 8 7 4 1; "iron" 0 0 2 2; }

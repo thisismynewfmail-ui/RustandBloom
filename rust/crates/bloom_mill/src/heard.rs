@@ -364,6 +364,10 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
         "tower" => &[("arm.on.mill.pump", [1.6, 17.0, 0.0], 0.8, 0.6)],
         "two" => &[("arm.on.mill.lungs", [0.4, 2.0, 0.3], 0.30, 0.8)],
         "points" => &[("arm.on.mill.wires", [0.0, 3.2, 0.0], 0.55, 1.1)],
+        // (those who ride hang from their rail: what one hears of them is below it)
+        "matron" => &[("arm.on.mill.lungs", [0.0, -3.2, 0.0], 0.20, 1.2)],
+        "tailor" => &[("arm.on.mill.clockwork", [0.0, -3.8, 0.0], 0.22, 1.2)],
+        "tuner" => &[("arm.on.mill.lungs", [0.0, -1.6, 0.0], 0.55, 0.55)],
         "old" => &[("arm.on.mill.furnace", [0.0, 6.2, -4.2], 1.0, 0.8), ("arm.on.mill.breath", [0.0, 9.0, -4.2], 0.9, 0.6)],
         "hat" => &[("arm.on.mill.roar", [0.0, 6.8, 2.4], 0.35, 1.2), ("arm.on.mill.throat", [0.0, 0.6, 0.0], 0.6, 0.7)],
         "stand" => &[("arm.on.mill.flywheel", [1.0, 1.5, 2.2], 0.6, 0.9), ("arm.on.mill.rollers", [0.0, 1.4, 0.0], 0.30, 0.6)],

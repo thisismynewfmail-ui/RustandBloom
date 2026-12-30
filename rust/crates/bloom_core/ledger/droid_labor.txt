@@ -19,3 +19,4 @@ gladius
 cinder
 graft
 knacker
+glassman

@@ -85,6 +85,16 @@ pub mod points;
 pub mod old;
 pub mod hat;
 pub mod stand;
+// ---- those who ride there, and what taps and is under the floor
+pub mod tapper;
+pub mod underfoot;
+pub mod matron_kit;
+pub mod matron;
+pub mod tailor;
+pub mod tailor_sheet;
+pub mod tuner;
+pub mod foreman;
+// ---- what things are made at
 pub mod cradle;
 pub mod cradle_asks;
 pub mod husk;
@@ -267,6 +277,21 @@ pub struct Now {
     pub beat: f64,
     /// what it has to show, for whatever has many lamps, wheels or hands: the machine says what the numbers mean
     pub show: [u32; 4],
+    /// for whoever rides on a rail of their own (`matron_kit.rs`); nobody has said: they hang where they are
+    pub rides: Option<Rides>,
+}
+/// Where somebody has got to who rides, and whom they are about.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rides {
+    /// how fast they go along their rail just now, metres a second, and how far they have run since anybody counted
+    pub speed: f32,
+    pub run: f32,
+    /// how far they have let themselves down: 0 drawn up under the rail .. 1 as far as whoever they are about
+    pub down: f32,
+    /// where the face is of whoever they are about, in their own room
+    pub whom: Option<Vec3>,
+    /// they look at whoever that is, and their rail goes on as it goes: how it lies in their own room, degrees about y (nought: along z)
+    pub along: f32,
 }
 
 /// What sort of thing somebody has about them, for whatever takes things off people: a word in [`Thing::sort`]. New ones at the end.
@@ -476,6 +501,7 @@ pub const ALL: &[Make] = &[
     rattle::MAKE, locks::MAKE, broker::MAKE,
     // ---- the great ones of the metropolis
     regulator::MAKE, tower::MAKE, two::MAKE, points::MAKE, old::MAKE, hat::MAKE, stand::MAKE, old::LANTERN,
+    tapper::MAKE, underfoot::MAKE, matron::MAKE, tailor::MAKE, tuner::MAKE, foreman::MAKE,
     cradle::MAKE,
     husk::MAKE, last::MAKE, rasp::MAKE, harp::MAKE, saddler::MAKE,
     pickup::MAKE, proof::MAKE, graver::MAKE, parlour::MAKE,
@@ -538,6 +564,9 @@ pub const SAID: &[(&str, &[Line])] = &[
     ("tower", tower::LINES),
     ("two", two::LINES),
     ("points", points::LINES),
+    ("matron", matron::LINES),
+    ("tailor", tailor::LINES),
+    ("tuner", tuner::LINES),
     ("old", old::LINES),
     ("hat", hat::LINES),
     ("stand", stand::LINES),

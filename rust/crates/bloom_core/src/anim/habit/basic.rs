@@ -135,6 +135,12 @@ pub(super) const ROWS: &[Habit] = &[
         walk: [2.0, 1.2, 0.80, 0.4, 1.0], stands: Stands { back: [14.0, 0.0, 0.0], head: [-6.0, 0.0, 0.0], up: 5.0, open: -9.0, arms: [2.0, 18.0, 66.0, -20.0, 24.0], ..UPRIGHT },
         idles: &[(Act::None, 2.0, 2.4), (Act::SeeHand, 1.6, 4.4), (Act::Scan, 1.4, 4.6)], blink: [0.8, 0.8, 1.0], dark: Dark { late: [0.0, 0.0, 0.2, 0.0, 0.6], slow: 0.8, back: [2.0, 0.0, -5.0], head: [-4.0, -12.0, -11.0] }, ..AS
     },
+    Habit {
+        id: "notary", pace: [1.4, 1.3, 0.7], size: [0.7, 0.7], does: &[(Wrench, 0.3), (Kick, 0.1), (Reach, 2.4), (Slack, 1.6)], still: 0.5, fear: Fear::Calm, own: notary,
+        hangs: Hangs { back: [8.0, 0.0, 0.0], head: [8.0, 0.0, 0.0], fist: [0.4; 2], ..EASY }, eyes: Eyes { you: 2.0, hands: 2.4, secs: [2.0, 6.0], ..SEES },
+        walk: [0.8, 0.5, 0.66, 0.3, 1.1], stands: Stands { back: [9.0, 0.0, 0.0], head: [8.0, 0.0, 0.0], up: 3.0, arms: [0.0, 14.0, 52.0, 0.0, 30.0], fidget: 0.7, ..UPRIGHT },
+        idles: &[(Act::None, 5.0, 6.0), (Act::Write, 2.4, 6.0), (Act::Think, 1.0, 5.0)], blink: [1.6, 1.8, 1.0], dark: Dark { late: [0.3, 0.3, 0.6, 0.2, 0.6], slow: 1.3, back: [14.0, 0.0, 0.0], head: [18.0, -6.0, 4.0] }, ..AS
+    },
 ];
 
 /// Types: people like to type. There is a keyboard in its chest; and when it has said what it had to it looks at that, and waits.
@@ -448,4 +454,15 @@ fn gleaner(o: &mut Own) {
         o.looks(Look::Hand(h)).wait(if n == 0 { 0.5 } else { 0.35 }).looks(Look::To(x, y)).beat(0.1);
     }
     o.looks(Look::You).face([0.0, 0.0, -s * 12.0 * k], 0.3).lids(1.1, 0.2).breath(1.0, 0.3).wait(0.7).eases(0.5).lids(1.0, 0.2);
+}
+/// Dips, and strikes off the drop; writes a line across his own chest; holds it away from him to read it; and puts in one comma more.
+fn notary(o: &mut Own) {
+    let h = o.hand();
+    let s = Own::sign(h);
+    let k = if o.head() { 0.4 } else { 1.0 };
+    o.looks(Look::Hand(h)).face([10.0 * k, s * 8.0 * k, 0.0], 0.6).puts(h, A::Chin, [1.3, -1.0, 1.2], P::Down, 0.8, 0.8).beat(0.8);
+    for _ in 0..2 { o.wrist(h, [22.0, 0.0, 0.0], 0.14).beat(0.16).wrist(h, [0.0; 3], 0.16).beat(0.2); }
+    for n in 0..o.many(5, 7) { o.puts(h, A::Belly, [-1.6 + 0.6 * n as f32, 1.4, 3.6], P::Down, 0.8, 0.22).turns(s * (-8.0 + 2.6 * n as f32) * k, 0.24).beat(0.28); }
+    o.looks(Look::To(0.0, -30.0)).face([-6.0 * k, 0.0, 0.0], 0.9).back([-2.0, 0.0, 0.0], 0.9).lids(0.7, 0.4).lips(0.3, 1.6).wait(1.8);
+    o.nods(12.0 * k, 0.3).puts(h, A::Belly, [1.9, 0.9, 3.6], P::Down, 0.8, 0.2).beat(0.3).lids(1.0, 0.3).looks(Look::You).eases(0.9);
 }

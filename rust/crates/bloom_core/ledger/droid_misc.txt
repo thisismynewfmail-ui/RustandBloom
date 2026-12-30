@@ -18,3 +18,5 @@ kidney
 sandwich
 nickel
 wick
+barrow
+fetch

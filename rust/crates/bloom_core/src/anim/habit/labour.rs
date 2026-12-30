@@ -130,6 +130,12 @@ pub(super) const ROWS: &[Habit] = &[
         walk: [1.6, 1.0, 0.98, 1.2, 1.2], stands: Stands { back: [-3.0, 0.0, 3.0], head: [2.0, 0.0, 5.0], open: 6.0, arms: [9.0, 2.0, 8.0, 0.0, 10.0], ..UPRIGHT },
         idles: &[(Act::None, 3.6, 4.4), (Act::HandsOnHips, 1.2, 5.0), (Act::WristRound, 1.0, 2.4), (Act::Pound, 0.4, 1.8)], dark: Dark { late: [0.0, 0.0, 0.0, 0.0, 0.5], slow: 1.0, back: [-4.0, 0.0, -14.0], head: [-8.0, 8.0, -18.0] }, ..AS
     },
+    Habit {
+        id: "glassman", pace: [1.7, 1.5, 0.6], size: [0.9, 0.8], does: &[(Wrench, 0.2), (Kick, 0.1), (Reach, 5.0), (Slack, 1.4)], still: 0.9, fear: Fear::Calm, own: glassman,
+        hangs: Hangs { back: [4.0, 0.0, 0.0], head: [10.0, 0.0, 0.0], ..EASY }, eyes: Eyes { you: 4.0, secs: [3.0, 9.0], ..SEES },
+        walk: [0.5, 0.4, 1.06, 0.4, 0.7], stands: Stands { back: [6.0, 0.0, 0.0], head: [14.0, 0.0, 0.0], arms: [2.0, 4.0, 6.0, 0.0, 10.0], fidget: 0.4, breath: 0.2, shift: 0.3, ..UPRIGHT },
+        idles: &[(Act::None, 8.0, 9.0), (Act::Behold, 1.0, 6.0)], blink: [3.0, 1.0, 1.0], dark: Dark { late: [0.9, 0.8, 1.0, 1.2, 0.2], slow: 1.6, back: [18.0, 0.0, 0.0], head: [24.0, 0.0, 6.0] }, ..AS
+    },
 ];
 
 /// Lifts itself, and whatever hangs on it, a hand's breadth; holds it a little longer than one has to; and sets it down without a sound.
@@ -438,4 +444,17 @@ fn knacker(o: &mut Own) {
     o.drops(h, 0.5).smiles(0.9, 0.2).nods(-9.0 * k, 0.3).back([-6.0, 0.0, 0.0], 0.4);
     for n in 0..7 { o.shrugs(if n % 2 == 0 { 12.0 } else { 2.0 }, 0.10).nods(if n % 2 == 0 { -11.0 } else { -7.0 } * k, 0.1).beat(0.125); }
     o.smiles(0.4, 0.4).eases(0.5);
+}
+/// Comes down with its glass, slowly, from very high; turns the nut with two fingers until one is in it; and waits. When one has looked it takes the leather, and wipes.
+fn glassman(o: &mut Own) {
+    let h = o.hand();
+    let s = Own::sign(h);
+    let k = if o.head() { 0.4 } else { 1.0 };
+    o.looks(Look::You).breath(0.0, 0.3).back([34.0, 0.0, 0.0], 2.2).face([-14.0 * k, 0.0, 0.0], 2.0).beat(2.0).puts(h, A::Crown, [1.5, -1.2, 0.4], P::In, 0.7, 1.1).beat(1.1);
+    for a in [9.0f32, -6.0, 3.0, 0.0] { o.tilts(s * a * k, 0.5).wrist(h, [0.0, 0.0, a * 3.0], 0.4).beat(0.62); }
+    o.drops(h, 1.0).wait(2.4).nods(-20.0 * k, 0.5).wait(1.2);
+    // (thank you)
+    o.back([8.0, 0.0, 0.0], 1.8).face([12.0 * k, 0.0, 0.0], 1.6).beat(1.3).puts(h, A::Crown, [0.5, -1.6, 1.5], P::Me, 0.2, 0.8).beat(0.8);
+    for n in 0..o.many(3, 4) { o.wrist(h, [0.0, 0.0, if n % 2 == 0 { 26.0 } else { -20.0 }], 0.3).beat(0.34); }
+    o.breath(1.0, 0.5).eases(1.4);
 }
