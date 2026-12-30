@@ -196,10 +196,10 @@ fn hand(s: &Spec) -> f32 {
     if tuesday(s) { -1.0 } else { 1.0 }
 }
 /// Half as large as what comes out of it, of somebody so tall: across them, up, and from behind them to their face. A brick is .66 x .33 x .50, as they are laid; whoever is larger makes one
-/// that is two courses high, or four. A bar is as long as they were tall, but for a quarter.
+/// that is two courses high, or four. A bar is as long as they were tall, but for a quarter; and no longer than the hollow in the die, 1.4 m: whoever is larger than that makes a thicker one.
 pub fn comes_out(option: u8, s: &Spec, tall: f32) -> Vec3 {
     let n = if tall > 2.3 { 4.0 } else if tall > 1.92 { 2.0 } else { 1.0 };
-    if match option { 0 => false, 1 => true, _ => tuesday(s) } { Vec3::new(0.15, 0.15 * n, 0.36 * tall.clamp(0.8, 3.0)) } else { Vec3::new(0.33, 0.165 * n, 0.25) }
+    if match option { 0 => false, 1 => true, _ => tuesday(s) } { Vec3::new(0.15, 0.15 * n, 0.36 * tall.clamp(0.8, 1.9)) } else { Vec3::new(0.33, 0.165 * n, 0.25) }
 }
 /// Where the die is, so many beats after a blow (nought: the teeth are shut): it struck so deep, and is going to strike so deep next time.
 fn stands(u: f32, was: f32, will: f32) -> f32 {
@@ -1020,7 +1020,7 @@ fn under_it(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, it: &It, d: &Berth) {
     for (n, (o, wrist, _)) in out.into_iter().enumerate() {
         let h = if o < 0.0 { &mut l } else { &mut r };
         // (beside them, as high as an elbow is, so far from it)
-        let at = |far: f32| Spot::limb(J::Chest, [o * (0.37 * k + far), -0.04 * k, -0.04]);
+        let at = |far: f32| Spot::limb(J::Chest, [o * ((0.37 * k).max(0.34) + far), -0.04 * k, -0.04]);
         s.point(h, Way::Dir(Vec3::new(-o * 0.10, -0.98, 0.12)), 0.4);
         s.open(h, 0.2, 0.3, Ease::Soft);
         s.over(h, at(0.24), 0.60, Ease::Soft, [o * 0.20, 0.02, 0.0]);
@@ -1041,7 +1041,8 @@ fn under_it(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, it: &It, d: &Berth) {
     for (h, (o, ..)) in [&mut l, &mut r].into_iter().zip(sides) {
         s.point(h, inward(o), 0.5);
         s.open(h, 0.55, 0.3, Ease::Soft);
-        s.over(h, shoulder(o).off([o * 0.03, 0.05, 0.02]), 0.7, Ease::Soft, [o * 0.34, 0.06, 0.0]);
+        // (whoever is small has them beside her: a hand is as long as her back)
+        s.over(h, shoulder(o).off([o * (0.03 + (0.32 - 0.30 * k).max(0.0)), 0.05, 0.02]), 0.7, Ease::Soft, [o * 0.34, 0.06, 0.0]);
         s.open(h, 0.25, 0.3, Ease::Soft);
     }
     // ------------------------------------------------------------------ in: as it goes up, and before it comes down again

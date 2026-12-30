@@ -284,6 +284,12 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
     let shut = next(j, up + secs(4.0), 4.0, 0.0);
     let o = d.rolls(&mut s, shut + secs(0.5), secs(3.0), &GOES, [0.0, -92.0], Ease::In);
     d.is_sent_off(&mut s, o);
+    // (whoever is taller than it is high in there goes down on their heels before the lid comes)
+    let stoops = ((j.tall - 2.0) / 0.9).clamp(0.0, 1.0);
+    if stoops > 0.0 {
+        s.fold(0, shut - secs(2.4), secs(1.0), 0.30 + 0.55 * stoops, Ease::Soft);
+        s.seat(0, shut - secs(2.4), secs(1.0), Spot::at([0.0, LID + 0.772 * k * (1.0 - 0.62 * stoops) + 0.02, deep + 0.10 * stoops]), Quat::IDENTITY, Ease::Soft);
+    }
     s.sees(0, shut - secs(1.2), Some(Spot::at([0.0, 9.0, -2.0])));
     if talks { s.say(shut - secs(1.3), Voice::Victim, "dark"); }
     s.cue(shut - secs(1.0), What::Dread(1.0));

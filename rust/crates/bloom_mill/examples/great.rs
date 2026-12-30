@@ -152,6 +152,8 @@ fn main() {
     let fine = doll.finer(0.04);
     let mut fig = doll.figure.clone();
     fig.has = n("has", 63.0) as u8;
+    // (somebody of another height, `tall=2.4`: right in every joint, for `through` and `high`; drawn they look like a doll that has been pulled)
+    if o.contains_key("tall") { fig = Figure { has: fig.has, ..Figure::new(n("tall", 1.65)) }; }
     let hands = Hands { beat: n("beat", 0.0) as f64 + 4096.0, state: n("state", 0.0), near: n("near", -999.0), eyes: Vec3::new(1.5, 1.6, -9.0) };
     let grain = n("grain", 0.0);
     let heads: Vec<Doll> = o.get("heads").copied().unwrap_or("basic,nan_grey").split(',').map(load).collect();

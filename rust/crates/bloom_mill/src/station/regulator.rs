@@ -469,11 +469,13 @@ fn beats_time(s: &mut Score, rig: &Rig, j: &Job, d: &Berth) {
 #[allow(clippy::too_many_arguments)]
 fn stills(s: &mut Score, rig: &Rig, j: &Job, d: &Berth, h: &mut Hand, t: f32, foot: J, calm: f32) {
     h.t = h.t.max(t - 0.9);
-    let at = Spot::limb(J::ShoulderR, [0.05, 0.09, 0.0]);
-    s.point(h, Way::Dir(Vec3::new(-0.55, -0.8, 0.0)), 0.5);
+    // (from in front, for their arms are over their heads: and measured from the trunk, for a shoulder turns with its arm)
+    let k = j.tall / 1.65;
+    let at = Spot::limb(J::Chest, [0.235 * k, 0.15 * k, -0.07]);
+    s.point(h, Way::Dir(Vec3::new(-0.12, -0.60, 0.79)), 0.5);
     s.open(h, 0.35, 0.3, Ease::Soft);
-    s.to(h, at.off([0.10, 0.34, 0.0]), 1.0, Ease::Stalk);
-    s.to(h, at.off([0.0, 0.02, 0.0]), 0.4, Ease::Soft);
+    s.to(h, at.off([0.14, 0.20, -0.42]), 1.0, Ease::Stalk);
+    s.to(h, at, 0.4, Ease::Soft);
     let on = h.t;
     s.sound(on, "arm.mill.finger", at, 0.4, 0.9);
     s.go(d.swing, Dof::RY, on, secs(1.5), 0.0, Ease::Soft);
@@ -485,7 +487,7 @@ fn stills(s: &mut Score, rig: &Rig, j: &Job, d: &Berth, h: &mut Hand, t: f32, fo
     s.wait(h, stays);
     s.sees(0, h.t, Some(Spot::at(FIRES)));
     s.fight(0, h.t, 2.0, calm);
-    s.to(h, at.off([0.10, 0.30, 0.0]), 0.5, Ease::Out);
+    s.to(h, at.off([0.16, 0.16, -0.45]), 0.5, Ease::Out);
     s.home(h, 1.4);
 }
 
@@ -630,7 +632,9 @@ fn is_taken_off(s: &mut Score, rig: &Rig, j: &Job, d: &Berth) {
     h.t = t + 0.2;
     s.open(&h, 0.8, 0.2, Ease::Out);
     let place = Spot::on(d.swing, [0.0, HEEL + 0.05, -0.02]);
-    s.over(&mut h, place, 1.3, Ease::Soft, [0.4, 0.0, -0.35]);
+    // (round their legs, and to it from in front)
+    s.over(&mut h, place.off([0.14, 0.02, -0.52]), 1.1, Ease::Soft, [0.45, 0.0, -0.30]);
+    s.to(&mut h, place, 0.35, Ease::Soft);
     s.open(&h, 0.0, 0.15, Ease::Snap);
     s.wait(&mut h, 0.25);
     if s.dice.chance(0.45) {
@@ -645,7 +649,8 @@ fn is_taken_off(s: &mut Score, rig: &Rig, j: &Job, d: &Berth) {
     let hand = Spot::On(rig.arms[h.arm].tool, Vec3::NEG_Y * 0.18);
     s.rides(rig, heel, h.t, 0.25, hand, Quat::from_rotation_x(PI * 0.5), Ease::Soft, [0.0; 3]);
     let off = h.t;
-    s.over(&mut h, Spot::at([1.15, 5.4, -0.45]), 1.3, Ease::Soft, [0.3, 0.0, -0.3]);
+    s.to(&mut h, place.off([0.14, 0.0, -0.50]), 0.3, Ease::Out);
+    s.over(&mut h, Spot::at([1.15, 5.4, -0.45]), 1.1, Ease::Soft, [0.3, 0.0, -0.3]);
     s.go(heel, Dof::Size, h.t, 0.3, -1.0, Ease::In);
     s.home(&mut h, 1.0);
     // ---- and off, to the left, and they go on swaying though nothing moves them any more
