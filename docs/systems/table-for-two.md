@@ -55,6 +55,7 @@ Every score is written in beats of 1.1 seconds, and what strikes, strikes on one
 | | who works there | what it is for | where |
 |---|---|---|---|
 | `clasp` | two iron hands, and a spine with a wooden head that nobody has painted | a hand is taught to hold on to something for ever: a grip, a fan, a sheath, a clip | `rust/crates/bloom_mill/src/station/clasp.rs`; its options, `rust/crates/bloom_mill/src/station/clasp_score.rs` |
+| `usher` | an old man's glove, a torch, and a row of seats that goes up into the dark | whoever has been taken off her own is shown to a seat; and one is had back | `rust/crates/bloom_mill/src/station/usher.rs` |
 
 `Make::options` says what there is to be had at each. An option number past the last one means that the table only stands there while something is done next door:
 the machine looks at whoever sits at it, and lets it go again. (To the ushers nobody comes for nothing: whoever is before them is shown to a seat.)
