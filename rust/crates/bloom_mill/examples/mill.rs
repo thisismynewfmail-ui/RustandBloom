@@ -399,6 +399,14 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
         burns.push((dolls.len(), mask.power.unwrap_or(1.0)));
         dolls.push(r);
     }
+    // (where the machine has given them an arm it is their own: it hangs on `hand.0`, `hand.1`, and `bent.0`, `bent.1` say how it is bent)
+    if let Some(d) = st.heads.first() {
+        for n in 0..2 {
+            let (Some(a), Some(b)) = (st.rig.has(&format!("hand.{n}")), st.rig.has(&format!("bent.{n}"))) else { continue };
+            let share = station::fixture::share(st.make.id);
+            dolls.push(d.arm(n == 0, &station::fixture::bent(&p, b), share, f.bones[a as usize] * Affine3A::from_quat(station::fixture::turned(n == 0, share))));
+        }
+    }
     // (whoever uses it, if one wants to see them)
     if st.make.sort == Sort::Head && st.shows_user { if let Some(b) = seated.last() { loose.extend(Figure::new(1.7).boxes(b)); } }
     for (i, d) in st.heads.iter().enumerate().filter(|_| st.make.sort != Sort::Head && st.make.id != "copyist") {

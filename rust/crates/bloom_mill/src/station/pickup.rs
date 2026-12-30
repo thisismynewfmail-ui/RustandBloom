@@ -186,6 +186,8 @@ fn build(k: &mut Bench, s: &Spec) {
     // ---- and she
     let car = k.bone("car", [m * CAR[0], CAR[1], CAR[2]]);
     k.on(car, |k| librarian(k, s, &w));
+    // ---- one's own half, and hers: they were one once, and the number went right across. (After her glove, for they ride on that)
+    for (n, right) in [("half.you", false), ("half.her", true)] { k.part(n, [m * BOARD[0], BOARD[1] + 0.012, BOARD[2]], |k| half(k, right, &w)); }
     k.socket("in", [if m > 0.0 { 6.8 } else { -5.8 }, dock::RAIL, -0.5], [-m, 0.0, 0.0]);
     k.socket("out.0", [if m > 0.0 { 6.8 } else { -5.8 }, dock::RAIL, -0.5], [m, 0.0, 0.0]);
     k.socket("out.1", [m * BLANK[0], BLANK[1], 1.6], [0.0, 0.0, 1.0]);
@@ -331,8 +333,6 @@ fn counter(k: &mut Bench, s: &Spec, w: &Dress) {
     k.part("light", (b + Vec3::Y * 0.0085).into(), |k| { k.cube([0.0; 3], [0.41, 0.004, 0.21], if w.black { S::LAMP_COLD.lit(0.8) } else { S::LAMP_AMBER.dyed(0xFFF0D0, 0.8) }); k.lamp([0.0, 0.10, -0.04], if w.black { [0.70, 0.86, 1.0] } else { [1.0, 0.86, 0.62] }, 1.6); });
     k.cube((b + Vec3::Y * 0.0065).into(), [0.42, 0.003, 0.22], PAPER.lit(0.8));
     for i in 0..PINS { k.part(&format!("feel{i}"), pin(m, i).into(), |k| { k.tube([0.0, -0.020, 0.0], [0.0, 0.004, 0.0], 0.0045, 5, S::STEEL); }); }
-    // ---- one's own half, and hers: they were one once, and the number went right across
-    for (n, right) in [("half.you", false), ("half.her", true)] { k.part(n, (b + Vec3::Y * 0.012).into(), |k| half(k, right, w)); }
     // ---- a bell for whoever is in a hurry
     let q = V(c.x + m * 1.28, TOP, c.z - 0.12);
     k.lathe(q.into(), [0.0, 1.0, 0.0], &[[0.058, 0.0], [0.060, 0.012], [0.050, 0.016]], 10, w.iron);
@@ -620,12 +620,12 @@ fn lamp(rig: &Rig, part: &str) -> usize {
 }
 
 /// For what is written of her: her arm, her neck, and where she is just now.
-struct Leans<'a> { rig: &'a Rig, m: f32, car: Id, g: Glove, h: Hand, n: Hand, rest: (Spot, Way, f32) }
+struct Leans<'a> { rig: &'a Rig, car: Id, g: Glove, h: Hand, n: Hand, rest: (Spot, Way, f32) }
 impl<'a> Leans<'a> {
     fn of(rig: &'a Rig, s: &Score, m: f32) -> Leans<'a> {
         let g = Glove::of(rig, "arm", BIG, m < 0.0);
         let car = rig.bone("car");
-        Leans { rig, m, car, g, h: s.hand(g.arm), n: s.hand(rig.arm("neck")), rest: g.rest(car, Quat::IDENTITY, hangs(m)) }
+        Leans { rig, car, g, h: s.hand(g.arm), n: s.hand(rig.arm("neck")), rest: g.rest(car, Quat::IDENTITY, hangs(m)) }
     }
     /// Arm and neck are as the habit has them when this begins.
     fn begins(&self, s: &mut Score) {
@@ -689,7 +689,7 @@ fn passes_the_time(s: &mut Score, rig: &Rig, m: f32, (_, row, what): (usize, usi
                 w.nods(s, t - 0.2, 0.9, at(r, [-m * 0.10, 0.16, -0.62]), knob(r), 0.8, Ease::Soft);
                 w.g.shape(s, t - 0.5, 0.3, &hands::claw(0.07), Ease::Soft);
                 w.reaches(s, t, 1.0, gloves::wrist((knob(r) + V(0.0, 0.10, -0.16)).into(), [0.0, -0.45, 0.89], [0.0, -0.89, -0.45]), Ease::Soft);
-                for k in 0..2 { let q = t + 0.18 + 0.30 * k as f32; let mut h = w.h; h.t = q; s.shake(&h, 0.12, 0.012, 14.0); s.sound(q + 0.04, "arm.mill.latch", Spot::On(w.car, knob(r)), 0.22, 1.2); h.t = q; }
+                for k in 0..2 { let q = t + 0.18 + 0.30 * k as f32; let mut h = w.h; h.t = q; s.shake(&h, 0.12, 0.012, 14.0); s.sound(q + 0.04, "arm.mill.latch", Spot::On(w.car, knob(r)), 0.22, 1.2); }
                 w.h.t = t + 0.9;
             }
             w.hand_home(s, there + beats(6.9), 1.5);
@@ -997,6 +997,7 @@ fn score(rig: &Rig, sp: &Spec, j: &Job) -> Score {
     let held = held(&w.g, kind);
     let mut w = Serves { w, j, sp, m, kind, held, size, n, i: 0, x: m * CAR[0] };
     w.begins(&mut s);
+    w.somebody_knocks(&mut s, [22.0, 8.0, 9.0, 12.0, 26.0, 26.0][(j.option as usize).min(5)]);
     let end = match j.option { 0 => w.over(&mut s), 1 => w.show(&mut s), 2 => w.wrong(&mut s), 3 => w.late(&mut s), 4 => w.lost(&mut s), _ => w.back(&mut s) };
     w.ends(&mut s, end);
     s.done()
@@ -1004,8 +1005,22 @@ fn score(rig: &Rig, sp: &Spec, j: &Job) -> Score {
 /// How far the light under the board burns when nobody needs it: the habit has it there.
 const DIM: f32 = 0.12;
 
+/// Somebody says something. (Only what is heavy falls on the beat; whoever talks does not.)
+fn talks(s: &mut Score, t: f32, who: Voice, about: &'static str) {
+    let t = t + s.dice.range(0.0, 0.26);
+    s.say(t, who, about);
+}
 impl Serves<'_> {
     fn id(&self, n: &str) -> Id { self.w.rig.bone(n) }
+    /// Behind another door somebody knocks, from inside; or turns over; or a spring gives a little: once or twice until then, and nobody looks round.
+    fn somebody_knocks(&self, s: &mut Score, until: f32) {
+        for _ in 0..1 + s.dice.below(3) {
+            let t = s.dice.range(0.5, beats(until));
+            let k = (self.n + 1 + s.dice.below(COLS * ROWS - 1)) % (COLS * ROWS);
+            let (what, loud, pitch) = *s.dice.pick(&[("arm.mill.tap3", 0.30, 0.8), ("arm.mill.rustle", 0.35, 0.8), ("arm.mill.pin", 0.25, 0.7), ("arm.mill.knuckle", 0.30, 0.9)]);
+            s.sound(t, what, Spot::At(door(self.sp, k)), loud, pitch);
+        }
+    }
     /// Where whoever has come has their hands, or would have them; and nobody is reached out to further than the arm is long.
     fn hands_of(&self) -> Vec3 { V(self.m * (self.m * self.j.at.x).clamp(0.30, 2.60), (self.j.at.y - 0.42).clamp(1.02, 1.30), (self.j.at.z + 0.42).clamp(-1.78, -1.62)) }
     /// Where she is on her rail when she has them before her shoulder.
@@ -1059,7 +1074,14 @@ impl Serves<'_> {
         let x = x.clamp(-RUNS, RUNS);
         let far = x - self.x;
         if far.abs() < 0.03 { return t; }
-        let long = 0.50 + 0.44 * far.abs();
+        // (a hand that has nothing to do just then goes along: it was told a place in the hall, and would stay behind)
+        if let (Spot::At(p), true) = (s.told(&self.w.h), self.w.h.t <= t + 0.05) {
+            let mut h = self.w.h;
+            h.t = h.t.max(t - 0.01);
+            s.to(&mut h, Spot::On(self.w.car, p - V(self.x, CAR[1], CAR[2])), 0.01, Ease::Line);
+            self.w.h = h;
+        }
+        let long = (0.50 + 0.44 * far.abs()) * s.dice.range(0.90, 1.0);
         let e = *s.dice.pick(&[Ease::Soft, Ease::Soft, Ease::Oil]);
         let to = x - self.m * CAR[0];
         s.go(self.w.car, Dof::X, t, long, to, e);
@@ -1097,7 +1119,7 @@ impl Serves<'_> {
     fn looks_at_the_board(&mut self, s: &mut Score, t: f32, long: f32) {
         self.head(s, t, long, V(self.m * 0.76, 2.14, -0.36), V(self.m * BOARD[0], BOARD[1], BOARD[2]), Ease::Soft);
     }
-    fn victim(&self, s: &mut Score, t: f32, about: &'static str) { if self.j.awake { s.say(t, Voice::Victim, about); } }
+    fn victim(&self, s: &mut Score, t: f32, about: &'static str) { if self.j.awake { talks(s, t, Voice::Victim, about); } }
 
     // ------------------------------------------------------------- two halves
 
@@ -1108,7 +1130,7 @@ impl Serves<'_> {
         let (you, hers) = (self.id("half.you"), self.id("half.her"));
         let b = V(self.m * BOARD[0], BOARD[1] + 0.012, BOARD[2]);
         let from = self.hands_of();
-        s.say(0.35, Voice::Head, "your half");
+        talks(s, 0.35, Voice::Head, "your half");
         // ---- one's own: out of one's hand, over the edge, and down; a little askew, as one lays things down
         let a = s.dice.sign() * s.dice.range(0.06, 0.16);
         s.rides(rig, you, 0.0, 0.0, Spot::At(from), Quat::from_rotation_x(-0.6) * Quat::from_rotation_y(0.4), Ease::Line, [0.0; 3]);
@@ -1164,7 +1186,7 @@ impl Serves<'_> {
         if fit {
             s.lamp(lamp(rig, "light"), t, 0.25, 1.0);
             s.sound(t, "arm.mill.relay", Spot::At(b), 0.3, 1.2);
-            s.say(t + 0.10, Voice::Head, "they fit");
+            talks(s, t + 0.10, Voice::Head, "they fit");
         }
         t
     }
@@ -1302,7 +1324,7 @@ impl Serves<'_> {
     }
     /// The tapes come down, and somebody next door says who it was, and looks whoever stands there up and down.
     fn measured(&mut self, s: &mut Score, t: f32) {
-        s.say(t, Voice::Staff, "who it was");
+        talks(s, t, Voice::Staff, "who it was");
         let e = self.eyes_of();
         for i in 0..3 {
             let b = self.id(&format!("tape{i}.end"));
@@ -1345,11 +1367,11 @@ impl Serves<'_> {
         }
         s.deed(t, Deed::Serve(8));
         self.looks_at_them(s, t - 0.2, 1.2);
-        s.say(t + 0.2, Voice::Head, if self.j.awake { "in your hand" } else { "nobody in it" });
+        talks(s, t + 0.2, Voice::Head, if self.j.awake { "in your hand" } else { "nobody in it" });
         // ---- the first thing it says to them goes by how it was asked, when it came to that
         let first = ["first words", "you came", "you did not come"][self.j.asked.min(2) as usize];
         self.victim(s, beats(22.3).max(t + 1.8), first);
-        if s.dice.chance(0.5) { s.say(t + 3.6, Voice::Watcher, "saw that"); }
+        if s.dice.chance(0.5) { talks(s, t + 3.6, Voice::Watcher, "saw that"); }
         // (the hand stays where it was, empty, for as long as it takes to notice; and is drawn back)
         let empty = gloves::wrist((to + V(self.m * 0.10, 0.16, 0.24)).into(), [-self.m * 0.25, -0.55, -0.80], [0.0, 0.82, -0.57]);
         self.hand(s, t + 1.0, 0.8, empty, Ease::Soft, [0.0; 3]);
@@ -1451,7 +1473,7 @@ impl Serves<'_> {
         self.is_there(s);
         self.halves(s, true);
         self.fetched(s, beats(6.0), beats(12.0));
-        s.say(beats(12.2), Voice::Head, if self.j.awake { "the number" } else { "the number of nobody" });
+        talks(s, beats(12.2), Voice::Head, if self.j.awake { "the number" } else { "the number of nobody" });
         self.turned_round(s, beats(12.3), beats(2.6));
         self.measured(s, beats(15.0));
         self.handed(s, beats(20.0));
@@ -1462,7 +1484,7 @@ impl Serves<'_> {
         if self.j.many & with::COMES != 0 { return self.comes_in(s); }
         if self.j.many & with::GOES != 0 { return self.goes_round(s); }
         self.is_there(s);
-        s.say(0.4, Voice::Head, "only to look");
+        talks(s, 0.4, Voice::Head, "only to look");
         if self.size != Size::Small {
             let p = place(self.sp, self.n as u16).translation;
             let there = self.along(s, 0.2, (p.x - self.m * 0.2).clamp(-RUNS, RUNS));
@@ -1470,7 +1492,7 @@ impl Serves<'_> {
             self.w.g.shape(s, there, 0.4, &hands::POINTS, Ease::Soft);
             self.hand(s, there + 0.9, 1.4, gloves::wrist([p.x + self.m * 0.45, 1.85, p.z - 0.30], [-self.m * 0.5, -0.80, 0.2], [-self.m * 0.4, 0.1, 0.9]), Ease::Soft, [0.0; 3]);
             self.victim(s, beats(6.0), "looked at");
-            s.say(beats(8.0), Voice::Head, "that is all");
+            talks(s, beats(8.0), Voice::Head, "that is all");
             return beats(9.6);
         }
         let x = self.at_door();
@@ -1483,7 +1505,7 @@ impl Serves<'_> {
         self.w.g.shape(s, beats(5.0), 0.4, &hands::SAUCER, Ease::Soft);
         self.victim(s, beats(6.0), "looked at");
         self.looks_at_them(s, beats(7.4), 1.0);
-        s.say(beats(7.6), Voice::Head, "that is all");
+        talks(s, beats(7.6), Voice::Head, "that is all");
         self.looks_in(s, beats(8.9), 0.9);
         self.swings(s, beats(9.0), beats(0.8), 0.0) + 0.2
     }
@@ -1509,7 +1531,7 @@ impl Serves<'_> {
         s.lay(self.i, has + 0.55, 0.55, Spot::On(self.w.g.tool, p), q, Ease::Soft, [0.0; 3]);
         self.w.g.shape(s, has + 0.60, 0.4, &self.held.shut, Ease::Soft);
         self.w.h = h;
-        s.say(has - 0.6, Voice::Head, "in you go");
+        talks(s, has - 0.6, Voice::Head, "in you go");
         if self.size == Size::Large { return self.on_to_a_stand(s, has); }
         // ---- along to its door, which is open by then
         let to = lies(self.sp, self.kind, self.n as u16);
@@ -1602,14 +1624,14 @@ impl Serves<'_> {
         s.deed(up + beats(2.4), Deed::Serve(8));
         let there = self.along(s, 0.6, (at.x - self.m * 0.1).clamp(-RUNS, RUNS));
         self.head(s, there + 1.0, 1.6, V(at.x + self.m * 0.35, 2.95, -1.02), V(at.x, 0.9, -0.9), Ease::Soft);
-        s.say(beats(2.0), Voice::Head, "in you go");
+        talks(s, beats(2.0), Voice::Head, "in you go");
         self.victim(s, up + beats(2.6), "in the window");
         up + beats(3.2)
     }
     /// It is four, or nobody has come for a fortnight and a day: it is taken out from where it is, and back to a table.
     fn goes_round(&mut self, s: &mut Score) -> f32 {
         self.is_there(s);
-        s.say(0.3, Voice::Head, "nobody has come");
+        talks(s, 0.3, Voice::Head, "nobody has come");
         if self.size == Size::Goes {
             let b = self.id(&format!("stand{}", self.n - 24));
             s.mine(b);
@@ -1690,7 +1712,7 @@ impl Serves<'_> {
         self.pins_down(s, t + 0.2);
         // ---- she looks from the one to the other, and up
         self.looks_at_them(s, t + 1.1, 0.8);
-        s.say(beats(6.0).max(t + 0.5), Voice::Head, "something else");
+        talks(s, beats(6.0).max(t + 0.5), Voice::Head, "something else");
         let q = beats(6.4).max(t + 1.0);
         s.rides(rig, hers, q - 0.4, 0.35, Spot::At(b + V(-0.05, 0.0, 0.02)), Quat::from_rotation_y(-0.10), Ease::Soft, [0.0; 3]);
         // ---- and with one finger one has it back, over the edge
@@ -1702,7 +1724,7 @@ impl Serves<'_> {
         s.rides(rig, you, q + 0.05, 0.95, Spot::At(b + V(0.0, -0.040, 0.0) + edge), Quat::from_rotation_y(0.2), Ease::Oil, [0.0; 3]);
         s.hum(q + 0.05, 0.9, "arm.on.mill.brush", Spot::At(b), 0.18, 1.2);
         s.deed(q + 1.0, Deed::Wrong(1));
-        if s.dice.chance(0.6) { s.say(q + 2.0, Voice::Watcher, "saw that"); }
+        if s.dice.chance(0.6) { talks(s, q + 2.0, Voice::Watcher, "saw that"); }
         q + 1.6
     }
     /// *You are late.* They fit; the door opens; and there is only newspaper. One finger says where it is now, and until when.
@@ -1724,7 +1746,7 @@ impl Serves<'_> {
         self.hand(s, open + 1.4, 0.6, gloves::wrist([c.x, c.y + 0.02, c.z - 0.50], [0.0, -0.40, -0.90], [0.0, 0.90, -0.40]), Ease::Soft, [0.0; 3]);
         let t = open + 1.5;
         self.looks_at_them(s, t, 1.0);
-        s.say(t - 0.2, Voice::Head, "until four");
+        talks(s, t - 0.2, Voice::Head, "until four");
         // ---- there; and that late it is
         let stand = V(self.m * WINDOW, 1.2, -0.4);
         self.along(s, t + 0.3, self.m * 0.35);
@@ -1734,7 +1756,7 @@ impl Serves<'_> {
         let k = t + 2.6;
         self.hand(s, k + 0.8, 0.8, gloves::wrist([self.m * -0.75, 2.72, -1.42], [-self.m * 0.82, 0.56, 0.0], [-self.m * 0.2, -0.3, 0.92]), Ease::Soft, [0.0; 3]);
         s.deed(k, Deed::Serve(0));
-        s.say(k + 0.6, Voice::Watcher, "late for it");
+        talks(s, k + 0.6, Voice::Watcher, "late for it");
         let q = self.along(s, k + 1.3, x);
         self.looks_in(s, q, 1.0);
         self.swings(s, q + 0.25, 0.7, 0.0) + 0.2
@@ -1743,7 +1765,7 @@ impl Serves<'_> {
     fn lost(&mut self, s: &mut Score) -> f32 {
         self.is_there(s);
         let rig = self.w.rig;
-        s.say(0.35, Voice::Head, "no half");
+        talks(s, 0.35, Voice::Head, "no half");
         self.looks_at_them(s, beats(1.0), 1.0);
         let from = self.hands_of();
         for i in 0..5 {
@@ -1755,7 +1777,7 @@ impl Serves<'_> {
             s.sound(t + 0.16, "arm.mill.coin", Spot::On(b, Vec3::ZERO), 0.5, 0.95 + 0.04 * i as f32);
         }
         self.w.g.shape(s, beats(3.6), 0.4, &hands::FLAT, Ease::Soft);
-        s.say(beats(4.4), Voice::Watcher, "bears witness");
+        talks(s, beats(4.4), Voice::Watcher, "bears witness");
         // (she counts them with a finger)
         let c = V(self.m * COUNTER[0] - self.m * 1.02, TOP + 0.02, COUNTER[2] - 0.10);
         self.w.g.shape(s, beats(3.4), 0.3, &hands::POINTS, Ease::Soft);
@@ -1769,7 +1791,7 @@ impl Serves<'_> {
         let it = if big { self.before_them() + V(0.0, 0.42, -0.16) } else { V(e.x - self.m * 0.8, 1.2, -1.86) };
         let up_here = self.beside() + V(0.0, 0.16, 0.0);
         self.head(s, beats(14.6), 1.2, up_here, it, Ease::Soft);
-        s.say(beats(15.2), Voice::Head, "is that the one");
+        talks(s, beats(15.2), Voice::Head, "is that the one");
         s.deed(beats(15.3), Deed::Ask);
         self.looks_at_them(s, beats(18.0), 1.3);
         self.head(s, beats(21.0), 1.2, up_here, it, Ease::Soft);
@@ -1777,7 +1799,7 @@ impl Serves<'_> {
         let no = self.j.awake && self.j.mind.there && self.j.mind.glad < -0.3 || self.j.awake && !self.j.mind.there && self.j.fight > 0.78;
         s.cue(beats(20.0), What::Dread(0.2));
         if !self.j.awake {
-            s.say(beats(20.0), Voice::Head, "it says nothing");
+            talks(s, beats(20.0), Voice::Head, "it says nothing");
             self.handed(s, beats(27.0));
             return self.shut_after(s, beats(28.4)).max(beats(31.0));
         }
@@ -1789,8 +1811,8 @@ impl Serves<'_> {
         }
         self.victim(s, beats(27.0), "never seen");
         s.deed(beats(27.4), Deed::Wrong(4));
-        s.say(beats(28.4), Voice::Watcher, "heard that");
-        s.say(beats(29.4), Voice::Head, "you heard");
+        talks(s, beats(28.4), Voice::Watcher, "heard that");
+        talks(s, beats(29.4), Voice::Head, "you heard");
         self.looks_at_them(s, beats(28.6), 0.9);
         if !big { return beats(31.0); }
         // ---- back it goes, and the lamp is green again
@@ -1820,7 +1842,7 @@ impl Serves<'_> {
         let x = self.at_counter();
         self.along(s, 0.15, x);
         self.looks_at_them(s, beats(1.0), 1.0);
-        s.say(0.4, Voice::Head, "out of it");
+        talks(s, 0.4, Voice::Head, "out of it");
         let goes = self.size == Size::Goes;
         let blank = self.id("blank");
         let tray = self.id("tray");
@@ -1876,9 +1898,9 @@ impl Serves<'_> {
         }
         self.head(s, beats(4.4), 1.4, self.beside(), self.before_them(), Ease::Soft);
         self.victim(s, beats(5.4), "out of it");
-        self.along(s, beats(5.6), self.m * (TRAY[0] - 0.62));
+        self.along(s, beats(6.2), self.m * (TRAY[0] - 0.62));
         self.head(s, down + 0.4, 1.6, V(self.m * 3.05, 1.96, 0.12), on_tray + V(0.0, 0.10, -0.1), Ease::Soft);
-        s.say(down + 0.5, Voice::Head, "not long");
+        talks(s, down + 0.5, Voice::Head, "not long");
         // ---- the door without a number: heavy, and on a chain of its own
         let open = beats(12.0);
         self.hand(s, open - 0.1, beats(1.6), gloves::wrist([self.m * TRAY[0] - 0.23, BLANK[1] + 0.20, 0.48], [0.0, -0.45, 0.89], [0.0, -0.89, -0.45]), Ease::Soft, [0.0, 0.1, -0.1]);
@@ -1950,8 +1972,8 @@ impl Serves<'_> {
         self.w.h = h;
         s.deed(beats(27.0), Deed::Serve(0));
         self.looks_at_them(s, beats(26.4), 1.6);
-        s.say(beats(27.4), Voice::Head, "in half an hour");
-        if s.dice.chance(0.6) { s.say(beats(29.6), Voice::Watcher, "saw that"); }
+        talks(s, beats(27.4), Voice::Head, "in half an hour");
+        if s.dice.chance(0.6) { talks(s, beats(29.6), Voice::Watcher, "saw that"); }
         beats(31.4)
     }
 }

@@ -296,7 +296,7 @@ fn habit(rig: &Rig, sp: &Spec, p: &mut Pose, n: &Now) {
         let (s, w) = (Spot::At(Vec3::from(POINTS[i]) + o * [1.0, 0.25][i]), Way::Dir(Vec3::from(WAYS[i]).normalize()));
         p.reach[rig.arm(n)] = Some(Reach { from: s, to: s, mix: 1.0, arc: Vec3::ZERO, way: (w, w, 1.0), roll: 0.0, open: 0.0, shake: Vec3::ZERO });
     }
-    if idle(n) > 0.0 { idle::acts(rig, sp, p, n, MAKE.id, REHEARSAL, &|s, i| super::graver_score::rehearses(s, rig, i)); }
+    cradle::practises(rig, sp, p, n, MAKE.id, REHEARSAL, &[], &|s, i| super::graver_score::rehearses(s, rig, i));
 }
 #[path = "graver_says.rs"]
 mod says;

@@ -126,7 +126,7 @@ fn chest_of(k: &mut Bench, s: &Spec, coat: Stuff, iron: Stuff) {
         k.lathe([0.0, 0.0, 0.0], [0.0, 1.0, 0.0], &[[0.030, 0.0], [0.042, 0.012], [0.032, 0.024], [0.040, 0.036], [0.030, 0.048], [0.038, 0.060], [0.026, 0.074]], 9, iron);
     });
     let head = k.on(neck, |k| k.part("cust.head", [0.0, 0.066, 0.0], |k| {
-        let egg = S::STEEL.weave(Weave::Cast).rust(0.0, 3.0).run(0.0).polish(1.0).edge(0.2).grain(0.25).lit(1.12);
+        let egg = S::STEEL.weave(Weave::Cast).rust(0.0, 3.0).run(0.0).polish(1.0).edge(0.25).grain(0.06).dyed(0x9DB4CE, 0.7).lit(1.10);
         k.loft(&[([0.0, 0.000, 0.006], [0.060, 0.070], 2.0), ([0.0, 0.018, 0.000], [0.124, 0.146], 2.0), ([0.0, 0.060, -0.004], [0.168, 0.200], 2.0), ([0.0, 0.112, -0.004], [0.190, 0.226], 2.0), ([0.0, 0.165, 0.000], [0.180, 0.214], 2.0), ([0.0, 0.215, 0.004], [0.140, 0.168], 2.0), ([0.0, 0.245, 0.006], [0.070, 0.084], 2.0)], [0.0, 1.0, 0.0], 16, egg);
     }));
     k.on(head, |k| k.part("cust.hat", [0.0, 0.168, 0.0], |k| {
@@ -147,11 +147,15 @@ fn chest_of(k: &mut Bench, s: &Spec, coat: Stuff, iron: Stuff) {
                 Stretch::Wrist => { k.tube([0.0, 0.03, 0.0], [0.0, -0.02, 0.0], 0.022, 6, iron); }
             }
         });
-        let a = k.arms.len() - 1;
-        k.arms[a].bend = -1.0;
+        // (its elbows go down, out and back, as anybody's do who has a coat on: the axle of the shoulder points there)
+        let a = &k.arms[k.arms.len() - 1];
+        let (foot, lift) = (a.foot as usize, a.lift);
+        let way = V(x * ELBOWS[0], ELBOWS[1], ELBOWS[2]).normalize();
+        k.bones[foot].rest = Affine3A::from_rotation_translation(Quat::from_rotation_arc(Vec3::Y, way), Vec3::from(k.bones[foot].rest.translation) + (Vec3::NEG_Y - way) * lift);
     }
 }
 const BIG: f32 = 1.06;
+const ELBOWS: P3 = [0.62, -0.55, 0.55];
 
 /// How its hands are when it waits: one over the other before the coat, as one waits at a counter; its left, its right; measured from its chest.
 pub fn folded(right: bool) -> Affine3A {
@@ -160,7 +164,7 @@ pub fn folded(right: bool) -> Affine3A {
 /// And as they hang when it goes somewhere; `swing`: so far forward.
 pub fn hanging(right: bool, swing: f32) -> Affine3A {
     let x = if right { 1.0 } else { -1.0 };
-    gloves::wrist([x * 0.262, -0.120 + swing.abs() * 0.10, -0.035 - swing], [x * 0.03, -1.0, -swing * 0.9], [-x, 0.0, 0.15])
+    gloves::wrist([x * 0.262, -0.140 + swing.abs() * 0.10, -0.035 - swing], [x * 0.03, -1.0, -swing * 0.9], [-x, 0.0, 0.15])
 }
 
 /// By itself it does nothing. Only the egg turns, slowly, after whoever goes past; and it is never seen to begin. `yaw`: how it stands by itself, in degrees.
@@ -169,7 +173,7 @@ pub fn habit(rig: &Rig, p: &mut Pose, n: &Now, yaw: f32) {
     let root = b("cust");
     p.turn(root, Vec3::Y, yaw);
     // (it stands with its knees a little bent, as those stand who have learnt it)
-    for q in ["l", "r"] { let (h, k) = leg(V(0.0, HIP - ANKLE - 0.004, 0.0)); p.turn(b(&format!("cust.hip.{q}")), Vec3::X, h); p.turn(b(&format!("cust.knee.{q}")), Vec3::X, k); p.turn(b(&format!("cust.foot.{q}")), Vec3::X, -h - k); }
+    for q in ["l", "r"] { let (h, k, _) = leg(V(0.0, HIP - ANKLE - 0.004, 0.0)); p.turn(b(&format!("cust.hip.{q}")), Vec3::X, h); p.turn(b(&format!("cust.knee.{q}")), Vec3::X, k); p.turn(b(&format!("cust.foot.{q}")), Vec3::X, -h - k); }
     for c in ["cust.card.a", "cust.card.b"] { p.slide(b(c), Vec3::Z * 0.0); }
     let chest = b("cust.chest");
     let turn = Quat::from_rotation_y(yaw.to_radians());
@@ -191,13 +195,20 @@ const LAID: hands::Shape = [[10.0, 12.0], [12.0, 14.0], [14.0, 16.0], [18.0, 20.
 fn faces(d: Vec3) -> (f32, f32) {
     ((-d.x).atan2(-d.z).to_degrees(), d.y.atan2(d.x.hypot(d.z)).to_degrees())
 }
-/// The angles of hip and knee, in degrees about x, for an ankle that is so far from the hip: down is y, given above nought, and in front is -z.
-fn leg(d: Vec3) -> (f32, f32) {
+/// The angles of hip and knee, in degrees about x, and of the hip about z, for an ankle that is so far from the hip: down is y, given above nought, in front is -z, and x is to its right.
+fn leg(d: Vec3) -> (f32, f32, f32) {
     let l = d.y.hypot(d.z).clamp(0.30, THIGH + SHIN - 0.004);
     let phi = (-d.z).atan2(d.y);
-    let a = ((THIGH * THIGH + l * l - SHIN * SHIN) / (2.0 * THIGH * l)).clamp(-1.0, 1.0).acos();
-    let k = ((THIGH * THIGH + SHIN * SHIN - l * l) / (2.0 * THIGH * SHIN)).clamp(-1.0, 1.0).acos();
-    ((phi + a).to_degrees(), -(PI - k).to_degrees())
+    let (mut h, mut k, mut out) = (0.0f32, 0.0f32, 0.0f32);
+    for _ in 0..4 {
+        // (as long as each of the two looks from the side, leaning out like that)
+        let (t, s) = (THIGH * out.cos(), SHIN * (k.cos() * out.cos()).hypot(k.sin()));
+        h = phi + ((t * t + l * l - s * s) / (2.0 * t * l)).clamp(-1.0, 1.0).acos();
+        let q = PI - ((t * t + s * s - l * l) / (2.0 * t * s)).clamp(-1.0, 1.0).acos();
+        k = (q.sin() * out.cos()).atan2(q.cos());
+        out = (d.x / (THIGH + SHIN * k.cos())).clamp(-0.5, 0.5).asin();
+    }
+    (h.to_degrees(), -k.to_degrees(), out.to_degrees())
 }
 
 // ------------------------------------------------------------------------------------------------ in a score
@@ -246,7 +257,7 @@ impl<'a> Acts<'a> {
         for q in [a.root, a.chest, a.hat].into_iter().chain(a.legs.into_iter().flatten()).chain(a.skirts).chain(a.cards) { s.mine(q); }
         for q in [a.neck, a.head] { s.over_from(q, 0.0, 0.9); }
         s.set(a.root, Dof::RY, yaw);
-        let (h, k) = leg(V(0.0, HIP - ANKLE - 0.004, 0.0));
+        let (h, k, _) = leg(V(0.0, HIP - ANKLE - 0.004, 0.0));
         for l in a.legs { s.set(l[0], Dof::RX, h); s.set(l[1], Dof::RX, k); s.set(l[2], Dof::RX, -h - k); }
         for i in 0..2 { let r = a.g[i].rest(a.chest, a.turn(), a.wrists[i]); a.g[i].begins(s, r, &LAID); }
         a
@@ -352,10 +363,13 @@ impl<'a> Acts<'a> {
         go(self.root, Dof::RY, yaw);
         for i in 0..2 {
             let d = turn.inverse() * (hip(i).with_y(high) - ankle(i));
-            let (h, k) = leg(V(0.0, d.y, -d.z));
+            let (h, k, out) = leg(V(-d.x, d.y, -d.z));
             go(self.legs[i][0], Dof::RX, h);
             go(self.legs[i][1], Dof::RX, k);
             go(self.legs[i][2], Dof::RX, -h - k + feet[i].2);
+            // (and aside, or it would slide whenever it goes another way than it looks)
+            go(self.legs[i][0], Dof::RZ, out);
+            go(self.legs[i][2], Dof::RZ, -out);
             // (the coat gives way to a knee)
             go(self.skirts[i], Dof::RX, (h - 16.0).max(0.0) * 0.92);
         }
@@ -367,13 +381,21 @@ impl<'a> Acts<'a> {
         if far < 0.05 { return self.turns(s, t, yaw); }
         let way = (-d.x).atan2(-d.z).to_degrees();
         // (a step or two backwards or aside it takes without turning round)
-        if far < 0.62 { return self.goes(s, t, &[(to, yaw)], 0.62, "arm.mill.sole"); }
+        if far < 0.62 {
+            // (with the foot that is on that side)
+            let x = (self.turn().inverse() * d).x;
+            if x.abs() > 0.10 { self.next = (x > 0.0) as usize; }
+            let one = 0.62 * s.dice.range(0.90, 1.0);
+            return self.goes(s, t, &[(to, yaw)], one, "arm.mill.sole");
+        }
         let off = (way - self.yaw + 180.0).rem_euclid(360.0) - 180.0;
         let mut v = vec![];
         if off.abs() > 60.0 { v.push((self.at + d * 0.05, self.yaw + off * 0.5)); }
         let n = (far / 0.44).ceil().max(2.0) as usize;
         for i in 1..=n { let u = i as f32 / n as f32; v.push((self.at + d * u, if i == n { yaw } else if i + 1 == n { way + ((yaw - way + 180.0).rem_euclid(360.0) - 180.0) * 0.45 } else { way })); }
-        self.goes(s, t, &v, 0.56, "arm.mill.sole")
+        // (it is never late; but it does not go like a clock either)
+        let one = 0.56 * s.dice.range(0.92, 1.0);
+        self.goes(s, t, &v, one, "arm.mill.sole")
     }
     /// It turns where it stands, in as many small steps as that takes.
     pub fn turns(&mut self, s: &mut Score, t: f32, yaw: f32) -> f32 {
@@ -381,7 +403,8 @@ impl<'a> Acts<'a> {
         if off.abs() < 4.0 { return t; }
         let n = (off.abs() / 52.0).ceil() as usize;
         let v: Vec<(Vec3, f32)> = (1..=n).map(|i| (self.at, self.yaw + off * i as f32 / n as f32)).collect();
-        self.goes(s, t, &v, 0.48, "arm.mill.sole")
+        let one = 0.48 * s.dice.range(0.92, 1.0);
+        self.goes(s, t, &v, one, "arm.mill.sole")
     }
 
     // ------------------------------------------------------------- hands, egg, hat, card
@@ -592,9 +615,9 @@ impl<'a> Acts<'a> {
         let t = if (self.at - at).length() < 0.05 { self.turns(s, t, yaw) } else { self.walks(s, t, at, yaw) };
         self.folds(s, t, 0.7);
         // (and on its two feet as it stood)
-        let (h, k) = leg(V(0.0, HIP - ANKLE - 0.004, 0.0));
+        let (h, k, _) = leg(V(0.0, HIP - ANKLE - 0.004, 0.0));
         s.go(self.root, Dof::Y, t, 0.3, 0.0, Ease::Soft);
-        for l in self.legs { s.go(l[0], Dof::RX, t, 0.3, h, Ease::Soft); s.go(l[1], Dof::RX, t, 0.3, k, Ease::Soft); s.go(l[2], Dof::RX, t, 0.3, -h - k, Ease::Soft); }
+        for l in self.legs { s.go(l[0], Dof::RX, t, 0.3, h, Ease::Soft); s.go(l[1], Dof::RX, t, 0.3, k, Ease::Soft); s.go(l[2], Dof::RX, t, 0.3, -h - k, Ease::Soft); for q in [l[0], l[2]] { s.go(q, Dof::RZ, t, 0.3, 0.0, Ease::Soft); } }
         for q in self.skirts { s.go(q, Dof::RX, t, 0.3, 0.0, Ease::Soft); }
         t + 0.75
     }

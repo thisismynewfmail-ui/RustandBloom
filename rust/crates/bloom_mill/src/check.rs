@@ -152,7 +152,7 @@ pub fn about_them(seed: u64) -> [Thing; THINGS] {
 }
 /// How a machine stands in a house. Most stand in one way; the great ones in either house, and those that are several (`Spec::long` says which) as each of them.
 pub fn stands(m: &Make) -> Vec<Spec> {
-    let longs: &[f32] = match m.id { "tower" => &[1.0, 2.0], "stand" => &[1.0, 5.0, 2.0, 3.0, 4.0], "regulator" | "two" | "points" | "old" | "hat" => &[6.0], _ => return vec![Spec { long: 6.0, ..Default::default() }] };
+    let longs: &[f32] = match m.id { "tower" => &[1.0, 2.0], "stand" => &[1.0, 5.0, 2.0, 3.0, 4.0], "regulator" | "two" | "points" | "old" | "hat" | "pickup" | "graver" | "parlour" | "doorward" | "nightwatch" | "journeyman" | "wireless" => &[6.0], "proof" => &[6.0, 13.4], _ => return vec![Spec { long: 6.0, ..Default::default() }] };
     longs.iter().flat_map(|l| (0..2).map(move |house| Spec { long: *l, house, variant: house })).collect()
 }
 /// Everything that is wrong with a station, in words.

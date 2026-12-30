@@ -1129,6 +1129,10 @@ impl Score {
     pub fn sees(&mut self, who: u8, t: f32, at: Option<Spot>) {
         if let Some(h) = self.of(who) { h.sees.push(Key { t, v: at, e: Ease::Line }); }
     }
+    /// The same, if it was not written down one after the other: for whoever writes what she looks at by herself, and then what happens to her meanwhile.
+    pub fn sees_in_order(&mut self) {
+        for h in &mut self.holds { h.sees.sort_by(|a, b| a.t.total_cmp(&b.t)); }
+    }
 
     // ------------------------------------------------------------- what is seen and heard of it
 

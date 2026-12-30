@@ -3,8 +3,9 @@
 //! While the two points go along the name she is asked what she is; and it is asked again, every four beats, until she says it. When that is goes by how she takes things. The stamp falls when both have been done: on the beat.
 
 use super::cradle::{beats, kind_of, ware, Table};
+use super::cradle_asks::{bides_between, goes_wrong, Gap};
 use super::customer_hands as gloves;
-use super::graver::{BRASS, CUT, GAZE, HEAD, INK, LIES, PAPER, PIECE, PLATE, POINTS, SHEET, WAITS, WAYS};
+use super::graver::{CUT, GAZE, HEAD, INK, LIES, PAPER, PIECE, PLATE, POINTS, SHEET, WAITS, WAYS};
 use super::graver_letters::{scrawled, thinned, written};
 use super::*;
 use crate::kit::Id;
@@ -42,7 +43,9 @@ struct Signs<'a> {
 pub fn score(rig: &Rig, sp: &Spec, j: &Job) -> Score {
     let mut s = Score::new(rig, j.seed);
     let q = Table::of(rig, j);
-    let own = ["lantern", "backbone", "lodestar", "latchkey", "stick"][(j.option as usize).min(4)];
+    // (if nobody has said what it is that is signed: one of those that can say so themselves, or something with nobody in it)
+    const ASKED: [&str; 15] = ["lantern", "hound", "burden", "scout", "orderly", "post", "hindsight", "doorward", "nightwatch", "journeyman", "wireless", "sidearm", "longeye", "lodestar", "valuer"];
+    let own = match j.option { 0 | 2 => ASKED[(j.seed % 15) as usize], 1 => "backbone", 3 => "latchkey", 4 => "stick", _ => "lodestar" };
     let kind = if j.kind == 0 { kind_of(own) } else { j.kind };
     let within = !matches!(ware(kind), "shellback" | "brolly" | "backbone" | "helve" | "latchkey" | "stick" | "stitch" | "roadster");
     let (at, turn) = gloves::on_cloth(kind);
@@ -51,8 +54,14 @@ pub fn score(rig: &Rig, sp: &Spec, j: &Job) -> Score {
     let mut w = Signs { rig, sp, j, q, t0: 0.0, follows: s.hand(rig.arm("follows")), cuts: s.hand(rig.arm("cuts")), neck: s.hand(rig.arm("neck")), kind, i, in_it: j.awake && within, temper: q.temper, paper: b("paper"), plate: b("plate"), vice: b("vice"), lever: b("lever"), used: [0; 2] };
     w.begins(&mut s);
     w.t0 = q.comes(&mut s, rig, j);
+    w.goes_astray(&mut s, [25.0, 14.0, 25.0, 9.0, 5.0, 18.0][(j.option as usize).min(5)]);
     let t = match j.option { 0 => w.ask(&mut s, false), 1 => w.once(&mut s), 2 => w.ask(&mut s, true), 3 => w.number(&mut s), 4 => w.blank(&mut s), _ => w.looks_on(&mut s) };
+    // ---- she looks at the brass, or at who asks her; and the hands over there do what she does not say
+    let asks = Spot::On(rig.arms[rig.arm("neck")].tool, Vec3::ZERO);
+    let wrong = goes_wrong(&mut s, rig, &w.q, j, w.temper, &[Gap::new(w.b(1.0), w.b(25.0).min(t - 0.8)), Gap::new(w.b(28.0), t - 0.8)], 2);
+    bides_between(&mut s, &w.q, j, w.temper, w.b(0.6), t - 0.4, Spot::At(PLATE.into()), asks, [true; 2], &wrong);
     w.ends(&mut s, t);
+    s.sees_in_order();
     s.done()
 }
 /// The word that comes with a job, as it is written.
@@ -116,7 +125,7 @@ pub fn rehearses(s: &mut Score, rig: &Rig, i: u64) {
 impl Signs<'_> {
     fn b(&self, n: f32) -> f32 { self.t0 + beats(n) }
     fn id(&self, n: &str) -> Id { self.rig.bone(n) }
-    fn says(&self, s: &mut Score, t: f32, about: &'static str) { if self.in_it { s.say(t, Voice::Victim, about); } }
+    fn says(&self, s: &mut Score, t: f32, about: &'static str) { if self.in_it { talks(s, t, Voice::Victim, about); } }
 
     fn begins(&mut self, s: &mut Score) {
         for (h, k) in [(self.follows, 0), (self.cuts, 1)] { s.rests(h.arm, Spot::At(POINTS[k].into()), Way::Dir(Vec3::from(WAYS[k]).normalize())); }
@@ -171,8 +180,21 @@ impl Signs<'_> {
 
     /// The sheet comes down with everything on it but the name.
     fn unrolls(&self, s: &mut Score, t: f32) {
+        let t = t + s.dice.range(-0.30, 0.10);
         s.go(self.paper, Dof::Long, t, beats(1.8), 0.0, Ease::Oil);
         s.hum_to(t, beats(1.8), "arm.on.mill.paper", Spot::At(SHEET.into()), [0.30, 0.15], [1.1, 0.9]);
+    }
+    /// Something small goes its own way until then, once or twice, and never at the same time: a drop falls out of the pen, a curl of brass off the plate, the lever settles in its joint.
+    fn goes_astray(&self, s: &mut Score, until: f32) {
+        let first = s.dice.below(3);
+        for k in 0..1 + s.dice.below(2) {
+            let t = self.b(s.dice.range(1.0, until));
+            match (first + k) % 3 {
+                0 => { let p = Vec3::from(SHEET) + V(s.dice.range(-0.30, 0.30), -0.36, -0.03); s.fx(t, 0.08, Fx::Oil, Spot::At(p), [0.0, -0.4, 0.0], 0.25); s.sound(t + 0.42, "arm.mill.drip", Spot::At(p.with_y(0.79)), 0.30, 1.3); }
+                1 => { s.fx(t, 0.30, Fx::Dust, Spot::At(PLATE.into()), [0.0, 0.2, -0.5], 0.25); s.sound(t, "arm.mill.wipe", Spot::At(PLATE.into()), 0.22, 1.5); }
+                _ => s.sound(t, "arm.mill.joint", Spot::On(self.lever, Vec3::ZERO), 0.25, 0.8),
+            }
+        }
     }
     /// The two points go along a name, from `a` to `b`, and leave it behind them, on the sheet and in the brass. `line`: 0 the whole of it, 1 the upper of two, 2 the lower. Says when they are through.
     fn writes(&mut self, s: &mut Score, a: f32, b: f32, name: &str, seed: u64, line: usize) -> f32 {
@@ -186,7 +208,7 @@ impl Signs<'_> {
         let low = [-0.006, 0.010, -0.022][line];
         let on_brass = |p: Vec2| V((wide * size * 0.5 - p.x * size) / SMALLER + 0.010, low + p.y * size / SMALLER, OVER[1]);
         let into = [V(0.26, -0.20, 0.94).normalize(), V(0.34, -0.80, 0.50).normalize()];
-        for (k, (arm, on)) in [("follows", self.paper), ("cuts", self.plate)].into_iter().enumerate() {
+        for (k, on) in [self.paper, self.plate].into_iter().enumerate() {
             let v = thinned(&strokes, most[k]);
             // (how long it all is; to lift it and set it down again takes about as long as a finger's breadth)
             let far = |p: Vec2, q: Vec2| (q - p).length();
@@ -232,7 +254,6 @@ impl Signs<'_> {
             s.to(&mut h, Spot::On(on, end.map_or(Vec3::ZERO, place) + lift * 2.0), 0.35, Ease::Soft);
             self.used[k] = n;
             if k == 0 { self.follows = h; } else { self.cuts = h; }
-            let _ = arm;
         }
         s.hum(a, b - a, "arm.on.mill.pen", Spot::On(self.paper, V(0.0, high, 0.0)), 0.22, 0.8);
         b
@@ -280,7 +301,9 @@ impl Signs<'_> {
         s.rides(self.rig, self.plate, t + 0.55, 1.15, at, Quat::from_rotation_x(0.35), Ease::Soft, [0.0, 0.16, -0.04]);
         s.over(&mut h, Spot::Thing(self.i, V(0.05, 0.05, -0.02)), 1.25, Ease::Soft, [0.0, 0.16, -0.04]);
         let on = t + 1.75;
-        for k in 0..2 { s.sound(on + 0.30 * k as f32, "arm.mill.screw", at, 0.35, 1.3 + 0.1 * k as f32); }
+        let one = s.dice.range(0.22, 0.36);
+        if s.dice.chance(0.3) { let early = s.dice.range(0.20, 0.45); s.sound(on - early, "arm.mill.tap", at, 0.35, 1.6); }
+        for k in 0..2 { s.sound(on + one * k as f32, "arm.mill.screw", at, 0.35, 1.3 + 0.1 * k as f32); }
         s.deed(on, Deed::Fit(self.i));
         // (from here on it is part of it, and whoever draws that draws the plate with it)
         s.shown(self.plate, on + 0.55, 0.05, false);
@@ -300,7 +323,7 @@ impl Signs<'_> {
     fn asked(&mut self, s: &mut Score, t: f32, about: &'static str) {
         let c = self.id("card");
         if self.sp.house == 1 { s.go(c, Dof::RX, t - 0.05, 0.22, 0.0, Ease::Snap); s.sound(t + 0.10, "arm.mill.leaf", Spot::On(c, V(0.0, 0.1, 0.0)), 0.5, 1.0); s.go(c, Dof::RX, t + 2.4, 0.30, -88.0, Ease::Drop); s.sound(t + 2.68, "arm.mill.flapdown", Spot::On(c, Vec3::ZERO), 0.25, 1.5); }
-        else { s.say(t, Voice::Head, about); }
+        else { talks(s, t, Voice::Head, about); }
     }
     /// How often it has to be asked, by how she takes things.
     fn times(&self, s: &mut Score) -> usize {
@@ -323,6 +346,7 @@ impl Signs<'_> {
             let t = self.b(2.0 + one * k as f32);
             self.asked(s, t, if k == 0 { "what are you" } else if k < 5 { "once more" } else { "the last times" });
             s.deed(t + 0.1, Deed::Ask);
+            if self.in_it { s.sees(0, t + 0.15, Some(Spot::On(self.rig.arms[self.neck.arm].tool, Vec3::ZERO))); }
             if k > 0 && k % 2 == 0 { self.at_her(s, t + 0.2, 0.9); }
             let a = t + s.dice.range(1.2, 1.8);
             if k == n { said = a; break; }
@@ -330,28 +354,31 @@ impl Signs<'_> {
             self.says(s, a, if k == reads { if name.contains('g') { "her g" } else { "reads it" } } else if k < 3 { "i am" } else { "i was" });
             if k % 2 == 1 { self.at_the_brass(s, t + 3.2, 1.1); }
         }
-        if self.in_it { s.say(said, Voice::Victim, it_is(ware(self.kind))); } else { s.say(said, Voice::Head, "then i say it"); }
+        if self.in_it { talks(s, said, Voice::Victim, it_is(ware(self.kind))); } else { talks(s, said, Voice::Head, "then i say it"); }
         self.at_her(s, said, 0.7);
-        s.say(said + 1.5, Voice::Head, "there");
+        talks(s, said + 1.5, Voice::Head, "there");
         s.cue(said, What::Dread(0.5));
         if self.in_it && n + 1 < reads { let t = self.b(2.0 + one * reads as f32) + 1.4; self.says(s, t, if name.contains('g') { "her g" } else { "reads it" }); }
         // ---- her own, under it
         let done = if hers {
-            s.say(self.b(26.4), Voice::Head, "who it was");
-            let t = self.b(27.4);
+            talks(s, self.b(26.4), Voice::Head, "who it was");
+            let t = self.b(27.0);
+            s.sound(t, "arm.mill.burin", Spot::At(PLATE.into()), 0.45, 0.9);
             let own = own_name(self.j.seed);
             self.at_the_brass(s, t, 1.0);
             self.writes(s, t, self.b(33.8), &own, seed ^ 0x77, 2)
         } else { through };
         // ---- and when both have been done, it falls
         let t = crate::pulse::on_beat((said + 0.9).max(done + 0.95));
+        // (if she has not said it by then, the lever comes a notch nearer, and waits)
+        if !hers && t > self.b(27.0) + 0.1 { s.sound(self.b(27.0), "arm.mill.pawl", Spot::On(self.lever, Vec3::ZERO), 0.50, 0.7); s.cue(self.b(27.0), What::Dread(0.3)); }
         self.stands_back(s, done + 0.05);
         self.at_the_brass(s, t - 0.3, 0.8);
         self.stamps(s, t, 1.0, true);
         s.deed(t, Deed::Stamp);
         s.deed(t + 0.1, Deed::Serve(if self.q.stop > 0 { self.q.stop } else { 6 }));
         s.cue(t, What::Hurt(0.1));
-        if s.dice.chance(0.6) { s.say(t + 1.0, Voice::Watcher, "she said it"); }
+        if s.dice.chance(0.6) { talks(s, t + 1.0, Voice::Watcher, "she said it"); }
         self.screwed_on(s, t + 1.5) + 0.3
     }
     /// *Only the plate.* Nobody is asked.
@@ -360,7 +387,7 @@ impl Signs<'_> {
         let seed = self.j.word.iter().fold(7u64, |a, b| crate::dice::mix(a ^ *b as u64));
         self.unrolls(s, self.b(1.2));
         s.sound(self.b(4.0), "arm.mill.clip", Spot::At(PLATE.into()), 0.4, 1.2);
-        s.say(self.b(3.2), Voice::Head, "only the plate");
+        talks(s, self.b(3.2), Voice::Head, "only the plate");
         self.at_the_brass(s, self.b(4.4), 1.4);
         let e = self.writes(s, self.b(5.6), self.b(14.0), &name, seed, 0);
         self.stands_back(s, e + 0.05);
@@ -372,7 +399,7 @@ impl Signs<'_> {
     }
     /// *Only the number.* Five blows, one for each figure.
     fn number(&mut self, s: &mut Score) -> f32 {
-        s.say(self.b(1.6), Voice::Head, "five blows");
+        talks(s, self.b(1.6), Voice::Head, "five blows");
         self.at_the_brass(s, self.b(3.0), 1.4);
         self.stands_back(s, self.b(0.6));
         for k in 0..5 {
@@ -381,6 +408,7 @@ impl Signs<'_> {
             self.stamps(s, t, 0.45, k == 4);
             if k < 4 { s.go(self.plate, Dof::X, t + 0.35, 0.10, 0.010 * (k + 1) as f32, Ease::Snap); s.sound(t + 0.36, "arm.mill.ratchet", Spot::At(PLATE.into()), 0.25, 1.4); }
         }
+        if s.dice.chance(0.5) { let k = s.dice.below(4); s.sound(self.b(4.4 + k as f32), "arm.mill.tap", Spot::At(PLATE.into()), 0.40, 0.8); }
         s.go(self.plate, Dof::X, self.b(8.0) + 0.4, 0.3, 0.0, Ease::Soft);
         let t = self.b(8.0);
         s.deed(t, Deed::Stamp);
@@ -390,7 +418,7 @@ impl Signs<'_> {
     }
     /// *Nothing engraved.*
     fn blank(&mut self, s: &mut Score) -> f32 {
-        s.say(self.b(1.4), Voice::Head, "smooth");
+        talks(s, self.b(1.4), Voice::Head, "smooth");
         self.at_the_brass(s, self.b(2.0), 1.4);
         let e = self.screwed_on(s, self.b(4.0) - 1.75);
         s.deed(self.b(4.0) + 0.1, Deed::Serve(if self.q.stop > 0 { self.q.stop } else { 6 }));
@@ -401,7 +429,7 @@ impl Signs<'_> {
     fn looks_on(&mut self, s: &mut Score) -> f32 {
         let long = if self.j.much > 1.5 { self.j.much } else { 20.0 };
         self.at_her(s, self.b(2.0), 1.8);
-        s.say(self.b(3.0), Voice::Head, "nothing to sign");
+        talks(s, self.b(3.0), Voice::Head, "nothing to sign");
         let mut t = self.b(6.0);
         while t < self.b(long) - 3.0 {
             let to = if s.dice.chance(0.5) { self.q.there([0.4, 1.1, 0.0]) } else { V(s.dice.range(-3.0, 3.0), 1.6, -5.0) };
@@ -428,4 +456,8 @@ fn it_is(ware: &str) -> &'static str {
         "journeyman" => "a journeyman", "wireless" => "a wireless", "sidearm" => "a sidearm", "longeye" => "a longeye", "lodestar" => "a lodestar", "valuer" => "a valuer", _ => "a lantern",
     }
 }
-const _: ([f32; 2], fn(f32, f32) -> Vec2) = (BRASS, Vec2::new);
+/// Somebody says something. (Only what is heavy falls on the beat; whoever talks does not.)
+fn talks(s: &mut Score, t: f32, who: Voice, about: &'static str) {
+    let t = t + s.dice.range(0.0, 0.26);
+    s.say(t, who, about);
+}

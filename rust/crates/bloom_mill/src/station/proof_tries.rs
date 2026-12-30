@@ -58,7 +58,7 @@ impl Tries<'_> {
         self.brings(s, x, self.b(3.1), self.b(3.1) - self.fist.t, Ease::Soft, [0.25, 0.50, 0.0]);
         let lies = self.in_hand(1);
         let e = self.gives(s, self.b(3.6), x, 1, lies, &hands::WIDE, &hands::claw(0.05));
-        s.say(e, Voice::Head, "up you go");
+        talks(s, e, Voice::Head, "up you go");
         self.master(s, self.b(6.0), 1.8, self.p(0.40, 2.36, 0.24), self.p(-0.4, 1.4, 1.7), Ease::Soft);
         // ---- to the foot of the stair, and up: eleven
         let foot = self.p(STAIR[0] + 0.34, 0.0, LINE);
@@ -73,10 +73,6 @@ impl Tries<'_> {
         let e = self.c.stands(s, e, 0.55, "arm.mill.sole");
         if brolly { return self.off_the_top(s, e); }
         // ---- it turns, passes it from the one hand to the other, and looks down
-        let at = self.c.at;
-        let both = V(0.0, 0.10, -0.30);
-        let x = self.staff(at + V(-0.02, 0.18, -0.30), 45.0, 1);
-        let _ = (both, x);
         let e = self.c.turns(s, e + 0.1, -90.0);
         let other = self.in_hand(0);
         let hold = self.staff(self.c.at + V(0.30, 0.20, -0.16), -90.0, 0);
@@ -140,7 +136,7 @@ impl Tries<'_> {
         let foot = to + q * V(if side == 1 { 0.32 } else { -0.32 }, 0.0, -0.02);
         let x = self.staff(foot, yaw, side);
         // (first the stick, out over the step below; it comes down there with the foot: as long as one stands above no arm is long enough for that)
-        self.c.lifts(s, side, by - long * 0.72, long * 0.7, lies, Affine3A::from_translation(Vec3::Y * 0.15) * x, 0.05);
+        self.c.lifts(s, side, by - long * 0.72, long * 0.7, lies, Affine3A::from_translation(Vec3::Y * 0.15 + (self.c.at - to).with_y(0.0) * 0.45) * x, 0.05);
         s.sound(by + 0.04, "arm.mill.tap", Spot::At(foot), 0.34, 0.8);
         let e = self.c.step(s, by - long, to, yaw, long, false, "arm.mill.sole");
         self.c.lifts(s, side, e, long * 0.8, lies, x, 0.0);
@@ -163,7 +159,7 @@ impl Tries<'_> {
         s.go(hat, Dof::RX, t + 0.05, 0.2, -9.0, Ease::Out);
         s.go(hat, Dof::RX, t + 2.4, 0.6, 0.0, Ease::Soft);
         s.hum_to(e, 1.7, "arm.on.mill.strain", Spot::Thing(self.i, Vec3::ZERO), [0.5, 0.2], [1.2, 1.0]);
-        s.say(t + 0.9, Voice::Head, "it holds you");
+        talks(s, t + 0.9, Voice::Head, "it holds you");
         // ---- up again, by that hand
         let e = self.c.slips(s, e + 1.75, 1.1, q * V(0.0, 0.0, 0.27), 0.0, 0.0);
         self.c.lifts(s, 0, e, 1.1, lies, x, 0.0);
@@ -193,8 +189,8 @@ impl Tries<'_> {
         self.c.shape(s, 1, t - 0.6, 0.4, &hands::claw(0.04));
         s.go(open, Dof::X, t + 0.1, 0.35, 1.0, Ease::Snap);
         s.sound(t + 0.1, "arm.mill.unfolds", Spot::Thing(self.i, Vec3::ZERO), 0.7, 1.1);
-        s.say(self.b(22.4), Voice::Head, "and off the top");
-        if s.dice.chance(0.7) { s.say(self.b(24.6), Voice::Watcher, "there is no step"); }
+        talks(s, self.b(22.4), Voice::Head, "and off the top");
+        if s.dice.chance(0.7) { talks(s, self.b(24.6), Voice::Watcher, "there is no step"); }
         // ---- to the edge; and over it, as if there were a step
         let edge = V(self.c.at.x, self.c.at.y, FLIGHT[0] + 0.13);
         let e = self.c.goes(s, self.b(25.0), &[(edge, 0.0)], 0.62, "arm.mill.sole");
@@ -287,8 +283,8 @@ impl Tries<'_> {
                 s.go(leaf, Dof::RY, shut, 0.55, 0.0, Ease::Soft);
                 s.sound(shut + 0.55, "arm.mill.latch", Spot::At(hole), 0.5, 1.0);
                 self.c.busy = self.c.stoops(s, t + beats(1.7), 0.6, 0.0, 0.0);
-                if j == 0 { s.say(t + 0.9, Voice::Head, "before it is turned"); }
-                if j == 2 && s.dice.chance(0.6) { s.say(t + 1.2, Voice::Watcher, "it knows them"); }
+                if j == 0 { talks(s, t + 0.9, Voice::Head, "before it is turned"); }
+                if j == 2 && s.dice.chance(0.6) { talks(s, t + 1.2, Voice::Watcher, "it knows them"); }
             }
         }
         // ---- the fifth it does not know; it is turned; and it opens all the same
@@ -308,7 +304,7 @@ impl Tries<'_> {
         s.cue(t + 1.6, What::Dread(0.4));
         self.c.looks(s, t + 0.5, 0.5, room, 0.0);
         self.c.brings(s, 1, t + 0.9, 0.5, lies, poses[4][0], Ease::Soft);
-        s.say(t + beats(1.7), Voice::Head, "the wrong one");
+        talks(s, t + beats(1.7), Voice::Head, "the wrong one");
         // ---- it lifts its hat to them, and pulls it to
         let e = self.c.tips_hat(s, self.b(29.0));
         let pull = self.b(31.2).max(e + 0.2);
@@ -342,19 +338,19 @@ impl Tries<'_> {
         s.sound(off, "arm.mill.switch", Spot::On(self.id("lamp"), V(0.13, -2.4, 0.0)), 0.7, 0.7);
         s.lamp(l, off, 0.09, 0.0);
         s.cue(off, What::Dread(0.3));
-        s.say(off + 0.5, Voice::Head, "it gets dark");
+        talks(s, off + 0.5, Voice::Head, "it gets dark");
         self.c.busy = off + 0.5;
         // ---- it looks for it where it is not: at the fire, at the stone
         let a = self.p(2.10, 0.0, 0.98);
         let e = self.stands_by(s, off + beats(1.2), a, 150.0);
         self.c.looks(s, e - 0.4, 0.8, a + V(0.4, 0.0, 0.8), 6.0);
-        s.say(off + beats(2.2), Voice::Head, "a thimble");
+        talks(s, off + beats(2.2), Voice::Head, "a thimble");
         let b = self.p(0.62, 0.0, 1.06);
         let e = self.stands_by(s, e + beats(1.0), b, 112.0);
         self.c.looks(s, e - 0.3, 0.8, b + V(-0.4, 0.4, 0.2), -6.0);
         let said = self.b(12.6).max(e + 0.2);
         self.says(s, said, "there it is");
-        if !self.in_it { s.say(said, Voice::Head, "nobody says it"); }
+        if !self.in_it { talks(s, said, Voice::Head, "nobody says it"); }
         let c = self.p(THIMBLE[0] + 0.06, 0.0, THIMBLE[2] - 0.54);
         let e = self.stands_by(s, said + 0.6, c, 180.0);
         // ---- down for it, two fingers; and up to the egg, to see whether it is that one
@@ -385,11 +381,11 @@ impl Tries<'_> {
         // ---- before four coats: it holds up what it has, and looks at each of them
         let d = self.p(COATS[2][0] - 0.10, 0.0, 1.72);
         let e = self.stands_by(s, (e + 1.6).max(self.b(18.2)), d, 180.0);
-        s.say(e.max(self.b(21.6)), Voice::Head, "four coats");
+        talks(s, e.max(self.b(21.6)), Voice::Head, "four coats");
         for (k, c) in [0usize, 3, 1, 2].into_iter().enumerate() { let q = COATS[c]; self.c.looks(s, e + 0.2 + 0.62 * k as f32, 0.4, self.p(q[0], 1.5, q[2]), 0.0); }
         if !helm { let w = self.high(0.30); self.c.glove(s, 1, e + 0.8, 0.8, w, Ease::Soft); }
         // ---- it turns its back on them
-        let t = self.b(25.0).max(e + 2.6);
+        let t = self.b(24.6).max(e + 2.5);
         let e = self.c.turns(s, t, 0.0);
         self.c.looks_ahead(s, e - 0.3, 0.7);
         // ---- and now behind it stands somebody
@@ -401,7 +397,7 @@ impl Tries<'_> {
         s.sound(t, "arm.mill.sole", Spot::On(who, V(0.0, 0.0, -0.1)), 0.5, 0.8);
         s.cue(t, What::Dread(0.9));
         self.says(s, t + 0.5, "behind you");
-        if !self.in_it { s.say(t + 0.5, Voice::Watcher, "behind it"); } else if s.dice.chance(0.5) { s.say(t + 2.3, Voice::Watcher, "behind it"); }
+        if !self.in_it { talks(s, t + 0.5, Voice::Watcher, "behind it"); } else if s.dice.chance(0.5) { talks(s, t + 2.3, Voice::Watcher, "behind it"); }
         // (it does not turn round. It only holds its head a little to one side)
         s.go(self.id("cust.head"), Dof::RZ, t + 1.5, 1.2, 9.0, Ease::Soft);
         self.master(s, t + 1.2, 0.9, self.p(0.62, 2.30, 0.40), self.p(COATS[2][0], 1.7, 2.0), Ease::Soft);
@@ -415,7 +411,7 @@ impl Tries<'_> {
         s.sound(on, "arm.mill.switch", Spot::On(self.id("lamp"), V(0.13, -2.4, 0.0)), 0.7, 0.9);
         s.lamp(l, on, 0.10, 1.0);
         self.master(s, on + 1.6, 1.2, self.p(0.40, 2.40, 0.16), self.p(1.2, 1.4, 1.6), Ease::Soft);
-        s.say(on + 0.8, Voice::Head, "nobody there");
+        talks(s, on + 0.8, Voice::Head, "nobody there");
         self.c.looks_ahead(s, on, 0.6);
         s.go(th, Dof::Size, on + 6.0, 0.05, 0.0, Ease::Line);
         s.returns(self.rig, th, on + 5.0, 0.05, Ease::Line, [0.0; 3]);
@@ -474,11 +470,9 @@ impl Tries<'_> {
     }
     /// The one that is worn: hat in hand, it is set on the egg from above.
     fn puts_it_on(&mut self, s: &mut Score) -> f32 {
-        let hat = self.id("cust.hat");
         let head = self.id("cust.head");
         // ---- hat off, and before the chest with it
         let t = self.b(0.4);
-        let g = self.c.g[0];
         let e = self.c.takes_hat_off(s, t);
         let worn = self.worn();
         let x = self.head_now() * worn;
@@ -489,7 +483,6 @@ impl Tries<'_> {
         s.lay(self.i, on + 0.02, 0.05, Spot::On(head, p), q, Ease::Line, [0.0; 3]);
         s.sound(on, "arm.mill.collar", Spot::On(head, Vec3::Y * 0.1), 0.4, 1.1);
         self.lets_go(s, x, on + 0.06);
-        let _ = (hat, g);
         on + 0.4
     }
     fn takes_it_off(&mut self, s: &mut Score, t: f32) -> f32 {
@@ -531,7 +524,7 @@ impl Tries<'_> {
         s.to(&mut h, Spot::At(self.p(0.90, 2.20, 0.40)), 1.0, Ease::Soft);
         self.fist = h;
         self.master(s, self.b(4.0), 1.6, self.p(0.62, 2.04, 0.34), dial, Ease::Soft);
-        s.say(self.b(4.0), Voice::Head, if self.in_it { "where is she" } else { "nobody to ask" });
+        talks(s, self.b(4.0), Voice::Head, if self.in_it { "where is she" } else { "nobody to ask" });
         s.deed(self.b(4.1), Deed::Ask);
         // ---- where whoever it is hangs just now: if the game says it; otherwise somewhere over there
         let d = self.j.at - dial;
@@ -554,7 +547,7 @@ impl Tries<'_> {
         // (a tooth at each quarter: one hears it think)
         let turns = (all / 90.0) as usize;
         for k in 1..=turns { let left = 1.0 - (k as f32 * 90.0 / all); let u = 1.0 - left.max(0.0).powf(1.0 / 2.3); s.sound(a + (b - a) * u, "arm.mill.tick", Spot::At(dial), 0.30, 1.0 + 0.25 * left); }
-        if s.dice.chance(0.6) { s.say(self.b(13.0), Voice::Watcher, "which one"); }
+        if s.dice.chance(0.6) { talks(s, self.b(13.0), Voice::Watcher, "which one"); }
         self.c.looks(s, self.b(12.0), 1.0, dial, 7.0);
         self.says(s, self.b(19.0), "wait");
         // ---- there
@@ -564,11 +557,11 @@ impl Tries<'_> {
         s.sound(b, "arm.mill.stop", Spot::At(dial), 0.45, 1.4);
         s.cue(b, What::Dread(0.4));
         self.says(s, b + 0.5, "there she is");
-        if !self.in_it { s.say(b + 0.6, Voice::Head, "nobody to ask"); }
+        if !self.in_it { talks(s, b + 0.6, Voice::Head, "nobody to ask"); }
         let over = dial + way * 30.0;
         self.master(s, b + 0.9, 0.7, self.p(0.62, 2.10, 0.30), over, Ease::Soft);
         self.c.looks(s, b + 0.4, 0.8, over, 0.0);
-        s.say(b + beats(2.6), Voice::Head, "so it is");
+        talks(s, b + beats(2.6), Voice::Head, "so it is");
         // ---- it is taken up as it stands
         let x = Affine3A::from_translation(dial) * Affine3A::from_rotation_y(end.to_radians()) * Affine3A::from_translation(V(0.0, 0.030, 0.0));
         self.takes(s, b + beats(4.6), 1.8, x, "arm.mill.glove");
@@ -580,4 +573,3 @@ impl Tries<'_> {
         t + beats(1.7)
     }
 }
-const _: (P3, P3, f32, fn(usize) -> f32, f32) = (CUSTOMER, STONE, UP, lock, JAW);

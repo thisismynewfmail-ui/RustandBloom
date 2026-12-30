@@ -115,10 +115,13 @@ pub mod saddler_lines;
 pub mod pickup;
 pub mod proof;
 pub mod proof_score;
+#[cfg(test)]
+mod proof_tests;
 pub mod graver;
 pub mod graver_score;
 pub mod graver_letters;
 pub mod parlour;
+pub mod parlour_score;
 pub mod fixture;
 pub mod customer_hands;
 pub mod customer;

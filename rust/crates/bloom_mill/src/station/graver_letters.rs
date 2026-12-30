@@ -54,7 +54,7 @@ pub fn written(word: &str, seed: u64) -> (Vec<Vec<Vec2>>, f32) {
     }
     // ---- and under it a stroke, as whoever makes who is used to being obeyed
     if !out.is_empty() && d.chance(0.6) {
-        let (a, b) = (d.range(0.0, 0.3) * x, d.range(0.8, 1.08) * x);
+        let (a, b) = (d.range(0.0, 0.3) * x, (d.range(0.8, 1.08) * x).min(x + 5.0));
         let y = d.range(-5.4, -4.2);
         out.push(vec![Vec2::new(b, y + 1.6), Vec2::new((a + b) * 0.5, y), Vec2::new(a, y - 0.3), Vec2::new(a + 2.0, y - 1.3), Vec2::new((a + b) * 0.62, y - 0.7)]);
     }

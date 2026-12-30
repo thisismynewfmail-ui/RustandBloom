@@ -1330,6 +1330,10 @@ mod tests {
             // (her own comes after two others)
             ("fitting", "try") => 79.0,
             ("round", "load") => 30.0,
+            // (nobody is asked anything there: the stamp, the last of five blows, the first of two screws)
+            ("graver", "once") => 16.0,
+            ("graver", "number") => 8.0,
+            ("graver", "blank") => 4.0,
             // (and here there is none: that is what it is about)
             ("round", "tire") => return None,
             _ => 27.0,

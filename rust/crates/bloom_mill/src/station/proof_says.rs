@@ -99,7 +99,7 @@ pub const LINES: &[Line] = &[
     says(Voice::Head, "eight paces", Fond, "Go on. You will hardly notice it. I am told that one hears it."),
     says(Voice::Head, "eight paces", Sour, "Eight paces. If it does not hold there is a second Customer."),
     says(Voice::Head, "turn round", Any, "Turn round, please. That is your front now."),
-    says(Voice::Head, "turn round", Any, "The other way. One looks at it from behind."),
+    says(Voice::Head, "turn round", Any, "The other way, please. It is the plate that has to face the gun."),
     says(Voice::Head, "turn round", Exact, "Turned. Stand still."),
     says(Voice::Head, "it held", Any, "It held. The dent stays in: people like to see it."),
     says(Voice::Head, "it held", Exact, "Held. Depth of a thumbnail."),
@@ -115,7 +115,7 @@ pub const LINES: &[Line] = &[
     says(Voice::Head, "nobody holds it", Soft, "Hands off, please. I never like this part."),
     says(Voice::Watcher, "by itself", Any, "Nobody had hold of it. Did you see? Nobody."),
     says(Voice::Watcher, "by itself", Any, "There is nobody in it, it says. Then who was that?"),
-    says(Voice::Watcher, "by itself", Any, "That last one was the hardest."),
+    says(Voice::Watcher, "by itself", Any, "That last blow was the heaviest."),
     // ---- up and down
     says(Voice::Head, "up you go", Any, "Up you go. Mind the fifth, it is wet."),
     says(Voice::Head, "up you go", Exact, "Eleven up, eleven down. A stone in the right shoe."),

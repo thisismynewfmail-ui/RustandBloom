@@ -9,15 +9,14 @@
 //! `Job::kind`: what it is. `Job::much`: what she would do when it comes to whoever has ordered her: 1 she would, -1 she would not; otherwise it is thrown, by how she takes things. `Job::at`: for `names`, where whoever she is
 //! asked for hangs just now. `out.1`: the belt behind, for what has nobody in it and nobody has ordered ([`with::GOODS`]).
 
-use super::cradle::{self, fine, Table};
-use super::customer::{self, Acts};
+use super::cradle::{self, fine};
+use super::customer;
 use super::*;
 use crate::arm::{Make as Manner, Size, Tool};
 use crate::dice::stir;
-use crate::kit::{Id, F, P3};
+use crate::kit::{F, P3};
 use crate::paint::{Rgba, Stuff, Weave};
 use crate::rig::{Reach, Spot, Way};
-use crate::score::{Dof, Ease};
 use crate::stuff as S;
 use glam::{Affine3A, Quat};
 use std::f32::consts::TAU;
@@ -93,7 +92,7 @@ pub const THIMBLE: P3 = [-0.255, 0.552, 1.50];
 pub const PERCH: P3 = [0.34, 2.40, 0.16];
 
 /// The blind of iron before whoever is to look out into the hall: from where to where, how high its roller is, and how far it comes down.
-pub const BLIND: [f32; 4] = [0.46, 2.06, 3.62, 1.72];
+pub const BLIND: [f32; 4] = [-0.26, 1.34, 3.62, 1.72];
 /// The gun of the house, on a post at the fire end: how far it is from the wall there, and how far its muzzle is before it.
 pub const GUN: [f32; 2] = [0.46, 0.62];
 /// How far under its rail the coat hangs when it is let down, and how far up it is drawn.
@@ -126,6 +125,8 @@ fn build(k: &mut Bench, s: &Spec) {
     idle::build(k);
     // (first of all, for whatever rides on it)
     cradle::build_at(k, s, [o, 0.0, -0.90]);
+    customer::build(k, s, [o + CUSTOMER[0], CUSTOMER[1], CUSTOMER[2]]);
+    k.block([o + CUSTOMER[0], 0.0, CUSTOMER[2]], [0.5, 1.9, 0.5]);
     k.stand([0.0, 0.0, 0.05], [h * 2.0 - 0.06, 0.018, 5.50], S::PLATE_DARK.rust(0.10, 8.0));
     k.stand([o, 0.0, -0.90], [2.36, 0.026, 1.70], cradle::felt(w.black));
     // ---- the wall behind, with three folds in it, as there are in a throat
@@ -151,8 +152,6 @@ fn build(k: &mut Bench, s: &Spec) {
     gun(k, &w, h);
     if h > 5.0 { coat(k, &w, s); blind(k, &w, o); }
     master(k, s, &w);
-    customer::build(k, s, [o + CUSTOMER[0], CUSTOMER[1], CUSTOMER[2]]);
-    k.block([o + CUSTOMER[0], 0.0, CUSTOMER[2]], [0.5, 1.9, 0.5]);
     k.socket("out.1", [0.0, 0.9, 2.7], [0.0, 0.0, 1.0]);
     let far = if h > 5.0 { 3.0 } else { 0.0 };
     k.socket("in", [cradle::GATE[0] + far, cradle::GATE[1], cradle::GATE[2]], [-1.0, 0.0, 0.0]);
@@ -370,6 +369,10 @@ fn coat(k: &mut Bench, w: &Dress, s: &Spec) {
         k.cube([0.0, -0.035, 0.0], [0.26, 0.05, 0.05], w.iron);
         // (a drum, and it is let down from that)
         k.tube([0.0, -0.09, -0.05], [0.0, -0.09, 0.05], 0.045, 8, S::COIL);
+        // (and over a little wheel at the end of an arm, so that it hangs in the middle of the lane)
+        k.beam([0.0, -0.050, 0.020], [0.0, -0.062, 0.168], 0.016, 0.022, w.iron);
+        k.tube([0.0, -0.062, 0.152], [0.0, -0.108, 0.158], 0.008, 5, w.iron);
+        k.lathe([-0.009, -0.112, 0.160], [1.0, 0.0, 0.0], &[[0.010, 0.0], [0.024, 0.002], [0.018, 0.009], [0.024, 0.016], [0.010, 0.018]], 9, w.brass);
     });
     let q = k.on(q, |k| k.bone("sway", [0.0, -0.12, 0.16]));
     k.on(q, |k| k.part("cord", [0.0; 3], |k| { k.tube([0.0; 3], [0.0, -LOW, 0.0], 0.007, 5, S::STEEL); }));
@@ -381,7 +384,8 @@ fn coat(k: &mut Bench, w: &Dress, s: &Spec) {
         let ring = |y: f32, a: f32, b: f32, f: f32| -> Vec<Vec3> { (0..14).map(|j| { let t = j as f32 / 14.0 * TAU; let q = 1.0 + f * if j % 2 == 0 { 1.0 } else { -1.0 }; V(t.cos() * a * q, y, t.sin() * b * q) }).collect() };
         k.skin(&[ring(-0.31, 0.04, 0.05, 0.0), ring(-0.35, 0.075, 0.15, 0.01), ring(-0.44, 0.110, 0.235, 0.02), ring(-0.80, 0.115, 0.205, 0.04), ring(-1.25, 0.145, 0.235, 0.07), ring(-1.58, 0.160, 0.260, 0.09)], [true, false], m);
         for j in 0..3 { k.lathe([0.112 + 0.003 * j as f32, -0.62 - 0.17 * j as f32, 0.015], [1.0, 0.0, 0.0], &[[0.015, 0.0], [0.015, 0.006], [0.005, 0.009]], 7, S::BONE.lit(0.6)); }
-        // the likeness of whoever has ordered her: whoever can draws it (`likeness`)
+        // the likeness of whoever has ordered her: whoever can draws it (`likeness`). It is clipped to the wire, above and below
+        for y in [-0.012f32, -0.225] { k.tube([-0.004, y, 0.0], [0.072, y, 0.0], 0.005, 5, S::STEEL); }
         k.cube([0.075, -0.115, 0.0], [0.010, 0.32, 0.26], S::HIDE.lit(1.3));
         fine(k, [V(0.0815, 0.035, 0.12), V(0.0815, -0.265, 0.12), V(0.0815, -0.265, -0.12), V(0.0815, 0.035, -0.12)], Vec3::X, 24, 30, S::SHELL, |t| {
             let (paper, ink): (Rgba, Rgba) = ([206, 200, 184, 255], [48, 46, 50, 255]);
@@ -423,7 +427,7 @@ fn blind(k: &mut Bench, w: &Dress, o: f32) {
     k.part("roller", [(a + b) * 0.5, y, z], |k| { k.tube([-(b - a) * 0.5, 0.0, 0.0], [(b - a) * 0.5, 0.0, 0.0], 0.085, 10, S::PLATE_DARK.rust(0.10, 5.0)); });
     for x in [a - 0.05, b + 0.05] {
         k.cube([x, y, z], [0.05, 0.26, 0.22], w.iron);
-        k.gut(&[(V(x, y + 0.10, z), 0.030), (V(x, y + 0.62, z + 0.30), 0.026), (V(x, 5.10, 0.10), 0.040)], 6, w.bone);
+        k.gut(&[(V(x, y + 0.10, z), 0.030), (V(x, y + 0.62, z + 0.30), 0.026), (V(x, 5.10, 0.10), 0.034), (V(x, 5.19, 0.60), 0.040)], 6, w.bone);
         // (a groove in which it runs)
         k.cube([x, y - long * 0.5 - 0.10, z], [0.034, long + 0.06, 0.05], w.iron);
     }
@@ -515,7 +519,7 @@ fn habit(rig: &Rig, sp: &Spec, p: &mut Pose, n: &Now) {
     let a = V(stir(c * 0.17, seed ^ 14) * 0.05, stir(c * 0.21, seed ^ 15) * 0.05, stir(c * 0.15, seed ^ 16) * 0.05);
     let (s, w) = (Spot::At(V(o + HANGS[0], HANGS[1], HANGS[2]) + a), Way::Dir(V(-0.20, -0.96, -0.20).normalize()));
     p.reach[rig.arm("fist")] = Some(Reach { from: s, to: s, mix: 1.0, arc: Vec3::ZERO, way: (w, w, 1.0), roll: stir(c * 0.13, seed ^ 17) * 12.0, open: 0.30 + 0.25 * stir(c * 0.29, seed ^ 18), shake: Vec3::ZERO });
-    if idle(n) > 0.0 { idle::acts(rig, sp, p, n, MAKE.id, REHEARSAL, &|s, i| super::proof_score::rehearses(s, rig, sp, i)); }
+    cradle::practises(rig, sp, p, n, MAKE.id, REHEARSAL, &[], &|s, i| super::proof_score::rehearses(s, rig, sp, i));
 }
 
 #[path = "proof_says.rs"]
