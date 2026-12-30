@@ -214,7 +214,8 @@ static func emblem(c: CanvasItem, p: Vector2, n: String, px: float, a := 1.0, to
 	var q := clampi(roundi(px * k), 8, 512)
 	var key := "%s %d %s" % [n, q, tone.to_html(false)]
 	if not _emblems.has(key):
-		_emblems[key] = BloomArt.emblem(n, q, tone)
+		# (whoever says "hand" means the one that has been painted)
+		_emblems[key] = BloomArt.emblem("palm" if n == "hand" else n, q, tone)
 	var s := q / k
 	c.draw_texture_rect(_emblems[key], Rect2(((p - Vector2(s, s) * 0.5) * k).round() / k, Vector2(s, s)), false, Color(1, 1, 1, a))
 
