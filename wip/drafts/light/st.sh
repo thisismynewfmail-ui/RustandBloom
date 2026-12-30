@@ -1,0 +1,5 @@
+#!/bin/bash
+# st.sh secs: waits until something of mine has happened, or so many seconds, and says how it stands
+S=/tmp/claude-0/s/988394540130/scratchpad; e=$(( $(date +%s) + ${1:-110} )); sig() { cat $S/light/lead_handin.log $S/light/lb.log $S/light/live_*.log $S/light/t.log $S/tb/news.txt 2>/dev/null | wc -c; ls $S/light/live $S/light/cmp 2>/dev/null | wc -w; git -C /home/user/RustandBloom rev-parse HEAD; }
+a=$(sig); while [ "$(date +%s)" -lt $e ]; do [ "$(sig)" = "$a" ] || break; sleep 3; done
+echo "$(date -u +%H:%M) tree: $(git -C /home/user/RustandBloom log --format='%h %cd %s' --date=format:%H:%M -1 | cut -c1-90)"; echo "- gate: $(grep -v '^waiting\|^(waiting' $S/light/lead_handin.log | head -c 500)"; echo "- lb: $(tail -n 1 $S/light/lb.log | cut -c1-120)"; for f in $S/light/live_*.log; do echo "- $(basename $f): $(tail -n 1 $f | cut -c1-160)"; done; $S/bin/mem show 2>/dev/null | grep -E " (handin|game|lead) |library" | cut -c1-100; echo "- news: $(tail -n 1 $S/tb/news.txt | cut -c1-160)"

@@ -1,0 +1,136 @@
+== pickup
+pickup: nothing wrong
+== proof
+
+thread 'main' (25206) panicked at /tmp/claude-0/s/988394540130/scratchpad/proving/stage/bloom_mill/src/rig.rs:384:49:
+no part is called "shot"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+== graver
+graver: something of "glow.room" hangs in the air at [-0.34, 3.46, 1.70] ([0.16, 0.20, 0.16] large)
+    something of "glow.room" hangs in the air at [-0.34, 3.35, 1.70] ([0.07, 0.06, 0.07] large)
+    once, 0: at 28.87 arm "cuts" stays 10 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.10, 1.19, -0.70], and it is 1.56 long without that
+    once, 0: at 28.93 arm "cuts" stays 19 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.07, 1.14, -0.72], and it is 1.56 long without that
+    once, 0: at 29.00 arm "cuts" stays 26 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.05, 1.10, -0.73], and it is 1.56 long without that
+    once, 1: at 28.87 arm "cuts" stays 10 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.10, 1.19, -0.70], and it is 1.56 long without that
+    once, 1: at 28.93 arm "cuts" stays 19 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.07, 1.14, -0.72], and it is 1.56 long without that
+    once, 1: at 29.00 arm "cuts" stays 26 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.05, 1.10, -0.73], and it is 1.56 long without that
+    once, 2: at 28.87 arm "cuts" stays 10 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.10, 1.19, -0.70], and it is 1.56 long without that
+    once, 2: at 28.93 arm "cuts" stays 19 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.07, 1.14, -0.72], and it is 1.56 long without that
+    once, 2: at 29.00 arm "cuts" stays 26 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.05, 1.10, -0.73], and it is 1.56 long without that
+    once, 3: at 28.87 arm "cuts" stays 10 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.10, 1.19, -0.70], and it is 1.56 long without that
+    once, 3: at 28.93 arm "cuts" stays 19 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.07, 1.14, -0.72], and it is 1.56 long without that
+    once, 3: at 29.00 arm "cuts" stays 26 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [0.05, 1.10, -0.73], and it is 1.56 long without that
+    name, 0: at 50.33 arm "cuts" stays 6 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.90, -0.88], and it is 1.56 long without that
+    name, 0: at 50.40 arm "cuts" stays 7 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.89, -0.88], and it is 1.56 long without that
+    name, 0: at 50.47 arm "cuts" stays 7 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.88, -0.88], and it is 1.56 long without that
+    name, 1: at 50.33 arm "cuts" stays 6 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.90, -0.88], and it is 1.56 long without that
+    name, 1: at 50.40 arm "cuts" stays 7 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.89, -0.88], and it is 1.56 long without that
+    name, 1: at 50.47 arm "cuts" stays 7 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.88, -0.88], and it is 1.56 long without that
+    name, 2: at 50.33 arm "cuts" stays 6 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.90, -0.88], and it is 1.56 long without that
+    name, 2: at 50.40 arm "cuts" stays 7 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.89, -0.88], and it is 1.56 long without that
+    name, 2: at 50.47 arm "cuts" stays 7 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.88, -0.88], and it is 1.56 long without that
+    name, 3: at 50.33 arm "cuts" stays 6 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.90, -0.88], and it is 1.56 long without that
+    name, 3: at 50.40 arm "cuts" stays 7 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.89, -0.88], and it is 1.56 long without that
+    name, 3: at 50.47 arm "cuts" stays 7 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.16, 0.88, -0.88], and it is 1.56 long without that
+    number, 0: at 20.27 arm "cuts" stays 7 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.11, 0.97, -0.86], and it is 1.56 long without that
+    number, 0: at 20.30 arm "cuts" stays 9 cm short: its foot is at [-1.29, 1.44, 0.22], its tool got to [-0.12, 0.94, -0.86], and it is 1.56 long without that
+== doorward
+doorward: doorward, left alone: 152 corners of "flap" and others are inside the head in place 0
+    doorward, in, 0, at 0.49: 500 corners of "flap" and others are inside the head in place 0
+    doorward, in, 1, at 0.47: 502 corners of "flap" and others are inside the head in place 0
+    doorward, out, 0, at 4.78: 422 corners of "flap" and others are inside the head in place 0
+    doorward, torn, 0, at 0.14: 106 corners of "flap" and others are inside the head in place 0
+    doorward, torn, 1, at 0.15: 110 corners of "flap" and others are inside the head in place 0
+    doorward, answer, 0, at 0.58: 8 corners of "flap" and others are inside the head in place 0
+    doorward, answer, 1, at 0.56: 8 corners of "flap" and others are inside the head in place 0
+    doorward, nobody, 0, at 0.40: 152 corners of "flap" and others are inside the head in place 0
+    doorward, nobody, 1, at 0.41: 152 corners of "flap" and others are inside the head in place 0
+    doorward, refuse, 0, at 0.39: 152 corners of "flap" and others are inside the head in place 0
+    doorward, refuse, 1, at 0.35: 152 corners of "flap" and others are inside the head in place 0
+    doorward, lie, 0, at 0.37: 152 corners of "flap" and others are inside the head in place 0
+    doorward, lie, 1, at 0.33: 152 corners of "flap" and others are inside the head in place 0
+    doorward, friend, 0, at 0.49: 40 corners of "flap" and others are inside the head in place 0
+    doorward, friend, 1, at 0.48: 10 corners of "flap" and others are inside the head in place 0
+    doorward, night, 0, at 0.36: 152 corners of "flap" and others are inside the head in place 0
+    doorward, night, 1, at 0.33: 152 corners of "flap" and others are inside the head in place 0
+    doorward, bolt, 0, at 0.23: 152 corners of "flap" and others are inside the head in place 0
+    doorward, bolt, 1, at 0.23: 152 corners of "flap" and others are inside the head in place 0
+    doorward, holds, 0, at 0.73: 8 corners of "flap" and others are inside the head in place 0
+    doorward, holds, 1, at 0.73: 8 corners of "flap" and others are inside the head in place 0
+== nightwatch
+nightwatch: nightwatch, left alone: 634 corners of "glow" and others are inside the head in place 0
+    nightwatch, in, 0, at 0.49: 840 corners of "glow" and others are inside the head in place 0
+    nightwatch, in, 1, at 0.47: 929 corners of "glow" and others are inside the head in place 0
+    nightwatch, out, 0, at 0.53: 605 corners of "glow" and others are inside the head in place 0
+    nightwatch, out, 1, at 0.62: 605 corners of "glow" and others are inside the head in place 0
+    nightwatch, torn, 0, at 0.14: 506 corners of "glow" and others are inside the head in place 0
+    nightwatch, torn, 1, at 0.15: 434 corners of "glow" and others are inside the head in place 0
+    nightwatch, dark, 0, at 0.31: 605 corners of "glow" and others are inside the head in place 0
+    nightwatch, dark, 1, at 0.34: 605 corners of "glow" and others are inside the head in place 0
+    nightwatch, wake, 0, at 0.65: 506 corners of "glow" and others are inside the head in place 0
+    nightwatch, wake, 1, at 0.41: 506 corners of "glow" and others are inside the head in place 0
+    nightwatch, mend, 0, at 0.95: 506 corners of "glow" and others are inside the head in place 0
+    nightwatch, mend, 1, at 0.79: 506 corners of "glow" and others are inside the head in place 0
+    nightwatch, wiped, 0, at 0.59: 605 corners of "glow" and others are inside the head in place 0
+    nightwatch, wiped, 1, at 0.57: 605 corners of "glow" and others are inside the head in place 0
+    nightwatch, sees, 0, at 0.25: 575 corners of "glow" and others are inside the head in place 0
+    nightwatch, sees, 1, at 0.25: 575 corners of "glow" and others are inside the head in place 0
+    nightwatch, rings, 0, at 0.50: 738 corners of "glow" and others are inside the head in place 0
+    nightwatch, rings, 1, at 0.50: 738 corners of "glow" and others are inside the head in place 0
+    nightwatch, still, 0, at 0.35: 563 corners of "glow" and others are inside the head in place 0
+    nightwatch, still, 1, at 0.35: 563 corners of "glow" and others are inside the head in place 0
+    nightwatch, dawn, 0, at 0.43: 575 corners of "glow" and others are inside the head in place 0
+    nightwatch, dawn, 1, at 0.43: 575 corners of "glow" and others are inside the head in place 0
+== journeyman
+journeyman: journeyman, left alone: 747 corners of "glow" and others are inside the head in place 0
+    journeyman, in, 0, at 0.49: 904 corners of "glow" and others are inside the head in place 0
+    journeyman, in, 1, at 0.47: 850 corners of "glow" and others are inside the head in place 0
+    journeyman, out, 0, at 0.53: 802 corners of "glow" and others are inside the head in place 0
+    journeyman, out, 1, at 0.62: 802 corners of "glow" and others are inside the head in place 0
+    journeyman, torn, 0, at 0.14: 534 corners of "glow" and others are inside the head in place 0
+    journeyman, torn, 1, at 0.15: 514 corners of "glow" and others are inside the head in place 0
+    journeyman, dark, 0, at 0.31: 802 corners of "glow" and others are inside the head in place 0
+    journeyman, dark, 1, at 0.34: 802 corners of "glow" and others are inside the head in place 0
+    journeyman, wake, 0, at 0.65: 908 corners of "glow" and others are inside the head in place 0
+    journeyman, wake, 1, at 0.41: 908 corners of "glow" and others are inside the head in place 0
+    journeyman, mend, 0, at 0.95: 866 corners of "glow" and others are inside the head in place 0
+    journeyman, mend, 1, at 0.79: 866 corners of "glow" and others are inside the head in place 0
+    journeyman, wiped, 0, at 0.59: 802 corners of "glow" and others are inside the head in place 0
+    journeyman, wiped, 1, at 0.57: 802 corners of "glow" and others are inside the head in place 0
+    journeyman, takes, 0, at 0.33: 897 corners of "glow" and others are inside the head in place 0
+    journeyman, takes, 1, at 0.33: 897 corners of "glow" and others are inside the head in place 0
+    journeyman, turns, 0, at 0.25: 721 corners of "glow" and others are inside the head in place 0
+    journeyman, turns, 1, at 0.25: 721 corners of "glow" and others are inside the head in place 0
+    journeyman, refuses, 0, at 0.25: 888 corners of "glow" and others are inside the head in place 0
+    journeyman, refuses, 1, at 0.25: 888 corners of "glow" and others are inside the head in place 0
+    journeyman, keeps, 0, at 1.00: 882 corners of "glow" and others are inside the head in place 0
+    journeyman, keeps, 1, at 1.00: 882 corners of "glow" and others are inside the head in place 0
+== wireless
+wireless: something of "glow" hangs in the air at [0.10, 0.38, 0.02] ([0.06, 0.03, 0.06] large)
+    something of "glow" hangs in the air at [0.10, 0.35, 0.02] ([0.04, 0.03, 0.04] large)
+    wireless, left alone: 252 corners of "glow" and others are inside the head in place 0
+    wireless, in, 0, at 0.49: 553 corners of "glow" and others are inside the head in place 0
+    wireless, in, 1, at 0.47: 607 corners of "glow" and others are inside the head in place 0
+    wireless, out, 0, at 0.53: 305 corners of "glow" and others are inside the head in place 0
+    wireless, out, 1, at 0.62: 305 corners of "glow" and others are inside the head in place 0
+    wireless, torn, 0, at 0.14: 298 corners of "base" and others are inside the head in place 0
+    wireless, torn, 1, at 0.15: 294 corners of "base" and others are inside the head in place 0
+    wireless, dark, 0, at 0.31: 305 corners of "glow" and others are inside the head in place 0
+    wireless, dark, 1, at 0.34: 305 corners of "glow" and others are inside the head in place 0
+    wireless, wake, 0, at 0.65: 619 corners of "glow" and others are inside the head in place 0
+    wireless, wake, 1, at 0.41: 619 corners of "glow" and others are inside the head in place 0
+    wireless, mend, 0, at 0.95: 637 corners of "glow" and others are inside the head in place 0
+    wireless, mend, 1, at 0.79: 637 corners of "glow" and others are inside the head in place 0
+    wireless, wiped, 0, at 0.59: 305 corners of "glow" and others are inside the head in place 0
+    wireless, wiped, 1, at 0.57: 305 corners of "glow" and others are inside the head in place 0
+    wireless, news, 0, at 1.17: 256 corners of "glow" and others are inside the head in place 0
+    wireless, news, 0, at 1.17: 10 of 25 looks at the face in place 0 are stopped by something
+    wireless, news, 1, at 1.17: 256 corners of "glow" and others are inside the head in place 0
+    wireless, news, 1, at 1.17: 10 of 25 looks at the face in place 0 are stopped by something
+    wireless, hums, 0, at 0.75: 252 corners of "glow" and others are inside the head in place 0
+    wireless, hums, 1, at 0.75: 252 corners of "glow" and others are inside the head in place 0
+    wireless, knob, 0, at 0.18: 252 corners of "glow" and others are inside the head in place 0
+    wireless, knob, 1, at 0.18: 252 corners of "glow" and others are inside the head in place 0
+    wireless, day, 0, at 1.00: 252 corners of "glow" and others are inside the head in place 0
+    wireless, day, 1, at 1.00: 252 corners of "glow" and others are inside the head in place 0
+    wireless, names, 0, at 3.33: 525 corners of "glow" and others are inside the head in place 0

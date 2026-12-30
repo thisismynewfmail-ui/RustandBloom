@@ -1,0 +1,228 @@
+--- a/rust/crates/bloom_mill/src/station/pickup.rs
++++ b/rust/crates/bloom_mill/src/station/pickup.rs
+@@ -83,7 +83,10 @@
+ const TOP: f32 = 1.03;
+ const BOARD: P3 = [1.08, TOP + 0.045, -1.16];
+ const TRAY: P3 = [3.88, 0.98, 0.18];
+-const BLANK: P3 = [3.88, 1.06, 0.70];
++const BLANK: P3 = [3.88, 0.92, 0.70];
++/// So wide and high it is, and so far from its middle its hinge; and how high her hand takes it.
++const HATCH: [f32; 3] = [0.74, 1.76, 0.37];
++const PUSH: f32 = 1.26;
+ /// Her shoulder, and the root of her neck, on the car; how long the arm is, over and under; and how large its glove.
+ const SHOULDER: P3 = [0.62, 0.46, -0.06];
+ const LONG: [f32; 2] = [1.92, 1.84];
+@@ -190,7 +193,7 @@
+     for (n, right) in [("half.you", false), ("half.her", true)] { k.part(n, [m * BOARD[0], BOARD[1] + 0.012, BOARD[2]], |k| half(k, right, &w)); }
+     k.socket("in", [if m > 0.0 { 6.8 } else { -5.8 }, dock::RAIL, -0.5], [-m, 0.0, 0.0]);
+     k.socket("out.0", [if m > 0.0 { 6.8 } else { -5.8 }, dock::RAIL, -0.5], [m, 0.0, 0.0]);
+-    k.socket("out.1", [m * BLANK[0], BLANK[1], 1.6], [0.0, 0.0, 1.0]);
++    k.socket("out.1", [m * BLANK[0], 1.06, 1.6], [0.0, 0.0, 1.0]);
+ }
+ 
+ /// Twenty-four, every one with its number. Over each a little drum of four sides, on a pin: nothing there, being made, lies ready, has lain for ten days.
+@@ -278,9 +281,9 @@
+     k.tube([x0 - HALF + 0.05, HOOKS[1], HOOKS[2]], [x0 + HALF - 0.05, HOOKS[1], HOOKS[2]], 0.020, 7, S::STEEL);
+     for i in 0..12 { let p = place(s, 27 + i).translation; k.gut(&[(V(p.x, HOOKS[1] + 0.024, HOOKS[2]), 0.007), (V(p.x, HOOKS[1] - 0.03, HOOKS[2] + 0.020), 0.007), (V(p.x, HOOKS[1] - 0.075, HOOKS[2] + 0.006), 0.007), (V(p.x, HOOKS[1] - 0.060, HOOKS[2] - 0.030), 0.004)], 5, S::STEEL); }
+     for x in [-HALF + 0.05, 0.0, HALF - 0.05] { k.gut(&[(V(x0 + x, HOOKS[1], HOOKS[2]), 0.018), (V(x0 + x, HOOKS[1] + 0.14, HOOKS[2] + 0.30), 0.022), (V(x0 + x, top - 0.02, 0.66), 0.030)], 6, w.bone); }
+-    // ---- the frame of it: four posts, a sill as high as a shin, a board above
++    // ---- the frame of it: four posts, a sill that one goes over, a board above
+     for (i, x) in [-1.0f32, -0.34, 0.34, 1.0].into_iter().enumerate() { k.cube([x0 + x * (HALF + 0.03), 1.62, z], [if i % 3 == 0 { 0.090 } else { 0.045 }, 3.24, 0.070], w.iron).band(F::Front, 0.0, 9.0, if i % 3 == 0 { w.brass } else { w.iron }); }
+-    k.cube([x0, 0.05, z], [HALF * 2.0 + 0.10, 0.10, 0.10], w.iron).band(F::Sides, 0.0, 9.0, S::HAZARD);
++    k.cube([x0, 0.014, z], [HALF * 2.0 + 0.10, 0.028, 0.14], w.iron).band(F::Sides, 0.0, 9.0, S::HAZARD).band(F::Top, 0.0, 9.0, S::HAZARD);
+     k.cube([x0, 3.27, z + 0.02], [HALF * 2.0 + 0.15, 0.24, 0.14], w.iron);
+     k.cube([x0, 3.27, z - 0.058], [2.46, 0.23, 0.014], if w.black { S::BLACK_IRON.rust(0.0, 4.0) } else { S::ENAMEL.rust(0.0, 4.0).run(0.0) }).draw(F::Front, |t, _| wrote(t, "UNTIL FOUR O'CLOCK", 1, if w.black { 0xB41E14 } else { 0x7A2018 }));
+     // (and it hangs from the cornice by two straps)
+@@ -390,7 +393,8 @@
+ fn licence(k: &mut Bench, s: &Spec, w: &Dress) {
+     let m = side(s);
+     let x = m * BLANK[0];
+-    k.cube([x, 1.72, 0.86], [0.90, 3.10, 0.10], w.case).panel(F::Front, 0.05);
++    k.cube([x, 2.555, 0.86], [0.90, 1.43, 0.10], w.case).panel(F::Front, 0.05);
++    for q in [-0.415f32, 0.415] { k.cube([x + q, 0.92, 0.86], [0.07, 1.84, 0.10], w.case); }
+     k.block([x, 0.0, 0.86], [0.90, 3.10, 0.12]);
+     // ---- what is allowed
+     let c = V(x, 2.58, 0.792);
+@@ -412,20 +416,30 @@
+             for q in [-1.0f32, 1.0] { k.tube([q * 0.044, 0.0, 0.0], [q * 0.048, 0.0, 0.0], 0.088, 10, w.brass); }
+         });
+     }
+-    // ---- the door nobody asks about
+-    k.cube([x, BLANK[1], 0.79], [0.76, 0.76, 0.05], w.iron).inlay(F::Front, 0.07, S::OIL);
+-    k.part("blank", [x + 0.31, BLANK[1], 0.745], |k| {
+-        k.cube([-0.31, 0.0, 0.0], [0.62, 0.62, 0.050], S::PLATE_RUST).panel(F::Front, 0.05);
+-        k.beam([-0.05, 0.10, -0.030], [-0.57, 0.10, -0.030], 0.030, 0.014, w.iron);
+-        k.tube([-0.52, -0.06, -0.06], [-0.52, 0.10, -0.06], 0.014, 6, w.brass);
+-        for y in [-0.06f32, 0.10] { k.tube([-0.52, y, -0.02], [-0.52, y, -0.06], 0.011, 5, w.brass); }
++    // ---- the door nobody asks about, a little higher than whoever goes through it; it opens inwards, and there it is dark
++    for q in [-0.395f32, 0.395] { k.cube([x + q, 0.93, 0.80], [0.05, 1.86, 0.05], w.iron); }
++    k.cube([x, 1.835, 0.80], [0.84, 0.05, 0.05], w.iron);
++    for q in [-0.445f32, 0.445] { k.cube([x + q, 0.92, 1.25], [0.02, 1.88, 0.70], S::OIL); }
++    k.cube([x, 0.92, 1.61], [0.90, 1.88, 0.02], S::OIL.lit(0.6));
++    k.cube([x, 1.87, 1.25], [0.90, 0.02, 0.70], S::OIL);
++    k.part("blank", [x + HATCH[2], BLANK[1], 0.775], |k| {
++        k.cube([-HATCH[0] * 0.5, 0.0, 0.0], [HATCH[0], HATCH[1], 0.050], S::PLATE_RUST).panel(F::Front, 0.05);
++        for y in [-0.62f32, 0.24, 0.66] { k.beam([-0.05, y, -0.030], [-0.69, y, -0.030], 0.030, 0.014, w.iron); }
++        k.tube([-0.62, 0.08, -0.06], [-0.62, 0.24, -0.06], 0.014, 6, w.brass);
++        for y in [0.08f32, 0.24] { k.tube([-0.62, y, -0.02], [-0.62, y, -0.06], 0.011, 5, w.brass); }
+     });
+-    for q in [-0.20f32, 0.20] { k.beam([x + q, TRAY[1] - 0.045, 0.72], [x + q, TRAY[1] - 0.045, -0.16], 0.026, 0.026, S::STEEL); }
+-    for q in [-0.20f32, 0.20] { k.gut(&[(V(x + q, TRAY[1] - 0.05, -0.14), 0.022), (V(x + q, 0.55, -0.06), 0.017), (V(x + q * 1.3, 0.0, -0.10), 0.032)], 6, w.bone); }
+-    k.part("tray", [x, TRAY[1], TRAY[2]], |k| {
+-        k.cube([0.0, 0.0, 0.0], [0.54, 0.016, 0.44], S::ENAMEL.rust(0.03, 3.0));
+-        for (a, b, c, d) in [(0.0f32, 0.218f32, 0.54f32, 0.016f32), (0.0, -0.218, 0.54, 0.016), (0.268, 0.0, 0.016, 0.44), (-0.268, 0.0, 0.016, 0.44)] { k.cube([a, 0.016, b], [c, 0.034, d], S::ENAMEL.rust(0.10, 3.0)); }
+-        for x in [-0.20f32, 0.20] { for z in [-0.16f32, 0.16] { k.tube([x - 0.012, -0.018, z], [x + 0.012, -0.018, z], 0.014, 6, S::STEEL); } }
++    // (before it a tray, on a frame with wheels of its own: for what is too large for it that goes aside)
++    let rails = k.bone("rails", [x, 0.0, 0.0]);
++    k.on(rails, |k| {
++        for q in [-0.20f32, 0.20] { k.beam([q, TRAY[1] - 0.045, 0.70], [q, TRAY[1] - 0.045, -0.16], 0.026, 0.026, S::STEEL); }
++        for q in [-0.20f32, 0.20] { k.gut(&[(V(q, TRAY[1] - 0.05, -0.14), 0.022), (V(q, 0.55, -0.06), 0.017), (V(q * 1.3, 0.03, -0.10), 0.032)], 6, w.bone); }
++        for q in [-0.26f32, 0.26] { k.lathe([q - 0.012, 0.028, -0.10], [1.0, 0.0, 0.0], &[[0.012, 0.0], [0.028, 0.002], [0.028, 0.022], [0.012, 0.024]], 9, S::RUBBER); }
++        k.beam([-0.20, TRAY[1] - 0.045, 0.69], [0.20, TRAY[1] - 0.045, 0.69], 0.026, 0.026, S::STEEL);
++        k.part("tray", [0.0, TRAY[1], TRAY[2]], |k| {
++            k.cube([0.0, 0.0, 0.0], [0.54, 0.016, 0.44], S::ENAMEL.rust(0.03, 3.0));
++            for (a, b, c, d) in [(0.0f32, 0.218f32, 0.54f32, 0.016f32), (0.0, -0.218, 0.54, 0.016), (0.268, 0.0, 0.016, 0.44), (-0.268, 0.0, 0.016, 0.44)] { k.cube([a, 0.016, b], [c, 0.034, d], S::ENAMEL.rust(0.10, 3.0)); }
++            for x in [-0.20f32, 0.20] { for z in [-0.16f32, 0.16] { k.tube([x - 0.012, -0.018, z], [x + 0.012, -0.018, z], 0.014, 6, S::STEEL); } }
++        });
+     });
+     // ---- what comes in from next door: five tapes over a roller, brass at their ends
+     k.tube([m * (TAPES[0] - 0.10), TAPES[1], TAPES[2]], [m * (TAPES[0] + 0.62), TAPES[1], TAPES[2]], 0.030, 7, w.brass);
+@@ -1845,23 +1859,28 @@
+         talks(s, 0.4, Voice::Head, "out of it");
+         let goes = self.size == Size::Goes;
+         let blank = self.id("blank");
+-        let tray = self.id("tray");
++        let (rails, tray) = (self.id("rails"), self.id("tray"));
+         let on_tray = V(self.m * TRAY[0], TRAY[1] + 0.012, TRAY[2]);
+         let lie = self.held.low + self.held.high > 0.62;
+         let to = if lie { Affine3A::from_translation(on_tray + V(0.0, 0.07, self.held.high - 0.30)) * Affine3A::from_rotation_x(-FRAC_PI_2) * Affine3A::from_quat(self.held.up) } else { Affine3A::from_translation(on_tray + V(0.0, self.held.low, 0.0)) * Affine3A::from_quat(self.held.up) };
+         let down = beats(9.0);
+         if goes || self.size == Size::Large {
+-            // (what is too large for a tray goes round behind by itself, or is wheeled there: the door is as high as a chest, and it stoops)
++            // (what is too large for a tray goes in by itself, or is pushed: round the end of the counter; and the tray has gone aside by then)
+             let start = V((self.j.at.x - self.m * 0.7).clamp(-2.6, 3.0), 0.0, -1.95);
+-            let end = V(self.m * TRAY[0], 0.0, -0.95);
++            let (corner, end) = (V(self.m * 3.52, 0.0, -1.90), V(self.m * TRAY[0], 0.0, -0.95));
++            let (a, b) = ((corner - start).length(), (end - corner).length());
++            let there = beats(4.4) * a / (a + b);
++            s.go(rails, Dof::X, beats(9.6), beats(1.6), -self.m * 0.98, Ease::Oil);
++            s.hum_to(beats(9.6), beats(1.6), "arm.on.mill.rollers", Spot::On(tray, Vec3::ZERO), [0.35, 0.25], [0.9, 1.1]);
+             let face = |d: Vec3| Quat::from_rotation_y((-d.x).atan2(-d.z));
+             if goes {
+                 let g = gait(self.kind);
+                 s.goes(0, 0.0, 0.0, g, self.j.tall, Spot::At(start), Quat::IDENTITY, Ease::Line);
+                 s.fight(0, 0.0, 0.1, if self.j.awake { 0.15 } else { 0.0 });
+-                s.paces(0, beats(4.0), 0.4, (end - start).length() / beats(4.4));
+-                s.goes(0, beats(4.0), 0.5, g, self.j.tall, Spot::At(start), face(end - start), Ease::Soft);
+-                s.goes(0, beats(4.0) + 0.5, beats(4.4), g, self.j.tall, Spot::At(end), face(end - start), Ease::Line);
++                s.paces(0, beats(4.0), 0.4, (a + b) / beats(4.4));
++                s.goes(0, beats(4.0), 0.5, g, self.j.tall, Spot::At(start), face(corner - start), Ease::Soft);
++                s.goes(0, beats(4.0) + 0.5, there, g, self.j.tall, Spot::At(corner), face(corner - start), Ease::Line);
++                s.goes(0, beats(4.0) + 0.5 + there, beats(4.4) - there, g, self.j.tall, Spot::At(end), face(end - corner), Ease::Line);
+                 s.paces(0, beats(8.6), 0.4, 0.0);
+                 s.goes(0, beats(8.9), 0.6, g, self.j.tall, Spot::At(end), Quat::from_rotation_y(PI), Ease::Soft);
+             } else {
+@@ -1873,7 +1892,8 @@
+                 self.w.g.goes(s, &mut h, x(start) * self.held.lies.inverse(), beats(3.4), beats(1.8), Ease::Soft, [0.0, 0.1, 0.0]);
+                 self.w.g.shape(s, beats(3.3), 0.2, &self.held.shut, Ease::Out);
+                 self.w.g.takes(s, self.i, self.held.lies, beats(3.4));
+-                self.w.g.brings(s, &mut h, self.held.lies, x(end), down, beats(4.4), Ease::Soft, [0.0; 3]);
++                self.w.g.brings(s, &mut h, self.held.lies, x(corner), beats(4.6) + there, there, Ease::Soft, [0.0; 3]);
++                self.w.g.brings(s, &mut h, self.held.lies, x(end), down, beats(4.4) - there, Ease::Oil, [0.0; 3]);
+                 self.w.h = h;
+             }
+         } else {
+@@ -1903,49 +1923,61 @@
+         talks(s, down + 0.5, Voice::Head, "not long");
+         // ---- the door without a number: heavy, and on a chain of its own
+         let open = beats(12.0);
+-        self.hand(s, open - 0.1, beats(1.6), gloves::wrist([self.m * TRAY[0] - 0.23, BLANK[1] + 0.20, 0.48], [0.0, -0.45, 0.89], [0.0, -0.89, -0.45]), Ease::Soft, [0.0, 0.1, -0.1]);
++        let on_it = |z: f32| gloves::wrist([self.m * TRAY[0] - 0.27, PUSH, z], [0.0, -0.45, 0.89], [0.0, -0.89, -0.45]);
++        let (shut_in, pushed) = (on_it(0.50), on_it(0.66));
++        self.hand(s, open - 0.1, beats(1.6), shut_in, Ease::Soft, [0.0, 0.1, -0.1]);
+         self.w.g.shape(s, open - 0.4, 0.3, &hands::claw(0.05), Ease::Out);
+         s.sound(open, "arm.mill.door_steel", Spot::On(blank, Vec3::ZERO), 0.6, 1.1);
+-        s.go(blank, Dof::RY, open + 0.1, beats(1.3), -100.0, Ease::Oil);
+-        self.hand(s, open + beats(1.3), beats(1.2), gloves::wrist([self.m * TRAY[0] + 0.42, BLANK[1] + 0.22, 0.06], [0.0, -0.50, 0.86], [0.8, -0.4, 0.0]), Ease::Oil, [0.0, 0.0, -0.15]);
++        // (she gives it a push, and it goes on by itself)
++        self.hand(s, open + 0.40, 0.35, pushed, Ease::Soft, [0.0; 3]);
++        s.go(blank, Dof::RY, open + 0.05, beats(1.4), 86.0, Ease::Oil);
++        s.sound(open + 0.30, "arm.mill.chain", Spot::On(blank, V(-0.3, 0.7, 0.0)), 0.40, 0.8);
++        self.hand(s, open + beats(1.3), beats(1.2), gloves::wrist([self.m * TRAY[0] + 0.42, PUSH + 0.02, 0.06], [0.0, -0.50, 0.86], [0.8, -0.4, 0.0]), Ease::Oil, [0.0, 0.0, -0.15]);
+         self.victim(s, open + beats(1.6), "the dark");
+         let gone = beats(17.0);
+         if goes || self.size == Size::Large {
+             if goes {
+                 s.paces(0, beats(14.6), 0.4, 0.55);
+-                s.goes(0, beats(14.6), beats(2.4), gait(self.kind), self.j.tall, Spot::At(V(self.m * TRAY[0], 0.0, 0.95)), Quat::from_rotation_y(PI), Ease::Soft);
+-                s.paces(0, gone, 0.3, 0.0);
++                s.goes(0, beats(14.6), beats(2.4), gait(self.kind), self.j.tall, Spot::At(V(self.m * TRAY[0], 0.0, 1.10)), Quat::from_rotation_y(PI), Ease::Soft);
++                // (and on, to where nobody sees it any more)
++                s.goes(0, gone, 0.9, gait(self.kind), self.j.tall, Spot::At(V(self.m * TRAY[0], 0.0, 2.60)), Quat::from_rotation_y(PI), Ease::Line);
++                s.paces(0, gone + 0.7, 0.3, 0.0);
+             } else {
+                 let mut h = self.w.h;
+-                let q = Affine3A::from_translation(V(self.m * TRAY[0], 0.04 + self.held.low, 0.95)) * Affine3A::from_quat(self.held.up);
++                let q = Affine3A::from_translation(V(self.m * TRAY[0], 0.04 + self.held.low, 1.10)) * Affine3A::from_quat(self.held.up);
+                 let (_, turn, p) = q.to_scale_rotation_translation();
+                 self.w.g.shape(s, beats(14.4), 0.3, &hands::FLAT, Ease::Soft);
+                 self.w.g.goes(s, &mut h, gloves::wrist([self.m * TRAY[0], 1.05, -0.60], [0.0, 0.2, 0.98], [0.0, -0.98, 0.2]), beats(14.8), 0.6, Ease::Soft, [0.0; 3]);
+                 s.lay(self.i, beats(14.9), beats(2.0), Spot::At(p), turn, Ease::Oil, [0.0; 3]);
++                s.lay(self.i, gone, 0.7, Spot::At(p + Vec3::Z * 1.5), turn, Ease::In, [0.0; 3]);
+                 self.w.h = h;
+             }
+-            s.go(tray, Dof::Z, beats(12.6), 0.01, 0.0, Ease::Line);
++            s.go(rails, Dof::X, beats(20.4), beats(1.6), 0.0, Ease::Oil);
+         } else {
+             self.w.g.shape(s, beats(14.4), 0.3, &hands::FLAT, Ease::Soft);
+             self.hand(s, beats(14.8), 0.8, gloves::wrist([self.m * TRAY[0], TRAY[1] + 0.10, TRAY[2] - 0.40], [0.0, 0.3, 0.95], [0.0, -0.95, 0.3]), Ease::Soft, [0.0, 0.1, -0.1]);
+             s.go(tray, Dof::Z, beats(14.9), beats(2.0), 0.86, Ease::Oil);
+             s.hum_to(beats(14.9), beats(2.0), "arm.on.mill.rollers", Spot::On(tray, Vec3::ZERO), [0.35, 0.25], [1.1, 0.9]);
+             self.hand(s, beats(16.0), beats(1.1), gloves::wrist([self.m * TRAY[0], TRAY[1] + 0.10, TRAY[2] + 0.02], [0.0, 0.3, 0.95], [0.0, -0.95, 0.3]), Ease::Oil, [0.0; 3]);
++            // (in there something takes it off; and the tray comes out again with nothing on it)
++            let (_, q, p) = (Affine3A::from_translation(V(0.0, -0.10, 1.40)) * to).to_scale_rotation_translation();
++            s.lay(self.i, gone, 0.40, Spot::At(p), q, Ease::In, [0.0; 3]);
++            s.go(tray, Dof::Z, gone + 0.30, beats(1.0), 0.0, Ease::Soft);
++            s.hum_to(gone + 0.30, beats(1.0), "arm.on.mill.rollers", Spot::On(tray, Vec3::ZERO), [0.30, 0.30], [1.0, 1.2]);
+         }
+         s.deed(gone, if goes { Deed::Pass(1) } else { Deed::Out(self.i, 1) });
+-        if !goes { s.size(self.i, gone + beats(2.6), 0.05, 0.0, Ease::Line); }
++        if !goes { s.size(self.i, gone + 0.72, 0.05, 0.0, Ease::Line); }
+         // ---- shut; and one fewer
+-        let shut = beats(19.4);
++        let shut = beats(19.5);
+         self.w.g.shape(s, beats(17.2), 0.3, &hands::claw(0.05), Ease::Soft);
+-        self.hand(s, beats(17.9), beats(1.2), gloves::wrist([self.m * TRAY[0] + 0.42, BLANK[1] + 0.22, 0.06], [0.0, -0.50, 0.86], [0.8, -0.4, 0.0]), Ease::Soft, [0.0, 0.0, -0.15]);
+-        s.go(blank, Dof::RY, beats(18.0), beats(1.4), 0.0, Ease::Oil);
+-        self.hand(s, shut, beats(1.4), gloves::wrist([self.m * TRAY[0] - 0.23, BLANK[1] + 0.20, 0.48], [0.0, -0.45, 0.89], [0.0, -0.89, -0.45]), Ease::Oil, [0.0, 0.0, -0.12]);
++        self.hand(s, beats(17.9), beats(1.2), gloves::wrist([self.m * TRAY[0] + 0.42, PUSH + 0.02, 0.06], [0.0, -0.50, 0.86], [0.8, -0.4, 0.0]), Ease::Soft, [0.0, 0.0, -0.15]);
++        s.go(blank, Dof::RY, beats(18.3), beats(1.2), 0.0, Ease::Oil);
++        self.hand(s, shut, beats(1.4), shut_in, Ease::Oil, [0.0, 0.0, -0.12]);
+         s.sound(shut, "arm.mill.door_steel", Spot::On(blank, Vec3::ZERO), 0.7, 0.9);
+         s.cue(shut, What::Jolt(0.04));
+         // (the hand lets go of it, and comes along when she goes back to the counter)
+         self.w.g.shape(s, shut + 0.05, 0.3, &hands::WIDE, Ease::Soft);
+         self.w.hand_home(s, shut + 0.15, 1.3);
+-        s.go(tray, Dof::Z, beats(22.0), beats(1.6), 0.0, Ease::Soft);
+         let one = self.id("wheel2");
+         s.go(one, Dof::RX, beats(21.0), 0.30, -36.0, Ease::Notch(2));
+         s.sound(beats(21.0) + 0.2, "arm.mill.index", Spot::On(one, Vec3::ZERO), 0.5, 1.1);
+--- a/rust/crates/bloom_mill/src/station/parlour_score.rs
++++ b/rust/crates/bloom_mill/src/station/parlour_score.rs
+@@ -481,6 +481,8 @@
+         let e = self.turns(s, t, beats(2.2), self.aside());
+         let (cup, seat, grip) = self.sits();
+         fixture::opens(s, rig, self.of, self.pre, e - 0.35, 0.45, true);
++        // (whoever wants to get at her at the door has to lift the flap as well)
++        if self.of == Kind::Door { self.flap(s, e - 0.75, 0.35, 108.0, Ease::Soft); }
+         // (it is there already when she comes round)
+         let mut h = self.hand;
+         h.t = h.t.max(t + 0.4);
+@@ -493,6 +495,7 @@
+         if self.on { s.sees(0, t + 0.3, Some(Spot::At(V(1.4, 2.2, -1.6)))); s.sees(0, t + 1.6, Some(self.q.over_there())); }
+         self.brings(s, grip, Affine3A::from_translation(Vec3::Y * CLEAR) * seat, t + 0.55, 0.5, Ease::Oil, [0.0; 3]);
+         fixture::opens(s, rig, self.of, self.pre, t + 0.9, 0.45, false);
++        if self.of == Kind::Door { self.flap(s, t + 1.3, 0.4, 9.0, Ease::Soft); }
+         self.brings(s, grip, Affine3A::from_translation(Vec3::Y * 0.16) * cup, t + 1.95, 1.4, Ease::Soft, [0.0, 0.22, 0.0]);
+         self.brings(s, grip, cup, t + 2.35, 0.40, Ease::Oil, [0.0; 3]);
+         let mut t = t + 2.35;

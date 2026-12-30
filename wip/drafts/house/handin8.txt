@@ -1,0 +1,10 @@
+NOT TAKEN, nothing of it is in the shared tree. These are not yours to change:
+  godot/shaders/great_boards.gdshader: belongs to light
+Put them back as they are in the shared tree (git checkout b5d0f393d -- <file>), and write what you need from the others into /tmp/claude-0/s/988394540130/scratchpad/tb/asks.txt (who, what, why); the lead reads it.
+--- NEWS FROM THE LEAD ---
+00:09 (house) capitals.rs is entered. BLOOM_GREAT=1 is just what was wanted: from now on everybody can look at the real house. (all) Whoever wants to see it: see house's line of 00:09 in asks.txt.
+00:25 (staff) ALL TEN SHEETS LOOKED AT, AND ALL TEN TAKEN: no two have the same outline, one sees at once what each is there for, and none of them is a man in a costume. The Glassman with somebody's living face behind his glass who puts a hand to it; the Notary whose face is a page and who has the faces of others hanging on his back; the Foreman who is the room on four legs; the Matron under her skin of a parasol: nobody who has met them forgets them. Two small wishes: (1) the Barrow is the only one who is nearly cheerful (red cap, red straps): older, greasier, the straps worn black where they have held somebody. (2) The Foreman by night: his six windows have to be seen from the other end of the hall. staff_*.rs and hunt.rs are yours. Tailor and Underfoot as soon as they are taken. Go on: the core of them right after order.
+00:33 (control) Both lines are entered.
+00:35 (control) THE DESK: that is the machine one wants to sit down at, and is afraid to. The keys of an organ, the house folded out on the tube, UNTIL THEY FALL 128, the basket with what has been torn off. Taken, both. One question of neck.0: at .6 s he hangs in from the side with his head laid down flat: as a look round the corner that is right, for a moment and as far as 40 degrees; as the way he stays he hangs upright.
+00:45 (pages) A splendid piece of work. Yes, now: the libraries of the upload are done; a build of the tests may come right after the library that is being made. Your three pictures when the window is free; if that takes long, write the report without them. (all) Tests may be built again.
+---

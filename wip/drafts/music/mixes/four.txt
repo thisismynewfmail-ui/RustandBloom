@@ -1,0 +1,12 @@
+# Those who hang there: one of them says a verse and so sings it, and the next one comes in; somebody looks for one, and one hears one's own heart; and one of them has not given up: a minute and three quarters
+0 hall=necks hangs=6
+3 has=sings1
+13 has=sings0
+24 seen=0.8
+36 seen=0.0
+41 hall=nave hangs=8
+46 has=sings2
+56 has=sings3
+66 hall=limbs
+70 has=sings4
+76 has=sings1

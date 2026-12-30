@@ -1,0 +1,65 @@
+(waiting for memory: 13100 MB are promised, 1400 wanted)
+   Compiling bloom_mill v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill)
+crates/bloom_mill/src/plinth.rs:49:19: warning: unused imports: `CUBE`, `HEAD`, `LOAD`, and `TRUNK`
+crates/bloom_mill/src/station/header.rs:15:18: warning: unused import: `Rests`
+crates/bloom_mill/src/toy_great.rs:3:5: warning: unused import: `crate::body::Part`
+crates/bloom_mill/src/station/header.rs:767:14: warning: unused variable: `rig`: help: if this is intentional, prefix it with an underscore: `_rig`
+crates/bloom_mill/src/station/porter.rs:507:9: warning: unused variable: `black`: help: if this is intentional, prefix it with an underscore: `_black`
+crates/bloom_mill/src/station/tally.rs:1314:9: warning: unused variable: `t`
+crates/bloom_mill/src/station/undoer.rs:336:24: warning: variable does not need to be mutable
+crates/bloom_mill/src/station/undoer.rs:336:24: warning: unused variable: `key`: help: if this is intentional, prefix it with an underscore: `_key`
+crates/bloom_mill/src/station/book.rs:123:7: warning: constant `DOCKS` is never used
+crates/bloom_mill/src/station/header.rs:705:5: warning: field `body` is never read
+crates/bloom_mill/src/station/tally.rs:479:34: warning: fields `m` and `cruel` are never read
+warning: `bloom_mill` (lib test) generated 11 warnings (run `cargo fix --lib -p bloom_mill --tests` to apply 8 suggestions)
+    Finished `quick` profile [optimized] target(s) in 3m 00s
+     Running unittests src/lib.rs (/tmp/claude-0/s/988394540130/scratchpad/copy/house/target/quick/build/bloom_mill/2b1bfc52f2fd7f29/out/bloom_mill-2b1bfc52f2fd7f29)
+
+running 40 tests
+test lay::tests::two_do_not_share_a_place ... ok
+test plan::tests::everything_gets_everywhere ... ok
+test plan::tests::the_machines_are_there ... ok
+test plan::tests::whoever_is_not_called_comes_round_again ... ok
+test pulse::tests::a_blow_that_is_meant_for_the_beat_falls_on_it ... ok
+test pulse::tests::a_job_that_is_drawn_out_keeps_step ... ok
+test pulse::tests::every_large_gear_begins_with_all_the_small_ones ... ok
+test pulse::tests::no_beat_is_lost_when_somebody_turns_the_wheel ... ok
+test pulse::tests::what_goes_round_is_let_in_at_the_pace_of_the_house ... ok
+test pulse::tests::whoever_cannot_make_up_their_mind_turns_it_once ... ok
+test ride::tests::empty_ones_keep_their_distance ... ok
+test lay::tests::they_arrive_and_nothing_slides_uphill ... ok
+test ride::tests::nothing_jumps ... ok
+test ride::tests::what_lies_on_a_belt_turns_with_it ... ok
+test ride::tests::whatever_hangs_swings ... ok
+test ride::tests::everybody_is_seen_exactly_once ... ok
+test station::magpie_score::tests::there_is_always_something_to_say ... ok
+test ways::tests::every_way_is_drawn_once ... ok
+test ways::tests::many_of_a_thing_are_as_many ... ok
+test ways::tests::there_is_a_switch_where_somebody_leaves ... ok
+test ways::tests::what_runs_looks_the_same_one_link_on ... ok
+test ride::tests::where_somebody_is_between_two_steps ... ok
+test works::tests::a_works_goes_on_when_its_ways_have_been_laid_anew ... ok
+test works::tests::an_old_house_is_given_the_frames_it_has_not_got ... ok
+test works::tests::a_day_in_one_piece_and_a_day_in_twentieths_of_a_second_end_in_the_same_place ... ok
+test works::tests::nobody_is_lost_and_nothing_is_gained has been running for over 60 seconds
+test works::tests::nothing_lies_before_a_machine_for_ever has been running for over 60 seconds
+test works::tests::nothing_lies_before_a_machine_for_ever ... ok
+test works::tests::nobody_is_lost_and_nothing_is_gained ... ok
+test works::tests::whoever_lies_out_in_front_is_had_back_from_there ... ok
+test works_great::tests::a_row_moves_as_one_or_not_at_all ... ok
+test works::tests::whatever_is_done_to_it_it_works_again_next_day has been running for over 60 seconds
+test works_great::tests::an_hour_brings_what_was_reckoned ... ok
+test works_great::tests::both_plans_hold ... ok
+test works_great::tests::every_road_asks_for_what_there_is ... ok
+test works_great::tests::every_station_has_an_heir ... ok
+test works_great::tests::in_one_piece_or_in_twentieths ... ok
+test works_great::tests::the_brake_holds_the_walls_and_nothing_else ... ok
+test works::tests::whatever_is_done_to_it_it_works_again_next_day ... ok
+test works_great::tests::the_lid_of_the_scales_is_shut_in_time ... ok
+test works_great::tests::whatever_is_ordered_goes_first ... ok
+test works_great::tests::what_was_held_for_two_hours_comes_right_again has been running for over 60 seconds
+test works_great::tests::whoever_is_carried_off_leaves_an_empty_frame_or_table ... ok
+test works_great::tests::what_was_held_for_two_hours_comes_right_again ... ok
+
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 93 filtered out; finished in 440.09s
+

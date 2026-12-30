@@ -1,0 +1,2 @@
+lantern_hand_night good=lantern:nandroid:0:4 hour=23.2 pitch=-12 yaw=0 for=5
+lantern_given_night given=lantern:nandroid:3:4 off=1.4 hour=23.2 pitch=-6 yaw=180 for=5 bare

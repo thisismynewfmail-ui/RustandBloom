@@ -1,0 +1,14 @@
+band: the world is open after 403 s
+band: before recycling centre in Meridian, after 2365 s
+band: 110 m off              Street   phrase  181 beat     -1.0, +0.075 s beside it;  0 hang near, 0 blows to come | ground 0.14, heart 0.54, pipes 0.12, horn 0.26
+band: 45 m off               Street   phrase  181 beat   2908.0, +0.000 s beside it;  0 hang near, 0 blows to come | ground 0.38, heart 0.42, iron 0.11, pipes 0.40, choir 0.26, bow 0.13, horn 0.45, drums 0.09
+band: 6 m off                Street   phrase  182 beat   2920.1, +0.000 s beside it; 12 hang near, 1 blows to come | ground 0.50, heart 0.41, iron 0.17, pipes 0.54, choir 0.64, bow 0.24, box 0.27, horn 0.54, drums 0.14
+band: within                 Street   phrase  183 beat   2928.3, +0.000 s beside it; 12 hang near, 1 blows to come | ground 0.43, heart 0.40, iron 0.18, pipes 0.46, choir 0.57, bow 0.21, box 0.25, horn 0.45, drums 0.14
+band: strip/strip            Letters  phrase  183 beat   2939.6, +0.050 s beside it; 12 hang near, 0 blows to come | ground 0.44, heart 0.27, iron 0.31, points 0.44, pipes 0.54, choir 0.55, bow 0.49, box 0.54, horn 0.35, drums 0.26
+band: interview/interview    Letters  phrase  184 beat   2950.4, +0.000 s beside it; 12 hang near, 5 blows to come | ground 0.33, heart 0.24, iron 0.27, points 0.38, pipes 0.40, choir 0.41, bow 0.37, box 0.40, horn 0.26, drums 0.23
+band: tally/tally            Intake   phrase  185 beat   2963.6, +0.012 s beside it; 12 hang near, 10 blows to come | ground 0.28, heart 0.12, iron 0.19, points 0.37, pipes 0.53, choir 0.30, bow 0.48, box 0.58, horn 0.29, drums 0.23
+band: undoer.a/undoer        Limbs    phrase  185 beat   2969.4, +0.060 s beside it; 12 hang near, 6 blows to come | ground 0.51, heart 0.29, iron 0.36, points 0.35, pipes 0.55, choir 0.62, bow 0.59, box 0.54, horn 0.54, drums 0.33
+band: header/header          Necks    phrase  186 beat   2974.0, +0.000 s beside it; 12 hang near, 3 blows to come | ground 0.51, heart 0.27, iron 0.34, points 0.33, pipes 0.54, choir 0.62, bow 0.59, box 0.54, horn 0.53, drums 0.31
+band: drain/drain            Veins    phrase  186 beat   2978.2, +0.000 s beside it; 12 hang near, 3 blows to come | ground 0.50, heart 0.26, iron 0.32, points 0.31, pipes 0.53, choir 0.61, bow 0.58, box 0.53, horn 0.52, drums 0.29
+band: lamps/lamps            Lights   phrase  186 beat   2983.6, +0.000 s beside it; 12 hang near, 4 blows to come | ground 0.52, heart 0.29, iron 0.36, points 0.36, pipes 0.55, choir 0.63, bow 0.60, box 0.54, horn 0.54, drums 0.33
+band: unwind/unwind          Wires    phrase  186 beat   2988.5, +0.000 s beside it; 12 hang near, 5 blows to come | ground 0.43, heart 0.24, iron 0.30, points 0.30, pipes 0.45, choir 0.52, bow 0.49, box 0.45, horn 0.44, drums 0.28

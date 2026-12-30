@@ -1,0 +1,34 @@
+#!/bin/bash
+[ -e /tmp/claude-0/s/988394540130/scratchpad/tb/PAUSE ] && [ -z "$LEAD" ] && { cat /tmp/claude-0/s/988394540130/scratchpad/tb/PAUSE; exit 75; }
+# handin <name> "what it is": what you have changed in your copy ($S/copy/<name>) goes into the shared tree, if everything compiles with it; if not, nothing of it does, and you get
+# the errors. Two to five minutes: call it when a piece is whole, not after every line, and do not write in your copy meanwhile. Whoever's turn it is takes along everybody who stands
+# in line behind (bin/gate), so it does not matter much how long the line is.
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; N=${1:?a name}; C=$S/copy/$N; T=$S/tb/train; what=${2:?what it is, in a sentence}
+cd $C || exit 1; mkdir -p $T
+trap 'rm -f $T/$N.waits; $S/bin/news $N' EXIT
+# (while something is being uploaded only those whose names stand in tb/only may hand in: the others write on in their copies)
+[ -e $S/tb/only ] && [ "$N" != lead ] && ! grep -qw -- "$N" $S/tb/only && { echo "NOT TAKEN YET: an upload is being made out of the shared tree, and until it is out only these hand in: $(tr '\n' ' ' < $S/tb/only). Go on in your copy, and hand in when news.txt says that the tree is open again."; exit 1; }
+grep -lE '^(<<<<<<<|>>>>>>>) ' /dev/null $(git diff --name-only HEAD 2>/dev/null) 2>/dev/null < /dev/null | head -5 | grep . && { echo "NOT TAKEN: there are marks of a dispute in these files"; exit 1; }
+[ -n "$(git status --porcelain | head -1)" ] && git add -A && git -c commit.gpgsign=false commit -q --no-edit -m "$N: $what"
+mine=$(git rev-parse HEAD)
+rm -f $T/$N.done $T/$N.back; printf '%s\n%s\n%s\n' $$ $mine "$what" > $T/$N.waits.new; mv $T/$N.waits.new $T/$N.waits
+told() { { [ -s $T/$N.done ] && [ "$(head -1 $T/$N.done | cut -d' ' -f1)" = "$mine" ]; } || { [ -s $T/$N.back ] && [ "$(head -1 $T/$N.back)" = "$mine" ]; }; }
+exec 7>$S/tb/gate; has=
+# (whoever goes before may take this along: then there is no need to wait for one's own turn)
+while ! told; do flock -w 4 7 && { has=1; break; }; done
+if ! told; then
+  rm -f $T/$N.waits
+  # (whatever stands in the shared tree and has not been committed yet comes first)
+  cd $R; [ -n "$(git status --porcelain | head -1)" ] && git add -A && git commit -q -m "Work on the scrap works goes on
+
+$(cat $S/pause/by)"
+  $S/bin/gate $N $mine "$what" || { rm -f $T/$N.done; exit 1; }
+  [ -s $T/$N.done ] || exit 0
+elif [ -s $T/$N.back ] && [ "$(head -1 $T/$N.back)" = "$mine" ]; then tail -n +2 $T/$N.back; rm -f $T/$N.back; exit 1
+else echo "TAKEN, along with somebody else's: $what" | cut -c1-140; fi
+[ -n "$has" ] && flock -u 7
+new=$(head -1 $T/$N.done | cut -d' ' -f2); rm -f $T/$N.done
+# ---- and your copy goes on from there
+cd $C; later=$(git status --porcelain | head -1)
+if [ -n "$later" ]; then git add -A; git -c commit.gpgsign=false commit -q -m "$N: later"; x=$(git rev-parse HEAD); git checkout -q --detach $new && git -c commit.gpgsign=false cherry-pick -n $x > /dev/null 2>&1 && git reset -q || echo "LOOK: what you wrote meanwhile is in $x and does not fit on top of it by itself"
+elif [ "$(git rev-parse HEAD)" = "$mine" ]; then git checkout -q --detach $new; fi

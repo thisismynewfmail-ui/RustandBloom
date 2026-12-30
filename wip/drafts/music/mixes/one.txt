@@ -1,0 +1,11 @@
+# From the street into the municipal house, down, and to the fires: two minutes and ten seconds
+0 hall=street far=95 hangs=0
+6 far=60
+11 far=28
+14 far=8
+16 hall=intake far=0 hangs=2
+30 hall=nave hangs=7
+50 noise=0.0
+70 hall=limbs hangs=6
+86 hall=teeth hangs=4 blows=0.9
+102 hall=fires hangs=5 blows=0.6

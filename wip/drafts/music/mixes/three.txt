@@ -1,0 +1,10 @@
+# The small rooms: the counter, the Parlour, the lift, the Mews, the control room, the Kennels, and Pickup, where something is fetched: two minutes and ten seconds
+0 hall=intake hangs=0
+16 hall=parlour
+32 hall=lift
+48 hall=mews
+64 hall=desk
+80 hall=kennels
+96 hall=pickup
+103 has=bought
+106 has=fetched

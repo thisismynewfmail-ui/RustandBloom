@@ -1,0 +1,18 @@
+pickup: something of "glow0" hangs in the air at [1.51, 3.12, -1.04] ([0.02, 0.09, 0.10] large)
+    something of "glow0" hangs in the air at [1.51, 3.04, -0.93] ([0.16, 0.13, 0.14] large)
+    something of "glow0" hangs in the air at [1.51, 3.05, -0.94] ([0.08, 0.06, 0.07] large)
+    something of "glow1" hangs in the air at [3.74, 3.12, -1.04] ([0.02, 0.09, 0.10] large)
+    something of "glow1" hangs in the air at [3.74, 3.04, -0.93] ([0.16, 0.13, 0.14] large)
+    something of "glow1" hangs in the air at [3.74, 3.05, -0.94] ([0.08, 0.06, 0.07] large)
+    back, 0: at 29.27 arm "arm" stays 14 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.50, 1.50, -1.11], and it is 3.76 long without that
+    back, 0: at 29.33 arm "arm" stays 25 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.48, 1.49, -1.11], and it is 3.76 long without that
+    back, 0: at 29.40 arm "arm" stays 33 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.47, 1.48, -1.11], and it is 3.76 long without that
+    back, 1: at 29.27 arm "arm" stays 14 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.50, 1.50, -1.11], and it is 3.76 long without that
+    back, 1: at 29.33 arm "arm" stays 25 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.48, 1.49, -1.11], and it is 3.76 long without that
+    back, 1: at 29.40 arm "arm" stays 33 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.47, 1.48, -1.11], and it is 3.76 long without that
+    back, 2: at 29.27 arm "arm" stays 14 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.50, 1.50, -1.11], and it is 3.76 long without that
+    back, 2: at 29.33 arm "arm" stays 25 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.48, 1.49, -1.11], and it is 3.76 long without that
+    back, 2: at 29.40 arm "arm" stays 33 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.47, 1.48, -1.11], and it is 3.76 long without that
+    back, 3: at 29.27 arm "arm" stays 14 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.50, 1.50, -1.11], and it is 3.76 long without that
+    back, 3: at 29.33 arm "arm" stays 25 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.48, 1.49, -1.11], and it is 3.76 long without that
+    back, 3: at 29.40 arm "arm" stays 33 cm short: its foot is at [-1.92, 4.26, 0.52], its tool got to [0.47, 1.48, -1.11], and it is 3.76 long without that

@@ -1,0 +1,74 @@
+diff --git a/rust/crates/bloom_mill/examples/great.rs b/rust/crates/bloom_mill/examples/great.rs
+index 05d8733..8db6da8 100644
+--- a/rust/crates/bloom_mill/examples/great.rs
++++ b/rust/crates/bloom_mill/examples/great.rs
+@@ -110,6 +110,32 @@ fn through(p: &Placed, hands: &Hands, fig: &Figure) {
+     v.sort_by_key(|q| std::cmp::Reverse(q.1.len()));
+     for ((part, what), at) in v { println!("   {part} through their {what}: {:.1} s, {:.1} to {:.1}", at.len() as f32 * STEP, at[0], at[at.len() - 1]); }
+ }
++/// Whoever has their neck bent farther than a neck goes: which way, how far at the most, and from when to when; and what they look at meanwhile, seen from their neck.
++fn necks(p: &Placed, hands: &Hands, fig: &Figure) {
++    const STEP: f32 = 0.1;
++    let Some(s) = &p.score else { return };
++    let mut found: std::collections::BTreeMap<&str, (f32, Vec<f32>, Option<Vec3>)> = Default::default();
++    for i in 0..(s.long / STEP) as usize {
++        let t = i as f32 * STEP;
++        let (_, _, who, held) = p.moment(hands, fig, t);
++        for (b, h) in who.iter().zip(&held) {
++            if h.block > 0.0 || h.iron.is_some() || h.neck || h.crush.as_ref().is_some_and(|c| c.fill > 0.01) || b.has & Part::Head.bit() == 0 || b.has & Part::Torso.bit() == 0 { continue; }
++            let b = if h.fold > 0.0 { squash::between(b, &squash::folded(&fig.build, b.has, h.seat), h.fold) } else { b.clone() };
++            let (chest, head) = (b.at[J::Chest as usize], b.at[J::Head as usize]);
++            let own = |v: Vec3| chest.inverse().transform_vector3(head.transform_vector3(v)).normalize_or(v);
++            let (up, face) = (own(Vec3::Y), own(Vec3::NEG_Z));
++            let nods = (-up.z).atan2(up.y).to_degrees();
++            let turns = if face.y.abs() < 0.8 { face.x.atan2(-face.z).to_degrees() } else { 0.0 };
++            for (name, by, most) in [("to the front", nods, 62.0), ("to the back", -nods, 55.0), ("round", turns.abs(), 88.0)] {
++                if by < most { continue; }
++                let v = found.entry(name).or_insert((0.0, vec![], None));
++                if v.0 < by { v.0 = by; v.2 = h.sees.map(|s| chest.inverse().transform_vector3(s - Vec3::from(b.at[J::Neck as usize].translation))); }
++                v.1.push(t);
++            }
++        }
++    }
++    for (name, (by, at, sees)) in found { println!("   neck {by:.0} degrees {name}: {:.1} s, {:.1} to {:.1}, looking at {}", at.len() as f32 * STEP, at[0], at[at.len() - 1], sees.map_or("nothing".into(), |s| format!("{:.1} {:.1} {:.1}", s.x, s.y, s.z))); }
++}
+ fn moved(r: &Rig, x: Affine3A) -> Rig {
+     let mut r = r.clone();
+     for v in &mut r.verts { (v.p, v.n) = (x.transform_point3(v.p), x.transform_vector3(v.n)); }
+@@ -206,7 +232,7 @@ fn main() {
+             }
+         } }
+     }
+-    if n("through", 0.0) > 0.5 { for p in &all { through(p, &hands, &fig); } }
++    if n("through", 0.0) > 0.5 { for p in &all { through(p, &hands, &fig); necks(p, &hands, &fig); } }
+     let beside: Vec<Rig> = o.get("beside").map(|v| v.split(';').map(|q| { let q = list(q); stands(&doll, Vec3::new(q[0], q[1], q[2]), q.get(3).copied().unwrap_or(0.0)) }).collect()).unwrap_or_default();
+     let long = all.iter().filter_map(|p| p.score.as_ref().map(|s| s.long)).fold(0.0f32, f32::max).max(8.8);
+     let times: Vec<f32> = match o.get("t") { Some(v) => list(v), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };
+diff --git a/rust/crates/bloom_mill/src/station/points.rs b/rust/crates/bloom_mill/src/station/points.rs
+index fee6717..6d0ae0a 100644
+--- a/rust/crates/bloom_mill/src/station/points.rs
++++ b/rust/crates/bloom_mill/src/station/points.rs
+@@ -265,10 +265,11 @@ fn habit(rig: &Rig, sp: &Spec, p: &mut Pose, n: &Now) {
+     }
+     // ---- the dial says how many hang there; and it trembles, when one of them does
+     let full = if n.state > 0.0 { n.state.clamp(0.0, 1.0) } else { 0.74 };
++    // (nought is below on the left, and more is as clocks go: for whoever stands before it, and for him, who sees it from behind)
+     let v = 135.0 - 270.0 * full + 1.5 * after(u, 0.8) * (u * 20.0).sin();
+-    p.turn(rig.bone("hang"), Vec3::Z, v);
+-    p.turn(rig.bone("hang.b"), Vec3::Z, -v);
+-    p.turn(rig.bone("wish"), Vec3::Z, 135.0 - 270.0 * 0.81);
++    p.turn(rig.bone("hang"), Vec3::NEG_Z, v);
++    p.turn(rig.bone("hang.b"), Vec3::Z, v);
++    p.turn(rig.bone("wish"), Vec3::NEG_Z, 135.0 - 270.0 * 0.81);
+     p.turn(rig.bone("bell"), Vec3::Z, 0.8 * stir(c * 0.4, s ^ 6));
+     p.lamp[lamp_on(rig, "glow.desk")] *= 0.94 + 0.06 * stir(c * 3.1, s ^ 7);
+     if n.t.is_none() { idle::acts(rig, sp, p, n, "points", secs(16.0), &|q, i| act(q, rig, i)); }
+@@ -439,7 +440,7 @@ fn score(rig: &Rig, sp: &Spec, j: &Job) -> Score {
+             let by = 270.0 * (j.much - 0.5) * 0.7;
+             let by = if by.abs() < 8.0 { 14.0 } else { by };
+             h.t = t;
+-            s.go(wish, Dof::RZ, t, secs(2.0), -by, Ease::Notch(4));
++            s.go(wish, Dof::RZ, t, secs(2.0), by, Ease::Notch(4));
+             s.go(crank, Dof::RZ, t, secs(2.0), 720.0 * by.signum(), Ease::Line);
+             for _ in 0..8 { s.to(&mut h, tip, secs(0.25), Ease::Line); }
+             s.sound(t, "arm.mill.ratchet", tip, 0.5, 1.1);

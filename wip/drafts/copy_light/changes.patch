@@ -1,0 +1,224 @@
+(on top of 107734f455f4841568938c3bede377c3fac19225)
+diff --git a/rust/crates/bloom_godot/src/cast.rs b/rust/crates/bloom_godot/src/cast.rs
+index 78bcf15..17b292e 100644
+--- a/rust/crates/bloom_godot/src/cast.rs
++++ b/rust/crates/bloom_godot/src/cast.rs
+@@ -329,7 +329,8 @@ impl Cast {
+     }
+     /// Bodies still being made.
+     pub fn waiting(&self) -> usize {
+-        self.jobs.len() + self.ready.len()
++        // (whoever hangs too far off to need a doll waits for nothing)
++        self.jobs.len() + self.ready.keys().filter(|id| !self.spare.contains(id)).count()
+     }
+     pub fn order(&self, id: Id, key: u64, look: PersonLook) {
+         let _ = self.jobs.send((id, key, Box::new(look)));
+diff --git a/rust/crates/bloom_godot/src/great.rs b/rust/crates/bloom_godot/src/great.rs
+index 4b0c6c9..930b3fc 100644
+--- a/rust/crates/bloom_godot/src/great.rs
++++ b/rust/crates/bloom_godot/src/great.rs
+@@ -80,8 +80,7 @@ pub struct Great {
+     pub doors: Vec<(&'static str, usize)>,
+     /// which of its machines stand somewhere in it once more, small, in a glass case, and do there what the great ones do: a station by its name; where, in the house's own room; and how large
+     pub cases: Vec<(&'static str, Affine3A, f32)>,
+-    /// its walls move once in so many beats, and in what times (`bloom_mill/src/fall.rs`)
+-    pub every: u32,
++    /// in what times those of its walls move on which somebody falls (`bloom_mill/src/fall.rs`). With which beat each of them sets out is said by `Look::walls`
+     pub stroke: Stroke,
+     /// what the street sees of whoever goes by up there, if it has such a window (`great_window.rs`)
+     pub window: Option<Window>,
+diff --git a/rust/crates/bloom_godot/src/great_house.rs b/rust/crates/bloom_godot/src/great_house.rs
+index 1749c93..36ebdb2 100644
+--- a/rust/crates/bloom_godot/src/great_house.rs
++++ b/rust/crates/bloom_godot/src/great_house.rs
+@@ -16,11 +16,14 @@ use bloom_core::world::block::{boxes, AIR};
+ use bloom_mill::fall::Stroke;
+ use bloom_mill::lights::HEAD;
+ use bloom_mill::plan;
+-use bloom_mill::pulse::gear;
+ use bloom_mill::ride::Net;
+ use glam::{Vec2, Vec3};
++use std::f32::consts::FRAC_PI_2;
+ use std::sync::atomic::{AtomicBool, Ordering};
+ 
++/// Into the left wall, for whoever hangs before it.
++const WALL: f32 = -FRAC_PI_2;
++
+ /// Is all of that known of a house? If not, somebody goes and looks it over: that takes a second or two, and is done once.
+ pub fn surveyed(house: u8) -> bool {
+     if great::known(house).is_some() { return true; }
+@@ -33,11 +36,15 @@ fn told(house: u8) -> Great {
+     let g = plan::graph(house, &|id| plan.long(id));
+     let mut net = Net::new(&g, &|id| plan.way(id).filter(|c| c.drawn).map(|c| c.track.clone()));
+     // (whoever goes with a wall looks out into the hall as they fall, or rise, and turns to where they go when they are there)
+-    for (w, l) in g.ways.iter().zip(&mut net.ways) { if w.fall[1] > 0 { *l = l.clone().falls((w.fall[0] + w.fall[1]) as f32 / 1e6 * l.k); } }
++    for (w, l) in g.ways.iter().zip(&mut net.ways) {
++        if w.fall[1] == 0 { continue; }
++        // (down a pier they hang with their faces to the wall, for that is where one stands and looks on: on the gallery)
++        *l = if w.id.starts_with("pier") { l.clone().turned(WALL, WALL) } else { l.clone().falls((w.fall[0] + w.fall[1]) as f32 / 1e6 * l.k) };
++    }
+     let drawn = g.ways.iter().map(|w| plan.way(&w.id).is_some_and(|c| c.drawn)).collect();
+     Great {
+-        house, wide: [bloom_core::civ::own::great::numbers::WIDE; 2], net, drawn, solid: solid(house), lamps: hang(house, &plan), air: air(house), doors: vec![("furnace.a", 1), ("furnace.b", 2), ("ladle.a", 4)], cases: cases(),
+-        every: gear::STROKE, stroke: Stroke::default(), window: Some(window(house)), shade: shade(house), plan,
++        house, wide: [bloom_core::civ::own::great::numbers::WIDE; 2], net, drawn, solid: solid(house), lamps: hang(house, &plan), air: air(house), doors: vec![("furnace.a", 1), ("furnace.b", 2), ("ladle.a", 4), ("ladle.b", 5)], cases: cases(),
++        stroke: Stroke::default(), window: Some(window(house)), shade: shade(house), plan,
+     }
+ }
+ /// Whether there is anything of it at a place, as it is drawn: whoever wants to screw a bracket to a wall has to know where one is.
+@@ -72,9 +79,9 @@ fn hang(house: u8, plan: &Layout) -> Vec<Lamp> {
+         Some(Lamp { is, hook, of, storey, seed, rest })
+     }).collect()
+ }
+-/// What the street sees of whoever goes by up there: the dial over the word, within the ring of its twelve lamps; and in Kurogane the slit.
++/// What the street sees of whoever goes by up there: the dial over the word, within the ring of its twelve lamps; and in Kurogane there is no pane in the slit, and one sees nothing of them but that they go by before what burns there.
+ fn window(house: u8) -> Window {
+-    if great::black(house) == 0 { Window { at: at(46.0, 23.96, 21.5), half: Vec2::splat(5.6), round: true, bars: 2.8 } } else { Window { at: at(46.0, 22.96, 30.0), half: Vec2::new(2.0, 22.0), round: false, bars: 7.0 } }
++    if great::black(house) == 0 { Window { at: at(46.0, 23.96, 21.5), half: Vec2::splat(5.6), round: true, bars: 2.8 } } else { Window { at: at(46.0, 22.96, 30.0), half: Vec2::new(2.0, 22.0), round: false, bars: -1.0 } }
+ }
+ 
+ #[cfg(test)]
+diff --git a/rust/crates/bloom_godot/src/mill_air.rs b/rust/crates/bloom_godot/src/mill_air.rs
+index 3535708..cabc439 100644
+--- a/rust/crates/bloom_godot/src/mill_air.rs
++++ b/rust/crates/bloom_godot/src/mill_air.rs
+@@ -42,7 +42,10 @@ const POOLS: usize = 72;
+ const HALOES: usize = 112;
+ /// The same in one of the great houses, by what the picture is allowed to cost: clouds and flames; cones and haloes.
+ const CLOUDS_GREAT: [usize; 4] = [512, 1024, 1536, 1536];
+-const HALOES_GREAT: [usize; 4] = [0, 128, 256, 320];
++const HALOES_GREAT: [usize; 4] = [0, 192, 384, 512];
++/// A lamp over the head of somebody who hangs in a great hall says so in its number: it is no larger than a hand, however far it lights; and so large is what one sees of it ([`Cone::small`]).
++pub const HOOK: u64 = 1 << 62;
++pub const HANDS: f32 = 1.15;
+ /// Embers that go up through all of a great hall, and windows through which light comes in slanting. (Of these there is something to be seen of half: the sun is only ever on one side.)
+ const EMBERS: [usize; 4] = [0, 300, 600, 900];
+ const RAYS: usize = 16;
+@@ -301,12 +304,22 @@ impl Pool {
+ fn everywhere() -> Aabb {
+     Aabb { position: Vector3::new(-1e5, -1e3, -1e5), size: Vector3::new(2e5, 3e3, 2e5) }
+ }
++/// Of so many lights in the smoke those that are the largest and brightest from where one stands, `most` of them, in no order: all of them are added up in the picture.
++fn largest(all: impl Iterator<Item = Cone>, eye: Vec3, most: usize) -> Vec<Cone> {
++    let mut v: Vec<(f32, Cone)> = all.map(|l| (l.power * l.reach / l.at.distance(eye).max(0.5), l)).collect();
++    if most == 0 { return vec![]; }
++    if v.len() > most {
++        v.select_nth_unstable_by(most - 1, |a, b| b.0.total_cmp(&a.0));
++        v.truncate(most);
++    }
++    v.into_iter().map(|q| q.1).collect()
++}
+ 
+ struct Nodes {
+     grains: Pool,
+     clouds: Pool,
+     pools: Pool,
+-    haloes: (Gd<MultiMeshInstance3D>, Gd<MultiMesh>, usize),
++    haloes: (Gd<MultiMeshInstance3D>, Gd<MultiMesh>, usize, PackedFloat32Array),
+     haze: (Gd<MeshInstance3D>, Gd<ShaderMaterial>),
+     /// what colour the haze has been told to have
+     hue: [f32; 3],
+@@ -418,7 +431,7 @@ impl Nodes {
+             grains: Pool::new(on, &cube, &m[0], GRAINS),
+             clouds: Pool::new(on, &cube, &m[1], CLOUDS_GREAT[3]),
+             pools: Pool::new(on, &card, &m[2], POOLS),
+-            haloes: (hn, hm, 0), haze: (haze, m[4].clone()), hue: Haze::default().hue, lamps, spot, shimmers, baths: vec![], embers: (embers.0, embers.1, 0), rays: (rays.0, rays.1, m[8].clone(), false, (0, 0.0)),
++            haloes: (hn, hm, 0, PackedFloat32Array::from(vec![0.0; HALOES_GREAT[3] * 12])), haze: (haze, m[4].clone()), hue: Haze::default().hue, lamps, spot, shimmers, baths: vec![], embers: (embers.0, embers.1, 0), rays: (rays.0, rays.1, m[8].clone(), false, (0, 0.0)),
+         }
+     }
+ }
+@@ -909,15 +922,17 @@ impl Air {
+             // (so much soot as there is at the bottom: up there it is thinner, but a lamp is seen in it all the same)
+             let dense = thick.max(Haze::default().thick * 0.75 * w.map_or(0.0, |w| w.fume.min(1.0)));
+             let hang = w.iter().flat_map(|w| w.lamps.iter()).chain(&self.cones).filter(|l| l.at.distance(eye) < self.sight.cones).map(|l| Cone { power: l.power * cone, ..*l });
+-            let small = self.lamps.iter().map(|(_, at, hue, reach)| Cone { power: 0.20 * halo, ..Cone::small(*at, *hue, *reach) });
+-            // (in a great hall the cones come first: what one sees of it from afar is they)
+-            let all: Vec<Cone> = if hall { hang.chain(small).take(HALOES_GREAT[self.fine]).collect() } else { small.chain(hang).take(HALOES).collect() };
+-            for l in all {
+-                let c = l.hue.map(|c| c * l.power);
+-                let v = |a: Vec3| conv::v3(a);
+-                n.haloes.1.set_instance_transform(k, Transform3D::new(Basis::from_cols(Vector3::new(c[0], c[1], c[2]), v(l.way), Vector3::new(l.reach, l.wide, dense * 9.0)), v(l.at)));
++            let small = self.lamps.iter().map(|(key, at, hue, reach)| Cone { power: 0.20 * halo, ..Cone::small(*at, *hue, if key & HOOK != 0 { HANDS } else { *reach }) });
++            // (in a great hall everybody who hangs there has a lamp over their head, and there are more of them than one can pay for: whatever is largest from here comes first, and that is a bell at its other end sooner
++            // than a hook across the way)
++            let all: Vec<Cone> = if hall { largest(hang.chain(small), eye, HALOES_GREAT[self.fine]) } else { small.chain(hang).take(HALOES).collect() };
++            let cards = n.haloes.3.as_mut_slice();
++            for (l, q) in all.iter().zip(cards.chunks_exact_mut(12)) {
++                let (c, w, p) = (l.hue.map(|c| c * l.power), l.way, l.at);
++                q.copy_from_slice(&[c[0], w.x, l.reach, p.x, c[1], w.y, l.wide, p.y, c[2], w.z, dense * 9.0, p.z]);
+                 k += 1;
+             }
++            if k > 0 { n.haloes.1.set_buffer(&n.haloes.3); }
+         }
+         if k as usize != n.haloes.2 { n.haloes.2 = k as usize; n.haloes.1.set_visible_instance_count(k); n.haloes.0.set_visible(k > 0); }
+         // ---- one lamp with a shadow, at the mouth of the main furnace
+@@ -1039,3 +1054,20 @@ pub const HEARTHS: [&str; 21] = [
+     "hearth_a", "hearth_b", "hearth_c", "hearth_d", "hearth_far", "hearth_power", "hearth_lo", "hearth_hi", "hearth_shaft", "hearth_slab", "works_dusk", "works_hue", "works_shaft", "works_hut",
+     "hearth_e", "hearth_f", "hearth_g", "hearth_h", "hearth_far_too", "hearth_power_too", "works_bank",
+ ];
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// However many hang there with a lamp over their heads, no bell goes without its beam for that.
++    #[test]
++    fn a_bell_comes_before_every_hook() {
++        let eye = Vec3::new(46.0, -46.0, 29.0);
++        let bell = |i: usize| Cone { at: Vec3::new(if i % 2 == 0 { 36.0 } else { 56.0 }, -34.0, 30.0 + 7.0 * (i / 2) as f32), way: Vec3::NEG_Y, hue: [1.0, 0.8, 0.5], power: 0.85, reach: 16.0, wide: 0.8 };
++        let hook = |i: usize| Cone { power: 0.30, ..Cone::small(Vec3::new(28.0 + 0.1 * i as f32, -40.0, 34.0), [1.0, 0.62, 0.27], 1.4) };
++        let v = largest((0..600).map(hook).chain((0..16).map(bell)), eye, HALOES_GREAT[2]);
++        assert_eq!(v.len(), HALOES_GREAT[2]);
++        assert_eq!(v.iter().filter(|l| l.reach > 10.0).count(), 16);
++        assert!(largest((0..9).map(hook), eye, HALOES_GREAT[0]).is_empty());
++    }
++}
+diff --git a/rust/crates/bloom_godot/src/mill_hall.rs b/rust/crates/bloom_godot/src/mill_hall.rs
+index 7084d4f..12b45c2 100644
+--- a/rust/crates/bloom_godot/src/mill_hall.rs
++++ b/rust/crates/bloom_godot/src/mill_hall.rs
+@@ -558,7 +558,7 @@ pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A
+     let net = Net { ways: ways.net.ways.clone() };
+     let stroke = Stroke { falls: num("falls", fall::FALLS), home: num("home", fall::HOME), within: num("in", fall::IN), ..Stroke::default() };
+     let every = num("every", gear::STROKE as f32).max(32.0) as u32;
+-    great::tells(Great { house, every, stroke, wide: [LOT as f32; 2], drawn: vec![true; net.ways.len()], net, solid: Box::new(move |p| solid(house, p)), lamps, air, doors: vec![("furnace.a", 1), ("furnace.b", 2), ("ladle.a", 4)], cases: cases(), window: Some(window(house)), shade: shade(house), plan });
++    great::tells(Great { house, stroke, wide: [LOT as f32; 2], drawn: vec![true; net.ways.len()], net, solid: Box::new(move |p| solid(house, p)), lamps, air, doors: vec![("furnace.a", 1), ("furnace.b", 2), ("ladle.a", 4)], cases: cases(), window: Some(window(house)), shade: shade(house), plan });
+     let plan = &great::known(house)?.plan;
+     let g = plan::graph(great::black(house), &|_| None);
+     // (as many heads as run such a one in the towns; and of one that is new, as many as it has collars for)
+diff --git a/rust/crates/bloom_godot/src/mill_lamps.rs b/rust/crates/bloom_godot/src/mill_lamps.rs
+index 978c5e9..4d5cbb2 100644
+--- a/rust/crates/bloom_godot/src/mill_lamps.rs
++++ b/rust/crates/bloom_godot/src/mill_lamps.rs
+@@ -247,6 +247,8 @@ impl Lamps {
+         let mut lights: Vec<(usize, Vec3, Vec3, f32, f32)> = vec![];
+         for (i, o) in self.all.iter_mut().enumerate() {
+             let want = o.lamp.of.map_or(1.0, burn);
++            // (whoever comes into a great hall comes into the light of its lamps, and does not see them go on)
++            if o.told < 0.0 && great::is(h.house) { o.k = want; }
+             // (a filament takes its time, down more than up)
+             o.k += (want - o.k) * (1.0 - (-dt * if want > o.k { 2.6 } else { 1.1 }).exp());
+             let g = gives(o.lamp.is, h.house);
+diff --git a/rust/crates/bloom_godot/src/works_ways.rs b/rust/crates/bloom_godot/src/works_ways.rs
+index b6922c7..3022681 100644
+--- a/rust/crates/bloom_godot/src/works_ways.rs
++++ b/rust/crates/bloom_godot/src/works_ways.rs
+@@ -13,6 +13,7 @@ use crate::great;
+ use crate::heads::round_it;
+ use crate::laps::fine;
+ use crate::mill::{Cooked, Floor, Kind};
++use crate::mill_air;
+ use crate::milled::Milled;
+ use crate::works::{light_of, Here, Moment, WAY};
+ use crate::works_many::{self, as_drawn, as_due, as_hung, Look, Many};
+@@ -1714,8 +1715,8 @@ fn shines(h: &Here, m: &mut Moment, at: &Affine3A, near: Option<Tok>, burns: f32
+     if burns <= 0.0 { return; }
+     let p = at.transform_point3(works_many::HOOK);
+     match near {
+-        Some(tok) => m.air.lamp(WAY | h.no << 32 | 0x9000_0000 | (tok & 0xFFF_FFFF) as u64, p, HUE.map(|c| c * 1.2 * burns.sqrt()), 2.1 + 0.3 * burns),
+-        None => m.air.cones.push(crate::mill_air::Cone { power: 0.30 * burns, ..crate::mill_air::Cone::small(p, HUE, 1.4) }),
++        Some(tok) => m.air.lamp(mill_air::HOOK | WAY | h.no << 32 | 0x9000_0000 | (tok & 0xFFF_FFFF) as u64, p, HUE.map(|c| c * 1.2 * burns.sqrt()), 2.1 + 0.3 * burns),
++        None => m.air.cones.push(mill_air::Cone { power: 0.30 * burns, ..mill_air::Cone::small(p, HUE, mill_air::HANDS) }),
+     }
+ }
+ fn key_of(h: &Here, i: usize) -> u64 {

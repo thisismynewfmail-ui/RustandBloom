@@ -1,0 +1,58 @@
+(on top of ecf4d1a5b6cf981f39c41defeb5376601771ca4f)
+diff --git a/godot/scripts/game.gd b/godot/scripts/game.gd
+index b7021a7..6a0f6a3 100644
+--- a/godot/scripts/game.gd
++++ b/godot/scripts/game.gd
+@@ -3,7 +3,7 @@ extends Node
+ ## What the program is doing right now: the title, a world being made, or a life.
+ 
+ ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
+-const EDITION := "bloom-bridge-669bb692"
++const EDITION := "bloom-bridge-1186df3b"
+ const SCREENS := {
+ 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
+ 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
+diff --git a/godot/scripts/sounds.gd b/godot/scripts/sounds.gd
+index 52d461a..ae8af5d 100644
+--- a/godot/scripts/sounds.gd
++++ b/godot/scripts/sounds.gd
+@@ -81,8 +81,10 @@ func _ready() -> void:
+ 	_song.max_distance = 60.0
+ 	_song.process_physics_priority = TURN
+ 	add_child(_song)
+-	add_child(Door.new(false))
+-	add_child(Door.new(true))
++	# (not on a Mac: whoever mixes there does not wait at a shut door but goes away, and that is a piece of silence each time. Nobody holds them up for as long as two pictures either.)
++	if OS.get_name() != "macOS":
++		add_child(Door.new(false))
++		add_child(Door.new(true))
+ 	arms.ears = self
+ 	arms.game = game
+ 	add_child(arms)
+diff --git a/godot/scripts/ui/ui.gd b/godot/scripts/ui/ui.gd
+index 8f94275..3e19531 100644
+--- a/godot/scripts/ui/ui.gd
++++ b/godot/scripts/ui/ui.gd
+@@ -214,7 +214,8 @@ static func emblem(c: CanvasItem, p: Vector2, n: String, px: float, a := 1.0, to
+ 	var q := clampi(roundi(px * k), 8, 512)
+ 	var key := "%s %d %s" % [n, q, tone.to_html(false)]
+ 	if not _emblems.has(key):
+-		_emblems[key] = BloomArt.emblem(n, q, tone)
++		# (whoever says "hand" means the one that has been painted)
++		_emblems[key] = BloomArt.emblem("palm" if n == "hand" else n, q, tone)
+ 	var s := q / k
+ 	c.draw_texture_rect(_emblems[key], Rect2(((p - Vector2(s, s) * 0.5) * k).round() / k, Vector2(s, s)), false, Color(1, 1, 1, a))
+ 
+diff --git a/rust/crates/bloom_godot/src/lib.rs b/rust/crates/bloom_godot/src/lib.rs
+index e8e0111..af9acc2 100644
+--- a/rust/crates/bloom_godot/src/lib.rs
++++ b/rust/crates/bloom_godot/src/lib.rs
+@@ -68,7 +68,7 @@ use godot::prelude::*;
+ 
+ /// Which scripts this library belongs to. `tests/bridge.rs` works it out from everything that is offered here, `game.gd` has the
+ /// same, and the start scripts look for it in the compiled file before they start anything.
+-pub const EDITION: &str = "bloom-bridge-669bb692";
++pub const EDITION: &str = "bloom-bridge-1186df3b";
+ 
+ struct Bloom;
+ 

@@ -1,0 +1,17 @@
+hands_lodestar good=lodestar:nandroid:2:4 hour=11 pitch=-14 for=5
+hands_latchkey good=latchkey:nandroid:3:4 hour=11 pitch=-10 for=5
+hands_stitch good=stitch:nandroid:3:4 hour=11 pitch=-10 for=5
+hands_helve good=helve:labor:0:4 hour=11 pitch=-6 for=5
+hands_stick good=stick:fembot:1:4 hour=11 pitch=-6 for=5
+hands_brolly good=brolly:nandroid:1:4 hour=11 pitch=-6 for=5 set=1
+hands_valuer good=valuer:fembot:0:4 hour=11 pitch=-6 for=5
+hands_sidearm good=sidearm:fembot:1:4 hour=11 pitch=-4 for=5
+hands_longeye good=longeye:nandroid:0:4 hour=11 pitch=-4 for=5
+hands_backbone good=backbone:basic:3:4 hour=11 pitch=-4 for=5
+given_many given=lantern:nandroid:0:4,stick:fembot:1:4,brolly:nandroid:1:4,helve:labor:0:4 set=1 off=2.6 hour=11 pitch=-5 for=6 bare
+given_worn given=shellback:labor:0:4,hindsight:nandroid:2:4,shellback:nandroid:0:4 off=2.2 hour=11 pitch=-5 for=6 bare
+given_worn_back given=shellback:labor:0:4,hindsight:nandroid:2:4,shellback:nandroid:0:4 off=2.2 hour=11 pitch=-5 turned=180 for=6 bare
+laid_many laid=lantern:nandroid:0:4,lodestar:nandroid:2:4,latchkey:fembot:0:4,stitch:nandroid:3:4,valuer:fembot:0:4 off=1.3 gap=0.42 hour=11 pitch=-48 for=5 bare
+laid_long laid=helve:labor:0:4,stick:fembot:1:4,brolly:nandroid:1:4,sidearm:fembot:1:4,longeye:nandroid:0:4,backbone:basic:3:4,shellback:nandroid:0:4,hindsight:nandroid:2:4 off=2.0 gap=0.62 hour=11 pitch=-40 for=5 bare
+bag good=lantern:nandroid:0:4 hour=11 screen=bag for=4
+talk good=lantern:nandroid:0:4 hour=22.5 pitch=-6 talk=1 for=4

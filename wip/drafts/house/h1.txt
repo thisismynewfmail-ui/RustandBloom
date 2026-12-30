@@ -1,0 +1,98 @@
+seed 1: stood longest 780 s *Head:A in.crossing.c; hung longest 126 min
+seed 2: stood longest 1140 s *Head:B in.crossing.c; hung longest 127 min
+--- house 2, an hour, over 2 runs of 6 hours
+  (bodies)                                          40.1
+  (come for)                                         0.9
+  (freed)                                            8.8
+  (handed over)                                      2.0
+  (made: backbone)                                   8.0
+  (made: brolly)                                     6.2
+  (made: burden)                                     3.7
+  (made: doorward)                                   4.4
+  (made: helve)                                      7.4
+  (made: hindsight)                                  4.5
+  (made: hound)                                      4.0
+  (made: journeyman)                                 3.0
+  (made: lantern)                                    6.5
+  (made: latchkey)                                  11.8
+  (made: lodestar)                                   4.3
+  (made: longeye)                                    1.6
+  (made: nightwatch)                                 3.7
+  (made: orderly)                                    1.4
+  (made: post)                                       1.6
+  (made: roadster)                                   4.4
+  (made: scout)                                      2.6
+  (made: shellback)                                  7.3
+  (made: sidearm)                                    4.8
+  (made: stick)                                     10.2
+  (made: stitch)                                     8.8
+  (made: valuer)                                     2.9
+  (made: wireless)                                   3.5
+  (sold over the counter)                            4.2
+  (stuck)                                            8.9
+  (the order book is shut)                           0.2
+  (up to the Store: Limb of store)                  36.0
+  (up to the Store: Ware of store)                 279.2
+  (used: Cube of cuber.a)                            4.2
+  (used: Cube of cuber.b)                          205.1
+  (used: Cube of lorry)                            112.7
+  (used: Limb of clasp.b)                            6.2
+  (used: Limb of clasp.c)                            7.2
+  (used: Limb of clasp.e)                            7.0
+  (used: Limb of clasp.f)                            3.0
+  (used: Limb of clasp.g)                           27.7
+  (used: Load of book)                               0.4
+  (used: Load of cast.a)                             1.7
+  (used: Load of cast.b)                            14.9
+  (used: Load of furnace.a)                         33.8
+  (used: Load of furnace.b)                         38.6
+  (used: Load of lane)                               5.7
+  (used: Load of lorry)                             81.2
+  (used: Table of usher.a)                          14.2
+  (used: Table of usher.b)                          15.8
+  (used: Trunk of lorry)                             0.2
+  (used: Ware of hang.a)                             1.2
+  (used: Ware of saddler.b)                          6.4
+  (used: Ware of strip.a)                           31.7
+  (used: Ware of strip.b)                           22.6
+  (used: Work of crossing.d)                         5.1
+  by the slot, after the last time                   1.3
+  ended: hat                                         5.3
+  ended: old                                        23.4
+  handed over                                        2.1
+  out at the front: Body                             0.9
+  sold out of the window                            24.0
+  strokes of road1                                  24.3
+  strokes of road2                                  25.7
+  strokes of road3                                  25.5
+  strokes of road4                                  25.5
+  strokes of road5                                  27.3
+  strokes of road6                                  24.9
+  strokes of road7                                  25.0
+  strokes of row1                                   24.2
+  strokes of row2                                   24.2
+  strokes of row3                                   24.2
+  strokes of row4                                   12.0
+  up to the Store: Body                              3.6
+  up to the Store: Cube                             17.2
+  up to the Store: Head                              2.5
+--- could not go on: {"road1": 5, "road2": 4, "road3": 3, "road4": 0, "road5": 2, "road6": 6, "road7": 2, "row1": 0, "row2": 2, "row3": 0, "row4": 0}
+--- what there is at any moment after the first half hour: mean, and most
+  hang there                        119.7  137
+  .. on the wheels                   60.2   73
+  .. before the left wall            13.4   19
+  .. on the four rows                15.0   21
+  ring of -7                         20.5   39
+  under the square                    8.7   14
+  on the floor                        3.2    9
+  tables with something on them      35.1   43
+  ring on 0                          19.7   30
+  river                              57.3   73
+  behind the little doors            25.6   48
+  wait at the scales                  1.9    9
+  tables on the roads                20.0   27
+--- at work, of a hundred: cuber.b 96 regulator 93 hopper.a 92 hang.a 76 scullery.b 71 receive 71 weigh.b 70 unwind.c 64 undoer.c 64 jaws 64 drain.c 63 unwind.b 60 drain.b 60 undoer.b 59 sorter.a 59 lamps.c 55 sorter.b 53 shredder 51 lamps.b 51 magnet 49 furnace.a 49 strip.a 48 locks 45 headline 44 crossing.c 44 saddler.b 43 parlour 41 points 40 rattle 39 last.d 39 proof.b 38 graver.b 38 scullery.c 37 rasp.b 37 last.c 37 last.a 37 furnace.b 37 pickup 36 clasp.c 36 rasp.c 34 magpie 34 unwind.a 33 press.e 33 graft.a 33 fitting 33 clasp.e 33 undoer.a 32 drain.a 32 saddler.d 31 rasp.a 31 porter 31 last.b 31 husk.a 31 strip.b 30 husk.b 30 harp 30 cast.b 30 clasp.h 29 usher.b 28 saddler.e 28 round 28 proof.a 28 rasp.e 27 lamps.a 27 husk.c 27 drain.d 26 usher.a 25 unwind.d 25 ladle.b 25 header.c 24 stand.5 23 stand.4 23 stand.3 23 stand.2 23 stand.1 23 pull 23 husk.d 23 hang.c 23 graver.a 23 wipe.a 22 saddler.c 21 saddler.a 21 clasp.g 21 scullery.a 20 clasp.a 20 weigh.a 19 exam.a 19 crossing.b 19 ladle.a 18 hopper.b 18 interview.a 17 clasp.f 17 header.d 16 header.b 16 crossing.d 16 clasp.b 16 rasp.d 15 cuber.a 15 usher.c 14 press.w 14 old 14 crossing.a 14 clasp.d 12 header.a 11 book 10 two 9 forge.b 8 hat 5 exam.b 5 graft.b 4 gills 4 quiet 3 mangle 3 interview.b 3 hang.b 3 cast.a 3 copyist 2 wipe.c 1 wipe.b 1 forge.a 1
+
+real	0m32.164s
+user	0m14.456s
+sys	0m0.132s

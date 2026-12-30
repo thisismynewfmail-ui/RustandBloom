@@ -1,0 +1,19 @@
+
+running 11 tests
+test civ::own::great::course::tests::everything_has_its_place ... ok
+test civ::own::great::course::tests::nobody_touches_anybody_in_a_stroke ... ok
+test civ::own::great::boards::tests::a_board_hangs_over_every_box_and_nobody_touches_it ... ok
+test civ::own::great::rails::tests::every_way_is_written_down ... ok
+test civ::own::great::rails::tests::whoever_goes_with_a_wall_falls_seven_metres ... ok
+test civ::own::great::tests::a_plan_of_a_floor ... ignored
+test civ::own::great::tests::every_machine_stands_on_a_floor_and_in_no_wall ... ok
+test civ::own::great::tests::everything_is_open_that_goes_by ... ok
+test civ::own::great::course::tests::nothing_runs_into_anything ... ok
+house 2: 27569 places to stand on, 129 to go to; at the most 3308 places are tried between two landings, from 21.5 from the left, 80.7 from the street, -48.0 high to 75.0 from the left, 24.5 from the street, -48.0 high, on the way to graver.b
+test civ::own::great::tests::whatever_stands_about_is_in_nobodys_way ... ok
+house 3: 32748 places to stand on, 129 to go to; at the most 3317 places are tried between two landings, from 21.5 from the left, 80.7 from the street, -48.0 high to 75.0 from the left, 24.5 from the street, -48.0 high, on the way to graver.b
+test civ::own::great::tests::one_gets_to_every_desk_on_foot_and_knows_the_way ... ok
+
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 13 filtered out; finished in 3.99s
+
+done

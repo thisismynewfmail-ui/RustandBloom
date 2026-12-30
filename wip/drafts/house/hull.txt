@@ -1,0 +1,6 @@
+   Compiling base v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/house/lab2/base)
+   Compiling bloom_mill v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/house/lab2)
+   Compiling hull v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/house/lab4)
+    Finished `quick` profile [optimized] target(s) in 4m 50s
+  Executable unittests src/lib.rs (/tmp/claude-0/s/988394540130/scratchpad/house/lab2/target/quick/build/hull/bb385716f8401563/out/hull-bb385716f8401563)
+[0] largest 516 MB, cpu 66.9 s, wall 290.7 s

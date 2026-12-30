@@ -1,0 +1,21 @@
+[package]
+name = "bloom_core"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+bloom_mill = { path = "../mill" }
+[[example]]
+name = "band"
+path = "../dev/band/main.rs"
+[workspace]
+[profile.dev]
+opt-level = 3
+debug = 1
+debug-assertions = true
+overflow-checks = true
+codegen-units = 16
+incremental = true
+[profile.dev.package.bloom_mill]
+opt-level = 1
+debug = false

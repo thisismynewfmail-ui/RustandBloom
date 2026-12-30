@@ -1,0 +1,33 @@
+#!/bin/bash
+[ -e /tmp/claude-0/s/988394540130/scratchpad/tb/PAUSE ] && [ -z "$LEAD" ] && { cat /tmp/claude-0/s/988394540130/scratchpad/tb/PAUSE; exit 75; }
+# tb <filter>.. : the tests of bloom_core whose names contain any of the filters, out of the ONE tree everybody works in
+# (/home/user/RustandBloom). Builds first if any source has changed since the last build; whoever asks meanwhile gets the same
+# build. THREADS=2 (tests at a time), LIMIT=900 (seconds). `tb --check` only builds. `tb --list life::duty` lists.
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom/rust; D=$S/tb
+newest() { find $R/crates/bloom_core/src $R/crates/bloom_core/tests $R/crates/bloom_arms/src $R/crates/bloom_mill/src -name '*.rs' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f1; }
+# (one build for everybody who asked before it began: it has all they had written)
+asked=$(date +%s)
+# (a third of the time a build takes goes into fitting its pieces to one another once more, which nobody needs for a test or a picture)
+export CARGO_PROFILE_QUICK_LTO=off
+# (whoever hands something in goes first: that is short, and the others live on it)
+turn() { local f; exec 4>$D/heavy; while :; do f=$(cat $D/first 2>/dev/null); if [ -z "$f" ] || ! kill -0 $f 2>/dev/null; then flock -n 4 && return; fi; sleep 1; done; }
+exec 8>$D/lock; flock 8
+if [ "$(newest)" != "$(cat $D/stamp 2>/dev/null)" ] && [ "$(cat $D/began 2>/dev/null || echo 0)" -le "$asked" ]; then
+  want=$(newest); s=$(date +%s); began=$s
+  # (one compiler at a time on this machine: two of them have not got the memory, and then both crawl)
+  $S/bin/mem take 6000 build $$ "the tests"; turn; want=$(newest); began=$(date +%s)
+  if (cd $R && nice -n -12 cargo test --profile quick --no-run -p bloom_core --lib) > $D/build.log 2>&1; then
+    b=$(ls -t $R/target/quick/build/bloom_core/*/out/bloom_core-* | while read f; do case "$f" in *.o|*.d|*.rlib|*.rmeta) ;; *) [ -x "$f" ] && echo "$f" && break;; esac; done)
+    cp "$b" "$D/bin.$want" && ln -sfn "$D/bin.$want" $D/current && echo "$want" > $D/stamp && echo "$began" > $D/began
+    ls -t $D/bin.* | tail -n +5 | xargs -r rm -f
+    echo "(built in $(( $(date +%s)-s )) s)"
+  else
+    cp $D/build.log $D/fail_build_$(date +%H%M%S).log; echo "IT DOES NOT COMPILE. If the errors are not in your files, somebody is in the middle of something: wait a minute and ask again."
+    $S/bin/mem free $$; flock -u 4; python3 $S/bin/errs $D/build.log 700 9000; exit 1
+  fi
+fi
+$S/bin/mem free $$; flock -u 4 2>/dev/null; flock -u 8; exec 8>&-
+[ "$1" = "--check" ] && { grep -A4 "^warning: unused" $D/build.log | head -${WARN:-0}; echo "it compiles"; exit 0; }
+[ "$1" = "--list" ] && { shift; $D/current "$@" --list 2>/dev/null; exit; }
+# (every test runs once for each build, in a process of its own, whoever asks for it; AGAIN=1 has it run once more)
+exec python3 $S/bin/ask "$(readlink -f $D/current)" "$@"

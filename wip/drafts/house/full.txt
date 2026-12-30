@@ -1,0 +1,90 @@
+(waiting for memory: 15900 MB are promised, 1000 wanted)
+   Compiling bloom_mill v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill)
+warning: unused import: `Rests`
+  --> /tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill/src/station/header.rs:15:18
+   |
+15 | use crate::rig::{Rests, Spot, Way};
+   |                  ^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `crate::body::Part`
+ --> /tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill/src/toy_great.rs:3:5
+  |
+3 | use crate::body::Part;
+  |     ^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `rig`
+   --> /tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill/src/station/header.rs:767:14
+    |
+767 |         let (rig, k) = (self.rig, self.k);
+    |              ^^^ help: if this is intentional, prefix it with an underscore: `_rig`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `black`
+   --> /tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill/src/station/porter.rs:507:9
+    |
+507 |     let black = s.house == 1;
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_black`
+
+warning: unused variable: `t`
+    --> /tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill/src/station/tally.rs:1314:9
+     |
+1314 |     let t = q + 0.1;
+     |         ^
+     |
+help: you might have meant to pattern match on the similarly named constant `X`
+     |
+1314 -     let t = q + 0.1;
+1314 +     let station::copyist::X = q + 0.1;
+     |
+help: if this is intentional, prefix it with an underscore
+     |
+1314 |     let _t = q + 0.1;
+     |         +
+
+warning: variable does not need to be mutable
+   --> /tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill/src/station/undoer.rs:336:24
+    |
+336 |     let (mut l, mut r, mut key, mut eye) = (s.hand(rig.arm("left")), s.hand(rig.arm("right")), s.hand(rig.arm("key")), s.hand(rig.a...
+    |                        ----^^^
+    |                        |
+    |                        help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `key`
+   --> /tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill/src/station/undoer.rs:336:24
+    |
+336 |     let (mut l, mut r, mut key, mut eye) = (s.hand(rig.arm("left")), s.hand(rig.arm("right")), s.hand(rig.arm("key")), s.hand(rig.a...
+    |                        ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_key`
+
+warning: constant `DOCKS` is never used
+   --> /tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill/src/station/book.rs:123:7
+    |
+123 | const DOCKS: f32 = dock::DOCK[2] - MIDST;
+    |       ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `body` is never read
+   --> /tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill/src/station/header.rs:705:5
+    |
+692 | struct Chair<'a> {
+    |        ----- field in this struct
+...
+705 |     body: Body,
+    |     ^^^^
+
+warning: fields `m` and `cruel` are never read
+   --> /tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill/src/station/tally.rs:479:34
+    |
+479 | struct Clerk<'a> { rig: &'a Rig, m: Hands, cruel: f32, cart: Id, seat: Id, wheel: Id, neck: Hand, right: Hand, left: Hand, /** wher...
+    |        -----                     ^         ^^^^^
+    |        |
+    |        fields in this struct
+
+warning: `bloom_mill` (lib) generated 10 warnings (run `cargo fix --lib -p bloom_mill` to apply 7 suggestions)
+   Compiling lab v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/house/lab)
+    Finished `quick` profile [optimized] target(s) in 13m 56s

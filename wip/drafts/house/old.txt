@@ -1,0 +1,3 @@
+   Compiling bloom_mill v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/house/lab2old)
+    Finished `quick` profile [optimized] target(s) in 1.45s
+[0] largest 153 MB, cpu 0.5 s, wall 1.5 s

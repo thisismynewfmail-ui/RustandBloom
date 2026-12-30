@@ -1,0 +1,25 @@
+    Finished `quick` profile [optimized] target(s) in 50.06s
+locks: nothing wrong
+rattle: nothing wrong
+softly nothing  17.68  over
+quiet nothing  16.92  over
+blow nothing  17.89  over
+note nothing  16.92  over
+listen nothing  16.90  over
+keys nothing  19.96  over
+ear nothing  19.96  over
+bar nothing  20.92  over
+looked nothing  17.33  over
+shut nothing  19.96  over
+5:
+error: test failed, to rerun pass `--lib`
+locks:bar, 2, 2 (0.95 m): at 18.67 arm "r" jumps 1.6 m
+locks:bar, 2, 2 (0.95 m): at 23.80 arm "r" jumps 1.5 m
+locks:bar, 2, 5 (2.30 m): at 14.93 arm "r" jumps 1.4 m
+locks:bar, 2, 5 (2.30 m): at 20.93 arm "r" jumps 1.4 m
+locks:bar, 2, 5 (2.30 m): at 26.93 arm "r" jumps 1.4 m
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 83 filtered out; finished in 9.28s
+test station::rattle_plate::tests::every_thing_is_taken_once_while_the_machine_has_it_and_goes_on_to_the_belt ... ok
+test station::rattle_plate::tests::nobody_is_too_large_or_too_small_for_the_row ... FAILED
+test station::rattle_plate::tests::the_belt_and_the_slot_are_free ... ok
+thread 'station::rattle_plate::tests::nobody_is_too_large_or_too_small_for_the_row' (19001) panicked at src/station/rattle_plate.rs:353:9:

@@ -1,0 +1,6 @@
+# 43 · What your predecessors left (the machine was switched off at 05:35 while they worked; nothing of theirs is in the tree)
+* **pressed**: scratchpad/mill/press: src/squash.rs (new version: `Far` measured by looking at it from outside, crease, half), src/bale.rs (new: a baked block), src/doll.rs (corners moved by themselves), examples/cubes.rs, squash_lead.rs. Taken from the crate BEFORE `Held.crush`, `Press::of`, `Press::measure`, `Far.half` came into the tree: merge the two, keep the tree's names.
+* **sound**: scratchpad/mill/sound: tools/ear.py ("an ear made of numbers": length, loudness, spectrum, likeness, spectrograms), bench/ (a small crate that compiles only the sound module of the core: `sync.sh` brings the sources over; examples/hear.rs writes wavs). Works; sounds themselves had not been begun.
+* **air**: scratchpad/mill/fire/mood.py (measures the four pictures of the user). Nothing else.
+* **held**, and all six for the heads: only reading was done.
+* The flow of the works, tried and running: scratchpad/mill/flow_proto (flow.rs is to be copied). The building, tried on paper and compiling: scratchpad/mill/house (mill.rs, hall.rs; hc.sh and millc.sh compile it in seconds against the core as it was built last).

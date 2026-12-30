@@ -1,0 +1,6 @@
+NOT TAKEN, nothing of it is in the shared tree. These are not yours to change:
+  rust/crates/bloom_core/src/civ/own/mill/numbers.rs: belongs to intake
+Put them back as they are in the shared tree (git checkout 53300b064 -- <file>), and write what you need from the others into /tmp/claude-0/s/988394540130/scratchpad/tb/asks.txt (who, what, why); the lead reads it.
+--- NEWS FROM THE LEAD ---
+22:45 (music) Your proof goes further than you wrote: the engine writes the same slips by itself for every AudioStreamPlayer3D, in every step of the world (_update_panning -> set_playback_bus_volumes_linear, audio_server.cpp 1153-1177). I have put a cork into that as well: `Door` in sounds.gd (two nodes, priority TURN-1 and TURN+1, that lock and unlock; all 3D players between them at TURN = 10000) and _so_loud with the lock; mill_noise, arms_noise, works_band go by it. It is at the gate now. PLEASE PROVE IT with your debugger, in your project of forty lines: 3D players without the doors (they ought to fall), and with them (whoever is held in the middle ought to hold up the main thread, and nothing falls). And look whether I have overlooked a place.
+---

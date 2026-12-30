@@ -1,0 +1,218 @@
+133 stations, 500 ways, 225 switches
+   1 great 39 small 20 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [4, 4, 4, 4] | swap.up 0 rise 0 0 0 drop 2 | free A/X 27 B 12
+   2 great 40 small 16 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [4, 4, 4, 4] | swap.up 1 rise 0 0 1 drop 1 | free A/X 27 B 13
+   3 great 42 small 15 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [3, 3, 3, 4] | swap.up 0 rise 1 0 1 drop 1 | free A/X 29 B 13
+   4 great 42 small 17 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [3, 3, 3, 4] | swap.up 0 rise 0 0 1 drop 0 | free A/X 29 B 13
+   5 great 42 small 17 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [2, 2, 2, 3] | swap.up 1 rise 0 0 0 drop 0 | free A/X 29 B 13
+   6 great 43 small 17 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [2, 2, 2, 3] | swap.up 0 rise 1 0 1 drop 0 | free A/X 29 B 14
+   7 great 43 small 18 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [2, 2, 2, 3] | swap.up 0 rise 0 0 1 drop 0 | free A/X 29 B 14
+   8 great 43 small 19 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 3] | swap.up 0 rise 1 0 1 drop 0 | free A/X 29 B 14
+   9 great 43 small 19 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 3] | swap.up 0 rise 1 0 2 drop 1 | free A/X 29 B 14
+  10 great 43 small 21 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 2] | swap.up 0 rise 0 0 0 drop 0 | free A/X 29 B 14
+  11 great 43 small 21 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 2] | swap.up 0 rise 0 0 0 drop 0 | free A/X 29 B 14
+  12 great 43 small 21 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 2] | swap.up 0 rise 1 0 0 drop 0 | free A/X 29 B 14
+  13 great 43 small 22 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 2] | swap.up 0 rise 0 0 1 drop 0 | free A/X 29 B 14
+  14 great 43 small 23 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 2] | swap.up 0 rise 1 0 1 drop 0 | free A/X 29 B 14
+  15 great 43 small 23 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 1] | swap.up 0 rise 1 0 3 drop 0 | free A/X 29 B 14
+  16 great 43 small 27 | called on great [1, 3, 3, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 1] | swap.up 0 rise 0 0 0 drop 0 | free A/X 23 B 13
+  17 great 43 small 25 | called on great [3, 3, 3, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 1, 0, 1] | swap.up 0 rise 0 0 0 drop 1 | free A/X 21 B 13
+  18 great 41 small 23 | called on great [2, 3, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 0, 1, 1] | swap.up 1 rise 1 0 0 drop 0 | free A/X 21 B 13
+  19 great 38 small 23 | called on great [1, 1, 1, 0, 0] on small [0, 0, 0, 0, 1] | fans [1, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 1 rise 0 0 1 drop 0 | free A/X 22 B 13
+  20 great 40 small 23 | called on great [1, 1, 1, 0, 0] on small [0, 0, 0, 0, 1] | fans [0, 0, 0, 0] piers [1, 1, 1, 0] | swap.up 0 rise 1 0 1 drop 0 | free A/X 24 B 13
+  21 great 42 small 21 | called on great [1, 1, 1, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 0] | swap.up 1 rise 0 0 1 drop 0 | free A/X 26 B 13
+  22 great 43 small 22 | called on great [1, 1, 1, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 0] | swap.up 0 rise 0 0 0 drop 0 | free A/X 27 B 13
+  23 great 41 small 20 | called on great [1, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 1, 1, 0] | swap.up 0 rise 0 0 0 drop 2 | free A/X 27 B 13
+  24 great 40 small 19 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 0] | swap.up 0 rise 1 0 1 drop 0 | free A/X 28 B 12
+  25 great 40 small 20 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 0] | swap.up 0 rise 0 0 2 drop 0 | free A/X 28 B 12
+  26 great 40 small 20 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 0] | swap.up 2 rise 0 0 1 drop 0 | free A/X 28 B 12
+  27 great 42 small 20 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 0] | swap.up 1 rise 1 0 1 drop 0 | free A/X 30 B 12
+  28 great 43 small 20 | called on great [0, 0, 0, 0, 0] on small [0, 0, 0, 0, 1] | fans [0, 0, 0, 0] piers [0, 0, 0, 0] | swap.up 0 rise 0 0 2 drop 0 | free A/X 31 B 12
+  29 great 43 small 20 | called on great [0, 0, 1, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 0] | swap.up 0 rise 0 0 3 drop 0 | free A/X 31 B 11
+  30 great 42 small 22 | called on great [0, 0, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 1, 0] | swap.up 1 rise 2 0 0 drop 0 | free A/X 31 B 9
+  31 great 42 small 22 | called on great [0, 0, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [0, 0, 1, 0] | swap.up 0 rise 0 0 4 drop 0 | free A/X 31 B 9
+  32 great 42 small 25 | called on great [0, 0, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [0, 0, 1, 0] | swap.up 0 rise 2 0 2 drop 0 | free A/X 31 B 9
+  33 great 42 small 28 | called on great [0, 0, 3, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 1, 0] | swap.up 1 rise 0 0 1 drop 0 | free A/X 31 B 8
+  34 great 41 small 27 | called on great [0, 1, 2, 0, 0] on small [0, 0, 0, 0, 1] | fans [0, 0, 1, 0] piers [0, 0, 1, 0] | swap.up 1 rise 0 0 0 drop 0 | free A/X 30 B 8
+  35 great 42 small 25 | called on great [0, 3, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 1, 0] | swap.up 1 rise 2 0 1 drop 0 | free A/X 29 B 8
+  36 great 41 small 28 | called on great [0, 2, 2, 0, 0] on small [0, 0, 0, 0, 1] | fans [0, 0, 1, 0] piers [0, 1, 1, 0] | swap.up 0 rise 0 0 0 drop 0 | free A/X 29 B 8
+  37 great 40 small 28 | called on great [2, 2, 2, 0, 0] on small [0, 0, 0, 0, 1] | fans [0, 1, 1, 0] piers [0, 1, 1, 0] | swap.up 0 rise 1 0 1 drop 0 | free A/X 26 B 8
+  38 great 40 small 26 | called on great [2, 2, 3, 1, 0] on small [0, 0, 0, 0, 0] | fans [1, 0, 0, 0] piers [0, 1, 1, 0] | swap.up 1 rise 1 0 2 drop 0 | free A/X 26 B 6
+  39 great 38 small 28 | called on great [2, 1, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 1, 0] piers [1, 1, 1, 0] | swap.up 2 rise 0 0 0 drop 0 | free A/X 26 B 6
+  40 great 39 small 27 | called on great [1, 1, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 0] | swap.up 0 rise 2 0 1 drop 0 | free A/X 28 B 6
+  41 great 39 small 24 | called on great [1, 1, 3, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 0, 0] piers [1, 1, 1, 1] | swap.up 1 rise 1 0 3 drop 1 | free A/X 28 B 5
+  42 great 37 small 27 | called on great [2, 2, 2, 1, 1] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 2 rise 1 0 0 drop 0 | free A/X 24 B 5
+  43 great 38 small 26 | called on great [2, 2, 2, 1, 1] on small [0, 0, 0, 0, 0] | fans [1, 0, 1, 0] piers [1, 1, 1, 1] | swap.up 1 rise 1 0 0 drop 0 | free A/X 26 B 4
+  44 great 38 small 23 | called on great [2, 2, 2, 1, 1] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 1 rise 1 0 2 drop 2 | free A/X 26 B 4
+  45 great 36 small 23 | called on great [1, 1, 3, 1, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 0, 0] piers [1, 1, 1, 0] | swap.up 2 rise 0 1 2 drop 0 | free A/X 26 B 4
+  46 great 39 small 24 | called on great [2, 2, 3, 1, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 0, 0] piers [1, 1, 1, 0] | swap.up 1 rise 0 1 1 drop 0 | free A/X 27 B 4
+  47 great 38 small 24 | called on great [2, 2, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 0 rise 0 1 1 drop 0 | free A/X 28 B 4
+  48 great 38 small 22 | called on great [2, 3, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [1, 0, 1, 0] piers [1, 1, 1, 1] | swap.up 2 rise 1 0 1 drop 0 | free A/X 27 B 4
+  49 great 39 small 24 | called on great [2, 2, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 0 rise 0 0 2 drop 0 | free A/X 29 B 3
+  50 great 39 small 26 | called on great [2, 3, 3, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 0] | swap.up 0 rise 0 0 1 drop 0 | free A/X 27 B 2
+  51 great 38 small 24 | called on great [3, 2, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 1 rise 0 0 1 drop 0 | free A/X 28 B 2
+  52 great 38 small 23 | called on great [3, 2, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 2 rise 1 0 0 drop 1 | free A/X 28 B 2
+  53 great 39 small 22 | called on great [1, 2, 3, 2, 0] on small [0, 0, 0, 0, 1] | fans [1, 0, 0, 0] piers [1, 1, 1, 1] | swap.up 1 rise 1 0 2 drop 0 | free A/X 30 B 1
+  54 great 39 small 23 | called on great [1, 2, 2, 2, 0] on small [0, 0, 0, 0, 1] | fans [1, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 0 rise 1 0 2 drop 0 | free A/X 31 B 1
+  55 great 40 small 23 | called on great [2, 2, 3, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 1] | swap.up 0 rise 1 0 1 drop 0 | free A/X 29 B 2
+  56 great 37 small 22 | called on great [1, 1, 2, 3, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 2 rise 1 0 0 drop 0 | free A/X 29 B 1
+  57 great 39 small 22 | called on great [1, 1, 2, 3, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 1 rise 1 0 1 drop 0 | free A/X 31 B 1
+  58 great 39 small 19 | called on great [0, 1, 1, 3, 0] on small [0, 0, 0, 0, 1] | fans [1, 0, 1, 0] piers [1, 1, 1, 1] | swap.up 2 rise 1 0 1 drop 1 | free A/X 33 B 1
+  59 great 41 small 20 | called on great [0, 1, 2, 3, 0] on small [0, 0, 0, 0, 1] | fans [1, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 0 rise 1 0 1 drop 0 | free A/X 32 B 3
+  60 great 42 small 18 | called on great [0, 1, 2, 3, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 0] | swap.up 0 rise 1 0 1 drop 2 | free A/X 33 B 3
+  61 great 41 small 20 | called on great [0, 1, 2, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 1] | swap.up 0 rise 1 0 1 drop 0 | free A/X 33 B 3
+  62 great 41 small 20 | called on great [0, 1, 2, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [1, 1, 1, 1] | swap.up 1 rise 3 0 2 drop 0 | free A/X 33 B 3
+  63 great 43 small 22 | called on great [0, 2, 3, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 1, 1] | swap.up 0 rise 1 0 3 drop 1 | free A/X 33 B 3
+  64 great 41 small 26 | called on great [0, 1, 3, 2, 0] on small [0, 0, 0, 0, 1] | fans [0, 1, 0, 0] piers [0, 1, 1, 1] | swap.up 0 rise 1 0 0 drop 0 | free A/X 32 B 3
+  65 great 39 small 25 | called on great [0, 1, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 1] piers [0, 1, 1, 0] | swap.up 0 rise 2 0 1 drop 1 | free A/X 32 B 3
+  66 great 38 small 25 | called on great [0, 1, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [0, 1, 1, 1] | swap.up 2 rise 1 0 2 drop 0 | free A/X 31 B 3
+  67 great 40 small 27 | called on great [0, 1, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [0, 1, 1, 1] | swap.up 1 rise 0 0 0 drop 0 | free A/X 33 B 3
+  68 great 40 small 25 | called on great [0, 0, 1, 1, 0] on small [0, 0, 0, 0, 1] | fans [0, 0, 1, 0] piers [0, 1, 1, 1] | swap.up 0 rise 0 0 1 drop 1 | free A/X 34 B 4
+  69 great 40 small 24 | called on great [0, 2, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [0, 1, 1, 1] | swap.up 1 rise 1 0 1 drop 0 | free A/X 31 B 4
+  70 great 39 small 24 | called on great [0, 2, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [0, 1, 1, 0] | swap.up 2 rise 1 0 1 drop 0 | free A/X 30 B 4
+  71 great 39 small 25 | called on great [0, 2, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 1, 0] piers [0, 1, 1, 0] | swap.up 1 rise 2 0 2 drop 0 | free A/X 30 B 4
+  72 great 41 small 27 | called on great [0, 2, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 1, 0] piers [0, 1, 1, 0] | swap.up 1 rise 1 0 2 drop 0 | free A/X 31 B 5
+  73 great 39 small 30 | called on great [1, 3, 2, 0, 0] on small [0, 0, 0, 0, 1] | fans [1, 0, 1, 0] piers [0, 1, 1, 1] | swap.up 0 rise 1 0 1 drop 0 | free A/X 28 B 5
+  74 great 39 small 27 | called on great [2, 2, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 1 rise 0 0 2 drop 1 | free A/X 28 B 5
+  75 great 39 small 26 | called on great [1, 1, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 0, 0] piers [1, 1, 1, 0] | swap.up 1 rise 2 0 1 drop 0 | free A/X 28 B 7
+  76 great 39 small 28 | called on great [0, 1, 1, 0, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [1, 1, 1, 0] | swap.up 0 rise 0 0 1 drop 0 | free A/X 28 B 9
+  77 great 39 small 27 | called on great [0, 1, 1, 0, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [1, 1, 1, 0] | swap.up 1 rise 1 0 2 drop 1 | free A/X 28 B 9
+  78 great 39 small 27 | called on great [0, 1, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [1, 1, 1, 0] | swap.up 2 rise 0 0 2 drop 0 | free A/X 29 B 9
+  79 great 39 small 29 | called on great [0, 1, 0, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [1, 1, 1, 0] | swap.up 2 rise 1 0 2 drop 0 | free A/X 29 B 9
+  80 great 38 small 31 | called on great [3, 3, 2, 3, 0] on small [0, 0, 0, 0, 1] | fans [0, 0, 1, 0] piers [0, 1, 1, 0] | swap.up 1 rise 0 0 1 drop 1 | free A/X 21 B 6
+  81 great 40 small 28 | called on great [2, 3, 2, 3, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [1, 1, 1, 0] | swap.up 0 rise 2 0 1 drop 0 | free A/X 24 B 6
+  82 great 39 small 27 | called on great [1, 2, 2, 3, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [1, 1, 1, 0] | swap.up 0 rise 0 0 2 drop 1 | free A/X 25 B 6
+  83 great 39 small 26 | called on great [1, 1, 2, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 0, 0] piers [1, 1, 1, 1] | swap.up 0 rise 0 0 0 drop 1 | free A/X 26 B 7
+  84 great 40 small 25 | called on great [1, 1, 2, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 0, 0] piers [1, 1, 1, 1] | swap.up 0 rise 0 0 1 drop 0 | free A/X 27 B 7
+  85 great 40 small 23 | called on great [0, 1, 2, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 0, 0] | swap.up 2 rise 1 0 1 drop 0 | free A/X 28 B 7
+  86 great 40 small 24 | called on great [0, 1, 0, 2, 1] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [1, 1, 1, 0] | swap.up 1 rise 0 0 1 drop 0 | free A/X 30 B 6
+  87 great 40 small 22 | called on great [0, 0, 0, 1, 1] on small [0, 0, 0, 0, 0] | fans [0, 1, 1, 0] piers [0, 0, 0, 1] | swap.up 1 rise 0 0 2 drop 1 | free A/X 32 B 6
+  88 great 41 small 22 | called on great [0, 0, 0, 1, 1] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 1] | swap.up 1 rise 0 0 1 drop 1 | free A/X 33 B 6
+  89 great 41 small 22 | called on great [0, 0, 0, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 1] | swap.up 0 rise 0 0 1 drop 1 | free A/X 34 B 6
+  90 great 42 small 20 | called on great [0, 0, 0, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 0, 0] | swap.up 1 rise 1 0 2 drop 1 | free A/X 35 B 6
+  91 great 42 small 22 | called on great [0, 0, 2, 0, 0] on small [0, 0, 0, 0, 1] | fans [0, 0, 0, 0] piers [0, 0, 0, 1] | swap.up 0 rise 2 0 2 drop 1 | free A/X 34 B 6
+  92 great 42 small 25 | called on great [0, 0, 2, 0, 0] on small [0, 0, 0, 0, 1] | fans [0, 0, 0, 0] piers [0, 0, 1, 1] | swap.up 0 rise 0 0 1 drop 0 | free A/X 34 B 6
+  93 great 42 small 23 | called on great [0, 1, 3, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 1, 1] | swap.up 1 rise 0 0 1 drop 0 | free A/X 32 B 6
+  94 great 42 small 22 | called on great [0, 2, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [0, 0, 1, 1] | swap.up 0 rise 2 0 1 drop 1 | free A/X 32 B 6
+  95 great 41 small 24 | called on great [0, 1, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 0, 0] piers [0, 1, 1, 0] | swap.up 0 rise 1 0 3 drop 0 | free A/X 31 B 7
+  96 great 40 small 28 | called on great [0, 2, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 1, 0] piers [0, 1, 1, 0] | swap.up 0 rise 0 0 1 drop 0 | free A/X 29 B 7
+  97 great 39 small 28 | called on great [2, 2, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [1, 0, 0, 0] piers [0, 1, 1, 0] | swap.up 1 rise 1 0 2 drop 0 | free A/X 26 B 7
+  98 great 38 small 28 | called on great [1, 2, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [1, 0, 1, 0] piers [1, 1, 1, 0] | swap.up 2 rise 0 0 4 drop 0 | free A/X 27 B 6
+  99 great 40 small 29 | called on great [1, 1, 2, 0, 0] on small [0, 0, 0, 0, 1] | fans [1, 1, 1, 0] piers [1, 1, 1, 0] | swap.up 0 rise 0 0 3 drop 0 | free A/X 29 B 7
+ 100 great 37 small 30 | called on great [2, 2, 3, 3, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 0, 0] piers [1, 1, 1, 1] | swap.up 0 rise 0 0 1 drop 1 | free A/X 24 B 3
+ 101 great 37 small 29 | called on great [2, 2, 3, 3, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 0, 0] piers [1, 1, 1, 1] | swap.up 2 rise 1 0 1 drop 0 | free A/X 24 B 3
+ 102 great 38 small 27 | called on great [2, 2, 2, 3, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 1] | swap.up 2 rise 0 0 2 drop 0 | free A/X 26 B 3
+ 103 great 38 small 29 | called on great [1, 2, 1, 3, 0] on small [0, 0, 0, 0, 0] | fans [1, 0, 1, 0] piers [1, 1, 1, 1] | swap.up 0 rise 1 1 1 drop 0 | free A/X 28 B 3
+ 104 great 38 small 29 | called on great [1, 1, 1, 3, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 1 rise 0 1 1 drop 0 | free A/X 28 B 4
+ 105 great 39 small 26 | called on great [1, 0, 1, 3, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 0, 0] piers [1, 1, 1, 0] | swap.up 2 rise 1 0 0 drop 0 | free A/X 30 B 4
+ 106 great 39 small 26 | called on great [1, 0, 1, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 0 rise 0 0 2 drop 0 | free A/X 31 B 4
+ 107 great 39 small 26 | called on great [0, 1, 2, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 1] | swap.up 1 rise 2 0 1 drop 0 | free A/X 30 B 4
+ 108 great 40 small 26 | called on great [0, 0, 3, 2, 0] on small [0, 0, 0, 0, 1] | fans [0, 1, 0, 0] piers [1, 1, 1, 1] | swap.up 1 rise 1 0 1 drop 0 | free A/X 30 B 5
+ 109 great 41 small 26 | called on great [0, 0, 2, 2, 0] on small [0, 0, 0, 0, 1] | fans [0, 1, 1, 0] piers [1, 1, 1, 1] | swap.up 0 rise 0 0 1 drop 0 | free A/X 31 B 6
+ 110 great 40 small 26 | called on great [0, 0, 1, 2, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [0, 1, 1, 0] | swap.up 0 rise 1 0 1 drop 0 | free A/X 31 B 6
+ 111 great 41 small 22 | called on great [0, 0, 1, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [0, 1, 1, 1] | swap.up 1 rise 1 0 2 drop 2 | free A/X 33 B 6
+ 112 great 42 small 24 | called on great [0, 0, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 1, 1] | swap.up 1 rise 1 0 1 drop 0 | free A/X 33 B 6
+ 113 great 43 small 25 | called on great [0, 0, 2, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [0, 0, 1, 1] | swap.up 0 rise 0 0 2 drop 1 | free A/X 34 B 6
+ 114 great 42 small 26 | called on great [2, 2, 3, 1, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 0, 0] piers [0, 0, 1, 1] | swap.up 0 rise 2 0 0 drop 1 | free A/X 28 B 6
+ 115 great 39 small 27 | called on great [2, 1, 1, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 1, 1, 0] piers [0, 1, 1, 1] | swap.up 0 rise 0 0 2 drop 0 | free A/X 29 B 6
+ 116 great 39 small 28 | called on great [1, 1, 1, 0, 0] on small [0, 0, 0, 0, 0] | fans [1, 1, 1, 0] piers [0, 1, 1, 1] | swap.up 0 rise 0 0 1 drop 0 | free A/X 30 B 6
+ 117 great 39 small 26 | called on great [0, 1, 1, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 1] | swap.up 1 rise 1 0 0 drop 1 | free A/X 31 B 6
+ 118 great 40 small 25 | called on great [0, 1, 2, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 0, 0] piers [1, 1, 1, 1] | swap.up 1 rise 2 0 1 drop 0 | free A/X 32 B 5
+ 119 great 41 small 26 | called on great [0, 1, 1, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [1, 1, 1, 1] | swap.up 0 rise 0 0 2 drop 0 | free A/X 34 B 5
+ 120 great 40 small 27 | called on great [0, 0, 1, 0, 0] on small [0, 0, 0, 0, 0] | fans [0, 0, 1, 0] piers [0, 1, 1, 0] | swap.up 0 rise 1 0 0 drop 0 | free A/X 34 B 5
+seed 1: stood longest: [(104, "Head:B/moved [hopper.b]", 1320)]
+seed 1: sum 7793deeedd1a538e, 7205 jobs, 16.0 s
+--- an hour, over 1 runs of 2 h
+  (bodies)                                       52.50
+  (come for)                                      2.00
+  (freed)                                        10.50
+  (handed over)                                   1.50
+  (made: backbone)                                7.50
+  (made: brolly)                                  4.50
+  (made: burden)                                  3.00
+  (made: doorward)                                4.00
+  (made: helve)                                   6.00
+  (made: hindsight)                               4.00
+  (made: hound)                                   3.00
+  (made: journeyman)                              3.00
+  (made: lantern)                                 5.00
+  (made: latchkey)                                9.00
+  (made: lodestar)                                4.50
+  (made: longeye)                                 1.50
+  (made: nightwatch)                              3.50
+  (made: orderly)                                 1.50
+  (made: post)                                    2.00
+  (made: roadster)                                3.50
+  (made: scout)                                   2.50
+  (made: shellback)                               7.00
+  (made: sidearm)                                 4.00
+  (made: stick)                                   8.00
+  (made: valuer)                                  3.50
+  (made: wireless)                                3.50
+  (sold over the counter)                         9.00
+  (stuck)                                        11.00
+  (up to the Store: Limb of store)               29.00
+  (up to the Store: Ware of store)              251.00
+  (used: Cube of cuber.a)                         2.50
+  (used: Cube of cuber.b)                       205.00
+  (used: Cube of lorry)                         108.50
+  (used: Limb of clasp.b)                         5.50
+  (used: Limb of clasp.c)                         7.50
+  (used: Limb of clasp.e)                         5.50
+  (used: Limb of clasp.f)                         3.50
+  (used: Limb of clasp.g)                        15.00
+  (used: Load of cast.a)                          1.00
+  (used: Load of cast.b)                         14.00
+  (used: Load of furnace.a)                      29.00
+  (used: Load of furnace.b)                      29.50
+  (used: Load of lane)                            5.50
+  (used: Load of lorry)                          90.00
+  (used: Table of usher.a)                       15.00
+  (used: Table of usher.b)                       15.00
+  (used: Ware of hang.a)                          1.00
+  (used: Ware of saddler.b)                      14.50
+  (used: Ware of strip.a)                        34.00
+  (used: Ware of strip.b)                        19.50
+  (used: Work of crossing.d)                      1.00
+  ended: hat                                      6.50
+  ended: old                                     24.50
+  handed over                                     1.00
+  out at the front: Body                          2.00
+  sold out of the window                         19.50
+  strokes late road1                              6.00
+  strokes late road2                              4.00
+  strokes late road3                              4.50
+  strokes late road4                              1.00
+  strokes late road5                              5.50
+  strokes late road6                              9.00
+  strokes late road7                              0.00
+  strokes late row1                               0.00
+  strokes late row2                               0.00
+  strokes late row3                               0.00
+  strokes late row4                               0.00
+  strokes road1                                  24.00
+  strokes road2                                  25.00
+  strokes road3                                  24.50
+  strokes road4                                  25.00
+  strokes road5                                  27.50
+  strokes road6                                  24.00
+  strokes road7                                  24.00
+  strokes row1                                   24.00
+  strokes row2                                   24.00
+  strokes row3                                   24.00
+  strokes row4                                   12.00
+  up to the Store: Body                           2.50
+  up to the Store: Cube                          18.00
+  up to the Store: Head                           3.00
+--- after the first half hour: mean and most
+  hang there                        114.8  122
+  .. on the wheels                   64.8   70
+  .. before the left wall             4.3    7
+  .. on the four rows                15.1   21
+  ring of -7                         20.1   27
+  under the square                    8.8   12
+  on the floor                        3.4    9
+  tables with something on them      34.6   42
+  ring on 0                          18.5   25
+  river                              67.9   76
+  behind the little doors            19.4   41
+  wait at the scales                  1.8    8

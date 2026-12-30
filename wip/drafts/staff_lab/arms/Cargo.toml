@@ -1,0 +1,15 @@
+[package]
+name = "bloom_arms"
+version = "0.1.0"
+edition = "2021"
+description = "The gunsmith: weapons made of parts, for Rust & Bloom"
+
+[dependencies]
+glam = { version = "0.30", features = ["serde"] }
+serde = { version = "1", features = ["derive", "rc"] }
+rustc-hash = "2"
+
+[lib]
+path = "/tmp/claude-0/s/988394540130/scratchpad/copy/staff/rust/crates/bloom_arms/src/lib.rs"
+test = false
+doctest = false

@@ -1,0 +1,364 @@
+# What heads_indoors said and did, in order (357 steps), until everything was paused on 28 December at 13:59
+
+**10:52** I'll start with the binding notes and the design.
+- 10:52 Bash: List scratchpad notes and read working rules
+- 10:52 Bash: Count notes sizes and read interfaces
+- 10:52 Bash: Read what the colleague left behind
+- 10:52 Bash: Read head machine design, first part
+- 10:52 Bash: Read head machine design, second part
+- 10:52 Bash: Read station building guide and frame notes
+- 10:52 Bash: Read rest of head machine design part 2a
+- 10:52 Bash: Read rest of head machine design part 2b
+- 10:52 Bash: Read rest of head machine design part 2c
+- 10:52 Bash: Read note 29 part one
+- 10:52 Bash: Read note 29 part two
+- 10:52 Bash: Look at the mill crate as it stands
+- 10:52 Bash: Read station mod
+- 10:52 Bash: Read kit
+- 10:52 Bash: Read arm
+- 10:52 Bash: Read kit, first half
+- 10:52 Bash: Read kit, second half
+- 10:52 Bash: Read shapes
+- 10:52 Bash: Read stuff and body
+- 10:52 Bash: Read score part one
+- 10:52 Bash: Read score part two
+- 10:52 Bash: Read rig
+- 10:52 Bash: Read check, phrases and dice
+- 10:53 Bash: Read undoer and cup
+- 10:53 Bash: Read cuber and hanger
+- 10:53 Bash: Read mill tool and doll
+- 10:53 Bash: Read the designer's head sketches
+- 10:53 Bash: Read designer sketches lines 14-140
+- 10:53 Bash: Read designer sketches lines 140-290
+- 10:53 Bash: Read designer sketches lines 290-420
+- 10:53 Bash: List pictures and dolls
+- 10:53 Bash: List and read designer sketches 470-560
+- 10:53 Bash: Read designer sketches 560-651
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_till.png
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_till_b.png
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_terminal.png
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_fortune.png
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_bell.png
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/heads_look.png
+- 10:53 Bash: Skim station book A
+- 10:53 Bash: Look at build helpers and machine state
+- 10:53 Bash: See what other builders have in their folders
+- 10:53 Bash: Make my own copy of the mill crate
+- 10:53 Bash: Build my copy of the mill crate
+- 10:53 Bash: Find where these props are used in the core
+- 10:53 Bash: Look at the props' builders for heads
+- 10:54 Bash: Read prop builder for head machines, start
+- 10:54 Bash: Read the four prop builders
+- 10:54 Bash: Read what the four do in the core today
+- 10:56 Bash: See what the throat builder has so far
+- 10:56 ListAgents: {}
+- 10:56 Bash: See recent changes to the crate by others
+- 10:56 Bash: Read paint, first part
+- 10:56 Bash: Read paint, second part
+- 10:56 Bash: Read draw and fly
+- 11:00 Bash: Measure the heads with a ruler picture
+- 11:01 Bash: Compare other builders' copies with the tree
+- 11:01 Bash: Let a head by itself sit upright, sync and measure again
+- 11:01 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/faces.png
+
+**11:01** The picture came through downscaled, so I'll crop it for exact measures.
+- 11:01 Bash: Crop the ruler picture into larger pieces
+- 11:01 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/f1.png
+- 11:01 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/f2.png
+- 11:01 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/f3.png
+- 11:02 Bash: Check whether the shared throat exists yet
+- 11:02 Bash: See how the bridge draws rigs, for limits on parts
+- 11:02 Bash: Put a stand-in throat into my copy
+- 11:03 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/src/station/head_till.rs
+- 11:03 Bash: Register the till, build and take pictures
+- 11:03 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/t1.png
+- 11:03 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/t2.png
+- 11:04 Bash: Write the till's body and hand, build and look
+- 11:04 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/t1.png
+- 11:04 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/t2.png
+- 11:05 Bash: Look closer at the hand and the drums
+- 11:05 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/ab.png
+- 11:05 Bash: See what others have just put into the tree
+- 11:05 Bash: Make the sync script fit the grown tree
+- 11:06 Bash: Let neighbouring slanted faces lie beside each other without a crack
+- 11:06 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/a.png
+- 11:06 Bash: Hand the crack fix into the tree
+- 11:06 Bash: Work out the angles of finger and thumb
+- 11:06 Bash: Work out the angles without scipy
+- 11:07 Bash: Solve the pinch with a longer thumb
+- 11:07 Bash: Solve the pinch again, check for the shared throat
+- 11:07 Bash: Read the throat builder's work, first part
+- 11:07 Bash: Read the throat, second part
+- 11:07 Bash: Read the throat, third part
+- 11:07 Bash: Read the throat, fourth part
+- 11:07 Bash: Read the throat, last part and tool changes
+- 11:07 Bash: See the throat builder's changes to the shared crate files
+- 11:07 Bash: Merge the throat builder's changes into my copy to work against
+- 11:09 Bash: See whether others are changing the check or the tool
+- 11:09 Bash: Lay the throat builder's work over the tree in my copy
+- 11:09 Bash: See what changed in the guide and fix my build
+- 11:10 Bash: Sync again with the dock included and build
+- 11:10 Bash: Leave the dock out of the table and look at the company code
+- 11:10 Bash: One script for syncing, build and view
+- 11:12 Bash: Write the head of the till's file
+- 11:15 Bash: Write the till's body in its final form
+- 11:17 Bash: Write how the till's hand moves and its habits
+- 11:19 Bash: Write the till's working parts and the shared limb
+- 11:21 Bash: Write the till's own options and build it all
+- 11:21 Bash: Look at the borrow errors
+- 11:21 Bash: Build the till and look at its rest
+- 11:21 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/t1.png
+- 11:23 Bash: Look at the company code now in the tree
+- 11:23 Bash: Read the rest of the check in the tree
+- 11:23 Bash: Let users hold out a hand in the check, move the drums and the arm's root
+- 11:24 Bash: Lift a torn head clear before it goes away, then check again
+- 11:26 Bash: Look at a sale from beginning to end
+- 11:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/sale1.png
+- 11:26 Bash: Look closely at the hand at work
+- 11:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/c1.png
+- 11:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/c2.png
+- 11:27 Bash: Look at price, naught, refuse and short
+- 11:27 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/opts1.png
+- 11:28 Bash: Look closely at the hand in four options
+- 11:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/close1.png
+- 11:29 Bash: Move the dish, larger coins, then look at thief, count, empty
+- 11:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/opts2.png
+- 11:31 Bash: Count corners per part and look at it by mill light
+- 11:31 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/mill1.png
+- 11:32 Bash: Look at the seven shared scores on the till
+- 11:32 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/shared.png
+- 11:33 Bash: See how head machines are listed in the tree by now
+- 11:33 Bash: Read how the game runs these scores
+- 11:33 Bash: Read the rest of doing.rs
+- 11:33 Bash: Which words the game knows for the scores
+- 11:33 Bash: What the numbers mean that are handed over
+- 11:34 Bash: Hand the first version of the till into the tree
+- 11:35 Bash: Let nought mean that a till is open
+- 11:37 Bash: Build the terminal's body and look at it
+- 11:39 Bash: Only take the picture tool, then look at the terminal
+- 11:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/e1.png
+- 11:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/e2.png
+- 11:41 Bash: Mend the paper, the rail and the finder; look again
+- 11:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/term1.png
+- 11:45 Bash: Write what the terminal does
+- 11:47 Bash: Check the terminal and look at two of its uses
+- 11:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/term2.png
+- 11:48 Bash: Mend paper, spine, bar and rail; look at typing and printing close by
+- 11:48 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/term3.png
+- 11:50 Bash: Fix the paper's wrap and look at staff and none
+- 11:50 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/term4.png
+- 11:52 Bash: Look at both houses and the poor variants by mill light
+- 11:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/houses.png
+- 11:53 Bash: See what a habit is told now
+- 11:54 Bash: Read the new features of scores
+- 11:54 Bash: Read how arms are blended with their habit now
+- 11:54 Bash: How the rig blends arms from their habit
+- 11:54 Bash: Let a score say how quickly an arm leaves its habit
+- 11:58 Bash: Make the till's aiming usable for the other machines
+- 12:00 Bash: Write the fortune box's body
+- 12:03 Bash: Write what the fortune box does, and build
+- 12:04 Bash: Look at the two build errors and the sync script
+- 12:04 Bash: See which notes and helper scripts exist now
+- 12:04 Bash: Read the working rules, the sounds page and my scripts
+- 12:04 Bash: Take the other heads' files along, mend the lifetime, and build
+- 12:08 Bash: Check the fortune box and take the first two pictures
+- 12:08 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/fa.png
+- 12:08 Bash: Take a sheet of twelve moments of a coin's worth
+- 12:08 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/t1.png
+- 12:09 Bash: The same nearer, with nobody in the way
+- 12:09 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/t2.png
+- 12:10 Bash: Look at the other four classes of heads in the fortune box
+- 12:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/hh.png
+- 12:11 Bash: Read the design of the glass bell again
+- 12:11 Bash: See how the game asks for the bell
+- 12:11 Bash: Read what a limb may do in the shared scores
+- 12:11 Bash: Read the seven shared scores
+- 12:11 Bash: List what scores and the kit can do now
+- 12:12 Bash: Read about effects, cords and how a face is wiped
+- 12:12 Bash: Find how hoses and wires are made, and what rides means
+- 12:12 Bash: Read the hose and chain makers
+- 12:12 Bash: Read about masks, free bones and the lamp's own face
+- 12:12 Bash: Find which heads the bell refuses and where the bell is used
+- 12:12 Bash: See what the bell takes and what state it is told
+- 12:12 Bash: See how the game builds what a head machine is told
+- 12:12 Bash: See when the game winds, dusts and shows the bell
+- 12:14 Bash: Read torn, dark and wake
+- 12:14 Bash: Read the end of out, the small throat and how sheets are made
+- 12:15 Bash: Find the calendar, how a place on somebody is worked out, and what is heard all day
+- 12:15 Bash: See how riding parts and rams are solved, and my shared helpers
+- 12:16 Bash: List the stuffs, and see how the game dusts
+- 12:16 Bash: List the stuffs by name, and see who wipes a head's face
+- 12:16 Bash: See what the game remembers about head machines at work
+- 12:17 Bash: List the stuffs by name, tile painting, and how the game steps what is done
+- 12:17 Bash: Read the rules of the check again
+- 12:18 Bash: See how something rides, and what the throat does by itself
+- 12:19 Bash: Write the body of the glass bell
+- 12:21 Bash: Write what the glass bell does
+- 12:22 Bash: Build with the glass bell
+- 12:23 Bash: Look at the two errors
+- 12:23 Bash: Mend the two errors and build again
+- 12:28 Bash: Check the bell, and see why building is slow
+- 12:28 Bash: First pictures of the glass bell
+- 12:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/b.png
+- 12:28 Bash: Look at the first four things the bell does
+- 12:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/sa.png
+- 12:29 Bash: Look at the bell being shown to a guest, and at in, out and torn
+- 12:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/sb.png
+- 12:30 Bash: Look at the ninth, no coin, a stuck coin and a child's go at the fortune box
+- 12:30 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/fb.png
+- 12:32 Bash: See which words the game has for what is said in these machines
+- 12:32 Bash: See how a stuff is made, and what becomes of what is said
+- 12:32 Bash: See what words my machines have to have
+- 12:32 Bash: See how another machine's lines are written
+- 12:33 Bash: List everything that is said in my four machines
+- 12:33 Bash: See which deeds the game goes by
+- 12:34 Bash: Give my four machines words of their own, and short names for what they are about
+- 12:34 Bash: See how the game words a refusal when the shop is shut
+- 12:34 Bash: Let the fortune box's wheel go on by itself until it is wanted
+- 12:35 Bash: Mend the bell's glass, claws, plate and breath
+
+**12:35** Now the throat's own `face` (in the tree) gets one line for the bell; then I build in the background and look at the till and the terminal meanwhile.
+- 12:35 Bash: Tell the throat about the bell's face, and build in the background
+- 12:35 Bash: Look at the till in ten moods and conditions while it builds
+- 12:35 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/till_moods.png
+- 12:35 Bash: Look at a payment in four moods and four seeds
+- 12:35 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/till_sale_moods.png
+- 12:36 Bash: Look at the terminal in ten moods and conditions
+- 12:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/term_moods.png
+- 12:37 Bash: Read the design of the terminal again, and what it does by itself
+- 12:37 Bash: Let the terminal's moods be seen at a glance
+- 12:38 Bash: See how the game counts days there, and whether anybody is at that file
+- 12:38 Bash: Read the places in the game where the bell's state belongs
+- 12:38 Bash: Let the bell's scores know how it stands, and have breath only when it is wound
+- 12:38 Bash: Have the terminal write down what she says, and see how the build goes
+- 12:39 Bash: See what my copy need not compile
+- 12:39 Bash: Leave out of my copy what I need not compile
+- 12:39 Bash: Keep what the picture maker needs; see whether the build is through
+- 12:40 Bash: Add a second look at bones, lengths, sounds and words to my small tool
+- 12:40 Bash: Prepare the few lines the bell needs in the game, without writing them yet
+- 12:40 Bash: See how often the picture asks how these things stand
+- 12:40 Bash: See how the state reaches the picture
+- 12:40 Bash: Do not take furniture's own number for a turned glass; wait a minute for the build
+- 12:42 Bash: Start the next build, and look at the bell with clear glass
+- 12:42 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/b.png
+- 12:43 Bash: Look at the bell's kindness, witness, winding and at nobody in it
+- 12:43 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/sc.png
+- 12:44 Bash: Wait up to two minutes for the build
+- 12:46 Bash: Look at the fortune box: in, out, put out, and nobody
+- 12:46 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/fc.png
+- 12:47 Bash: Check all four machines, and list lengths, sounds and words
+- 12:48 Bash: See what became of my change to the throat, and whether all my sounds exist
+- 12:48 Bash: Read how a head is torn out now, and where the till's drums are
+- 12:49 Bash: Mend the till when somebody is torn out; look at all four from ten metres
+- 12:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/far.png
+- 12:49 Bash: Prepare the hand-in of all four with their lines
+- 12:49 Bash: Read the build error
+- 12:49 Bash: Take the new idle file along and build again
+- 12:50 Bash: Read how the shared builds work
+- 12:50 Bash: See what is heard of such machines all day
+- 12:50 Bash: Prepare what one hears of my four all day; wait for the build
+- 12:52 Bash: Look at the terminal: a year's way, filing, somebody put in, somebody mended
+- 12:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/tc.png
+- 12:53 Bash: Check all four and hand them in
+- 12:54 Bash: Find what holds the till's drums
+- 12:54 Bash: Read how the drums are held
+- 12:54 Bash: Let what holds the drums give way too; build; look at the game's file again
+- 12:54 Bash: Write the bell's few lines into the game, and have the core built
+- 12:55 Bash: Read the tests that exist for the bell, to add one
+- 12:55 Bash: Find the helpers of these tests, and see how both builds go
+- 12:55 Bash: Read the helpers of the tests
+- 12:55 Bash: Add a test for how a glass stands
+- 12:55 Bash: Look at the fortune box and the bell in the black house, mended, at night and afraid
+- 12:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/houses2.png
+- 12:56 Bash: Wait for my build and the core's
+- 12:57 Bash: Check all four again, hand in, and look at somebody being torn out of each
+- 12:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/torn.png
+- 12:58 Bash: Queue the game's library, and see how pictures of the game are taken
+- 12:58 Bash: Find a scene in which the head machines can be seen in the game
+- 12:59 Bash: See who is in the way of the core's build
+- 12:59 Bash: Find how to photograph a head machine at work in the game
+- 12:59 Bash: Find the names under which my four stand in the game
+- 12:59 Bash: See what does not compile in the core
+- 12:59 Bash: Look at the terminal's jaw in four moods, and at the bell's smile close by
+- 12:59 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/tm2.png
+- 13:00 Bash: See who is waiting for the core's build
+- 13:01 Bash: Tidy what was left over in the new files
+- 13:01 Bash: Tidy on, and build once more
+- 13:01 Bash: Better names, and begin my own build anew
+- 13:02 Bash: Read how an album of pictures of the game is written
+- 13:02 Bash: Look for albums somebody has already used
+- 13:02 Bash: See how others photograph their machines in the game
+- 13:03 Bash: See by what names goods are set out, and how pictures were taken by others
+- 13:03 Bash: Write down the pictures I want of the game, and wait for the builds
+- 13:05 Bash: See what is being compiled just now
+- 13:05 Bash: See how the state gets into the picture, frame by frame
+- 13:06 Bash: Let the till and terminal go over into a new state, and the bell turn again once it is wound
+- 13:06 Bash: Look for new agreements
+- 13:06 Bash: Read what has been asked for
+- 13:06 Bash: Look for anything that simply appears or vanishes
+- 13:06 Bash: See how the page and the coins come and go
+- 13:07 Bash: See where the till's coins come from
+- 13:07 Bash: Read the places where coins fall
+- 13:07 Bash: Let coins come out of hands, and cards and pages go into them
+- 13:08 Bash: Give the coins back, and wait for the build
+- 13:10 Bash: Begin my build anew with all changes
+- 13:12 Bash: Wait for the builds
+- 13:14 Bash: See what is wrong in the core, check all four, and look at coins and pages going from hand to hand
+- 13:14 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/given.png
+- 13:16 Bash: Hand in, and look at coins, card and page in the air
+- 13:16 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/fly.png
+- 13:17 Bash: Ask for the tests and the library again until the tree compiles
+- 13:17 Bash: Look at the finest moments of each by the light of the works
+- 13:17 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/best.png
+- 13:18 Bash: Wait for the tests
+- 13:19 Bash: See what a habit is told during a job
+- 13:20 Bash: Let the small wheel begin again when the bell is wound
+- 13:20 Bash: Write two tests: nothing is left out of place, and the glass never jumps
+- 13:22 Bash: Let a glass that has run down give her own face back
+- 13:22 Bash: The same for a tap, a dusting and a witness; wait for the build
+- 13:23 Bash: See what is left out of place at the end of any score, and build on
+- 13:24 Bash: See what hangs on how long a tearing-out takes, and find the till's crooked seat
+- 13:24 Bash: Find where the till's seat is not brought back
+- 13:24 Bash: Put right what was left out of place, and let the broken glass lie
+- 13:24 Bash: Have the wires torn out of her mouth, and build with everything
+- 13:25 Bash: See what is asked of such lines
+- 13:25 Bash: Ask the same of the first moment, and wait for the build
+- 13:27 Bash: See how the studio shows one machine with the real renderer
+- 13:27 Bash: Wait for the build
+- 13:29 Bash: Check, hand in, and look at the broken glass and at a bell that has run down
+- 13:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/pics/bell3.png
+- 13:32 Bash: Move the key to where it is seen, and let the roller come to rest
+- 13:32 Bash: See what stands in the way of the core's tests now
+- 13:32 Bash: Wait for the build, then run my own tests
+- 13:32 Bash: Read the errors
+- 13:32 Bash: See what the dolls need of the copying station
+- 13:33 Bash: Look at the two functions the dolls ask for
+- 13:33 Bash: Take only the two functions along, and build
+- 13:33 Bash: Take the flow along too, and build
+- 13:34 Bash: Wait on
+- 13:36 Bash: See whether a machine is always handed somebody who uses it
+- 13:36 Bash: Wait on for both builds
+- 13:38 Bash: See what the picture tool asks of the copying station
+- 13:38 Bash: Complete the stand-in, and build
+- 13:39 Bash: Check all four, hand in, and run my own tests
+- 13:40 Bash: Make the sheets of the till and the terminal that go with the report
+- 13:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/till.png
+- 13:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/terminal.png
+- 13:41 Bash: Make the sheets of the fortune box and the bell
+- 13:43 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/fortune.png
+- 13:43 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/counter/bell.png
+- 13:43 Bash: A larger key; wait for my tests and the library
+- 13:44 Bash: A glass that has run down does not go round either; test again
+- 13:44 Bash: Wait for my tests
+- 13:44 Bash: Leave out one more file I need not compile, and test
+- 13:46 Bash: And another; test again
+- 13:48 Bash: Wait for my tests
+- 13:50 Bash: Hand in, and run every test of the crate against my machines
+- 13:50 Bash: See what the throat's test asks of lines
+- 13:50 Bash: Hold my lines against the same rule, and wait for the core
+- 13:52 Bash: One more test, that there are words for everything; run it
+- 13:54 Bash: Mend the test's types, and wait
+- 13:55 Bash: Hand in, and wait for the core
+- 13:57 Bash: See who is building the core just now
+- 13:58 Bash: See where kindness, omission and tell are in each of the four
+- 13:58 Bash: Whoever has given up leaves out the same as whoever is quiet; build, and wait

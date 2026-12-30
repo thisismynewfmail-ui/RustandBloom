@@ -1,0 +1,17 @@
+[package]
+name = "hear"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+bloom_arms = { path = "bloom_arms" }
+serde = { version = "1", features = ["derive", "rc"] }
+
+[workspace]
+
+[profile.dev]
+opt-level = 2
+debug = false

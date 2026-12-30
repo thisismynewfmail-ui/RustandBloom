@@ -1,0 +1,1499 @@
+(on top of a16f5de846bf235874167ccadea8cefdf8c37b4c)
+diff --git a/docs/systems/great-works.md b/docs/systems/great-works.md
+index d81cb80..3f750bf 100644
+--- a/docs/systems/great-works.md
++++ b/docs/systems/great-works.md
+@@ -5,8 +5,8 @@ by the beat: `bloom_mill/src/gears.rs`, on the clock of `bloom_mill/src/pulse.rs
+ `bloom_mill/src/plinth.rs`. A house of that size with nobody in it, to try things out: `bloom_mill/src/toy_great.rs` and `bloom_mill/examples/balance.rs`.
+ Where all of it stands: `civ/own/great.rs`, with `civ/own/great/numbers.rs`, `civ/own/great/rails.rs` and `civ/own/great/course.rs` beside it, and every way as points in `civ/own/great/ways.txt`.
+ What it is built of: `civ/own/great/hall.rs` (the hall with its two walls, and what hangs in it), `civ/own/great/back.rs` (the second house behind the boxes: alleys, towers, stairs), `civ/own/great/under.rs`,
+-`civ/own/great/roof.rs`, `civ/own/great/front.rs`, `civ/own/great/black.rs` (roof and front in Kurogane), `civ/own/great/rooms.rs` (racks, counters, desks), `civ/own/great/lamps.rs`, `civ/own/great/afar.rs` (what one
+-sees of it from the hills). How one gets about in it: `civ/own/great/walk.rs`.
++`civ/own/great/roof.rs`, `civ/own/great/front.rs`, `civ/own/great/black.rs` (roof and front in Kurogane), `civ/own/great/rooms.rs` (racks, counters, desks), `civ/own/great/lamps.rs`, `civ/own/great/boards.rs`
++(where the numbers hang over the boxes), `civ/own/great/afar.rs` (what one sees of it from the hills). How one gets about in it: `civ/own/great/walk.rs`.
+ Its two lines in the table of all buildings, and who has one: `civ/own/great/kinds.rs`. What has to hold of all that: `civ/own/great/tests.rs`.
+ Where a capital that stands already gets ground for one: `civ/moves.rs`.
+ How it looks: `rust/crates/bloom_godot/src/great.rs` (what is known of such a house), `rust/crates/bloom_godot/src/great_house.rs` (how that is put together out of all of the above), `rust/crates/bloom_godot/src/great_stroke.rs` (the moment in which its walls move, heard and felt),
+@@ -57,11 +57,11 @@ away from the street, the roads slant up towards it. The black house is the same
+ ## The building
+ 
+ `great::draw(k, 2)` and `draw(k, 3)` draw it, and there is one drawing for both, not four: one says everything of the left wall, in metres from there (`Pen`), and draws the right one as in a mirror (`Pen::side`); in the black house
+-every storey stands further in by `Pen::inset`. Only the roof and the front are two (`roof.rs` and `front.rs`, `black.rs`). It goes in this order, and that matters: first whatever has a place for a head in it, because whoever is in a
++every storey stands further in by `Pen::inset`. Only the roof and the front are two (`civ/own/great/roof.rs` and `civ/own/great/front.rs`, `civ/own/great/black.rs`). It goes in this order, and that matters: first whatever has a place for a head in it, because whoever is in a
+ rack is remembered by its number; rock everywhere; what lies under the floor; the second house; the hall; roof and front; the stairs, which go through floors that are there; what stands in the hall; then the holes for whatever goes
+ through a wall or a floor (`pierce`: where that takes away a floor on which people walk there is a grating in its place); then lamps and furniture.
+ 
+-From the street Meridian's is a pair of scales: its beam lies on the ridge and nods once in sixteen beats, its hand hangs before the round window, and from either end a rod goes down into a tower (`beam`, `rods` in `front.rs`). The
++From the street Meridian's is a pair of scales: its beam lies on the ridge and nods once in sixteen beats, its hand hangs before the round window, and from either end a rod goes down into a tower (`beam`, `rods` in `civ/own/great/front.rs`). The
+ word over the long window is a row of holes with fire behind them. Kurogane's is a black slab with a slit in it, and behind the slit it burns from the plinth to the roof. Nothing on a roof there is pale: tar, cinders, soot (`tar`).
+ 
+ It is a kind of building of its own, `GREAT_WORKS` in Meridian and `GREAT_YARD` in Kurogane, and counts as a `RECYCLER` for everybody who asks what a house is good for (`kin`). `house_of` says which of the four houses a lot is. A
+@@ -71,6 +71,11 @@ little larger than they were (`radius`, `civ/town.rs`). Nobody ever builds a sec
+ A capital that was laid out before there were any gets ground for one afterwards (`moves::finds_ground`): farther out than anything else in town, on a larger sheet if it has to be, on nobody's lot, garden, road or landmark, and under
+ the number of the works that stood there until then, so that whoever has to do with that house has to do with it still. The street round it is joined to the others, and where the old one stood there is grass.
+ 
++And everybody goes along (`life/mill/capitals.rs`). It happens when such a world is opened, in two halves. Before anybody is there `the_capitals_move` lays the ground: whatever has been written down of the land is drawn over, and what
++somebody has built or dug there themselves stays. Then `who_was_in_them_moves_as_well`: whoever hung in the old clockwork hangs in the new one, a head rides on the river or stands in another rack, whoever ran a machine runs its heir, and
++the books are the same books, page by page. Whoever only stood about stands before the door; what lay there lies there; and there is one line in the paper. If there is no ground for it anywhere everything stays as it was, and is looked at
++again the next time. Where the old one stood four stumps of iron come out of the grass.
++
+ ## How one gets about
+ 
+ There are four stairs, two to a wall: one at the back, one by the street, and all four go from the lowest floor to the street. From one wall to the other one gets on five floors only: through the front rooms, round under the
+@@ -154,7 +159,7 @@ Each begins at the fires and goes up a storey and one box nearer to the street w
+ | 6, the Lamp Room | Shelter (`clasp.f`), The Crossing (`crossing.c`), Cases (`saddler.d`), Glass (`rasp.e`) | lantern 5, lodestar 3, valuer 2 |
+ | 7, the Glovers | Handshake (`clasp.g`), The File (`rasp.b`), Thimbles (`clasp.h`) | latchkey 7, stitch 5, stick 6 |
+ 
+-What each of them asks of every box stands in `MADE` (`plan_great_roads.rs`): one option for every stop, or none; which places of the proving floor it goes to; whether somebody's head or their glass goes into it.
++What each of them asks of every box stands in `MADE` (`bloom_mill/src/plan_great_roads.rs`): one option for every stop, or none; which places of the proving floor it goes to; whether somebody's head or their glass goes into it.
+ 
+ ## The ways
+ 
+@@ -200,7 +205,7 @@ moment of it on both walls falls on the sixty-fourth beat.
+ 
+ ## The rules
+ 
+-They stand at the head of `works_great.rs`, each as a sentence, and with all of them nothing has ever locked. Most of them were learnt from a lock, so whoever takes one out should run `balance holds`
++They stand at the head of `bloom_mill/src/works_great.rs`, each as a sentence, and with all of them nothing has ever locked. Most of them were learnt from a lock, so whoever takes one out should run `balance holds`
+ first. The four that matter most:
+ 
+ * **The limit of a ring holds for whoever is new.** Whoever comes back to it out of one of its own machines is always let on, and nobody ever stands at one of its switches: whoever finds their way off
+@@ -231,7 +236,7 @@ near has a doll in the next picture. Four of them are asked for in one picture,
+ At every hook there is a small lamp, before and over the head of whoever hangs there: from far off it is a point of light with a face under it, and lights nothing else (`Floor::hooked` in `mill.rs`, `godot/shaders/mill.gdshaderinc`);
+ from near by it is a lamp. While somebody goes with a wall it burns brighter than ever: so a row that comes down is a string of faces, and from the other side of the hall the one thing there that moves.
+ 
+-**Who sits at a table.** Four dozen tables for two (`station/cradle.rs`) go on the same rails as the frames, each under a trolley of its own (`Ways::sits` in `works_ways.rs`): on the chair what she was, and she herself in the
++**Who sits at a table.** Four dozen tables for two (`bloom_mill/src/station/cradle.rs`) go on the same rails as the frames, each under a trolley of its own (`Ways::sits` in `works_ways.rs`): on the chair what she was, and she herself in the
+ cup opposite, looking at that. Along the right wall a table always stands as it does in the boxes, with its side to the hall; everywhere else its street end goes first.
+ 
+ **The left wall is warm and the right one cold.** Over the boxes on the left hang lamps that burn amber, on the right such as burn white, in either house; only where somebody is taken apart it is as light as day on both
+@@ -240,7 +245,7 @@ and costs nothing in a picture.
+ 
+ **Distance ends in black.** The smoke in there is seen only where a lamp or a fire stands in it; between two lights it is dark (`Dusk::MERIDIAN`, `Dusk::KUROGANE`: `haze` and `column` are a tenth of what they are in a town).
+ 
+-**The stroke.** `fall.rs` has it in beats of the house (`rust/crates/bloom_mill/src/pulse.rs`): a bell at -4; out to the edge by 8; there they hang until 12, and nothing is done; at 14 they are all home, seven
++**The stroke.** `bloom_mill/src/fall.rs` has it in beats of the house (`rust/crates/bloom_mill/src/pulse.rs`): a bell at -4; out to the edge by 8; there they hang until 12, and nothing is done; at 14 they are all home, seven
+ metres lower, with one knock; in by 22. Nobody asks how fast somebody falls, only where they are (`Leg::along`): so none of them comes home a hair later than the next.
+ What it is like (`great_stroke.rs`): in the four beats before it the whole house holds its breath, and with the knock the lamps over their boxes go out and come up again one by one.
+ Every wall goes by itself: `Look::walls` says with which beat each of them has set out last, so one that is late is heard when it moves, and not when it ought to have. A road of tables is a small thing beside a row of people:
+@@ -250,7 +255,7 @@ its lamps hardly sink, and it comes home with a click.
+ (`hearth_far_too` in `godot/shaders/hearth.gdshaderinc`). Half way up hangs a bank of smoke (`works_bank`), lit from underneath.
+ 
+ **What is in the air.** Some hundreds of embers go up through all of the hall, and nobody flies them: where one is follows from its number and the clock (`godot/shaders/mill_embers.gdshader`). Light comes in
+-slanting through the windows, as the sun stands, with the bars of the panes in it (`mill_shaft.gdshader`, `Works::rays`), and whoever goes by in a frame cuts it. Fires of which there is much have tongues as high as
++slanting through the windows, as the sun stands, with the bars of the panes in it (`godot/shaders/mill_shaft.gdshader`, `Works::rays`), and whoever goes by in a frame cuts it. Fires of which there is much have tongues as high as
+ somebody (`Stuff::Blaze` in `rust/crates/bloom_mill/src/fly.rs`). The iron of the floor is wet, and whatever burns stands in it upside down (`godot/shaders/voxel_solid.gdshaderinc`). And when something very heavy
+ comes down, every ember in the hall jumps and the lamps give way for a moment (`Air::blow`).
+ 
+@@ -258,7 +263,7 @@ comes down, every ember in the hall jumps and the lamps give way for a moment (`
+ tapped it goes on in her mouth instead. The street does not see into the hall, and from there it is not even loaded: the window is told where sixteen of those are who hang on the wheels, and draws them itself
+ (`rust/crates/bloom_godot/src/great_window.rs`, `godot/shaders/great_window.gdshader`).
+ 
+-**The house breathes.** Its blowers go on the beat, and all fires with them (`Hearth::blown` in `hall.rs`): with every beat a push, so that one knows even in the farthest box which beat it is.
++**The house breathes.** Its blowers go on the beat, and all fires with them (`Hearth::blown` in `bloom_mill/src/hall.rs`): with every beat a push, so that one knows even in the farthest box which beat it is.
+ 
+ **Without current** (`Look::power` nought) the bells over the hall die one after another, from the street to the fires, one in every bar; what is left is the fire, and the eyes of whoever hangs there. When it comes
+ back they come up again the other way round (`Walls::dark` in `great_stroke.rs`).
+@@ -270,16 +275,21 @@ with the same person in it; it is not worked out, and costs one thing more to dr
+ great views (`v3` to `v13` in `godot/scripts/studio_hall.gd`); `house=meridian` is a hall of the same size with old machines in it and one row that falls, to try things in (`mill_hall.rs`). `beats=-4,6,11,12.6,13.3,14.1` shows the
+ stroke beat by beat; `out=112` takes the current from all of that hall with that beat; `cost=1` says what a picture costs; `live=` and a folder keeps it open (`godot/scripts/studio_live.gd`).
+ 
++**The numbers over the boxes.** Over every box hangs a board with four numbers on it, each half a metre high: the number of whoever is in there, as it stands on the ticket in somebody's hand upstairs. So one stands on the one side of
++the hall and reads where on the other side somebody has got to. It turns over when somebody else stands in the box, and as everybody on a wall stands in their next box in the same moment, ninety of them turn over at once, right after the
++beat in which nothing is heard. Where each of them hangs: `boards::boards`, over the middle of the box or beside whatever goes by there; what is on it: `rust/crates/bloom_godot/src/great_boards.rs`, out of `Look`; how the leaves fall:
++`godot/shaders/great_boards.gdshader`, by itself, so that a board costs nothing as long as nothing changes on it.
++
+ ## Adding to it
+ 
+ **Something that can be made.** Its line in `MADE`: on which road, what is asked of each box, what of the proving floor, how many an hour, and where somebody is in it afterwards (`Within`). What it asks
+ for has to be an option of the machine that stands there; a test looks.
+ 
+-**A machine.** Its make in `station::ALL`, as [everywhere](machines-that-move.md). As long as there is none, `plinth.rs` puts a plinth in the box that takes as long and says the same `Deed::Serve` at the same
+-moment; a make with that `id` takes its place by itself, and its line in `plinth.rs` can go. On the right wall the job is told in `Job::kind` what is being made and in `Job::place` at which stop of its way it
++**A machine.** Its make in `station::ALL`, as [everywhere](machines-that-move.md). As long as there is none, `bloom_mill/src/plinth.rs` puts a plinth in the box that takes as long and says the same `Deed::Serve` at the same
++moment; a make with that `id` takes its place by itself, and its line in `bloom_mill/src/plinth.rs` can go. On the right wall the job is told in `Job::kind` what is being made and in `Job::place` at which stop of its way it
+ is, counted from one over the boxes and then on over the proving floor; and it says that number back with `Deed::Serve(place)` when the thing is so far.
+ 
+-**A way.** Its line in `plan_great_ways.rs`; and in `works_great.rs`, by the name of the switch at which it begins, who goes by it. A switch with more than one way on at which nobody says anything keeps
++**A way.** Its line in `bloom_mill/src/plan_great_ways.rs`; and in `bloom_mill/src/works_great.rs`, by the name of the switch at which it begins, who goes by it. A switch with more than one way on at which nobody says anything keeps
+ whoever comes there for ever.
+ 
+ ## Do not
+@@ -288,13 +298,13 @@ whoever comes there for ever.
+   stood for good were each of them reasonable.
+ * **Do not let a wall wait for something that may never come.** A box in which nothing can be done lets whoever is in it by (`BY`).
+ * **Do not reckon the beat with `%`.** Somebody may turn the wheel, and then a beat is longer than it was.
+-* **Do not ask `house == 1`.** The black great house is 3, and would come out brown. A test compares their colours (`hall.rs`).
++* **Do not ask `house == 1`.** The black great house is 3, and would come out brown. A test compares their colours (`bloom_mill/src/hall.rs`).
+ * **Do not give somebody who falls a speed of their own**, or a spring at the end. One of them would come home late, and it would be a row of lifts.
+ * **Do not put a second lamp with a long shadow into the hall.** The picture of the shadows has one large tile, and the great shadow has it.
+ 
+ ## Tests
+ 
+-`cargo test -p bloom_mill --lib great`, in `works_great.rs`:
++`cargo test -p bloom_mill --lib great`, in `bloom_mill/src/works_great.rs`:
+ 
+ * `both_plans_hold`, `every_station_has_an_heir`, `every_road_asks_for_what_there_is`: the plan itself.
+ * `in_one_piece_or_in_twentieths`: it does not matter whether anybody looks.
+@@ -308,9 +318,11 @@ whoever comes there for ever.
+ * `nothing_runs_into_anything`: every frame, table, cup, belt and chute along the whole of its way, against every machine, every wall and stair, and every other way; what may touch stands in three short lists
+   there, each line with its reason.
+ * `nobody_touches_anybody_in_a_stroke`: all that hangs on both walls, at every eighth of a beat.
+-* `everything_has_its_place`, `every_way_is_written_down`, `whoever_goes_with_a_wall_falls_seven_metres`.
++* `everything_has_its_place`, `every_way_is_written_down`, `whoever_goes_with_a_wall_falls_seven_metres`, `a_board_hangs_over_every_box_and_nobody_touches_it`.
+ * The house as it is built: `everything_is_open_that_goes_by`, `every_machine_stands_on_a_floor_and_in_no_wall`, `whatever_stands_about_is_in_nobodys_way`, `one_gets_to_every_desk_on_foot_and_knows_the_way`. (And
+   `FLOOR=-49 cargo test -p bloom_core a_plan_of_a_floor -- --ignored --nocapture` draws where one can stand on a floor, and what is in one's way there.)
++* `there_is_ground_for_a_great_works_in_every_capital_that_stands_already` (`civ/moves.rs`): in three worlds, on a street, and on nobody's lot.
++* `a_new_capital_has_one_from_the_first_morning` (`civ/moves.rs`), and `when_a_capital_gets_a_great_works_everybody_goes_along` (`life/mill/capitals.rs`): a world from before is opened, and nobody is lost.
+ 
+ And by the hour, with the real machines or without: `cargo run --profile quick -p bloom_mill --example balance -- hours 2 1 60 8` (sixty houses, eight hours each), `hands` (the same, and every ten minutes
+ somebody stops something), `holds 3` (every single station, row, road and way, and some of them together, held for two hours), `walls 2 1` (beat by beat, and what a wall waits for).
+diff --git a/godot/scripts/studio_tour.gd b/godot/scripts/studio_tour.gd
+index 5a39a75..3229248 100644
+--- a/godot/scripts/studio_tour.gd
++++ b/godot/scripts/studio_tour.gd
+@@ -2,7 +2,7 @@ extends RefCounted
+ ## A scrap works in a real town, as it goes on, from places in its own room or before its machines. (On foot it is a long way down.)
+ ## tools/shot.sh /abs/out.png 960x540 res://scenes/main.tscn -- shot=/abs/out.png play seed=5 culture=2 hour=14 tour at=undoer.a t=0,5,10 cols=3
+ ## `at`, `to`, `yaw`, `far`, `walk`, `tune`, `list` and all of that as in `studio_works.gd`; `settle=20`: so many seconds it has gone on by then, with somebody looking on; `hud=1` with what one
+-## sees besides. `culture=2` is the municipal one, `culture=3` the black one; `of=` a town of that people wherever one began.
++## sees besides. `culture=2` is the municipal one, `culture=3` the black one; `of=` a town of that people wherever one began. `great=1`: the great one of their capital, and `at=v3` one of its views (`studio_hall.gd`).
+ ##
+ ## `descent`: down through all of it on foot instead, for what that costs and sounds like (`studio_descent.gd`).
+ ## `follow=front` goes along with one of them, from the counter to wherever their letter sends them: somebody of the town brings theirs in, now (`follow=last`: whoever was given up last; `follow=busy`: whoever is being gone through or read just now; a number: whoever
+@@ -20,7 +20,7 @@ const STEP := 0.05
+ static func run(game: Node, a: Dictionary) -> void:
+ 	var world: BloomWorld = game.world
+ 	var l := {}
+-	for n in ["recycling centre", "reclamation yard"]:
++	for n in (["great reclamation works", "great reclamation yard"] if a.has("great") else ["recycling centre", "reclamation yard"]):
+ 		if l.is_empty():
+ 			l = world.lot_near(n, int(a.get("of", a.get("culture", "-1"))))
+ 	if l.is_empty():
+diff --git a/godot/shaders/great_boards.gdshader b/godot/shaders/great_boards.gdshader
+new file mode 100644
+index 0000000..be8d7d1
+--- /dev/null
++++ b/godot/shaders/great_boards.gdshader
+@@ -0,0 +1,78 @@
++// The boards over the boxes of a great house: on each of them four numbers, half a metre high, as over the platforms of a railway: painted leaves that hang on a drum, one half above and one half below, lit from a hood over them; amber on
++// the left wall and white on the right one. Each board is told what there was on it, what there is, and since when (`bloom_godot/src/great_boards.rs`); the leaves fall by themselves, through every number that comes between the two.
++// In squares, like everything that is painted here.
++shader_type spatial;
++render_mode unshaded, cull_disabled, shadows_disabled;
++#include "res://shaders/light.gdshaderinc"
++#include "res://shaders/lid.gdshaderinc"
++
++// of each: the number there was on it, the number there is (less than nought: none), since when, by the clock that follows; and how much light its lamp has, and two more than that on the right wall
++uniform vec4 shows[112];
++uniform float now = 0.0;
++uniform vec3 lamp_left = vec3(1.0, 0.60, 0.25);
++uniform vec3 lamp_right = vec3(0.84, 0.93, 1.0);
++// ten numbers beside one another, and a leaf with nothing on it
++uniform sampler2D numerals : filter_nearest, repeat_disable;
++
++varying flat vec4 leaf; // the number that is on it, and the next one; what part of the board this is; and which board
++varying flat vec4 lamp; // the light on it
++varying vec3 on;        // where that is on the board
++varying vec3 out_;      // which way the front of a leaf looks that is falling
++
++int digit(float v, int k) {
++	if (v < 0.0) return 10;
++	int n = int(v + 0.5);
++	for (int i = k; i < 3; i++) n /= 10;
++	return n % 10;
++}
++
++void vertex() {
++	int k = int(UV2.x + 0.5), part = int(UV2.y + 0.5);
++	vec4 s = shows[INSTANCE_ID];
++	int was = digit(s.x, k), is = digit(s.y, k), steps = (is - was + 11) % 11;
++	// ---- each of them begins a little later than the one beside it, and goes at a pace of its own
++	float own = hash12(vec2(float(INSTANCE_ID) * 1.7 + 3.0, float(k) * 7.3 + 1.0));
++	float p = clamp((now - s.z - 0.22 * own) / (0.075 + 0.025 * own), 0.0, float(steps));
++	int gone = min(int(p), steps);
++	float f = p - float(gone);
++	leaf = vec4(float((was + gone) % 11), float((was + min(gone + 1, steps)) % 11), float(part), float(INSTANCE_ID));
++	on = VERTEX;
++	vec3 n = vec3(0.0, 0.0, 1.0);
++	if (part == 3) {
++		// (it hangs, is let go of, and is as fast as it will be when it strikes)
++		float turn = f * f * PI;
++		n = vec3(0.0, -sin(turn), cos(turn));
++		VERTEX = vec3(VERTEX.x, VERTEX.y * cos(turn), VERTEX.z + VERTEX.y * sin(turn));
++	}
++	out_ = (MODELVIEW_MATRIX * vec4(n, 0.0)).xyz;
++	bool right = s.w > 1.8;
++	lamp = vec4(right ? lamp_right : lamp_left, right ? s.w - 2.0 : s.w);
++	if (cut_off((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, false)) VERTEX = vec3(0.0);
++}
++
++void fragment() {
++	int part = int(leaf.z + 0.5);
++	vec2 square = floor((on.xy + vec2(1.0, 0.5)) * 28.0);
++	float grain = hash12(square + vec2(leaf.w * 13.0, leaf.w * 5.0));
++	// ---- the lamp hangs under the hood: what is near it has most of it
++	float down = 0.22 + 0.78 * exp(-(0.31 - on.y) * 3.0);
++	vec3 c;
++	if (part == 0) {
++		c = vec3(0.060, 0.046, 0.038) * (0.55 + 0.8 * grain) * (0.15 + 0.85 * down * step(-0.01, on.z));
++	} else if (part == 4) {
++		c = VIEW.y > 0.25 ? vec3(0.05, 0.04, 0.035) * (0.5 + 0.8 * grain) * 0.3 : vec3(0.85);
++	} else {
++		float number, v;
++		if (part == 1) { number = leaf.y; v = 0.5 - UV.y; }
++		else if (part == 2) { number = leaf.x; v = 0.5 + UV.y; }
++		else if (dot(out_, VIEW) > 0.0) { number = leaf.x; v = 0.5 - UV.y; }
++		else { number = leaf.y; v = 0.5 + UV.y; }
++		float ink = textureLod(numerals, vec2((number + UV.x) / 11.0, v), 0.0).r;
++		// (the paint is old: here and there a square of it has come off, and every leaf has been touched at its edge)
++		ink *= step(0.025, hash12(square * 1.3 + number * 11.0 + leaf.w));
++		c = mix(vec3(0.026, 0.023, 0.021) * (0.7 + 0.6 * grain), vec3(0.74, 0.71, 0.64) * (0.80 + 0.20 * grain), ink) * down;
++		// (where it is folded there is a line)
++		c *= 0.35 + 0.65 * step(0.022, UV.y);
++	}
++	ALBEDO = c * lamp.rgb * (0.02 + 0.62 * lamp.a);
++}
+diff --git a/godot/shaders/great_boards.gdshader.uid b/godot/shaders/great_boards.gdshader.uid
+new file mode 100644
+index 0000000..ee6ccf0
+--- /dev/null
++++ b/godot/shaders/great_boards.gdshader.uid
+@@ -0,0 +1 @@
++uid://gr3atb0ards0
+diff --git a/godot/shaders/smoke.gdshader b/godot/shaders/smoke.gdshader
+index 79ed0d9..443f32e 100644
+--- a/godot/shaders/smoke.gdshader
++++ b/godot/shaders/smoke.gdshader
+@@ -12,18 +12,19 @@ varying float a;
+ varying vec3 tone;
+ 
+ void vertex() {
+-	// custom: phase, seed, strength, soot. (Where the strength is over one and a half it is the chimney of a works: a brown column that goes up as high again as the chimney, and lies down over the town)
+-	float great = step(1.5, INSTANCE_CUSTOM.z), fire = INSTANCE_CUSTOM.z - great;
+-	float t = fract(INSTANCE_CUSTOM.x + clock * (0.10 + 0.05 * INSTANCE_CUSTOM.y) * mix(1.0, 0.30, great));
++	// custom: phase, seed, strength, soot. (Where the strength is over one and a half it is the chimney of a works: a brown column that goes up as high again as the chimney, and lies down over the town. Over two and a
++	// half it is that of a great works: a hundred metres and more, slowly, and seen from the next village)
++	float great = step(1.5, INSTANCE_CUSTOM.z), vast = step(2.5, INSTANCE_CUSTOM.z), fire = INSTANCE_CUSTOM.z - great - vast;
++	float t = fract(INSTANCE_CUSTOM.x + clock * (0.10 + 0.05 * INSTANCE_CUSTOM.y) * mix(mix(1.0, 0.30, great), 0.11, vast));
+ 	float s = INSTANCE_CUSTOM.y * 40.0;
+-	float size = mix(0.22, 1.35, pow(t, 0.7)) * (0.8 + 0.4 * fract(s * 3.7)) * (0.6 + 0.6 * fire) * mix(1.0, 5.2, great);
++	float size = mix(0.22, 1.35, pow(t, 0.7)) * (0.8 + 0.4 * fract(s * 3.7)) * (0.6 + 0.6 * fire) * mix(mix(1.0, 5.2, great), 15.0, vast);
+ 	float turn = s + t * (2.0 + fract(s) * 2.0);
+ 	mat2 r = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn)));
+ 	vec3 v = VERTEX * size;
+ 	v.xz = r * v.xz;
+ 	v.xy = mat2(vec2(cos(turn * 0.6), sin(turn * 0.6)), vec2(-sin(turn * 0.6), cos(turn * 0.6))) * v.xy;
+-	float up = t * (5.5 + 2.0 * fract(s * 1.3)) * mix(1.0, 3.6, great);
+-	v += vec3(0.0, up, 0.0) + wind * up * up * mix(0.035, 0.016, great) + vec3(sin(s + t * 5.0), 0.0, cos(s * 1.7 + t * 4.0)) * mix(0.22, 1.5, great) * t;
++	float up = t * (5.5 + 2.0 * fract(s * 1.3)) * mix(mix(1.0, 3.6, great), 17.0, vast);
++	v += vec3(0.0, up, 0.0) + wind * up * up * mix(mix(0.035, 0.016, great), 0.0045, vast) + vec3(sin(s + t * 5.0), 0.0, cos(s * 1.7 + t * 4.0)) * mix(mix(0.22, 1.5, great), 7.0, vast) * t;
+ 	VERTEX = v;
+ 	a = fire * smoothstep(0.0, mix(0.10, 0.04, great), t) * pow(1.0 - t, mix(1.4, 0.9, great)) * mix(0.62, 0.80, great);
+ 	// the side the sun is on
+diff --git a/rust/crates/bloom_core/src/civ/history.rs b/rust/crates/bloom_core/src/civ/history.rs
+index ad1b085..fcac073 100644
+--- a/rust/crates/bloom_core/src/civ/history.rs
++++ b/rust/crates/bloom_core/src/civ/history.rs
+@@ -46,6 +46,9 @@ pub struct Settlement {
+     pub seed: u64,
+     /// what outposts are for
+     pub purpose: String,
++    /// was it laid out with room for a great works? (`civ/own/great.rs`. Not those of a world from before there were any: they get ground for one afterwards, `civ/moves.rs`)
++    #[serde(default)]
++    pub great: bool,
+ }
+ 
+ /// What a lost city is for in which somebody still lives.
+@@ -271,6 +274,7 @@ impl History {
+         self.places.push(Settlement {
+             id, name, culture, kind, x: x * 32 + 16 + jx, z: z * 32 + 16 + jz, founded: year, ended: None, people: if kind == Kind::Capital { 24 } else { 9 },
+             wealth: 1.0, parent, coast, seed: hash(self.seed, &[id as i64, 77]), purpose: String::new(),
++            great: kind == Kind::Capital && super::own::great::of(culture).is_some() && super::own::great::stand(),
+         });
+         id
+     }
+diff --git a/rust/crates/bloom_core/src/civ/lately.rs b/rust/crates/bloom_core/src/civ/lately.rs
+index cf889e6..649f8ca 100644
+--- a/rust/crates/bloom_core/src/civ/lately.rs
++++ b/rust/crates/bloom_core/src/civ/lately.rs
+@@ -470,7 +470,7 @@ impl Planner<'_> {
+     /// The capital of a modern people has the great works in place of the one that every town has. It takes as much ground as fifteen houses, and so it chooses before anybody else does; if there is no good ground for it, it is
+     /// built on water that has been filled in. With dice of its own.
+     pub(super) fn great_yard(&mut self) {
+-        let Some(a) = great::of(self.s.culture).filter(|_| self.s.kind == Size::Capital && great::stand()) else { return };
++        let Some(a) = great::of(self.s.culture).filter(|_| self.s.kind == Size::Capital && self.s.great) else { return };
+         let theirs = std::mem::replace(&mut self.r, Rng::new(hash(self.s.seed, &[0x1A7E, 92])));
+         let tier = (self.s.wealth - 0.5).clamp(0.0, 4.0);
+         if !self.apart_somehow(a, tier) { self.somewhere(a, tier, 96, &[0.44, 0.52, 0.60, 0.68, 0.76, 0.84, 0.92, 1.0], i32::MAX, i16::MAX, &|_, _| false); }
+diff --git a/rust/crates/bloom_core/src/civ/moves.rs b/rust/crates/bloom_core/src/civ/moves.rs
+index d993c47..8e6286d 100644
+--- a/rust/crates/bloom_core/src/civ/moves.rs
++++ b/rust/crates/bloom_core/src/civ/moves.rs
+@@ -74,9 +74,11 @@ mod tests {
+             let map = Map::generate(seed);
+             let h = History::write(&map);
+             for s in h.living().filter(|s| s.kind == Kind::Capital && great::of(s.culture).is_some()) {
++                // (as it was laid out before there were any)
++                let s = &Settlement { great: false, ..s.clone() };
+                 let t = plan_town(&map, s, &[]);
+                 let lot = t.lots.iter().position(|l| l.plot == 0 && unmakes(l.order.arch)).unwrap_or_else(|| panic!("{} has a works", s.name));
+-                if great::is_great(t.lots[lot].order.arch) { continue; }
++                assert!(!great::is_great(t.lots[lot].order.arch));
+                 let q = finds_ground(&map, s, &t, lot, &|_, _| false).unwrap_or_else(|| panic!("{} (seed {seed}) has no ground for a great works", s.name));
+                 n += 1;
+                 let new = &q.lots[lot];
+@@ -100,6 +102,31 @@ mod tests {
+         }
+         assert!(n >= 4, "only {n} capitals");
+     }
++    /// And a capital that is laid out today has one from the first morning: in place of the works that every town has, on ground of its own, at a street, and no deeper than the world goes. It takes hardly anybody's home away.
++    #[test]
++    fn a_new_capital_has_one_from_the_first_morning() {
++        for seed in [5u64, 7, 21] {
++            let map = Map::generate(seed);
++            let h = History::write(&map);
++            for s in h.living().filter(|s| s.kind == Kind::Capital && great::of(s.culture).is_some()) {
++                let [was, t] = [false, true].map(|great| plan_town(&map, &Settlement { great, ..s.clone() }, &[]));
++                let v: Vec<usize> = (0..t.lots.len()).filter(|i| t.lots[*i].plot == 0 && unmakes(t.lots[*i].order.arch)).collect();
++                assert!(v.len() == 1 && great::is_great(t.lots[v[0]].order.arch), "{} (seed {seed}): {:?}", s.name, v.iter().map(|i| t.lots[*i].arch().name).collect::<Vec<_>>());
++                let new = &t.lots[v[0]];
++                assert!(new.stand.span() == (92, 92) && new.stand.y >= 61, "{}: {:?}", s.name, new.stand);
++                for (i, b) in t.lots.iter().enumerate().filter(|(i, _)| *i != v[0]) {
++                    let ((w, d), (u, k)) = (b.stand.span(), new.stand.span());
++                    let apart = b.stand.x + w <= new.stand.x || new.stand.x + u <= b.stand.x || b.stand.z + d <= new.stand.z || new.stand.z + k <= b.stand.z;
++                    assert!(apart, "{}: it stands on lot {i}, a {}", s.name, b.arch().name);
++                }
++                let near = (-5..=5).any(|a| (-5..=5).any(|b| matches!(t.tile_at(new.entry[0] + a, new.entry[2] + b), ROAD | WALK)));
++                assert!(near && joined(&t, new.entry), "{}: nobody gets from the great works to the square", s.name);
++                let homes = |t: &Town| t.lots.iter().filter(|l| l.arch().cat == Cat::Home).count();
++                println!("{} (seed {seed}): {} homes and {} houses in all; without it there were {} and {}", s.name, homes(&t), t.lots.len(), homes(&was), was.lots.len());
++                assert!(homes(&t) * 10 >= homes(&was) * 9, "{}: {} homes, and there were {}", s.name, homes(&t), homes(&was));
++            }
++        }
++    }
+     /// Does one get from there to the middle of the town by its streets?
+     fn joined(t: &Town, from: [i32; 3]) -> bool {
+         let n = t.n;
+diff --git a/rust/crates/bloom_core/src/civ/own/great.rs b/rust/crates/bloom_core/src/civ/own/great.rs
+index 7417ce6..82daec4 100644
+--- a/rust/crates/bloom_core/src/civ/own/great.rs
++++ b/rust/crates/bloom_core/src/civ/own/great.rs
+@@ -5,7 +5,7 @@
+ //! * `rails.rs`: the ways, as they are written down in `ways.txt`, led to the mouths of the machines; `course.rs`: all of it together, and whether anything runs into anything;
+ //! * here: what it is built of, and in which order; `hall.rs`: the hall with its two walls, and all that stands and hangs in it; `back.rs`: the second house behind the boxes, alleys, towers, wells; `under.rs`: what lies
+ //!   under the floor; `front.rs`: what one sees from the street, and the rooms people are let into; `rooms.rs`: what stands about in those; `roof.rs`: what is over it; `black.rs`: how all that is otherwise in Kurogane;
+-//!   `lamps.rs`: every light there is; `afar.rs`: what is seen of it from the hills; `walk.rs`: how one gets from one place in it to another; `kinds.rs`: its two lines in the table of all buildings, and who has one.
++//!   `lamps.rs`: every light there is; `boards.rs`: where the numbers hang; `afar.rs`: what is seen of it from the hills; `walk.rs`: how one gets from one place in it to another; `kinds.rs`: its two lines in the table of all buildings, and who has one.
+ //!
+ //! One draws in metres: `a` from the wall on the left hand, `b` from the street, `y` over the pavement, always from the first to the last but one ([`Pen`]). Whatever is said of the left wall is drawn on the right as in a
+ //! mirror, and in the black house every storey stands so much further in ([`Great::inset`]): so there is one drawing, and not four.
+@@ -27,6 +27,7 @@ pub use kinds::*;
+ 
+ mod afar;
+ mod back;
++pub mod boards;
+ mod black;
+ mod front;
+ mod hall;
+diff --git a/rust/crates/bloom_core/src/civ/own/great/boards.rs b/rust/crates/bloom_core/src/civ/own/great/boards.rs
+new file mode 100644
+index 0000000..5dd465a
+--- /dev/null
++++ b/rust/crates/bloom_core/src/civ/own/great/boards.rs
+@@ -0,0 +1,92 @@
++//! Over every box of both walls hangs a board with four numbers on it, each half a metre high: who is in there just now. Whoever has half a ticket in their hand reads on it, across the whole hall, where the other half has got to. When a wall
++//! has moved and everybody stands in the next box, all of them fall over at once.
++//!
++//! They hang from the edge of the slab over the box and look into the hall; and where a ring goes along under that edge, five metres farther in, over the mouth of the box. (Drawn, and turned over, by whoever draws the hall: here is only
++//! where each of them is.)
++
++use super::numbers::{at, great, solids, WIDE};
++use crate::civ::own::mill::course::{busy, Machine};
++use crate::civ::own::mill::layout;
++use bloom_mill::plan_great::{LEFT, RIGHT};
++use glam::{IVec3, Vec3};
++use std::sync::OnceLock;
++
++/// How wide, how high and how deep one is.
++pub const SIZE: [f32; 3] = [1.66, 0.62, 0.16];
++/// The board of one box.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct Board {
++    /// the station in that box, as the plan calls it
++    pub of: &'static str,
++    /// the middle of its face, in the house's own room
++    pub at: Vec3,
++    /// does it hang on the left wall? It looks away from the wall on which it hangs
++    pub left: bool,
++}
++
++/// All of them, of one of the two houses.
++pub fn boards(n: u8) -> &'static [Board] {
++    static BOTH: [OnceLock<Vec<Board>>; 2] = [const { OnceLock::new() }; 2];
++    BOTH[(n & 1) as usize].get_or_init(|| hung(2 + (n & 1)))
++}
++/// Not the great presses, that go through three storeys, with no edge over them; and not the cloakrooms, in which nobody stays.
++fn has_one(m: &Machine) -> bool {
++    !matches!(m.make, "" | "tower" | "hang")
++}
++fn hung(n: u8) -> Vec<Board> {
++    let (g, l, full, stands) = (great(n), layout(n), busy(n), solids(n));
++    let mut v = vec![];
++    for (wall, left) in [(LEFT, true), (RIGHT, false)] { for (floor, row) in wall { for id in row.iter().filter(|s| !s.is_empty()) {
++        let Some(m) = l.machines.iter().find(|m| m.id == *id && has_one(m)) else { continue };
++        let floor = *floor as i32;
++        let y = floor as f32 + 7.0 - 0.04 - SIZE[1] * 0.5;
++        // (over the middle of the box, or as near to it as nothing goes by)
++        let clear = |a: f32, b: f32| {
++            let p = at(if left { a } else { WIDE - a }, b, y);
++            let half = Vec3::new(SIZE[2], SIZE[1] * 0.5, SIZE[0] * 0.5 + 0.05);
++            let (lo, hi) = ((p - half).floor().as_ivec3(), (p + half).floor().as_ivec3());
++            let walled = stands.iter().any(|s| (p + half - 0.03).cmpgt(s.lo).all() && (p - half + 0.03).cmplt(s.hi).all());
++            let free = !walled && (lo.z..=hi.z).all(|z| (lo.y..=hi.y).all(|y| (lo.x..=hi.x).all(|x| !full.contains(&IVec3::new(x, y, z)))));
++            free.then_some(p)
++        };
++        let b = m.at.translation.z;
++        let along = |a: f32| (0..=22).map(|i| b + 0.1 * ((i + 1) / 2) as f32 * if i % 2 == 1 { 1.0 } else { -1.0 }).find_map(|b| clear(a, b));
++        let Some(p) = along(26.0 + g.inset(floor + 7) + 0.02).or_else(|| along(21.0 + g.inset(floor) + 0.02)) else { continue };
++        v.push(Board { of: m.id, at: p, left });
++    } } }
++    v
++}
++
++#[cfg(test)]
++mod tests {
++    use super::super::course::tests::{about, meet, needs, samples};
++    use super::super::numbers::riders;
++    use super::super::rails;
++    use super::*;
++    use bloom_mill::plan;
++    use bloom_mill::plan_great::{KUROGANE, MERIDIAN};
++
++    /// There is a board over every box in which anything stands, hanging from an edge; and nobody who comes out over that edge, and nothing that goes by there, touches one.
++    #[test]
++    fn a_board_hangs_over_every_box_and_nobody_touches_it() {
++        for n in [MERIDIAN, KUROGANE] {
++            let (all, l) = (boards(n), layout(n));
++            let boxes: Vec<&str> = [LEFT, RIGHT].into_iter().flatten().flat_map(|r| r.1.iter().copied()).filter(|s| l.machines.iter().any(|m| m.id == *s && has_one(m))).collect();
++            let without: Vec<&&str> = boxes.iter().filter(|s| !all.iter().any(|b| b.of == **s)).collect();
++            assert!(without.is_empty() && all.len() >= 80, "house {n}: {} boards; these boxes have none: {without:?}", all.len());
++            let own = |b: &Board| { let h = Vec3::new(SIZE[2], SIZE[1] * 0.5, SIZE[0] * 0.5); [b.at - h, b.at + h] };
++            let mut bad = vec![];
++            let g = plan::graph(n, &|_| None);
++            for w in &g.ways { for p in samples(&rails::written(n)[w.id.as_str()]) {
++                let x = about(p, needs(w));
++                for b in all { if (b.at - p).abs().max_element() < 5.0 && meet(&own(b), &x, 0.0) { bad.push(format!("{} touches the board of {}", w.id, b.of)); } }
++            } }
++            for r in riders(n) { for p in samples(&r.points) { let x = about(p, [r.wide, r.up, r.down]); for b in all { if meet(&own(b), &x, 0.0) { bad.push(format!("{} touches the board of {}", r.id, b.of)); } } } }
++            for s in solids(n) { for b in all { let [lo, hi] = own(b); if meet(&[lo + Vec3::Y * 0.02, hi - Vec3::Y * 0.02], &[s.lo, s.hi], 0.03) && !s.id.contains("board") { bad.push(format!("the board of {} hangs in \"{}\"", b.of, s.id)); } } }
++            for (i, b) in all.iter().enumerate() { for c in &all[..i] { if meet(&own(b), &own(c), 0.0) { bad.push(format!("the boards of {} and {}", b.of, c.of)); } } }
++            bad.sort();
++            bad.dedup();
++            assert!(bad.is_empty(), "house {n}: {bad:#?}");
++        }
++    }
++}
+diff --git a/rust/crates/bloom_core/src/civ/own/great/course.rs b/rust/crates/bloom_core/src/civ/own/great/course.rs
+index 5fc7cf1..54c7059 100644
+--- a/rust/crates/bloom_core/src/civ/own/great/course.rs
++++ b/rust/crates/bloom_core/src/civ/own/great/course.rs
+@@ -43,7 +43,7 @@ fn mouth<'a>(m: &'a Machine, name: &str) -> Option<(Vec3, &'a Affine3A)> {
+ }
+ 
+ #[cfg(test)]
+-mod tests {
++pub(super) mod tests {
+     use super::super::numbers::{riders, solids, Solid};
+     use super::*;
+     use bloom_mill::flow::{Car, Graph, Stretch};
+@@ -52,7 +52,7 @@ mod tests {
+     use rustc_hash::{FxHashMap, FxHashSet};
+ 
+     /// How much room something needs that goes along a way: half as wide, up, down. A frame with its tray; a table for two; a head in a cup; and so on.
+-    fn needs(w: &Stretch) -> [f32; 3] {
++    pub fn needs(w: &Stretch) -> [f32; 3] {
+         match (w.car, w.kind, w.id.as_str()) {
+             (Car::Frame, ..) => [0.80, 0.55, 3.10],
+             (Car::Table, ..) => [0.90, 0.55, 3.05],
+@@ -75,14 +75,14 @@ mod tests {
+     fn hard(w: &Stretch) -> bool {
+         w.car != Car::Any && w.car != Car::Cup || w.kind == Kind::Plate
+     }
+-    type Bar = [Vec3; 2];
+-    fn about(p: Vec3, [w, u, d]: [f32; 3]) -> Bar {
++    pub type Bar = [Vec3; 2];
++    pub fn about(p: Vec3, [w, u, d]: [f32; 3]) -> Bar {
+         [p - Vec3::new(w, d, w), p + Vec3::new(w, u, w)]
+     }
+-    fn meet(a: &Bar, b: &Bar, by: f32) -> bool {
++    pub fn meet(a: &Bar, b: &Bar, by: f32) -> bool {
+         (0..3).all(|k| a[0][k] + by < b[1][k] && b[0][k] + by < a[1][k])
+     }
+-    fn samples(v: &[Vec3]) -> Vec<Vec3> {
++    pub fn samples(v: &[Vec3]) -> Vec<Vec3> {
+         let mut out = vec![];
+         for p in v.windows(2) { let n = (p[0].distance(p[1]) / 0.3).floor().max(1.0) as i32; out.extend((0..n).map(|i| p[0].lerp(p[1], i as f32 / n as f32))); }
+         out.extend(v.last());
+diff --git a/rust/crates/bloom_core/src/civ/own/great/rooms.rs b/rust/crates/bloom_core/src/civ/own/great/rooms.rs
+index 4ae8da7..26d7e26 100644
+--- a/rust/crates/bloom_core/src/civ/own/great/rooms.rs
++++ b/rust/crates/bloom_core/src/civ/own/great/rooms.rs
+@@ -84,7 +84,8 @@ fn municipal(p: &mut Pen) {
+ fn black(p: &mut Pen) {
+     // ================ in the middle the scales, and the counter beside them. (There is nothing to sit on but one bench, and it stands under the slot)
+     for a in [37, 38] { bench(p, ST_COUNTER, a, 19, 1, N); }
+-    for a in [35.4, 36.8] { put(p, thing::ROPE_POST, a, 17.6, 1.0, S); }
++    // (behind the grating: on it nothing stands firm)
++    for a in [34.4, 35.8] { put(p, thing::ROPE_POST, a, 18.4, 1.0, S); }
+     put(p, thing::PRICE_LIST, 45.3, 23.95, 2.06, N);
+     put(p, thing::CLOCK, 34.6, 23.93, 3.7, N);
+     put(p, thing::DOOR_BOARD, 32.5, 12.95, 2.4, N);
+diff --git a/rust/crates/bloom_core/src/civ/own/machina.rs b/rust/crates/bloom_core/src/civ/own/machina.rs
+index 6817d8b..adfa617 100644
+--- a/rust/crates/bloom_core/src/civ/own/machina.rs
++++ b/rust/crates/bloom_core/src/civ/own/machina.rs
+@@ -1244,7 +1244,8 @@ pub(super) mod tests {
+                         let Some(s) = v.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) else { return };
+                         let t = plan_town(&map, s, &[]);
+                         for a in both(s.culture) {
+-                            let l = t.lots.iter().find(|l| l.order.arch == a && l.plot == 0);
++                            // (in a capital the one in which they are taken apart is a great one)
++                            let l = t.lots.iter().find(|l| l.plot == 0 && (l.order.arch == a || unmakes(a) && super::super::great::is_great(l.order.arch)));
+                             let l = l.unwrap_or_else(|| panic!("{} (seed {seed}, {:?}, {} people) has no {}", s.name, s.kind, s.people, ARCHES[a as usize].name));
+                             let near = (-5..=5).any(|p| (-5..=5).any(|q| matches!(t.tile_at(l.entry[0] + p, l.entry[2] + q), ROAD | WALK)));
+                             assert!(near, "there is no street before the {} of {}", ARCHES[a as usize].name, s.name);
+diff --git a/rust/crates/bloom_core/src/civ/town.rs b/rust/crates/bloom_core/src/civ/town.rs
+index f377c26..c353243 100644
+--- a/rust/crates/bloom_core/src/civ/town.rs
++++ b/rust/crates/bloom_core/src/civ/town.rs
+@@ -126,7 +126,7 @@ pub struct Town {
+ pub(super) fn radius(s: &Settlement) -> f32 {
+     match s.kind {
+         // (the two whose houses are the highest once had less ground than the others; now one of those houses takes a fifth of it)
+-        Kind::Capital => if matches!(s.culture, METRO | KURO) && !super::own::great::stand() { 205.0 } else { 220.0 },
++        Kind::Capital => if matches!(s.culture, METRO | KURO) && !s.great { 205.0 } else { 220.0 },
+         Kind::Town => 128.0,
+         Kind::Village => 80.0,
+         Kind::Hamlet => 48.0,
+diff --git a/rust/crates/bloom_core/src/life/bay.rs b/rust/crates/bloom_core/src/life/bay.rs
+index 96dce2e..c1725d4 100644
+--- a/rust/crates/bloom_core/src/life/bay.rs
++++ b/rust/crates/bloom_core/src/life/bay.rs
+@@ -1675,7 +1675,7 @@ pub(super) mod tests {
+     /// Three towns, and the works and the yard of whichever of them has most hands in both.
+     pub fn both() -> (Society, Place, Place) {
+         let s = corner();
+-        let v = (0..s.towns.len() as u16).filter_map(|t| Some((s.house_in(t, true)?, s.house_in(t, false)?))).max_by_key(|(w, y)| s.fitters(*w).len().min(2) * 10 + s.fitters(*y).len().min(2) * 5 + s.on_offer(*w).len());
++        let v = (0..s.towns.len() as u16).filter_map(|t| Some((s.house_in(t, true)?, s.house_in(t, false).filter(|y| !crate::civ::own::great::is_great(s.drawn(*y)))?))).max_by_key(|(w, y)| s.fitters(*w).len().min(2) * 10 + s.fitters(*y).len().min(2) * 5 + s.on_offer(*w).len());
+         let (w, y) = v.expect("a town with both houses in it");
+         (s, w, y)
+     }
+diff --git a/rust/crates/bloom_core/src/life/mill/capitals.rs b/rust/crates/bloom_core/src/life/mill/capitals.rs
+new file mode 100644
+index 0000000..a3f5948
+--- /dev/null
++++ b/rust/crates/bloom_core/src/life/mill/capitals.rs
+@@ -0,0 +1,331 @@
++//! A world from before there was a great works in either capital. The first time it is opened each of them has one: on ground that was nobody's (`civ/moves.rs`), under the number of the works that stood there until now. So everybody who has
++//! to do with that house has to do with it still: who works there, who owns it, who has a ticket for somebody. Where the old one stood there is grass, and out of the grass come four stumps of iron.
++//!
++//! It goes in two halves, because half of it has to be done before anybody is there and half of it afterwards. [`the_capitals_move`] is about the ground: the town is laid out anew where it changes, and whatever of the ground has been written
++//! down is drawn over; what somebody has built or dug there themselves stays. [`Stage::who_was_in_them_moves_as_well`] is about people: whoever was in the old house is in the new one, a head in its rack or in a cup of the river, whoever
++//! hung there hangs there; whoever only stood about stands before the door; and nothing that lay about or was kept is lost.
++//!
++//! If there is no ground for it anywhere everything stays as it was, and is looked at again the next time.
++
++use super::great_house::named;
++use super::once::{inside, pavement};
++use super::{built_in, key, Cargo, Id, It, Letter, Place, Step};
++use crate::civ::history::{Kind, Settlement};
++use crate::civ::land::Land;
++use crate::civ::moves;
++use crate::civ::own::great;
++use crate::civ::own::machina::unmakes;
++use crate::civ::place::Placed;
++use crate::civ::town::{Town, WILD};
++use crate::droid::Berth;
++use crate::life::person::{Deed, PLAYER};
++use crate::life::society::{News, Society};
++use crate::life::stage::Stage;
++use crate::rng::hash;
++use crate::world::berths;
++use crate::world::block::{shape, st, IRON_WEEP};
++use crate::world::chunk::{Column, CS, HEIGHT};
++use crate::world::gen::Generator;
++use crate::world::props::{p, Prop};
++use bloom_mill::flow::{Runs, St, Tok, Where};
++use bloom_mill::plan_great::heir;
++use bloom_mill::works::{Docket, What};
++use glam::Vec3;
++use rustc_hash::FxHashSet;
++use std::sync::Arc;
++
++/// So many pieces of furniture there never were in a works of a town.
++const MANY: i64 = 700;
++
++/// A works that has moved: which lot that is, how it stood, and what stood there that was somebody's own.
++pub struct Moved {
++    pub lot: Place,
++    was: Arc<Placed>,
++    left: Vec<Prop>,
++}
++
++/// What a town knows of a spot: nothing, where nobody has touched the ground.
++fn spot(t: &Town, x: i32, z: i32) -> (u8, i16, u8, bool) {
++    t.ix(x, z).map(|i| (t.tile.at(i), t.h2.at(i), t.hold.at(i), t.wet.at(i))).filter(|q| q.0 != WILD || q.2 > 0).unwrap_or((WILD, 0, 0, false))
++}
++/// New ground, new streets, and the old lot under grass, for every capital of theirs that has only a works like any town. `yours`: ground that is the player's; `saved`: whatever of the world has been written down, column by column.
++pub fn the_capitals_move(land: &Arc<Land>, yours: &dyn Fn(i32, i32) -> bool, saved: &mut [Column]) -> Vec<Moved> {
++    let mut out = vec![];
++    for ti in 0..land.towns.len() as u16 {
++        let t = land.towns[ti as usize].clone();
++        if t.kind != Kind::Capital || great::of(t.culture).is_none() { continue; }
++        let mut stand = (0..t.lots.len() as u16).filter(|i| unmakes(t.lots[*i as usize].order.arch) && land.stands((ti, *i)));
++        let Some(i) = stand.next().filter(|i| !great::is_great(t.lots[*i as usize].order.arch) && stand.all(|k| !great::is_great(t.lots[k as usize].order.arch))) else { continue };
++        let barred = |x: i32, z: i32| yours(x, z) || land.neighbour(ti, x, z) || land.high_road(x, z) || land.map.sight_at(x, z, 4).is_some();
++        let s = Settlement { kind: t.kind, wealth: t.wealth, ..land.history.places[ti as usize].clone() };
++        let Some(new) = moves::finds_ground(&land.map, &s, &t, i as usize, &barred) else { eprintln!("there is no ground for a great works in {}", s.name); continue };
++        // ---- which columns that touches, of those that have been written down
++        let stands = [t.lots[i as usize].stand, new.lots[i as usize].stand];
++        let own = |x: i32, z: i32| stands.iter().any(|s| { let (w, d) = s.span(); x >= s.x && z >= s.z && x < s.x + w && z < s.z + d });
++        let mut cols = FxHashSet::default();
++        for z in new.z0..new.z0 + new.n { for x in new.x0..new.x0 + new.n { if own(x, z) || spot(&t, x, z) != spot(&new, x, z) { cols.insert((x.div_euclid(CS), z.div_euclid(CS))); } } }
++        let near: Vec<usize> = (0..saved.len()).filter(|k| cols.contains(&(saved[*k].cx, saved[*k].cz))).collect();
++        let gen = Generator { map: land.map.clone(), over: Some(land.clone()) };
++        let before: Vec<Column> = near.iter().map(|k| gen.column(saved[*k].cx, saved[*k].cz)).collect();
++        let was = land.raise(ti, i);
++        // ---- four stumps
++        {
++            let mut worked = land.worked.write();
++            for v in worked.values_mut() { v.retain(|c| !own(c.0[0], c.0[2])); }
++            let (s, (w, d)) = (stands[0], stands[0].span());
++            for (k, (a, b)) in [(3, 3), (w - 4, 3), (w - 4, d - 4), (3, d - 4)].into_iter().enumerate() {
++                let (x, z) = (s.x + a, s.z + b);
++                for y in 1..=1 + (hash(0x57, &[x as i64, z as i64, k as i64]) % 2) as i32 { worked.entry((x.div_euclid(CS), z.div_euclid(CS))).or_default().push(([x, s.y + y, z], st(IRON_WEEP, shape::POST))); }
++            }
++        }
++        land.moves(new, i);
++        let theirs: FxHashSet<u32> = (0..MANY).map(|k| (hash(0x9A0B, &[stands[0].x as i64, stands[0].z as i64, k]) & 0x7FFF_FFFF) as u32 | 1).collect();
++        let mut left = vec![];
++        for (k, b) in near.into_iter().zip(before) {
++            let a = gen.column(b.cx, b.cz);
++            left.extend(drawn_over(&mut saved[k], &b, &a, &own, &theirs));
++        }
++        out.push(Moved { lot: (ti, i), was, left });
++    }
++    out
++}
++/// Ground that has been written down is as it would be drawn now, wherever nobody has changed anything on it since; and on both lots in any case. Says what furniture stood there that belonged neither to the house nor to the street.
++fn drawn_over(c: &mut Column, before: &Column, after: &Column, own: &dyn Fn(i32, i32) -> bool, theirs: &FxHashSet<u32>) -> Vec<Prop> {
++    let (ox, oz) = (c.cx * CS, c.cz * CS);
++    for z in 0..CS { for x in 0..CS {
++        let all = own(ox + x, oz + z);
++        for y in 0..HEIGHT {
++            let (was, is, now) = (before.get(x, y, z), c.get(x, y, z), after.get(x, y, z));
++            if is != now && (all || was != now && is == was) { c.set(x, y, z, now); }
++        }
++    } }
++    let has = |v: &[Prop], id: u32| v.iter().any(|q| q.id == id);
++    let mut left = vec![];
++    let there = std::mem::take(&mut c.props);
++    for q in there {
++        if has(&after.props, q.id) { c.props.push(q); continue; }
++        if has(&before.props, q.id) { continue; }
++        if !own(q.pos[0].floor() as i32, q.pos[2].floor() as i32) { c.props.push(q); } else if !theirs.contains(&q.id) { left.push(q); }
++    }
++    // (what has been carried off out of the street since stays away, and what is new there is there)
++    let new: Vec<Prop> = after.props.iter().filter(|q| !has(&before.props, q.id) && !has(&c.props, q.id)).cloned().collect();
++    c.props.extend(new);
++    c.rebuild_top();
++    left
++}
++
++impl Stage {
++    /// And everybody and everything that was in the old houses goes over into the new ones.
++    pub fn who_was_in_them_moves_as_well(&mut self, all: Vec<Moved>) {
++        let land = self.soc.land.clone();
++        for m in all {
++            let l = m.lot;
++            let (now, entry) = (land.raise(l.0, l.1), land.towns[l.0 as usize].lots[l.1 as usize].entry);
++            let (mut n, mut moved) = (0, (0, 0, 0));
++            let mut next = |n: &mut usize| { *n += 1; pavement(&now, entry, *n - 1) };
++            // ---- first the clockwork: whoever is in it hangs in the new one from now on
++            let rides = self.soc.goes_over_into_the_great_one(l);
++            // ---- the racks of the shop, from the door on; and whoever has no place there goes on to the river, if there is a cup free
++            let door = Vec3::from(entry.map(|v| v as f32));
++            let far = |q: &berths::Place| (Vec3::from(q.at) - door).length();
++            let mut free: Vec<berths::Place> = berths::in_house(&now, l.1).into_iter().filter(|q| q.kind == p::HEAD_SHELF).collect();
++            free.sort_by(|a, b| far(b).total_cmp(&far(a)).then(b.prop.cmp(&a.prop)).then(b.place.cmp(&a.place)));
++            let here: Vec<Id> = self.soc.people.iter().skip(1).filter(|q| q.alive() && [&m.was, &now].iter().any(|h| inside(h, q.at[0], q.at[2]))).map(|q| q.id).collect();
++            for id in here {
++                let q = self.soc.p(id);
++                match q.droid.as_ref().map(|d| (d.berth, d.torso.is_none())) {
++                    Some((Berth::Line(..) | Berth::Held(_) | Berth::Bagged(_) | Berth::Wrought(_), _)) => {}
++                    Some((Berth::Set(..), true)) => match free.pop() {
++                        Some(k) => { self.put_android(id, Berth::Set(k.prop, k.place), Vec3::from(k.at)); self.soc.p_mut(id).perch_mut().kind = Some(k.kind); moved.0 += 1; }
++                        None if rides && self.soc.has_a_cup(l, id) => moved.0 += 1,
++                        None => { let at = next(&mut n); self.put_android(id, Berth::Free, at); moved.1 += 1; }
++                    },
++                    Some((Berth::Set(..), false)) => { let at = next(&mut n); self.put_android(id, Berth::Free, at); moved.1 += 1; }
++                    _ => {
++                        let at = next(&mut n);
++                        if id == PLAYER { self.you.pos = at; }
++                        self.soc.p_mut(id).at = at.into();
++                        moved.1 += 1;
++                    }
++                }
++            }
++            // ---- whoever was on their way there sets out anew, for it is somewhere else
++            let going: Vec<Id> = (PLAYER + 1..self.soc.errands.len() as Id).filter(|i| self.soc.errands[*i as usize].as_ref().is_some_and(|e| e.lot == Some(l))).collect();
++            for id in going { self.soc.drop_errand(id); self.soc.next(id); }
++            // ---- what lay about in the old house, and on the ground of the new one; and beasts that stood there
++            moved.2 += self.whatever_lay_there(l, &m.was, &now, &m.left, &mut n, false);
++            moved.2 += self.whatever_lay_there(l, &now, &now, &[], &mut n, false);
++            for k in 0..self.herd.len() { if [&m.was, &now].iter().any(|h| inside(h, self.herd[k].pos.x, self.herd[k].pos.z)) { self.herd[k].pos = next(&mut n); } }
++            // ---- and one line in the paper
++            let name = land.history.places[l.0 as usize].name.clone();
++            let text = format!("the old scrap works of {name} has been pulled down, and a great one stands at the edge of the city");
++            let t = self.soc.clock.t;
++            self.soc.towns[l.0 as usize].news.push(News { t, town: l.0, act: Deed::Built, by: 0, to: 0, text: text.clone() });
++            self.soc.notable.push(News { t, town: l.0, act: Deed::Built, by: 0, to: 0, text });
++            eprintln!("the works of {name} has moved: {} heads in other racks, {} people before the doors, {} things", moved.0, moved.1, moved.2);
++        }
++    }
++}
++
++impl Society {
++    /// The clockwork of a works that is a great one now. Its books are the same books: every page, every order, what is in the tanks, who works there. Everybody who hung in the old one hangs in the new one; a head that was in it anywhere
++    /// rides on the river; whoever had been pressed already lies in the Store; and whoever ran a machine runs the one that has taken its place. Whatever was only a part of somebody goes into the Store. Says whether there is such a
++    /// clockwork.
++    fn goes_over_into_the_great_one(&mut self, l: Place) -> bool {
++        let house = great::house_of(self.drawn(l));
++        let Some(k) = self.works.mills.all.iter().position(|m| m.0 == l) else { return false };
++        let (_, mut old) = self.works.mills.all.remove(k);
++        let mills = &mut self.works.mills;
++        mills.plans.remove(&l);
++        mills.racks.remove(&l);
++        mills.going.retain(|k, _| k.0 != l);
++        self.a_great_one_is_built(l, house);
++        let Some(g) = self.plan_at(l) else { return false };
++        // ---- the books, in which a station has the number that its heir has now
++        let was = std::mem::take(&mut old.names[0]);
++        let now_is = |s: St| was.get(s as usize).and_then(|n| named(&g, n));
++        for t in &mut old.lots { for (_, x) in &mut t.steps { if let Step::Ended(s) = x { *s = now_is(*s).unwrap_or(0); } } }
++        for h in &mut old.crew { h.at = None; if let Some(n) = heir(&h.post) { h.post = n.into(); } }
++        let Some(m) = self.works.mills.at_mut(l) else { return false };
++        let first = std::mem::take(&mut m.lots);
++        m.lots = old.lots;
++        m.lots.extend(first);
++        m.minds.append(&mut old.minds);
++        (m.gate, m.orders, m.store, m.tank, m.off, m.crew, m.hired) = (old.gate, old.orders, old.store, old.tank, old.off, old.crew, old.hired);
++        (m.guests, m.asks, m.shift, m.dinner, m.dials, m.due, m.asked) = (old.guests, old.asks, old.shift, old.dinner, old.dials, old.due, old.asked);
++        // ---- whoever ran a machine
++        for (s, _, id) in old.built {
++            let place = now_is(s).and_then(|s| {
++                let Runs::Heads(n) = g.posts[s as usize].runs else { return None };
++                let m = self.works.mills.at(l)?;
++                (0..n).find(|k| !m.built.iter().any(|b| (b.0, b.1) == (s, *k))).map(|k| (s, k))
++            });
++            match place {
++                Some((s, k)) => {
++                    if let Some(m) = self.works.mills.at_mut(l) { m.built.push((s, k, id)); }
++                    if let Some(d) = self.people[id as usize].droid.as_deref_mut() { d.berth = Berth::Line(key(l), built_in(s, k)); }
++                }
++                None => if !self.is_let_onto_the_river(l, &g, id, 0) { self.into_the_store(l, Cargo { docket: Docket { what: What::Head, ..Docket::default() }, it: It::Soul(id) }); },
++            }
++        }
++        // ---- whoever hung there, or lay in something, and whatever there was of people
++        for t in std::mem::take(&mut old.works.flow.toks) {
++            let lot = t.c.docket.lot;
++            match t.c.it {
++                It::Soul(id) if t.c.docket.what == What::Cube => { self.into_the_store(l, t.c); self.lies_in_the_shop(l, id); }
++                It::Soul(id) => {
++                    let head = self.p(id).droid.as_deref().is_some_and(|d| d.torso.is_none());
++                    let hangs = if head { self.is_let_onto_the_river(l, &g, id, lot) } else { self.is_hung_up_again(l, id, &t.c.docket) };
++                    if !hangs { self.into_the_store(l, Cargo { docket: Docket { what: if head { What::Head } else { What::Trunk }, lot, ..Docket::default() }, it: It::Soul(id) }); }
++                }
++                It::Pair(a, b) => { self.into_the_store(l, t.c); for id in [a, b] { self.lies_in_the_shop(l, id); } }
++                It::Load(x) => if let Some(m) = self.works.mills.at_mut(l) { m.tank[x.of as usize] += x.grams as u64; },
++                It::Frame => {}
++                _ => self.into_the_store(l, t.c),
++            }
++        }
++        true
++    }
++    /// Somebody who was in a rack for which there is no place any more rides on the river.
++    fn has_a_cup(&mut self, l: Place, id: Id) -> bool {
++        let lot = self.works.mills.at(l).and_then(|m| m.page_of(id)).map_or(0, |t| t.no);
++        self.plan_at(l).is_some_and(|g| self.is_let_onto_the_river(l, &g, id, lot))
++    }
++    /// Into a frame of the great house in which there is only a trunk that was nobody's. False: there is none like that.
++    fn is_hung_up_again(&mut self, l: Place, id: Id, had: &Docket) -> bool {
++        let Some(m) = self.works.mills.at(l) else { return false };
++        let v: Vec<Tok> = m.works.flow.toks.iter().filter(|t| t.c.docket.framed && !t.c.docket.some && t.c.docket.what == What::Trunk && t.c.docket.limbs() >= 2 && matches!(t.at, Where::On(_))).map(|t| t.id).collect();
++        if v.is_empty() { return false; }
++        // (not one beside the other, but all over the house)
++        let t = v[(id as usize).wrapping_mul(7919) % v.len()];
++        let was = m.works.flow.tok(t).c.docket.clone();
++        let mut d = Docket { framed: true, once: was.once, clips: was.clips, since: was.since, looked: was.looked, lot: had.lot, order: had.order, errand: had.errand, how: had.how.clone(), ..Docket::default() };
++        self.reads_the_scales(&It::Soul(id), &mut d);
++        d.letter = if d.big() { Letter::B } else if matches!(had.letter, Letter::A | Letter::B | Letter::C | Letter::D) { had.letter } else { Letter::A };
++        if let Some(m) = self.works.mills.at_mut(l) { m.works.flow.tok_mut(t).c = Cargo { docket: d, it: It::Soul(id) }; }
++        self.is_there_now(l, t);
++        true
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::life::made::tests::in_order;
++    use crate::civ::history::{History, NOW};
++    use crate::life::folk;
++    use crate::save::{copy, Keeper};
++    use crate::time::Clock;
++    use crate::world::chunk::Store;
++    use crate::world::map::Map;
++
++    /// A world as it was on its first morning before there were any great works.
++    fn before(seed: u64) -> Society {
++        let m = Arc::new(Map::generate(seed));
++        let mut h = History::write(&m);
++        for i in 0..h.places.len() { h.places[i].great = false; }
++        let clock = Clock::new(NOW, 4);
++        let land = Land::settle(m, h, &|_, _| {});
++        let (people, lots) = folk::populate(&land, &clock, seed, &|_, _| {});
++        Society::new(Arc::new(land), clock, people, lots, seed)
++    }
++
++    /// A world that was put away before there was a great works in a capital is opened. There is one in each now, under the number of the old one; nobody has died of it, and nobody is in two places or in none; whoever hung there hangs there, a
++    /// head rides on the river or stands in a rack that is there, whoever worked there works there; whatever lay about lies about; and it goes on. And when it is put away and opened once more it is what it was.
++    #[test]
++    fn when_a_capital_gets_a_great_works_everybody_goes_along() {
++        let dir = std::env::temp_dir().join(format!("bloom-capitals-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&dir);
++        let mut s = before(5);
++        s.advance(s.clock.t + 300.0);
++        let map = s.land.map.clone();
++        let old: Vec<Place> = s.works.mills.all.iter().map(|m| m.0).filter(|l| s.land.towns[l.0 as usize].kind == Kind::Capital && !great::is_great(s.drawn(*l))).collect();
++        assert!(!old.is_empty(), "there is a capital with a works like any town");
++        let st = Stage::new(s, Arc::new(Store::default()));
++        // ---- who is in there, and who has to do with it
++        let souls = |st: &Stage, l: Place| -> Vec<Id> { let m = st.soc.works.mills.at(l).expect("a works"); let mut v: Vec<Id> = m.souls().map(|s| s.1).chain(m.built.iter().map(|b| b.2)).collect(); v.sort_unstable(); v };
++        let alive = |st: &Stage| -> Vec<Id> { st.soc.people.iter().skip(1).filter(|q| q.alive()).map(|q| q.id).collect() };
++        let posts = |st: &Stage, l: Place| st.soc.people.iter().filter(|q| q.alive() && q.post.is_some_and(|p| (p.town, p.lot) == l)).count();
++        let (had, folk, work) = (old.iter().map(|l| souls(&st, *l)).collect::<Vec<_>>(), alive(&st), old.iter().map(|l| posts(&st, *l)).collect::<Vec<_>>());
++        Keeper::new(&dir).write(&copy(&st, "Oakacre", false)).expect("written");
++        drop(st);
++        let open = |great: bool| {
++            let mut k = Keeper::new(&dir);
++            let land = Arc::new(k.land(map.clone(), &|_, _| {}).expect("its land"));
++            k.open_with(land, Arc::<Store>::default(), great).expect("it opens")
++        };
++        let mut st = open(true);
++        assert_eq!(alive(&st), folk, "nobody has died of it, and nobody has come of it");
++        for (k, l) in old.iter().enumerate() {
++            assert!(great::is_great(st.soc.drawn(*l)), "{l:?} has a great one");
++            let g = st.soc.plan_at(*l).expect("its plan");
++            let m = st.soc.works.mills.at(*l).expect("its clockwork");
++            assert_eq!(m.house, great::house_of(st.soc.drawn(*l)));
++            m.sound(&g).unwrap_or_else(|e| panic!("{l:?}: {e}"));
++            // ---- everybody who was in it is in it, or upstairs, and nowhere else
++            let now: FxHashSet<Id> = souls(&st, *l).into_iter().collect();
++            let house = st.soc.land.raise(l.0, l.1);
++            for id in &had[k] {
++                let q = st.soc.p(*id);
++                assert!(now.contains(id) || inside(&house, q.at[0], q.at[2]), "{} was in the old works and is at {:?}", q.name(), q.at);
++            }
++            let rides = had[k].iter().filter(|i| now.contains(i)).count();
++            assert!(rides * 10 >= had[k].len() * 7, "of {} who were in it only {rides} are", had[k].len());
++            assert_eq!(posts(&st, *l), work[k], "whoever worked there works there");
++        }
++        in_order(&st.soc);
++        // ---- it goes on, and it can be put away and opened again
++        let t = st.soc.clock.t;
++        st.soc.advance(t + 60.0);
++        for l in &old { let g = st.soc.plan_at(*l).expect("its plan"); st.soc.works.mills.at(*l).expect("there").sound(&g).unwrap_or_else(|e| panic!("an hour later: {l:?}: {e}")); }
++        let folk = alive(&st);
++        Keeper::new(&dir).write(&copy(&st, "Oakacre", false)).expect("written");
++        let was: Vec<Vec<Id>> = old.iter().map(|l| souls(&st, *l)).collect();
++        drop(st);
++        let st = open(true);
++        assert_eq!(alive(&st), folk);
++        for (k, l) in old.iter().enumerate() { assert_eq!(souls(&st, *l), was[k], "{l:?}: whoever was in it is in it"); }
++        in_order(&st.soc);
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++}
+diff --git a/rust/crates/bloom_core/src/life/mill/counters.rs b/rust/crates/bloom_core/src/life/mill/counters.rs
+index 7f78df1..0b203db 100644
+--- a/rust/crates/bloom_core/src/life/mill/counters.rs
++++ b/rust/crates/bloom_core/src/life/mill/counters.rs
+@@ -36,7 +36,7 @@ pub(super) fn mill(st: &Stage, l: Place) -> &Mill {
+ /// A works of that house with nobody in it but whoever is put there; and the player stands before the station of that name.
+ pub(super) fn at(house: usize, station: &str) -> (Stage, Place, Arc<Graph>) {
+     let mut s = world(5);
+-    let l = s.lots.keys().copied().filter(|l| s.arch(*l) == crate::civ::arch::RECYCLER && s.land.stands(*l) && (s.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == crate::civ::style::KURO) == (house == 1)).min().expect("a works of that house");
++    let l = s.lots.keys().copied().filter(|l| s.arch(*l) == crate::civ::arch::RECYCLER && !crate::civ::own::great::is_great(s.drawn(*l)) && s.land.stands(*l) && (s.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == crate::civ::style::KURO) == (house == 1)).min().expect("a works of that house");
+     let g = a_mill(&mut s, l);
+     let mut st = in_there(s, l, station);
+     st.me().coins = 100.0;
+@@ -564,7 +564,7 @@ fn a_price_comes_down_or_it_does_not() {
+ fn one_can_go_from_the_one_house_to_the_other() {
+     let (mut st, l, g) = at(0, "header");
+     let at_kuro = |s: &Society, l: &Place| s.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == crate::civ::style::KURO;
+-    let other = st.soc.lots.keys().copied().filter(|l| st.soc.arch(*l) == crate::civ::arch::RECYCLER && st.soc.land.stands(*l) && at_kuro(&st.soc, l)).min().expect("the other house");
++    let other = st.soc.lots.keys().copied().filter(|l| st.soc.arch(*l) == crate::civ::arch::RECYCLER && !crate::civ::own::great::is_great(st.soc.drawn(*l)) && st.soc.land.stands(*l) && at_kuro(&st.soc, l)).min().expect("the other house");
+     let h = a_mill(&mut st.soc, other);
+     assert!(h.posts.len() < g.posts.len(), "{} stations and {}", h.posts.len(), g.posts.len());
+     st.soc.works.mills.told = (0..g.posts.len() as St).map(|s| (s, 1, 0)).collect();
+diff --git a/rust/crates/bloom_core/src/life/mill/lives.rs b/rust/crates/bloom_core/src/life/mill/lives.rs
+index cd310fb..ea467b7 100644
+--- a/rust/crates/bloom_core/src/life/mill/lives.rs
++++ b/rust/crates/bloom_core/src/life/mill/lives.rs
+@@ -319,9 +319,9 @@ pub fn in_there(s: Society, l: Place, at: &str) -> Stage {
+     st.soc.works.mills.watched = Some(l);
+     st
+ }
+-/// One works of either house: the town's, and the black one.
++/// One works of either house: the town's, and the black one. (Not one of the great ones in the capitals: those are otherwise.)
+ fn both_houses(land: &Land, s: &Society) -> [Option<Place>; 2] {
+-    [false, true].map(|black| s.lots.keys().copied().filter(|l| s.arch(*l) == RECYCLER && land.stands(*l) && (land.towns[l.0 as usize].lots[l.1 as usize].order.culture == KURO) == black).min())
++    [false, true].map(|black| s.lots.keys().copied().filter(|l| s.arch(*l) == RECYCLER && !crate::civ::own::great::is_great(s.drawn(*l)) && land.stands(*l) && (land.towns[l.0 as usize].lots[l.1 as usize].order.culture == KURO) == black).min())
+ }
+ 
+ /// Every lever has a place before it where one can stand, on the floor on which the plan has it, in both houses; and the face of whoever is in it is before one's eyes from there.
+diff --git a/rust/crates/bloom_core/src/life/mill/mod.rs b/rust/crates/bloom_core/src/life/mill/mod.rs
+index b24b6cd..4173104 100644
+--- a/rust/crates/bloom_core/src/life/mill/mod.rs
++++ b/rust/crates/bloom_core/src/life/mill/mod.rs
+@@ -17,7 +17,8 @@
+ //! * `desk.rs`, `shop.rs`: the two counters upstairs, for the player and for everybody else; `bargain.rs`: the same for whoever has a form before them; `wall.rs`: the counting-house;
+ //!   `slips.rs`: what is printed there; `brought.rs`: somebody brings one of their own to have it made a second time;
+ //! * `talk.rs`, `ask.rs`, `words.rs`: who says what, what the player can say to them, and the words;
+-//! * `house.rs`: the building, for whoever walks about in it: stairs, keys, and what nobody walks through; `once.rs`: a world from before there was one.
++//! * `house.rs`: the building, for whoever walks about in it: stairs, keys, and what nobody walks through; `once.rs`: a world from before there was one;
++//!   `capitals.rs`: a world from before there was a great one.
+ //!
+ //! What is drawn is worked out from here and never the other way round. Nothing depends on whether anybody is looking.
+ 
+@@ -56,6 +57,7 @@ pub mod victims;
+ pub mod words;
+ pub mod house;
+ pub mod once;
++pub mod capitals;
+ // ---- what the player does there, over a counter, at a desk, before the wall of drums; and the paper that is printed
+ pub mod own_hands;
+ pub mod touch;
+diff --git a/rust/crates/bloom_core/src/life/mill/proofs.rs b/rust/crates/bloom_core/src/life/mill/proofs.rs
+index 4a95837..a00e6c2 100644
+--- a/rust/crates/bloom_core/src/life/mill/proofs.rs
++++ b/rust/crates/bloom_core/src/life/mill/proofs.rs
+@@ -634,7 +634,7 @@ fn it_is_at_work_while_somebody_looks() {
+     let halves = std::env::var("HALVES").ok().and_then(|h| h.parse::<usize>().ok()).unwrap_or(2);
+     for house in [0u8, 1].into_iter().filter(|h| only.is_none_or(|o| o == *h)) {
+         let mut s = crate::life::society::tests::world(5);
+-        let l = s.lots.keys().copied().filter(|l| s.arch(*l) == crate::civ::arch::RECYCLER && s.land.stands(*l) && (s.drawn(*l) == crate::civ::own::machina::RECLAIM_YARD) == (house == 1)).max_by_key(|l| (s.land.towns[l.0 as usize].lots[l.1 as usize].order.tier, std::cmp::Reverse(*l))).expect("a works of that house");
++        let l = s.lots.keys().copied().filter(|l| s.arch(*l) == crate::civ::arch::RECYCLER && !crate::civ::own::great::is_great(s.drawn(*l)) && s.land.stands(*l) && (s.drawn(*l) == crate::civ::own::machina::RECLAIM_YARD) == (house == 1)).max_by_key(|l| (s.land.towns[l.0 as usize].lots[l.1 as usize].order.tier, std::cmp::Reverse(*l))).expect("a works of that house");
+         s.has_a_works(l);
+         s.works.mills.fitted = true;
+         s.works.mills.watched = Some(l);
+diff --git a/rust/crates/bloom_core/src/life/mill/searched.rs b/rust/crates/bloom_core/src/life/mill/searched.rs
+index 1062283..50806ee 100644
+--- a/rust/crates/bloom_core/src/life/mill/searched.rs
++++ b/rust/crates/bloom_core/src/life/mill/searched.rs
+@@ -27,7 +27,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
+ /// A town with such a house in it, the municipal one or the black one, and nobody in it yet but those who work there and whoever runs its stations.
+ fn a_house(black: bool) -> (Society, Place) {
+     let mut s = world(5);
+-    let l = s.lots.keys().copied().filter(|l| s.arch(*l) == RECYCLER && s.land.stands(*l) && (s.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == KURO) == black).min().expect("a town with such a house");
++    let l = s.lots.keys().copied().filter(|l| s.arch(*l) == RECYCLER && !crate::civ::own::great::is_great(s.drawn(*l)) && s.land.stands(*l) && (s.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == KURO) == black).min().expect("a town with such a house");
+     s.works.mills.fitted = true;
+     s.works.mills.all.clear();
+     assert!(s.has_a_works(l));
+diff --git a/rust/crates/bloom_core/src/life/mill/trial.rs b/rust/crates/bloom_core/src/life/mill/trial.rs
+index f5f227f..e0340ea 100644
+--- a/rust/crates/bloom_core/src/life/mill/trial.rs
++++ b/rust/crates/bloom_core/src/life/mill/trial.rs
+@@ -61,7 +61,7 @@ fn levers() {
+     use crate::civ::arch::RECYCLER;
+     let whole = crate::life::society::tests::world(5);
+     for black in [false, true] {
+-        let l = whole.lots.keys().copied().filter(|l| whole.arch(*l) == RECYCLER && whole.land.stands(*l) && (whole.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == crate::civ::style::KURO) == black).min().expect("a works like that");
++        let l = whole.lots.keys().copied().filter(|l| whole.arch(*l) == RECYCLER && !crate::civ::own::great::is_great(whole.drawn(*l)) && whole.land.stands(*l) && (whole.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == crate::civ::style::KURO) == black).min().expect("a works like that");
+         let mut s = crate::life::society::tests::world(5);
+         s.works.mills.fitted = true;
+         assert!(s.has_a_works(l));
+diff --git a/rust/crates/bloom_core/src/life/mill/whole_way.rs b/rust/crates/bloom_core/src/life/mill/whole_way.rs
+index f128f57..0e404d9 100644
+--- a/rust/crates/bloom_core/src/life/mill/whole_way.rs
++++ b/rust/crates/bloom_core/src/life/mill/whole_way.rs
+@@ -153,7 +153,7 @@ fn a_household(st: &mut Stage, l: Place, c: Class, years: f32) -> (Id, Id) {
+ #[test]
+ fn one_of_them_from_beginning_to_end() {
+     let mut s = world(5);
+-    let l = s.lots.keys().copied().filter(|l| s.arch(*l) == crate::civ::arch::RECYCLER && s.land.stands(*l) && s.drawn(*l) != crate::civ::own::machina::RECLAIM_YARD).max_by_key(|l| (s.land.towns[l.0 as usize].lots[l.1 as usize].order.tier, std::cmp::Reverse(*l))).expect("a municipal works");
++    let l = s.lots.keys().copied().filter(|l| s.arch(*l) == crate::civ::arch::RECYCLER && !crate::civ::own::great::is_great(s.drawn(*l)) && s.land.stands(*l) && s.drawn(*l) != crate::civ::own::machina::RECLAIM_YARD).max_by_key(|l| (s.land.towns[l.0 as usize].lots[l.1 as usize].order.tier, std::cmp::Reverse(*l))).expect("a municipal works");
+     s.works.mills.fitted = true;
+     assert!(s.has_a_works(l));
+     s.towns[l.0 as usize].treasury += 5000.0;
+diff --git a/rust/crates/bloom_core/src/life/settle.rs b/rust/crates/bloom_core/src/life/settle.rs
+index b80b67d..4f82999 100644
+--- a/rust/crates/bloom_core/src/life/settle.rs
++++ b/rust/crates/bloom_core/src/life/settle.rs
+@@ -447,7 +447,7 @@ impl Society {
+         let home = self.land.history.places[q.from as usize].clone();
+         let coast = growth::shore(&self.land.map, q.at.0, q.at.1);
+         let year = NOW + (self.clock.t / (DAY * self.clock.year_days() as f64)) as i64;
+-        let s = Settlement { id: 0, name: q.name.clone(), culture: home.culture, kind: Size::Hamlet, x: q.at.0, z: q.at.1, founded: year.max(NOW), ended: None, people: who.len() as u32, wealth: (home.wealth * 0.7).clamp(0.6, 2.6), parent: Some(q.from), coast, seed: self.rng.next_u64(), purpose: String::new() };
++        let s = Settlement { id: 0, name: q.name.clone(), culture: home.culture, kind: Size::Hamlet, x: q.at.0, z: q.at.1, founded: year.max(NOW), ended: None, people: who.len() as u32, wealth: (home.wealth * 0.7).clamp(0.6, 2.6), parent: Some(q.from), coast, seed: self.rng.next_u64(), purpose: String::new(), great: false };
+         let id = self.land.found(s);
+         self.founded.push(id);
+         self.towns.push(TownState { treasury: q.coins, yard: q.yard.clone(), zeal: 1.0, uses: vec![vec![]; super::mind::NG], ..Default::default() });
+diff --git a/rust/crates/bloom_core/src/save.rs b/rust/crates/bloom_core/src/save.rs
+index e267837..cf5b195 100644
+--- a/rust/crates/bloom_core/src/save.rs
++++ b/rust/crates/bloom_core/src/save.rs
+@@ -628,6 +628,10 @@ impl Keeper {
+ 
+     /// Bring a world back onto its stage.
+     pub fn open(&mut self, land: Arc<Land>, store: Arc<Store>) -> Result<Stage, String> {
++        self.open_with(land, store, crate::civ::own::great::stand())
++    }
++    /// The same; `great`: the capitals of the modern peoples get a great works, if they have none (`life/mill/capitals.rs`).
++    pub fn open_with(&mut self, land: Arc<Land>, store: Arc<Store>, great: bool) -> Result<Stage, String> {
+         let card = self.card()?;
+         let b: Books = self.read("society.json")?;
+         let lots: Vec<((u16, u16), Firm)> = self.read("economy.json")?;
+@@ -656,6 +660,28 @@ impl Keeper {
+         *land.care.write() = b.care.into_iter().collect();
+         *land.worked.write() = b.worked.into_iter().collect();
+         *land.felled.write() = b.felled.into_iter().collect();
++        let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
++            Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,
++            Err(_) => vec![],
++        };
++        let mut saved: Vec<Column> = patches.into_iter().map(|p| {
++            let mut c = Column::empty(p.at.0, p.at.1);
++            for (i, s) in p.sec.iter().take(SECTIONS).enumerate() {
++                c.sec[i] = unslab(s);
++            }
++            c.props = p.props;
++            c.edited = true;
++            c.rebuild_top();
++            c
++        }).collect();
++        // (a world from before there was a great works in the capitals: each of them gets ground for one now, before anybody is there)
++        let moved = if great {
++            let mine: FxHashSet<(i32, i32)> = b.mine.iter().copied().collect();
++            let yours = |x: i32, z: i32| mine.contains(&(x >> 2, z >> 2)) || b.premises.iter().any(|q| x >= q.lo.0 - 2 && x <= q.hi.0 + 2 && z >= q.lo.2 - 2 && z <= q.hi.2 + 2);
++            crate::life::mill::capitals::the_capitals_move(&land, &yours, &mut saved)
++        } else {
++            vec![]
++        };
+         if !b.droids {
+             // a world from before anybody was made: they have been there all the time, and nobody thought to mention it
+             crate::life::made::populate(&land, &mut people, &mut lots, &b.clock, card.seed);
+@@ -728,21 +754,10 @@ impl Keeper {
+             // a world from before anybody owned a cart
+             soc.fleet.stock(&soc.land, &mut soc.people, &soc.clock);
+         }
+-        let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
+-            Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,
+-            Err(_) => vec![],
+-        };
+         // (where there was a yard there is a works; and where there was a works that was drawn otherwise there is one as it is drawn today)
+         let yards = (!b.mills || b.mills_drawn != crate::civ::own::mill::numbers::DRAWN).then(|| crate::life::mill::once::Over::new(&soc.land));
+         let mut left = vec![];
+-        for p in patches {
+-            let mut c = Column::empty(p.at.0, p.at.1);
+-            for (i, s) in p.sec.iter().take(SECTIONS).enumerate() {
+-                c.sec[i] = unslab(s);
+-            }
+-            c.props = p.props;
+-            c.edited = true;
+-            c.rebuild_top();
++        for mut c in saved {
+             if let Some(y) = &yards { left.extend(y.over(&mut c)); }
+             store.insert(c);
+         }
+@@ -808,6 +823,10 @@ impl Keeper {
+             st.the_works_are_drawn_anew(left);
+             self.drawn = Some(u32::MAX);
+         }
++        if !moved.is_empty() {
++            st.who_was_in_them_moves_as_well(moved);
++            self.drawn = Some(u32::MAX);
++        }
+         st.spread_tales();
+         st.welcome();
+         Ok(st)
+diff --git a/rust/crates/bloom_godot/src/great_boards.rs b/rust/crates/bloom_godot/src/great_boards.rs
+new file mode 100644
+index 0000000..62a9efa
+--- /dev/null
++++ b/rust/crates/bloom_godot/src/great_boards.rs
+@@ -0,0 +1,251 @@
++//! The boards over the boxes of a great house (`civ/own/great/boards.rs`): who is in there just now, in four numbers of half a metre. A board turns over when somebody else stands in its box; and as everybody on a wall stands in their next box
++//! in the same moment, ninety of them turn over at once, and one hears it all over the hall.
++//!
++//! All of them together are one heap of cards. Each is told what there was on it, what there is, and since when; and then the leaves fall by themselves, through every number between the two (`godot/shaders/great_boards.gdshader`). As long
++//! as nobody comes and nobody goes they cost nothing.
++
++use crate::conv;
++use crate::great::{black, Great};
++use crate::works::{Here, Moment, WAY};
++use bloom_core::civ::own::great::boards::{boards, SIZE};
++use bloom_core::civ::own::mill::layout;
++use bloom_core::life::mill::look::Station;
++use glam::{Affine3A, Quat, Vec2, Vec3};
++use godot::classes::geometry_instance_3d::ShadowCastingSetting;
++use godot::classes::image::Format;
++use godot::classes::mesh::{ArrayType, PrimitiveType};
++use godot::classes::multi_mesh::TransformFormat;
++use godot::classes::{ArrayMesh, Image, ImageTexture, MultiMesh, MultiMeshInstance3D, ShaderMaterial};
++use godot::prelude::*;
++
++/// So many of them there are at the most: the glass has room for no more.
++const MOST: usize = 112;
++/// If nobody has come into a box for so long, seconds, there is nothing on its board any more: that is a little longer than somebody needs for the way from one box to the next.
++const GONE: f32 = 29.5;
++/// The last leaf of a board has fallen so long after the first, seconds.
++const TURNS: f32 = 1.4;
++/// So far off one hears them, metres: they are everywhere.
++const COMES: f32 = 9.0;
++/// No number.
++const NONE: f32 = -1.0;
++
++/// Ten numbers as somebody has painted them with a broad brush and a ruler, six squares wide and ten high.
++const NUMERALS: [[&str; 10]; 10] = [
++    [".####.", "##..##", "##..##", "##..##", "##..##", "##..##", "##..##", "##..##", "##..##", ".####."],
++    ["..##..", ".###..", "####..", "..##..", "..##..", "..##..", "..##..", "..##..", "..##..", "######"],
++    [".####.", "##..##", "....##", "....##", "...##.", "..##..", ".##...", "##....", "##....", "######"],
++    [".####.", "##..##", "....##", "....##", "..###.", "....##", "....##", "....##", "##..##", ".####."],
++    ["...##.", "..###.", "..###.", ".####.", ".#.##.", "##.##.", "######", "...##.", "...##.", "...##."],
++    ["######", "##....", "##....", "#####.", "....##", "....##", "....##", "....##", "##..##", ".####."],
++    [".####.", "##..##", "##....", "##....", "#####.", "##..##", "##..##", "##..##", "##..##", ".####."],
++    ["######", "....##", "....##", "...##.", "...##.", "..##..", "..##..", ".##...", ".##...", ".##..."],
++    [".####.", "##..##", "##..##", "##..##", ".####.", "##..##", "##..##", "##..##", "##..##", ".####."],
++    [".####.", "##..##", "##..##", "##..##", "##..##", ".#####", "....##", "....##", "##..##", ".####."],
++];
++/// A leaf with a number on it, in squares; and there is one more of them than there are numbers, with nothing on it.
++const LEAF: [usize; 2] = [10, 14];
++
++/// All of them beside one another, as the glass wants them: white where there is paint.
++fn painted() -> Vec<u8> {
++    let w = LEAF[0] * (NUMERALS.len() + 1);
++    let mut v = vec![0u8; w * LEAF[1]];
++    for (n, rows) in NUMERALS.iter().enumerate() { for (y, row) in rows.iter().enumerate() { for (x, c) in row.bytes().enumerate() { if c == b'#' { v[(y + 2) * w + n * LEAF[0] + 2 + x] = 255; } } } }
++    v
++}
++/// The number that belongs on the board of a box: that of whoever is in it. As long as somebody is on their way into it there is still the one of whoever was in it before.
++fn who_is_in(s: Option<&Station>, was: f32) -> f32 {
++    let Some(s) = s else { return NONE };
++    match s.doing.as_ref().and_then(|d| d.who.iter().flatten().map(|p| p.plate.lot).find(|l| *l > 0)) {
++        Some(l) => (l % 10_000) as f32,
++        None if s.empty > GONE => NONE,
++        None => was,
++    }
++}
++
++struct One { st: usize, at: Vec3, right: bool, was: f32, shows: f32, since: f32, lit: f32 }
++
++#[derive(Default)]
++pub struct Boards {
++    node: Option<(Gd<MultiMeshInstance3D>, Gd<ShaderMaterial>)>,
++    all: Vec<One>,
++    /// a clock of their own, seconds
++    now: f32,
++    /// has one been in there in the last picture? Whoever has only just come in finds everything as it is
++    here: bool,
++}
++impl Drop for Boards {
++    fn drop(&mut self) {
++        if let Some((n, _)) = self.node.as_mut().filter(|n| n.0.is_instance_valid()) { n.queue_free(); }
++    }
++}
++impl Boards {
++    fn hangs(&mut self, h: &Here, g: &Great, m: &mut Moment) {
++        // (in a hall in which the machines stand otherwise than in the house there are none)
++        let stands = layout(h.house);
++        let same = |id: &str| g.plan.machines.iter().position(|q| q.id == id && stands.machine(id).is_some_and(|w| w.at.translation.distance(q.at.translation) < 0.1));
++        let all: Vec<_> = boards(h.house).iter().filter_map(|b| Some((same(b.of)?, b))).take(MOST).collect();
++        let mut many = MultiMesh::new_gd();
++        many.set_transform_format(TransformFormat::TRANSFORM_3D);
++        many.set_mesh(&mesh());
++        many.set_instance_count(all.len() as i32);
++        for (i, (_, b)) in all.iter().enumerate() { many.set_instance_transform(i as i32, conv::xf(&(h.room * faces(b.at, b.left)), 1.0)); }
++        let mut mat = crate::world::shader("res://shaders/great_boards.gdshader");
++        let (w, tall) = ((LEAF[0] * (NUMERALS.len() + 1)) as i32, LEAF[1] as i32);
++        if let Some(t) = Image::create_from_data(w, tall, false, Format::R8, &PackedByteArray::from(painted().as_slice())).and_then(|i| ImageTexture::create_from_image(&i)) { mat.set_shader_parameter("numerals", &t.to_variant()); }
++        // (the left wall is warm and the right one cold, as all the lamps there are; in the black house the left one is red)
++        if black(h.house) == 1 { mat.set_shader_parameter("lamp_left", &Vector3::new(1.0, 0.20, 0.08).to_variant()); }
++        let mut node = MultiMeshInstance3D::new_alloc();
++        node.set_multimesh(&many);
++        node.set_material_override(&mat);
++        node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
++        node.set_as_top_level(true);
++        m.on.add_child(&node);
++        self.all = all.into_iter().map(|(st, b)| One { st, at: h.room.transform_point3(b.at), right: !b.left, was: NONE, shows: NONE, since: -99.0, lit: -1.0 }).collect();
++        self.node = Some((node, mat));
++    }
++    /// Once in every picture, of a great house. `lit`: how much light a lamp at such a place has just now.
++    pub fn show(&mut self, h: &Here, g: &Great, lit: &dyn Fn(Vec3) -> f32, m: &mut Moment) {
++        if self.node.is_none() { self.hangs(h, g, m); }
++        // ---- from the street nobody sees into the hall
++        let (lo, hi) = g.inside();
++        let p = h.room.inverse().transform_point3(m.eye);
++        let inside = p.cmpge(lo - 1.0).all() && p.cmple(hi + 1.0).all();
++        let fresh = inside && !std::mem::replace(&mut self.here, inside);
++        let Some((node, mat)) = &mut self.node else { return };
++        if node.is_visible() != inside { node.set_visible(inside); }
++        if !inside { return; }
++        self.now += m.dt;
++        let mut told = fresh;
++        for o in &mut self.all {
++            if h.news || fresh {
++                let s = h.look.stations.get(o.st).filter(|s| s.st as usize == o.st).or_else(|| h.look.stations.iter().find(|s| s.st as usize == o.st));
++                let is = who_is_in(s, o.shows);
++                if is != o.shows {
++                    (o.was, o.shows, o.since) = if fresh { (is, is, self.now - 99.0) } else { (o.shows, is, self.now) };
++                    told = true;
++                }
++            }
++            let l = lit(o.at);
++            if (l - o.lit).abs() > 0.02 { o.lit = l; told = true; }
++        }
++        if told {
++            let mut v: Vec<Vector4> = self.all.iter().map(|o| Vector4::new(o.was, o.shows, o.since, o.lit.clamp(0.0, 1.5) + if o.right { 2.0 } else { 0.0 })).collect();
++            v.resize(MOST, Vector4::ZERO);
++            mat.set_shader_parameter("shows", &PackedVector4Array::from(v).to_variant());
++        }
++        mat.set_shader_parameter("now", &self.now.to_variant());
++        // ---- and what one hears of it
++        let turn: Vec<&One> = self.all.iter().filter(|o| o.was != o.shows && self.now - o.since < TURNS).collect();
++        let Some(near) = turn.iter().map(|o| o.at).min_by(|a, b| a.distance_squared(m.eye).total_cmp(&b.distance_squared(m.eye))) else { return };
++        let from = m.eye + (near - m.eye).clamp_length_max(COMES);
++        let loud = (0.16 + 0.05 * turn.len() as f32).min(0.85);
++        for (k, high) in [1.0, 1.27, 0.82].into_iter().enumerate().take(1 + turn.len() / 8) { m.hums.push((WAY | h.no << 32 | 0x3800_0001 + k as u64, "arm.on.mill.drums", from, loud * [1.0, 0.8, 0.8][k], high)); }
++    }
++}
++/// How a board hangs whose face is there: on the left wall it looks to the right hand of whoever comes in from the street and goes to the fires, on the right wall to the left.
++fn faces(at: Vec3, left: bool) -> Affine3A {
++    Affine3A::from_rotation_translation(Quat::from_rotation_y(if left { -std::f32::consts::FRAC_PI_2 } else { std::f32::consts::FRAC_PI_2 }), at)
++}
++
++/// So wide is a leaf, and so far from the middle of one to the middle of the next; half as high as two of them, one over the other.
++const WIDE: f32 = 0.36;
++const STEP: f32 = 0.40;
++const HALF: f32 = 0.25;
++/// One of them: a case of iron with a hood over it; in it four windows, in each of them one leaf above and one below; and one before those that falls. It looks along its z. (What a corner belongs to is said in its second pair of numbers:
++/// which of the four, and 0 iron, 1 the leaf above, 2 the one below, 3 the one that falls, 4 the hood.)
++fn mesh() -> Gd<ArrayMesh> {
++    let mut b = Heap::default();
++    let (w, h, d) = (SIZE[0] * 0.5, SIZE[1] * 0.5, SIZE[2]);
++    let p = Vec3::new;
++    // ---- what stands round the windows
++    b.flat([-w, HALF, w, h], 0.0, 0.0, 0);
++    b.flat([-w, -h, w, -HALF], 0.0, 0.0, 0);
++    let edge = |i: usize| (i as f32 - 2.0) * STEP;
++    for i in 0..5 {
++        let (l, r) = (if i == 0 { -w } else { edge(i) - (STEP - WIDE) * 0.5 }, if i == 4 { w } else { edge(i) + (STEP - WIDE) * 0.5 });
++        b.flat([l, -HALF, r, HALF], 0.0, 0.0, 0);
++    }
++    // ---- the case behind that, and the hood
++    b.four([p(-w, -h, 0.0), p(-w, h, 0.0), p(-w, h, -d), p(-w, -h, -d)], -Vec3::X, 0);
++    b.four([p(w, -h, 0.0), p(w, h, 0.0), p(w, h, -d), p(w, -h, -d)], Vec3::X, 0);
++    b.four([p(-w, -h, 0.0), p(w, -h, 0.0), p(w, -h, -d), p(-w, -h, -d)], -Vec3::Y, 0);
++    b.four([p(-w, -h, -d), p(w, -h, -d), p(w, h, -d), p(-w, h, -d)], -Vec3::Z, 0);
++    b.four([p(-w, h, 0.0), p(w, h, 0.0), p(w, h - 0.05, 0.14), p(-w, h - 0.05, 0.14)], Vec3::new(0.0, 0.94, 0.34), 4);
++    // ---- and the leaves
++    for i in 0..4 {
++        let x = (i as f32 - 1.5) * STEP;
++        b.flat([x - WIDE * 0.5, 0.0, x + WIDE * 0.5, HALF], -0.045, i as f32, 1);
++        b.flat([x - WIDE * 0.5, -HALF, x + WIDE * 0.5, 0.0], -0.045, i as f32, 2);
++        b.flat([x - WIDE * 0.5, 0.0, x + WIDE * 0.5, HALF], -0.030, i as f32, 3);
++    }
++    b.done()
++}
++#[derive(Default)]
++struct Heap { at: Vec<Vec3>, out: Vec<Vec3>, on: Vec<Vec2>, of: Vec<Vec2>, idx: Vec<i32> }
++impl Heap {
++    /// A card that looks along z, from one corner to the other. On it one counts from the left to the right, and upwards or downwards from where the leaves are folded.
++    fn flat(&mut self, [x0, y0, x1, y1]: [f32; 4], z: f32, which: f32, part: u8) {
++        let on = |x: f32, y: f32| Vec2::new((x - x0) / (x1 - x0), y.abs() / HALF * 0.5);
++        let v = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
++        self.put(v.map(|(x, y)| Vec3::new(x, y, z)), Vec3::Z, v.map(|(x, y)| on(x, y)), Vec2::new(which, part as f32));
++    }
++    fn four(&mut self, v: [Vec3; 4], out: Vec3, part: u8) {
++        self.put(v, out, [Vec2::ZERO; 4], Vec2::new(0.0, part as f32));
++    }
++    fn put(&mut self, v: [Vec3; 4], out: Vec3, on: [Vec2; 4], of: Vec2) {
++        let i = self.at.len() as i32;
++        for k in 0..4 { self.at.push(v[k]); self.out.push(out); self.on.push(on[k]); self.of.push(of); }
++        self.idx.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
++    }
++    fn done(self) -> Gd<ArrayMesh> {
++        let mut a = VarArray::new();
++        a.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
++        let three = |v: Vec<Vec3>| PackedVector3Array::from(v.into_iter().map(conv::v3).collect::<Vec<_>>());
++        let two = |v: Vec<Vec2>| PackedVector2Array::from(v.into_iter().map(|q| Vector2::new(q.x, q.y)).collect::<Vec<_>>());
++        a.set(ArrayType::VERTEX.ord() as usize, &three(self.at).to_variant());
++        a.set(ArrayType::NORMAL.ord() as usize, &three(self.out).to_variant());
++        a.set(ArrayType::TEX_UV.ord() as usize, &two(self.on).to_variant());
++        a.set(ArrayType::TEX_UV2.ord() as usize, &two(self.of).to_variant());
++        a.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(self.idx).to_variant());
++        let mut m = ArrayMesh::new_gd();
++        m.add_surface_from_arrays(PrimitiveType::TRIANGLES, &a.upcast_any_array());
++        m
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// Every number is six squares wide and ten high, no two look the same, and what is beside the last of them is empty.
++    #[test]
++    fn ten_numbers_are_painted() {
++        assert!(NUMERALS.iter().flatten().all(|r| r.len() == 6));
++        for (i, a) in NUMERALS.iter().enumerate() { for b in &NUMERALS[..i] { assert!(a.iter().zip(b).map(|(x, y)| x.bytes().zip(y.bytes()).filter(|(p, q)| p != q).count()).sum::<usize>() >= 2); } }
++        let (v, w) = (painted(), LEAF[0] * 11);
++        assert_eq!(v.len(), w * LEAF[1]);
++        let ink = |n: usize| (0..v.len()).filter(|i| i % w / LEAF[0] == n && v[*i] > 0).count();
++        assert!((0..10).all(|n| ink(n) > 20) && ink(10) == 0);
++    }
++    /// A board on the left wall looks to the middle of the hall, and so does one on the right; and whoever stands before either reads it from the left to the right.
++    #[test]
++    fn both_walls_look_into_the_hall() {
++        for (a, left) in [(26.0f32, true), (66.0, false)] {
++            let at = Vec3::new(92.0 - a, -8.0, 40.0);
++            let t = faces(at, left);
++            let out = t.transform_vector3(Vec3::Z);
++            assert!((Vec3::new(46.0, -8.0, 40.0) - at).normalize().dot(out) > 0.999, "{out}");
++            // (the right hand of whoever looks at it)
++            let hand = (-out).cross(Vec3::Y);
++            assert!(hand.dot(t.transform_vector3(Vec3::X)) > 0.999);
++        }
++    }
++    /// Whoever is in a box is on its board. While the next one is on their way there is still the last one on it; and if nobody comes there is nothing on it after half a minute.
++    #[test]
++    fn whoever_is_in_there_is_on_it() {
++        let s = |empty: f32| Station { st: 0, id: "strip.a", make: "strip", doing: None, halt: false, stuck: false, dark: false, still: false, heads: vec![], state: 0.0, empty };
++        assert_eq!(who_is_in(Some(&s(5.0)), 417.0), 417.0);
++        assert_eq!(who_is_in(Some(&s(40.0)), 417.0), NONE);
++        assert_eq!(who_is_in(None, 417.0), NONE);
++    }
++}
+diff --git a/rust/crates/bloom_godot/src/lib.rs b/rust/crates/bloom_godot/src/lib.rs
+index abff12d..4a1ff61 100644
+--- a/rust/crates/bloom_godot/src/lib.rs
++++ b/rust/crates/bloom_godot/src/lib.rs
+@@ -28,6 +28,7 @@ mod mill_band;
+ mod mill_ear;
+ mod great;
+ mod great_house;
++mod great_boards;
+ mod great_far;
+ mod great_shade;
+ mod great_stroke;
+diff --git a/rust/crates/bloom_godot/src/marks.rs b/rust/crates/bloom_godot/src/marks.rs
+index cbb21ad..113f8e9 100644
+--- a/rust/crates/bloom_godot/src/marks.rs
++++ b/rust/crates/bloom_godot/src/marks.rs
+@@ -5,6 +5,7 @@ use crate::conv;
+ use bloom_core::civ::arch::{self, Cat, ARCHES};
+ use bloom_core::civ::canvas::{MarkKind, KEEP};
+ use bloom_core::civ::land::Land;
++use bloom_core::civ::own::great::is_great;
+ use bloom_core::civ::style::*;
+ use bloom_core::life::mind::Goal;
+ use bloom_core::life::stage::Stage;
+@@ -22,6 +23,8 @@ use std::sync::Arc;
+ 
+ const PUFFS: usize = 11;
+ const STACKS: usize = 56;
++/// The smoke of a great works is seen from so far off, metres.
++const VAST: f32 = 900.0;
+ 
+ type Key = (u16, u16, u16);
+ /// How far off, which, where and which way, what and in whose letters, whether it is lit, and what the house was drawn with to write it on: a
+@@ -111,14 +114,18 @@ impl Marks {
+         let mut doors: Vec<(u16, u16)> = vec![];
+         for t in &land.towns {
+             let (dx, dz) = ((t.x0 + t.n / 2) as f32 - cam.x, (t.z0 + t.n / 2) as f32 - cam.z);
+-            if dx.hypot(dz) > t.radius + 190.0 {
++            // (what a great works sends up is seen from the next village, and it is the first thing one sees of the city)
++            let vast = t.lots.iter().position(|l| l.plot == 0 && is_great(l.order.arch));
++            let most = if vast.is_some() { VAST } else { 190.0 };
++            if dx.hypot(dz) > t.radius + most {
+                 continue;
+             }
+             for (li, l) in t.lots.iter().enumerate() {
+                 let (w, d) = l.stand.span();
+                 let far = (l.stand.x as f32 + w as f32 * 0.5 - cam.x).hypot(l.stand.z as f32 + d as f32 * 0.5 - cam.z);
+                 let key = (t.place, li as u16);
+-                if far > 150.0 || !l.marked || !land.stands(key) {
++                let (great, most) = if vast == Some(li) { (true, VAST) } else { (false, 150.0) };
++                if far > most || !l.marked || !land.stands(key) {
+                     continue;
+                 }
+                 let a = l.order.works_as();
+@@ -130,6 +137,7 @@ impl Marks {
+                     Cat::Home => if up > 0 && (cold > 0.42 || (5.5..9.5).contains(&hour) || (16.5..21.5).contains(&hour)) { 0.75 } else { 0.0 },
+                     Cat::Husk => 1.0,
+                     // (under a works there is a fire that never goes out; and its chimneys are another matter: `smoke.gdshader`)
++                    _ if great => 3.0,
+                     _ if bloom_core::civ::own::machina::unmakes(l.order.arch) => 2.0,
+                     _ => if firm.is_some_and(|f| f.is_open(hour)) { 0.9 } else { 0.0 },
+                 };
+@@ -144,7 +152,7 @@ impl Marks {
+                     let (x, z) = l.stand.point(m.at.0 as f32 + 0.5, m.at.2 as f32 + 0.5);
+                     let at = Vec3::new(x, (l.stand.y + m.at.1) as f32, z);
+                     match m.kind {
+-                        MarkKind::Smoke if fire > 0.0 => stacks.push(((at - cam).length(), at, fire, soot)),
++                        MarkKind::Smoke if fire > 0.0 => stacks.push(((at - cam).length() - if great { VAST } else { 0.0 }, at, fire, soot)),
+                         MarkKind::Sign if far < 62.0 => {
+                             let name = firm.map(|f| f.name.trim_start_matches("the ").to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| arch::title(a, t.culture).to_string());
+                             let lit = matches!(t.culture, METRO | KURO);
+diff --git a/rust/crates/bloom_godot/src/works.rs b/rust/crates/bloom_godot/src/works.rs
+index c1ba077..7f4db72 100644
+--- a/rust/crates/bloom_godot/src/works.rs
++++ b/rust/crates/bloom_godot/src/works.rs
+@@ -27,6 +27,7 @@ use crate::pressed::Due;
+ use crate::rig::NpcRig;
+ use crate::second::{Frames, Second, Table};
+ use crate::works_goods::Goods;
++use crate::great_boards::Boards;
+ use crate::great_shade::{self, Shade};
+ use crate::great_stroke::Walls;
+ use crate::great_window::Glass;
+@@ -745,6 +746,8 @@ struct House {
+     walls: Walls,
+     /// and its window over the street
+     glass: Glass,
++    /// and the numbers over its boxes
++    boards: Boards,
+     /// whose lattice of light is looked at next
+     turn: usize,
+ }
+@@ -852,7 +855,7 @@ impl Works {
+                     let all = plan.machines.iter().enumerate().filter_map(|(i, m)| One::new(no, i as St, m, &room)).collect();
+                     let mut clock = Clock::default();
+                     clock.hears(l.now);
+-                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), lamps: Lamps::default(), grown: Grown::default(), cage: Cage::default(), shade: Shade::default(), walls: Walls::default(), glass: Glass::default(), turn: 0 });
++                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), lamps: Lamps::default(), grown: Grown::default(), cage: Cage::default(), shade: Shade::default(), walls: Walls::default(), glass: Glass::default(), boards: Boards::default(), turn: 0 });
+                 }
+             }
+         }
+@@ -991,6 +994,9 @@ impl Works {
+                 let mut glass = std::mem::take(&mut h.glass);
+                 glass.show(&h.here(), g, &mut m);
+                 h.glass = glass;
++                let mut boards = std::mem::take(&mut h.boards);
++                boards.show(&h.here(), g, &|p| h.walls.dark(p), &mut m);
++                h.boards = boards;
+                 for (n, (id, at, scale)) in g.cases.iter().enumerate() {
+                     if let Some(st) = g.plan.machines.iter().position(|q| q.id == *id) { m.floor.twin(CASE | h.no << 32 | n as u64, STATION | h.no << 32 | st as u64, &(h.room * *at), *scale, m.on); }
+                 }

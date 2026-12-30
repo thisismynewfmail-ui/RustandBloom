@@ -1,0 +1,5 @@
+gears: two switches of the wheel "small" are nearer to one another than two of its hooks
+133 stations, 500 ways, 225 switches
+seed 1: left standing at the end 1 [(928, "Head:B/moved [hopper.b]", 1620)]
+seed 1: stood longest: [(181, "Head:B/moved [hopper.b]", 2340), (247, "*Head:A in.fitting", 540), (252, "Head:B/moved [hopper.b]", 540), (64, "*Head:A in.graft.a", 480)]
+seed 1: sum 734dbbf507fe5bc6, 20935 jobs, 217.1 s

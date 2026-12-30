@@ -1,0 +1,16 @@
+#!/bin/bash
+[ -e /tmp/claude-0/s/988394540130/scratchpad/tb/PAUSE ] && [ -z "$LEAD" ] && { cat /tmp/claude-0/s/988394540130/scratchpad/tb/PAUSE; exit 75; }
+# tg <words>.. : the tests of the bridge (bloom_godot) whose names contain any of the words, as of the last library that `lb` has made (it stands in $S/frozen). Builds them first if there has been a new one since.
+S=/tmp/claude-0/s/988394540130/scratchpad; F=$S/frozen/rust; D=$S/tb/tg; mkdir -p $D
+newest() { find $F/crates/*/src -name '*.rs' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f1; }
+export CARGO_PROFILE_QUICK_LTO=off CARGO_TERM_COLOR=never CARGO_TARGET_DIR=/home/user/RustandBloom/rust/target/libs
+exec 8>$D/lock; flock 8
+if [ "$(newest)" != "$(cat $D/stamp 2>/dev/null)" ]; then
+  exec 7>$S/tb/liblock; flock 7
+  $S/bin/mem take 5000 build $$ "the tests"; exec 4>$S/tb/heavy; while :; do f=$(cat $S/tb/first 2>/dev/null); if [ -z "$f" ] || ! kill -0 $f 2>/dev/null; then flock -n 4 && break; fi; sleep 1; done; w=$(newest); s=$(date +%s)
+  if (cd $F && nice -n -12 cargo test --profile quick --no-run -p bloom_godot --lib --message-format short) > $D/build.log 2>&1; then
+    b=$(grep -oE 'Executable .*\((.*)\)' $D/build.log | tail -1 | sed 's/.*(\(.*\))/\1/'); case $b in /*) ;; *) b=$F/$b;; esac; cp "$b" $D/tests; echo $w > $D/stamp; echo "(built in $(( $(date +%s)-s )) s)"
+  else echo "IT DOES NOT COMPILE:"; grep -E '(^|: )error' $D/build.log | sort -u | head -30 | cut -c1-300; $S/bin/mem free $$; exit 1; fi
+  $S/bin/mem free $$; flock -u 4; flock -u 7
+fi
+flock -u 8; cd $F/crates/bloom_godot && exec $S/bin/mem run 1500 test nice -n 2 timeout ${LIMIT:-600} $D/tests "$@" --test-threads=${THREADS:-2}

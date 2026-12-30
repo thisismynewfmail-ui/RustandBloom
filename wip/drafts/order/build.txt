@@ -1,0 +1,21 @@
+(waiting for memory: 14500 MB are promised, 700 wanted)
+   Compiling base v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/order/lab/base)
+   Compiling bloom_mill v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/order/lab)
+error: 8 positional arguments in format string, but there are 7 arguments
+  --> src/bin/dbg.rs:25:23
+   |
+25 | ...!("{} {}: stuck {} run {:?} asked {} runs {} not_before {} door {:?}", s, p.id, q.stuck, q.run.as_ref().map(|r| (r.t, r.toks.clone())), t.w.flow.runs(&t.g, s), q.not_before, t.w.flow.at_door(&t.g, s as u8).iter().map(|d| d.1).collect::<Vec<_>>());
+   |       ^^ ^^        ^^     ^^^^       ^^      ^^            ^^      ^^^^   -  ----  -------  ---------------------------------------------  ----------------------  ------------  -----------------------------------------------------------------------
+
+error[E0277]: `Vec<u32>` doesn't implement `std::fmt::Display`
+  --> src/bin/dbg.rs:25:194
+   |
+25 | ...re {} door {:?}", s, p.id, q.stuck, q.run.as_ref().map(|r| (r.t, r.toks.clone())), t.w.flow.runs(&t.g, s), q.not_before, t.w.flow.at_door(&t.g, s as u8).iter().map(|d| d.1).collect::<Vec<_>>());
+   |       -- required by this formatting parameter                                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Vec<u32>` cannot be formatted with the default formatter
+   |
+   = help: the trait `std::fmt::Display` is not implemented for `Vec<u32>`
+   = note: in format strings you may be able to use `{:?}` (or `{:#?}` for pretty-print) instead
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `bloom_mill` (bin "dbg") due to 2 previous errors
+[101] largest 365 MB, cpu 29.9 s, wall 68.7 s

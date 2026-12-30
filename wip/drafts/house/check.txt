@@ -1,0 +1,7 @@
+(waiting for memory: 15050 MB are promised, 350 wanted)
+    Checking bloom_mill v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/house/lab2)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.46s
+
+real	4m39.069s
+user	0m7.323s
+sys	0m0.756s

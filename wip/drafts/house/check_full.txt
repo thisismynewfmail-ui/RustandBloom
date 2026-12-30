@@ -1,0 +1,16 @@
+(waiting for memory: 17700 MB are promised, 700 wanted)
+    Checking bloom_mill v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/copy/house/rust/crates/bloom_mill)
+crates/bloom_mill/src/plinth.rs:48:19: warning: unused imports: `CUBE`, `HEAD`, `LOAD`, and `TRUNK`
+crates/bloom_mill/src/station/header.rs:15:18: warning: unused import: `Rests`
+crates/bloom_mill/src/toy_great.rs:3:5: warning: unused import: `crate::body::Part`
+crates/bloom_mill/src/station/header.rs:767:14: warning: unused variable: `rig`: help: if this is intentional, prefix it with an underscore: `_rig`
+crates/bloom_mill/src/station/porter.rs:507:9: warning: unused variable: `black`: help: if this is intentional, prefix it with an underscore: `_black`
+crates/bloom_mill/src/station/tally.rs:1314:9: warning: unused variable: `t`
+crates/bloom_mill/src/station/undoer.rs:336:24: warning: variable does not need to be mutable
+crates/bloom_mill/src/station/undoer.rs:336:24: warning: unused variable: `key`: help: if this is intentional, prefix it with an underscore: `_key`
+crates/bloom_mill/src/station/book.rs:123:7: warning: constant `DOCKS` is never used
+crates/bloom_mill/src/station/header.rs:705:5: warning: field `body` is never read
+crates/bloom_mill/src/station/tally.rs:479:34: warning: fields `m` and `cruel` are never read
+warning: `bloom_mill` (lib) generated 11 warnings (run `cargo fix --lib -p bloom_mill` to apply 8 suggestions)
+warning: `bloom_mill` (lib test) generated 11 warnings (11 duplicates)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 51.42s

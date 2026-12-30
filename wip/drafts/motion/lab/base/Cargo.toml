@@ -1,0 +1,13 @@
+[package]
+name = "bloom_base"
+version = "0.1.0"
+edition = "2021"
+[lib]
+test = false
+doctest = false
+[dependencies]
+bloom_arms.workspace = true
+bloom_mill.workspace = true
+glam.workspace = true
+serde.workspace = true
+rustc-hash.workspace = true

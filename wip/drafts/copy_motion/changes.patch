@@ -1,0 +1,117 @@
+(on top of 78b6f84ca82bb2c612b74a352a386d74afeb160b)
+diff --git a/docs/systems/animation.md b/docs/systems/animation.md
+index 076bc12..0d73791 100644
+--- a/docs/systems/animation.md
++++ b/docs/systems/animation.md
+@@ -60,7 +60,7 @@ A third of it is what only this one does (`Effort::Own`). Some of the rest anybo
+ leaning out to see past the one before them.
+ 
+ **What a machine can ask for** (`bloom_mill::body::Held`): `asks` wants something of them, once (`Ask`: plead, warn, sing, reach for the one beside them, nod, raise a hand ..), and whatever they are in the middle of has to wait: each does it in their own way, and once. It is also how what stands
+-in the books is seen: whoever is said to be learning the names of the others by heart does that. `play` is how far a cuff lets a hand go, metres: nought is one that is bolted on; within that it is their own. (A score says the two with `Score::asks` and `Score::gives`.) `lifts` is how far their seat gives when they draw themselves up by the wrists. `bent` sets an arm joint by joint, and there it stays, off them as
++in the books is seen: whoever is said to be learning the names of the others by heart does that. `play` is how far a cuff lets a hand go, metres: nought is one that is bolted on; within that it is their own. In the frames of a [great house](great-works.md) one of the two wrists hangs on a longer chain (`CHAIN` in `works_ways.rs`): that hand gets as far as their own cheek. (A score says the two with `Score::asks` and `Score::gives`.) `lifts` is how far their seat gives when they draw themselves up by the wrists. `bent` sets an arm joint by joint, and there it stays, off them as
+ well (`Shed::holds`); `palm` turns the palm of a hand somewhere, by the forearm; and with `sits` they sit, level, the knees together, the skirt over them.
+ `floor` is the top of whatever they have been put on, and nothing of them goes through it: whoever lies on a belt has their head on it, however large it is, some on their back and some on their side (`Make::lies`), and whoever goes on wheels stands on them; on the tray of a hoist one draws
+ one's knees up, and whoever wears a skirt kneels there and sits on their heels.
+diff --git a/rust/crates/bloom_core/examples/droids.rs b/rust/crates/bloom_core/examples/droids.rs
+index cdc052b..05c5939 100644
+--- a/rust/crates/bloom_core/examples/droids.rs
++++ b/rust/crates/bloom_core/examples/droids.rs
+@@ -19,7 +19,7 @@
+ //! Somebody who is held (`anim/held.rs`), as the ways of a scrap works have them: `hold=rail` in a frame on the Line, `hold=cup` a head on the chain, `hold=rack` a head on a shelf,
+ //! `hold=belt` on their back or on their side (`[lies=0]`), `hold=tray` sitting in a hoist, `hold=free` by the hips and nothing else. `[who=clementine,kestrel,prompt]` whoever it is, of any class, one under the other;
+ //! `[tries=Wrench]` what they do about it from the first picture on (the names of `Effort`), `[side=-1]` which way, `[takes=3]` for so many seconds; `[fight=0.5]`, or as much as goes with
+-//! what they feel. `[sees=1,0.4,-2]` what they have before their eyes, from the middle of their seat; `[warm=2,1,-3]` where the fire is; `[soon=1.5]` something comes in so many seconds; `[gate=1]` they have been called. `[again=1]` over and over, as often as they like, and
++//! what they feel. `[sees=1,0.4,-2]` what they have before their eyes, from the middle of their seat; `[warm=2,1,-3]` where the fire is; `[soon=1.5]` something comes in so many seconds; `[gate=1]` they have been called. `[play=0.2]` their left cuff on a longer chain. `[again=1]` over and over, as often as they like, and
+ //! `[told=1]` says in numbers how far each of them goes.
+ //! `droids out.ppm hold=rail who=prompt,vesper,clementine,yellowback,gutterbrush tries=Own frames=10 span=4 mood=fear:0.4`
+ use bloom_core::anim::grasp::Measure;
+@@ -277,13 +277,19 @@ impl Turn<'_> {
+                     let frame = Affine3A::from_rotation_translation(turn, Vec3::NEG_Y * 0.32);
+                     let on = |x: f32, y: f32, z: f32| frame.transform_point3(Vec3::new(x, y, z));
+                     let give = |i: usize| Vec3::new(0.0, -0.055, -0.03) * tug.cuff[i];
++                    // (as in a great house: the left one on a longer chain, that goes along with the hand)
++                    let play = self.n("play", 0.0);
+                     let cuff = [0, 1].map(|i| on(if i == 0 { -0.38 } else { 0.38 }, -0.80, -0.06) + give(i));
++                    let wrist = [if play > 0.0 { on(-0.38, -0.83 + play, -0.06) } else { cuff[0] }, cuff[1]];
++                    let was = Affine3A::from_translation(along).inverse() * an.node().unwrap_or(Affine3A::IDENTITY);
++                    let cuff = [if play > 0.0 && an.is_held() { was.transform_point3(an.frames.pos(B::HandL) / 32.0) } else { cuff[0] }, cuff[1]];
+                     let loops = [0, 1].map(|i| on(if i == 0 { -hanger::ANKLE } else { hanger::ANKLE }, -2.12, 0.10));
+                     let held = Held {
+                         seat: frame * Affine3A::from_translation(Vec3::Y * (0.32 - hanger::SEAT - up)),
+-                        pins: vec![(J::WristL, cuff[0], 1.0), (J::WristR, cuff[1], 1.0), (J::AnkleL, loops[0], 0.7), (J::AnkleR, loops[1], 0.7)],
++                        pins: vec![(J::WristL, wrist[0], 1.0), (J::WristR, wrist[1], 1.0), (J::AnkleL, loops[0], 0.7), (J::AnkleR, loops[1], 0.7)],
+                         fight: raw * 0.8,
+                         lifts: 0.08,
++                        play: [play, 0.0, 0.0, 0.0],
+                         ..Default::default()
+                     };
+                     let mut v = vec![Bar { a: Vec3::NEG_Y * 0.32, b: Vec3::ZERO, thick: 0.05, c: IRON }, Bar { a: on(-0.52, -0.22, 0.02), b: on(0.52, -0.22, 0.02), thick: 0.05, c: BONE }];
+diff --git a/rust/crates/bloom_godot/src/works_ways.rs b/rust/crates/bloom_godot/src/works_ways.rs
+index 46cb69f..a07c8d9 100644
+--- a/rust/crates/bloom_godot/src/works_ways.rs
++++ b/rust/crates/bloom_godot/src/works_ways.rs
+@@ -145,6 +145,8 @@ fn stands_in_a_town(n: u8) -> impl Fn(Vec3) -> bool {
+         v.iter().any(|b| f.x >= b[0] && f.y >= b[1] && f.z >= b[2] && f.x <= b[3] && f.y <= b[4] && f.z <= b[5])
+     }
+ }
++/// So far from where it hangs by itself the one hand gets that is on a longer chain, in the frames of a great house: metres.
++const CHAIN: f32 = 0.20;
+ /// The names of the models: the engine wants them to last.
+ const PART: &str = "ways";
+ const SCRAP: &str = "scrap";
+@@ -312,6 +314,8 @@ struct Rider {
+     turn: f32,
+     /// what their body does to the frame, as it was seen last (`Animator::tug`)
+     tug: Tug,
++    /// how far the cuff that hangs on a longer chain has been taken from where it hangs by itself, against the frame
++    reach: Vec3,
+     /// whoever hangs before them on the same way, and whoever comes after them
+     beside: [Option<Id>; 2],
+     /// which of their turns has been seen last (`Look::does`); what is wanted of them just now, and until when
+@@ -342,7 +346,7 @@ impl Rider {
+         let r = |n: u32| (seed >> n & 255) as f32 / 255.0;
+         Rider {
+             beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, among: false, key: 0, anew: false, tick: seed as u32, owed: 0.0,
+-            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: Tug::default(), beside: [None; 2], seen: None, wants: None, clack: 0.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None, mouth: None, lies: None,
++            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: Tug::default(), reach: Vec3::ZERO, beside: [None; 2], seen: None, wants: None, clack: 0.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None, mouth: None, lies: None,
+         }
+     }
+     /// How often it is worked out just now, in pictures.
+@@ -778,20 +782,33 @@ impl Ways {
+             rig.still_into(pose);
+             let now = Now { clock: m.clock + (r.seed % 97) as f32, run: r.gone, rate: 1.0, awake: on as u8 as f32, lean: r.swing.lean(), seed: r.seed as u32, ..Default::default() };
+             hanger::lives(&rig, "", pose, &now);
+-            // ---- a cuff that is pulled at gives a hand's breadth, and no more
++            // ---- in a great house one of the two hangs on a longer chain: that hand gets as far as their own cheek, and takes its cuff along. (Where it has got to one knows as of the last picture)
++            let swing = rig.bone("swing") as usize;
++            let loose = (on && great::is(h.house)).then_some((r.seed >> 5 & 1) as usize);
++            let hung = |i: usize| Vec3::from(rig.bones[rig.bone(["cuff.l", "cuff.r"][i]) as usize].rest.translation);
++            if let Some(i) = loose {
++                if let Some(q) = who.and_then(|id| m.cast.bodies.get(&id)).filter(|_| r.held.is_some() && r.frame.bones.len() > swing) {
++                    r.reach = (r.frame.bones[swing].inverse().transform_point3(q.pos([J::WristL, J::WristR][i])) - hung(i)).clamp_length_max(0.42);
++                }
++                pose.slide(rig.bone(["cuff.l", "cuff.r"][i]), r.reach);
++            }
++            // ---- and one that is pulled at gives a hand's breadth, and no more
+             for (i, b) in ["cuff.l", "cuff.r"].into_iter().enumerate() {
+-                if tug.cuff[i] > 0.01 { pose.slide(rig.bone(b), Vec3::new(0.0, -0.055, -0.05 * stir(m.clock * 5.0, r.seed ^ i as u64)) * tug.cuff[i]); }
++                if tug.cuff[i] > 0.01 && loose != Some(i) { pose.slide(rig.bone(b), Vec3::new(0.0, -0.055, -0.05 * stir(m.clock * 5.0, r.seed ^ i as u64)) * tug.cuff[i]); }
+             }
+             if tug.turn.abs() > 0.05 { pose.turn(rig.bone("swing"), Vec3::Y, -tug.turn); }
+             rig.solve_into(pose, &[], &mut r.frame);
+             m.floor.pose(key, pose, &r.frame);
+             let f = &r.frame;
+             let at = |n: &str| Vec3::from(f.bones[rig.bone(n) as usize].translation);
++            // (as far as that chain goes, and that is not further down than it hangs)
++            let wrist = |i: usize| if loose == Some(i) { f.bones[swing].transform_point3(hung(i) + Vec3::Y * (CHAIN - 0.03)) } else { at(["cuff.l", "cuff.r"][i]) };
+             r.held = Some(Held {
+-                seat: f.bones[rig.bone("swing") as usize] * Affine3A::from_translation(Vec3::new(0.0, 0.32 - hanger::SEAT - up, 0.0)),
+-                pins: vec![(J::WristL, at("cuff.l"), 1.0), (J::WristR, at("cuff.r"), 1.0), (J::AnkleL, at("loop.l"), 0.7), (J::AnkleR, at("loop.r"), 0.7)],
++                seat: f.bones[swing] * Affine3A::from_translation(Vec3::new(0.0, 0.32 - hanger::SEAT - up, 0.0)),
++                pins: vec![(J::WristL, wrist(0), 1.0), (J::WristR, wrist(1), 1.0), (J::AnkleL, at("loop.l"), 0.7), (J::AnkleR, at("loop.r"), 0.7)],
+                 fight: (fight * 0.8).clamp(0.0, 1.0),
+                 lifts: 0.08,
++                play: [0, 1, 2, 3].map(|i| if loose == Some(i) { CHAIN } else { 0.0 }),
+                 ..Default::default()
+             });
+         }

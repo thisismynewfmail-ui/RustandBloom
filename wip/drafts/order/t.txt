@@ -1,0 +1,17 @@
+(waiting for memory: 13340 MB are promised, 700 wanted)
+    Blocking waiting for file lock on build directory
+   Compiling bloom_mill v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/order/lab)
+    Finished `quick` profile [optimized] target(s) in 4m 35s
+     Running unittests src/lib.rs (target/quick/build/bloom_mill/0d5ce4a83cf1e0db/out/bloom_mill-0d5ce4a83cf1e0db)
+
+running 3 tests
+test orders::tests::an_arm_or_a_head_by_itself_is_put_at_an_empty_table ... ok
+test orders::tests::everything_that_is_ordered_of_somebody_is_made_one_after_the_other has been running for over 60 seconds
+test orders::tests::what_is_said_beforehand_is_about_right has been running for over 60 seconds
+what was said beforehand was off by [-0.09103416, -0.07196314, -0.03477511, -0.013119248, -0.008541581, -0.0061006914, -0.0053929803, 0.0023518724, 0.023647796, 0.027662188, 0.06136769, 0.067103215, 0.08071071, 0.09407668, 0.13380376, 0.1400875, 0.21078458, 0.21689394, 0.22811499]
+test orders::tests::what_is_said_beforehand_is_about_right ... ok
+test orders::tests::everything_that_is_ordered_of_somebody_is_made_one_after_the_other ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 219.17s
+
+[0] largest 433 MB, cpu 84.3 s, wall 494.8 s

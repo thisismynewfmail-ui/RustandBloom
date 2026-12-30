@@ -1,0 +1,5 @@
+lantern_hand_night good=lantern:nandroid:0:4 hour=23.2 pitch=-12 yaw=0 for=7
+lantern_hand_night_bare good=lantern:fembot:0:4 hour=23.2 pitch=-6 yaw=90 for=6 bare
+lantern_given_night given=lantern:nandroid:3:4 off=1.4 hour=23.2 pitch=-6 yaw=180 for=6 bare
+lantern_third good=lantern:nandroid:0:4 hour=23.2 third=1 pitch=-8 yaw=0 for=6 bare
+lantern_front good=lantern:nandroid:0:4 hour=23.2 third=2 pitch=-4 yaw=0 for=6 bare

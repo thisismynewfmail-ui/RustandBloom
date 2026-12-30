@@ -1,0 +1,531 @@
+//! Nobody lives in a room without a way in.
+//!
+//! A finished drawing is walked through from the street, by the same rules people walk the
+//! world by. Whatever cannot be reached gets the cheapest way in there is: a lamp taken down
+//! from over a stair, a chair moved aside, a doorway cut through a partition, a ladder where
+//! a floor was left without one.
+
+use super::canvas::*;
+use crate::life::space::{leaves, prop_box, shaft, step, surface, Legs, Span, BODY, CLIMB, FURN};
+use crate::world::block::*;
+use crate::world::props::{self, Prop, Use};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+const LEGS: Legs = Legs { tall: 1.7, swim: false, crawl: true, jump: true, arms: true, drop: 1.2, key: true, keys: [[0; 4]; 4], haul: 1.15, stairs: true, rungs: true, squeeze: false, scout: false };
+const NEVER: f32 = 1e6;
+const CORNERS: [(i32, i32); 4] = [(1, -1), (1, 1), (-1, 1), (-1, -1)];
+
+/// What is really there: open air over the ground, earth beneath it.
+fn real(c: &Canvas, x: i32, y: i32, z: i32) -> State {
+    match c.get(x, y, z) {
+        KEEP if y <= 0 => STONE,
+        KEEP => AIR,
+        s => s,
+    }
+}
+
+/// Every surface of a drawing, and which of them somebody coming in from the street gets to.
+pub struct Walk {
+    w: i32,
+    d: i32,
+    below: i32,
+    start: Vec<u32>,
+    v: Vec<Span>,
+    seen: Vec<bool>,
+}
+impl Walk {
+    pub fn of(c: &Canvas) -> Walk {
+        Walk::by(c, &LEGS)
+    }
+    /// The same on somebody else's legs.
+    pub fn by(c: &Canvas, legs: &Legs) -> Walk {
+        Walk::among(c, legs, &[])
+    }
+    /// The same, and boxes stand about in it that nobody walks through: machines.
+    pub fn among(c: &Canvas, legs: &Legs, more: &[[f32; 6]]) -> Walk {
+        let furn: Vec<[f32; 6]> = c.props.iter().filter(|q| props::DEFS[q.kind as usize].solid).map(prop_box).chain(more.iter().copied()).map(|b| [b[0], b[1] + c.below as f32, b[2], b[3], b[4] + c.below as f32, b[5]]).collect();
+        let row = (c.w * c.d) as usize;
+        let top = c.b.chunks(row).rposition(|l| l.iter().any(|s| *s != KEEP && *s != AIR)).unwrap_or(0) as i32;
+        let hi = (top + 3).min(250);
+        let mut k = Walk { w: c.w, d: c.d, below: c.below, start: Vec::with_capacity((c.w * c.d + 1) as usize), v: Vec::with_capacity(2048), seen: vec![] };
+        let mut close = vec![];
+        for z in 0..c.d {
+            for x in 0..c.w {
+                k.start.push(k.v.len() as u32);
+                let at = (x as f32 + 0.5, z as f32 + 0.5);
+                close.clear();
+                close.extend(furn.iter().filter(|b| at.0 + 1.3 > b[0] && at.0 - 1.3 < b[3] && at.1 + 1.3 > b[2] && at.1 - 1.3 < b[5]).copied());
+                shaft(|y| real(c, x, y - c.below, z), |_, _| None, hi, at, &close, &mut k.v);
+            }
+        }
+        k.start.push(k.v.len() as u32);
+        k.seen = vec![false; k.v.len()];
+        k.flood(legs);
+        k
+    }
+    /// Every place from which somebody who does not look where they go would step down further than so many metres: where they stood, and how far.
+    
+    pub fn falls(&self, c: &Canvas, deep: f32) -> Vec<((i32, i32, i32), f32)> {
+        let legs = Legs { drop: 200.0, tall: 1.0, jump: false, ..LEGS };
+        let mut v = vec![];
+        for z in 0..self.d {
+            for x in 0..self.w {
+                for i in self.at(x, z).filter(|i| self.seen[*i]) {
+                    let me = self.v[i];
+                    for d in (0..4).filter(|d| me.lets_out(*d, false)) {
+                        let (dx, dz) = DIR[d];
+                        // (the highest floor there is under that step, and nothing between the two but air: how high a room is, is only measured as far as somebody's head)
+                        let far = self.at(x + dx, z + dz).filter(|j| self.v[*j].height() <= me.height() + 0.6).map(|j| self.v[j]).max_by(|a, b| a.height().total_cmp(&b.height()));
+                        let far = far.filter(|f| (f.y as i32 + 1..=me.y as i32 + 1).all(|y| { let s = real(c, x + dx, y - self.below, z + dz); passable(s) || leaves(s) != 0 }));
+                        // (nor does anybody go through a rail, a curtain, a shutter on the other side of the line)
+                        if leaves(real(c, x + dx, me.y as i32 - self.below, z + dz)) >> ((d + 2) % 4) & 1 == 1 { continue; }
+                        if let Some(far) = far.filter(|f| me.height() - f.height() > deep && step(&me, f, d, &legs).is_some()) { v.push(((x, me.y as i32 - self.below, z), me.height() - far.height())); }
+                    }
+                }
+            }
+        }
+        v
+    }
+    /// Everywhere somebody gets to, but not away from again: a hole they cannot climb out of. (Reckoned from the street backwards: whoever can step to somebody who gets out gets out.)
+    
+    pub fn traps(&self, legs: &Legs) -> Vec<(i32, i32, i32)> {
+        let mut out = vec![false; self.v.len()];
+        let mut open: Vec<(i32, i32, usize)> = (0..self.w).flat_map(|x| self.at(x, 0).map(move |i| (x, 0, i))).filter(|q| self.seen[q.2]).collect();
+        open.iter().for_each(|q| out[q.2] = true);
+        while let Some((x, z, i)) = open.pop() {
+            if self.v[i].flags & CLIMB != 0 { for j in self.at(x, z) { if self.seen[j] && !out[j] && (self.v[j].y as i32 - self.v[i].y as i32).abs() == 1 { out[j] = true; open.push((x, z, j)); } } }
+            for d in 0..8 {
+                let (dx, dz) = if d < 4 { DIR[d] } else { CORNERS[d - 4] };
+                let (a, b) = (x - dx, z - dz);
+                for j in self.at(a, b) { if self.seen[j] && !out[j] && self.v[j].lets_out(d, false) && step(&self.v[j], &self.v[i], d, legs).is_some() { out[j] = true; open.push((a, b, j)); } }
+            }
+        }
+        let mut v = vec![];
+        for z in 0..self.d { for x in 0..self.w { for i in self.at(x, z) { if self.seen[i] && !out[i] { v.push((x, self.v[i].y as i32 - self.below, z)); } } } }
+        v
+    }
+    fn at(&self, x: i32, z: i32) -> std::ops::Range<usize> {
+        if x < 0 || z < 0 || x >= self.w || z >= self.d {
+            return 0..0;
+        }
+        let i = (z * self.w + x) as usize;
+        self.start[i] as usize..self.start[i + 1] as usize
+    }
+    fn flood(&mut self, legs: &Legs) {
+        let mut open: Vec<(i32, i32, usize)> = vec![];
+        let street = |k: &Walk, open: &mut Vec<(i32, i32, usize)>, x: i32, z: i32| open.extend(k.at(x, z).filter(|i| (k.v[*i].y as i32 - k.below - 1).abs() <= 1 && k.v[*i].flags & FURN == 0).map(|i| (x, z, i)));
+        for x in 0..self.w {
+            street(self, &mut open, x, 0);
+        }
+        if open.is_empty() {
+            for z in 0..self.d {
+                street(self, &mut open, 0, z);
+                street(self, &mut open, self.w - 1, z);
+            }
+        }
+        open.iter().for_each(|o| self.seen[o.2] = true);
+        while let Some((x, z, i)) = open.pop() {
+            let me = self.v[i];
+            if me.flags & CLIMB != 0 {
+                for j in self.at(x, z) {
+                    if (self.v[j].y as i32 - me.y as i32).abs() == 1 && !std::mem::replace(&mut self.seen[j], true) {
+                        open.push((x, z, j));
+                    }
+                }
+            }
+            let mut side = [false; 4];
+            for d in 0..8 {
+                let (dx, dz) = if d < 4 { DIR[d] } else { CORNERS[d - 4] };
+                if d >= 4 && !(side[d - 4] && side[(d - 3) % 4]) || !me.lets_out(d, false) {
+                    continue;
+                }
+                for j in self.at(x + dx, z + dz) {
+                    if step(&me, &self.v[j], d, legs).is_none() {
+                        continue;
+                    }
+                    if d < 4 && (self.v[j].height() - me.height()).abs() <= 0.62 {
+                        side[d] = true;
+                    }
+                    if !std::mem::replace(&mut self.seen[j], true) {
+                        open.push((x + dx, z + dz, j));
+                    }
+                }
+            }
+        }
+    }
+    /// Has anybody been within arm's reach of there?
+    pub fn near(&self, x: i32, y: i32, z: i32) -> bool {
+        (-1..=1).any(|a| (-1..=1).any(|b| self.at(x + a, z + b).any(|i| self.seen[i] && (self.v[i].y as i32 - self.below - y).abs() <= 1)))
+    }
+    /// Has anybody stood with their feet in this cell, or on the stair just under it?
+    fn stood(&self, x: i32, y: i32, z: i32) -> bool {
+        self.at(x, z).any(|i| self.seen[i] && { let k = self.v[i].y as i32 - self.below; k == y || k + 1 == y && self.v[i].lift >= 8 })
+    }
+}
+
+/// What it would take to clear one cell for somebody's feet, or the part of it they need
+/// for the rest of them, measured from the bottom.
+fn clearing(c: &Canvas, x: i32, y: i32, z: i32, feet: bool, need: f32) -> f32 {
+    let s = real(c, x, y, z);
+    let kind = fast()[id(s) as usize].kind;
+    let outer = || if DIR.iter().any(|(a, b)| c.get(x + a, y, z + b) == KEEP) { 12.0 } else { 0.0 };
+    match kind {
+        Kind::Mat | Kind::Glass => match meta(s) & 31 {
+            shape::CARPET | 22..=25 | 28..=31 => 0.0,
+            shape::CEIL => if need <= 0.8 { 0.0 } else { 1.0 },
+            shape::SLAB | shape::STAIR..=6 if feet => 0.0,
+            shape::SLAB_TOP | 7..=10 if need <= 0.5 => 0.0,
+            shape::STAIR..=6 => 40.0,
+            shape::CUBE => (if kind == Kind::Glass { 12.0 } else { 8.0 }) + outer(),
+            _ => 3.0 + outer() * 0.5,
+        },
+        Kind::Model => NEVER,
+        Kind::Liquid => 6.0,
+        Kind::Leaves => 1.0,
+        _ if passable(s) => 0.0,
+        Kind::Layer => 0.5,
+        _ => 5.0,
+    }
+}
+
+/// On a stair or a slab one stands half a block up, and needs the room for it.
+fn lifted(c: &Canvas, (x, y, z): Cell) -> f32 {
+    let s = real(c, x, y, z);
+    if matches!(fast()[id(s) as usize].kind, Kind::Mat | Kind::Glass) && matches!(meta(s) & 31, shape::SLAB | shape::STAIR..=6) { 0.5 } else { 0.0 }
+}
+/// Clearing room for somebody who stands here and goes on to a place `up` higher.
+fn body(c: &Canvas, p: Cell, up: i32, mut each: impl FnMut(i32, f32)) -> f32 {
+    let tall = LEGS.tall + lifted(c, p) + up.max(0) as f32;
+    let mut sum = 0.0;
+    let mut h = 0;
+    while (h as f32) < tall - 0.01 {
+        let v = clearing(c, p.0, p.1 + h, p.2, h == 0, (tall - h as f32).min(1.0));
+        if v > 0.0 {
+            each(p.1 + h, v);
+        }
+        sum += v;
+        h += 1;
+    }
+    sum
+}
+
+/// Is there a floor under these feet, or would there be once the cell is clear?
+fn floored(c: &Canvas, x: i32, y: i32, z: i32) -> bool {
+    let s = real(c, x, y, z);
+    surface(real(c, x, y - 1, z)) || matches!(fast()[id(s) as usize].kind, Kind::Mat | Kind::Glass) && matches!(meta(s) & 31, shape::SLAB | shape::STAIR..=6)
+}
+
+/// The way a stair climbs, for feet on it or in it.
+fn flight(c: &Canvas, (x, y, z): Cell) -> Option<u16> {
+    [y, y - 1].into_iter().map(|y| real(c, x, y, z)).find(|s| fast()[id(*s) as usize].kind == Kind::Mat && matches!(meta(*s) & 31, shape::STAIR..=6)).map(|s| (meta(s) & 31) - shape::STAIR)
+}
+/// Stairs are taken head on, or side by side with others climbing the same way.
+fn head_on(c: &Canvas, a: Cell, b: Cell, d: usize) -> bool {
+    match (flight(c, a), flight(c, b)) {
+        (None, None) => true,
+        (Some(p), Some(q)) if p == q && a.1 == b.1 => true,
+        (p, q) => p.into_iter().chain(q).all(|k| k as usize % 2 == d % 2),
+    }
+}
+
+/// The way a door is gone through, if there is one here.
+fn hinge(c: &Canvas, (x, y, z): Cell) -> Option<u16> {
+    let s = real(c, x, y, z);
+    (fast()[id(s) as usize].kind == Kind::Door).then_some(meta(s) & 1)
+}
+/// Doors that would have to come off for somebody to go this way.
+fn unhinged(c: &Canvas, a: Cell, b: Cell, d: usize) -> f32 {
+    [a, b].into_iter().filter(|p| hinge(c, *p).is_some_and(|k| k as usize != d % 2)).count() as f32 * 3.0
+}
+
+/// Boards, shutters and wallpaper hung across the line between two cells: the ones a body would go through.
+fn hung(c: &Canvas, a: Cell, b: Cell, d: usize) -> impl Iterator<Item = Cell> + '_ {
+    [(a, d), (b, (d + 2) % 4)].into_iter().flat_map(move |(p, side)| (0..2).map(move |h| ((p.0, p.1 + h, p.2), side))).filter(|(p, side)| leaves(real(c, p.0, p.1, p.2)) >> side & 1 == 1).map(|(p, _)| p)
+}
+
+/// Furniture that stops somebody going from the middle of one cell to the middle of another.
+fn in_the_way(q: &Prop, a: (i32, i32, i32), b: (i32, i32, i32)) -> bool {
+    if !props::DEFS[q.kind as usize].solid {
+        return false;
+    }
+    let k = prop_box(q);
+    let y = a.1.min(b.1) as f32;
+    let (x0, x1, z0, z1) = (a.0.min(b.0) as f32 + 0.5 - BODY, a.0.max(b.0) as f32 + 0.5 + BODY, a.2.min(b.2) as f32 + 0.5 - BODY, a.2.max(b.2) as f32 + 0.5 + BODY);
+    k[1] < a.1.max(b.1) as f32 + 1.3 && k[4] > y + 0.3 && x1 > k[0] && x0 < k[3] && z1 > k[2] && z0 < k[5]
+}
+fn missed(q: &Prop) -> f32 {
+    match props::DEFS[q.kind as usize].what {
+        Use::Sleep(_) => 16.0,
+        Use::Sit(_) => 3.0,
+        _ => 2.0,
+    }
+}
+
+type Cell = (i32, i32, i32);
+
+/// The cheapest way from somewhere nobody can get to, to somewhere they can: each cell, and
+/// whether it is passed on a ladder. Nothing if it would cost more than `most`.
+fn dig(c: &Canvas, k: &Walk, to: Cell, own: Option<usize>, most: f32) -> Option<Vec<(Cell, bool)>> {
+    let layers = c.h + c.below;
+    let ix = |p: Cell, l: bool| (((p.1 + c.below) * c.d + p.2) * c.w + p.0) as usize * 2 + l as usize;
+    let inside = |p: Cell| p.0 >= 0 && p.2 >= 0 && p.0 < c.w && p.2 < c.d && p.1 > -c.below && p.1 < c.h - 2;
+    let bulky = |a: Cell, b: Cell| c.props.iter().enumerate().filter(|(i, q)| Some(*i) != own && in_the_way(q, a, b)).map(|(_, q)| missed(q)).sum::<f32>();
+    let mut cost = vec![f32::MAX; (layers * c.d * c.w) as usize * 2];
+    let mut from: rustc_hash::FxHashMap<usize, (Cell, bool)> = Default::default();
+    let mut open: BinaryHeap<Reverse<(u32, Cell, bool)>> = BinaryHeap::new();
+    let q = |f: f32| (f * 64.0) as u32;
+    for (dx, dy, dz) in [0, -1, 1].into_iter().flat_map(|h| (-1..=1).flat_map(move |a| (-1..=1).map(move |b| (a, h, b)))) {
+        let p = (to.0 + dx, to.1 + dy, to.2 + dz);
+        // beside it, not on it; a bench can only be stood in front of
+        if (dx, dz) == (0, 0) || !inside(p) || !floored(c, p.0, p.1, p.2) {
+            continue;
+        }
+        let v = body(c, p, 0, |_, _| ()) + bulky(p, p) + if dx != 0 && dz != 0 { 1.0 } else { 0.0 } + dy.abs() as f32 * 2.0;
+        if v < most {
+            cost[ix(p, false)] = v;
+            open.push(Reverse((q(v), p, false)));
+        }
+    }
+    while let Some(Reverse((_, p, ladder))) = open.pop() {
+        let me = cost[ix(p, ladder)];
+        if !ladder && k.stood(p.0, p.1, p.2) {
+            let mut way = vec![(p, ladder)];
+            let mut at = (p, ladder);
+            while let Some(b) = from.get(&ix(at.0, at.1)) {
+                way.push(*b);
+                at = *b;
+            }
+            return Some(way);
+        }
+        let mut go = |t: Cell, l: bool, v: f32| {
+            if inside(t) && me + v < most && me + v < cost[ix(t, l)] - 1e-3 {
+                cost[ix(t, l)] = me + v;
+                from.insert(ix(t, l), (p, ladder));
+                open.push(Reverse((q(me + v), t, l)));
+            }
+        };
+        // up and down a ladder, best against something
+        if !ladder {
+            go(p, true, 4.0);
+        } else {
+            if floored(c, p.0, p.1, p.2) {
+                go(p, false, 0.0);
+            }
+            for dy in [-1, 1] {
+                let t = (p.0, p.1 + dy, p.2);
+                if !inside(t) {
+                    continue;
+                }
+                let held = DIR.iter().any(|(a, b)| full_opaque(real(c, t.0 + a, t.1, t.2 + b)));
+                go(t, true, 1.5 + body(c, t, 0, |_, _| ()).min(NEVER) + if held { 0.0 } else { 5.0 });
+            }
+        }
+        for (d, (dx, dz)) in DIR.into_iter().enumerate() {
+            for dy in [0, 1, -1] {
+                let t = (p.0 + dx, p.1 + dy, p.2 + dz);
+                if !inside(t) || !floored(c, t.0, t.1, t.2) || ladder && dy != 0 || !head_on(c, p, t, d) {
+                    continue;
+                }
+                // (a block and a half is a wall, and coming down it is a fall)
+                if (dy as f32 + lifted(c, t) - lifted(c, p)).abs() > 1.1 {
+                    continue;
+                }
+                // whoever is lower needs headroom to step up
+                let head = if dy > 0 { body(c, p, 1, |_, _| ()) - body(c, p, 0, |_, _| ()) } else { 0.0 };
+                go(t, false, 1.0 + dy.abs() as f32 * 0.6 + body(c, t, (dy < 0) as i32, |_, _| ()) + head + bulky(p, t) + unhinged(c, p, t, d) + hung(c, p, t, d).count() as f32);
+            }
+        }
+    }
+    None
+}
+
+/// Make the way that was found.
+fn cut(c: &mut Canvas, way: &[(Cell, bool)], own: Option<usize>) {
+    let mut gone: Vec<usize> = vec![];
+    for w in way.windows(2).map(|w| (w[0].0, w[1].0)).chain(way.first().map(|w| (w.0, w.0))) {
+        gone.extend((0..c.props.len()).filter(|i| Some(*i) != own && in_the_way(&c.props[*i], w.0, w.1)));
+    }
+    // and whatever was standing on it
+    let tops: Vec<[f32; 6]> = gone.iter().map(|i| prop_box(&c.props[*i])).collect();
+    gone.extend((0..c.props.len()).filter(|i| { let p = c.props[*i].pos; tops.iter().any(|b| (p[1] - b[4]).abs() < 0.12 && p[0] > b[0] && p[0] < b[3] && p[2] > b[2] && p[2] < b[5]) }));
+    gone.sort_unstable();
+    gone.dedup();
+    for i in gone.into_iter().rev() {
+        c.props.remove(i);
+    }
+    // the door that belongs in this house
+    let mut kinds: std::collections::BTreeMap<Id, u32> = Default::default();
+    for s in c.b.iter().filter(|s| **s != KEEP && fast()[id(**s) as usize].kind == Kind::Door && id(**s) != DOOR_BARS) {
+        *kinds.entry(id(*s)).or_default() += 1;
+    }
+    let leaf = kinds.into_iter().max_by_key(|k| k.1).map(|k| k.0);
+    let solid = |c: &Canvas, x: i32, y: i32, z: i32| full_opaque(real(c, x, y, z));
+    for (i, (p, ladder)) in way.iter().enumerate() {
+        let (x, y, z) = *p;
+        if *ladder {
+            continue;
+        }
+        let was = solid(c, x, y, z) && solid(c, x, y + 1, z);
+        let before = i.checked_sub(1).map(|j| way[j].0);
+        let after = way.get(i + 1).map(|w| w.0);
+        if let Some(k) = hinge(c, *p) {
+            // two doors in one corner: this one stands open for good
+            if [before, after].into_iter().flatten().any(|q| (q.0 != x || q.2 != z) && (q.0 != x) != (k == 1)) {
+                c.put(x, y, z, AIR);
+                c.put(x, y + 1, z, AIR);
+            }
+        }
+        let up = [before, after].into_iter().flatten().map(|q| q.1 - y).max().unwrap_or(0);
+        let mut out = vec![];
+        body(c, *p, up, |h, _| out.push(h));
+        for h in out {
+            c.put(x, h, z, AIR);
+        }
+        if let Some(q) = after.filter(|q| q.0 != x || q.2 != z) {
+            if let Some(d) = DIR.iter().position(|d| *d == (q.0 - x, q.2 - z)) {
+                for p in hung(c, *p, q, d).collect::<Vec<_>>() {
+                    c.put(p.0, p.1, p.2, AIR);
+                }
+            }
+        }
+        // straight through a wall: hang a door in it
+        if let (true, Some(a), Some(b), Some(leaf)) = (was, before, after, leaf) {
+            let along = (b.0 - a.0, b.2 - a.2);
+            let side = if along.0 == 0 { (1, 0) } else { (0, 1) };
+            let framed = [-1, 1].iter().all(|k| solid(c, x + side.0 * k, y, z + side.1 * k) && solid(c, x + side.0 * k, y + 1, z + side.1 * k));
+            if a.1 == y && b.1 == y && (along.0.abs() == 2 && along.1 == 0 || along.1.abs() == 2 && along.0 == 0) && framed {
+                let f = if along.0 == 0 { N } else { E } as u16;
+                c.put(x, y, z, st(leaf, f));
+                c.put(x, y + 1, z, st(leaf, f | 8));
+            }
+        }
+    }
+    // each climb is one ladder, against whichever side offers most to lean on
+    let mut i = 0;
+    while i < way.len() {
+        if !way[i].1 {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j + 1 < way.len() && way[j + 1].1 {
+            j += 1;
+        }
+        let ((x, a, z), (_, b, _)) = (way[i].0, way[j].0);
+        let (lo, hi) = (a.min(b), a.max(b));
+        let d = (0..4).max_by_key(|d| ((lo..=hi).filter(|y| solid(c, x + DIR[*d].0, *y, z + DIR[*d].1)).count(), 4 - d)).unwrap_or(0);
+        for y in lo..=hi {
+            c.put(x, y, z, st(LADDER, d as u16));
+        }
+        if clearing(c, x, hi + 1, z, false, 0.7) > 0.0 {
+            c.put(x, hi + 1, z, AIR);
+        }
+        i = j + 1;
+    }
+}
+
+/// Set right what later work has left hanging in the air or walled in, and forget rooms whose
+/// floor is gone. Says how many things had to go, or be hung elsewhere: what stood on those has nothing under it now.
+pub fn tidy(c: &mut Canvas) -> usize {
+    let holds = |x: f32, y: f32, z: f32| !passable(real(c, x.floor() as i32, y.floor() as i32, z.floor() as i32));
+    let boxes: Vec<[f32; 6]> = c.props.iter().map(prop_box).collect();
+    // where each thing should be, if anywhere
+    let place: Vec<Option<[f32; 3]>> = c
+        .props
+        .iter()
+        .enumerate()
+        .map(|(i, q)| {
+            let d = &props::DEFS[q.kind as usize];
+            let (p, b) = (q.pos, boxes[i]);
+            let stands = [(p[0], p[2]), (b[0], b[2]), (b[3], b[2]), (b[0], b[5]), (b[3], b[5])].iter().any(|(x, z)| holds(*x, p[1] - 0.06, *z) || holds(*x, p[1] - 0.3, *z))
+                || boxes.iter().enumerate().any(|(j, o)| j != i && (o[4] - p[1]).abs() < 0.2 && p[0] > o[0] - 0.1 && p[0] < o[3] + 0.1 && p[2] > o[2] - 0.1 && p[2] < o[5] + 0.1);
+            if q.kind == props::p::BOAT {
+                return Some(p); // afloat, or drawn up
+            }
+            if d.solid || matches!(d.what, Use::Sit(_) | Use::Sleep(_)) {
+                return (stands && !full_opaque(real(c, p[0].floor() as i32, (p[1] + 0.3).floor() as i32, p[2].floor() as i32))).then_some(p);
+            }
+            let mid = (b[1] + b[4]) * 0.5;
+            if stands || holds(p[0], mid, p[2]) || (0..if q.kind == props::p::CHANDELIER { 16 } else { 5 }).any(|k| holds(p[0], b[4] + 0.1 + k as f32, p[2])) {
+                return Some(p);
+            }
+            // hung on a wall, or meant to be: bring it up against the nearest
+            (0..3).find_map(|k| DIR.iter().find(|(a, z)| holds(p[0] + *a as f32 * (0.7 + k as f32), mid, p[2] + *z as f32 * (0.7 + k as f32))).map(|(a, z)| [p[0] + (a * k) as f32, p[1], p[2] + (z * k) as f32]))
+        })
+        .collect();
+    let n = place.iter().zip(&c.props).filter(|(p, q)| **p != Some(q.pos)).count();
+    let mut at = place.into_iter();
+    c.props.retain_mut(|q| match at.next().flatten() {
+        Some(p) => {
+            q.pos = p;
+            true
+        }
+        None => false,
+    });
+    let rooms = std::mem::take(&mut c.rooms);
+    c.rooms = rooms
+        .into_iter()
+        .filter(|r| {
+            let cells = (r.z0..=r.z1).flat_map(|z| (r.x0..=r.x1).map(move |x| (x, z)));
+            let (all, floor) = cells.fold((0, 0), |a, (x, z)| (a.0 + 1, a.1 + !passable(real(c, x, r.y - 1, z)) as i32));
+            floor * 3 >= all
+        })
+        .collect();
+    n
+}
+
+/// See to it that everything in a building can be got to. Says how many ways were made.
+pub fn open_up(c: &mut Canvas) -> usize {
+    // (taking away a table leaves its lamp in the air: look again)
+    while tidy(c) > 0 {}
+    let mut made = 0;
+    let mut hopeless: Vec<Cell> = vec![];
+    let row = (c.w * c.d) as usize;
+    let benches: Vec<Cell> = c.b.iter().enumerate().filter(|(_, s)| **s != KEEP && fast()[id(**s) as usize].kind == Kind::Model).map(|(i, _)| ((i % c.w as usize) as i32, (i / row) as i32 - c.below, (i % row) as i32 / c.w)).collect();
+    let mut k = Walk::of(c);
+    while made < 90 {
+        // beds, seats and benches first, then rooms with nothing in them to miss
+        let mut lost: Option<(Cell, Option<usize>, f32)> = None;
+        for (i, q) in c.props.iter().enumerate() {
+            if matches!(props::DEFS[q.kind as usize].what, Use::Sleep(_) | Use::Sit(_)) {
+                let p = (q.pos[0].floor() as i32, q.pos[1].round() as i32, q.pos[2].floor() as i32);
+                if !k.near(p.0, p.1, p.2) && !hopeless.contains(&p) {
+                    lost = Some((p, Some(i), 80.0));
+                    break;
+                }
+            }
+        }
+        if lost.is_none() {
+            lost = benches.iter().find(|p| !k.near(p.0, p.1, p.2) && !hopeless.contains(p)).map(|p| (*p, None, 80.0));
+        }
+        if lost.is_none() {
+            lost = c.rooms.iter().filter(|r| r.x1 > r.x0 && r.z1 > r.z0).map(|r| (r, ((r.x0 + r.x1) / 2, r.y, (r.z0 + r.z1) / 2))).find(|(r, p)| !hopeless.contains(p) && !(r.z0..=r.z1).any(|z| (r.x0..=r.x1).any(|x| k.stood(x, r.y, z)))).map(|(_, p)| (p, None, 34.0));
+        }
+        let Some((to, own, most)) = lost else { break };
+        match dig(c, &k, to, own, most) {
+            Some(way) => {
+                cut(c, &way, own);
+                made += 1;
+                k = Walk::of(c);
+                let at = own.map_or(to, |_| to);
+                if !k.near(at.0, at.1, at.2) {
+                    hopeless.push(to);
+                }
+            }
+            None => hopeless.push(to),
+        }
+    }
+    while made > 0 && tidy(c) > 0 {}
+    made
+}
+
+/// How many beds, seats and benches of a drawing nobody could get to.
+pub fn unreached(c: &Canvas) -> usize {
+    let k = Walk::of(c);
+    let row = (c.w * c.d) as usize;
+    let props = c.props.iter().filter(|q| matches!(props::DEFS[q.kind as usize].what, Use::Sleep(_) | Use::Sit(_))).map(|q| (q.pos[0].floor() as i32, q.pos[1].round() as i32, q.pos[2].floor() as i32));
+    let benches = c.b.iter().enumerate().filter(|(_, s)| **s != KEEP && fast()[id(**s) as usize].kind == Kind::Model).map(|(i, _)| ((i % c.w as usize) as i32, (i / row) as i32 - c.below, (i % row) as i32 / c.w));
+    props.chain(benches).filter(|p| !k.near(p.0, p.1, p.2)).count()
+}
+

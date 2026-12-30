@@ -1,0 +1,22 @@
+test works_great::tests::both_plans_hold ... ok
+test works_great::tests::every_road_asks_for_what_there_is ... ok
+test works_great::tests::every_station_has_an_heir ... ok
+test works_great::tests::a_row_moves_as_one_or_not_at_all ... ok
+test works_great::tests::in_one_piece_or_in_twentieths ... ok
+test works_great::tests::the_brake_holds_the_walls_and_nothing_else ... ok
+house 2: 124 hung up in an hour, 129 made; 116 hang there, 61 of them on the wheels; 64 on the river
+test works_great::tests::the_lid_of_the_scales_is_shut_in_time ... ok
+house 3: 125 hung up in an hour, 120 made; 115 hang there, 62 of them on the wheels; 66 on the river
+test works_great::tests::an_hour_brings_what_was_reckoned ... ok
+test works_great::tests::what_was_held_for_two_hours_comes_right_again has been running for over 60 seconds
+test works_great::tests::whatever_is_ordered_goes_first has been running for over 60 seconds
+test works_great::tests::whatever_is_ordered_goes_first ... ok
+test works_great::tests::whoever_is_carried_off_leaves_an_empty_frame_or_table ... ok
+["pickup"]: 124 hung there while it was held, 112 hang there now
+["usher.a", "usher.b", "usher.c"]: 131 hung there while it was held, 118 hang there now
+["hang.a"]: 57 hung there while it was held, 123 hang there now
+["hopper.a", "hopper.b"]: 117 hung there while it was held, 115 hang there now
+["row1", "row2", "row3", "row4"]: 145 hung there while it was held, 122 hang there now
+test works_great::tests::what_was_held_for_two_hours_comes_right_again ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 209.92s
+[0] largest 418 MB, cpu 91.2 s, wall 278.4 s

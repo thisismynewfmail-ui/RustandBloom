@@ -1,0 +1,9 @@
+peak 1228 MB
+exit 0
+the most alike of what goes on: [(0.031606384, "belt", "bath"), (0.03165153, "bath", "bridge"), (0.032506347, "flywheel", "furnace"), (0.033478748, "frames", "chainsway"), (0.03375279, "ram", "strain"), (0.034236647, "ring", "murmur"), (0.03425949, "vein", "gut"), (0.03442674, "gut", "stir"), (0.03472226, "ram", "organ"), (0.034770053, "bridge", "turntable")]
+turntable: [(0.034770053, "bridge", "turntable"), (0.034996346, "belt", "turntable"), (0.03682597, "tongue", "turntable"), (0.04541319, "bath", "turntable"), (0.060044162, "boil", "turntable")]
+   4.4 s, at most 17060, of it a voice's height 0.02
+belt: [(0.031606384, "belt", "bath"), (0.034996346, "belt", "turntable"), (0.036186732, "belt", "bridge"), (0.042928156, "belt", "boil"), (0.043046176, "belt", "pitch")]
+   4.4 s, at most 19128, of it a voice's height 0.03
+rainpane: [(0.0665096, "riddle", "rainpane"), (0.08364762, "whisper", "rainpane"), (0.112029195, "keys", "rainpane"), (0.112359405, "head.breath", "rainpane"), (0.11417451, "paper", "rainpane")]
+   4.0 s, at most 12833, of it a voice's height 0.62

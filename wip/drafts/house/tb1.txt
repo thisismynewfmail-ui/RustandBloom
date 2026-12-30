@@ -1,0 +1,6 @@
+
+*** THE USER HAS ASKED FOR A PAUSE. Everything stops now; it goes on later, perhaps with somebody else in your place, who has nothing but what you have written down. So, at once and in this order:
+*** 1. End nothing half: leave your copy as it is (it is saved with everything in it, also what does not compile yet).
+*** 2. Write into S/notes/diary_<your name>.md, at its END, under the heading "PAUSE 30 December": what is whole and in the tree; what stands in your copy or workshop and is not (files by path); what was just being done; what comes next, step by step; what you have learnt that nobody can see in the code.
+*** 3. Then end with your report (short is enough: the diary is what counts). Start no builds, tests, games or hand-ins any more: they are all refused.
+

@@ -1,0 +1,125 @@
+diff --git a/rust/crates/bloom_core/src/civ/own/great/numbers.rs b/rust/crates/bloom_core/src/civ/own/great/numbers.rs
+index d85a679..ab7fe59 100644
+--- a/rust/crates/bloom_core/src/civ/own/great/numbers.rs
++++ b/rust/crates/bloom_core/src/civ/own/great/numbers.rs
+@@ -114,7 +114,7 @@ pub fn place(n: u8, id: &str) -> Option<Place> {
+         "ladle.a" => p(46.0, 70.6, -48.0, N),
+         "ladle.b" => p(46.0, 75.2, -48.0, N),
+         "magnet" => p(46.0, 67.6, -48.0, N),
+-        "control" => p(46.0, 54.0, -27.0, N),
++        "control" => p(46.0, 54.0, -27.0, S),
+         "usher.a" => p(g.edge[0], 77.0, -6.0, N),
+         "usher.b" => p(g.edge[1], 77.0, -6.0, N),
+         "usher.c" => p(g.edge[2], 77.0, -6.0, N),
+diff --git a/rust/crates/bloom_core/src/life/mill/taste.rs b/rust/crates/bloom_core/src/life/mill/taste.rs
+index 9dda03d..c1ae4fc 100644
+--- a/rust/crates/bloom_core/src/life/mill/taste.rs
++++ b/rust/crates/bloom_core/src/life/mill/taste.rs
+@@ -104,6 +104,8 @@ pub static TASTES: &[Taste] = tastes! {
+     "hat" { "lid" 5 2 4 7; "turn" -5 1 2 -2; }
+     "stand" { "roll" 4 3 3 6; "twice" 8 7 4 1; "iron" 0 0 2 2; }
+     "pickup" { "over" -3 2 5 5; "show" 2 0 3 1; "wrong" 1 0 3 3; "late" 4 2 4 2; "lost" 5 5 8 5; "back" -8 4 5 6; }
++    // (nobody who works there ever chooses among those: they are what somebody has done up there, and what is seen of it)
++    "control" { "look" 0 0 2 2; "hold" 3 4 2 4; "go" 0 0 1 3; "set" 1 0 1 4; "send" 2 1 2 5; "main" 3 0 4 1; "wheel" 2 1 3 3; "dark" 4 3 7 1; "stop" 1 5 6 2; "count" 0 2 2 9; "no" 0 0 3 4; "his" 2 0 1 5; }
+     "proof" { "picture" 6 4 9 5; "far" 4 5 7 5; "plate" 1 2 7 3; "strike" 2 1 7 2; "stair" 0 4 5 5; "locks" 2 3 4 5; "dark" 5 4 7 4; "names" 4 4 6 5; }
+     "graver" { "ask" 7 4 6 6; "once" 1 0 1 3; "name" -5 5 5 6; "number" 2 -4 0 0; "blank" 1 -5 -1 -1; }
+     "parlour" { "step" 4 6 9 5; "garden" 4 6 6 5; "bench" 2 5 5 6; "shelf" 4 4 6 4; "burglar" 8 7 8 2; }
+diff --git a/rust/crates/bloom_mill/src/heard.rs b/rust/crates/bloom_mill/src/heard.rs
+index e838ae0..cfac93d 100644
+--- a/rust/crates/bloom_mill/src/heard.rs
++++ b/rust/crates/bloom_mill/src/heard.rs
+@@ -270,11 +270,17 @@ fn goes(id: &str) -> &'static [Goes] {
+     ];
+     const LUNG: &[Goes] = &[Goes { pitch: [0.82, 0.82], ..it("lung", Of::Size(2), When::Back(0.03), "arm.mill.breath", 0.30) }];
+     const HOOK: &[Goes] = &[it("hook", Of::Slide(1), When::Under(-0.5), "arm.mill.pawl", 0.42)];
++    // (the beat of the whole house, a tooth at a time; and the bellows under the desk)
++    const DESK: &[Goes] = &[
++        Goes { pitch: [0.80, 0.71], ..it("anchor", Of::Angle(0), When::Ends(0.15), "arm.mill.tick", 0.36) },
++        Goes { pitch: [0.66, 0.66], ..it("lung0", Of::Size(1), When::Back(0.03), "arm.mill.breath", 0.22) },
++    ];
+     match id {
+         "regulator" => TONGUE,
+         "tower" => RAM,
+         "two" => LUNG,
+         "points" => HOOK,
++        "control" => DESK,
+         "drain" => HEART,
+         "quiet" => CLOCK,
+         "lamps" => LUNGS,
+@@ -374,6 +380,7 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
+         "stand" => &[("arm.on.mill.flywheel", [1.0, 1.5, 2.2], 0.6, 0.9), ("arm.on.mill.rollers", [0.0, 1.4, 0.0], 0.30, 0.6)],
+         // (behind some of the doors somebody hums; and over the window there is a clock)
+         "pickup" => &[("arm.on.mill.murmur", [0.0, 2.0, 1.0], 0.24, 1.25), ("arm.on.mill.clockwork", [0.0, 3.6, -1.2], 0.18, 1.3)],
++        "control" => &[("arm.on.mill.clockwork", [4.2, 2.6, 0.2], 0.34, 0.8), ("arm.on.mill.lungs", [0.0, 0.7, 4.0], 0.24, 0.7)],
+         "proof" => &[("arm.on.mill.throat", [0.0, 4.4, 1.6], 0.30, 0.7)],
+         "graver" => &[("arm.on.mill.pen", [0.0, 1.2, -0.4], 0.14, 1.2)],
+         "parlour" => &[("arm.on.mill.clockwork", [0.0, 1.4, 0.0], 0.20, 0.7)],
+diff --git a/rust/crates/bloom_mill/src/plan_great.rs b/rust/crates/bloom_mill/src/plan_great.rs
+index 56981f0..a990ea5 100644
+--- a/rust/crates/bloom_mill/src/plan_great.rs
++++ b/rust/crates/bloom_mill/src/plan_great.rs
+@@ -88,11 +88,11 @@ fn names() -> impl Iterator<Item = &'static str> {
+ /// Who runs it, by its make; and at the few places where two of a make are not run alike, by its name.
+ fn runs(id: &str, make: &str) -> Runs {
+     match (id, make) {
+-        (_, "shredder" | "two") => Runs::Heads(2),
++        (_, "shredder" | "two" | "control") => Runs::Heads(2),
+         ("clasp.d" | "clasp.e" | "clasp.f" | "clasp.g" | "last.b" | "last.c", _) => Runs::Heads(1),
+         ("rasp.a" | "rasp.b" | "store", _) => Runs::Staff,
+         (_, "weigh" | "receive" | "sorter" | "interview" | "tally" | "undoer" | "header" | "drain" | "exam" | "wipe" | "quiet" | "hopper" | "cuber" | "furnace" | "forge" | "magnet" | "broker") => Runs::Heads(1),
+-        (_, "crossing" | "fitting" | "parlour" | "proof" | "graver" | "pickup" | "tower" | "old" | "points" | "control" | "matron" | "tailor" | "tuner") => Runs::Heads(1),
++        (_, "crossing" | "fitting" | "parlour" | "proof" | "graver" | "pickup" | "tower" | "old" | "points" | "matron" | "tailor" | "tuner") => Runs::Heads(1),
+         (_, "hang" | "strip" | "pull" | "lamps" | "unwind" | "rebuild" | "graft" | "book" | "mangle" | "ladle" | "porter" | "locks") => Runs::Staff,
+         _ => Runs::Nobody,
+     }
+diff --git a/rust/crates/bloom_mill/src/plinth.rs b/rust/crates/bloom_mill/src/plinth.rs
+index 7d1006a..76314fa 100644
+--- a/rust/crates/bloom_mill/src/plinth.rs
++++ b/rust/crates/bloom_mill/src/plinth.rs
+@@ -41,7 +41,7 @@ macro_rules! plinths {
+             options: &[$(Choice { id: $o, name: $n, about: "", takes: $takes }),+],
+             build: |k: &mut Bench, s: &Spec| plain::build(k, s, $name, $room, Door::Own),
+             habit: |r: &Rig, _: &Spec, p: &mut Pose, n: &Now| plain::habit(r, p, n, Door::Own),
+-            score: |r: &Rig, _: &Spec, j: &Job| plays(r, j, &[$(($long, [$($at,)? MOMENT][0])),+], !matches!($id, "pickup" | "control" | "matron" | "tailor" | "tuner")),
++            score: |r: &Rig, _: &Spec, j: &Job| plays(r, j, &[$(($long, [$($at,)? MOMENT][0])),+], !matches!($id, "pickup" | "matron" | "tailor" | "tuner")),
+             view: [1.2, 0.0, 8.0, 7.0],
+         }),+];
+     };
+@@ -65,8 +65,6 @@ plinths! {
+     "proof" "the proof" [6.9, 5.6, 5.8], WORK => ["picture" "Whoever has ordered it" 46.0] ["far" "Who is that?" 50.0] ["plate" "What it holds" 34.0] ["strike" "Eleven strokes" 32.0, 25.6] ["stair" "Up and down" 42.0] ["locks" "Five doors" 36.0] ["dark" "It gets dark" 44.0] ["names" "Where is she?" 40.0];
+     "graver" "the hand that signs" [4.6, 4.6, 4.8], WORK => ["ask" "What are you?" 38.0] ["once" "Only the plate" 22.0, 18.6] ["name" "She keeps hers as well" 44.0, 40.8] ["number" "Only the number" 12.0, 7.0] ["blank" "Nothing engraved" 8.0, 4.7];
+     "pickup" "the little doors" [9.0, 4.6, 5.6], WORK => ["over" "Hand it over" 28.0, 23.3] ["show" "Only look" 14.0, 7.0] ["wrong" "Not that half" 12.0, 7.0] ["late" "You are late" 20.0, 9.3] ["lost" "No half at all" 36.0] ["back" "Take her out of it" 40.0];
+-    // ---- the one in the cabin over the middle of the hall
+-    "control" "the Foreman" [11.0, 11.0, 6.0], NOTHING => ["look" "Look" 9.3, 4.7];
+     // ---- those who ride on rails of their own
+     "matron" "the Matron" [1.8, 1.8, 1.9], NOTHING => ["tuck" "Straighten a collar" 9.3, 4.7];
+     "tailor" "the Tailor" [1.5, 1.5, 1.6], NOTHING => ["measure" "Take a measure" 9.3, 4.7];
+diff --git a/rust/crates/bloom_mill/src/station/mod.rs b/rust/crates/bloom_mill/src/station/mod.rs
+index 4474556..9ceda4a 100644
+--- a/rust/crates/bloom_mill/src/station/mod.rs
++++ b/rust/crates/bloom_mill/src/station/mod.rs
+@@ -82,6 +82,7 @@ pub mod tower;
+ pub mod tower_kit;
+ pub mod two;
+ pub mod points;
++pub mod control;
+ pub mod old;
+ pub mod hat;
+ pub mod stand;
+@@ -512,7 +513,7 @@ pub const ALL: &[Make] = &[
+     porter::MAKE, magpie::MAKE,
+     rattle::MAKE, locks::MAKE, broker::MAKE,
+     // ---- the great ones of the metropolis
+-    regulator::MAKE, tower::MAKE, two::MAKE, points::MAKE, old::MAKE, hat::MAKE, stand::MAKE, old::LANTERN,
++    regulator::MAKE, tower::MAKE, two::MAKE, points::MAKE, control::MAKE, old::MAKE, hat::MAKE, stand::MAKE, old::LANTERN,
+     tapper::MAKE, underfoot::MAKE, matron::MAKE, tailor::MAKE, tuner::MAKE, foreman::MAKE,
+     cradle::MAKE,
+     husk::MAKE, last::MAKE, rasp::MAKE, harp::MAKE, saddler::MAKE,
+@@ -576,6 +577,7 @@ pub const SAID: &[(&str, &[Line])] = &[
+     ("tower", tower::LINES),
+     ("two", two::LINES),
+     ("points", points::LINES),
++    ("control", control::LINES),
+     ("matron", matron::LINES),
+     ("tailor", tailor::LINES),
+     ("tuner", tuner::LINES),

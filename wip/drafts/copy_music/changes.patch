@@ -1,0 +1,100 @@
+(on top of 107734f455f4841568938c3bede377c3fac19225)
+diff --git a/godot/scripts/mill_noise.gd b/godot/scripts/mill_noise.gd
+index 5647618..f86bbd3 100644
+--- a/godot/scripts/mill_noise.gd
++++ b/godot/scripts/mill_noise.gd
+@@ -439,7 +439,10 @@ func _now(n: String, p: Vector3, loud: float, pitch: float) -> void:
+ 	v.node.global_position = p
+ 	# (everything here is exact; but not quite the same exact thing twice)
+ 	var high := pitch * randf_range(0.985, 1.015)
+-	v.node.pitch_scale = clampf(band.tuned(s, high) if band else high, 0.25, 4.0)
++	if band:
++		# (while the band plays all of it rings in its chord: but for a spoke, that is only just being tuned. How high it was made: `sound/arms/mill/once.rs`)
++		high = band.strung(293.7, pitch) if n == "arm.mill.spoke" else band.tuned(s, high)
++	v.node.pitch_scale = clampf(high, 0.25, 4.0)
+ 	v.node.bus = _bus(d)
+ 	v.high = loud
+ 	_tell(v, loud)
+diff --git a/godot/scripts/works_band.gd b/godot/scripts/works_band.gd
+index 67341a6..72bf676 100644
+--- a/godot/scripts/works_band.gd
++++ b/godot/scripts/works_band.gd
+@@ -118,6 +118,11 @@ func tuned(s: AudioStream, pitch: float) -> float:
+ 	return _band.tuned(s, pitch) if _tunes and s is AudioStreamWAV and plays() else pitch
+ 
+ 
++## The same for a string that somebody is just tuning, and that was made `hz` high: that one stays out of tune as long as it is; but it is in the key of the house.
++func strung(hz: float, pitch: float) -> float:
++	return _band.strung(hz, pitch) if _tunes and plays() and _band.has_method("strung") else pitch
++
++
+ 
+ ## Is it to be heard just now? (Then nobody else plays. But three streets away there is only a beat in the ground, and whoever plays in that street plays on.)
+ func plays() -> bool:
+diff --git a/rust/crates/bloom_core/src/sound/great/place.rs b/rust/crates/bloom_core/src/sound/great/place.rs
+index f13135a..dbcbde8 100644
+--- a/rust/crates/bloom_core/src/sound/great/place.rs
++++ b/rust/crates/bloom_core/src/sound/great/place.rs
+@@ -61,9 +61,9 @@ pub fn beside(make: &str) -> Option<Hall> {
+         "cuber" | "mangle" | "jaws" | "shredder" | "hopper" | "stacker" | "press" | "stand" => Teeth,
+         "furnace" | "ladle" | "cast" | "forge" | "magnet" | "old" => Fires,
+         "copyist" => Copy,
+-        "table" | "two" => Knife,
++        "table" | "two" | "usher" => Knife,
+         "graft" => Lamps,
+-        "saddler" | "rasp" => Kennels,
++        "saddler" | "rasp" | "fitting" => Kennels,
+         "husk" => Plates,
+         "parlour" => Parlour,
+         "harp" => Mews,
+diff --git a/rust/crates/bloom_godot/src/mill_band.rs b/rust/crates/bloom_godot/src/mill_band.rs
+index 3ae6f21..2d1ae6a 100644
+--- a/rust/crates/bloom_godot/src/mill_band.rs
++++ b/rust/crates/bloom_godot/src/mill_band.rs
+@@ -23,7 +23,7 @@ use bloom_core::sound::great::keeps::{Keeps, Next};
+ use bloom_core::sound::great::page::{LAYERS, NAMES};
+ use bloom_core::sound::great::strands::RATE;
+ use bloom_core::sound::great::tunes::{self, Chord};
+-use bloom_core::sound::great::{place, tuned, Band, Blow, Half, Has, Levels, Mood, Yours, MOUTHS};
++use bloom_core::sound::great::{place, tuned, Band, Blow, Half, Has, Levels, Mood, Yours, DO, MOUTHS};
+ use bloom_mill::plan::is_great;
+ use bloom_mill::pulse::{self, gear, Pulse};
+ use bloom_mill::score::What;
+@@ -42,6 +42,8 @@ const MOST: f64 = 1.20;
+ const ASKED: f64 = 0.25;
+ /// So much of nothing lies on every tape at the beginning: a player that finds its tape empty takes it for the end.
+ const STILL: f64 = 0.30;
++/// A spoke that is plucked: by the harp of the great works, which tunes them.
++const SPOKE: &str = "arm.mill.spoke";
+ /// How long a beat is in the works of a town, thousandths of a second: as the great heart was made.
+ const TOWN: u32 = 1100;
+ 
+@@ -222,10 +224,10 @@ impl BloomWorld {
+             let d = q.at.distance(eye);
+             if d > 45.0 || q.rate < 0.05 { continue; }
+             m.noise = m.noise.max(q.rate.min(1.0) / (1.0 + (d / 5.0).powi(2)));
+-            // (while somebody's spokes are being tuned there is no other harp in the hall)
+-            if q.make == "harp" { m.rooms.extend([(10.5, 31.5), (36.0, 59.4)].map(|(a, b)| [a, b].map(|t: f32| beat + ((t - q.t) / q.rate / secs) as f64)).map(|r| (r[0], r[1]))); }
+             for (i, c) in q.score.cues.iter().enumerate().skip(q.score.cues.partition_point(|c| c.t <= q.t)).take_while(|(_, c)| c.t <= q.t + 3.0 * q.rate) {
+                 let What::Sound(name, _, loud, _) = c.what else { continue };
++                // (while somebody's spokes are being tuned there is no other harp in the hall)
++                if name == SPOKE { let at = beat + ((c.t - q.t) / q.rate / secs) as f64; m.rooms.push((at - 0.2, at + 0.7)); }
+                 let w = heavy(name) * loud.min(1.0);
+                 if w < 0.2 { continue; }
+                 // (once it has been said when it falls it falls then: twice reckoned would be twice heard)
+@@ -425,6 +427,15 @@ impl MillBand {
+         });
+         hz.map_or(pitch, |hz| pitch * tuned::into(hz * pitch as f32, chord, key) as f64)
+     }
++    /// A string that is `hz` turns a second high as it was made, and is being tuned by hand. It is not brought into the chord, for one has to hear that it is out of tune, and that it is not any more; but all of its kind are in the key of
++    /// the house (the steps of the harp are those of the tunes, counted from the fifth), and go down with it when it sinks.
++    #[func]
++    fn strung(&self, hz: f64, pitch: f64) -> f64 {
++        let Some((_, key)) = self.who.front().filter(|_| self.crew.is_some() && self.comes >= 0.5).map(|w| w.2) else { return pitch };
++        let st = 12.0 * (hz / DO as f64).log2();
++        let fifth = 7.0 + ((st - 7.0) / 12.0).round() * 12.0;
++        pitch * 2f64.powf((fifth - st + key as f64) / 12.0)
++    }
+     /// The eight notes of somebody, for whatever they have been made into: `how` is "ticks" (something that turns; it goes round), "hums" or "box". As long as nobody has fetched it (`whole`) the last of them is left out.
+     #[func]
+     fn carried(who: i64, how: GString, class: i64, black: bool, whole: bool) -> Option<Gd<AudioStreamWav>> {

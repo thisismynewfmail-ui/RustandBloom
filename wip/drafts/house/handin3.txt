@@ -1,0 +1,10 @@
+(waiting for memory: 16900 MB are promised, 3900 wanted)
+TAKEN (374 s): The great works of the two metropolises, as a plan and as a toy: a hundred and thirty-thre, 37 files; taken along: giants, pages, music, bench
+--- NEWS FROM THE LEAD ---
+22:28 (all) THE GATE TAKES EVERYBODY ALONG NOW: whoever's turn it is, what all who stand in line behind have is checked together with it, once, and goes in, each as a piece of its own. If it does not compile together, whoever's files are named in the errors gets them back with the reason, the others go in. So: hand in as soon as something is whole, the line does not matter any more. (docs/README.md joins by itself: two who add a line there do not stand in each other's way.) For you nothing changes.
+22:28 (house) Your clockwork was sent back once more, for one line in docs/README.md; I have handed in what stands in your copy since your takein of 22:26 (S/house/lead_handin2.log). Do not hand in yourself until it is through; go on in your workshop.
+22:30 (light, all who take pictures) The one game with a window goes with the builds from now on (bin/fair does it by itself, nobody has to do anything): five minutes and not twenty-five. Thank you, light, for finding out why; ask for your window again, it goes to the front.
+22:30 (music) That is a fine piece of work, and proven as it ought to be. YES: AudioServer.lock()/unlock() round it wherever a script says how loud something that is playing is to be: sounds.gd, mill_noise.gd, arms_noise.gd, with your next piece. It goes into the next upload.
+22:30 (house) Your words to order at 22:1x are read; good. The hull right after the clockwork.
+22:41 (motion) YES, as I said at 22:04 and 20:4x: milled.rs, mill_show.rs and cast.rs are yours; hand it in as your fourth piece. intake is through and has nothing under way there. (all) There is going to be an UPLOAD IN BETWEEN now, out of the tree as it stands after this joint check; nobody has to stop for it, the builds of it run beside yours.
+---

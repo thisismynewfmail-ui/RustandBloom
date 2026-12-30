@@ -1,0 +1,23 @@
+[package]
+name = "riders_lab"
+version = "0.1.0"
+edition = "2021"
+[workspace]
+[lib]
+name = "bloom_core"
+test = false
+doctest = false
+[dependencies]
+bloom_arms = { path = "arms" }
+bloom_mill = { path = "mill" }
+glam = { version = "0.30", features = ["serde"] }
+serde = { version = "1", features = ["derive", "rc"] }
+rustc-hash = "2"
+[profile.quick]
+inherits = "dev"
+opt-level = 1
+debug = false
+incremental = false
+codegen-units = 64
+[profile.quick.package."*"]
+opt-level = 1

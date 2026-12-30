@@ -1,0 +1,4 @@
+    Checking base v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/house/lab2/base)
+    Checking bloom_mill v0.1.0 (/tmp/claude-0/s/988394540130/scratchpad/house/lab2)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.10s
+[0] largest 321 MB, cpu 5.6 s, wall 13.2 s

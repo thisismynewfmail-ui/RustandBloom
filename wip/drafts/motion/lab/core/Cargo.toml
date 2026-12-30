@@ -1,0 +1,11 @@
+[package]
+name = "bloom_core"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+bloom_base = { path = "../base" }
+bloom_arms.workspace = true
+bloom_mill.workspace = true
+glam.workspace = true
+serde.workspace = true
+rustc-hash.workspace = true

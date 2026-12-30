@@ -1,0 +1,16 @@
+house 0 full false seed 1: sum 5345fc320167b19e state 836797271f708cc0 toks 2eeeb7578504874c jobs 1423
+house 0 full false seed 2: sum affc116b41c78f9f state 90b163f2f1d3f9ac toks ee2e70ba5b33a789 jobs 1171
+house 0 full false seed 3: sum d5fbf9bce8d62af5 state bf0bb8c8a5843b3c toks 2c416466cbdc6273 jobs 1518
+house 0 full true seed 1: sum 5dbb34535213cb0e state 20979641f9d2b331 toks 467cb2df8a6360ab jobs 3641
+house 0 full true seed 2: sum d226ca1e1e9c70fd state 77433ab685a719a6 toks f2e240e6b47f69f8 jobs 3581
+house 0 full true seed 3: sum 2884bdd6f45b85a4 state a3a1ad2e6bd94bbe toks e239f254e1ced191 jobs 3710
+house 1 full false seed 1: sum 16b7ba1019f201c1 state 6a894895fbccc685 toks f5c177ef04bba96f jobs 1364
+house 1 full false seed 2: sum 671ffdc3242566d2 state 9a07e10645fb7054 toks 81aa8e9a835c1dbb jobs 1231
+house 1 full false seed 3: sum 4b22541f1e535b83 state b372281ce05039a4 toks e50ad7a7991d0235 jobs 1484
+house 1 full true seed 1: sum f237b1548e2fab1d state 6a2c898fc54d5195 toks 15cec759a1689ef9 jobs 3777
+house 1 full true seed 2: sum 860b91ff8bb1faf7 state 9c488b5d77b2cf2f toks 8bf6c43ce8458e44 jobs 3646
+house 1 full true seed 3: sum 65bec1ac46ba1b0f state dcb11b8d822ed8c3 toks dd6774e81a1f2b7d jobs 3769
+
+real	0m23.453s
+user	0m8.701s
+sys	0m0.078s

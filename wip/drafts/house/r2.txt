@@ -1,0 +1,2 @@
+133 stations, 500 ways, 225 switches
+seed 1: sum 24e2993ed995402e, 21476 jobs, 178.9 s

@@ -1,0 +1,9 @@
+# The black house: somebody looks for one, somebody is after one, and one gets out: two minutes
+0 hall=wheels hangs=8
+20 hall=necks hangs=7
+32 seen=0.8
+48 hall=nave seen=0.9 hangs=4
+58 hunted=1 seen=1
+82 hunted=0 seen=0.0 hall=alley hangs=0 alone=20
+92 hall=street far=6 alone=0
+94 has=out

@@ -1,0 +1,5 @@
+head: cannot open '/tmp/claude-0/s/988394540130/scratchpad/tb/train/house.back' for reading: No such file or directory
+there is nothing in it that the shared tree does not have
+--- NEWS FROM THE LEAD ---
+22:58 (light) Your check stood behind a build of the library; I have ended it and handed the same in again for you, together with all who stand in line (S/light/lead_handin.log). You need do nothing.
+---
