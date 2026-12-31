@@ -46,7 +46,7 @@ fn sheet(s: &Society, n: &bloom_core::life::board::Notice) -> VarDictionary {
     vdict! {
         "id" => n.id as i64, "terms" => n.terms(s).as_str(), "text" => n.text.as_str(), "pay" => n.pay, "by" => s.p(n.by).name().as_str(), "who" => n.by as i64, "taken" => n.taker != 0, "mine" => me,
         "town" => s.land.history.places[n.town as usize].name.as_str(), "ready" => ready && !matches!(n.task, Task::Deliver { .. }), "days" => ((n.until - s.clock.t) / bloom_core::time::DAY) as f32,
-        "kind" => match n.task { Task::Fetch { .. } => "fetch", Task::Deliver { .. } => "letter", Task::Hunt { .. } => "hunt", Task::Rescue { .. } => "rescue", Task::Scout { .. } => "scout", Task::Work { .. } => "work", Task::Favour => "favour", Task::Return { .. } => "rescue" },
+        "kind" => match n.task { Task::Fetch { .. } => "fetch", Task::Deliver { .. } => "letter", Task::Hunt { .. } => "hunt", Task::Rescue { .. } => "rescue", Task::Scout { .. } => "scout", Task::Work { .. } => "work", Task::Favour => "favour", Task::Return { .. } => "rescue", Task::Sale { .. } => "sale" },
         "asked" => n.by == PLAYER,
     }
 }
@@ -69,10 +69,11 @@ impl BloomWorld {
             return;
         }
         let mut r = st.rng.fork("answer");
-        let up = st.brain.up();
+        // (it finds words for everybody, if it has been told to; and for whoever has it for a mind in any case)
+        let up = st.brain.speaks_for(p.with);
         match (c, words) {
             // their own mind answers, and decides
-            (Some(c), _) if up && st.brain.whole && !fixed(c.ask) => {
+            (Some(c), _) if up && st.brain.agents.on(p.with) && !fixed(c.ask) => {
                 p.said.push((true, c.text));
                 p.used.push(c.ask);
                 st.ask_mind(p, None);
@@ -125,12 +126,13 @@ impl BloomWorld {
 
 #[godot_api(secondary)]
 impl BloomWorld {
-    /// Whom to ask, how, and how far to let it go.
+    /// Whom to ask, how, and how far to let it go: whether it finds words for people (`on`), and whether it is asked before councils and companies decide things (`all`).
+    /// Whose mind it is altogether is another matter, and is switched for each of them (`true_llm`).
     #[func]
     fn mind_set(&self, d: VarDictionary) {
         let yes = |k: &str| d.get(k).and_then(|v| v.try_to::<bool>().ok()).unwrap_or(false);
-        let (on, whole, to) = (yes("on"), yes("all"), dial(&d));
-        self.stage(|st| st.brain.set(on, whole, to));
+        let (on, counsel, to) = (yes("on"), yes("all"), dial(&d));
+        self.stage(|st| st.brain.set(on, counsel, to));
     }
 
     /// How it is getting on.
@@ -148,7 +150,7 @@ impl BloomWorld {
                 vdict! { "about" => v.about.as_str(), "who" => if v.who > 0 { s.p(v.who).given.as_str() } else { "" }, "said" => v.said.as_str(), "done" => v.done.as_str(), "ways" => &ways, "ago" => (s.clock.t - v.t) as f32 }.to_variant()
             }).collect();
             let open: PackedStringArray = s.ear.asked.iter().map(|q| GString::from(&q.about)).collect::<Vec<_>>().into();
-            vdict! { "on" => b.on, "all" => b.whole, "up" => b.up(), "busy" => busy as i64, "queued" => queued as i64, "quiet" => b.quiet, "in" => b.used.0 as i64, "out" => b.used.1 as i64, "log" => &log, "asked" => &asked, "open" => &open, "trouble" => trouble.unwrap_or_default().as_str() }
+            vdict! { "on" => b.on, "all" => b.counsel, "minds" => b.agents.all.values().filter(|a| a.conf.on && a.mind.ended.is_none()).count() as i64, "up" => b.awake(), "busy" => busy as i64, "queued" => queued as i64, "quiet" => b.quiet, "in" => b.used.0 as i64, "out" => b.used.1 as i64, "log" => &log, "asked" => &asked, "open" => &open, "trouble" => trouble.unwrap_or_default().as_str() }
         })
         .unwrap_or_default()
     }
@@ -164,7 +166,7 @@ impl BloomWorld {
         }
         // plain words for things the world already knows how to do
         let c = self.stage(|st| {
-            let only = !st.brain.up();
+            let only = !st.brain.speaks_for(p.with);
             p.plainly(&st.soc, &w).filter(|c| only || fixed(c.ask)).map(|c| Choice { text: w.clone(), ..c })
         }).flatten();
         self.put(&mut p, c, Some(w));
@@ -301,8 +303,10 @@ impl BloomWorld {
             st.messages.push(Message { with: id, mine: true, text: w.clone(), when: now, read: true });
             let you = bloom_core::llm::prompt::called(&st.soc, id, PLAYER);
             st.soc.p_mut(id).note(now, format!("{you} sent me a message: \"{w}\""), 0.5, vec![PLAYER]);
-            if st.brain.whole && st.brain.up() {
-                st.brain.stir(id);
+            if st.brain.agents.on(id) && st.brain.awake() {
+                // (it has reached them, and it is for them to say what they make of it)
+                st.words_pass(PLAYER, id, &w, 0.4, None, bloom_core::llm::agent::Via::Wire);
+                st.brain.stir(id, &format!("{you} has written to you over the handset: \"{w}\" What you say to them reaches them the same way."));
             } else {
                 // without a model behind them they still answer, in their fashion
                 let mut r = st.rng.fork("text");

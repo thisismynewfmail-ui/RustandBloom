@@ -63,7 +63,7 @@ pub struct ArmLine { pub x: f32, pub shoulder: Vec3, pub elbow: Vec3, pub wrist:
 pub struct LegLine { pub x: f32, pub hip: Vec3, pub knee: Vec3, pub ankle: Vec3, pub sole: f32, pub foot: f32, pub wide: f32, pub bones: [B; 4] }
 
 /// What of it is out of sight under something worn.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Clad {
     pub chest: bool,
     pub hips: bool,
@@ -73,6 +73,8 @@ pub struct Clad {
     pub shoes: bool,
     pub gloves: bool,
     pub hat: bool,
+    /// how far down that comes over the forehead, in thirteenths of the head; nought, with nothing there
+    pub rim: f32,
     pub face: bool,
     /// what it has before its eyes, for those whose eyes are not where a person's are: 0 nothing, 1 square glasses, 2 round
     /// ones, 3 dark ones, 4 a single one on a cord

@@ -14,6 +14,7 @@
 | `dash.rs` | what the instruments at the edges go by: where one is and what one is there, the weather's picture, whose faces can be seen, the small map; the bag put in order; travelling |
 | `gard.rs`, `lid.rs` | F6 and F7; and the roofs, taken off for F6 |
 | `ask.rs`, `mind.rs` | everything screens ask; the board, the handset, the language model's page |
+| `agents.rs` | True LLM Mode, and looking out of somebody's eyes: the switch, where those eyes are in this picture, and what stands on the glass before them: [whose mind is a model's](true-minds.md) |
 | `cast.rs`, `rig.rs` | people on screen |
 | `parts.rs`, `palms.rs` | pieces of androids, wherever they lie, hang or are carried; and whoever is between the player's own hands: [androids on the screen](androids-on-screen.md) |
 | `iron.rs`, `herd.rs`, `marks.rs` | chains; animals and machines; smoke and signs |

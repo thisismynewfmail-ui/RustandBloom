@@ -90,11 +90,11 @@ Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep
 
 A part of the drill at a time: `drill=map`, or several with commas (`keys`, `consoles`, `edges`, `lines`, `frames`, `pack`, `plenty`, `menu`,
 `iron`, `jar`, `wings`, `words`, `aloud`, `things`, `wreck`, `rides`, `rod`, `wheels`, `switches`, `gardener`, `glass`, `papers`, `town`, `lost`,
-`air`, `map`, `arrivals`, `afar`, `gun`, `bench`, `arms`, `blaze`, `droids`, `heads`, `works`, `workbench`, `palms`, `limbs`, `pegs`, `heads_up`, `cell`, `keep`).
+`air`, `map`, `arrivals`, `afar`, `gun`, `bench`, `arms`, `blaze`, `droids`, `heads`, `works`, `workbench`, `palms`, `limbs`, `pegs`, `heads_up`, `cell`, `minds`, `eyes`, `keep`).
 Three sets of it are only gone through if one asks for them, with `culture=2` or `3`, for each is a day out: down in a [scrap works](systems/scrap-works.md) with one's bare hands (`mill_line`, `mill_cups`, `mill_limbs`, `mill_feet`, `mill_cubes`,
 `mill_sold`, `mill_seams`) and at its desks and counters (`mill_door`, `mill_map`, `mill_keeper`, `mill_scales`, `mill_levers`, `mill_shelves`, `mill_wall`, `mill_follow`, `mill_keys`, `mill_pads`, `mill_odd`), and in its cage (`house_cage`); and about the
 towns, to everything that [runs on somebody's head](systems/machines-with-heads.md) (`attended`, `attended_far`, `attended_by`, `attended_day`, `attended_cost`, `attended_album`).
-Everything that asks a language model can be tried without one: `tools/stand_in.py`, see [the language model](systems/language-model.md).
+Everything that asks a language model can be tried without one: `tools/stand_in.py`, see [the language model](systems/language-model.md); and [somebody whose mind it is](systems/true-minds.md) as well (`drill=minds,eyes`, and `drill=minds_album` in a window).
 
 ## Budgets
 
@@ -165,7 +165,7 @@ too. It takes some minutes and ends with `drilled: 0 failed`. With `drill=map,ja
 it gets stuck, it says where. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is where
 things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`** (what there is to try
 about weapons is in `godot/scripts/drill_arms.gd`, about the page with everything there is in `godot/scripts/drill_plenty.gd`, about androids in `godot/scripts/drill_droids.gd` and `godot/scripts/drill_palms.gd`, about scrap works in `godot/scripts/drill_mill.gd`, `godot/scripts/drill_desks.gd` and
-`godot/scripts/drill_house.gd`, about machines with heads in `godot/scripts/drill_attended.gd`), and spoil what you have added once, to see that the line notices.
+`godot/scripts/drill_house.gd`, about machines with heads in `godot/scripts/drill_attended.gd`, about True LLM Mode and looking out of somebody's eyes in `godot/scripts/drill_minds.gd`), and spoil what you have added once, to see that the line notices.
 
 The pointer cannot be seen without a screen. To have that looked at as well:
 
@@ -180,7 +180,7 @@ godot --headless --path godot -- play soak=200 seed=5
 ```
 
 presses everything at random for 200 seconds, and saves, leaves and comes back once a minute. It puts people
-on chains and in capsules, walls them in, and throws the gardener's switches. It should end without an error
+on chains and in capsules, walls them in, throws the gardener's switches, gives them a model for a mind and takes it away again, and looks out of their eyes while they are carried off or die. It should end without an error
 in the output, and every line after *going back in* should say `same` (now and then the bag holds one thing more: it lay
 at the player's feet, and the world goes on while it is written down). Run it for three peoples after changing
 anything the player can touch, and teach it (`godot/scripts/soak.gd`) to use what you have added.

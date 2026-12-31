@@ -253,7 +253,7 @@ fn place(s: &Society, by: Id, name: &str) -> Option<(u16, u16)> {
 }
 
 /// An item by name, near enough.
-fn thing(name: &str) -> Option<u16> {
+pub(super) fn thing(name: &str) -> Option<u16> {
     let t = name.trim().trim_start_matches("a ").trim_start_matches("an ").trim_start_matches("some ").to_lowercase();
     item::by_name(&t).or_else(|| t.strip_suffix('s').and_then(item::by_name)).or_else(|| item::by_name(&format!("loaf of {t}"))).or_else(|| if t.len() < 4 { None } else { item::all().find(|i| { let n = item::def(*i).name; n.contains(&t) || t.contains(n) && n.len() > 3 }) })
 }
@@ -298,6 +298,7 @@ impl Stage {
                 }
             }
         } else if both(self) {
+            self.words_pass(from, to, words, 0.3, None, super::agent::Via::Wire);
             if to == PLAYER {
                 self.messages.push(Message { with: from, mine: false, text: words.into(), when: now, read: false });
                 let n = self.soc.p(from).given.clone();
@@ -310,7 +311,7 @@ impl Stage {
         if to != PLAYER {
             let n = prompt::called(&self.soc, to, from);
             self.soc.p_mut(to).note(now, format!("{n} said to me: \"{words}\""), 0.35, vec![from]);
-            self.brain.stir(to);
+            self.brain.stir(to, &format!("{n} has spoken to you: \"{words}\""));
         }
         Ok(())
     }

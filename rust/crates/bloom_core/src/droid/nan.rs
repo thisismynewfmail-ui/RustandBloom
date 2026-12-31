@@ -484,10 +484,18 @@ fn head(k: &mut Kit, a: &Art) {
         let n = (a.lashes as usize + (k.cast.lash > 1.0) as usize).min(6);
         let (cx, cy) = on_plate(EYE.0, EYE.1);
         let grow = 1.14 + 0.10 * k.cast.lash.clamp(-1.5, 2.0);
+        // (the edge of a hat bends them back)
+        let top = if k.clad.rim > 0.0 { 12.85 - k.clad.rim } else { f32::MAX };
         for side in [1.0f32, -1.0] {
             for (f, t) in &LASH[..n] {
                 let at = |v: [f32; 2], g: f32| Vec3::new(side * (cx.abs() + f[0] + (v[0] - f[0]) * g), cy + 0.25 + f[1] + (v[1] - f[1]) * g, 0.0);
-                let (p, q) = (at(*f, 0.0), at(*t, grow));
+                let (p, mut q) = (at(*f, 0.0), at(*t, grow));
+                if p.y > top - 0.1 {
+                    continue;
+                }
+                if q.y > top {
+                    q = p + (q - p) * ((top - p.y) / (q.y - p.y));
+                }
                 let (p, q) = (k.head(p.x, p.y, PLATE - 0.02), k.head(q.x, q.y, PLATE - 0.75));
                 k.plate((p + q) * 0.5, Vec3::new(0.24 * hk, (p - q).length(), 0.18 * hk), facing(q - p, Vec3::NEG_Z), Dab::Black, h);
             }

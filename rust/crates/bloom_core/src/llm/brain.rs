@@ -4,14 +4,18 @@
 //! Nobody in the world ever waits. A question goes out, life carries on, and the answer
 //! is acted on whenever it comes; if it never comes, people speak and decide as they
 //! would have without it.
+//!
+//! Three things can be asked of it, and each is switched by itself. It finds words for everybody (`Brain::on`). It is asked before things are decided
+//! that concern a whole place (`Brain::counsel`, `counsel.rs`). And it is somebody's mind: one person's at a time, those for whom it has been switched on
+//! (`Brain::agents`, `agent/`), and nobody else's.
 
+use super::agent::cycle::Ask;
+use super::agent::Roster;
 use super::clockwork;
 use super::prompt;
 use super::quill::Library;
 use super::tools;
 use super::wire::{self, Dial, Reply, Tool, Turn, Who};
-use crate::life::beast;
-use crate::life::live::React;
 use crate::life::person::{Id, *};
 use crate::life::stage::Stage;
 use crate::life::talk::Parley;
@@ -29,8 +33,8 @@ pub enum Aim {
     Talk,
     /// two people within earshot
     Chat { with: Id },
-    /// somebody alone with their thoughts
-    Think,
+    /// something that is asked of somebody whose mind it is (`agent`)
+    Agent(Ask),
     /// what to carry away from a conversation
     Reflect { with: Id },
     Write { key: (u32, u16) },
@@ -42,15 +46,24 @@ pub enum Aim {
     Muse,
 }
 
+/// At what length and how freely something is to be answered, and by which model, if not by the usual one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct How {
+    pub most: u32,
+    pub temp: f32,
+    pub model: String,
+}
+
 #[derive(Clone)]
-struct Job {
+pub struct Job {
     id: u64,
-    aim: Aim,
-    who: Id,
-    turns: Vec<Turn>,
-    kit: Vec<&'static Tool>,
-    round: u8,
-    since: Instant,
+    pub aim: Aim,
+    pub who: Id,
+    pub turns: Vec<Turn>,
+    pub kit: Vec<&'static Tool>,
+    pub round: u8,
+    pub since: Instant,
+    pub how: Option<How>,
 }
 
 /// The threads, and what passes between them and the world.
@@ -88,6 +101,12 @@ impl Pool {
             let d = self.dial.read().clone();
             let secs = if matches!(job.aim, Aim::Talk | Aim::Muse) { 90 } else { 180 };
             let mut d = d;
+            if let Some(h) = &job.how {
+                (d.most, d.temp) = (h.most, h.temp);
+                if !h.model.trim().is_empty() {
+                    d.model = h.model.trim().to_string();
+                }
+            }
             if matches!(job.aim, Aim::Write { .. }) {
                 // (two pages of a book are more than anybody says in one breath)
                 d.most = d.most.max(900).min(d.context / 3);
@@ -143,17 +162,17 @@ pub struct Trace {
 #[derive(Default)]
 pub struct Brain {
     pool: Option<Arc<Pool>>,
-    /// speaks for people
+    /// whom to ask, whether anybody is asked just now or not
+    asks: Option<Dial>,
+    /// finds the words for everybody
     pub on: bool,
-    /// and decides for them
-    pub whole: bool,
+    /// is asked before something is decided for a whole place
+    pub counsel: bool,
+    /// and those whose whole mind it is, each of them by themselves
+    pub agents: Roster,
     next: u64,
     /// answers still to come, and what for
     waiting: FxHashMap<u64, (Aim, Id)>,
-    /// people who have something to answer to
-    stirred: VecDeque<Id>,
-    /// when each last had a thought of their own
-    last: FxHashMap<Id, f64>,
     /// conversations wanted by pairs who have just begun one
     pairs: Vec<(Id, Id)>,
     /// what two people are going to say to one another
@@ -191,17 +210,20 @@ impl Drop for Brain {
 const TOOLSMITH: &str = "You act by calling tools; saying that you do a thing does not do it. If you hand something over, sell, pay, promise, follow, strike or leave, call the tool for it. You may call several. If something matters, remember it.";
 
 impl Brain {
-    /// Switch it on or off, and tell it whom to ask.
-    pub fn set(&mut self, on: bool, whole: bool, dial: Dial) {
-        (self.on, self.whole) = (on || whole, whole);
+    /// Switch it on or off, and tell it whom to ask. (Those whose mind it is are switched by themselves: `Stage::awaken`.)
+    pub fn set(&mut self, on: bool, counsel: bool, dial: Dial) {
+        (self.on, self.counsel) = (on || counsel, counsel);
+        self.asks = Some(dial.clone());
         let same = self.pool.as_ref().is_some_and(|p| p.dial.read().abreast == dial.abreast);
-        if self.on && !same {
+        if (self.on || self.agents.any()) && !same {
             if let Some(p) = self.pool.take() {
                 p.open.store(false, Relaxed);
                 p.bell.notify_all();
             }
             self.pool = Some(Pool::start(dial));
             self.waiting.clear();
+            // (whoever was waiting for an answer from those threads will not get one)
+            self.agents.all.values_mut().for_each(|a| a.now.asked = None);
         } else if let Some(p) = &self.pool {
             if *p.dial.read() != dial {
                 (self.quiet, self.fails) = (0.0, 0);
@@ -210,8 +232,13 @@ impl Brain {
         }
         if !self.on {
             if let Some(p) = &self.pool {
-                // (what nobody has heard yet has not been asked: nobody waits for an answer to it, and it can be asked another time)
-                for j in p.queue.lock().drain(..) {
+                // (what nobody has heard yet has not been asked: nobody waits for an answer to it, and it can be asked another time.
+                // Those whose mind it is go on thinking: that is another matter)
+                let mut q = p.queue.lock();
+                let (keep, gone): (VecDeque<Job>, VecDeque<Job>) = q.drain(..).partition(|j| matches!(j.aim, Aim::Agent(_)));
+                *q = keep;
+                drop(q);
+                for j in gone {
                     self.waiting.remove(&j.id);
                     match j.aim {
                         Aim::Write { key } => { self.asked.remove(&key); }
@@ -220,32 +247,80 @@ impl Brain {
                     }
                 }
             }
-            self.stirred.clear();
-            self.pairs.clear();
+            self.pairs.retain(|p| self.agents.on(p.0) || self.agents.on(p.1));
         }
     }
-    /// Is anybody there to ask?
+    /// Is anybody there to find words for everybody?
     pub fn up(&self) -> bool {
-        self.on && self.pool.is_some() && self.quiet <= 0.0
+        self.on && self.awake()
+    }
+    /// Is anybody there to ask at all?
+    pub fn awake(&self) -> bool {
+        self.pool.is_some() && self.quiet <= 0.0
+    }
+    /// Does it speak for this one: because it does for everybody, or because it is their mind?
+    pub fn speaks_for(&self, who: Id) -> bool {
+        self.awake() && (self.on || self.agents.on(who))
+    }
+    /// Somebody has it for a mind who had not: then there have to be threads to wait on it.
+    pub fn rouse(&mut self) {
+        if self.pool.is_none() && self.agents.any() {
+            self.pool = Some(Pool::start(self.asks.clone().unwrap_or_default()));
+        }
+    }
+    /// How it is asked, as it stands in Settings.
+    pub fn dial(&self) -> Option<Dial> {
+        self.pool.as_ref().map(|p| p.dial.read().clone())
+    }
+    /// Is a thread free for somebody's thoughts? One is kept for whoever the player is speaking with, for as long as there is more than one.
+    pub(super) fn room_for_thought(&self) -> bool {
+        let (busy, queued) = self.load();
+        let all = self.pool.as_ref().map_or(0, |p| p.dial.read().abreast.clamp(1, 8) as usize);
+        busy + queued + (self.talking() as usize).min(all.saturating_sub(1)) < all
+    }
+    fn asked_of(&self, f: impl Fn(&Ask, Id) -> bool) -> bool {
+        self.waiting.values().any(|w| matches!(&w.0, Aim::Agent(a) if f(a, w.1)))
+    }
+    /// Is somebody who has no such mind looking for something to say back?
+    pub(super) fn voicing(&self, of: Id) -> bool {
+        self.asked_of(|a, _| *a == Ask::Voice(of))
+    }
+    /// Is this one looking for words of their own?
+    pub(super) fn wording(&self, id: Id) -> bool {
+        self.asked_of(|a, w| w == id && matches!(a, Ask::Words(..)))
+    }
+    pub(super) fn folding(&self, id: Id) -> bool {
+        self.asked_of(|a, w| w == id && matches!(a, Ask::Fold(_)))
+    }
+    /// Nobody waits any longer for what this one was asked.
+    pub(super) fn forget_asking(&mut self, id: Id) {
+        self.waiting.retain(|_, w| !(w.1 == id && matches!(w.0, Aim::Agent(_))));
+        if let Some(p) = &self.pool {
+            p.queue.lock().retain(|j| !(j.who == id && matches!(j.aim, Aim::Agent(_))));
+        }
+        if let Some(a) = self.agents.get_mut(id) {
+            a.now.asked = None;
+        }
     }
     /// How many are being thought about now, and how many wait.
     pub fn load(&self) -> (usize, usize) {
         self.pool.as_ref().map_or((0, 0), |p| (p.busy.load(Relaxed), p.queue.lock().len()))
     }
-    /// Something has happened to somebody that they ought to think about.
-    pub fn stir(&mut self, who: Id) {
-        if self.whole && who > PLAYER && !self.stirred.contains(&who) {
-            self.stirred.push_back(who);
-            if self.stirred.len() > 40 {
-                self.stirred.pop_front();
-            }
+    /// Something has happened to somebody that they ought to think about: if they have this for a mind.
+    pub fn stir(&mut self, who: Id, why: &str) {
+        if let Some(a) = self.agents.get_mut(who).filter(|a| a.conf.on) {
+            a.stir(0.7, why);
         }
     }
-    /// Two people have stopped to talk where the player might hear.
+    /// Two people have stopped to talk where the player might hear; or one of them has this for a mind, and then it does not matter who hears.
     pub fn overhear(&mut self, a: Id, b: Id) {
-        if self.up() && self.pairs.len() < 4 {
+        if self.awake() && (self.on || self.agents.on(a) || self.agents.on(b)) && self.pairs.len() < 4 && !self.pairs.contains(&(a, b)) {
             self.pairs.push((a, b));
         }
+    }
+    /// Have the two of them stopped to talk, and is somebody finding out what about?
+    pub fn is_finding_out(&self, a: Id, b: Id) -> bool {
+        self.pairs.contains(&(a, b)) || self.waiting.values().any(|w| w.1 == a && w.0 == Aim::Chat { with: b })
     }
     pub fn talking(&self) -> bool {
         self.waiting.values().any(|w| w.0 == Aim::Talk)
@@ -261,18 +336,26 @@ impl Brain {
     }
 
     pub(super) fn send(&mut self, aim: Aim, who: Id, turns: Vec<Turn>, kit: Vec<&'static Tool>, round: u8, since: Instant) {
+        self.send_as(aim, who, turns, kit, round, since, None);
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn send_as(&mut self, aim: Aim, who: Id, turns: Vec<Turn>, kit: Vec<&'static Tool>, round: u8, since: Instant, how: Option<How>) {
         let Some(p) = &self.pool else { return };
         self.next += 1;
-        let j = Job { id: self.next, aim: aim.clone(), who, turns, kit, round, since };
+        let j = Job { id: self.next, aim: aim.clone(), who, turns, kit, round, since, how };
         self.waiting.insert(j.id, (aim.clone(), who));
         let mut q = p.queue.lock();
         // the player is never kept waiting behind somebody's daydream
-        if matches!(aim, Aim::Talk | Aim::Muse) { q.push_front(j) } else { q.push_back(j) }
+        // (and whoever stands before somebody and waits for a word goes before whoever is only thinking)
+        if matches!(aim, Aim::Talk | Aim::Muse) { q.push_front(j) } else if matches!(aim, Aim::Agent(Ask::Answer(_) | Ask::Voice(_) | Ask::Words(..))) {
+            let k = q.iter().position(|o| !matches!(o.aim, Aim::Talk | Aim::Muse | Aim::Agent(Ask::Answer(_) | Ask::Voice(_) | Ask::Words(..)))).unwrap_or(q.len());
+            q.insert(k, j);
+        } else { q.push_back(j) }
         p.bell.notify_one();
     }
 
     fn note_down(&mut self, j: &Job, r: &Result<Reply, String>, name: &str) {
-        let what = match &j.aim { Aim::Talk => format!("{name}, to you"), Aim::Chat { .. } => format!("{name}, overheard"), Aim::Think => format!("{name}, thinking"), Aim::Reflect { .. } => format!("{name}, looking back"), Aim::Write { .. } => if j.who > PLAYER { format!("{name}, writing") } else { "something written".into() }, Aim::Sign { of } => format!("what stands over {}", if of.len() == 1 { "a door".to_string() } else { format!("{} doors", of.len()) }), Aim::Counsel { .. } => format!("{name}, asked what to do"), Aim::Muse => format!("{name}, to themselves") };
+        let what = match &j.aim { Aim::Talk => format!("{name}, to you"), Aim::Chat { .. } => format!("{name}, overheard"), Aim::Agent(a) => format!("{name} {}", a.name()), Aim::Reflect { .. } => format!("{name}, looking back"), Aim::Write { .. } => if j.who > PLAYER { format!("{name}, writing") } else { "something written".into() }, Aim::Sign { of } => format!("what stands over {}", if of.len() == 1 { "a door".to_string() } else { format!("{} doors", of.len()) }), Aim::Counsel { .. } => format!("{name}, asked what to do"), Aim::Muse => format!("{name}, to themselves") };
         let (came, used) = match r {
             Ok(r) => {
                 let mut v: Vec<String> = r.calls.iter().map(|c| format!("{}({})", c.name, c.args.as_object().map_or(String::new(), |m| m.values().map(|v| v.as_str().map_or(v.to_string(), str::to_string)).collect::<Vec<_>>().join(", ")))).collect();
@@ -291,7 +374,7 @@ impl Brain {
 }
 
 /// Strip what a model puts round the words it was asked for.
-fn clean(t: &str, name: &str) -> String {
+pub(super) fn clean(t: &str, name: &str) -> String {
     let mut s = t.trim().to_string();
     for pre in [format!("{name}:"), format!("**{name}:**"), format!("**{name}**:")] {
         if let Some(r) = s.strip_prefix(&pre) {
@@ -336,21 +419,23 @@ impl Stage {
     /// Called every step: take in answers, send out questions.
     pub fn ponder(&mut self, dt: f32) {
         // whoever has something to decide only waits if there is somebody to wait for
-        self.soc.ear.open = self.brain.whole && self.brain.up();
-        if !self.brain.on {
+        self.soc.ear.open = self.brain.counsel && self.brain.up();
+        let any = self.brain.on || self.brain.agents.any();
+        if any {
+            self.brain.quiet = (self.brain.quiet - dt).max(0.0);
+            self.brain.t -= dt;
+            self.brain.reading -= dt;
+            self.gather_answers();
+        }
+        // ---- those whose mind it is; and they go on whether anybody answers or not
+        self.think_along(dt);
+        if !any || self.brain.t > 0.0 {
             return;
         }
-        self.brain.quiet = (self.brain.quiet - dt).max(0.0);
-        self.brain.t -= dt;
-        self.brain.reading -= dt;
-        self.gather_answers();
-        if self.brain.t > 0.0 {
-            return;
-        }
-        if !self.brain.signs.is_empty() {
+        if self.brain.on && !self.brain.signs.is_empty() {
             self.hang_out();
         }
-        if !self.brain.up() || self.brain.talking() || self.you.in_talk {
+        if !self.brain.awake() || self.brain.talking() || self.you.in_talk {
             return;
         }
         self.brain.t = 0.25;
@@ -361,15 +446,19 @@ impl Stage {
         }
         // ---- people talking within earshot
         if let Some((a, b)) = self.brain.pairs.pop() {
-            let close = |i: Id| self.get(i).is_some_and(|l| (l.pos - self.you.pos).length() < 15.0 && l.chat.is_some());
+            let own = self.brain.agents.on(a) || self.brain.agents.on(b);
+            let close = |i: Id| self.get(i).is_some_and(|l| (own || (l.pos - self.you.pos).length() < 15.0) && l.chat.is_some());
             if close(a) && close(b) && !self.brain.scripts.contains_key(&(a, b)) {
                 let t = self.chat_turns(a, b);
                 self.brain.send(Aim::Chat { with: b }, a, t, vec![], 0, Instant::now());
             }
             return;
         }
+        if !self.brain.on {
+            return;
+        }
         // ---- somebody has to decide something tonight
-        if self.brain.whole && self.put_question() {
+        if self.brain.counsel && self.put_question() {
             return;
         }
         // ---- something lies about that is going to be read
@@ -378,18 +467,6 @@ impl Stage {
             self.brain.doors_first = !self.brain.doors_first;
             let asked = if self.brain.doors_first { self.ask_names() || self.look_ahead() } else { self.look_ahead() || self.ask_names() };
             self.brain.reading = if asked { 2.5 } else { 1.0 };
-            if busy + 1 >= most {
-                return;
-            }
-        }
-        if self.brain.whole {
-            if let Some(who) = self.next_mind() {
-                let now = self.soc.clock.t;
-                self.brain.last.insert(who, now);
-                let k = self.tools_for(who, false, true);
-                let t = self.think_turns(who, &k);
-                self.brain.send(Aim::Think, who, t, k, 0, Instant::now());
-            }
         }
     }
 
@@ -415,6 +492,7 @@ impl Stage {
                         Aim::Write { key } => { self.brain.asked.remove(key); }
                         Aim::Sign { of } => of.iter().for_each(|d| { self.brain.tried.remove(d); }),
                         Aim::Counsel { on } => self.take_counsel(*on, None),
+                        Aim::Agent(a) => self.no_answer(j.who, a),
                         _ => {}
                     }
                 }
@@ -433,43 +511,6 @@ impl Stage {
                 self.digest(j, r);
             }
         }
-    }
-
-    /// Whose turn it is to think: whoever has cause, then whoever is nearest and has gone
-    /// longest without, and now and then somebody far away.
-    fn next_mind(&mut self) -> Option<Id> {
-        let now = self.soc.clock.t;
-        let fit = |st: &Stage, i: Id| i > PLAYER && i < beast::BEAST0 && st.soc.p(i).alive() && st.soc.p(i).body.conscious() && st.soc.p(i).age(&st.soc.clock) > 6.0;
-        while let Some(i) = self.brain.stirred.pop_front() {
-            if fit(self, i) {
-                return Some(i);
-            }
-        }
-        let me = self.you.pos;
-        let mut best: Option<(f32, Id)> = None;
-        for a in self.live.iter().flatten() {
-            if !fit(self, a.id) || a.react.urgent() || a.busy_with_you || a.posed || self.soc.errands[a.id as usize].as_ref().is_some_and(|e| e.goal == crate::life::mind::Goal::Sleep) {
-                continue;
-            }
-            let since = self.brain.last.get(&a.id).map_or(600.0, |t| now - t) as f32;
-            if since < 40.0 {
-                continue;
-            }
-            let k = since.min(600.0) / 60.0 - (a.pos - me).length() / 14.0 + if self.soc.p(a.id).follows == PLAYER { 3.0 } else { 0.0 };
-            if best.is_none_or(|b| k > b.0) {
-                best = Some((k, a.id));
-            }
-        }
-        if let Some((_, i)) = best.filter(|_| !self.rng.chance(0.2)) {
-            return Some(i);
-        }
-        // elsewhere: the powerful, the restless and the player's acquaintances first
-        let n = self.soc.people.len();
-        let some: Vec<Id> = (0..40).map(|_| self.rng.below(n) as Id).collect();
-        some.into_iter().filter(|i| fit(self, *i) && !self.at.contains_key(i)).max_by_key(|i| {
-            let q = self.soc.p(*i);
-            matches!(q.role, Role::Mayor | Role::Ruler | Role::Captain | Role::Explorer | Role::Trader) as u32 * 2 + q.tie(PLAYER).is_some() as u32 * 3 + q.has_tag("adventurous") as u32
-        })
     }
 
     // ------------------------------------------------------------- what is asked
@@ -504,26 +545,17 @@ impl Stage {
         tools::handy(tools::kit(self, who, you, whole), d.context.saturating_sub(d.most) as usize * 7 / 4)
     }
 
-    fn think_turns(&self, who: Id, kit: &[&'static Tool]) -> Vec<Turn> {
-        let near: Vec<Id> = self.get(who).map(|a| self.near(a.pos, 12.0).filter(|x| x.id != who && x.id < beast::BEAST0).map(|x| x.id).collect()).unwrap_or_default();
-        let mut sys = self.mind(who, &near, &self.soc.p(who).dream, 14);
-        sys.say(0, format!("\n\n{TOOLSMITH}"));
-        let sys = sys.fit(self.space(kit, 900));
-        let offers = self.soc.notices.iter().filter(|n| n.to == who && n.taker == 0).map(|n| format!(" {} asks you: \"{}\" ({:.0} coins; take_work {} to agree).", self.soc.p(n.by).name(), n.text, n.pay, n.id)).collect::<String>();
-        vec![
-            Turn::new(Who::System, sys),
-            Turn::new(Who::User, format!("You have a moment to yourself.{offers} Think of what you need, whom you owe, what you were promised, what you want out of this life, and decide what to do next. Call the tools that do it: a plan of two or three steps is better than one. When you are done, say in one plain sentence what is on your mind.")),
-        ]
-    }
-
-    pub(super) fn talk_turns(&self, t: &Parley, decided: Option<&str>, kit: &[&'static Tool]) -> Vec<Turn> {
-        let s = &self.soc;
+    pub(super) fn talk_turns(&mut self, t: &Parley, decided: Option<&str>, kit: &[&'static Tool]) -> Vec<Turn> {
         let who = t.with;
         let last = t.said.iter().rev().find(|x| x.0).map_or("", |x| x.1.as_str());
+        let own = self.brain.agents.on(who);
+        // (whoever has this for a mind comes to it with all of theirs: `agent::sheet`)
+        let whole = if own { self.brain.dial().map(|d| { let talk = t.said.iter().rev().take(8).map(|x| x.1.len() + 40).sum::<usize>() + 1500; self.sheet_for_talk(who, last, &d, kit.iter().map(|t| t.size()).sum(), talk) }) } else { None };
+        let s = &self.soc;
         let you = prompt::called(s, who, PLAYER);
         let me = s.p(PLAYER);
         let standing: Vec<&str> = crate::life::talk::standing(s, Some(s.p(who).town)).iter().take(3).map(|x| x.0).collect();
-        let mut sys = self.mind(who, &[PLAYER], last, 12);
+        let mut sys = match whole { Some(t) => prompt::Brief(vec![(0, t)]), None => self.mind(who, &[PLAYER], last, 12) };
         sys.say(0, format!("\n\nYou are speaking with {you}{}. ", if t.phone { ", by telephone" } else { "" }));
         sys.say(1, match s.p(who).tie(PLAYER) { Some(k) => format!("To you they are this: {}. ", prompt::feeling(k)), None => "You have never seen them before. ".into() });
         if s.p(who).made() {
@@ -547,7 +579,7 @@ impl Stage {
             }
             sys.say(2, format!("\n\nWhat has passed between the two of you before, oldest first:\n{}", line(near)));
         }
-        sys.say(0, format!("\n\nAnswer with only the words you say aloud, one to three sentences. {}", if self.brain.whole { TOOLSMITH } else { "You may also call tools to show a feeling or remember something." }));
+        sys.say(0, format!("\n\nAnswer with only the words you say aloud, one to three sentences. {}", if own { TOOLSMITH } else { "You may also call tools to show a feeling or remember something." }));
         // the end of the conversation has to fit as well
         let talk: usize = t.said.iter().rev().take(8).map(|x| x.1.len() + 40).sum::<usize>() + 500;
         let sys = sys.fit(self.space(kit, talk));
@@ -568,7 +600,8 @@ impl Stage {
         v
     }
 
-    pub(super) fn chat_turns(&self, a: Id, b: Id) -> Vec<Turn> {
+    pub(super) fn chat_turns(&mut self, a: Id, b: Id) -> Vec<Turn> {
+        let more = [self.more_of(a, b), self.more_of(b, a)];
         let s = &self.soc;
         let brief = |i: Id, o: Id| {
             let q = s.p(i);
@@ -578,30 +611,16 @@ impl Stage {
         };
         let (x, y) = (s.p(a).given.clone(), s.p(b).given.clone());
         let minor = !s.p(a).adult(&s.clock) || !s.p(b).adult(&s.clock);
-        let sys = format!("You write down what two people say to one another when they stop to talk. {}\n\n{}\n{}\n\nWrite four to eight short lines, each as NAME: words. Real talk: particular, a little sideways, about their own lives, their town, their troubles or each other. No narration. {}Finish with one line, AFTER: warmer, cooler or same.", prompt::scene(self, a), brief(a, b), brief(b, a), if minor { "One of them is a child: nothing unsuitable. " } else { "Nothing explicit. " });
+        let sys = format!("You write down what two people say to one another when they stop to talk. {}\n\n{}{}\n{}{}\n\nWrite four to eight short lines, each as NAME: words. Real talk: particular, a little sideways, about their own lives, their town, their troubles or each other. No narration. {}Finish with one line, AFTER: warmer, cooler or same.", prompt::scene(self, a), brief(a, b), more[0], brief(b, a), more[1], if minor { "One of them is a child: nothing unsuitable. " } else { "Nothing explicit. " });
         vec![Turn::new(Who::System, sys), Turn::new(Who::User, format!("{x} and {y} stop to talk. {x} speaks first."))]
     }
 
     // ------------------------------------------------------------- what comes of it
 
-    fn digest(&mut self, mut j: Job, r: Reply) {
+    fn digest(&mut self, j: Job, r: Reply) {
         let now = self.soc.clock.t;
         match j.aim.clone() {
-            Aim::Think => {
-                if !self.soc.p(j.who).alive() {
-                    return;
-                }
-                let did = self.run_calls(&mut j, &r, None);
-                if did && j.round < 4 {
-                    j.round += 1;
-                    self.brain.send(j.aim, j.who, j.turns, j.kit, j.round, j.since);
-                    return;
-                }
-                let t = clean(&r.text, &self.soc.p(j.who).given.clone());
-                if !t.is_empty() {
-                    self.soc.p_mut(j.who).note(now, t, 0.25, vec![]);
-                }
-            }
+            Aim::Agent(ask) => self.answered(j, r, ask),
             Aim::Chat { with } => {
                 let (a, b) = (self.soc.p(j.who).given.clone(), self.soc.p(with).given.clone());
                 let (v, warm) = parse_chat(&r.text, (j.who, &a), (with, &b));
@@ -670,7 +689,15 @@ impl Stage {
     /// Have somebody think out loud, once, to whoever can hear it. The words turn up among
     /// everything else that has passed between them (`Person::words`).
     pub fn ask_thought(&mut self, who: Id) -> bool {
-        if !self.brain.up() {
+        if let Some(t) = self.last_thought(who) {
+            // (they have only just thought something, and that is what it is)
+            let now = self.soc.clock.t;
+            if !self.soc.p(who).words.iter().rev().take(6).any(|w| w.text == t) {
+                self.soc.p_mut(who).keep_word(now, Voice::Mind, t);
+                return true;
+            }
+        }
+        if !self.brain.speaks_for(who) {
             return false;
         }
         let you = prompt::called(&self.soc, who, PLAYER);
@@ -692,10 +719,11 @@ impl Stage {
     /// Put what has been said to whoever is being spoken to. With `decided`, only the
     /// words are theirs to choose.
     pub fn ask_mind(&mut self, t: &mut Parley, decided: Option<&str>) -> bool {
-        if !self.brain.up() {
+        if !self.brain.speaks_for(t.with) {
             return false;
         }
-        let mut kit = self.tools_for(t.with, true, self.brain.whole && decided.is_none());
+        let own = self.brain.agents.on(t.with) && decided.is_none();
+        let mut kit = if own { self.tools_in_talk(t.with) } else { self.tools_for(t.with, true, false) };
         if decided.is_some() {
             // (whether they come along has been settled)
             kit.retain(|t| !matches!(t.name, "follow" | "be_carried" | "ask_to_be_put" | "stay_behind"));
@@ -740,7 +768,7 @@ impl Stage {
             }
         };
         let had = t.said.len();
-        let did = self.run_calls(&mut j, &r, Some(t));
+        let did = if self.brain.agents.on(j.who) { self.acts_in_talk(j.who, &r, &j.kit.clone(), &mut j.turns, t) } else { self.run_calls(&mut j, &r, Some(t)) };
         let words = clean(&r.text, &name);
         let spoke = t.said.len() > had;
         // they acted without a word: let them see what came of it, and speak
@@ -766,6 +794,10 @@ impl Stage {
         if mine == 0 {
             return;
         }
+        if self.has_spoken_with_you(t) {
+            // (whoever has this for a mind makes of it what they make of it)
+            return;
+        }
         let now = self.soc.clock.t;
         let you = prompt::called(&self.soc, t.with, PLAYER);
         if self.brain.up() && mine > 1 {
@@ -778,18 +810,6 @@ impl Stage {
             self.soc.p_mut(t.with).note(now, line, 0.3, vec![PLAYER]);
         }
     }
-
-    /// Somebody who has been wronged, helped or frightened thinks about it at once.
-    pub fn stir_witnesses(&mut self) {
-        if !self.brain.whole {
-            return;
-        }
-        let v: Vec<Id> = self.live.iter().flatten().filter(|a| matches!(a.react, React::Fight { t, .. } | React::Flee { t, .. } if t < 0.1)).map(|a| a.id).collect();
-        for i in v {
-            self.brain.stir(i);
-        }
-    }
-
 }
 
 #[cfg(test)]
@@ -797,7 +817,6 @@ pub mod tests {
     use super::*;
     use crate::life::item::*;
     use crate::life::live::Live;
-    use crate::life::mind::Goal;
     use crate::life::ropes::tests::floor;
     use crate::life::society::tests::world;
     use crate::llm::wire::tests::serve;
@@ -856,7 +875,9 @@ pub mod tests {
             0 => said("", vec![("give", json!({ "person": "the traveller", "item": "bread", "count": "2" })), ("regard", json!({ "person": "", "like": 1, "trust": 0.5, "why": "they asked nicely" })), ("sprout_wings", json!({}))]),
             _ => said("*smiles* \"Eat. Then talk.\"", vec![]),
         });
-        st.brain.set(true, true, Dial { url, ..Default::default() });
+        st.brain.set(true, false, Dial { url, ..Default::default() });
+        // (it is their mind, and not only their tongue)
+        st.awaken(who, true).expect("they are grown");
         let mut t = Parley { with: who, ..Default::default() };
         t.said.push((true, "I have not eaten since the river.".into()));
         assert!(st.ask_mind(&mut t, None));
@@ -940,31 +961,6 @@ pub mod tests {
         assert!(doors(&b) + pages(&b) <= 1, "{} doors and {} pages are waited for, and nobody has been asked", doors(&b), pages(&b));
         assert!(b.tried.len() + b.asked.len() <= 1 && b.load().1 == 0, "{:?}, {:?}", b.tried, b.asked);
         go.store(true, Relaxed);
-    }
-
-    #[test]
-    fn left_alone_they_make_plans() {
-        let (mut st, ids) = staged(3);
-        let other = st.soc.p(ids[1]).name();
-        let (url, _) = serve(move |_, b| {
-            let told = b["messages"].as_array().is_some_and(|m| m.iter().any(|x| x["role"] == "tool"));
-            if told { return said("I will see it done.", vec![]) }
-            said("", vec![("go", json!({ "what": "visit", "person": other, "why": "to clear the air" })), ("go", json!({ "what": "eat", "place": "home", "hour": 19, "why": "supper" })), ("remember", json!({ "text": "Never lend money to a miller.", "weight": 9 }))])
-        });
-        st.brain.set(true, true, Dial { url, ..Default::default() });
-        st.brain.stir(ids[0]);
-        let from = Instant::now();
-        while st.soc.p(ids[0]).journal.len() < 2 && from.elapsed().as_secs() < 8 {
-            st.ponder(0.3);
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let q = st.soc.p(ids[0]);
-        assert!(q.journal.iter().any(|n| n.text.contains("miller") && n.weight > 0.8), "{:?}", q.journal);
-        assert!(q.journal.iter().any(|n| n.text == "I will see it done."));
-        let e = st.soc.errands[ids[0] as usize].as_ref().expect("busy");
-        assert_eq!((e.goal, e.with, e.why.as_str()), (Goal::Visit, ids[1], "to clear the air"), "the first step is under way");
-        assert!(q.plan.len() == 1 && q.plan[0].goal == Goal::Eat && q.plan[0].hour == 19.0);
-        assert!(st.brain.log.iter().any(|l| l.came.contains("go(")));
     }
 
     /// Whatever a model has room for, somebody knows who they are, whom they are speaking to and what is not said; and the more

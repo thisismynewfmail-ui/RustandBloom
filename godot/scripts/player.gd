@@ -14,6 +14,7 @@ var fly := false  # from the overseer's toolbar: through anything, wherever one 
 var aloft := false  # in creative mode: off the ground, and walls are walls
 var alive := false  # is there a body to move yet
 var hovering := false  # the eye has left the body for the gardener's
+var away := false  # one looks out of somebody else (`ui/eyes.gd`), and one's own body stands where it was left
 var aimed := {}
 var hold := {}
 var move := {}
@@ -46,6 +47,7 @@ var _turn := 0.0
 var _low := false
 var _was_ground := true
 var _arms: Node3D
+var _own := []  # one's own body, as it stands in the world
 var _outline := MeshInstance3D.new()
 var _crack := MeshInstance3D.new()
 var _crack_mat := ShaderMaterial.new()
@@ -127,7 +129,35 @@ func inhabit(w: BloomWorld) -> void:
 	w.add_child(rigs[2])
 	w.add_child(rigs[4])
 	portrait.add_child(rigs[3])
+	_own = [rigs[1], rigs[2], rigs[4]]
 	alive = true
+
+
+## One goes to look out of somebody else. Nothing that one was about goes on, and nobody sees one stand there.
+func leave_oneself() -> void:
+	_stop_digging()
+	world.reel(false)
+	away = true
+	hovering = true
+	aimed = {}
+	game.hud.aim = {}
+	game.hud.mode = ""
+	hand.visible = false
+	_outline.visible = false
+	_crack.visible = false
+	for r: Node3D in _own:
+		r.visible = false
+
+
+## And is back behind one's own eyes: `home` is where that is, and which way one looks.
+func be_oneself(home: Dictionary) -> void:
+	away = false
+	hovering = false
+	cam.cull_mask = 1 | 4
+	for r: Node3D in _own:
+		r.visible = true
+	if home.has("yaw"):
+		yaw = home["yaw"]
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -165,6 +195,8 @@ func _process(dt: float) -> void:
 	if not alive:
 		return
 	world.carry_on(dt)
+	if away:
+		return
 	dt = minf(dt, 0.1)
 	var me: Dictionary = game.hud.me
 	var up: bool = me.get("alive", true) and me.get("awake", true)

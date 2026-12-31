@@ -64,6 +64,8 @@ pub struct NpcRig {
     pressing: Option<Box<Pressing>>,
     /// parts that are not on them any more, though this body was made with them, a bit for each (`droid::Seat`): of those nothing is seen
     gone: u8,
+    /// somebody looks out of them (`behind_their_eyes`)
+    behind: bool,
     /// parts that are theirs and are drawn somewhere else: from where each is on them to there, in their own space, metres
     apart: [Option<glam::Affine3A>; 6],
     /// how a machine measures them, if they were put together
@@ -264,6 +266,9 @@ impl NpcRig {
     fn moves(&self, fr: &Frames, rest: &Rest, i: usize) -> glam::Affine3A {
         let m = fr.skin(rest, i);
         let m = glam::Affine3A { translation: m.translation / 32.0, ..m };
+        if self.behind && OVER_THE_COLLAR[i] {
+            return glam::Affine3A::from_scale_rotation_translation(glam::Vec3::splat(1e-4), glam::Quat::IDENTITY, fr.pos(B::Neck) / 32.0);
+        }
         if self.gone == 0 && self.apart.iter().all(|a| a.is_none()) {
             return m;
         }
@@ -280,6 +285,10 @@ impl NpcRig {
     }
     pub fn gone(&self) -> u8 {
         self.gone
+    }
+    /// One looks out of this one: nothing is drawn of what is over their collar, for it would be before one's eyes, or round them.
+    pub fn behind_their_eyes(&mut self, on: bool) {
+        self.behind = on;
     }
     /// That part goes on being theirs, and does what they do with it, but is drawn from another place: where the joint is now that it is on them by, in their own space, metres. `None`: it
     /// is where it belongs.
@@ -355,6 +364,8 @@ pub fn skins() -> Vec<Gd<ShaderMaterial>> {
             .to_vec()
     })
 }
+/// Which of the bones are over somebody's collar.
+static OVER_THE_COLLAR: std::sync::LazyLock<[bool; NB]> = std::sync::LazyLock::new(|| std::array::from_fn(|i| build::descends(B::from_index(i), B::Neck)));
 /// The bones that have anything hanging on them.
 fn moved(p: &PersonMesh) -> Vec<u8> {
     let mut on = [false; NB];

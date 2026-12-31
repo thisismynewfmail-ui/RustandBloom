@@ -111,8 +111,8 @@ that file).
   opens a page with a slider for each thing in it.
 * **HEAL and the coins** are for whoever is chosen, and with nobody chosen for oneself. **TELEPORT HERE** sets one's own
   body down in the middle of the view, goes back into it, and saves the world.
-* **Whoever is chosen** has two pages: how they are, and what they wear, with the shelf of skins. Children have only the
-  first.
+* **Whoever is chosen** has a page on how they are, one on what they wear, with the shelf of skins, and one on what goes on in there; and an android one on its parts. Children have no
+  page for clothes. Above them stand two keys: *True LLM Mode* makes a language model this one's whole mind, and *Background / idle* puts one behind their eyes: [whose mind is a model's](true-minds.md).
 * **Everything done from there goes through the core**, by the functions in `gard.rs` and `powers.rs`, and the core
   refuses what may not be: the view has no rules of its own. No rope goes round anybody under eighteen (`Stage::tie`), and somebody
   who is made a child is out of every rope, collar, grip and pen at once (`Stage::set_age`).

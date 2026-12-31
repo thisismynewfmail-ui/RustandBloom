@@ -299,6 +299,11 @@ fn chance(r: &mut Rng) -> Case {
 }
 
 impl Society {
+    /// Would it go on them, and is it for somebody like them? (Whoever was made has a body that was made for some things and not for others.)
+    pub fn may_wear(&self, id: Id, g: &Garment) -> bool {
+        let q = self.p(id);
+        (q.adult(&self.clock) || g.def().for_minors()) && q.droid.as_deref().is_none_or(|d| crate::droid::form::goes_on(&crate::droid::form::Figure::of(d, crate::droid::code::Cast::plain(), 1.0), g.slot()))
+    }
     /// What the spot somebody is on asks of them.
     pub fn asks(&self, id: Id, at: Vec3) -> Asks {
         let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);

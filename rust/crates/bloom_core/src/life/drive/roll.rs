@@ -68,7 +68,7 @@ impl Stage {
     /// Twice a second: who is near, what came up with the ground, and what has to be stood on it.
     fn yard(&mut self) {
         let c = self.you.pos;
-        self.soc.fleet.eye = self.you.here.then_some(c);
+        self.soc.fleet.eye = self.looked_at().then_some(c);
         let store = self.store.clone();
         // ---- props that were laid down as furniture
         let mut fresh = vec![];

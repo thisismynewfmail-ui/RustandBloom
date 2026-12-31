@@ -197,6 +197,41 @@ impl Builder {
         self.quad(mk(p(1., -1., -1.), 0., 0.), mk(p(1., -1., 1.), 0., sz), mk(p(-1., -1., 1.), sx, sz), mk(p(-1., -1., -1.), sx, 0.));
     }
 
+    /// The same out of a swatch, of whatever size it is itself. A swatch is eight texels square, and what lies beside it is another colour: where a face is
+    /// larger than that it has the picture over again, turned about each time, so that nobody sees where one ends and the next begins.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tiled(&mut self, c: Vec3, size: Vec3, rot: Quat, taper: Vec2, uv: Vec2, col: [u8; 4], w: &dyn Fn(Vec3) -> W) {
+        const MOST: f32 = 7.0;
+        let h = size * 0.5;
+        let p = |q: Vec3| {
+            let t = if q.y < 0.0 { taper } else { Vec2::ONE };
+            c + rot * Vec3::new(q.x * h.x * t.x, q.y * h.y, q.z * h.z * t.y)
+        };
+        let (sx, sy, sz) = size.into();
+        // each side of it: the corner it begins at, which way it goes along and down, and how far that is
+        for (o, u, v, lu, lv) in [
+            ([1., 1., -1.], [-2., 0., 0.], [0., -2., 0.], sx, sy),
+            ([-1., 1., 1.], [2., 0., 0.], [0., -2., 0.], sx, sy),
+            ([-1., 1., -1.], [0., 0., 2.], [0., -2., 0.], sz, sy),
+            ([1., 1., 1.], [0., 0., -2.], [0., -2., 0.], sz, sy),
+            ([1., 1., 1.], [-2., 0., 0.], [0., 0., -2.], sx, sz),
+            ([1., -1., -1.], [-2., 0., 0.], [0., 0., 2.], sx, sz),
+        ] {
+            let (o, u, v) = (Vec3::from(o), Vec3::from(u), Vec3::from(v));
+            let (nu, nv) = ((lu / MOST).ceil().max(1.0), (lv / MOST).ceil().max(1.0));
+            let (du, dv) = (lu / nu, lv / nv);
+            let m = |i: usize, j: usize| {
+                let q = p(o + u * (i as f32 / nu) + v * (j as f32 / nv));
+                V { p: q, uv: uv + Vec2::new((i % 2) as f32 * du, (j % 2) as f32 * dv), w: w(q), c: col }
+            };
+            for i in 0..nu as usize {
+                for j in 0..nv as usize {
+                    self.quad(m(i, j), m(i, j + 1), m(i + 1, j + 1), m(i + 1, j));
+                }
+            }
+        }
+    }
+
     /// Any solid that can be drawn as one eight-sided slice after another. Each of them, from the top down: how high it lies,
     /// its half width, its half depth, and how far its middle is out of line. `ch` is what is cut off the corners, as a
     /// share of the smaller half; `uv` the corner of a swatch eight texels square.

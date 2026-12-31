@@ -81,7 +81,7 @@ fn docs_name_only_what_there_is() {
             let c = c.trim();
             let ext = c.rsplit('.').next().unwrap_or("");
             if c.contains('/') && !c.contains(' ') && !c.contains(['<', '*', ':', '(']) || ["rs", "gd", "gdshader", "py", "sh", "bin", "lz4", "json"].contains(&ext) && !c.contains(' ') {
-                let made = ["world.json", "history.json", "society.json", "economy.json", "land.bin", "towns.lz4", "weather.lz4", "life/post.rs", "docs/systems/post.md"];
+                let made = ["world.json", "history.json", "society.json", "economy.json", "land.bin", "towns.lz4", "weather.lz4", "config.json", "mind.json", "memories.json", "life/post.rs", "docs/systems/post.md"];
                 if !made.contains(&c) && found(c).is_none() && found(c.trim_end_matches('/')).is_none() {
                     bad.push(format!("{page}: there is no `{c}`"));
                 }

@@ -1703,6 +1703,8 @@ impl Stage {
         let of = |s: &mut Stack| if let Some(l) = &mut s.lump { l.rename(re) };
         self.things.iter_mut().map(|t| &mut t.stack).for_each(of);
         self.chests.values_mut().flat_map(|b| b.slots.iter_mut().flatten()).for_each(of);
+        // (and in the heads of those who have a model for a mind)
+        self.minds_change_places(id, ghost);
     }
 }
 

@@ -1,5 +1,6 @@
 //! People and everything they do.
 pub mod aboard;
+pub mod adverts;
 pub mod advice;
 pub mod after;
 pub mod armoury;
@@ -41,6 +42,7 @@ pub mod garden;
 pub mod groundwork;
 pub mod handle;
 pub mod hands;
+pub mod host;
 pub mod hours;
 pub mod inkwell;
 pub mod iron;

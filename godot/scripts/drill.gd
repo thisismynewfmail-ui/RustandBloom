@@ -65,6 +65,9 @@ func _ready() -> void:
 		var held: RefCounted = preload("res://scripts/drill_palms.gd").new(self)
 		for part: Callable in held.parts():
 			all.insert(all.find(_cell), part)
+		var minds: RefCounted = preload("res://scripts/drill_minds.gd").new(self)
+		for part: Callable in minds.parts():
+			all.insert(all.find(_cell), part)
 		var under: RefCounted = preload("res://scripts/drill_mill.gd").new(self)
 		var desks: RefCounted = preload("res://scripts/drill_desks.gd").new(self)
 		# (a call does not hold on to whom it belongs: whoever is only made when they are asked for is kept here until everything has been done)
@@ -1922,7 +1925,11 @@ func _whole() -> Dictionary:
 	var me: Dictionary = w.me()
 	var c: Dictionary = {}
 	await _until(func(): c.merge(w.council(), true); return not c.is_empty(), 5.0)
+	# (whoever has a language model for a mind, and what they remember: it has a folder of its own, beside the world)
+	var minds := []
+	await _until(func(): minds.assign(w.true_minds()); return not minds.is_empty(), 1.0)
 	return {
+		"whose mind is a model's": minds.map(func(m): return [m["name"], m["on"], m["memories"]]),
 		"where one stands": w.player_spot().round(), "what is on the belt": me["belt"].map(func(s): return "%s %d" % [s["name"], s["n"]] if s is Dictionary else ""), "coins": snappedf(me["coins"], 0.1),
 		"how many live": w.vitals().get("souls", 0), "every place": w.places().map(func(p): return [p["name"], p["kind"], p["folk"]]), "what one knows of": w.map_places().map(func(p): return [p["id"], p["ken"]]),
 		"addresses": w.map_books(), "pins": w.map_pins(), "how close one looked": snappedf(w.map_zoom(0.0), 0.01), "explorers": w.treks(0.0).map(func(t): return [t["id"], t["lead"], t["leg"], t["found"]]),
@@ -1947,6 +1954,9 @@ func _keep() -> void:
 	w.gain("rope", 3)
 	_laid = w.player_spot().floor() + Vector3(3, 4, 0)
 	w.show_marks(_laid)
+	for i in 30:
+		if w.who_near(i) > 1 and w.true_llm(w.who_near(i), true)["ok"]:
+			break
 	await _wait(6.0)
 	await _until(func(): return not game._keeping, 60.0)
 	game.folder = Worlds.free_name("Drill")

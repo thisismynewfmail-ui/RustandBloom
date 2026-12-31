@@ -276,6 +276,8 @@ pub struct Copy_ {
     edition: u32,
     /// The air is not the stage's to know: whoever keeps it adds it.
     pub weather: Option<Weather>,
+    /// those who have a model for a mind, each with a folder of their own beside the worlds (`llm::agent::keep`)
+    minds: Vec<crate::llm::agent::keep::Folder>,
 }
 
 /// One column of ground as it is stored.
@@ -459,6 +461,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         map: atlas::Survey::of(&s.land),
         edition: s.land.edition(),
         weather: None,
+        minds: st.folders(),
     }
 }
 
@@ -541,6 +544,10 @@ impl Keeper {
             }
             self.wrote.insert(p.id, (k, at));
             n += 1;
+        }
+        // (what is in there may be from a later hour than the world, if the lights go out now: it is held against the clock when it is opened)
+        for m in &c.minds {
+            m.write()?;
         }
         // last of all, so that a half-written world never shows on the title page
         write(&self.dir.join("world.json"), &serde_json::to_vec_pretty(&c.card).map_err(|e| e.to_string())?)?;

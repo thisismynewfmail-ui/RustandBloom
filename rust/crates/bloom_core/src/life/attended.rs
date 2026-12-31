@@ -293,7 +293,7 @@ impl Stage {
         }
         if awake {
             self.cues(id, c, by);
-            self.brain.stir(id);
+            self.brain.stir(id, "Somebody has laid hands on you.");
         }
         // everybody in the street makes up their mind about it, as about anything else that is done to one of them (`spark`)
         self.bystanders(id, by, at);
@@ -465,7 +465,7 @@ impl Stage {
             a.feel("surprise", 0.8);
         }
         self.cues(id, Cue::Crowned, by);
-        self.brain.stir(id);
+        self.brain.stir(id, "You have a body again.");
     }
     /// It lies there now, one way up or another.
     pub(super) fn comes_to_lie(&mut self, a: &mut Live, l: &super::berth::Lay) {

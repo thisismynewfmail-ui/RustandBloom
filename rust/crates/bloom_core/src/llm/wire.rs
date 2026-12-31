@@ -247,34 +247,69 @@ pub fn chat(d: &Dial, turns: &[Turn], tools: &[&Tool], secs: u64) -> Result<Repl
         b["tool_choice"] = json!("auto");
     }
     let url = format!("{}/chat/completions", d.url.trim_end_matches('/'));
-    let send = |b: &Value| sign(agent(secs).post(&url), &d.key).send_json(b.clone());
+    let post = |b: &Value| sign(agent(secs).post(&url), &d.key).send_json(b.clone());
+    let send = |b: &Value| match post(b) {
+        // (somebody has tripped over the wire: that happens once in a while on a long one, and it is asked again. Who takes too long is not)
+        Err(ureq::Error::Transport(t)) if matches!(t.kind(), ureq::ErrorKind::Io) && !t.to_string().contains("timed out") => {
+            std::thread::sleep(Duration::from_millis(300));
+            post(b)
+        }
+        r => r,
+    };
+    let words = |b: &mut Value| {
+        // there are those who want to hear nothing of tools: they are told of them in words
+        let m = b.as_object_mut().expect("made above");
+        m.remove("tools");
+        m.remove("tool_choice");
+        m.insert("messages".into(), super::calls::in_words(turns, tools).iter().map(Turn::wire).collect());
+    };
+    let whom = format!("{} {}", d.url, d.model);
+    if !tools.is_empty() && WORDY.lock().contains(&whom) {
+        words(&mut b);
+    }
     let r = match send(&b) {
         // strict servers refuse what they do not know: ask again in the plainest terms
-        Err(ureq::Error::Status(400 | 422, _)) => {
+        Err(ureq::Error::Status(400 | 422 | 500 | 501, r)) => {
+            let mut why = String::new();
+            let _ = r.into_reader().take(16 << 10).read_to_string(&mut why);
+            let why = why.to_lowercase();
             for k in ["top_k", "min_p", "repeat_penalty", "repetition_penalty", "chat_template_kwargs", "reasoning_effort"] {
                 b.as_object_mut().expect("made above").remove(k);
             }
-            send(&b)
+            let shy = !b["tools"].is_null();
+            // (it may have said what it was)
+            if shy && ["tool", "function", "jinja", "template"].iter().any(|w| why.contains(w)) {
+                words(&mut b);
+                let r = send(&b);
+                if r.is_ok() {
+                    WORDY.lock().push(whom);
+                }
+                r
+            } else {
+                match send(&b) {
+                    Err(ureq::Error::Status(400 | 422 | 500 | 501, _)) if shy => {
+                        words(&mut b);
+                        let r = send(&b);
+                        if r.is_ok() {
+                            WORDY.lock().push(whom);
+                        }
+                        r
+                    }
+                    r => r,
+                }
+            }
         }
         r => r,
     };
     let mut r = read(&body(r.map_err(plain)?)?)?;
-    // and others write them out as if they were an answer
-    if r.calls.is_empty() && !tools.is_empty() && r.text.contains("{") {
-        let mine = |n: &str| tools.iter().any(|t| t.name == n);
-        for o in objects(&r.text) {
-            let o = if o["function"].is_object() { o["function"].clone() } else { o };
-            let Some(n) = o["name"].as_str().or(o["tool"].as_str()).filter(|n| mine(n)) else { continue };
-            let a = [&o["arguments"], &o["parameters"], &o["args"]].into_iter().find(|a| !a.is_null()).cloned().unwrap_or(json!({}));
-            let a = match a { Value::String(s) => object(&s).unwrap_or(json!({})), a => a };
-            r.calls.push(Call { id: format!("call_{}", r.calls.len()), name: n.into(), args: a });
-        }
-        if !r.calls.is_empty() {
-            r.text = r.text[..r.text.find(['{', '[']).unwrap_or(0)].trim().trim_end_matches("```json").trim_end_matches("```").trim().to_string();
-        }
-    }
+    // and others write their calls out as if they were an answer
+    let (text, calls) = super::calls::written(&r.text, if r.calls.is_empty() { tools } else { &[] });
+    r.text = text;
+    r.calls.extend(calls);
     Ok(r)
 }
+/// Servers, and models, that have been found to want to hear nothing of tools.
+static WORDY: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(vec![]);
 
 fn read(v: &Value) -> Result<Reply, String> {
     let m = &v["choices"][0]["message"];
@@ -293,7 +328,7 @@ fn read(v: &Value) -> Result<Reply, String> {
         thought = text[a + 7..].trim().to_string();
         text.truncate(a);
     }
-    let mut calls: Vec<Call> = m["tool_calls"]
+    let calls: Vec<Call> = m["tool_calls"]
         .as_array()
         .into_iter()
         .flatten()
@@ -304,16 +339,6 @@ fn read(v: &Value) -> Result<Reply, String> {
             Some(Call { id: c["id"].as_str().map_or(format!("call_{i}"), str::to_string), name: f["name"].as_str()?.to_string(), args })
         })
         .collect();
-    // and small models write their calls out as text
-    while let Some(a) = text.find("<tool_call>") {
-        let b = text[a..].find("</tool_call>").map_or(text.len(), |i| a + i);
-        if let Some(j) = object(&text[a + 11..b]) {
-            if let Some(n) = j["name"].as_str() {
-                calls.push(Call { id: format!("call_{}", calls.len()), name: n.into(), args: j["arguments"].clone() });
-            }
-        }
-        text.replace_range(a..(b + 12).min(text.len()), "");
-    }
     let u = &v["usage"];
     let cut = v["choices"][0]["finish_reason"] == "length";
     Ok(Reply { text: text.trim().to_string(), thought, calls, cut, used: (u["prompt_tokens"].as_u64().unwrap_or(0) as u32, u["completion_tokens"].as_u64().unwrap_or(0) as u32) })
@@ -532,7 +557,5 @@ pub mod tests {
         let h = heard.lock().expect("log");
         assert_eq!(h.len(), 2);
         assert_eq!(h[1].1["tools"][0]["function"]["parameters"]["required"], json!(["place"]));
-        let v = read(&json!({ "choices": [{ "message": { "content": "Right.<tool_call>{\"name\":\"go\",\"arguments\":{\"place\":\"home\"}}</tool_call>" } }] })).expect("read");
-        assert_eq!((v.text.as_str(), v.calls.len()), ("Right.", 1));
     }
 }

@@ -125,6 +125,8 @@ for everybody:
 * **Paused**: their meters stand still. Nothing else about them changes, and they do not know.
 * **No hunger**: food and water stop running down, and nothing else does.
 
+Above those are two keys that need a language model, or do more with one: **True LLM Mode** and **Background / idle**. They are described [below](#one-persons-whole-mind).
+
 ![The overseer's view, with the roof off the tavern](docs/img/overseer.jpg)
 
 **F7** shows how the simulation is running; press it again for the full view, with
@@ -288,10 +290,26 @@ and point it at any server that speaks the OpenAI chat protocol. It starts out s
 template from the server if it offers them.
 
 * *Let a language model speak for people*: conversations, letters, books, what stands over a shop's door.
-* *True LLM Mode*: it also decides what they do.
+* *Ask it before things are decided*: councils, companies, grudges, and names for new villages.
 * *Language model writes the lore* (on the New world page): it adds to the world's history.
 
 Nobody waits for the model. Until it answers, people fall back on their own words.
+
+### One person's whole mind
+
+Press **F6**, choose anybody, person or android, and press **True LLM Mode**. From then on the model is *that one's* mind, and nobody else's: it decides what they do, lays plans over days and
+carries them out, thinks twice about what cannot be taken back, keeps promises or breaks them, remembers, dreams, talks things over, hires somebody for what they cannot do themselves, on the board
+or over the net, buys, and sells, androids with their papers too. It does so out of everything the game knows of them: what they are like, what they need, whom they love, what has been done to
+them, and what they promised you. It is off for everybody to begin with, and can be on for as many as your server has patience for.
+
+**Background / idle**, beside it, puts you behind their eyes, for a minute or all night. You see what they see, wherever they go or are taken, while your own body stands where you left it. **L** opens
+the glass: needs, feelings, what they wear, hold and carry; what they think, plan and remember; whom they see and what they make of them; the way they mean to go; and every word that was said, by them or near
+them. **F6** brings you back.
+
+![Behind an android's eyes, with the glass open](docs/img/eyes.jpg)
+
+What they remember stays theirs when it is switched off, and is there when it is switched on again. Everybody who has had it on has a folder in `agent_npcs`, beside your worlds, with their memories, every word and
+every thought in plain text, and a `config.json` you may change.
 
 ## Your own skins
 
@@ -325,5 +343,5 @@ recipe for every kind of thing you might add, and the rules that keep saved worl
 
 The latest changes were built and tested on a machine without a graphics card: how fast they
 run on a real one is not known, and the Windows library was compiled but not started. The
-language model features were tested against a stand-in server, not a real model. There is no
+language model features, True LLM Mode among them, were tested against a stand-in server that answers well, badly or not at all, and not against a real model. There is no
 ready-made library for Macs; `tools/build.sh` should make one, but nobody has tried.

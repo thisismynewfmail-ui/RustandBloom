@@ -265,6 +265,10 @@ func toast(s: String, kind := "word", icon := "") -> void:
 
 
 func said(e: Dictionary) -> void:
+	var host: int = world.host()
+	if host > 0 and e["who"] == host:
+		# (nobody sees what hangs over the head they look out of. It stands at the foot of the page: `eyes.gd`)
+		return
 	for i in range(_bubbles.size() - 1, -1, -1):
 		if _bubbles[i]["who"] == e["who"] or _bubbles.size() > 13 and i == 0:
 			_bubbles[i]["pane"].queue_free()
@@ -276,6 +280,8 @@ func said(e: Dictionary) -> void:
 	# (whoever speaks later hangs higher, and the thread from there runs behind the others)
 	_heads.move_child(l["pane"], 0)
 	_bubbles.append(l)
+	if host > 0:
+		return
 	# written out is what is said to one, or close enough by to be overheard
 	var near: float = e["at"].distance_to(world.player_spot() + Vector3(0, 1.6, 0)) if e["at"] != Vector3.ZERO else INF
 	if Prefs.v["subtitles"] and (e["to"] == 1 or near < 8.0 * maxf(e["loud"], 0.6)):
@@ -500,7 +506,7 @@ func _read(a: Dictionary) -> void:
 
 ## Where the lines on the left begin. The overseer has tools standing there.
 func _log() -> Vector2:
-	return game.screen.log_at() if _above() else Vector2(8, 8)
+	return game.screen.log_at() if game.busy() and game.screen.has_method("log_at") else Vector2(8, 8)
 
 
 ## Is one looking down on it all?
@@ -1635,7 +1641,8 @@ func _paint_hint(c: Pane) -> void:
 ## Names, and what is being said. Each hangs over the head it belongs to, or above whatever hangs
 ## there already: what is said before names, and who is near before who is far.
 func _over_heads(dt: float) -> void:
-	var clear := 1.0 - _ease(_quiet)
+	# (whoever looks out of somebody else has no consoles before them, and sees what is said all the same)
+	var clear := 1.0 if game.busy() and game.screen.bubbles else 1.0 - _ease(_quiet)
 	var cam := get_viewport().get_camera_3d()
 	_heads.visible = clear > 0.0 and cam != null
 	var bubbles: bool = Prefs.v["bubbles"]
@@ -1655,12 +1662,14 @@ func _over_heads(dt: float) -> void:
 	var eye := cam.global_position
 	var up := 1.0 - exp(-dt * 12.0)
 	var full := _solid() if _bubbles.size() + _order.size() > 0 else []
+	var host: int = world.host()
+	host = host if host > 0 else -1
 	for l: Dictionary in _bubbles:
 		var at: Vector3 = world.head_of(l["who"])
 		if at == Vector3.ZERO:
 			at = l["at"]
 		var a := 0.0
-		if bubbles and at != Vector3.ZERO and not cam.is_position_behind(at):
+		if bubbles and l["who"] != host and at != Vector3.ZERO and not cam.is_position_behind(at):
 			var d := eye.distance_to(at)
 			var p := cam.unproject_position(at) * s
 			if d <= 13.0 * maxf(l["loud"], 0.6) and page.has_point(p):
@@ -1709,6 +1718,8 @@ func _over_heads(dt: float) -> void:
 
 ## Where there is something already: nothing that hangs over a head is to lie half under it.
 func _solid() -> Array:
+	if game.busy() and game.screen.bubbles:
+		return [Rect2(_log(), Vector2(Notes.WIDE, notes.deep))]
 	var v := [Rect2(_hook(), ROOF), Rect2(8.0, 8.0, Notes.WIDE, notes.deep), Rect2(_said.position - Vector2(0, notes.high), Vector2(notes.wide, notes.high)), Rect2(_chips.position - Vector2(0, notes.tall), Vector2(430.0, notes.tall))]
 	v.append(Rect2(8.0, size.y - LOW, DESK.x, LOW))
 	v.append(Rect2((size.x - BELT.x) * 0.5, size.y - 81.0, BELT.x, 81.0))
@@ -1729,7 +1740,8 @@ func _solid() -> Array:
 func _float(l: Dictionary, p: Vector2, gap: float, full: Array, k: float, most: float) -> bool:
 	var w: float = l["w"]
 	var h: float = l["h"]
-	var x := clampf(p.x - w * 0.5, 4.0, size.x - w - 4.0)
+	var room: Rect2 = game.screen.open_space() if game.busy() and game.screen.bubbles else Rect2(Vector2.ZERO, size)
+	var x := clampf(p.x - w * 0.5, room.position.x + 4.0, maxf(room.end.x - w, room.position.x) - 4.0)
 	var y := p.y - gap - h
 	for n in 6:
 		var free := true

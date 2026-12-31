@@ -274,6 +274,8 @@ pub struct Stage {
     pub live: Vec<Option<Box<Live>>>,
     pub at: FxHashMap<Id, usize>,
     pub you: You,
+    /// whoever's eyes the world is seen with, if they are not the player's own (`host`)
+    pub(super) host: Option<Box<super::host::Host>>,
     pub events: Vec<Event>,
     pub mail: Vec<(Id, Msg)>,
     pub noises: Vec<Noise>,
@@ -504,6 +506,7 @@ impl Stage {
             live: vec![],
             at: FxHashMap::default(),
             you: You::default(),
+            host: None,
             events: vec![],
             mail: vec![],
             noises: vec![],
@@ -610,6 +613,8 @@ impl Stage {
 
     /// One step of the visible world.
     pub fn tick(&mut self, dt: f32) {
+        // (somebody else's eyes may be looked out of: then it all goes by where those are)
+        self.ride_along(dt);
         if self.frozen {
             // nothing moves but what the gardener moves
             self.swing_ropes(dt);
@@ -698,7 +703,6 @@ impl Stage {
         self.mind_lamps(dt);
         self.mind_yours();
         t.lap(7);
-        self.stir_witnesses();
         self.ponder(dt);
         t.lap(8);
         self.laps = t.done();
@@ -1003,7 +1007,8 @@ impl Stage {
         // whoever comes driving into sight is on the stage before anybody else, and over the number; and so is whoever comes to rob the place
         v.retain(|(_, id)| {
             // (and so is whoever can neither come nor go: a head on a shelf keeps nobody out)
-            let first = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone) || self.soc.raider(*id).is_some() || self.soc.p(*id).put();
+            // (and whoever is being looked out of, before all of them)
+            let first = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone) || self.soc.raider(*id).is_some() || self.soc.p(*id).put() || *id == self.host();
             if first {
                 self.embody(*id);
             }
@@ -1997,6 +2002,8 @@ impl Stage {
         } else if a.chat.is_some() && self.soc.raider(a.id).is_none() {
             // (whoever has come to rob the place has nothing more to say to anybody)
             self.converse(a, dt);
+        } else if a.listens.is_some() && self.hears_them_out(a, dt) {
+            want = Vec3::ZERO;
         } else if let Some(v) = self.fret(a, dt) {
             want = v;
         } else {
@@ -2647,6 +2654,7 @@ impl Stage {
         self.as_it_stands(a);
         a.put = put;
         self.script(a, false);
+        self.on_their_own_way(a);
         self.change_between(a);
         if self.soc.p(a.id).word.is_none() {
             self.tempted(a);

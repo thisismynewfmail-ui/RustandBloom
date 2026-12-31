@@ -16,7 +16,7 @@ const COMMANDS := [
 	["bag", "Bag and hand crafting", "Tab", "I"], ["people", "People you know", "J", ""], ["map", "Map", "M", ""], ["standing", "What they say of you", "K", ""], ["market", "Prices and shares", "N", ""],
 	["phone", "Handset", "P", ""], ["party", "Those who walk with you", "O", ""], ["view", "See yourself", "F5", ""],
 	["vitals", "What the body wants: show or hide", "V", ""], ["minimap", "Small map: show or hide", "B", ""], ["pointer", "Free the pointer while held", "Alt", ""], ["help", "What everything is, and every key", "F1", ""], ["say", "Say something aloud", "Y", ""],
-	["bell", "Riding: the bell", "H", ""], ["lantern", "Riding: the lantern", "L", ""], ["chase", "Riding: from the seat, or from behind", "V", ""],
+	["bell", "Riding: the bell", "H", ""], ["lantern", "Riding: the lantern", "L", ""], ["mind", "Behind somebody's eyes: what goes on in there", "L", ""], ["chase", "Riding: from the seat, or from behind", "V", ""],
 	["inspect", "Look into someone", "F2", ""], ["creative", "Creative mode", "F4", ""], ["capsule", "Capsule (creative mode): somebody in, or out", "J", ""], ["admin", "The overseer's view", "F6", ""], ["debug", "Under the skin", "F7", ""], ["photo", "Take a picture", "F12", ""],
 	["menu", "Menu", "Escape", ""],
 	["slot1", "First on the belt", "1", ""], ["slot2", "Second", "2", ""], ["slot3", "Third", "3", ""], ["slot4", "Fourth", "4", ""], ["slot5", "Fifth", "5", ""],
@@ -28,8 +28,8 @@ const BUTTONS := {
 	"jump": "A", "use": "X", "other": "Y", "crouch": "B", "drop": "R3", "sprint": "L3", "bag": "VIEW", "menu": "MENU", "map": "D-UP", "shape": "D-DOWN", "turn": "D-LEFT", "stow": "D-RIGHT", "attack": "RT", "alt": "LT",
 }
 
-## One is on foot or in a saddle; and in creative mode or not.
-const SHARED := [["vitals", "chase"], ["people", "capsule"]]
+## One is on foot or in a saddle; in creative mode or not; and behind one's own eyes, or somebody else's.
+const SHARED := [["vitals", "chase"], ["people", "capsule"], ["lantern", "mind"]]
 
 var v := {
 	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 8, "finery": 2, "shadows": 80.0, "folk": 120, "smooth": true, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,

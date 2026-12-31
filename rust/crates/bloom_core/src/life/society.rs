@@ -242,6 +242,11 @@ pub struct Society {
     /// everything anyone is asking for, in every town
     pub notices: Vec<super::board::Notice>,
     pub next_notice: u32,
+    /// what of it is over, since somebody last listened; and when it was last looked at what is waited on (`adverts`)
+    pub settled: Vec<super::adverts::Settled>,
+    /// letters that have come: when, from whom, to whom, and all that stood in them (`llm::agent`)
+    pub post_in: Vec<(f64, Id, Id, String)>,
+    pub(super) browsed: i64,
     /// what the player has put down, by kind
     pub kills: FxHashMap<u8, u32>,
     /// what the lord of the place wants of the player, and since when
@@ -461,6 +466,9 @@ impl Society {
             strains: vec![],
             notices: vec![],
             next_notice: 0,
+            settled: vec![],
+            post_in: vec![],
+            browsed: 0,
             kills: Default::default(),
             laid: vec![],
             opened: vec![],
@@ -768,6 +776,7 @@ impl Society {
         self.carters();
         self.roll_on();
         self.postman();
+        self.readers();
         self.the_two_houses();
         self.the_copyists();
         self.the_mills();
@@ -778,8 +787,8 @@ impl Society {
         self.moot.push_front(ti);
     }
 
-    /// Look in on them again at such a time.
-    pub(super) fn expect(&mut self, id: Id, at: f64) {
+    /// Look in on them again at such a time. (Whoever changes how long an errand goes on has to say so here, or nobody ever asks what they do next.)
+    pub(crate) fn expect(&mut self, id: Id, at: f64) {
         self.queue.push(Reverse((ticks(at), id)));
     }
 
