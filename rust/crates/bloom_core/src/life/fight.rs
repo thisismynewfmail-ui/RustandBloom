@@ -740,8 +740,9 @@ impl Stage {
         let Some(s) = self.shade(who).copied() else { return false };
         let (made, high, mut r) = (self.soc.p(who).made(), self.heights(who), Rng::new(7));
         let arm = Arm { how, damage: power, ..Arm::BARE };
-        // (from the crown of their head down, until it is found there)
-        for (h, side) in (0..104).flat_map(|i| [0.0, 0.4, -0.4, 0.95, -0.95].map(|s| (1.03 - i as f32 * 0.01, s))) {
+        // (from the crown of their head down, until it is found there. Of what there are two of neither is in the middle: there it would be either)
+        let two = part.is_limb() || matches!(part, Part::EyeR | Part::EyeL);
+        for (h, side) in (0..104).flat_map(|i| [0.0, 0.4, -0.4, 0.95, -0.95].map(|s| (1.03 - i as f32 * 0.01, s))).filter(|q| !two || q.1 != 0.0) {
             let (on, aside) = if made { (h, side) } else { high.on(h, side) };
             if part_at(on, aside, 0.0, &mut r) == part {
                 self.wound_at(who, 0, h, side, 0.0, &arm, 1.0, -dir_of(s.yaw));
