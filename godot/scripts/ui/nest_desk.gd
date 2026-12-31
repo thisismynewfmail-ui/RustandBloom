@@ -45,7 +45,7 @@ func _process(dt: float) -> void:
 			close()
 
 
-func _set(key: String, v: float, noise := "") -> void:
+func _dial(key: String, v: float, noise := "") -> void:
 	var no: String = world.nest_set(nest, key, v)
 	if no != "":
 		said = no
@@ -98,13 +98,13 @@ func _machine(b: Rect2, h: Dictionary) -> void:
 		UI.text(self, c.position + Vector2(12, 28), "Nobody is in it", 17, UI.DIM, "label")
 		UI.text(self, c.position + Vector2(12, 50), "It waits for whoever comes by next.", 14, UI.DIM, "text", 0, w - 24)
 	y += 104.0
-	button("run", Rect2(x, y, w, 46), "Stop it" if h["on"] else "Set it going", _set.bind("run." + h["id"], 0.0 if h["on"] else 1.0), {"tone": "red" if h["on"] else "green", "size": 18, "icon": "pause" if h["on"] else "play"})
+	button("run", Rect2(x, y, w, 46), "Stop it" if h["on"] else "Set it going", _dial.bind("run." + h["id"], 0.0 if h["on"] else 1.0), {"tone": "red" if h["on"] else "green", "size": 18, "icon": "pause" if h["on"] else "play"})
 	y += 54.0
-	button("back", Rect2(x, y, w, 40), "Run it backwards, and let her go", _set.bind("back." + h["id"], 1.0, "servo"), {"off": not busy or h["one_way"] or h["back"], "tone": "amber", "size": 15, "icon": "swap",
+	button("back", Rect2(x, y, w, 40), "Run it backwards, and let her go", _dial.bind("back." + h["id"], 1.0, "servo"), {"off": not busy or h["one_way"] or h["back"], "tone": "amber", "size": 15, "icon": "swap",
 		"tip": "What it has put on her comes off again, and it opens. She is free then" if not h["one_way"] else "This one only goes one way"})
 	y += 50.0
 	UI.text(self, Vector2(x, y + 20), "Its own pace", 14, UI.TEXT, "bold")
-	slider("turn", Rect2(x + 96, y, w - 164, 30), h["pace"], 0.2, 2.0, func(v): _set("turn." + h["id"], v), "%d%%" % roundi(float(h["pace"]) * 100.0))
+	slider("turn", Rect2(x + 96, y, w - 176, 30), h["pace"], 0.2, 2.0, func(v): _dial("turn." + h["id"], v), "%d%%" % roundi(float(h["pace"]) * 100.0))
 	y += 40.0
 	UI.text(self, Vector2(x, y + 14), "%s stands here, when it works." % ("One of them" if h["manned"] else "Nobody"), 13, UI.DIM)
 	UI.text(self, Vector2(x, y + 33), "It has done this %d times." % int(h["runs"]), 13, UI.DIM)
@@ -134,12 +134,12 @@ func _house(b: Rect2) -> void:
 		UI.text(self, c.position + Vector2(74, 16), v["about"], 13, UI.DIM, "text", 0, c.size.x - 78)
 		if id == "doors":
 			for i in 3:
-				button("door%d" % i, Rect2(c.position.x + i * (c.size.x + 6) / 3.0, y + 24, (c.size.x - 12) / 3.0, 30), "Open " + DOORS[i], _set.bind("doors", float(i), "servo"), {"on": roundi(x) == i, "size": 14})
+				button("door%d" % i, Rect2(c.position.x + i * (c.size.x + 6) / 3.0, y + 24, (c.size.x - 12) / 3.0, 30), "Open " + DOORS[i], _dial.bind("doors", float(i), "servo"), {"on": roundi(x) == i, "size": 14})
 		else:
 			var says := "%d%%" % roundi(x * 100.0)
 			if id == "rail":
 				says = "stands" if absf(x) < 0.05 else ("%d%% %s" % [roundi(absf(x) * 100.0), "back" if x < 0.0 else "on"])
-			slider("d" + id, Rect2(c.position.x, y + 24, c.size.x - 110, 30), x, v["lo"], v["hi"], func(q): _set(id, 0.0 if id == "rail" and absf(q) < 0.08 else q), says)
+			slider("d" + id, Rect2(c.position.x, y + 24, c.size.x - 110, 30), x, v["lo"], v["hi"], func(q): _dial(id, 0.0 if id == "rail" and absf(q) < 0.08 else q), says)
 		y += 70.0
 
 
@@ -153,7 +153,7 @@ func _forms(b: Rect2) -> void:
 		UI.row(self, c, i)
 		UI.text(self, c.position + Vector2(10, 22), UI.titled(f["id"]), 15, UI.TEXT, "label", 0, 150)
 		UI.text(self, c.position + Vector2(232, 22), "%d of %d" % [f["have"], f["room"]], 14, UI.GLOW if f["have"] > 0 else UI.DIM, "mono", 2)
-		slider("w%d" % i, Rect2(c.position.x + 250, c.position.y + 2, c.size.x - 330, 30), f["want"], 0.0, 1.0, func(q): _set("want." + f["id"], q), "%d%%" % roundi(float(f["want"]) * 100.0))
+		slider("w%d" % i, Rect2(c.position.x + 250, c.position.y + 2, c.size.x - 330, 30), f["want"], 0.0, 1.0, func(q): _dial("want." + f["id"], q), "%d%%" % roundi(float(f["want"]) * 100.0))
 
 
 func _people(b: Rect2) -> void:
