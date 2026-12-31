@@ -743,6 +743,10 @@ impl Body {
     pub fn arms(&self) -> [f32; 2] {
         [self.limb(&[Part::UpArmL, Part::ForeArmL, Part::HandL]) * (1.0 - self.limp[0]), self.limb(&[Part::UpArmR, Part::ForeArmR, Part::HandR]) * (1.0 - self.limp[1])]
     }
+    /// Is there a leg that ends above the foot, with nothing in its place?
+    pub fn one_legged(&self) -> bool {
+        [Part::ThighL, Part::ShinL, Part::ThighR, Part::ShinR].into_iter().any(|p| (self.lost & !self.grafted) >> p as u32 & 1 == 1)
+    }
     pub fn legs(&self) -> [f32; 2] {
         [self.limb(&[Part::ThighL, Part::ShinL, Part::FootL]) * (1.0 - self.limp[2]), self.limb(&[Part::ThighR, Part::ShinR, Part::FootR]) * (1.0 - self.limp[3])]
     }

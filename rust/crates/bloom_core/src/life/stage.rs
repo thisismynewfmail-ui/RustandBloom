@@ -3259,6 +3259,12 @@ impl Stage {
             0.19
         };
         if !matches!(a.stance, Stance::Stand | Stance::Crouch) || a.touch.ladder || a.touch.water > 0.3 { return; }
+        // (nobody stands on one leg, and nobody runs on one: on their hands and knees if they have to be somewhere else, and otherwise they sit there)
+        let q = self.soc.p(a.id);
+        if !q.made() && q.body.one_legged() {
+            a.stance = if a.vel.x.hypot(a.vel.z) > 0.08 { Stance::Crawl } else { Stance::Floor };
+            return;
+        }
         let room = self.space.room(&self.store, a.pos, 0.17);
         if room < space::stoop(a.tall) {
             a.stance = Stance::Crawl;
@@ -3502,6 +3508,33 @@ mod tests {
                     assert!(e.abs() < 0.09, "{d:+.2} m from the edge at {z}, turned to {face:.1}: drawn {e:+.2} m from where they look out of ({} sunk {:.2})", a.pos, a.sunk);
                 }
             }
+        }
+    }
+
+    /// Whoever has lost a leg gets to where they are going all the same, on the ground; and when they are there they sit there. With a new one on they walk.
+    #[test]
+    fn nobody_stands_on_one_leg() {
+        use super::super::ropes::tests::floor;
+        use super::super::society::tests::world;
+        let mut st = Stage::new(world(5), floor());
+        let clock = st.soc.clock;
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.body.gait() > 0.9 }).expect("somebody");
+        for (gone, new) in [(Part::ShinR, false), (Part::ThighL, false), (Part::FootL, false), (Part::ShinR, true)] {
+            (st.soc.p_mut(id).body.lost, st.soc.p_mut(id).body.grafted) = (1 << gone as u32, if new { 1 << gone as u32 } else { 0 });
+            let whole = new || gone == Part::FootL;
+            let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.7, 3);
+            let (mut n, mut up) = (0, 0);
+            for _ in 0..1200 {
+                st.time += 0.05;
+                st.paths = 5;
+                let Reach::Going(v) = st.go(&mut a, Vec3::new(4.5, 64.0, 9.5), 0.6, Pace::Walk, 0.05) else { break };
+                st.drift(&mut a, v, 0.05);
+                if a.vel.length() > 0.1 { n += 1; up += (a.stance == Stance::Stand) as i32; }
+            }
+            assert!(a.pos.z > 8.6 && n > 20, "{gone:?}: still at {}", a.pos);
+            assert!(if whole { up > n * 9 / 10 } else { up == 0 }, "{gone:?}: upright {up} times of {n}");
+            for _ in 0..30 { st.time += 0.05; a.stance = Stance::Stand; st.drift(&mut a, Vec3::ZERO, 0.05); }
+            assert_eq!(a.stance, if whole { Stance::Stand } else { Stance::Floor }, "{gone:?}");
         }
     }
 
