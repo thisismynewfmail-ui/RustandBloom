@@ -40,7 +40,7 @@ another cloth, frayed, and a hole through which whatever is worn under it is see
 
 **What runs in a family.** All measures, the face, the colours and the curl of the hair are genes ([bodies](bodies.md)): half of each parent, and now and then a letter that neither of them had. What is done with
 the hair is seen at home and not in the blood: `HairStyle::after` gives a girl mostly her mother's way of wearing it and a boy his father's, and his beard for later, a little longer or shorter each time; what
-that is called among their people is up to `manner.rs`. Weight goes back to where it is in the family, a little every day, however well somebody eats (`Pheno::fat_set`).
+that is called among their people is up to `body/folk/manner.rs`. Weight goes back to where it is in the family, a little every day, however well somebody eats (`Pheno::fat_set`).
 
 **A limb that comes off** is made by the same hands as whoever it came off: `folk::piece` goes through all of the above once more and keeps only what followed the bones below the cut (`Maker::only`), so it
 lies there in its own sleeve, with the wounds it had. How it flies, rolls and lies is `life/bits.rs`, by the boxes of `folk::limb`: [health and fighting](health-and-fighting.md).

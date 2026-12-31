@@ -576,6 +576,12 @@ impl Animator {
         let l = Vec3::new(0.0, 3.6 * hh, -self.shape.head_d * 0.5);
         self.frames.0[B::Head.i()].transform_point3(l - Vec3::new(0.0, 0.5 * self.shape.s, 0.0))
     }
+    /// Which way the eyes themselves are turned, both taken together: as the head is held, and whatever they do of the way beyond that (`eyes`).
+    pub fn glance(&self) -> Vec3 {
+        let [x, y] = [0, 1].map(|a| (self.fs.gaze[0][a] + self.fs.gaze[1][a]) * 0.5);
+        let (x, y) = (-x * 0.46, y * 0.42);
+        self.frames.rot(B::Head) * Vec3::new(x, y, -(1.0 - x * x - y * y).max(0.0).sqrt())
+    }
 
     pub fn update(&mut self, dt: f32, d: &Drive) {
         // (hair and cloth have to know how long it really was)
@@ -2418,6 +2424,26 @@ mod tests {
             a.update(1.0 / 60.0, &d);
         }
         assert!(a.want_turn != 0.0, "should ask the body to turn round");
+    }
+
+    /// What the head does not do of the way the eyes do: to one side as far as a neck goes round, up, and down to what is in one's hands.
+    #[test]
+    fn what_the_head_leaves_the_eyes_do() {
+        let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        for (round, up) in [(0.0f32, 0.0f32), (30.0, 10.0), (-55.0, 0.0), (70.0, -10.0), (-70.0, 20.0), (0.0, -55.0), (25.0, -60.0), (-40.0, 45.0)] {
+            let mut a = someone();
+            let mut d = drive(&g);
+            let (r, u) = (deg(round), deg(up));
+            let dir = Vec3::new(-r.sin() * u.cos(), u.sin(), -r.cos() * u.cos());
+            for _ in 0..180 {
+                d.gaze = Some((a.eye_pos() + dir * 60.0) / 32.0);
+                a.update(1.0 / 60.0, &d);
+            }
+            let to = (d.gaze.unwrap() * 32.0 - a.eye_pos()).normalize();
+            let face = (a.frames.rot(B::Head) * Vec3::NEG_Z).angle_between(to).to_degrees();
+            let eyes = a.glance().angle_between(to).to_degrees();
+            assert!(eyes < 6.0, "{round} round and {up} up: the face is {face:.0} degrees off, and the eyes still {eyes:.0}");
+        }
     }
 
     #[test]

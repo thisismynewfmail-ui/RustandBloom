@@ -185,15 +185,15 @@ func _eyes() -> void:
 		worst = maxf(worst, _off())
 	d._key("forward", false)
 	d._check("whatever is pressed, one stays there, whatever they do (%.2f m at worst)" % worst, worst < 0.10)
-	# (what they know of the world comes from where they look, and F7 draws it there: their face is turned the same way)
+	# (what they know of the world comes from where they look, and F7 draws it there: the eyes in their face are turned the same way)
 	var aside := []
 	for i in 80:
 		var e: Dictionary = w.host_eyes()
-		if e.has("basis") and e.has("look"):
-			aside.append(rad_to_deg((-Basis(e["basis"]).z).angle_to(Vector3(e["look"]))))
+		if e.has("glance") and e.has("look"):
+			aside.append(rad_to_deg(Vector3(e["glance"]).angle_to(e["look"])))
 		await d._wait(0.05)
 	aside.sort()
-	d._check("their face is turned the way they look (%.0f degrees off, mostly)" % (aside[aside.size() / 2] if aside.size() else 180.0), aside.size() > 20 and aside[aside.size() / 2] < 25.0)
+	d._check("their eyes are turned the way they look (%.0f degrees off, mostly)" % (aside[aside.size() / 2] if aside.size() else 180.0), aside.size() > 20 and aside[aside.size() / 2] < 10.0)
 	await d._press("mind")
 	d._check("%s opens the glass" % Prefs.hint("mind"), await d._until(func(): return game.screen.glass and _stands("g_who") and _stands("g_mind") and _stands("g_aims") and _stands("g_log") and _stands("g_bag"), 4.0))
 	var s: Dictionary = game.screen.them

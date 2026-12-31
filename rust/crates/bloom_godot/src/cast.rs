@@ -370,6 +370,12 @@ impl Cast {
         let at = d.node.transform_point3(d.rig.bind().anim.as_ref()?.eye_pos() / 32.0);
         Some(Transform3D::new(t.basis.orthonormalized(), conv::v3(at)))
     }
+    /// Which way those eyes are turned in this picture: not the face alone, and not where they are said to look.
+    pub fn glance(&self, id: Id) -> Option<Vec3> {
+        let d = self.dolls.get(&id)?;
+        let to = d.node.transform_vector3(d.rig.bind().anim.as_ref()?.glance());
+        to.is_finite().then(|| to.normalize_or(Vec3::NEG_Z))
+    }
     /// The middle of somebody's face, however large a head they have and whichever way it lies.
     pub fn face(&self, id: Id) -> Option<Vec3> {
         if let Some((mid, _)) = self.block(id) { return Some(mid); }

@@ -1,8 +1,8 @@
 extends RefCounted
-## The part of the self-test (`drill.gd`) about whoever was born, close to: do they stand where they look out of, is a touch felt where it lands, and what becomes of them when they are hurt. An
+## The part of the self-test (`drill.gd`) about whoever was born, close to: are their eyes on what they look at (`drill=glances`), do they stand where they look out of, is a touch felt where it lands, and what becomes of them when they are hurt. An
 ## eye that is shot is gone, and they are hurt there and nowhere else; an arm that is cut off falls down beside them and stays there; whoever has lost a leg goes on without it, on the ground.
 ## And `drill=hole`: whoever wants to get to one gets there through a hole that is one block high, on the ground or a block up, on all fours, and stands up behind it.
-##   godot --headless --path godot -- play drill=wounds,hole seed=5 culture=0
+##   godot --headless --path godot -- play drill=glances,wounds,hole seed=5 culture=0
 ## In a window, `drill=wounds_album out=/tmp/album` takes a picture of each of those (`who=3` of the people of that number, `male`), and `drill=hole_album` of the way through (with
 ## `--fixed-fps 20`: then the world goes on by hand, a step with every picture, however long that takes to draw).
 
@@ -17,7 +17,7 @@ func _init(drill: Node) -> void:
 
 func parts() -> Array[Callable]:
 	var asked := String(game.args.get("drill", ""))
-	return [_wounds, _hole] + ([_wounds_album] if asked.contains("wounds_album") else [] as Array[Callable]) + ([_hole_album] if asked.contains("hole_album") else [] as Array[Callable])
+	return [_glances, _wounds, _hole] + ([_wounds_album] if asked.contains("wounds_album") else [] as Array[Callable]) + ([_hole_album] if asked.contains("hole_album") else [] as Array[Callable])
 
 
 ## Somebody grown who was not there before, some steps ahead under the open sky; and they are drawn.
@@ -41,11 +41,58 @@ func _hurts(id: int) -> String:
 	return ", ".join(Array(game.world.person(id).get("hurts", [])))
 
 
+## An axe, until it is off. (Not every blow takes a limb off: that is up to the dice, and to whoever swings it.)
+func _off(id: int, part: String, n: int) -> bool:
+	for go in 12:
+		game.world.tweak(id, "hurt %s edge" % part, 260.0)
+		if await d._until(func(): return game.world.vitals().get("strewn", 0) > n, 0.6):
+			return true
+	return false
+
+
 ## What F7 knows of them, whenever the simulation has a moment for it.
 func _inner(id: int) -> Dictionary:
 	var v := {}
 	await d._until(func(): v.assign(game.world.inner(id)); return v.has("eye"), 5.0)
 	return v
+
+
+## Everybody within forty steps, one after the other, whatever they are about: what the simulation says they look at is what the eyes in their face are turned to. (The head does most of the way
+## there and the eyes the rest of it, so the face alone may be a good way off for whoever looks down at their work.)
+func _glances() -> void:
+	var w: BloomWorld = game.world
+	var here: Vector3 = w.player_spot()
+	var near: Array = w.people().filter(func(q): return Vector3(q["at"]).distance_to(here) < 40.0)
+	near.sort_custom(func(a, b): return Vector3(a["at"]).distance_to(here) < Vector3(b["at"]).distance_to(here))
+	var faces := []
+	var eyes := []
+	var gone := 0
+	for q: Dictionary in near.slice(0, int(game.args.get("glances", "10"))):
+		if w.look_out_of(q["id"]) != "":
+			continue
+		await d._wait(0.4)
+		var f := []
+		var e := []
+		for i in 30:
+			var v: Dictionary = w.host_eyes()
+			if v.has("glance") and v.has("basis"):
+				f.append(rad_to_deg((-Basis(v["basis"]).z).angle_to(v["look"])))
+				e.append(rad_to_deg(Vector3(v["glance"]).angle_to(v["look"])))
+			await d._wait(0.05)
+		if f.size() < 10:
+			continue
+		f.sort()
+		e.sort()
+		gone += 1
+		faces.append(f[f.size() / 2])
+		eyes.append(e[e.size() / 2])
+		if game.args.has("tell"):
+			print("        %-26s face %3.0f, eyes %3.0f degrees off (at worst %3.0f and %3.0f): %s, %s" % [q["name"], f[f.size() / 2], e[e.size() / 2], f[-1], e[-1], q["status"], w.inner(q["id"]).get("stance", "")])
+	w.back_to_oneself()
+	faces.sort()
+	eyes.sort()
+	d._check("the eyes of %d people are on what they look at (%.0f degrees off, mostly, and their faces %.0f)" % [gone, eyes[gone / 2] if gone else 180.0, faces[gone / 2] if gone else 180.0], gone > 3 and eyes[gone / 2] < 10.0 and faces[gone / 2] < 35.0)
+	await d._ground()
 
 
 func _wounds() -> void:
@@ -69,12 +116,12 @@ func _wounds() -> void:
 	d._check("they do something about it: %s, %s" % [act.to_lower(), w.person(id).get("status", "")], act != "None" and act != "")
 	# an arm, below the elbow
 	var lay: int = w.vitals().get("strewn", 0)
-	w.tweak(id, "hurt forearm_r edge", 240.0)
-	d._check("an arm that is cut off is gone: %s" % _hurts(id), await d._until(func(): return _hurts(id).contains("missing"), 4.0))
-	d._check("and lies about", await d._until(func(): return w.vitals().get("strewn", 0) > lay, 4.0))
+	var lies: bool = await _off(id, "forearm_r", lay)
+	d._check("an arm that is cut off is gone: %s" % _hurts(id), await d._until(func(): return _hurts(id).contains("missing right forearm"), 4.0))
+	d._check("and lies about", lies)
 	# a leg
-	w.tweak(id, "hurt shin_l edge", 260.0)
-	d._check("and so does a leg", await d._until(func(): return w.vitals().get("strewn", 0) > lay + 1, 4.0))
+	if not d._check("and so does a leg", await _off(id, "shin_l", lay + 1) and await d._until(func(): return _hurts(id).contains("missing left shin"), 4.0)):
+		d._because("%s; %s, %.0f m off, %s; %s" % [w.person(id).get("status", ""), w.inner(id), w.player_spot().distance_to(w.feet_of(id)), "alive" if w.person(id).get("alive", false) else "dead", _hurts(id)])
 	d._check("nobody stands on one leg for long", await d._until(func(): return w.inner(id).get("stance", "Stand") != "Stand", 8.0))
 	# and whoever is dead stays where they are
 	w.tweak(id, "kill", 1.0)
@@ -110,6 +157,19 @@ func _wounds_album() -> void:
 			await game.get_tree().process_frame
 	var all := [["eye", "hurt eye_l shot", 16.0], ["shoulder", "hurt uparm_r shot", 45.0], ["shock", "hurt belly shock", 40.0], ["arm", "hurt forearm_r edge", 240.0], ["leg", "hurt shin_l edge", 260.0], ["burn", "hurt chest fire", 40.0], ["dead", "kill", 1.0]]
 	var some := String(game.args.get("some", "")).split(",", false)
+	if "senses" in some:
+		# (what F7 draws of what somebody sees and feels, held against where their face is: from in front, and from one side)
+		var one := await _one(2.4)
+		for k in 2:
+			await d._press("debug")
+		for i in 3:
+			var from: Vector3 = [w.beside(one, 2.4), w.feet_of(one) + Vector3(2.6, 0, 0.6), w.feet_of(one) + Vector3(-1.4, 0, 2.6)][i]
+			w.player_at(w.settle(from))
+			for k in 30:
+				p.look_at_point(w.head_of(one) - Vector3(0, 0.3, 0))
+				await game.get_tree().process_frame
+			await shot.call("senses_%d" % i)
+		await d._press("debug")
 	for q: Array in all.filter(func(v): return some.is_empty() or v[0] in some):
 		# somebody else for each of them
 		w.garden(true)

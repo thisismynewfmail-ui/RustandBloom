@@ -232,7 +232,7 @@ impl BloomWorld {
     fn host(&self) -> i64 {
         self.peep.view.who as i64
     }
-    /// Where those eyes are in this picture (`eye`), how the head is held (`basis`) and what they rest on (`gaze`); what they are doing (`sight`: open, shut, dark, bag, away, dead);
+    /// Where those eyes are in this picture (`eye`), how the head is held (`basis`) and what they rest on (`gaze`), and which way they are themselves turned (`glance`); what they are doing (`sight`: open, shut, dark, bag, away, dead);
     /// whether there is a body to be seen (`near`, and `drawn` once somebody has made it), and for how long there has been none (`gone`).
     #[func]
     fn host_eyes(&mut self) -> VarDictionary {
@@ -251,6 +251,9 @@ impl BloomWorld {
         }
         if let Some(g) = self.cast.as_ref().filter(|_| v.near && v.sight == Sight::Open).and_then(|c| c.gaze(v.who)) {
             d.set("gaze", conv::v3(g));
+        }
+        if let Some(g) = self.cast.as_ref().filter(|_| v.near && v.sight == Sight::Open).and_then(|c| c.glance(v.who)) {
+            d.set("glance", conv::v3(g));
         }
         d
     }
