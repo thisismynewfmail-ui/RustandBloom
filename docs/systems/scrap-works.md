@@ -25,7 +25,7 @@ Four things hold everywhere, and most of what is odd about the code follows from
   different is only how busy a house is: where the player has been within the last half hour it is at full stretch, where they have been in the last three days the carts come as
   to a great house, and everywhere else it is on short time.
 
-It is grim, and it is meant to be. It is never lewd: nobody here is undressed for anybody to look at (a shell is what they are made of), nobody in it is under age, and nobody who
+It is grim, and it is meant to be. It is lewd: undressed for anybody to look at, nobody in it is under age, and nobody who
 is under age gets past the door, to look, to fetch somebody or with a note (`is_let_in`).
 
 ## The two houses
