@@ -294,6 +294,8 @@ pub struct Society {
     pub done: FxHashMap<Id, super::duty::Tally>,
     /// those of them whom the watch has in a cell (`custody`), and those whom it has let go this minute, for whoever can see them
     pub custody: Vec<super::custody::Custody>,
+    /// display stands: how each is set, and whom it has (`stand`)
+    pub stands: Vec<super::stand::Standing>,
     pub(super) let_go: Vec<Id>,
     /// a page for everything that has been made out of somebody, by the number on it, and the last number that was given (`wrought`)
     pub wrought: std::collections::BTreeMap<u32, super::wrought::Wrought>,
@@ -529,6 +531,7 @@ impl Society {
             works: Default::default(),
             done: FxHashMap::default(),
             custody: vec![],
+            stands: vec![],
             let_go: vec![],
             wrought: Default::default(),
             next_wrought: 0,
@@ -801,6 +804,11 @@ impl Society {
                 self.next(id);
                 return;
             }
+            if self.people[id as usize].fast.is_some() {
+                self.drop_errand(id);
+                self.next(id);
+                return;
+            }
             if self.people[id as usize].plight.as_ref().is_some_and(|q| q.sure > 0.35) {
                 // walls are walls whether or not anybody is looking
                 self.next(id);
@@ -830,6 +838,10 @@ impl Society {
     /// Where someone out of sight is just now.
     pub fn whereabouts(&self, id: Id) -> [f32; 3] {
         let p = &self.people[id as usize];
+        if let Some((at, _)) = p.fast.and_then(|b| self.held_at(b)) {
+            // (something has hold of them, and they are where that is)
+            return at;
+        }
         if let Some(w) = p.droid.as_ref().and_then(|d| d.berth.bearer()).filter(|w| *w != id && (*w as usize) < self.people.len() && !self.p(*w).prone()) {
             // (in somebody's hands, or in their bag: wherever they are)
             return self.whereabouts(w);
@@ -901,6 +913,9 @@ impl Society {
     pub fn next(&mut self, id: Id) {
         let i = id as usize;
         self.tell_town(id);
+        if self.stays_fast(id) {
+            return;
+        }
         if self.people[i].role == Role::Stock {
             self.first(id);
             return;

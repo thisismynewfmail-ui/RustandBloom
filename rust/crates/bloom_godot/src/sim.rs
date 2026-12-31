@@ -62,6 +62,8 @@ pub struct Out {
     pub mills: Vec<Arc<Look>>,
     /// and whoever is being put together by hand, as far as they are (`life::double`)
     pub halves: Vec<Half>,
+    /// light that has hold of somebody, near by (`field.rs`)
+    pub fields: Vec<crate::field::Field>,
     /// vehicles that have moved or changed since they were last fetched, and all that are there
     pub wheels: FxHashMap<Vid, Vehicle>,
     pub yard: Vec<Vid>,
@@ -218,6 +220,7 @@ impl Sim {
         let heads = (st.doings(), st.seated_heads(), st.how_they_stand());
         let (mills, halves) = (crate::works::looks(st), st.halves());
         let bits = st.bits.iter().map(Into::into).collect();
+        let fields = st.stands_in_sight().iter().map(Into::into).collect();
         // (a works to try things in has people of its own, whom nobody in the books knows)
         let mut v = v;
         crate::works_trial::folk(&mut v, &mut looks);
@@ -248,6 +251,7 @@ impl Sim {
         (o.goods, o.plates, o.lamps) = (goods, plates, lamps);
         (o.doing, o.seated, o.states) = heads;
         (o.mills, o.halves, o.bits) = (mills, halves, bits);
+        o.fields = fields;
         o.ms += (ms - o.ms) * 0.05;
     }
 }

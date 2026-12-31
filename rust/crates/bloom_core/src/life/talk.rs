@@ -77,6 +77,8 @@ pub enum Topic {
     Droid(Cog, Option<Seat>),
     /// to somebody who will not keep their distance (`touch`): 0 would they mind .. 2 get away from me
     Room(u8),
+    /// by somebody whom something has hold of (`fast`)
+    Fast(super::fast::Say),
 }
 
 /// What people say about weapons, and to them.
@@ -343,7 +345,7 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Loosed(_) => add(&["You're lucky I like you.", "Never do that again. I mean it.", "Next time, ask."]),
         Topic::Adrift => add(&["Where... where am I?", "I was just... How did I get here?", "Everything's spinning.", "What time is it? What DAY is it?", "This isn't where I was."]),
         // (these say it in their own words: `line`, `life/say.rs`)
-        Topic::Report(_) | Topic::Arms(..) | Topic::Droid(..) => {}
+        Topic::Report(_) | Topic::Arms(..) | Topic::Droid(..) | Topic::Fast(_) => {}
         Topic::Coming => add(&["Show me where.", "Stay behind me. Where was this?", "Right. We're on our way.", "Slow down. Who did what?"]),
         Topic::NoAnswer => add(&["Nobody's picking up.", "Come on, answer. Answer!", "Nobody there. I'll have to go myself."]),
         Topic::WhereWatch => add(&["Have you seen the watch?", "Which way's the watch house?", "I need a guard. Quickly!"]),
@@ -469,6 +471,10 @@ impl Society {
 
 /// One line from `a` to `b`.
 pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
+    if let Topic::Fast(k) = t {
+        // (whoever something has hold of says what is so, whoever they are)
+        return tone(super::fast::line(s, a, b, *k, r), s.p(a), r);
+    }
     // those who were made have words of their own for most things, and so have people for them
     if let Some(l) = clockwork::line(s, a, b, t, r) {
         return if s.p(a).made() { l } else { tone(l, s.p(a), r) };

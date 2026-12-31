@@ -1392,6 +1392,8 @@ props! {
     WORKS_FORM "third copy of a form" Read(0.15), true false [8.8 0.7 11.6] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::form;
     WORKS_DUES "list of dues" Read(0.15), true false [8.8 0.9 12.4] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::dues;
     DESK_SLIP "slip off a desk" Read(0.1), true false [3.6 1.6 13.0] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::slip;
+    // ---- out of a nest (`life/fast.rs`) --------------------------------------------------------
+    DISPLAY_STAND "NPC display stand" Tool, true false [42.0 4.7 42.0] 1200.0 0.3 ["nest"] {HUSK 0 4} goods::nest::display_stand;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {

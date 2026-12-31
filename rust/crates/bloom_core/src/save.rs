@@ -128,6 +128,9 @@ struct Books {
     leashes: Vec<crate::life::leash::Leash>,
     #[serde(default)]
     canister: Vec<crate::life::capsule::Capsule>,
+    /// display stands: how they are set, and whom they have
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    stands: Vec<crate::life::stand::Standing>,
     #[serde(default)]
     creative: bool,
     /// switches thrown for everybody
@@ -389,7 +392,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             culled: s.culled.iter().map(|(k, v)| (*k, *v)).collect(),
             wild: s.wild.clone(),
             ropes: st.ropes.clone(),
-            bonds: st.live.iter().flatten().filter(|a| !matches!(a.bound, Bound::Free | Bound::Led)).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
+            bonds: st.live.iter().flatten().filter(|a| !matches!(a.bound, Bound::Free | Bound::Led | Bound::Fast)).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
             premises: s.premises.clone(),
             fresh: s.fresh.clone(),
             next_room: s.next_room,
@@ -407,6 +410,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             desk: crate::life::post::Satchel { taken: st.taken.iter().copied().collect(), ..s.satchel() },
             leashes: st.leashes.clone(),
             canister: st.canister.clone(),
+            stands: s.stands.clone(),
             creative: st.creative,
             decree: s.decree,
             gifts: st.gifts,
@@ -793,6 +797,7 @@ impl Keeper {
             st.bonds.insert(l.who, Bound::Led);
         }
         st.soc.decree = b.decree;
+        st.soc.stands = b.stands;
         (st.canister, st.leashes, st.creative, st.gifts) = (b.canister, b.leashes, b.creative, b.gifts);
         st.release_the_young();
         (st.soc.pack, st.soc.tales, st.soc.unsettled) = (b.pack, b.tales, b.unsettled);

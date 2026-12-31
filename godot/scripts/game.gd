@@ -10,6 +10,7 @@ const SCREENS := {
 	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "eyes": "res://scripts/ui/eyes.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
 	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "another": "res://scripts/ui/another.gd",
 	"works_desk": "res://scripts/ui/works_desk.gd", "works_intake": "res://scripts/ui/works_intake.gd", "works_store": "res://scripts/ui/works_store.gd", "works_tally": "res://scripts/ui/works_tally.gd",
+	"stand": "res://scripts/ui/stand.gd",
 }
 
 var world: BloomWorld
@@ -707,6 +708,8 @@ func outcome(d: Dictionary) -> void:
 		open("works", {"lot": d["works"], "page": d.get("at", 0)})
 	elif d.has("showroom"):
 		open("showroom", {"lot": d["showroom"]})
+	elif d.has("stand"):
+		open("stand", {"prop": d["stand"]})
 
 
 func sound(n: String, v := 1.0) -> void:

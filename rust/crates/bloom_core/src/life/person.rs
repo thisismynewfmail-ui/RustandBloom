@@ -542,6 +542,9 @@ pub struct Person {
     /// which of those who were made has got them out of their sleep, and how often (`tread`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub woken: Option<super::tread::Woken>,
+    /// something has hold of them, and they are where that is (`fast`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast: Option<super::fast::By>,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }

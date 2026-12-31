@@ -173,6 +173,8 @@ pub struct Puppet {
     pub lie: Option<glam::Affine3A>,
     /// what they are put together out of, if that is how they came about (`anim::servo`)
     pub make: Option<crate::anim::servo::Make>,
+    /// something has hold of them who was born, and that is how (`fast`)
+    pub fast: Option<crate::anim::fasten::Fastened>,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -694,6 +696,7 @@ impl Stage {
         self.watch_the_line(dt);
         self.grow_things(dt);
         self.swing_ropes(dt);
+        self.stands_turn(dt);
         self.pull_chains(dt);
         self.hear_bells();
         self.hear_news(dt);
@@ -939,6 +942,7 @@ impl Stage {
             woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
             lie: a.lie,
             make: q.droid.as_ref().map(|d| crate::anim::servo::Make { turn: a.lay.as_ref().map(|l| l.fall.turn), ..crate::anim::servo::Make::of(d, &crate::droid::code::Cast::of(&q.genome)) }),
+            fast: self.as_fastened(a),
         }
     }
 
@@ -1003,6 +1007,13 @@ impl Stage {
                     v.retain(|x| x.1 != q.id);
                     v.push((0.0, q.id));
                 }
+            }
+        }
+        // and whoever hangs on a stand hangs there, wherever they are from
+        for s in self.soc.stands.iter().filter(|s| s.who != 0 && !self.at.contains_key(&s.who) && !self.soc.live.contains(&s.who)) {
+            if (s.at[0] - c.x).hypot(s.at[2] - c.z) < REACH && self.store.loaded(s.at[0] as i32, s.at[2] as i32) {
+                v.retain(|x| x.1 != s.who);
+                v.push((0.0, s.who));
             }
         }
         // whoever has to be carried may have been carried anywhere
@@ -1090,7 +1101,7 @@ impl Stage {
             if a.scene.free && a.bound == Bound::Free {
                 q.plight = None;
             }
-            if a.bound != Bound::Free && a.bound != Bound::Led {
+            if !matches!(a.bound, Bound::Free | Bound::Led | Bound::Fast) {
                 self.bonds.insert(a.id, a.bound);
             }
             let q = self.soc.p_mut(a.id);
@@ -1135,6 +1146,10 @@ impl Stage {
         }
         if self.soc.p(id).put() {
             self.as_it_was_put(id);
+            return;
+        }
+        if self.soc.p(id).fast.is_some() {
+            self.as_it_has_them(id);
             return;
         }
         let clock = self.soc.clock;
@@ -1985,6 +2000,9 @@ impl Stage {
         if self.stays_there(a, dt) {
             return;
         }
+        if self.held_fast(a, dt) {
+            return;
+        }
         self.handle_arms(a, dt);
         self.under_arms(a, dt);
         if a.ride.is_some() {
@@ -2082,7 +2100,8 @@ impl Stage {
         super::mind::famine(p, hours);
         // flesh knits by the calendar; it bleeds by the clock
         let whole = p.body.health();
-        p.body.knit((hours - secs / 3600.0).max(0.0), &ph.med);
+        // (and neither, where nothing in one goes on)
+        if !p.fast.is_some_and(|b| b.stills()) { p.body.knit((hours - secs / 3600.0).max(0.0), &ph.med); }
         if p.fate.deathless && !p.made() {
             // (theirs comes to a point a second, and this is in it. Whoever was put together has a clock of their own for that, and one
             // that is switched off is not to come to by it)

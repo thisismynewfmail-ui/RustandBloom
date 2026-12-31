@@ -287,6 +287,8 @@ impl Society {
         self.rename_lumps(re);
         self.works.rename(re);
         self.custody.iter_mut().for_each(|c| c.rename(re));
+        // who hangs on a stand, and who had them put there
+        self.stands.iter_mut().for_each(|s| { re(&mut s.who); re(&mut s.by); re(&mut s.before) });
         self.unsettled.iter_mut().for_each(|u| { re(&mut u.0); re(&mut u.1) });
         // (and whoever is waiting for their house to be finished)
         self.away.values_mut().flatten().for_each(re);

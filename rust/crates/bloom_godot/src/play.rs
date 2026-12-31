@@ -609,6 +609,7 @@ impl BloomWorld {
             Then::OpenWorks { lot, page } => vdict! { "works" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
             Then::OpenShowroom(lot) => vdict! { "showroom" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
             Then::OpenMill { lot, at } => self.opens_the_works(lot, at),
+            Then::OpenStand(prop) => vdict! { "stand" => prop as i64 },
         }
     }
 
@@ -1365,6 +1366,13 @@ impl BloomWorld {
                 d.set("dist", *dist);
                 d.set("top", normal.y > 0.5);
             }
+            Aim::Prop { prop, dist, .. } if bloom_core::life::stand::is_stand(prop.kind) => {
+                d.set("dist", *dist);
+                if *dist < 3.6 {
+                    d.set("stand", prop.id as i64);
+                    d.set("hand", "Settings");
+                }
+            }
             Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } => d.set("dist", *dist),
             Aim::Person { id, dist, .. } => {
                 d.set("id", *id as i64);
@@ -1513,6 +1521,10 @@ impl BloomWorld {
         let Some(sim) = self.sim.clone() else { return VarDictionary::new() };
         let a = self.play.aimed.clone().unwrap_or(Aim::None);
         let slot = self.play.slot;
+        // (whatever is in the hand: on the plate of a display stand this button opens its dials)
+        if let Aim::Prop { prop, dist, .. } = &a {
+            if bloom_core::life::stand::is_stand(prop.kind) && *dist < 3.6 { return self.then(Then::OpenStand(prop.id)) }
+        }
         let mut st = sim.stage.lock();
         st.you.slot = slot;
         if let Some((lot, at)) = self.play.there.take().filter(|_| st.has_something_for_it()) {

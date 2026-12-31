@@ -8,6 +8,7 @@ pub mod clip;
 pub mod cloth;
 pub mod common;
 pub mod expr;
+pub mod fasten;
 pub mod gait;
 pub mod grasp;
 mod ground;

@@ -414,11 +414,13 @@ pub struct Live {
     pub spark: super::spark::Jolt,
     /// and what the sight of one of those does to whoever was born (`beheld`)
     pub eyes: super::beheld::Eyes,
+    /// something has hold of them that is stronger than they are, and what they make of it (`fast`)
+    pub fast: Option<Box<super::fast::Fast>>,
 }
 
 /// How someone is held.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Bound { #[default] Free, Cuffed, Tied, Hung, /** on a collar and chain */ Led }
+pub enum Bound { #[default] Free, Cuffed, Tied, Hung, /** on a collar and chain */ Led, /** by a thing that does not get tired (`fast`) */ Fast }
 
 /// How high somebody's eyes are, whatever they are doing: shares of how tall they stand. Over whatever they are on: their feet, a seat, the floor, their knees, bent double, all fours. And how far under them the neck is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -575,6 +577,7 @@ impl Live {
             tend: Default::default(),
             spark: Default::default(),
             eyes: Default::default(),
+            fast: None,
         }
     }
     /// How much lower they stand than that says where they are.

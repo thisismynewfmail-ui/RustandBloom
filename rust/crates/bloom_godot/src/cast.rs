@@ -835,6 +835,8 @@ impl Cast {
             let mut yaw = d.was.yaw + turn * k.min(1.0);
             // whoever is nothing but a head, or a head on a trunk, is where that head is, and lies the way it lies
             let mill = mill.filter(|_| d.made());
+            // (something has hold of them who was born, and says so with every word from the simulation: `anim/fasten.rs`)
+            let fast = d.now.fast.filter(|_| mill.is_none() && !d.made());
             let lie = set.map(|s| s.0).or(cradle).or_else(|| match (&d.was.lie, &d.now.lie) { _ if mill.is_some() => None, (a, b) => match (a, b) { (Some(a), Some(b)) => Some(laid::between(a, b, k)), (None, b) => *b, _ => None } });
             // (on a shelf, in a lamp, in the gutter: nothing about it changes but its face)
             let still = lie.is_some() && cradle.is_none() && set.map_or(d.was.lie == d.now.lie, |s| s.2);
@@ -886,18 +888,22 @@ impl Cast {
             let node = match &mill {
                 _ if goes.is_some() => goes.expect("just now").node,
                 Some(m) => d.rig.bind().anim.as_ref().and_then(|a| a.node()).unwrap_or_else(|| m.room * m.held.seat * Affine3A::from_translation(Vec3::NEG_Y * if m.held.neck { 0.0 } else { d.now.tall * 0.46 })),
+                None if fast.is_some() => d.rig.bind().anim.as_ref().and_then(|a| a.node()).unwrap_or(node),
                 None => node,
             };
-            if mill.is_none() && d.freed.is_none() && d.rig.bind().anim.as_ref().is_some_and(|a| a.is_held()) {
+            if mill.is_none() && fast.is_none() && d.freed.is_none() && d.rig.bind().anim.as_ref().is_some_and(|a| a.is_held()) {
                 d.pieces.let_go(&mut d.rig.bind_mut());
+                if let Some(a) = &mut d.rig.bind_mut().anim { a.held_by(None) }
                 d.freed = Some((d.node, 0.0));
             }
             let node = match &mut d.freed {
-                _ if mill.is_some() => { d.freed = None; node }
+                _ if mill.is_some() || fast.is_some() => { d.freed = None; node }
                 // (set down, they do not stand at once where they are to stand)
                 Some((from, t)) => { *t += dt; let k = (*t / 0.45).min(1.0); let n = laid::between(from, &node, k * k * (3.0 - 2.0 * k)); if k >= 1.0 { d.freed = None; } n }
                 None => node,
             };
+            // (where their soles would be, as the simulation has it: that is what they are held by)
+            let soles = Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos);
             if lie.is_some() || mill.is_some() || d.freed.is_some() {
                 pos = node.translation.into();
             }
@@ -961,7 +967,7 @@ impl Cast {
                 match &perch {
                     Some(p) => d.rig.set_transform(p.node),
                     // (whoever is just coming out of a capsule is swelling, and has a size of their own: a whole transform would undo it)
-                    None if lie.is_none() && mill.is_none() && d.freed.is_none() => {
+                    None if lie.is_none() && mill.is_none() && fast.is_none() && d.freed.is_none() => {
                         d.rig.set_position(conv::v3(pos));
                         d.rig.set_rotation(Vector3::new(0.0, yaw, 0.0));
                     }
@@ -986,7 +992,7 @@ impl Cast {
             let (gaze, wind) = if set.is_some() { laid::askew(&d.node, pos, yaw, seen.unwrap_or(p.gaze), self.wind) } else if lie.is_some() && make.is_some_and(|m| !m.only_head()) { laid::askew(&d.node, pos, yaw, p.gaze, self.wind) } else { (p.gaze, self.wind) };
             // whoever has somebody between their hands, or a body, holds it so that it does not fall; whatever else they are about
             let act = if carries && p.act == Act::None { Act::Behold } else { p.act };
-            let act = if mill.is_some() { Act::None } else { act };
+            let act = if mill.is_some() || fast.is_some() { Act::None } else { act };
             let mut rig = d.rig.bind_mut();
             let mut fell = None;
             // (and of whoever is in a machine there may be less by now than one has heard)
@@ -994,6 +1000,7 @@ impl Cast {
             if let Some(a) = &mut rig.anim {
                 // (whatever has hold of their face has it as long as it has)
                 if mill.is_none() { a.mask = set.map(|s| s.1); }
+                if let Some(f) = &fast { let h = f.hold(a, &soles, Some(gaze)); a.held_by(Some(h)); }
                 a.broad = broad;
                 // (seventy who hang there, half of them in skirts, are more than all the machines together)
                 a.far = mill.is_some() && dist > 8.0;
@@ -1079,6 +1086,9 @@ impl Cast {
                     self.bodies.insert(*id, b);
                 }
             }
+            if fast.is_some() {
+                if let Some(n) = rig.anim.as_ref().and_then(|a| a.node()) { d.node = n; }
+            }
             let node = d.node;
             d.stale += step;
             if d.beat % if still { every * 6 } else if dist < 12.0 { 2 } else { 6 } == 0 || d.age < 8 || *id == self.sitter {
@@ -1147,7 +1157,7 @@ impl Cast {
                 conv::layers(c, layer);
                 conv::lit(c, &d.lit);
             }
-            if mill.is_some() || lie.is_some() && rig.anim.as_ref().is_some_and(|a| !a.has_trunk()) {
+            if mill.is_some() || fast.is_some() || lie.is_some() && rig.anim.as_ref().is_some_and(|a| !a.has_trunk()) {
                 // nothing but a head has nothing in its hands, nor on its back; nor has whoever is in a machine
                 drop(rig);
                 d.rig.set_transform(conv::xf(&node, 1.0));

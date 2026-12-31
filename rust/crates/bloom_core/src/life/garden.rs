@@ -283,6 +283,8 @@ impl Stage {
             self.bonds.remove(&id);
             self.soc.p_mut(id).plight = None;
         }
+        let fast: Vec<Id> = self.soc.people.iter().filter(|p| p.fast.is_some() && !p.adult(&clock)).map(|p| p.id).collect();
+        fast.into_iter().for_each(|i| self.comes_down(i));
         self.soc.release_the_young();
     }
     /// Out of whatever they were at, with empty hands, and out of every rope, collar and grip: there is nothing in it for a child.

@@ -230,6 +230,9 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         "door_rattle" => { let mut a = t(0.95); for i in 0..4 { let x = i as f32 * v(0.14, 0.19); a.ring(x, v(120.0, 150.0), 0.045, 0.9); a.ring(x + 0.012, v(820.0, 980.0), 0.016, 0.5); a.hiss(x, 0.05, 1300.0, 500.0, 0.8, 0.001, 0.6); } a.done(0.62) }
         "capsule_in" => { let mut a = t(0.95); a.slide(0.0, 0.42, 170.0, 1500.0, 0.12, 0.06, 0.55); a.hiss(0.0, 0.42, 500.0, 6200.0, 0.5, 0.12, 0.9); a.slide(0.42, 0.06, 900.0, 240.0, 0.0, 0.002, 0.9); a.ring(0.44, 2093.0, 0.16, 0.45); a.ring(0.44, 3140.0, 0.10, 0.25); a.done(0.6) }
         "capsule_out" => { let mut a = t(0.8); a.slide(0.0, 0.06, 260.0, 1100.0, 0.0, 0.002, 1.0); a.ring(0.0, 1760.0, 0.08, 0.4); a.hiss(0.03, 0.40, 5200.0, 420.0, 0.6, 0.01, 0.8); a.slide(0.03, 0.36, 1250.0, 180.0, 0.12, 0.01, 0.45); a.slide(0.36, 0.12, 120.0, 52.0, 0.0, 0.002, 0.8); a.done(0.6) }
+        // a field that comes on under somebody, four notes that close on one another, and one that goes off
+        "stand_on" => { let mut a = t(1.7); for (i, f) in [98.0f32, 147.0, 220.0, 331.0].into_iter().enumerate() { a.slide(i as f32 * 0.05, 1.2, f * 0.6, f, 0.10, 0.25, 0.5 - 0.08 * i as f32); a.ring(0.42 + 0.03 * i as f32, f * 4.0, 0.22, 0.22); } a.hiss(0.0, 0.8, 300.0, 4200.0, 0.4, 0.3, 0.35); a.done(0.6) }
+        "stand_off" => { let mut a = t(1.2); for f in [331.0f32, 220.0, 110.0] { a.slide(0.0, 0.8, f, f * 0.38, 0.12, 0.01, 0.45); } a.hiss(0.0, 0.5, 3600.0, 240.0, 0.5, 0.01, 0.4); a.done(0.5) }
         "ding" => { let mut a = t(0.8); a.ring(0.0, 1318.5, 0.16, 0.7); a.ring(0.11, 1760.0, 0.22, 0.7); a.done(0.4) }
         // voices with no words in them
         "sob" => { let mut a = t(1.7); let f = v(330.0, 520.0); for i in 0..4 { let x = i as f32 * v(0.24, 0.36); a.hiss(x, 0.10, 1500.0, 2300.0, 0.5, 0.03, 0.35); a.slide(x + 0.08, 0.17, f * v(0.95, 1.15), f * 0.82, 0.35, 0.03, 0.6 - 0.09 * i as f32); a.slide(x + 0.08, 0.17, f * 2.02, f * 1.7, 0.3, 0.03, 0.2); } a.dull(3000.0); a.done(0.42) }
@@ -613,7 +616,7 @@ mod tests {
     }
     #[test]
     fn sounds_are_heard_and_end() {
-        for n in ["own.0", "own.23", "soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
+        for n in ["own.0", "own.23", "soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "stand_on", "stand_off", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
             fit(n, 1);
         }
         for k in 0..5 {

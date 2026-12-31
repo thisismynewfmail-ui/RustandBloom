@@ -1221,6 +1221,7 @@ impl Society {
             stand: 0.0,
             outlook: None,
             woken: None,
+            fast: None,
             pheno: None,
             ..was.clone()
         };

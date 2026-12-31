@@ -127,6 +127,17 @@ impl BloomWorld {
         let pick = self.grip.pick;
         let r = self.stage(|st| {
             let a = aimed_at(st, eye, look, DRAW);
+            // (a display stand: whoever is next out of the canister goes up there, as if one put down a block)
+            if let Aim::Prop { prop, .. } = &a {
+                if bloom_core::life::stand::is_stand(prop.kind) {
+                    if st.canister.is_empty() { return vdict! { "say" => "The canister is empty. Look at somebody and catch them first." } }
+                    let k = pick.min(st.canister.len() - 1);
+                    return match st.out_onto_the_stand(k, prop) {
+                        Ok(id) => vdict! { "out" => id as i64, "name" => st.soc.p(id).given.as_str(), "stand" => prop.id as i64 },
+                        Err(e) => vdict! { "say" => e.as_str() },
+                    };
+                }
+            }
             if let Aim::Person { id, .. } = a {
                 if st.canister.len() >= capsule::ROOM {
                     return vdict! { "say" => "The canister is full." };

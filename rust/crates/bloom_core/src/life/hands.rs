@@ -146,7 +146,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     /// the desk of a machine in a scrap works, that somebody else has the levers of (`mill::own_hands`)
     Levers,
     /// a frame that goes by with nobody in it, and takes along whoever does (`mill::touch`)
-    Cling }
+    Cling,
+    // a display stand (`stand`): its dials, whoever one has with one into it, and whoever is in it out of it
+    Adjust, Exhibit, LetDown }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -170,7 +172,7 @@ impl Verb {
             Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
             Verb::Patch => "Stop the leaks",
             Verb::Way => "Ask the way", Verb::Print => "Have a page of it", Verb::Tap => "Tap on the glass",
-            Verb::Levers => "Stand to the levers", Verb::Cling => "Hold on to it",
+            Verb::Levers => "Stand to the levers", Verb::Cling => "Hold on to it", Verb::Adjust => "Settings", Verb::Exhibit => "Put them in the field", Verb::LetDown => "Let them down",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -208,12 +210,14 @@ pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenT
     /// the pages about androids: one of them; what a machine at a works finds; a showroom. (And which page of it to begin with)
     OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)),
     /// and those about a scrap works: which of its counters, or which of its desks (`mill::own_hands`)
-    OpenMill { lot: (u16, u16), at: super::mill::own_hands::Counter } }
+    OpenMill { lot: (u16, u16), at: super::mill::own_hands::Counter },
+    /// the dials of a display stand, by its number
+    OpenStand(u32) }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
 /// add to the end.)
-const WELCOME: [(usize, u16); 2] = [(7, COLLAR), (6, SHOCK_STICK)];
+const WELCOME: [(usize, u16); 3] = [(7, COLLAR), (6, SHOCK_STICK), (8, goods(p::DISPLAY_STAND))];
 
 impl Stage {
     /// Hand over anything on the list that they have never had.
@@ -484,6 +488,11 @@ impl Stage {
                     }
                 } else {
                     v.push(Verb::Talk);
+                    if q.fast.is_some() {
+                        // (something has hold of them: they can be spoken to, and they can be got out of it)
+                        v.push(Verb::LetDown);
+                        return v;
+                    }
                     if q.role == Role::Stock {
                         v.push(Verb::Free);
                     }
@@ -1347,6 +1356,10 @@ impl Stage {
         let now = self.soc.clock.t;
         match v {
             Verb::Talk => Then::OpenTalk(id),
+            Verb::LetDown => match self.soc.p(id).fast {
+                Some(super::fast::By::Stand(prop)) => { self.down_from_the_stand(prop, PLAYER); Then::Nothing }
+                _ => Then::Nothing,
+            },
             Verb::Trade => {
                 let l = self.soc.p(id).post.map(|p| (p.town, p.lot));
                 if let Some(no) = l.and_then(|l| self.soc.turned_away(PLAYER, l)) {
