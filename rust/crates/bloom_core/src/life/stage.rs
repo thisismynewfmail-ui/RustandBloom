@@ -325,6 +325,8 @@ pub struct Stage {
     /// people the player is carrying about in capsules
     pub canister: Vec<super::capsule::Capsule>,
     /// two colours of everybody in the nest that is near (`nest/look.rs`)
+    /// until the thing in the sky is heard again
+    pub(in crate::life) hum: f32,
     pub(in crate::life) nest_tones: std::sync::Arc<std::collections::BTreeMap<Id, [[u8; 3]; 2]>>,
     /// how many more people may take stock of the place this step
     pub(super) surveys: i32,
@@ -564,6 +566,7 @@ impl Stage {
             ropes: vec![],
             leashes: vec![],
             canister: vec![],
+            hum: 0.0,
             nest_tones: Default::default(),
             surveys: 0,
             looks: 0,
@@ -701,6 +704,7 @@ impl Stage {
         self.grow_things(dt);
         self.swing_ropes(dt);
         self.stands_turn(dt);
+        self.minds_the_craft(dt);
         self.pull_chains(dt);
         self.hear_bells();
         self.hear_news(dt);

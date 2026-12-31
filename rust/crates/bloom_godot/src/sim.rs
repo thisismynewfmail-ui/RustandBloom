@@ -64,6 +64,7 @@ pub struct Out {
     pub halves: Vec<Half>,
     /// the nest that is near, if one is (`nest_show.rs`)
     pub nest: Option<Arc<bloom_core::life::nest::look::Look>>,
+    pub aloft: Vec<bloom_core::life::nest::craft::Aloft>,
     /// light that has hold of somebody, near by (`field.rs`)
     pub fields: Vec<crate::field::Field>,
     /// vehicles that have moved or changed since they were last fetched, and all that are there
@@ -223,7 +224,7 @@ impl Sim {
         let (mills, halves) = (crate::works::looks(st), st.halves());
         let bits = st.bits.iter().map(Into::into).collect();
         let fields = st.stands_in_sight().iter().map(Into::into).collect();
-        let nest = st.nest_look();
+        let (nest, aloft) = (st.nest_look(), st.aloft());
         // (a works to try things in has people of its own, whom nobody in the books knows)
         let mut v = v;
         crate::works_trial::folk(&mut v, &mut looks);
@@ -255,7 +256,7 @@ impl Sim {
         (o.doing, o.seated, o.states) = heads;
         (o.mills, o.halves, o.bits) = (mills, halves, bits);
         o.fields = fields;
-        o.nest = nest;
+        (o.nest, o.aloft) = (nest, aloft);
         o.ms += (ms - o.ms) * 0.05;
     }
 }

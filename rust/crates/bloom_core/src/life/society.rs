@@ -299,6 +299,8 @@ pub struct Society {
     /// what the cuckoos have grown, and what goes on in it; and the one the player is in, or beside
     pub nests: Vec<super::nest::Nest>,
     pub nest_seen: Option<u16>,
+    /// whom a light has just come down on, since the stage last looked
+    pub(super) gone_up: Vec<Id>,
     pub(super) let_go: Vec<Id>,
     /// a page for everything that has been made out of somebody, by the number on it, and the last number that was given (`wrought`)
     pub wrought: std::collections::BTreeMap<u32, super::wrought::Wrought>,
@@ -537,6 +539,7 @@ impl Society {
             stands: vec![],
             nests: vec![],
             nest_seen: None,
+            gone_up: vec![],
             let_go: vec![],
             wrought: Default::default(),
             next_wrought: 0,

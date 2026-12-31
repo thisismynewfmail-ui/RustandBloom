@@ -5,6 +5,7 @@
 
 pub mod benches;
 pub mod carriers;
+pub mod craft;
 pub mod cuckoo;
 pub mod figure;
 pub mod flesh;

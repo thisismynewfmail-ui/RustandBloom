@@ -113,6 +113,7 @@ impl Society {
             let when = clock.t - r.range(1.0, 24.0) as f64 * DAY;
             self.is_gone(*id, nest, when, false);
             self.has_nothing_left(nest, *id, r);
+            self.in_a_smock(*id, r);
             self.put_in(nest, *id, None, r);
         }
         // ---- and the others: each of them with people who still think of them, somewhere. The last few have only just come, and sit in the yard
@@ -121,7 +122,10 @@ impl Society {
         for k in 0..more {
             let (_, t) = from[r.below(from.len())];
             let id = self.somebody_from(t, nest, r);
-            self.put_in(nest, id, (k + new >= more).then_some(crate::civ::own::nest::Form::Caged), r);
+            // (whoever is still in the yard still has on what they came in)
+            let new = k + new >= more;
+            if new { self.p_mut(id).dressed = 0; } else { self.in_a_smock(id, r); }
+            self.put_in(nest, id, new.then_some(crate::civ::own::nest::Form::Caged), r);
         }
     }
     /// A grown woman from a town, who has not been there for a while.
@@ -146,7 +150,7 @@ impl Society {
         p.memory.push(Memory { when, act: Deed::Machine, by: 0, to: id, place: town, feel: -1.0, sure: 1.0, from: 0, note: super::words::FETCHED[r.below(super::words::FETCHED.len())].into() });
         self.people.push(p);
         self.grow();
-        self.is_theirs(id, nest, r);
+        self.is_theirs(id, nest);
         self.has_nothing_left(nest, id, r);
         id
     }
@@ -164,10 +168,10 @@ impl Society {
         }
         self.drop_errand(id);
         self.leave_post(id);
-        self.is_theirs(id, nest, &mut r);
+        self.is_theirs(id, nest);
     }
     /// They are one of the nest's from now on: nothing of theirs is with them any more but what they stand in, and that is not theirs either.
-    fn is_theirs(&mut self, id: Id, nest: u16, r: &mut Rng) {
+    fn is_theirs(&mut self, id: Id, nest: u16) {
         let was = self.p(id).town;
         self.towns[was as usize].folk.retain(|x| *x != id);
         if !self.towns[nest as usize].folk.contains(&id) { self.towns[nest as usize].folk.push(id); }
@@ -177,6 +181,11 @@ impl Society {
         p.need = Needs { food: 0.6, water: 0.6, sleep: 0.5, wash: 0.3, company: 0.2, fun: 0.1, comfort: 0.1, safety: 0.05, purpose: 0.1, ..Default::default() };
         p.mood.fear = 0.8;
         p.mood.sadness = 0.5;
+        p.dressed = p.outfit_key();
+    }
+    /// What everybody has on in there who has been through the scales and past the table: what they had on under everything else, and over that a smock; and a number at the nape of their neck.
+    pub(super) fn in_a_smock(&mut self, id: Id, r: &mut Rng) {
+        let p = self.p_mut(id);
         p.wear.items.retain(|g| matches!(g.slot(), wardrobe::Slot::InnerTop | wardrobe::Slot::InnerBottom));
         if let Some(d) = wardrobe::def("paperstock") { p.wear.put(wardrobe::Garment::make(d, 3, r)); }
         p.dressed = p.outfit_key();

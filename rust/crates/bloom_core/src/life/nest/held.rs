@@ -13,7 +13,7 @@ use crate::life::society::Society;
 use crate::rng::hash01;
 use bloom_mill::nest::score::{self, Pose};
 use glam::{Affine3A, Quat, Vec3};
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 /// How somebody is held.
 #[derive(Clone, Copy, Debug)]
@@ -140,13 +140,24 @@ impl Nest {
             At::Led(w, k) => {
                 // (they walk: only where they are is given)
                 let (a, b) = self.led_from_to(id, w);
-                let long = walk::far(a, b).max(1.0);
-                let k = k + if k < 1.0 { ahead / long } else { 0.0 };
-                let (p, q) = (walk::on_the_way(a, b, k), walk::on_the_way(a, b, (k + 0.4 / long).min(1.0)));
-                let way = Vec3::new(q.x - p.x, 0.0, q.z - p.z).normalize_or(Vec3::Z);
-                Some(Holds { at: Affine3A::from_rotation_translation(Quat::from_rotation_y((-way.x).atan2(-way.z)), p), how: Fastened { grips: 0, stands: true, ..Default::default() }, stance: Stance::Stand, strain: 0.3, ache: Ache::None, hushed: false, damps: 0.0 })
+                Some(led(a, b, k, ahead))
             }
-            At::Loose => None,
+            At::Lifted(k) => {
+                // (as if there were water under them, and a drain above)
+                let (a, b) = (Vec3::from(self.craft.from), Vec3::from(self.craft.at) - Vec3::Y * 2.6);
+                let k = (k + ahead / super::craft::LIFTS).clamp(0.0, 1.0);
+                let at = a.lerp(b, k * k * (3.0 - 2.0 * k));
+                let turn = Quat::from_rotation_y((t * 0.13).rem_euclid(1.0) as f32 * TAU + id as f32) * Quat::from_rotation_z(0.10 * ((t * 0.21).rem_euclid(1.0) as f32 * TAU).sin());
+                out(Affine3A::from_rotation_translation(turn, at), Fastened { arms: 62.0, ahead: 12.0, reach: 0.86, feet: 0.5, lean: -14.0, give: 0.30, lifts: 0.10, fight: 0.8, ..Default::default() }, (0.5, Ache::High, false, 0.75))
+            }
+            At::Aboard(i) => {
+                // (round its middle, on their backs, their heads inwards)
+                let a = i as f32 / super::craft::SEATS as f32 * TAU + self.craft.yaw;
+                let c = Vec3::from(self.craft.at);
+                out(Affine3A::from_translation(c) * Affine3A::from_quat(Quat::from_rotation_y(a)) * score::lying(Vec3::new(0.0, 0.35, -1.7), PI), Fastened { grips: grips::ALL | grips::CHEST, arms: 14.0, ahead: 6.0, feet: 0.2, fight: 0.4, ..Default::default() }, (0.45, Ache::Lean, true, 0.5))
+            }
+            At::Fetched(c, k) => { let (a, b) = self.fetched_from_to(c); Some(led(a, b, k, ahead)) }
+            At::Loose | At::Walked(_) => None,
         }
     }
     /// Where one of the bearers is and which way it looks; and how far its hands have got with whoever it fetches or puts down: 0 it has nobody .. 1 they lie on it.
@@ -185,6 +196,14 @@ impl Nest {
         let k = score::ease(1.0 - k);
         (to.map_or(on, |to| mixed(on, to, k)), pose)
     }
+}
+/// Somebody on a lead, so far on their way from one place to another.
+fn led(a: Vec3, b: Vec3, k: f32, ahead: f32) -> Holds {
+    let long = walk::far(a, b).max(1.0);
+    let k = k + if k < 1.0 { ahead / long } else { 0.0 };
+    let (p, q) = (walk::on_the_way(a, b, k), walk::on_the_way(a, b, (k + 0.4 / long).min(1.0)));
+    let way = Vec3::new(q.x - p.x, 0.0, q.z - p.z).normalize_or(Vec3::Z);
+    Holds { at: Affine3A::from_rotation_translation(Quat::from_rotation_y((-way.x).atan2(-way.z)), p), how: Fastened { grips: 0, stands: true, ..Default::default() }, stance: Stance::Stand, strain: 0.3, ache: Ache::None, hushed: false, damps: 0.0 }
 }
 fn mixed(a: Affine3A, b: Affine3A, k: f32) -> Affine3A {
     let mid = Vec3::Y * 0.92;

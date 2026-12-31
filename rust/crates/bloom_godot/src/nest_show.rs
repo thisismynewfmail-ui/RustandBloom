@@ -11,11 +11,12 @@ use crate::conv;
 use crate::heads::round_it;
 use crate::mill::{Cooked, Floor, Kind};
 use bloom_core::civ::own::nest::numbers::{self as plan_of, plan, Form, Works, HANGS};
+use bloom_core::life::nest::craft::{Aloft, Leg};
 use bloom_core::life::nest::look::Look;
 use bloom_core::life::nest::{At, CRANE};
 use bloom_core::life::person::Id;
 use bloom_core::world::chunk::{Reader, Store};
-use bloom_mill::nest::{benches, carriers, places, score, shells};
+use bloom_mill::nest::{benches, carriers, craft, places, score, shells};
 use bloom_mill::rig::{Pose, Rig};
 use glam::{Affine3A, Quat, Vec3};
 use godot::classes::{CylinderMesh, MeshInstance3D, Node3D, OmniLight3D, ShaderMaterial};
@@ -31,6 +32,7 @@ const STEM: u64 = 5;
 const IDOLS: u64 = 6;
 const BELT: u64 = 7;
 const BINS: u64 = 8;
+const CRAFT: u64 = 512;
 const BEARER: u64 = 16;
 const BENCH: u64 = 64;
 const PLACE: u64 = 128;
@@ -89,6 +91,7 @@ pub fn model(k: &Kind) -> Option<Cooked> {
         "nest.crane" => single(carriers::crane(OVER.0, OVER.1, OVER.2)),
         "nest.bearer" => single(carriers::bearer()),
         "nest.stem" => single(places::stem(ROOT.1)),
+        "nest.craft" => return { let r = craft::craft(); if let Ok(mut m) = ONE.lock() { m.get_or_insert_default().insert("nest.craft", Arc::new(r.clone().handed_over())); } Some(Cooked::of(r, Vec3::splat(-7.5), Vec3::splat(7.5))) },
         "nest.idol" => (places::idol(), n),
         "nest.belt" => single(places::belt(plan_of::BELT.2)),
         "nest.bin" => (places::bin(3, 2), n),
@@ -134,9 +137,101 @@ pub struct NestShow {
     /// the parts of a row, worked out one after another
     bones: Vec<Affine3A>,
     pub ms: f32,
+    /// what of theirs is in the air, as it was said last; and each of them as it is shown
+    aloft: Vec<Aloft>,
+    ships: FxHashMap<u16, Ship>,
+}
+/// The craft on the screen: it goes on by itself between one word from the simulation and the next.
+struct Ship {
+    at: Vec3,
+    yaw: f32,
+    vel: Vec3,
+    flies: f32,
+    beam: f32,
+    glows: f32,
+    down: f32,
+    cone: Gd<MeshInstance3D>,
+    lamp: Gd<OmniLight3D>,
+    halo: Gd<OmniLight3D>,
+    lit: usize,
 }
 
 impl NestShow {
+    pub fn aloft(&mut self, v: Vec<Aloft>) {
+        self.aloft = v;
+    }
+    /// Is anything of theirs near enough for there to be anything to draw?
+    pub fn is_up(&self) -> bool {
+        !self.aloft.is_empty() || !self.ships.is_empty()
+    }
+    /// The craft, wherever they are.
+    pub fn ships(&mut self, dt: f32, clock: f32, on: &mut Gd<Node3D>, store: &Arc<Store>) {
+        let there: Vec<u16> = self.aloft.iter().map(|a| a.nest).collect();
+        let gone: Vec<u16> = self.ships.keys().copied().filter(|k| !there.contains(k)).collect();
+        for k in gone { if let Some(mut s) = self.ships.remove(&k) { s.cone.queue_free(); s.lamp.queue_free(); s.halo.queue_free(); self.floor.keep(|q| q != CRAFT + k as u64); } }
+        for a in &self.aloft {
+            let s = self.ships.entry(a.nest).or_insert_with(|| {
+                let mut m = CylinderMesh::new_gd();
+                m.set_top_radius(1.25);
+                m.set_bottom_radius(3.3);
+                m.set_height(1.0);
+                m.set_radial_segments(28);
+                m.set_rings(1);
+                m.set_cap_top(false);
+                m.set_cap_bottom(false);
+                let mut cone = MeshInstance3D::new_alloc();
+                cone.set_mesh(&m);
+                let mat = crate::kept::materials("nest_beam", || vec![crate::world::shader("res://shaders/nest_beam.gdshader")])[0].clone();
+                cone.set_material_override(&mat);
+                cone.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
+                let lamp = |c: [f32; 3], r: f32| { let mut o = OmniLight3D::new_alloc(); o.set_color(Color::from_rgb(c[0], c[1], c[2])); o.set_param(godot::classes::light_3d::Param::RANGE, r); o.set_param(godot::classes::light_3d::Param::SPECULAR, 0.0); o };
+                let (lamp, halo) = (lamp([0.55, 1.0, 0.88], 22.0), lamp([0.70, 0.44, 1.0], 34.0));
+                on.add_child(&cone);
+                on.add_child(&lamp);
+                on.add_child(&halo);
+                Ship { at: a.at, yaw: a.yaw, vel: a.vel, flies: 0.0, beam: 0.0, glows: a.glows, down: a.down, cone, lamp, halo, lit: 0 }
+            });
+            // ---- towards where it is, as fast as it goes
+            let k = (dt * 7.0).min(1.0);
+            if s.at.distance(a.at) > 30.0 { s.at = a.at; }
+            s.vel = s.vel.lerp(a.vel, k);
+            s.at += (a.at - s.at) * k + a.vel * dt * (1.0 - k);
+            let turn = (a.yaw - s.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+            s.yaw += turn * k;
+            let up = !matches!(a.leg, Leg::Home | Leg::Empty | Leg::Land);
+            s.flies += ((up as u8 as f32) - s.flies) * (dt * 0.9).min(1.0);
+            s.beam += (a.beam - s.beam) * (dt * 5.0).min(1.0);
+            s.glows += (a.glows - s.glows) * (dt * 1.5).min(1.0);
+            s.down += (a.down - s.down) * k;
+            let hover = if s.flies > 0.3 { 0.22 * (clock * 1.1).sin() } else { 0.0 };
+            let at = Affine3A::from_rotation_translation(Quat::from_rotation_y(s.yaw), s.at + Vec3::Y * hover);
+            let key = CRAFT + a.nest as u64;
+            if self.floor.put(key, Kind { make: "nest.craft", variant: 0, house: 0, long: 0 }, at, on, false) {
+                let mut r = Reader::new(store);
+                let all = self.floor.light_some(key, s.lit, 40, &mut |p| round_it(&mut r, p));
+                s.lit = if s.lit + 40 >= all { 0 } else { s.lit + 40 };
+                if let Some(r) = one("nest.craft") {
+                    let mut p = r.still();
+                    let own = Quat::from_rotation_y(-s.yaw) * s.vel;
+                    craft::pose_craft(&r, &mut p, clock, s.beam, s.flies, own, s.glows);
+                    let f = r.solve(&p, &[]);
+                    self.floor.pose(key, &p, &f);
+                }
+            }
+            let long = s.down + 0.6;
+            s.cone.set_visible(s.beam > 0.02);
+            s.cone.set_transform(conv::xf(&Affine3A::from_scale_rotation_translation(Vec3::new(0.35 + 0.65 * s.beam, long, 0.35 + 0.65 * s.beam), Quat::IDENTITY, s.at - Vec3::Y * long * 0.5), 1.0));
+            s.cone.set_instance_shader_parameter("burns", &s.beam.to_variant());
+            s.cone.set_instance_shader_parameter("long", &long.to_variant());
+            s.lamp.set_visible(s.beam > 0.02);
+            s.lamp.set_position(conv::v3(s.at - Vec3::Y * (s.down - 2.6).max(1.0)));
+            s.lamp.set_param(godot::classes::light_3d::Param::ENERGY, 5.0 * s.beam);
+            s.halo.set_position(conv::v3(s.at - Vec3::Y * 2.0));
+            s.halo.set_param(godot::classes::light_3d::Param::ENERGY, 2.6 * s.glows * (0.85 + 0.15 * (clock * 2.3).sin()));
+        }
+        if self.look.is_none() { self.floor.frame(); self.floor.flush(); }
+    }
+
     pub fn hear(&mut self, look: Option<Arc<Look>>) {
         if let (Some(a), Some(b)) = (&self.look, &look) { if a.nest.town != b.nest.town { self.now = b.nest.time; } } else if let Some(b) = &look { self.now = b.nest.time; }
         self.look = look;

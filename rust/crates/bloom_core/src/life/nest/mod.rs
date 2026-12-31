@@ -12,6 +12,7 @@
 //! as well. What is done to them there is work, and never anything else: whoever is in it keeps what they have on, or has the smock.
 
 pub mod clock;
+pub mod craft;
 pub mod found;
 pub mod held;
 pub mod kind;
@@ -22,6 +23,7 @@ pub mod words;
 pub use crate::body::cuckoo::Caste;
 pub use crate::civ::own::nest::{Form, Works};
 pub use clock::{Bearer, Hap, Job, Stock};
+pub use craft::Craft;
 pub use kind::{Cuckoo, Mask};
 
 use super::fast::By;
@@ -53,6 +55,13 @@ pub enum At {
     /// nobody has hold of them, and they are in there
     #[default]
     Loose,
+    /// in the light under the craft, so far on their way up; and in it, as the how manieth
+    Lifted(f32),
+    Aboard(u8),
+    /// on a lead across the yard to such a cage, so far on their way
+    Fetched(u16, f32),
+    /// on a lead behind one of them who had a man's face on, somewhere between a town and here
+    Walked(Id),
 }
 /// Where something that carries them is to take them.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -173,6 +182,8 @@ pub struct Nest {
     pub benches: Vec<Bench>,
     pub bearers: Vec<Bearer>,
     pub calls: Vec<Call>,
+    /// what they came in
+    pub craft: Craft,
     /// what has been taken off people, box by box, and the stones that have run into the last of them: as long as nobody has looked into one, that is where it is
     pub coffers: Vec<Bag>,
     pub stock: Stock,
@@ -184,7 +195,7 @@ pub struct Nest {
 impl Default for Nest {
     fn default() -> Nest {
         let home = |i: usize| if i == CRANE { [48.0, -45.6, 31.0] } else { [44.5 + (i % 4) as f32 * 2.3, -37.0, 72.0 + (i / 4) as f32 * 2.6] };
-        Nest { town: 0, since: 0.0, clock: 0.0, time: 0.0, held: Default::default(), round: 0.0, benches: vec![Bench::default(); Works::ALL.len()], bearers: (0..BEARERS).map(|i| Bearer { at: home(i), yaw: 0.0, job: None }).collect(), calls: vec![], coffers: vec![], stock: Stock::default(), desk: Desk::default(), tally: Tally::default(), next_thought: 0.0 }
+        Nest { town: 0, since: 0.0, clock: 0.0, time: 0.0, held: Default::default(), round: 0.0, benches: vec![Bench::default(); Works::ALL.len()], bearers: (0..BEARERS).map(|i| Bearer { at: home(i), yaw: 0.0, job: None }).collect(), calls: vec![], craft: Craft::default(), coffers: vec![], stock: Stock::default(), desk: Desk::default(), tally: Tally::default(), next_thought: 0.0 }
     }
 }
 impl Nest {
@@ -201,7 +212,17 @@ impl Nest {
     }
     /// All of it but what is in its boxes, for whoever only looks.
     pub fn seen(&self) -> Nest {
-        Nest { town: self.town, since: self.since, clock: self.clock, time: self.time, held: self.held.clone(), round: self.round, benches: self.benches.clone(), bearers: self.bearers.clone(), calls: vec![], coffers: vec![], stock: self.stock, desk: self.desk, tally: self.tally, next_thought: 0.0 }
+        Nest { town: self.town, since: self.since, clock: self.clock, time: self.time, held: self.held.clone(), round: self.round, benches: self.benches.clone(), bearers: self.bearers.clone(), calls: vec![], craft: self.craft.clone(), coffers: vec![], stock: self.stock, desk: self.desk, tally: self.tally, next_thought: 0.0 }
+    }
+    /// Something is put by: in one of the boxes in the store, all of it in the same one if it fits.
+    pub(super) fn puts_by(&mut self, v: Vec<Stack>, r: &mut Rng) {
+        self.fit();
+        let boxes = plan().store.len();
+        let k = r.below(boxes);
+        for s in v {
+            let mut left = Some(s);
+            for i in 0..boxes { let Some(s) = left.take() else { break }; left = self.coffers[(k + i) % boxes].add(s); }
+        }
     }
     /// How many people there would be room for yet.
     pub fn room(&self) -> usize {
@@ -226,13 +247,18 @@ impl Society {
         self.nests.iter().find(|n| n.held.contains_key(&id))
     }
 
-    /// Somebody is put into a nest that it has fetched: into a form, or wherever there is room. (They are down as gone where they lived already: `found.rs`.)
-    pub(super) fn put_in(&mut self, nest: u16, id: Id, form: Option<Form>, r: &mut Rng) {
+    /// What somebody would be good for in there.
+    pub(super) fn gifts_of(&mut self, id: Id) -> [f32; 4] {
         let ph = self.p_mut(id).pheno();
         let t = &ph.temper;
         let p = self.p(id);
         let ear = p.has_tag("musical") as u8 as f32 * 0.5 + 0.25 + 0.2 * t.open;
-        let gift = [0.25 + 0.75 * p.muscle, 0.5 - 0.35 * t.neuro + 0.25 * t.self_control, 0.5 + 0.3 * t.consc + 0.2 * t.open, ear].map(|x| x.clamp(0.0, 1.0));
+        [0.25 + 0.75 * p.muscle, 0.5 - 0.35 * t.neuro + 0.25 * t.self_control, 0.5 + 0.3 * t.consc + 0.2 * t.open, ear].map(|x| x.clamp(0.0, 1.0))
+    }
+    /// Somebody is put into a nest that it has fetched: into a form, or wherever there is room. (They are down as gone where they lived already: `found.rs`.)
+    pub(super) fn put_in(&mut self, nest: u16, id: Id, form: Option<Form>, r: &mut Rng) {
+        let gift = self.gifts_of(id);
+        let p = self.p(id);
         let (from, was) = (p.ties.first().map_or(p.town, |t| self.p(t.who).town), None);
         let gone = p.memory.iter().rev().find(|m| m.act == Deed::Machine).map_or(self.clock.t, |m| m.when);
         let Some(n) = self.nest_mut(nest) else { return };
@@ -259,7 +285,8 @@ impl Society {
     pub(super) fn the_nests_go_on(&mut self, to: f64) {
         for i in 0..self.nests.len() {
             let pace = self.pace.max(0.02) as f64;
-            let seen = self.nest_seen == Some(self.nests[i].town);
+            // (as long as something of theirs is out it is near somebody)
+            let seen = self.nest_seen == Some(self.nests[i].town) || self.nests[i].craft.is_out();
             let gone = (to - self.nests[i].clock) / pace;
             if gone <= 0.0 { self.nests[i].clock = self.nests[i].clock.min(to); continue }
             if !seen && gone < 12.0 { continue }
@@ -270,7 +297,12 @@ impl Society {
             let step = if seen { 0.25 } else { 4.0 };
             let mut r = Rng::new(hash(self.seed, &[0x4E57, n.town as i64, (n.time * 20.0) as i64]));
             let mut haps = vec![];
-            while left > 0.0 { let dt = left.min(step); n.step(dt, &mut r, &mut haps); left -= dt; }
+            while left > 0.0 {
+                let dt = left.min(step);
+                n.step(dt, &mut r, &mut haps);
+                self.craft_goes(&mut n, dt, seen && gone < 3.0);
+                left -= dt;
+            }
             n.clock = to;
             let town = n.town;
             self.nests[i] = n;
@@ -291,7 +323,8 @@ impl Society {
     /// What that means for whoever it was.
     fn has_happened(&mut self, nest: u16, h: Hap, r: &mut Rng) {
         match h {
-            Hap::Stripped(id) => self.has_nothing_left(nest, id, r),
+            // (and what they came in as well: there is a smock for everybody)
+            Hap::Stripped(id) => { self.has_nothing_left(nest, id, r); self.in_a_smock(id, r); }
             Hap::Formed(id, f) => {
                 let p = self.p_mut(id);
                 p.mood.fear = (p.mood.fear + 0.3).min(1.0);
@@ -307,22 +340,16 @@ impl Society {
     }
     /// Whatever they still had with them is in a box now.
     pub(super) fn has_nothing_left(&mut self, nest: u16, id: Id, r: &mut Rng) {
+        let v = self.pockets_of(id);
+        if let Some(n) = self.nest_mut(nest) { n.puts_by(v, r); }
+    }
+    /// All that somebody has with them, and it is not with them any more.
+    pub(super) fn pockets_of(&mut self, id: Id) -> Vec<Stack> {
         let p = self.p_mut(id);
         let mut v: Vec<Stack> = p.bag.slots.iter_mut().filter_map(|s| s.take()).collect();
         let coins = std::mem::take(&mut p.coins).floor() as u16;
         if coins > 0 { v.push(Stack::new(COIN, coins)); }
-        self.goes_into_a_box(nest, v, r);
-    }
-    /// Something is put by in a nest: in one of the boxes in the store, all of it in the same one if it fits.
-    pub(super) fn goes_into_a_box(&mut self, nest: u16, v: Vec<Stack>, r: &mut Rng) {
-        let Some(n) = self.nest_mut(nest) else { return };
-        n.fit();
-        let boxes = plan().store.len();
-        let k = r.below(boxes);
-        for s in v {
-            let mut left = Some(s);
-            for i in 0..boxes { let Some(s) = left.take() else { break }; left = n.coffers[(k + i) % boxes].add(s); }
-        }
+        v
     }
     /// Which box of which nest stands on a spot, if one does.
     pub fn nest_box_at(&self, c: (i32, i32, i32)) -> Option<(u16, usize)> {

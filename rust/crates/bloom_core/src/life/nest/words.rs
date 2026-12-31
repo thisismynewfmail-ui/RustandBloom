@@ -73,6 +73,10 @@ pub fn said(s: &Society, nest: &Nest, a: Id, b: Id, k: Say) -> Vec<&'static str>
             Say::Way(Way::Look | Way::Dazed) => v.extend(["Is that a mouth? Are we going into a MOUTH?", "Remember the way. Down, and round, and down.", "There were cages out there. Did you see who was in the cages?"]),
             _ => v.extend(["I'm walking. I'm walking. Don't pull.", "Where are you taking me? You could at least SAY."]),
         },
+        At::Lifted(_) => v.extend(["I'm not touching anything! I'm not TOUCHING anything!", "Hold on to me! Somebody hold ON to me!", "The roof. There was a roof. Where's the ROOF?", "Mother. MOTHER!"]),
+        At::Aboard(_) => v.extend(["Where's the ground?"]),
+        At::Fetched(..) => v.extend(["It's got a hand like a rake. Don't look at the hand.", "There's a wall. It's got TEETH on it.", "Those are cages. Those are CAGES."]),
+        At::Walked(_) => v.extend(["You haven't blinked. All this way you haven't blinked once.", "Whose face is that? That's not your face, is it. Whose FACE is that?", "Slower. I've lost a shoe. Please, slower.", "They'll see us from the road. Somebody will see us from the road!"]),
         At::Loose => v.extend(["Which way is up?", "Don't run on the patterned bits. It feels it.", "Quiet. The pillars. They're awake."]),
         At::Seat(f, _) => v.extend(sat(f, k, by_you)),
     }
@@ -178,6 +182,10 @@ pub fn plate(n: &Nest, h: &Held) -> String {
         At::On(i) => if i as usize == super::CRANE { "in the hands of the crane".into() } else { "on one of the bearers, on the way somewhere".into() },
         At::Led(..) => "on a lead, on her own feet".into(),
         At::Loose => "loose".into(),
+        At::Lifted(_) => "in the light, on her way up".into(),
+        At::Aboard(_) => "in the craft".into(),
+        At::Fetched(..) => "on a lead across the yard, to a cage".into(),
+        At::Walked(_) => "on a lead, somewhere between a town and here".into(),
     }
 }
 
@@ -207,6 +215,10 @@ pub fn straits(s: &Society, nest: &Nest, id: Id) -> Option<String> {
         At::In(_) => "A machine has hold of you and is at work on you, this very moment.",
         At::On(_) => "You are strapped down on something that has six legs and carries you through the halls.",
         At::Led(..) => "You walk on a lead behind one of them, down into the place, and try to remember the way.",
+        At::Lifted(_) => "A light came down on you out of something that hangs in the sky, and you are rising in it. There is nothing to hold on to.",
+        At::Aboard(_) => "You lie on your back in something that flies, held down by the wrists and ankles, with others beside you. You felt it leave the ground.",
+        At::Fetched(..) => "You have just been taken out of the thing that flew. A tall creature leads you by a warm cord round your neck across a yard inside a wall of tusks, towards a row of cages.",
+        At::Walked(_) => "You are being led away from your town at night on a cord round your neck, that is warm and moves. The man who has the other end is not a man: he does not blink, and his hand is as cold as iron.",
         At::Loose => "You are out of it. Nothing has hold of you. But you are still down there, and they are looking.",
     };
     let hope = if h.wear > 0.6 { "You are worn out, and it comes out in half sentences." } else if hours > 24.0 * 8.0 { "You have been here so long that you are startled when somebody says your name." } else { "You have not given up." };

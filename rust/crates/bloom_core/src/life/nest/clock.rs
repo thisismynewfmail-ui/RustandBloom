@@ -178,6 +178,7 @@ impl Nest {
         for w in Works::ALL { self.runs(w, dt * k, was, d, out); }
         for i in 0..self.bearers.len() { self.carries(i, dt * (0.4 + 0.6 * k.min(1.4)), out); }
         self.walks_in(dt, out);
+        self.walks_to_the_cages(dt);
         self.serves(dt, out);
         self.next_thought -= dt;
         if self.next_thought <= 0.0 {
