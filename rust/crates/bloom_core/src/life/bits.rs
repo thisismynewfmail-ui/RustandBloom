@@ -2,7 +2,7 @@
 //!
 //! It is a thing with corners from then on. It goes the way of the blow that took it, turns over, comes down, rolls off a step and stays where it lies (`tumble`), and it bleeds where it lands.
 //! Whoever is near enough to see it come off has seen it. Nobody picks it up and nobody has a use for it: what can be put on again belongs to those who were made (`berth`). It is not written
-//! down in any save; by the time somebody comes back to the place it has been seen to.
+//! down in any save; by the time somebody comes back to the place it has been seen to. Nothing of a child's lies about.
 //!
 //! How it looks is what that arm looked like, sleeve and all (`body::folk::piece`).
 
@@ -40,6 +40,8 @@ impl Stage {
     /// Whatever hung on `cut` has come off somebody just now, and goes the way of the blow.
     pub(super) fn comes_off(&mut self, who: Id, cut: B, had: Vec<B>, dir: Vec3, force: f32) {
         let clock = self.soc.clock;
+        // (as nothing that a child has on ever has a hole in it: `holed`)
+        if !self.soc.p(who).adult(&clock) { return; }
         let look = PersonLook { severed: had, ..self.soc.p_mut(who).look(&clock) };
         let shape = Shape::new(&look.pheno, &look.cond);
         let Some((boxes, share)) = folk::limb(&shape, cut) else { return };
@@ -96,6 +98,18 @@ mod tests {
     use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
     use super::*;
+
+    /// Whatever happens to a child, nothing of it lies about.
+    #[test]
+    fn nothing_of_a_child_lies_about() {
+        let mut st = Stage::new(world(5), floor());
+        let clock = st.soc.clock;
+        for old in [5.0, 11.0, 17.0] {
+            let who = (20..20000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && (old..old + 0.99).contains(&p.age(&clock)) }).expect("somebody of that age");
+            st.comes_off(who, B::FArmL, vec![], Vec3::X, 1.0);
+            assert!(st.bits.is_empty(), "of somebody of {old}");
+        }
+    }
 
     /// An arm that has been taken off goes the way of the blow, comes down on the floor and lies there on its side; and so does a leg, foot and all.
     #[test]
