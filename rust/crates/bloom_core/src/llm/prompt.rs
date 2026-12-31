@@ -108,7 +108,7 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
         return clockwork::who(s, id, o);
     }
     let c = &s.clock;
-    let town = &s.land.history.places[q.town as usize];
+    let town = &s.land.history.places[q.says_from(&s.people) as usize];
     let age = q.age(c);
     let sort = match (q.male, age < 18.0) { (true, false) => "a man", (false, false) => "a woman", (true, true) => "a boy", (false, true) => "a girl" };
     let kind = match town.kind { Size::Capital => "great city", Size::Town => "town", Size::Works => "holding pen", Size::Nest => "nest of things that are not people", _ => "village" };
@@ -310,7 +310,7 @@ pub fn known(st: &Stage, id: Id, o: &mut Brief) {
     let fam: Vec<String> = kin_.iter().take(5).map(|t| {
         let x = s.p(t.who);
         let ill = if x.body.ill > 0.05 { format!(", and ill with {}", x.body.illness) } else if x.body.plight() > 0.15 { ", and hurt".into() } else { String::new() };
-        let far = if x.town != q.town { format!(", lives in {}", h.places[x.town as usize].name) } else { format!(", {}", s.status(t.who)) };
+        let far = if x.town != q.town { format!(", lives in {}", h.places[x.says_from(&s.people) as usize].name) } else { format!(", {}", s.status(t.who)) };
         format!("your {}, {}, {}{far}{ill}", kin(t.kin), x.given, if x.made() { crate::civ::phrase::an(x.sort()) } else { (x.age(&s.clock) as i32).to_string() })
     }).collect();
     if !fam.is_empty() {

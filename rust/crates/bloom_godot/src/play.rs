@@ -629,6 +629,8 @@ impl BloomWorld {
         ties.sort_by(|a, b| (b.like.abs() + b.known + b.love).total_cmp(&(a.like.abs() + a.known + a.love)));
         let ties: VarArray = ties
             .iter()
+            // (with a man's face on one does not say who one's friends are)
+            .filter(|t| !(p.masked() && s.p(t.who).hatched()))
             .take(24)
             .map(|t| vdict! { "id" => t.who as i64, "name" => who(t.who).as_str(), "kin" => format!("{:?}", t.kin).as_str(), "like" => t.like, "trust" => t.trust, "love" => t.love, "fear" => t.fear, "known" => t.known, "alive" => s.p(t.who).alive() }.to_variant())
             .collect();
@@ -689,7 +691,7 @@ impl BloomWorld {
         let arm = st.get(id).and_then(|a| a.wield.piece).map_or(0, |p| crate::cards::note(&p));
         let mut out = vdict! {
             "id" => id as i64, "name" => p.name().as_str(), "given" => p.given.as_str(), "male" => p.male, "age" => p.age(clock), "adult" => p.adult(clock), "alive" => p.alive(), "cause" => p.cause.as_str(),
-            "role" => p.role.title(), "culture" => p.culture as i64, "town" => s.land.history.places[p.town as usize].name.as_str(), "coins" => p.coins, "class" => p.class() as i64,
+            "role" => p.role.title(), "culture" => p.culture as i64, "town" => s.land.history.places[p.says_from(&s.people) as usize].name.as_str(), "coins" => p.coins, "class" => p.class() as i64,
             "status" => s.status(id).as_str(), "story" => story.as_str(), "dream" => p.dream.as_str(), "tags" => &tags, "hurts" => &hurts,
             "blood" => p.body.blood, "pain" => p.body.pain, "wits" => p.body.wits, "wind" => p.body.wind, "heat" => p.body.heat, "drunk" => p.body.drunk, "ill" => p.body.ill, "toxin" => p.body.toxin,
             "wellbeing" => wellbeing(&p.need, &p.mood), "mood" => p.mood.top().0, "expecting" => p.expecting.is_some(), "partner" => if p.partner > 0 { who(p.partner) } else { String::new() }.as_str(),

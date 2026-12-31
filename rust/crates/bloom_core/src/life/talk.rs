@@ -539,7 +539,7 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
         return tone(o, me, r);
     }
     let name = if known > 0.08 || b == PLAYER && known > 0.0 { you.given.clone() } else { ["friend", "stranger", "you"][r.below(3)].to_string() };
-    let town = &s.land.history.places[me.town as usize];
+    let town = &s.land.history.places[me.says_from(&s.people) as usize];
     let place = {
         let v: Vec<&String> = s.towns[me.town as usize].uses.get(super::mind::Goal::Drinkup as usize).into_iter().flatten().filter_map(|l| s.lots.get(&(me.town, *l))).map(|f| &f.name).collect();
         if v.is_empty() { "square".to_string() } else { r.pick(&v).trim_start_matches("The ").to_string() }
