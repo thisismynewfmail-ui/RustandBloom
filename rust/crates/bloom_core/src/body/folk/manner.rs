@@ -86,7 +86,6 @@ pub fn style(h: &HairStyle, p: &Pheno, w: &Who) -> u8 {
     let list = if w.age < 2.5 { TINY } else if w.age < 13.0 { if w.male { BOYS } else { GIRLS } } else if !w.male && w.age > 63.0 && roll(1) < 0.75 { PUT_UP } else { ways(w.people, w.male) };
     let weight = |(n, q): &(&str, f32)| {
         let s = &STYLES[named(n)];
-        // (not everybody goes with their own: one in twelve looks like whoever they like)
         q * if like(h.back, s) { 2.2 } else { 1.0 } * LEAN.iter().filter(|(t, v)| v.contains(n) && (w.is)(t)).fold(1.0, |a, _| a * 3.0)
     };
     let all: f32 = list.iter().map(weight).sum();

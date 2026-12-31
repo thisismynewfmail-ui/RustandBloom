@@ -50,8 +50,8 @@ there is anything left in it, whether whoever holds it has any idea how it works
 
 ## Tests
 
-`cargo test -p bloom_core -- life::med life::fight life::garden`: a scratch heals and an artery kills; help arrives in
+`cargo test -p bloom_core -- life::med life::fight life::garden life::bits`: a scratch heals and an artery kills; help arrives in
 time; whoever may not die is hurt all the same; each kind of harm does its own kind of damage wherever it lands; current
 through an arm, and what is left of it; two soldiers who shoot and load; somebody with a thing in their hands that they do
-not understand. How long a fight takes with each weapon, at each distance, is a table to look at:
+not understand; an arm that has come off, and comes down on the floor. In the game itself: `drill=wounds`. How long a fight takes with each weapon, at each distance, is a table to look at:
 `cargo test -p bloom_core life::fight::tests::table -- --ignored --nocapture`.

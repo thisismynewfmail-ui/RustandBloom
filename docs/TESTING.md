@@ -90,11 +90,11 @@ Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep
 
 A part of the drill at a time: `drill=map`, or several with commas (`keys`, `consoles`, `edges`, `lines`, `frames`, `pack`, `plenty`, `menu`,
 `iron`, `jar`, `wings`, `words`, `aloud`, `things`, `wreck`, `rides`, `rod`, `wheels`, `switches`, `gardener`, `glass`, `papers`, `town`, `lost`,
-`air`, `map`, `arrivals`, `afar`, `gun`, `bench`, `arms`, `blaze`, `droids`, `heads`, `works`, `workbench`, `palms`, `limbs`, `pegs`, `heads_up`, `cell`, `minds`, `eyes`, `keep`).
+`air`, `map`, `arrivals`, `afar`, `gun`, `bench`, `arms`, `blaze`, `droids`, `heads`, `works`, `workbench`, `palms`, `limbs`, `pegs`, `heads_up`, `cell`, `minds`, `eyes`, `wounds`, `keep`).
 Three sets of it are only gone through if one asks for them, with `culture=2` or `3`, for each is a day out: down in a [scrap works](systems/scrap-works.md) with one's bare hands (`mill_line`, `mill_cups`, `mill_limbs`, `mill_feet`, `mill_cubes`,
 `mill_sold`, `mill_seams`) and at its desks and counters (`mill_door`, `mill_map`, `mill_keeper`, `mill_scales`, `mill_levers`, `mill_shelves`, `mill_wall`, `mill_follow`, `mill_keys`, `mill_pads`, `mill_odd`), and in its cage (`house_cage`); and about the
 towns, to everything that [runs on somebody's head](systems/machines-with-heads.md) (`attended`, `attended_far`, `attended_by`, `attended_day`, `attended_cost`, `attended_album`).
-Everything that asks a language model can be tried without one: `tools/stand_in.py`, see [the language model](systems/language-model.md); and [somebody whose mind it is](systems/true-minds.md) as well (`drill=minds,eyes`, and `drill=minds_album` in a window).
+Everything that asks a language model can be tried without one: `tools/stand_in.py`, see [the language model](systems/language-model.md); and [somebody whose mind it is](systems/true-minds.md) as well (`drill=minds,eyes`, and `drill=minds_album` in a window). What becomes of somebody who is hurt can be looked at with `drill=wounds_album out=/tmp/album`, in a window as well: an eye, an arm, a leg, current, fire (`some=eye,arm` for only those).
 
 ## Budgets
 
@@ -158,14 +158,14 @@ console, which must not move when one ducks; every window and every page of it; 
 walls; a town by day and by night, its quarters, its shops and what one has on in it; a city that is on nobody's map; weather
 coming and going; a pistol; the Shock Stick, and a rifle aimed,
 fired, loaded, thrown down, looked at where it lies and fetched back; the gunsmith's bench; every spark that weapons can
-throw, and what that costs; an android taken to pieces and put together, a head carried about, a factory, a showroom and the shop over a scrap works; a cell; the map and everything on
+throw, and what that costs; somebody shot in the eye, and an arm and a leg that come off and lie there; an android taken to pieces and put together, a head carried about, a factory, a showroom and the shop over a scrap works; a cell; the map and everything on
 it, and journeys, in company; and the world put away, opened again and compared. An error in a script counts as a failure
 too. It takes some minutes and ends with `drilled: 0 failed`. With `drill=map,jar` it does only those parts of it, with
 `tell` it says how long each took, with `patience=900` it gives a machine that is busy with something else more time, and if
 it gets stuck, it says where. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is where
 things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`** (what there is to try
 about weapons is in `godot/scripts/drill_arms.gd`, about the page with everything there is in `godot/scripts/drill_plenty.gd`, about androids in `godot/scripts/drill_droids.gd` and `godot/scripts/drill_palms.gd`, about scrap works in `godot/scripts/drill_mill.gd`, `godot/scripts/drill_desks.gd` and
-`godot/scripts/drill_house.gd`, about machines with heads in `godot/scripts/drill_attended.gd`, about True LLM Mode and looking out of somebody's eyes in `godot/scripts/drill_minds.gd`), and spoil what you have added once, to see that the line notices.
+`godot/scripts/drill_house.gd`, about machines with heads in `godot/scripts/drill_attended.gd`, about True LLM Mode and looking out of somebody's eyes in `godot/scripts/drill_minds.gd`, about people who are hurt in `godot/scripts/drill_wounds.gd`), and spoil what you have added once, to see that the line notices.
 
 The pointer cannot be seen without a screen. To have that looked at as well:
 

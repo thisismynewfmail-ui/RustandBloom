@@ -253,7 +253,7 @@ impl BloomWorld {
         });
     }
     /// Change something about somebody: any need or feeling by name, or `coins blood
-    /// muscle fat heal kill ill drunk like`, or something done to a part of them, `hurt forearm_l cut`.
+    /// muscle fat heal kill ill drunk like`, or something done to a part of them, `hurt forearm_l edge`.
     #[func]
     fn tweak(&self, id: i64, what: GString, v: f32) {
         let id = id as Id;
@@ -286,7 +286,7 @@ impl BloomWorld {
                     }
                 }
                 "kill" => st.kill(id, 0, "an act of god"),
-                // (`hurt forearm_l cut`, and how hard: 9 is a fist, 60 a rifle, 200 an axe swung by somebody large)
+                // (`hurt forearm_l edge`, and how hard: 9 is a fist, 60 a rifle, 200 an axe swung by somebody large)
                 n if n.starts_with("hurt ") => {
                     let mut q = n.split(' ').skip(1);
                     if let (Some((part, _)), Some(how)) = (q.next().and_then(crate::rig::part_of), q.next().and_then(crate::rig::harm_of)) { st.harm(id, part, how, v); }

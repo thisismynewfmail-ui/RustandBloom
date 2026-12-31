@@ -1,13 +1,12 @@
 //! Wearing an ordinary player skin.
 //!
 //! A 64x64 picture, slim-armed or classic, as people have drawn them for years. Its
-//! clothes are painted straight onto the body, texel for texel; its outer layer becomes
-//! real cloth standing off the first; and its skin, hair and eyes are read out of it and
+//! clothes are laid over the body, square for square; its outer layer becomes real cloth
+//! standing off the first (`folk::suit`); and its skin, hair and eyes are read out of it and
 //! handed to the parts of a person that are alive, so the face still moves.
 
-use super::paint::{each, unwrap, Layer, Part, Tx, HAIR};
 use super::tone;
-use crate::color::{Canvas, Rgb};
+use crate::color::Rgb;
 use crate::rng::splitmix;
 use serde::{Deserialize, Serialize};
 
@@ -99,35 +98,6 @@ impl Guise {
         let h = l.3 as f32 * n;
         self.get(x, (l.1 + l.4) * n as i32 + ((v * h) as i32).clamp(0, h as i32 - 1))
     }
-    fn limb(&self, p: Part, outer: bool) -> Option<Limb> {
-        let a = if self.slim { 3 } else { 4 };
-        Some(match (p, outer) {
-            (Part::Torso, false) => (16, 16, 8, 12, 4),
-            (Part::Torso, true) => (16, 32, 8, 12, 4),
-            (Part::Arm(1) | Part::Hand(1), false) => (40, 16, a, 12, 4),
-            (Part::Arm(1) | Part::Hand(1), true) => (40, 32, a, 12, 4),
-            (Part::Arm(_) | Part::Hand(_), false) => (32, 48, a, 12, 4),
-            (Part::Arm(_) | Part::Hand(_), true) => (48, 48, a, 12, 4),
-            (Part::Leg(1) | Part::Foot(1), false) => (0, 16, 4, 12, 4),
-            (Part::Leg(1) | Part::Foot(1), true) => (0, 32, 4, 12, 4),
-            (Part::Leg(_) | Part::Foot(_), false) => (16, 48, 4, 12, 4),
-            (Part::Leg(_) | Part::Foot(_), true) => (0, 48, 4, 12, 4),
-            _ => return None,
-        })
-    }
-    /// The pixel that belongs on a texel of the body.
-    fn on(&self, t: &Tx, outer: bool) -> [u8; 4] {
-        let Some(l) = self.limb(t.part, outer) else { return [0; 4] };
-        // hands and feet are the ends of the limbs they belong to
-        let (from, rows, span) = match t.part {
-            Part::Arm(_) => (0.0, 20.0, 0.77),
-            Part::Hand(_) => (0.77, 6.0, 0.23),
-            Part::Leg(_) => (0.0, 26.0, 0.88),
-            Part::Foot(_) => (0.88, 5.0, 0.12),
-            _ => (0.0, 20.0, 1.0),
-        };
-        self.at(l, t.face, (t.ux as f32 + 0.5) / t.fw as f32, from + (t.row as f32 + 0.5) / rows * span)
-    }
 
     /// Every solid pixel on some faces of a limb, between two heights.
     fn every(&self, l: Limb, faces: &[u8], from: f32, to: f32) -> Vec<Rgb> {
@@ -216,37 +186,6 @@ impl Guise {
         let d = (f.0 as f32 / a - c.0 as f32 / b).abs() + (f.1 as f32 / a - c.1 as f32 / b).abs() + (f.2 as f32 / a - c.2 as f32 / b).abs();
         a > 1.0 && d < 0.034 && (0.60..1.35).contains(&(b / a))
     }
-
-    /// Lay its clothes on the body and its outer layer over them.
-    pub fn paint(&self, c: &mut Canvas) {
-        for p in [Part::Torso, Part::Arm(1), Part::Arm(-1), Part::Hand(1), Part::Hand(-1), Part::Leg(1), Part::Leg(-1), Part::Foot(1), Part::Foot(-1)] {
-            let l = Self::layer(p);
-            let (ox, oy) = l.at();
-            each(p, |t, x, y| {
-                let q = self.on(&t, false);
-                let k = Rgb(q[0], q[1], q[2]);
-                if q[3] > 128 && !self.bare(k) {
-                    c.set(x, y, grain(k, self.id, x, y));
-                }
-                let q = self.on(&t, true);
-                let k = Rgb(q[0], q[1], q[2]);
-                // bare skin drawn on the outer layer is not cloth
-                let on = q[3] > 128 && !self.bare(k);
-                c.put(ox + x, oy + y, if on { grain(k, self.id ^ 7, x, y).a(255) } else { [0; 4] });
-            });
-        }
-        debug_assert!(unwrap(Part::Leg(-1)).y < HAIR.1 as f32);
-    }
-    /// Where a part's outer layer is kept.
-    pub fn layer(p: Part) -> Layer {
-        if matches!(p, Part::Leg(_) | Part::Foot(_)) { Layer::Bottom } else { Layer::Top }
-    }
-    /// Has it anything on that part's outer layer?
-    pub fn covers(&self, p: Part) -> bool {
-        let mut any = false;
-        each(p, |t, _, _| any |= self.on(&t, true)[3] > 128);
-        any
-    }
 }
 
 /// Does this look like anybody's skin at all?
@@ -257,11 +196,6 @@ fn human(c: &Rgb) -> bool {
 /// Left edge of a face in the unfolded strip: right, front, left, back.
 fn strip(l: Limb, face: u8) -> i32 {
     l.0 + match face { 3 => 0, 0 => l.4, 1 => l.4 + l.2, _ => l.4 * 2 + l.2 }
-}
-/// Flat colour looks like plastic beside everything else that has been painted by hand.
-fn grain(c: Rgb, seed: u64, x: i32, y: i32) -> Rgb {
-    let n = crate::rng::hash01(seed, &[(x / 2) as i64, (y / 3) as i64]) - 0.5;
-    c.shift(n * 0.030, 1.0, 0.0)
 }
 
 /// Pixels as one line of text, so a person's file stays a file one can read.
@@ -341,14 +275,14 @@ mod tests {
             assert!(q.2 > q.1 && q.0 > q.1, "violet hair, not {q:?}");
             assert!((0.0..=1.0).contains(&g.tone.expect("skin")));
             // both feet are shod, both arms bare, and only the new layout has sleeves
-            let mut c = Canvas::new(256, 256);
-            g.paint(&mut c);
-            for s in [1, -1] {
-                each(Part::Foot(s), |_, x, y| assert!(c.get(x, y)[0] < 40, "shoe {s}"));
-                each(Part::Arm(s), |_, x, y| assert_eq!(c.get(x, y)[3], 0, "the arm is left to the body"));
-                assert_eq!(g.covers(Part::Arm(s)), s == 1 && !old);
+            let front = |l: Limb, u: f32, v: f32| g.pick(l, crate::body::folk::dye::Side::Front, u, v);
+            for (k, (leg, arm, over)) in [(LEG_R, ARM_R, OVER_ARM_R), (LEG_L, ARM_L, OVER_ARM_L)].into_iter().enumerate() {
+                assert!(front(leg, 0.5, 0.97).is_some_and(|c| c.0 < 40), "shoe {k}");
+                assert!(front(arm, 0.5, 0.4).is_some_and(|c| g.bare(c)), "the arm is left to the body");
+                let over = if g.slim { (over.0, over.1, 3, over.3, over.4) } else { over };
+                assert_eq!((0..12).any(|y| front(over, 0.5, (y as f32 + 0.5) / 12.0).is_some()), k == 0 && !old, "sleeve {k}");
             }
-            each(Part::Torso, |_, x, y| assert!(c.get(x, y)[0] > 150));
+            assert!(front(TRUNK, 0.5, 0.5).is_some_and(|c| c.0 > 150));
             // through a file and back
             let t = serde_json::to_string(&g).unwrap();
             assert!(t.len() < 9000, "{} bytes", t.len());

@@ -101,7 +101,7 @@ fn bottom(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom, shoes: Option<&G
             let f = plain(k, 1.6, 1.3, 0.4, lo);
             on(k, 0.0, 7.5, 1.6, 1.3, 0.4, &f, lie(e + 0.2));
         }
-        hang(k, shape, g, c, &cp, e + 0.06, 0.0);
+        hang(k, shape, g, c, e + 0.06, 0.0);
         if s.tied == Tied::Belt && !kid { belt(k, high, high + 0.8, e + 0.2, sh.belt.map_or(HIDE, hex), metal); }
         if !kid { trim::sew(k, c, g, &Work { cp: Rc::new(cp), g: e, slot, gown: false, len: 12.0, arm: 0.0, seed: g.seed }); }
         return;
@@ -177,7 +177,7 @@ fn bottom(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom, shoes: Option<&G
 }
 
 /// What of a garment hangs about the legs: with its folds, and with whatever is woven into its edge.
-fn hang(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom, body: &Cloth, at: f32, open: f32) {
+fn hang(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom, at: f32, open: f32) {
     let d = g.def();
     let (s, q) = (sewn(d), d.cut);
     let len = Drape::long(shape, q.hem.min(14.0), q.skirt);
@@ -201,7 +201,6 @@ fn hang(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom, body: &Cloth, at: 
     };
     let cut = Drape { from: q.hem.min(14.0), len, flare: q.flare, ..Drape::default() };
     skirt(k, shape, &Skirt { slot: g.slot(), cut, rows: q.skirt, g: at, folds, deep, open, paint: &paint });
-    let _ = body;
 }
 
 // ------------------------------------------------------------------------------------------------- the feet
@@ -423,7 +422,7 @@ fn over(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom, low: Option<&Garme
     front(k, &s, &w, c, covered);
 
     // ---- from the waist down
-    if q.skirt > 0.0 { hang(k, shape, g, c, &cp, e + 0.08, 0.0); }
+    if q.skirt > 0.0 { hang(k, shape, g, c, e + 0.08, 0.0); }
     // ---- round the waist
     let waist = q.hem.min(14.0) / 20.0;
     let at = if waist <= 0.71 { trunk_row(q.hem.min(14.0)) } else { 7.4 };
@@ -648,7 +647,7 @@ fn necktie(k: &mut Maker, e: Tint, g: f32) {
     on(k, 0.0, 4.7, 1.15, 2.0, 0.22, &c, lie(g + 0.1));
 }
 fn knot_behind(k: &mut Maker, taiko: bool, col: Tint) {
-    let mut put = |k: &mut Maker, x: f32, r: f32, s: [f32; 3], l: f32, g: f32, tilt: f32| { let f = plain(k, s[0], s[1], s[2].max(0.5), ramp(col, l)); on(k, x, r, s[0], s[1], s[2], &f, Lie { tilt, ..behind(g) }) };
+    let put = |k: &mut Maker, x: f32, r: f32, s: [f32; 3], l: f32, g: f32, tilt: f32| { let f = plain(k, s[0], s[1], s[2].max(0.5), ramp(col, l)); on(k, x, r, s[0], s[1], s[2], &f, Lie { tilt, ..behind(g) }) };
     if k.m().male {
         put(k, 0.6, 7.1, [2.2, 1.1, 0.7], 0.0, 0.4, 0.0);
         put(k, 0.2, 7.5, [1.0, 1.2, 0.5], -0.12, 0.5, 20.0);
@@ -751,7 +750,7 @@ fn jacket(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom) {
     if belted { belt(k, 6.8, 7.8, e + 0.14, if trim_ { edge } else { lo }, me); }
     if !long { hoop(k, On::Trunk, len - 0.5, len, &|r| e + 0.06 + (r - 7.0) * 0.03, ramp(cp.base, -0.14), Band { top: false, skip: if shut { &[] } else { &[Side::Front] }, ..BAND }); }
     if s.badge { let f = tile(k, 1.0, 1.0, 0.5, me, 0.1, None); on(k, -1.8, 2.6, 0.95, 1.0, 0.22, &f, lie(e + 0.03)); }
-    if long { hang(k, shape, g, c, &cp, e + 0.04, if shut || belted && trim_ { 0.0 } else { 0.05 }); }
+    if long { hang(k, shape, g, c, e + 0.04, if shut || belted && trim_ { 0.0 } else { 0.05 }); }
     if !small(k) { trim::sew(k, c, g, &Work { cp, g: e, slot, gown: false, len, arm: if q.sleeve > 0.0 { 10.4 } else { 0.0 }, seed: g.seed }); }
 }
 

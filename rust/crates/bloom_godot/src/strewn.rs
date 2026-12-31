@@ -89,8 +89,8 @@ impl Strewn {
             conv::add_still(&mut m, &p.body);
             let mut n = MeshInstance3D::new_alloc();
             n.set_mesh(&m);
-            if let Some(skin) = crate::rig::skins().first().and_then(|s| s.duplicate()).and_then(|r| r.try_cast::<godot::classes::ShaderMaterial>().ok()) {
-                let mut skin = skin;
+            if let Some(skin) = crate::rig::skins().first() {
+                let mut skin = skin.duplicate_resource();
                 skin.set_shader_parameter("atlas", &conv::texture(&p.atlas, true).to_variant());
                 n.set_surface_override_material(0, &skin);
             }

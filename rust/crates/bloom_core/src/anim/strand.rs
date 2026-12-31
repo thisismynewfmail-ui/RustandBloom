@@ -10,7 +10,7 @@
 use crate::body::folk::rings::J;
 use crate::body::folk::strand::{keep, Strand};
 use crate::body::shape::Shape;
-use crate::body::skeleton::{Frames, Rest, B};
+use crate::body::skeleton::{Frames, Rest};
 use glam::{Affine3A, Quat, Vec3};
 
 /// Texels to the metre.

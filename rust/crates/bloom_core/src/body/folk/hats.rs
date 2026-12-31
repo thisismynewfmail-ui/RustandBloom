@@ -12,7 +12,7 @@ use super::strand::{keep, Hang};
 use super::tailor::*;
 use super::trim::{glow, GEMS, LEAF, RUST, WINE};
 use crate::body::wardrobe::*;
-use glam::{Vec2, Vec3};
+use glam::Vec3;
 use std::f32::consts::TAU;
 
 const BOTH: [f32; 2] = [1.0, -1.0];
@@ -571,5 +571,4 @@ pub fn face(k: &mut Maker) {
             if !one { put(k, [0.0, y + 0.2, zz], [eye.x * 2.0 - lw + 0.1, t, t + 0.05], &f, set); }
         }
     }
-    let _ = Vec2::ZERO;
 }

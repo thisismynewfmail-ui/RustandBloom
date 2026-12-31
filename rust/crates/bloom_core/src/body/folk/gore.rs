@@ -28,6 +28,13 @@ const BONE: Tint = tint(228.0, 218.0, 196.0);
 const DRY: Tint = tint(86.0, 22.0, 20.0);
 const LINT: Tint = tint(232.0, 224.0, 206.0);
 
+/// How far down a head that is: these have their eyes low down in it, and those they were counted on had them in the middle. What went into an eye is at an eye, and what hit a chin is at the chin.
+fn head_row(y: f32) -> f32 {
+    const AT: [(f32, f32); 5] = [(0.0, 0.0), (6.6, 5.2), (8.5, 7.0), (10.0, 7.75), (13.0, 8.0)];
+    let i = AT.windows(2).position(|w| y <= w[1].0).unwrap_or(AT.len() - 2);
+    let (a, b) = (AT[i], AT[i + 1]);
+    a.1 + (b.1 - a.1) * (y - a.0) / (b.0 - a.0)
+}
 /// One square of the old layout on the body as it is now: which part, which of its four sides, from where to where across that (shares of its width), and from which row to which.
 struct Cell { on: On, side: usize, across: [f32; 2], rows: [f32; 2] }
 fn place(part: Part, x: i32, y: i32) -> Option<Cell> {
@@ -44,7 +51,7 @@ fn place(part: Part, x: i32, y: i32) -> Option<Cell> {
         Part::Arm(s) => (On::Arm(i(s)), [arm_row(y0), arm_row(y1)]),
         Part::Hand(s) => (On::Arm(i(s)), [WRIST + y0 / 6.0 * (12.0 - WRIST), WRIST + y1 / 6.0 * (12.0 - WRIST)]),
         Part::Foot(s) => (On::Leg(i(s)), [10.8 + y0 * 0.24, 10.8 + y1 * 0.24]),
-        Part::Head => (On::Head, [y0 / 13.0 * 8.0, y1 / 13.0 * 8.0]),
+        Part::Head => (On::Head, [head_row(y0), head_row(y1)]),
         Part::Neck => (On::Head, [8.0 + y0 / 4.0, 8.0 + y1 / 4.0]),
         Part::Skirt => return None,
     };

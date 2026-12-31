@@ -699,6 +699,13 @@ impl NpcRig {
                 *h = h.max(o);
             }
             signs.dead |= q.body.wits <= 0.0;
+            // (and what that did to their eyes and their jaw, as `stage::signs` has it)
+            let eyes = q.body.eyes();
+            for (k, part) in [Part::EyeR, Part::EyeL].into_iter().enumerate() {
+                signs.ruined[k] = signs.ruined[k].max(1.0 - eyes[k]);
+                signs.bruise[k] = signs.bruise[k].max(q.body.wounds.iter().filter(|w| w.part == part).map(|w| w.depth).sum::<f32>().min(1.0));
+            }
+            signs.jaw = q.body.jaw();
         }
         if self.view.is_some() {
             // (one's own arms are in a space of their own, and that stays where it is)

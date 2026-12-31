@@ -247,7 +247,6 @@ struct Comb {
     capped: bool,
     hood: bool,
     curl: bool,
-    coil: bool,
     wave: f32,
     /// how full it is; which way it is parted; how long it is, 1 being what is usual
     v: f32,
@@ -378,7 +377,7 @@ pub fn build(k: &mut Maker) {
     let thick = 0.5 * p.hair.volume + 0.5 * p.pheno.hair_thick;
     let v = st.full * if h.curl && !st.shaved { if h.coil { 1.75 } else { 1.3 } } else { 1.0 } * (0.72 + thick * 0.56) * lerp(0.9, 1.0, grow);
     let mut c = Comb {
-        st, tone, hc: h.hc, r, cover, capped: hat.is_some() && !light, hood: cover > 5.0, curl: h.curl, coil: h.coil, wave: h.wave, v, m: if p.hair.part < 0.0 { -1.0 } else { 1.0 }, long: lerp(0.78, 1.22, p.hair.len), seed: (p.hair.seed % 9973) as i32, grow, head: k.m().head_w * 0.5, sheet, rag,
+        st, tone, hc: h.hc, r, cover, capped: hat.is_some() && !light, hood: cover > 5.0, curl: h.curl, wave: h.wave, v, m: if p.hair.part < 0.0 { -1.0 } else { 1.0 }, long: lerp(0.78, 1.22, p.hair.len), seed: (p.hair.seed % 9973) as i32, grow, head: k.m().head_w * 0.5, sheet, rag,
     };
     beard(k, &mut c);
     if st.bald {
@@ -674,7 +673,7 @@ fn tails(k: &mut Maker, c: &mut Comb, t: Tail) {
     let kind = if c.capped && t == Tail::High { Tail::Low } else { t };
     let (col, g) = (c.tie((t == Tail::Low) as usize), lerp(0.7, 1.0, c.grow));
     // out of the tie one full block, hinged across its middle, and a tip set off to one side
-    let mut tail = |k: &mut Maker, c: &mut Comb, at: Vec3, len: f32, w: f32, out: Vec3, mid: Vec3| {
+    let tail = |k: &mut Maker, c: &mut Comb, at: Vec3, len: f32, w: f32, out: Vec3, mid: Vec3| {
         let segs = [0.8 * g, len * 0.34, len * 0.34, len * 0.32];
         let ways = [out.normalize(), mid.normalize(), Vec3::NEG_Y, Vec3::NEG_Y];
         let links: Vec<Vec3> = ways.iter().zip(segs).map(|(d, l)| *d * l).collect();

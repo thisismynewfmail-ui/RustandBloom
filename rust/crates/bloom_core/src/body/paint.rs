@@ -1,12 +1,10 @@
-//! The atlas painter: skin, underclothes and garments.
+//! The atlas painter of whoever was put together: their clothes. (Who was born is painted in `folk`.)
 //!
 //! The 256x256 atlas is four 128x128 layers with an identical part layout, so any
 //! texel on the body has a twin on every garment worn over it. That is how a stab
 //! wound lands on skin, shirt and coat in the same place.
 
 use super::mesh::Unwrap;
-use super::shape::*;
-use super::tone;
 use super::wardrobe::*;
 use crate::color::{Canvas, Ramp, Rgb};
 use crate::noise::tile_value;
@@ -156,130 +154,11 @@ pub fn each(p: Part, mut f: impl FnMut(Tx, i32, i32)) {
     }
 }
 
-const PARTS: [Part; 11] = [
-    Part::Torso, Part::Leg(1), Part::Leg(-1), Part::Arm(1), Part::Arm(-1), Part::Neck,
-    Part::Foot(1), Part::Foot(-1), Part::Hand(1), Part::Hand(-1), Part::Head,
-];
-
 /// Soft two-texel mottling, never per-texel static.
 fn mottle(seed: u64, x: i32, y: i32) -> f32 {
     let a = tile_value(seed, x as f32 / 5.0, y as f32 / 6.0, 64);
     let b = hash01(seed, &[(x / 2) as i64, (y / 3) as i64, 5]);
     (a - 0.5) * 1.1 + (b - 0.5) * 0.55
-}
-
-pub struct SkinLook<'a> {
-    pub skin: Rgb,
-    pub shape: &'a Shape,
-    pub muscle: f32,
-    pub freckle: f32,
-    pub age: f32,
-    pub seed: u64,
-    pub base: Rgb,
-    /// scars, and what has been pricked into it
-    pub marks: &'a [super::build::Mark],
-}
-
-/// Bare skin plus the base garment that every body has.
-pub fn skin(c: &mut Canvas, k: &SkinLook) {
-    let sk = tone::skin_ramp(k.skin);
-    let rosy = k.skin.mix(Rgb::hex(0xDD7F74), 0.20);
-    for p in PARTS {
-        each(p, |t, x, y| {
-            let r = t.row as f32;
-            let mut tone = 3.0 + mottle(k.seed, x, y) * 0.5;
-            let mut warm = 0.0f32;
-            match p {
-                Part::Torso => {
-                    tone += if t.face % 2 == 1 { -0.35 } else { 0.0 };
-                    tone += if r < 2.0 { 0.55 } else { 0.0 };
-                    if t.face == 0 {
-                        if t.row == 1 && t.mid().abs() > 1.0 && t.mid().abs() < 5.0 {
-                            tone += 0.9; // collarbones
-                        }
-                        if t.row == 12 && t.mid().abs() < 0.6 {
-                            tone -= 1.7; // navel
-                        }
-                        if k.muscle > 0.55 && (8..13).contains(&t.row) {
-                            if t.mid().abs() < 0.6 || (t.row % 2 == 0 && t.mid().abs() < 3.5) {
-                                tone -= 0.9 * (k.muscle - 0.45);
-                            }
-                        }
-                    }
-                    if t.face == 2 && t.mid().abs() < 0.6 && t.row > 2 {
-                        tone -= 0.7; // spine
-                    }
-                }
-                Part::Leg(_) => {
-                    tone += 0.25 - r * 0.025 + if t.inner() { -0.4 } else { 0.0 };
-                    if (12..=14).contains(&t.row) && t.face == 0 && t.mid().abs() < 2.6 {
-                        warm = 0.6;
-                    }
-                    if r > 23.0 {
-                        warm = 0.35;
-                    }
-                }
-                Part::Arm(_) => {
-                    tone += 0.45 - r * 0.035 + if t.inner() { -0.4 } else { 0.0 };
-                    if (9..=10).contains(&t.row) && t.face == 2 {
-                        warm = 0.6;
-                    }
-                    if t.row < 2 && t.face != 2 {
-                        warm = 0.2;
-                    }
-                }
-                Part::Hand(_) => {
-                    warm = if t.row > 3 { 0.65 } else { 0.25 };
-                    if t.row >= 3 && t.face % 2 == 1 && t.ux % 2 == 1 {
-                        tone -= 0.55; // the gaps between fingers
-                    }
-                }
-                Part::Foot(_) => warm = if t.row >= 3 { 0.6 } else { 0.2 },
-                Part::Neck => tone -= 0.8,
-                Part::Head => tone += if r > 10.0 { -0.5 } else { 0.0 },
-                Part::Skirt => {}
-            }
-            let mut col = sk.at(tone.round() as i32);
-            // half-steps keep the transitions soft
-            col = col.mix(sk.at((tone + 0.5).round() as i32), 0.5).mix(rosy, warm);
-            if k.freckle > 0.3 && matches!(p, Part::Arm(_) | Part::Torso) && t.row < 6 && hash01(k.seed, &[x as i64, y as i64, 8]) < 0.10 * k.freckle {
-                col = col.mix(Rgb::hex(0xB06A44), 0.4);
-            }
-            if k.age > 60.0 && hash01(k.seed, &[x as i64, y as i64, 9]) < 0.03 {
-                col = col.mix(Rgb::hex(0x9A6A4C), 0.35);
-            }
-            c.set(x, y, col);
-        });
-    }
-    // head ends
-    for (ox, oy) in [HEAD_TOP, HEAD_BOT] {
-        c.rect(ox, oy, 13, 13, sk.at(if oy == HEAD_TOP.1 && ox == HEAD_TOP.0 { 3 } else { 2 }));
-    }
-    swatches(c, Layer::Skin, SWATCH, &Ramp::soft(k.skin), &Ramp::soft(k.base), Rgb::hex(0xFFFFFF));
-
-    for m in k.marks {
-        super::build::mark(c, m);
-    }
-
-    // The base garment. Deliberately not a wardrobe item: nothing can remove it.
-    let br = Ramp::soft(k.base);
-    let (top, legs) = if !k.shape.adult { ((1, 14), 5) } else if k.shape.male { ((99, 99), 4) } else { ((3, 8), 3) };
-    each(Part::Torso, |t, x, y| {
-        let on_top = t.row >= top.0 && t.row < top.1;
-        let strap = top.0 == 3 && t.row < 3 && t.face % 2 == 0 && (3.4..5.0).contains(&t.mid().abs());
-        let low = t.row >= 14;
-        if on_top || strap || low {
-            let hem = t.row == top.1 - 1 || t.row == 14;
-            c.set(x, y, br.at(if hem { 1 } else { 3 + (mottle(k.seed ^ 5, x, y) * 1.4).round() as i32 }));
-        }
-    });
-    for s in [1, -1] {
-        each(Part::Leg(s), |t, x, y| {
-            if t.row < legs {
-                c.set(x, y, br.at(if t.row == legs - 1 { 1 } else { 3 }));
-            }
-        });
-    }
 }
 
 fn swatches(c: &mut Canvas, l: Layer, at: (i32, i32), a: &Ramp, b: &Ramp, glow: Rgb) {
@@ -788,65 +667,4 @@ pub fn garment_on(c: &mut Canvas, l: Layer, g: &Garment, on: &dyn Fn(Part) -> bo
 pub fn hat(c: &mut Canvas, g: &Garment) {
     let hard = matches!(g.def().fabric, Fabric::Plate | Fabric::Mail | Fabric::Leather | Fabric::Rubber | Fabric::Silk);
     swatches(c, Layer::Top, HAT, &if hard { Ramp::hard(g.a) } else { Ramp::new(g.a, 0.052, 0.45) }, &Ramp::new(g.b, 0.052, 0.45), g.b);
-}
-
-/// Hair strata: sunlit crown, a highlight band, then deeper and redder to the tips.
-pub fn hair(c: &mut Canvas, base: Rgb, dye: Option<Rgb>, curl: f32, seed: u64) {
-    let main = dye.unwrap_or(base);
-    let lum = main.lab()[0];
-    // Shadowed hair leans to wine, lit hair to honey: the hue moves with the value.
-    let warm_dark = main.mix(Rgb::hex(0x7A2A3C), 0.42).mix(Rgb::hex(0x24141C), 0.26 + 0.22 * (1.0 - lum));
-    let light = main.shift(0.055 + 0.03 * (1.0 - lum), 0.98, 0.10);
-    let ramp = [
-        light.mix(Rgb::hex(0xFFE6B0), 0.10), light, main.mix(light, 0.4), main.mix(warm_dark, 0.10), main.mix(warm_dark, 0.32), main.mix(warm_dark, 0.54), main.mix(warm_dark, 0.78), warm_dark,
-    ];
-    let (hx, hy, hw, hh) = HAIR;
-    let (ox, oy) = Layer::Bottom.at();
-    let col = |x: i32, v: f32, k: i64| -> Rgb {
-        // wide clumps with a slow drift, the odd bright or shadowed lock
-        let clump = hash01(seed, &[(x / 2) as i64, k, 1]);
-        let band = if (0.16..0.26).contains(&v) { -1.25 } else { 0.0 };
-        let wave = if curl > 0.5 { ((v * 26.0) + x as f32 * 0.7).sin() * 0.7 } else { 0.0 };
-        // slabs of light and shade a few texels wide, not a smooth gradient
-        let slab = tile_value(seed ^ 0x51, x as f32 / 4.5, v * 9.0, 64);
-        let i = v * 7.4 + 0.35 + band + (clump - 0.5) * 1.7 + (slab - 0.5) * 2.4 + wave;
-        let i = i.clamp(0.0, 7.0);
-        let (a, b) = (i.floor() as usize, (i.ceil() as usize).min(7));
-        ramp[a].mix(ramp[b], if i.fract() > 0.5 { 0.5 } else { 0.0 })
-    };
-    for y in 0..hh {
-        for x in 0..hw {
-            let v = (y / 2 * 2) as f32 / hh as f32;
-            c.set(ox + hx + x, oy + hy + y, col(x, v, (y / 5) as i64));
-        }
-    }
-    // the cap hugging the skull uses the head layout, with a ragged lower edge
-    each(Part::Head, |t, x, y| {
-        let v = t.row as f32 / 13.0 * 0.62 + 0.10;
-        let rag = (hash01(seed, &[(t.gx / 2) as i64, 41]) * 2.4) as i32;
-        let limit = match t.face {
-            0 => {
-                // widow's peak: hair comes lower at the temples
-                let m = t.mid().abs();
-                if m > 4.8 { 7 + rag } else if m > 3.0 { 3 + rag } else { 2 + rag / 2 }
-            }
-            2 => 13,
-            _ => {
-                // sideburn at the front, full coverage behind the ear
-                let front = if t.face == 1 { t.ux } else { t.fw - 1 - t.ux };
-                if front < 3 { 9 + rag } else if front < 5 { 10 + rag } else { 13 }
-            }
-        };
-        if t.row < limit {
-            c.set(ox + x, oy + y, col(t.gx, v, (t.row / 4) as i64));
-        } else {
-            c.put(ox + x, oy + y, [0; 4]);
-        }
-    });
-    for y in 0..13 {
-        for x in 0..13 {
-            c.set(ox + HEAD_TOP.0 + x, oy + HEAD_TOP.1 + y, col(x, 0.03 + 0.10 * hash01(seed, &[(x / 3) as i64, (y / 3) as i64, 2]), 9));
-            c.set(ox + HEAD_BOT.0 + x, oy + HEAD_BOT.1 + y, warm_dark);
-        }
-    }
 }

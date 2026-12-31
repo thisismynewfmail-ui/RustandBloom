@@ -129,7 +129,7 @@ impl Says {
 
 /// Where the bar over an eye and the brow over that are to hang just now, for their bones: from how they hang when nothing is the matter, in squares of the head. `side` 0 their left, 1 their
 /// right (a state counts the other way about, as one sees a face). One that is not to be seen is as good as nothing.
-fn hung(f: &Features, s: &FaceState, q: &Says, side: usize) -> [Affine3A; 2] {
+fn hung(f: &Features, q: &Says, side: usize) -> [Affine3A; 2] {
     let i = 1 - side;
     let to = super::rings::way(side);
     let gone = Affine3A::from_scale(Vec3::splat(1e-3));
@@ -152,7 +152,6 @@ fn hung(f: &Features, s: &FaceState, q: &Says, side: usize) -> [Affine3A; 2] {
     } else {
         gone
     };
-    let _ = s;
     [lid, brow]
 }
 /// How far a lid has come down, texels.
@@ -170,7 +169,7 @@ fn brow_at(f: &Features, q: &Says, i: usize) -> (i32, f32, f32) {
 /// The four bones of a face, from the frame of the head: their left bar, their right one, their left brow, their right one (`B::LidL` ..). In squares, for whoever turns it into texels.
 pub fn raise(f: &Features, s: &FaceState) -> [Affine3A; 4] {
     let q = Says::of(s);
-    let (l, r) = (hung(f, s, &q, 0), hung(f, s, &q, 1));
+    let (l, r) = (hung(f, &q, 0), hung(f, &q, 1));
     [l[0], r[0], l[1], r[1]]
 }
 

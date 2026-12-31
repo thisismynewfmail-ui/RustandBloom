@@ -66,11 +66,11 @@ func _wounds() -> void:
 	d._check("they do something about it: %s, %s" % [act.to_lower(), w.person(id).get("status", "")], act != "None" and act != "")
 	# an arm, below the elbow
 	var lay: int = w.vitals().get("strewn", 0)
-	w.tweak(id, "hurt forearm_r cut", 240.0)
+	w.tweak(id, "hurt forearm_r edge", 240.0)
 	d._check("an arm that is cut off is gone: %s" % _hurts(id), await d._until(func(): return _hurts(id).contains("missing"), 4.0))
 	d._check("and lies about", await d._until(func(): return w.vitals().get("strewn", 0) > lay, 4.0))
 	# a leg
-	w.tweak(id, "hurt shin_l cut", 260.0)
+	w.tweak(id, "hurt shin_l edge", 260.0)
 	d._check("and so does a leg", await d._until(func(): return w.vitals().get("strewn", 0) > lay + 1, 4.0))
 	d._check("nobody stands on one leg for long", await d._until(func(): return w.inner(id).get("stance", "Stand") != "Stand", 8.0))
 	# and whoever is dead stays where they are
@@ -89,23 +89,36 @@ func _wounds_album() -> void:
 		game.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, n])
 		d._because(n)
 	game.hud.visible = false
+	w.set_time(11.0, 0.35)
+	w.pin_weather({"cloud": 0.1, "temp": 18.0})
 	w.garden(true)
-	var id := await _one(float(game.args.get("off", "2.2")))
-	var see := func(secs: float, low := 0.55) -> void:
+	await d._press("stow")
+	var far := float(game.args.get("off", "1.9"))
+	# (whoever it is goes somewhere else as soon as they can, and one stays before them)
+	var see := func(id: int, secs: float, low := 0.55, up := 0.0) -> void:
 		var t := Time.get_ticks_msec()
 		while Time.get_ticks_msec() - t < secs * 1000.0:
-			if w.head_of(id) != Vector3.ZERO:
-				p.look_at_point(w.head_of(id) - Vector3(0, low, 0))
+			var h: Vector3 = w.head_of(id)
+			if h != Vector3.ZERO:
+				var q: Vector3 = w.beside(id, far)
+				if (q - w.player_spot()).length() > 0.7:
+					w.player_at(q)
+				p.look_at_point(h - Vector3(0, low, 0))
 			await game.get_tree().process_frame
-	await see.call(1.5)
-	await shot.call("w0_before")
-	w.garden(false)
-	for q: Array in [["w1_eye", "hurt eye_l shot", 16.0], ["w2_shoulder", "hurt uparm_r shot", 45.0], ["w3_shock", "hurt belly shock", 40.0], ["w4_arm", "hurt forearm_r cut", 240.0], ["w5_leg", "hurt shin_l cut", 260.0], ["w6_dead", "kill", 1.0]]:
+	var all := [["eye", "hurt eye_l shot", 16.0], ["shoulder", "hurt uparm_r shot", 45.0], ["shock", "hurt belly shock", 40.0], ["arm", "hurt forearm_r edge", 240.0], ["leg", "hurt shin_l edge", 260.0], ["burn", "hurt chest fire", 40.0], ["dead", "kill", 1.0]]
+	var some := String(game.args.get("some", "")).split(",", false)
+	for q: Array in all.filter(func(v): return some.is_empty() or v[0] in some):
+		# somebody else for each of them
+		w.garden(true)
+		var id := await _one(2.2)
+		await see.call(id, 1.2)
+		await shot.call("%s_before" % q[0])
+		w.garden(false)
 		w.tweak(id, q[1], q[2])
-		for i in 4:
-			await see.call([0.15, 0.35, 0.8, 1.8][i])
+		for i in 5:
+			await see.call(id, [0.12, 0.25, 0.5, 1.2, 3.0][i])
 			await shot.call("%s_%d" % [q[0], i])
-	# and what lies there, from above
-	await see.call(4.0, 1.2)
-	await shot.call("w7_after")
+		w.garden(true)
+		w.tweak(id, "kill", 1.0)
+	w.garden(false)
 	game.hud.visible = true

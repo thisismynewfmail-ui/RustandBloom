@@ -41,9 +41,6 @@ fn woven(m: &[&[u8; 6]], a: Tint, b: Tint, x: i32, y: i32, h: i32) -> Option<Tin
     let r = m.get((y - ((h - m.len() as i32) >> 1)) as usize)?;
     (r[x.rem_euclid(6) as usize] == b'X').then_some(a)
 }
-fn pale(cp: &Cloth) -> Tint {
-    if lum(cp.base) > 0.6 { ramp(cp.base, -0.25) } else { ramp(cp.base, 0.45) }
-}
 /// The colour of the thread somebody had in the house.
 fn thread(cp: &Cloth, seed: i32) -> Tint {
     if lum(cp.base) > 0.55 { [tint(164.0, 44.0, 48.0), tint(52.0, 74.0, 132.0), tint(70.0, 104.0, 60.0)][seed as usize % 3] } else { IVORY }
@@ -375,7 +372,7 @@ fn put(k: &mut Maker, t: Trim, c: Custom, w: &Work) {
         }
         // ---- the tide: what was left, wired together
         Trim::Scrap => {
-            let mut p = |k: &mut Maker, w: f32, h: f32, r: bool| { let c = mix(if r { RUST } else { tint(118.0, 114.0, 108.0) }, tint(80.0, 70.0, 62.0), noise((w * 2.0) as i32, (h * 2.0) as i32, seed) * 0.5); tile(k, w, h, 0.5, c, 0.3, Some(&|t| (t.side == Side::Front && (t.fx == 0 || t.fx == t.fw - 1) && (t.fy == 0 || t.fy == t.fh - 1)).then_some(Some(tint(52.0, 46.0, 44.0))))) };
+            let p = |k: &mut Maker, w: f32, h: f32, r: bool| { let c = mix(if r { RUST } else { tint(118.0, 114.0, 108.0) }, tint(80.0, 70.0, 62.0), noise((w * 2.0) as i32, (h * 2.0) as i32, seed) * 0.5); tile(k, w, h, 0.5, c, 0.3, Some(&|t| (t.side == Side::Front && (t.fx == 0 || t.fx == t.fw - 1) && (t.fy == 0 || t.fy == t.fh - 1)).then_some(Some(tint(52.0, 46.0, 44.0))))) };
             let q = if seed % 2 == 1 { 1.0 } else { -1.0 };
             let f = p(k, 2.6, 2.7, true); on(k, q * 1.4, 2.9, 2.6, 2.7, 0.4, &f, tilted(g + 0.06, q * 7.0));
             let f = p(k, 2.2, 3.4, false); on(k, q * -1.5, 4.0, 2.2, 3.4, 0.34, &f, tilted(g + 0.03, q * 4.0));

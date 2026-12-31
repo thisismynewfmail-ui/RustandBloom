@@ -1,11 +1,11 @@
 //! Assembles a complete person: skin, face, hair, clothes, accessories.
 
-use super::face::{FaceLook, FACE};
+use super::face::FaceLook;
 use super::folk::mien::Shadow;
 use super::guise::Guise;
-use super::hair::{self, Beard, HairStyle};
+use super::hair::{Beard, HairStyle};
 use super::mesh::*;
-use super::paint::{self, Layer, Part, SkinLook, Sw, ATLAS};
+use super::paint::{self, Layer, Part, Sw};
 use super::shape::*;
 use super::drape::{self, Drape};
 use super::skeleton::*;
@@ -243,36 +243,6 @@ fn hand_mesh(b: &mut Builder, cx: &Ctx, sd: i8, [hand, fing, thumb]: [B; 3], l: 
         WHITE,
         &|_| W::one(thumb),
     );
-}
-
-/// The outer layer of a player skin: jacket, sleeves and trouser legs, standing a little
-/// off the body. Where nothing is drawn there is nothing there.
-fn second_skin(b: &mut Builder, cx: &Ctx, g: &Guise, gone: &dyn Fn(B) -> bool) {
-    let s = cx.s;
-    let t = 0.42 * s.s;
-    if g.covers(Part::Torso) {
-        let l = Guise::layer(Part::Torso);
-        b.loft(&rows(0.0, 20.0, 1.0), &|r| cx.torso_cloth(r, 0.3).lifted(r, t), &|_| t, &|_, v| cx.w_torso(v), l.uv(paint::TORSO), None);
-    }
-    for sd in [1i8, -1] {
-        let side = side_of(sd);
-        let [_, ua, fa, hand, fing, thumb] = B::arm(side);
-        if !gone(ua) && g.covers(Part::Arm(sd)) {
-            let end = if gone(fa) { 9.0 } else { 20.0 };
-            b.loft(&rows(0.0, end, 1.0), &|r| s.arm(side, r).lifted(r, t * 0.8), &|_| t * 0.8, &|r, _| cx.w_arm(side, r), Guise::layer(Part::Arm(sd)).uv(paint::unwrap(Part::Arm(sd))), None);
-        }
-        if !gone(hand) && g.covers(Part::Hand(sd)) {
-            hand_mesh(b, cx, sd, [hand, fing, thumb], Guise::layer(Part::Hand(sd)), t * 0.6);
-        }
-        let [th, sh, foot, _] = B::leg(side);
-        if !gone(th) && g.covers(Part::Leg(sd)) {
-            let end = if gone(sh) { 12.0 } else { 26.0 };
-            b.loft(&rows(0.0, end, 1.0), &|r| s.leg(side, r), &|_| t * 0.8, &|r, _| cx.w_leg(side, r), Guise::layer(Part::Leg(sd)).uv(paint::unwrap(Part::Leg(sd))), None);
-        }
-        if !gone(foot) && g.covers(Part::Foot(sd)) {
-            b.loft(&rows(0.0, 4.0, 1.0), &|r| cx.foot(side, r), &|_| t * 0.8, &|_, v| cx.w_foot(side, v), Guise::layer(Part::Foot(sd)).uv(paint::unwrap(Part::Foot(sd))), None);
-        }
-    }
 }
 
 pub(crate) fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn Fn(B) -> bool, o: &Outfit) {
@@ -919,64 +889,7 @@ pub(crate) fn face_wear(b: &mut Builder, s: &Shape, g: &Garment) {
     }
 }
 
-/// Paint the four layers.
-fn atlas(p: &PersonLook, s: &Shape) -> Canvas {
-    let mut c = Canvas::new(ATLAS, ATLAS);
-    let tone_ = tone::skin(p.pheno.skin);
-    let base = [0x6F7785, 0x8C8274, 0x5E6B66, 0x7A6E7E][(p.seed % 4) as usize];
-    // (what has healed belongs to the skin, and lies under whatever is worn next to it)
-    let old: Vec<Mark> = p.marks.iter().filter(|m| m.heal >= 1.0).copied().collect();
-    paint::skin(&mut c, &SkinLook { marks: &old, skin: tone_, shape: s, muscle: p.cond.muscle, freckle: p.pheno.freckle, age: p.cond.age, seed: p.seed, base: Rgb::hex(base) });
-    for slot in [Slot::InnerBottom, Slot::InnerTop, Slot::FeetInner] {
-        if let Some(g) = p.shown(slot) {
-            paint::garment(&mut c, Layer::Skin, g);
-        }
-    }
-    if let Some(g) = &p.guise {
-        g.paint(&mut c);
-    }
-    for (slot, l) in [(Slot::OuterBottom, Layer::Bottom), (Slot::OuterTop, Layer::Top)] {
-        if let Some(g) = p.shown(slot) {
-            paint::garment(&mut c, l, g);
-        }
-    }
-    // three slots share the outermost layer; they never overlap in the layout
-    for slot in [Slot::FeetOuter, Slot::Hands, Slot::Jacket] {
-        if let Some(g) = p.shown(slot) {
-            paint::garment(&mut c, Layer::Over, g);
-        }
-    }
-    if let Some(g) = p.outfit.get(Slot::Hat) {
-        paint::hat(&mut c, g);
-    }
-    let hc = tone::hair(&p.pheno, p.cond.age);
-    paint::hair(&mut c, hc, p.hair.dye, p.pheno.curl, p.hair.seed);
-    for m in p.marks.iter().filter(|m| m.heal < 1.0) {
-        mark(&mut c, m);
-    }
-    c
-}
-
-/// What there is to see of a wound or a scar: on the skin, and as long as it is fresh through whatever is worn over it.
-/// (The hole it made in what they had on then is that garment's own: `tear`.)
-pub(super) fn mark(c: &mut Canvas, m: &Mark) {
-    stamp(&mut Brush::on(c, Layer::Skin, m), m);
-    let runs = matches!(m.kind, MarkKind::Bullet | MarkKind::Slash | MarkKind::Pellets | MarkKind::Exit | MarkKind::Bite);
-    if !runs || m.heal > 0.28 {
-        return;
-    }
-    let r = m.size.max(0.5);
-    for l in [Layer::Top, Layer::Bottom, Layer::Over] {
-        let b = &mut Brush::on(c, l, m);
-        round(m, r * 1.7 + 1.0, |dx, dy, d, n| {
-            if d < r * (0.7 + 0.9 * n) || dy > 0 && dx.abs() <= 1 && d < r * 1.7 && n < 0.6 {
-                b.soak(m.x as i32 + dx, m.y as i32 + dy, Rgb::hex(0x5E0F14), 0.62 * (1.0 - m.heal * 3.0).max(0.2));
-            }
-        });
-    }
-}
-
-/// The same wound in what was worn over it, for good: a hole, its edges and what ran out of it. `m.heal` is how far that
+/// What a wound does to whatever was worn over it, for good: a hole, its edges and what ran out of it. `m.heal` is how far that
 /// has been washed out.
 pub fn tear(c: &mut Canvas, l: Layer, m: &Mark) {
     if l != Layer::Skin {

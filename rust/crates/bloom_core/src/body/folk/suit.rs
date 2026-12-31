@@ -57,7 +57,7 @@ pub fn suit(k: &mut Maker, g: &Guise) {
     }
     // the second sheet, twice over, so that its edge has a thickness
     let a = if g.slim { 3.0 } else { 4.0 };
-    let mut over = |k: &mut Maker, l: Limb, slot: Slot, on: On, w: f32, to: f32, g_: f32| {
+    let over = |k: &mut Maker, l: Limb, slot: Slot, on: On, w: f32, to: f32, g_: f32| {
         let Some(b) = Bolt::new(k, w, 12.0, 4.0, 0.0) else { return };
         if !lay(k, g, &b.p, false, l, &|_, _| true) { return; }
         for e in [g_ * 0.62, g_] { shell(k, slot, on, &b, 0.0, to, &out(e), Around { sh: if e < g_ { 0.84 } else { 1.0 }, ..shut }); }

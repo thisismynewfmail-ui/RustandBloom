@@ -84,11 +84,10 @@ pub struct HeadRoom {
 }
 
 use super::build::{face_look, PersonLook, PersonMesh};
-use super::mesh::WHITE;
 use super::shape::{Shape, PX};
 use super::skeleton::{Rest, B};
 use super::wardrobe::Slot;
-use dye::{hex, mix, ramp, tint, Hard};
+use dye::{mix, ramp, tint, Hard};
 use glam::Vec2;
 use maker::{Maker, Set};
 use rings::{way, J};
