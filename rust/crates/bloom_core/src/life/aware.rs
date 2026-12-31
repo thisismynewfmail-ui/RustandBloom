@@ -966,7 +966,8 @@ impl Stage {
         if !held && bound == Bound::Free {
             return (Vec3::ZERO, true);
         }
-        let d = b.pos - a.pos;
+        // (whoever hangs in the air over something is got at from below)
+        let d = if bound == Bound::Fast { let d = b.pos - a.pos; Vec3::new(d.x, d.y.signum() * (d.y.abs() - 2.4).max(0.0), d.z) } else { b.pos - a.pos };
         let store = self.store.clone();
         if d.length() < 1.6 && space::sight(&mut Reader::new(&store), a.eye(), b.eye) > 0.4 {
             a.halt();

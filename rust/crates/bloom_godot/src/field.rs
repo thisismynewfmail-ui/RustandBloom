@@ -12,7 +12,7 @@ use crate::conv;
 use bloom_core::body::skeleton::B;
 use bloom_core::life::stand::{colour, starts_at, Standing, PLATE};
 use bloom_core::rng::hash01;
-use glam::{Affine3A, Quat, Vec2, Vec3};
+use glam::{Quat, Vec2, Vec3};
 use godot::classes::light_3d::Param;
 use godot::classes::{Mesh, Node3D, OmniLight3D, ShaderMaterial};
 use godot::prelude::*;
@@ -73,6 +73,14 @@ struct Nodes {
     threads: Flock,
     mat: Gd<ShaderMaterial>,
     lamps: Vec<Gd<OmniLight3D>>,
+}
+
+/// Where one of the four is, which way the arm in it goes, and how wide it has to be.
+#[derive(Clone, Copy)]
+struct Cuff {
+    at: Vec3,
+    up: Vec3,
+    r: f32,
 }
 
 /// Something that holds somebody by light: where it comes from, and how it burns.
@@ -197,17 +205,21 @@ impl Fields {
         }
         let all = &self.all;
         self.lit.retain(|k, _| all.iter().any(|f| f.key == *k));
-        let cuffs: Vec<(usize, [Option<Affine3A>; 4])> = near.iter().enumerate().filter(|(_, q)| q.1.who != 0).map(|(i, q)| (i, [B::HandL, B::HandR, B::FootL, B::FootR].map(|b| cast.bone(q.1.who, b)))).collect();
+        let cuffs: Vec<(usize, [Option<Cuff>; 4])> = near.iter().enumerate().filter(|(_, q)| q.1.who != 0).map(|(i, q)| {
+            // (as thick as that arm is with whatever they have on it: `cast::rounds_at` says so for a chain as well)
+            let l = cast.limbs(q.1.who);
+            (i, [(8, 0.80), (12, 0.80), (10, 0.88), (14, 0.88)].map(|(k, at)| l.get(k).filter(|r| r.r > 0.0).map(|r| Cuff { at: r.a.lerp(r.b, at), up: (r.a - r.b).normalize_or(Vec3::Y), r: r.r * 1.16 + 0.012 })))
+        }).collect();
         // ---- the threads go after them
         let clock = self.clock;
         for (i, c) in &cuffs {
             let (far, f) = near[*i];
             if far > 26.0 { continue }
             let stud = |k: usize| { let a = f.yaw + [0.75f32, 0.25, 0.60, 0.40][k] * std::f32::consts::TAU; f.at + Vec3::new(a.sin() * 0.44, -0.02, a.cos() * 0.44) };
-            let t = self.threads.entry(f.key).or_insert_with(|| std::array::from_fn(|k| Thread::between(stud(k), c[k].map_or(f.at, |m| m.translation.into()))));
+            let t = self.threads.entry(f.key).or_insert_with(|| std::array::from_fn(|k| Thread::between(stud(k), c[k].map_or(f.at, |m| m.at))));
             for k in 0..4 {
                 let Some(m) = c[k] else { continue };
-                t[k].step(stud(k), m.translation.into(), dt.max(1e-3), clock, hash01(f.key as u64, &[k as i64]));
+                t[k].step(stud(k), m.at - m.up * m.r, dt.max(1e-3), clock, hash01(f.key as u64, &[k as i64]));
             }
             let tug = cast.tug(f.who);
             let was = self.tug.entry(f.key).or_default();
@@ -223,7 +235,7 @@ impl Fields {
         nodes.shells.fill(|p| for (_, f) in &near {
             let k = on_(f);
             if k <= 0.01 || !f.beam { continue }
-            let (w, h) = (0.60 + 0.06 * k, f.high * (0.35 + 0.65 * k));
+            let (w, h) = (0.62 + 0.08 * k, f.high * (0.35 + 0.65 * k));
             p.put(Vec3::X * w, Vec3::Y * h, Vec3::Z * w, f.at, hue(f, 1.0), [seed(f), k * f.glow, 0.0, 0.0]);
             p.put(Vec3::X * 0.24, Vec3::Y * h * 0.8, Vec3::Z * 0.24, f.at, hue(f, 1.0), [seed(f), k * f.glow, 0.0, 4.0]);
         });
@@ -231,7 +243,7 @@ impl Fields {
             // (the ring is there as long as there is current in it: with nobody over it, only just)
             let k = 0.16 + 0.84 * on_(f);
             let q = Quat::from_rotation_y(f.yaw);
-            p.put(q * Vec3::X * 0.66, Vec3::Y, q * Vec3::Z * 0.66, f.at + Vec3::Y * 0.012, hue(f, 1.0), [seed(f), k * f.glow, 0.0, 1.0]);
+            p.put(q * Vec3::X * 0.70, Vec3::Y, q * Vec3::Z * 0.70, f.at + Vec3::Y * 0.012, hue(f, 1.0), [seed(f), k * f.glow, 0.0, 1.0]);
         });
         nodes.cuffs.fill(|p| for (i, c) in &cuffs {
             let f = near[*i].1;
@@ -239,12 +251,10 @@ impl Fields {
             let pulls = tug.get(&f.key).copied().unwrap_or_default();
             for (j, m) in c.iter().enumerate() {
                 let Some(m) = m else { continue };
-                // round the wrist, above the joint; round the ankle, above that: a finger off it, and slowly turning
-                let up = m.transform_vector3(Vec3::Y).normalize_or(Vec3::Y);
-                let (r, off) = if j < 2 { (0.090, 0.030) } else { (0.118, 0.075) };
-                let [x, _, z] = along(up, r);
-                let q = Quat::from_axis_angle(up, clock * 0.7 + j as f32);
-                p.put(q * x, up * r, q * z, Vec3::from(m.translation) + up * off, hue(f, 1.0), [seed(f), k * (0.55 + 0.45 * f.glow), if j < 2 { pulls[j] } else { 0.0 }, 2.0]);
+                // (round the wrist, and slowly turning)
+                let [x, _, z] = along(m.up, m.r);
+                let q = Quat::from_axis_angle(m.up, clock * 0.7 + j as f32);
+                p.put(q * x, m.up * m.r, q * z, m.at, hue(f, 1.0), [seed(f), k * (0.55 + 0.45 * f.glow), if j < 2 { pulls[j] } else { 0.0 }, 2.0]);
             }
         });
         nodes.threads.fill(|p| for (far, f) in &near {

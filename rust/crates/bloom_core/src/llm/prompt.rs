@@ -405,6 +405,9 @@ fn straits(st: &Stage, id: Id, out: &mut Brief) {
     }
     if let Some(l) = st.leash(id) {
         o += &format!("\nThere is an iron collar locked round your neck and {} holds the chain.", if l.held { called(s, id, PLAYER) } else { "nobody".into() });
+    } else if let Some(t) = crate::life::fast::straits(s, id) {
+        o += "\n";
+        o += &t;
     } else if st.get(id).is_some_and(|a| a.bound != crate::life::live::Bound::Free) {
         o += "\nYour hands are bound.";
     }

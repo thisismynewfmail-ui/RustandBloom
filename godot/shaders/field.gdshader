@@ -50,7 +50,8 @@ void fragment() {
 		vec2 cell = vec2(floor(on.x * 30.0), floor(up * 26.0 - clock * 1.7));
 		float mote = step(0.955, hash12(cell + own.x * 91.0)) * step(0.4, fract(on.x * 30.0)) * step(0.4, fract(up * 26.0 - clock * 1.7));
 		float ends = smoothstep(0.0, 0.10, up) * (1.0 - smoothstep(0.55, 1.0, up));
-		k = (0.05 + rim * 0.42 + ring * 0.13 + mote * 0.55) * ends;
+		// (whoever is in it is to be seen, and not only that it burns: there is next to nothing of it before their face)
+		k = (0.022 + rim * 0.44 + ring * 0.09 + mote * 0.55) * ends;
 		pale = mote * 0.6;
 	} else if (what == 1) {
 		vec2 p = on * 2.0 - 1.0;

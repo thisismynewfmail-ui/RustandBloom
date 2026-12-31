@@ -26,8 +26,8 @@ pub fn display_stand(m: &mut M, s: &Look, _: f32) {
     for i in 0..4 {
         let a = (45.0 + 90.0 * i as f32).to_radians();
         let (x, z) = (a.cos() * 13.0, a.sin() * 13.0);
-        m.r(x, 3.9, z, 4.4, 1.3, 2.6, [0.0, -a.to_degrees(), 0.0], "bone", W);
-        m.r(x * 1.16, 3.2, z * 1.16, 3.0, 1.8, 1.6, [0.0, -a.to_degrees(), 0.0], "bone", W);
+        m.r(x, 3.9, z, 4.4, 1.3, 2.6, [0.0, -a.to_degrees(), 0.0], "bio_bone", W);
+        m.r(x * 1.16, 3.2, z * 1.16, 3.0, 1.8, 1.6, [0.0, -a.to_degrees(), 0.0], "bio_bone", W);
     }
     // the little window on the side that has the number of it
     m.b(0.0, 0.5, -20.6, 7.0, 1.0, 1.0, "steel");

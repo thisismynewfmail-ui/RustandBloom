@@ -880,6 +880,16 @@ mod tests {
             st.soc.towns[town as usize].book.push(Charge { who: 9001, act: Deed::Stole, to: 0, when: now, at, by: 4000, filed: now, price: 12.0, done: false });
         }
         (st.creative, st.soc.decree.sated) = (true, true);
+        // somebody who hangs in the light over a plate, turned a good way round, and how it is set
+        let hung_up = st.soc.people.iter().find(|p| p.id > 300 && p.alive() && !p.made() && p.adult(&st.soc.clock) && p.role != crate::life::person::Role::Stock).expect("somebody").id;
+        {
+            use crate::life::{fast::By, stand::{Setting, Standing}};
+            let q = crate::world::props::Prop { id: 0x8000_0009, kind: crate::world::props::p::DISPLAY_STAND, pos: [102.5, 70.0, -92.5], yaw: 0.5, culture: 0, tier: 0, seed: 1, fill: 0.0, owner: PLAYER };
+            let set = Setting { spin: -21.0, hue: 0.78, plate: "Not for sale".into(), ..Default::default() };
+            st.soc.stands.push(Standing { set, who: hung_up, by: PLAYER, since: 3.5, round: 123.0, pace: -21.0, up: 0.45, ..Standing::new(&q) });
+            st.soc.p_mut(hung_up).fast = Some(By::Stand(q.id));
+            st.store.col(3, -4).expect("there").write().props.push(q);
+        }
         // a cart that has been about, a bicycle that is no more, and a boat among the furniture
         let mine = st.soc.fleet.all.values().find(|v| v.spec().cargo > 9 && v.owner > PLAYER).map(|v| v.id).expect("a cart");
         st.soc.fleet.give(mine, PLAYER);
@@ -985,6 +995,8 @@ mod tests {
             assert!(b.stocked && a.jobs.len() == b.jobs.len() && !a.jobs.is_empty() && a.jobs == b.jobs && a.wants == b.wants && a.belt == b.belt && a.unfelt == b.unfelt && (a.next, a.seen) == (b.next, b.seen));
         }
         assert_eq!((s2.soc.custody.len(), &s2.soc.custody), (1, &st.soc.custody), "it is still in the cell");
+        assert_eq!((&s2.soc.stands, s2.soc.p(hung_up).fast), (&st.soc.stands, st.soc.p(hung_up).fast), "and whoever hung in the light still hangs there");
+        assert_eq!(s2.soc.whereabouts(hung_up), s2.soc.stands[0].has_them_at().0);
         assert!(s2.soc.p(tin[1]).put() && s2.soc.whereabouts(tin[1]) == s2.soc.whereabouts(4000) && s2.soc.p(tin[0]).droid.as_ref().is_some_and(|d| d.lacks().count() >= 2));
         assert_eq!(store.get(3 * 32 + 5, 70, -4 * 32 + 6), Some(crate::world::block::st(OAK, 3)));
         {

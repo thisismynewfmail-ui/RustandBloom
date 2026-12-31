@@ -52,6 +52,7 @@ const PAGES := [
 		["coin", "Money at work", "{market} opens prices, businesses and houses. Buy where a thing is cheap and sell where it is dear, put money into a business for a share of what it makes, or buy a house and move in."],
 		["letter", "The tithe", "If you own a house or a business, whoever rules there asks for something every week. A plate under the small map says how much. Tell a guard, a clerk or the mayor that you have come to pay what you owe."],
 		["cube", "Capsules", "In creative mode ({creative}), look at somebody and press {capsule} to draw them into a capsule. Look at the ground and press it again to set them down. They will want to know what happened."],
+		["plinth", "The display stand", "A plate you set down like any furniture. Aim at it with somebody in a capsule and press {capsule}: they hang in the field over it. The right mouse button on the plate opens its dials: how fast it turns, how high, how the arms are held, the colour. Nobody gets hungry or tired in it. They are awake, though, and they know who put them there."],
 		["wings", "Flying", "In creative mode, press {jump} twice to leave the ground. {jump} takes you up, {crouch} down, and {sprint} is faster. You stand again as soon as you come down to the ground, or fall if you press {jump} twice."],
 		["chained", "The collar", "It is in the eighth place on your belt. Close it round a grown person's neck with {alt}, and the end of the chain is in your hand: hold {attack} to haul, tap it to jerk, {drop} to let go. Other people have eyes."],
 	]],

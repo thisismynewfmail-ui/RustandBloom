@@ -18,6 +18,7 @@ var said := ""
 var _said_t := 9.0
 var _t := 0.0
 var _plate := ""
+var _low := 0.0
 
 
 func begin(o: Dictionary) -> void:
@@ -61,7 +62,15 @@ func _watch(dt: float) -> void:
 	if h == Vector3.ZERO:
 		return
 	_there = true
-	face.face(h, world.yaw_of(_sitting), 1.25, 0.0, 0.26 + turn, FOV, dt)
+	# (it is the face one wants to see: whoever hangs their head is looked at from below)
+	var way: Vector3 = world.face_way(_sitting)
+	var level := Vector2(way.x, way.z).length()
+	face.face(h, atan2(-way.x, -way.z) if level > 0.2 else world.yaw_of(_sitting), 1.15, 0.02, 0.26 + turn, FOV, dt)
+	_low = lerpf(_low, clampf(atan2(way.y, level), -1.0, 1.0), 1.0 - exp(-dt * 7.0))
+	var mid := h + Vector3(0, 0.02, 0)
+	var off := face.cam.global_position - mid
+	off = off.rotated(off.cross(Vector3.UP).normalized(), _low)
+	face.cam.global_transform = Transform3D(Basis.IDENTITY, mid + off).looking_at(mid, Vector3.UP)
 	var c := face.cam.global_transform
 	_lamp.global_position = c.origin + c.basis.x * -0.5 + c.basis.y * 0.45
 	_lamp.light_color = Color(1.0, 0.97, 0.92).lerp(d.get("colour", Color.WHITE), 0.45)
