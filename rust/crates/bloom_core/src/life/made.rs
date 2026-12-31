@@ -601,7 +601,7 @@ pub fn populate(land: &Land, all: &mut Vec<Person>, lots: &mut Lots, clock: &Clo
     }
     for (ti, s) in land.history.places.iter().enumerate() {
         let Some(here) = folk.get(&(ti as u16)) else { continue };
-        if s.ended.is_some() || s.kept() || s.culture >= HUSK || matches!(s.kind, Size::Ruin | Size::Works) || land.towns[ti].lots.is_empty() {
+        if s.ended.is_some() || s.kept() || s.culture >= HUSK || matches!(s.kind, Size::Ruin | Size::Works | Size::Nest) || land.towns[ti].lots.is_empty() {
             continue;
         }
         settle(land, ti, here, all, lots, clock, seed);

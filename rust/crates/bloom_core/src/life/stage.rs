@@ -324,6 +324,8 @@ pub struct Stage {
     pub leashes: Vec<super::leash::Leash>,
     /// people the player is carrying about in capsules
     pub canister: Vec<super::capsule::Capsule>,
+    /// two colours of everybody in the nest that is near (`nest/look.rs`)
+    pub(in crate::life) nest_tones: std::sync::Arc<std::collections::BTreeMap<Id, [[u8; 3]; 2]>>,
     /// how many more people may take stock of the place this step
     pub(super) surveys: i32,
     /// how many more may let their eyes go this step
@@ -562,6 +564,7 @@ impl Stage {
             ropes: vec![],
             leashes: vec![],
             canister: vec![],
+            nest_tones: Default::default(),
             surveys: 0,
             looks: 0,
             shy: Default::default(),
@@ -653,6 +656,7 @@ impl Stage {
         let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
         self.time += dt;
         self.minds_the_mill();
+        self.minds_the_nest();
         self.soc.advance(self.soc.clock.t + (dt * self.soc.pace) as f64);
         self.stirred();
         t.lap(0);
@@ -954,6 +958,11 @@ impl Stage {
             let Some(a) = &self.live[i] else { continue };
             let far = (a.pos.x - c.x).hypot(a.pos.z - c.z);
             let dead = !self.soc.p(a.id).alive();
+            if self.soc.nest_seen.is_some_and(|n| self.soc.p(a.id).town == n && (a.pos.y < c.y - 4.0 || a.fast.is_some()) && self.soc.seen_in_a_nest(n, a.id, a.pos, c, true).is_none()) {
+                let id = a.id;
+                self.dismiss(id);
+                continue;
+            }
             if (far > LEAVE && !dead) || far > LEAVE * 1.6 || !self.store.loaded(a.pos.x as i32, a.pos.z as i32) {
                 let a = self.live[i].take().expect("checked above");
                 self.at.remove(&a.id);
@@ -986,6 +995,11 @@ impl Stage {
         for (ti, s) in places.iter().enumerate() {
             let reach = self.soc.land.towns[ti].radius + REACH + 40.0;
             if (s.x as f32 - c.x).abs() > reach + 900.0 || (s.z as f32 - c.z).abs() > reach + 900.0 {
+                continue;
+            }
+            // (in a nest it is not how far off that counts, but whether there is a floor between)
+            if s.kind == crate::civ::history::Kind::Nest && self.soc.nest(ti as u16).is_some() {
+                v.extend(self.folk_of_a_nest(ti as u16, c));
                 continue;
             }
             for id in &self.soc.towns[ti].folk {

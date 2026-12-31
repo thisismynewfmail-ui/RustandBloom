@@ -75,6 +75,7 @@ pub struct BloomWorld {
     pub(crate) movers: crate::movers::Movers,
     pub yard: crate::carts::Yard,
     /// fire, air and light of whichever works is near
+    pub nest_show: crate::nest_show::NestShow,
     pub air: crate::mill_air::Air,
     /// maps being drawn
     pub charts: crate::bearings::Charts,
@@ -390,6 +391,7 @@ impl BloomWorld {
                 self.lanterns.hear(std::mem::take(&mut o.lamps));
                 self.strewn.hear(std::mem::take(&mut o.bits));
                 self.fields.hear(std::mem::take(&mut o.fields));
+                self.nest_show.hear(o.nest.take());
                 self.heads.hear(std::mem::take(&mut o.doing), std::mem::take(&mut o.seated), std::mem::take(&mut o.states));
                 let mills = std::mem::take(&mut o.mills);
                 self.works.halves = std::mem::take(&mut o.halves);
@@ -465,6 +467,7 @@ impl BloomWorld {
         lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
         self.strewn.show(dt, &mut me, &store, &cast.air);
         lap("- fields", || self.fields.show(if frozen { 0.0 } else { dt }, conv::g3(cam), &cast, &mut me));
+        if self.nest_show.is_there() { lap("- the nest", || self.nest_show.show(if frozen { 0.0 } else { dt * sim.speed() }, conv::g3(cam), &cast, &mut me, &store, None)); }
         lap("works: after people", || self.works.after(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
         lap("works: the sheet", || self.heads.floor.flush());
         let shaken = self.works.shakes(if away { conv::g3(cam) } else { self.play.eye });
@@ -603,6 +606,8 @@ impl BloomWorld {
                 let (people, lots) = folk::populate(&land, &clock, seed, &say);
                 let mut s = Society::new(land.clone(), clock, people, lots, seed);
                 s.pace = pace;
+                say("something comes down where nobody is looking", 0.99);
+                s.the_nests_come();
                 s
             });
             say("ready", 1.0);

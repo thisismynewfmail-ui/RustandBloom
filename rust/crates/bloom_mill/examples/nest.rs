@@ -73,6 +73,57 @@ fn main() {
             } }
             std::fs::write(&a[1], out.png()).unwrap();
         }
+        Some("rigs") => {
+            use bloom_mill::nest::carriers as C;
+            let (w, h) = o.get("size").and_then(|s| s.split_once('x')).map_or((520, 620), |(a, b)| (a.parse().unwrap(), b.parse().unwrap()));
+            let t = f("t", 0.5);
+            let mut pics = vec![];
+            for name in o.get("of").copied().unwrap_or("rack").split(',') {
+                let (rig, pose): (Rig, Box<dyn Fn(&Rig, &mut bloom_mill::rig::Pose)>) = match name {
+                    "rack" => (C::rack(), Box::new(move |r, p| C::pose_rack(r, p, t > 0.1, t > 0.1, t))),
+                    "bearer" => (C::bearer(), Box::new(move |r, p| C::pose_bearer(r, p, t, if t > 0.0 { 1.4 } else { 0.0 }, f("shut", 1.0), [0.4, 0.1], 0.3))),
+                    "crane" => (C::crane(-6.0, 6.0, 6.0), Box::new(move |r, p| C::pose_crane(r, p, 6.0, Vec3::new(0.0, 1.0 + 3.0 * t, 1.0), t, true))),
+                    "rail" => { let v: Vec<Vec3> = (0..64).map(|i| { let a = i as f32 / 64.0 * std::f32::consts::TAU; Vec3::new(a.cos() * 3.0, 3.0, a.sin() * 2.0) }).collect(); (C::rail(&v, &|_| 1.4), Box::new(|_, _| {})) }
+                    n if n.starts_with("shell.") => {
+                        let Some(q) = bloom_mill::nest::forms::Form::ALL.into_iter().find(|w| w.name() == &n[6..]) else { eprintln!("there is no {n}"); continue };
+                        (bloom_mill::nest::shells::shell(q), Box::new(move |r, p| bloom_mill::nest::shells::pose(q, r, p, f("shut", 1.0), true, 0.5, f("now", 3.0), 7)))
+                    }
+                    "stem" => (bloom_mill::nest::places::stem(15.0), Box::new(move |r, p| bloom_mill::nest::places::pose_stem(r, p, f("now", 3.0), 0.5, None))),
+                    "idol" => (bloom_mill::nest::places::idol(), Box::new(move |r, p| bloom_mill::nest::places::pose_idol(r, p, t, 1.0))),
+                    "belt" => (bloom_mill::nest::places::belt(6.0), Box::new(move |r, p| bloom_mill::nest::places::pose_belt(r, p, 6.0, t))),
+                    "bin" => (bloom_mill::nest::places::bin(3, 2), Box::new(|_, _| {})),
+                    n if n.starts_with("place.") => {
+                        let Some(q) = bloom_mill::nest::forms::Form::ALL.into_iter().find(|w| w.name() == &n[6..]) else { eprintln!("there is no {n}"); continue };
+                        (bloom_mill::nest::places::place(q), Box::new(move |r, p| bloom_mill::nest::places::pose(q, r, p, true, true, 1.0, f("now", 3.0), 0, 6.0)))
+                    }
+                    n if n.starts_with("bench.") => {
+                        let Some(w) = bloom_mill::nest::forms::Works::ALL.into_iter().find(|w| w.name() == &n[6..]) else { eprintln!("there is no {n}"); continue };
+                        (bloom_mill::nest::benches::bench(w), Box::new(move |r, p| bloom_mill::nest::benches::pose(w, r, p, t, t > 0.0, true, true, false, f("now", 3.0))))
+                    }
+                    n => { eprintln!("nothing is called {n}"); continue }
+                };
+                let mut p = rig.still();
+                pose(&rig, &mut p);
+                let frame = rig.solve(&p, &[]);
+                let n = rig.bones.len();
+                let (lo, hi) = rig.bounds();
+                let mid = (lo + hi) * 0.5;
+                let far = (hi - lo).length();
+                let mut room = Room { dim: [0.20, 0.21, 0.22], lights: vec![(mid + Vec3::new(-0.9, 1.1, -1.3) * far * 0.6, [1.0, 0.95, 0.86], far * 3.0), (mid + Vec3::new(1.2, 0.5, 0.5) * far * 0.6, [0.42, 0.76, 0.34], far * 2.2), (mid + Vec3::new(-0.8, -0.2, 1.1) * far * 0.6, [0.60, 0.24, 0.72], far * 2.0)], haze: ([0.02, 0.03, 0.025], 0.01), floor: true, wall: None, hall: None };
+                if o.get("light") == Some(&"plain") { room = Room::plain(); }
+                for y in list("yaw", "28,-90,200") {
+                    let mut eye = Eye::round(mid + Vec3::new(0.0, f("up", 0.0), 0.0), y, f("pitch", 12.0), far * 1.12 / f("zoom", 1.0));
+                    eye.fov = 45.0;
+                    let mut q = picture(w, h, &eye, &room, &Scene { rigs: vec![(&rig, &frame, Affine3A::IDENTITY, &p.heat, &vec![1.0; n])], loose: vec![], motes: vec![] });
+                    q.note(6, 6, &format!("{name} {} sides, {n} parts, {}x{}", rig.triangles(), rig.w, rig.h), 1);
+                    pics.push(q);
+                }
+            }
+            let cols = f("cols", 3.0) as i32;
+            let mut out = Picture::new(cols.min(pics.len() as i32) * w, (pics.len() as i32 + cols - 1) / cols * h, [18, 17, 19, 255]);
+            for (i, p) in pics.iter().enumerate() { out.stamp(p, i as i32 % cols * w, i as i32 / cols * h); }
+            std::fs::write(&a[1], out.png()).unwrap();
+        }
         Some("stuffs") => {
             let k = a.get(2).and_then(|v| v.parse().ok()).unwrap_or(3);
             let (cw, ch, cols) = (54 * k + 6, 62 * k + 6, 8);

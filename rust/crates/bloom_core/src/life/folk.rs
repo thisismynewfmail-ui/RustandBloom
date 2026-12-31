@@ -526,7 +526,7 @@ fn pockets(p: &mut Person, r: &mut Rng) {
 }
 
 /// Settle the numbers that follow from age, blood and calling.
-fn flesh_out(p: &mut Person, clock: &Clock, r: &mut Rng) {
+pub(super) fn flesh_out(p: &mut Person, clock: &Clock, r: &mut Rng) {
     let ph = p.pheno();
     let age = p.age(clock);
     p.tags = persona(&ph.temper, r);

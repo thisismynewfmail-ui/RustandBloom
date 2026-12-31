@@ -12,6 +12,7 @@ const int HIGH = 16;
 
 varying flat vec4 own;  // heat, how its lamps burn, soil, polish
 varying flat float creeps;
+varying flat vec3 whose; // the colour of whoever a part belongs to, or white
 varying vec3 shade;
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -59,7 +60,15 @@ void vertex() {
 	hook *= max(dot(NORMAL, normalize(lamp)) * 0.85 + 0.15, 0.0) / (1.0 + dot(lamp, lamp) * 4.5);
 	creeps = step(0.1, CUSTOM0.w) * step(CUSTOM0.w, 0.4);
 	// (links and slats run along their part: how far, that part says itself)
-	p.z -= number(b + 3).w * step(0.4, CUSTOM0.w);
+	float last = number(b + 3).w;
+	p.z -= last * step(0.4, CUSTOM0.w) * step(CUSTOM0.w, 0.6);
+	whose = vec3(1.0);
+	if (CUSTOM0.w > 0.6 && last > 0.5) {
+		int c = int(last - 0.5);
+		vec3 t = vec3(float(c & 255), float(c >> 8 & 255), float(c >> 16 & 255)) / 255.0;
+		// (painted in some pale stuff, and that is not to darken it twice)
+		whose = t * t * 1.55;
+	}
 	VERTEX = vec3(dot(x, p), dot(y, p), dot(z, p));
 	NORMAL = normalize(vec3(dot(x.xyz, NORMAL), dot(y.xyz, NORMAL), dot(z.xyz, NORMAL)) + 1e-6);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -91,6 +100,7 @@ void paint(vec2 uv, float mark, vec3 rgb, vec3 n, vec3 eye, out vec3 body, out v
 		shine = molten(uv * vec2(textureSize(atlas, 0)), clamp(0.25 + 0.45 * own.y + 0.4 * own.x, 0.0, 1.0), works_clock);
 		return;
 	}
+	rgb *= whose;
 	body = rgb * (1.0 - 0.5 * own.z);
 	shine += body * on * (0.3 + 2.2 * own.y);
 	body *= 1.0 - on;

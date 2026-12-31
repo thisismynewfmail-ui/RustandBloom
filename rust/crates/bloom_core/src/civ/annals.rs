@@ -208,7 +208,7 @@ fn far(a: &Settlement, b: &Settlement) -> f32 {
 }
 /// Does anybody live there who could tell it?
 fn peopled(p: &Settlement) -> bool {
-    p.ended.is_none() && p.culture < HUSK && p.kind != Kind::Works
+    p.ended.is_none() && p.culture < HUSK && !p.kind.theirs()
 }
 
 /// Tell whatever has not been told yet. The same world is told the same way every time; nothing in the chronicle is changed.

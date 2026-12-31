@@ -34,7 +34,7 @@ use serde::{Deserialize, Serialize};
 pub enum By {
     /// a display stand: the number of the piece of furniture
     Stand(u32),
-    /// something in a nest: which place, and which of those they have there
+    /// something in a nest: which place, and who it is (where they are in it, the nest knows: `life/nest/held.rs`)
     Nest(u16, u32),
 }
 impl By {
@@ -166,7 +166,7 @@ impl Society {
     pub fn held_at(&self, by: By) -> Option<([f32; 3], f32)> {
         match by {
             By::Stand(prop) => self.stands.iter().find(|s| s.prop == prop && s.who != 0).map(|s| s.has_them_at()),
-            By::Nest(..) => None,
+            By::Nest(nest, id) => self.nest_seat(nest, id, 0.0).map(|s| (s.at.to_array(), s.yaw)),
         }
     }
     /// The diary of somebody who is held: they are there, and that is all.
@@ -198,7 +198,7 @@ impl Stage {
     fn seat_of(&self, id: Id, by: By) -> Option<Seat> {
         match by {
             By::Stand(prop) => self.soc.stands.iter().find(|s| s.prop == prop && s.who == id).map(|s| s.seat(self.time)),
-            By::Nest(..) => None,
+            By::Nest(nest, _) => self.soc.nest_seat(nest, id, 0.0),
         }
     }
 
@@ -452,7 +452,7 @@ pub(super) fn line(s: &Society, a: Id, b: Id, k: Say, r: &mut Rng) -> String {
     let Some(by) = q.fast else { return r.pick(&["Let me go.", "Somebody. Please."]).to_string() };
     let v = match by {
         By::Stand(prop) => { let Some(st) = s.stands.iter().find(|x| x.prop == prop) else { return String::new() }; on_a_stand(s, st, a, b, k) }
-        By::Nest(..) => vec![],
+        By::Nest(nest, _) => { let Some(n) = s.nest(nest) else { return String::new() }; super::nest::words::said(s, n, a, b, k) }
     };
     if v.is_empty() { "...".into() } else { r.pick(&v).to_string() }
 }
@@ -537,6 +537,6 @@ pub fn straits(s: &Society, id: Id) -> Option<String> {
             let how = match ache { _ if strain < 0.3 => "It does not hurt.", Ache::Arms => "Your arms are held too high and hurt.", Ache::Tight => "The cuffs are too tight.", Ache::Giddy => "It turns too fast and you feel sick.", Ache::Lean => "It holds you leaning over, and the blood runs to one end of you.", Ache::High => "It holds you much too high up.", _ => "It is hard to bear." };
             Some(format!("You are being held in the air over a metal plate by a field of light, by the wrists and the ankles{}. You cannot get down by yourself; there is a dial on the plate that could let you down. {who}, {}. {how} You do not get hungry, thirsty or tired in it, which frightens you.{}", if st.set.spin.abs() > 4.0 { ", and it turns you slowly round and round like something in a shop window" } else { "" }, if hours < 1.0 { "only just now".to_string() } else { format!("some {} hours ago", hours.round() as i32) }, if st.set.hush { " Nothing you say gets out of it." } else { "" }))
         }
-        By::Nest(..) => None,
+        By::Nest(nest, _) => super::nest::words::straits(s, s.nest(nest)?, id),
     }
 }

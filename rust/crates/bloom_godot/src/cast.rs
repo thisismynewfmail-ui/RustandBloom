@@ -87,13 +87,15 @@ struct Doll {
     room: Vec3,
     /// from the place by which something has them to their own space, as long as they are one of many
     far: Option<Affine3A>,
+    /// where something holds them that has hold of them: their soles, if they stood up in it, and which way up they are
+    soles: Option<Affine3A>,
 }
 impl Doll {
     fn new(rig: Gd<NpcRig>, key: u64, p: Puppet, at: f64) -> Doll {
         let node = Affine3A::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.pos);
         // (spread, so that not everybody is due in the same frame)
         let beat = if p.make.is_some() { p.id % 16 } else { p.id % 5 };
-        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, plates: vec![], bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), room: Vec3::ZERO, freed: None, far: None, now: p }
+        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, plates: vec![], bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), room: Vec3::ZERO, freed: None, far: None, soles: None, now: p }
     }
     /// Is this only a head, or a head on a trunk, that lies as it was put?
     fn lies(&self) -> bool {
@@ -281,6 +283,15 @@ impl Cast {
         let a = rig.anim.as_ref().filter(|a| a.has_trunk())?;
         let r = a.shape.neck_r;
         Some(d.node.transform_point3(a.below_chin(Vec3::Y * NECK * r + things::collar_ring(r)) / 32.0))
+    }
+    /// Where something holds somebody that has hold of them: their soles, if they stood up in it. (`nest_show.rs` puts round them there what they are in.)
+    pub fn soles(&self, id: Id) -> Option<Affine3A> {
+        self.dolls.get(&id).filter(|d| !d.hidden)?.soles
+    }
+    /// Where somebody's head sits on their neck, and how it is turned.
+    pub fn nape(&self, id: Id) -> Option<Affine3A> {
+        let (_, q, t) = self.bone(id, B::Head)?.to_scale_rotation_translation();
+        Some(Affine3A::from_rotation_translation(q, t))
     }
     /// The solid parts of a body, for a chain to lie against.
     pub fn limbs(&self, id: Id) -> Vec<Round> {
@@ -1000,6 +1011,7 @@ impl Cast {
             if let Some(a) = &mut rig.anim {
                 // (whatever has hold of their face has it as long as it has)
                 if mill.is_none() { a.mask = set.map(|s| s.1); }
+                d.soles = fast.as_ref().map(|f| soles * Affine3A::from_quat(f.tilt));
                 if let Some(f) = &fast { let h = f.hold(a, &soles, Some(gaze)); a.held_by(Some(h)); }
                 a.broad = broad;
                 // (seventy who hang there, half of them in skirts, are more than all the machines together)

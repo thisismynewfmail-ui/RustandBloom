@@ -120,7 +120,7 @@ impl Roads {
         let mut road = vec![0u8; n];
         let mut links: FxHashMap<(usize, usize), f32> = FxHashMap::default();
         let cell = |p: &Settlement| mi(p.x / 32, p.z / 32);
-        let live: Vec<&Settlement> = h.places.iter().filter(|p| p.kind != Kind::Works).collect();
+        let live: Vec<&Settlement> = h.places.iter().filter(|p| !p.kind.theirs()).collect();
         let dist = |a: &Settlement, b: &Settlement| (((a.x - b.x) as f32).powi(2) + ((a.z - b.z) as f32).powi(2)).sqrt();
         // great roads join the capitals first; lesser places join whatever is nearest
         let mut pairs: Vec<(usize, usize, f32)> = vec![];
@@ -811,8 +811,9 @@ impl Land {
         let door = self.roads.nearest(s.x, s.z);
         let (dx, dz) = { let (x, z) = node(self.map.seed, door); (x - s.x as f32, z - s.z as f32) };
         let l = dx.hypot(dz).max(1.0);
-        let t = Arc::new(growth::plan_camp(&self.map, &s, &[(dx / l, dz / l)]));
-        self.gone.lock().extend((0..t.lots.len()).map(|k| (id, k as u16)));
+        // (a nest is there all at once: nobody has ever seen one being built)
+        let t = Arc::new(if s.kind == Kind::Nest { super::own::nest::site::plan_nest(&self.map, &s) } else { growth::plan_camp(&self.map, &s, &[(dx / l, dz / l)]) });
+        if s.kind != Kind::Nest { self.gone.lock().extend((0..t.lots.len()).map(|k| (id, k as u16))); }
         self.roads.first_door.push(door);
         // (whoever comes across the one can look up the other)
         self.history.places.put_by(s);

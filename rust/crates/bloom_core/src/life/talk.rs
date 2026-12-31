@@ -1257,7 +1257,7 @@ impl Parley {
                 let (qx, qz) = (q.x, q.z);
                 let said = format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.souls(town as usize));
                 // and the next place along, if one has not heard of it
-                let next = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && p.kind != Size::Works && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, compass(p.x - qx, p.z - qz)));
+                let next = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && !p.kind.theirs() && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, compass(p.x - qx, p.z - qz)));
                 match next {
                     Some((id, way)) => { let n = s.hear_of(id).unwrap_or_default(); format!("{said} {n} is {way} of here, if that's where you're going.") }
                     None => said,

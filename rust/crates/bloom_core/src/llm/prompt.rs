@@ -111,7 +111,7 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     let town = &s.land.history.places[q.town as usize];
     let age = q.age(c);
     let sort = match (q.male, age < 18.0) { (true, false) => "a man", (false, false) => "a woman", (true, true) => "a boy", (false, true) => "a girl" };
-    let kind = match town.kind { Size::Capital => "great city", Size::Town => "town", Size::Works => "holding pen", _ => "village" };
+    let kind = match town.kind { Size::Capital => "great city", Size::Town => "town", Size::Works => "holding pen", Size::Nest => "nest of things that are not people", _ => "village" };
     let work = if q.role == Role::None { "out of work".into() } else { crate::civ::phrase::an(q.role.title()) };
     if q.elder {
         // (they know nothing of nine peoples, nor what year it is)

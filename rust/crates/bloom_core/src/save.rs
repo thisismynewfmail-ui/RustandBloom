@@ -131,6 +131,11 @@ struct Books {
     /// display stands: how they are set, and whom they have
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     stands: Vec<crate::life::stand::Standing>,
+    /// the nests, and all that goes on in them; and whether there has been any thought of them at all
+    #[serde(default)]
+    nests: Vec<crate::life::nest::Nest>,
+    #[serde(default)]
+    nested: bool,
     #[serde(default)]
     creative: bool,
     /// switches thrown for everybody
@@ -411,6 +416,8 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             leashes: st.leashes.clone(),
             canister: st.canister.clone(),
             stands: s.stands.clone(),
+            nests: s.nests.clone(),
+            nested: true,
             creative: st.creative,
             decree: s.decree,
             gifts: st.gifts,
@@ -798,6 +805,7 @@ impl Keeper {
         }
         st.soc.decree = b.decree;
         st.soc.stands = b.stands;
+        st.soc.nests = b.nests;
         (st.canister, st.leashes, st.creative, st.gifts) = (b.canister, b.leashes, b.creative, b.gifts);
         st.release_the_young();
         (st.soc.pack, st.soc.tales, st.soc.unsettled) = (b.pack, b.tales, b.unsettled);
@@ -819,6 +827,10 @@ impl Keeper {
         } else if yards.is_some() {
             st.the_works_are_drawn_anew(left);
             self.drawn = Some(u32::MAX);
+        }
+        if !b.nested {
+            // (a world from before they had come. They come now)
+            st.soc.the_nests_come();
         }
         st.spread_tales();
         st.welcome();

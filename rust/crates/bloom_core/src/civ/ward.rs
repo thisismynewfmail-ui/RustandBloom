@@ -332,7 +332,7 @@ pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, r: &mut Rng) -> Ve
     let ward = |name: String, quarter: String, kind: Quarter, x: i32, z: i32, tier: f32, look: u8, culture: u8| Ward { name, quarter, kind, x, z, tier: tier.clamp(0.0, 4.0), look, culture };
     let looks = super::face::families(c).len().max(1);
     let first = r.below(looks);
-    if matches!(t.kind, Kind::Hamlet | Kind::Outpost | Kind::Ruin | Kind::Works) || c > 8 {
+    if matches!(t.kind, Kind::Hamlet | Kind::Outpost | Kind::Ruin | Kind::Works | Kind::Nest) || c > 8 {
         return vec![];
     }
     // ---- what the ground is like, all the way round, near and far

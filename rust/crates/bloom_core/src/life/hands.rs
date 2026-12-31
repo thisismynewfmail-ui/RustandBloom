@@ -660,6 +660,7 @@ impl Stage {
             }
             Box_::Chest(x, y, z) => {
                 self.first_look((x, y, z));
+                self.what_the_nest_put_by((x, y, z));
                 self.chests.get_mut(&(x, y, z)).expect("just looked in")
             }
             Box_::Cart(i) => {

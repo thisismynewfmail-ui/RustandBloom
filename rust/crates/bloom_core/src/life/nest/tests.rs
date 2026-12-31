@@ -1,0 +1,154 @@
+use super::*;
+use crate::civ::history::Kind as Size;
+use crate::life::person::PLAYER;
+use crate::life::society::tests::world;
+use crate::time::{DAY, HOUR};
+
+/// A world with one nest in it, near a town of some size.
+pub fn with_a_nest(seed: u64) -> (Society, u16, u16) {
+    let mut s = world(seed);
+    let mut near: Vec<(usize, u16)> = s.land.history.living().filter(|p| p.culture < 9 && !p.kept() && matches!(p.kind, Size::Town | Size::Village)).map(|p| (s.towns[p.id as usize].folk.len(), p.id)).collect();
+    near.sort_by_key(|n| std::cmp::Reverse(n.0));
+    for (_, t) in near {
+        if let Some(n) = s.found_nest(t, 60.0, 0.3, crate::civ::own::nest::site::OFF, None) { return (s, n, t) }
+    }
+    panic!("nowhere for a nest in all of world {seed}")
+}
+
+/// It lies near a town, where nobody there can see it or hardly, on dry ground of its own; and everybody has it on their map from the first day, but nobody has been there.
+#[test]
+fn it_lies_near_a_town_and_out_of_sight() {
+    let (s, n, t) = with_a_nest(5);
+    let (p, q) = (&s.land.history.places[n as usize], &s.land.history.places[t as usize]);
+    let far = ((p.x - q.x) as f32).hypot((p.z - q.z) as f32) - s.land.towns[t as usize].radius;
+    assert!((100.0..560.0).contains(&far), "{far} m off");
+    assert!(p.kind == Size::Nest && s.land.towns[n as usize].lots.len() == 1 && s.land.stands((n, 0)));
+    assert!(s.land.towns[n as usize].lots[0].stand.y > 62, "it would be under the sea");
+    assert_eq!(s.bearings.of(n), crate::life::bearings::Ken::Told);
+    assert_eq!(crate::life::bearings::sort_of(&s.land, n as usize, 30).0, crate::life::bearings::Sort::Nest);
+    // (no house of anybody's is in the way)
+    assert!(s.land.history.places.iter().filter(|o| o.id != n).all(|o| ((o.x - p.x) as f32).hypot((o.z - p.z) as f32) > s.land.towns[o.id as usize].radius + 60.0));
+}
+
+/// A fifth to two fifths of it is full, of women who are grown and were not expecting anything, each in a place of their own; and there are cuckoos of every sort.
+#[test]
+fn it_holds_some_already() {
+    let (s, n, _) = with_a_nest(5);
+    let nest = s.nest(n).expect("there");
+    let room = plan().room();
+    assert!((room / 5..=room * 2 / 5).contains(&nest.held.len()), "{} of {room}", nest.held.len());
+    let mut at = vec![];
+    for (id, h) in &nest.held {
+        let p = s.p(*id);
+        assert!(p.alive() && !p.male && p.adult(&s.clock) && p.expecting.is_none() && !p.made() && p.role == Role::Stock && p.town == n, "{}", p.name());
+        assert!(p.fast == Some(By::Nest(n, *id)) && !at.contains(&h.at), "{} shares {:?} with somebody", p.name(), h.at);
+        assert!(p.bag.iter().next().is_none() && p.coins == 0.0, "{} still has {:?}", p.name(), p.bag);
+        let seat = s.nest_seat(n, *id, 0.0).expect("somewhere");
+        assert!(seat.at.is_finite() && seat.how.tilt.is_normalized());
+        at.push(h.at);
+    }
+    for c in Caste::ALL { assert!(s.people.iter().any(|p| p.town == n && p.cuckoo.as_ref().is_some_and(|k| k.caste == c)), "no {}", c.name()); }
+    // (some of them are missed by somebody who is still there)
+    assert!(nest.held.keys().filter(|i| s.p(**i).ties.iter().any(|t| t.who > PLAYER && s.p(t.who).alive() && s.p(t.who).role != Role::Stock)).count() > nest.held.len() / 3);
+}
+
+/// Everything in it goes on: people are taken off the rail, made into something, carried to where that is, and taken out of it again; nobody is lost in it, nobody is in two places, and nobody goes through a wall.
+#[test]
+fn it_goes_on() {
+    let (mut s, n, _) = with_a_nest(5);
+    let nest = s.nest_mut(n).expect("there");
+    let who: Vec<Id> = nest.held.keys().copied().collect();
+    let mut r = Rng::new(9);
+    let mut haps = vec![];
+    let mut was: std::collections::HashMap<Id, glam::Vec3> = Default::default();
+    let (mut worst, mut fast) = (0.0f32, None);
+    for i in 0..24_000 {
+        nest.step(0.1, &mut r, &mut haps);
+        if i % 5 == 0 { continue }
+        for id in &who {
+            let h = nest.holds(*id, 0.0).expect("somewhere");
+            let p = h.at.transform_point3(glam::Vec3::Y * 0.92);
+            if let Some(w) = was.insert(*id, p) {
+                let v = (p - w).length() / if i % 5 == 1 { 0.2 } else { 0.1 };
+                if v > worst { (worst, fast) = (v, Some((*id, nest.held[id].clone(), w, p, i))); }
+            }
+        }
+    }
+    assert!(worst < 7.0, "somebody goes {worst} m/s: {fast:?}");
+    let count = |f: fn(&Hap) -> bool| haps.iter().filter(|h| f(h)).count();
+    let (made, undone, sat, stones) = (count(|h| matches!(h, Hap::Formed(..))), count(|h| matches!(h, Hap::Undone(_))), count(|h| matches!(h, Hap::Seated(..))), nest.stock.stones);
+    eprintln!("in forty minutes {made} made, {undone} undone, {sat} put in their place, {stones} stones, {:?}", nest.stock);
+    assert!(made > 45 && undone > 30 && sat > 45, "{made} made, {undone} undone, {sat} seated");
+    // every one of its machines has had somebody in it, but for those that only the newly come go through
+    for w in Works::ALL { if !matches!(w, Works::Count | Works::Table) { assert!(nest.benches[w as usize].runs > 0, "nobody has been in the {}", w.name()); } }
+    assert!(nest.held.len() == who.len());
+    let mut at: Vec<At> = nest.held.values().map(|h| h.at).collect();
+    let all = at.len();
+    at.dedup_by(|a, b| a == b);
+    for (i, a) in at.iter().enumerate() { assert!(!at[..i].contains(a), "two of them are {a:?}"); }
+    assert_eq!(at.len(), all);
+    assert!(nest.stock.air > 0.4 && nest.stock.heat > 0.4 && nest.stock.light > 0.4 && nest.stock.cord > 0.0 && stones > 0);
+}
+/// Whoever has just been fetched is in a cage, is read, has everything taken from them, and hangs on the rail before long.
+#[test]
+fn somebody_who_has_just_come() {
+    let (mut s, n, t) = with_a_nest(5);
+    let id = s.towns[t as usize].folk.iter().copied().find(|i| s.has_a_line(*i)).expect("somebody");
+    s.p_mut(id).bag.give(crate::life::item::RUBY, 2);
+    let mut r = Rng::new(4);
+    let now = s.clock.t;
+    s.is_gone(id, n, now, true);
+    s.has_nothing_left(n, id, &mut r);
+    s.put_in(n, id, Some(Form::Caged), &mut r);
+    assert!(s.nest(n).expect("n").coffers.iter().any(|b| b.count(crate::life::item::RUBY) >= 2), "nobody has put her things by");
+    assert!(matches!(s.nest(n).expect("n").held[&id].at, At::Seat(Form::Caged, _)));
+    let mut seen = vec![];
+    for _ in 0..900 {
+        let to = s.clock.t + 4.0 * s.pace as f64;
+        s.clock.t = to;
+        s.the_nests_go_on(to);
+        let at = s.nest(n).expect("n").held[&id].at;
+        let k = match at { At::Seat(Form::Caged, _) => "cage", At::Led(..) => "lead", At::In(Works::Count) => "count", At::In(Works::Table) => "table", At::On(_) => "bearer", At::In(Works::Hang) => "hang", At::Rack(_) => "rail", _ => "more" };
+        if seen.last() != Some(&k) { seen.push(k) }
+        if k == "more" { break }
+    }
+    for k in ["cage", "lead", "count", "table", "bearer", "hang", "rail"] { assert!(seen.contains(&k), "never on the {k}: {seen:?}"); }
+    let h = &s.nest(n).expect("n").held[&id];
+    assert!(h.read && h.bare && s.p(id).bag.iter().next().is_none(), "she still has {:?}", s.p(id).bag);
+}
+/// If those who breathe for it are taken away it gets slow; and if its heart is, it all but stops.
+#[test]
+fn it_lives_on_those_it_has() {
+    let (mut s, n, _) = with_a_nest(5);
+    let nest = s.nest_mut(n).expect("there");
+    let mut r = Rng::new(9);
+    for _ in 0..400 { nest.step(0.5, &mut r, &mut vec![]); }
+    let q = nest.quick();
+    assert!(q > 0.7, "{q}");
+    let of = |n: &Nest, f: Form| n.held.iter().filter(|h| matches!(h.1.at, At::Seat(g, _) if g == f)).map(|h| *h.0).collect::<Vec<_>>();
+    for id in of(nest, Form::Reeded) { nest.held.remove(&id); }
+    nest.desk.want[Form::Reeded as usize] = 0.0;
+    for _ in 0..200 { nest.step(0.5, &mut r, &mut vec![]); }
+    let slow = nest.quick();
+    assert!(slow < q * 0.75, "{slow} after {q}");
+    for id in of(nest, Form::Hearted) { nest.held.remove(&id); }
+    assert!(nest.quick() < 0.25);
+}
+/// It does not cost anybody anything who is somewhere else.
+#[test]
+fn it_is_cheap_to_have() {
+    let (mut s, n, _) = with_a_nest(5);
+    let nest = s.nest_mut(n).expect("there");
+    let mut r = Rng::new(9);
+    let t = std::time::Instant::now();
+    for _ in 0..1000 { nest.step(4.0, &mut r, &mut vec![]); }
+    let each = t.elapsed().as_secs_f64() * 1e6 / 1000.0;
+    eprintln!("a step takes {each:.0} us with {} people", nest.held.len());
+    assert!(each < 2500.0);
+    // a day of it, as it goes by in the world
+    let t = std::time::Instant::now();
+    let to = s.clock.t + DAY;
+    s.the_nests_go_on(to);
+    eprintln!("and a day {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
+    let _ = HOUR;
+}

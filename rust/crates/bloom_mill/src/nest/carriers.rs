@@ -1,0 +1,222 @@
+//! What people are carried about on in a nest: the racks on the rail, and the rail itself; the bearers, that have six legs and a bed; the crane over the combs.
+//!
+//! None of these has anybody at the reins. A bearer finds its way by the feel of the floor; a rack only knows that there is another before it.
+
+use super::figure::{figure, shown, STANDS};
+use super::flesh::{meander, roll, runes};
+use super::score::LIES;
+use super::stuff as N;
+use crate::kit::{Bench, F, P3};
+use crate::rig::{Pose, Rig};
+use crate::shapes::curve;
+use glam::{Affine3A, Quat, Vec3};
+use std::f32::consts::{PI, TAU};
+
+/// How far over the soles of whoever hangs in a rack the rail is. (`civ/own/nest/numbers.rs` has the same.)
+pub const HANGS: f32 = 3.05;
+
+/// A frame like the almond that saints stand in, made of black bone; it hangs by its neck from two pairs of wheels. The rail goes along x, and it goes towards -x; whoever is in it looks out along -z.
+pub fn rack() -> Rig {
+    let mut k = Bench::new(0x7A4C);
+    let k = &mut k;
+    for (i, x) in [-0.17f32, 0.17].into_iter().enumerate() {
+        k.part(&format!("wheel{i}"), [x, HANGS + 0.075, 0.0], |k| for z in [-0.085f32, 0.085] { k.tube([0.0, 0.0, z - 0.02], [0.0, 0.0, z + 0.02], 0.062, 8, N::BRONZE); k.cube([0.03, 0.0, z], [0.018, 0.018, 0.05], N::BONE); });
+    }
+    for z in [-0.125f32, 0.125] { k.taper([0.0, HANGS - 0.26, z], [0.16, 0.03], [0.0, HANGS + 0.11, z], [0.44, 0.03], N::CHITIN); }
+    k.cube([0.0, HANGS - 0.24, 0.0], [0.20, 0.09, 0.26], N::BRONZE).draw(F::Sides, |t, d| meander(t, 5, Some(N::RUNE), d.f()));
+    // ---- its neck and its back: one bone over another, smaller and smaller
+    let back = curve(&[Vec3::new(0.0, HANGS - 0.24, 0.02), Vec3::new(0.0, 2.52, 0.13), Vec3::new(0.0, 2.05, 0.21), Vec3::new(0.0, 1.30, 0.23), Vec3::new(0.0, 0.62, 0.21), Vec3::new(0.0, 0.02, 0.14)], 3);
+    for w in back.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let r = 0.050 + 0.020 * ((a.y - 0.2) / 2.6).clamp(0.0, 1.0);
+        k.cone(a.lerp(b, 0.08).into(), a.lerp(b, 0.86).into(), r, r * 0.74, 5, N::BONE_RIBS);
+        let m = a.lerp(b, 0.45);
+        k.beam(m.into(), [m.x, m.y - 0.05, m.z + r * 2.3], 0.018, 0.05, N::CHITIN);
+    }
+    // ---- the almond
+    for s in [-1.0f32, 1.0] {
+        k.gut(&curve(&[Vec3::new(s * 0.02, 2.46, 0.12), Vec3::new(s * 0.34, 2.06, 0.08), Vec3::new(s * 0.50, 1.38, 0.02), Vec3::new(s * 0.45, 0.70, 0.02), Vec3::new(s * 0.22, 0.16, 0.08), Vec3::new(0.0, -0.10, 0.12)], 2).iter().map(|p| (*p, 0.040)).collect::<Vec<_>>(), 5, N::CHITIN);
+        for (y, w) in [(1.86f32, 0.40f32), (1.30, 0.50), (0.74, 0.44)] { k.gut(&[(Vec3::new(0.0, y - 0.06, 0.24), 0.026), (Vec3::new(s * w * 0.62, y - 0.03, 0.20), 0.022), (Vec3::new(s * w, y, 0.02), 0.012)], 4, N::BONE); }
+    }
+    k.cube_r([0.0, -0.075, 0.02], [0.30, 0.03, 0.22], [8.0, 0.0, 0.0], N::SCALES);
+    // the number of whoever is in it, and what is to become of them; and a light, that is out if there is nobody
+    k.cube_r([-0.37, 0.40, -0.02], [0.15, 0.22, 0.018], [0.0, 14.0, 9.0], N::BRONZE).draw(F::Front, |t, d| runes(t, (1, 1), 3, 1, true, N::RUNE, (d.f() * 900.0) as u64));
+    k.part("light", [0.0, 2.30, -0.02], |k| k.eye([0.0; 3], [0.0, -0.5, -1.0], 0.045, N::CHITIN, N::AMBER));
+    // ---- two claws over the breastbone
+    for (n, s) in [("claw.l", -1.0f32), ("claw.r", 1.0)] {
+        k.part(n, [s * 0.47, 1.36, 0.02], |k| { k.feeler(&[[0.0; 3], [-s * 0.10, 0.02, -0.17], [-s * 0.34, -0.08, -0.165]], 0.030, 0.010, 5, N::BONE); });
+    }
+    figure(k, &STANDS);
+    Rig::of(std::mem::replace(k, Bench::new(0)))
+}
+/// `full`: somebody hangs in it; `far`: and is only to be seen from afar, so that it is this that shows her; `rolls`: how far it has gone.
+pub fn pose_rack(r: &Rig, p: &mut Pose, full: bool, far: bool, rolls: f32) {
+    for i in 0..2 { p.turn(r.bone(&format!("wheel{i}")), Vec3::Z, (rolls / 0.062).to_degrees() % 360.0); }
+    for (n, s) in [("claw.l", -1.0f32), ("claw.r", 1.0)] { if !full { p.turn(r.bone(n), Vec3::Y, s * 74.0); } }
+    p.grow[r.bone("light") as usize] = if full { Vec3::ONE } else { Vec3::splat(0.6) };
+    shown(r, p, full && far);
+}
+
+/// The rail, through all these places, with something to hang by from the roof every few metres (`up`: how far that is there).
+pub fn rail(course: &[Vec3], up: &dyn Fn(Vec3) -> f32) -> Rig {
+    let mut k = Bench::new(0x7A11);
+    let n = course.len();
+    let step = 4;
+    let at = |i: usize| course[i % n];
+    for i in (0..n).step_by(step) {
+        let (a, b) = (at(i), at((i + step).min(n)));
+        let d = (b - a).normalize_or(Vec3::X);
+        // two flanges with a web between them, as wide as a hand
+        k.beam((a - d * 0.02 + Vec3::Y * 0.0).into(), (b + d * 0.02).into(), 0.13, 0.030, N::BRONZE);
+        k.beam((a + Vec3::Y * 0.10 - d * 0.02).into(), (b + Vec3::Y * 0.10 + d * 0.02).into(), 0.035, 0.18, N::CHITIN);
+        k.beam((a + Vec3::Y * 0.20 - d * 0.02).into(), (b + Vec3::Y * 0.20 + d * 0.02).into(), 0.10, 0.028, N::CHITIN);
+        if (i / step) % 4 == 0 {
+            let h = up(a);
+            let side = Vec3::new(-d.z, 0.0, d.x);
+            let s = if roll(0x7A11, i as i64, 1) < 0.5 { 1.0 } else { -1.0 };
+            k.feeler(&[(a + Vec3::Y * 0.20).into(), (a + Vec3::Y * (0.20 + h * 0.30) + side * s * 0.16).into(), (a + Vec3::Y * (0.2 + h * 0.72) + side * s * 0.10).into(), (a + Vec3::Y * (h + 0.25) + side * s * 0.34).into()], 0.050, 0.085, 5, N::BONE_RIBS);
+            k.feeler(&[(a + Vec3::Y * (0.2 + h * 0.60) + side * s * 0.12).into(), (a + Vec3::Y * (h * 0.90) - side * s * 0.10 + d * 0.3).into(), (a + Vec3::Y * (h + 0.2) - side * s * 0.30 + d * 0.5).into()], 0.030, 0.050, 4, N::TENDON);
+            k.lathe((a + Vec3::Y * 0.16).into(), [0.0, 1.0, 0.0], &[[0.075, 0.0], [0.090, 0.05], [0.050, 0.13]], 6, N::BRONZE);
+        }
+    }
+    Rig::of(k)
+}
+
+/// The hips of a bearer's legs: which side, how far back.
+const LEGS: [(f32, f32); 6] = [(-1.0, -0.66), (1.0, -0.66), (-1.0, 0.0), (1.0, 0.0), (-1.0, 0.66), (1.0, 0.66)];
+/// Something between a stretcher and a beetle: a bed with a rim of ribs, six legs under it, and at the head end of it a thing that looks where it goes.
+pub fn bearer() -> Rig {
+    let mut k = Bench::new(0xBEA2);
+    let bed = LIES - 0.13;
+    let body = k.bone("body", [0.0; 3]);
+    k.on(body, |k| {
+        // the shell, from below: a keel, plates over one another
+        k.loft(&[([0.0, bed - 0.16, -1.02], [0.12, 0.07], 2.2), ([0.0, bed - 0.20, -0.84], [0.27, 0.15], 2.2), ([0.0, bed - 0.24, -0.30], [0.33, 0.20], 2.2), ([0.0, bed - 0.23, 0.36], [0.32, 0.19], 2.2), ([0.0, bed - 0.17, 0.88], [0.22, 0.12], 2.2), ([0.0, bed - 0.12, 1.10], [0.07, 0.05], 2.2)], [0.0, 0.0, 1.0], 9, N::CHITIN);
+        for i in 0..6 { let z = -0.80 + i as f32 * 0.32; let w = 0.60 - 0.10 * ((i as f32 - 2.4) / 3.0).abs(); k.cube_r([0.0, bed - 0.045, z], [w, 0.05, 0.36], [7.0, 0.0, 0.0], N::SCALES); }
+        // what one lies on: something soft, with a hollow for the head
+        k.loft(&[([0.0, bed - 0.005, -0.92], [0.17, 0.030], 2.2), ([0.0, bed, -0.60], [0.25, 0.040], 2.2), ([0.0, bed, 0.40], [0.24, 0.040], 2.2), ([0.0, bed - 0.005, 0.90], [0.15, 0.028], 2.2)], [0.0, 0.0, 1.0], 8, N::HIDE);
+        k.cube_r([0.0, bed + 0.055, -0.80], [0.26, 0.05, 0.16], [-12.0, 0.0, 0.0], N::FOLDS);
+        // its rim, and its tail
+        for s in [-1.0f32, 1.0] { k.feeler(&[[s * 0.12, bed, -1.06], [s * 0.33, bed + 0.03, -0.66], [s * 0.36, bed + 0.02, 0.10], [s * 0.25, bed + 0.02, 0.80], [s * 0.05, bed + 0.02, 1.12]], 0.032, 0.022, 5, N::BONE); }
+        k.feeler(&[[0.0, bed - 0.10, 1.04], [0.0, bed - 0.02, 1.34], [0.0, bed + 0.16, 1.52]], 0.055, 0.010, 5, N::RINGED);
+        k.bundle([0.16, bed - 0.24, -0.72], [0.12, bed - 0.20, 0.80], 3, 0.03, 0.018, [0.12, -0.12, 0.0], N::CABLE);
+        k.bundle([-0.16, bed - 0.24, -0.72], [-0.12, bed - 0.20, 0.80], 3, 0.03, 0.018, [-0.12, -0.12, 0.0], N::CABLE);
+        for s in [-1.0f32, 1.0] { k.slit([s * 0.325, bed - 0.20, -0.05], [s, -0.1, 0.0], [0.0, 0.0, 1.0], 0.34, 0.028, N::CHITIN, N::SLIT); }
+    });
+    k.on(body, |k| {
+        k.part("neck", [0.0, bed - 0.12, -0.98], |k| {
+            k.feeler(&[[0.0; 3], [0.0, 0.02, -0.12], [0.0, 0.10, -0.22]], 0.085, 0.060, 6, N::RINGED);
+            k.part("look", [0.0, 0.12, -0.24], |k| {
+                k.loft(&[([0.0, 0.0, 0.08], [0.060, 0.050], 2.2), ([0.0, 0.03, 0.0], [0.105, 0.075], 2.2), ([0.0, 0.01, -0.12], [0.085, 0.055], 2.2), ([0.0, -0.03, -0.24], [0.030, 0.022], 2.2)], [0.0, 0.0, -1.0], 8, N::CHITIN);
+                for (x, y, z) in [(0.060f32, 0.050f32, -0.100f32), (0.082, 0.030, -0.040), (0.040, 0.050, -0.165)] { for s in [-1.0f32, 1.0] { k.eye([s * x, y, z], [s * 0.7, 0.5, -0.8], 0.016, N::BONE, N::GLARE); } }
+                k.both(|k| { k.feeler(&[[0.03, -0.03, -0.20], [0.08, -0.08, -0.32], [0.05, -0.16, -0.40]], 0.014, 0.004, 4, N::BONE); });
+            });
+        });
+    });
+    for (i, (s, z)) in LEGS.into_iter().enumerate() {
+        k.on(body, |k| {
+            let hip = k.bone(&format!("hip{i}"), [s * 0.24, bed - 0.24, z]);
+            k.on(hip, |k| {
+                k.cone([0.0; 3], [s * 0.12, 0.02, 0.0], 0.075, 0.055, 6, N::CHITIN);
+                let thigh = k.bone(&format!("thigh{i}"), [s * 0.11, 0.02, 0.0]);
+                k.on(thigh, |k| {
+                    k.gut(&[(Vec3::ZERO, 0.052), (Vec3::new(s * 0.14, 0.17, 0.0), 0.062), (Vec3::new(s * 0.29, 0.31, 0.0), 0.040)], 6, N::RIBBED);
+                    k.beam([s * 0.06, 0.12, 0.0], [s * 0.22, 0.33, 0.0], 0.014, 0.07, N::BONE);
+                    let shin = k.bone(&format!("shin{i}"), [s * 0.29, 0.31, 0.0]);
+                    k.on(shin, |k| {
+                        k.gut(&[(Vec3::ZERO, 0.048), (Vec3::new(s * 0.06, -0.26, 0.0), 0.034), (Vec3::new(s * 0.10, -0.66, 0.0), 0.022), (Vec3::new(s * 0.09, -0.915, 0.0), 0.010)], 5, N::CHITIN);
+                        k.cube([s * 0.02, 0.02, 0.0], [0.08, 0.07, 0.09], N::BONE);
+                    });
+                });
+            });
+        });
+    }
+    // ---- what holds whoever lies on it: three pairs of ribs that close over them
+    k.on(body, |k| for (i, (z, w)) in [(-0.44f32, 0.34f32), (0.02, 0.33), (0.52, 0.27)].into_iter().enumerate() {
+        for (n, s) in [("l", -1.0f32), ("r", 1.0)] {
+            k.part(&format!("rib{i}.{n}"), [s * w, bed + 0.02, z], |k| { k.feeler(&[[0.0; 3], [s * 0.05, 0.20, 0.0], [-s * 0.08, 0.34, 0.0], [-s * (w - 0.03), 0.335, 0.0]], 0.026, 0.010, 5, N::BONE); });
+        }
+    });
+    Rig::of(k)
+}
+/// `walks`: how far it has gone, metres, and how fast it goes; `shut`: how far its ribs have closed; `looks`: where it looks (left, up), -1 .. 1.
+pub fn pose_bearer(r: &Rig, p: &mut Pose, walks: f32, speed: f32, shut: f32, looks: [f32; 2], now: f32) {
+    let go = (speed / 1.2).clamp(0.0, 1.0);
+    let ph = walks / 0.62;
+    let breath = (now * 1.7).sin();
+    p.slide(r.bone("body"), Vec3::new(0.0, 0.012 * breath + 0.014 * go * (ph * TAU * 2.0).sin(), 0.0));
+    p.turn(r.bone("body"), Vec3::Z, 0.9 * go * (ph * TAU).sin());
+    for (i, (s, _)) in LEGS.into_iter().enumerate() {
+        // (three stand while three go)
+        let f = (ph + if (i % 2 == 0) ^ (i / 2 == 1) { 0.0 } else { 0.5 }).rem_euclid(1.0);
+        let (swing, lift) = if f < 0.55 { (1.0 - 2.0 * f / 0.55, 0.0) } else { let q = (f - 0.55) / 0.45; (-1.0 + 2.0 * q, (q * PI).sin()) };
+        p.turn(r.bone(&format!("hip{i}")), Vec3::Y, -s * swing * 21.0 * go);
+        p.turn(r.bone(&format!("thigh{i}")), Vec3::Z, s * (16.0 * lift * go + 1.2 * breath));
+        p.turn(r.bone(&format!("shin{i}")), Vec3::Z, -s * (11.0 * lift * go + 1.2 * breath));
+    }
+    for i in 0..3 { for (n, s) in [("l", -1.0f32), ("r", 1.0)] { p.turn(r.bone(&format!("rib{i}.{n}")), Vec3::Z, -s * 96.0 * (1.0 - super::score::span(shut, 0.12 * i as f32, 0.6 + 0.2 * i as f32))); } }
+    p.turn(r.bone("neck"), Vec3::Y, looks[0] * 34.0);
+    p.turn(r.bone("look"), Vec3::X, looks[1] * 24.0 + 4.0 * (now * 0.9).sin());
+}
+
+/// What goes over the combs: a bridge from one rail to the other (`from` and `to` along z, at `high`), a carriage on it, and a neck that comes down out of that. In the nest's own room; the bridge at x = 0.
+pub fn crane(from: f32, to: f32, high: f32) -> Rig {
+    let mut k = Bench::new(0xC2A4);
+    let mid = (from + to) * 0.5;
+    k.part("bridge", [0.0, high, mid], |k| {
+        let h = (to - from) * 0.5;
+        for x in [-0.42f32, 0.42] { k.beam([x, 0.0, -h], [x, 0.0, h], 0.12, 0.26, N::CHITIN); k.beam([x, 0.16, -h], [x, 0.16, h], 0.20, 0.05, N::BRONZE); }
+        for i in 0..=(h * 2.0 / 1.5) as i32 { let z = -h + 0.2 + i as f32 * 1.5; if z < h { k.feeler(&[[-0.42, -0.10, z], [0.0, -0.22, z + 0.35], [0.42, -0.10, z + 0.7]], 0.030, 0.030, 4, N::BONE); } }
+        for z in [-h, h] { k.cube([0.0, -0.02, z], [1.3, 0.34, 0.30], N::BRONZE).draw(F::Sides, |t, d| meander(t, 6, Some(N::RUNE), d.f())); for x in [-0.5f32, 0.5] { k.tube([x, -0.24, z - 0.09], [x, -0.24, z + 0.09], 0.12, 8, N::STEEL); } }
+    });
+    k.part("carriage", [0.0, high, 0.0], |k| {
+        k.cube([0.0, 0.30, 0.0], [1.05, 0.24, 0.66], N::CHITIN);
+        k.loft(&[([0.0, 0.18, 0.0], [0.34, 0.26], 2.2), ([0.0, -0.06, 0.0], [0.26, 0.22], 2.2), ([0.0, -0.24, 0.0], [0.15, 0.15], 2.2)], [0.0, -1.0, 0.0], 8, N::RIBBED);
+        k.eye([0.0, 0.10, -0.33], [0.0, -0.4, -1.0], 0.07, N::BONE, N::GLARE);
+        for s in [-1.0f32, 1.0] { k.slit([s * 0.53, 0.30, 0.0], [s, 0.0, 0.0], [0.0, 0.0, 1.0], 0.36, 0.04, N::CHITIN, N::SLIT); }
+    });
+    // its neck: as long as it has to be (one metre of it, that is drawn out)
+    k.part("neck", [0.0, high - 0.2, 0.0], |k| { for (x, z) in [(-0.09f32, -0.09f32), (0.09, -0.09), (0.09, 0.09), (-0.09, 0.09)] { k.tube([x, 0.0, z], [x, -1.0, z], 0.026, 5, N::ROD); } k.tube([0.0, 0.0, 0.0], [0.0, -1.0, 0.0], 0.05, 6, N::CABLE); });
+    k.part("hand", [0.0, high - 1.2, 0.0], |k| {
+        k.lathe([0.0, 0.50, 0.0], [0.0, -1.0, 0.0], &[[0.10, 0.0], [0.20, 0.08], [0.17, 0.20], [0.09, 0.26]], 8, N::BRONZE);
+        k.beam([0.0, 0.26, -0.80], [0.0, 0.26, 0.80], 0.10, 0.08, N::CHITIN);
+        for (i, z) in [-0.62f32, 0.0, 0.62].into_iter().enumerate() { for (n, s) in [("l", -1.0f32), ("r", 1.0)] {
+            k.part(&format!("grip{i}.{n}"), [s * 0.06, 0.25, z], |k| { k.feeler(&[[0.0; 3], [s * 0.34, 0.02, 0.0], [s * 0.42, -0.26, 0.0], [s * 0.20, -0.44, 0.0]], 0.032, 0.012, 5, N::BONE); });
+        } }
+        // the tray that they lie in there
+        k.part("tray", [0.0; 3], |k| tray(k));
+    });
+    Rig::of(k)
+}
+/// A tray as long as somebody is, with a pane over it. (Their middle is at nought; their head towards -z.)
+pub fn tray(k: &mut Bench) {
+    k.loft(&[([0.0, -0.17, -0.96], [0.20, 0.045], 2.2), ([0.0, -0.18, -0.70], [0.30, 0.060], 2.2), ([0.0, -0.18, 0.70], [0.29, 0.060], 2.2), ([0.0, -0.17, 0.96], [0.18, 0.045], 2.2)], [0.0, 0.0, 1.0], 8, N::SCALES);
+    for s in [-1.0f32, 1.0] { k.feeler(&[[s * 0.16, -0.10, -0.98], [s * 0.34, -0.09, -0.62], [s * 0.34, -0.09, 0.62], [s * 0.15, -0.10, 0.98]], 0.030, 0.030, 5, N::BRONZE); }
+    k.cube([0.0, -0.125, -0.74], [0.26, 0.05, 0.16], N::FOLDS);
+}
+/// `at`: where the middle is of whoever it has, or of its hand if it has nobody; `shut`: how far its hand has closed; `tray`: is there one in it?
+pub fn pose_crane(r: &Rig, p: &mut Pose, high: f32, at: Vec3, shut: f32, tray: bool) {
+    p.slide(r.bone("bridge"), Vec3::X * at.x);
+    p.slide(r.bone("carriage"), Vec3::new(at.x, 0.0, at.z));
+    let hand = at.y + 0.02;
+    let long = (high - 0.2 - (hand + 0.48)).max(0.1);
+    p.slide(r.bone("neck"), Vec3::new(at.x, 0.0, at.z));
+    p.grow[r.bone("neck") as usize] = Vec3::new(1.0, long, 1.0);
+    p.slide(r.bone("hand"), Vec3::new(at.x, hand - (high - 1.2), at.z));
+    for i in 0..3 { for (n, s) in [("l", -1.0f32), ("r", 1.0)] { p.turn(r.bone(&format!("grip{i}.{n}")), Vec3::Z, s * 42.0 * (1.0 - shut)); } }
+    p.grow[r.bone("tray") as usize] = if tray { Vec3::ONE } else { Vec3::ZERO };
+}
+
+/// So many times over, each where it is told to be: what `Floor::pose` is given for a row of the same thing.
+pub fn each(r: &Rig, n: usize, out: &mut Vec<Affine3A>, at: impl Fn(usize) -> Option<(Affine3A, Pose)>) {
+    out.clear();
+    for i in 0..n {
+        match at(i) {
+            Some((m, p)) => out.extend(r.solve(&p, &[]).bones.iter().map(|b| m * *b)),
+            None => out.extend(std::iter::repeat_n(Affine3A::from_scale(Vec3::ZERO), r.bones.len())),
+        }
+    }
+}
+pub fn upright(at: P3, yaw: f32) -> Affine3A {
+    Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), at.into())
+}

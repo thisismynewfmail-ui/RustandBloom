@@ -330,6 +330,9 @@ things! {
     HAND_LANTERN "hand lantern" Use(Tool::Lamp), 1 10.0 1.6 (0xF0C878 0xC89A48);
     LODESTAR "lodestar" Use(Tool::Compass), 1 11.0 0.3 (0xC89A48 0x3A8AA0);
     VALUER "valuer" Use(Tool::Scanner), 1 12.0 0.2 (0xC89A48 0x3A8AA0);
+    // ---- out of a nest (`life/nest`): a stone that has grown out of somebody's blood, and what is spun there
+    LODE "lode" Material, 64 48.0 0.03 (0xBE66F6 0x4A1E6E);
+    LIVING_CORD "living cord" Material, 32 14.0 0.2 (0x6E3A4E 0x2A1620);
 }
 
 fn table() -> &'static HashMap<u16, Def> {

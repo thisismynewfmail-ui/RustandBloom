@@ -46,6 +46,8 @@ pub struct Fastened {
     /// folded up, knees to the chest, 0 .. 1; and seated, 0 .. 1
     pub fold: f32,
     pub sits: f32,
+    /// how they lie in it, if they are not upright: a turn about where their soles are
+    pub tilt: Quat,
     /// there is something under their feet to stand on
     pub stands: bool,
     /// how much of what is not held still does something about it: 0 hangs like washing .. 1 all they can
@@ -59,7 +61,7 @@ pub struct Fastened {
 }
 impl Default for Fastened {
     fn default() -> Fastened {
-        Fastened { grips: grips::ALL, arms: 62.0, ahead: 4.0, reach: 0.97, feet: 0.45, lean: 0.0, give: 0.05, lifts: 0.03, fold: 0.0, sits: 0.0, stands: false, fight: 0.5, asks: None, mask: Mask::default() }
+        Fastened { grips: grips::ALL, arms: 62.0, ahead: 4.0, reach: 0.97, feet: 0.45, lean: 0.0, give: 0.05, lifts: 0.03, fold: 0.0, sits: 0.0, tilt: Quat::IDENTITY, stands: false, fight: 0.5, asks: None, mask: Mask::default() }
     }
 }
 
@@ -120,7 +122,7 @@ impl Fastened {
     /// They lean about their middle.
     fn space(&self, a: &Animator, at: &Affine3A) -> Affine3A {
         let hips = a.rest.at(B::Pelvis) / 32.0;
-        *at * Affine3A::from_translation(hips) * Affine3A::from_quat(Quat::from_rotation_x(-self.sane().lean.to_radians())) * Affine3A::from_translation(-hips)
+        *at * Affine3A::from_quat(self.tilt) * Affine3A::from_translation(hips) * Affine3A::from_quat(Quat::from_rotation_x(-self.sane().lean.to_radians())) * Affine3A::from_translation(-hips)
     }
 
     /// The four places in the world at which it has them, wherever they may have got to themselves: left and right wrist, left and right ankle.

@@ -53,6 +53,7 @@ mod restless;
 mod rig;
 mod second;
 mod nest;
+mod nest_show;
 mod sim;
 mod strewn;
 mod sky;
@@ -73,7 +74,7 @@ use godot::prelude::*;
 
 /// Which scripts this library belongs to. `tests/bridge.rs` works it out from everything that is offered here, `game.gd` has the
 /// same, and the start scripts look for it in the compiled file before they start anything.
-pub const EDITION: &str = "bloom-bridge-2c4c405c";
+pub const EDITION: &str = "bloom-bridge-71a392c7";
 
 struct Bloom;
 

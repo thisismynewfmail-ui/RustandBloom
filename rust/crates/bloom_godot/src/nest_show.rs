@@ -1,0 +1,445 @@
+//! A nest as one sees it: the racks that go round under its roofs, its machines at work on somebody, whoever has been made into something and what they have been made into, the bearers on their way, and the thing that
+//! hangs down into the hall.
+//!
+//! What goes on there is known to the simulation (`life/nest`), which says it once a step ([`Look`]); what each of these looks like, and how it moves, to `bloom_mill/src/nest`. Nothing is decided here. Everything that
+//! there is more than one of is one model with as many parts (`Rig::many`), and stands in the nest's own room, so that all of it reads the one lattice of light that there is for the house (`mill.rs`, `Floor::hall`).
+//!
+//! Whoever is near is there in person (`cast.rs`), and what has hold of them is put where they are; whoever is farther off is a figure in the model, in their own two colours.
+
+use crate::cast::Cast;
+use crate::conv;
+use crate::heads::round_it;
+use crate::mill::{Cooked, Floor, Kind};
+use bloom_core::civ::own::nest::numbers::{self as plan_of, plan, Form, Works, HANGS};
+use bloom_core::life::nest::look::Look;
+use bloom_core::life::nest::{At, CRANE};
+use bloom_core::life::person::Id;
+use bloom_core::world::chunk::{Reader, Store};
+use bloom_mill::nest::{benches, carriers, places, score, shells};
+use bloom_mill::rig::{Pose, Rig};
+use glam::{Affine3A, Quat, Vec3};
+use godot::classes::{CylinderMesh, MeshInstance3D, Node3D, OmniLight3D, ShaderMaterial};
+use godot::prelude::*;
+use rustc_hash::FxHashMap;
+use std::sync::{Arc, Mutex};
+
+const HALL: u64 = 1;
+const RACKS: u64 = 2;
+const RAIL: u64 = 3;
+const CRANES: u64 = 4;
+const STEM: u64 = 5;
+const IDOLS: u64 = 6;
+const BELT: u64 = 7;
+const BINS: u64 = 8;
+const BEARER: u64 = 16;
+const BENCH: u64 = 64;
+const PLACE: u64 = 128;
+const SHELL: u64 = 192;
+
+/// How high over the combs the crane goes, and from where to where across them.
+const OVER: (f32, f32, f32) = (8.4, 32.6, -43.35);
+/// Where the thing in the roof grows out of it, and how long it is.
+const ROOT: (f32, f32) = (-11.5, 22.0);
+/// So much larger than life are those along the walls.
+const GREAT: f32 = 1.62;
+/// Where there are bins for balls: the middle of each, on its floor.
+const BIN: [[f32; 3]; 2] = [[11.0, -37.0, 80.2], [9.5, -25.0, 40.87]];
+
+/// The names of the models. (A name is what a kind is known by, and has to last for ever.)
+fn bench_name(w: Works) -> &'static str {
+    match w {
+        Works::Count => "nest.bench.count", Works::Table => "nest.bench.table", Works::Comb => "nest.bench.comb", Works::Square => "nest.bench.square", Works::Turn => "nest.bench.turn", Works::Roll => "nest.bench.roll", Works::Set => "nest.bench.set", Works::Glass => "nest.bench.glass",
+        Works::Crown => "nest.bench.crown", Works::Tap => "nest.bench.tap", Works::Fit => "nest.bench.fit", Works::Thread => "nest.bench.thread", Works::Helm => "nest.bench.helm", Works::Vat => "nest.bench.vat", Works::Undo => "nest.bench.undo", Works::Hang => "nest.bench.hang", Works::Let => "nest.bench.let",
+    }
+}
+fn shell_name(f: Form) -> &'static str {
+    match f {
+        Form::Caged => "nest.shell.caged", Form::Celled => "nest.shell.celled", Form::Cubed => "nest.shell.cubed", Form::Balled => "nest.shell.balled", Form::Leaved => "nest.shell.leaved", Form::Posted => "nest.shell.posted", Form::Lamped => "nest.shell.lamped", Form::Voiced => "nest.shell.voiced",
+        Form::Tapped => "nest.shell.tapped", Form::Reeded => "nest.shell.reeded", Form::Spun => "nest.shell.spun", Form::Helmed => "nest.shell.helmed", Form::Hearted => "nest.shell.hearted", Form::Shown => "nest.shell.shown", Form::Jarred => "nest.shell.jarred",
+    }
+}
+fn place_name(f: Form) -> &'static str {
+    match f {
+        Form::Caged => "nest.place.caged", Form::Celled => "nest.place.celled", Form::Cubed => "nest.place.cubed", Form::Balled => "nest.place.balled", Form::Leaved => "nest.place.leaved", Form::Posted => "nest.place.posted", Form::Lamped => "nest.place.lamped", Form::Voiced => "nest.place.voiced",
+        Form::Tapped => "nest.place.tapped", Form::Reeded => "nest.place.reeded", Form::Spun => "nest.place.spun", Form::Helmed => "nest.place.helmed", Form::Hearted => "nest.place.hearted", Form::Shown => "nest.place.shown", Form::Jarred => "nest.place.jarred",
+    }
+}
+pub fn ours(make: &str) -> bool {
+    make.starts_with("nest.")
+}
+/// How many copies of a shell there are: one for everybody who can be in that form at once, wherever they are with it.
+fn shells_of(f: Form) -> usize {
+    plan().seats(f).len() + 4
+}
+
+/// One of each, for whoever moves them: a model of many has the parts of all of them one after another.
+static ONE: Mutex<Option<FxHashMap<&'static str, Arc<Rig>>>> = Mutex::new(None);
+fn one(make: &'static str) -> Option<Arc<Rig>> {
+    ONE.lock().ok()?.as_ref()?.get(make).cloned()
+}
+/// (the millwright's thread)
+pub fn model(k: &Kind) -> Option<Cooked> {
+    let l = plan();
+    let (lo, hi) = (Vec3::new(0.0, -59.0, -2.0), Vec3::new(96.0, 24.0, 114.0));
+    let n = k.long as usize;
+    let single = |r: Rig| (r, 0usize);
+    let (rig, copies) = match k.make {
+        "nest.rack" => (carriers::rack(), n),
+        "nest.rail" => single(carriers::rail(&l.round, &|p| if p.y > -24.5 { 2.45 } else { 1.45 })),
+        "nest.crane" => single(carriers::crane(OVER.0, OVER.1, OVER.2)),
+        "nest.bearer" => single(carriers::bearer()),
+        "nest.stem" => single(places::stem(ROOT.1)),
+        "nest.idol" => (places::idol(), n),
+        "nest.belt" => single(places::belt(plan_of::BELT.2)),
+        "nest.bin" => (places::bin(3, 2), n),
+        m => {
+            if let Some(w) = Works::ALL.into_iter().find(|w| bench_name(*w) == m) { single(benches::bench(w)) }
+            else if let Some(f) = Form::ALL.into_iter().find(|f| shell_name(*f) == m) { (shells::shell(f), n) }
+            else if let Some(f) = Form::ALL.into_iter().find(|f| place_name(*f) == m) { (places::place(f), n) }
+            else { return None }
+        }
+    };
+    let name = k.make;
+    let bones = Arc::new(rig.clone().handed_over());
+    if let Ok(mut m) = ONE.lock() { m.get_or_insert_default().insert(name, bones); }
+    let rig = if copies > 0 { rig.many(copies) } else { rig };
+    Some(Cooked::of(rig, lo, hi))
+}
+
+/// Which floors one sees from where one is. (The hall is seen from the head of the stair, and nothing of it from the street.)
+#[derive(Clone, Copy)]
+struct Sees { yard: bool, sill: bool, hall: bool, low: bool }
+impl Sees {
+    fn from(y: f32) -> Sees {
+        Sees { yard: y > -13.0, sill: y > -16.0 && y < 3.0, hall: y < -1.0 && y > -40.5, low: y < -37.5 }
+    }
+    fn at(&self, y: f32) -> bool {
+        if y > -3.0 { self.yard } else if y > -15.5 { self.sill } else if y > -41.0 { self.hall } else { self.low }
+    }
+}
+
+#[derive(Default)]
+pub struct NestShow {
+    floor: Floor,
+    look: Option<Arc<Look>>,
+    /// the clock of the nest as it is shown, seconds of its own
+    now: f64,
+    home: Option<Gd<Node3D>>,
+    jars: Vec<Gd<MeshInstance3D>>,
+    lights: Vec<Gd<OmniLight3D>>,
+    /// how far each of them has minded whoever is before it: those along the walls
+    sees: [f32; 16],
+    wakes: f32,
+    away: f32,
+    /// the parts of a row, worked out one after another
+    bones: Vec<Affine3A>,
+    pub ms: f32,
+}
+
+impl NestShow {
+    pub fn hear(&mut self, look: Option<Arc<Look>>) {
+        if let (Some(a), Some(b)) = (&self.look, &look) { if a.nest.town != b.nest.town { self.now = b.nest.time; } } else if let Some(b) = &look { self.now = b.nest.time; }
+        self.look = look;
+    }
+    /// Is there one in sight?
+    pub fn is_there(&self) -> bool {
+        self.look.is_some()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn show(&mut self, dt: f32, eye: Vec3, cast: &Cast, on: &mut Gd<Node3D>, store: &Arc<Store>, seen_from: Option<Vec3>) {
+        let Some(look) = self.look.clone() else {
+            // (nobody comes back in a hurry who has not come back for a minute)
+            self.away += dt;
+            if self.away > 60.0 && self.home.is_some() { self.clears(); }
+            return;
+        };
+        self.away = 0.0;
+        let began = std::time::Instant::now();
+        let n = &look.nest;
+        // ---- the clock runs on by itself, and is put right a little at a time
+        self.now += dt as f64;
+        let off = n.time - self.now;
+        if off.abs() > 1.0 { self.now = n.time } else { self.now += off * (dt as f64 * 3.0).min(1.0) }
+        let ahead = (self.now - n.time) as f32;
+        let t = self.now as f32 % 86_400.0;
+        let home = self.home.get_or_insert_with(|| { let h = Node3D::new_alloc(); on.add_child(&h); h }).clone();
+        let mut home = home;
+        home.set_visible(true);
+        let mine = look.room.inverse().transform_point3(eye);
+        let sees = Sees::from(seen_from.map_or(mine.y, |p| look.room.inverse().transform_point3(p).y));
+        let go = n.quick();
+        let l = plan();
+
+        // ---- the light of the house, a few places of it in every picture
+        self.floor.hall(HALL, look.room, Vec3::new(0.0, -58.0, 0.0), Vec3::new(96.0, 12.0, 112.0), 3.5);
+        { let mut r = Reader::new(store); self.floor.hall_lit(HALL, &mut |p| round_it(&mut r, p)); }
+
+        // ---- the rail, and whoever hangs on it
+        let racks = l.racks();
+        if self.put(RAIL, "nest.rail", 0, &look, &mut home, sees.hall) {}
+        if self.put(RACKS, "nest.rack", racks, &look, &mut home, sees.hall) {
+            let mut on_it: Vec<Option<Id>> = vec![None; racks];
+            for (id, h) in &n.held { if let At::Rack(k) = h.at { if let Some(q) = on_it.get_mut(k as usize) { *q = Some(*id); } } }
+            let gone = n.round as f32 + n.rail_goes() * ahead;
+            self.row(RACKS, "nest.rack", racks, &look, |r, p, i| {
+                let who = on_it[i];
+                let at = who.filter(|id| look.live.contains(id)).and_then(|id| cast.soles(id)).map(|m| look.room.inverse() * m).or_else(|| who.and_then(|id| n.holds(id, ahead)).map(|h| h.at)).unwrap_or_else(|| empty_rack(n, i as u16, ahead, t));
+                carriers::pose_rack(r, p, who.is_some(), who.is_some_and(|id| !look.live.contains(&id) || cast.soles(id).is_none()), gone);
+                Some((at, who))
+            });
+        }
+
+        // ---- the machines
+        for w in Works::ALL {
+            let Some(s) = l.stand(w) else { continue };
+            let key = BENCH + w as u64;
+            if !self.put(key, bench_name(w), 0, &look, &mut home, sees.at(s.at.y)) { continue }
+            let Some(r) = one(bench_name(w)) else { continue };
+            let b = &n.benches[w as usize];
+            let k = if b.on { (b.t + ahead * go * b.pace / score::lasts(w) * if b.back { -1.0 } else { 1.0 }).clamp(0.0, 1.0) } else { b.t };
+            let far = b.who.is_some_and(|id| !look.live.contains(&id));
+            let mut p = r.still();
+            benches::pose(w, &r, &mut p, k, b.who.is_some(), far && !b.who.and_then(|id| n.held[&id].form).is_some_and(shells::has_one), b.on, b.back, t);
+            let room = s.room();
+            let mut f = r.solve(&p, &[]);
+            for q in &mut f.bones { *q = room * *q; }
+            self.floor.pose(key, &p, &f);
+            if let Some(id) = b.who { self.tones(key, &r, 0, look.tones.get(&id)); }
+        }
+
+        // ---- what carries them about
+        for i in 0..CRANE {
+            let key = BEARER + i as u64;
+            let b = &n.bearers[i];
+            if !self.put(key, "nest.bearer", 0, &look, &mut home, sees.at(b.at[1])) { continue }
+            let Some(r) = one("nest.bearer") else { continue };
+            let (m, has) = n.bearer(i, ahead);
+            let goes = b.job.is_some_and(|j| matches!(j.leg, 0 | 2));
+            let walked = b.job.map_or(0.0, |j| j.done);
+            let mut p = r.still();
+            let to = m.inverse().transform_point3(mine);
+            let looks = if to.length() < 9.0 && to.z < 0.5 { [(-to.x).atan2(-to.z).clamp(-1.0, 1.0), ((to.y - 1.2) / to.length().max(0.5)).clamp(-0.6, 0.6)] } else { [(t * 0.4 + i as f32).sin() * 0.6, 0.0] };
+            carriers::pose_bearer(&r, &mut p, walked + ahead * if goes { 1.6 } else { 0.0 }, if goes { 1.5 } else { 0.0 }, has, looks, t + i as f32);
+            let mut f = r.solve(&p, &[]);
+            for q in &mut f.bones { *q = m * *q; }
+            self.floor.pose(key, &p, &f);
+        }
+        if self.put(CRANES, "nest.crane", 0, &look, &mut home, sees.low) {
+            if let Some(r) = one("nest.crane") {
+                let (m, has) = n.bearer(CRANE, ahead);
+                let mut p = r.still();
+                carriers::pose_crane(&r, &mut p, OVER.2, m.translation.into(), has, has > 0.02);
+                let f = r.solve(&p, &[]);
+                self.floor.pose(CRANES, &p, &f);
+            }
+        }
+
+        // ---- where they are who have been made into something, and what they have been made into
+        let mut of: FxHashMap<Form, Vec<Option<Id>>> = FxHashMap::default();
+        for (id, h) in &n.held { if let At::Seat(f, k) = h.at { let v = of.entry(f).or_insert_with(|| vec![None; l.seats(f).len()]); if let Some(q) = v.get_mut(k as usize) { *q = Some(*id); } } }
+        for f in Form::ALL {
+            let seats = l.seats(f);
+            let Some(first) = seats.first() else { continue };
+            let there = sees.at(first.translation.y) || f == Form::Balled && sees.hall;
+            if places::has_one(f) {
+                // (two to a cage, and it stands once for both)
+                let count = if f == Form::Caged { seats.len() / 2 } else { seats.len() };
+                let key = PLACE + f as u64;
+                if self.put(key, place_name(f), count, &look, &mut home, there) {
+                    let none = vec![];
+                    let who = of.get(&f).unwrap_or(&none);
+                    self.row(key, place_name(f), count, &look, |r, p, i| {
+                        if f == Form::Caged {
+                            let (a, b) = (seats[i * 2], seats[i * 2 + 1]);
+                            let full = [i * 2, i * 2 + 1].iter().any(|k| who.get(*k).copied().flatten().is_some());
+                            places::pose(f, r, p, full, false, go, t, i, 0.0);
+                            let at = (Vec3::from(a.translation) + Vec3::from(b.translation)) * 0.5;
+                            return Some((Affine3A { translation: at.into(), ..a }, None));
+                        }
+                        let id = who.get(i).copied().flatten();
+                        let far = id.is_some_and(|id| !look.live.contains(&id));
+                        let y = seats[i].translation.y;
+                        places::pose(f, r, p, id.is_some(), far, go, t, i, if f == Form::Lamped { if y < -28.0 { -18.0 - y } else { -20.2 - y } } else { 0.0 });
+                        Some((seats[i], id))
+                    });
+                }
+            }
+            if !shells::has_one(f) { continue }
+            // ---- the shells: whoever is in this form, wherever they are with it; and whoever is just being made into it
+            let key = SHELL + f as u64;
+            let mut who: Vec<(Id, f32)> = vec![];
+            for (id, h) in &n.held {
+                if let At::In(w) = h.at {
+                    let b = &n.benches[w as usize];
+                    let k = if b.on { (b.t + ahead * go * b.pace / score::lasts(w) * if b.back { -1.0 } else { 1.0 }).clamp(0.0, 1.0) } else { b.t };
+                    if w.makes() == Some(f) || w == Works::Undo && h.form == Some(f) { who.push((*id, score::moment(w, k).shut)); }
+                } else if h.form == Some(f) { who.push((*id, 1.0)); }
+            }
+            who.retain(|(id, _)| n.holds(*id, 0.0).is_some_and(|h| sees.at(h.at.translation.y)));
+            let count = shells_of(f);
+            if !self.put(key, shell_name(f), count, &look, &mut home, !who.is_empty() && (sees.hall || sees.low)) { continue }
+            let beat = places::beats(t, go);
+            self.row(key, shell_name(f), count, &look, |r, p, i| {
+                let (id, shut) = *who.get(i)?;
+                let near = look.live.contains(&id).then(|| if f == Form::Helmed { cast.nape(id) } else { cast.soles(id) }).flatten();
+                let at = match near {
+                    Some(m) => look.room.inverse() * m,
+                    None => { let h = n.holds(id, ahead)?; if f == Form::Helmed { h.at * Affine3A::from_translation(Vec3::Y * 1.40) } else { h.at } }
+                };
+                shells::pose(f, r, p, shut, near.is_none(), beat, t, id);
+                Some((at, Some(id)))
+            });
+        }
+
+        // ---- the thing in the roof, and those along the walls
+        let hall = mine.y < -14.0 && mine.y > -40.5;
+        self.wakes += ((if hall { 0.35 + 0.65 * look.minds } else { 0.15 }) - self.wakes) * (dt * 0.4).min(1.0);
+        if self.put(STEM, "nest.stem", 0, &look, &mut home, sees.hall) {
+            if let Some(r) = one("nest.stem") {
+                let root = Vec3::new(plan_of::STEM.0, ROOT.0, plan_of::STEM.1);
+                let mut p = r.still();
+                places::pose_stem(&r, &mut p, t, self.wakes, hall.then(|| mine - root));
+                let mut f = r.solve(&p, &[]);
+                for q in &mut f.bones { *q = Affine3A::from_translation(root) * *q; }
+                self.floor.pose(STEM, &p, &f);
+            }
+        }
+        if self.put(IDOLS, "nest.idol", l.idols.len(), &look, &mut home, sees.hall) {
+            for (i, (at, _)) in l.idols.iter().enumerate() { let want = if hall && at.distance(mine) < 9.0 { 1.0 } else { 0.15 + 0.6 * look.minds }; let q = &mut self.sees[i.min(15)]; *q += (want - *q) * (dt * 1.6).min(1.0); }
+            let sees = self.sees;
+            self.row(IDOLS, "nest.idol", l.idols.len(), &look, |r, p, i| { let (at, yaw) = l.idols[i]; places::pose_idol(r, p, sees[i.min(15)], t + i as f32 * 1.7); Some((Affine3A::from_scale_rotation_translation(Vec3::splat(GREAT), Quat::from_rotation_y(yaw), at), None)) });
+        }
+        if self.put(BELT, "nest.belt", 0, &look, &mut home, sees.hall) {
+            if let Some(r) = one("nest.belt") {
+                let mut p = r.still();
+                places::pose_belt(&r, &mut p, plan_of::BELT.2, t * 0.28 * n.desk.belt * go.max(0.05));
+                let m = Affine3A::from_rotation_translation(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2), Vec3::new(plan_of::BELT.0, -37.0, plan_of::BELT.1));
+                let mut f = r.solve(&p, &[]);
+                for q in &mut f.bones { *q = m * *q; }
+                self.floor.pose(BELT, &p, &f);
+            }
+        }
+        if self.put(BINS, "nest.bin", BIN.len(), &look, &mut home, sees.hall) { self.row(BINS, "nest.bin", BIN.len(), &look, |_, _, i| Some((Affine3A::from_translation(Vec3::from(BIN[i])), None))); }
+
+        self.jars(&look, &mut home, sees, &of, ahead);
+        self.lamps(&look, &mut home, sees, mine, t, go);
+        self.floor.frame();
+        self.floor.flush();
+        self.ms += (began.elapsed().as_secs_f32() * 1e3 - self.ms) * 0.05;
+    }
+
+    /// A model is there, and is to be seen, or it is not.
+    fn put(&mut self, key: u64, make: &'static str, count: usize, look: &Look, home: &mut Gd<Node3D>, seen: bool) -> bool {
+        if !seen { self.floor.seen(key, false); return false; }
+        let kind = Kind { make, variant: 0, house: 0, long: count as u32 };
+        let (lo, hi) = (Vec3::new(-2.0, -60.0, -2.0), Vec3::new(98.0, 24.0, 114.0));
+        let ok = self.floor.put_under(key, kind, look.room, Some((lo, hi)), Some(HALL), home, false);
+        if ok { self.floor.seen(key, true); }
+        ok
+    }
+    /// A row of the same thing: `f` says how each of them stands, where, and who is in it.
+    fn row(&mut self, key: u64, make: &'static str, count: usize, look: &Look, f: impl Fn(&Rig, &mut Pose, usize) -> Option<(Affine3A, Option<Id>)>) {
+        let Some(r) = one(make) else { return };
+        let nb = r.bones.len();
+        let mut p = r.still();
+        for i in 0..count {
+            r.still_into(&mut p);
+            let q = f(&r, &mut p, i);
+            self.bones.clear();
+            match &q {
+                Some((m, _)) => { let fr = r.solve(&p, &[]); self.bones.extend(fr.bones.iter().map(|b| *m * *b)); }
+                // (nobody has that one: it is nowhere)
+                None => self.bones.resize(nb, Affine3A::from_scale(Vec3::ZERO)),
+            }
+            let bones = std::mem::take(&mut self.bones);
+            if let Some(mut parts) = self.floor.parts(key) { for (k, b) in bones.iter().enumerate() { parts.part(i * nb + k, b, 0.0, 1.0); } }
+            self.bones = bones;
+            if let Some((_, Some(id))) = q { self.tones(key, &r, i * nb, look.tones.get(&id)); }
+        }
+    }
+    fn tones(&mut self, key: u64, r: &Rig, from: usize, c: Option<&[[u8; 3]; 2]>) {
+        let Some(c) = c else { return };
+        for (n, c) in [("her.skin", c[0]), ("her.hair", c[1])] { if let Some(b) = r.has(n) { self.floor.tone(key, from + b as usize, c); } }
+    }
+
+    /// What stands in the vessels: one sees through it, and so it is drawn by itself.
+    fn jars(&mut self, look: &Look, home: &mut Gd<Node3D>, sees: Sees, of: &FxHashMap<Form, Vec<Option<Id>>>, ahead: f32) {
+        let l = plan();
+        let seats = l.seats(Form::Jarred);
+        if !sees.hall { for j in &mut self.jars { j.set_visible(false); } return; }
+        while self.jars.len() < seats.len() + 1 {
+            let last = self.jars.len() == seats.len();
+            let mut m = CylinderMesh::new_gd();
+            let (r, h) = if last { (0.72, 1.94) } else { (0.52, 2.06) };
+            m.set_top_radius(r);
+            m.set_bottom_radius(r);
+            m.set_height(h);
+            m.set_radial_segments(20);
+            m.set_rings(1);
+            let mut q = MeshInstance3D::new_alloc();
+            q.set_mesh(&m);
+            let mat: Gd<ShaderMaterial> = crate::kept::materials("nest_jar", || vec![crate::world::shader("res://shaders/nest_jar.gdshader")])[0].clone();
+            q.set_material_override(&mat);
+            q.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
+            home.add_child(&q);
+            self.jars.push(q);
+        }
+        for (i, j) in self.jars.iter_mut().enumerate() {
+            let (at, full, live) = if let Some(s) = seats.get(i) { (Vec3::from(s.translation) + Vec3::Y * 1.0, 1.0f32, of.get(&Form::Jarred).and_then(|v| v.get(i).copied().flatten()).is_some()) } else {
+                let Some(s) = l.stand(Works::Vat) else { continue };
+                let b = &look.nest.benches[Works::Vat as usize];
+                let k = benches::fluid(b.t + ahead * 0.0, b.who.is_some());
+                (s.at + Vec3::Y * (0.52 + 0.97 * k), k, b.who.is_some())
+            };
+            j.set_visible(true);
+            j.set_transform(conv::xf(&(look.room * Affine3A::from_scale_rotation_translation(Vec3::new(1.0, full.max(0.02), 1.0), Quat::IDENTITY, at)), 1.0));
+            j.set_instance_shader_parameter("lives", &(live as u8 as f32).to_variant());
+        }
+    }
+    /// A few lights that are no block: under the thing in the roof, before the heart, over the machines.
+    fn lamps(&mut self, look: &Look, home: &mut Gd<Node3D>, sees: Sees, mine: Vec3, t: f32, go: f32) {
+        // (where, what colour, how far, how bright; and whose light it is: 0 the thing in the roof, 1 the heart, 2 the stoke, 3 whatever hangs there)
+        const AT: [([f32; 3], [f32; 3], f32, f32, u8); 20] = [
+            ([48.0, -28.5, 26.0], [0.66, 0.34, 1.0], 34.0, 7.0, 0), ([48.0, -32.0, 13.6], [1.0, 0.24, 0.16], 17.0, 5.0, 1), ([48.0, -29.0, 44.0], [1.0, 0.76, 0.46], 26.0, 4.2, 3), ([48.0, -27.0, 62.0], [0.80, 0.62, 1.0], 24.0, 3.4, 3),
+            ([20.0, -31.0, 75.0], [1.0, 0.62, 0.26], 16.0, 3.4, 3), ([20.0, -31.0, 60.0], [0.70, 0.95, 0.45], 16.0, 2.8, 3), ([20.0, -31.0, 45.0], [1.0, 0.62, 0.26], 16.0, 3.2, 3), ([20.0, -31.0, 30.0], [1.0, 0.74, 0.40], 16.0, 3.4, 3), ([18.0, -31.0, 15.0], [0.72, 0.40, 1.0], 17.0, 3.8, 3),
+            ([76.0, -31.0, 75.0], [0.72, 0.40, 1.0], 16.0, 3.8, 3), ([79.0, -31.0, 60.0], [0.95, 0.50, 0.95], 18.0, 3.6, 3), ([76.0, -31.0, 45.0], [0.45, 0.90, 0.82], 16.0, 3.0, 3), ([78.0, -31.0, 30.0], [1.0, 0.62, 0.30], 16.0, 3.2, 3), ([78.0, -31.0, 15.0], [0.45, 0.90, 0.82], 16.0, 3.0, 3),
+            ([70.0, -49.0, 63.5], [1.0, 0.30, 0.14], 30.0, 6.0, 2), ([26.0, -49.0, 63.5], [1.0, 0.34, 0.20], 28.0, 4.6, 2), ([26.0, -47.0, 20.0], [0.62, 0.95, 0.40], 26.0, 3.2, 3), ([70.0, -47.0, 20.0], [0.62, 0.95, 0.40], 26.0, 3.2, 3), ([48.0, -10.2, 94.0], [0.74, 0.95, 0.50], 24.0, 3.2, 3), ([48.0, -6.0, 76.0], [1.0, 0.45, 0.30], 12.0, 2.4, 3),
+        ];
+        while self.lights.len() < AT.len() {
+            let q = AT[self.lights.len()];
+            let mut o = OmniLight3D::new_alloc();
+            o.set_color(Color::from_rgb(q.1[0], q.1[1], q.1[2]));
+            o.set_param(godot::classes::light_3d::Param::RANGE, q.2);
+            o.set_param(godot::classes::light_3d::Param::ATTENUATION, 1.3);
+            o.set_param(godot::classes::light_3d::Param::SPECULAR, 0.0);
+            home.add_child(&o);
+            self.lights.push(o);
+        }
+        let beat = places::beats(t, go);
+        for (i, o) in self.lights.iter_mut().enumerate() {
+            let q = AT[i];
+            // (as many as one can see by, and no more)
+            let on = sees.at(q.0[1]) && Vec3::from(q.0).distance(mine) < q.2 + 26.0;
+            o.set_visible(on);
+            if !on { continue }
+            o.set_position(conv::v3(look.room.transform_point3(Vec3::from(q.0))));
+            let k = match q.4 { 0 => 0.75 + 0.25 * (t * 0.7).sin() + 0.4 * self.wakes, 1 => 0.35 + 1.1 * beat, 2 => 0.45 + 0.7 * look.nest.stock.heat, _ => 0.35 + 0.75 * look.nest.stock.light };
+            o.set_param(godot::classes::light_3d::Param::ENERGY, q.3 * k * look.nest.desk.glow);
+        }
+    }
+    fn clears(&mut self) {
+        self.floor.keep(|_| false);
+        self.floor.lets_go();
+        for j in self.jars.drain(..) { let mut j = j; j.queue_free(); }
+        for o in self.lights.drain(..) { let mut o = o; o.queue_free(); }
+        if let Some(mut h) = self.home.take() { h.queue_free(); }
+    }
+}
+/// Where a rack is that nobody hangs in.
+fn empty_rack(n: &bloom_core::life::nest::Nest, i: u16, ahead: f32, t: f32) -> Affine3A {
+    let (p, way) = plan().along(n.rack_at(i, ahead));
+    let r = way.cross(Vec3::Y).normalize_or(Vec3::X);
+    let sway = 0.06 * (t * 2.4 + i as f32 * 1.3).sin();
+    Affine3A::from_translation(p) * Affine3A::from_quat(Quat::from_rotation_y((-r.x).atan2(-r.z)) * Quat::from_rotation_z(sway)) * Affine3A::from_translation(Vec3::Y * -HANGS)
+}
