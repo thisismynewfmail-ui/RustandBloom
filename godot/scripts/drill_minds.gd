@@ -29,7 +29,8 @@ func _somebody(but := 0) -> int:
 		if id < 2 or id == but:
 			continue
 		var p: Dictionary = w.person(id)
-		if not p.is_empty() and p["alive"] and p["adult"] and not p["droid"] and w.head_of(id) != Vector3.ZERO:
+		# (whoever sleeps is asked nothing until they wake)
+		if not p.is_empty() and p["alive"] and p["adult"] and not p["droid"] and not p["status"].begins_with("sleeping") and w.head_of(id) != Vector3.ZERO:
 			return id
 	return 0
 
@@ -71,8 +72,10 @@ func _minds() -> void:
 	await d._wait(0.3)
 	if game.args.has("mind"):
 		d._check("they are asked, and answer", await d._until(func(): return w.true_llm_of(id).get("thoughts", 0) > 0, 40.0))
-		d._because(MindCard.state(w.true_llm_of(id)))
+		d._because(MindCard.state(w.true_llm_of(id), w.person(id)["status"]))
 		d._check("and go on thinking", await d._until(func(): return w.true_llm_of(id).get("asked", 0) > 3, 90.0))
+		var m: Dictionary = w.true_llm_of(id)
+		d._because("%s; asked %d, stirred %.2f, rests %.1f s, about \"%s\"" % [w.person(id)["status"], m.get("asked", 0), m.get("stir", 0.0), m.get("rest", 0.0), m.get("why", "")])
 	else:
 		d._check("nobody answers, and the page says so (%s)" % MindCard.state(w.true_llm_of(id)), await d._until(func(): return not w.true_llm_of(id).get("up", true), 30.0))
 	var wrong: String = await game.keep(true)
