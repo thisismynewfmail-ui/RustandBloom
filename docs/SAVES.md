@@ -1,6 +1,6 @@
 # Saved worlds, and changing the game without losing them
 
-**Code:** `save.rs`, `civ/atlas.rs`, `ledger.rs`.
+**Code:** `save.rs`, `civ/atlas.rs`, `ledger.rs`; and `llm/agent/keep.rs`, for the folders of whoever has a model for a mind.
 
 A world is a folder. Everything a person might want to read is plain text.
 
@@ -53,6 +53,22 @@ in them: `Droid::rename`, `Lump::rename`, and `Stage::inhabit` for whatever is l
 **5. What a world was never given, it is given once.** An old one is opened with everything in it that it had, and `Books` in `save.rs` says
 what that was: `armed` for weapons that are one in particular, `droids` for androids, `heads` for whoever is in a lamp, `mills` for the scrap works under what used to be a yard (`life/mill/once.rs`). Where that is not set, they are made on opening, with dice that go by the
 seed, so that it is the same ones every time until the world has been put away with them in it.
+
+## Whoever has a model for a mind
+
+Everybody for whom [True LLM Mode](systems/true-minds.md) has ever been switched on has a folder of their own, not in the world's but beside all the worlds: `agent_npcs/<world> - <id> <name>`.
+
+| File | Holds |
+|---|---|
+| `config.json` | how it is switched for them, of which world they are, and what somebody may set by hand |
+| `mind.json` | who they say they are, what they want, owe and have set going, what they think of whom, what is before them now |
+| `memories.json` | everything they remember |
+| `dialogue.jsonl`, `thoughts.jsonl` | every word and every thought there has been, a line for each. These two only grow |
+
+They are written with the world, before `world.json` says that it is saved, and once more when somebody is switched on or off. If the lights go out in between, they know of a day the world has never had. So whatever is
+later than the world's clock is put aside when it is opened (`rewind`), and nobody remembers what has not happened. A file that cannot be read is renamed, not thrown away. The folder is found by what stands in its
+`config.json` (world, seed, number), whatever it is called. Throwing a world away in the game throws these away with it (`forget_world`). A new field in any of them has a default, like everywhere else, and one that holds an `Id` goes
+through `minds_change_places`.
 
 ## Minds
 

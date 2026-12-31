@@ -33,7 +33,8 @@ eighteen have a body plan of their own.
 * **A hat:** a `Form` drawn in `hat_mesh` in `body/build.rs`, and its line in `hidden` in `body/hair.rs`: how
   far down it hides the fringe, where hair shows round the sides, and whether hair must lie flat
   under it. Leave that out and there will be a bald strip, or hair growing through felt. Look at
-  `mode=hats` in the studio (`cut=0` to `4` for ways of wearing hair).
+  `mode=hats` in the studio (`cut=0` to `4` for ways of wearing hair). A swatch is eight texels square and has another colour
+  beside it: whatever is larger than that is drawn with `tiled`, and not with `slab`. Androids wear it too: how far down it presses a wig flat is a line in `press` in `droid/wig.rs`.
 * **Something the face can do:** a number in `FaceState`, painted in `paint`, set in `anim/expr.rs`.
 * **Skins:** any 64x64 player skin works, slim or classic. They are for grown people only, and the under-layer stays.
 

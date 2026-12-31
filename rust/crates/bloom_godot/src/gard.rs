@@ -33,7 +33,7 @@ fn word(d: &VarDictionary, k: &str) -> String {
 fn part_named(n: &str) -> Part {
     match n { "ankles" => Part::FootR, "waist" => Part::Hips, "chest" => Part::Chest, _ => Part::HandR }
 }
-fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
+pub(crate) fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
     let who = |i: &Id| st.soc.p(*i).given.clone();
     match s {
         Step::Go { pace, .. } => format!("go there at a {}", format!("{pace:?}").to_lowercase()),

@@ -157,7 +157,8 @@ impl Stage {
     /// What has happened in the town the player is in, a line at a time.
     pub(super) fn hear_news(&mut self, dt: f32) {
         self.news_t -= dt;
-        if self.news_t > 0.0 {
+        // (whoever looks out of somebody else's eyes hears what those hear, and nothing of what is told to the player)
+        if self.news_t > 0.0 || self.host() != 0 {
             return;
         }
         self.news_t = 1.5;

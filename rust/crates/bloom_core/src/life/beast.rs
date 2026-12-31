@@ -1144,7 +1144,7 @@ impl Stage {
         }
         self.raid_t = 20.0;
         let h = self.soc.clock.hour();
-        if !(21.0..24.0).contains(&h) && !(0.0..4.5).contains(&h) || !self.you.here || self.herd.iter().any(|c| c.kind == SHEPHERD && c.alive()) {
+        if !(21.0..24.0).contains(&h) && !(0.0..4.5).contains(&h) || !self.looked_at() || self.herd.iter().any(|c| c.kind == SHEPHERD && c.alive()) {
             return;
         }
         let c = self.you.pos;

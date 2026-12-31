@@ -283,7 +283,7 @@ func _model(z: Rect2) -> void:
 		if i == 0:
 			_switch(b, "llm_on", "Let a language model speak for people", "Conversations, letters, books and signs")
 		else:
-			_switch(b, "llm_all", "True LLM Mode", "It also decides what they do, crimes and all")
+			_switch(b, "llm_all", "Ask it before things are decided", "Councils, companies, grudges, names. One person's whole mind: %s" % Prefs.hint("admin"))
 	var y := g.position.y + 57.0
 	var x := g.position.x + 14.0
 	UI.text(self, Vector2(x, y + 23), "Address", 15, UI.TEXT, "label")

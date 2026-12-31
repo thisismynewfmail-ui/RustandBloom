@@ -16,6 +16,7 @@ var frees := true  # does it want the mouse
 var stops := false  # does the world stand still for it
 var keeps := ""  # what stays of the page beside it: "desk", the consoles and the belt; "left", the left one; "all"
 var moves := false  # does it move things about? Then the belt is a rack like any other
+var bubbles := false  # do words go on hanging over people's heads while it is open?
 
 var _hot := []
 var _warm := {}
@@ -60,6 +61,11 @@ func finish() -> void:
 ## Override to react to keys. Return true to swallow the event.
 func key(_e: InputEventKey) -> bool:
 	return false
+
+
+## How much of the page is left for what hangs over people's heads, if any of it goes on hanging there (`bubbles`).
+func open_space() -> Rect2:
+	return Rect2(Vector2.ZERO, size)
 
 
 func close() -> void:

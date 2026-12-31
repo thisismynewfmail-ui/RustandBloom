@@ -108,6 +108,8 @@ impl Stage {
         let now = self.soc.clock.t;
         for (mine, x) in t.said.iter().skip(t.kept) {
             self.soc.p_mut(t.with).keep_word(now, if *mine { Voice::You } else { Voice::Them }, x.clone());
+            let (by, to) = if *mine { (PLAYER, t.with) } else { (t.with, PLAYER) };
+            self.words_pass(by, to, x, 0.5, Some(self.you.pos), if t.phone { crate::llm::agent::Via::Wire } else { crate::llm::agent::Via::Aloud });
             if !mine {
                 // being talked to is what one is lonely for
                 let n = &mut self.me().need;

@@ -666,7 +666,7 @@ pub fn act(st: &mut Stage, who: Id, c: &Call, talk: &mut Option<&mut Parley>) ->
             let t = w.tie_mut(who, now);
             t.like = (t.like + 0.10 * warm).clamp(-1.0, 1.0);
             w.mood.add("sadness", 0.25 * warm.max(0.0));
-            st.brain.stir(i);
+            st.brain.stir(i, &format!("{given} has begged you: {what}."));
             if warm > 0.15 { format!("{} does not look away.", st.soc.p(i).given) } else { format!("{} looks at you as one looks at a noise.", st.soc.p(i).given) }
         }
         "ask_for_mending" => {
@@ -851,7 +851,7 @@ mod tests {
         let t = b.whole();
         eprintln!("{t}\n{}", spot(&st, id));
         let owner = st.soc.p(o).name();
-        for x in ["built, not born", "awake", make, "put on", "no right leg", "shot off by the traveller three days ago", &st.soc.p(ids[1]).given, owner.as_str(), "find you a right leg", "yard", "Your cell", "What you do not tell people"] {
+        for x in ["built, not born", "awake", make, "put on", "no right leg", "shot off by the traveller three days ago", &st.soc.p(ids[1]).given, owner.as_str(), "find you a right leg", "scrap works", "Your cell", "What you do not tell people"] {
             assert!(t.to_lowercase().contains(&x.to_lowercase()), "nothing about {x}: {t}");
         }
         assert!(!t.contains('{') && !t.contains("  ") && !t.contains(".."), "{t}");

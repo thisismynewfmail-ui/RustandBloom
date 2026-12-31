@@ -180,6 +180,10 @@ pub struct Cast {
     pub scene: Option<Scene>,
     /// whoever is being looked at in a small window of their own
     pub sitter: Id,
+    /// whoever is being looked out of, if they are not the player: they are drawn as far as they can see themselves, and in every picture;
+    /// and their shadow, which has a head: of whom, looking how, and the figure that throws it
+    pub host: Id,
+    shadow: Option<(Id, u64, Gd<NpcRig>)>,
     pub frozen: bool,
     dolls: FxHashMap<Id, Doll>,
     jobs: Sender<Job>,
@@ -265,7 +269,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), spare: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), goods: Default::default(), plates: Default::default(), lamps: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, host: 0, shadow: None, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), spare: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), goods: Default::default(), plates: Default::default(), lamps: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -359,6 +363,12 @@ impl Cast {
         let (lo, hi) = d.boxed()?;
         let (h, m) = ((hi - lo) * 0.5, d.node.matrix3);
         Some((d.node.transform_point3((lo + hi) * 0.5), m.x_axis.y.abs() * h.x + m.y_axis.y.abs() * h.y + m.z_axis.y.abs() * h.z))
+    }
+    /// Behind somebody's eyes, as their head is held in this very picture.
+    pub fn eyes(&self, id: Id) -> Option<Transform3D> {
+        let (d, t) = (self.dolls.get(&id)?, self.head(id)?);
+        let at = d.node.transform_point3(d.rig.bind().anim.as_ref()?.eye_pos() / 32.0);
+        Some(Transform3D::new(t.basis.orthonormalized(), conv::v3(at)))
     }
     /// The middle of somebody's face, however large a head they have and whichever way it lies.
     pub fn face(&self, id: Id) -> Option<Vec3> {
@@ -895,7 +905,7 @@ impl Cast {
             let dist = to.length() / if d.made() { (d.now.tall / 1.7).max(1.0) } else { 1.0 };
             let behind = dist > 5.0 && to.dot(eye) < 0.0;
             let talks = part.as_ref().unwrap_or(&d.now).talk > 0.0;
-            let every = if *id == self.sitter || star.is_some() {
+            let every = if *id == self.sitter || *id == self.host || star.is_some() {
                 1
             } else if still {
                 // there may be a hundred of them on the shelves of one yard: they go on looking about them, and the further off the less
@@ -918,7 +928,7 @@ impl Cast {
                 let up = if (lie.is_some() || mill.is_some()) && !head { node.transform_vector3(Vec3::Y).normalize_or(Vec3::Y) } else { Vec3::Y };
                 let side = Vec3::new(-to.z, 0.0, to.x).normalize_or_zero() * if head { 0.3 } else { 0.75 * (d.now.tall / 1.7).max(1.0) };
                 let (high, mid) = (pos + up * tall * 0.97, pos + up * tall * 0.55 + d.vel * 0.15);
-                let open = self.bare || dist < 3.0 || *id == self.sitter || star.is_some() || perch.is_some() || cradle.is_some() || dist > 200.0 || fine("people: looked for", || [high, mid + side, mid - side, mid, pos + up * tall * 0.18].iter().any(|q| space::shows(&mut r, c, *q)));
+                let open = self.bare || dist < 3.0 || *id == self.sitter || *id == self.host || star.is_some() || perch.is_some() || cradle.is_some() || dist > 200.0 || fine("people: looked for", || [high, mid + side, mid - side, mid, pos + up * tall * 0.18].iter().any(|q| space::shows(&mut r, c, *q)));
                 if open && d.walled > 1 {
                     // (they are posed in this very picture, lit as they are now, and are no longer only a shadow)
                     d.age = 0;
@@ -1081,6 +1091,8 @@ impl Cast {
                 d.pieces.lit(&l);
             }
             let layer = if *id == self.sitter { 1 | 8 } else { 1 };
+            let own = *id == self.host;
+            rig.behind_their_eyes(own);
             rig.wash(crate::blaze::wash(&d.now.woe, d.now.reel.map(|r| Reel { t: r.t + (self.clock - d.at) as f32, ..r }).as_ref()));
             rig.layers(layer);
             // (it is a hundred heads on the shelves of a yard that would take too long; people one meets in the street never did)
@@ -1091,7 +1103,22 @@ impl Cast {
                 // (whoever is a few steps off can wait for their face a picture longer than whoever one stands before)
                 paints -= (fine("people: shown", || rig.show(close.then_some(pace))) && made) as i32 * if dist > 7.0 { 2 } else { 1 };
             }
-            rig.cast_shadow(if shade { ShadowCastingSetting::SHADOWS_ONLY } else if dist < if lie.is_some() { 12.0 } else { 32.0 } { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
+            rig.cast_shadow(if own { ShadowCastingSetting::OFF } else if shade { ShadowCastingSetting::SHADOWS_ONLY } else if dist < if lie.is_some() { 12.0 } else { 32.0 } { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
+            if own {
+                // (whoever looks down sees their own shadow, and it has a head like anybody's)
+                if self.shadow.as_ref().is_none_or(|s| s.0 != *id || s.1 != d.key) {
+                    if let Some((_, _, mut o)) = self.shadow.take() { o.queue_free(); }
+                    let mut t = NpcRig::new_alloc();
+                    t.bind_mut().twin(&rig);
+                    t.bind_mut().cast_shadow(ShadowCastingSetting::SHADOWS_ONLY);
+                    parent.add_child(&t);
+                    self.shadow = Some((*id, d.key, t));
+                }
+                if let (Some((_, _, t)), Some(a)) = (&mut self.shadow, rig.anim.as_ref()) {
+                    t.bind_mut().mimic(&a.frames);
+                    t.set_transform(rig.base().get_transform());
+                }
+            }
             // what is round the neck, if there are shoulders for it to rest on
             let iron = shackled.contains(id) && rig.anim.as_ref().is_some_and(|a| a.has_trunk());
             if iron != d.collar.is_some() {
@@ -1108,6 +1135,7 @@ impl Cast {
             if let (Some(c), Some(a)) = (&mut d.collar, rig.anim.as_ref()) {
                 let at = a.frames.0[B::Neck.i()] * Affine3A::from_translation(Vec3::Y * NECK * a.shape.neck_r);
                 c.set_transform(conv::xf(&at, 1.0 / 32.0));
+                c.set_visible(!own);
                 conv::layers(c, layer);
                 conv::lit(c, &d.lit);
             }
@@ -1168,6 +1196,10 @@ impl Cast {
                     d.bits[s].lit(&d.lit);
                 }
             }
+        }
+        // (nobody looks out of them any more, or they have no body just now)
+        if self.shadow.as_ref().is_some_and(|s| s.0 != self.host || self.dolls.get(&s.0).is_none_or(|d| d.hidden)) {
+            if let Some((_, _, mut o)) = self.shadow.take() { o.queue_free(); }
         }
     }
 
@@ -1417,6 +1449,6 @@ impl Cast {
     }
     /// Is there somebody who has them for themselves just now: whoever talks to them, whoever carries them, the small window?
     pub(crate) fn is_taken(&self, id: Id) -> bool {
-        self.sitter == id || self.scene.as_ref().is_some_and(|s| s.id == id) || self.borne.contains_key(&id) || self.palmed.is_some_and(|p| p.0 == id)
+        self.sitter == id || self.host == id || self.scene.as_ref().is_some_and(|s| s.id == id) || self.borne.contains_key(&id) || self.palmed.is_some_and(|p| p.0 == id)
     }
 }

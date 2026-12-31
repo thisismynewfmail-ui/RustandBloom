@@ -291,6 +291,8 @@ pub struct Live {
     // ---- speaking
     pub say: Option<Line>,
     pub chat: Option<Chat>,
+    /// somebody is speaking to them, or they to somebody, and one of the two has to find the words first: whom, and until when (`llm::agent::speech`)
+    pub listens: Option<(Id, f32)>,
     pub busy_with_you: bool,
     // ---- fighting
     pub cool: f32,
@@ -459,6 +461,7 @@ impl Live {
             face_wait: false,
             say: None,
             chat: None,
+            listens: None,
             busy_with_you: false,
             cool: 0.0,
             aim: 0.0,

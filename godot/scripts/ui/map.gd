@@ -1311,7 +1311,7 @@ func _turn_back() -> void:
 	if _arrive < 0.0 and world.travel_off():
 		going = {}
 		game.sound("soil_step", 0.6)
-		game.hud.toast("You think better of it, and turn round.", "word", "boots")
+		game.hud.toast("You think better of it, and turn round.", "word", "atlas")
 		_home()
 
 

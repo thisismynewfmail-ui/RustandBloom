@@ -218,6 +218,11 @@ impl Stage {
     /// Somebody who has the papers parts with it, to somebody who would have it, for so much or for nothing; and it hears of it.
     pub fn hands_over(&mut self, who: Id, id: Id, to: Id, price: f32) -> Result<(), String> {
         self.soc.hands_it_over(who, id, to, price)?;
+        self.goes_with_its_papers(id, price);
+        Ok(())
+    }
+    /// It has new papers, and is before somebody's eyes, or may be: it leaves off what it was about, and goes along.
+    pub(crate) fn goes_with_its_papers(&mut self, id: Id, price: f32) {
         self.refit(id);
         if let Some(a) = self.get_mut(id) {
             a.halt();
@@ -230,7 +235,6 @@ impl Stage {
             self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
         }
         self.set_out(id);
-        Ok(())
     }
 }
 

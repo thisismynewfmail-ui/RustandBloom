@@ -90,6 +90,8 @@ pub struct BloomWorld {
     heard: u64,
     pub news: Vec<Event>,
     pub play: crate::play::Play,
+    /// whose eyes the world is seen with, if they are not the player's own (`agents.rs`)
+    pub(crate) peep: crate::agents::Peep,
     pub last_aim: Option<VarDictionary>,
     /// and what stood on the compass and in the canister
     pub last_marks: Option<VarArray>,
@@ -129,6 +131,11 @@ struct Fresh {
     weather: Weather,
 }
 
+/// Where the folders of those are who have a model for a mind (`agent_npcs`), and the name of this world among them; nothing, if it is one that is never put away.
+fn minds_of(opts: &VarDictionary) -> Option<(String, String)> {
+    let named = |k: &str| opts.get(k).and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).filter(|s| !s.is_empty());
+    named("minds").zip(named("name"))
+}
 pub fn shader(path: &str) -> Gd<ShaderMaterial> {
     let mut m = ShaderMaterial::new_gd();
     if let Some(s) = ResourceLoader::singleton().load(path).and_then(|r| r.try_cast::<Shader>().ok()) {
@@ -253,7 +260,13 @@ impl BloomWorld {
         sky.bind_mut().set_ground(f.weather.picture(), true);
         terrain.bind_mut().whiten(f.weather.drifts(), true);
         self.weather = Some(f.weather);
-        if let Some(st) = stage.or_else(|| f.soc.map(|s| Stage::new(s, store))) {
+        let begun = |s| {
+            let mut st = Stage::new(s, store);
+            // (there may be somebody of that name and number in the drawer, from a world that was called the same: they are begun with anew)
+            if let Some((root, name)) = minds_of(&opts) { st.minds_at(root, &name); }
+            st
+        };
+        if let Some(st) = stage.or_else(|| f.soc.map(begun)) {
             self.clock = st.soc.clock;
             self.sim = Some(Sim::start(st));
             self.cast = Some(Cast::new());
@@ -434,7 +447,10 @@ impl BloomWorld {
         // (whoever sits in something is drawn where that is, so it goes first)
         lap("- carts", || self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false));
         // (and so is whoever sits in a till)
-        let one = self.sim.as_ref().map(|s| s.you.lock().clone()).unwrap_or_default();
+        let mut one = self.sim.as_ref().map(|s| s.you.lock().clone()).unwrap_or_default();
+        // (whoever looks out of somebody else is not there to be looked at)
+        let away = self.peep.view.who != 0;
+        one.here &= !away;
         let rain = self.play.sky.rain;
         self.heads.sitter = cast.sitter;
         lap("- heads and what they run", || self.heads.show(if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look), &one, night, rain, &cast, &mut me, &store, &mut self.air));
@@ -445,12 +461,12 @@ impl BloomWorld {
         lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
         lap("works: after people", || self.works.after(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
         lap("works: the sheet", || self.heads.floor.flush());
-        let shaken = self.works.shakes(self.play.eye);
+        let shaken = self.works.shakes(if away { conv::g3(cam) } else { self.play.eye });
         if shaken > 0.03 && !frozen { self.news.push(Event::Jolt { force: shaken * 3.0 }); }
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
         // (one's own: it is before the eye, a little to the right, and never in a wall)
-        if let (Some(no), false) = (self.play.lamp(), frozen) { cast.lamps.insert(no, self.play.eye + self.play.look * 0.34 + self.play.look.cross(glam::Vec3::Y).normalize_or_zero() * 0.22 - glam::Vec3::Y * 0.30); }
+        if let (Some(no), false) = (self.play.lamp(), frozen || away) { cast.lamps.insert(no, self.play.eye + self.play.look * 0.34 + self.play.look.cross(glam::Vec3::Y).normalize_or_zero() * 0.22 - glam::Vec3::Y * 0.30); }
         lap("- lanterns", || self.lanterns.show(dt, conv::g3(cam), night, &cast.lamps, &mut me));
         cast.lamps.clear();
         self.cast = Some(cast);
@@ -514,6 +530,8 @@ impl BloomWorld {
         self.clock = Clock::new(612, month);
         let clock = self.clock;
         let from = opts.get("load").and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string());
+        // (where the folders are of whoever has a model for a mind, and by what name this world goes among them. A world that is never put away has none)
+        let minds = minds_of(&opts);
         self.opts = opts;
         self.trouble.clear();
         *told.lock() = (String::new(), 0.0);
@@ -532,6 +550,9 @@ impl BloomWorld {
                 let store: Arc<Store> = Arc::default();
                 let mut st = k.open(land.clone(), store.clone())?;
                 st.soc.pace = pace;
+                if let Some((root, name)) = &minds {
+                    st.minds_at(root, name);
+                }
                 let mut weather = k.weather().unwrap_or_else(|| {
                     let mut w = Weather::new(&map);
                     w.spin_up(&st.soc.clock);
@@ -656,7 +677,11 @@ impl BloomWorld {
             if k.dir != dir {
                 *k = Keeper::new(dir);
             }
-            let mut c = save::copy(&sim.stage.lock(), &name, lore);
+            let mut c = {
+                let mut st = sim.stage.lock();
+                if let Some(root) = k.dir.parent().and_then(|p| p.parent()) { st.minds_are_kept(root.join("agent_npcs"), &name); }
+                save::copy(&st, &name, lore)
+            };
             c.weather = weather;
             k.write(&c)
         }));

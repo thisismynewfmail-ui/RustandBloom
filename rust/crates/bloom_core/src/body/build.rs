@@ -290,7 +290,7 @@ pub fn build(p: &PersonLook) -> PersonMesh {
     }
     for slot in [Slot::Waist, Slot::Neck, Slot::Back] {
         if let Some(g) = p.outfit.get(slot) {
-            extra(&mut b, &cx, g.def().cut.extra, Layer::Skin, 0.9 * k, true);
+            extra(&mut b, &cx, g.def().cut.extra, Layer::Skin, 0.9 * k, true, &gone);
         }
     }
     if let Some(g) = p.outfit.get(Slot::Hat) {
@@ -458,7 +458,7 @@ pub(crate) fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn 
             if q.extra.uniform() {
                 super::gown::fittings(b, cx, l, t, gone, q.extra);
             }
-            extra(b, cx, q.extra, l, t, d.slot != Slot::OuterBottom || !matches!(q.extra, Extra::Belt) || o.get(Slot::OuterTop).is_none_or(|x| x.def().cut.hem < 12.5));
+            extra(b, cx, q.extra, l, t, d.slot != Slot::OuterBottom || !matches!(q.extra, Extra::Belt) || o.get(Slot::OuterTop).is_none_or(|x| x.def().cut.hem < 12.5), gone);
         }
         Slot::FeetOuter if d.form == Form::Court => super::gown::court(b, cx, l, t, gone),
         Slot::FeetOuter => shoes(b, cx, g, l, t, gone),
@@ -608,7 +608,7 @@ pub(super) fn band(b: &mut Builder, cx: &Ctx, r0: f32, r1: f32, t: f32, sw: Vec2
     }
 }
 
-pub(crate) fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool) {
+pub(crate) fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool, gone: &dyn Fn(B) -> bool) {
     let s = cx.s;
     let k = s.s;
     if !show {
@@ -677,7 +677,8 @@ pub(crate) fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show:
         }
         Extra::Pads => {
             for side in [1.0f32, -1.0] {
-                let u = B::arm(side)[1];
+                // (where there is no arm they lie on the shoulder still, and go with that)
+                let u = if gone(B::arm(side)[1]) { B::Chest } else { B::arm(side)[1] };
                 let c = Vec3::new(side * (s.arm_at(side).x + 0.5 * k), s.shoulder - 0.4 * k, 0.0);
                 b.cut(c, Vec3::new(5.0, 2.6, 5.6) * k, Quat::from_rotation_z(side * -0.22), Vec2::new(1.12, 1.08), Sw::Metal.uv(l), WHITE, &|_| W::one(u));
                 b.cut(c + Vec3::new(side * 0.3, -1.9, 0.0) * k, Vec3::new(4.6, 1.7, 5.2) * k, Quat::from_rotation_z(side * -0.12), Vec2::new(1.08, 1.05), Sw::Main.uv(l), [226; 4], &|_| W::one(u));
@@ -751,7 +752,13 @@ pub(crate) fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show:
             for side in [1.0f32, -1.0] {
                 let [th, sh, ..] = B::leg(side);
                 let (q, g) = (s.leg(side, 7.0), s.leg_at(side));
+                if gone(th) {
+                    continue;
+                }
                 b.cut(Vec3::new(q.cx + side * (q.hw + t + 0.35 * k), (g.hip + g.knee) * 0.5, 0.0), Vec3::new(0.35, (g.hip - g.knee) / k * 0.7, 0.5) * k, Quat::IDENTITY, Vec2::ONE, Sw::Glow.uv(l), WHITE, &|_| W::one(th));
+                if gone(sh) {
+                    continue;
+                }
                 let q = s.leg(side, 18.0);
                 b.cut(Vec3::new(q.cx + side * (q.hw + t + 0.45 * k), g.sole + (g.knee - g.sole + g.ankle) * 0.55, 0.2 * k), Vec3::new(0.35, (g.knee - g.sole - g.ankle) / k * 0.5, 0.5) * k, Quat::IDENTITY, Vec2::ONE, Sw::Glow.uv(l), WHITE, &|_| W::one(sh));
             }
@@ -857,8 +864,11 @@ pub(crate) fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
     let k = s.head_h / 13.0;
     let d = g.def();
     let w = |_: Vec3| W::one(B::Head);
-    let at = |x: f32, y: f32, z: f32| Vec3::new(x * k, s.chin + y * k, (z - 0.35) * k);
-    let sz = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * k;
+    // (most heads are as wide and as deep as they are high. Whoever has another sort of head has their hats made for it)
+    let fit = |x: f32| { let q = x / s.head_h; if (0.94..1.07).contains(&q) { 1.0 } else { q.clamp(0.72, 1.7) } };
+    let (wide, deep) = (fit(s.head_w), fit(s.head_d));
+    let at = |x: f32, y: f32, z: f32| Vec3::new(x * wide * k, s.chin + y * k, (z * deep - 0.35) * k);
+    let sz = |x: f32, y: f32, z: f32| Vec3::new(x * wide, y, z * deep) * k;
     let (a, a_d, a_l, sec, met) = (Sw::Main.hat(), Sw::MainDark.hat(), Sw::MainLight.hat(), Sw::Second.hat(), Sw::Metal.hat());
     let id = Quat::IDENTITY;
     // a shell hugging the skull down to `r`
@@ -874,49 +884,49 @@ pub(crate) fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
     match d.form {
         Form::Cap => {
             shell(b, 3.4, 1.0, a, None);
-            b.slab(at(0.0, 10.2, -9.4), sz(10.5, 0.7, 5.6), Quat::from_rotation_x(0.16), Vec2::ONE, sec, WHITE, &w);
+            b.tiled(at(0.0, 10.2, -9.4), sz(10.5, 0.7, 5.6), Quat::from_rotation_x(0.16), Vec2::ONE, sec, WHITE, &w);
         }
         Form::Beanie => {
             shell(b, 4.4, 1.15, a, None);
             shell(b, 0.8, 1.5, a_l, None);
-            b.slab(at(0.0, 15.6, 0.0), sz(3.0, 2.8, 3.0), Quat::from_rotation_y(0.6), Vec2::ONE, sec, WHITE, &w);
+            b.tiled(at(0.0, 15.6, 0.0), sz(3.0, 2.8, 3.0), Quat::from_rotation_y(0.6), Vec2::ONE, sec, WHITE, &w);
         }
         Form::WideBrim | Form::Straw | Form::Fedora => {
             let (bw, h) = if d.form == Form::Fedora { (18.5, 4.8) } else { (24.0, 4.2) };
-            b.slab(at(0.0, 13.0 + h * 0.5 - 1.0, 0.0), sz(13.6, h, 13.6), id, Vec2::splat(1.06), a, WHITE, &w);
-            b.slab(at(0.0, 12.4, 0.0), sz(14.3, 1.3, 14.3), id, Vec2::ONE, sec, WHITE, &w);
-            b.slab(at(0.0, 11.6, 0.0), sz(bw, 0.8, bw), id, Vec2::ONE, a_l, WHITE, &w);
-            b.slab(at(0.0, 11.6, 0.0), sz(bw, 0.8, bw), Quat::from_rotation_y(0.785), Vec2::ONE, a, [238; 4], &w);
+            b.tiled(at(0.0, 13.0 + h * 0.5 - 1.0, 0.0), sz(13.6, h, 13.6), id, Vec2::splat(1.06), a, WHITE, &w);
+            b.tiled(at(0.0, 12.4, 0.0), sz(14.3, 1.3, 14.3), id, Vec2::ONE, sec, WHITE, &w);
+            b.tiled(at(0.0, 11.6, 0.0), sz(bw, 0.8, bw), id, Vec2::ONE, a_l, WHITE, &w);
+            b.tiled(at(0.0, 11.6, 0.0), sz(bw, 0.8, bw), Quat::from_rotation_y(0.785), Vec2::ONE, a, [238; 4], &w);
         }
         Form::TopHat => {
-            b.slab(at(0.0, 16.6, 0.0), sz(13.6, 9.0, 13.6), id, Vec2::splat(0.95), a, WHITE, &w);
-            b.slab(at(0.0, 13.0, 0.0), sz(14.2, 1.8, 14.2), id, Vec2::ONE, sec, WHITE, &w);
-            b.slab(at(0.0, 11.9, 0.0), sz(17.6, 0.8, 17.6), id, Vec2::ONE, a_d, WHITE, &w);
+            b.tiled(at(0.0, 16.6, 0.0), sz(13.6, 9.0, 13.6), id, Vec2::splat(0.95), a, WHITE, &w);
+            b.tiled(at(0.0, 13.0, 0.0), sz(14.2, 1.8, 14.2), id, Vec2::ONE, sec, WHITE, &w);
+            b.tiled(at(0.0, 11.9, 0.0), sz(17.6, 0.8, 17.6), id, Vec2::ONE, a_d, WHITE, &w);
         }
         Form::Helmet => {
             shell(b, 3.6, 1.1, met, None);
-            b.slab(at(0.0, 9.7, 0.0), sz(19.0, 0.8, 19.0), id, Vec2::ONE, met, [226; 4], &w);
+            b.tiled(at(0.0, 9.7, 0.0), sz(19.0, 0.8, 19.0), id, Vec2::ONE, met, [226; 4], &w);
             b.cut(at(0.0, 13.9, 0.0), sz(1.2, 1.2, 14.0), id, Vec2::ONE, Sw::MetalLight.hat(), WHITE, &w);
         }
         Form::Hard => {
             shell(b, 3.8, 1.2, a, None);
-            b.slab(at(0.0, 9.4, -7.9), sz(14.0, 0.8, 4.0), Quat::from_rotation_x(0.1), Vec2::ONE, a_d, WHITE, &w);
+            b.tiled(at(0.0, 9.4, -7.9), sz(14.0, 0.8, 4.0), Quat::from_rotation_x(0.1), Vec2::ONE, a_d, WHITE, &w);
             b.cut(at(0.0, 12.0, -8.3), sz(3.4, 3.2, 1.8), id, Vec2::ONE, Sw::Black.hat(), WHITE, &w);
             b.cut(at(0.0, 12.0, -9.3), sz(2.4, 2.2, 0.4), id, Vec2::ONE, Sw::Glow.hat(), WHITE, &w);
         }
         Form::Kabuto => {
             shell(b, 3.8, 1.2, a, None);
             for q in [1.0f32, -1.0] {
-                b.slab(at(8.2 * q, 7.6, 1.4), sz(1.0, 6.0, 9.0), Quat::from_rotation_z(0.38 * q), Vec2::new(1.0, 1.15), a_d, WHITE, &w);
+                b.tiled(at(8.2 * q, 7.6, 1.4), sz(1.0, 6.0, 9.0), Quat::from_rotation_z(0.38 * q), Vec2::new(1.0, 1.15), a_d, WHITE, &w);
                 b.cut(at(3.0 * q, 16.2, -7.6), sz(1.3, 6.4, 0.8), Quat::from_rotation_z(-0.5 * q), Vec2::ONE, Sw::MetalLight.hat(), WHITE, &w);
             }
-            b.slab(at(0.0, 7.0, 8.4), sz(13.0, 7.0, 1.0), Quat::from_rotation_x(-0.35), Vec2::ONE, a_d, WHITE, &w);
+            b.tiled(at(0.0, 7.0, 8.4), sz(13.0, 7.0, 1.0), Quat::from_rotation_x(-0.35), Vec2::ONE, a_d, WHITE, &w);
         }
         Form::Beret => {
             // a band round the head, and the rest of it pulled over to one side
-            b.slab(at(0.0, 12.9, 0.0), sz(15.2, 1.5, 15.2), Quat::from_rotation_z(-0.07), Vec2::ONE, a_d, WHITE, &w);
-            b.slab(at(1.3, 14.5, 0.3), sz(17.4, 2.4, 16.6), Quat::from_rotation_z(-0.13), Vec2::splat(0.84), a, WHITE, &w);
-            b.slab(at(1.7, 16.0, 0.3), sz(1.0, 1.2, 1.0), id, Vec2::ONE, a_d, WHITE, &w);
+            b.tiled(at(0.0, 12.9, 0.0), sz(15.2, 1.5, 15.2), Quat::from_rotation_z(-0.07), Vec2::ONE, a_d, WHITE, &w);
+            b.tiled(at(1.3, 14.5, 0.3), sz(17.4, 2.4, 16.6), Quat::from_rotation_z(-0.13), Vec2::splat(0.84), a, WHITE, &w);
+            b.tiled(at(1.7, 16.0, 0.3), sz(1.0, 1.2, 1.0), id, Vec2::ONE, a_d, WHITE, &w);
         }
         Form::Bonnet | Form::Coif | Form::HoodUp => {
             let keep = |i: usize, r: f32| i > 1 || r < 1.6;
@@ -928,15 +938,15 @@ pub(crate) fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
                 let h = if i % 3 == 0 { 3.6 } else { 2.2 };
                 b.cut(at(t.sin() * 7.0, 11.4 + h * 0.5, -t.cos() * 7.0), sz(3.9, h, 0.7), Quat::from_rotation_y(-t), Vec2::ONE, Sw::MetalLight.hat(), if i % 2 == 0 { WHITE } else { [230; 4] }, &w);
             }
-            b.slab(at(0.0, 13.2, -7.6), sz(1.4, 1.4, 0.7), Quat::from_rotation_z(0.785), Vec2::ONE, sec, WHITE, &w);
+            b.tiled(at(0.0, 13.2, -7.6), sz(1.4, 1.4, 0.7), Quat::from_rotation_z(0.785), Vec2::ONE, sec, WHITE, &w);
         }
         Form::Lobes => super::gown::lobes(b, s, a, a_d),
         Form::Folded => super::gown::folded(b, s, a, a_d),
         Form::Headset => {
-            b.slab(at(0.0, 14.2, 0.0), sz(15.6, 0.9, 2.0), id, Vec2::ONE, a, WHITE, &w);
+            b.tiled(at(0.0, 14.2, 0.0), sz(15.6, 0.9, 2.0), id, Vec2::ONE, a, WHITE, &w);
             for q in [1.0f32, -1.0] {
-                b.slab(at(7.9 * q, 9.6, 0.0), sz(0.9, 9.4, 2.0), id, Vec2::ONE, a, WHITE, &w);
-                b.slab(at(8.2 * q, 5.8, 0.2), sz(2.0, 4.2, 4.2), id, Vec2::ONE, a_d, WHITE, &w);
+                b.tiled(at(7.9 * q, 9.6, 0.0), sz(0.9, 9.4, 2.0), id, Vec2::ONE, a, WHITE, &w);
+                b.tiled(at(8.2 * q, 5.8, 0.2), sz(2.0, 4.2, 4.2), id, Vec2::ONE, a_d, WHITE, &w);
                 b.cut(at(9.3 * q, 5.8, 0.2), sz(0.4, 2.4, 2.4), id, Vec2::ONE, Sw::Glow.hat(), WHITE, &w);
             }
         }

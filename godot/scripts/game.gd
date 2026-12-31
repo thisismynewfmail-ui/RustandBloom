@@ -3,11 +3,11 @@ extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
 ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
-const EDITION := "bloom-bridge-1186df3b"
+const EDITION := "bloom-bridge-fb45996a"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
-	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
+	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "eyes": "res://scripts/ui/eyes.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
 	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "another": "res://scripts/ui/another.gd",
 	"works_desk": "res://scripts/ui/works_desk.gd", "works_intake": "res://scripts/ui/works_intake.gd", "works_store": "res://scripts/ui/works_store.gd", "works_tally": "res://scripts/ui/works_tally.gd",
 }
@@ -36,6 +36,8 @@ var _warned := -60000
 var _marks := []
 var _marks_t := 0.0
 var _ails := {}  # what the picture shows of the body's troubles
+var troubles := {}  # whose those are, if one looks out of somebody else (`ui/eyes.gd`)
+var wants := 0  # how much of the country is still being made
 ## what is drawn, and whether that is more than this machine can keep up with
 var smooth: Node = preload("res://scripts/smooth.gd").new()
 
@@ -233,6 +235,7 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 	move_child(world, 0)
 	opts["view"] = opts.get("view", int(Prefs.v["view"]))
 	opts["pace"] = 1440.0 / (maxf(Prefs.v["day"], 1.0) * 60.0)
+	opts["minds"] = ProjectSettings.globalize_path(Worlds.MINDS)
 	world.begin(opts)
 	making = true
 
@@ -362,13 +365,14 @@ func _process(dt: float) -> void:
 			else:
 				hud.toast(s, "warn")
 	BlackBox.beat(dt, _where)
-	world.frame(dt, player.cam.global_position)
+	wants = world.frame(dt, player.cam.global_position)
 	fx.take(world.happenings())
 	_senses(dt)
 	_mind_t -= dt
 	if _mind_t <= 0.0:
 		_mind_t = 1.0
-		if Prefs.v["llm_on"] or Prefs.v["llm_all"]:
+		# (or it may be somebody's mind, whatever the settings say about everybody else)
+		if Prefs.v["llm_on"] or Prefs.v["llm_all"] or world.true_minds().any(func(m): return m["on"]):
 			var t: String = world.mind_state().get("trouble", "")
 			if t != "":
 				hud.toast("The language model is silent, so people speak for themselves. %s" % t, "warn")
@@ -382,7 +386,7 @@ func _process(dt: float) -> void:
 
 ## The body's troubles, laid over the picture.
 func _senses(dt: float) -> void:
-	var me := hud.me
+	var me := hud.me if troubles.is_empty() else troubles
 	if me.is_empty():
 		return
 	var m: ShaderMaterial = senses.material
@@ -405,6 +409,19 @@ func _senses(dt: float) -> void:
 			m.set_shader_parameter(k, v)
 	# (it wants a copy of the whole picture, and smaller ones of that: not for somebody who is well)
 	senses.visible = worst > 0.004
+
+
+## See the world with somebody else's eyes, for as long as one likes. (F6 there, and one is back.)
+func look_out_of(id: int) -> bool:
+	var e: String = world.look_out_of(id)
+	if e != "":
+		hud.toast(e, "warn")
+		sound("tick", 0.4)
+		return false
+	var from := player.cam.global_transform
+	shut_all()
+	open("eyes", {"id": id, "from": from})
+	return true
 
 
 ## Tell the world what the settings page wants of it.

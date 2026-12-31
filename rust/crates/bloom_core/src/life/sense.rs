@@ -764,6 +764,11 @@ impl Stage {
     pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
         if self.has_other_words(a.id, t) { return; }
         let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
+        // (whoever has a model for a mind has words of their own for whatever does not get out of one before one has thought. A cry does, and so does what goes
+        // over a counter: that is said as it is always said)
+        if !matches!(t, Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain | Topic::Yield | Topic::Blood | Topic::Raiders | Topic::Price(..) | Topic::Bell | Topic::Shutting(_) | Topic::Report(_) | Topic::Arms(..) | Topic::Droid(..)) && self.finds_the_words(a.id, to, &text) {
+            return;
+        }
         let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, Topic::Arms(k, _) => say::loud(*k), Topic::Droid(k, _) => clockwork::loud(*k), _ => 0.5 };
         self.speak(a, to, text, loud);
         if let Topic::Arms(k, x) = t {
@@ -779,6 +784,7 @@ impl Stage {
             let now = self.soc.clock.t;
             self.soc.p_mut(a.id).keep_word(now, Voice::Them, text.clone());
         }
+        self.words_pass(a.id, to, &text, loud, Some(a.pos), crate::llm::agent::Via::Aloud);
         self.events.push(Event::Say { who: a.id, to, text, secs, loud });
         if loud > 0.8 {
             self.noises.push(Noise { at: a.pos, loud: 14.0, by: a.id, dire: false, plea: Plea::None });
@@ -811,8 +817,17 @@ impl Stage {
                     self.parting(a, c.with, c.secs);
                     return;
                 }
-                if c.last.is_none() && (a.pos - self.you.pos).length() < 15.0 {
-                    self.brain.overhear(a.id, c.with);
+                if c.last.is_none() {
+                    let own = self.brain.agents.on(a.id) || self.brain.agents.on(c.with);
+                    if own || (a.pos - self.you.pos).length() < 15.0 {
+                        self.brain.overhear(a.id, c.with);
+                    }
+                    // (what somebody says who has a model for a mind is worth waiting for, a little)
+                    if own && c.secs < 14.0 && !self.brain.scripts.contains_key(&(a.id, c.with)) && self.brain.is_finding_out(a.id, c.with) {
+                        c.next = 0.4;
+                        a.chat = Some(c);
+                        return;
+                    }
                 }
                 if let Some((who, words)) = self.brain.scripts.get_mut(&(a.id, c.with)).and_then(|v| v.pop_front()) {
                     let n = words.chars().count();

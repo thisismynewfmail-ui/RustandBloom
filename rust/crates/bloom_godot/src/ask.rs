@@ -157,9 +157,10 @@ impl BloomWorld {
     fn player_yaw(&self) -> f32 {
         self.stage(|st| st.soc.p(PLAYER).yaw).unwrap_or(0.0)
     }
+    /// Where one stands; or, looking out of somebody else, where they do.
     #[func]
     fn player_spot(&self) -> Vector3 {
-        conv::v3(self.play.pos)
+        conv::v3(self.seen_from().map_or(self.play.pos, |v| v.pos))
     }
     /// Take up the player's life where it was left.
     #[func]

@@ -74,6 +74,15 @@ const PAGES := [
 		["press", "The scrap works", "At the Intake one gives somebody up: for money, for a new one, for a fortnight. Keep your half of the ticket. In the Store everything has a number on it, and everything came through that door."],
 		["cog", "Below the street", "It goes down a long way, and every machine has a desk. {use} it, and you have the levers: what is done, how slowly, and the red one, which stops the floor. Whoever is in it can see who pulls. In the counting-house one asks where somebody is; and it is told, when the wall has turned."],
 	]],
+	["Minds", "cog", [
+		["cog", "By their own wits", "Everybody here lives by wits of their own, and all of this goes on without a language model. If you have one (Settings, Model) it can find the words for people. And for whomever you choose, one at a time, it can be their whole mind."],
+		["lens", "True LLM Mode", "Open the overseer's view with {admin}, choose somebody, and press it. From then on it decides what they do, plans over days, thinks twice about what cannot be taken back, remembers, hires, buys, sells, writes and speaks for them, out of all that the world knows of them. It is off for everybody to begin with."],
+		["focus", "Behind their eyes", "Background / idle, beside it, puts you behind their eyes for as long as you like, wherever they go or are taken. Your own body stays where it stood, and nothing befalls it. {admin} brings you back."],
+		["news", "What goes on in there", "There, {mind} opens the glass: what they need and feel, wear and carry; what they think, plan and remember; whom they see and what they make of them; the way they mean to go; and every word that was said."],
+		["tome", "What they keep", "Whoever has ever had it on has a folder in agent_npcs, beside your worlds: who they are, what they remember, every word and every thought. Switched off, they keep it, and know it still when it is switched on again."],
+		["hourglass", "If nobody answers", "While the model is slow, or gone, they live by their own wits like everybody else, and are asked again later. Nothing waits for it."],
+		["heartbreak", "When it is over", "They can die like anybody. The glass says of what, what they said last, and what they had still wanted."],
+	]],
 	["Dangers", "poison", [
 		["omen", "The Husbandry", "Machines. They come between nine in the evening and half past four, and take whoever is out of doors. If the crickets stop, or something large passes overhead without a sound, go inside."],
 		["cuffs", "If one has you", "Press {jump} or {attack}, again and again, until it lets go. Or hang quite still and look at one spot: it may lose count of you. If it carries you off you wake in a pen, without weapons and tools, and have to find your own way out."],
@@ -97,7 +106,7 @@ func begin(o: Dictionary) -> void:
 func paint() -> void:
 	var q := sheet(middle(1180, 690), "Handbook", "doc", "lamp_green")
 	for i in PAGES.size():
-		var r := Rect2(q.position.x, q.position.y + i * 58.0, 196, 50)
+		var r := Rect2(q.position.x, q.position.y + i * 52.0, 196, 46)
 		button("page%d" % i, r, PAGES[i][0], func(): page = i, {"on": i == page, "left": true, "size": 16, "emblem": PAGES[i][1]})
 	para(Vector2(q.position.x + 2.0, q.end.y - 92.0), "Every key can be changed: %s, Settings, Keys." % Prefs.hint("menu"), 190.0, 14, UI.DIM)
 	var z := Rect2(q.position + Vector2(214, 0), q.size - Vector2(214, 0))

@@ -116,6 +116,8 @@ impl Sim {
                     // (somebody may look about in it all the same, and before a world is entered it stands still as well)
                     let mut st = self.stage.lock();
                     st.you.pos = self.you.lock().pos;
+                    // (or wherever they are whose eyes it is seen with)
+                    st.ride_along(0.0);
                     st.new_ground();
                 }
                 std::thread::sleep(Duration::from_millis(8));
