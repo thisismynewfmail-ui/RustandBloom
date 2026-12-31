@@ -196,124 +196,7 @@ pub fn build(p: &PersonLook) -> PersonMesh {
     if let Some(f) = &p.droid {
         return crate::droid::form::build(p, f);
     }
-    return super::folk::build(p);
-    #[allow(unreachable_code)]
-    let mut s = Shape::new(&p.pheno, &p.cond);
-    s.drape = Drape::of(|x| p.shown(x), &s);
-    let rest = Rest::new(&s);
-    let cx = Ctx { s: &s, rest: &rest };
-    let k = s.s;
-    let mut b = Builder::default();
-    let mut f = Builder::default();
-    let gone = |x: B| p.severed.iter().any(|c| descends(x, *c));
-
-    // --- skin --------------------------------------------------------------
-    let skin = Layer::Skin;
-    let zero = |_: f32| 0.0;
-    b.loft(&rows(0.0, 20.0, 1.0), &|r| cx.under(s.torso(r)), &zero, &|_, v| cx.w_torso(v), skin.uv(paint::TORSO), None);
-    b.cap(&s.torso(0.0), 0.0, true, W::one(B::Chest), Sw::Main.uv(skin), Vec2::splat(6.0));
-    b.cap(&cx.under(s.torso(20.0)), 0.0, false, W::one(B::Pelvis), Sw::Second.uv(skin), Vec2::splat(6.0));
-    b.loft(&rows(0.0, 4.0, 1.0), &|r| s.neck(r), &zero, &|r, _| W::mix(B::Neck, B::Chest, (r - 2.0) / 2.0), skin.uv(paint::NECK), None);
-    for sd in [1i8, -1] {
-        let side = side_of(sd);
-        let [_, _, _, hand, fing, thumb] = B::arm(side);
-        let [_, _, foot, _] = B::leg(side);
-        if !gone(B::arm(side)[1]) {
-            let end = if gone(B::arm(side)[2]) { 9.5 } else { 20.0 };
-            b.loft(&rows(0.0, end, 1.0), &|r| s.arm(side, r), &zero, &|r, _| cx.w_arm(side, r), skin.uv(paint::unwrap(Part::Arm(sd))), None);
-            b.cap(&s.arm(side, 0.0), 0.0, true, cx.w_arm(side, 0.0), Sw::MainLight.uv(skin), Vec2::splat(4.0));
-            if end < 20.0 || gone(hand) {
-                b.cap(&s.arm(side, end), 0.0, false, cx.w_arm(side, end), Sw::Red.uv(skin), Vec2::splat(4.0));
-            }
-        }
-        if !gone(hand) {
-            hand_mesh(&mut b, &cx, sd, [hand, fing, thumb], skin, 0.0);
-        }
-        if !gone(B::leg(side)[0]) {
-            let end = if gone(B::leg(side)[1]) { 12.5 } else { 26.0 };
-            b.loft(&rows(0.0, end, 1.0), &|r| cx.under_leg(side, r), &zero, &|r, _| cx.w_leg(side, r), skin.uv(paint::unwrap(Part::Leg(sd))), None);
-            if end < 26.0 || gone(foot) {
-                b.cap(&s.leg(side, end), 0.0, false, cx.w_leg(side, end), Sw::Red.uv(skin), Vec2::splat(5.0));
-            }
-        }
-        if !gone(foot) {
-            b.loft(&rows(0.0, 4.0, 1.0), &|r| cx.foot(side, r), &zero, &|_, v| cx.w_foot(side, v), skin.uv(paint::unwrap(Part::Foot(sd))), None);
-        }
-    }
-
-    // --- head --------------------------------------------------------------
-    let hw = |_: f32, _: Vec3| W::one(B::Head);
-    let headrows = rows(0.0, 13.0, 1.0);
-    b.loft(&headrows, &|r| s.head(r), &zero, &hw, skin.uv(paint::HEAD), Some(&|i, _| i > 1));
-    let uvs = |q: (i32, i32)| Vec2::new(q.0 as f32, q.1 as f32);
-    b.cap(&s.head(0.0), 0.0, true, W::one(B::Head), uvs(paint::HEAD_TOP), Vec2::splat(13.0));
-    b.cap(&s.head(13.0), 0.0, false, W::one(B::Head), uvs(paint::HEAD_BOT), Vec2::splat(13.0));
-    // the front plane carries the live face texture
-    for w in headrows.windows(2) {
-        let (a, c) = (s.head(w[0]).ring(0.0), s.head(w[1]).ring(0.0));
-        let m = |q: Vec3, u: f32, r: f32| V { p: q, uv: Vec2::new(u * FACE as f32, r / 13.0 * FACE as f32), w: W::one(B::Head), c: WHITE };
-        for (i, u0, u1) in [(0usize, 0.0, 0.5), (1, 0.5, 1.0)] {
-            f.quad(m(a[i], u0, w[0]), m(c[i], u0, w[1]), m(c[i + 1], u1, w[1]), m(a[i + 1], u1, w[0]));
-        }
-    }
-    let hk = s.head_h / 13.0;
-    use hair::Back as Bk;
-    let ears = matches!(p.hair.back, Bk::Pixie | Bk::Short | Bk::Shaved | Bk::Bald | Bk::Topknot | Bk::Mohawk | Bk::Bun);
-    for side in [1.0f32, -1.0].into_iter().filter(|_| ears) {
-        let e = (1.0 + 0.12 * p.pheno.ear) * hk;
-        b.slab(
-            Vec3::new(side * (s.head_w * 0.5 + 0.35 * e), s.chin + 5.6 * hk, 0.6 * hk),
-            Vec3::new(0.8 * e, 2.7 * e, 1.8 * e),
-            Quat::from_rotation_y(side * 0.25),
-            Vec2::splat(0.8),
-            Sw::Main.uv(skin),
-            WHITE,
-            &|_| W::one(B::Head),
-        );
-    }
-
-    // --- hair --------------------------------------------------------------
-    let hat = p.outfit.get(Slot::Hat).map(|g| g.def().form);
-    hair::build(&mut b, &s, &p.hair, p.pheno.curl, hat);
-
-    // --- clothes -----------------------------------------------------------
-    for (slot, layer) in [
-        (Slot::OuterBottom, Layer::Bottom),
-        (Slot::OuterTop, Layer::Top),
-        (Slot::FeetOuter, Layer::Over),
-        (Slot::Hands, Layer::Over),
-        (Slot::Jacket, Layer::Over),
-    ] {
-        if let Some(g) = p.shown(slot) {
-            wear(&mut b, &cx, g, layer, &gone, &p.outfit);
-        }
-    }
-    if let Some(g) = &p.guise {
-        second_skin(&mut b, &cx, g, &gone);
-    }
-    for slot in [Slot::Waist, Slot::Neck, Slot::Back] {
-        if let Some(g) = p.outfit.get(slot) {
-            extra(&mut b, &cx, g.def().cut.extra, Layer::Skin, 0.9 * k, true, &gone);
-        }
-    }
-    if let Some(g) = p.outfit.get(Slot::Hat) {
-        hat_mesh(&mut b, &s, g);
-    }
-    if let Some(g) = p.outfit.get(Slot::Face) {
-        face_wear(&mut b, &s, g);
-    }
-
-    let atlas = atlas(p, &s);
-    let tex = Vec2::splat(ATLAS as f32);
-    let scale = 1.0 / PX;
-    PersonMesh {
-        body: b.finish(38.0, scale, tex),
-        face: f.finish(38.0, scale, Vec2::splat(FACE as f32)),
-        atlas,
-        look: face_look(p),
-        rest,
-        shape: s,
-    }
+    super::folk::build(p)
 }
 
 pub fn descends(mut x: B, anc: B) -> bool {
@@ -1119,51 +1002,62 @@ fn stamp(b: &mut Brush, m: &Mark) {
 /// One wound on one layer: paints round the part and never off the end of it, and only where there is something to
 /// paint.
 struct Brush<'a> {
-    c: &'a mut Canvas,
-    x0: i32,
-    y0: i32,
+    on: Paper<'a>,
     w: i32,
     h: i32,
     cloth: bool,
-    /// how many squares of the painting go to one of the body's, each way: the face is painted finer than the rest
-    fine: i32,
 }
+/// What it is painted on.
+enum Paper<'a> {
+    /// a picture in the layout that wounds are written down in: where the part begins there
+    Sheet { c: &'a mut Canvas, x0: i32, y0: i32 },
+    /// somebody who has a layout of their own, and is told of it: which column and row, and what goes there; or nothing, for a hole (`folk::gore`)
+    Told(&'a mut Told<'a>),
+}
+pub(super) type Told<'a> = dyn FnMut(i32, i32, Option<(Rgb, f32)>) + 'a;
 impl<'a> Brush<'a> {
     fn on(c: &'a mut Canvas, l: Layer, m: &Mark) -> Brush<'a> {
         let part = PART_LIST[m.part as usize % PART_LIST.len()];
         let (u, (ox, oy)) = (paint::unwrap(part), l.at());
-        Brush { c, x0: ox + u.x as i32, y0: oy + u.y as i32, w: u.width() as i32, h: paint::rows_of(part), cloth: l != Layer::Skin, fine: 1 }
+        Brush { on: Paper::Sheet { c, x0: ox + u.x as i32, y0: oy + u.y as i32 }, w: u.width() as i32, h: paint::rows_of(part), cloth: l != Layer::Skin }
     }
     fn at(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+        let Paper::Sheet { c, x0, y0 } = &self.on else { return None };
         if y < 0 || y >= self.h {
             return None;
         }
-        let x = x.rem_euclid(self.w);
-        if self.fine > 1 && x >= paint::HEAD.front as i32 {
-            return None;
+        let (px, py) = (x0 + x.rem_euclid(self.w), y0 + y);
+        (c.get(px, py)[3] > 0).then_some((px, py))
+    }
+    fn tell(&mut self, x: i32, y: i32, what: Option<(Rgb, f32)>) {
+        if let (Paper::Told(f), 0..) = (&mut self.on, y) {
+            if y < self.h { f(x.rem_euclid(self.w), y, what) }
         }
-        let (px, py) = (self.x0 + x * self.fine, self.y0 + y * self.fine);
-        (self.c.get(px, py)[3] > 0).then_some((px, py))
     }
     fn soak(&mut self, x: i32, y: i32, col: Rgb, a: f32) {
-        if let Some((x, y)) = self.at(x, y) {
-            for i in 0..self.fine * self.fine {
-                self.c.over(x + i % self.fine, y + i / self.fine, col, a);
-            }
+        let at = self.at(x, y);
+        if let (Paper::Sheet { c, .. }, Some((x, y))) = (&mut self.on, at) {
+            c.over(x, y, col, a);
         }
+        self.tell(x, y, Some((col, a)));
     }
     /// Through cloth. Skin has no holes in it, only what is painted there.
     fn hole(&mut self, x: i32, y: i32) {
-        if let Some((x, y)) = self.at(x, y).filter(|_| self.cloth) {
-            self.c.put(x, y, [0; 4]);
+        if !self.cloth {
+            return;
         }
+        let at = self.at(x, y);
+        if let (Paper::Sheet { c, .. }, Some((x, y))) = (&mut self.on, at) {
+            c.put(x, y, [0; 4]);
+        }
+        self.tell(x, y, None);
     }
 }
 
-/// A wound on the front of the head, where the living face is painted and not the skin of the body.
-pub fn on_face(c: &mut Canvas, m: &Mark) {
-    let fine = super::face::FACE / paint::HEAD.front as i32;
-    stamp(&mut Brush { c, x0: 0, y0: 0, w: paint::HEAD.width() as i32, h: paint::rows_of(Part::Head), cloth: false, fine }, m);
+/// A wound on whoever has a layout of their own: they are told where it goes, in the one it is written down in. `cloth`: it went through what was worn there.
+pub(super) fn told<'a>(m: &Mark, cloth: bool, f: &'a mut Told<'a>) {
+    let part = PART_LIST[m.part as usize % PART_LIST.len()];
+    stamp(&mut Brush { on: Paper::Told(f), w: paint::unwrap(part).width() as i32, h: paint::rows_of(part), cloth }, m);
 }
 
 /// A lash: right round whatever it struck, and down it as it goes.
@@ -1515,9 +1409,12 @@ pub(super) fn face_look(p: &PersonLook) -> FaceLook {
         marks: p.marks.iter().filter(|m| PART_LIST[m.part as usize % PART_LIST.len()] == Part::Head).copied().collect(),
         seed: p.seed,
         mask: None,
-        born: Some(Arc::new(super::folk::Features::of(g, &super::folk::Measure::of(g, &p.cond)))),
-        shade: match p.hair.beard { _ if !adult || !g.male => Shadow::None, Beard::None | Beard::Stubble => Shadow::Stubble, Beard::Goatee => Shadow::Goatee, Beard::Moustache => Shadow::Moustache, _ => Shadow::Full },
-        paint: None,
+        born: Some(Arc::new(super::folk::mien::Visage {
+            f: super::folk::Features::of(g, &super::folk::Measure::of(g, &p.cond)),
+            edge: super::folk::locks::edge(p),
+            shade: match p.hair.beard { _ if !adult || !g.male => Shadow::None, Beard::None | Beard::Stubble => Shadow::Stubble, Beard::Goatee => Shadow::Goatee, Beard::Moustache => Shadow::Moustache, Beard::Chops => Shadow::Chops, _ => Shadow::Full },
+            paint: super::folk::token::paints(p),
+        })),
     }
 }
 

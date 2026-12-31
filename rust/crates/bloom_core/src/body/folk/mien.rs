@@ -212,8 +212,18 @@ pub enum Shadow { #[default] None, Stubble, Moustache, Goatee, Chops, Full }
 /// Whatever is painted on a face for a feast, a war or a god (`token`).
 pub type Paint = fn(&mut dyn FnMut(f32, f32, Tint, f32), &Features, Tint);
 
+/// All there is to a face that somebody was born with, besides its colours: what is where in it, where the hair begins over it, and what is painted on it.
+#[derive(Clone, Debug)]
+pub struct Visage {
+    pub f: Features,
+    pub edge: Option<super::locks::Edge>,
+    pub shade: Shadow,
+    pub paint: Vec<(Paint, Tint)>,
+}
+
 /// All of a face that does not move: painted once for each colour that health gives it.
-fn still(look: &FaceLook, f: &Features, st: &FaceState) -> Page {
+fn still(look: &FaceLook, v: &Visage, st: &FaceState) -> Page {
+    let f = &v.f;
     let mut p = Page { c: Canvas::new(FACE, FACE) };
     let n = (look.seed % 9973) as i32 + 7;
     let mut s = of(look.skin);
@@ -272,9 +282,9 @@ fn still(look: &FaceLook, f: &Features, st: &FaceState) -> Page {
         p.lay(x + 1.0, y, tint(74.0, 44.0, 40.0), 0.5);
     }
     // whatever has been done to the skin, and what of that has healed
-    for m in &look.marks { crate::body::build::on_face(&mut p.c, m); }
+    for m in &look.marks { super::gore::on_face(&mut p.c, m); }
     // a shaven beard's shadow
-    if look.shade != Shadow::None && look.stubble > 0.02 && look.age >= 16.0 {
+    if v.shade != Shadow::None && look.stubble > 0.02 && look.age >= 16.0 {
         let hc = of(look.hair);
         for y in 46..FACE { for x in 3..61 {
             let (fy, m) = (y as f32, (x as f32 - 31.5).abs());
@@ -283,7 +293,7 @@ fn still(look: &FaceLook, f: &Features, st: &FaceState) -> Page {
             let over = fy >= f.nose + 1.0 && fy < f.mouth - 1.4 && m < 9.0;
             let chin = m < 8.0 && fy > f.mouth + 2.4;
             let full = (jaw || over || chin) && !lip;
-            let a = match look.shade {
+            let a = match v.shade {
                 Shadow::Stubble if full => (0.12 + noise(x, y, n) * 0.16) * (0.4 + look.stubble),
                 Shadow::Moustache if over => 0.8, Shadow::Goatee if over && m > 2.0 || chin => 0.82, Shadow::Chops if m > 21.0 => 0.9, Shadow::Full if full => 0.88,
                 _ => 0.0,
@@ -291,16 +301,25 @@ fn still(look: &FaceLook, f: &Features, st: &FaceState) -> Page {
             if a > 0.0 { p.lay(x as f32, fy, ramp(hc, (noise(x >> 1, y >> 1, n + 2) - 0.6) * 0.24), a); }
         } }
     }
-    if let Some((paint, c)) = &look.paint { paint(&mut |x, y, c, a| p.lay(x, y, c, a), f, of(*c)); }
+    // the hair's own edge: behind a fringe the brow is in hair
+    if let Some(e) = &v.edge {
+        for x in 0..FACE {
+            let (low, thin) = e.at(x / 4 * 4, n);
+            for y in 0..(low + 4).min(46) {
+                if y < low { p.lay(x as f32, y as f32, ramp(e.tone.at(x >> 2, (4 + (y >> 2)) as f32, 32), -0.26), if thin { 0.72 } else { 1.0 }); } else if !thin { p.lit(x as f32, y as f32, -0.06); }
+            }
+        }
+    }
+    for (paint, c) in &v.paint { paint(&mut |x, y, c, a| p.lay(x, y, c, a), f, *c); }
     // (nobody has slept: it goes under the eyes)
     if st.tired > 0.15 { for q in [-1.0f32, 1.0] { for i in 1..f.w - 1 { for k in 0..3 { p.lay(32.0 + q * (f.gap + i as f32), f.foot + 1.0 + k as f32, tint(122.0, 84.0, 116.0), st.tired * [0.42, 0.30, 0.14][k as usize]); } } } }
     p
 }
 
 /// The whole of it, as it is at this moment.
-pub fn paint(look: &FaceLook, f: &Features, st: &FaceState) -> Canvas {
-    let q = Says::of(st);
-    let mut p = still(look, f, st);
+pub fn paint(look: &FaceLook, v: &Visage, st: &FaceState) -> Canvas {
+    let (f, q) = (&v.f, Says::of(st));
+    let mut p = still(look, v, st);
     let (w, n) = (f.w as f32, (look.seed % 9973) as i32 + 7);
     // blood in the cheeks: a feeling, the cold, drink
     let red = (st.blush * 0.72).max(if look.liner > 0.5 { 0.16 } else { 0.0 });

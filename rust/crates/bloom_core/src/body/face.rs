@@ -39,10 +39,8 @@ pub struct FaceLook {
     pub seed: u64,
     /// a face that was made: then all the rest of this is somebody else's business (`droid::visage`)
     pub mask: Option<Box<crate::droid::visage::Mask>>,
-    /// one that was born: what is where in it (`folk::mien`); what a beard leaves on the skin; and what has been painted on it
-    pub born: Option<std::sync::Arc<super::folk::Features>>,
-    pub shade: super::folk::mien::Shadow,
-    pub paint: Option<(super::folk::mien::Paint, Rgb)>,
+    /// one that somebody was born with: what is where in it, and what is on it (`folk::mien`)
+    pub born: Option<std::sync::Arc<super::folk::mien::Visage>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -6,7 +6,11 @@
 //!
 //! What is made out of parts is somebody else's business (`droid`), and nothing here has anything to say about it, except that both can put on the same clothes.
 
+pub mod cut;
 pub mod dye;
+pub mod gore;
+pub mod hats;
+pub mod locks;
 pub mod maker;
 pub mod measure;
 pub mod mien;
@@ -14,6 +18,10 @@ pub mod rings;
 pub mod sheet;
 pub mod skin;
 pub mod strand;
+pub mod tailor;
+pub mod token;
+pub mod trim;
+pub mod wear;
 
 pub use measure::Measure;
 pub use mien::Features;
@@ -27,8 +35,9 @@ use glam::Vec3;
 pub struct Born {
     pub stand: Stand,
     pub face: Features,
-    /// what hangs on them and swings, as they are dressed and combed
+    /// what hangs on them and swings, as they are dressed and combed; and how far whatever else they have on stands off the trunk, squares
     pub strands: Vec<Strand>,
+    pub over: f32,
 }
 impl Born {
     /// How far over its joint an arm begins, squares.
@@ -48,6 +57,15 @@ impl Born {
     }
 }
 
+/// Set the bars over somebody's eyes and their brows where that face has them: the frames of `B::LidL` and the three after it, once the head's is known.
+pub fn lift(b: &Born, rest: &Rest, fr: &mut super::skeleton::Frames, st: &super::face::FaceState) {
+    let head = fr.0[B::Head.i()];
+    for (bone, m) in [B::LidL, B::LidR, B::BrowL, B::BrowR].into_iter().zip(mien::raise(&b.face, st)) {
+        let m = glam::Affine3A { translation: m.translation * b.stand.k, ..m };
+        fr.0[bone.i()] = head * glam::Affine3A::from_translation(rest.local(bone.i())) * m;
+    }
+}
+
 /// What there is on a head besides hair, and how far out the hair goes under it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HeadRoom {
@@ -55,6 +73,8 @@ pub struct HeadRoom {
     /// how much of the hair is hidden, 0 none of it .. 1 all; and how far it stands off the skull, squares
     pub cover: f32,
     pub volume: f32,
+    /// how far what they have on stands off the trunk, squares: whatever is hung over it lies on that
+    pub stands: f32,
 }
 
 use super::build::{face_look, PersonLook, PersonMesh};
@@ -92,19 +112,30 @@ fn bars(k: &mut Maker) {
 /// Somebody, as they are.
 pub fn build(p: &PersonLook) -> PersonMesh {
     let mut shape = Shape::new(&p.pheno, &p.cond);
+    shape.drape = super::drape::Drape::of(|s| p.shown(s), &shape);
     let born = shape.born.clone().expect("nobody else is built here");
     let mut k = Maker::new(p, born.stand.clone());
     skin::bare(&mut k);
-    skin::under_layer(&mut k);
     skin::figure(&mut k);
+    gore::scars(&mut k);
+    skin::under_layer(&mut k);
     for slot in [Slot::InnerBottom, Slot::InnerTop] {
         if let Some(g) = p.shown(slot) { skin::linen(&mut k, g); }
     }
     if let Some(g) = p.shown(Slot::FeetInner) { skin::hose(&mut k, g); }
+    wear::dress(&mut k, &shape);
     bars(&mut k);
+    locks::build(&mut k);
+    hats::hat(&mut k);
+    hats::face(&mut k);
+    token::adorn(&mut k);
+    gore::clothes(&mut k);
+    gore::wounds(&mut k);
+    gore::stumps(&mut k);
     let _ = (WHITE, hex(0));
+    let over = k.head.stands;
     let Maker { b, f, s, strands, .. } = k;
-    shape.born = Some(Arc::new(Born { strands, ..(*born).clone() }));
+    shape.born = Some(Arc::new(Born { strands, over, ..(*born).clone() }));
     let rest = Rest::new(&shape);
     let scale = 1.0 / PX;
     PersonMesh { body: b.finish(FACET, scale, Vec2::splat(sheet::SHEET as f32)), face: f.finish(FACET, scale, Vec2::splat(mien::FACE as f32)), atlas: s.px, look: face_look(p), rest, shape }

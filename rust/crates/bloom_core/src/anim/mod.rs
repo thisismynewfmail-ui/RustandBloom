@@ -18,6 +18,7 @@ pub mod mask;
 pub mod own;
 pub mod reel;
 pub mod servo;
+pub mod strand;
 pub mod wield;
 
 use crate::body::face::FaceState;
@@ -139,6 +140,15 @@ pub struct Drive<'a> {
     pub make: Option<&'a servo::Make>,
     pub ground: Ground<'a>,
 }
+impl<'a> Drive<'a> {
+    /// Nothing at all: whoever is told this stands where the world begins, looks ahead and feels nothing.
+    pub fn still(ground: Ground<'a>) -> Drive<'a> {
+        Drive {
+            pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: None, mood: Mood::default(), signs: Signs { light: 0.8, ..Default::default() }, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0,
+            wind: Vec3::ZERO, hold: [0; 2], arm: None, view: None, reel: None, woe: Default::default(), make: None, ground,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Foot {
@@ -216,6 +226,8 @@ pub struct Animator {
     talk_t: f32,
     clock: f32,
     chains: Chains,
+    /// and what swings on whoever was born: hair, sashes, capes
+    strands: strand::Strands,
     /// what hangs from the hips, if anything does
     pub cloth: Option<Cloth>,
     last_vel: Vec3,
@@ -293,7 +305,8 @@ impl Animator {
         let frames = Frames::solve(&rest, &pose);
         let f = Foot { pos: Vec3::ZERO, yaw: 0.0, from: Vec3::ZERO, from_yaw: 0.0, t: 1.0, dur: 0.3, swing: false, pitch: 0.0, nrm: Vec3::Y };
         let mut rng = Rng::new(seed);
-        let chains = Chains::new(&rest, tail, shape.s);
+        let chains = if shape.born.is_some() { Chains::default() } else { Chains::new(&rest, tail, shape.s) };
+        let strands = strand::Strands::new(&shape);
         let cloth = Cloth::new(&shape, &rest);
         Animator {
             style,
@@ -340,6 +353,7 @@ impl Animator {
             talk_t: rng.f32() * 9.0,
             clock: rng.f32() * 100.0,
             chains,
+            strands,
             cloth,
             last_vel: Vec3::ZERO,
             rng,
@@ -418,13 +432,14 @@ impl Animator {
     pub fn refit(&mut self, shape: Shape, style: Style, tail: bool) {
         let rest = Rest::new(&shape);
         self.style = style;
+        self.strands.refit(&shape);
         // (only painted differently: then nothing that swings need begin again)
         if shape.drape.is_some() == self.shape.drape.is_some() && rest.0.iter().zip(&self.rest.0).all(|(a, b)| a.distance_squared(*b) < 1e-4) {
             self.shape = shape;
             return;
         }
         self.rest = rest;
-        self.chains = Chains::new(&self.rest, tail, shape.s);
+        self.chains = if shape.born.is_some() { Chains::default() } else { Chains::new(&self.rest, tail, shape.s) };
         self.cloth = Cloth::new(&shape, &self.rest);
         self.frames = Frames::solve(&self.rest, &self.pose);
         self.shape = shape;
@@ -433,6 +448,7 @@ impl Animator {
     pub fn teleport(&mut self) {
         self.placed = false;
         self.chains.reset();
+        self.strands.reset();
         if let Some(c) = &mut self.cloth {
             c.reset();
         }
@@ -648,6 +664,7 @@ impl Animator {
         self.close_fists();
         self.secondary(long, d);
         self.express(dt, d);
+        self.features(None);
         self.own_arm(0);
         self.own_arm(1);
         self.last_vel = d.vel;
@@ -1737,6 +1754,7 @@ impl Animator {
     }
 
     fn secondary(&mut self, dt: f32, d: &Drive) {
+        self.swing(dt, d);
         let s = &self.shape;
         let k = s.s;
         let fr = &self.frames;
@@ -1775,6 +1793,27 @@ impl Animator {
                 _ => Under::default(),
             };
             c.step(rest, frames, &on, d.pos, yaw, d.vel, d.wind, dt);
+        }
+    }
+
+    /// Hair, braids, sashes, capes, earrings: whatever swings on whoever was born.
+    fn swing(&mut self, dt: f32, d: &Drive) {
+        if self.strands.is_empty() {
+            return;
+        }
+        let floor = match d.stance {
+            // (nobody who climbs, swims, falls or hangs has a floor; and whoever lies on something has that)
+            Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Held | Stance::Haul => -999.0,
+            Stance::Lie | Stance::Side | Stance::Down => d.seat * 32.0,
+            _ => ((d.ground)(d.pos.x, d.pos.z, d.pos.y + 0.3).0 - d.pos.y).clamp(-1.5, 0.3) * 32.0,
+        };
+        let air = strand::Air { wind: d.wind, floor, wet: d.stance == Stance::Swim, far: self.far };
+        self.strands.step(&self.rest, &mut self.frames, d.pos, Quat::from_rotation_y(d.yaw), &air, dt);
+    }
+    /// The bars over their eyes and the brows go where the painted ones go: as their face is now, or as it was when it was last painted.
+    pub fn features(&mut self, as_: Option<&FaceState>) {
+        if let Some(b) = &self.shape.born {
+            crate::body::folk::lift(b, &self.rest, &mut self.frames, as_.unwrap_or(&self.face));
         }
     }
 

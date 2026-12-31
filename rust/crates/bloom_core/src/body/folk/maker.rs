@@ -11,8 +11,10 @@ use super::strand::{Hang, Row, Strand};
 use crate::body::build::{descends, PersonLook};
 use crate::body::mesh::{Builder, V, W};
 use crate::body::skeleton::B;
+use crate::color::Rgb;
 use crate::rng::Rng;
 use glam::{EulerRot, Quat, Vec2, Vec3};
+use rustc_hash::FxHashMap;
 
 /// Kept clear of the edge of a picture, so that nobody sees what is painted beside it, squares.
 const EDGE: f32 = 0.02;
@@ -55,6 +57,8 @@ pub struct Set<'a> {
     /// turned about its middle (or about `about`), in the order `order`
     pub rot: [f32; 3],
     pub order: EulerRot,
+    /// (or as somebody has worked it out)
+    pub turn: Option<Quat>,
     pub about: Option<Vec3>,
     /// how wide and how deep its lower end is of its upper one, and how far that is moved
     pub taper: [f32; 2],
@@ -69,7 +73,7 @@ pub struct Set<'a> {
 }
 impl Default for Set<'_> {
     fn default() -> Self {
-        Set { rot: [0.0; 3], order: EulerRot::XYZ, about: None, taper: [1.0; 2], shear: [0.0; 2], skip: &[], sh: 1.0, low: None, w: None, w_low: None }
+        Set { rot: [0.0; 3], order: EulerRot::XYZ, turn: None, about: None, taper: [1.0; 2], shear: [0.0; 2], skip: &[], sh: 1.0, low: None, w: None, w_low: None }
     }
 }
 
@@ -94,6 +98,9 @@ pub struct Maker<'a> {
     pub gone: [bool; crate::body::skeleton::NB],
     /// what is worn on the head, as far as the hair has to know of it, and as far as the hair has got (`hats`, `locks`)
     pub head: super::HeadRoom,
+    /// strips that have been painted already, and how many tiles have been
+    pub strips: FxHashMap<(Rgb, i32, u64, i32), Faces>,
+    pub tiles: i32,
 }
 
 /// So much light, as the colour a corner is laid over with: what is tucked away is cool before it is dark.
@@ -112,7 +119,7 @@ impl<'a> Maker<'a> {
         if !look.severed.is_empty() { for (i, g) in gone.iter_mut().enumerate() { let b = B::from_index(i); *g = look.severed.iter().any(|c| descends(b, *c)); } }
         Maker {
             look, r, s: Sheet::new(st.m.form.slim()), st, b: Builder::default(), f: Builder::default(), strands: vec![], links: vec![], row: Row::default(), dice: Rng::new(look.seed ^ 0xF01C), seed: (look.seed % 99_991) as i32 + 7,
-            skin, warm: mix(skin, tint(228.0, 108.0, 104.0), 0.27), rose: mix(ramp(skin, -0.22), tint(206.0, 118.0, 124.0), 0.3), gone, head: Default::default(),
+            skin, warm: mix(skin, tint(228.0, 108.0, 104.0), 0.27), rose: mix(ramp(skin, -0.22), tint(206.0, 118.0, 124.0), 0.3), gone, head: Default::default(), strips: Default::default(), tiles: 0,
         }
     }
     pub fn m(&self) -> &super::measure::Measure {
@@ -120,14 +127,14 @@ impl<'a> Maker<'a> {
     }
     /// Where a shape's nought is that hangs there, squares.
     pub fn at(&self, j: J) -> Vec3 {
-        match j { J::On(b) => self.links.iter().find(|l| l.0 == b).map_or(Vec3::ZERO, |l| l.1), j => self.st.at(j) }
+        match j { J::On(_, i) => self.links[i].1, j => self.st.at(j) }
     }
 
     /// A bone by itself, at a place on a joint.
     pub fn bone(&mut self, b: B, on: J, at: Vec3) -> J {
         let at = self.at(on) + at;
         self.links.push((b, at));
-        J::On(b)
+        J::On(b, self.links.len() - 1)
     }
     /// So many links, hung from a place on the head, the chest or the hips. Each goes its own way (squares, as it hangs when nothing pulls at it). When there are no more of them left it is
     /// one stiff thing.
@@ -136,14 +143,15 @@ impl<'a> Maker<'a> {
         let start = self.at(on) + at;
         let Some(first) = self.row.take(from, links.len()) else {
             // (hung where they would be, and going with whatever they hang from)
-            return links.iter().map(|_| on).collect();
+            let mut p = start;
+            return links.iter().map(|l| { self.links.push((from, p)); p += *l; J::On(from, self.links.len() - 1) }).collect();
         };
         let mut p = start;
         let mut out = Vec::with_capacity(links.len());
         for (i, l) in links.iter().enumerate() {
             let b = B::from_index(first.i() + i);
             self.links.push((b, p));
-            out.push(J::On(b));
+            out.push(J::On(b, self.links.len() - 1));
             p += *l;
         }
         let k = self.st.k;
@@ -219,7 +227,7 @@ impl<'a> Maker<'a> {
     pub fn piece(&mut self, on: J, c: Vec3, size: Vec3, faces: &Faces, o: Set) {
         let at = self.at(on);
         let h = size * 0.5;
-        let turn = (o.rot != [0.0; 3]).then(|| Quat::from_euler(o.order, o.rot[0], o.rot[1], o.rot[2]));
+        let turn = o.turn.or_else(|| (o.rot != [0.0; 3]).then(|| Quat::from_euler(o.order, o.rot[0], o.rot[1], o.rot[2])));
         let pv = o.about.unwrap_or(c);
         let v = |x: f32, y: f32, z: f32| { let q = Vec3::new(x, y, z) + c - pv; turn.map_or(q, |t| t * q) + pv + at };
         let top = |x: f32, z: f32| v(x * h.x, h.y, z * h.z);

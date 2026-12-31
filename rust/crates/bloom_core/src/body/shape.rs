@@ -287,7 +287,7 @@ impl Shape {
             torso: [line(20, &|r| torso(r).w * 0.5 * k), line(20, &|r| -torso(r).f * k), line(20, &|r| torso(r).b * k)],
             leg: [line(26, &|r| leg(r).w * 0.5 * k), line(26, &|r| -leg(r).f * k), line(26, &|r| leg(r).b * k), line(26, &|r| (m.leg_x + leg(r).x) * k)],
             arm: [line(20, &|r| arm(r).w * 0.5 * k), line(20, &|r| (arm(r).b - arm(r).f) * 0.5 * k)],
-            born: Some(std::sync::Arc::new(Born { face: Features::of(p, &stand.m), strands: vec![], stand })),
+            born: Some(std::sync::Arc::new(Born { face: Features::of(p, &stand.m), strands: vec![], over: 0.0, stand })),
         }
     }
     /// The outline that whatever is cast is made after (`droid::book`): a mould of its own, and nobody's body any more.

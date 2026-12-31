@@ -22,8 +22,8 @@ pub enum J {
     Hips, Spine, Chest, Neck, Head,
     Shoulder(usize), Elbow(usize), Hand(usize), Fing(usize), Tips(usize), Thumb(usize),
     Hip(usize), Knee(usize), Ankle(usize), Toe(usize),
-    /// a bone of something that hangs or moves by itself: one of a lock of hair's, an eyelid's
-    On(B),
+    /// a bone of something that hangs or moves by itself: one of a lock of hair's, an eyelid's; and which of those that is (`maker`)
+    On(B, usize),
 }
 impl J {
     pub fn bone(self) -> B {
@@ -32,7 +32,7 @@ impl J {
             J::Hips => B::Pelvis, J::Spine => B::Spine, J::Chest => B::Chest, J::Neck => B::Neck, J::Head => B::Head,
             J::Shoulder(s) => of(s, B::UArmL, B::UArmR), J::Elbow(s) => of(s, B::FArmL, B::FArmR), J::Hand(s) => of(s, B::HandL, B::HandR), J::Fing(s) | J::Tips(s) => of(s, B::FingL, B::FingR), J::Thumb(s) => of(s, B::ThumbL, B::ThumbR),
             J::Hip(s) => of(s, B::ThighL, B::ThighR), J::Knee(s) => of(s, B::ShinL, B::ShinR), J::Ankle(s) => of(s, B::FootL, B::FootR), J::Toe(s) => of(s, B::ToeL, B::ToeR),
-            J::On(b) => b,
+            J::On(b, _) => b,
         }
     }
     pub fn w(self) -> W {
@@ -76,7 +76,7 @@ impl Stand {
             J::Knee(s) => v(way(s) * (m.leg_x + m.knee_x), m.shin, 0.0),
             J::Ankle(s) => v(way(s) * (m.leg_x + m.knee_x), 0.0, 0.0),
             J::Toe(s) => v(way(s) * (m.leg_x + m.knee_x), 0.0, m.foot().ball),
-            J::On(_) => Vec3::ZERO,
+            J::On(..) => Vec3::ZERO,
         }
     }
     /// Which bones a piece of the trunk follows that lies so high over its end.
