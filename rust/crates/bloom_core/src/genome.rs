@@ -31,6 +31,8 @@ pub enum T {
     ASize, AEumel, APheo, ADilute, AWhite, ARoan, ACoat, AHorn, AMilk, AWool, ATame, ASpeed, AEgg,
     // androids: the casting, the lacquer, the wig, the voice, the joints, and what was meant to keep them in hand
     DScale, DGirth, DTint, DWarm, DGloss, DBlemish, DSeam, DEye, DEyeHue, DLid, DRouge, DWigHue, DWigLight, DWigCurl, DWigLong, DPitch, DTempo, DServo, DPoise, DGovern, DLion, DGhost, DNerve,
+    // more of a body: how the whole of it is cut, and what each of these is by itself. (At the end: a trait's number is part of everybody's dice.)
+    Figure, Thigh, Neck, Chin, Forehead, Mouth,
     Count,
 }
 pub const NT: usize = T::Count as usize;
@@ -71,6 +73,13 @@ pub struct Species {
 
 const ABSENT: u8 = 255;
 
+/// Genes that nobody had looked for when the first people were written down. They stand in the table where they belong on their chromosome, never first on it; and they are drawn with dice of
+/// their own, so that whoever comes of a seed is the person they always were, with this besides.
+const LATER: [&str; 8] = ["GRB14", "PPARG", "DCHS2", "MSX1", "SUPT3H", "HOXA4", "IGF1R", "GSC"];
+fn later(l: &Locus) -> Option<usize> {
+    LATER.iter().position(|g| *g == l.gene)
+}
+
 /// On paper a haplotype is a word: one letter to a locus, a dash where there is none.
 mod letters {
     use serde::{Deserialize, Deserializer, Serializer};
@@ -83,6 +92,7 @@ mod letters {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Written")]
 pub struct Genome {
     /// Haplotype from the mother.
     #[serde(with = "letters")]
@@ -99,6 +109,34 @@ pub struct Genome {
     pub y: u32,
 }
 
+/// A genome as it stands on paper. An old one has fewer letters than there are genes in the table now.
+#[derive(Deserialize)]
+struct Written {
+    #[serde(with = "letters")]
+    mat: Vec<u8>,
+    #[serde(with = "letters")]
+    pat: Vec<u8>,
+    dev: u64,
+    male: bool,
+    mt: u32,
+    y: u32,
+}
+impl From<Written> for Genome {
+    fn from(w: Written) -> Genome {
+        let mut g = Genome { mat: w.mat, pat: w.pat, dev: w.dev, male: w.male, mt: w.mt, y: w.y };
+        if g.mat.len() + LATER.len() == HUMAN.loci.len() && g.pat.len() == g.mat.len() {
+            // what nobody had asked about they had all the same: from her mother's side by the line that goes from mother to child, from his father's by the other
+            for (i, l) in HUMAN.loci.iter().enumerate() {
+                let Some(j) = later(l) else { continue };
+                let w: Vec<f32> = l.alleles.iter().map(|a| a.freq).collect();
+                g.mat.insert(i, Rng::new(crate::rng::hash(g.mt as u64, &[j as i64, 1])).weighted(&w) as u8);
+                g.pat.insert(i, Rng::new(crate::rng::hash(if g.male { g.y as u64 } else { g.dev }, &[j as i64, 2])).weighted(&w) as u8);
+            }
+        }
+        g
+    }
+}
+
 /// Regional allele-frequency differences, so cultures look like themselves.
 #[derive(Clone, Debug, Default)]
 pub struct Population {
@@ -112,41 +150,55 @@ pub struct Population {
 impl Genome {
     /// Draw a founder from a population.
     pub fn founder(sp: &Species, pop: &Population, male: bool, rng: &mut Rng) -> Genome {
-        let mut draw = |i: usize, l: &Locus| -> u8 {
-            let w: Vec<f32> = l
-                .alleles
+        let mut own = rng.clone().fork("later");
+        let mut word = |rng: &mut Rng, absent: &dyn Fn(&Locus) -> bool| -> Vec<u8> {
+            let mut n = 0;
+            sp.loci
                 .iter()
-                .enumerate()
-                .map(|(k, a)| {
-                    let mut f = a.freq;
-                    for (g, ai, m) in &pop.bias {
-                        if *g == l.gene && *ai as usize == k {
-                            f *= m;
-                        }
+                .map(|l| {
+                    // (its number is the place it had among those there have been from the beginning)
+                    let (i, dice) = match later(l) { Some(j) => (1000 + j, &mut own), None => { n += 1; (n - 1, &mut *rng) } };
+                    if absent(l) {
+                        return ABSENT;
                     }
-                    let d = hash01(pop.seed, &[i as i64, k as i64]) * 2.0 - 1.0;
-                    f * (1.0 + d * pop.drift)
+                    let w: Vec<f32> = l
+                        .alleles
+                        .iter()
+                        .enumerate()
+                        .map(|(k, a)| {
+                            let mut f = a.freq;
+                            for (g, ai, m) in &pop.bias {
+                                if *g == l.gene && *ai as usize == k {
+                                    f *= m;
+                                }
+                            }
+                            let d = hash01(pop.seed, &[i as i64, k as i64]) * 2.0 - 1.0;
+                            f * (1.0 + d * pop.drift)
+                        })
+                        .collect();
+                    dice.weighted(&w) as u8
                 })
-                .collect();
-            rng.weighted(&w) as u8
+                .collect()
         };
-        let mat: Vec<u8> = sp.loci.iter().enumerate().map(|(i, l)| draw(i, l)).collect();
-        let pat: Vec<u8> = sp
-            .loci
-            .iter()
-            .enumerate()
-            .map(|(i, l)| if sp.sexual && male && l.chr == 23 { ABSENT } else { draw(i, l) })
-            .collect();
+        let mat = word(rng, &|_| false);
+        let pat = word(rng, &|l| sp.sexual && male && l.chr == 23);
         Genome { mat, pat, dev: rng.next_u64(), male, mt: rng.next_u64() as u32, y: rng.next_u64() as u32 }
     }
 
     /// Meiosis: walk each chromosome, switching haplotype at crossovers.
     fn gamete(&self, sp: &Species, want_y: bool, rng: &mut Rng) -> Vec<u8> {
+        let mut own = rng.clone().fork("later");
         let mut out = vec![ABSENT; sp.loci.len()];
         let mut chr = 0u8;
         let mut side = false;
         let mut last = 0.0f32;
         for (i, l) in sp.loci.iter().enumerate() {
+            if later(l).is_some() {
+                // (it goes with what is before it on the chromosome, or a break has fallen between the two)
+                let here = side ^ own.chance(0.5 * (1.0 - (-2.0 * (l.cm - last).abs() / 100.0).exp()));
+                out[i] = if own.chance(sp.mutation) { own.below(l.alleles.len()) as u8 } else if here { self.mat[i] } else { self.pat[i] };
+                continue;
+            }
             if l.chr != chr {
                 chr = l.chr;
                 side = rng.chance(0.5);
@@ -312,24 +364,29 @@ pub static HUMAN: Species = Species {
         "F5"      1 182.0 Dom { "ref" 0.95 []; "Leiden" 0.05 [Clot 0.8] }
         "EDAR"    2 120.0 Add { "V370" 0.6 [HairThick -0.5, Curl 0.2]; "A370" 0.4 [HairThick 0.9, Curl -0.5, Beard -0.4] }
         "LCT"     2 150.0 Dom { "restricted" 0.45 []; "persistent" 0.55 [Metab 0.3, Height 0.15] }
+        "GRB14"   2 165.0 Add { "ref" 0.5 [Thigh -0.6]; "alt" 0.5 [Thigh 0.6] }
         "SCN9A"   2 175.0 Add { "ref" 0.80 []; "gain" 0.17 [Pain 1.0]; "null" 0.03 [Pain -2.6] }
         "PAX3"    2 224.0 Add { "ref" 0.5 [EyeGap -0.5, Nose -0.4, Brow 0.3]; "alt" 0.5 [EyeGap 0.5, Nose 0.4] }
         "IHH"     2 219.0 Add { "short" 0.5 [Height -0.5]; "tall" 0.5 [Height 0.5] }
         "OXTR"    3 22.0  Add { "A" 0.4 [Empathy -0.6, Bond -0.4]; "G" 0.6 [Empathy 0.5, Bond 0.4] }
+        "PPARG"   3 12.0  Add { "ref" 0.6 [Thigh -0.4, Figure -0.5]; "A12" 0.4 [Thigh 0.5, Figure 0.7] }
         "CCR5"    3 70.0  Rec { "ref" 0.9 []; "delta32" 0.1 [Immune 0.9] }
         "ZBTB38"  3 146.0 Add { "short" 0.5 [Height -0.6, Limb -0.3]; "tall" 0.5 [Height 0.6, Limb 0.3] }
         "BCHE"    3 170.0 Rec { "ref" 0.95 []; "atypical" 0.05 [Toxin -1.2] }
         "HTT"     4 3.0   Dom { "ref" 0.997 []; "CAG40" 0.003 [Life -2.0, SelfCtl -0.8] }
+        "MSX1"    4 5.0   Add { "ref" 0.5 [Mouth -0.6]; "alt" 0.5 [Mouth 0.6] }
         "KIT"     4 68.0  Add { "ref" 0.5 [Hip -0.4]; "alt" 0.5 [Hip 0.4] }
         "CLOCK"   4 70.0  Add { "T3111" 0.72 [Chrono -0.4]; "C3111" 0.28 [Chrono 0.9] }
         "ADH1B"   4 102.0 Dom { "ref" 0.8 []; "H48" 0.2 [Alcohol -0.6] }
         "LCORL"   4 32.0  Add { "short" 0.5 [Height -0.6, Hip -0.2]; "tall" 0.5 [Height 0.6, Hip 0.2] }
+        "DCHS2"   4 155.0 Add { "ref" 0.5 [Chin -0.6]; "alt" 0.5 [Chin 0.6] }
         "SLC6A3"  5 2.0   Add { "10R" 0.7 [Novelty -0.2]; "9R" 0.3 [Novelty 0.6, Extra 0.3] }
         "SLC45A2" 5 50.0  Add { "L374" 0.35 [Skin 0.8, Eumel 0.5]; "F374" 0.65 [Skin -0.4, Eumel -0.2] }
         "HTR1A"   5 74.0  Add { "C" 0.5 [Neuro -0.4]; "G" 0.5 [Neuro 0.5] }
         "DRD1"    5 185.0 Add { "ref" 0.5 [Consc -0.3]; "alt" 0.5 [Consc 0.5, Learn 0.2] }
         "IRF4"    6 0.5   Add { "C" 0.8 []; "T" 0.2 [Freckle 0.8, Grey 0.8, IrisMel -0.10, Eumel -0.2] }
         "RUNX2"   6 70.0  Add { "ref" 0.5 [Jaw -0.4, Cheek -0.3]; "alt" 0.5 [Jaw 0.4, Cheek 0.3] }
+        "SUPT3H"  6 71.0  Add { "ref" 0.5 [Forehead -0.6]; "alt" 0.5 [Forehead 0.6] }
         "HLA-DRB1" 6 50.0 Add { "03" 0.3 [Immune 0.3]; "04" 0.3 [Immune 0.1]; "07" 0.2 [Immune -0.2]; "15" 0.2 [Immune -0.4] }
         "HFE"     6 45.0  Rec { "ref" 0.93 []; "C282Y" 0.07 [Life -0.5, Heart -0.3] }
         "OPRM1"   6 154.0 Add { "A118" 0.75 []; "G118" 0.25 [Pain 0.6, Bond 0.3] }
@@ -337,6 +394,7 @@ pub static HUMAN: Species = Species {
         "GLI3"    7 50.0  Add { "ref" 0.5 [Nose -0.5]; "alt" 0.5 [Nose 0.5] }
         "CFTR"    7 122.0 Rec { "ref" 0.975 []; "F508del" 0.025 [Lung -2.4, Life -1.5] }
         "LEP"     7 134.0 Add { "ref" 0.6 [Fat -0.4]; "alt" 0.4 [Fat 0.6] }
+        "HOXA4"   7 27.0  Add { "ref" 0.5 [Neck -0.6]; "alt" 0.5 [Neck 0.6] }
         "DLX6"    7 105.0 Add { "ref" 0.5 [Face -0.5, Jaw -0.2]; "alt" 0.5 [Face 0.5, Jaw 0.2] }
         "NRG1"    8 55.0  Add { "ref" 0.6 []; "alt" 0.4 [Open 0.7, Neuro 0.2] }
         "ZNF703"  8 60.0  Add { "ref" 0.5 [Bust -0.6]; "alt" 0.5 [Bust 0.6] }
@@ -364,11 +422,13 @@ pub static HUMAN: Species = Species {
         "DCT"     13 95.0 Add { "ref" 0.5 [Skin 0.3]; "alt" 0.5 [Skin -0.3] }
         "SLC24A4" 14 92.0 Add { "ref" 0.6 [IrisYel -0.3]; "alt" 0.4 [IrisYel 0.6, Eumel -0.2] }
         "PAX9"    14 36.0 Add { "ref" 0.5 [Cheek -0.5]; "alt" 0.5 [Cheek 0.5] }
+        "GSC"     14 95.0 Add { "ref" 0.5 [Chin -0.4, Forehead 0.3]; "alt" 0.5 [Chin 0.4, Forehead -0.3] }
         "OCA2"    15 14.0 Add { "ref" 0.70 [IrisMel 0.10]; "R419" 0.30 [IrisMel -0.05, IrisYel 0.6] }
         "HERC2"   15 14.6 Rec { "A" 0.52 [IrisMel 0.22, Eumel 0.15]; "G" 0.48 [IrisMel -0.02, Eumel -0.25] }
         "SLC24A5" 15 48.0 Add { "A111" 0.15 [Skin 1.2]; "T111" 0.85 [Skin -0.4] }
         "CYP19A1" 15 51.0 Add { "ref" 0.5 [Bust -0.4, Hip -0.4, Seat -0.4]; "alt" 0.5 [Bust 0.4, Hip 0.4, Seat 0.4] }
         "ACAN"    15 89.0 Add { "short" 0.5 [Height -0.5, Limb -0.5]; "tall" 0.5 [Height 0.5, Limb 0.5] }
+        "IGF1R"   15 99.0 Add { "fine" 0.3 [Figure -0.9]; "ref" 0.45 []; "full" 0.25 [Figure 0.9] }
         "FTO"     16 54.0 Add { "T" 0.58 [Fat -0.5]; "A" 0.42 [Fat 0.8] }
         "MC1R"    16 90.0 Rec { "ref" 0.70 []; "R151C" 0.12 [Pheomel 1.0, Freckle 1.2, Skin -0.9, Pain -0.2]; "R160W" 0.10 [Pheomel 0.9, Freckle 1.0, Skin -0.8]; "V60L" 0.08 [Pheomel 0.35, Freckle 0.5, Eumel -0.4] }
         "SLC6A4"  17 28.0 Add { "L" 0.56 [Neuro -0.6]; "S" 0.44 [Neuro 0.7, Empathy 0.2] }
@@ -525,10 +585,24 @@ impl Genome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BodyForm {
-    /// Narrow arms and shoulders: the "thin skin" plan.
+    /// Narrow arms and shoulders.
     Slim,
     Classic,
     Broad,
+    /// Fine-boned, long and narrow everywhere.
+    Narrow,
+    /// Narrow arms and ribs, a small waist, and full hips over legs that taper: what people call the thin-skin figure.
+    Full,
+}
+impl BodyForm {
+    pub const ALL: [BodyForm; 5] = [BodyForm::Slim, BodyForm::Classic, BodyForm::Broad, BodyForm::Narrow, BodyForm::Full];
+    pub fn name(self) -> &'static str {
+        match self { BodyForm::Slim => "slim", BodyForm::Classic => "classic", BodyForm::Broad => "sturdy", BodyForm::Narrow => "slight", BodyForm::Full => "full" }
+    }
+    /// Three squares to an arm, as the narrower player skins have it, and not four?
+    pub fn slim(self) -> bool {
+        !matches!(self, BodyForm::Classic | BodyForm::Broad)
+    }
 }
 
 /// What a human genome builds, before age and life get to it. Values named `z` are
@@ -581,6 +655,18 @@ pub struct Pheno {
     pub med: Med,
     pub temper: Temper,
     pub graft: f32,
+    /// and what nobody had asked about at first: the thighs, the neck, how far the chin stands forward, how low the eyes sit under the forehead, how wide the mouth is
+    #[serde(default)]
+    pub more: More,
+}
+/// Traits by themselves, in standard deviations from what is usual.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct More {
+    pub thigh: f32,
+    pub neck: f32,
+    pub chin: f32,
+    pub forehead: f32,
+    pub mouth: f32,
 }
 
 /// Inherited physiology used by the medical simulation.
@@ -666,10 +752,15 @@ impl Pheno {
         let male = g.male;
         let frame = z(T::Frame, 0.7);
         let shoulder = z(T::Shoulder, 0.7);
-        let form = if frame + shoulder < -0.9 || (!male && frame + shoulder < 0.4) {
-            BodyForm::Slim
-        } else if frame + shoulder > 1.7 {
+        let figure = z(T::Figure, 0.85);
+        let form = if frame + shoulder > 1.7 {
             BodyForm::Broad
+        } else if figure < -0.95 && frame < 0.7 {
+            BodyForm::Narrow
+        } else if figure > if male { 1.15 } else { 0.70 } && frame + shoulder < 1.0 {
+            BodyForm::Full
+        } else if frame + shoulder < -0.9 || (!male && frame + shoulder < 0.4) {
+            BodyForm::Slim
         } else {
             BodyForm::Classic
         };
@@ -753,6 +844,7 @@ impl Pheno {
                 passion: u(T::Passion, 0.45),
             },
             graft: r(T::Graft).clamp(0.0, 1.0),
+            more: More { thigh: z(T::Thigh, 0.75), neck: z(T::Neck, 0.75), chin: z(T::Chin, 0.8), forehead: z(T::Forehead, 0.75), mouth: z(T::Mouth, 0.75) },
         }
     }
 }

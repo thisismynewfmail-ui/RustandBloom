@@ -169,6 +169,8 @@ pub struct Shape {
     pub odd: Option<std::sync::Arc<Odd>>,
     /// all of it is one block, down to the ground, and so high up in it are the eyes, texels (`droid::pressed`)
     pub block: Option<f32>,
+    /// What there is of whoever was born, and not cast: their own measures, their face, and what hangs on them (`folk`)
+    pub born: Option<std::sync::Arc<super::folk::Born>>,
     torso: [Curve; 3],
     leg: [Curve; 4],
     arm: [Curve; 2],
@@ -237,8 +239,59 @@ impl Condition {
     }
 }
 
+/// How tall somebody is standing up, texels.
+pub fn height(p: &Pheno, age: f32) -> f32 {
+    // (the spine settles late in life)
+    p.height * PX / 100.0 * growth(age, p.male) * (1.0 - 0.045 * smooth(55.0, 90.0, age))
+}
+
 impl Shape {
+    /// Somebody who was born: the outline that everything else goes by, taken off their own measures (`folk::Measure`), row by row at the same height.
     pub fn new(p: &Pheno, c: &Condition) -> Shape {
+        use super::folk::{rings, Born, Features, Measure, Rings, Stand};
+        let h = height(p, c.age);
+        let m = Measure::of(p, c);
+        let k = h / m.total();
+        let youth = 1.0 - smooth(3.0, 17.0, c.age);
+        let s = h / 53.0 * (1.0 + 0.30 * youth);
+        let (crotch, trunk) = (k * m.leg(), k * m.trunk());
+        let shoulder = crotch + trunk;
+        // (a thigh turns a little higher up than it begins, inside the hips, and so does an ankle over its sole)
+        let hip = crotch + 0.9 * k * (0.7 + 0.3 * m.grow);
+        let (waist, chest) = (shoulder - trunk * 11.5 / TORSO_ROWS, shoulder - trunk * 5.0 / TORSO_ROWS);
+        let bends = [hip + 1.2 * s, waist - 0.6 * s, chest - 1.2 * s].map(|y| (y - crotch) / k);
+        let stand = Stand { m, k, bends };
+        let (rows, m) = (Rings::of(&stand), &stand.m);
+        let (foot, hand) = (m.foot(), m.hand());
+        // each of its rows is the ring at the same height
+        fn along(q: &rings::Profile, y: f32) -> rings::Ring {
+            let v = &q.0;
+            let i = v.windows(2).position(|w| y >= w[1].y).unwrap_or(v.len() - 2);
+            let (a, b) = (v[i], v[i + 1]);
+            q.at(a.r + (b.r - a.r) * ((a.y - y) / (a.y - b.y).max(1e-4)).clamp(0.0, 1.0))
+        }
+        let line = |n: usize, f: &dyn Fn(f32) -> f32| { let r: Vec<f32> = (0..=n).map(|i| i as f32).collect(); let y: Vec<f32> = r.iter().map(|r| f(*r)).collect(); Curve::new(&r, &y) };
+        let torso = |r: f32| along(&rows.trunk, (1.0 - r / TORSO_ROWS) * trunk / k);
+        let (knee, ankle) = (k * m.shin, k * foot.high);
+        let leg_y = |r: f32| { let top = hip + s; if r < 12.5 { top + (knee - top) * r / 12.5 } else { knee + (ankle * 0.55 - knee) * (r - 12.5) / (LEG_ROWS - 12.5) } };
+        let leg = |r: f32| along(&rows.legs[1], (leg_y(r) - crotch) / k);
+        let joint = shoulder - 1.62 * k;
+        let (elbow, wrist, over) = (joint - (m.upper - 1.5) * k, joint - (m.upper - 1.5 - hand.at) * k, Born::OVER * k);
+        let arm_y = |r: f32| if r < 9.5 { joint + over + (elbow - joint - over) * r / 9.5 } else { elbow + (wrist - elbow) * (r - 9.5) / (ARM_ROWS - 9.5) };
+        let arm = |r: f32| along(&rows.arms[1], (arm_y(r) - joint) / k);
+        Shape {
+            male: p.male, adult: c.age >= 18.0, h, s, ankle, knee, hip, crotch, waist, chest, shoulder, chin: shoulder + k * m.neck_h,
+            head_h: 8.0 * k, head_w: m.head_w * k, head_d: 8.0 * k, shoulder_x: (m.chest_w / 2.0 + m.arm_w / 2.0 - 0.05) * k, yoke: 1.62 * k / s, hip_x: m.leg_x * k, elbow, wrist, hand_len: (hand.palm + hand.first + hand.last) * k,
+            foot_len: m.foot * k / 0.95, foot_w: foot.wide * k, neck_r: m.neck_w * 0.5 * k, jaw: (0.5 + 0.18 * p.jaw + 0.28 * m.masc).clamp(0.0, 1.0), stoop: 0.30 * smooth(62.0, 92.0, c.age),
+            drape: None, odd: None, block: None,
+            torso: [line(20, &|r| torso(r).w * 0.5 * k), line(20, &|r| -torso(r).f * k), line(20, &|r| torso(r).b * k)],
+            leg: [line(26, &|r| leg(r).w * 0.5 * k), line(26, &|r| -leg(r).f * k), line(26, &|r| leg(r).b * k), line(26, &|r| (m.leg_x + leg(r).x) * k)],
+            arm: [line(20, &|r| arm(r).w * 0.5 * k), line(20, &|r| (arm(r).b - arm(r).f) * 0.5 * k)],
+            born: Some(std::sync::Arc::new(Born { face: Features::of(p, &stand.m), strands: vec![], stand })),
+        }
+    }
+    /// The outline that whatever is cast is made after (`droid::book`): a mould of its own, and nobody's body any more.
+    pub fn cast(p: &Pheno, c: &Condition) -> Shape {
         let adult = c.age >= 18.0;
         let g = growth(c.age, p.male);
         // spinal compression late in life
@@ -368,9 +421,9 @@ impl Shape {
 
         // arms
         let form = match p.form {
-            BodyForm::Slim => 0.92,
             BodyForm::Classic => 1.08,
             BodyForm::Broad => 1.22,
+            _ => 0.92,
         } * if p.male && adult { 1.12 } else { 1.0 };
         let ar = [0.0, 1.0, 3.0, 6.0, 9.5, 11.0, 14.0, 17.5, 20.0];
         // (and a woman's are finer toward the wrist)
@@ -425,6 +478,7 @@ impl Shape {
             drape: None,
             odd: None,
             block: None,
+            born: None,
             torso,
             leg,
             arm,
@@ -434,11 +488,20 @@ impl Shape {
     pub fn shoulder_y(&self) -> f32 {
         self.shoulder - self.yoke * self.s
     }
+    /// The middle of an eye, 0 their left and 1 their right, on the front of a head that is held straight: texels, from the ground between the feet.
+    pub fn eye(&self, side: usize) -> Vec3 {
+        let to = if side == 0 { -1.0 } else { 1.0 };
+        match (&self.born, self.block) {
+            (Some(b), _) => b.eye(side),
+            (_, Some(y)) => Vec3::new(to * 3.0 * self.head_h / 13.0, y, -self.head_d * 0.5),
+            _ => { let hh = self.head_h / 13.0; Vec3::new(to * 3.0 * hh, self.chin + 3.7 * hh, 0.4 * self.s - self.head_d * 0.5) }
+        }
+    }
 
     pub fn arm_at(&self, side: f32) -> ArmAt {
         match &self.odd {
             Some(o) => o.arm[hand(side)].0,
-            None => ArmAt { s: self.s, x: self.shoulder_x, top: self.shoulder_y() + 1.15 * self.s, joint: self.shoulder_y(), elbow: self.elbow, wrist: self.wrist, hand_len: self.hand_len },
+            None => ArmAt { s: self.s, x: self.shoulder_x, top: self.shoulder_y() + self.born.as_ref().map_or(1.15 * self.s, |b| super::folk::Born::OVER * b.stand.k), joint: self.shoulder_y(), elbow: self.elbow, wrist: self.wrist, hand_len: self.hand_len },
         }
     }
     pub fn leg_at(&self, side: f32) -> LegAt {
@@ -575,7 +638,7 @@ impl Shape {
             hw: self.torso[0].at(r),
             hf: self.torso[1].at(r),
             hb: self.torso[2].at(r),
-            ch: 0.55 * self.s,
+            ch: if self.born.is_some() { 0.0 } else { 0.55 * self.s },
             bu: 0.0,
         }
     }
@@ -597,7 +660,7 @@ impl Shape {
             hw: c[0].at(r),
             hf: c[1].at(r),
             hb: c[2].at(r),
-            ch: 0.50 * q.s,
+            ch: if self.born.is_some() { 0.0 } else { 0.50 * q.s },
             bu: 0.0,
         }
     }
@@ -618,7 +681,7 @@ impl Shape {
             hw: c[0].at(r),
             hf: d,
             hb: d,
-            ch: 0.28 * q.s,
+            ch: if self.born.is_some() { 0.0 } else { 0.28 * q.s },
             bu: 0.0,
         }
     }
@@ -627,6 +690,11 @@ impl Shape {
     pub fn foot(&self, side: f32, r: f32) -> Sec {
         let s = self.leg_at(side);
         let a = self.leg(side, 25.0);
+        if let Some(b) = &self.born {
+            let (q, k, e) = (b.stand.m.foot(), b.stand.k, (r / 2.4).clamp(0.0, 1.0));
+            let to = |a: f32, b: f32| a + (b - a) * e;
+            return Sec { y: s.sole + s.ankle * (1.0 - (r / 4.0).clamp(0.0, 1.0)), cx: a.cx, cz: 0.0, hw: to(a.hw, q.wide * 0.5 * k), hf: to(a.hf, -q.toe * k), hb: to(a.hb, q.heel * k), ch: 0.0, bu: 0.0 };
+        }
         let t = (r / 4.0).clamp(0.0, 1.0);
         let reach = [0.0, 0.06, 0.55, 1.0, 1.0];
         let i = (r.floor() as usize).min(3);
@@ -645,6 +713,12 @@ impl Shape {
 
     /// Head cross-section, `r` from 0 (crown) to 13 (chin).
     pub fn head(&self, r: f32) -> Sec {
+        if let Some(b) = &self.born {
+            // a block, its lower end as broad as the jaw is
+            let (m, k, y) = (&b.stand.m, b.stand.k, 8.0 * (1.0 - r / 13.0));
+            let (w, low) = if y > 3.4 { (m.cheek_w + (m.head_w - m.cheek_w) * (y - 3.4) / 4.6, 0.0) } else { (m.chin_w + (m.cheek_w - m.chin_w) * y / 3.4, 1.0 - y / 3.4) };
+            return Sec { y: self.chin + y * k, cx: 0.0, cz: 0.0, hw: w * 0.5 * k, hf: (4.0 + m.chin_z * low) * k, hb: (4.0 - 0.04 * low) * k, ch: 0.0, bu: 0.0 };
+        }
         let k = self.head_h / 13.0;
         let (w, d) = (self.head_w * 0.5, self.head_d * 0.5);
         // a soft jaw narrows, a strong one stays square
@@ -663,6 +737,11 @@ impl Shape {
     }
 
     pub fn neck(&self, r: f32) -> Sec {
+        if let Some(b) = &self.born {
+            let (k, t) = (b.stand.k, (r / 4.0).clamp(0.0, 1.0));
+            let (top, bot, w) = (self.chin + 0.3 * k, self.shoulder - 0.7 * k, self.neck_r * (1.0 + 0.06 * t));
+            return Sec { y: top + (bot - top) * t, cx: 0.0, cz: 0.0, hw: w, hf: w * 0.86, hb: w * 0.86, ch: 0.0, bu: 0.0 };
+        }
         let top = self.chin + 1.6 * self.s;
         let bot = self.shoulder - 1.0 * self.s;
         Sec {

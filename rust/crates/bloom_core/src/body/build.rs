@@ -1,6 +1,7 @@
 //! Assembles a complete person: skin, face, hair, clothes, accessories.
 
 use super::face::{FaceLook, FACE};
+use super::folk::mien::Shadow;
 use super::guise::Guise;
 use super::hair::{self, Beard, HairStyle};
 use super::mesh::*;
@@ -39,7 +40,7 @@ pub struct PersonLook {
 }
 impl PersonLook {
     /// What is worn on a slot and can be seen: a skin takes the place of ordinary clothes.
-    fn shown(&self, s: Slot) -> Option<&Garment> {
+    pub(super) fn shown(&self, s: Slot) -> Option<&Garment> {
         let under = matches!(s, Slot::InnerTop | Slot::InnerBottom | Slot::OuterTop | Slot::OuterBottom | Slot::FeetInner | Slot::FeetOuter);
         self.outfit.get(s).filter(|_| !(under && self.guise.is_some()))
     }
@@ -195,6 +196,8 @@ pub fn build(p: &PersonLook) -> PersonMesh {
     if let Some(f) = &p.droid {
         return crate::droid::form::build(p, f);
     }
+    return super::folk::build(p);
+    #[allow(unreachable_code)]
     let mut s = Shape::new(&p.pheno, &p.cond);
     s.drape = Drape::of(|x| p.shown(x), &s);
     let rest = Rest::new(&s);
@@ -1477,7 +1480,7 @@ fn old(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
 pub fn remembered(p: &PersonLook, st: &super::face::FaceState) -> Canvas {
     super::face::paint(&face_look(p), st)
 }
-fn face_look(p: &PersonLook) -> FaceLook {
+pub(super) fn face_look(p: &PersonLook) -> FaceLook {
     let g = &p.pheno;
     let adult = p.cond.age >= 18.0;
     let given = p.guise.as_ref().and_then(|g| g.eyes);
@@ -1512,6 +1515,9 @@ fn face_look(p: &PersonLook) -> FaceLook {
         marks: p.marks.iter().filter(|m| PART_LIST[m.part as usize % PART_LIST.len()] == Part::Head).copied().collect(),
         seed: p.seed,
         mask: None,
+        born: Some(Arc::new(super::folk::Features::of(g, &super::folk::Measure::of(g, &p.cond)))),
+        shade: match p.hair.beard { _ if !adult || !g.male => Shadow::None, Beard::None | Beard::Stubble => Shadow::Stubble, Beard::Goatee => Shadow::Goatee, Beard::Moustache => Shadow::Moustache, _ => Shadow::Full },
+        paint: None,
     }
 }
 

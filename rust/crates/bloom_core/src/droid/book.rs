@@ -116,7 +116,7 @@ impl Build {
     /// The outline of a whole one, as wide and as long as this casting of it came out.
     pub fn shape(&self, size: f32, girth: f32) -> Shape {
         let p = self.pheno(size);
-        let mut s = Shape::new(&p, &Condition { age: 26.0, fat: (self.fat + 0.04 * girth).clamp(0.02, 1.0), muscle: self.muscle, pregnant: 0.0 });
+        let mut s = Shape::cast(&p, &Condition { age: 26.0, fat: (self.fat + 0.04 * girth).clamp(0.02, 1.0), muscle: self.muscle, pregnant: 0.0 });
         if let Some(m) = self.mould {
             s = self.cast_in(s, m, girth);
         }
@@ -165,7 +165,7 @@ impl Build {
             fat_set: self.fat, fat_low: 0.5, muscle: self.muscle, eye_w: 0.0, eye_h: 0.0, eye_tilt: 0.0, eye_gap: 0.0, brow: 0.0, brow_arch: 0.0, nose: 0.0, lip: 0.0, jaw: 1.5, cheek: 0.0, face: 0.0, ear: 0.0, lash: 0.0,
             skin: 0.0, freckle: 0.0, eumelanin: 0.5, pheomelanin: 0.0, grey_age: 9999.0, iris_mel: 0.0, iris_yel: 0.0, hetero: false, curl: 0.5, hair_thick: 0.5, beard: 0.0, bald: 0.0,
             med: IRON, temper: Temper { open: 0.5, consc: 0.5, extra: 0.5, agree: 0.5, neuro: 0.5, novelty: 0.5, aggro: 0.5, empathy: 0.5, self_control: 0.5, bond: 0.5, chrono: 0.5, learn: 0.5, passion: 0.5 },
-            graft: 0.0,
+            graft: 0.0, more: Default::default(),
         }
     }
     /// What the rest of the world wants to know of a body: how tall, how strong. The mind is somebody else's (`code`).
