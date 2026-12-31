@@ -54,7 +54,7 @@ const AGAINST: f32 = 0.50;
 
 pub fn minds(s: &Society, a: &Live, f: &Felt) -> Minded {
     let q = s.p(a.id);
-    let how = match f.kind { Feel::Rub => 1.0, Feel::Grab => 0.9, Feel::Pat => 0.6, Feel::Bump => 0.10, Feel::Blow | Feel::Current | Feel::Heat => 0.0 };
+    let how = match f.kind { Feel::Rub => 1.0, Feel::Grab => 0.9, Feel::Pat => 0.6, Feel::Bump => 0.10, Feel::Blow | Feel::Current | Feel::Heat | Feel::Crawl => 0.0 };
     if q.made() || how == 0.0 || f.by == a.id { return Minded { much: 0.0, seen: 0, times: 0 }; }
     let grown = q.adult(&s.clock);
     let t = q.tie(f.by).copied().unwrap_or(Tie::new(f.by, s.clock.t));

@@ -76,6 +76,8 @@ pub struct BloomWorld {
     pub yard: crate::carts::Yard,
     /// fire, air and light of whichever works is near
     pub nest_show: crate::nest_show::NestShow,
+    cords: crate::cords::Cords,
+    leads: (Vec<(bloom_core::life::person::Id, bloom_core::life::person::Id)>, Vec<bloom_core::life::person::Id>),
     pub air: crate::mill_air::Air,
     /// maps being drawn
     pub charts: crate::bearings::Charts,
@@ -393,6 +395,7 @@ impl BloomWorld {
                 self.fields.hear(std::mem::take(&mut o.fields));
                 self.nest_show.hear(o.nest.take());
                 self.nest_show.aloft(std::mem::take(&mut o.aloft));
+                self.leads = std::mem::take(&mut o.leads);
                 self.heads.hear(std::mem::take(&mut o.doing), std::mem::take(&mut o.seated), std::mem::take(&mut o.states));
                 let mills = std::mem::take(&mut o.mills);
                 self.works.halves = std::mem::take(&mut o.halves);
@@ -470,6 +473,12 @@ impl BloomWorld {
         lap("- fields", || self.fields.show(if frozen { 0.0 } else { dt }, conv::g3(cam), &cast, &mut me));
         if self.nest_show.is_up() { let now = godot::classes::Time::singleton().get_ticks_msec() as f32 / 1000.0; self.nest_show.ships(if frozen { 0.0 } else { dt * sim.speed() }, now, &mut me, &store); }
         if self.nest_show.is_there() { lap("- the nest", || self.nest_show.show(if frozen { 0.0 } else { dt * sim.speed() }, conv::g3(cam), &cast, &mut me, &store, None)); }
+        if self.nest_show.is_there() || !self.leads.0.is_empty() || !self.leads.1.is_empty() {
+            let want = self.nest_show.cords(&cast, &self.leads);
+            let wind = cast.wind;
+            lap("- cords", || self.cords.show(if frozen { 0.0 } else { dt }, conv::g3(cam), want, &cast, &mut me, &store, wind));
+            if !self.cords.touches.is_empty() { sim.touches.lock().append(&mut self.cords.touches); }
+        } else { self.cords.show(0.0, conv::g3(cam), vec![], &cast, &mut me, &store, glam::Vec3::ZERO); }
         lap("works: after people", || self.works.after(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
         lap("works: the sheet", || self.heads.floor.flush());
         let shaken = self.works.shakes(if away { conv::g3(cam) } else { self.play.eye });

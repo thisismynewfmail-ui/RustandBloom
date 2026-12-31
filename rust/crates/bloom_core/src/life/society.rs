@@ -301,6 +301,9 @@ pub struct Society {
     pub nest_seen: Option<u16>,
     /// whom a light has just come down on, since the stage last looked
     pub(super) gone_up: Vec<Id>,
+    /// whose face is another one now; and who has been undone in a nest because somebody wanted her out
+    pub(super) faces_changed: Vec<Id>,
+    pub(super) undone: Vec<(u16, Id)>,
     pub(super) let_go: Vec<Id>,
     /// a page for everything that has been made out of somebody, by the number on it, and the last number that was given (`wrought`)
     pub wrought: std::collections::BTreeMap<u32, super::wrought::Wrought>,
@@ -540,6 +543,8 @@ impl Society {
             nests: vec![],
             nest_seen: None,
             gone_up: vec![],
+            faces_changed: vec![],
+            undone: vec![],
             let_go: vec![],
             wrought: Default::default(),
             next_wrought: 0,
@@ -868,6 +873,10 @@ impl Society {
             return at.into();
         }
         let Some(e) = &self.errands[id as usize] else { return p.at };
+        if p.cuckoo.is_some() && !self.live.contains(&id) {
+            // (in their own house they go by the stairs, whether anybody looks or not)
+            if let Some(at) = self.about_the_nest(id, e) { return at; }
+        }
         if self.live.contains(&id) || e.arrive <= e.set_out {
             return p.at;
         }
@@ -925,8 +934,12 @@ impl Society {
         if self.stays_fast(id) {
             return;
         }
+        if self.people[i].cuckoo.is_some() && (self.goes_about_it(id) || self.is_out_there(id)) {
+            // (one of those who live in a nest, and is at home, or out for somebody: `nest::duty`, `nest::sortie`)
+            return;
+        }
         if self.people[i].role == Role::Stock {
-            self.first(id);
+            if !self.looks_for_the_way_out(id) { self.first(id); }
             return;
         }
         if self.stays_put(id) || self.goes_by_it(id) {
@@ -2268,7 +2281,7 @@ impl Society {
         }
         let p = self.p_mut(who);
         match m.act {
-            Deed::Machine | Deed::Vanished => {
+            Deed::Machine | Deed::Vanished | Deed::Snatched | Deed::Unmasked => {
                 p.mood.fear = (p.mood.fear + 0.35 * m.sure).min(1.0);
                 p.need.safety = (p.need.safety - 0.15 * m.sure).max(0.0);
             }
@@ -2359,6 +2372,11 @@ impl Society {
             // (whoever was made is weighed, and let fall: `beheld`)
             Deed::Machine if m.note == super::beheld::LET_FALL => format!("a machine picked {y} up in {place}, and weighed {0}, and let {0} fall", if who != 0 && who == m.to { me } else { self.p(m.to).spoken_of()[1] }),
             Deed::Machine => format!("the machines came to {place} and took {b}"),
+            // (nobody knows what to call them. Whoever it was that had her by the hand had a name, and it was not his)
+            Deed::Snatched if m.by == 0 || self.p(m.by).bare_faced() => format!("something came to {place} in the night and took {y} away"),
+            Deed::Snatched => format!("a stranger took {y} by the hand in {place}, and what went off with {} over the hill was no man", if who != 0 && who == m.to { me } else { self.p(m.to).spoken_of()[1] }),
+            Deed::Watched => format!("something was out behind the last houses of {place} in the dark, and looked in{}", if m.note.is_empty() { String::new() } else { format!(": {}", m.note) }),
+            Deed::Unmasked => format!("there was one among them in {place} with somebody else's face on"),
             Deed::Beast if m.to == 0 => format!("there is {} about near {place}", super::item::some(1, &m.note)),
             Deed::Beast => format!("{} was set upon by {} near {place}", one(m.to, i), super::item::some(1, &m.note)),
             Deed::Stole if !m.note.is_empty() && super::whose::gone_off(m, &x, &y, place).is_some() => super::whose::gone_off(m, &x, &y, place).unwrap_or_default(),
@@ -2494,6 +2512,7 @@ impl Society {
     // ------------------------------------------------------------- the turning of days
 
     fn midnight(&mut self) {
+        for i in 0..self.nests.len() { self.it_cools_down(i, 1.0); }
         let year = self.clock.year_days() as f32;
         for t in &mut self.trail {
             *t *= 0.96;

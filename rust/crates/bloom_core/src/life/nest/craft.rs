@@ -154,7 +154,7 @@ impl Society {
                         Some(id) => {
                             let mut r = self.rng.fork("cage");
                             let cage = n.free_seat(Form::Caged, &mut r);
-                            match cage { Some(k) => { let h = n.held_mut(id); (h.at, h.cage) = (At::Fetched(k, 0.0), k); }, None => { let k = n.free_seat(Form::Celled, &mut r); if let Some(k) = k { let h = n.held_mut(id); (h.at, h.form) = (At::Seat(Form::Celled, k), Some(Form::Celled)); } } }
+                            match cage { Some(k) => { let h = n.held_mut(id); (h.at, h.cage) = (At::Fetched(k, -1.0), k); }, None => { let k = n.free_seat(Form::Celled, &mut r); if let Some(k) = k { let h = n.held_mut(id); (h.at, h.form) = (At::Seat(Form::Celled, k), Some(Form::Celled)); } } }
                             n.tally.fetched += 1;
                         }
                         None => if n.craft.t > 6.0 { n.craft.asked = false; let on = if n.craft.prey.is_empty() { Leg::Home } else { Leg::Rise }; next(&mut n.craft, on) },
@@ -166,47 +166,51 @@ impl Society {
     }
     /// The light has somebody. Everything they have with them stays with it; and they are one of the nest's from now on.
     fn goes_up(&mut self, n: &mut Nest, id: Id) {
-        let now = self.clock.t;
-        let seen = self.live.contains(&id);
-        let from = self.p(id).town;
-        let was = self.p(id).role;
-        let gift = self.gifts_of(id);
-        self.is_gone(id, n.town, now, seen);
-        self.p_mut(id).fast = Some(crate::life::fast::By::Nest(n.town, id));
+        let h = self.taken_by(n.town, id);
         let v = self.pockets_of(id);
         n.puts_by(v, &mut self.rng);
-        n.held.insert(id, Held { at: At::Lifted(0.0), from, was: Some(was), gone: now, gift, since: n.time, ..Default::default() });
+        n.held.insert(id, Held { at: At::Lifted(0.0), since: n.time, ..h });
         self.gone_up.push(id);
+    }
+    /// What has to be written down when a nest gets somebody, whichever way it was: where she lived, what she did there, what she will be good for. She is gone from there now.
+    fn taken_by(&mut self, nest: u16, id: Id) -> Held {
+        let now = self.clock.t;
+        let seen = self.live.contains(&id);
+        let p = self.p(id);
+        let (from, home, was) = (p.town, p.home, p.role);
+        let gift = self.gifts_of(id);
+        self.is_gone(id, nest, now, seen);
+        self.p_mut(id).fast = Some(crate::life::fast::By::Nest(nest, id));
+        Held { from, home, was: Some(was), gone: now, gift, ..Default::default() }
+    }
+    /// The same for somebody who comes on foot: her things go into the coffers, and she is where it says.
+    pub(super) fn is_brought_in(&mut self, nest: u16, id: Id, at: At) {
+        let h = self.taken_by(nest, id);
+        let v = self.pockets_of(id);
+        let mut r = self.rng.fork("fetched");
+        let Some(n) = self.nest_mut(nest) else { return };
+        n.puts_by(v, &mut r);
+        let since = n.time;
+        n.held.insert(id, Held { at, since, ..h });
+        n.tally.fetched += 1;
     }
 }
 
 impl Nest {
     /// Whoever is walked across the yard to a cage, and which of the Drovers has the other end: they go before.
-    pub fn fetched_from_to(&self, cage: u16) -> (Vec3, Vec3) {
-        (Vec3::new(PAD.0, 1.0, PAD.1 + 4.6), super::clock::before(Form::Caged, cage))
+    pub fn fetched_from_to(&self, id: Id, cage: u16) -> (Vec3, Vec3) {
+        (self.held.get(&id).and_then(|h| h.start).map_or(Vec3::new(PAD.0, 1.0, PAD.1 + 4.6), Vec3::from), super::clock::before(Form::Caged, cage))
     }
     pub(super) fn walks_to_the_cages(&mut self, dt: f32) {
         let v: Vec<(Id, u16, f32)> = self.held.iter().filter_map(|h| if let At::Fetched(k, t) = h.1.at { Some((*h.0, k, t)) } else { None }).collect();
         for (id, k, t) in v {
-            let (a, b) = self.fetched_from_to(k);
-            let t = t + dt * 1.05 / walk::far(a, b).max(1.0);
+            let (a, b) = self.fetched_from_to(id, k);
+            // (she waits for whoever is to lead her; and if nobody comes for a long time, she goes where everybody goes)
+            let t = if t < 0.0 { if self.led.contains(&id) { 0.0 } else { (t + dt / super::clock::PATIENT).min(0.0) } } else if self.led.contains(&id) || t > 0.0 { t + dt * super::clock::LED / walk::far(a, b).max(1.0) } else { t + dt * 1e-4 };
             let now = self.time;
             let h = self.held_mut(id);
-            if t < 1.0 { h.at = At::Fetched(k, t); } else { (h.at, h.form, h.since) = (At::Seat(Form::Caged, k), Some(Form::Caged), now); }
+            if t < 1.0 { h.at = At::Fetched(k, t); } else { (h.at, h.form, h.since, h.start) = (At::Seat(Form::Caged, k), Some(Form::Caged), now, None); }
         }
-    }
-    /// Where whoever leads one of them walks, a chain's length before them: for the Drover, on the stage.
-    pub fn leader(&self, k: usize) -> Option<(Id, Vec3, Vec3)> {
-        let v: Vec<(Id, Vec3, Vec3, f32)> = self.held.iter().filter_map(|h| match h.1.at {
-            At::Fetched(c, t) => { let (a, b) = self.fetched_from_to(c); Some((*h.0, a, b, t)) }
-            At::Led(w, t) if t < 1.0 => { let (a, b) = self.led_from_to(*h.0, w); Some((*h.0, a, b, t)) }
-            _ => None,
-        }).collect();
-        let (id, a, b, t) = *v.get(k)?;
-        let long = walk::far(a, b).max(1.0);
-        let at = walk::on_the_way(a, b, (t + 1.9 / long).min(1.0));
-        let on = walk::on_the_way(a, b, (t + 2.4 / long).min(1.0));
-        Some((id, at, (on - at).normalize_or(Vec3::Z)))
     }
     pub fn cages_free(&self) -> usize {
         plan().seats(Form::Caged).len().saturating_sub(self.held.values().filter(|h| matches!(h.at, At::Seat(Form::Caged, _) | At::Fetched(..))).count())
@@ -229,24 +233,30 @@ pub struct Aloft {
 }
 
 impl Stage {
+    /// Why they would not fetch somebody; nothing, if they would.
+    pub fn not_to_be_fetched(&self, id: Id) -> Option<String> {
+        let Some(p) = self.soc.people.get(id as usize).filter(|p| p.id > crate::life::person::PLAYER) else { return Some("Choose somebody first.".into()) };
+        let given = p.given.clone();
+        if !p.alive() { return Some("They have no use for the dead.".into()) }
+        if p.hatched() { return Some(format!("{given} is one of them.")) }
+        if p.made() { return Some("There is no line in anybody who was made.".into()) }
+        if p.male { return Some("They only ever take women: a line of theirs goes from mother to daughter. A man they only want for his face.".into()) }
+        if !p.adult(&self.soc.clock) { return Some("Nobody under eighteen. Not even they.".into()) }
+        if p.expecting.is_some() { return Some(format!("{given} is expecting a child. They leave her be.")) }
+        if self.soc.nest_of(id).is_some() { return Some(format!("They have {given} already.")) }
+        if !self.soc.has_a_line(id) { return Some(format!("Something else has hold of {given} just now.")) }
+        None
+    }
     /// Somebody is to be fetched by them, by name: by the nest that is nearest; and if there is none, one comes down near where they live. What happened, or why not.
     pub fn have_fetched(&mut self, id: Id) -> Result<String, String> {
-        let p = self.soc.p(id);
-        let given = p.given.clone();
-        if !p.alive() { return Err("They have no use for the dead.".into()) }
-        if p.hatched() { return Err(format!("{given} is one of them.")) }
-        if p.made() { return Err("There is no line in anybody who was made.".into()) }
-        if p.male { return Err("They only ever take women: a line of theirs goes from mother to daughter.".into()) }
-        if !p.adult(&self.soc.clock) { return Err("Nobody under eighteen. Not even they.".into()) }
-        if p.expecting.is_some() { return Err(format!("{given} is expecting a child. They leave her be.")) }
-        if self.soc.nest_of(id).is_some() { return Err(format!("They have {given} already.")) }
-        if !self.soc.has_a_line(id) { return Err(format!("Something else has hold of {given} just now.")) }
+        if let Some(no) = self.not_to_be_fetched(id) { return Err(no) }
+        let (given, town_) = { let p = self.soc.p(id); (p.given.clone(), p.town) };
         let at = Vec3::from(self.soc.whereabouts(id));
         let far = |s: &Society, t: u16| { let q = &s.land.history.places[t as usize]; (q.x as f32 - at.x).hypot(q.z as f32 - at.z) };
         let near = self.soc.nests.iter().filter(|n| n.room() > 0).map(|n| (n.town, far(&self.soc, n.town))).min_by(|a, b| a.1.total_cmp(&b.1));
         let nest = match near.filter(|n| n.1 < 6000.0) {
             Some((t, _)) => t,
-            None => { let town = p.town; self.a_nest_comes(town, 0.25, self.you.pos).ok_or("There is no nest anywhere near, and no room for one.")? }
+            None => { self.a_nest_comes(town_, 0.25, self.you.pos).ok_or("There is no nest anywhere near, and no room for one.")? }
         };
         self.soc.sends_the_craft(nest, vec![id], true)?;
         // (from far off it has been on its way for a while)

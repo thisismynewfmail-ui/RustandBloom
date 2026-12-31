@@ -11,6 +11,7 @@ const SCREENS := {
 	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "another": "res://scripts/ui/another.gd",
 	"works_desk": "res://scripts/ui/works_desk.gd", "works_intake": "res://scripts/ui/works_intake.gd", "works_store": "res://scripts/ui/works_store.gd", "works_tally": "res://scripts/ui/works_tally.gd",
 	"stand": "res://scripts/ui/stand.gd",
+	"nest_desk": "res://scripts/ui/nest_desk.gd",
 }
 
 var world: BloomWorld
@@ -69,6 +70,9 @@ func _ready() -> void:
 	ears = Sounds.new()
 	ears.game = self
 	add_child(ears)
+	var under: Node3D = preload("res://scripts/nest_noise.gd").new()
+	under.game = self
+	add_child(under)
 	if args.has("knobs"):
 		# numbers of the light that are turned while one plays (`knobs.gd`)
 		var n: Node = load("res://scripts/knobs.gd").new()
@@ -715,6 +719,8 @@ func outcome(d: Dictionary) -> void:
 		open("showroom", {"lot": d["showroom"]})
 	elif d.has("stand"):
 		open("stand", {"prop": d["stand"]})
+	elif d.has("nest"):
+		open("nest_desk", {"nest": d["nest"], "at": d["at"]})
 
 
 func sound(n: String, v := 1.0) -> void:

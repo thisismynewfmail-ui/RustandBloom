@@ -65,6 +65,8 @@ pub struct Out {
     /// the nest that is near, if one is (`nest_show.rs`)
     pub nest: Option<Arc<bloom_core::life::nest::look::Look>>,
     pub aloft: Vec<bloom_core::life::nest::craft::Aloft>,
+    /// who is on a lead, and who has the other end; and who has hoses for fingers (`cords.rs`)
+    pub leads: (Vec<(Id, Id)>, Vec<Id>),
     /// light that has hold of somebody, near by (`field.rs`)
     pub fields: Vec<crate::field::Field>,
     /// vehicles that have moved or changed since they were last fetched, and all that are there
@@ -86,6 +88,8 @@ pub struct Sim {
     speed: AtomicU32,
     /// rain, cold, and what else is in the air
     pub climate: Mutex<(f32, f32, f32)>,
+    /// whom something has gone over that is no hand, where, and how fast (`cords.rs`)
+    pub touches: Mutex<Vec<(Id, bloom_core::life::med::Part, f32)>>,
     /// whose looks have been handed over, when it is stepped by hand
     sent: Mutex<FxHashMap<Id, u64>>,
 }
@@ -100,6 +104,7 @@ impl Sim {
             paused: AtomicBool::new(true),
             speed: AtomicU32::new(1f32.to_bits()),
             climate: Mutex::new((0.0, 0.3, 0.0)),
+            touches: Mutex::default(),
             sent: Mutex::default(),
         });
         let t = s.clone();
@@ -136,6 +141,7 @@ impl Sim {
                 let mut st = self.stage.lock();
                 st.you = self.you.lock().clone();
                 (st.soc.rain, st.soc.cold, st.soc.choke) = *self.climate.lock();
+                for (id, part, force) in self.touches.lock().drain(..) { st.mail.push((id, bloom_core::life::stage::Msg::Felt(bloom_core::life::live::Felt { part, by: 0, force, t: 0.0, kind: bloom_core::life::live::Feel::Crawl }))); }
                 st.tick(STEP);
                 self.publish(&mut st, &mut sent, t0);
             }
@@ -224,7 +230,7 @@ impl Sim {
         let (mills, halves) = (crate::works::looks(st), st.halves());
         let bits = st.bits.iter().map(Into::into).collect();
         let fields = st.stands_in_sight().iter().map(Into::into).collect();
-        let (nest, aloft) = (st.nest_look(), st.aloft());
+        let (nest, aloft, leads) = (st.nest_look(), st.aloft(), st.on_leads());
         // (a works to try things in has people of its own, whom nobody in the books knows)
         let mut v = v;
         crate::works_trial::folk(&mut v, &mut looks);
@@ -256,7 +262,7 @@ impl Sim {
         (o.doing, o.seated, o.states) = heads;
         (o.mills, o.halves, o.bits) = (mills, halves, bits);
         o.fields = fields;
-        (o.nest, o.aloft) = (nest, aloft);
+        (o.nest, o.aloft, o.leads) = (nest, aloft, leads);
         o.ms += (ms - o.ms) * 0.05;
     }
 }

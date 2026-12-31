@@ -23,7 +23,7 @@ pub mod numbers;
 pub mod site;
 pub mod walk;
 mod under;
-mod yard;
+pub mod yard;
 pub use numbers::{plan, Form, Plan, Works};
 
 own! {

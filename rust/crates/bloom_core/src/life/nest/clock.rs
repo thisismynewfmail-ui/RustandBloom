@@ -21,7 +21,11 @@ const EMPTY: f32 = 2.3;
 /// How long it takes to pick somebody up, or to put them down.
 pub const LIFT: f32 = 2.6;
 /// How fast one walks on a lead who does not want to go there.
-const LED: f32 = 1.05;
+pub const LED: f32 = 1.05;
+/// How long somebody waits for whoever is to lead them before one of the bearers is sent instead, seconds.
+pub const PATIENT: f32 = 150.0;
+/// How much of its pace a machine has as long as nobody stands at its desk.
+pub const UNMANNED: f32 = 0.62;
 
 /// Something that has been done to somebody, for whoever keeps their diary.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,6 +40,8 @@ pub enum Hap {
     Seated(Id, Form),
     /// so many stones have run into the box
     Lodes(u32),
+    /// undone, and somebody wants her out of there
+    Freed(Id),
 }
 
 /// What there is of what the nest lives on. The first four are levels, from nought to one; the others are heaps.
@@ -179,6 +185,7 @@ impl Nest {
         for i in 0..self.bearers.len() { self.carries(i, dt * (0.4 + 0.6 * k.min(1.4)), out); }
         self.walks_in(dt, out);
         self.walks_to_the_cages(dt);
+        self.forgets(dt);
         self.serves(dt, out);
         self.next_thought -= dt;
         if self.next_thought <= 0.0 {
@@ -208,6 +215,8 @@ impl Nest {
         };
         if !b.on { return }
         let step = dt * b.pace / (score::lasts(w) * if w.makes().is_some() || w == Works::Undo { self.sets() } else { 1.0 });
+        // (with nobody at its desk it feels its way)
+        let step = if self.manned >> w as u32 & 1 == 1 { step } else { step * UNMANNED };
         let t = (b.t + if b.back { -step } else { step }).clamp(0.0, 1.0);
         self.benches[w as usize].t = t;
         // ---- it closes; it opens
@@ -229,12 +238,21 @@ impl Nest {
         if !b.back && t >= 1.0 {
             match w {
                 Works::Hang => { let Some(h) = hook else { return }; let n = self.went_by(h, was, d).find(|n| self.on_rack(*n).is_none()); if let Some(n) = n { self.held_mut(id).at = At::Rack(n); self.benches[w as usize].who = None; } }
-                Works::Count => { self.benches[w as usize].who = None; self.held_mut(id).at = At::Led(Works::Table, 0.0); }
+                Works::Count => { self.benches[w as usize].who = None; self.held_mut(id).at = At::Led(Works::Table, -1.0); }
                 _ => if !self.called(id) {
                     let then = self.place_for(id);
                     self.calls.push(Call { who: id, then, since: self.time });
                 }
             }
+        }
+        // ---- somebody wants her out of there: as soon as what was on her is off, or as soon as she has been taken down, if there was nothing
+        if self.held.get(&id).is_some_and(|h| h.out && (b.back && t <= on || !b.back && t >= 1.0 && h.form.is_none())) {
+            let b = &mut self.benches[w as usize];
+            (b.who, b.back) = (None, false);
+            let h = self.held_mut(id);
+            (h.at, h.out, h.next) = (At::Loose, false, None);
+            out.push(Hap::Freed(id));
+            return;
         }
         if b.back && t <= 0.0 {
             match hook {
@@ -246,6 +264,7 @@ impl Nest {
     /// Is that where somebody on the rail is to go?
     fn meant_for(&self, w: Works, id: Id) -> bool {
         let Some(h) = self.held.get(&id) else { return false };
+        if h.out { return w == Works::Let }
         let Some(f) = h.next else { return false };
         // (what has no machine at the rail is taken down under the stair, and carried)
         match Works::of(f).filter(|w| score::railed(*w)) { Some(q) => q == w, None => w == Works::Let }
@@ -254,6 +273,7 @@ impl Nest {
     fn place_for(&mut self, id: Id) -> Then {
         let h = &self.held[&id];
         let mut r = Rng::new(crate::rng::hash(self.time.to_bits(), &[id as i64]));
+        if h.out { return Then::Bench(Works::Undo) }
         match (h.form, h.next) {
             (Some(f), _) if h.at != At::In(Works::Table) => match self.free_seat(f, &mut r) { Some(n) => Then::Seat(f, n), None => Then::Bench(Works::Undo) },
             (None, Some(f)) if h.at == At::In(Works::Let) => match Works::of(f) { Some(w) => Then::Bench(w), None => self.free_seat(f, &mut r).map_or(Then::Bench(Works::Hang), |n| Then::Seat(f, n)) },
@@ -341,7 +361,7 @@ impl Nest {
                         }
                         Then::Bench(w) => {
                             // (whoever comes with something round them has come to be rid of it)
-                            let back = self.held[&j.who].form.is_some() && !matches!(w, Works::Hang);
+                            let back = (self.held[&j.who].form.is_some() || w == Works::Undo) && !matches!(w, Works::Hang);
                             let b = &mut self.benches[w as usize];
                             (b.who, b.awaits, b.back, b.t) = (Some(j.who), None, back, if back { 1.0 } else { 0.0 });
                             b.runs += 1;
@@ -360,6 +380,18 @@ impl Nest {
         let v: Vec<(Id, Works, f32)> = self.held.iter().filter_map(|h| if let At::Led(w, t) = h.1.at { Some((*h.0, w, t)) } else { None }).collect();
         for (id, w, t) in v {
             let (a, b) = self.led_from_to(id, w);
+            if t < 0.0 {
+                // ---- nobody goes anywhere before there is somebody to lead them; and if nobody comes, one of the bearers does
+                let on = self.led.contains(&id);
+                let t = if on { 0.0 } else { t + dt / PATIENT };
+                if on || t < 0.0 { self.held_mut(id).at = At::Led(w, t); continue }
+                if w == Works::Count {
+                    let h = self.held_mut(id);
+                    (h.at, h.form) = (At::Seat(Form::Caged, h.cage), Some(Form::Caged));
+                    if !self.called(id) { self.calls.push(Call { who: id, then: Then::Bench(w), since: self.time }); }
+                } else { self.held_mut(id).at = At::Led(w, 0.0); }
+                continue
+            }
             let t = t + dt * LED / walk::far(a, b).max(1.0);
             if t < 1.0 { self.held_mut(id).at = At::Led(w, t); continue }
             self.held_mut(id).at = At::Led(w, 1.0);
@@ -410,12 +442,12 @@ impl Nest {
         // ---- somebody from the yard, if the scales are free
         let count = self.benches[Works::Count as usize];
         let yard = self.held.values().filter(|h| matches!(h.at, At::Seat(Form::Caged, _))).count();
-        if count.on && count.who.is_none() && !self.held.values().any(|h| matches!(h.at, At::Led(..))) {
+        if count.on && count.who.is_none() && count.awaits.is_none() && !self.held.values().any(|h| matches!(h.at, At::Led(..))) && !self.calls.iter().any(|c| c.then == Then::Bench(Works::Count)) {
             // (as long as there are not many of them nobody is in a hurry: they are to calm down first)
             let waits = if yard > 14 { 45.0 } else if yard > 6 { 240.0 } else { 900.0 };
             if let Some((id, n)) = self.held.iter().filter_map(|h| if let At::Seat(Form::Caged, n) = h.1.at { Some((*h.0, n, h.1.since)) } else { None }).min_by(|a, b| a.2.total_cmp(&b.2)).filter(|q| self.time - q.2 > waits).map(|q| (q.0, q.1)) {
                 let h = self.held_mut(id);
-                (h.at, h.cage, h.form) = (At::Led(Works::Count, 0.0), n, None);
+                (h.at, h.cage, h.form) = (At::Led(Works::Count, -1.0), n, None);
             }
         }
         // ---- whoever hangs there and nobody has thought of yet
@@ -439,7 +471,7 @@ impl Nest {
                 let to = match f {
                     Some(f) if h.wear < 0.72 && h.last != Some(f) => f,
                     Some(_) => continue,
-                    None if h.wear > 0.55 && self.held.values().filter(|q| q.form == Some(Form::Jarred) || q.next == Some(Form::Jarred)).count() < l.seats(Form::Jarred).len() => Form::Jarred,
+                    None if h.wear > 0.42 && self.held.values().filter(|q| q.form == Some(Form::Jarred) || q.next == Some(Form::Jarred)).count() < l.seats(Form::Jarred).len() => Form::Jarred,
                     None => match [Form::Hearted, Form::Cubed, Form::Shown].into_iter().find(|f| need(self, *f) > 0.0 && Works::of(*f).is_none_or(|w| self.benches[w as usize].on)) { Some(f) if h.last != Some(f) => f, _ if hung as f32 > racks as f32 * 0.50 && self.benches[Works::Comb as usize].on => Form::Celled, _ => continue },
                 };
                 let far = (hook - self.rack_at(n, 0.0)).rem_euclid(l.long);

@@ -24,6 +24,17 @@ pub struct Cuckoo {
     /// whose face they have on
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mask: Option<Box<Mask>>,
+    /// what it is about in its own house (`duty.rs`), and what it has been told to be about next
+    #[serde(default)]
+    pub duty: super::duty::Duty,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bid: Option<super::duty::Duty>,
+    /// what it has gone out for, if it has (`sortie.rs`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out: Option<Box<super::sortie::Sortie>>,
+    /// where it has just come along, for whoever it has on a lead
+    #[serde(skip)]
+    pub trail: Vec<[f32; 3]>,
 }
 /// A face, and what of one's own lies under it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -34,6 +45,9 @@ pub struct Mask {
     /// how far it has come loose: 0 it sits .. 1 it is off, whoever is looking
     #[serde(default)]
     pub slip: f32,
+    /// who has begun to wonder about him, and how far they have got with it: 1 they know
+    #[serde(default)]
+    pub doubts: std::collections::BTreeMap<Id, f32>,
     own: Own,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -94,7 +108,7 @@ impl Society {
         p.tags = r.pick(&[["patient", "exact"], ["curious", "cold"], ["dutiful", "proud"], ["quiet", "watchful"], ["impatient", "exact"], ["tender", "sad"]]).map(String::from).to_vec();
         p.muscle = match caste { Caste::Warder => 1.0, Caste::Drover => 0.85, Caste::Wright => 0.6, _ => 0.4 };
         p.fat = 0.1;
-        p.cuckoo = Some(Box::new(Cuckoo { caste, seed: r.next_u64() as u32, nest, mask: None }));
+        p.cuckoo = Some(Box::new(Cuckoo { caste, seed: r.next_u64() as u32, nest, mask: None, duty: Default::default(), bid: None, out: None, trail: vec![] }));
         let id = p.id;
         self.people.push(p);
         self.grow();
@@ -128,7 +142,7 @@ impl Society {
         // (nobody believes in a mayor who comes in on foot: somebody who is looking for work has a reason to be new)
         p.role = Role::Wanderer;
         p.dressed = p.outfit_key();
-        if let Some(c) = p.cuckoo.as_mut() { c.mask = Some(Box::new(Mask { of, since: now, slip: 0.0, own })) }
+        if let Some(c) = p.cuckoo.as_mut() { c.mask = Some(Box::new(Mask { of, since: now, slip: 0.0, doubts: Default::default(), own })) }
         true
     }
     /// It comes off, or is taken off.

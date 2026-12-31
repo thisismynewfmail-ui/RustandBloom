@@ -13,10 +13,17 @@
 
 pub mod clock;
 pub mod craft;
+pub mod desk;
+pub mod duty;
 pub mod found;
+pub mod ground;
 pub mod held;
+pub mod hunt;
 pub mod kind;
 pub mod look;
+pub mod sortie;
+pub mod tells;
+pub mod touch;
 #[cfg(test)]
 mod tests;
 pub mod words;
@@ -24,11 +31,14 @@ pub use crate::body::cuckoo::Caste;
 pub use crate::civ::own::nest::{Form, Works};
 pub use clock::{Bearer, Hap, Job, Stock};
 pub use craft::Craft;
+pub use duty::{Beat, Duty};
+pub use hunt::Sought;
+pub use sortie::{Known, Sortie};
 pub use kind::{Cuckoo, Mask};
 
 use super::fast::By;
 use super::item::{Bag, Stack, COIN, LODE};
-use super::person::{Deed, Id, Role};
+use super::person::{Deed, Id, Post, Role};
 use super::society::Society;
 use crate::civ::own::nest::plan;
 use crate::rng::{hash, Rng};
@@ -91,12 +101,17 @@ pub struct Held {
     pub cage: u16,
     /// where they lived, what they did there, since when they are gone, in the world's minutes
     pub from: u16,
+    pub home: Option<Post>,
     pub was: Option<Role>,
     pub gone: f64,
     /// what they would be good for: strong, patient, clever, and with an ear for things, 0 .. 1 each
     pub gift: [f32; 4],
     /// somebody has said that they are to stay as they are
     pub kept: bool,
+    /// where they were when somebody last took them by the arm, if they are led from there
+    pub start: Option<[f32; 3]>,
+    /// somebody wants them out of there: when they have been undone they are not hung up again
+    pub out: bool,
 }
 impl Held {
     /// How good they would be at being that.
@@ -191,11 +206,31 @@ pub struct Nest {
     pub tally: Tally,
     /// seconds until somebody thinks of something again
     pub next_thought: f32,
+    /// at which machines there is somebody at the desk, a bit for each; and who is led by somebody who is really there
+    pub manned: u32,
+    pub led: Vec<Id>,
+    /// when somebody last went each of the rounds, in its own seconds
+    pub rounds: [f64; 5],
+    /// how much the house minds that somebody is there, 0 .. 1, and who, and where it thinks they are
+    pub alarm: f32,
+    pub sought: BTreeMap<Id, Sought>,
+    /// the cage that the player sits in, and how far they have got with its catch
+    pub yours: Option<u16>,
+    pub catch: f32,
+    /// the places where people know by now what goes on in it, from somebody who has been there
+    pub given_away: Vec<u16>,
+    /// what it knows of the country: which places there are, and what they have noticed there
+    pub known: BTreeMap<u16, Known>,
+    /// how far open each of the leaves over the bays is, and how much longer each of them has been asked to let somebody through
+    #[serde(skip)]
+    pub leaves: Vec<f32>,
+    #[serde(skip)]
+    pub asked: Vec<f32>,
 }
 impl Default for Nest {
     fn default() -> Nest {
         let home = |i: usize| if i == CRANE { [48.0, -45.6, 31.0] } else { [44.5 + (i % 4) as f32 * 2.3, -37.0, 72.0 + (i / 4) as f32 * 2.6] };
-        Nest { town: 0, since: 0.0, clock: 0.0, time: 0.0, held: Default::default(), round: 0.0, benches: vec![Bench::default(); Works::ALL.len()], bearers: (0..BEARERS).map(|i| Bearer { at: home(i), yaw: 0.0, job: None }).collect(), calls: vec![], craft: Craft::default(), coffers: vec![], stock: Stock::default(), desk: Desk::default(), tally: Tally::default(), next_thought: 0.0 }
+        Nest { town: 0, since: 0.0, clock: 0.0, time: 0.0, held: Default::default(), round: 0.0, benches: vec![Bench::default(); Works::ALL.len()], bearers: (0..BEARERS).map(|i| Bearer { at: home(i), yaw: 0.0, job: None }).collect(), calls: vec![], craft: Craft::default(), coffers: vec![], stock: Stock::default(), desk: Desk::default(), manned: 0, led: vec![], rounds: [0.0; 5], alarm: 0.0, sought: Default::default(), yours: None, catch: 0.0, given_away: vec![], known: Default::default(), leaves: vec![], asked: vec![], tally: Tally::default(), next_thought: 0.0 }
     }
 }
 impl Nest {
@@ -212,7 +247,7 @@ impl Nest {
     }
     /// All of it but what is in its boxes, for whoever only looks.
     pub fn seen(&self) -> Nest {
-        Nest { town: self.town, since: self.since, clock: self.clock, time: self.time, held: self.held.clone(), round: self.round, benches: self.benches.clone(), bearers: self.bearers.clone(), calls: vec![], craft: self.craft.clone(), coffers: vec![], stock: self.stock, desk: self.desk, tally: self.tally, next_thought: 0.0 }
+        Nest { town: self.town, since: self.since, clock: self.clock, time: self.time, held: self.held.clone(), round: self.round, benches: self.benches.clone(), bearers: self.bearers.clone(), calls: vec![], craft: self.craft.clone(), coffers: vec![], stock: self.stock, desk: self.desk, tally: self.tally, next_thought: 0.0, manned: self.manned, led: vec![], rounds: self.rounds, alarm: self.alarm, sought: Default::default(), yours: self.yours, catch: self.catch, given_away: vec![], known: Default::default(), leaves: self.leaves.clone(), asked: vec![] }
     }
     /// Something is put by: in one of the boxes in the store, all of it in the same one if it fits.
     pub(super) fn puts_by(&mut self, v: Vec<Stack>, r: &mut Rng) {
@@ -260,7 +295,7 @@ impl Society {
         let gift = self.gifts_of(id);
         let p = self.p(id);
         let (from, was) = (p.ties.first().map_or(p.town, |t| self.p(t.who).town), None);
-        let gone = p.memory.iter().rev().find(|m| m.act == Deed::Machine).map_or(self.clock.t, |m| m.when);
+        let gone = p.memory.iter().rev().find(|m| m.act == Deed::Snatched).map_or(self.clock.t, |m| m.when);
         let Some(n) = self.nest_mut(nest) else { return };
         let mut h = Held { from, was, gone, gift, read: true, bare: true, since: n.time - r.range(0.0, 900.0) as f64, wear: r.range(0.0, 0.3), ..Default::default() };
         // ---- there is somewhere for everybody: most of them serve, some hang on the rail, the rest lie in the combs
@@ -290,6 +325,7 @@ impl Society {
             let gone = (to - self.nests[i].clock) / pace;
             if gone <= 0.0 { self.nests[i].clock = self.nests[i].clock.min(to); continue }
             if !seen && gone < 12.0 { continue }
+            self.who_is_at_what(i, to);
             let mut n = std::mem::take(&mut self.nests[i]);
             n.fit();
             // (longer than three days nobody reckons over: it would have come to much the same)
@@ -335,7 +371,11 @@ impl Society {
             // (whatever was wrong with them is not wrong with them any more)
             Hap::Seated(id, Form::Jarred) => { let p = self.p_mut(id); p.body.wounds.clear(); (p.body.blood, p.body.pain) = (1.0, 0.0); }
             Hap::Lodes(k) => { let first = plan().store.len(); if let Some(n) = self.nest_mut(nest) { let i = first + r.below(plan().gems.len()); if let Some(b) = n.coffers.get_mut(i) { b.give(LODE, k as u16); } } }
-            Hap::Read(_) | Hap::Seated(..) => {}
+            // (where she is from stands in her as well)
+            Hap::Read(id) => self.has_told_them(nest, id),
+            Hap::Seated(..) => {}
+            // (somebody has seen to that, and waits for her)
+            Hap::Freed(id) => self.undone.push((nest, id)),
         }
     }
     /// Whatever they still had with them is in a box now.

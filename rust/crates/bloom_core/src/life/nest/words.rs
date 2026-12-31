@@ -3,7 +3,7 @@
 
 use super::{At, Form, Held, Nest, Works};
 use crate::life::fast::{Ache, Say, Way};
-use crate::life::person::{Id, PLAYER};
+use crate::life::person::{Id, Role, PLAYER};
 use crate::life::society::Society;
 use crate::time::{DAY, HOUR};
 
@@ -223,4 +223,134 @@ pub fn straits(s: &Society, nest: &Nest, id: Id) -> Option<String> {
     };
     let hope = if h.wear > 0.6 { "You are worn out, and it comes out in half sentences." } else if hours > 24.0 * 8.0 { "You have been here so long that you are startled when somebody says your name." } else { "You have not given up." };
     Some(format!("{place} That was {since} ago. {now} {hope} You want nothing so much as to get out, and you would warn anybody who is not one of them. (One can tell them: they do not breathe out steam in the cold, they do not blink, their hands are cold, dogs hate them.)"))
+}
+
+/// What one of them says, and what about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Word {
+    /// about the work, and what there is too little of
+    Shop,
+    /// about those they have
+    Them,
+    /// about faces, and the places where they wear them
+    Out,
+    /// to nobody
+    Alone,
+    /// to somebody who is on a lead
+    Come,
+    /// something is in here that has no number; it is gone again; and it is had
+    Sees,
+    Lost,
+    Caught,
+    /// its face has come off, before people
+    Seen,
+}
+impl Society {
+    /// One of them speaks. They have learnt it by listening at windows, and leave out what they think is only there for show.
+    pub fn cuckoo_says(&self, nest: u16, by: Id, w: Word, r: &mut crate::rng::Rng) -> String {
+        let mut v: Vec<String> = vec![];
+        let mut say = |l: &[&str]| v.extend(l.iter().map(|s| s.to_string()));
+        let n = self.nest(nest);
+        match w {
+            Word::Shop => {
+                say(&["The rail is late by one breath.", "Joint, and joint, and joint. It fits.", "I have made a door today. It was a baker.", "Turn. Turn. Set. Turn.", "The small bone goes where the large bone was.", "They wear out from the top.", "Put her back to rest. One does not burn the book to read by it.", "Whose hands are these? They are good hands.", "It wants oil. No. The other thing."]);
+                if let Some(n) = n {
+                    if n.stock.air < 0.5 { say(&["The air is thin. Somebody is breathing badly.", "Twelve reeds, and the fourth one whistles."]); }
+                    if n.stock.heat < 0.5 { say(&["The wall is cold. It wants more in it.", "I can feel my feet. I should not be able to feel my feet."]); }
+                    if n.stock.light < 0.5 { say(&["Half the hall has its eyes shut. Wake a lamp.", "They close them on purpose. Clever."]); }
+                    if n.stock.count < 0.5 { say(&["The choir has lost its place. It was at four hundred thousand.", "Without the count I do not know how many I am."]); }
+                    if n.stock.cord < 40.0 { say(&["There is not enough cord. There is never enough cord."]); }
+                    if n.room() < 60 { say(&["It is getting full. We will want another hall."]); }
+                    if !n.held.values().any(|h| matches!(h.at, At::Seat(Form::Hearted, _))) { say(&["There is no heart in it. Listen. Nothing.", "Hang somebody up there who is patient. Quickly."]); }
+                }
+            }
+            Word::Them => {
+                say(&["They carry their mothers about in their bones, and do not know it.", "One of them sings when it is dark. I go and stand beside that one.", "They leak from the eyes when nothing is wrong with the eyes.", "She has a name for me. I will not tell you what it is.", "I told her it does not hurt. Is that what one tells them?", "She counts me when I go by.", "They hold hands through the bars. What does that do?", "This one asked me what I was for. I have been thinking about it since."]);
+                if let Some(id) = n.and_then(|n| { let k: Vec<Id> = n.held.keys().copied().collect(); (!k.is_empty()).then(|| *r.pick(&k)) }) {
+                    let p = self.p(id);
+                    let line = p.genome.mt % 90 + 40;
+                    v.push(format!("{}. Unbroken for {line} mothers. She {}.", p.given, match n.and_then(|n| n.held.get(&id)).and_then(|h| h.was) { Some(Role::Baker) => "baked bread".into(), Some(q) => format!("was a {}", q.title()), None => "sold buttons".into() }));
+                    v.push(format!("The one called {} has stopped asking. I liked it better when she asked.", p.given));
+                }
+            }
+            Word::Out => say(&["He says good morning to me every day. The man whose face it is, I mean. I was him on Tuesday.", "Near a stove the face goes soft. Do not stand near a stove.", "They shake hands. Wear the gloves.", "The dog knows. It is always the dog.", "You must blink. Every fourth breath. And you must breathe.", "I smiled for an hour. It does not go down by itself.", "I have stood under every window of it. They leave a lamp on for whoever is late.", "Say something about the weather. It does not matter what. They only want to hear that you have noticed it.", "They look at one's feet when one lies. Look at their feet.", "I told a woman I was cold. She gave me her scarf. I have it still."]),
+            Word::Alone => say(&["Mother of mother of mother of.", "Forty-one. Forty-two. Where is forty-three?", "Warm. Warm. Cold. Warm.", "Good morning. Good MORNING. Good morning, isn't it.", "Hm. It is almost a tune."]),
+            Word::Come => say(&["Come.", "It is not far. It is only down.", "Mind the step. We have put in steps for you.", "Do not pull. It likes it when you pull.", "What was your mother called? And hers?", "You walk well. That will be a pity."]),
+            Word::Sees => say(&["Something walks that has no number.", "It is warm. I can taste where it has been.", "There. THERE.", "You are not counted. Come and be counted.", "Two feet. In shoes. By the wall."]),
+            Word::Lost => say(&["It was here. The floor says that it was here.", "Count them. Count them again.", "Stand still. Let it breathe first.", "Gone in behind something. It is holding its breath."]),
+            Word::Seen => {}
+            Word::Caught => say(&["Stand still. One is so much less afraid if one stands still.", "Warm. Look how warm it is.", "Mine. Tell the others: mine.", "There you are. There you are. There you are."]),
+        }
+        if w == Word::Seen { v.extend(["You looked too long.", "It is only a face.", "I had so nearly got it right.", "Do not tell the others. No. You have told the others.", "Was it the smile? It was the smile."].map(String::from)); }
+        let _ = by;
+        v.swap_remove(r.below(v.len().max(1)))
+    }
+}
+
+/// What people say who see one of them: 0 as it is, and for the first time; 1 under a man's face; 2 to somebody else, who has not; 3 who have been where it comes from.
+pub fn of_them(s: &Society, a: Id, k: u8, r: &mut crate::rng::Rng) -> String {
+    let cold = s.cold > 0.45;
+    let mut v: Vec<&'static str> = match k {
+        0 => vec!["What IS that? What IS THAT?", "It's got horns. It's looking at me. It's LOOKING at me!", "Get inside! Everybody get INSIDE!", "That's not an animal. Animals don't stand like that!", "Oh no. Oh no. It's got hands."],
+        1 => vec!["His face! Look at his FACE!", "That's not him! I know him, and that's NOT him!", "It came loose. I saw it. His face came LOOSE!", "He never blinks! Haven't any of you SEEN? He never BLINKS!", "Don't let him touch you!"],
+        2 => vec!["Don't go with anybody you don't know. Not after dark.", "If he gives you his hand and it's cold, you run.", "Count how often he blinks. Go on. I'll wait.", "They come from over the hill. There's a light there at night. Nobody goes and looks.", "My sister's girl went out to the pump. That was in the spring."],
+        _ => vec!["No. No no no. Not again. NOT AGAIN!", "It's one of THEM! I know what that is! RUN!", "I'm not going back there. I'm not going BACK THERE!"],
+    };
+    if k == 1 && cold { v.extend(["He hasn't got any breath! It's freezing, and he hasn't got any BREATH!", "Breathe on something! Go on! Let us see you BREATHE!"]); }
+    if k == 2 && s.has_been_theirs(a) { v = vec!["I hung on a hook for days. I went round and round over a room full of tables.", "It's under the ground. There's a mouth one goes in by.", "There are still some of them down there. I can say their names. I say them every night.", "If somebody you don't know is very kind to you, look at his breath."]; }
+    v[r.below(v.len())].to_string()
+}
+
+/// What one of a sort is for, in a line.
+pub fn caste(c: super::Caste) -> &'static str {
+    use super::Caste::*;
+    match c {
+        Skimmer => "Goes out at night and looks where there is light. It finds the places",
+        Caller => "Takes a man's face off the wall and goes to live among people, until one of them comes along",
+        Drover => "Lies beside the road; and leads whoever has been brought to where they are to be",
+        Ferrier => "Has the craft",
+        Teller => "Reads what is written in somebody, and writes it down",
+        Wright => "Makes one thing out of another, at the machines and at the long tables",
+        Tender => "Sees to it that nobody is worn out altogether",
+        Warder => "Stands at the gate, and goes after whoever has no number",
+        Proctor => "Says what is wanted. There is one in every nest",
+    }
+}
+/// How it is with a nest, for whoever looks down on it from above: what goes on in it, and what it knows.
+pub fn in_a_line(s: &Society, n: &Nest) -> [String; 2] {
+    let out: Vec<Id> = s.people.iter().filter(|p| p.alive() && p.cuckoo.as_ref().is_some_and(|c| c.nest == n.town && c.out.is_some())).map(|p| p.id).collect();
+    let hung = n.held.values().filter(|h| matches!(h.at, At::Rack(_))).count();
+    let loose = n.held.values().filter(|h| h.at == At::Loose).count();
+    let mut does = if n.craft.is_out() { "The craft is out. ".to_string() } else { String::new() };
+    does += &match out.len() { 0 => "All at home".to_string(), 1 => "One of them is out".to_string(), k => format!("{k} of them are out") };
+    does += &format!(", {hung} on the rail");
+    if loose > 0 { does += &format!(", {loose} loose"); }
+    let mut v: Vec<(f32, String)> = n.known.iter().filter(|k| k.1.sure > 0.2).map(|(t, k)| (k.sure, format!("{}{}", s.land.history.places[*t as usize].name, if k.heat > 0.5 { " (on its guard)" } else if k.taken > 0 { " (they have been)" } else { "" }))).collect();
+    v.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let more = v.len().saturating_sub(4);
+    v.truncate(4);
+    let knows = if v.is_empty() { "They have not found anybody yet.".into() } else { format!("They know of {}{}.", crate::life::folk::list(&v.into_iter().map(|q| q.1).collect::<Vec<_>>()), if more > 0 { format!(", and {more} more") } else { String::new() }) };
+    [does, knows]
+}
+/// What one of the machines does, for whoever stands at its desk and watches.
+pub fn does(w: Works) -> &'static str {
+    match w {
+        Works::Count => "Somebody stands on it, and it weighs her, and reads what goes from mother to daughter in her.",
+        Works::Table => "Arms that take everything off somebody that she has with her, fold it, and send it up to the coffers.",
+        Works::Comb => "Lays somebody in a tray, on her back, for the crane to put away in the combs; or takes her out of one.",
+        Works::Square => "Folds somebody up, knees to the chin, and closes four walls round her. What comes out is a brick with a face in it, and it is warm.",
+        Works::Turn => "Turns somebody who has been folded up, and winds something round her while she goes round. What comes out rolls.",
+        Works::Roll => "Two rollers, and somebody between them. What comes out is the leaf of a door, and knows people by their hands.",
+        Works::Set => "Ring upon ring, from her feet to her neck. What comes out holds a balcony up, and feels every step on the floor.",
+        Works::Glass => "Blows a bell round somebody. Wherever she looks it gets light.",
+        Works::Crown => "Puts a crown of cables on somebody, for the choir.",
+        Works::Tap => "A line into the crook of each arm, and one back. Stones grow on what goes round.",
+        Works::Fit => "Fits a mask and ribs to somebody, for the bellows.",
+        Works::Thread => "Ties two hands to a wheel, and teaches them to go round with it.",
+        Works::Helm => "Closes a helmet round somebody's head. After that her feet know where they are going, and she does not.",
+        Works::Vat => "Something warm that one can breathe. Whoever has been in it for a while is as good as new.",
+        Works::Undo => "It does all the others backwards. It is the one with the leaves.",
+        Works::Hang => "Hangs somebody up in a frame, on the rail.",
+        Works::Let => "Takes somebody down from the rail.",
+    }
 }

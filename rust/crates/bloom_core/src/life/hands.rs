@@ -30,6 +30,8 @@ pub enum Aim {
     Thing { id: u32, dist: f32 },
     Beast { id: Id, at: Vec3, dist: f32 },
     Wheels { id: u32, side: super::drive::Side, at: Vec3, dist: f32 },
+    /// something in a nest that is no furniture and nobody (`nest::touch`), and how much room it takes up
+    Nest { what: super::nest::touch::Handle, at: Vec3, dist: f32, lo: Vec3, hi: Vec3 },
 }
 
 /// Something lying about, small enough to fall.
@@ -148,7 +150,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     /// a frame that goes by with nobody in it, and takes along whoever does (`mill::touch`)
     Cling,
     // a display stand (`stand`): its dials, whoever one has with one into it, and whoever is in it out of it
-    Adjust, Exhibit, LetDown }
+    Adjust, Exhibit, LetDown,
+    // in a nest (`nest::touch`): a machine, a cage from outside and from inside, somebody who is a door, somebody who is held
+    Stop, Start, Catch, Reach, Ask, Force, Undo, Cut }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -172,7 +176,7 @@ impl Verb {
             Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
             Verb::Patch => "Stop the leaks",
             Verb::Way => "Ask the way", Verb::Print => "Have a page of it", Verb::Tap => "Tap on the glass",
-            Verb::Levers => "Stand to the levers", Verb::Cling => "Hold on to it", Verb::Adjust => "Settings", Verb::Exhibit => "Put them in the field", Verb::LetDown => "Let them down",
+            Verb::Levers => "Stand to the levers", Verb::Cling => "Hold on to it", Verb::Adjust => "Settings", Verb::Exhibit => "Put them in the field", Verb::LetDown => "Let them down", Verb::Stop => "Stop it", Verb::Start => "Set it going", Verb::Catch => "Lift the catch", Verb::Reach => "Reach round for the catch", Verb::Ask => "Ask her to open", Verb::Force => "Push", Verb::Undo => "Get her out", Verb::Cut => "Tear the lead off her",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -212,7 +216,9 @@ pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenT
     /// and those about a scrap works: which of its counters, or which of its desks (`mill::own_hands`)
     OpenMill { lot: (u16, u16), at: super::mill::own_hands::Counter },
     /// the dials of a display stand, by its number
-    OpenStand(u32) }
+    OpenStand(u32),
+    /// the desk of a machine in a nest
+    OpenNest { nest: u16, at: super::nest::Works } }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
@@ -326,6 +332,10 @@ impl Stage {
             far = d;
             best = Aim::Wheels { id, side, at, dist: d };
         }
+        if let Some((what, at, d, lo, hi)) = self.aim_nest(eye, dir, far) {
+            far = d;
+            best = Aim::Nest { what, at, dist: d, lo, hi };
+        }
         for t in &self.things {
             let h = Vec3::splat(0.17);
             let hit = if !item::stays(t.stack.id) {
@@ -394,6 +404,7 @@ impl Stage {
                 None => (t.pos - Vec3::splat(0.17), t.pos + Vec3::splat(0.17)),
             }),
             Aim::Wheels { id, .. } => self.soc.fleet.get(*id).map(|v| { let b = super::drive::bounds(v.make, &v.place()); (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5])) }),
+            Aim::Nest { lo, hi, .. } => Some((*lo, *hi)),
             Aim::Person { id, .. } | Aim::Beast { id, .. } => self.shades.iter().find(|s| s.id == *id).map(super::fight::hull),
         }
     }
@@ -488,9 +499,10 @@ impl Stage {
                     }
                 } else {
                     v.push(Verb::Talk);
-                    if q.fast.is_some() {
+                    if let Some(by) = q.fast {
                         // (something has hold of them: they can be spoken to, and they can be got out of it)
-                        v.push(Verb::LetDown);
+                        let led = self.soc.nest_of(*id).and_then(|n| n.held.get(id)).is_some_and(|h| matches!(h.at, super::nest::At::Led(..) | super::nest::At::Fetched(..) | super::nest::At::Walked(_)));
+                        v.push(match by { super::fast::By::Stand(_) => Verb::LetDown, _ if led => Verb::Cut, _ => Verb::Undo });
                         return v;
                     }
                     if q.role == Role::Stock {
@@ -544,6 +556,7 @@ impl Stage {
                 }
             }
             Aim::Wheels { id, side, dist, .. } if near(*dist) => v.extend(self.wheel_verbs(*id, *side)),
+            Aim::Nest { what, dist, .. } if near(*dist) => v.extend(self.nest_verbs(*what)),
             Aim::Beast { id, dist, .. } if near(*dist) => {
                 if let Some(c) = self.beast(*id) {
                     if !c.alive() {
@@ -636,6 +649,7 @@ impl Stage {
             }),
             Aim::Thing { id, .. } => self.things.iter().find(|t| t.id == *id).map_or_else(Default::default, |t| (t.stack.name(), if t.stack.n > 1 { format!("{}", t.stack.n) } else { String::new() })),
             Aim::Wheels { id, side, .. } => self.wheel_label(*id, *side),
+            Aim::Nest { what, .. } => self.nest_label(*what),
             Aim::None => Default::default(),
         }
     }
@@ -1310,6 +1324,7 @@ impl Stage {
             Aim::Block { cell, state, .. } => self.with_block(v, *cell, *state),
             Aim::Beast { id, .. } => self.with_beast(v, *id),
             Aim::Wheels { id, side, .. } => self.with_vehicle(v, *id, *side),
+            Aim::Nest { what, .. } => self.with_nest(v, *what),
             Aim::None => Then::Nothing,
         }
     }
@@ -1357,6 +1372,7 @@ impl Stage {
         let now = self.soc.clock.t;
         match v {
             Verb::Talk => Then::OpenTalk(id),
+            Verb::Undo | Verb::Cut => self.gets_her_out(id),
             Verb::LetDown => match self.soc.p(id).fast {
                 Some(super::fast::By::Stand(prop)) => { self.down_from_the_stand(prop, PLAYER); Then::Nothing }
                 _ => Then::Nothing,

@@ -114,6 +114,8 @@ impl Nest {
             At::Seat(f, n) => {
                 let s = l.seats(f).get(n as usize)?;
                 let (own, how, stance) = sits_in(f, id, n, t);
+                // (a leaf goes with its hinge, and whoever is in it goes with the leaf)
+                let own = if f == Form::Leaved { super::ground::swung(self.leaves.get(n as usize).copied().unwrap_or(0.0)) * own } else { own };
                 let (strain, ache, hushed, damps) = bears(f);
                 Some(Holds { at: *s * own, how, stance, strain: (strain * (1.25 - 0.5 * self.desk.care) + 0.3 * h.wear).clamp(0.0, 1.0), ache, hushed, damps })
             }
@@ -139,8 +141,10 @@ impl Nest {
             }
             At::Led(w, k) => {
                 // (they walk: only where they are is given)
+                if k < 0.0 && w == Works::Count { return self.sits(id, &super::Held { at: At::Seat(Form::Caged, h.cage), ..h.clone() }, ahead) }
                 let (a, b) = self.led_from_to(id, w);
-                Some(led(a, b, k, ahead))
+                let on = self.led.contains(&id) && k < 1.0;
+                Some(led(a, b, k.max(0.0), if on { ahead } else { 0.0 }))
             }
             At::Lifted(k) => {
                 // (as if there were water under them, and a drain above)
@@ -156,7 +160,8 @@ impl Nest {
                 let c = Vec3::from(self.craft.at);
                 out(Affine3A::from_translation(c) * Affine3A::from_quat(Quat::from_rotation_y(a)) * score::lying(Vec3::new(0.0, 0.35, -1.7), PI), Fastened { grips: grips::ALL | grips::CHEST, arms: 14.0, ahead: 6.0, feet: 0.2, fight: 0.4, ..Default::default() }, (0.45, Ache::Lean, true, 0.5))
             }
-            At::Fetched(c, k) => { let (a, b) = self.fetched_from_to(c); Some(led(a, b, k, ahead)) }
+            At::Fetched(_, k) if k < 0.0 && h.start.is_none() => self.sits(id, &super::Held { at: At::Aboard(0), ..h.clone() }, ahead),
+            At::Fetched(c, k) => { let (a, b) = self.fetched_from_to(id, c); let on = self.led.contains(&id); Some(led(a, b, k.max(0.0), if on { ahead } else { 0.0 })) }
             At::Loose | At::Walked(_) => None,
         }
     }
@@ -218,8 +223,18 @@ impl Society {
     pub fn nest_room(&self, nest: u16) -> Option<Affine3A> {
         self.land.towns.get(nest as usize)?.lots.first().map(|l| site::in_the_world(&l.stand))
     }
+    /// Which nest's ground a place in the world is on, and the way back from there into its own room.
+    pub(in crate::life) fn nest_round(&self, at: Vec3) -> Option<(u16, Affine3A)> {
+        let (t, _) = self.land.lot_at(at.x.floor() as i32, at.z.floor() as i32)?;
+        self.nest(t)?;
+        Some((t, self.nest_room(t)?.inverse()))
+    }
     /// Where whoever a nest has is in the world, and how that has them.
     pub fn nest_seat(&self, nest: u16, id: Id, ahead: f32) -> Option<Seat> {
+        if let Some(At::Walked(by)) = self.nest(nest)?.held.get(&id).map(|h| h.at) {
+            let (at, way) = self.walked_behind(by)?;
+            return Some(Seat { at, yaw: (-way.x).atan2(-way.z), how: Fastened { grips: 0, stands: true, ..Default::default() }, stance: Stance::Stand, strain: 0.35, ache: Ache::None, hushed: false, damps: 0.0 });
+        }
         let h = self.nest(nest)?.holds(id, ahead)?;
         let m = self.nest_room(nest)? * h.at;
         let (_, q, p) = m.to_scale_rotation_translation();

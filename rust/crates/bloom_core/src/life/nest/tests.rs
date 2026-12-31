@@ -57,6 +57,8 @@ fn it_holds_some_already() {
 fn it_goes_on() {
     let (mut s, n, _) = with_a_nest(5);
     let nest = s.nest_mut(n).expect("there");
+    // (somebody stands at every desk)
+    nest.manned = u32::MAX;
     let who: Vec<Id> = nest.held.keys().copied().collect();
     let mut r = Rng::new(9);
     let mut haps = vec![];
@@ -97,22 +99,24 @@ fn somebody_who_has_just_come() {
     s.p_mut(id).bag.give(crate::life::item::RUBY, 2);
     let mut r = Rng::new(4);
     let now = s.clock.t;
-    s.is_gone(id, n, now, true);
-    s.has_nothing_left(n, id, &mut r);
-    s.put_in(n, id, Some(Form::Caged), &mut r);
+    let _ = now;
+    s.is_brought_in(n, id, At::Loose);
+    s.is_caught(n, id, glam::Vec3::new(48.0, 1.0, 20.0));
     assert!(s.nest(n).expect("n").coffers.iter().any(|b| b.count(crate::life::item::RUBY) >= 2), "nobody has put her things by");
-    assert!(matches!(s.nest(n).expect("n").held[&id].at, At::Seat(Form::Caged, _)));
+    assert!(matches!(s.nest(n).expect("n").held[&id].at, At::Fetched(..)));
     let mut seen = vec![];
-    for _ in 0..900 {
-        let to = s.clock.t + 4.0 * s.pace as f64;
-        s.clock.t = to;
-        s.the_nests_go_on(to);
+    let mut led = 0;
+    for _ in 0..560 {
+        let to = s.clock.t + 12.5 * s.pace as f64;
+        s.advance(to);
+        led += s.towns[n as usize].folk.iter().any(|i| s.p(*i).cuckoo.as_ref().is_some_and(|c| c.duty == Duty::Lead(id))) as u32;
         let at = s.nest(n).expect("n").held[&id].at;
-        let k = match at { At::Seat(Form::Caged, _) => "cage", At::Led(..) => "lead", At::In(Works::Count) => "count", At::In(Works::Table) => "table", At::On(_) => "bearer", At::In(Works::Hang) => "hang", At::Rack(_) => "rail", _ => "more" };
+        let k = match at { At::Fetched(..) => "yard", At::Seat(Form::Caged, _) => "cage", At::Led(..) => "lead", At::In(Works::Count) => "count", At::In(Works::Table) => "table", At::On(_) => "bearer", At::In(Works::Hang) => "hang", At::Rack(_) => "rail", _ => "more" };
         if seen.last() != Some(&k) { seen.push(k) }
         if k == "more" { break }
     }
-    for k in ["cage", "lead", "count", "table", "bearer", "hang", "rail"] { assert!(seen.contains(&k), "never on the {k}: {seen:?}"); }
+    assert!(led > 3, "nobody has led her");
+    for k in ["yard", "cage", "lead", "count", "table", "bearer", "hang", "rail"] { assert!(seen.contains(&k), "never on the {k}: {seen:?}"); }
     let h = &s.nest(n).expect("n").held[&id];
     assert!(h.read && h.bare && s.p(id).bag.iter().next().is_none(), "she still has {:?}", s.p(id).bag);
 }
@@ -151,4 +155,76 @@ fn it_is_cheap_to_have() {
     s.the_nests_go_on(to);
     eprintln!("and a day {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
     let _ = HOUR;
+}
+/// They find something to do by themselves, each of them what is theirs to do: machines, guard, rounds, the tables, the book, the chart; they sleep, get warm, play, and put their heads together. And wherever one of them
+/// is said to be on the way there is a floor under it, and nothing in its way.
+#[test]
+fn they_find_something_to_do() {
+    let (mut s, n, _) = with_a_nest(5);
+    let brood: Vec<Id> = s.towns[n as usize].folk.iter().copied().filter(|i| s.p(*i).hatched()).collect();
+    let mut did: std::collections::BTreeMap<String, u32> = Default::default();
+    let mut by: std::collections::HashMap<Id, std::collections::BTreeSet<String>> = Default::default();
+    let room = s.nest_room(n).expect("a room").inverse();
+    for _ in 0..720 {
+        let to = s.clock.t + 4.0;
+        s.advance(to);
+        for id in &brood {
+            // (whoever is out of the gate is somewhere else)
+            if s.p(*id).cuckoo.as_ref().is_some_and(|c| c.out.is_some()) { *did.entry("Out".into()).or_default() += 1; continue }
+            let d = s.p(*id).cuckoo.as_ref().expect("one").duty;
+            let k = format!("{d:?}").split('(').next().unwrap_or("").to_string();
+            *did.entry(k.clone()).or_default() += 1;
+            by.entry(*id).or_default().insert(k);
+            let p = room.transform_point3(glam::Vec3::from(s.whereabouts(*id)));
+            assert!(p.x > -2.0 && p.x < 98.0 && p.z > -12.0 && p.z < 114.0 && p.y > -54.0 && p.y < 8.0, "{} is at {p} for {d:?}", s.p(*id).given);
+        }
+    }
+    eprintln!("{did:?}");
+    for k in ["Hand", "Post", "Round", "Table", "Book", "Chart", "Rest", "Warm", "Play", "Speak"] { assert!(did.get(k).copied().unwrap_or(0) > 20, "hardly anybody ever does {k}: {did:?}"); }
+    // (nobody does only one thing)
+    assert!(by.values().all(|v| v.len() >= 4), "{by:?}");
+    // most of the machines with somebody in them have somebody at the desk
+    let m = s.nest(n).expect("n").manned;
+    assert!(m.count_ones() >= 2, "{m:b}");
+}
+/// The house gets to know that somebody is there who has no number, sends somebody, and forgets them again; and whoever gets out at the gate goes home to where she lived.
+#[test]
+fn it_looks_for_whoever_is_loose() {
+    let (mut s, n, t) = with_a_nest(5);
+    let id = s.towns[t as usize].folk.iter().copied().find(|i| s.has_a_line(*i) && s.p(*i).home.is_some()).expect("somebody");
+    let (home, was) = (s.p(id).home, s.p(id).role);
+    s.is_brought_in(n, id, At::Seat(Form::Caged, 0));
+    assert!(s.p(id).role == Role::Stock && s.p(id).home.is_none() && s.p(id).fast.is_some());
+    assert_eq!(s.is_loose(id), Some(n));
+    assert!(s.p(id).fast.is_none() && s.is_a_stranger_to(n, id));
+    let nest = s.nest_mut(n).expect("n");
+    assert!(!nest.has_a_sign_of(id, glam::Vec3::new(48.0, -37.0, 40.0), 0.3) && nest.has_a_sign_of(id, glam::Vec3::new(48.0, -37.0, 41.0), 0.3));
+    for _ in 0..80 { nest.time += 1.0; nest.forgets(1.0); }
+    assert!(nest.sought.is_empty() && nest.alarm < 0.2, "{:?}", nest.sought);
+    s.is_out_of_there(id, PLAYER);
+    let p = s.p(id);
+    assert!(p.home == home && p.role == was && p.town == t && s.nest_of(id).is_none(), "{:?} {:?}", p.home, p.role);
+    assert!(p.memory.iter().any(|m| m.act == Deed::Saved && m.by == PLAYER));
+}
+/// Whoever is sent for by name is fetched: it rises, it takes her, and it brings her back; and whoever they have no use for they leave alone.
+#[test]
+fn it_fetches_whom_it_is_sent_for() {
+    let (mut s, n, t) = with_a_nest(5);
+    let her = s.towns[t as usize].folk.iter().copied().find(|i| s.has_a_line(*i)).expect("somebody");
+    let him = s.towns[t as usize].folk.iter().copied().find(|i| s.p(*i).male && s.p(*i).adult(&s.clock)).expect("him");
+    let kid = s.people.iter().skip(2).find(|p| p.alive() && !p.male && !p.adult(&s.clock)).map(|p| p.id).expect("a child");
+    for no in [him, kid] { assert!(s.sends_the_craft(n, vec![no], true).is_err()); }
+    s.sends_the_craft(n, vec![her], true).expect("it goes");
+    let mut legs = vec![];
+    for _ in 0..4000 {
+        let to = s.clock.t + 0.5 * s.pace as f64;
+        s.advance(to);
+        let l = s.nest(n).expect("n").craft.leg;
+        if legs.last() != Some(&l) { legs.push(l); }
+        if s.nest(n).expect("n").held.get(&her).is_some_and(|h| matches!(h.at, At::Seat(Form::Caged, _))) { break }
+    }
+    use super::craft::Leg;
+    for l in [Leg::Rise, Leg::Fly, Leg::Seek, Leg::Lift, Leg::Back, Leg::Land, Leg::Empty] { assert!(legs.contains(&l), "never {l:?}: {legs:?}"); }
+    let h = s.nest(n).expect("n").held.get(&her).cloned().expect("she is not there");
+    assert!(matches!(h.at, At::Seat(Form::Caged, _)), "{h:?}");
 }

@@ -67,6 +67,18 @@ impl Society {
             self.hatch(caste, id, at.to_array(), &mut r);
         } }
         self.whom_it_holds(id, near, held, &mut r);
+        // ---- whoever has been there for a while knows the places round about: some from their lights, some from those who are from there
+        if since > 10.0 {
+            let own: Vec<Id> = self.nest(id).map_or(vec![], |n| n.held.keys().copied().collect());
+            let me = (x, z);
+            let mut v: Vec<(i64, u16)> = self.land.history.living().filter(|p| p.culture < 9 && !p.kept() && !p.kind.theirs()).map(|p| (((p.x - me.0) as i64).pow(2) + ((p.z - me.1) as i64).pow(2), p.id)).collect();
+            v.sort_unstable();
+            for (k, (_, t)) in v.into_iter().take(3).enumerate() { if r.chance([0.95, 0.35, 0.12][k]) { let sure = r.range(0.35, 0.8); if let Some(n) = self.nest_mut(id) { n.knows(t).sure = sure; } } }
+            let own: Vec<Id> = own.into_iter().filter(|c| self.p(*c).ties.len() > 2).collect();
+            for c in own { if r.chance(0.25) { self.has_told_them(id, c); } }
+        }
+        let brood: Vec<Id> = self.towns[id as usize].folk.iter().copied().filter(|i| self.p(*i).hatched()).collect();
+        for b in brood { self.next(b); }
         let town = self.land.history.places[near as usize].clone();
         let way = crate::life::talk::compass(x - town.x, z - town.z);
         let text = format!("something came down in the night to the {way} of {}, and there has been a light over the trees there ever since", town.name);
@@ -147,7 +159,7 @@ impl Society {
             q.ties.push(Tie { who: id, like: 0.8, trust: 0.7, love: 0.0, fear: 0.0, known: 0.9, debt: 0.0, last: when, kin: how });
             q.memory.push(Memory { when, act: Deed::Vanished, by: 0, to: id, place: town, feel: -0.9, sure: 0.9, from: 0, note: String::new() });
         }
-        p.memory.push(Memory { when, act: Deed::Machine, by: 0, to: id, place: town, feel: -1.0, sure: 1.0, from: 0, note: super::words::FETCHED[r.below(super::words::FETCHED.len())].into() });
+        p.memory.push(Memory { when, act: Deed::Snatched, by: 0, to: id, place: town, feel: -1.0, sure: 1.0, from: 0, note: super::words::FETCHED[r.below(super::words::FETCHED.len())].into() });
         self.people.push(p);
         self.grow();
         self.is_theirs(id, nest);
@@ -160,7 +172,7 @@ impl Society {
         let from = self.p(id).town;
         if let Some(w) = self.p(id).ties.iter().filter(|t| t.who > 1 && !matches!(t.kin, Kin::None | Kin::Colleague | Kin::Boss | Kin::Rival | Kin::Ex) && self.p(t.who).alive()).map(|t| t.who).next() { self.minded.push_back(w); }
         let mut r = self.rng.fork("gone");
-        let m = Memory { when, act: Deed::Machine, by: 0, to: id, place: from, feel: -1.0, sure: 1.0, from: 0, note: super::words::FETCHED[r.below(super::words::FETCHED.len())].into() };
+        let m = Memory { when, act: Deed::Snatched, by: 0, to: id, place: from, feel: -1.0, sure: 1.0, from: 0, note: super::words::FETCHED[r.below(super::words::FETCHED.len())].into() };
         self.p_mut(id).remember(m);
         if !seen {
             let kin: Vec<Id> = self.p(id).ties.iter().filter(|t| t.who > 1 && (t.like > 0.35 || matches!(t.kin, Kin::Spouse | Kin::Parent | Kin::Child | Kin::Sibling))).map(|t| t.who).filter(|w| self.p(*w).alive()).collect();

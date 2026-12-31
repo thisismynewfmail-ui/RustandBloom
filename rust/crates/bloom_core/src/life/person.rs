@@ -126,6 +126,12 @@ pub enum Deed {
     Relished,
     /// would not keep their distance from somebody, who minded (`touch`)
     Crowded,
+    /// something that was no man took somebody away (`nest`)
+    Snatched,
+    /// something stood out there and looked in; what there was to be seen of it is in the note
+    Watched,
+    /// was found out to have somebody else's face on
+    Unmasked,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -169,6 +175,9 @@ impl Deed {
             Deed::Fetched => (0.45, 0.7),
             Deed::Relished => (-0.60, 0.6),
             Deed::Crowded => (-0.30, 0.45),
+            Deed::Snatched => (-1.0, 1.0),
+            Deed::Watched => (-0.3, 0.6),
+            Deed::Unmasked => (-0.9, 1.0),
             // (for one of those who were made: nobody is ever let go for anything else, and everybody has something to say about it)
             Deed::Fired => (-0.3, 0.5),
             _ => (0.02, 0.08),
@@ -189,6 +198,7 @@ impl Deed {
             Deed::Copied => "had another made of",
             Deed::Hung => "sent to the scrap works", Deed::Fetched => "had back from the scrap works", Deed::Relished => "enjoyed it, with",
             Deed::Crowded => "would not leave be",
+            Deed::Snatched => "carried off", Deed::Watched => "stood in the dark and watched", Deed::Unmasked => "had a face on that was not theirs, before",
         }
     }
 }

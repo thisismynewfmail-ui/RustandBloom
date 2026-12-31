@@ -305,7 +305,7 @@ fn nudge(q: &mut Play, r: &mut Reader, spans: Option<&std::sync::Arc<space::Span
 
 /// How far off whatever is that one points at; `reach`, if it is nothing.
 fn off(a: &Aim, reach: f32) -> f32 {
-    match a { Aim::None => reach, Aim::Block { dist, .. } | Aim::Prop { dist, .. } | Aim::Person { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } => *dist }
+    match a { Aim::None => reach, Aim::Block { dist, .. } | Aim::Prop { dist, .. } | Aim::Person { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } | Aim::Nest { dist, .. } => *dist }
 }
 type OfTheWorks = ((crate::works_hand::Lot, bloom_mill::flow::Tok), bloom_core::life::mill::touch::Touch, crate::works_hand::Under);
 /// What one points at in a scrap works, when what one sees there (`u`) comes before what the books say is behind it (`a`): somebody; or something that is nobody, and what is to be said of it.
@@ -610,6 +610,7 @@ impl BloomWorld {
             Then::OpenShowroom(lot) => vdict! { "showroom" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
             Then::OpenMill { lot, at } => self.opens_the_works(lot, at),
             Then::OpenStand(prop) => vdict! { "stand" => prop as i64 },
+            Then::OpenNest { nest, at } => vdict! { "nest" => nest as i64, "at" => at.name() },
         }
     }
 
@@ -1346,7 +1347,7 @@ impl BloomWorld {
             (Aim::Person { id, .. }, Some(c)) if droid => (c.corners(*id), c.extent(*id).or(room)),
             _ => (corners, room),
         };
-        let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
+        let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Nest { .. } => "nest", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
         let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand, "key" => key as i64, "droid" => droid, "lift" => up.is_some() || loose, "kick" => boot };
         if let Some((lo, hi)) = room {
@@ -1373,7 +1374,7 @@ impl BloomWorld {
                     d.set("hand", "Settings");
                 }
             }
-            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } => d.set("dist", *dist),
+            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } | Aim::Nest { dist, .. } => d.set("dist", *dist),
             Aim::Person { id, dist, .. } => {
                 d.set("id", *id as i64);
                 d.set("dist", *dist);

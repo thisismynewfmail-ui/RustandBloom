@@ -53,7 +53,8 @@ pub fn price(m: &Memory) -> f32 {
     m.sure
         * match m.act {
             Deed::Killed => 40.0,
-            Deed::Seized => 30.0,
+            Deed::Seized | Deed::Snatched => 30.0,
+            Deed::Unmasked => 24.0,
             Deed::Shot => 22.0,
             Deed::Robbed => 18.0,
             Deed::Wrecked => 9.0,

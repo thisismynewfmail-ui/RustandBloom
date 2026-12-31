@@ -325,8 +325,13 @@ pub struct Stage {
     /// people the player is carrying about in capsules
     pub canister: Vec<super::capsule::Capsule>,
     /// two colours of everybody in the nest that is near (`nest/look.rs`)
-    /// until the thing in the sky is heard again
+    /// until the thing in the sky is heard again; until a nest feels about itself again; and the player, in the hands of one of them
     pub(in crate::life) hum: f32,
+    pub(in crate::life) feels: f32,
+    pub gripped: Option<super::nest::hunt::Gripped>,
+    /// which doors of the nest one is in have been put on the ground (`nest::ground`), and until that is looked at again
+    pub(in crate::life) stood: Vec<u32>,
+    pub(in crate::life) stands_t: f32,
     pub(in crate::life) nest_tones: std::sync::Arc<std::collections::BTreeMap<Id, [[u8; 3]; 2]>>,
     /// how many more people may take stock of the place this step
     pub(super) surveys: i32,
@@ -567,6 +572,10 @@ impl Stage {
             leashes: vec![],
             canister: vec![],
             hum: 0.0,
+            feels: 0.0,
+            gripped: None,
+            stood: vec![],
+            stands_t: 0.0,
             nest_tones: Default::default(),
             surveys: 0,
             looks: 0,
@@ -705,6 +714,12 @@ impl Stage {
         self.swing_ropes(dt);
         self.stands_turn(dt);
         self.minds_the_craft(dt);
+        self.the_house_feels(dt);
+        self.it_has_you(dt);
+        self.leaves_swing(dt);
+        self.some_are_undone();
+        self.stands_t -= dt;
+        if self.stands_t <= 0.0 { self.stands_t = 0.3; self.stands_in_the_nest(); }
         self.pull_chains(dt);
         self.hear_bells();
         self.hear_news(dt);
@@ -727,6 +742,8 @@ impl Stage {
         if self.about_t <= 0.0 {
             self.about_t = 1.0;
             self.get_bearings();
+            self.some_get_out();
+            self.they_look_twice(1.0);
         }
         self.doors_t -= dt;
         if self.doors_t <= 0.0 {
@@ -1034,6 +1051,14 @@ impl Stage {
                 v.push((0.0, s.who));
             }
         }
+        // whoever has come out of a nest is wherever that is, and so is whoever they have on a lead
+        for id in self.those_who_are_out() {
+            if !self.at.contains_key(&id) && !self.soc.live.contains(&id) && v.iter().all(|x| x.1 != id) {
+                let w = self.soc.whereabouts(id);
+                let d = (w[0] - c.x).hypot(w[2] - c.z);
+                if d < REACH && self.store.loaded(w[0] as i32, w[2] as i32) { v.push((d * 0.3, id)); }
+            }
+        }
         // whoever has to be carried may have been carried anywhere
         for id in self.soc.strays() {
             if !self.at.contains_key(&id) && !self.soc.live.contains(&id) && v.iter().all(|x| x.1 != id) {
@@ -1168,6 +1193,10 @@ impl Stage {
         }
         if self.soc.p(id).fast.is_some() {
             self.as_it_has_them(id);
+            return;
+        }
+        if self.soc.is_at_home_there(id).is_some() {
+            self.as_it_goes_about(id);
             return;
         }
         let clock = self.soc.clock;
@@ -1420,6 +1449,10 @@ impl Stage {
         a.chat = None;
         a.breach = None;
         let Some(e) = self.soc.errands[a.id as usize].clone() else { return };
+        if self.acts_out(a, &e, there) || self.steps_out_of_there(a, &e) || !there && self.goes_about_that(a, &e) {
+            // (one of those who live in a nest; or somebody who has got loose in one: `nest`)
+            return;
+        }
         if let Some(s) = self.as_it_was_told(a, &e) {
             // (one of those who were made, and somebody has told it: `sayso`)
             a.plan = s;
@@ -2068,6 +2101,9 @@ impl Stage {
             want = self.on_the_chain(a, dt);
         } else if !react.is_none() {
             want = self.respond(a, dt);
+        } else if self.soc.p(a.id).bare_faced() {
+            // (they do not chat, are not cold, and do not wonder where they are)
+            want = self.follow_plan(a, dt);
         } else if a.chat.is_some() && self.soc.raider(a.id).is_none() {
             // (whoever has come to rob the place has nothing more to say to anybody)
             self.converse(a, dt);
@@ -2202,6 +2238,7 @@ impl Stage {
         match &step {
             Step::Bear { who, what } => (want, done) = self.bears(a, *who, *what, dt),
             Step::Claim { it, of, part } => (want, done) = self.claims(a, *it, *of, *part, dt),
+            Step::Take { who } => (want, done) = self.takes_her(a, *who, dt),
             Step::Go { to, ok, pace } => match self.go(a, *to, *ok, *pace, dt) {
                 Reach::Going(v) => want = v,
                 Reach::There => done = true,

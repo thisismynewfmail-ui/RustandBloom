@@ -52,10 +52,15 @@ impl Society {
     }
     /// Is this one of the places that [`Society::by_the_stairs`] names?
     pub(in crate::life) fn on_a_landing(&self, at: Vec3) -> bool {
+        if let Some((_, back)) = self.nest_round(at) { return crate::civ::own::nest::walk::on_a_stair(back.transform_point3(at)); }
         self.works_round(at).is_some_and(|(_, h, t)| { let q = t.inverse().transform_point3(at); if h.great { walk::on_a_stair(q) } else { h.stairs.iter().any(|(r, _)| within(q, (r.0 - 1, r.1 - 1, r.2 + 1, r.3 + 1))) } })
     }
     /// From one floor of a works to another: through the door of whichever stair is nearer, from landing to landing, and out by the door on the other floor. Nothing, if both are on one floor.
     pub(in crate::life) fn by_the_stairs(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
+        if let Some((nest, back)) = self.nest_round(to).or_else(|| self.nest_round(from)) {
+            let Some(room) = self.nest_room(nest) else { return vec![] };
+            return crate::civ::own::nest::walk::way(back.transform_point3(from), back.transform_point3(to)).into_iter().map(|p| room.transform_point3(p)).collect();
+        }
         let Some((_, h, room)) = self.works_round(to).or_else(|| self.works_round(from)) else { return vec![] };
         let back = room.inverse();
         let (a, b) = (back.transform_point3(from), back.transform_point3(to));

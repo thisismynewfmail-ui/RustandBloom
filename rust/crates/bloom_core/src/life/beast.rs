@@ -1121,6 +1121,8 @@ impl Stage {
     }
     /// The player struggles in something's grip. True once they are free.
     pub fn struggle(&mut self, force: f32) -> bool {
+        // (one of those from the nest has one by the arm)
+        if self.gripped.is_some() { return self.tear_loose(); }
         let Some(i) = self.herd.iter().position(|c| c.grab == PLAYER) else { return true };
         let id = self.herd[i].id;
         self.keep.still = 0.0;

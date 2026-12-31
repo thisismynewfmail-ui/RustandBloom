@@ -8,7 +8,7 @@ use std::f32::consts::{PI, TAU};
 const RING: (f32, f32, f32, f32) = (48.0, 55.5, 45.5, 53.0);
 
 /// How far out a place is: 1 on the ring.
-fn out(x: f32, z: f32) -> f32 {
+pub fn out(x: f32, z: f32) -> f32 {
     (((x - RING.0) / RING.2).abs().powf(2.6) + ((z - RING.1) / RING.3).abs().powf(2.6)).powf(1.0 / 2.6)
 }
 /// A place on it, so much of the way round from the gate, and which way is out there.
@@ -22,7 +22,7 @@ fn on(t: f32) -> (f32, f32, f32, f32) {
     (x, z, nx / l, nz / l)
 }
 
-pub fn draw(d: &mut Draw) {
+pub(super) fn draw(d: &mut Draw) {
     ground(d);
     wall(d);
     pad(d);

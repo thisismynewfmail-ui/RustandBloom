@@ -7,6 +7,7 @@
 //! Whoever is near is there in person (`cast.rs`), and what has hold of them is put where they are; whoever is farther off is a figure in the model, in their own two colours.
 
 use crate::cast::Cast;
+use crate::cords::{Sort, Tied};
 use crate::conv;
 use crate::heads::round_it;
 use crate::mill::{Cooked, Floor, Kind};
@@ -140,6 +141,9 @@ pub struct NestShow {
     /// what of theirs is in the air, as it was said last; and each of them as it is shown
     aloft: Vec<Aloft>,
     ships: FxHashMap<u16, Ship>,
+    /// how far each of the machines was when one last listened, and how many stones there were
+    heard: [f32; 17],
+    stones: u32,
 }
 /// The craft on the screen: it goes on by itself between one word from the simulation and the next.
 struct Ship {
@@ -235,6 +239,98 @@ impl NestShow {
     pub fn hear(&mut self, look: Option<Arc<Look>>) {
         if let (Some(a), Some(b)) = (&self.look, &look) { if a.nest.town != b.nest.town { self.now = b.nest.time; } } else if let Some(b) = &look { self.now = b.nest.time; }
         self.look = look;
+    }
+    /// Whatever is not rigid in this picture: leads, between a hand and a neck; what a wright has for fingers; and the hoses round whoever is near and held.
+    pub fn cords(&self, cast: &Cast, (leads, wrights): &(Vec<(Id, Id)>, Vec<Id>)) -> Vec<Tied> {
+        use bloom_core::body::skeleton::B;
+        let mut v = vec![];
+        for (id, by) in leads {
+            let (Some(hand), Some(neck)) = (cast.bone(*by, B::HandR), cast.ring(*id)) else { continue };
+            v.push(Tied { key: 1 << 40 | *id as u64, sort: Sort::Lead, from: Vec3::from(hand.translation), to: Some(neck), long: 2.35, on: *id });
+        }
+        for w in wrights {
+            for (s, b) in [B::HandL, B::HandR].into_iter().enumerate() {
+                let Some(h) = cast.bone(*w, b) else { continue };
+                for i in 0..4u64 {
+                    let a = i as f32 / 4.0 * std::f32::consts::TAU;
+                    let from = h.transform_point3(Vec3::new(a.cos() * 1.1, -1.6, a.sin() * 1.1));
+                    v.push(Tied { key: 2 << 40 | (*w as u64) << 4 | (s as u64) << 2 | i, sort: Sort::Feeler, from, to: None, long: 0.46 + 0.11 * ((*w as u64 + i) % 4) as f32, on: 0 });
+                }
+            }
+        }
+        let Some(look) = &self.look else { return v };
+        for id in look.live.iter() {
+            let Some(h) = look.nest.held.get(id) else { continue };
+            // (where it holds them: their soles, if they stood up in it)
+            let Some(m) = cast.soles(*id) else { continue };
+            let at = |x: f32, y: f32, z: f32| m.transform_point3(Vec3::new(x, y, z));
+            let hand = |b: B| cast.bone(*id, b).map(|q| Vec3::from(q.translation));
+            let mut tie = |i: u64, from: Vec3, to: Option<Vec3>, long: f32| if let Some(to) = to { v.push(Tied { key: 3 << 40 | (*id as u64) << 3 | i, sort: Sort::Hose, from, to: Some(to), long: long.max(from.distance(to) * 1.12), on: *id }) };
+            match h.at {
+                At::Rack(_) => {
+                    tie(0, at(-0.34, 2.34, 0.14), hand(B::HandL), 0.85);
+                    tie(1, at(0.34, 2.34, 0.14), hand(B::HandR), 0.85);
+                    tie(2, at(-0.22, 1.55, 0.30), hand(B::Spine), 0.95);
+                    tie(3, at(0.22, 0.55, 0.30), hand(B::FootR), 0.80);
+                }
+                At::Seat(Form::Tapped, _) => { tie(0, at(-0.05, 1.70, 0.70), hand(B::FArmL), 1.35); tie(1, at(0.05, 1.70, 0.70), hand(B::FArmR), 1.35); }
+                At::Seat(Form::Voiced, _) => for i in 0..3 { let x = (i as f32 - 1.0) * 0.16; tie(i, at(x, 2.55, 0.42), cast.nape(*id).map(|n| n.transform_point3(Vec3::new(x * 0.6, 0.24, 0.06))), 0.95); },
+                At::Seat(Form::Hearted, _) => for i in 0..4 { let x = (i as f32 - 1.5) * 0.5; tie(i, at(x, 3.4 + 0.2 * (i % 2) as f32, 0.5), hand(if i % 2 == 0 { B::Chest } else { B::Spine }), 2.4); },
+                At::Seat(Form::Reeded, _) => { tie(0, at(-0.42, 1.95, 0.36), cast.nape(*id).map(|n| n.transform_point3(Vec3::new(0.0, 0.06, -0.12))), 1.2); }
+                At::In(_) => { tie(0, at(-0.55, 2.1, 0.5), hand(B::HandL), 1.5); tie(1, at(0.55, 2.1, 0.5), hand(B::HandR), 1.5); }
+                _ => {}
+            }
+        }
+        v
+    }
+    /// What goes on in it that one can hear and that does not stop: which, where in the world, how loud, how high, and how far it carries, metres.
+    pub fn hums(&self) -> Vec<(u32, &'static str, Vec3, f32, f32, f32)> {
+        let mut v = vec![];
+        for (k, s) in &self.ships { if s.flies > 0.1 { v.push((900 + *k as u32, "nest.craft", s.at, 0.35 + 0.65 * s.flies, 0.92 + 0.02 * s.vel.length(), 150.0)); } }
+        let Some(look) = &self.look else { return v };
+        let n = &look.nest;
+        let go = n.quick().min(1.6);
+        let w = |x: f32, y: f32, z: f32| look.room.transform_point3(Vec3::new(x, y, z));
+        let under = look.you.y < -10.0;
+        let some = |f: Form| n.held.values().filter(|h| matches!(h.at, At::Seat(g, _) if g == f)).count() as f32;
+        let heart = some(Form::Hearted) > 0.0;
+        if under {
+            v.push((1, "nest.hall", w(48.0, -29.0, 40.0), 0.75, 0.96 + 0.06 * go, 70.0));
+            v.push((2, "nest.choir", w(11.0, -35.5, 15.0), (some(Form::Voiced) / 9.0).min(1.0) * 0.9, 0.88 + 0.14 * go, 34.0));
+            v.push((3, "nest.stoke", w(58.0, -50.0, 63.0), 0.35 + 0.6 * n.stock.heat, 1.0, 40.0));
+            v.push((4, "nest.bellows", w(37.0, -47.0, 63.5), (some(Form::Reeded) / 8.0).min(1.0), 0.75 + 0.3 * go, 30.0));
+            v.push((5, "nest.wheel", w(83.8, -36.0, 29.8), (some(Form::Spun) / 4.0).min(1.0) * 0.8, 0.9 + 0.15 * go, 18.0));
+            v.push((6, "nest.vat", w(83.0, -24.0, 60.0), 0.3 + 0.5 * (some(Form::Jarred) / 6.0).min(1.0), 1.0, 18.0));
+            if heart { v.push((7, "heart", w(48.0, -32.5, 12.2), 1.0, 0.70 + 0.55 * go, 46.0)); }
+            // (the rail: where it is nearest to whoever listens)
+            let l = plan();
+            let (p, _) = l.along(l.nearest(look.you + Vec3::Y * 3.0));
+            v.push((8, "nest.rail", look.room.transform_point3(p), (n.rail_goes().abs() * 2.0).min(1.0) * 0.8, 0.6 + 0.8 * n.rail_goes().abs().min(1.0), 20.0));
+        } else if look.you.z > 40.0 {
+            // (out of its mouth, for whoever stands before it)
+            v.push((1, "nest.hall", w(48.0, 3.0, 72.0), 0.45, 0.96, 40.0));
+        }
+        v
+    }
+    /// And what has just happened in it that is heard once: a machine closes on somebody, or opens; a stone drops; a leaf gives way. Which, where, how loud.
+    pub fn happened(&mut self) -> Vec<(&'static str, Vec3, f32)> {
+        let Some(look) = self.look.clone() else { return vec![] };
+        let (n, l) = (&look.nest, plan());
+        let mut v = vec![];
+        for w in Works::ALL {
+            let b = &n.benches[w as usize];
+            let (was, now) = (std::mem::replace(&mut self.heard[w as usize], if b.who.is_some() { b.t } else { -1.0 }), b.t);
+            let Some(s) = l.stand(w) else { continue };
+            if b.who.is_none() || was < 0.0 { continue }
+            let at = look.room.transform_point3(s.at + Vec3::Y * 1.6);
+            let (on, off) = score::WORK;
+            let over = |k: f32| (was < k) != (now < k) && (was - now).abs() < 0.3;
+            if over(on) { v.push(("nest.goes", at, 0.8)); }
+            if over(off) { v.push(("nest.leaf", at, 0.9)); }
+        }
+        if n.stock.stones > self.stones && self.stones > 0 { v.push(("nest.lode", look.room.transform_point3(Vec3::new(plan_of::BELT.0, -36.0, plan_of::BELT.1 + 6.0)), 0.7)); }
+        self.stones = n.stock.stones;
+        v
     }
     /// Is there one in sight?
     pub fn is_there(&self) -> bool {

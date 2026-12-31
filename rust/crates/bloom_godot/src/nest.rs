@@ -3,7 +3,7 @@
 use crate::conv;
 use crate::world::BloomWorld;
 use bloom_core::civ::own::nest::plan;
-use bloom_core::life::nest::{words, Caste};
+use bloom_core::life::nest::{desk, words, At, Caste, Form, Works};
 use bloom_core::life::person::Id;
 use godot::prelude::*;
 
@@ -13,6 +13,11 @@ impl BloomWorld {
     #[func]
     fn cuckoo_castes() -> PackedStringArray {
         Caste::ALL.iter().map(|c| GString::from(c.name())).collect::<Vec<_>>().into()
+    }
+    /// What one of a sort is for.
+    #[func]
+    fn cuckoo_word(caste: GString) -> GString {
+        Caste::ALL.into_iter().find(|c| c.name() == caste.to_string()).map_or("", |c| bloom_core::life::nest::words::caste(c)).into()
     }
     /// One of them, set down here: `caste` by its name, and with a man's face on if so wished. Nought: there is no such sort.
     #[func]
@@ -46,14 +51,32 @@ impl BloomWorld {
 /// Nests, as the interface asks for them.
 #[godot_api(secondary)]
 impl BloomWorld {
-    /// Every nest there is: its number as a place, what it is called, where, how many it has and has room for, and where its gate is.
+    /// Every nest there is: its number as a place, what it is called, where, how many it has and has room for, where its gate is, and what goes on in it, in a line each.
     #[func]
     fn nests(&self) -> VarArray {
         self.stage(|st| st.soc.nests.iter().map(|n| {
             let p = &st.soc.land.history.places[n.town as usize];
             let gate = st.soc.nest_place(n.town, glam::Vec3::new(48.0, 1.0, -6.0));
-            vdict! { "id" => n.town as i64, "name" => p.name.as_str(), "at" => conv::v3(st.soc.nest_place(n.town, glam::Vec3::new(48.0, 1.0, 48.0))), "gate" => conv::v3(gate), "held" => n.held.len() as i64, "room" => plan().room() as i64, "own" => st.soc.towns[n.town as usize].folk.iter().filter(|i| st.soc.p(**i).hatched()).count() as i64 }.to_variant()
+            let brood = st.soc.towns[n.town as usize].folk.iter().filter(|i| st.soc.p(**i).hatched() && st.soc.p(**i).alive()).count();
+            let [does, knows] = words::in_a_line(&st.soc, n);
+            vdict! { "id" => n.town as i64, "name" => p.name.as_str(), "at" => conv::v3(st.soc.nest_place(n.town, glam::Vec3::new(48.0, 1.0, 48.0))), "gate" => conv::v3(gate), "held" => n.held.len() as i64,
+                "room" => plan().room() as i64, "brood" => brood as i64, "fetched" => n.tally.fetched as i64, "lost" => n.tally.lost as i64, "does" => does.as_str(), "knows" => knows.as_str() }.to_variant()
         }).collect()).unwrap_or_default()
+    }
+    /// Why somebody would not be fetched; nothing, if they would.
+    #[func]
+    fn nest_not(&self, id: i64) -> GString {
+        self.stage(|st| GString::from(st.not_to_be_fetched(id as Id).unwrap_or_default().as_str())).unwrap_or_default()
+    }
+    /// Somebody is to be fetched by them, by name. What comes of it, in words.
+    #[func]
+    fn nest_fetch(&self, id: i64) -> VarDictionary {
+        self.stage(|st| match st.have_fetched(id as Id) { Ok(t) => vdict! { "ok" => true, "text" => t.as_str() }, Err(t) => vdict! { "ok" => false, "text" => t.as_str() } }).unwrap_or_default()
+    }
+    /// Somebody of theirs goes out, whatever the hour. What comes of it, in words.
+    #[func]
+    fn nest_sends(&self, nest: i64) -> GString {
+        self.stage(|st| GString::from(st.soc.sends_somebody_out(nest as u16).as_str())).unwrap_or_default()
     }
     /// From a nest's own room into the world (`civ/own/nest/numbers.rs`: x to the right, z away from the gate, y up from the yard).
     #[func]
@@ -83,6 +106,61 @@ impl BloomWorld {
                 vdict! { "id" => *id as i64, "name" => st.soc.p(*id).name().as_str(), "is" => words::plate(n, h).as_str(), "form" => h.form.map_or("", |f| f.name()), "wear" => h.wear, "at" => conv::v3(at) }.to_variant()
             }).collect()
         }).unwrap_or_default()
+    }
+    /// All there is on the desk of a machine: what that is doing, with whom, what is set for the whole house, how it is with it, and everybody it has.
+    #[func]
+    fn nest_desk(&self, nest: i64, at: GString) -> VarDictionary {
+        self.stage(|st| {
+            let nest = nest as u16;
+            let Some(n) = st.soc.nest(nest) else { return VarDictionary::new() };
+            let l = plan();
+            let machine = |w: Works| {
+                let b = &n.benches[w as usize];
+                let who = b.who.map(|id| (id, st.soc.p(id).given.clone()));
+                vdict! { "id" => w.name(), "on" => b.on, "pace" => b.pace, "back" => b.back, "t" => b.t, "runs" => b.runs as i64, "who" => who.as_ref().map_or(0, |w| w.0) as i64, "name" => who.as_ref().map_or("", |w| w.1.as_str()),
+                    "manned" => n.manned >> w as u32 & 1 == 1, "makes" => w.makes().map_or("", |f| f.name()), "one_way" => matches!(w, Works::Count | Works::Table | Works::Hang | Works::Let), "does" => words::does(w) }
+            };
+            let here = Works::ALL.into_iter().find(|w| w.name() == at.to_string()).unwrap_or(Works::Undo);
+            let all: VarArray = Works::ALL.into_iter().map(|w| machine(w).to_variant()).collect();
+            let dials: VarArray = desk::DIALS.iter().map(|(k, lo, hi, about)| {
+                let d = &n.desk;
+                let v = match *k { "pace" => d.pace, "rail" => d.rail, "care" => d.care, "belt" => d.belt, "glow" => d.glow, "calm" => d.calm, _ => d.doors as f32 };
+                vdict! { "id" => *k, "lo" => *lo, "hi" => *hi, "v" => v, "about" => *about }.to_variant()
+            }).collect();
+            let forms: VarArray = Form::ALL.into_iter().filter(|f| !matches!(f, Form::Caged | Form::Celled)).map(|f| vdict! { "id" => f.name(), "want" => n.desk.want[f as usize], "have" => n.have(f) as i64, "room" => l.seats(f).len() as i64 }.to_variant()).collect();
+            let s = &n.stock;
+            let held: VarArray = n.held.iter().map(|(id, h)| {
+                let p = st.soc.p(*id);
+                let from = st.soc.land.history.places.get(h.from as usize).map_or(String::new(), |p| p.name.clone());
+                let known = st.soc.p(bloom_core::life::person::PLAYER).tie(*id).is_some_and(|t| t.known > 0.1 || t.like.abs() > 0.1) || p.tie(bloom_core::life::person::PLAYER).is_some_and(|t| t.known > 0.1);
+                vdict! { "id" => *id as i64, "name" => p.name().as_str(), "is" => words::plate(n, h).as_str(), "wear" => h.wear, "from" => from.as_str(), "days" => (st.soc.clock.t - h.gone) / bloom_core::time::DAY, "out" => h.out, "kept" => h.kept,
+                    "rail" => matches!(h.at, At::Rack(_)), "wait" => st.nest_wait(nest, *id).unwrap_or(-1.0), "loose" => h.at == At::Loose, "known" => known, "sort" => h.form.map_or("", |f| f.name()) }.to_variant()
+            }).collect();
+            vdict! { "nest" => nest as i64, "name" => st.soc.land.history.places[nest as usize].name.as_str(), "here" => &machine(here), "all" => &all, "dials" => &dials, "forms" => &forms, "held" => &held,
+                "air" => s.air, "heat" => s.heat, "light" => s.light, "count" => s.count, "cord" => s.cord, "stones" => s.stones as i64, "quick" => n.quick(), "alarm" => n.alarm, "made" => n.tally.made as i64, "undone" => n.tally.undone as i64, "fetched" => n.tally.fetched as i64, "lost" => n.tally.lost as i64 }
+        }).unwrap_or_default()
+    }
+    /// Something is set on a desk (`life/nest/desk.rs`). Nothing, or what stood in the way of it.
+    #[func]
+    fn nest_set(&self, nest: i64, key: GString, v: f64) -> GString {
+        self.stage(|st| GString::from(st.nest_set(nest as u16, &key.to_string(), v as f32).err().unwrap_or_default().as_str())).unwrap_or_default()
+    }
+    /// Somebody is to be got out of whatever they are in: carried to the undoing, or taken off the rail at the next arch. False: that is no longer how it is with them.
+    #[func]
+    fn nest_takes_down(&self, nest: i64, id: i64) -> bool {
+        self.stage(|st| st.nest_takes_down(nest as u16, id as Id)).unwrap_or(false)
+    }
+    /// Somebody is to stay as she is.
+    #[func]
+    fn nest_keeps(&self, nest: i64, id: i64, on: bool) {
+        self.stage(|st| st.nest_keeps(nest as u16, id as Id, on));
+    }
+    /// What one hears of a nest, and of what they came in: `[on, once]`, `on` everything that goes on ([key, name, where, how loud, how high, how far it carries]), `once` what has just happened ([name, where, how loud]).
+    #[func]
+    fn nest_hears(&mut self) -> VarArray {
+        let on: VarArray = self.nest_show.hums().into_iter().map(|(k, n, at, loud, high, far)| varray![k as i64, n, conv::v3(at), loud, high, far].to_variant()).collect();
+        let once: VarArray = self.nest_show.happened().into_iter().map(|(n, at, loud)| varray![n, conv::v3(at), loud].to_variant()).collect();
+        varray![&on, &once]
     }
     /// It goes on for so many seconds at once, as if one had been away.
     #[func]

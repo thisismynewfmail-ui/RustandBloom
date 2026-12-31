@@ -2,6 +2,7 @@
 
 pub mod arms;
 pub mod great;
+pub mod nest;
 
 use crate::rng::{hash_str, Rng};
 use std::f32::consts::{PI, TAU};
@@ -156,7 +157,7 @@ impl Tape {
 pub const LOOPS: &[&str] = &["wind", "sand", "rain", "crickets", "fire", "machine", "murmur", "heart", "water", "ironshod", "freewheel"];
 /// Is it one of them, one of the choirs of animals, or one of those that weapons make?
 pub fn round(name: &str) -> bool {
-    LOOPS.contains(&name) || voices::DAWNS.contains(&name) || arms::round(name)
+    LOOPS.contains(&name) || nest::ROUND.contains(&name) || voices::DAWNS.contains(&name) || arms::round(name)
 }
 
 /// Make a sound by name. `take` gives each playing its own accidents.
@@ -165,6 +166,9 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         return v;
     }
     let seed = hash_str(0, name) ^ (take as u64) << 40;
+    if let Some(v) = nest::make(name, seed) {
+        return v;
+    }
     let mut g = Rng::new(seed ^ 7);
     let mut v = |lo: f32, hi: f32| g.range(lo, hi);
     let t = |s: f32| Tape::new(s, seed);
@@ -559,7 +563,7 @@ mod tests {
     fn every_sound_asked_for_exists() {
         // (what animals say is in a file of its own)
         let [here, beasts] = [include_str!("sound.rs"), include_str!("sound/voices.rs")].map(|t| &t[..t.find("#[cfg(test)]").expect("the end of it")]);
-        let known = |n: &str| if n.starts_with("arm.") || n.starts_with("cry.") { arms::make(n, 0).is_some() } else { [here, beasts].iter().any(|t| t.contains(&format!("\"{n}\""))) };
+        let known = |n: &str| if n.starts_with("arm.") || n.starts_with("cry.") { arms::make(n, 0).is_some() } else { [here, beasts].iter().any(|t| t.contains(&format!("\"{n}\""))) || nest::make(n, 0).is_some() };
         let core = Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut v = vec![];
         for d in ["src", "../bloom_godot/src"] {
@@ -616,6 +620,9 @@ mod tests {
     }
     #[test]
     fn sounds_are_heard_and_end() {
+        for n in ["hive", "craft", "beam", "unmask", "snare", "nest.click", "nest.leaf", "nest.catch", "nest.stops", "nest.goes", "nest.lode"].into_iter().chain(nest::ROUND) {
+            fit(n, 1);
+        }
         for n in ["own.0", "own.23", "soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "stand_on", "stand_off", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
             fit(n, 1);
         }

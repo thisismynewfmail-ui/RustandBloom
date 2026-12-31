@@ -206,6 +206,18 @@ pub fn route(from: Vec3, to: Vec3) -> Vec<Vec3> {
     if v.len() > 1 && a == room(v[1]) && !on_a_stair(from) && flat(from, v[1]) < flat(v[0], v[1]) { v.remove(0); }
     v
 }
+/// The same, for somebody who may be outside the wall: there is one way in, and that is the gate.
+pub fn way(from: Vec3, to: Vec3) -> Vec<Vec3> {
+    let outside = |p: Vec3| p.y > -2.0 && super::yard::out(p.x, p.z) > 1.0 && !(p.z < 9.0 && (p.x - 48.0).abs() < 5.0 && p.z > -5.0);
+    let (a, b) = (outside(from), outside(to));
+    let gate = [Vec3::new(48.0, 1.0, -4.0), Vec3::new(48.0, 1.0, 6.5)];
+    match (a, b) {
+        (true, true) => vec![],
+        (true, false) => { let mut v = gate.to_vec(); v.extend(route(gate[1], to)); v }
+        (false, true) => { let mut v = route(from, gate[1]); v.extend([gate[1], gate[0]]); v }
+        _ => route(from, to),
+    }
+}
 /// How far that is, in metres.
 pub fn far(from: Vec3, to: Vec3) -> f32 {
     let v = route(from, to);
