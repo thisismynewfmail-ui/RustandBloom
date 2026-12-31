@@ -987,7 +987,7 @@ func _mind_of_their_own(x: float, y: float, w: float) -> float:
 	button("eyes", Rect2(x + half + 6.0, y, half, 36), "Background / idle", func(): game.look_out_of(chosen), {
 		"icon": "eye", "size": 16, "off": not who["alive"],
 		"tip": "See the world out of their eyes, wherever they go, for as long as you like. %s shows what goes on in there, %s brings you back" % [Prefs.hint("mind"), Prefs.hint("admin")]})
-	var s := MindCard.state(mind) if not mind.is_empty() else ""
+	var s := MindCard.state(mind, who["status"]) if not mind.is_empty() else ""
 	var busy: bool = on and mind.get("asks", "") != ""
 	draw_circle(Vector2(x + 7.0, y + 49.0), 4.0, UI.GLOW if on and mind.get("up", false) else (UI.AMBER if on else UI.FAINT))
 	if busy:

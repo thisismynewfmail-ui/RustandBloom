@@ -702,7 +702,7 @@ func _what_they_think(a: float) -> void:
 	var q := _pane(Rect2(x, y, SIDE, high), "Mind", "cog", a, "g_mind")
 	var on: bool = them["on"]
 	var asks: String = them["asks"]
-	var s := MindCard.state(them)
+	var s := MindCard.state(them, now["status"])
 	_lamp(Vector2(x + 46.0 + UI.width("MIND", 13, "label"), y + 15.0), on, asks != "", a)
 	UI.text(self, Vector2(x + SIDE - 10.0, y + 20.0), "%d asked, %d k tokens" % [them.get("asked", 0), int(them.get("tokens", 0)) / 1000] if on else "", 11, _ink(UI.DIM, a), "text", 2)
 	var p := q.position

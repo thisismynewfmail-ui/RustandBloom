@@ -38,7 +38,8 @@ static func para(c: CanvasItem, at: Vector2, s: String, wide: float, px := 14, c
 
 
 ## In a word or two what goes on in there: for a page with room for a line of it.
-static func state(m: Dictionary) -> String:
+## `about` is what they are about, as it is said of them (`status`): whoever sleeps is not awake, and is left alone until morning.
+static func state(m: Dictionary, about := "") -> String:
 	if m.get("ended", "") != "":
 		return "It is over: %s" % m["ended"]
 	if not m.get("on", false):
@@ -47,7 +48,7 @@ static func state(m: Dictionary) -> String:
 		return "Nobody answers. Meanwhile they live by their own wits."
 	var asks: String = m.get("asks", "")
 	if asks == "":
-		return "Awake. %s, %s." % [count(m["memories"], "memory", "memories"), count(m["aims"].size(), "aim", "aims")]
+		return "%s. %s, %s." % ["Asleep, and left alone until they wake" if about.begins_with("sleeping") else "Awake", count(m["memories"], "memory", "memories"), count(m["aims"].size(), "aim", "aims")]
 	return "%s, %.0f s" % [Screen.sentence(doing(asks)), m.get("waits", 0.0)]
 
 
