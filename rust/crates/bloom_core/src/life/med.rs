@@ -762,6 +762,11 @@ impl Body {
             (1.0 - self.wounds.iter().filter(|w| w.part == p).map(|w| w.depth * 2.4).sum::<f32>()).clamp(0.0, 1.0)
         })
     }
+    /// How badly their jaw is broken: by something heavy, from in front or from the side, on the lower half of the head. Once it has been set it keeps shut, more or less.
+    pub fn jaw(&self) -> f32 {
+        let low = |w: &&Wound| w.part == Part::Head && w.kind == Hurt::Break && w.v > 0.50 && !(0.32..0.68).contains(&w.u);
+        self.wounds.iter().filter(low).map(|w| (w.depth * 2.2).min(1.0) * if w.set || w.bound { 0.35 } else { 1.0 }).fold(0.0, f32::max)
+    }
     /// Multiplier on walking speed.
     pub fn gait(&self) -> f32 {
         let [l, r] = self.legs();
@@ -890,6 +895,22 @@ fn mark_of(w: &Wound, heal: f32) -> Mark {
 
 #[cfg(test)]
 mod tests {
+    /// Struck on the chin with something heavy often enough, somebody has a broken jaw, and it hangs. On the brow or on the back of the head it does not; and once it has been seen to it is shut again.
+    #[test]
+    fn a_blow_to_the_chin() {
+        let mut r = Rng::new(11);
+        let med = crate::genome::Pheno::of(&crate::life::folk::founder(crate::civ::style::HEARTH, true, 5, &mut r)).med;
+        let mut beaten = |u: f32, v: f32| {
+            let mut b = Body::default();
+            for _ in 0..60 { b.take(&Hit { part: Part::Head, how: How::Club, power: 60.0, cover: 0.0, place: Some([u, v]), touch: true }, &med, &mut r); }
+            b
+        };
+        let mut b = beaten(0.04, 0.85);
+        assert!(b.wounds.iter().any(|w| w.kind == Hurt::Break) && b.jaw() > 0.4, "{}", b.jaw());
+        assert_eq!((beaten(0.04, 0.15).jaw(), beaten(0.5, 0.85).jaw()), (0.0, 0.0));
+        for w in &mut b.wounds { w.set = true; }
+        assert!((0.05..0.4).contains(&b.jaw()), "{}", b.jaw());
+    }
     /// Shot, stabbed and beaten without end, somebody who may not die is hurt, stays on their
     /// feet, never comes to nothing, and is whole again at a point a second.
     #[test]

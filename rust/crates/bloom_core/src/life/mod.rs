@@ -13,6 +13,7 @@ pub mod bearings;
 pub mod beast;
 pub mod beheld;
 pub mod berth;
+pub mod bits;
 pub mod bidding;
 pub mod board;
 pub mod bolts;

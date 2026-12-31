@@ -152,9 +152,9 @@ func _hats() -> void:
 		var row := i / names.size()
 		r.build_hatted(names[col], first + row)
 		r.rest_pose(0.16)
-		r.position = Vector3((col - 4) * 0.62, -row * 0.62, row * 0.0)
+		r.position = Vector3((col - 4) * 0.80, (1 - row) * 0.84, (1 - row) * 0.9)
 		r.rotation_degrees.y = -18.0
-	_camera(Vector3(0, 1.22, -6.0), Vector3(0, 1.12, 0), 27.0)
+	_camera(Vector3(0, 1.98, -8.6), Vector3(0, 1.93, 0), 27.0)
 
 
 func _crowd() -> void:
@@ -244,7 +244,7 @@ func _moods() -> void:
 		var r := _rig()
 		r.build_reference()
 		Strip.fill([r], {"mood": moods[i], "warm": 1.25}, 1.0, 0.0)
-		r.position = Vector3((i % 5 - 2) * 0.72, (1 - i / 5) * 0.86, 0)
+		r.position = Vector3((i % 5 - 2) * 0.72, (1 - i / 5) * 0.86, (1 - i / 5) * 0.9)
 		r.rotation.y = deg_to_rad(-8)
 	_camera(Vector3(0, 1.88, -6.2), Vector3(0, 1.83, 0), 21.0)
 

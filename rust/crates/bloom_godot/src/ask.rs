@@ -127,6 +127,7 @@ impl BloomWorld {
         });
         self.clock.hold = hold;
         self.works.goes_easy(f("works", 1.0) < 0.75);
+        self.strewn.shown = f("gore", 1.0) > 0.5;
         if let Some(s) = &mut self.sky {
             s.set("bright_night", &(f("bright", 0.0) > 0.5).to_variant());
         }

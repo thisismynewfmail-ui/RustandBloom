@@ -243,6 +243,49 @@ pub fn stumps(k: &mut Maker) {
         }
     }
 }
+/// And the end of the piece that has come off, looking up at where it was.
+pub fn torn(k: &mut Maker, cut: B) {
+    let s = matches!(cut, B::ClavR | B::UArmR | B::FArmR | B::HandR | B::ThighR | B::ShinR | B::FootR) as usize;
+    let (on, row, bones) = match cut {
+        B::ClavL | B::ClavR | B::UArmL | B::UArmR => (On::Arm(s), 0.5, 1),
+        B::FArmL | B::FArmR => (On::Arm(s), 6.0, 2),
+        B::HandL | B::HandR => (On::Arm(s), WRIST, 2),
+        B::ThighL | B::ThighR => (On::Leg(s), 0.5, 1),
+        B::ShinL | B::ShinR => (On::Leg(s), 6.0, 2),
+        B::FootL | B::FootR => (On::Leg(s), 11.2, 2),
+        _ => return,
+    };
+    let (prof, j) = super::tailor::rings_of(k, on);
+    let q = prof.at(row);
+    let (at, size, w) = (Vec3::new(q.x, q.y, (q.f + q.b) * 0.5), [q.w, q.b - q.f], W::one(cut));
+    let seed = k.seed + row as i32 * 11 + s as i32;
+    let f = across(k, bones, seed);
+    let set = Set { w: Some(w), ..Set::default() };
+    k.piece(j, at + Vec3::Y * 0.08, Vec3::new(size[0] + 0.04, 0.3, size[1] + 0.04), &f, set);
+    let (b, raw) = (swatch(k, BONE, 0.3), swatch(k, RAW, 0.5));
+    for i in 0..bones {
+        let x = if bones == 1 { 0.0 } else { (i as f32 - 0.5) * size[0] * 0.42 };
+        let long = 0.3 + noise(i as i32, 1, seed) * 0.7;
+        k.piece(j, at + Vec3::new(x, 0.2 + long * 0.5, 0.06), Vec3::new(size[0].min(3.4) * if bones == 1 { 0.2 } else { 0.14 }, long, size[1].min(3.4) * 0.2), &b, Set { taper: [1.6, 1.4], ..set });
+    }
+    for i in 0..5 {
+        let q = |j: i32| noise(i, j, seed + 5);
+        let (a, long) = (i as f32 / 5.0 * std::f32::consts::TAU + q(1), 0.4 + q(2) * 0.8);
+        k.piece(j, at + Vec3::new(a.sin() * size[0] * 0.42, long * 0.4, -a.cos() * size[1] * 0.42), Vec3::new(0.5 + q(3) * 0.5, long, 0.34), &raw, Set { rot: [q(4) * 0.6 - 0.3, a, q(5) * 0.6 - 0.3], ..set });
+    }
+    // (what it was cut through is red for a while on this side of it as well)
+    let all: Vec<Field> = skin(k).into_iter().chain(worn(k, None)).collect();
+    let sh = &mut k.s;
+    for f in all.iter().filter(|f| f.on == on) {
+        for r in f.sides.iter().flatten() {
+            let per = r[3] / (f.rows[1] - f.rows[0]).max(1e-3);
+            Sheet::flat(*r, Side::Front, &mut |t: Tx| {
+                let far = f.rows[0] + (t.fy as f32 + 0.5) / U as f32 / per - row;
+                if (0.0..2.6).contains(&far) && noise(t.x, t.y >> 1, seed) < 1.1 - far * 0.45 { sh.tint(t.x, t.y, if far < 0.7 { DEEP } else { tint(120.0, 18.0, 24.0) }, 0.85); }
+            });
+        }
+    }
+}
 /// How new it is, 1 just now .. 0 long closed: as new as the newest wound that is written down for it.
 fn how_new(k: &Maker, parts: &[Part]) -> f32 {
     k.look.marks.iter().filter(|m| bleeds(m) || matches!(m.kind, MarkKind::Suture | MarkKind::Bandage | MarkKind::Burn | MarkKind::Scorch)).filter(|m| parts.contains(&PART_LIST[m.part as usize % PART_LIST.len()])).map(|m| 1.0 - m.heal).fold(0.0, f32::max)

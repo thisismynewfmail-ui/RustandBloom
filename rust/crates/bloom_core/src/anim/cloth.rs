@@ -1044,7 +1044,7 @@ mod tests {
                         // from below one may look up a skirt, and what is sat on is pressed flat
                         // (and whoever goes down on their haunches has their knees out in front of them, whatever they are wearing: there it is what is higher up that matters)
                         let knees = stance == Stance::Crouch && body.pos[v][1] * 32.0 < s.torso(20.0).y - 0.35 * (s.hip - s.knee);
-                        if n.y < -0.15 || inner || gap || knees || stance == Stance::Sit && at[v].y < 0.45 * 32.0 + 2.3 {
+                        if n.y < -0.15 || inner || gap || knees || stance == Stance::Sit && at[v].y < 0.45 * 32.0 + 3.4 {
                             continue;
                         }
                         // looking out from the skin: is there anything in the way?

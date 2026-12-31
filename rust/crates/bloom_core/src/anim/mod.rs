@@ -219,6 +219,8 @@ pub struct Animator {
     sit: Follow<f32>,
     special: Follow<f32>,
     last_special: Stance,
+    /// how whoever was born lay, hung or crept a moment ago, when they do another of these now; and how far they have got with it, 0..1
+    melts: Option<(Box<Pose>, f32)>,
     act: Act,
     act_t: f32,
     act_w: f32,
@@ -364,6 +366,7 @@ impl Animator {
             sit: Follow::default(),
             special: Follow::default(),
             last_special: Stance::Lie,
+            melts: None,
             act: Act::None,
             act_t: 0.0,
             act_w: 0.0,
@@ -629,6 +632,11 @@ impl Animator {
 
         let sp = is_special(d.stance);
         if sp {
+            // (from the wall into the hole in it, and from one's back onto one's side, is a movement as well)
+            let melts = |s: Stance| matches!(s, Stance::Crawl | Stance::Climb | Stance::Swim | Stance::Lie | Stance::Side | Stance::Hang);
+            if d.stance != self.last_special && self.special.x > 0.5 && d.make.is_none() && self.shape.born.is_some() && melts(d.stance) && melts(self.last_special) {
+                self.melts = Some((Box::new(self.pose.clone()), 0.0));
+            }
             self.last_special = d.stance;
         }
         let fall = self.reels.fall.filter(|f| f.share() < 1.0);
@@ -679,6 +687,13 @@ impl Animator {
             let mut q = Pose::default();
             self.special_pose(&mut q, dt, d, speed);
             self.jarred(&mut q, d.stance);
+            if let Some((p, t)) = &mut self.melts {
+                *t += dt / if matches!(self.last_special, Stance::Lie | Stance::Side) { 0.8 } else { 0.28 };
+                let e = ease(*t);
+                for i in 0..NB { q.rot[i] = p.rot[i].slerp(q.rot[i], e); }
+                q.shift = p.shift.lerp(q.shift, e);
+                if *t >= 1.0 { self.melts = None; }
+            }
             match &fall {
                 Some(f) => self.topple(&mut pose, &q, f),
                 None => {
@@ -1159,6 +1174,19 @@ impl Animator {
                     let side = if i == 0 { -1.0f32 } else { 1.0 };
                     let p = self.anchor(A::Heart, [if i == 0 { -1.6 } else { -0.6 }, if i == 0 { 0.6 } else { 2.2 }, 0.7], side, &fr, d, &local);
                     self.reach(pose, &mut fr, side, p, idle, P::In, 0.75, A::Heart);
+                }
+            }
+        }
+        // bent double before a hole in a wall and on the way up to it: their hands are on the sill, and that is what carries them
+        if crouch > 0.3 && d.make.is_none() && s.born.is_some() {
+            let up = d.pos.y - (d.ground)(d.pos.x, d.pos.z, d.pos.y + 0.1).0;
+            let at = d.pos + yawq * Vec3::NEG_Z * 0.40;
+            let sill = (d.ground)(at.x, at.z, d.pos.y + 0.5).0 - d.pos.y;
+            let on = (crouch - 0.3) / 0.7 * ((sill - 0.10) / 0.10).clamp(0.0, 1.0) * ((up - 0.02) / 0.12).clamp(0.0, 1.0);
+            for i in 0..2 {
+                if on > 0.02 && d.hold[i] == 0 && d.hurt[2 + i] < 0.7 {
+                    let side = if i == 0 { -1.0f32 } else { 1.0 };
+                    self.reach(pose, &mut fr, side, Vec3::new(side * 5.2 * k, sill * 32.0 + 0.8 * k, -11.5), on, P::Down, 0.1, A::Tgt);
                 }
             }
         }

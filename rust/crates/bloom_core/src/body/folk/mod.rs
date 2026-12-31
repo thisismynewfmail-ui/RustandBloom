@@ -116,6 +116,57 @@ fn bars(k: &mut Maker) {
 }
 
 /// Somebody, as they are.
+/// A limb by itself, from the joint where it was cut to the end of it: the boxes it fills (from where to where) on somebody who stands up straight, texels, and how much of all they weigh it is.
+pub fn limb(s: &Shape, cut: B) -> Option<(Vec<[Vec3; 2]>, f32)> {
+    let side = if matches!(cut, B::ClavL | B::UArmL | B::FArmL | B::HandL | B::ThighL | B::ShinL | B::FootL) { -1.0f32 } else { 1.0 };
+    let (a, g, v) = (s.arm_at(side), s.leg_at(side), Vec3::new);
+    let arm = |top: f32| { let q = s.arm(side, 12.0); [v(side * a.x - q.hw, a.wrist - a.hand_len, -q.hf), v(side * a.x + q.hw, top, q.hb)] };
+    let leg = |top: f32, row: f32| { let q = s.leg(side, row); [v(q.cx - q.hw, g.sole + g.ankle * 0.5, -q.hf), v(q.cx + q.hw, top, q.hb)] };
+    let foot = { let q = s.foot(side, 4.0); [v(q.cx - q.hw, g.sole, -q.hf), v(q.cx + q.hw, g.sole + g.ankle, q.hb)] };
+    Some(match cut {
+        B::ClavL | B::ClavR | B::UArmL | B::UArmR => (vec![arm(a.top)], 0.05),
+        B::FArmL | B::FArmR => (vec![arm(a.elbow)], 0.023),
+        B::HandL | B::HandR => (vec![arm(a.wrist)], 0.007),
+        B::ThighL | B::ThighR => (vec![leg(g.hip, 8.0), foot], 0.16),
+        B::ShinL | B::ShinR => (vec![leg(g.knee, 18.0), foot], 0.062),
+        B::FootL | B::FootR => (vec![foot], 0.015),
+        _ => return None,
+    })
+}
+/// The middle of all of it.
+pub fn middle(l: &[[Vec3; 2]]) -> Vec3 {
+    let (lo, hi) = l.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), b| (l.min(b[0]), h.max(b[1])));
+    (lo + hi) * 0.5
+}
+/// What has come off somebody at that bone, by itself: the limb as it was, in the sleeve or the boot it was in, with whatever had been done to it, and the end where it was cut. (`p` is somebody who
+/// still has it.) It is measured from the middle of it, and nothing about it moves.
+pub fn piece(p: &PersonLook, cut: B) -> Option<PersonMesh> {
+    let shape = Shape::new(&p.pheno, &p.cond);
+    let born = shape.born.clone()?;
+    let mid = middle(&limb(&shape, cut)?.0);
+    let look = PersonLook { severed: vec![cut], ..p.clone() };
+    let mut k = Maker::new(&look, born.stand.clone());
+    k.only = true;
+    // (what had come off it before that is not on it now either)
+    let before: Vec<bool> = (0..k.gone.len()).map(|i| p.severed.iter().any(|c| super::build::descends(B::from_index(i), *c))).collect();
+    for (g, b) in k.gone.iter_mut().zip(before) { *g &= !b; }
+    skin::bare(&mut k);
+    skin::figure(&mut k);
+    gore::scars(&mut k);
+    skin::under_layer(&mut k);
+    if let Some(g) = p.shown(Slot::FeetInner) { skin::hose(&mut k, g); }
+    if let Some(g) = &p.guise { suit::suit(&mut k, g); }
+    wear::dress(&mut k, &shape);
+    gore::clothes(&mut k);
+    gore::wounds(&mut k);
+    gore::torn(&mut k, cut);
+    let Maker { b, f, s, .. } = k;
+    let scale = 1.0 / PX;
+    let mut body = b.finish(FACET, scale, Vec2::splat(sheet::SHEET as f32));
+    for q in &mut body.pos { *q = (Vec3::from(*q) - mid * scale).into(); }
+    Some(PersonMesh { body, face: f.finish(FACET, scale, Vec2::splat(mien::FACE as f32)), atlas: s.px, look: face_look(p), rest: Rest::new(&shape), shape })
+}
+
 pub fn build(p: &PersonLook) -> PersonMesh {
     let mut shape = Shape::new(&p.pheno, &p.cond);
     shape.drape = super::drape::Drape::of(|s| p.shown(s), &shape);

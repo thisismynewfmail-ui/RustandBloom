@@ -296,6 +296,9 @@ pub struct Stage {
     /// the latest of them: who, from where, to where, and what stopped them
     pub woes: VecDeque<(Id, Vec3, Vec3, String)>,
     pub things: Vec<super::hands::Thing>,
+    /// what has come off somebody who was born, and lies about (`bits`); and how many there have been
+    pub bits: Vec<super::bits::Bit>,
+    pub next_bit: u32,
     /// arrows, bombs, balls of fire: whatever is in the air just now
     pub bolts: Vec<super::bolts::Bolt>,
     pub(super) next_bolt: u32,
@@ -464,6 +467,7 @@ pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
         light: lit,
         current: b.shock,
         burning: (b.alight * 1.6).min(1.0),
+        jaw: b.jaw(),
         ..Default::default()
     }
 }
@@ -525,6 +529,8 @@ impl Stage {
             found: 0,
             woes: VecDeque::new(),
             things: vec![],
+            bits: vec![],
+            next_bit: 0,
             bolts: vec![],
             next_bolt: 0,
             blow: None,
@@ -704,6 +710,7 @@ impl Stage {
         }
         self.mind_lamps(dt);
         self.mind_yours();
+        self.bits_fall(dt);
         t.lap(7);
         self.ponder(dt);
         t.lap(8);
@@ -2856,19 +2863,27 @@ impl Stage {
         let mut v = pace.speed() * (0.9 + 0.2 * (hash(a.id as u64, &[5]) % 100) as f32 / 100.0) * (0.75 + 0.25 * a.tall / 1.65) * body;
         // somebody dragging a leg is not to be hurried
         let hurry = (v / 1.2).clamp(0.1, 1.0);
-        // over the sill of a hole that is lower than they are, and in on their belly
-        let sill = w.gait == Gait::Climb && self.space.room(&self.store, w.at, 0.0) < a.tall - 0.02;
-        let over = sill && (a.pos.y > w.at.y + 0.02 || a.stance == Stance::Crawl && a.pos.y > w.at.y - 0.2);
-        a.stance = match w.gait {
+        // over the sill of a hole that is lower than they are: up as far as their head goes under the top of it, then bent double with their hands on the sill until their chest is level with it, and in
+        // on all fours, head first
+        let room = if w.gait == Gait::Climb { self.space.room(&self.store, w.at, 0.0) } else { 9.0 };
+        let sill = room < a.tall - 0.02;
+        let bends = sill && dist < 1.4 && a.pos.y + a.tall > w.at.y + room - 0.06;
+        let over = sill && (a.pos.y > w.at.y - 0.02 || dist < 0.6 && a.pos.y > w.at.y - 0.2);
+        let leans = sill && a.pos.y > w.at.y - 0.32;
+        // (down before a hole, and not in it: on the way down a head goes a good way forward)
+        let soon = a.way.get(a.wi + 1).filter(|n| matches!(w.gait, Gait::Walk | Gait::Crouch) && flat(n.at - a.pos).length() < 1.7).map(|n| n.gait);
+        let gait = match (w.gait, soon) { (_, Some(Gait::Crawl)) => Gait::Crawl, (Gait::Walk, Some(Gait::Crouch)) => Gait::Crouch, (g, _) => g };
+        a.stance = match gait {
             Gait::Crouch => Stance::Crouch,
             Gait::Crawl => Stance::Crawl,
-            Gait::Climb if over => Stance::Crawl,
+            Gait::Climb if over || leans => Stance::Crawl,
+            Gait::Climb if bends => Stance::Crouch,
             Gait::Climb => Stance::Climb,
             Gait::Swim => Stance::Swim,
             _ if a.go == Go::Drag => Stance::Crawl,
             _ => if pace == Pace::Sneak { Stance::Crouch } else { Stance::Stand },
         };
-        v *= match w.gait { Gait::Crouch => 0.6, Gait::Crawl => 0.42, Gait::Swim => 0.6, _ => 1.0 };
+        v *= match gait { Gait::Crouch => 0.6, Gait::Crawl => 0.42, Gait::Swim => 0.6, _ => 1.0 };
         // open what is in the way, or what one is standing in
         let own = Way { at: a.pos, gait: Gait::Walk, door: true, over: false };
         for q in [Some(own), Some(w), a.way.get(a.wi + 1).copied()].into_iter().flatten().filter(|q| q.door) {
@@ -2920,10 +2935,13 @@ impl Stage {
             // a little higher than the lip, or the toes catch on it
             a.vel.y = (w.at.y + if w.at.y > a.pos.y { 0.14 } else { 0.0 } - a.pos.y).clamp(-1.0, 1.0) * 2.2 * (0.45 + 0.55 * body);
             v = v.min(0.9);
+            if sill { a.tucked = self.time; }
             if over && !a.touch.ground {
                 // the arms carry them in: nobody drops from there for as long as that takes
                 let to = d / dist.max(0.01) * 1.2;
-                a.vel = Vec3::new(to.x, 22.0 * dt, to.z);
+                a.vel = Vec3::new(to.x, 22.0 * dt + ((w.at.y + 0.03 - a.pos.y) * 5.0).max(0.0), to.z);
+            } else if a.stance != Stance::Climb {
+                a.vel.y += 22.0 * dt;
             }
         }
         let mut dir = d / dist.max(0.01);
@@ -3151,7 +3169,7 @@ impl Stage {
             self.turn(a, yaw_of(v), dt);
         }
         self.keeps_down(a);
-        a.bulk = Bulk { r: 0.20, h: match a.stance { Stance::Crouch => space::stoop(a.tall), Stance::Crawl | Stance::Down => 0.8, Stance::Swim => 0.9, _ => a.tall } };
+        a.bulk = Bulk { r: 0.20, h: match a.stance { Stance::Crouch => space::stoop(a.tall), Stance::Crawl | Stance::Down => 0.8, Stance::Swim => 0.9, Stance::Climb if self.time < a.tucked + 0.12 => 0.95, _ => a.tall } };
         // still, and standing on something: nothing to work out
         let rest = speed < 0.02 && a.touch.ground && !wet && want == Vec3::ZERO && a.vel.y > -2.0 && (self.time * 20.0) as u32 % 16 != a.id % 16;
         if rest {
@@ -3219,9 +3237,9 @@ impl Stage {
         };
         if !matches!(a.stance, Stance::Stand | Stance::Crouch) || a.touch.ladder || a.touch.water > 0.3 { return; }
         let room = self.space.room(&self.store, a.pos, 0.17);
-        if room < space::stoop(a.tall) - 0.02 {
+        if room < space::stoop(a.tall) {
             a.stance = Stance::Crawl;
-        } else if room < a.tall - 0.02 {
+        } else if room < a.tall {
             a.stance = Stance::Crouch;
         }
     }
@@ -3350,10 +3368,10 @@ mod tests {
         use super::super::society::tests::world;
         use crate::anim::{Animator, Drive, Style};
         use crate::body::skeleton::B;
-        for up in [0, 1] {
+        for up in [1, 0] {
             let store = floor();
             // a wall two blocks thick from side to side, all the way up, and a tunnel through it; behind it a low room, and behind that the open
-            for x in -4..14 { for y in 64..70 { for z in [8, 9] { space::put(&store, x, y, z, STONE); } } }
+            for x in -14..24 { for y in 64..70 { for z in [8, 9] { space::put(&store, x, y, z, STONE); } } }
             for z in [8, 9] { space::put(&store, 4, 64 + up, z, AIR); }
             for x in 0..9 { for z in 10..14 { space::put(&store, x, 66 + up, z, STONE); } }
             let mut st = Stage::new(world(5), store);
@@ -3365,12 +3383,12 @@ mod tests {
                 let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), std::f32::consts::PI, tall, 3);
                 let mut drawn = Animator::new(shape.clone(), Style::of(male, 0.5, 0.5, 0.5), true, 3);
                 let to = Vec3::new(4.5, 64.0, 16.5);
-                let (mut crawled, mut waited, mut worst, mut there) = (0, 0, 0.0f32, false);
+                let (mut crawled, mut waited, mut worst, mut there) = (0, 0, (0.0f32, String::new()), false);
                 for _ in 0..1600 {
                     st.time += 0.05;
                     st.paths = 5;
                     // (in the middle of it something else comes into their head, and they get up. Or they would)
-                    let inside = (8.3..9.7).contains(&a.pos.z);
+                    let inside = (8.3..9.7).contains(&a.pos.z) && (a.pos.x - 4.5).abs() < 0.6;
                     let v = if inside && waited < 40 {
                         waited += 1;
                         a.stance = Stance::Stand;
@@ -3382,19 +3400,22 @@ mod tests {
                     };
                     st.drift(&mut a, v, 0.05);
                     // (whoever is not much taller than the hole goes through it bent double)
-                    let small = space::stoop(tall) < 1.0;
+                    let small = space::stoop(tall) <= 1.0;
                     if inside && a.touch.ground { let low = a.stance == Stance::Crawl || small && a.stance == Stance::Crouch; crawled += low as i32; assert!(low, "{:?} in a hole one block high, at {}, {tall:.2} m", a.stance, a.pos); }
                     let ground = |x: f32, z: f32, y: f32| space::footing(&mut Reader::new(&st.store), x, y, z);
                     for _ in 0..3 { drawn.update(1.0 / 60.0, &Drive { pos: a.pos, yaw: a.yaw, vel: a.vel, stance: a.stance, act: a.act, ..Drive::still(&ground) }); }
-                    if inside && waited > 15 {
-                        // the crown of their head, and the highest of their back
-                        let top = [(B::Head, Vec3::new(0.0, shape.head_h, 0.0)), (B::Head, Vec3::new(0.0, shape.head_h, shape.head_d * 0.5)), (B::Pelvis, Vec3::new(0.0, 0.0, shape.torso(17.0).hb))].map(|(b, p)| drawn.frames.0[b.i()].transform_point3(p).y / 32.0 + a.pos.y);
-                        worst = worst.max(top.into_iter().fold(0.0, f32::max) - (65.0 + up as f32));
+                    // the front and the back of the crown of their head, and the highest of their back: wherever they are in the wall, they are in the hole in it, and not in the stone over it. (Somebody
+                    // who bends down or gets up is allowed a hand's breadth of it, for a moment)
+                    let top = [(B::Head, Vec3::new(0.0, shape.head_h, -shape.head_d * 0.45)), (B::Head, Vec3::new(0.0, shape.head_h, shape.head_d * 0.45)), (B::Pelvis, Vec3::new(0.0, 0.0, shape.torso(17.0).hb))];
+                    for (what, (b, p)) in ["brow", "crown", "back"].into_iter().zip(top) {
+                        let q = a.pos + glam::Quat::from_rotation_y(a.yaw) * drawn.frames.0[b.i()].transform_point3(p) / 32.0;
+                        let over = q.y - (65.0 + up as f32) - if inside && waited > 15 { 0.0 } else { 0.12 };
+                        if (8.02..9.98).contains(&q.z) && over > worst.0 { worst = (over, format!("{what}, at {q} of somebody at {} after {waited}, {:?}", a.pos, a.stance)); }
                     }
                 }
                 assert!(there, "{} of {tall:.2} m, {up} up: still at {} in {:?}", if male { "he" } else { "she" }, a.pos, a.stance);
                 assert!(crawled > 45, "{crawled}");
-                assert!(worst < 0.03, "{:.2} m of them in the ceiling", worst);
+                assert!(worst.0 < 0.03, "{:.2} m of somebody of {tall:.2} in the ceiling, {up} up: {}", worst.0, worst.1);
             }
         }
     }

@@ -253,7 +253,7 @@ impl BloomWorld {
         });
     }
     /// Change something about somebody: any need or feeling by name, or `coins blood
-    /// muscle fat heal kill ill drunk like`.
+    /// muscle fat heal kill ill drunk like`, or something done to a part of them, `hurt forearm_l cut`.
     #[func]
     fn tweak(&self, id: i64, what: GString, v: f32) {
         let id = id as Id;
@@ -286,6 +286,11 @@ impl BloomWorld {
                     }
                 }
                 "kill" => st.kill(id, 0, "an act of god"),
+                // (`hurt forearm_l cut`, and how hard: 9 is a fist, 60 a rifle, 200 an axe swung by somebody large)
+                n if n.starts_with("hurt ") => {
+                    let mut q = n.split(' ').skip(1);
+                    if let (Some((part, _)), Some(how)) = (q.next().and_then(crate::rig::part_of), q.next().and_then(crate::rig::harm_of)) { st.harm(id, part, how, v); }
+                }
                 "crowded" => st.soc.p_mut(id).crowded = v.clamp(0.0, 1.0),
                 n if Needs::NAMES.contains(&n) => { let p = st.soc.p_mut(id); let d = v - p.need.get(n); p.need.add(n, d); }
                 n => {
@@ -781,7 +786,7 @@ impl BloomWorld {
         let (sites, ropes) = (st.soc.towns.iter().map(|t| t.sites.len()).sum::<usize>(), st.ropes.len());
         let mut d = vdict! {
             "ms" => ms, "bodies" => bodies as i64, "souls" => st.soc.count() as i64, "lost" => st.lost as i64, "found" => st.found as i64, "things" => st.things.len() as i64, "ropes" => ropes as i64, "sites" => sites as i64,
-            "pace" => st.soc.pace, "beasts" => st.beasts() as i64, "machines" => st.machines() as i64,
+            "pace" => st.soc.pace, "beasts" => st.beasts() as i64, "machines" => st.machines() as i64, "strewn" => st.bits.len() as i64,
         };
         let chores: VarArray = CHORES.iter().zip(st.laps.now.iter().zip(&st.laps.worst)).map(|(n, (a, b))| vdict! { "name" => *n, "now" => *a, "worst" => *b }.to_variant()).collect();
         d.set("chores", &chores);

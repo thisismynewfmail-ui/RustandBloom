@@ -26,6 +26,11 @@ gives, a hand that lets go), then whoever is in it. Some things go on for a whil
 being `alight`, `acid`, `chill`, `ring`ing ears (`Body::fade`, which reckons fire and acid in small steps of its own, however
 long the step is that it is given: `eaten`).
 
+**What comes off somebody** who was born falls, and lies there (`life/bits.rs`): `Stage::comes_off` lays the limb out in boxes as long and as heavy as it was on them, throws it the way of the blow, and it
+goes on like anything else with corners (`life/tumble.rs`): turns over, thuds, bleeds where it lands, rolls off a step, floats. Whoever saw it come off does not forget to look sick. At most twenty-four lie about at
+once, for a quarter of an hour, and none is written into a save. On the screen it is `bloom_godot/src/strewn.rs`, unless blood is turned down to nothing in the settings. (What comes off an android is a thing one can
+pick up and put on again, and has always been: `life/berth.rs`.)
+
 `fight` is one step of a fight: circling, closing, aiming, keeping out of the way while one loads, giving up. It goes by
 the weapon in the hand: from how near and from how far it is any use (`comfort`), how many at a time (`burst`), whether
 there is anything left in it, whether whoever holds it has any idea how it works (`fumble`). Most people do not fight;

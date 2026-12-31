@@ -924,11 +924,11 @@ impl NpcRig {
     }
 }
 
-fn harm_of(n: &str) -> Option<How> {
+pub fn harm_of(n: &str) -> Option<How> {
     How::ALL.iter().copied().find(|h| format!("{h:?}").eq_ignore_ascii_case(n))
 }
 /// `forearm_l`, `thigh_r`, `chest`; and what is struck from behind: `back`, `loins`, `seat`, `nape`.
-fn part_of(n: &str) -> Option<(Part, bool)> {
+pub fn part_of(n: &str) -> Option<(Part, bool)> {
     let q = n.to_lowercase().replace('_', "").replace("upperarm", "uparm");
     let behind = match q.as_str() { "back" => Some(Part::Chest), "loins" => Some(Part::Belly), "seat" => Some(Part::Hips), "nape" => Some(Part::Neck), _ => None };
     behind.map(|p| (p, true)).or_else(|| Part::ALL.iter().copied().find(|p| format!("{p:?}").eq_ignore_ascii_case(&q)).map(|p| (p, false)))

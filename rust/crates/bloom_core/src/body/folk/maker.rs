@@ -82,6 +82,8 @@ pub struct Maker<'a> {
     /// so: what hangs there is not under itself)
     pub hides: Option<(f32, f32)>,
     pub slim: bool,
+    /// only what has come off them is made, and not whoever it came off (`folk::piece`)
+    pub only: bool,
     pub look: &'a PersonLook,
     pub st: Stand,
     pub r: Rings,
@@ -122,7 +124,7 @@ impl<'a> Maker<'a> {
         let mut gone = [false; crate::body::skeleton::NB];
         if !look.severed.is_empty() { for (i, g) in gone.iter_mut().enumerate() { let b = B::from_index(i); *g = look.severed.iter().any(|c| descends(b, *c)); } }
         Maker {
-            hides: None, slim: true, look, r, s: Sheet::new(st.m.form.slim()), st, b: Builder::default(), f: Builder::default(), strands: vec![], links: vec![], row: Row::default(), dice: Rng::new(look.seed ^ 0xF01C), seed: (look.seed % 99_991) as i32 + 7,
+            hides: None, slim: true, only: false, look, r, s: Sheet::new(st.m.form.slim()), st, b: Builder::default(), f: Builder::default(), strands: vec![], links: vec![], row: Row::default(), dice: Rng::new(look.seed ^ 0xF01C), seed: (look.seed % 99_991) as i32 + 7,
             skin, warm: mix(skin, tint(228.0, 108.0, 104.0), 0.27), rose: mix(ramp(skin, -0.22), tint(206.0, 118.0, 124.0), 0.3), gone, head: Default::default(), strips: Default::default(), tiles: 0,
         }
     }
@@ -178,7 +180,7 @@ impl<'a> Maker<'a> {
     fn lost(&self, ws: &[W; 4]) -> bool {
         if self.look.severed.is_empty() { return false; }
         let n: f32 = ws.iter().flat_map(|w| w.0).filter(|(b, _)| self.gone[*b as usize]).map(|(_, k)| k).sum();
-        n > 2.0
+        (n > 2.0) != self.only
     }
     /// One flat side of something: its corners, upper left, upper right, lower right and lower left, as one sees it from outside, in squares from the ground.
     pub fn quad(&mut self, [tl, tr, br, bl]: [Vec3; 4], r: Rect, ws: [W; 4], sh: [f32; 4]) {

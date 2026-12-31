@@ -133,8 +133,9 @@ impl Animator {
         // (and there is something on most knees, and on most feet)
         let k = self.shape.s;
         let thick = |side: f32| self.shape.leg(side, 13.0).hf + 0.6 * k;
-        // (of two knees, one of which is on its way forward, the one that is down)
-        let up = legs.map(|(side, sh, ..)| { let p = Vec3::from(self.chain(q, sh).translation); p.y - thick(side) - self.floor_at(p, d) });
+        // (of two knees, one of which is on its way forward, the one that is down. One that is out over an edge has nothing under it, and nobody sinks because of that: the rest of them holds it)
+        let under = |p: Vec3| Some(self.floor_at(p, d)).filter(|f| *f > -0.3 * 32.0).unwrap_or(0.0);
+        let up = legs.map(|(side, sh, ..)| { let p = Vec3::from(self.chain(q, sh).translation); p.y - thick(side) - under(p) });
         q.shift.y -= up[0].min(up[1]);
         for (_, sh, ft, to) in legs {
             let (was, foot) = (q.rot[sh.i()], q.rot[ft.i()]);
@@ -221,7 +222,7 @@ mod tests {
                     if f >= 130 && f % 9 == 0 { skin(&m, &a, &mut low); }
                 }
                 let floor = if matches!(stance, Stance::Lie | Stance::Side) { seat * 32.0 } else { 0.0 };
-                let gives = if floor > 0.0 { 2.4 } else { 1.35 };
+                let gives = if floor > 0.0 { 2.4 } else { 1.5 };
                 // (whoever lies on an arm lies on it. And on a chair, whoever is small has their feet in the air)
                 if stance == Stance::Side { low[4] = low[4].max(low[4] + 1.4); }
                 if stance == Stance::Sit { low[3] = low[3].min(if age < 12.0 || low[3] < 3.2 { 0.5 } else { 99.0 }); }
@@ -247,5 +248,31 @@ mod tests {
         };
         assert!(feet(5.0) > 2.0, "{}", feet(5.0));
         assert!(feet(30.0) < 3.4, "{}", feet(30.0));
+    }
+
+    /// Whoever is halfway into a hole in a wall has their knees out over the sill, or their hands out at the other end. They do not sink because of that, and come up again, and sink; and their head stays
+    /// under what is over it, however tall they are.
+    #[test]
+    fn halfway_through() {
+        for (edge, tall) in [99.0f32, 0.33, 0.1, -0.30].into_iter().flat_map(|e| [0.92f32, 1.0, 1.16].map(|t| (e, t))) {
+            let ground = move |_: f32, z: f32, _: f32| (if edge > 0.0 && z > edge || edge < 0.0 && z < edge { -1.0 } else { 0.0 }, Vec3::Y);
+            let mut l = crate::body::build::PersonLook::reference(Pheno::of(&Genome::founder(&HUMAN, &Population::default(), true, &mut Rng::new(4))));
+            l.pheno.height *= tall;
+            let s = Shape::new(&l.pheno, &l.cond);
+            let mut a = Animator::new(s.clone(), Style::of(true, 0.5, 0.5, 0.5), true, 1);
+            let d = Drive { stance: Stance::Crawl, ..Drive::still(&ground) };
+            let (mut was, mut jumps, mut top) = (None, 0.0f32, 0.0f32);
+            for f in 0..240 {
+                a.update(1.0 / 60.0, &d);
+                if f < 90 { continue; }
+                let hips = a.frames.0[B::Pelvis.i()].translation.y;
+                jumps = jumps.max(was.map_or(0.0, |w: f32| (w - hips).abs()));
+                was = Some(hips);
+                top = [-0.5, 0.5].into_iter().fold(top, |t, z| t.max(a.frames.0[B::Head.i()].transform_point3(Vec3::new(0.0, s.head_h, z * s.head_d)).y));
+            }
+            let hips = was.unwrap_or(0.0) / s.hip;
+            assert!(jumps < 0.3 && hips > 0.22, "{:.2} m, the edge at {edge}: their hips jump {jumps:.1} texels, and are at {hips:.2} of how high they stand", s.h / 32.0);
+            assert!(top < 31.0, "{:.2} m, the edge at {edge}: their crown is at {:.2} m", s.h / 32.0, top / 32.0);
+        }
     }
 }

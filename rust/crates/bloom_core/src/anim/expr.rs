@@ -34,6 +34,8 @@ pub struct Signs {
     pub wince: f32,
     pub gasp: f32,
     pub stun: f32,
+    /// a jaw that somebody has broken for them
+    pub jaw: f32,
 }
 
 /// Resting face plus everything pulling on it.
@@ -77,6 +79,9 @@ pub fn face(m: &Mood, s: &Signs) -> FaceState {
     f.ruined = s.ruined;
     f.nosebleed = s.nosebleed;
     f.mouth_blood = s.mouth_blood;
+    // (it hangs, whatever they feel about anything)
+    f.jaw = s.jaw;
+    if s.jaw > 0.4 { (f.open, f.smile) = (f.open.max(0.34), f.smile.min(0.0)); }
     let dilate = 0.30 + 0.45 * (1.0 - s.light) + 0.50 * fear + 0.30 * love + 0.2 * sur;
     // one blown pupil is the classic sign of a serious head injury
     f.pupil = [c(dilate + if s.dazed > 0.75 { 0.8 } else { 0.0 }), c(dilate)];

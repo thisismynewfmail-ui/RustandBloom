@@ -1311,7 +1311,7 @@ mod tests {
     fn heard_through_the_wall() {
         let mut helped = 0;
         for seed in 0..4 {
-            let (mut st, id) = boxed(OAK, 2, true, seed);
+            let (mut st, id) = boxed(STONE, 2, true, seed); // (out of a wooden box they are out by themselves, through the first hole they have made, before anybody has got there)
             let c = st.soc.clock;
             let who = (20..9000).find(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && p.role != Role::Stock }).expect("a passer-by");
             st.live.push(Some(Box::new(Live::new(who, Vec3::new(12.5, 64.0, 5.5), 1.0, 1.7, 4))));

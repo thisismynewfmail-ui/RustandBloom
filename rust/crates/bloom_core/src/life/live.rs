@@ -331,6 +331,8 @@ pub struct Live {
     pub against: (Id, f32),
     /// how far it is to whatever is right in front of their face, metres, as far as that matters: whoever goes bent double has it a good way ahead of their feet
     pub fore: f32,
+    /// when they were last drawing themselves up into a hole that is lower than they are: head down, and knees up
+    pub tucked: f32,
     /// game hours since they saw a face
     pub alone: f32,
     pub call_t: f32,
@@ -529,6 +531,7 @@ impl Live {
             elbow: None,
             against: (0, 0.0),
             fore: 0.19,
+            tucked: -9.0,
             alone: 0.0,
             call_t: 6.0,
             lived: 0.0,

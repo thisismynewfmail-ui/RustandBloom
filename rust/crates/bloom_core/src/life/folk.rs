@@ -1516,6 +1516,7 @@ pub fn list(v: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::genome::Pheno;
     use crate::civ::history::History;
     use crate::world::map::Map;
     use std::sync::Arc;

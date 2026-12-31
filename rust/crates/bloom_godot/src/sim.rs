@@ -56,6 +56,8 @@ pub struct Out {
     pub doing: Vec<Doing>,
     pub seated: Vec<Seated>,
     pub states: Vec<(u32, f32)>,
+    /// what has come off somebody, and where it is
+    pub bits: Vec<crate::strewn::Lies>,
     /// everything there is to be seen of the scrap works that is near (`life::mill::look`)
     pub mills: Vec<Arc<Look>>,
     /// and whoever is being put together by hand, as far as they are (`life::double`)
@@ -215,6 +217,7 @@ impl Sim {
         let ride = st.ridden();
         let heads = (st.doings(), st.seated_heads(), st.how_they_stand());
         let (mills, halves) = (crate::works::looks(st), st.halves());
+        let bits = st.bits.iter().map(Into::into).collect();
         // (a works to try things in has people of its own, whom nobody in the books knows)
         let mut v = v;
         crate::works_trial::folk(&mut v, &mut looks);
@@ -244,7 +247,7 @@ impl Sim {
         (o.kept, o.makes, o.borne, o.bears) = (kept, makes, borne, bears);
         (o.goods, o.plates, o.lamps) = (goods, plates, lamps);
         (o.doing, o.seated, o.states) = heads;
-        (o.mills, o.halves) = (mills, halves);
+        (o.mills, o.halves, o.bits) = (mills, halves, bits);
         o.ms += (ms - o.ms) * 0.05;
     }
 }

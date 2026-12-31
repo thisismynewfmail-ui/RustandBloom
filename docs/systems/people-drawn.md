@@ -25,7 +25,7 @@ The figure is four heads high and built in blocks, after the pictures in `NPC_re
 | what tells a people | `body/folk/trim.rs`, `body/folk/token.rs`, `body/folk/manner.rs` | thread, iron and glass on the cloth; earrings, paint and marks of a trade; how they do their hair |
 | the head | `body/folk/locks.rs`, `body/folk/hats.rs`, `body/folk/mien.rs` | fifty-six ways of wearing hair, hats made to it, and the face |
 | a drawn skin | `body/folk/suit.rs` | a player skin worn as it was drawn ([skins](creative-and-switches.md)), over a body of their own |
-| what was done to them | `body/folk/gore.rs` | wounds, scars, holes in the cloth, blood, bandages, and the end of a limb that is gone |
+| what was done to them | `body/folk/gore.rs` | wounds, scars, holes in the cloth, blood, bandages, and both ends of a limb that is gone |
 
 `body/folk/maker.rs` has the tools they are all made with, and `body/folk/strand.rs` what hangs and swings: a tail, a sash, a cape, an earring. How it swings is `anim/strand.rs`.
 
@@ -37,6 +37,9 @@ The figure is four heads high and built in blocks, after the pictures in `NPC_re
 
 **Quality.** A `Garment` has one from 1 (new) to 5 (in rags), and it goes down by one whenever the thing changes hands. `dye::Cloth` tells it as a story: faded, then dirty from the hem up, a stain, a mend in
 another cloth, frayed, and a hole through which whatever is worn under it is seen.
+
+**A limb that comes off** is made by the same hands as whoever it came off: `folk::piece` goes through all of the above once more and keeps only what followed the bones below the cut (`Maker::only`), so it
+lies there in its own sleeve, with the wounds it had. How it flies, rolls and lies is `life/bits.rs`, by the boxes of `folk::limb`: [health and fighting](health-and-fighting.md).
 
 ## Those under eighteen
 
