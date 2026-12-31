@@ -430,6 +430,8 @@ impl Stage {
         let rests = self.soc.p(id).cuckoo.as_ref().is_some_and(|c| c.duty == Duty::Rest) && there;
         let p = if rests { Some(w) } else { self.step_off(w, 2, |q| (q - w).length()).or_else(|| self.room_for(w)) };
         let Some(p) = p else { return };
+        // (what is said to be the ground on a stair is the lower half of the step: whoever is set down there comes down from a little above it, or stands in the upper half and never gets out)
+        let p = if self.soc.on_a_landing(p) { p + Vec3::Y * 0.55 } else { p };
         let mut a = self.body_of(id, p);
         self.soc.live.insert(id);
         self.script(&mut a, there);

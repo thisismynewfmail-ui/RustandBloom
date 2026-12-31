@@ -73,6 +73,23 @@ impl BloomWorld {
     fn nest_fetch(&self, id: i64) -> VarDictionary {
         self.stage(|st| match st.have_fetched(id as Id) { Ok(t) => vdict! { "ok" => true, "text" => t.as_str() }, Err(t) => vdict! { "ok" => false, "text" => t.as_str() } }).unwrap_or_default()
     }
+    /// Those who live there: who, of which caste, what each of them is about, where, and whether they are on the stage.
+    #[func]
+    fn nest_brood(&self, nest: i64) -> VarArray {
+        self.stage(|st| {
+            let v: Vec<Id> = st.soc.towns.get(nest as usize).map_or(vec![], |t| t.folk.iter().copied().filter(|i| st.soc.p(*i).hatched() && st.soc.p(*i).alive()).collect());
+            v.into_iter().map(|id| {
+                let p = st.soc.p(id);
+                let c = p.cuckoo.as_deref();
+                let to = st.soc.errands[id as usize].as_ref().map_or([0.0; 3], |e| e.to);
+                vdict! { "id" => id as i64, "name" => p.name().as_str(), "caste" => c.map_or("", |c| c.caste.name()), "at" => conv::v3(st.get(id).map_or(st.soc.whereabouts(id).into(), |a| a.pos)), "to" => conv::v3(to.into()),
+                    "does" => st.soc.status(id).as_str(), "duty" => format!("{:?}", c.map(|c| c.duty)).as_str(), "live" => st.get(id).is_some(), "out" => c.is_some_and(|c| c.out.is_some()) }.to_variant()
+            }).collect()
+        }).unwrap_or_default()
+    }
+    /// PROBE
+    #[func]
+    fn probe_way(&self, id: i64) -> GString { self.stage(|st| GString::from(st.probe_way(id as Id).as_str())).unwrap_or_default() }
     /// Do they take notice of the player?
     #[func]
     fn nest_minds_you(&self) -> bool {

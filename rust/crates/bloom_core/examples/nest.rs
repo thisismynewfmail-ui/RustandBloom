@@ -65,6 +65,13 @@ fn main() {
     let arg = std::env::args().nth(1).unwrap_or_default();
     if arg == "poses" { return poses(); }
     if arg == "runs" { return runs(std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(0.3)); }
+    if arg == "column" {
+        // (what stands over one another at a spot: `column 46 77 -18 -6`)
+        let n: Vec<i32> = std::env::args().skip(2).filter_map(|s| s.parse().ok()).collect();
+        let c = faults::drawn(3);
+        for y in (n[2]..=n[3]).rev() { let b = c.get(n[0], y, n[1]); println!("{y}: {} ({})", bloom_core::world::block::BLOCKS.get(bloom_core::world::block::id(b) as usize).map_or("-", |b| b.name), bloom_core::world::block::meta(b)); }
+        return;
+    }
     let l = plan();
     println!("room for {} people, {} of them on the rail; {:.0} m of rail; {} places one goes by", l.room(), l.racks(), l.long, walk::net().at.len());
     let v = faults::all(arg.parse().unwrap_or(3));
