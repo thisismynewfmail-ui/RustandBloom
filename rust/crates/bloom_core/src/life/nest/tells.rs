@@ -116,6 +116,7 @@ impl Stage {
     /// Once a second: whoever stands near one of them with a face on, and looks at him.
     pub(in crate::life) fn they_look_twice(&mut self, secs: f32) {
         self.dogs_know();
+        self.somebody_comes_by();
         let them: Vec<(Id, Vec3)> = self.live.iter().flatten().filter(|a| self.soc.p(a.id).masked()).map(|a| (a.id, a.pos)).collect();
         for (id, at) in them {
             // (near a fire it goes soft)
@@ -143,6 +144,24 @@ impl Stage {
             let Some((call, from)) = heard else { continue };
             self.events.push(Event::Sound { name: call, at: from + Vec3::Y * 0.5, loud: 0.9 });
             if let Some(m) = self.soc.p_mut(id).cuckoo.as_mut().and_then(|c| c.mask.as_mut()) { m.shied = now; }
+        }
+    }
+    /// Whoever lies in wait looks at whoever comes by. When somebody is there to see it that is settled while she is there, and not when he next thinks of it: how dark it is, how far it is to the next pair of eyes, whether she
+    /// has anything with her that goes off. The better the moment the sooner he gets up; and if it never is one he stays where he is, and she never knows.
+    fn somebody_comes_by(&mut self) {
+        use super::sortie::Leg;
+        let v: Vec<(Id, Vec3)> = self.live.iter().flatten().filter(|a| a.react.is_none() && a.fast.is_none() && self.soc.p(a.id).cuckoo.as_deref().and_then(|c| c.out.as_deref()).is_some_and(|s| s.leg == Leg::Lurks)).map(|a| (a.id, a.pos)).collect();
+        for (id, at) in v {
+            let eyes = |of: Id, p: Vec3| self.live.iter().flatten().filter(|q| q.id != of && q.id != id && q.fast.is_none() && !self.soc.p(q.id).hatched() && q.pos.distance(p) < 15.0).count() + (self.you.here && self.you.pos.distance(p) < 15.0 && !self.soc.lets_you_be) as usize;
+            let best = self.live.iter().flatten().filter(|o| o.id != id && o.fast.is_none() && o.pos.distance(at) < 36.0 && self.soc.has_a_line(o.id)).map(|o| (self.soc.how_good_a_moment(id, o.id) * (-0.9 * eyes(o.id, o.pos) as f32).exp(), o.id)).max_by(|a, b| a.0.total_cmp(&b.0));
+            let Some((k, her)) = best.filter(|q| q.0 > 0.10) else { continue };
+            if !self.rng.chance((k * 0.4).min(0.5)) { continue }
+            let to = self.get(her).map(|o| o.pos);
+            if let Some(p) = to { self.soc.p_mut(her).at = p.into(); }
+            self.soc.p_mut(id).at = at.into();
+            self.soc.goes_for(id, her);
+            let Some(i) = self.at.get(&id).copied() else { continue };
+            if let Some(mut a) = self.live[i].take() { a.halt(); self.script(&mut a, false); self.live[i] = Some(a); }
         }
     }
     /// Has the player any reason to look at strangers more closely than one does?
@@ -255,9 +274,17 @@ impl Stage {
         let d = s.pos - a.pos;
         let flat = d.with_y(0.0).length();
         if flat > 1.25 || d.y.abs() > 1.4 {
+            use crate::life::stage::Reach;
             if a.t > 40.0 { return (Vec3::ZERO, true) }
             let hurry = flat < 9.0 && !self.soc.p(a.id).masked();
-            return match self.go(a, s.pos, 0.9, if hurry { Pace::Run } else { Pace::Walk }, dt) { crate::life::stage::Reach::Going(v) => (v, false), crate::life::stage::Reach::Cannot => (Vec3::ZERO, true), _ => (Vec3::ZERO, false) };
+            // (as near as the ground lets him is near enough, for he has a cord, and a cord can be thrown)
+            let throws = flat < 3.4 && d.y.abs() < 2.4;
+            match self.go(a, s.pos, 0.9, if hurry { Pace::Run } else { Pace::Walk }, dt) {
+                Reach::Going(v) if v.length() > 0.05 || !throws => return (v, false),
+                Reach::Cannot if !throws => return (Vec3::ZERO, true),
+                _ if !throws => return (Vec3::ZERO, false),
+                _ => {}
+            }
         }
         a.halt();
         self.turn(a, crate::life::live::yaw_of(d), dt);
@@ -294,7 +321,12 @@ impl Stage {
         let Some(s) = self.soc.p(a.id).cuckoo.as_deref().and_then(|c| c.out.as_deref()).cloned() else { return false };
         use super::sortie::Leg;
         match s.leg {
-            Leg::Takes if self.at.contains_key(&s.mark) => a.plan = [Step::Go { to: Vec3::from(e.to), ok: 7.0, pace: Pace::Walk }, Step::Take { who: s.mark }].into(),
+            Leg::Takes if self.at.contains_key(&s.mark) => {
+                // (the diary gives it a minute. Before one's eyes it takes as long as it takes)
+                let now = self.soc.clock.t;
+                if let Some(q) = &mut self.soc.errands[a.id as usize] { q.until = q.until.max(now + 45.0); }
+                a.plan = [Step::Go { to: Vec3::from(e.to), ok: 7.0, pace: Pace::Walk }, Step::Take { who: s.mark }].into();
+            }
             Leg::Brings => a.plan = [Step::Go { to: Vec3::from(e.to), ok: 3.0, pace: Pace::Walk }].into(),
             Leg::Home if s.tries > 0 => a.plan = [Step::Go { to: Vec3::from(e.to), ok: 3.0, pace: Pace::Run }].into(),
             Leg::Counts | Leg::Lurks => a.plan = [Step::Go { to: Vec3::from(e.to), ok: 3.0, pace: Pace::Walk }, Step::Stay(crate::life::live::Stay::Hide)].into(),

@@ -347,13 +347,21 @@ impl Society {
         let waits: Vec<Id> = n.held.iter().filter(|h| matches!(h.1.at, At::Led(_, t) | At::Fetched(_, t) if t < 1.0) || home && matches!(h.1.at, At::Aboard(_))).map(|h| *h.0).collect();
         // ---- whoever has brought somebody to where they were to be is done with that
         for f in &folk { if let Duty::Lead(w) = f.2 { if !waits.contains(&w) { let now = self.clock.t; if let Some(e) = &mut self.errands[f.0 as usize] { if e.until > now { e.until = now - 100.0; e.arrive = e.arrive.min(now); } } self.expect(f.0, now); } } }
-        // ---- and whoever has stood at a machine for a while in which there is nobody goes over to one that has somebody, if nobody sees to that
-        let runs: Vec<(Works, Vec3)> = Works::ALL.into_iter().filter(|w| { let b = &self.nests[i].benches[*w as usize]; b.on && b.who.is_some() && b.t < 0.7 && !folk.iter().any(|f| f.2 == Duty::Hand(*w)) }).filter_map(|w| Some((w, plan().stand(w)?.hand))).collect();
-        if let Some((w, at)) = runs.first() {
-            let long = 14.0 * self.pace.max(0.02) as f64;
-            let best = folk.iter().filter(|f| f.3 && if let Duty::Hand(q) = f.2 { let b = &self.nests[i].benches[q as usize]; b.who.is_none() && b.awaits.is_none() } else { false }).filter(|f| theirs(f.1, *w) > 0.5 && self.errands[f.0 as usize].as_ref().is_some_and(|e| e.arrive + long < to) && self.p(f.0).cuckoo.as_ref().is_some_and(|c| c.bid.is_none()));
-            let best = best.filter_map(|f| if let Duty::Hand(q) = f.2 { Some((f.0, walk::far(plan().stand(q)?.hand, *at))) } else { None }).min_by(|a, b| a.1.total_cmp(&b.1));
-            if let Some((id, _)) = best { self.is_bidden(id, Duty::Hand(*w)); }
+        // ---- and as soon as somebody is in a machine that nobody stands by, whoever could do it best leaves one in which there is nobody, or gets up from the tables
+        let runs: Vec<(Works, Vec3)> = Works::ALL.into_iter().filter(|w| { let b = &self.nests[i].benches[*w as usize]; b.on && b.who.is_some() && if b.back { b.t > 0.5 } else { b.t < 0.5 } && !folk.iter().any(|f| f.2 == Duty::Hand(*w)) }).filter_map(|w| Some((w, plan().stand(w)?.hand))).collect();
+        let long = 8.0 * self.pace.max(0.02) as f64;
+        let mut sent: Vec<Id> = vec![];
+        for (w, at) in runs {
+            let best = folk.iter().filter(|f| f.3 && theirs(f.1, w) > 0.5 && !sent.contains(&f.0) && self.p(f.0).cuckoo.as_ref().is_some_and(|c| c.bid.is_none())).filter_map(|f| {
+                let been = self.errands[f.0 as usize].as_ref().is_some_and(|e| e.arrive + long < to);
+                let (from, more) = match f.2 {
+                    Duty::Hand(q) => { let b = &self.nests[i].benches[q as usize]; if b.who.is_some() || b.awaits.is_some() || !been { return None } (plan().stand(q)?.hand, 0.0) }
+                    Duty::Idle | Duty::Table(_) | Duty::Look(_) if been => (f.2.place(0).map_or(at, |q| q.0), 22.0),
+                    _ => return None,
+                };
+                Some((f.0, walk::far(from, at) + more))
+            }).min_by(|a, b| a.1.total_cmp(&b.1)).filter(|q| q.1 < 75.0);
+            if let Some((id, _)) = best { sent.push(id); self.is_bidden(id, Duty::Hand(w)); }
         }
         for w in waits {
             if folk.iter().any(|f| f.2 == Duty::Lead(w)) || self.towns[town as usize].folk.iter().any(|q| self.p(*q).cuckoo.as_ref().is_some_and(|c| c.bid == Some(Duty::Lead(w)))) { continue }

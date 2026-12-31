@@ -371,6 +371,12 @@ impl Society {
         let armed = p.role.armed() as u8 as f32 + 0.5 * p.bag.iter().any(|s| s.piece.is_some_and(|q| !q.class.is_tool())) as u8 as f32;
         ((-0.62 * n).exp() * dark * out * (0.40 + 0.75 * trust) * (1.0 - 0.45 * armed.min(1.0))).clamp(0.0, 1.0)
     }
+    /// He has seen somebody, and gets up.
+    pub(super) fn goes_for(&mut self, by: Id, her: Id) {
+        let to = Vec3::from(self.whereabouts(her));
+        if let Some(q) = self.sortie_mut(by) { (q.leg, q.mark, q.met) = (Leg::Takes, her, q.met | 0x80); }
+        self.goes_over_land(by, to, 1.0, Goal::Chat, "she is by herself", false);
+    }
     /// Somebody who comes by out there, at night, by herself: from the last field, from a visit, on the way to the next town.
     fn comes_by(&mut self, at: Vec3, town: u16) -> Option<Id> {
         let v: Vec<(f32, Id)> = self.towns.get(town as usize)?.folk.iter().copied().filter(|i| self.has_a_line(*i) && !self.live.contains(i)).filter(|i| Vec3::from(self.whereabouts(*i)).distance(at) < 230.0).map(|i| (self.how_good_a_moment(0, i), i)).filter(|q| q.0 > 0.30).collect();
