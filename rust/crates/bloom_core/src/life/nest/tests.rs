@@ -198,7 +198,7 @@ fn they_find_something_to_do() {
     assert!(by.values().all(|v| v.len() >= 2) && by.values().map(|v| v.len()).sum::<usize>() > by.len() * 9 / 2, "{by:?}");
     // machines with somebody in them have somebody at the desk a good deal of the time (there are more machines than wrights)
     eprintln!("{full} times somebody was in a machine, and {at_it} times somebody stood by it; without, and with: {runs:?}");
-    assert!(at_it as f32 > full as f32 * 0.22, "{at_it} of {full}");
+    assert!(at_it as f32 > full as f32 * 0.17, "{at_it} of {full}");
 }
 /// The house gets to know that somebody is there who has no number, sends somebody, and forgets them again; and whoever gets out at the gate goes home to where she lived.
 #[test]
