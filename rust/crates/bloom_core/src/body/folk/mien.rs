@@ -317,6 +317,8 @@ fn still(look: &FaceLook, v: &Visage, st: &FaceState) -> Page {
 
 /// The whole of it, as it is at this moment.
 pub fn paint(look: &FaceLook, v: &Visage, st: &FaceState) -> Canvas {
+    // (hearts are for people who are grown up. A child that is fond of somebody is glad, and shows it like that)
+    let st = &if look.age < 18.0 && st.glint == Glint::Heart { FaceState { glint: Glint::Normal, blush: st.blush.min(0.45), ..*st } } else { *st };
     let (f, q) = (&v.f, Says::of(st));
     let mut p = still(look, v, st);
     let (w, n) = (f.w as f32, (look.seed % 9973) as i32 + 7);
@@ -595,4 +597,25 @@ pub fn rouge(seed: u64) -> Rgb {
 }
 pub fn shadow(seed: u64) -> Rgb {
     [Rgb(170, 104, 158), Rgb(104, 122, 164), Rgb(168, 112, 76), Rgb(98, 142, 128)][(seed >> 2) as usize % 4]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::body::build::{build, PersonLook};
+    use crate::genome::{Genome, Population, HUMAN};
+    use crate::rng::Rng;
+
+    /// Whoever is grown up and in love has hearts in their eyes. No child has, whatever it feels.
+    #[test]
+    fn hearts_are_for_grown_ups() {
+        for (age, sees) in [(4.0f32, false), (9.0, false), (15.0, false), (17.5, false), (19.0, true), (40.0, true)] {
+            let mut l = PersonLook::reference(Pheno::of(&Genome::founder(&HUMAN, &Population::default(), age < 10.0, &mut Rng::new(6))));
+            l.cond.age = age;
+            let look = build(&l).look;
+            let plain = FaceState::default();
+            let differ = crate::body::face::paint(&look, &FaceState { glint: Glint::Heart, ..plain }).px != crate::body::face::paint(&look, &plain).px;
+            assert_eq!(differ, sees, "at {age}");
+        }
+    }
 }

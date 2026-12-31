@@ -960,7 +960,9 @@ func _photograph() -> void:
 			player.pitch = atan2(d.y - 0.1, Vector2(d.x, d.z).length())
 		await _linger(1.5)
 		_tick("met somebody")
-		print("walked up to ", world.person(id).get("role", "nobody"), " ", id, ", ", snappedf(world.head_of(id).distance_to(player.cam.global_position), 0.1), " m away")
+		var who: Dictionary = world.person(id)
+		var how: Dictionary = world.inner(id)
+		print("walked up to %s %d, %.1f m away: %s; %s, %s, %s" % [who.get("role", "nobody"), id, world.head_of(id).distance_to(player.cam.global_position), who.get("status", ""), how.get("stance", "?"), how.get("act", "?"), ", ".join(Array(how.get("plan", [])))])
 	if args.has("creative"):
 		creative(true)
 	if args.has("capsules"):

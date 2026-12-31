@@ -3515,8 +3515,8 @@ mod tests {
                 }
                 Ill::Muddled => assert!(told(&s, of, of) != told(&s, id, of) && s.p(id).memory.len() == s.p(of).memory.len()),
                 Ill::TooSoon => assert!(droid(&s, id).dread > droid(&s, of).dread + 0.2),
-                // (and whoever is not easily frightened is that much less so)
-                Ill::Burnt => assert!(s.p(id).mood.fear > 0.3 + 0.25 * s.p(of).nature().temper.neuro.min(0.0)),
+                // (unless whoever had the lever has told it beforehand what it would be: then it knows, and is not frightened)
+                Ill::Burnt => assert!(matches!(twin(&s, id).kind, Kind::Knows | Kind::Gentle) || s.p(id).mood.fear > 0.3 + 0.25 * s.p(of).nature().temper.neuro.min(0.0), "{:?}", s.p(id).mood),
                 Ill::Odd => assert!(twin(&s, id).odd && !twin(&s, of).odd),
                 Ill::Torn => {}
             }

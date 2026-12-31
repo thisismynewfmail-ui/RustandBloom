@@ -1,4 +1,5 @@
-//! Contact sheet of painted faces, for eyeballing the painter: a row for each of some people, two men and four women, one of them nine and one seventy-four; a column for each thing a face can do.
+//! Contact sheet of painted faces, for eyeballing the painter: a row for each of some people, two men, three women, one of them seventy-four, and a girl of nine; a column for each thing a face can do (she is
+//! spared the last three).
 //!   cargo run --profile quick -p bloom_core --example faces -- /tmp/faces.ppm [seed]
 use bloom_core::body::build::{build, PersonLook};
 use bloom_core::body::face::*;
@@ -30,7 +31,7 @@ fn main() {
     const W: i32 = 68;
     let mut sheet = Canvas::filled(states.len() as i32 * W, folk.len() as i32 * W, Rgb::hex(0x24262B));
     for (r, look) in folk.iter().enumerate() {
-        for (k, st) in states.iter().enumerate() {
+        for (k, st) in states.iter().enumerate().take(if look.age < 18.0 { 6 } else { 99 }) {
             sheet.blit(&paint(look, st), k as i32 * W + 2, r as i32 * W + 2);
         }
     }
