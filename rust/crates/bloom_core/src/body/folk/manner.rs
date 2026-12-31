@@ -73,6 +73,12 @@ fn like(b: Back, s: &super::locks::Style) -> bool {
     }
 }
 
+/// And the other way about: what one of these comes nearest to, of what a barber has a word for.
+pub fn kind(style: u8) -> Back {
+    let s = &STYLES[(style.max(1) as usize - 1).min(STYLES.len() - 1)];
+    [Back::Twin, Back::Shaved, Back::Braid, Back::Bun, Back::HighTail, Back::Curly, Back::Long, Back::Bob].into_iter().find(|b| like(*b, s)).unwrap_or(Back::Short)
+}
+
 /// Which of all the ways of wearing it is theirs, as it is written down.
 pub fn style(h: &HairStyle, p: &Pheno, w: &Who) -> u8 {
     if h.style > 0 { return h.style; }
@@ -96,7 +102,9 @@ pub fn style(h: &HairStyle, p: &Pheno, w: &Who) -> u8 {
 
 /// And his beard: what it has been called from the beginning, as his people wear it.
 pub fn beard(h: &HairStyle, w: &Who) -> Beard {
-    if !w.male || w.age < 18.0 || h.style > 0 { return h.beard; }
+    // (what is written down of a boy is the one he is going to have)
+    if w.male && w.age < 18.0 { return Beard::None; }
+    if !w.male || h.style > 0 { return h.beard; }
     let roll = hash01(h.seed, &[0xBEA6D]);
     match (h.beard, w.people) {
         (_, Custom::Stock) => Beard::None,
@@ -153,6 +161,30 @@ mod tests {
         let (mut h, p) = someone(3, false);
         h.style = 9;
         assert_eq!(style(&h, &p, &Who { people: Custom::Kuro, male: false, age: 30.0, is: &|_| true }), 9);
+    }
+    /// A daughter has her hair as her mother has it, more often than not, and a son as his father; and never quite. A boy has no beard, whatever is written down for him.
+    #[test]
+    fn it_runs_in_the_family() {
+        let mut r = Rng::new(12);
+        let (mut cut, mut chance, mut long, mut beards, mut boys) = ([0; 2], [0; 2], 0.0f32, 0, 0);
+        for i in 0..600u64 {
+            let (mother, father) = (someone(i, false).0, someone(i + 900, true).0);
+            let (stranger, male) = (someone(i + 5000, i % 2 == 0).0, i % 2 == 0);
+            let k = HairStyle::after(&mother, &father, male, &mut r);
+            let one = if male { &father } else { &mother };
+            cut[male as usize] += (k.back == one.back) as i32;
+            chance[male as usize] += (stranger.back == one.back) as i32;
+            long += (k.len - (mother.len + father.len) * 0.5).abs() / 600.0;
+            assert!(male || k.beard == Beard::None);
+            assert!((0.0..=1.0).contains(&k.len) && (0.0..=1.0).contains(&k.volume));
+            if male && father.beard != Beard::None { boys += 1; beards += (k.beard == father.beard) as i32; }
+            let who = |age: f32| Who { people: Custom::Hearth, male, age, is: &|_| false };
+            assert_eq!(beard(&k, &who(9.0)), Beard::None);
+        }
+        assert!(cut.iter().zip(chance).all(|(c, n)| *c > 230 && *c < 300 && *c > n + 60), "like their own: {cut:?} of 300 each, like anybody: {chance:?}");
+        assert!(long < 0.24 && beards * 10 > boys * 7, "{long} from the middle of their parents; {beards} beards of {boys}");
+        // whatever somebody has been told to wear is something a barber has a word for
+        for (i, s) in STYLES.iter().enumerate() { let b = kind(i as u8 + 1); assert!(b == Back::Short || like(b, s), "{}: {b:?}", s.name); }
     }
     /// It is theirs for good: the same from one day to the next. And who loses his hair is in his genes, not in the dice.
     #[test]

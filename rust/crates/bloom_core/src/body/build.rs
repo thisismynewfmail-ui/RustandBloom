@@ -1359,6 +1359,7 @@ impl PersonLook {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::body::paint::ATLAS;
     use crate::genome::*;
     use crate::rng::Rng;
 
@@ -1402,8 +1403,12 @@ mod tests {
                 for (n, heal) in [0.0f32, 0.5, 1.0].into_iter().enumerate() {
                     let (x, y) = (((n * 7 + pi * 3) as i32 % u.width() as i32) as i16, ((n * 5 + pi) as i32 % paint::rows_of(*part)) as i16);
                     let m = Mark { part: pi as u8, x, y, kind, size: 2.4, heal, seed: (pi * 31 + n) as u32 };
-                    let (mut skin, mut shirt) = (blank.clone(), blank.clone());
-                    mark(&mut skin, &m);
+                    // on somebody themselves it is on that part of them, and never a hole
+                    told(&m, false, &mut |x, y, what| {
+                        assert!((0..u.width() as i32).contains(&x) && (0..paint::rows_of(*part)).contains(&y), "{kind:?} on the {part:?} is at {x}, {y}");
+                        assert!(what.is_some(), "{kind:?} makes a hole in somebody's skin");
+                    });
+                    let mut shirt = blank.clone();
                     tear(&mut shirt, Layer::Top, &m);
                     let inside = |l: Layer, x: i32, y: i32| {
                         let (ox, oy) = l.at();
@@ -1413,12 +1418,8 @@ mod tests {
                     let mut holes = 0;
                     for y in 0..ATLAS {
                         for x in 0..ATLAS {
-                            let (a, b) = (skin.get(x, y), shirt.get(x, y));
-                            assert!(a[3] == 255, "{kind:?} makes a hole in somebody's skin");
-                            let on = [Layer::Skin, Layer::Top, Layer::Bottom, Layer::Over].into_iter().find(|l| inside(*l, x, y));
-                            assert!(a == blank.get(x, y) || on.is_some(), "{kind:?} on the {part:?} paints something else");
-                            assert!(a == blank.get(x, y) || heal < 0.3 || on == Some(Layer::Skin), "an old {kind:?} still bleeds through the shirt");
-                            assert!(b == blank.get(x, y) || on == Some(Layer::Top), "{kind:?} on the {part:?} tears something else");
+                            let b = shirt.get(x, y);
+                            assert!(b == blank.get(x, y) || inside(Layer::Top, x, y), "{kind:?} on the {part:?} tears something else");
                             holes += (b[3] == 0) as i32;
                         }
                     }

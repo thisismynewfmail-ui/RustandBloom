@@ -784,7 +784,9 @@ impl NpcRig {
         let f = |k: &str, or: f32| d.get(k).and_then(|v| v.try_to::<f64>().ok().or_else(|| v.try_to::<i64>().ok().map(|i| i as f64))).map_or(or, |v| v as f32);
         let st = |k: &str| d.get(k).map(|v| v.to_string()).unwrap_or_default();
         let (Some(how), Some((part, behind))) = (harm_of(&st("how")), part_of(&st("part"))) else { return 0.0 };
-        let (u, v) = (f("round", if behind { 0.5 } else { 0.0 }), f("down", 0.5));
+        // (what hits an eye hits it where it is: a little to that side, and three quarters of the way down a head)
+        let (round, down) = match part { Part::EyeR => (0.05, 0.73), Part::EyeL => (0.95, 0.73), _ => (if behind { 0.5 } else { 0.0 }, 0.5) };
+        let (u, v) = (f("round", round), f("down", down));
         let q = self.trial.get_or_insert_default();
         let mut r = Rng::new(7 + q.reel.map_or(0, |r| r.n as u64));
         let b = q.body.take(&Hit { part, how, power: f("power", 30.0), cover: 0.0, place: Some([u, v]), touch: true }, &a_constitution(), &mut r);

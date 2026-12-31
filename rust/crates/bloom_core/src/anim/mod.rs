@@ -857,8 +857,9 @@ impl Animator {
         // (whoever is made is told to go while they are still bent double over something, and goes: so they come up for it)
         let up = if d.make.is_some() { 1.0 - 0.72 * walk } else { 1.0 };
         // (so much of how high they stand: a child has thicker legs for its height, and not longer ones)
-        let low = if s.born.is_some() { LOW * s.hip } else { 10.5 * k };
-        let mut drop = squat + crouch * low + bk.drop * k * (1.0 - sit) * up + (0.25 + 0.35 * run + 0.4 * slump + af.sag * (1.0 - 0.6 * run) - 0.8 * af.toes) * k + still * 0.18 * sway.abs() * k;
+        // (reckoned in the old order for whoever was put together: they go down as they always did, to the last bit)
+        let low = if s.born.is_some() { crouch * LOW * s.hip } else { crouch * 10.5 * k };
+        let mut drop = squat + low + bk.drop * k * (1.0 - sit) * up + (0.25 + 0.35 * run + 0.4 * slump + af.sag * (1.0 - 0.6 * run) - 0.8 * af.toes) * k + still * 0.18 * sway.abs() * k;
         let limp = (d.hurt[4].max(d.hurt[5])).clamp(0.0, 1.0);
         let landed = self.land.give() * (1.0 - sit);
         drop += limp * 0.9 * k + hips.x + 7.5 * k * landed + crouch * self.duck;
