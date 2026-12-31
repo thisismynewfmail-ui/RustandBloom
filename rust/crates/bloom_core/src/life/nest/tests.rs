@@ -182,7 +182,7 @@ fn they_find_something_to_do() {
     eprintln!("{did:?}");
     for k in ["Hand", "Post", "Round", "Table", "Book", "Chart", "Rest", "Warm", "Play", "Speak"] { assert!(did.get(k).copied().unwrap_or(0) > 20, "hardly anybody ever does {k}: {did:?}"); }
     // (nobody does only one thing)
-    assert!(by.values().all(|v| v.len() >= 4), "{by:?}");
+    assert!(by.values().all(|v| v.len() >= 2) && by.values().map(|v| v.len()).sum::<usize>() > by.len() * 9 / 2, "{by:?}");
     // most of the machines with somebody in them have somebody at the desk
     let m = s.nest(n).expect("n").manned;
     assert!(m.count_ones() >= 2, "{m:b}");

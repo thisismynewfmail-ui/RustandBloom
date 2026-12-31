@@ -20,7 +20,7 @@ use crate::world::block::DIR;
 use glam::Vec3;
 
 /// Who hatches in one, of each sort how many.
-pub const BROOD: [(Caste, usize); 9] = [(Caste::Proctor, 1), (Caste::Warder, 4), (Caste::Skimmer, 3), (Caste::Caller, 3), (Caste::Drover, 3), (Caste::Ferrier, 1), (Caste::Teller, 2), (Caste::Wright, 4), (Caste::Tender, 4)];
+pub const BROOD: [(Caste, usize); 9] = [(Caste::Proctor, 1), (Caste::Warder, 5), (Caste::Skimmer, 3), (Caste::Caller, 3), (Caste::Drover, 4), (Caste::Ferrier, 1), (Caste::Teller, 2), (Caste::Wright, 11), (Caste::Tender, 5)];
 
 /// What they call the place. Two of their sounds, and what it does.
 fn called(r: &mut Rng) -> String {

@@ -57,6 +57,7 @@ impl Society {
         let mut v = vec![Tell::Blink];
         if self.cold > 0.45 { v.push(Tell::Breath); }
         if m.slip > 0.45 { v.push(Tell::Slip); }
+        if self.clock.t - m.shied < 4.0 { v.push(Tell::Dog); }
         // (whoever has a tie to the man himself, and he is not here)
         if by != 0 && (self.p(by).tie(m.of).is_some_and(|t| t.known > 0.15 || t.like.abs() > 0.1) || self.p(m.of).town == self.p(by).town) { v.push(Tell::Twice); }
         if p.tie(by).is_some_and(|t| t.known > 0.5) { v.push(Tell::Hand); }
@@ -114,6 +115,7 @@ impl Society {
 impl Stage {
     /// Once a second: whoever stands near one of them with a face on, and looks at him.
     pub(in crate::life) fn they_look_twice(&mut self, secs: f32) {
+        self.dogs_know();
         let them: Vec<(Id, Vec3)> = self.live.iter().flatten().filter(|a| self.soc.p(a.id).masked()).map(|a| (a.id, a.pos)).collect();
         for (id, at) in them {
             // (near a fire it goes soft)
@@ -125,6 +127,27 @@ impl Stage {
                 if self.soc.wonders_about(w, id, mins * 0.35, clear) { self.points_at_him(w, id); }
             }
         }
+    }
+    /// A dog knows at once, whatever face it has on; and so do cats and horses. They do not stay.
+    pub(in crate::life) fn dogs_know(&mut self) {
+        use crate::life::beast::Urge;
+        let them: Vec<(Id, Vec3)> = self.live.iter().flatten().filter(|a| self.soc.p(a.id).hatched()).map(|a| (a.id, a.pos)).collect();
+        let now = self.soc.clock.t;
+        for (id, at) in them {
+            let mut heard = None;
+            for c in &mut self.herd {
+                if !c.alive() || !matches!(c.kind().name, "dog" | "cat" | "horse" | "donkey") || c.pos.distance(at) > 8.5 || matches!(c.urge, Urge::Flee(_)) { continue }
+                (c.alarm, c.urge, c.t) = (0.9, Urge::Flee(at), 0.0);
+                heard = Some((c.kind().call, c.pos));
+            }
+            let Some((call, from)) = heard else { continue };
+            self.events.push(Event::Sound { name: call, at: from + Vec3::Y * 0.5, loud: 0.9 });
+            if let Some(m) = self.soc.p_mut(id).cuckoo.as_mut().and_then(|c| c.mask.as_mut()) { m.shied = now; }
+        }
+    }
+    /// Has the player any reason to look at strangers more closely than one does?
+    pub(in crate::life) fn has_heard_of_them(&self) -> bool {
+        self.soc.p(PLAYER).memory.iter().any(|m| matches!(m.act, Deed::Snatched | Deed::Watched | Deed::Unmasked)) || self.soc.nests.iter().any(|n| self.soc.bearings.of(n.town) == crate::life::bearings::Ken::Been) || self.heard_of_nests
     }
     fn near_a_fire(&self, at: Vec3) -> bool {
         use crate::world::props::{p, DEFS};

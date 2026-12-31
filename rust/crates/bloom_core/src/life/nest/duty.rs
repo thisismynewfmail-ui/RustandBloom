@@ -143,6 +143,8 @@ impl Duty {
         let up = |f: i32| f as f32 + 1.0;
         let round = |c: Vec3, r: f32, k: u8, of: f32| { let a = k as f32 / of * TAU; (c + Vec3::new(a.sin() * r, 0.0, a.cos() * r), c + Vec3::Y * 0.9) };
         Some(match self {
+            // (there are more of them than niches: the others stand against the warm wall in the stoke, and that is the better place)
+            Duty::Rest if own >= l.niches.len() => { let x = 31.5 + ((own - l.niches.len()) % 12) as f32 * 3.1; (Vec3::new(x, up(LOW), 80.6), Vec3::new(x, up(LOW) + 1.4, 74.0)) }
             Duty::Rest => { let q = l.niches[own % l.niches.len()]; let s = if q.z < 58.0 { 1.0 } else { -1.0 }; (q + Vec3::new(0.0, 0.14, s * 0.12), q + Vec3::new(0.0, 1.5, s * 5.0)) }
             Duty::Post(k) => { let (p, yaw) = *l.posts.get(k as usize)?; (p, p + dir_of(yaw) * 6.0 + Vec3::Y * 1.5) }
             Duty::Hand(w) => { let s = l.stand(w)?; (s.hand, s.at + Vec3::Y * 1.2) }
@@ -171,7 +173,7 @@ fn bent(c: Caste) -> [f32; 11] {
     match c {
         Caste::Warder => [0.05, 2.4, 0.0, 1.6, 0.0, 0.0, 0.0, 0.5, 0.3, 0.1, 0.3],
         Caste::Drover => [0.30, 0.5, 0.2, 1.5, 0.0, 0.1, 0.0, 0.8, 0.3, 0.9, 3.0],
-        Caste::Wright => [2.0, 0.0, 2.2, 0.1, 0.0, 0.0, 0.0, 0.4, 0.5, 0.3, 0.0],
+        Caste::Wright => [1.8, 0.0, 3.4, 0.1, 0.0, 0.0, 0.0, 0.4, 0.5, 0.3, 0.0],
         Caste::Tender => [2.2, 0.0, 0.3, 1.2, 0.1, 0.0, 0.0, 0.4, 0.4, 0.1, 0.1],
         Caste::Teller => [1.0, 0.0, 0.3, 0.2, 2.2, 0.9, 0.0, 0.2, 0.9, 1.0, 0.0],
         Caste::Proctor => [0.1, 0.3, 0.2, 1.2, 1.0, 1.6, 0.3, 0.1, 1.5, 0.0, 0.0],
@@ -241,7 +243,7 @@ impl Society {
         for w in Works::ALL {
             let b = &n.benches[w as usize];
             if !b.on || taken(Duty::Hand(w)) { continue }
-            v.push((Duty::Hand(w), k[0] * theirs(caste, w) * (0.12 + 0.9 * b.who.is_some() as u8 as f32 + 0.5 * b.awaits.is_some() as u8 as f32 + 0.8 * w.makes().map_or(0.0, short)), "a machine has nobody at its desk"));
+            v.push((Duty::Hand(w), k[0] * theirs(caste, w) * (0.03 + 0.8 * b.who.is_some() as u8 as f32 + 0.4 * b.awaits.is_some() as u8 as f32 + 0.3 * w.makes().map_or(0.0, short)), "a machine has nobody at its desk"));
         }
         // ---- who stands guard, and who looks at everybody
         for i in 0..plan().posts.len() as u8 { if !taken(Duty::Post(i)) { v.push((Duty::Post(i), k[1] * (0.22 + 0.9 * n.alarm), "nobody stands there")); } }

@@ -328,6 +328,8 @@ pub struct Stage {
     /// until the thing in the sky is heard again; until a nest feels about itself again; and the player, in the hands of one of them
     pub(in crate::life) hum: f32,
     pub(in crate::life) feels: f32,
+    /// somebody has told the player about those from the nest, or one of them has been seen
+    pub(in crate::life) heard_of_nests: bool,
     pub gripped: Option<super::nest::hunt::Gripped>,
     /// which doors of the nest one is in have been put on the ground (`nest::ground`), and until that is looked at again
     pub(in crate::life) stood: Vec<u32>,
@@ -573,6 +575,7 @@ impl Stage {
             canister: vec![],
             hum: 0.0,
             feels: 0.0,
+            heard_of_nests: false,
             gripped: None,
             stood: vec![],
             stands_t: 0.0,
@@ -936,6 +939,7 @@ impl Stage {
             mood,
             signs: {
                 let mut s = signs(q, a.lit);
+                s.hollow = q.masked();
                 s.dazed = s.dazed.max((a.dizzy / 5.0).min(1.0));
                 // (`attend`)
                 s.averted = !q.made();
@@ -972,6 +976,10 @@ impl Stage {
     }
 
     /// Bring onto the stage whoever has come near, and let the rest go.
+    /// How many people there are to be about. (In a nest a few more: those it has hang there and go nowhere, and cost little.)
+    fn most_here(&self) -> usize {
+        self.most + if self.soc.nest_seen.is_some() { 20 } else { 0 }
+    }
     pub fn muster(&mut self) {
         let c = self.you.pos;
         // off
@@ -992,7 +1000,7 @@ impl Stage {
         }
         // fewer are wanted than there are, of those who were born or of those who were made (the same two numbers as further down, and whoever can
         // neither come nor go is in neither): whoever is behind one's back goes first, then whoever is farthest; and nobody one has to do with
-        for (most, made) in [(self.most, false), (self.most / 4, true)] {
+        for (most, made) in [(self.most_here(), false), (self.most / 4, true)] {
             let there = self.live.iter().flatten().filter(|a| !a.put && self.soc.p(a.id).made() == made);
             let over = there.clone().count().saturating_sub(most);
             if over == 0 {
@@ -1098,7 +1106,7 @@ impl Stage {
         });
         // (those who were made have a number of their own, a quarter as many, and keep nobody who was born out of the street)
         let (tin, folk): (Vec<(f32, Id)>, Vec<(f32, Id)>) = v.into_iter().partition(|q| self.soc.p(q.1).made());
-        for (v, most, made) in [(folk, self.most, false), (tin, self.most / 4, true)] {
+        for (v, most, made) in [(folk, self.most_here(), false), (tin, self.most / 4, true)] {
             let room = most.saturating_sub(self.live.iter().flatten().filter(|a| !a.put && self.soc.p(a.id).made() == made).count());
             // (for some there is no room where they say they are: they do not keep the others out)
             let mut left = room.min(12);

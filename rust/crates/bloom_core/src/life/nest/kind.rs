@@ -48,6 +48,9 @@ pub struct Mask {
     /// who has begun to wonder about him, and how far they have got with it: 1 they know
     #[serde(default)]
     pub doubts: std::collections::BTreeMap<Id, f32>,
+    /// when a dog last went round him in a circle, in the world's minutes
+    #[serde(default)]
+    pub shied: f64,
     own: Own,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -65,6 +68,16 @@ struct Own {
 }
 
 impl Cuckoo {
+    /// Somebody has another number from now on.
+    pub(in crate::life) fn rename(&mut self, re: impl Fn(&mut Id) + Copy) {
+        use super::duty::Duty;
+        if let Some(m) = &mut self.mask {
+            re(&mut m.of);
+            m.doubts = std::mem::take(&mut m.doubts).into_iter().map(|(mut id, k)| { re(&mut id); (id, k) }).collect();
+        }
+        if let Some(s) = &mut self.out { re(&mut s.mark) }
+        for d in [Some(&mut self.duty), self.bid.as_mut()].into_iter().flatten() { if let Duty::Speak(w) | Duty::Lead(w) | Duty::Hunt(w) = d { re(w) } }
+    }
     pub fn figure(&self) -> Option<Figure> {
         self.mask.is_none().then(|| Figure::of(self.caste, self.seed))
     }
@@ -142,7 +155,7 @@ impl Society {
         // (nobody believes in a mayor who comes in on foot: somebody who is looking for work has a reason to be new)
         p.role = Role::Wanderer;
         p.dressed = p.outfit_key();
-        if let Some(c) = p.cuckoo.as_mut() { c.mask = Some(Box::new(Mask { of, since: now, slip: 0.0, doubts: Default::default(), own })) }
+        if let Some(c) = p.cuckoo.as_mut() { c.mask = Some(Box::new(Mask { of, since: now, slip: 0.0, doubts: Default::default(), shied: -1e9, own })) }
         true
     }
     /// It comes off, or is taken off.

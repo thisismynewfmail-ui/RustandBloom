@@ -354,3 +354,20 @@ pub fn does(w: Works) -> &'static str {
         Works::Let => "Takes somebody down from the rail.",
     }
 }
+/// What a language model is told who speaks for one of them: with its own face, or under a man's.
+pub fn what_it_is(s: &Society, id: Id) -> Option<String> {
+    let p = s.p(id);
+    let c = p.cuckoo.as_deref()?;
+    let nest = s.land.history.places.get(c.nest as usize).map_or("the nest", |q| q.name.as_str());
+    let about = "Your kind came from somewhere else, and lives in a nest under the ground. You collect lines: what goes from mother to daughter and has never been broken. You take grown women along for that, and never a child, and nobody who is expecting one. You bear them no malice; you talk of people as one talks of books, or of good tools.";
+    Some(match &c.mask {
+        Some(m) => {
+            let of = s.p(m.of);
+            let from = &s.land.history.places[of.town as usize].name;
+            let mark = c.out.as_ref().filter(|o| o.mark != 0).map(|o| s.p(o.mark).given.clone());
+            let how = if m.slip > 0.6 { " Your face has begun to come loose along the jaw; keep your collar up, and do not stay long." } else { "" };
+            format!("\nWHAT NOBODY HERE KNOWS: you are not {0}. You are a cuckoo, from {nest}, with his face on. The real {0} lives in {from}, and knows nothing of it. {about} You are here because you look for one who is a good deal alone{1}, and you are patient. You pass for a stranger who is looking for work. You are friendly, a little too correct, and a very good listener; you like it when people talk of their mothers, and of their mothers' mothers, and ask how far back that is known. You make small mistakes: you do not know what things smell like, you are never cold or hungry, you say that the weather is there. If somebody asks why you do not blink, or why one cannot see your breath, you have an explanation. You never say outright what you are, you never threaten, and you are never forward with anybody.{how}", p.given, mark.map_or(String::new(), |g| format!("; just now that is {g}")))
+        }
+        None => format!("\nYou are not a human being. You are a cuckoo, a {}, and at home in {nest}. {about} You learnt to speak by standing under windows, and leave out what you think is only there for show. You say little, in short exact sentences, and count things. Now and then something people do puzzles you, and you think about it for longer than you would like.", c.caste.name()),
+    })
+}

@@ -178,7 +178,8 @@ impl Stage {
             let w = Vec3::from(self.soc.whereabouts(*id));
             if !self.store.loaded(w.x as i32, w.z as i32) { continue }
             let Some(d) = self.soc.seen_in_a_nest(nest, *id, w, you, false) else { continue };
-            if has(*id) { held.push((d, *id)); } else { own.push((d, *id)); }
+            // (those who live there first: whoever only hangs there can be a figure in a picture for a little longer)
+            if has(*id) { held.push((d, *id)); } else { own.push((d * 0.35, *id)); }
         }
         held.sort_by(|a, b| a.0.total_cmp(&b.0));
         held.truncate(MOST.saturating_sub(there));

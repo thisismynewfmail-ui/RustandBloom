@@ -77,6 +77,7 @@ pub struct BloomWorld {
     /// fire, air and light of whichever works is near
     pub nest_show: crate::nest_show::NestShow,
     cords: crate::cords::Cords,
+    frost: crate::frost::Frost,
     leads: (Vec<(bloom_core::life::person::Id, bloom_core::life::person::Id)>, Vec<bloom_core::life::person::Id>),
     pub air: crate::mill_air::Air,
     /// maps being drawn
@@ -479,6 +480,7 @@ impl BloomWorld {
             lap("- cords", || self.cords.show(if frozen { 0.0 } else { dt }, conv::g3(cam), want, &cast, &mut me, &store, wind));
             if !self.cords.touches.is_empty() { sim.touches.lock().append(&mut self.cords.touches); }
         } else { self.cords.show(0.0, conv::g3(cam), vec![], &cast, &mut me, &store, glam::Vec3::ZERO); }
+        { let (cold, wind) = (sim.climate.lock().1, cast.wind); self.frost.show(if frozen { 0.0 } else { dt }, conv::g3(cam), cold, wind, &cast, &mut me, &store); }
         lap("works: after people", || self.works.after(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
         lap("works: the sheet", || self.heads.floor.flush());
         let shaken = self.works.shakes(if away { conv::g3(cam) } else { self.play.eye });

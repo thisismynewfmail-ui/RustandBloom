@@ -33,6 +33,8 @@ const STEM: u64 = 5;
 const IDOLS: u64 = 6;
 const BELT: u64 = 7;
 const BINS: u64 = 8;
+const LOOPS: u64 = 520;
+const LOADS: u64 = 524;
 const CRAFT: u64 = 512;
 const BEARER: u64 = 16;
 const BENCH: u64 = 64;
@@ -88,6 +90,9 @@ pub fn model(k: &Kind) -> Option<Cooked> {
     let single = |r: Rig| (r, 0usize);
     let (rig, copies) = match k.make {
         "nest.rack" => (carriers::rack(), n),
+        "nest.load" => (carriers::load(), n),
+        "nest.loop0" => single(carriers::rail(&l.loops[0].0, &|p| if p.y > -24.5 { 1.3 } else { 1.45 })),
+        "nest.loop1" => single(carriers::rail(&l.loops[1].0, &|p| if p.y > -24.5 { 1.3 } else { 1.45 })),
         "nest.rail" => single(carriers::rail(&l.round, &|p| if p.y > -24.5 { 2.45 } else { 1.45 })),
         "nest.crane" => single(carriers::crane(OVER.0, OVER.1, OVER.2)),
         "nest.bearer" => single(carriers::bearer()),
@@ -381,6 +386,22 @@ impl NestShow {
             });
         }
 
+        // ---- the two others, and what hangs on those: they go the other way, and never stop
+        for i in 0..2 {
+            self.put(LOOPS + i as u64, ["nest.loop0", "nest.loop1"][i], 0, &look, &mut home, sees.hall);
+            let count = (l.loops[i].1 / plan_of::LOAD) as usize;
+            if self.put(LOADS + i as u64, "nest.load", count, &look, &mut home, sees.hall) {
+                let gone = t * 0.34 * go.clamp(0.1, 1.3) * if i == 0 { -1.0 } else { 1.0 };
+                self.row(LOADS + i as u64, "nest.load", count, &look, |r, p, k| {
+                    let (at, way) = l.along_the_loop(i, k as f32 * l.loops[i].1 / count as f32 + gone);
+                    let roll = bloom_core::rng::hash01(0x10AD + i as u64, &[k as i64]);
+                    carriers::pose_load(r, p, (roll * 8.0) as usize, 5.0 * (t * 1.7 + k as f32 * 1.1).sin());
+                    let flat = way.with_y(0.0).normalize_or(Vec3::X);
+                    Some((Affine3A::from_rotation_translation(Quat::from_rotation_y((-flat.z).atan2(flat.x)), at), None))
+                });
+            }
+        }
+
         // ---- the machines
         for w in Works::ALL {
             let Some(s) = l.stand(w) else { continue };
@@ -591,11 +612,16 @@ impl NestShow {
     /// A few lights that are no block: under the thing in the roof, before the heart, over the machines.
     fn lamps(&mut self, look: &Look, home: &mut Gd<Node3D>, sees: Sees, mine: Vec3, t: f32, go: f32) {
         // (where, what colour, how far, how bright; and whose light it is: 0 the thing in the roof, 1 the heart, 2 the stoke, 3 whatever hangs there)
-        const AT: [([f32; 3], [f32; 3], f32, f32, u8); 20] = [
+        const AT: [([f32; 3], [f32; 3], f32, f32, u8); 34] = [
             ([48.0, -28.5, 26.0], [0.66, 0.34, 1.0], 34.0, 7.0, 0), ([48.0, -32.0, 13.6], [1.0, 0.24, 0.16], 17.0, 5.0, 1), ([48.0, -29.0, 44.0], [1.0, 0.76, 0.46], 26.0, 4.2, 3), ([48.0, -27.0, 62.0], [0.80, 0.62, 1.0], 24.0, 3.4, 3),
             ([20.0, -31.0, 75.0], [1.0, 0.62, 0.26], 16.0, 3.4, 3), ([20.0, -31.0, 60.0], [0.70, 0.95, 0.45], 16.0, 2.8, 3), ([20.0, -31.0, 45.0], [1.0, 0.62, 0.26], 16.0, 3.2, 3), ([20.0, -31.0, 30.0], [1.0, 0.74, 0.40], 16.0, 3.4, 3), ([18.0, -31.0, 15.0], [0.72, 0.40, 1.0], 17.0, 3.8, 3),
             ([76.0, -31.0, 75.0], [0.72, 0.40, 1.0], 16.0, 3.8, 3), ([79.0, -31.0, 60.0], [0.95, 0.50, 0.95], 18.0, 3.6, 3), ([76.0, -31.0, 45.0], [0.45, 0.90, 0.82], 16.0, 3.0, 3), ([78.0, -31.0, 30.0], [1.0, 0.62, 0.30], 16.0, 3.2, 3), ([78.0, -31.0, 15.0], [0.45, 0.90, 0.82], 16.0, 3.0, 3),
             ([70.0, -49.0, 63.5], [1.0, 0.30, 0.14], 30.0, 6.0, 2), ([26.0, -49.0, 63.5], [1.0, 0.34, 0.20], 28.0, 4.6, 2), ([26.0, -47.0, 20.0], [0.62, 0.95, 0.40], 26.0, 3.2, 3), ([70.0, -47.0, 20.0], [0.62, 0.95, 0.40], 26.0, 3.2, 3), ([48.0, -10.2, 94.0], [0.74, 0.95, 0.50], 24.0, 3.2, 3), ([48.0, -6.0, 76.0], [1.0, 0.45, 0.30], 12.0, 2.4, 3),
+            // (over each of the machines, close: that is what one is to see)
+            ([21.0, -31.5, 74.5], [1.0, 0.86, 0.62], 9.0, 5.5, 3), ([21.0, -31.5, 59.5], [0.86, 1.0, 0.70], 9.0, 5.0, 3), ([21.0, -31.5, 44.5], [1.0, 0.86, 0.62], 9.0, 5.5, 3), ([21.0, -31.5, 29.5], [0.86, 1.0, 0.70], 9.0, 5.0, 3), ([21.0, -31.5, 14.5], [0.80, 0.95, 1.0], 9.0, 5.0, 3),
+            ([75.0, -31.5, 74.5], [0.95, 0.80, 1.0], 9.0, 5.5, 3), ([75.0, -31.5, 59.5], [1.0, 0.72, 0.86], 9.0, 5.5, 3), ([75.0, -31.5, 44.5], [0.74, 1.0, 0.92], 9.0, 5.0, 3), ([75.0, -31.5, 29.5], [1.0, 0.86, 0.62], 9.0, 5.0, 3), ([75.0, -31.5, 14.5], [0.95, 0.80, 1.0], 9.0, 5.5, 3),
+            // the wall of the stoke, and the mouth of the cone
+            ([36.0, -48.5, 49.0], [1.0, 0.46, 0.22], 15.0, 5.0, 2), ([52.0, -48.5, 49.0], [1.0, 0.42, 0.20], 15.0, 5.0, 2), ([44.0, -48.5, 78.0], [1.0, 0.46, 0.22], 16.0, 5.0, 2), ([20.0, -48.0, 52.0], [1.0, 0.80, 0.52], 12.0, 4.5, 3),
         ];
         while self.lights.len() < AT.len() {
             let q = AT[self.lights.len()];

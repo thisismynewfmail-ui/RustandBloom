@@ -293,6 +293,17 @@ impl Cast {
         let (_, q, t) = self.bone(id, B::Head)?.to_scale_rotation_translation();
         Some(Affine3A::from_rotation_translation(q, t))
     }
+    /// The mouths near by that breathe: whose, where that is, which way they look, and how far out the breath is. Neither whoever was made, nor whoever only has somebody's face on.
+    pub fn mouths(&self, eye: Vec3, far: f32) -> Vec<(Id, Vec3, Vec3, f32)> {
+        self.dolls.iter().filter(|(_, d)| !d.hidden && !d.now.signs.hollow && !d.now.signs.dead && d.now.make.is_none() && d.pos.distance(eye) < far).filter_map(|(id, d)| {
+            let rig = d.rig.bind();
+            let a = rig.anim.as_ref()?;
+            let h = bone_at(a, B::Head, &d.node);
+            let (_, q, t) = h.to_scale_rotation_translation();
+            let ahead = q * Vec3::NEG_Z;
+            Some((*id, t + q * Vec3::new(0.0, 0.07, -0.16), ahead, a.breathes()))
+        }).collect()
+    }
     /// The solid parts of a body, for a chain to lie against.
     pub fn limbs(&self, id: Id) -> Vec<Round> {
         let Some(d) = self.dolls.get(&id) else { return vec![] };

@@ -303,7 +303,7 @@ impl Stage {
             }
             let known = self.soc.p(crate::life::person::PLAYER).tie(id).is_some_and(|t| t.known > 0.1) || self.soc.p(id).tie(crate::life::person::PLAYER).is_some_and(|t| t.known > 0.1);
             let near = (Vec3::from(self.soc.whereabouts(id)) - self.you.pos).length() < 160.0;
-            if known || near { self.toast(Tone::Warn, if known { format!("They have taken {given}.") } else { "A light has come down on somebody, and they are gone.".into() }); }
+            if known || near { self.heard_of_nests = true; self.toast(Tone::Warn, if known { format!("They have taken {given}.") } else { "A light has come down on somebody, and they are gone.".into() }); }
         }
         // ---- it is heard before it is seen, and whoever sees it does not stay to look
         self.hum -= dt;

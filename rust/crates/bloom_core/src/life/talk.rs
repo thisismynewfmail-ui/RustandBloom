@@ -709,6 +709,8 @@ pub fn topic(s: &Society, a: Id, b: Id, r: &mut Rng) -> Topic {
         (Topic::Hunger, if x.need.food < 0.35 { 1.2 } else { 0.0 }),
         (Topic::Need, if x.need.sleep < 0.4 { 0.9 } else { 0.1 }),
     ];
+    // (what goes about with a man's face on)
+    if x.memory.iter().any(|m| matches!(m.act, Deed::Snatched | Deed::Unmasked | Deed::Watched) && now - m.when < 24.0 * crate::time::DAY) && !x.hatched() { w.push((Topic::Hatched(2), 0.9)); }
     if let Some(m) = tale {
         if r.chance(0.45 + if x.has_tag("gossip") { 0.3 } else { 0.0 }) {
             return Topic::Tale(m.clone());

@@ -1402,6 +1402,12 @@ props! {
     NEST_VISAGES "wall of faces" Dread(0.7), false true [102.0 76.0 24.0] 300.0 -0.9 ["nestfaces"] {HUSK 0 4} goods::nest::visages;
     NEST_LEDGER "book of lines" Read(0.4), false true [100.0 80.0 24.0] 400.0 -0.1 ["nestledger"] {HUSK 0 4} goods::nest::ledger;
     NEST_STOOL "stool of bones" Sit(14.0), false true [20.0 14.4 20.0] 12.0 -0.2 ["neststool"] {HUSK 0 4} goods::nest::stool;
+    NEST_SHELF "rack of parts" Dread(0.4), false true [92.0 78.0 26.0] 90.0 -0.4 ["nestparts"] {HUSK 0 4} goods::nest::shelf;
+    NEST_DRUM "sweating drum" Dread(0.2), false true [30.0 42.0 30.0] 30.0 -0.4 ["nestparts"] {HUSK 0 4} goods::nest::drum;
+    NEST_VALVES "nest of valves" Dread(0.2), false true [48.0 66.0 20.0] 60.0 -0.3 ["nestparts"] {HUSK 0 4} goods::nest::valves;
+    NEST_REEL "reel of living cord" Dread(0.3), false true [34.4 47.6 45.2] 70.0 -0.4 ["nestparts"] {HUSK 0 4} goods::nest::reel;
+    NEST_HUSKS "heap of husks" Dread(0.5), false true [42.0 13.0 36.0] 4.0 -0.7 ["nestparts"] {HUSK 0 4} goods::nest::husks;
+    NEST_LAMP "bowed lamp" Light, false true [25.0 85.5 35.0] 40.0 -0.1 ["nestlamp"] {HUSK 0 4} goods::nest::lamp;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {

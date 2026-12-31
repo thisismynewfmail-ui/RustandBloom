@@ -82,6 +82,35 @@ pub fn rail(course: &[Vec3], up: &dyn Fn(Vec3) -> f32) -> Rig {
     Rig::of(k)
 }
 
+/// How many sorts of things there are that hang on the other rails.
+pub const SORTS: usize = 8;
+/// What goes round on those: a hook on two wheels, and on it one of the things that the machines need. (All of them are there, and one of them is shown.)
+pub fn load() -> Rig {
+    let mut k = Bench::new(0x10AD);
+    let b = &mut k;
+    for x in [-0.13f32, 0.13] { b.tube([x, 0.075, -0.09], [x, 0.075, 0.09], 0.055, 8, N::BRONZE); }
+    b.taper([0.0, -0.16, 0.0], [0.10, 0.14], [0.0, 0.10, 0.0], [0.34, 0.05], N::CHITIN);
+    b.feeler(&[[0.0, -0.14, 0.0], [0.0, -0.30, 0.05], [0.03, -0.42, 0.04], [0.0, -0.50, -0.03]], 0.040, 0.022, 6, N::BONE_RIBS);
+    let v = Vec3::new;
+    b.part("a", [0.0, -0.46, 0.0], |k| for i in 0..3 { let a = i as f32 / 3.0 * TAU; let (x, z) = (a.cos() * 0.26, a.sin() * 0.26); k.gut(&[(v(0.0, 0.0, 0.0), 0.012), (v(x, -0.30, z), 0.012)], 4, N::TENDON); k.lathe([x, -0.30, z], [0.0, -1.0, 0.0], &[[0.05, 0.0], [0.15, 0.06], [0.17, 0.18], [0.14, 0.32]], 9, N::CHITIN); k.eye([x * 1.6, -0.46, z * 1.6], [a.cos(), 0.0, a.sin()], 0.03, N::CHITIN, N::GLARE); });
+    b.part("b", [0.0, -0.46, 0.0], |k| { k.lathe([0.0, -0.02, 0.0], [0.0, -1.0, 0.0], &[[0.06, 0.0], [0.24, 0.10], [0.36, 0.34], [0.40, 0.86], [0.44, 1.02]], 14, N::GLASS); k.lathe([0.0, 0.0, 0.0], [0.0, -1.0, 0.0], &[[0.12, 0.0], [0.13, 0.08], [0.05, 0.14]], 9, N::BRONZE); });
+    b.part("c", [0.0, -0.46, 0.0], |k| for i in 0..4 { let y = -0.22 - i as f32 * 0.26; k.lathe([0.0, y, 0.0], [0.0, -1.0, 0.0], &[[0.30, 0.0], [0.38, 0.04], [0.38, 0.15], [0.30, 0.19]], 12, if i % 2 == 0 { N::SCALES } else { N::BRONZE_RIBS }); for s in [-1.0f32, 1.0] { k.beam([s * 0.32, 0.0, 0.0], [s * 0.32, y - 0.1, 0.0], 0.014, 0.014, N::BONE); } });
+    b.part("d", [0.0, -0.46, 0.0], |k| { k.tube([-0.30, -0.52, 0.0], [0.30, -0.52, 0.0], 0.30, 12, N::CABLE); for s in [-1.0f32, 1.0] { k.lathe([s * 0.30, -0.52, 0.0], [s, 0.0, 0.0], &[[0.42, 0.0], [0.42, 0.05], [0.10, 0.08]], 12, N::BRONZE); k.beam([s * 0.36, -0.52, 0.0], [s * 0.04, 0.0, 0.0], 0.022, 0.022, N::BONE); } });
+    b.part("e", [0.0, -0.46, 0.0], |k| { k.sack([0.0, 0.02, 0.0], 1.25, 0.34, N::RAWHIDE); for i in 0..5 { let a = i as f32 / 5.0 * TAU; k.gut(&[(v(0.0, 0.0, 0.0), 0.014), (v(a.cos() * 0.34, -0.70, a.sin() * 0.34), 0.014), (v(0.0, -1.24, 0.0), 0.012)], 4, N::BONE); } });
+    b.part("f", [0.0, -0.46, 0.0], |k| { for s in [-1.0f32, 1.0] { k.gut(&[(v(0.0, 0.0, 0.0), 0.012), (v(s * 0.40, -0.42, 0.0), 0.012)], 4, N::TENDON); } k.cube([0.0, -0.45, 0.0], [0.92, 0.05, 0.50], N::BRONZE); for i in 0..6 { let (x, z) = (-0.30 + 0.30 * (i % 3) as f32, -0.12 + 0.24 * (i / 3) as f32); k.lathe([x, -0.42, z], [0.0, 1.0, 0.0], &[[0.10, 0.0], [0.12, 0.05], [0.10, 0.09]], 8, N::RIBBED); k.gut(&[(v(x, -0.34, z), 0.018), (v(x + 0.03, -0.20, z), 0.010)], 4, N::CABLE); } });
+    b.part("g", [0.0, -0.46, 0.0], |k| { k.cube([0.0, -0.58, 0.0], [0.72, 0.92, 0.60], N::HUSK).draw(F::Sides, |t, d| meander(t, 5, Some(N::RUNE), d.f())); k.cube([0.0, -0.40, -0.31], [0.28, 0.32, 0.02], N::HOLD); for s in [-1.0f32, 1.0] { k.beam([s * 0.38, -1.05, 0.0], [s * 0.38, -0.06, 0.0], 0.035, 0.64, N::BRONZE); } });
+    b.part("h", [0.0, -0.46, 0.0], |k| for i in 0..5 { let a = i as f32 / 5.0 * TAU; let (x, z) = (a.cos() * 0.13, a.sin() * 0.13); k.ringed(&[[x, 0.0, z], [x * 1.8, -0.5, z * 1.8], [x * 1.4, -0.95, z * 1.4], [x * 2.1, -1.35 - 0.04 * i as f32, z * 2.1]], 0.05, 0.035, 0.06, 7, if i % 2 == 0 { N::VIOLET_RINGS } else { N::RINGED }); });
+    Rig::of(k)
+}
+/// `sort`: which of them hangs there; `sway`: how it swings, degrees.
+pub fn pose_load(r: &Rig, p: &mut Pose, sort: usize, sway: f32) {
+    for (i, n) in ["a", "b", "c", "d", "e", "f", "g", "h"].into_iter().enumerate() {
+        let b = r.bone(n);
+        p.grow[b as usize] = if i == sort % SORTS { Vec3::ONE } else { Vec3::ZERO };
+        if i == sort % SORTS { p.turn(b, Vec3::X, sway); }
+    }
+}
+
 /// The hips of a bearer's legs: which side, how far back.
 const LEGS: [(f32, f32); 6] = [(-1.0, -0.66), (1.0, -0.66), (-1.0, 0.0), (1.0, 0.0), (-1.0, 0.66), (1.0, 0.66)];
 /// Something between a stretcher and a beetle: a bed with a rim of ribs, six legs under it, and at the head end of it a thing that looks where it goes.

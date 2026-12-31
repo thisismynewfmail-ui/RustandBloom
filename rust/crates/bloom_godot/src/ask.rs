@@ -254,7 +254,7 @@ impl BloomWorld {
             }
             let (x, z) = (self.play.pos.x as i32, self.play.pos.z as i32);
             let away = s.land.town_at(x, z).is_none();
-            if let Some(p) = s.land.history.living().filter(|p| away && !matches!(p.kind, Size::Outpost | Size::Works)).min_by_key(|p| ((p.x - x) as i64).pow(2) + ((p.z - z) as i64).pow(2)) {
+            if let Some(p) = s.land.history.living().filter(|p| away && !matches!(p.kind, Size::Outpost | Size::Works | Size::Nest)).min_by_key(|p| ((p.x - x) as i64).pow(2) + ((p.z - z) as i64).pow(2)) {
                 add("pin", [p.x as f32, 0.0, p.z as f32], Color::from_rgb(1.0, 1.0, 1.0), &p.name);
             }
             v
@@ -329,7 +329,7 @@ impl BloomWorld {
         let night = !(5.5..20.0).contains(&h);
         let warm = l.temp > 9.0 && l.rain < 0.05;
         let crowd = self.cast.as_ref().map_or(0, |c| c.near(self.play.pos, 11.0).count()) as f32;
-        let works = self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].kind == Size::Works)).unwrap_or(false);
+        let works = self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].kind.theirs())).unwrap_or(false);
         let deep = open < 0.05 && p.y < 58.0;
         // a house that is taken to be alive has noises of its own (`mill_noise.gd`), and one hears it two streets away
         let mill = self.mill_near(p, open);
@@ -389,7 +389,7 @@ impl BloomWorld {
             && self.sim.as_ref().and_then(|s| s.stage.try_lock()).is_none_or(|st| {
                 l.towns[t as usize].lots.iter().enumerate().any(|(i, q)| bloom_core::life::hours::merry(q.order.works_as()) && (q.entry[0] - x).pow(2) + (q.entry[2] - z).pow(2) < 40 * 40 && st.soc.keeps_open((t, i as u16), st.soc.clock.t))
             });
-        if p.kind == Size::Works { "8".into() } else if lit || gathering || (17.0..19.5).contains(&h) || (7.0..8.5).contains(&h) { GString::from(&format!("{}", p.culture)) } else { GString::new() }
+        if p.kind.theirs() { "8".into() } else if lit || gathering || (17.0..19.5).contains(&h) || (7.0..8.5).contains(&h) { GString::from(&format!("{}", p.culture)) } else { GString::new() }
     }
 
     // ------------------------------------------------------------- money

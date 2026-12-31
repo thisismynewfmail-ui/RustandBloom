@@ -16,5 +16,6 @@ void fragment() {
 	float slow = 0.5 + 0.5 * sin(TIME * 0.7 + floor(UV.y * 22.0) * 0.45);
 	vec3 deep = vec3(0.02, 0.20, 0.17), light = vec3(0.16, 0.78, 0.62);
 	ALBEDO = mix(deep, light, rim * 0.8 + mote * 0.7 + 0.06 * slow);
-	ALPHA = clamp(0.20 + 0.10 * lives + rim * 0.42 + mote * 0.5, 0.0, 0.92);
+	// (whoever is in there is what one is to see)
+	ALPHA = clamp(0.13 + rim * 0.34 + mote * 0.45, 0.0, 0.80);
 }

@@ -259,6 +259,18 @@ impl Nest {
             for i in 0..boxes { let Some(s) = left.take() else { break }; left = self.coffers[(k + i) % boxes].add(s); }
         }
     }
+    /// Somebody has another number from now on.
+    pub(in crate::life) fn rename(&mut self, re: impl Fn(&mut Id) + Copy) {
+        self.held = std::mem::take(&mut self.held).into_iter().map(|(mut id, mut h)| { re(&mut id); if let At::Walked(by) = &mut h.at { re(by) } (id, h) }).collect();
+        for b in &mut self.benches { b.who.iter_mut().for_each(re); b.awaits.iter_mut().for_each(re); }
+        for b in &mut self.bearers { if let Some(j) = &mut b.job { re(&mut j.who) } }
+        self.calls.iter_mut().for_each(|c| re(&mut c.who));
+        self.craft.prey.iter_mut().for_each(re);
+        self.craft.aboard.iter_mut().for_each(re);
+        self.led.iter_mut().for_each(re);
+        self.sought = std::mem::take(&mut self.sought).into_iter().map(|(mut id, s)| { re(&mut id); (id, s) }).collect();
+        self.known.values_mut().for_each(|k| k.marks.iter_mut().for_each(re));
+    }
     /// How many people there would be room for yet.
     pub fn room(&self) -> usize {
         plan().room().saturating_sub(self.held.len())

@@ -152,3 +152,107 @@ pub fn stool(m: &mut M, s: &Look, _: f32) {
     for i in 0..3 { let a = i as f32 * 2.094 + s.h(1); m.r(a.cos() * 4.0, 7.4, a.sin() * 4.0, 2.4, 11.0, 2.4, [a.sin() * 12.0, 0.0, -a.cos() * 12.0], "bio_bone", W); }
     m.drum(0.0, 12.0, 0.0, 8.6, 2.0, "nest_hide", "nest_scale", W);
 }
+
+/// Three shelves between ribs, and on them what somebody is going to be put into: rings, bells, crowns, masks, helmets, blanks for leaves; each on its peg.
+pub fn shelf(m: &mut M, s: &Look, _: f32) {
+    m.b(0.0, 0.0, 2.0, 92.0, 4.0, 22.0, "nest_scale");
+    m.b(0.0, 4.0, 11.0, 86.0, 70.0, 2.0, "nest_ribbed");
+    for q in LR { m.b(q * 43.6, 4.0, 2.0, 4.4, 74.0, 20.0, "nest_spine"); m.r(q * 40.0, 74.0, 2.0, 12.0, 4.0, 18.0, [0.0, 0.0, q * -24.0], "bio_bone", W); }
+    for r in 0..3 {
+        let y = if r == 0 { 4.0 } else { 6.0 + r as f32 * 23.0 };
+        if r > 0 { m.b(0.0, y - 2.0, 3.0, 83.0, 2.0, 16.0, "nest_key"); }
+        for c in 0..4 {
+            let k = r * 4 + c;
+            let x = -30.0 + c as f32 * 20.0 + (s.h(k) - 0.5) * 3.0;
+            match (s.h(40 + k) * 7.0) as i32 {
+                // rings, one in another
+                0 => for i in 0..3 { m.drum(x, y + i as f32 * 3.4, 3.0, 7.4 - 0.8 * i as f32, 3.0, "nest_scale", "bio_bone", W); },
+                // a bell, upside down
+                1 => { m.drum(x, y, 3.0, 5.0, 2.0, "nest_scale", "nest_scale", W); m.drum(x, y + 2.0, 3.0, 7.2, 11.0, "glass", "nest_scale", hx(0xCFE8E0)); m.glow(x, y + 5.0, 3.0, 2.0, 2.4, 2.0, "crystal", hx(0xE0B040)); }
+                // a crown of cables
+                2 => { m.drum(x, y + 6.0, 3.0, 6.0, 2.6, "nest_scale", "nest_scale", W); for i in 0..6 { let a = i as f32 / 6.0 * std::f32::consts::TAU; m.r(x + a.cos() * 5.4, y + 4.0, 3.0 + a.sin() * 5.4, 1.4, 9.0, 1.4, [a.sin() * 16.0, 0.0, -a.cos() * 16.0], "bio_conduit", W); } m.b(x, y, 3.0, 1.6, 6.0, 1.6, "bio_bone"); }
+                // masks on a peg
+                3 => for i in 0..2 { let q = x - 4.0 + 8.0 * i as f32; m.b(q, y + 3.0, 1.0, 7.0, 9.0, 4.0, "nest_hide"); m.b(q, y + 4.0, -1.6, 3.4, 3.4, 2.4, "nest_tubes"); m.b(q, y + 11.0, 5.4, 2.0, 3.0, 10.4, "bio_bone"); },
+                // a helmet, and it looks at one
+                4 => { m.k(x, y, 3.0, 13.0, 12.0, 13.0, "nest_scale", "nest_scale"); m.b(x, y + 3.6, -3.7, 11.0, 3.0, 0.8, "asphalt"); m.glow(x, y + 4.4, -4.2, 7.0, 1.2, 0.5, "crystal", hx(0xE02A18)); for q in LR { m.r(x + q * 6.0, y + 11.0, 3.0, 2.0, 8.0, 2.0, [0.0, 0.0, q * -34.0], "bio_bone", W); } }
+                // cuffs, in a bundle
+                5 => for i in 0..4 { m.r(x - 5.0 + 3.4 * i as f32, y + 1.0, 2.0, 2.6, 9.0, 8.0, [0.0, 0.0, 8.0 * (s.h(60 + k + i) - 0.5)], "bio_conduit", W); },
+                _ => { m.k(x, y, 3.0, 14.0, 10.0, 13.0, "nest_resin", "nest_resin"); m.b(x, y + 10.0, 3.0, 10.0, 1.6, 9.0, "bio_tag"); }
+            }
+        }
+    }
+    m.glow(0.0, 74.6, -4.6, 26.0, 1.2, 1.2, "crystal", hx(0x8CE02A));
+}
+
+/// A drum of something that is kept warm: it has a skin, and one sees that it is full.
+pub fn drum(m: &mut M, s: &Look, _: f32) {
+    m.drum(0.0, 0.0, 0.0, 14.0, 4.0, "nest_scale", "nest_scale", W);
+    m.drum(0.0, 4.0, 0.0, 11.6, 27.0, if s.h(1) < 0.5 { "nest_amber" } else { "nest_hide" }, "nest_scale", W);
+    for i in 0..3 { m.drum(0.0, 6.0 + i as f32 * 9.6, 0.0, 12.8, 2.2, "nest_spine", "nest_spine", W); }
+    m.drum(0.0, 31.0, 0.0, 13.0, 3.4, "nest_scale", "nest_key", W);
+    m.drum(0.0, 34.4, 0.0, 6.0, 2.0, "bio_bone", "nest_scale", W);
+    m.r(5.0, 38.0, 3.0, 3.2, 11.0, 3.2, [22.0, 0.0, -30.0], "nest_tubes", W);
+    m.b(0.0, 15.0, -12.4, 7.0, 9.0, 1.2, "nest_scale");
+    m.glow(0.0, 16.2, -13.2, 3.6, 2.0 + 4.6 * s.h(2), 0.6, "crystal", if s.h(3) < 0.6 { hx(0x5CF0C8) } else { hx(0xE0901E) });
+}
+
+/// Pipes that come out of the floor and go into it again, three wheels on them, and an eye that shows how much goes through.
+pub fn valves(m: &mut M, s: &Look, _: f32) {
+    m.b(0.0, 0.0, 0.0, 46.0, 4.0, 18.0, "nest_scale");
+    for i in 0..3 {
+        let x = -15.0 + i as f32 * 15.0;
+        let h = 40.0 + 18.0 * s.h(i);
+        m.b(x, 4.0, 2.0, 6.4, h, 6.4, "nest_tubes");
+        for y in [10.0f32, 26.0, h - 2.0] { m.b(x, y, 2.0, 8.2, 2.6, 8.2, "nest_spine"); }
+        // the wheel, with four arms like fingers
+        let y = 20.0 + 8.0 * s.h(10 + i);
+        m.b(x, y, -3.6, 2.0, 2.0, 5.0, "bio_bone");
+        for a in 0..4 { m.r(x, y + 1.0, -6.0, 11.0, 1.7, 1.7, [0.0, 0.0, a as f32 * 45.0 + 30.0 * s.h(20 + i)], "bio_bone", W); }
+        m.glow(x, h - 8.0, -1.6, 2.4, 2.4, 0.8, "crystal", [hx(0x8CE02A), hx(0xE0901E), hx(0xE02A18)][(s.h(30 + i) * 3.0) as usize % 3]);
+    }
+    m.r(0.0, 58.0, 2.0, 36.0, 5.4, 5.4, [0.0, 0.0, 4.0], "nest_ribbed", W);
+    m.r(20.0, 40.0, 3.0, 4.0, 40.0, 4.0, [0.0, 0.0, -7.0], "nest_tubes", W);
+}
+
+/// Cord, on a wheel as high as a table. The end of it is never quite still.
+pub fn reel(m: &mut M, s: &Look, _: f32) {
+    for q in LR {
+        m.b(q * 15.0, 0.0, 0.0, 4.4, 3.0, 30.0, "nest_scale");
+        for z in LR { m.r(q * 15.0, 15.0, z * 6.4, 3.4, 27.0, 3.4, [z * 22.0, 0.0, 0.0], "bio_bone", W); }
+        m.r(q * 12.4, 25.0, 0.0, 2.6, 32.0, 32.0, [0.0, 0.0, 0.0], "nest_scale", W);
+        m.r(q * 12.6, 25.0, 0.0, 2.2, 32.0, 32.0, [45.0, 0.0, 0.0], "nest_scale", W);
+        m.b(q * 15.4, 23.0, 0.0, 3.6, 4.0, 4.0, "bio_bone");
+    }
+    let r = 20.0 + 6.0 * s.h(1);
+    for a in 0..3 { m.r(0.0, 25.0, 0.0, 22.4, r, r, [a as f32 * 30.0, 0.0, 0.0], "bio_conduit", W); }
+    m.quick(Motion::Swing { axis: Vec3::X, by: 5.0, every: 3.1 }, [0.0, 34.0, -12.0], |m| { m.b(4.0, 10.0, -13.4, 1.8, 24.0, 1.8, "nest_tubes"); m.b(4.0, 8.6, -13.4, 2.4, 2.4, 2.4, "bio_bone"); });
+}
+
+/// What has come off somebody who was undone, and nobody has cleared away yet.
+pub fn husks(m: &mut M, s: &Look, _: f32) {
+    // (the lowest of it lies flat, and the rest on that, at all angles)
+    m.b(0.0, 0.0, 0.0, 34.0, 1.8, 24.0, "nest_hide");
+    m.r(-9.0, 1.2, 3.0, 22.0, 2.2, 24.0, [0.0, 34.0, 0.0], "nest_resin", W);
+    m.r(10.0, 1.4, -2.0, 24.0, 2.4, 20.0, [0.0, -28.0, 0.0], "nest_hide", W);
+    for i in 0..9 {
+        let (x, z) = ((s.h(i) - 0.5) * 24.0, (s.h(20 + i) - 0.5) * 14.0);
+        let w = 8.0 + 8.0 * s.h(40 + i);
+        m.r(x, 4.4 + 3.2 * s.h(60 + i) * (1.0 - x.abs() / 16.0), z, w, 2.4, w * 0.7, [s.h(80 + i) * 30.0 - 15.0, s.h(100 + i) * 180.0, s.h(120 + i) * 30.0 - 15.0], if i % 3 == 0 { "nest_resin" } else { "nest_hide" }, W);
+    }
+    for i in 0..3 { let x = (s.h(140 + i) - 0.5) * 22.0; m.r(x, 7.0, (s.h(150 + i) - 0.5) * 10.0, 2.0, 13.0, 2.0, [30.0 + 40.0 * s.h(160 + i), s.h(170 + i) * 360.0, 0.0], "bio_bone", W); }
+}
+
+/// Something as high as three men that bends its head and has one light in it, and that has a rim of another colour.
+pub fn lamp(m: &mut M, s: &Look, f: f32) {
+    m.drum(0.0, 0.0, 0.0, 9.0, 4.0, "nest_scale", "nest_scale", W);
+    for i in 0..3 { let a = (i as f32 * 120.0).to_radians(); m.r(a.cos() * 8.0, 3.0, a.sin() * 8.0, 9.0, 3.0, 3.0, [0.0, -(i as f32) * 120.0, 0.0], "bio_bone", W); }
+    for i in 0..9 { let w = 5.0 - 0.28 * i as f32; m.b(0.0, 4.0 + i as f32 * 8.2, 0.0, w, 7.0, w, "nest_spine"); m.b(0.0, 10.6 + i as f32 * 8.2, 0.0, w * 0.7, 2.0, w * 0.7, "bio_sinew"); }
+    m.r(0.0, 80.0, -3.6, 3.0, 13.0, 3.0, [-48.0, 0.0, 0.0], "nest_spine", W);
+    m.k(0.0, 78.0, -11.0, 13.0, 5.0, 13.0, "nest_scale", "nest_scale");
+    if f > 0.5 {
+        m.glow(0.0, 75.4, -11.0, 9.0, 2.6, 9.0, "crystal", hx(0xFFE2B0));
+        m.glow(-4.9, 75.4, -11.0, 0.8, 2.6, 9.0, "crystal", hx(0xE02A60));
+        m.glow(4.9, 75.4, -11.0, 0.8, 2.6, 9.0, "crystal", hx(0x3AA0F0));
+    } else { m.b(0.0, 75.4, -11.0, 9.0, 2.6, 9.0, "asphalt"); }
+    let _ = s;
+}

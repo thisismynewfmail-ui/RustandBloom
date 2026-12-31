@@ -68,6 +68,11 @@ pub fn hanging(c: &Canvas) -> Vec<String> {
             if b != AIR && !passable(b) { hit.push(format!("on the rail, at {q}: {}", called(b))); }
         } }
     }
+    for i in 0..2 { for k in 0..(l.loops[i].1 / 0.5) as i32 {
+        let (p, way) = l.along_the_loop(i, k as f32 * 0.5);
+        let side = Vec3::new(way.z, 0.0, -way.x).normalize_or(Vec3::X);
+        for s in [-0.4f32, 0.0, 0.4] { for down in [0.3f32, 1.0, 1.6] { let q = p + side * s - Vec3::Y * down; let b = at(c, q); if b != AIR && !passable(b) { hit.push(format!("on the loop of parts {i}, at {q}: {}", called(b))); } } }
+    } }
     hit
 }
 /// Who would be kept in the rock; and machines that would stand in it.

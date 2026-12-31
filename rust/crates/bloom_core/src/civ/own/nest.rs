@@ -130,6 +130,11 @@ fn bays(d: &mut Draw) {
         for x in [x0 + 6, x1 - 6] { for z in [a - 1, b + 1] { if d.h(x, z, n as i32) < 0.7 { d.slit(x, NAVE + 5, z, 2); } } }
         // and something over the machine that is never quite out
         for x in [(x0 + x1) / 2 - 5, (x0 + x1) / 2 + 6] { d.k.put(x, BAY_TOP + 1, (a + b) / 2, NEST_AMBER); d.k.put(x, BAY_TOP, (a + b) / 2, st(NEST_MESH, shape::CEIL)); }
+        // and four panes in the ceiling, for whoever has to see what they are doing: every other one of another light
+        for (i, (x, z)) in [(-6, 3), (6, 3), (-6, 10), (6, 10)].into_iter().enumerate() {
+            let x = (x0 + x1) / 2 + x;
+            for (dx, dz) in [(0, 0), (1, 0)] { d.k.put(x + dx, BAY_TOP + 1, a + z + dz, if (n + i + side) % 2 == 0 { NEST_LAMP } else { NEST_AMBER }); }
+        }
         // pipes under its ceiling, all from the back towards the hall
         for z in [a + 2, a + 6, b - 5, b - 1] {
             let m = if (z - a) % 3 == 0 { NEST_RIBBED } else { NEST_TUBES };
@@ -227,6 +232,7 @@ fn lofts(d: &mut Draw) {
             let (x0, x1) = if side == 0 { (6, 30) } else { (65, 89) };
             d.room((x0, a, x1, b), LOFT, LOFT_TOP, &LOFTS);
             for x in [x0 + 5, x1 - 5] { d.k.put(x, LOFT_TOP + 1, (a + b) / 2, NEST_AMBER); d.k.put(x, LOFT_TOP, (a + b) / 2, st(NEST_MESH, shape::CEIL)); }
+            for (i, x) in [x0 + 4, x0 + 12, x1 - 4].into_iter().enumerate() { for z in [a + 2, b - 2] { d.k.put(x, LOFT_TOP + 1, z, if (i + n + side) % 2 == 0 { NEST_LAMP } else { NEST_AMBER }); } }
             let back = if side == 0 { x0 - 1 } else { x1 + 1 };
             for z in [a + 3, b - 3] { d.k.put(back, LOFT + 4, z, NEST_AMBER); }
             // (a doorway; somebody hangs in it, who knows who goes through)
@@ -339,18 +345,21 @@ fn stairs(d: &mut Draw) {
 /// Wherever a floor ends over a drop, something to hold on to.
 fn rails(d: &mut Draw) {
     let (x0, x1, z, _) = (GREAT_STAIR.0, GREAT_STAIR.1, THROAT.2, 0);
-    // ---- and where the rail goes through something, a slot as wide as whoever hangs on it, with an edge of bone
+    // ---- and where the rails go through something, a slot as wide as whoever hangs on it, with an edge of bone
     let l = plan();
     let mut slot = rustc_hash::FxHashSet::default();
-    for k in 0..(l.long * 4.0) as i32 {
-        let (p, way) = l.along(k as f32 * 0.25);
+    let mut cut = |p: Vec3, way: Vec3, wide: i32, deep: i32| {
         let side = Vec3::new(way.z, 0.0, -way.x).normalize_or(Vec3::X);
-        for s in -4..=4 { for down in -1..=13 {
-            let q = p + side * (s as f32 * 0.22) - Vec3::Y * (down as f32 * 0.25);
+        // (where it goes up or down there is no side to it)
+        let steep = way.y.abs() > 0.5;
+        for s in -wide..=wide { for t in if steep { -wide..=wide } else { 0..=0 } { for down in -1..=deep {
+            let q = p + side * (s as f32 * 0.22) + Vec3::new(-side.z, 0.0, side.x) * (t as f32 * 0.22) - Vec3::Y * (down as f32 * 0.25);
             let c = (q.x.floor() as i32, q.y.floor() as i32, q.z.floor() as i32);
             if d.k.c.get(c.0, c.1, c.2) != AIR { slot.insert(c); }
-        } }
-    }
+        } } }
+    };
+    for k in 0..(l.long * 4.0) as i32 { let (p, way) = l.along(k as f32 * 0.25); cut(p, way, 4, 13); }
+    for i in 0..2 { for k in 0..(l.loops[i].1 * 4.0) as i32 { let (p, way) = l.along_the_loop(i, k as f32 * 0.25); cut(p, way, 3, 8); } }
     for (x, y, z) in &slot { for (a, b, c) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
         let q = (x + a, y + b, z + c);
         if !slot.contains(&q) && d.k.c.is_solid(q.0, q.1, q.2) && !matches!(id(d.k.c.get(q.0, q.1, q.2)), NEST_SLIT | NEST_AMBER | NEST_GLARE | NEST_KEY | NEST_KEY_LIT) { d.k.put(q.0, q.1, q.2, NEST_SPINE); }
@@ -372,6 +381,31 @@ fn furnish(d: &mut Draw) {
     d.k.prop(p::NEST_CHART, 18.5, LOFT as f32 + 1.0, 75.0, 0.0);
     for i in 0..6 { d.k.prop(p::NEST_VISAGES, 67.2 + i as f32 * 3.6, LOFT as f32 + 1.0, 23.6, 2.0); d.k.prop(p::NEST_LEDGER, 67.2 + i as f32 * 3.6, LOFT as f32 + 1.0, 8.7, 2.0); }
     for (i, x) in [10.0f32, 14.0, 22.0, 26.0].into_iter().enumerate() { d.k.prop(p::NEST_STOOL, x, LOFT as f32 + 1.0, 71.5 + (i % 2) as f32 * 7.0, i as f32); }
+    // ---- and what stands about round the machines: racks of parts, drums, reels, valves, what has come off somebody; never where one walks
+    let up = NAVE as f32 + 1.0;
+    let kinds = [p::NEST_SHELF, p::NEST_VALVES, p::NEST_DRUM, p::NEST_REEL, p::NEST_HUSKS, p::NEST_SHELF, p::NEST_DRUM, p::NEST_VALVES];
+    for side in 0..2 { for (n, (a, b)) in BAY_Z.into_iter().enumerate() {
+        let out = if side == 0 { -1.0f32 } else { 1.0 };
+        let (x, _) = bay(side, n);
+        for i in 0..5 {
+            // along the wall that nobody walks by, close together; and a few across from there
+            let at = x - out * 8.6 + out * i as f32 * 3.3;
+            let k = kinds[(d.h(side as i32 * 9 + n as i32, i, 77) * 8.0) as usize % 8];
+            if side == 0 && n == 0 && i > 3 || side == 1 && matches!(n, 0 | 1 | 3) && i > 3 { continue }
+            d.k.prop(k, at, up, a as f32 + 0.62, 2.0);
+            if i % 2 == 1 && !(side == 1 && n == 3) && !(side == 0 && n == 4) { let k = [p::NEST_VALVES, p::NEST_DRUM, p::NEST_HUSKS][(d.h(n as i32, i, 78 + side as i32) * 3.0) as usize % 3]; d.k.prop(k, at - out * 1.4, up, b as f32 + 0.45, 0.0); }
+        }
+        d.k.prop(p::NEST_LAMP, x - out * 6.4, up, a as f32 + 3.4, 0.0);
+    } }
+    // the stoke: lamps along the great duct, drums before the wall, heaps
+    let low = LOW as f32 + 1.0;
+    for i in 0..6 { let x = 17.0 + i as f32 * 9.4; for z in [56.2f32, 71.0] { if (x - 48.0).abs() > 3.0 { d.k.prop(p::NEST_LAMP, x, low, z, 0.0); } } }
+    for i in 0..9 { let x = 26.0 + i as f32 * 4.1; if GAPS.iter().any(|g| (*g as f32 + 0.5 - x).abs() < 3.4) || (x - 20.0).abs() < 5.0 { continue } d.k.prop([p::NEST_DRUM, p::NEST_VALVES, p::NEST_DRUM][i % 3], x, low, 46.0, 0.0); }
+    for i in 0..7 { d.k.prop([p::NEST_DRUM, p::NEST_HUSKS, p::NEST_VALVES, p::NEST_REEL][i % 4], 24.0 + i as f32 * 7.0, low, 79.4, 0.0); }
+    // the combs: a lamp at the end of every row
+    for z in [12.6f32, 20.0, 28.0] { for x in [8.2f32, 88.6] { d.k.prop(p::NEST_LAMP, x, low, z, 0.0); } }
+    // and in the hall, between the carved ones
+    for side in 0..2 { for z in [30.0f32, 45.0, 60.0] { d.k.prop(p::NEST_LAMP, if side == 0 { 36.9 } else { 59.1 }, up, z - 3.6, 0.0); } }
     let _ = KEEP;
 }
 

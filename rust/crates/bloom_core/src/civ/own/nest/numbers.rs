@@ -89,6 +89,8 @@ pub struct Plan {
     /// the rail that goes round, as points a hand's breadth apart, and how long it is
     pub round: Vec<Vec3>,
     pub long: f32,
+    /// two more, a row of bays each and back through the lofts over it: what hangs there is no people, but what the machines need (`LOAD` metres apart)
+    pub loops: [(Vec<Vec3>, f32); 2],
     /// the boxes that whatever has been taken off people is put in, and those that stones run into
     pub store: Vec<Vec3>,
     pub gems: Vec<Vec3>,
@@ -120,6 +122,14 @@ impl Plan {
         let way = self.round[(i + 3) % n] - self.round[(i + n - 2) % n];
         (a.lerp(b, k.fract()), way.normalize_or(Vec3::Z))
     }
+    /// The same on one of the two that parts go round on.
+    pub fn along_the_loop(&self, k: usize, s: f32) -> (Vec3, Vec3) {
+        let (v, long) = &self.loops[k % 2];
+        let n = v.len();
+        let q = s.rem_euclid(*long) / long * n as f32;
+        let i = q as usize % n;
+        (v[i].lerp(v[(i + 1) % n], q.fract()), (v[(i + 3) % n] - v[(i + n - 2) % n]).normalize_or(Vec3::Z))
+    }
     /// The place on the rail that is nearest to somewhere: how far round it is.
     pub fn nearest(&self, p: Vec3) -> f32 {
         let i = self.round.iter().enumerate().min_by(|a, b| a.1.distance_squared(p).total_cmp(&b.1.distance_squared(p))).map_or(0, |q| q.0);
@@ -128,6 +138,8 @@ impl Plan {
 }
 /// From one rack on the rail to the next, metres; and how far under the rail the soles are of whoever stands in one.
 pub const PITCH: f32 = 3.9;
+/// And from one load to the next on the loops.
+pub const LOAD: f32 = 2.7;
 pub const HANGS: f32 = 3.05;
 
 fn v(x: f32, y: f32, z: f32) -> Vec3 {
@@ -155,8 +167,13 @@ const COURSE: [[f32; 3]; 32] = [
     [28.6, -28.6, 76.6], [28.6, -28.6, 70.0], [28.6, -28.6, 58.0], [28.6, -28.6, 32.0], [28.6, -28.6, 20.0], [28.6, -28.6, 13.4], [30.4, -28.6, 10.3], [35.0, -28.1, 10.2], [38.0, -25.6, 16.0], [38.4, -21.2, 27.0], [38.4, -20.6, 34.0], [38.4, -20.6, 52.0], [40.6, -20.6, 57.6], [44.6, -20.6, 59.0],
     [51.4, -20.6, 59.0], [55.4, -20.6, 57.6], [57.6, -20.6, 52.0], [57.6, -20.6, 34.0], [57.6, -21.2, 27.0], [58.0, -25.6, 16.0], [61.0, -28.1, 10.2], [65.6, -28.6, 10.3], [67.4, -28.6, 13.4], [67.4, -28.6, 20.0], [67.4, -28.6, 32.0], [67.4, -28.6, 58.0], [67.4, -28.6, 70.0], [67.4, -28.6, 76.6], [64.6, -28.6, 79.6], [58.0, -28.6, 79.8], [38.0, -28.6, 79.8], [31.4, -28.6, 79.6],
 ];
-fn course() -> (Vec<Vec3>, f32) {
-    let p: Vec<Vec3> = COURSE.iter().map(|q| Vec3::from(*q)).collect();
+/// The two loops that parts go round on: along the back of the bays, up through the floor at the end, back through the lofts over them, and down again.
+const LOOPS: [[[f32; 3]; 14]; 2] = [
+    [[11.5, -28.6, 75.0], [11.5, -28.6, 58.0], [11.5, -28.6, 32.0], [11.5, -28.6, 13.6], [11.7, -28.0, 11.4], [12.2, -24.6, 10.2], [12.6, -21.2, 11.6], [12.6, -20.6, 14.4], [12.6, -20.6, 32.0], [12.6, -20.6, 58.0], [12.6, -20.6, 74.6], [12.4, -21.2, 77.4], [12.0, -24.6, 78.8], [11.7, -28.0, 77.6]],
+    [[85.6, -28.6, 75.0], [85.6, -28.6, 58.0], [85.6, -28.6, 32.0], [85.6, -28.6, 13.6], [85.2, -28.0, 11.4], [83.0, -24.6, 10.2], [80.5, -21.2, 11.6], [80.0, -20.6, 14.4], [80.0, -20.6, 32.0], [80.0, -20.6, 58.0], [80.0, -20.6, 74.6], [80.5, -21.2, 77.4], [83.0, -24.6, 78.8], [85.2, -28.0, 77.6]],
+];
+fn course(way: &[[f32; 3]]) -> (Vec<Vec3>, f32) {
+    let p: Vec<Vec3> = way.iter().map(|q| Vec3::from(*q)).collect();
     let n = p.len();
     let mut fine = vec![];
     for i in 0..n {
@@ -281,7 +298,8 @@ fn put_down() -> Plan {
     for i in 0..8 { w.push(at(v(82.0 + (i % 4) as f32 * 1.75, feet(LOFT) + 0.35, if i < 4 { 55.4 } else { 64.4 }), if i < 4 { PI } else { 0.0 })); }
     seats.push((Form::Jarred, w));
 
-    let (round, long) = course();
+    let (round, long) = course(&COURSE);
+    let loops = [course(&LOOPS[0]), course(&LOOPS[1])];
     // ---- where on the rail each of them takes people off it
     for s in works.iter_mut().filter(|s| score::railed(s.what)) {
         let p = s.room().transform_point3(score::hook(s.what)) + Vec3::Y * HANGS;
@@ -299,7 +317,7 @@ fn put_down() -> Plan {
     for side in 0..2 { for z in [22.5f32, 37.5, 52.5] { idols.push((v(if side == 0 { 35.3 } else { 60.7 }, feet(NAVE), z), out_of(side))); } }
     for x in [41.2f32, 54.8] { idols.push((v(x, feet(NAVE), 57.0), 0.0)); }
     for x in [40.0f32, 56.0] { idols.push((v(x, feet(NAVE), 10.0), PI)); }
-    Plan { works, seats, round, long, store, gems, niches, posts, idols }
+    Plan { works, seats, round, long, loops, store, gems, niches, posts, idols }
 }
 /// All of that, once for every nest there is.
 pub fn plan() -> &'static Plan {

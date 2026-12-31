@@ -152,7 +152,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     // a display stand (`stand`): its dials, whoever one has with one into it, and whoever is in it out of it
     Adjust, Exhibit, LetDown,
     // in a nest (`nest::touch`): a machine, a cage from outside and from inside, somebody who is a door, somebody who is held
-    Stop, Start, Catch, Reach, Ask, Force, Undo, Cut }
+    Stop, Start, Catch, Reach, Ask, Force, Undo, Cut,
+    /// somebody who may not be who he says he is: at his face, and then with one's hand (`nest::tells`)
+    Watch, Unmask }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -176,7 +178,7 @@ impl Verb {
             Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
             Verb::Patch => "Stop the leaks",
             Verb::Way => "Ask the way", Verb::Print => "Have a page of it", Verb::Tap => "Tap on the glass",
-            Verb::Levers => "Stand to the levers", Verb::Cling => "Hold on to it", Verb::Adjust => "Settings", Verb::Exhibit => "Put them in the field", Verb::LetDown => "Let them down", Verb::Stop => "Stop it", Verb::Start => "Set it going", Verb::Catch => "Lift the catch", Verb::Reach => "Reach round for the catch", Verb::Ask => "Ask her to open", Verb::Force => "Push", Verb::Undo => "Get her out", Verb::Cut => "Tear the lead off her",
+            Verb::Levers => "Stand to the levers", Verb::Cling => "Hold on to it", Verb::Adjust => "Settings", Verb::Exhibit => "Put them in the field", Verb::LetDown => "Let them down", Verb::Stop => "Stop it", Verb::Start => "Set it going", Verb::Catch => "Lift the catch", Verb::Reach => "Reach round for the catch", Verb::Ask => "Ask her to open", Verb::Force => "Push", Verb::Undo => "Get her out", Verb::Cut => "Tear the lead off her", Verb::Watch => "Look at him closely", Verb::Unmask => "Take hold of his face",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -519,6 +521,10 @@ impl Stage {
                     }
                     v.push(Verb::Comfort);
                     v.push(Verb::Shove);
+                    // (whoever has heard what goes about with a man's face on looks at strangers otherwise)
+                    if q.male && !q.made() && q.adult(&self.soc.clock) && self.has_heard_of_them() && (q.role == Role::Wanderer || self.soc.doubt(PLAYER, *id) > 0.0) {
+                        v.push(if self.soc.doubt(PLAYER, *id) >= 0.99 { Verb::Unmask } else { Verb::Watch });
+                    }
                     if self.soc.p(PLAYER).bag.count(CUFFS) + self.soc.p(PLAYER).bag.count(ROPE_COIL) > 0 && matches!(kin, React::Yield { .. }) {
                         v.push(Verb::Bind);
                     }
@@ -1373,6 +1379,15 @@ impl Stage {
         match v {
             Verb::Talk => Then::OpenTalk(id),
             Verb::Undo | Verb::Cut => self.gets_her_out(id),
+            Verb::Watch => {
+                let v = self.looks_closely_at(id);
+                self.mail.push((id, Msg::Say { from: PLAYER, topic: super::talk::Topic::Stare, secs: 1.0 }));
+                Then::Say(if v.is_empty() { "He blinks, he breathes, and he goes red. There is nothing the matter with him but the way you look at him.".into() } else { v[self.rng.below(v.len())].to_string() })
+            }
+            Verb::Unmask => {
+                let given = self.soc.p(id).given.clone();
+                if self.drops_his_face(id) { Then::Say("There is an edge. You get your nails under it, and pull.".into()) } else { Then::Say(format!("It is {given}'s own.")) }
+            }
             Verb::LetDown => match self.soc.p(id).fast {
                 Some(super::fast::By::Stand(prop)) => { self.down_from_the_stand(prop, PLAYER); Then::Nothing }
                 _ => Then::Nothing,
@@ -1459,6 +1474,12 @@ impl Stage {
                 Then::Say(format!("{} is free, and staying close to you.", self.soc.p(id).given))
             }
             Verb::Comfort if self.soc.live_wire(id) => Then::Say(self.takes_hold(PLAYER, id)),
+            Verb::Comfort if self.soc.p(id).masked() => {
+                // (one lays a hand on his shoulder, and takes it away again)
+                self.heard_of_nests = true;
+                if let Some(m) = self.soc.p_mut(id).cuckoo.as_mut().and_then(|c| c.mask.as_mut()) { *m.doubts.entry(PLAYER).or_insert(0.0) += 0.5; }
+                Then::Say("Through his coat he is as cold as a pump handle.".into())
+            }
             Verb::Comfort => {
                 self.mail.push((id, Msg::Felt(Felt { part: Part::UpArmR, by: PLAYER, force: 0.2, t: 0.0, kind: Feel::Pat })));
                 let like = self.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.like);

@@ -398,6 +398,11 @@ fn straits(st: &Stage, id: Id, out: &mut Brief) {
     let q = s.p(id);
     let now = s.clock.t;
     let mut o = String::new();
+    if let Some(t) = crate::life::nest::words::what_it_is(s, id) { o += &t; }
+    if let Some(t) = s.was_in_a_nest(id).filter(|_| q.fast.is_none() && !q.hatched()) {
+        let days = ((now - t) / crate::time::DAY).max(0.0) as i32;
+        o += &format!("\nSome {} ago you were carried off by things that wear men's faces, and kept under the ground, and you got out of it. You do not talk of it easily. You know what to look for: no breath in the cold, no blinking, a cold hand.", if days < 2 { "day".to_string() } else { format!("{days} days") });
+    }
     if let Some(p) = q.plight.as_ref().filter(|p| p.sure > 0.25) {
         let why: Vec<String> = p.signs.iter().filter(|x| x.1 > 0.15).take(5).map(|x| x.0.text().to_string()).collect();
         let by = if p.by > 0 { format!(" You believe {} is behind it.", called(s, id, p.by)) } else { String::new() };
