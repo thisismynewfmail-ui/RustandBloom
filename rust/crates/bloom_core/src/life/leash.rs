@@ -88,16 +88,11 @@ pub struct Tether {
 impl Live {
     /// The middle of the neck, for something that goes round it.
     pub fn neck(&self) -> Vec3 {
-        let h = match self.stance {
-            Stance::Sit => self.seat + self.tall * 0.30,
-            Stance::Floor => self.tall * 0.32,
-            Stance::Kneel => self.tall * 0.55,
-            Stance::Crouch => self.tall * 0.60,
-            Stance::Crawl => self.tall * 0.36,
-            Stance::Lie | Stance::Side | Stance::Down => self.seat + 0.16,
-            _ => self.tall * 0.80,
-        };
-        self.pos + Vec3::Y * h
+        if matches!(self.stance, Stance::Lie | Stance::Side | Stance::Down) || self.lay.is_some() {
+            return self.pos + Vec3::Y * (self.seat + 0.16);
+        }
+        let under = match self.stance { Stance::Crouch => 0.10, Stance::Crawl => 0.06, _ => 0.13 } * self.level.neck / 0.13;
+        self.eye() - Vec3::Y * self.tall * under
     }
 }
 

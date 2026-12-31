@@ -30,6 +30,7 @@ pub fn dress(k: &mut Maker, s: &Shape) {
     let long = top.is_some_and(|g| g.def().cut.skirt > 13.0);
     // (nobody sees one skirt under another that is longer)
     if let Some(g) = low.filter(|g| !(long && g.def().cut.skirt > 0.0)) { bottom(k, s, g, custom(g, own), shoes, top); }
+    k.slim = false;
     if let Some(g) = shoes { on_feet(k, g, custom(g, own)); }
     if let Some(g) = top { over(k, s, g, custom(g, own), low, coat); }
     if let Some(g) = coat { jacket(k, s, g, custom(g, own)); }
@@ -93,6 +94,7 @@ fn bottom(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom, shoes: Option<&G
     k.head.stands = k.head.stands.max(e);
     let metal = metal(c);
     if q.skirt > 0.0 {
+        k.slim = false;
         hoop(k, On::Trunk, high, high + 0.8, &|_| e + 0.12, lo, BAND);
         if s.hakama {
             for r in [6.9, 7.9] { hoop(k, On::Trunk, r, r + 0.4, &|_| e + 0.24, lo, BAND); }
@@ -178,7 +180,8 @@ fn bottom(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom, shoes: Option<&G
 fn hang(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom, body: &Cloth, at: f32, open: f32) {
     let d = g.def();
     let (s, q) = (sewn(d), d.cut);
-    let long = q.skirt * crate::body::drape::row(shape) / k.st.k;
+    let len = Drape::long(shape, q.hem.min(14.0), q.skirt);
+    let long = len * crate::body::drape::row(shape) / k.st.k;
     let h = (long.round().clamp(2.0, 18.0) * U as f32) as i32;
     let cp = super::skin::cloth(g, Way { span: [48.0, h as f32], hem: Some(h as f32), loose: 0.9, low: 10.0, weave: super::skin::weave(d.fabric), ..Way::default() });
     let (folds, deep) = s.fall.folds();
@@ -196,8 +199,8 @@ fn hang(k: &mut Maker, shape: &Shape, g: &Garment, c: Custom, body: &Cloth, at: 
         if s.tabard && t.side.flat() && m < 4.7 { return Some(if m > 3.7 || low == 1 { second(&cp) } else { ramp(second(&cp), -0.12) }); }
         Some(col)
     };
-    let cut = Drape { from: q.hem.min(14.0), len: q.skirt, flare: q.flare, ..Drape::default() };
-    skirt(k, shape, &Skirt { slot: g.slot(), cut, g: at, folds, deep, open, paint: &paint });
+    let cut = Drape { from: q.hem.min(14.0), len, flare: q.flare, ..Drape::default() };
+    skirt(k, shape, &Skirt { slot: g.slot(), cut, rows: q.skirt, g: at, folds, deep, open, paint: &paint });
     let _ = body;
 }
 
@@ -266,6 +269,9 @@ fn on_feet(k: &mut Maker, g: &Garment, c: Custom) {
         if matches!(st, Shoe::Loafer | Shoe::Flat) { let f = swatch(k, if st == Shoe::Flat { cp.second } else { ramp(cp.base, 0.25) }, 0.25); k.piece(J::Toe(i), Vec3::new(0.0, q.low + 0.25, -0.35), Vec3::new(w * 0.62, 0.22, 0.6), &f, Set::default()); }
     }
     if matches!(st, Shoe::Flat | Shoe::Loafer | Shoe::Heel) { if let Some(t) = on_shoe(c, d, g.seed).filter(|_| !small(k)) { trim::shoe(k, t, grow); } return; }
+    // (a tongue, so that nobody sees a sock when a foot is stretched)
+    let f = swatch(k, ramp(cp.base, -0.12), 0.1);
+    for i in 0..2 { k.piece(J::Ankle(i), Vec3::new(0.0, q.high + 0.42, -k.m().ankle_w * 0.12), Vec3::new(q.wide * 0.96, 1.5, k.m().ankle_w * 0.92), &f, Set { rot: [-0.12, 0.0, 0.0], ..Set::default() }); }
     // the shaft
     let first = if boot { leg_row(d.cut.legs).clamp(6.2, 9.8) } else { 10.4 };
     let gs = if boot { 0.27 } else { 0.2 };

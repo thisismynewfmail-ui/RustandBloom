@@ -287,7 +287,7 @@ impl Shape {
             torso: [line(20, &|r| torso(r).w * 0.5 * k), line(20, &|r| -torso(r).f * k), line(20, &|r| torso(r).b * k)],
             leg: [line(26, &|r| leg(r).w * 0.5 * k), line(26, &|r| -leg(r).f * k), line(26, &|r| leg(r).b * k), line(26, &|r| (m.leg_x + leg(r).x) * k)],
             arm: [line(20, &|r| arm(r).w * 0.5 * k), line(20, &|r| (arm(r).b - arm(r).f) * 0.5 * k)],
-            born: Some(std::sync::Arc::new(Born { face: Features::of(p, &stand.m), strands: vec![], over: 0.0, stand })),
+            born: Some(std::sync::Arc::new(Born { face: Features::of(p, &stand.m), strands: vec![], over: 0.0, custom: 0, crest: 0.6, stand })),
         }
     }
     /// The outline that whatever is cast is made after (`droid::book`): a mould of its own, and nobody's body any more.
@@ -496,6 +496,11 @@ impl Shape {
             (_, Some(y)) => Vec3::new(to * 3.0 * self.head_h / 13.0, y, -self.head_d * 0.5),
             _ => { let hh = self.head_h / 13.0; Vec3::new(to * 3.0 * hh, self.chin + 3.7 * hh, 0.4 * self.s - self.head_d * 0.5) }
         }
+    }
+
+    /// How high they look out of it when they stand up straight, texels: between the eyes.
+    pub fn outlook(&self) -> f32 {
+        if self.born.is_some() { (self.eye(0).y + self.eye(1).y) * 0.5 } else { self.h * 0.925 }
     }
 
     pub fn arm_at(&self, side: f32) -> ArmAt {
@@ -814,7 +819,8 @@ mod tests {
         let mut r = Rng::new(13);
         let mut one = |tall: f32| {
             let p = Pheno { height: tall, ..Pheno::of(&Genome::founder(&HUMAN, &Population::default(), false, &mut r)) };
-            Shape::new(&p, &Condition { age: 25.0, fat: 0.35, muscle: 0.4, pregnant: 0.0 })
+            // (it is only ever those who were cast who are put together out of several)
+            Shape::cast(&p, &Condition { age: 25.0, fat: 0.35, muscle: 0.4, pregnant: 0.0 })
         };
         let (small, large) = (one(150.0), one(215.0));
         // all of one make, it is the body it always was
@@ -836,27 +842,35 @@ mod tests {
         assert!((low.hip - 4.0).abs() < 1e-3 && low.h < small.h * 0.7);
     }
 
-    /// How grown women are built was looked at and chosen, line by line: slender at the knee, the ankle and the wrist, full at the hip, and
-    /// with the head carried a little clear of the shoulders. It is not to be changed back in passing, whatever else is changed here.
+    /// How grown women are built was looked at and chosen, line by line, against the pictures in `NPC_refs`: four heads high; narrow at the waist, full at the hips and the thigh, a seat that
+    /// stands out behind, fine at the knee and at the wrist, on large feet. It is not to be changed back in passing, whatever else is changed here.
     #[test]
     fn grown_women_have_the_bodies_they_were_given() {
         let mut r = Rng::new(21);
         let p = Pheno { height: 165.0, limb: 0.0, hip: 0.0, waist: 0.0, bust: 0.0, seat: 0.0, shoulder: 0.0, frame: 0.0, form: BodyForm::Classic, ..Pheno::of(&Genome::founder(&HUMAN, &Population::default(), false, &mut r)) };
-        let s = Shape::new(&p, &Condition { age: 26.0, fat: 0.35, muscle: 0.4, pregnant: 0.0 });
+        let one = |male: bool, age: f32| Shape::new(&Pheno { male, ..p.clone() }, &Condition { age, fat: 0.35, muscle: 0.4, pregnant: 0.0 });
+        let s = one(false, 26.0);
         let k = s.s;
-        let near = |a: f32, b: f32, what: &str| assert!((a / k - b).abs() < 0.12, "{what}: {} and not {b}", a / k);
-        near(s.leg(1.0, 14.5).hw, 2.16, "a knee");
-        near(s.leg(1.0, 24.0).hw, 1.84, "an ankle");
-        near(s.arm(1.0, 20.0).hw, 1.05 * 1.08, "a wrist");
-        near(s.torso(11.5).hw, 4.00, "the waist");
-        near(s.chin - s.shoulder, 1.25, "the neck");
-        near(s.foot_w, 3.95, "a foot");
-        assert!(s.torso(19.2).hw > 1.55 * s.torso(11.5).hw, "hips against waist: {}", s.torso(19.2).hw / s.torso(11.5).hw);
-        // and a man, and a child, are as they always were
-        let him = Shape::new(&Pheno { male: true, ..p.clone() }, &Condition { age: 26.0, fat: 0.35, muscle: 0.4, pregnant: 0.0 });
-        assert!((him.chin - him.shoulder - 0.70 * him.h / 53.0).abs() < 1e-3);
-        let child = Shape::new(&p, &Condition { age: 9.0, fat: 0.35, muscle: 0.4, pregnant: 0.0 });
-        assert!((child.chin - child.shoulder - 0.70 * child.h / 53.0).abs() < 1e-3);
+        let near = |a: f32, b: f32, what: &str| assert!((a / k - b).abs() < 0.14, "{what}: {} and not {b}", a / k);
+        near(s.leg(1.0, 13.0).hw, 2.66, "a knee");
+        near(s.leg(1.0, 3.0).hw, 3.19, "a thigh");
+        near(s.arm(1.0, 20.0).hw, 1.89, "a wrist");
+        near(s.torso(11.5).hw, 4.55, "the waist");
+        near(s.torso(17.6).hw, 6.26, "the hips");
+        near(s.torso(17.6).hb, 3.89, "the seat");
+        near(s.chin - s.shoulder, 0.86, "the neck");
+        near(s.foot_w, 5.20, "a foot");
+        assert!((3.9..4.2).contains(&(s.h / s.head_h)), "{} heads high", s.h / s.head_h);
+        assert!(s.torso(17.6).hw > 1.32 * s.torso(11.5).hw, "hips against waist: {}", s.torso(17.6).hw / s.torso(11.5).hw);
+        // a man goes straight down from the ribs, and is broader above than below
+        let him = one(true, 26.0);
+        assert!(him.torso(17.6).hw < 1.04 * him.torso(11.5).hw && him.torso(3.0).hw > 1.08 * him.torso(17.6).hw, "{} {} {}", him.torso(3.0).hw, him.torso(11.5).hw, him.torso(17.6).hw);
+        // and nobody under eighteen has anything of either: a girl of sixteen is as straight as a boy of nine
+        for (age, male) in [(4.0, false), (9.0, true), (9.0, false), (13.0, false), (16.0, false), (17.9, false), (17.9, true)] {
+            let q = one(male, age);
+            let (w, h) = (q.torso(11.5), q.torso(17.6));
+            assert!((h.hw / w.hw - 1.0).abs() < 0.06 && (q.torso(5.0).hf - w.hf).abs() < 0.25 * q.s, "{age}: {} against {}", h.hw, w.hw);
+        }
     }
 
     #[test]

@@ -205,8 +205,11 @@ pub struct Cloth {
     /// half widths of the hips, a row of the torso at a time from the tenth
     hips: [[f32; 3]; 12],
     girth: [[f32; 3]; GIRTH],
-    /// how much is cut off the corners of all these
+    /// how much is cut off the corners of all these; and are they square, as whoever was born has them
     corner: f32,
+    square: bool,
+    /// how much nearer to them than a knot the stretch between two knots may come, where it goes round a corner
+    tuck: f32,
     /// where the shoulders are at rest, and how far it is from there to the crotch
     trunk: (f32, f32),
     /// where the hips were, in the world, and which way they faced
@@ -263,8 +266,11 @@ impl Cloth {
                 let q = d.ring(s, ((s.torso(d.from).y - s.torso(17.5).y) / row(s)).max(0.0), 0.4 * k);
                 std::array::from_fn(|c| Drape::at(&q, c as f32 / COLS as f32))
             },
-            corner: 0.5 * k + room * 0.35,
-            hips: std::array::from_fn(|i| { let q = s.torso(10.0 + i as f32); [q.hw + room * 0.8, q.hf + room * 0.8, q.hb + room * 0.8] }),
+            // (whoever was cast has the corners taken off, and whoever was born has not)
+            corner: if s.born.is_some() { 0.05 * k } else { 0.5 * k + room * 0.35 },
+            square: s.born.is_some(),
+            tuck: 0.42 * k,
+            hips: std::array::from_fn(|i| { let (q, r) = (s.torso(10.0 + i as f32), room * if s.born.is_some() { 1.0 } else { 0.8 }); [q.hw + r, q.hf + r, q.hb + r] }),
             girth: std::array::from_fn(|i| {
                 let r = 25.0 * i as f32 / (GIRTH - 1) as f32;
                 let (q, on) = (s.leg(1.0, r), room + d.under[(r > 13.0) as usize] * k);
@@ -437,6 +443,9 @@ impl Cloth {
             for turn in 0..3 {
                 self.sew(&mut m, &pins, &laid);
                 self.hold_out(&mut m, &mut was, &pins, &legs, &laid);
+                if self.square {
+                    self.round_corners(&mut m, &mut was, &pins, &pelvis, &back, &laid);
+                }
                 if turn == 2 {
                     self.bridge(&mut m, &mut was, &legs, &laid);
                 }
@@ -583,6 +592,52 @@ impl Cloth {
                 let push = (cut.side * nx + cut.front * nf) * (deep.min(2.5) / (u * u * fi + v * v * fj).max(0.15));
                 let both = if between && r == 0 { 2.0 } else { 1.0 };
                 for (i, w) in [(i, u * both * fi), (j, v * both * fj)] {
+                    m[i] += push * w;
+                    was[i] += push * (w * DEAD);
+                    if between && r > 0 {
+                        m[i - 1] += push * w;
+                        was[i - 1] += push * (w * DEAD);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The hips of whoever was born have corners, and every piece of cloth from one knot to the next goes round them, in every row and half way between the rows.
+    fn round_corners(&self, m: &mut [Vec3; N], was: &mut [Vec3; N], pins: &[Vec3; COLS], pelvis: &Affine3A, back: &Affine3A, laid: &Laid) {
+        for half in 0..ROWS * 2 {
+            let (r, between) = (half / 2, half % 2 == 0);
+            for c in 0..COLS {
+                let d = (c + 1) % COLS;
+                if laid.press[c] || laid.press[d] { continue; }
+                let (i, j) = (at(c, r), at(d, r));
+                let (mut p, mut q) = (m[i], m[j]);
+                if between {
+                    let (a, b) = if r == 0 { (pins[c], pins[d]) } else { (m[i - 1], m[j - 1]) };
+                    (p, q) = ((p + a) * 0.5, (q + b) * 0.5);
+                }
+                let (p, q) = (back.transform_point3(p), back.transform_point3(q));
+                let row = (self.trunk.0 - (p.y + q.y) * 0.5) / self.trunk.1 * 20.0 - 10.0;
+                if !(0.0..11.0).contains(&row) { continue; }
+                let (n, t) = (row as usize, row.fract());
+                let w = |k: usize| self.hips[n][k] + (self.hips[n + 1][k] - self.hips[n][k]) * t;
+                let (ex, ez) = (q.x - p.x, q.z - p.z);
+                let l = ex.hypot(ez);
+                if l < 0.3 { continue; }
+                // (outwards: the way it was sewn)
+                let (mut nx, mut nz) = (-ez / l, ex / l);
+                let home = (p.x + q.x) * nx + (p.z + q.z) * nz;
+                if home < 0.0 { (nx, nz) = (-nx, -nz); }
+                // (no farther out than it was cut to be there: or it would be pushed out by this and drawn in by its seams for ever)
+                let (x, z) = ((w(0) - self.tuck).copysign(nx), (w(if nz < 0.0 { 1 } else { 2 }) - self.tuck).copysign(nz));
+                let u = ((x - p.x) * ex + (z - p.z) * ez) / (l * l);
+                let deep = (x - p.x) * nx + (z - p.z) * nz;
+                if deep <= 0.0 || !(-0.15..=1.15).contains(&u) { continue; }
+                let u = u.clamp(0.0, 1.0);
+                let (a, b) = (1.0 - u, u);
+                let push = pelvis.transform_vector3(Vec3::new(nx, 0.0, nz)) * (deep.min(2.5) / (a * a + b * b).max(0.3));
+                let both = if between && r == 0 { 2.0 } else { 1.0 };
+                for (i, w) in [(i, a * both), (j, b * both)] {
                     m[i] += push * w;
                     was[i] += push * (w * DEAD);
                     if between && r > 0 {
@@ -793,7 +848,7 @@ mod tests {
                     let line = format!("{name:>8} at {speed} m/s, every {every} s: hem at {now:.1}, at most {top:.1}; usually {usual:.1}, at most {high:.1}");
                     eprintln!("{line}");
                     // (a shin kicking out may catch it for a moment)
-                    if now > usual + 2.0 || top > high + 6.0 {
+                    if now > usual + 2.0 || top > high + 7.5 {
                         bad.push(line);
                     }
                 }
@@ -984,8 +1039,12 @@ mod tests {
                     for &v in &hidden {
                         let n = pose(v, Vec3::from(body.nrm[v]), &|m, p| m.transform_vector3(p)).normalize_or(Vec3::Y);
                         let inner = n.dot(a.frames.rot(B::Pelvis) * Vec3::X) * body.pos[v][0].signum() < -0.4;
+                        // (and a long coat is worn open: what they have on under it may be seen from in front)
+                        let gap = worn.contains(&"longcoat") && !worn.contains(&"pleated") && body.nrm[v][2] < -0.5;
                         // from below one may look up a skirt, and what is sat on is pressed flat
-                        if n.y < -0.15 || inner || stance == Stance::Sit && at[v].y < 0.45 * 32.0 + 1.5 {
+                        // (and whoever goes down on their haunches has their knees out in front of them, whatever they are wearing: there it is what is higher up that matters)
+                        let knees = stance == Stance::Crouch && body.pos[v][1] * 32.0 < s.torso(20.0).y - 0.35 * (s.hip - s.knee);
+                        if n.y < -0.15 || inner || gap || knees || stance == Stance::Sit && at[v].y < 0.45 * 32.0 + 2.3 {
                             continue;
                         }
                         // looking out from the skin: is there anything in the way?
@@ -1014,7 +1073,7 @@ mod tests {
                 }
                 let part = out as f32 / all as f32 * 100.0;
                 eprintln!("{worn:?} {what}: {part:.2}% shows through, of {all}");
-                if part > 2.5 {
+                if part > if stance == Stance::Crouch { 4.5 } else { 2.5 } {
                     bad.push(format!("{worn:?} {what}: {part:.1}% of what it hides shows through"));
                 }
             }

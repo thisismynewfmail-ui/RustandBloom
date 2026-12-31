@@ -1327,7 +1327,7 @@ mod tests {
                 let mut a = st.live[k].take().expect("on the stage");
                 (a.pos, a.say) = (at + Vec3::new(3.0, 0.0, 0.0), None);
                 a.gaped.clear();
-                let s = Shade { id: *one, pos: at, vel: Vec3::ZERO, yaw: 0.0, eye: at + Vec3::Y * 1.5, tall: 1.7, stance: Default::default(), drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, worn: w, foe: 0, down: false, lit: 1.0, kind: Being::Person, wide: 0.3, arm: None, head: false, kept: false, made: None };
+                let s = Shade { id: *one, pos: at, vel: Vec3::ZERO, yaw: 0.0, eye: at + Vec3::Y * 1.5, tall: 1.7, brow: 0.88, stance: Default::default(), drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, worn: w, foe: 0, down: false, lit: 1.0, kind: Being::Person, wide: 0.3, arm: None, head: false, kept: false, made: None };
                 said += st.raised_brow(&mut a, &s, asks) as usize;
                 looked += (a.focus.who == *one) as usize;
                 assert!(!st.raised_brow(&mut a, &s, asks), "once is enough");

@@ -2345,6 +2345,7 @@ impl Society {
             Deed::Nightmare if !m.note.is_empty() => format!("{x} dreamt of {}", super::say::with_kind(self, who, &m.note).unwrap_or(m.note.clone())),
             Deed::Built => format!("{} has been finished in {place}", m.note),
             Deed::Seized if self.p(m.to).made() => format!("{x} held {y} captive in {place}"),
+            Deed::Crowded => format!("{x} would not leave {y} be, and in the middle of {place}"),
             Deed::Exposed => format!("{x} was seen about {place} in {}", if m.note.is_empty() { "a state" } else { &m.note }),
             Deed::Posed => format!("{x} went about {place} in somebody else's uniform"),
             Deed::Wonder => m.note.clone(),

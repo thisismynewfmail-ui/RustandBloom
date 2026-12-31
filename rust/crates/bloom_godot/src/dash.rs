@@ -134,7 +134,7 @@ impl BloomWorld {
         let v: Vec<_> = st.faces(far).into_iter().take(28).filter_map(|f| {
             // (whoever is only a head has it where that lies; and one need not be told the name of whoever one has in one's hands)
             let a = st.get(f.id).filter(|a| Some(a.id) != self.play.palms.id)?;
-            Some((a.lie.map_or(a.pos + glam::Vec3::Y * a.tall * 0.92, |l| l.transform_point3(glam::Vec3::Y * 0.2)), f))
+            Some((a.lie.map_or(a.eye(), |l| l.transform_point3(glam::Vec3::Y * 0.2)), f))
         }).collect();
         drop(st);
         let store = t.bind().store.clone();

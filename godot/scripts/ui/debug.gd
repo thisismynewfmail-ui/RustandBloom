@@ -370,7 +370,10 @@ func _plans(r: Rect2) -> void:
 	for s in _d.get("felt", []):
 		if y > q.end.y:
 			break
-		_say(Vector2(x, y), "felt a %s on the %s" % [String(s["kind"]).to_lower(), s["part"]], 14, UI.ROSE, 0, q.size.x)
+		var much := float(s.get("minds", 0.0))
+		_say(Vector2(x, y), "felt a %s" % s.get("who", "touch"), 14, UI.ROSE if much > 0.1 else UI.TEXT, 0, q.size.x - 120)
+		draw_rect(Rect2(q.end.x - 110, y - 10, 110, 10), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(q.end.x - 110, y - 10, 110 * clampf(much, 0, 1), 10), Color(UI.ROSE, 0.75))
 		y += 17
 
 

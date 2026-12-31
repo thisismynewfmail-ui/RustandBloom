@@ -78,6 +78,10 @@ impl Default for Set<'_> {
 }
 
 pub struct Maker<'a> {
+    /// what hangs over their legs hides what is under it from so high up, and so far down, texels: there they are a little slimmer than they are, and nothing comes through it. (While `slim` says
+    /// so: what hangs there is not under itself)
+    pub hides: Option<(f32, f32)>,
+    pub slim: bool,
     pub look: &'a PersonLook,
     pub st: Stand,
     pub r: Rings,
@@ -118,7 +122,7 @@ impl<'a> Maker<'a> {
         let mut gone = [false; crate::body::skeleton::NB];
         if !look.severed.is_empty() { for (i, g) in gone.iter_mut().enumerate() { let b = B::from_index(i); *g = look.severed.iter().any(|c| descends(b, *c)); } }
         Maker {
-            look, r, s: Sheet::new(st.m.form.slim()), st, b: Builder::default(), f: Builder::default(), strands: vec![], links: vec![], row: Row::default(), dice: Rng::new(look.seed ^ 0xF01C), seed: (look.seed % 99_991) as i32 + 7,
+            hides: None, slim: true, look, r, s: Sheet::new(st.m.form.slim()), st, b: Builder::default(), f: Builder::default(), strands: vec![], links: vec![], row: Row::default(), dice: Rng::new(look.seed ^ 0xF01C), seed: (look.seed % 99_991) as i32 + 7,
             skin, warm: mix(skin, tint(228.0, 108.0, 104.0), 0.27), rose: mix(ramp(skin, -0.22), tint(206.0, 118.0, 124.0), 0.3), gone, head: Default::default(), strips: Default::default(), tiles: 0,
         }
     }
@@ -160,7 +164,15 @@ impl<'a> Maker<'a> {
     }
 
     fn corner(&self, p: Vec3, uv: Vec2, w: W, sh: f32) -> V {
-        V { p: p * self.st.k, uv, w, c: light(sh) }
+        let mut p = p * self.st.k;
+        if let Some((top, len)) = self.hides.filter(|_| self.slim) {
+            let t = (top - p.y) / len.max(0.1);
+            let hid = ((t - 0.03) / 0.08).clamp(0.0, 1.0) * ((0.80 - t) / 0.18).clamp(0.0, 1.0);
+            // (a hand beside the hips is not under anything)
+            let legs = [B::Pelvis, B::ThighL, B::ThighR, B::ShinL, B::ShinR].map(|b| b as u8);
+            if hid > 0.0 && w.0.iter().all(|(b, n)| *n <= 0.0 || legs.contains(b)) { (p.x, p.z) = (p.x * (1.0 - 0.085 * hid), p.z * (1.0 - 0.085 * hid)); }
+        }
+        V { p, uv, w, c: light(sh) }
     }
     /// Has what this follows been taken off them?
     fn lost(&self, ws: &[W; 4]) -> bool {

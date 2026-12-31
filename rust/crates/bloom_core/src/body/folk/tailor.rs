@@ -74,7 +74,7 @@ pub fn shell(k: &mut Maker, slot: Slot, p: On, b: &Bolt, r0: f32, r1: f32, grow:
     let at = b.r0;
     let rings: Vec<Ring> = prof.span(r0, r1).into_iter().map(|q| Ring { r: q.r - at, ..q }).collect();
     let ao = o.ao.map(|f| move |s: Side, q: &Ring| f(s, q.r + at));
-    k.loft(&Loft { top: o.top, bottom: o.bottom, skip: o.skip, sh: o.sh, grow: Some(&|q, _| grow(q.r + at)), ao: ao.as_ref().map(|f| f as &dyn Fn(Side, &Ring) -> f32), ..Loft::new(j, &rings, Skin::Plot(b.p, b.over)) });
+    k.loft(&Loft { top: o.top, bottom: o.bottom, skip: o.skip, sh: o.sh, grow: Some(&|q, t| { let g = grow(q.r + at); [g[0], g[1], g[2], g[3] + if o.top && t <= 0.0 { g[0].max(0.0) * 0.6 } else if o.bottom && t >= 1.0 { g[0].max(0.0) * -0.4 } else { 0.0 }] }), ao: ao.as_ref().map(|f| f as &dyn Fn(Side, &Ring) -> f32), ..Loft::new(j, &rings, Skin::Plot(b.p, b.over)) });
     let f = b.p.faces(b.over);
     let side = |s: Side| f[s.i()].filter(|_| !o.skip.contains(&s)).map(|q| [q[0], q[1] + r0 - at, q[2], r1 - r0]);
     k.s.laid.push(Laid { slot, on: p, sides: [side(Side::Right), side(Side::Front), side(Side::Left), side(Side::Back)], rows: [r0, r1] });
@@ -221,6 +221,8 @@ pub fn belt(k: &mut Maker, r0: f32, r1: f32, g: f32, c: Tint, metal: Tint) {
 pub struct Skirt<'a> {
     pub slot: Slot,
     pub cut: Drape,
+    /// how many rows of it there are, as it is cut (`wardrobe::Cut::skirt`): in those a tear in it is written down
+    pub rows: f32,
     /// how far off the body it begins, squares
     pub g: f32,
     pub folds: usize,
@@ -244,17 +246,20 @@ pub fn skirt(k: &mut Maker, s: &Shape, o: &Skirt) {
         let (side, fx, fw) = if x < 8 { (Side::Right, x, 8) } else if x < 24 { (Side::Front, x - 8, 16) } else if x < 32 { (Side::Left, x - 24, 8) } else { (Side::Back, x - 32, 16) };
         (o.paint)(&Tx { sx: x, sy: t.fy, side, fx, fw, fh: h, ..*t }, h)
     });
-    k.s.laid.push(Laid { slot: o.slot, on: On::Skirt, sides: [Some(r), None, None, None], rows: [0.0, cut.len] });
+    k.s.laid.push(Laid { slot: o.slot, on: On::Skirt, sides: [Some(r), None, None, None], rows: [0.0, o.rows] });
     let n = if o.folds > 0 { (o.folds * 2).clamp(12, 24) } else { 16 };
     let m = (long / 2.2).ceil().clamp(2.0, 6.0) as usize;
     let u = U as f32;
     let t = o.g * k0;
     let ring = |i: usize| cut.ring(s, cut.len * i as f32 / m as f32, t);
     let share = |c: usize| (c % n) as f32 / n as f32;
+    // (so far down it is that they end)
+    let hips = ((s.torso(cut.from).y - s.torso(20.0).y) / (cut.len * crate::body::drape::row(s)).max(0.1)).clamp(0.0, 0.7);
     let corner = |q: &crate::body::drape::Ring, i: usize, c: usize| {
         let (f, v) = (share(c), i as f32 / m as f32);
-        // (every other column stands in, and more of that the further down it is)
-        let fold = 1.0 + if o.folds > 0 { (if c % 2 == 1 { -1.0 } else { 1.0 }) * o.deep * (0.25 + 0.75 * v) } else { 0.0 };
+        // (every other column stands in, and more of that the further down it is; but where it lies on the hips none of them does, or they would be through it)
+        let free = ((v - hips) / 0.22).clamp(0.0, 1.0);
+        let fold = 1.0 + if o.folds > 0 { (if c % 2 == 1 { -free } else { 1.25 - 0.25 * free }) * o.deep * (0.25 + 0.75 * v) } else { 0.0 };
         let p = Drape::at(q, f);
         let p = Vec3::new(p.x * fold, p.y, p.z * fold);
         let (seam, mut w) = net.carry(s, f, p.y);

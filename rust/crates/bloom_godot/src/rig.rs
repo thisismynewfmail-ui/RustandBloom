@@ -38,6 +38,8 @@ pub struct NpcRig {
     look: Option<PersonLook>,
     pub pose: Pose,
     pub face: FaceState,
+    /// as it was when it was last painted: the bars over their eyes and their brows, which stand off it, go by that and not by what they feel a moment later
+    drawn: FaceState,
     pub anim: Option<Animator>,
     shadow: Option<godot::classes::geometry_instance_3d::ShadowCastingSetting>,
     /// how high the top of them is when they stand, hat and all, in blocks
@@ -168,6 +170,7 @@ impl NpcRig {
         self.anim = Some(anim);
         self.face_tex = ft;
         self.face_key = self.face.key();
+        self.drawn = self.face;
         self.top = p.body.pos.iter().map(|q| q[1]).fold(0.0, f32::max);
         self.bones = moved(&p);
         self.measure = look.droid.as_ref().map(|f| Measure::of(&p, f));
@@ -327,25 +330,27 @@ impl NpcRig {
     pub fn apply(&mut self) -> bool {
         let Some(p) = &self.person else { return false };
         let Some(skel) = self.skel else { return false };
-        let fr = match &self.anim {
-            Some(a) => a.frames.clone(),
-            None => Frames::solve(&p.rest, &self.pose),
+        let mut painted = false;
+        let key = self.face.key();
+        if key != self.face_key && self.face_due.is_none_or(|t| std::time::Instant::now() >= t) {
+            self.face_due = Some(std::time::Instant::now() + std::time::Duration::from_secs_f32(self.face_pace));
+            self.face_key = key;
+            self.drawn = self.face;
+            if let Some(t) = &mut self.face_tex {
+                t.update(&conv::image(&face::paint(&p.look, &self.face), true));
+                painted = true;
+            }
+        }
+        let fr = match &mut self.anim {
+            Some(a) => { a.features(Some(&self.drawn)); a.frames.clone() }
+            None => { let mut fr = Frames::solve(&p.rest, &self.pose); if let Some(b) = &p.shape.born { bloom_core::body::folk::lift(b, &p.rest, &mut fr, &self.drawn); } fr }
         };
         let fr = self.pressing.as_ref().and_then(|q| q.frames(&fr)).unwrap_or(fr);
         let mut rs = RenderingServer::singleton();
         for i in self.bones.iter().map(|b| *b as usize) {
             rs.skeleton_bone_set_transform(skel, i as i32, conv::xf(&self.moves(&fr, &p.rest, i), 1.0));
         }
-        let key = self.face.key();
-        if key != self.face_key && self.face_due.is_none_or(|t| std::time::Instant::now() >= t) {
-            self.face_due = Some(std::time::Instant::now() + std::time::Duration::from_secs_f32(self.face_pace));
-            self.face_key = key;
-            if let Some(t) = &mut self.face_tex {
-                t.update(&conv::image(&face::paint(&p.look, &self.face), true));
-                return true;
-            }
-        }
-        false
+        painted
     }
 }
 
@@ -405,6 +410,7 @@ impl NpcRig {
         for v in [&mut ph.hip, &mut ph.waist, &mut ph.bust, &mut ph.seat, &mut ph.frame, &mut ph.shoulder, &mut ph.limb, &mut ph.eye_w, &mut ph.eye_h, &mut ph.eye_gap, &mut ph.eye_tilt, &mut ph.jaw, &mut ph.brow] {
             *v = 0.0;
         }
+        (ph.form, ph.more) = (bloom_core::genome::BodyForm::Classic, Default::default());
         ph.height = 165.0;
         ph.skin = 0.45;
         ph.freckle = 0.0;
@@ -437,6 +443,11 @@ impl NpcRig {
         l.outfit = wardrobe::dress(male, age >= 18.0, &[(tag.to_string().as_str(), 1.0)], wealth, r.f32(), 0.3, &mut r);
         l.hair = bloom_core::body::hair::HairStyle::random(male, age, &mut r);
         l.seed = seed as u64;
+        // (the tag of a people is the first word of what it wears)
+        l.outfit.custom = bloom_core::life::folk::CULTURE_TAG.iter().position(|t| *t == tag.to_string()).map_or(0, |i| i as u8 + 1);
+        l.outfit.means = (wealth * 3.4) as u8;
+        let who = bloom_core::body::folk::manner::Who { people: bloom_core::body::folk::cut::Custom::of(l.outfit.custom), male, age, is: &|_| false };
+        l.hair.style = bloom_core::body::folk::manner::style(&l.hair, &ph, &who);
         l.makeup = if male { 0.0 } else { r.f32() * wealth };
         self.set_look(l);
     }

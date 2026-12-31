@@ -734,6 +734,12 @@ impl Stage {
         self.wound_at(who, by, h, side, turn, arm, k, dir);
     }
 
+    /// Where the joints of somebody are, for whatever hits them.
+    pub(super) fn heights(&self, who: Id) -> super::bolts::Heights {
+        let q = self.soc.p(who);
+        super::bolts::Heights::of(&crate::body::shape::Shape::new(&q.nature(), &crate::body::shape::Condition { age: q.age(&self.soc.clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 }))
+    }
+
     /// The same, `turn` of the way round them from the middle of the front.
     #[allow(clippy::too_many_arguments)]
     pub fn wound_at(&mut self, who: Id, by: Id, h: f32, side: f32, turn: f32, arm: &Arm, k: f32, dir: Vec3) {
@@ -742,8 +748,10 @@ impl Stage {
         }
         let Some(s) = self.shade(who).copied() else { return };
         let mut r = self.rng.fork("wound");
-        let part = match &self.soc.p(who).droid { Some(d) => d.part_at(h, side, turn, &mut r), None => part_at(h, side, turn, &mut r) };
-        let at = if s.head { s.eye - dir * 0.12 } else { s.pos + Vec3::Y * (s.eye.y - s.pos.y) / 0.925 * h - dir * 0.2 };
+        // (which height of theirs that is, as a body counts them: `bolts::Heights`)
+        let (on, aside) = if self.soc.p(who).made() { (h, side) } else { self.heights(who).on(h, side) };
+        let part = match &self.soc.p(who).droid { Some(d) => d.part_at(h, side, turn, &mut r), None => part_at(on, aside, turn, &mut r) };
+        let at = if s.head { s.eye - dir * 0.12 } else { s.pos + Vec3::Y * (s.eye.y - s.pos.y) / s.brow * h - dir * 0.2 };
         let mut k = k;
         // caught on what they were holding up
         if arm.reach < 4.5 && !arm.flies && turn != turn.clamp(0.28, 0.72) && s.arm.is_some_and(|g| g.what == Do::Block) && r.chance(0.8) {
@@ -761,7 +769,7 @@ impl Stage {
         let now = self.soc.clock.t;
         let (cover, made) = (armour(self.soc.p(who), part), self.soc.p(who).made());
         let was = self.soc.p(who).body.conscious();
-        let hit = Hit { part, how: arm.how, power: arm.damage * k * if arm.has(Trick::Tame) { 0.6 } else { 1.0 }, cover, place: Some([super::med::round_the(part, turn), down_the(part, h)]), touch: arm.reach < 4.5 };
+        let hit = Hit { part, how: arm.how, power: arm.damage * k * if arm.has(Trick::Tame) { 0.6 } else { 1.0 }, cover, place: Some([super::med::round_the(part, turn), down_the(part, on)]), touch: arm.reach < 4.5 };
         let mut b = self.soc.p_mut(who).suffer(&hit, &mut self.rng);
         if let Some((how, share)) = arm.extra {
             // and whatever it was loaded with

@@ -210,11 +210,11 @@ fn bind(k: &mut Maker, m: &Mark) {
             let Some(q) = k.s.rect(16.0, 1.5) else { return };
             k.s.fill(q, |t| paint(&Tx { fx: t.fx / 2, ..*t }).flatten());
             let f: Faces = [Some([q[0], q[1], 4.0, q[3]]), Some([q[0] + 4.0, q[1], 4.0, q[3]]), Some([q[0] + 8.0, q[1], 4.0, q[3]]), Some([q[0] + 12.0, q[1], 4.0, q[3]]), Some([q[0], q[1], 4.0, 0.5]), Some([q[0], q[1], 4.0, 0.5])];
-            let ring = |i: f32, y: f32| Ring::new(i, y, w + 0.4 + v * 0.86, -4.2 - v * 0.2, 4.2 + v * 0.9, J::Head.w());
+            let ring = |i: f32, y: f32| Ring::new(i, y, w + 0.5 + v * 0.92, -4.3 - v * 1.1, 4.25 + v * 0.95, J::Head.w());
             k.loft(&Loft { top: true, bottom: true, ..Loft::new(J::Head, &[ring(0.0, 6.5), ring(1.0, 5.1)], Skin::Faces(f)) });
             if c.side == Side::Front.i() && mid > 3.0 {
                 let s = if c.across[0] < 0.5 { 1.0 } else { -1.0 };
-                k.piece(J::Head, Vec3::new(s * w * 0.27, 3.5, -4.16), Vec3::new(w * 0.56, 2.4, 0.3), &[f[1]; 6], Set { rot: [0.0, 0.0, s * -0.5], ..Set::default() });
+                k.piece(J::Head, Vec3::new(s * w * 0.27, 3.6, -4.2), Vec3::new(w * 0.56, 2.4, 0.34), &[f[1]; 6], Set { rot: [0.0, 0.0, s * -0.5], ..Set::default() });
             }
         }
         On::Skirt => {}
@@ -324,7 +324,26 @@ fn socket(k: &mut Maker, s: usize) {
     let m = k.m().clone();
     let side = if s == 1 { 1 } else { -1 };
     let new = how_new(k, &[Part::Arm(side), Part::Hand(side)]);
-    let (x, y) = (way(s) * m.chest_w * 0.5, m.chest_h - 1.75);
+    // (it lies on whatever is worn there: a sleeve ends where the arm does)
+    let (x, y) = (way(s) * (m.chest_w * 0.5 + k.head.stands.min(0.5)), m.chest_h - 1.75);
+    if new > 0.35 {
+        let all: Vec<Field> = skin(k).into_iter().chain(worn(k, None)).collect();
+        let (sh, seed) = (&mut k.s, k.seed + 90);
+        for f in all.iter().filter(|f| f.on == On::Trunk) {
+            for (i, r) in f.sides.iter().enumerate() {
+                let Some(r) = r else { continue };
+                let per = r[3] / (f.rows[1] - f.rows[0]).max(1e-3);
+                Sheet::flat(*r, Side::Front, &mut |t: Tx| {
+                    // (how far from the shoulder it is: all of that side of them is near it, and an edge of what is before and behind)
+                    let x = (t.fx as f32 + 0.5) / t.fw as f32;
+                    let aside = match (i, s) { (0, 1) | (2, 0) => 0.0, (0, 0) | (2, 1) => 9.0, (1, 1) | (3, 0) => x * 8.0, _ => (1.0 - x) * 8.0 };
+                    let down = f.rows[0] + (t.fy as f32 + 0.5) / U as f32 / per;
+                    let d = aside + (down - 2.4).max(0.0) * 0.55;
+                    if noise(t.x, t.y >> 1, seed) < (1.2 - d * 0.5) * new { sh.tint(t.x, t.y, if d < 1.0 { DEEP } else { tint(120.0, 18.0, 24.0) }, 0.85); }
+                });
+            }
+        }
+    }
     let set = Set { rot: [0.0, 0.0, way(s) * std::f32::consts::FRAC_PI_2], ..Set::default() };
     let (high, deep) = (m.arm_w * 0.94, m.arm_d * 0.84);
     let seed = k.seed + 31 + s as i32;

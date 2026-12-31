@@ -18,7 +18,8 @@ bag; `knit` the slow healing. The same code runs for people in sight (`Stage::bo
 (`Society::finish_after`) and for the player, whose warmth, sleep and fevers are on
 [a page of their own](keeping-yourself.md).
 
-`Stage::wound_at` is where every blow, shot and shock arrives, whoever it is for: what it was, how high up, how far round.
+`Stage::wound_at` is where every blow, shot and shock arrives, whoever it is for: what it was, how high up, how far round. What is at that height is a matter of whose body it is (`Heights` in `life/bolts.rs`): a child's knee is
+where a child has one, and an eye where that face has it.
 The wound sits there and nowhere else, and so does the mark it leaves. What the player deals or takes is put into words on
 the way ([tidings](tidings.md)). `shaken` is what they do about it: first the body by itself (`Reel`, `daze`, a knee that
 gives, a hand that lets go), then whoever is in it. Some things go on for a while and pass off by themselves: `limp` limbs,

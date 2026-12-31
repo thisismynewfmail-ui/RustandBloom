@@ -12,12 +12,14 @@ pub mod gore;
 pub mod hats;
 pub mod locks;
 pub mod maker;
+pub mod manner;
 pub mod measure;
 pub mod mien;
 pub mod rings;
 pub mod sheet;
 pub mod skin;
 pub mod strand;
+pub mod suit;
 pub mod tailor;
 pub mod token;
 pub mod trim;
@@ -38,6 +40,10 @@ pub struct Born {
     /// what hangs on them and swings, as they are dressed and combed; and how far whatever else they have on stands off the trunk, squares
     pub strands: Vec<Strand>,
     pub over: f32,
+    /// whose ways they have (`cut::Custom`)
+    pub custom: u8,
+    /// how far their hair stands up over the skull, texels
+    pub crest: f32,
 }
 impl Born {
     /// How far over its joint an arm begins, squares.
@@ -115,6 +121,7 @@ pub fn build(p: &PersonLook) -> PersonMesh {
     shape.drape = super::drape::Drape::of(|s| p.shown(s), &shape);
     let born = shape.born.clone().expect("nobody else is built here");
     let mut k = Maker::new(p, born.stand.clone());
+    k.hides = shape.drape.map(|d| (shape.torso(d.from).y, d.len * super::drape::row(&shape)));
     skin::bare(&mut k);
     skin::figure(&mut k);
     gore::scars(&mut k);
@@ -123,19 +130,19 @@ pub fn build(p: &PersonLook) -> PersonMesh {
         if let Some(g) = p.shown(slot) { skin::linen(&mut k, g); }
     }
     if let Some(g) = p.shown(Slot::FeetInner) { skin::hose(&mut k, g); }
+    if let Some(g) = &p.guise { suit::suit(&mut k, g); }
     wear::dress(&mut k, &shape);
     bars(&mut k);
-    locks::build(&mut k);
+    if !p.guise.as_ref().is_some_and(|g| suit::headdress(&mut k, g)) { locks::build(&mut k); }
     hats::hat(&mut k);
     hats::face(&mut k);
     token::adorn(&mut k);
     gore::clothes(&mut k);
     gore::wounds(&mut k);
     gore::stumps(&mut k);
-    let _ = (WHITE, hex(0));
-    let over = k.head.stands;
+    let (over, crest) = (k.head.stands, (0.1 + k.head.volume * 0.62) * k.st.k);
     let Maker { b, f, s, strands, .. } = k;
-    shape.born = Some(Arc::new(Born { strands, over, ..(*born).clone() }));
+    shape.born = Some(Arc::new(Born { strands, over, custom: p.outfit.custom, crest, ..(*born).clone() }));
     let rest = Rest::new(&shape);
     let scale = 1.0 / PX;
     PersonMesh { body: b.finish(FACET, scale, Vec2::splat(sheet::SHEET as f32)), face: f.finish(FACET, scale, Vec2::splat(mien::FACE as f32)), atlas: s.px, look: face_look(p), rest, shape }

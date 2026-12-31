@@ -374,8 +374,8 @@ impl Cast {
     pub fn face(&self, id: Id) -> Option<Vec3> {
         if let Some((mid, _)) = self.block(id) { return Some(mid); }
         let (d, t) = (self.dolls.get(&id)?, self.head(id)?);
-        // (which is 0.18 of a metre up in a head of the usual size)
-        let up = if d.made() { d.rig.bind().anim.as_ref()?.shape.head_h / 32.0 * 0.457 } else { 0.18 };
+        // (which is 0.18 of a metre up in a cast head of the usual size; and in one that somebody was born with it is just under the eyes)
+        let up = { let rig = d.rig.bind(); let s = &rig.anim.as_ref()?.shape; s.head_h / 32.0 * if d.made() { 0.457 } else { 0.27 } };
         Some(conv::g3(t.origin + t.basis.col_b() * up))
     }
     /// Where words over their head go: along their own neck while they stand on their feet, and straight up over whoever lies there.
@@ -387,7 +387,7 @@ impl Cast {
             return Some(self.skull_at(id)? + Vec3::Y * (d.skull()?.max_element() * 0.5 + 0.12));
         }
         let t = self.head(id)?;
-        let up = if d.made() { d.rig.bind().anim.as_ref()?.shape.head_h / 32.0 + 0.066 } else { 0.46 };
+        let up = d.rig.bind().anim.as_ref()?.shape.head_h / 32.0 + if d.made() { 0.066 } else { 0.09 };
         Some(conv::g3(t.origin + t.basis.col_b() * up))
     }
     /// The middle of the skull.
@@ -524,7 +524,7 @@ impl Cast {
     /// Does anybody who is near by have their eyes on that place?
     pub fn looked_at(&self, at: Vec3, r: f32, but: Id) -> bool {
         self.dolls.iter().any(|(id, d)| *id != but && !d.lies() && !is_nobody(*id) && (d.pos - at).length() < r && {
-            let eye = d.pos + Vec3::Y * d.now.tall * 0.92;
+            let eye = d.node.transform_point3(d.rig.bind().anim.as_ref().map_or(Vec3::Y * d.now.tall * 29.4, |a| a.eye_pos()) / 32.0);
             let (to, g) = (at - eye, d.now.gaze - eye);
             to.normalize_or(Vec3::X).dot(g.normalize_or(Vec3::NEG_Y)) > 0.985
         })

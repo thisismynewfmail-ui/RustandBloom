@@ -108,7 +108,20 @@ fn stock(culture: u8, seed: u64) -> Population {
         OSSU => &[("SLC24A5", 0, 5.0), ("SLC45A2", 0, 2.2), ("TCHH", 0, 1.6), ("KRT71", 1, 1.7), ("KITLG", 1, 0.2), ("HERC2", 1, 0.3), ("MC1R", 1, 0.1), ("MC1R", 2, 0.1)],
         _ => &[],
     };
-    Population { seed: hash(seed, &[culture as i64, 77]), drift: 0.12, bias: bias.to_vec() }
+    // (and of what was looked for later, `genome::LATER`: none of this changes anybody's eyes or hair, for it is thrown with other dice. Whoever ploughs is sturdy; the great families of the
+    // Crownlands and the people of the river carry their heads high, and those who live underground carry them between their shoulders; there is iron in a chin from Grauholt)
+    let late: &[(&'static str, u8, f32)] = match culture {
+        HEARTH => &[("IGF1R", 2, 1.5), ("GRB14", 1, 1.4), ("PPARG", 1, 1.3)],
+        CROWN => &[("HOXA4", 1, 1.9), ("IGF1R", 0, 1.4), ("DCHS2", 1, 1.3), ("SUPT3H", 1, 1.3)],
+        KURO => &[("IGF1R", 0, 2.0), ("GRB14", 0, 1.4), ("MSX1", 0, 1.6), ("GSC", 0, 1.4)],
+        GRAU => &[("DCHS2", 1, 1.9), ("GSC", 1, 1.6), ("PPARG", 0, 1.3), ("SUPT3H", 0, 1.3)],
+        YUKI => &[("MSX1", 0, 1.7), ("DCHS2", 0, 1.5), ("SUPT3H", 1, 1.4), ("HOXA4", 0, 1.2)],
+        DEEP => &[("HOXA4", 0, 2.6), ("IGF1R", 2, 2.0), ("GSC", 1, 1.6), ("GRB14", 1, 1.6)],
+        SALT => &[("PPARG", 1, 1.6), ("DCHS2", 1, 1.5), ("MSX1", 1, 1.5)],
+        OSSU => &[("HOXA4", 1, 2.8), ("IGF1R", 0, 1.6), ("PPARG", 1, 1.5), ("MSX1", 1, 1.5)],
+        _ => &[],
+    };
+    Population { seed: hash(seed, &[culture as i64, 77]), drift: 0.12, bias: bias.iter().chain(late).copied().collect() }
 }
 
 pub fn founder(culture: u8, male: bool, seed: u64, r: &mut Rng) -> Genome {
@@ -1506,6 +1519,26 @@ mod tests {
     use crate::civ::history::History;
     use crate::world::map::Map;
     use std::sync::Arc;
+
+    /// Each people has a build and a face of its own. And whatever was looked for later has not changed what they had before: the same dice, the same height, the same hair.
+    #[test]
+    fn a_people_is_known_by_its_build() {
+        let of = |c: u8| -> Vec<Pheno> { (0..240).map(|i| Pheno::of(&founder(c, i % 2 == 0, 5, &mut Rng::new(hash(c as u64, &[i]))))).collect() };
+        let mean = |c: u8, f: &dyn Fn(&Pheno) -> f32| { let v = of(c); v.iter().map(f).sum::<f32>() / v.len() as f32 };
+        let (neck, chin, thigh) = (|p: &Pheno| p.more.neck, |p: &Pheno| p.more.chin, |p: &Pheno| p.more.thigh);
+        assert!(mean(OSSU, &neck) > mean(DEEP, &neck) + 0.6, "{} and {}", mean(OSSU, &neck), mean(DEEP, &neck));
+        assert!(mean(GRAU, &chin) > mean(YUKI, &chin) + 0.5, "{} and {}", mean(GRAU, &chin), mean(YUKI, &chin));
+        assert!(mean(HEARTH, &thigh) > mean(KURO, &thigh) + 0.4, "{} and {}", mean(HEARTH, &thigh), mean(KURO, &thigh));
+        for c in 0..9u8 {
+            for i in 0..20 {
+                let with = stock(c, 5);
+                let without = Population { bias: with.bias.iter().filter(|b| !["IGF1R", "GRB14", "PPARG", "HOXA4", "DCHS2", "SUPT3H", "MSX1", "GSC"].contains(&b.0)).copied().collect(), ..with.clone() };
+                let one = |p: &Population| Pheno::of(&Genome::founder(&HUMAN, p, i % 2 == 0, &mut Rng::new(400 + i)));
+                let (a, b) = (one(&with), one(&without));
+                assert!((a.height, a.curl, a.skin, a.temper.neuro) == (b.height, b.curl, b.skin, b.temper.neuro), "{c}");
+            }
+        }
+    }
 
     #[test]
     fn a_world_full_of_people() {

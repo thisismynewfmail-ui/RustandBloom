@@ -92,6 +92,24 @@ pub fn posed(l: &PersonLook, secs: f32, set: &dyn Fn(&mut Drive, f32)) -> (Perso
     }
     (m, a)
 }
+/// The same as a picture: where they have got to in the middle of it.
+fn moving(l: &PersonLook, yaw: f32, secs: f32, name: &str, set: &dyn Fn(&mut Drive, f32)) -> Shot {
+    let (m, a) = posed(l, secs, set);
+    let h = m.shape.h / PX;
+    Shot { mesh: m, fr: a.frames.clone(), face: a.face.clone(), yaw, pitch: 0.0, mid: h * 0.50, tall: h * 1.24, name: name.into() }
+}
+/// Everything a body does by itself.
+#[allow(clippy::type_complexity)]
+fn ways() -> Vec<(&'static str, f32, Box<dyn Fn(&mut Drive, f32) + Sync>)> {
+    let go = |st: Stance, v: f32, seat: f32| move |d: &mut Drive, _: f32| { d.stance = st; d.vel = Vec3::new(0.0, 0.0, -v); d.seat = seat; };
+    let mut v: Vec<(&'static str, f32, Box<dyn Fn(&mut Drive, f32) + Sync>)> = vec![];
+    for (n, t, st, sp, seat) in [
+        ("stand", 2.0, Stance::Stand, 0.0, 0.0), ("walk", 2.0, Stance::Stand, 1.3, 0.0), ("walk", 2.22, Stance::Stand, 1.3, 0.0), ("walk", 2.45, Stance::Stand, 1.3, 0.0), ("run", 2.0, Stance::Stand, 4.2, 0.0), ("run", 2.12, Stance::Stand, 4.2, 0.0), ("run", 2.24, Stance::Stand, 4.2, 0.0),
+        ("crouch", 1.5, Stance::Crouch, 0.0, 0.0), ("crouch on", 2.0, Stance::Crouch, 0.8, 0.0), ("crawl", 1.5, Stance::Crawl, 0.0, 0.0), ("crawl on", 2.0, Stance::Crawl, 0.6, 0.0), ("climb", 2.0, Stance::Climb, 0.0, 0.0), ("swim", 2.0, Stance::Swim, 0.8, 0.0),
+        ("sit", 2.0, Stance::Sit, 0.0, 0.45), ("floor", 2.0, Stance::Floor, 0.0, 0.0), ("kneel", 2.0, Stance::Kneel, 0.0, 0.0), ("lie", 2.0, Stance::Lie, 0.0, 0.0), ("side", 2.0, Stance::Side, 0.0, 0.0), ("fall", 1.0, Stance::Fall, 0.0, 0.0), ("hang", 1.0, Stance::Hang, 0.0, 0.0), ("down", 1.5, Stance::Down, 0.0, 0.0),
+    ] { v.push((n, t, Box::new(go(st, sp, seat)))); }
+    v
+}
 fn still(l: &PersonLook, yaw: f32) -> Shot {
     let m = build(l);
     let fr = Frames::solve(&m.rest, &Default::default());
@@ -157,6 +175,26 @@ fn main() {
                 (l.outfit.custom, l.outfit.means) = (c as u8 + 1, (w * 3.4) as u8);
                 shots.push(still(&l, yaw));
             } }
+        }
+        // whatever a body does by itself, from the side and from before; and every gesture there is
+        "ways" => {
+            let mut l = someone(num("he", 0.0) > 0.0, seed, num("age", 26.0));
+            let mut r = Rng::new(seed + num("dice", 1.0) as u64);
+            if num("bare", 0.0) == 0.0 { for id in o.get("in").map_or("camisole,briefs,socks,alexshirt,trousers,slateboots", |s| s.as_str()).split(',') { if let Some(i) = def(id) { l.outfit.put(Garment::make(i, 1, &mut r)); } } }
+            l.hair.style = bloom_core::body::folk::locks::named(o.get("hair").map_or("ponytail", |s| s.as_str())) as u8 + 1;
+            for y in [90.0, 25.0] { for (n, t, f) in ways() { shots.push(moving(&l, y + yaw, t, n, &*f)); } }
+            if row == 0 { row = 21; }
+        }
+        "acts" => {
+            let mut l = someone(num("he", 0.0) > 0.0, seed, 26.0);
+            let mut r = Rng::new(seed + 1);
+            for id in ["camisole", "briefs", "socks", "alexshirt", "trousers", "slateboots"] { if let Some(i) = def(id) { l.outfit.put(Garment::make(i, 1, &mut r)); } }
+            for a in Act::ALL {
+                let c = a.clip().expect("a gesture");
+                let at = if c.beat > 0.0 { c.beat } else { c.len * 0.5 };
+                shots.push(moving(&l, 25.0 + yaw, 0.6 + at, a.name(), &move |d, t| { d.act = if t > 0.6 - 1e-3 { *a } else { Act::None }; d.tgt = Some(d.pos + Vec3::new(0.12, 1.0, -0.55)); }));
+            }
+            if row == 0 { row = 21; }
         }
         // what can be done to somebody: shot, cut, burnt, bound, a limb gone (new, and long ago), blood in their clothes; eyes, and a jaw
         "marks" => {

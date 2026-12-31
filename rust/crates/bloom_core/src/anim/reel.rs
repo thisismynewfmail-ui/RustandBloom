@@ -2005,7 +2005,7 @@ impl Animator {
             let held = (lift > 0.05).then(|| {
                 let mid = (fr.pos(B::UArmL) + fr.pos(B::UArmR)) * 0.5;
                 let shake = if since > 3.2 || t % 8.0 > 3.4 { (t * 5.0 * TAU).sin() * 0.7 } else { 0.0 };
-                let at = match d.view { Some(v) => v.eye + Vec3::new(side * 2.2, -4.6 + shake, -11.0), None => mid + ch * (Vec3::new(side * 0.12, -0.44, -0.66) * self.arm_len(side) + Vec3::Y * shake) };
+                let at = match d.view { Some(v) => v.eye + Vec3::new(side * 2.2, -4.6 + shake, -11.0), None => mid + ch * (if s.born.is_some() { Vec3::new(side * -0.06, -0.46, -0.54) } else { Vec3::new(side * 0.12, -0.44, -0.66) } * self.arm_len(side) + Vec3::Y * shake) };
                 (world(at), lift)
             });
             // (out of the trunk)
@@ -2567,6 +2567,10 @@ impl Animator {
                 bend(q, sh, rx(-22.0 * f[2 + i]));
             }
         }
+        if s.born.is_some() {
+            if down || roll.abs() > 0.02 || bridge > 0.01 { self.laid_out(q, d, roll, bridge, prone); }
+            return;
+        }
         if d.make.is_some() && down {
             // (it is the neck that gives for a head like that, and not the whole of them that lies on it)
             let (_, low) = self.lowest_of(&Frames::solve(&self.rest, q), false);
@@ -2586,6 +2590,9 @@ impl Animator {
     /// The same, and what it is that is so low; with the head or without.
     pub(super) fn lowest_of(&self, fr: &Frames, head: bool) -> (B, f32) {
         let s = &self.shape;
+        if s.born.is_some() {
+            return self.lowest_flesh(fr, head, false);
+        }
         let (hh, hw) = (s.head_h, s.head_w * 0.5 - 0.3);
         let mut y = (B::Root, f32::MAX);
         let mut see = |b: B, p: Vec3| {

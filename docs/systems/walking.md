@@ -35,6 +35,10 @@ which lets a leg go over them: so nobody is ever shut in by a garden wall, nor t
 Climbing lasts as long as `go` says so, tick by tick (`clung`). Whoever stops to wave hangs there, and after two seconds
 lets go. (One used to go on rising until she was out of sight.)
 
+**Low places.** Where there is less room than somebody is tall they go bent double (`Gait::Crouch`, down to `stoop`), and where there is less than that on hands and knees (`Gait::Crawl`, down to 0.86 m: a hole one
+block high). A hole that is a block off the ground is a way too, for whoever has arms: hands on the sill, over it and in on their belly, and down on the other side; dearer than a good many steps round. Nobody gets up in
+there, whatever comes into their head (`keeps_down`), and [the body](animation.md#what-a-body-knows-by-itself) keeps its crown under what the way has reckoned with.
+
 Whatever one walks towards, the feet go to the floor below it (`foot`): a jar is on a shelf, a voice comes from head
 height, a face is remembered at the height of a face.
 

@@ -181,6 +181,7 @@ pub fn sewn(d: &Def) -> Sewn {
         "dressinggown" => Sewn { coat: Some(Coat::Gown), tied: T::Belt, ..b },
         "mourningcoat" => Sewn { coat: Some(Coat::Mourning), buttons: true, ..b },
         "backplate" => Sewn { coat: Some(Coat::Plate), ..b },
+        "cloak" => b,
         // ---- shoes
         "workboots" => Sewn { shoe: Some(S::Boot), laced: true, ..b },
         "slateboots" | "ridingboots" | "neonboots" | "shinplates" => Sewn { shoe: Some(S::Boot), buttons: d.id == "ridingboots", ..b },

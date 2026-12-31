@@ -29,10 +29,20 @@ pub struct Guise {
 }
 
 /// A box of the skin: corner of its unfolded strip, width, height, depth.
-type Limb = (i32, i32, i32, i32, i32);
+pub(super) type Limb = (i32, i32, i32, i32, i32);
 
-const HEAD: Limb = (0, 0, 8, 8, 8);
-const CROWN: Limb = (32, 0, 8, 8, 8);
+pub(super) const HEAD: Limb = (0, 0, 8, 8, 8);
+pub(super) const CROWN: Limb = (32, 0, 8, 8, 8);
+pub(super) const TRUNK: Limb = (16, 16, 8, 12, 4);
+pub(super) const OVER_TRUNK: Limb = (16, 32, 8, 12, 4);
+pub(super) const ARM_R: Limb = (40, 16, 4, 12, 4);
+pub(super) const OVER_ARM_R: Limb = (40, 32, 4, 12, 4);
+pub(super) const ARM_L: Limb = (32, 48, 4, 12, 4);
+pub(super) const OVER_ARM_L: Limb = (48, 48, 4, 12, 4);
+pub(super) const LEG_R: Limb = (0, 16, 4, 12, 4);
+pub(super) const OVER_LEG_R: Limb = (0, 32, 4, 12, 4);
+pub(super) const LEG_L: Limb = (16, 48, 4, 12, 4);
+pub(super) const OVER_LEG_L: Limb = (0, 48, 4, 12, 4);
 
 impl Guise {
     /// From raw pixels, row by row.
@@ -169,8 +179,38 @@ impl Guise {
             .filter(|c| !self.bare(*c) && lum(c) < 2050 && hair.is_none_or(|h| near(h, *c) > 60))
             .max_by_key(|c| hue(c) * 2 + (lum(c) / 24) as i32);
     }
+    /// A pixel by where it is on one of the six sides of a limb: across it and down it, 0..1. Nothing, where nothing is drawn.
+    pub(super) fn pick(&self, l: Limb, side: super::folk::dye::Side, u: f32, v: f32) -> Option<Rgb> {
+        use super::folk::dye::Side as S;
+        let n = self.scale as f32;
+        let q = match side {
+            S::Front => self.at(l, 0, u, v), S::Left => self.at(l, 1, u, v), S::Back => self.at(l, 2, u, v), S::Right => self.at(l, 3, u, v),
+            S::Top | S::Bottom => { let x = l.0 + l.4 + if side == S::Bottom { l.2 } else { 0 }; self.get((x as f32 * n + u.clamp(0.0, 0.999) * l.2 as f32 * n) as i32, (l.1 as f32 * n + v.clamp(0.0, 0.999) * l.4 as f32 * n) as i32) }
+        };
+        (q[3] > 128).then_some(Rgb(q[0], q[1], q[2]))
+    }
+    /// The colour there is most of on some limbs, from one of their twelve rows to another, before and behind, that is not skin.
+    pub(super) fn common(&self, on: &[Limb], from: i32, to: i32) -> Option<Rgb> {
+        let mut m: std::collections::BTreeMap<(u8, u8, u8), (u32, [u32; 3])> = Default::default();
+        for l in on { for c in self.every(*l, &[0, 2], from as f32 / 12.0, to as f32 / 12.0) {
+            if self.bare(c) { continue; }
+            let e = m.entry((c.0 >> 4, c.1 >> 4, c.2 >> 4)).or_default();
+            e.0 += 1;
+            for (a, b) in e.1.iter_mut().zip([c.0, c.1, c.2]) { *a += b as u32; }
+        } }
+        m.into_values().max_by_key(|e| e.0).map(|(n, s)| Rgb((s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8))
+    }
+    /// Is there hair painted on its head? (More than half of the crown and of the back of it is not skin.)
+    pub(super) fn has_hair(&self) -> bool {
+        let v = self.every(HEAD, &[1, 2, 3], 0.0, 0.4);
+        !v.is_empty() && v.iter().filter(|c| !self.bare(**c)).count() as f32 > v.len() as f32 * 0.55
+    }
+    /// And does anything stand off it: a hat, or more hair?
+    pub(super) fn has_crown(&self) -> bool {
+        self.every(CROWN, &[0, 1, 2, 3], 0.0, 1.0).len() > 14 * (self.scale as usize).pow(2)
+    }
     /// Is this pixel bare skin, whatever the light on it? Those are left to the body itself.
-    fn bare(&self, c: Rgb) -> bool {
+    pub(super) fn bare(&self, c: Rgb) -> bool {
         let f = self.flesh;
         let (a, b) = ((f.0 as f32 + f.1 as f32 + f.2 as f32).max(1.0), (c.0 as f32 + c.1 as f32 + c.2 as f32).max(1.0));
         let d = (f.0 as f32 / a - c.0 as f32 / b).abs() + (f.1 as f32 / a - c.1 as f32 / b).abs() + (f.2 as f32 / a - c.2 as f32 / b).abs();

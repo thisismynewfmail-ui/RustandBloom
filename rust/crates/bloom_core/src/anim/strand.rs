@@ -177,7 +177,7 @@ impl Strands {
                         m = prev + (m - prev).normalize_or(turn * q.dir[i]) * q.len[i];
                     }
                     // (nor through the floor they are on)
-                    m.y = m.y.max(a.floor + q.thick * 0.6);
+                    m.y = m.y.max(a.floor + q.thick * 1.1);
                     *w = [wp(m), w[0]];
                     prev = m;
                 }
@@ -204,7 +204,7 @@ impl Strands {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::*;
     use super::*;
     use crate::body::build::{build, PersonLook};
@@ -214,10 +214,13 @@ mod tests {
         let mut r = Rng::new(4);
         let p = crate::genome::Pheno::of(&Genome::founder(&HUMAN, &Population::default(), false, &mut r));
         let mut l = PersonLook::reference(p);
-        (l.hair.style, l.hair.len) = (crate::body::folk::locks::named("ponytail_high") as u8 + 1, 0.8);
+        (l.hair.style, l.hair.len) = (crate::body::folk::locks::named("high_ponytail") as u8 + 1, 0.8);
         l
     }
-    fn run(a: &mut Animator, secs: f32, dt: f32, vel: Vec3, yaw: &dyn Fn(f32) -> f32) -> Vec<Vec<(B, Vec3)>> {
+    pub fn with_a_tail() -> Animator {
+        Animator::new(build(&long_haired()).shape.clone(), Style::of(false, 0.5, 0.5, 0.5), true, 3)
+    }
+    fn run(a: &mut Animator, secs: f32, dt: f32, vel: Vec3, yaw: &dyn Fn(f32) -> f32) -> Vec<Vec<(B, Vec3, Vec3)>> {
         let ground = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
         let mut pos = Vec3::ZERO;
         let mut out = vec![];
@@ -225,7 +228,9 @@ mod tests {
             pos += vel * dt;
             let d = Drive { pos, yaw: yaw(i as f32 * dt), vel, ..Drive::still(&ground) };
             a.update(dt, &d);
-            out.push(a.strands.ends(&a.frames));
+            // (as seen from the head it hangs on)
+            let head = a.frames.pos(B::Head);
+            out.push(a.strands.ends(&a.frames).into_iter().map(|(b, p)| (b, p, p - head)).collect());
         }
         out
     }
@@ -239,9 +244,9 @@ mod tests {
             let mut a = new();
             let still = run(&mut a, 3.0, dt, Vec3::ZERO, &|_| 0.0);
             let ran = run(&mut a, 3.0, dt, Vec3::new(0.0, 0.0, -4.0), &|_| 0.0);
-            let far = |v: &Vec<Vec<(B, Vec3)>>| { let l = &v[v.len() * 2 / 3..]; l.iter().map(|q| q.iter().filter(|e| e.0 == B::Head).map(|e| e.1.z).fold(f32::MIN, f32::max)).sum::<f32>() / l.len() as f32 };
+            let far = |v: &Vec<Vec<(B, Vec3, Vec3)>>| { let l = &v[v.len() * 2 / 3..]; l.iter().map(|q| q.iter().filter(|e| e.0 == B::Head).map(|e| e.2.z).fold(f32::MIN, f32::max)).sum::<f32>() / l.len() as f32 };
             if dt < 0.1 { assert!(far(&ran) > far(&still) + 1.0, "{dt}: {} against {}", far(&ran), far(&still)); }
-            for q in still.iter().chain(&ran) { for (_, p) in q { assert!(p.is_finite() && p.y > -0.5 && p.length() < 120.0, "{dt}: {p}"); } }
+            for q in still.iter().chain(&ran) { for (_, p, _) in q { assert!(p.is_finite() && p.y > -0.5 && p.length() < 120.0, "{dt}: {p}"); } }
         }
     }
     /// And whoever is set down somewhere else has it hanging as it is worn, not streaming after them from there.

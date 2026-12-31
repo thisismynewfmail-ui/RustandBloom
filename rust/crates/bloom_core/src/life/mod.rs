@@ -98,6 +98,7 @@ pub mod takeover;
 pub mod talk;
 pub mod theirs;
 pub mod tidings;
+pub mod touch;
 pub mod trade;
 pub mod tread;
 pub mod trek;

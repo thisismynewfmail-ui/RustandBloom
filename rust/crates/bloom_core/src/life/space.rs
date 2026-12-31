@@ -417,15 +417,20 @@ pub(crate) fn step(me: &Span, t: &Span, d: usize, legs: &Legs) -> Option<(f32, G
         if !legs.crawl || gap < 0.86 || gait == Gait::Swim {
             return None;
         }
-        if gap >= stoop(legs.tall) {
+        if rise.abs() > 0.6 {
+            // up into a hole that is a block off the ground, or down out of one: hands on the sill, and in on their belly; if there is room to stand up straight on this side of it
+            let out = if rise > 0.0 { me } else { t };
+            if d >= 4 || !legs.arms || rise.abs() > legs.haul.min(1.15) || ceil(out) - out.height() < legs.tall || (me.flags | t.flags) & (DEEP | WET | DOOR | STAIR | CLIMB | FURN) != 0 {
+                return None;
+            }
+            gait = if rise > 0.0 { Gait::Climb } else { Gait::Drop };
+            c = c * 4.0 + 5.0;
+        } else if gap >= stoop(legs.tall) {
             gait = Gait::Crouch;
             c *= 2.0;
         } else {
             gait = Gait::Crawl;
             c *= 4.0;
-        }
-        if rise.abs() > 0.6 {
-            return None;
         }
     } else if rise > 0.62 && (me.flags | t.flags) & STAIR == 0 {
         if !legs.jump && !legs.arms && me.flags & CLIMB == 0 || ceil(me) - me.height() < legs.tall + rise - 0.1 {
@@ -512,6 +517,21 @@ impl Space {
         let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
         let s = self.spans(store, x >> 5, z >> 5)?;
         s.at(x, z).iter().filter(|s| s.flags & FURN == 0).min_by(|a, b| (a.height() - at.y).abs().total_cmp(&(b.height() - at.y).abs())).copied()
+    }
+
+    /// How much room there is over somebody's feet, metres, wherever a body so broad reaches; nine, if there is nothing over them.
+    pub fn room(&mut self, store: &Store, at: Vec3, r: f32) -> f32 {
+        let mut out = 9.0f32;
+        for (dx, dz) in [(0.0, 0.0), (r, r), (-r, r), (r, -r), (-r, -r)] {
+            let (x, z) = ((at.x + dx).floor() as i32, (at.z + dz).floor() as i32);
+            let Some(s) = self.spans(store, x >> 5, z >> 5) else { continue };
+            // (what they stand on there; and not what is under it, or a ledge that they are only beside)
+            if let Some(q) = s.at(x, z).iter().filter(|q| q.flags & FURN == 0 && (q.height() - at.y).abs() < 0.4).min_by(|a, b| (a.height() - at.y).abs().total_cmp(&(b.height() - at.y).abs())) {
+                if q.clear < 31 { out = out.min(q.height() + q.clear as f32 / 8.0 - at.y); }
+            }
+            if r <= 0.0 { break; }
+        }
+        out
     }
 
     /// Somewhere free to stand close to a point, on much the same level.
@@ -1461,6 +1481,24 @@ mod tests {
         }
         let (w, ok) = sp.path(&st, in_, Vec3::new(16.5, 16.0, 16.5), 0.5, &legs, 9000);
         assert!(ok && w.iter().any(|w| w.gait == Gait::Climb), "{ok} {w:?}");
+    }
+
+    /// A hole that is a block off the ground is a way in for whoever has arms, and room to stand up in front of it; and it is a way out again. Two blocks up it is only a hole.
+    #[test]
+    fn a_hole_a_block_up() {
+        let st = yard();
+        let mut sp = Space::default();
+        let (out, in_) = (Vec3::new(5.5, 10.0, 20.5), Vec3::new(20.5, 10.0, 20.5));
+        let legs = Legs::default();
+        set(&st, 10, 11, 15, AIR);
+        let (w, ok) = sp.path(&st, out, in_, 0.5, &legs, 9000);
+        assert!(ok && w.iter().any(|w| w.gait == Gait::Climb) && w.iter().any(|w| w.gait == Gait::Drop), "{w:?}");
+        assert!(sp.path(&st, in_, out, 0.5, &legs, 9000).1, "and out again");
+        assert!(!sp.path(&st, out, in_, 0.5, &Legs { arms: false, ..legs }, 9000).1, "with nothing to take hold of the sill with");
+        assert!(!sp.path(&st, out, in_, 0.5, &Legs { crawl: false, ..legs }, 9000).1);
+        set(&st, 10, 11, 15, OAK);
+        set(&st, 10, 12, 15, AIR);
+        assert!(!sp.path(&st, out, in_, 0.5, &legs, 9000).1, "two blocks up");
     }
 
     #[test]
