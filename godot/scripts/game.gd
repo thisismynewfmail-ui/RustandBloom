@@ -833,8 +833,8 @@ func _photograph() -> void:
 		await preload("res://scripts/studio_range.gd").run(self, args)
 		get_tree().quit()
 		return
-	if args.has("tour"):
-		# the scrap works of a town, from inside: `tour at=undoer.a t=0,5,10`
+	if args.get("tour", "") in ["1", "descent"] or args.has("tour") and args.has("at"):
+		# the scrap works of a town, from inside: `tour at=undoer.a t=0,5,10` (and not `tour=bag,meet`: those are windows, further down)
 		await preload("res://scripts/studio_tour.gd").run(self, args)
 		get_tree().quit()
 		return
