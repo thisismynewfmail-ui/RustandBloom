@@ -141,6 +141,8 @@ const HARBOUR: &[u32] = &[0x1F3A46];
 const SIGNAL: &[u32] = &[0xB2402E];
 const TEAL: &[u32] = &[0x2F7F86];
 const LINEN: &[u32] = &[0xE3D7B8];
+// what is grown in a nest, and has never seen the sun
+const GROWN: &[u32] = &[0x3E4C48, 0x44463E, 0x3A4650, 0x4C4048];
 const FIRE: &[u32] = &[0x9E3420];
 const DUTY: &[u32] = &[0x2B2D38];
 const HOUSE: &[u32] = &[0x6A7EDC, 0x6A7EDC, 0x6A7EDC, 0x2B3046, 0x26262E];
@@ -340,6 +342,8 @@ defs! {
     shinplates "shin plates" FeetOuter TallBoot [legs 14.0] Leather HIDES METAL [Solid] Any ["wrought"] 0.2 0.3 0.60 4.0;
     armplates "forearm plates" Hands Gauntlet [sleeve 11.0] Leather HIDES METAL [Solid] Any ["wrought"] 0.2 0.1 0.50 4.0;
     hindsight "hindsight" Hat Coif [ease 0.0] Leather HIDES HIDES [Solid] Any ["wrought"] 0.3 0.3 0.50 12.0;
+    // ---- what is worn in a nest: one length for everybody, to the knee, and high at the neck
+    nestshift "shift of grown cloth" OuterTop Cloth [top 0.0, hem 13.0, sleeve 10.0, skirt 16.0, flare 0.30, ease 0.75, neck N::High, extra X::Tag] Linen GROWN INK [Solid] Any ["stock"] 0.0 0.40 0.0 0.5;
 }
 
 pub fn def(id: &str) -> Option<u16> {

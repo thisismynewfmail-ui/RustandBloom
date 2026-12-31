@@ -201,7 +201,7 @@ impl Society {
     pub(super) fn in_a_smock(&mut self, id: Id, r: &mut Rng) {
         let p = self.p_mut(id);
         p.wear.items.retain(|g| matches!(g.slot(), wardrobe::Slot::InnerTop | wardrobe::Slot::InnerBottom));
-        if let Some(d) = wardrobe::def("paperstock") { p.wear.put(wardrobe::Garment::make(d, 3, r)); }
+        if let Some(d) = wardrobe::def("nestshift") { p.wear.put(wardrobe::Garment::make(d, 3, r)); }
         p.dressed = p.outfit_key();
         if !p.ink.iter().any(|m| matches!(m.kind, MarkKind::Barcode)) { p.ink.push(Mark { part: 5, x: 2, y: 1, kind: MarkKind::Barcode, size: 2.0, heal: 1.0, seed: r.next_u64() as u32 }); }
     }

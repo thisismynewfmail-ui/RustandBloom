@@ -22,6 +22,22 @@ const HEAD: P3 = [0.0, 1.04, -0.26];
 fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
+/// How high a figure's head sits on its neck, over its soles: standing, and seated.
+const NAPE: f32 = 1.40;
+const NAPE_SITS: f32 = 1.36;
+/// What of a shell sits on her head, and where in the shell's own room that head sits on its neck. A figure has a small head, and people here have a large one, and never hold it quite as one thinks: whoever draws somebody who is
+/// really there puts these parts where her head is, so many times as large ([`ROOMY`]).
+pub fn on_head(f: Form) -> (&'static [&'static str], Vec3) {
+    match f {
+        Form::Helmed => (&["helm", "wink", "nail0", "nail1", "nail2", "nail3", "nail4", "nail5"], v(0.0, NAPE, 0.0)),
+        Form::Voiced => (&["crown"], v(0.0, NAPE_SITS, 0.0)),
+        Form::Spun => (&["brow"], v(0.0, NAPE_SITS, 0.0)),
+        Form::Reeded => (&["mask"], v(0.0, NAPE, 0.0)),
+        Form::Tapped | Form::Jarred => (&["brow"], v(0.0, NAPE - 0.02, 0.0)),
+        _ => (&[], Vec3::ZERO),
+    }
+}
+pub const ROOMY: f32 = 2.35;
 /// The forms that have something of their own about them wherever they are.
 pub fn has_one(f: Form) -> bool {
     !matches!(f, Form::Caged | Form::Celled | Form::Shown)
@@ -45,12 +61,12 @@ pub fn shell(f: Form) -> Rig {
         Form::Jarred => { mask(b); STANDS }
         Form::Caged | Form::Celled | Form::Shown => STANDS,
     };
-    if f != Form::Helmed { figure(b, &j); }
+    figure(b, &j);
     Rig::of(k)
 }
 /// `shut`: how far it has closed; `far`: she is only to be seen from afar; `beat`: 0 .. 1, the heart of the house; `now` seconds, `who` whose dice.
 pub fn pose(f: Form, r: &Rig, p: &mut Pose, shut: f32, far: bool, beat: f32, now: f32, who: u32) {
-    if f != Form::Helmed { shown(r, p, far); }
+    shown(r, p, far);
     let open = 1.0 - shut;
     let own = who as f32 * 0.37;
     let breath = (now * 1.25 + own).sin();
@@ -78,7 +94,8 @@ pub fn pose(f: Form, r: &Rig, p: &mut Pose, shut: f32, far: bool, beat: f32, now
         }
         Form::Helmed => { p.grow[part("helm") as usize] = there(shut); for i in 0..6 { p.turn(part(&format!("nail{i}")), Vec3::X, 40.0 * open); } p.grow[part("wink") as usize] = Vec3::splat(0.7 + 0.3 * (now * 3.1 + own).sin().signum()); }
         Form::Hearted => { p.grow[part("light") as usize] = Vec3::splat(0.80 + 0.45 * beat); for (n, s) in [("wing.l", -1.0f32), ("wing.r", 1.0)] { p.turn(part(n), Vec3::Y, s * (3.0 * breath + 5.0 * beat)); } p.grow[part("halo") as usize] = there(shut); }
-        Form::Spun | Form::Tapped | Form::Jarred => p.grow[part("bands") as usize] = there(shut),
+        Form::Spun | Form::Tapped => for n in ["bands", "brow"] { p.grow[part(n) as usize] = there(shut); },
+        Form::Jarred => p.grow[part("brow") as usize] = there(shut),
         Form::Caged | Form::Celled | Form::Shown => {}
     }
 }
@@ -222,9 +239,9 @@ fn reed(k: &mut Bench) {
     });
 }
 
-/// What goes over a head and does its walking for it. Its own middle is where the head sits on the neck.
+/// What goes over a head and does its walking for it.
 fn helmet(k: &mut Bench) {
-    let h = k.part("helm", [0.0; 3], |k| {
+    let h = k.part("helm", [0.0, NAPE, 0.0], |k| {
         // the dome, open before the face
         k.loft(&[([0.0, 0.075, 0.045], [0.215, 0.180], 2.3), ([0.0, 0.140, 0.020], [0.235, 0.250], 2.3), ([0.0, 0.215, 0.015], [0.205, 0.225], 2.2), ([0.0, 0.262, 0.020], [0.105, 0.120], 2.2)], [0.0, 1.0, 0.0], 12, N::BRONZE).draw(F::Skin, |t, d| meander(t, 4, Some(N::RUNE), d.f()));
         k.loft(&[([0.0, -0.02, 0.075], [0.150, 0.070], 2.2), ([0.0, 0.075, 0.060], [0.200, 0.120], 2.3)], [0.0, 1.0, 0.0], 9, N::CHITIN);
@@ -250,9 +267,11 @@ fn heart(k: &mut Bench) {
 /// Something round the wrists and round the brow; and lines into the crooks of her arms, if anything is let round through her.
 fn bound(k: &mut Bench, wheel: bool) {
     let j = if wheel { SITS } else { SPREAD };
-    k.part("bands", [0.0; 3], |k| {
+    k.part("brow", [0.0; 3], |k| {
         k.lathe([0.0, 1.54, 0.0], [0.0, 1.0, 0.0], &[[0.100, 0.0], [0.108, 0.015], [0.098, 0.030]], 10, N::BRONZE);
         k.eye([0.0, 1.555, -0.105], [0.0, 0.0, -1.0], 0.014, N::CHITIN, if wheel { N::GLARE } else { N::RUNE });
+    });
+    k.part("bands", [0.0; 3], |k| {
         for s in [-1.0f32, 1.0] {
             if !wheel { let e = [s * j.elbow[0], j.elbow[1], j.elbow[2] - 0.05]; k.lathe(e, [s * 0.8, -0.5, 0.0], &[[0.055, -0.03], [0.060, 0.0], [0.055, 0.03]], 8, N::BRONZE); k.ringed(&[e, [s * 0.50, 1.00, -0.02], [s * 0.62, 0.80, 0.18], [s * 0.60, 0.60, 0.34]], 0.016, 0.022, 0.025, 6, N::GULLET); }
             k.feeler(&[[s * 0.16, 1.28, 0.10], [s * 0.19, 1.12, -0.12], [s * 0.06, 1.05, -0.19]], 0.022, 0.012, 5, N::BONE);
@@ -260,7 +279,7 @@ fn bound(k: &mut Bench, wheel: bool) {
     });
 }
 fn mask(k: &mut Bench) {
-    k.part("bands", [0.0; 3], |k| {
+    k.part("brow", [0.0; 3], |k| {
         k.loft(&[([0.0, 1.45, -0.09], [0.125, 0.150], 2.2), ([0.0, 1.45, -0.135], [0.100, 0.110], 2.2), ([0.0, 1.44, -0.17], [0.050, 0.050], 2.2)], [0.0, 0.0, -1.0], 9, N::BRONZE);
         k.ringed(&[[0.0, 1.44, -0.16], [0.02, 1.36, -0.34], [0.10, 1.65, -0.42], [0.06, 2.05, -0.20], [0.0, 2.25, 0.0]], 0.024, 0.026, 0.03, 6, N::HOSE);
     });

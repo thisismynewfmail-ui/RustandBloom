@@ -10,6 +10,8 @@
 //! gallery of a nest, and the language model all go by it. A dial that is turned while somebody is up there is felt by them at once
 //! (`feels_the_change`), and they know whose hand that was.
 //!
+//! The same plates stand in the gallery of a nest (`nest/gallery.rs`), each set as somebody there likes it, and one turns their dials on the same page.
+//!
 //! Putting somebody up there who has not asked for it is what the law calls seizing them (`law`), and everybody who sees it may say so.
 
 use super::fast::{Ache, By, Seat};
@@ -126,6 +128,15 @@ impl Setting {
         let sum = 1.0 - all.iter().map(|a| 1.0 - a.0).product::<f32>();
         (sum.clamp(0.0, 1.0), if worst.0 > 0.12 { worst.1 } else { Ache::None })
     }
+    /// How one is held by it, as whoever hangs there would tell it.
+    pub fn told(&self) -> String {
+        let mut v = vec![match self.arms { a if a < 25.0 => "Your arms hang at your sides.", a if a < 72.0 => "Your arms are held out from your sides.", a if a < 110.0 => "Your arms are held straight out.", _ => "Your arms are held up over your head." }];
+        match self.spin.abs() { s if s < 1.0 => {} s if s < 13.0 => v.push("It turns you round, slowly."), s if s < 30.0 => v.push("It turns you round and round."), _ => v.push("It spins you until everything swims.") }
+        if self.lean > 6.0 { v.push("You are tipped forward.") } else if self.lean < -6.0 { v.push("You are tipped back.") }
+        if self.high > 0.9 { v.push("It is a long way down to the floor.") }
+        if self.hush { v.push("Nothing you say gets out of it.") }
+        v.join(" ")
+    }
     /// One word for that, for the page.
     pub fn comfort(&self) -> &'static str {
         match self.strain().0 { x if x < 0.10 => "Comfortable", x if x < 0.28 => "Bearable", x if x < 0.50 => "Hard on them", x if x < 0.75 => "Painful", _ => "Cruel" }
@@ -219,6 +230,7 @@ impl Society {
 impl Stage {
     /// Whoever stands near enough to a stand to be put up there by the player: on the end of their chain, before anybody who only comes along.
     pub fn one_for_the_stand(&self, q: &Prop) -> Option<Id> {
+        if self.plate_of_theirs(q).is_some() { return None }
         let at = Vec3::from(q.pos);
         let near = |id: Id| self.get(id).is_some_and(|a| (a.pos - at).length() < BESIDE) && self.soc.may_be_held(id).is_ok();
         self.leashes.iter().filter(|l| l.held).map(|l| l.who).find(|i| near(*i)).or_else(|| self.live.iter().flatten().filter(|a| self.soc.p(a.id).follows == PLAYER || matches!(a.react, React::Follow { who } if who == PLAYER)).map(|a| a.id).find(|i| near(*i)))
@@ -226,6 +238,7 @@ impl Stage {
 
     /// The field takes somebody who is on the stage.
     pub fn onto_the_stand(&mut self, q: &Prop, who: Id) -> Result<(), String> {
+        if self.plate_of_theirs(q).is_some() { return Err(super::nest::gallery::NOT_YOURS.into()) }
         self.soc.may_be_held(who)?;
         if self.soc.stand(q.id).is_some_and(|s| s.who != 0) { return Err("There is somebody in it already.".into()) }
         let Some(at) = self.get(who).map(|a| a.pos) else { return Err(String::new()) };
@@ -272,6 +285,7 @@ impl Stage {
     /// The same, straight out of a capsule. (What they remember is that they stood somewhere else a moment ago.)
     pub fn out_onto_the_stand(&mut self, k: usize, q: &Prop) -> Result<Id, String> {
         let Some(who) = self.canister.get(k).map(|c| c.who) else { return Err("There is nobody in the canister.".into()) };
+        if self.plate_of_theirs(q).is_some() { return Err(super::nest::gallery::NOT_YOURS.into()) }
         self.soc.may_be_held(who)?;
         if self.soc.stand(q.id).is_some_and(|s| s.who != 0) { return Err("There is somebody in it already.".into()) }
         let at = Vec3::from(q.pos) + Vec3::Y * (PLATE + 0.02);
@@ -324,6 +338,7 @@ impl Stage {
     /// Turn one of its dials.
     pub fn turns_the_dial(&mut self, q: &Prop, id: &str, v: f32, by: Id) -> Result<(), String> {
         if !is_stand(q.kind) { return Err("That has no dials.".into()) }
+        if let Some((nest, k)) = self.plate_of_theirs(q) { return self.turns_their_dial(nest, k, id, v, by) }
         let s = self.soc.stand_of(q);
         let was = s.set.strain().0;
         if !s.set.set(id, v) { return Err("There is no such dial on it.".into()) }
@@ -334,7 +349,9 @@ impl Stage {
     /// What stands on the plate.
     pub fn names_the_plate(&mut self, q: &Prop, text: &str) {
         let t: String = text.chars().filter(|c| !c.is_control()).take(48).collect();
-        self.soc.stand_of(q).set.plate = t.trim().to_string();
+        let t = t.trim().to_string();
+        if let Some((nest, k)) = self.plate_of_theirs(q) { if let Some(p) = self.soc.nest_mut(nest).and_then(|n| n.plates.get_mut(k as usize)) { p.set.plate = t; } return }
+        self.soc.stand_of(q).set.plate = t;
     }
 
     /// Once a step: they go round, they get to where they are to be, and a stand that is not there any more has nobody.
@@ -376,7 +393,7 @@ impl Stage {
     /// All of them that are near, for whoever draws them.
     pub fn stands_in_sight(&self) -> Vec<Standing> {
         let c = self.you.pos;
-        self.soc.stands.iter().filter(|s| (s.at[0] - c.x).hypot(s.at[2] - c.z) < 120.0).cloned().collect()
+        self.soc.stands.iter().filter(|s| (s.at[0] - c.x).hypot(s.at[2] - c.z) < 120.0).cloned().chain(self.their_stands()).collect()
     }
 }
 

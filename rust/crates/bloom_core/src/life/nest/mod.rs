@@ -16,6 +16,8 @@ pub mod craft;
 pub mod desk;
 pub mod duty;
 pub mod found;
+pub mod gallery;
+pub mod game;
 pub mod ground;
 pub mod held;
 pub mod hunt;
@@ -235,11 +237,17 @@ pub struct Nest {
     pub leaves: Vec<f32>,
     #[serde(skip)]
     pub asked: Vec<f32>,
+    /// the plates of its gallery, as they are set (`gallery.rs`)
+    pub plates: Vec<gallery::Plate>,
+    /// whom they are rolling about up in the loft, and who stands round there (`game.rs`)
+    pub game: Option<game::Game>,
+    #[serde(skip)]
+    pub ring: Vec<u8>,
 }
 impl Default for Nest {
     fn default() -> Nest {
         let home = |i: usize| if i == CRANE { [48.0, -45.6, 31.0] } else { [44.5 + (i % 4) as f32 * 2.3, -37.0, 72.0 + (i / 4) as f32 * 2.6] };
-        Nest { town: 0, since: 0.0, clock: 0.0, time: 0.0, held: Default::default(), round: 0.0, benches: vec![Bench::default(); Works::ALL.len()], bearers: (0..BEARERS).map(|i| Bearer { at: home(i), yaw: 0.0, job: None }).collect(), calls: vec![], craft: Craft::default(), coffers: vec![], stock: Stock::default(), desk: Desk::default(), manned: 0, led: vec![], coming: vec![], toil: Default::default(), rounds: [0.0; 5], alarm: 0.0, sought: Default::default(), yours: None, catch: 0.0, given_away: vec![], known: Default::default(), leaves: vec![], asked: vec![], tally: Tally::default(), next_thought: 0.0 }
+        Nest { town: 0, since: 0.0, clock: 0.0, time: 0.0, held: Default::default(), round: 0.0, benches: vec![Bench::default(); Works::ALL.len()], bearers: (0..BEARERS).map(|i| Bearer { at: home(i), yaw: 0.0, job: None }).collect(), calls: vec![], craft: Craft::default(), coffers: vec![], stock: Stock::default(), desk: Desk::default(), manned: 0, led: vec![], coming: vec![], toil: Default::default(), rounds: [0.0; 5], alarm: 0.0, sought: Default::default(), yours: None, catch: 0.0, given_away: vec![], known: Default::default(), leaves: vec![], asked: vec![], plates: vec![], game: None, ring: vec![], tally: Tally::default(), next_thought: 0.0 }
     }
 }
 impl Nest {
@@ -256,7 +264,7 @@ impl Nest {
     }
     /// All of it but what is in its boxes, for whoever only looks.
     pub fn seen(&self) -> Nest {
-        Nest { town: self.town, since: self.since, clock: self.clock, time: self.time, held: self.held.clone(), round: self.round, benches: self.benches.clone(), bearers: self.bearers.clone(), calls: vec![], craft: self.craft.clone(), coffers: vec![], stock: self.stock, desk: self.desk, tally: self.tally, next_thought: 0.0, manned: self.manned, led: self.led.clone(), coming: vec![], toil: self.toil.clone(), rounds: self.rounds, alarm: self.alarm, sought: Default::default(), yours: self.yours, catch: self.catch, given_away: vec![], known: Default::default(), leaves: self.leaves.clone(), asked: vec![] }
+        Nest { town: self.town, since: self.since, clock: self.clock, time: self.time, held: self.held.clone(), round: self.round, benches: self.benches.clone(), bearers: self.bearers.clone(), calls: vec![], craft: self.craft.clone(), coffers: vec![], stock: self.stock, desk: self.desk, tally: self.tally, next_thought: 0.0, manned: self.manned, led: self.led.clone(), coming: vec![], toil: self.toil.clone(), rounds: self.rounds, alarm: self.alarm, sought: Default::default(), yours: self.yours, catch: self.catch, given_away: vec![], known: Default::default(), leaves: self.leaves.clone(), asked: vec![], plates: self.plates.clone(), game: self.game, ring: vec![] }
     }
     /// Something is put by: in one of the boxes in the store, all of it in the same one if it fits.
     pub(super) fn puts_by(&mut self, v: Vec<Stack>, r: &mut Rng) {
@@ -277,6 +285,7 @@ impl Nest {
         self.craft.prey.iter_mut().for_each(re);
         self.craft.aboard.iter_mut().for_each(re);
         self.led.iter_mut().for_each(re);
+        if let Some(g) = &mut self.game { re(&mut g.who) }
         self.toil = std::mem::take(&mut self.toil).into_iter().map(|(mut id, q)| { re(&mut id); (id, q) }).collect();
         self.sought = std::mem::take(&mut self.sought).into_iter().map(|(mut id, s)| { re(&mut id); (id, s) }).collect();
         self.known.values_mut().for_each(|k| k.marks.iter_mut().for_each(re));

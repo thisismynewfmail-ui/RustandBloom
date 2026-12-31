@@ -296,6 +296,8 @@ impl Society {
         let (lo, hi) = d.lasts();
         let for_it = if let Duty::Round(b) = d { b.long() / WALKS + 4.5 * b.way().len() as f32 } else { 0.0 } as f64 * pace + self.rng.range(lo, hi) as f64;
         if let Some(c) = self.p_mut(id).cuckoo.as_mut() { c.duty = d; }
+        // (whoever goes there to look at them leaves something set otherwise; if anybody is by it is seen to do that: `turns_something`)
+        if let Duty::Look(k) = d { if !self.live.contains(&id) { let mut r = self.rng.fork("taste"); if let Some((q, v)) = self.turned_by(nest, k as u16, id, &mut r) { if let Some(p) = self.nest_mut(nest).and_then(|n| n.plates.get_mut(k as usize)) { p.set.set(q, v); } } } }
         let with = if let Duty::Speak(w) | Duty::Lead(w) | Duty::Hunt(w) = d { w } else { 0 };
         self.set(id, Errand { goal: d.goal(), lot: Some((nest, 0)), spot: u16::MAX, with, set_out: now, arrive, until: arrive + for_it, from, to: room.transform_point3(at).to_array(), why: why.into(), task: 0, haste: matches!(d, Duty::Hunt(_)) });
     }
@@ -341,6 +343,7 @@ impl Society {
         let n = &mut self.nests[i];
         n.manned = folk.iter().filter(|f| f.3).fold(0, |m, f| if let Duty::Hand(w) = f.2 { m | 1 << w as u32 } else { m });
         n.led = folk.iter().filter_map(|f| if let Duty::Lead(w) = f.2 { (f.3 || n.led.contains(&w)).then_some(w) } else { None }).collect();
+        n.ring = folk.iter().filter_map(|f| if let Duty::Play(k) = f.2 { f.3.then_some(k) } else { None }).collect();
         n.coming = folk.iter().filter_map(|f| if let Duty::Lead(w) = f.2 { (!f.3).then_some(w) } else { None }).collect();
         // (somebody goes up as soon as the craft is on its way home: it is a long way from down there)
         let home = n.craft.brings();
@@ -496,8 +499,21 @@ impl Stage {
             }
             Duty::Chart(_) => { a.act = *a.rng.pick(&[Act::Point, Act::None, Act::Think, Act::Explain]); a.tgt = look; a.sub = a.rng.range(3.0, 8.0); }
             Duty::Warm(_) => { a.stance = Stance::Kneel; a.act = *a.rng.pick(&[Act::Pray, Act::WarmHands, Act::None]); a.sub = a.rng.range(10.0, 26.0); }
-            Duty::Play(_) => { a.act = *a.rng.pick(&[Act::Push, Act::Clap, Act::None, Act::Kick]); a.tgt = look; a.sub = a.rng.range(1.6, 4.0); }
-            Duty::Look(_) => { a.act = *a.rng.pick(&[Act::Behold, Act::None, Act::Think, Act::None]); a.sub = a.rng.range(5.0, 12.0); }
+            Duty::Play(k) => {
+                // (with one's eye on her; and whoever has her before its feet gives her a push when it is time)
+                let ball = self.soc.nest(nest).and_then(|n| n.game).map(|g| (room.transform_point3(g.now(0.0).0), g.at == k && g.rests > 0.0, g.rests));
+                match ball {
+                    None => { a.act = *a.rng.pick(&[Act::Clap, Act::None, Act::Think, Act::None]); a.sub = a.rng.range(1.6, 4.0); }
+                    Some((p, mine, rests)) => {
+                        a.focus = Focus { at: p, who: 0, pull: 1.6, until: now + 0.6 };
+                        self.turn(a, yaw_of(p - a.pos), dt * 2.0);
+                        let push = mine && rests < 0.45;
+                        if push && a.act != Act::Kick && a.act != Act::Push { self.events.push(crate::life::stage::Event::Sound { name: "nest.catch", at: p, loud: 0.5 }); a.act = *a.rng.pick(&[Act::Push, Act::Kick]); a.sub = 0.8; } else { a.act = if mine { Act::Push } else if a.act == Act::Clap || a.rng.chance(0.02) { Act::Clap } else { Act::None }; a.sub = if a.act == Act::Clap { a.rng.range(0.6, 1.4) } else { 0.12 }; if mine { a.act = Act::None; } }
+                        a.tgt = Some(p + Vec3::Y * 0.2);
+                    }
+                }
+            }
+            Duty::Look(k) => { a.act = *a.rng.pick(&[Act::Behold, Act::None, Act::Think, Act::None]); a.sub = a.rng.range(5.0, 12.0); a.tgt = look; if a.rng.chance(0.4) { self.turns_something(a, nest, k); } }
             Duty::Speak(who) => {
                 a.act = *a.rng.pick(&[Act::Nod, Act::None, Act::Explain, Act::ShakeHead]);
                 if let Some(s) = self.shade(who).copied() { let to = yaw_of(s.pos - a.pos); self.turn(a, to, 1.0); a.focus = Focus { at: s.eye, who, pull: 1.4, until: now + 4.0 }; }
@@ -517,7 +533,7 @@ impl Stage {
             _ => (0, 0.07),
         };
         if a.say.is_some() || !a.rng.chance(often) { return }
-        let of = |s: &mut Stage, a: &mut crate::life::live::Live, by: Id| { let w = match d { Duty::Chart(_) | Duty::Faces(_) => Word::Out, Duty::Look(_) | Duty::Round(_) | Duty::Book(_) => Word::Them, Duty::Speak(_) | Duty::Play(_) => *a.rng.pick(&[Word::Shop, Word::Them, Word::Out]), _ if to == 0 => Word::Alone, _ => Word::Shop }; s.soc.cuckoo_says(nest, by, w, &mut a.rng) };
+        let of = |s: &mut Stage, a: &mut crate::life::live::Live, by: Id| { let w = match d { Duty::Chart(_) | Duty::Faces(_) => Word::Out, Duty::Look(_) | Duty::Round(_) | Duty::Book(_) => Word::Them, Duty::Play(_) if s.soc.nest(nest).is_some_and(|n| n.game.is_some()) => Word::Game, Duty::Speak(_) | Duty::Play(_) => *a.rng.pick(&[Word::Shop, Word::Them, Word::Out]), _ if to == 0 => Word::Alone, _ => Word::Shop }; s.soc.cuckoo_says(nest, by, w, &mut a.rng) };
         let text = of(self, a, a.id);
         self.speak(a, to, text, if to == 0 { 0.25 } else { 0.45 });
         if to != 0 && self.at.contains_key(&to) && a.rng.chance(0.75) {

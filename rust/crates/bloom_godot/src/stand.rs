@@ -32,8 +32,10 @@ impl BloomWorld {
     fn stand_page(&self, prop: i64) -> VarDictionary {
         self.stage(|st| {
             let Some(q) = plate(st, prop) else { return VarDictionary::new() };
-            let next = st.one_for_the_stand(&q).filter(|_| true);
-            let s = st.soc.stand_of(&q).clone();
+            let next = st.one_for_the_stand(&q);
+            let s = st.standing(&q);
+            // (one of a nest's: whoever is to be up there is for the house to say)
+            let theirs = st.plate_of_theirs(&q).is_some();
             let (strain, ache) = s.set.strain();
             let c = colour(s.set.hue);
             let dials: VarArray = DIALS.iter().map(|d| vdict! {
@@ -44,7 +46,8 @@ impl BloomWorld {
                 "prop" => prop, "dials" => &dials, "comfort" => s.set.comfort(), "strain" => strain, "worst" => worst, "plate" => s.set.plate.as_str(), "colour" => Color::from_rgb(c[0], c[1], c[2]),
                 "at" => crate::conv::v3(Vec3::from(q.pos)), "who" => s.who as i64, "next" => next.map_or(0, |i| i as i64), "next_name" => next.map_or(String::new(), |i| st.soc.p(i).given.clone()).as_str(),
             };
-            let kept: VarArray = st.canister.iter().map(|k| vdict! { "id" => k.who as i64, "name" => st.soc.p(k.who).given.as_str() }.to_variant()).collect();
+            out.set("theirs", theirs);
+            let kept: VarArray = st.canister.iter().filter(|_| !theirs).map(|k| vdict! { "id" => k.who as i64, "name" => st.soc.p(k.who).given.as_str() }.to_variant()).collect();
             out.set("capsules", &kept);
             if s.who != 0 {
                 let p = st.soc.p(s.who);
@@ -87,7 +90,7 @@ impl BloomWorld {
     /// The field goes off, and whoever is in it comes down.
     #[func]
     fn stand_down(&self, prop: i64) -> GString {
-        self.stage(|st| if st.down_from_the_stand(prop as u32, PLAYER).is_some() { GString::new() } else { "There is nobody in it.".into() }).unwrap_or_default()
+        self.stage(|st| { let Some(q) = plate(st, prop) else { return GONE.into() }; match st.lets_them_down(&q) { Ok(s) | Err(s) => GString::from(s.as_str()) } }).unwrap_or_default()
     }
     /// Whoever one has with one goes up; or, with `capsule` from nought, whoever is in that one.
     #[func]

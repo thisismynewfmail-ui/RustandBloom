@@ -6,7 +6,7 @@ about in it), `nest/yard.rs` (what stands over the ground), `nest/under.rs` (the
 `world/goods/nest.rs`. What goes on in it, `life/nest/mod.rs`, `clock.rs` (one moment after the other), `held.rs` (where somebody is in it and how
 that has them), `found.rs` (how it comes to be there, and whom it has by then), `ground.rs` (what one cannot walk through), `touch.rs` (what one's
 own hands can do), `desk.rs` (what can be set), `craft.rs` (what they came in), `hunt.rs` (whoever has no number there), `look.rs` (what whoever
-draws it is told), `toil.rs` (what whoever is under a helmet carries, and where to), `words.rs` (what is said). What hangs over the altar is modelled in Blender,
+draws it is told), `toil.rs` (what whoever is under a helmet carries, and where to), `gallery.rs` (the display stands up in the loft), `game.rs` (what they play), `words.rs` (what is said). What hangs over the altar is modelled in Blender,
 `tools/blender/nest.py`. Who lives there: [cuckoos](cuckoos.md). The machines: [nest machines](nest-machines.md).
 **Seen in the game:** a horned head on the map, violet, always there, whether one has been near it or not. One walks there. F6, *Cuckoos and
 nests*, lets one come down near a town and shows what goes on in each.
@@ -55,6 +55,8 @@ four). Nothing is on a timetable.
 | `sends`, `carries` | Bearers, and the crane over the combs: whoever has nothing to carry takes up what has been called for longest. |
 | `serves` | Those who have been made into something do what that is for, and wear out. What there is of air, heat, light and counting is `Stock`. |
 | `toils` | Whoever has a helmet on goes about the house (`toil.rs`): to the racks for rings, bells, crowns and cord, and with those to whichever machine has run out of them (`Bench::parts`: with nothing left it only creeps); with husks to the fire; with stones up into the store. The craft burns those (`FLIGHT`), so whoever empties their coffers keeps it on the ground. |
+| `plates_turn` | Their gallery (`gallery.rs`). The plates in it are [display stands](display-stand.md) like one's own, let into the floor, each set otherwise (`Nest::plates`), and they open the same page with the same dials. Whoever comes there to look has a taste of its own (`tastes`) and now and then turns something nearer to it; whoever hangs there feels that, whoever does it. One can let her down there, but the plate takes nobody whom the house has not brought. |
+| `plays` | When at least two of them are up in the loft with nothing to do, they take somebody who has been closed into a ball out of the bin and roll her from one to the other (`game.rs`), and put her back when they have had enough, or when she is wanted. |
 | `decides` | Every second and a half somebody is thought of: whoever is worn out is mended, what there is too little of is made, and nobody is taken out of anything there are too few of. |
 
 **What one takes away is missed.** Without breath in the duct everything is slow; without a heart it all but stops; without anybody at the desk a machine

@@ -171,6 +171,7 @@ impl Nest {
             if b.awaits == Some(id) { b.awaits = None; }
         }
         for b in &mut self.bearers { if b.job.is_some_and(|j| j.who == id) { b.job = None; } }
+        if self.game.is_some_and(|g| g.who == id) { self.game = None; }
         self.calls.retain(|c| c.who != id);
         self.craft.aboard.retain(|x| *x != id);
         self.craft.prey.retain(|x| *x != id);

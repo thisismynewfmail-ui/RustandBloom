@@ -20,6 +20,8 @@ const GREENS: Ramp = [0x0B1A03, 0x1F4207, 0x427E0E, 0x7ABF1C, 0xB9F23E, 0xEEFFB8
 const REDS: Ramp = [0x2A0103, 0x620406, 0xA40A0B, 0xE41A12, 0xFF5230, 0xFFB39A];
 const RUNES: Ramp = [0x2A0A3E, 0x5A1C86, 0x9238D0, 0xC46AF6, 0xE6A8FF, 0xFBE6FF];
 const TEALS: Ramp = [0x03201C, 0x064840, 0x0E8474, 0x22C4A8, 0x6CF0D6, 0xD2FFF4];
+/// What is grown there to be worn: it was never meant to look like anything.
+const SHIFT: Ramp = [0x20282A, 0x2E393A, 0x3E4C4A, 0x52625C, 0x6A7A70, 0x8A9888];
 const LINEN: Ramp = [0x5E5A52, 0x7E7A70, 0x9C988D, 0xB8B4A8, 0xCFCBC0, 0xE6E3DA];
 
 macro_rules! stuffs {
@@ -68,7 +70,7 @@ stuffs! {
     LETTERS "letters of light" = Stuff::new(TEALS, Weave::Screen).glow(0.85).run(0.0).edge(0.0);
     LETTERS_GREEN "green letters" = Stuff::new(GREENS, Weave::Screen).glow(0.85).run(0.0).edge(0.0);
     /// What everybody has on who has been brought here. (And what of somebody has their own colour is painted in this, and in the one after it.)
-    SMOCK "smock" = Stuff::new(LINEN, Weave::Strap).run(0.4).polish(0.0).edge(0.3).grain(0.6);
+    SMOCK "smock" = Stuff::new(SHIFT, Weave::Strap).run(0.4).polish(0.0).edge(0.3).grain(0.6);
     OWN "of theirs" = Stuff::new(LINEN, Weave::Cast).run(0.0).polish(0.1).edge(0.2).grain(0.5);
 }
 

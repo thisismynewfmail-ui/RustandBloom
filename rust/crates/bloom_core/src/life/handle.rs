@@ -447,6 +447,8 @@ impl Stage {
         let d = q.def();
         let (on, me) = (q.fill > 0.5, self.soc.p(PLAYER));
         if super::stand::is_stand(q.kind) {
+            // (one of a nest's is let into the floor: its dials, and whoever is over it)
+            if let Some((nest, k)) = self.plate_of_theirs(q) { return if self.soc.nest(nest).is_some_and(|n| n.in_seat(super::nest::Form::Shown, k).is_some()) { vec![Verb::Adjust, Verb::LetDown] } else { vec![Verb::Adjust] } }
             // (its dials; and then whoever is over it, or could be. Nobody pulls it away from under somebody by a slip of the finger)
             let busy = self.soc.stand(q.id).is_some_and(|s| s.who != 0);
             let mut v = vec![Verb::Adjust];
@@ -584,8 +586,7 @@ impl Stage {
         match v {
             Verb::Adjust => return Then::OpenStand(q.id),
             Verb::LetDown => {
-                let name = self.down_from_the_stand(q.id, PLAYER).map(|i| self.soc.p(i).given.clone());
-                return name.map_or(Then::Nothing, |n| Then::Say(format!("The field goes out. {n} comes down.")));
+                return match self.lets_them_down(q) { Ok(s) | Err(s) if !s.is_empty() => Then::Say(s), _ => Then::Nothing };
             }
             Verb::Exhibit => {
                 let Some(who) = self.one_for_the_stand(q) else { return Then::Say("There is nobody near enough to it.".into()) };

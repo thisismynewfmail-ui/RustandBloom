@@ -2,7 +2,7 @@ extends RefCounted
 ## The part of the self-test (`drill.gd`) that is about whatever has hold of somebody who was born, and about whoever does that for a living:
 ## `drill=plate` (the display stand: set down, somebody on it out of a capsule, its dials, down again, and into the bag) and `drill=nest` (one of theirs: on
 ## the map, and not to be travelled to; somebody fetched by name from the overseer's view, up in the light, and led across the yard to a cage; the desk of a
-## machine; and that the house gets to know when somebody is there).
+## machine; the dials of one of the stands in their gallery; and that the house gets to know when somebody is there).
 
 var d: Node  # `drill.gd`
 var game: Node
@@ -158,6 +158,31 @@ func _nest() -> void:
 		d._check("a key on it stops the machine", await d._click("run") and await d._until(func(): return goes.call() != was, 2.0))
 		d._check("and sets it going again", await d._click("run") and await d._until(func(): return goes.call() == was, 2.0))
 	game.shut_all()
+	# ---- their gallery: the same page as on one's own stand, and whoever hangs there feels it
+	var over := {}
+	var plate := Vector3.ZERO
+	for k in 8:
+		var seat := Vector3(10.5 + (k % 4) * 5.0, -25.0, 11.6 + (k / 4) * 6.4)
+		plate = w.nest_spot(id, seat)
+		var there: Array = w.nest_has(id).filter(func(p): return Vector2(p["at"].x - plate.x, p["at"].z - plate.z).length() < 1.0 and absf(p["at"].y - plate.y) < 3.0)
+		if not there.is_empty():
+			over = there[0]
+			await d._stand(w.settle(w.nest_spot(id, seat + Vector3(0, 0, 2.2 if k < 4 else -2.2))))
+			break
+	if d._check("somebody hangs in their gallery", not over.is_empty()):
+		game.player.look_at_point(plate + Vector3(0, 0.08, 0))
+		d._check("one looks at the plate under %s" % over["name"], await d._until(func(): game.player.look_at_point(plate + Vector3(0, 0.08, 0)); return int(game.player.aimed.get("stand", 0)) != 0, 6.0))
+		var prop: int = game.player.aimed.get("stand", 0)
+		await d._press("alt")
+		if d._check("and the right button opens the same page as on one's own", await d._until(d._shows.bind("stand"), 2.0)):
+			d._check("with her name on it", int(w.stand_page(prop).get("who", 0)) == over["id"] and w.stand_page(prop)["theirs"])
+			w.stand_dial(prop, "arms", 20.0)
+			w.stand_dial(prop, "high", 0.3)
+			d._check("its dials turn", w.stand_page(prop)["dials"].filter(func(q): return q["id"] == "arms")[0]["v"] == 20.0)
+			var low: float = plate.y + 0.75
+			d._check("and it does what they say", await d._until(func(): return w.feet_of(over["id"]).y < low, 6.0))
+			d._check("a key lets her down", await d._click("down") and await d._until(func(): return int(w.stand_page(prop).get("who", 0)) == 0, 2.0))
+		game.shut_all()
 	# ---- and whoever has no number there
 	var minds := func() -> float: return w.nest_desk(id, "turn").get("alarm", 0.0)
 	w.nest_lets_you_be(false)
