@@ -1479,7 +1479,7 @@ pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> Strin
         return super::made::story(p, land, people, clock);
     }
     let he = if p.male { "He" } else { "She" };
-    let place = &land.history.places[p.town as usize];
+    let place = &land.history.places[p.says_from(people) as usize];
     let mut s = format!("{}, {}, {} in {}.", p.name(), p.age(clock).floor(), p.role.title(), place.name);
     if !p.tags.is_empty() {
         s += &format!(" {he} is {}.", traits(&p.tags));

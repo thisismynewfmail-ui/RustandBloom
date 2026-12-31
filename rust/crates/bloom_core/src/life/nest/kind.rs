@@ -100,6 +100,10 @@ impl Person {
     pub fn bare_faced(&self) -> bool {
         self.cuckoo.as_ref().is_some_and(|c| c.mask.is_none())
     }
+    /// Which place somebody says they are from. Whoever has a man's face on says what that man would, until they really live somewhere.
+    pub fn says_from(&self, people: &[Person]) -> u16 {
+        match self.cuckoo.as_deref().filter(|c| self.town == c.nest).and_then(|c| c.mask.as_ref()) { Some(m) => people.get(m.of as usize).map_or(self.town, |o| o.town), None => self.town }
+    }
     /// One of them with a man's face on.
     pub fn masked(&self) -> bool {
         self.cuckoo.as_ref().is_some_and(|c| c.mask.is_some())

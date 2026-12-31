@@ -309,6 +309,8 @@ impl Stage {
             v.extend(n.held.iter().filter(|h| matches!(h.1.at, super::At::Walked(_))).map(|h| *h.0));
         }
         v.extend(self.soc.people.iter().filter(|p| p.alive() && p.cuckoo.as_ref().is_some_and(|c| c.out.is_some() || c.mask.is_some() || c.duty == Duty::Out)).map(|p| p.id));
+        // (whoever has only set out, and is still somewhere under the ground, belongs to the house as yet)
+        v.retain(|id| { let w = Vec3::from(self.soc.whereabouts(*id)); self.soc.nest_round(w).is_none_or(|(_, back)| back.transform_point3(w).y > -2.5) });
         v
     }
 }

@@ -478,7 +478,7 @@ impl Stage {
                 let s = &self.soc;
                 let q = s.p(i);
                 let old = clockwork::looks_to_be(s, i).unwrap_or_else(|| format!("about {} years old", (q.age(&clock) / 5.0).round() as i32 * 5));
-                let mut o = format!("{}: {}, {old}, in {}.", prompt::called(s, who, i), q.role.title(), s.land.history.places[q.town as usize].name);
+                let mut o = format!("{}: {}, {old}, in {}.", prompt::called(s, who, i), q.role.title(), s.land.history.places[q.says_from(&s.people) as usize].name);
                 match s.p(who).tie(i) {
                     Some(t) => o += &format!(" {}; {}.", prompt::kin(t.kin), prompt::feeling(t)),
                     None => o += " You have never spoken.",

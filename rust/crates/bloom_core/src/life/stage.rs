@@ -987,7 +987,8 @@ impl Stage {
             let Some(a) = &self.live[i] else { continue };
             let far = (a.pos.x - c.x).hypot(a.pos.z - c.z);
             let dead = !self.soc.p(a.id).alive();
-            if self.soc.nest_seen.is_some_and(|n| self.soc.p(a.id).town == n && (a.pos.y < c.y - 4.0 || a.fast.is_some()) && self.soc.seen_in_a_nest(n, a.id, a.pos, c, true).is_none()) {
+            // (in a nest there is a floor between; and whoever of theirs is out in the country is seen as far off as anybody)
+            if self.soc.nest_seen.is_some_and(|n| self.soc.p(a.id).town == n && (a.pos.y < c.y - 4.0 || a.fast.is_some()) && self.soc.nest_round(a.pos).is_some_and(|q| q.0 == n) && self.soc.seen_in_a_nest(n, a.id, a.pos, c, true).is_none()) {
                 let id = a.id;
                 self.dismiss(id);
                 continue;
@@ -2873,6 +2874,8 @@ impl Stage {
             let s = format!("pos {:.1?} goal {:.1?} far {:.1?} way {} wi {} tries {} vain {:?} haul {} dare {} stuck {:.1} vel {:.2?} act {:?} plan {} react {:?} tall {} next {:?} paths {}", a.pos, a.goal, a.far, a.way.len(), a.wi, a.tries, a.vain, a.haul, a.dare, a.stuck, a.vel, a.act, a.plan.len(), a.react, a.tall, a.way.get(a.wi).map(|w| w.at), self.paths);
             (s, self.legs(a), a.pos, a.goal.unwrap_or(a.pos))
         };
+        s += &format!("\n   stage time {:.2} clock {:.2} pace {} errand {:?}", self.time, self.soc.clock.t, self.soc.pace, self.soc.errands[id as usize].as_ref().map(|e| (e.goal, e.set_out, e.arrive, e.until, e.why.clone())));
+        if let Some(a) = self.get(id) { s += &format!(" arrived {} plan {:?} bound {:?} anchored {} posed {} busy {} chat {}", a.arrived, a.plan.iter().take(3).collect::<Vec<_>>(), a.bound, a.anchored, a.posed, a.busy_with_you, a.chat.is_some()); }
         let far = self.soc.by_the_stairs(pos, to);
         s += &format!("\n   by the stairs {far:.1?}");
         for f in far.iter().take(4) { let (w, good) = self.space.path(&self.store, pos, *f, 0.9, &legs, 9000); s += &format!("\n   to {f:.1}: {} steps, good {good}, ends {:?}, visited {}", w.len(), w.last().map(|w| w.at), self.space.visited().count()); }
