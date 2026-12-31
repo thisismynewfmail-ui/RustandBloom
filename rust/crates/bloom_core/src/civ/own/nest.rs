@@ -376,7 +376,7 @@ fn furnish(d: &mut Draw) {
     for s in l.seats(Form::Shown) { let t = s.translation; let yaw = s.matrix3.z_axis; d.k.prop(p::DISPLAY_STAND, t.x, t.y, t.z, if yaw.z > 0.0 { 0.0 } else { 2.0 }); }
     for q in &l.niches { d.k.prop(p::NEST_NICHE, q.x, q.y, q.z, if q.z < 58.0 { 2.0 } else { 0.0 }); }
     // ---- the tables in the hall, two rows of them
-    for x in TABLES { for i in 0..5 { d.k.prop(p::NEST_TABLE, x, NAVE as f32 + 1.0, 37.0 + i as f32 * 3.6, 1.0); } }
+    for x in TABLES { for z in TABLE_Z { d.k.prop(p::NEST_TABLE, x, NAVE as f32 + 1.0, z, 1.0); } }
     // ---- in the lofts: the table with the country on it, whose faces hang where, what has been written down
     d.k.prop(p::NEST_CHART, 18.5, LOFT as f32 + 1.0, 75.0, 0.0);
     for i in 0..6 { d.k.prop(p::NEST_VISAGES, 67.2 + i as f32 * 3.6, LOFT as f32 + 1.0, 23.6, 2.0); d.k.prop(p::NEST_LEDGER, 67.2 + i as f32 * 3.6, LOFT as f32 + 1.0, 8.7, 2.0); }
@@ -391,22 +391,18 @@ fn furnish(d: &mut Draw) {
             // along the wall that nobody walks by, close together; and a few across from there
             let at = x - out * 8.6 + out * i as f32 * 3.3;
             // (four of the racks are always there: that is where whoever goes about under a helmet gets things from)
-            let k = if i == 2 && RACKS.contains(&(side, n)) { p::NEST_SHELF } else { kinds[(d.h(side as i32 * 9 + n as i32, i, 77) * 8.0) as usize % 8] };
+            let k = if i == 0 && RACKS.contains(&(side, n)) { p::NEST_SHELF } else { kinds[(d.h(side as i32 * 9 + n as i32, i, 77) * 8.0) as usize % 8] };
             if side == 0 && n == 0 && i > 3 || side == 1 && matches!(n, 0 | 1 | 3) && i > 3 { continue }
             d.k.prop(k, at, up, a as f32 + 0.62, 2.0);
             if i % 2 == 1 && !(side == 1 && n == 3) && !(side == 0 && n == 4) { let k = [p::NEST_VALVES, p::NEST_DRUM, p::NEST_HUSKS][(d.h(n as i32, i, 78 + side as i32) * 3.0) as usize % 3]; d.k.prop(k, at - out * 1.4, up, b as f32 + 0.45, 0.0); }
         }
-        d.k.prop(p::NEST_LAMP, x - out * 6.4, up, a as f32 + 3.4, 0.0);
     } }
-    // the stoke: lamps along the great duct, drums before the wall, heaps
+    // the stoke: drums along the walls, heaps
     let low = LOW as f32 + 1.0;
-    for i in 0..6 { let x = 17.0 + i as f32 * 9.4; for z in [56.2f32, 71.0] { if (x - 48.0).abs() > 3.0 { d.k.prop(p::NEST_LAMP, x, low, z, 0.0); } } }
-    for i in 0..9 { let x = 26.0 + i as f32 * 4.1; if GAPS.iter().any(|g| (*g as f32 + 0.5 - x).abs() < 3.4) || (x - 20.0).abs() < 5.0 { continue } d.k.prop([p::NEST_DRUM, p::NEST_VALVES, p::NEST_DRUM][i % 3], x, low, 46.0, 0.0); }
-    for i in 0..7 { d.k.prop([p::NEST_DRUM, p::NEST_HUSKS, p::NEST_VALVES, p::NEST_REEL][i % 4], 24.0 + i as f32 * 7.0, low, 79.4, 0.0); }
-    // the combs: a lamp at the end of every row
-    for z in [12.6f32, 20.0, 28.0] { for x in [8.2f32, 88.6] { d.k.prop(p::NEST_LAMP, x, low, z, 0.0); } }
-    // and in the hall, between the carved ones
-    for side in 0..2 { for z in [30.0f32, 45.0, 60.0] { d.k.prop(p::NEST_LAMP, if side == 0 { 36.9 } else { 59.1 }, up, z - 3.6, 0.0); } }
+    // (beside the two warm walls and not before them: whoever is let into those is to be got at)
+    for (i, x) in [27.0f32, 56.0, 59.6, 63.2, 67.0, 71.0, 81.5, 85.0].into_iter().enumerate() { d.k.prop([p::NEST_DRUM, p::NEST_VALVES, p::NEST_DRUM][i % 3], x, low, 45.4, 2.0); }
+    for (i, x) in [9.5f32, 13.5, 17.5, 23.0, 27.0, 58.0, 62.0, 66.0, 70.0, 84.0, 87.5].into_iter().enumerate() { d.k.prop([p::NEST_DRUM, p::NEST_HUSKS, p::NEST_VALVES, p::NEST_REEL][i % 4], x, low, 81.2, 0.0); }
+    for q in lamps() { d.k.prop(p::NEST_LAMP, q.x, q.y, q.z, 0.0); }
     let _ = KEEP;
 }
 

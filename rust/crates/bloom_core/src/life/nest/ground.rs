@@ -25,7 +25,7 @@ fn around(at: &Affine3A, lo: [f32; 3], hi: [f32; 3]) -> Solid {
     boxed(at, &[lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]])
 }
 /// All that never moves, in the nest's own room.
-fn still() -> &'static Vec<Solid> {
+pub fn still() -> &'static Vec<Solid> {
     static S: OnceLock<Vec<Solid>> = OnceLock::new();
     S.get_or_init(|| {
         let l = plan();
@@ -57,11 +57,6 @@ fn still() -> &'static Vec<Solid> {
         for c in 0..cages() { let m = cage(c); for i in 0..RING { if i != 0 { v.push(bars(&m, i)); } } }
         v
     })
-}
-/// Whatever never moves and is in the way of somebody who stands there, in the nest's own room.
-#[cfg(test)]
-pub(super) fn in_the_way(at: Vec3) -> Option<[f32; 6]> {
-    still().iter().find(|b| at.x > b[0] - 0.12 && at.x < b[3] + 0.12 && at.z > b[2] - 0.12 && at.z < b[5] + 0.12 && at.y + 1.6 > b[1] && at.y + 0.4 < b[4]).copied()
 }
 const RING: usize = 10;
 pub fn cages() -> u16 {
@@ -161,6 +156,7 @@ impl Stage {
         let mut near: Vec<Vec3> = self.live.iter().flatten().filter(|a| self.soc.p(a.id).bare_faced() && a.fast.is_none()).map(|a| back.transform_point3(a.pos)).collect();
         let Some(n) = self.soc.nest_mut(nest) else { return };
         near.extend(n.bearers.iter().filter(|b| b.job.is_some()).map(|b| Vec3::from(b.at)));
+        near.extend(n.toil.keys().filter_map(|id| Some(Vec3::from(n.holds(*id, 0.0)?.at.translation))));
         n.leaves.resize(seats.len(), 0.0);
         n.asked.resize(seats.len(), 0.0);
         let mut heard = vec![];

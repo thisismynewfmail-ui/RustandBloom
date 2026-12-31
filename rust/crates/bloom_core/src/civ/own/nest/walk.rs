@@ -3,6 +3,9 @@
 
 use super::numbers::*;
 use glam::Vec3;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 /// A place one goes by, and which others one gets to from there without having to think.
@@ -56,11 +59,11 @@ fn weave() -> Net {
     // ---- the great stair, and the bridges half way down
     let half = (BRIDGE_Z.0 + BRIDGE_Z.1 + 1) as f32 * 0.5;
     for (n, x) in [("bridge", 48.0), ("bridge w", 40.0), ("bridge e", 56.0), ("balcony w", 34.8), ("balcony e", 61.2)] { w.at(n, x, LOFT, half); }
-    w.at("foot", 48.0, NAVE, 53.6);
+    w.at("foot", 48.0, NAVE, 54.0);
     w.tie(&["edge", "bridge", "foot"]);
     w.tie(&["balcony w", "bridge w", "bridge", "bridge e", "balcony e"]);
     // ---- the hall
-    for (n, x, z) in [("hall 3", 48.0, 45.0), ("hall 2", 48.0, 33.6), ("pool w", 38.3, 26.0), ("pool e", 57.7, 26.0), ("by the pool w", 40.4, 33.6), ("by the pool e", 55.6, 33.6), ("far side w", 40.4, 18.2), ("far side e", 55.6, 18.2), ("hall 0", 48.0, 17.6), ("altar", 48.0, 16.4), ("under", 48.0, 75.0)] { w.at(n, x, NAVE, z); }
+    for (n, x, z) in [("hall 3", 48.0, 45.0), ("hall 2", 48.0, 32.5), ("pool w", 38.3, 26.0), ("pool e", 57.7, 26.0), ("by the pool w", 40.4, 32.5), ("by the pool e", 55.6, 32.5), ("far side w", 40.4, 18.2), ("far side e", 55.6, 18.2), ("hall 0", 48.0, 17.6), ("altar", 48.0, 16.4), ("under", 48.0, 75.0)] { w.at(n, x, NAVE, z); }
     w.tie(&["foot", "hall 3", "hall 2", "by the pool w", "pool w", "far side w", "hall 0", "altar"]);
     w.tie(&["hall 2", "by the pool e", "pool e", "far side e", "hall 0"]);
     for (side, s) in ["w", "e"].into_iter().enumerate() {
@@ -71,13 +74,18 @@ fn weave() -> Net {
             w.at(&format!("wall {s}{n}"), 48.0 + out * 8.9, NAVE, z);
             w.at(&format!("arch {s}{n}"), gate, NAVE, z);
             w.at(&format!("bay {s}{n}"), x - out * 8.2, NAVE, z);
-            w.at(&format!("back {s}{n}"), x + out * 10.6, NAVE, z + 5.0);
             w.at(&format!("by {s}{n}"), x - out * 8.2, NAVE, z + 5.4);
-            w.tie(&[&format!("wall {s}{n}"), &format!("arch {s}{n}"), &format!("bay {s}{n}"), &format!("by {s}{n}"), &format!("back {s}{n}")]);
+            w.tie(&[&format!("wall {s}{n}"), &format!("arch {s}{n}"), &format!("bay {s}{n}"), &format!("by {s}{n}")]);
+            // ---- once round the machine: along the racks, behind it, and back
+            for (i, (dx, at)) in [(-8.2f32, BAY_Z[n].0 as f32 + 2.2), (4.4, BAY_Z[n].0 as f32 + 2.2), (4.4, z + 4.4)].into_iter().enumerate() { w.at(&format!("lane {s}{n} {i}"), x + out * dx, NAVE, at); }
+            w.tie(&[&format!("bay {s}{n}"), &format!("lane {s}{n} 0"), &format!("lane {s}{n} 1"), &format!("lane {s}{n} 2"), &format!("by {s}{n}")]);
+            // (behind the choir, and behind the wheels, there is no getting through, and nothing to be had)
+            if !matches!((side, n), (0, 0) | (1, 1) | (1, 3)) { w.at(&format!("back {s}{n}"), x + out * 10.6, NAVE, z + 5.0); w.tie(&[&format!("lane {s}{n} 2"), &format!("back {s}{n}")]); }
             // ---- and over that the loft
             w.at(&format!("rail {s}{n}"), if side == 0 { 34.4 } else { 61.6 }, LOFT, z);
             w.at(&format!("door {s}{n}"), if side == 0 { 30.2 } else { 65.8 }, LOFT, z);
-            w.at(&format!("loft {s}{n}"), x, LOFT, z);
+            // (inside the door, before whatever stands in there)
+            w.at(&format!("loft {s}{n}"), match (side, n) { (0, 3) => 28.8, (1, 2) => 68.0, (1, 3) => 69.0, _ => x - out * 5.4 }, LOFT, z);
             w.tie(&[&format!("rail {s}{n}"), &format!("door {s}{n}"), &format!("loft {s}{n}")]);
             if n > 0 {
                 w.tie(&[&format!("wall {s}{}", n - 1), &format!("wall {s}{n}")]);
@@ -87,11 +95,24 @@ fn weave() -> Net {
         w.tie(&[&format!("far side {s}"), &format!("wall {s}0")]);
         w.tie(&[&format!("by the pool {s}"), &format!("wall {s}1")]);
         w.tie(&["hall 3", &format!("wall {s}2")]);
-        w.tie(&["foot", &format!("wall {s}2")]);
+        // (round the ends of the tables)
+        w.at(&format!("foot {s}"), 48.0 + out * 8.9, NAVE, 54.4);
+        w.tie(&["foot", &format!("foot {s}"), &format!("wall {s}2")]);
+        w.tie(&[&format!("foot {s}"), &format!("wall {s}3")]);
         w.tie(&["under", &format!("wall {s}4")]);
         w.tie(&[&format!("pool {s}"), &format!("wall {s}1")]);
         w.tie(&[&format!("rail {s}3"), &format!("balcony {s}"), &format!("rail {s}4")]);
     }
+    // ---- in between the two rows of the choir; and along the belt, on either side of it, round the end where the boxes are
+    for (n, x, z) in [("choir", 13.6, 21.3), ("choir in", 11.4, 21.3), ("line", 84.4, 64.35), ("line over", 86.8, 64.35), ("line up", 86.8, 56.5)] { w.at(n, x, NAVE, z); }
+    w.tie(&["lane w0 2", "choir", "choir in"]);
+    w.tie(&["lane e3 2", "line", "line over", "line up"]);
+    // ---- up in the lofts: round the vat, along the boxes of the store, and between the niches
+    for (n, x, z) in [("vat", 74.9, 59.9), ("vat n", 75.2, 57.2), ("vat n on", 80.5, 57.2), ("vat s", 75.2, 61.7), ("vat s on", 80.5, 62.6), ("store a", 70.6, 39.35), ("store b", 70.6, 43.0), ("store c", 70.6, 47.4), ("niches", 28.6, 57.3)] { w.at(n, x, LOFT, z); }
+    w.tie(&["loft e3", "vat", "vat n", "vat n on", "vat s on", "vat s", "vat"]);
+    w.tie(&["loft e2", "store b", "store a"]);
+    w.tie(&["loft e2", "store c", "store b"]);
+    w.tie(&["loft w3", "niches"]);
     // ---- the small stairs: out of a bay, round once, and out on the other floor
     for (i, (x, z, run, low, high)) in STAIRS.into_iter().enumerate() {
         let (s, side) = if x < 48 { ("w", 0) } else { ("e", 1) };
@@ -102,12 +123,12 @@ fn weave() -> Net {
         }
         w.at(&format!("stair {i} turn"), x as f32, low + run, z1);
         w.tie(&[&format!("stair {i} low"), &format!("stair {i} low on"), &format!("stair {i} turn"), &format!("stair {i} high on"), &format!("stair {i} high")]);
-        if low == LOW { w.tie(&[&format!("stair {i} high"), &format!("back {s}2")]); } else { w.tie(&[&format!("stair {i} low"), &format!("back {s}3")]); w.tie(&[&format!("stair {i} high"), &format!("loft {s}3")]); }
+        if low == LOW { w.tie(&[&format!("stair {i} high"), &format!("back {s}2")]); } else { w.tie(&[&format!("stair {i} low"), if side == 0 { "back w3" } else { "line up" }]); w.tie(&[&format!("stair {i} high"), if side == 0 { "niches" } else { "vat n on" }]); }
     }
     // ---- and at the bottom of it all
-    for (n, x, z) in [("stoke w", 11.0, 47.0), ("stoke 1", 31.0, 54.0), ("stoke 2", 48.0, 53.0), ("stoke 3", 65.4, 53.0), ("stoke e", 85.0, 47.0), ("stoke 4", 65.4, 74.0), ("stoke 5", 30.0, 74.0), ("stoke 6", 12.6, 74.0), ("stoke 7", 12.6, 63.0)] { w.at(n, x, LOW, z); }
+    for (n, x, z) in [("stoke w", 11.0, 47.0), ("stoke 1", 31.0, 48.6), ("stoke 2", 48.0, 48.6), ("stoke 3", 65.4, 49.0), ("fire", 64.4, 54.6), ("neck", 63.9, 63.5), ("stoke e", 85.0, 47.4), ("stoke 4", 64.4, 74.0), ("stoke 5", 30.0, 74.0), ("stoke 6", 12.6, 74.0), ("stoke 7", 12.6, 63.0), ("south 1", 30.0, 78.9), ("south 2", 43.0, 78.9), ("south 3", 56.0, 78.9), ("south 4", 64.4, 78.9)] { w.at(n, x, LOW, z); }
     w.tie(&["stair 0 low", "stoke w", "stoke 1", "stoke 2", "stoke 3", "stoke e", "stair 1 low"]);
-    w.tie(&["stoke 3", "stoke 4", "stoke 5", "stoke 6", "stoke 7", "stoke w"]);
+    w.tie(&["stoke 3", "fire", "neck", "stoke 4", "stoke 5", "stoke 6", "stoke 7", "stoke w"]);
     // (and up on the catwalks along the great duct: the steps to them are at the cone)
     for (s, z) in [("n", 58.5), ("s", 68.5)] {
         w.at(&format!("cat {s} foot"), 64.2, LOW, z);
@@ -116,15 +137,18 @@ fn weave() -> Net {
         w.at(&format!("cat {s} end"), 9.0, LOW + 5, z);
         w.tie(&[&format!("cat {s} foot"), &format!("cat {s} top"), &format!("cat {s} mid"), &format!("cat {s} end")]);
     }
-    w.tie(&["stoke 3", "cat n foot"]);
+    w.tie(&["stoke 5", "south 1", "south 2", "south 3", "south 4", "stoke 4"]);
+    w.tie(&["fire", "cat n foot"]);
     w.tie(&["stoke 4", "cat s foot"]);
     for (i, x) in GAPS.into_iter().enumerate() {
         w.at(&format!("gap {i}"), x as f32 + 0.5, LOW, 42.0);
         w.at(&format!("to gap {i}"), x as f32 + 0.5, LOW, 47.0);
-        w.at(&format!("floor {i}"), x as f32 + 0.5, LOW, if i == 1 { 30.4 } else { 34.0 });
+        w.at(&format!("floor {i}"), x as f32 + 0.5, LOW, if i == 1 { 29.4 } else { 34.0 });
     }
+    // (what takes people out of the combs stands right before the middle one: one goes round it)
+    w.at("by the comb", 49.95, LOW, 36.4);
     w.tie(&["stoke 1", "to gap 0", "gap 0", "floor 0", "floor 1"]);
-    w.tie(&["stoke 2", "to gap 1", "gap 1", "floor 1", "floor 2"]);
+    w.tie(&["stoke 2", "to gap 1", "gap 1", "by the comb", "floor 1", "floor 2"]);
     w.tie(&["stoke 3", "to gap 2", "gap 2", "floor 2"]);
     w.tie(&["stoke w", "to gap 0"]);
     w.tie(&["stoke e", "to gap 2"]);
@@ -167,7 +191,57 @@ fn room(p: Vec3) -> (usize, u8) {
         LOW => if z < 41.5 { 1 } else { 2 },
         _ => 0,
     };
+    // (and whoever is on one of the catwalks is not on the floor under it, nor on the other one)
+    let r = if FLOORS[f] == LOW && p.y > LOW as f32 + 4.0 { if z < 63.5 { 3 } else { 4 } } else { r };
     (f, r)
+}
+
+/// What there is that one does not walk through, though it is no machine: the head in the yard, the pool, the posts under the great duct and the cone it runs into, banks of cells, tables, huts; and for whoever is as high up as the
+/// lofts the open middle of the hall.
+fn walls() -> &'static Vec<[f32; 6]> {
+    static W: OnceLock<Vec<[f32; 6]>> = OnceLock::new();
+    W.get_or_init(|| {
+        let [up, low, loft] = [NAVE, LOW, LOFT].map(feet);
+        let mut v = vec![
+            [37.6, 0.0, 63.5, 43.6, 8.0, 94.0], [52.4, 0.0, 63.5, 58.4, 8.0, 94.0], [41.0, 0.0, 58.6, 43.4, 3.0, 64.0], [52.6, 0.0, 58.6, 55.0, 3.0, 64.0], [43.0, 0.0, 84.0, 53.0, 8.0, 94.0],
+            [STEM.0 - POOL, up, STEM.1 - POOL, STEM.0 + POOL, up + 2.0, STEM.1 + POOL],
+            [18.7, low, 57.0, 62.5, low + 4.0, 70.0], [66.5, low, 56.0, 81.5, low + 9.0, 71.0],
+            [37.0, loft, 8.0, 59.0, loft + 2.0, 63.8], [37.0, loft, 68.2, 59.0, loft + 2.0, 82.0],
+            [14.0, low, 12.7, 82.0, low + 8.5, 17.3], [14.0, low, 22.7, 82.0, low + 8.5, 27.3],
+        ];
+        // (the ribs round where the craft comes down)
+        for i in 0..6 { let a = i as f32 / 6.0 * std::f32::consts::TAU; let (x, z) = (PAD.0 + a.cos() * (PAD.2 + 1.6), PAD.1 + a.sin() * (PAD.2 + 1.6)); v.push([x - 1.1, 0.0, z - 1.1, x + 1.1, 4.0, z + 1.1]); }
+        for (x, z, r) in PODS { v.push([x - r * 0.8, 0.0, z - r * 0.8, x + r * 0.8, 5.0, z + r * 0.8]); }
+        for x in [13.0f32, 25.0, 37.0, 49.0, 61.0] { for z in [51.0f32, 76.0] { v.push([x, low, z, x + 1.0, low + 5.0, z + 1.0]); } }
+        for q in lamps() { v.push([q.x - 0.40, q.y, q.z - 0.56, q.x + 0.40, q.y + 2.6, q.z + 0.56]); }
+        for q in plan().store.iter().chain(&plan().gems) { v.push([q.x - 0.80, q.y, q.z - 0.48, q.x + 0.80, q.y + 0.9, q.z + 0.48]); }
+        for x in TABLES { for z in TABLE_Z { v.push([x - 0.64, up, z - 1.55, x + 0.64, up + 1.2, z + 1.55]); } }
+        v
+    })
+}
+/// Does something stand between two places that never moves: a machine, what one lies on before it, a desk, one of the carved ones? (Whoever stands at something has it before them, and it is not in their way.)
+pub fn across(a: Vec3, b: Vec3) -> bool {
+    crosses(crate::life::nest::ground::still(), a, b) || crosses(walls(), a, b)
+}
+/// The same, for whatever stands on the floor, and not for walls and voids: there are stairs up through those.
+pub fn runs_into(a: Vec3, b: Vec3) -> bool {
+    crosses(crate::life::nest::ground::still(), a, b)
+}
+fn crosses(of: &[[f32; 6]], a: Vec3, b: Vec3) -> bool {
+    let near = |q: &[f32; 6], p: Vec3, m: f32| p.x > q[0] - m && p.x < q[3] + m && p.z > q[2] - m && p.z < q[5] + m;
+    let (low, high) = (a.y.min(b.y), a.y.max(b.y));
+    let d = b - a;
+    of.iter().any(|q| {
+        if high + 1.6 < q[1] || low + 0.4 > q[4] || near(q, a, 0.32) || near(q, b, 0.32) { return false }
+        // (as wide as somebody's shoulders, half of them on either side)
+        let (mut from, mut to) = (0.0f32, 1.0f32);
+        for (p, d, lo, hi) in [(a.x, d.x, q[0] - 0.30, q[3] + 0.30), (a.z, d.z, q[2] - 0.30, q[5] + 0.30)] {
+            if d.abs() < 1e-5 { if p < lo || p > hi { return false } continue }
+            let (s, e) = ((lo - p) / d, (hi - p) / d);
+            (from, to) = (from.max(s.min(e)), to.min(s.max(e)));
+        }
+        from < to
+    })
 }
 
 /// The way from one place in it to another, in the nest's own room, from place to place; nothing, if one simply walks there.
@@ -175,12 +249,18 @@ pub fn route(from: Vec3, to: Vec3) -> Vec<Vec3> {
     let n = net();
     let (a, b) = (room(from), room(to));
     let flat = |p: Vec3, q: Vec3| (p.x - q.x).hypot(p.z - q.z);
-    if a == b && (from.y - to.y).abs() < 2.0 && (flat(from, to) < 16.0 || FLOORS[a.0] != LOW && a.1 != 0) { return vec![]; }
+    if a == b && (from.y - to.y).abs() < 2.0 && (flat(from, to) < 16.0 || FLOORS[a.0] != LOW && a.1 != 0) && !across(from, to) { return vec![]; }
     // (whoever is on a stair goes to its nearer end first; everybody else to whatever they see)
     let near = |p: Vec3, r: (usize, u8)| -> Vec<(usize, f32)> {
         let on = on_a_stair(p);
-        let mut v: Vec<(usize, f32)> = n.at.iter().enumerate().filter(|(_, q)| on || room(**q) == r).map(|(i, q)| (i, flat(p, *q) + (p.y - q.y).abs() * 2.0)).collect();
+        let mut v: Vec<(usize, f32)> = n.at.iter().enumerate().filter(|(_, q)| on || room(**q) == r && !on_a_stair(**q)).map(|(i, q)| (i, flat(p, *q) + (p.y - q.y).abs() * 2.0)).collect();
         v.sort_by(|a, b| a.1.total_cmp(&b.1));
+        if !on {
+            // (and if a machine stands before it that is as good as far away)
+            v.truncate(9);
+            for q in &mut v { if across(p, n.at[q.0]) { q.1 += 400.0; } }
+            v.sort_by(|a, b| a.1.total_cmp(&b.1));
+        }
         v.truncate(if on { 2 } else { 4 });
         v
     };
@@ -203,7 +283,7 @@ pub fn route(from: Vec3, to: Vec3) -> Vec<Vec3> {
     while by[i] != usize::MAX { i = by[i]; v.push(n.at[i]); }
     v.reverse();
     // (nobody goes back to a place that lies behind them)
-    if v.len() > 1 && a == room(v[1]) && !on_a_stair(from) && flat(from, v[1]) < flat(v[0], v[1]) { v.remove(0); }
+    if v.len() > 1 && a == room(v[1]) && !on_a_stair(from) && flat(from, v[1]) < flat(v[0], v[1]) && !across(from, v[1]) { v.remove(0); }
     v
 }
 /// The same, for somebody who may be outside the wall: there is one way in, and that is the gate.
@@ -218,20 +298,28 @@ pub fn way(from: Vec3, to: Vec3) -> Vec<Vec3> {
         _ => route(from, to),
     }
 }
-/// How far that is, in metres.
-pub fn far(from: Vec3, to: Vec3) -> f32 {
-    let v = route(from, to);
-    let mut p = from;
-    let mut s = 0.0;
-    for q in v.iter().chain([&to]) { s += p.distance(*q); p = *q; }
-    s
-}
-/// Where somebody is who set out from the one place for the other, so much of the way there.
-pub fn on_the_way(from: Vec3, to: Vec3, t: f32) -> Vec3 {
+/// The whole of it: every place on it, the first and the last as well, and how long it is. It is looked for once, and then remembered: whoever goes somewhere asks at every step where they are by now.
+pub fn laid(from: Vec3, to: Vec3) -> Rc<(Vec<Vec3>, f32)> {
+    type Known = HashMap<[u32; 6], Rc<(Vec<Vec3>, f32)>>;
+    thread_local! { static WAYS: RefCell<Known> = RefCell::new(HashMap::new()); }
+    let key = [from.x, from.y, from.z, to.x, to.y, to.z].map(f32::to_bits);
+    if let Some(w) = WAYS.with_borrow(|m| m.get(&key).cloned()) { return w }
     let mut p = vec![from];
     p.extend(route(from, to));
     p.push(to);
-    let all: f32 = p.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let long = p.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let w = Rc::new((p, long));
+    WAYS.with_borrow_mut(|m| { if m.len() > 600 { m.clear(); } m.insert(key, w.clone()); });
+    w
+}
+/// How far that is, in metres.
+pub fn far(from: Vec3, to: Vec3) -> f32 {
+    laid(from, to).1
+}
+/// Where somebody is who set out from the one place for the other, so much of the way there.
+pub fn on_the_way(from: Vec3, to: Vec3, t: f32) -> Vec3 {
+    let way = laid(from, to);
+    let (p, all) = (&way.0, way.1);
     let mut left = all * t.clamp(0.0, 1.0);
     for w in p.windows(2) {
         let l = w[0].distance(w[1]);

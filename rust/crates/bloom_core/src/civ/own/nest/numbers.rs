@@ -57,6 +57,8 @@ pub const MOUTH: (f32, f32) = (48.0, 69.0);
 pub const BELT: (f32, f32, f32) = (85.5, 53.2, 9.2);
 /// The two rows of tables in the hall.
 pub const TABLES: [f32; 2] = [43.4, 52.6];
+/// And where along the hall each table of a row stands: there is a way through between the third and the fourth.
+pub const TABLE_Z: [f32; 5] = [35.2, 38.4, 41.6, 48.4, 51.6];
 /// Four huts, each a middle and how wide.
 pub const PODS: [(f32, f32, f32); 4] = [(21.0, 20.0, 6.5), (75.0, 20.0, 6.5), (19.0, 92.0, 6.0), (77.0, 92.0, 6.0)];
 
@@ -277,7 +279,8 @@ fn put_down() -> Plan {
     seats.push((Form::Voiced, w));
     // ---- the line that is drawn from: six on either side of the belt
     let mut w = vec![];
-    for i in 0..10 { let s = if i % 2 == 0 { 1.0 } else { -1.0 }; w.push(at(v(BELT.0 + s * 2.6, feet(NAVE) + 0.45, 54.3 + (i / 2) as f32 * 1.75), s * PI * 0.5)); }
+    // (and on the side of the stairs as few as leave room to get to them)
+    for i in 0..10 { let (s, z) = if i < 4 { (1.0, [53.9f32, 58.7, 60.4, 62.1][i]) } else { (-1.0, 54.0 + (i - 4) as f32 * 1.62) }; w.push(at(v(BELT.0 + s * 2.6, feet(NAVE) + 0.45, z), s * PI * 0.5)); }
     seats.push((Form::Tapped, w));
     // ---- whoever breathes for the bellows: along the great duct
     let mut w = vec![];
@@ -306,7 +309,7 @@ fn put_down() -> Plan {
         let i = round.iter().enumerate().min_by(|a, b| a.1.distance_squared(p).total_cmp(&b.1.distance_squared(p))).map_or(0, |q| q.0);
         s.hook = Some(i as f32 / round.len() as f32 * long);
     }
-    let store = (0..12).map(|i| v(72.5 + (i % 4) as f32 * 3.6, feet(LOFT), 39.6 + (i / 4) as f32 * 4.6)).collect();
+    let store = (0..12).map(|i| v(72.5 + (i % 4) as f32 * 3.6, feet(LOFT), 40.4 + (i / 4) as f32 * 4.6)).collect();
     let gems = (0..3).map(|i| v(BELT.0 + (i as f32 - 1.0) * 1.75, feet(NAVE), 65.4)).collect();
     let mut niches = vec![];
     for n in 0..24 { niches.push(v(8.0 + (n % 8) as f32 * 2.7, feet(LOFT), [55.0, 59.6, 64.0][n / 8])); }
@@ -319,13 +322,26 @@ fn put_down() -> Plan {
     for x in [40.0f32, 56.0] { idols.push((v(x, feet(NAVE), 10.0), PI)); }
     Plan { works, seats, round, long, loops, store, gems, niches, posts, idols }
 }
+/// Where the bowed lamps stand: in every bay, in the hall between the carved ones, along the great duct, at the ends of the banks of cells.
+pub fn lamps() -> Vec<Vec3> {
+    let [up, low] = [NAVE, LOW].map(|f| f as f32 + 1.0);
+    let mut v = vec![];
+    for side in 0..2 {
+        let out = if side == 0 { -1.0f32 } else { 1.0 };
+        for (n, (a, _)) in BAY_Z.into_iter().enumerate() { v.push(Vec3::new(bay(side, n).0 - out * 6.4, up, a as f32 + 3.4)); }
+        for z in [26.4f32, 41.4, 56.4] { v.push(Vec3::new(if side == 0 { 36.9 } else { 59.1 }, up, z)); }
+    }
+    for x in [14.5f32, 30.5, 40.5, 55.5] { for z in [56.0f32, 71.2] { v.push(Vec3::new(x, low, z)); } }
+    for z in [12.6f32, 20.0, 28.0] { for x in [8.2f32, 88.6] { v.push(Vec3::new(x, low, z)); } }
+    v
+}
 /// In which bays there is a rack of parts that is never empty: which side, which bay.
 pub const RACKS: [(usize, usize); 4] = [(0, 1), (0, 3), (1, 0), (1, 4)];
 /// Where somebody stands who takes something out of one of them, and which way they look.
 pub fn rack(i: usize) -> (Vec3, f32) {
     let (side, n) = RACKS[i % RACKS.len()];
     let out = if side == 0 { -1.0 } else { 1.0 };
-    (Vec3::new(bay(side, n).0 - out * 2.0, NAVE as f32 + 1.0, BAY_Z[n].0 as f32 + 2.3), 0.0)
+    (Vec3::new(bay(side, n).0 - out * 8.4, NAVE as f32 + 1.0, BAY_Z[n].0 as f32 + 2.2), 0.0)
 }
 /// Where somebody stands who brings a machine something to put on people: before it, between the desk and the cradle.
 pub fn feeds(w: Works) -> (Vec3, f32) {

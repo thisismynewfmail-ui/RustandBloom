@@ -371,6 +371,8 @@ impl Nest {
                         }
                         Then::Bench(w) => {
                             // (whoever comes with something round them has come to be rid of it)
+                            // (a cage is nothing that one has round one)
+                            if self.held[&j.who].form == Some(Form::Caged) { self.held_mut(j.who).form = None; }
                             let back = (self.held[&j.who].form.is_some() || w == Works::Undo) && !matches!(w, Works::Hang);
                             let b = &mut self.benches[w as usize];
                             (b.who, b.awaits, b.back, b.t) = (Some(j.who), None, back, if back { 1.0 } else { 0.0 });

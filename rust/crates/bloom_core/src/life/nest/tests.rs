@@ -238,7 +238,7 @@ fn it_fetches_whom_it_is_sent_for() {
 /// on none of these ways is there a wall.
 #[test]
 fn whoever_has_a_helmet_on_is_walked_about() {
-    use super::toil::{self, Load};
+    use super::toil::Load;
     let (mut s, n, _) = with_a_nest(5);
     let mut r = Rng::new(3);
     let nest = s.nest_mut(n).expect("there");
@@ -273,20 +273,6 @@ fn whoever_has_a_helmet_on_is_walked_about() {
     assert!(!v.is_empty() && nest.toil.is_empty());
     assert_eq!(nest.stones(), stones, "what they had in their arms is gone");
     // ---- and there is a floor under every one of their ways, and nothing across it
-    let c = crate::civ::own::nest::faults::drawn(5);
-    let mut bad = vec![];
-    for (a, b) in toil::ways() {
-        let long = walk::far(a, b);
-        let steps = (long / 0.5).ceil() as i32;
-        let mut y = a.y;
-        for k in 0..=steps {
-            let q = walk::on_the_way(a, b, k as f32 / steps as f32);
-            let Some(h) = [0.0f32, 0.5, 1.0, -0.5, -1.0, -1.5].into_iter().map(|d| (y * 2.0).round() * 0.5 + d).find(|h| crate::civ::own::nest::faults::stands(&c, glam::Vec3::new(q.x, *h, q.z))) else { bad.push(format!("from {a} to {b} she comes no farther than {q}")); break };
-            y = h;
-            if let Some(s) = super::ground::in_the_way(q) { bad.push(format!("from {a} to {b} she walks into {s:?} at {q}")); break }
-        }
-    }
-    bad.sort();
-    bad.dedup();
+    let bad = crate::civ::own::nest::faults::carrying(&crate::civ::own::nest::faults::drawn(5));
     assert!(bad.is_empty(), "{} of them: {:#?}", bad.len(), &bad[..bad.len().min(12)]);
 }

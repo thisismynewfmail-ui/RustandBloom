@@ -10,7 +10,7 @@ use super::words::Word;
 use super::{At, Caste, Nest, Works};
 use crate::anim::clip::Act;
 use crate::anim::Stance;
-use crate::civ::own::nest::numbers::{LOFT, LOW, NAVE, TABLES};
+use crate::civ::own::nest::numbers::{LOFT, LOW, NAVE, TABLES, TABLE_Z};
 use crate::civ::own::nest::{plan, walk, Form};
 use crate::life::live::{dir_of, yaw_of, Focus, Pace, Stay, Step};
 use crate::life::mind::{Errand, Goal};
@@ -152,7 +152,7 @@ impl Duty {
                 // (from the pool outwards, a place at one row and a place at the other, so that there are always two rows of them)
                 let (row, out, at) = (k as usize % 2, k as usize / 2 % 2, k as usize / 4);
                 let x = TABLES[row] + if (row == 0) == (out == 0) { -1.16 } else { 1.16 };
-                let z = 37.0 + (at % 5) as f32 * 3.6 + if at < 5 { 0.75 } else { -0.75 };
+                let z = TABLE_Z[at % 5] + if at < 5 { 0.75 } else { -0.75 };
                 (Vec3::new(x, up(NAVE), z), Vec3::new(TABLES[row], up(NAVE) + 0.95, z))
             }
             Duty::Book(k) => { let x = 67.2 + (k % 6) as f32 * 3.6; (Vec3::new(x, up(LOFT), 9.8), Vec3::new(x, up(LOFT) + 1.3, 8.4)) }
@@ -264,7 +264,7 @@ impl Society {
         v.push((Duty::Rest, (0.60 - need.sleep).max(0.0) * 11.0 + if night { 0.0 } else { 0.25 }, "tired"));
         if let Some(d) = free(Duty::Warm, 10) { v.push((d, (0.72 - need.food).max(0.0) * 7.0, "cold")); }
         let playing = others.iter().filter(|q| matches!(q.1, Duty::Play(_))).count();
-        if let Some(d) = free(Duty::Play, 5) { v.push((d, k[7] * (0.80 - need.fun).max(0.0) * (1.6 + 1.4 * (playing.min(3)) as f32), if playing > 0 { "the others are at it" } else { "bored" })); }
+        if let Some(d) = free(Duty::Play, 5) { v.push((d, k[7] * (0.85 - need.fun).max(0.0) * (2.6 + 1.6 * (playing.min(3)) as f32), if playing > 0 { "the others are at it" } else { "bored" })); }
         let shown: Vec<u8> = (0..plan().seats(Form::Shown).len() as u8).filter(|i| n.in_seat(Form::Shown, *i as u16).is_some() && !taken(Duty::Look(*i))).collect();
         if !shown.is_empty() { v.push((Duty::Look(*r.pick(&shown)), k[8] * (0.95 - need.fun).max(0.05) * 1.5, "one wants to look at them")); }
         // (whoever stands about, or does something one can talk over; and nobody is woken for it)
