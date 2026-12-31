@@ -3187,8 +3187,8 @@ impl Stage {
         }
         self.keeps_down(a);
         a.bulk = Bulk { r: 0.20, h: match a.stance { Stance::Crouch => space::stoop(a.tall), Stance::Crawl | Stance::Down => 0.8, Stance::Swim => 0.9, Stance::Climb if self.time < a.tucked + 0.12 => 0.95, _ => a.tall } };
-        // still, and standing on something: nothing to work out
-        let rest = speed < 0.02 && a.touch.ground && !wet && want == Vec3::ZERO && a.vel.y > -2.0 && (self.time * 20.0) as u32 % 16 != a.id % 16;
+        // still, and standing on something: nothing to work out. (Whoever has a foot on each of two steps is asked every time whether that is still so)
+        let rest = speed < 0.02 && a.touch.ground && a.sunk == 0.0 && !wet && want == Vec3::ZERO && a.vel.y > -2.0 && (self.time * 20.0) as u32 % 16 != a.id % 16;
         if rest {
             a.vel = Vec3::ZERO;
             return;
