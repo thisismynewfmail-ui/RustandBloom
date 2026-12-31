@@ -1225,7 +1225,10 @@ impl Stage {
         let clock = self.soc.clock;
         let q = self.soc.p_mut(id);
         let ph = q.pheno();
-        let shape = crate::body::shape::Shape::new(&ph, &crate::body::shape::Condition { age: q.age(&clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 });
+        let shape = match q.cuckoo.as_ref().and_then(|c| c.figure()) {
+            Some(f) => f.shape(&ph),
+            None => crate::body::shape::Shape::new(&ph, &crate::body::shape::Condition { age: q.age(&clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 }),
+        };
         let (yaw, made) = (q.yaw, q.made());
         let mut a = Live::new(id, at, yaw, shape.h / 32.0, self.soc.seed);
         if !made { a.level = super::live::Level::of(&shape); }

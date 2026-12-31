@@ -1222,6 +1222,7 @@ impl Society {
             outlook: None,
             woken: None,
             fast: None,
+            cuckoo: None,
             pheno: None,
             ..was.clone()
         };

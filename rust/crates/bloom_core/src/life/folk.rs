@@ -199,7 +199,7 @@ pub fn style_tags(p: &Person, wealth: f32, adult: bool, on_duty: bool) -> Vec<(&
         Role::Beggar => &["beggar", "poor"],
         Role::Raider => &["thug", "outcast"],
         Role::Fisher | Role::Sailor => &["salt"],
-        Role::Stock | Role::None | Role::Firefighter => &[],
+        Role::Stock | Role::Cuckoo | Role::None | Role::Firefighter => &[],
     };
     let lead = matches!(p.role, Role::Ruler | Role::Mayor);
     for t in trade {
@@ -625,6 +625,7 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         gist: None,
         woken: None,
         fast: None,
+        cuckoo: None,
         told: None,
         stand: 0.0,
         outlook: None,

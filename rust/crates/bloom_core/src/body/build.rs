@@ -37,6 +37,9 @@ pub struct PersonLook {
     /// An android: the parts it is made of. Then nothing above has anything to say about flesh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub droid: Option<Arc<crate::droid::form::Figure>>,
+    /// Neither: one of those who come out of a nest, as they are when nobody from here is looking (`cuckoo`). Then nothing above has anything to say at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuckoo: Option<super::cuckoo::Figure>,
 }
 impl PersonLook {
     /// What is worn on a slot and can be seen: a skin takes the place of ordinary clothes.
@@ -193,6 +196,9 @@ fn thickness(d: &Def, s: f32) -> f32 {
 }
 
 pub fn build(p: &PersonLook) -> PersonMesh {
+    if let Some(f) = &p.cuckoo {
+        return super::cuckoo::build(p, f);
+    }
     if let Some(f) = &p.droid {
         return crate::droid::form::build(p, f);
     }
@@ -1322,6 +1328,7 @@ pub(super) fn face_look(p: &PersonLook) -> FaceLook {
         marks: p.marks.iter().filter(|m| PART_LIST[m.part as usize % PART_LIST.len()] == Part::Head).copied().collect(),
         seed: p.seed,
         mask: None,
+        cuckoo: None,
         born: Some(Arc::new(super::folk::mien::Visage {
             f: super::folk::Features::of(g, &super::folk::Measure::of(g, &p.cond)),
             edge: super::folk::locks::edge(p),
@@ -1352,6 +1359,7 @@ impl PersonLook {
             severed: vec![],
             guise: None,
             droid: None,
+            cuckoo: None,
         }
     }
 }

@@ -62,6 +62,7 @@ pub mod med;
 pub mod mill;
 pub mod mind;
 pub mod mindful;
+pub mod nest;
 pub mod nights;
 pub mod outlook;
 pub mod passion;
