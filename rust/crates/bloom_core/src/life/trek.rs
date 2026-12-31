@@ -379,6 +379,10 @@ impl Society {
         if self.trek_ix(lead).is_some() || self.land.towns[ti].culture >= HUSK {
             return None;
         }
+        // (behind the wall nobody goes out by the gate, for as long as nobody has knocked at it)
+        if self.p(lead).elder && self.land.history.places[ti].kept() && self.towns[ti].first.is_none() {
+            return None;
+        }
         // they have only just got their boots off
         let q = self.p(lead);
         let t = q.nature().temper;

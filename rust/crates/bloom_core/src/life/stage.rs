@@ -2951,7 +2951,7 @@ impl Stage {
             dir = (dir + e * (0.8 - dist) * 0.7).normalize_or(dir);
         }
         // whoever we are after is not in our way
-        let after = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } | React::Help { who, .. } | React::Follow { who } | React::Shield { who, .. } => who, _ => 0 };
+        let after = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } | React::Help { who, .. } | React::Follow { who } | React::Shield { who, .. } => who, _ => self.soc.works.mills.ear.loose.iter().find(|x| x.after == a.id || x.held == a.id).map_or(0, |x| x.who) };
         // somebody is standing just where we are bound: wait our turn
         let me = a.pos;
         if last && after == 0 && a.far.is_empty() && dist < 2.2 && a.queue < 24.0 {

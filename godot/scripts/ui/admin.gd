@@ -1011,8 +1011,8 @@ func _what_goes_on_in_there(r: Rect2) -> void:
 	var w := r.size.x
 	if not mind.get("kept", false):
 		UI.emblem(self, Vector2(x + 14, y + 16), "cog", 24.0)
-		para(Vector2(x + 36, y), "%s has never had a model for a mind. In True LLM Mode it decides what they do, plans over days, thinks twice, remembers in words, hires, buys and sells, writes and speaks for them, out of everything the world knows of them: what they are like, what they need, whom they love and what has been done to them. Whoever has it answers to what happens, whether you are there or not." % who["given"], w - 40.0, 15, UI.TEXT)
-		para(Vector2(x + 36, y + 176), "Switched off again they go on by their own wits, and keep what they remember. The model is the one in Settings, under Model%s." % ("" if mind.get("up", false) or mind.is_empty() else "; nobody has been heard from there yet"), w - 40.0, 15, UI.DIM)
+		var down := para(Vector2(x + 36, y), "%s has never had a model for a mind. In True LLM Mode it decides what they do, plans over days, thinks twice, remembers in words, hires, buys and sells, writes and speaks for them, out of everything the world knows of them: what they are like, what they need, whom they love and what has been done to them. Whoever has it answers to what happens, whether you are there or not." % who["given"], w - 40.0, 15, UI.TEXT)
+		para(Vector2(x + 36, y + down + 14.0), "Switched off again they go on by their own wits, and keep what they remember. The model is the one in Settings, under Model%s." % ("" if mind.get("up", false) or mind.is_empty() else "; nobody has been heard from there yet"), w - 40.0, 15, UI.DIM)
 		return
 	if mind["story"] != "":
 		y += UI.heading(self, Vector2(x, y), "As they would tell it", w)
