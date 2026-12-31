@@ -57,12 +57,13 @@ func _inner(id: int) -> Dictionary:
 	return v
 
 
-## Everybody within forty steps, one after the other, whatever they are about: what the simulation says they look at is what the eyes in their face are turned to. (The head does most of the way
+## Everybody within forty steps who was born, one after the other, whatever they are about: what the simulation says they look at is what the eyes in their face are turned to. (The head does most of the way
 ## there and the eyes the rest of it, so the face alone may be a good way off for whoever looks down at their work.)
 func _glances() -> void:
 	var w: BloomWorld = game.world
 	var here: Vector3 = w.player_spot()
-	var near: Array = w.people().filter(func(q): return Vector3(q["at"]).distance_to(here) < 40.0)
+	# (whoever was made has a neck of their own, and lenses, and looks at things as it suits them)
+	var near: Array = w.people().filter(func(q): return Vector3(q["at"]).distance_to(here) < 40.0 and not w.person(q["id"]).get("droid", false))
 	near.sort_custom(func(a, b): return Vector3(a["at"]).distance_to(here) < Vector3(b["at"]).distance_to(here))
 	var faces := []
 	var eyes := []
@@ -91,7 +92,8 @@ func _glances() -> void:
 	w.back_to_oneself()
 	faces.sort()
 	eyes.sort()
-	d._check("the eyes of %d people are on what they look at (%.0f degrees off, mostly, and their faces %.0f)" % [gone, eyes[gone / 2] if gone else 180.0, faces[gone / 2] if gone else 180.0], gone > 3 and eyes[gone / 2] < 10.0 and faces[gone / 2] < 35.0)
+	d._check("the eyes of %d people are on what they look at (%.0f degrees off, mostly, and their faces %.0f)" % [gone, eyes[gone / 2] if gone else 180.0, faces[gone / 2] if gone else 180.0], gone > 3 and eyes[gone / 2] < 6.0 and faces[gone / 2] < 35.0)
+	d._check("and so are those of whoever is worst at it (%.0f degrees)" % (eyes[-1] if gone else 180.0), gone > 3 and eyes[-1] < 20.0)
 	await d._ground()
 
 

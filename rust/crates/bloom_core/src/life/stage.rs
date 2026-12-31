@@ -448,6 +448,21 @@ pub fn slung(q: &Person, hand: Option<Piece>) -> [Option<Piece>; 2] {
     out
 }
 
+/// How far below the edge that holds them up somebody has their feet. A body rests on whatever there is under any of it, and legs come down on what is under them: whoever stands on the brink of a step
+/// stands on the lower one, and is drawn there. Whoever walks has one foot ahead of them and one behind (`vel`), and the hips go by whichever is lower, for a leg is no longer than it is
+/// (`Animator::step_feet`): so on the way down they are down a little before they have got there, and on the way up they come up a little after.
+fn sunk(r: &mut Reader, pos: Vec3, yaw: f32, apart: f32, vel: Vec3) -> f32 {
+    let side = Vec3::new(yaw.cos(), 0.0, -yaw.sin()) * apart;
+    let stride = (Vec3::new(vel.x, 0.0, vel.z) * 0.25).clamp_length_max(0.45);
+    let ways = if stride.length_squared() > 0.01 { [side, -side, stride, -stride] } else { [side, -side, side, -side] };
+    let mut low = 0.0f32;
+    for w in ways {
+        let h = space::footing(r, pos.x + w.x, pos.y + 0.55, pos.z + w.z).0 - pos.y;
+        if h > -crate::anim::BRINK { low = low.min(h); }
+    }
+    low
+}
+
 /// What a body's state does to its face.
 pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
     let b = &q.body;
@@ -796,7 +811,7 @@ impl Stage {
             self.shades.push(Shade {
                 id: a.id,
                 // (whoever wants to speak to somebody in a lamp comes and stands under it)
-                pos: lay.map_or(a.pos, |l| l.stood_before(a.pos)),
+                pos: lay.map_or(a.pos + Vec3::Y * a.low(), |l| l.stood_before(a.pos)),
                 vel: if self.frozen { Vec3::ZERO } else { a.vel },
                 yaw: a.yaw,
                 eye: a.eye(),
@@ -894,6 +909,8 @@ impl Stage {
             signs: {
                 let mut s = signs(q, a.lit);
                 s.dazed = s.dazed.max((a.dizzy / 5.0).min(1.0));
+                // (`attend`)
+                s.averted = !q.made();
                 // what is being held up in front of them, and what they make of it: nothing at all, some of them
                 let fear = a.heat.fear;
                 let faced = a.under.0 != 0 && a.under.1 > 0.3;
@@ -3197,6 +3214,7 @@ impl Stage {
         let mut t = Touch::default();
         // small steps so that nobody is ever inside a wall
         let n = ((a.vel.length() * dt) / 0.35).ceil().clamp(1.0, 8.0) as i32;
+        let stood = a.pos.y;
         for _ in 0..n {
             t = space::slide(&mut self.sol, &mut r, &mut a.pos, &mut a.vel, a.bulk, dt / n as f32, step);
         }
@@ -3216,6 +3234,11 @@ impl Stage {
             a.stance = Stance::Stand;
         }
         a.touch = t;
+        // (somebody is let down from a step before they have noticed. Whoever has been in the air for longer than that is falling)
+        let to = if (t.ground || a.air_t < 0.22 && a.vel.y <= 0.0) && !self.soc.p(a.id).made() { sunk(&mut r, a.pos, a.yaw, a.tall * a.level.apart, a.vel) } else { 0.0 };
+        // (and whoever has just been put up on one has their feet where they were)
+        let was = (a.sunk - (a.pos.y - stood)).clamp(-crate::anim::BRINK, 0.0);
+        a.sunk = if t.ground && speed > 0.1 { was + (to - was) * 0.6 } else { to };
         if self.time as i32 % 2 == a.id as i32 % 2 {
             let l = r.light(a.pos.x.floor() as i32, a.pos.y as i32 + 1, a.pos.z.floor() as i32);
             let sun = self.soc.clock.sun_height().clamp(0.03, 1.0);
@@ -3416,6 +3439,68 @@ mod tests {
                 assert!(there, "{} of {tall:.2} m, {up} up: still at {} in {:?}", if male { "he" } else { "she" }, a.pos, a.stance);
                 assert!(crawled > 45, "{crawled}");
                 assert!(worst.0 < 0.03, "{:.2} m of somebody of {tall:.2} in the ceiling, {up} up: {}", worst.0, worst.1);
+            }
+        }
+    }
+
+    /// Up a flight of low steps and down again, and standing about on the edge of one: their eyes are where one sees them, and so is the rest of them, for whoever aims at it. (A body rests on the
+    /// upper step as soon as any of it is over that, and both legs may be over the lower one.) On the brink of something deeper they stand with their heels on it.
+    #[test]
+    fn on_a_stair_they_are_where_one_sees_them() {
+        use super::super::ropes::tests::floor;
+        use super::super::society::tests::world;
+        use crate::anim::{Animator, Drive, Style};
+        use crate::world::block::{shape, st as state};
+        let store = floor();
+        // half a block up every two metres; and at the far end a whole block down
+        for x in 0..9 { for z in 6..18 {
+            let half = ((z - 6) / 2 + 1).min(4);
+            for y in 0..half / 2 { space::put(&store, x, 64 + y, z, STONE); }
+            if half % 2 == 1 { space::put(&store, x, 64 + half / 2, z, state(STONE, shape::SLAB)); }
+        } }
+        for x in 0..9 { for z in 18..24 { space::put(&store, x, 64, z, STONE); } }
+        let mut st = Stage::new(world(5), store);
+        let clock = st.soc.clock;
+        for grown in [true, false] {
+            let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) == grown && p.age(&clock) > 7.0 && p.body.gait() > 0.9 && (grown || p.age(&clock) < 12.0) }).expect("somebody");
+            let shape = { let p = st.soc.p(id); crate::body::shape::Shape::new(&p.nature(), &crate::body::shape::Condition { age: p.age(&clock), fat: p.fat, muscle: p.muscle, pregnant: 0.0 }) };
+            let tall = shape.h / 32.0;
+            let body = |at: Vec3, yaw: f32| { let mut a = Live::new(id, at, yaw, tall, 3); a.level = crate::life::live::Level::of(&shape); a };
+            let mut off = |st: &Stage, a: &Live, drawn: &mut Animator| {
+                let ground = |x: f32, z: f32, y: f32| space::footing(&mut Reader::new(&st.store), x, y, z);
+                for _ in 0..3 { drawn.update(1.0 / 60.0, &Drive { pos: a.pos, yaw: a.yaw, vel: a.vel, stance: a.stance, act: a.act, ..Drive::still(&ground) }); }
+                a.pos.y + drawn.eye_pos().y / 32.0 - a.eye().y
+            };
+            // ---- there and back
+            let mut a = body(Vec3::new(4.5, 64.0, 4.5), std::f32::consts::PI);
+            let mut drawn = Animator::new(shape.clone(), Style::of(true, 0.5, 0.5, 0.5), true, 3);
+            let (mut sum, mut n, mut far) = (0.0, 0, 0);
+            for to in [Vec3::new(4.5, 66.0, 16.5), Vec3::new(4.5, 64.0, 4.5)] {
+                let there = (0..900).any(|_| {
+                    st.time += 0.05;
+                    st.paths = 5;
+                    let v = match st.go(&mut a, to, 0.5, Pace::Walk, 0.05) { Reach::Going(v) => v, Reach::There => return true, Reach::Cannot => Vec3::ZERO };
+                    st.drift(&mut a, v, 0.05);
+                    let e = off(&st, &a, &mut drawn).abs();
+                    (sum, n, far) = (sum + e, n + 1, far + (e > 0.30) as i32);
+                    false
+                });
+                assert!(there, "still at {}", a.pos);
+            }
+            assert!(sum / (n as f32) < 0.09 && far * 20 < n, "of somebody of {tall:.2} m: {:.2} m off, and in {far} of {n} more than a foot", sum / n as f32);
+            // ---- standing there: on either side of the edge of a step, and of the brink
+            for (z, high, face) in [(6.0f32, 64.5f32, 0.0f32), (6.0, 64.5, std::f32::consts::PI), (10.0, 65.5, 1.57), (18.0, 66.0, std::f32::consts::PI), (18.0, 66.0, 0.0)] {
+                // (with one foot on either side of the edge it is a matter of a finger's breadth where they stand)
+                for d in [-0.30f32, -0.16, if face == 1.57 { -0.04 } else { -0.08 }, if face == 1.57 { 0.03 } else { 0.08 }, 0.16, 0.30] {
+                    let on = if z == 18.0 { -d } else { d };
+                    // (a body is two tenths of a metre to either side, and holds on by that)
+                    let y = if on > -0.18 { high } else if z == 18.0 { 65.0 } else { high - 0.5 };
+                    let mut a = body(Vec3::new(4.5, y, z + d), face);
+                    let mut drawn = Animator::new(shape.clone(), Style::of(true, 0.5, 0.5, 0.5), true, 3);
+                    let mut e = 0.0;
+                    for _ in 0..30 { st.time += 0.05; st.drift(&mut a, Vec3::ZERO, 0.05); e = off(&st, &a, &mut drawn); }
+                    assert!(e.abs() < 0.09, "{d:+.2} m from the edge at {z}, turned to {face:.1}: drawn {e:+.2} m from where they look out of ({} sunk {:.2})", a.pos, a.sunk);
+                }
             }
         }
     }

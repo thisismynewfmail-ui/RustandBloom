@@ -13,6 +13,7 @@ are, how fast, their stance, their act, what they look at and work on, how they 
 a pose:
 
 1. feet are planted on real ground and stay there until they have to step (`Ground` gives the height anywhere);
+   the hips of whoever was born go by them and not by where the world has put the body, so that a step is taken with the legs, up and down, without a hop; and no foot goes over the brink of anything deeper than `BRINK`;
 2. the pelvis rides between them; the spine balances, breathes, leans into turns and slopes;
 3. the act pulls hands and spine toward its targets, weighted in and out;
 4. [feeling](emotion.md) bends all of it;
