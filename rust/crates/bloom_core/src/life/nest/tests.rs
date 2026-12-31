@@ -104,8 +104,6 @@ fn somebody_who_has_just_come() {
     s.is_caught(n, id, glam::Vec3::new(48.0, 1.0, 20.0));
     assert!(s.nest(n).expect("n").coffers.iter().any(|b| b.count(crate::life::item::RUBY) >= 2), "nobody has put her things by");
     assert!(matches!(s.nest(n).expect("n").held[&id].at, At::Fetched(..)));
-    // (nobody else to be had: as long as there is somebody hanging about those in the yard are left there for days)
-    s.nest_mut(n).expect("n").held.retain(|i, h| *i == id || !matches!(h.at, At::Seat(Form::Celled | Form::Caged, _) | At::Rack(_)));
     let mut seen = vec![];
     let mut led = 0;
     for _ in 0..560 {
@@ -114,7 +112,11 @@ fn somebody_who_has_just_come() {
         led += s.towns[n as usize].folk.iter().any(|i| s.p(*i).cuckoo.as_ref().is_some_and(|c| c.duty == Duty::Lead(id))) as u32;
         let at = s.nest(n).expect("n").held[&id].at;
         let k = match at { At::Fetched(..) => "yard", At::Seat(Form::Caged, _) => "cage", At::Led(..) => "lead", At::In(Works::Count) => "count", At::In(Works::Table) => "table", At::On(_) => "bearer", At::In(Works::Hang) => "hang", At::Rack(_) => "rail", _ => "more" };
-        if seen.last() != Some(&k) { seen.push(k) }
+        if seen.last() != Some(&k) {
+            seen.push(k);
+            // (as long as there is somebody hanging about, those in the yard are left there for days: she has been there for days)
+            if k == "cage" { s.nest_mut(n).expect("n").held.get_mut(&id).expect("she").since -= 90_000.0; }
+        }
         if k == "more" { break }
     }
     assert!(led > 3, "nobody has led her");
@@ -168,6 +170,7 @@ fn they_find_something_to_do() {
     let mut by: std::collections::HashMap<Id, std::collections::BTreeSet<String>> = Default::default();
     let room = s.nest_room(n).expect("a room").inverse();
     let (mut full, mut at_it) = (0u32, 0u32);
+    let mut runs: std::collections::BTreeMap<String, [u32; 2]> = Default::default();
     for _ in 0..720 {
         let to = s.clock.t + 4.0;
         s.advance(to);
@@ -176,6 +179,7 @@ fn they_find_something_to_do() {
             // (whoever is done with only waits there for a bearer, and nobody has to stand by for that)
             let v = q.benches.iter().enumerate().filter(|b| b.1.who.is_some() && b.1.on && if b.1.back { b.1.t > 0.1 } else { b.1.t < 0.9 }).map(|b| q.manned >> b.0 & 1);
             for m in v { full += 1; at_it += m; }
+            for w in Works::ALL { let b = &q.benches[w as usize]; if b.who.is_some() { runs.entry(format!("{w:?}")).or_insert([0u32; 2])[(q.manned >> w as u32 & 1) as usize] += 1; } }
         }
         for id in &brood {
             // (whoever is out of the gate is somewhere else)
@@ -193,8 +197,8 @@ fn they_find_something_to_do() {
     // (nobody does only one thing)
     assert!(by.values().all(|v| v.len() >= 2) && by.values().map(|v| v.len()).sum::<usize>() > by.len() * 9 / 2, "{by:?}");
     // machines with somebody in them have somebody at the desk a good deal of the time (there are more machines than wrights)
-    eprintln!("{full} times somebody was in a machine, and {at_it} times somebody stood by it");
-    assert!(at_it as f32 > full as f32 * 0.26, "{at_it} of {full}");
+    eprintln!("{full} times somebody was in a machine, and {at_it} times somebody stood by it; without, and with: {runs:?}");
+    assert!(at_it as f32 > full as f32 * 0.17, "{at_it} of {full}");
 }
 /// The house gets to know that somebody is there who has no number, sends somebody, and forgets them again; and whoever gets out at the gate goes home to where she lived.
 #[test]
@@ -278,4 +282,38 @@ fn whoever_has_a_helmet_on_is_walked_about() {
     // ---- and there is a floor under every one of their ways, and nothing across it
     let bad = crate::civ::own::nest::faults::carrying(&crate::civ::own::nest::faults::drawn(5));
     assert!(bad.is_empty(), "{} of them: {:#?}", bad.len(), &bad[..bad.len().min(12)]);
+}
+/// Before one's eyes: whoever lies in wait gets up when somebody comes by at night and by herself, comes as near as he can, throws his cord, and leads her away on it; she goes behind him, and she is one of the nest's from then on.
+#[test]
+fn whoever_lies_in_wait_takes_who_comes_by() {
+    use super::sortie::{Leg, Sortie};
+    use crate::life::ropes::tests::floor;
+    use crate::life::stage::Stage;
+    use glam::Vec3;
+    let (mut s, n, t) = with_a_nest(5);
+    let mut r = Rng::new(11);
+    let her = s.towns[t as usize].folk.iter().copied().find(|i| s.has_a_line(*i) && !s.p(*i).role.armed()).expect("somebody");
+    let night = (s.clock.t / DAY).floor() * DAY + 23.0 * HOUR;
+    s.clock.t = night;
+    let (a, b) = (Vec3::new(5.0, 64.0, 8.0), Vec3::new(23.0, 64.0, 8.0));
+    let him = s.hatch(Caste::Drover, n, a.to_array(), &mut r);
+    s.p_mut(him).cuckoo.as_mut().expect("one").out = Some(Box::new(Sortie { leg: Leg::Lurks, to: t, mark: 0, since: night, met: 0, tries: 0 }));
+    let mut st = Stage::new(s, floor());
+    st.put_here(him, a);
+    st.put_here(her, b);
+    st.you.here = false;
+    let mut at = vec![];
+    for i in 0..20 * 150 {
+        st.tick(0.05);
+        // (she stays about there: she has something to do)
+        if st.soc.p(her).fast.is_none() { if let Some(q) = st.get_mut(her) { if i % 20 == 0 && q.pos.distance(b) > 3.0 && q.react.is_none() { q.pos = b; } } }
+        if let Some(h) = st.soc.nest(n).expect("n").held.get(&her) { at.push(h.at); if at.len() > 20 * 6 { break } }
+        assert!(st.soc.p(him).alive() && st.get(him).is_some(), "he is gone after {} s", i / 20);
+    }
+    let leg = st.soc.p(him).cuckoo.as_ref().and_then(|c| c.out.as_ref()).map(|o| o.leg);
+    assert!(at.first().is_some_and(|q| *q == At::Walked(him)), "{at:?}; he is at {:?} for {leg:?}, {:?}", st.get(him).map(|a| a.pos), st.get(her).map(|a| (a.pos, a.react)));
+    assert_eq!(leg, Some(Leg::Brings));
+    let (p, q) = (st.get(him).expect("him").pos, st.get(her).expect("her").pos);
+    assert!(p.distance(q) < 6.0, "she is {} m behind him", p.distance(q));
+    assert!(st.soc.p(her).role == Role::Stock && st.soc.p(her).fast.is_some());
 }

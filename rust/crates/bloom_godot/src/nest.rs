@@ -87,9 +87,6 @@ impl BloomWorld {
             }).collect()
         }).unwrap_or_default()
     }
-    /// PROBE
-    #[func]
-    fn probe_way(&self, id: i64) -> GString { self.stage(|st| GString::from(st.probe_way(id as Id).as_str())).unwrap_or_default() }
     /// Do they take notice of the player?
     #[func]
     fn nest_minds_you(&self) -> bool {

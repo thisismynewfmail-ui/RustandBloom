@@ -253,6 +253,27 @@ raises a hand, and who came back to switch them on again. Yours can be sent for 
 words, and without one through what the talk window offers. What it is for pulls at it all the while; a librarian who has
 walked out of the library with you will want to go back, unless you give it reason not to.
 
+**And there are nests.** On the map each has a horned head for a sign, from the first day; one has to have walked there before one can travel
+there. Something from somewhere else has come down just out of sight of a town, and what it is here for is people. Its cuckoos go out at night and
+look where there is light; they lie beside the road; and some of them take a man's face off a wall, that belongs to somebody who lives far
+away, and come to town to look for work. They are good listeners. They take women, never a child, and nobody who is expecting one.
+
+![The yard of a nest: somebody has just come out of the craft, and is led to a cage](docs/img/nest_yard.jpg)
+
+Over the ground there is a yard with cages, and a head as high as a house; one goes in by the mouth. Under it there are a hall, ten bays, lofts, a
+stoke and combs, and everything in there goes by those it has. They are weighed, everything they have with them is put by in a coffer, they hang on a
+rail that goes round through all of it, and seventeen machines make something of them: warm bricks, balls, doors, pillars, lamps, a choir that counts,
+a line that crystals grow on, bellows, wheels. Others go about under a helmet and carry what is wanted, and say they are sorry to whoever they have to
+pass. One of them is the heart, and all of it beats with hers.
+
+![The hall of a nest, and what they look up at](docs/img/nest_hall.jpg)
+
+None of them is lost. Each has a name, somebody at home who puts up bills with it, and a way back: one can walk in there on tiptoe, undo what has hold of
+her, send her backwards through the machine that takes all of it off again, and bring her up the stairs. If one is caught one gets to see the
+cages from the inside. And whoever comes home again knows what to look for: no breath in the cold, a face that does not blink, a dog that goes round him.
+
+![Somebody carries what the helmet wants carried](docs/img/nest_bay.jpg)
+
 ## What they do by themselves
 
 None of this is scripted. Each is something people sense, remember or feel, weighed with the rest:

@@ -148,10 +148,25 @@ pub struct NestShow {
     /// what of theirs is in the air, as it was said last; and each of them as it is shown
     aloft: Vec<Aloft>,
     ships: FxHashMap<u16, Ship>,
+    /// what hangs over the altar
+    effigy: Option<Effigy>,
     /// how far each of the machines was when one last listened, and how many stones there were
     heard: [f32; 17],
     stones: u32,
 }
+/// What they look up at (`tools/blender/nest.py`): a back out of the end wall, a head with horns that turns to whoever is in the hall, and between its ribs the heart of the place. Its jaw goes with that.
+struct Effigy {
+    rig: crate::herd::Rig,
+    /// which way its head is turned, and its eyes, which are quicker: round and up, radians; and how far its mouth is open
+    head: [f32; 2],
+    eyes: [f32; 2],
+    gape: f32,
+    /// until somebody asks again how light it is there
+    lit: f32,
+}
+/// Where it comes out of the wall, in the nest's own room; and where its head is from there.
+const EFFIGY: Vec3 = Vec3::new(48.0, -36.7, 9.3);
+const BROW: Vec3 = Vec3::new(0.0, 11.9, -2.6);
 /// The craft on the screen: it goes on by itself between one word from the simulation and the next.
 struct Ship {
     at: Vec3,
@@ -549,11 +564,62 @@ impl NestShow {
         }
         if self.put(BINS, "nest.bin", BIN.len(), &look, &mut home, sees.hall) { self.row(BINS, "nest.bin", BIN.len(), &look, |_, _, i| Some((Affine3A::from_translation(Vec3::from(BIN[i])), None))); }
 
+        self.looks_down(&look, &mut home, sees.hall, mine, t, go, dt, store);
         self.jars(&look, &mut home, sees, &of, ahead);
         self.lamps(&look, &mut home, sees, mine, t, go);
         self.floor.frame();
         self.floor.flush();
         self.ms += (began.elapsed().as_secs_f32() * 1e3 - self.ms) * 0.05;
+    }
+
+    /// It turns its head to whoever is there, slowly, for there is a good deal of it; its eyes are there first.
+    #[allow(clippy::too_many_arguments)]
+    fn looks_down(&mut self, look: &Look, home: &mut Gd<Node3D>, seen: bool, mine: Vec3, t: f32, go: f32, dt: f32, store: &Arc<Store>) {
+        if self.effigy.is_none() {
+            if !seen { return }
+            let Some(rig) = crate::herd::Rig::load("effigy") else { return };
+            home.add_child(&rig.node);
+            self.effigy = Some(Effigy { rig, head: [0.0; 2], eyes: [0.0; 2], gape: 0.0, lit: 0.0 });
+        }
+        let Some(e) = &mut self.effigy else { return };
+        e.rig.node.set_visible(seen);
+        if !seen { return }
+        let stands = Affine3A::from_rotation_translation(Quat::from_rotation_y(std::f32::consts::PI), EFFIGY);
+        e.rig.node.set_transform(conv::xf(&(look.room * stands), 1.0));
+        // ---- where to
+        let d = stands.inverse().transform_point3(mine) - BROW;
+        let there = mine.y > -38.0 && mine.y < -11.0 && mine.x > 32.0 && mine.x < 64.0 && d.z < 1.0;
+        let sway = [0.16 * (t * 0.21).sin() + 0.05 * (t * 0.57).sin(), -0.34 + 0.07 * (t * 0.17).sin()];
+        let want = if there { [(-d.x).atan2(-d.z), d.y.atan2(d.x.hypot(d.z))] } else { sway };
+        let want = [want[0].clamp(-0.95, 0.95), want[1].clamp(-1.05, 0.30)];
+        for i in 0..2 {
+            e.head[i] += (want[i] - e.head[i]) * (dt * 0.75).min(1.0);
+            e.eyes[i] += (want[i] - e.head[i] - e.eyes[i]) * (dt * 5.0).min(1.0);
+        }
+        let turned = |k: f32, a: [f32; 2]| Quat::from_rotation_y(a[0] * k) * Quat::from_rotation_x(a[1] * k);
+        e.rig.turn("neck", turned(0.42, e.head));
+        e.rig.turn("head", turned(0.58, e.head) * Quat::from_rotation_z(0.035 * (t * 0.31).sin()));
+        for n in ["eye.l", "eye.r"] { e.rig.turn(n, turned(1.0, e.eyes.map(|a| a.clamp(-0.45, 0.45)))); }
+        // ---- it breathes, and what beats in it opens its mouth; and if the house minds somebody that does, too
+        let beat = places::beats(t, go);
+        let near = if there { (1.0 - d.length() / 26.0).clamp(0.0, 1.0) } else { 0.0 };
+        let open = 0.13 + 0.09 * beat + 0.30 * look.minds + 0.26 * near + 0.04 * (t * 0.6).sin();
+        e.gape += (open - e.gape) * (dt * 6.0).min(1.0);
+        e.rig.turn("jaw", Quat::from_rotation_x(-e.gape));
+        e.rig.turn("tongue", Quat::from_rotation_x(0.12 * (t * 0.83).sin() - 0.30 * near) * Quat::from_rotation_y(0.16 * (t * 0.61).sin()));
+        for (n, s) in [("l", -1.0f32), ("r", 1.0)] {
+            e.rig.turn(&format!("arm.{n}"), Quat::from_rotation_z(s * (0.035 * (t * 0.29 + s).sin() + 0.05 * look.minds)) * Quat::from_rotation_x(0.05 * (t * 0.23 + 2.0 * s).sin()));
+            e.rig.turn(&format!("fore.{n}"), Quat::from_rotation_x(0.06 * (t * 0.37 + 1.4 * s).sin() + 0.02 * beat));
+            e.rig.turn(&format!("hand.{n}"), Quat::from_rotation_x(0.10 * (t * 0.47 + s).sin()) * Quat::from_rotation_z(0.06 * (t * 0.33).sin()));
+        }
+        // ---- by the light there is
+        e.lit -= dt;
+        if e.lit <= 0.0 {
+            e.lit = 0.5;
+            let mut r = Reader::new(store);
+            let alive = look.nest.held.values().any(|h| h.at == At::Seat(Form::Hearted, 0));
+            e.rig.light_by(&mut |p| round_it(&mut r, p), if alive { 1.0 } else { 0.22 }, 0.0);
+        }
     }
 
     /// A model is there, and is to be seen, or it is not.
@@ -665,6 +731,8 @@ impl NestShow {
         self.floor.lets_go();
         for j in self.jars.drain(..) { let mut j = j; j.queue_free(); }
         for o in self.lights.drain(..) { let mut o = o; o.queue_free(); }
+        // (it hangs in there with everything else)
+        self.effigy = None;
         if let Some(mut h) = self.home.take() { h.queue_free(); }
     }
 }

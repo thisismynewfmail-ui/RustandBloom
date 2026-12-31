@@ -1,6 +1,8 @@
 extends RefCounted
 ## The part of the self-test (`drill.gd`) that is about whatever has hold of somebody who was born, and about whoever does that for a living:
-## `drill=plate` (the display stand: set down, somebody on it out of a capsule, its dials, down again, and into the bag).
+## `drill=plate` (the display stand: set down, somebody on it out of a capsule, its dials, down again, and into the bag) and `drill=nest` (one of theirs: on
+## the map, and not to be travelled to; somebody fetched by name from the overseer's view, up in the light, and led across the yard to a cage; the desk of a
+## machine; and that the house gets to know when somebody is there).
 
 var d: Node  # `drill.gd`
 var game: Node
@@ -12,7 +14,7 @@ func _init(drill: Node) -> void:
 
 
 func parts() -> Array[Callable]:
-	return [_plate]
+	return [_plate, _nest]
 
 
 ## Aim at a plate until it is what one is looking at.
@@ -100,3 +102,68 @@ func _plate() -> void:
 	d._check("one looks at it once more", await _eyes_on(prop, at))
 	await d._press("other")
 	d._check("%s puts it back into the bag" % Prefs.hint("other"), await d._until(func(): return slot.call() >= 0, 2.0))
+
+
+## What a nest has of somebody, in words; nothing, if it does not have them.
+func _is(nest: int, who: int) -> String:
+	for p: Dictionary in game.world.nest_has(nest):
+		if p["id"] == who:
+			return p["is"]
+	return ""
+
+
+func _nest() -> void:
+	var w: BloomWorld = game.world
+	await d._outside()
+	var from: Vector3 = w.player_spot()
+	if w.nests().is_empty():
+		w.nest_comes(from, 0.3)
+	if not d._check("there is a nest somewhere, or one comes when it is asked for", not w.nests().is_empty()):
+		return
+	var n: Dictionary = w.nests()[0]
+	var id: int = n["id"]
+	var full: float = float(n["held"]) / float(n["room"])
+	d._check("it is between a fifth and two fifths full (%d of %d)" % [n["held"], n["room"]], full > 0.15 and full < 0.45)
+	var on: Array = w.map_places().filter(func(p): return p["id"] == id)
+	d._check("it is on the map from the first day", on.size() == 1 and on[0]["ken"] > 0)
+	if on[0]["ken"] != 3:
+		var why: String = w.travel(id, false)
+		d._check("and nobody travels there who has not been there: %s" % why, why != "")
+	# ---- somebody is fetched
+	w.nest_lets_you_be(true)
+	d._check("they take no notice of whoever only wants to look", not w.nest_minds_you())
+	var gate: Vector3 = w.settle(w.nest_spot(id, Vector3(48, 1, -14)))
+	await d._stand(gate)
+	var her: int = w.conjure({"culture": 4, "male": false, "age": 34.0, "role": "baker"}, w.settle(gate + Vector3(3, 0, -7)))
+	var him: int = w.conjure({"culture": 4, "male": true, "age": 34.0, "role": "baker"}, w.settle(gate + Vector3(-3, 0, -7)))
+	d._check("they have no use for a man: %s" % w.nest_not(him), w.nest_not(him) != "")
+	d._check("and she is one they would take", w.nest_not(her) == "")
+	await d._press("admin")
+	if d._check("the overseer's view opens", await d._until(d._shows.bind("admin"), 2.0)):
+		game.screen._choose(her)
+		d._check("and has a key that has her fetched", await d._click("fetch"))
+		await d._press("admin")
+	game.shut_all()
+	w.live(true, 3.0)
+	d._check("something comes for her, and she goes up in its light", await d._until(func(): return _is(id, her).contains("light") or _is(id, her).contains("craft"), 60.0))
+	d._check("it brings her to the yard", await d._until(func(): return _is(id, her).contains("lead") or _is(id, her).contains("cage"), 60.0))
+	d._check("and one of them leads her to a cage (%s)" % _is(id, her), await d._until(func(): return _is(id, her).contains("in a cage"), 120.0))
+	w.live(true, 1.0)
+	d._check("she has nothing with her any more", w.person(her)["bag"].filter(func(q): return q is Dictionary).is_empty())
+	# ---- a desk
+	game.open("nest_desk", {"nest": id, "at": "turn"})
+	if d._check("the desk of a machine opens", await d._until(d._shows.bind("nest_desk"), 1.0)):
+		var goes := func() -> bool: return w.nest_desk(id, "turn")["here"]["on"]
+		var was: bool = goes.call()
+		d._check("a key on it stops the machine", await d._click("run") and await d._until(func(): return goes.call() != was, 2.0))
+		d._check("and sets it going again", await d._click("run") and await d._until(func(): return goes.call() == was, 2.0))
+	game.shut_all()
+	# ---- and whoever has no number there
+	var minds := func() -> float: return w.nest_desk(id, "turn").get("alarm", 0.0)
+	w.nest_lets_you_be(false)
+	await d._stand(w.settle(w.nest_spot(id, Vector3(48, 1, 24))))
+	d._check("the house gets to know that somebody is there", await d._until(func(): return minds.call() > 0.3, 60.0))
+	w.nest_lets_you_be(true)
+	d._check("and forgets it", await d._until(func(): return minds.call() < 0.05, 5.0))
+	await d._stand(from)
+	w.nest_lets_you_be(false)
