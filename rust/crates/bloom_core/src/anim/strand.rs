@@ -198,7 +198,7 @@ impl Strands {
     }
     /// Where the end of a strand is, model texels: the last bone's place and the way it goes.
     #[cfg(test)]
-    pub fn ends(&self, fr: &Frames) -> Vec<(B, Vec3)> {
+    pub fn ends(&self, fr: &Frames) -> Vec<(crate::body::skeleton::B, Vec3)> {
         self.list.iter().map(|q| { let i = q.pts.len() - 1; (q.of.from, fr.0[q.of.first.i() + i].transform_point3(q.dir[i] * q.len[i])) }).collect()
     }
 }

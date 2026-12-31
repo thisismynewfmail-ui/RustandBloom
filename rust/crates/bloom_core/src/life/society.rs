@@ -2618,7 +2618,9 @@ impl Society {
         let p = &mut self.people[i];
         let want = (0.15 + 0.5 * ph.muscle + if hard { 0.18 } else { 0.0 } - (age - 58.0).max(0.0) * 0.008).clamp(0.05, 0.95);
         p.muscle += (want - p.muscle) * 0.04;
-        p.fat = (p.fat + (p.need.food - 0.45) * 0.004 * ph.med.metab.recip()).clamp(0.01, 0.95);
+        // (somebody who eats well puts on weight, and it stays about where it is in the family)
+        let own = 0.10 + 0.5 * ph.fat_set + (age - 35.0).clamp(0.0, 30.0) * 0.003;
+        p.fat = (p.fat + (p.need.food - 0.45) * 0.004 * ph.med.metab.recip() + (own - p.fat) * 0.012).clamp(0.01, 0.95);
         // clothes wear out
         for g in &mut p.wear.items {
             if self.rng.chance(if hard { 0.02 } else { 0.010 }) {
@@ -2691,9 +2693,10 @@ impl Society {
         let ph = k.pheno();
         k.tags = folk::persona(&ph.temper, &mut self.rng);
         k.tags.retain(|t| t != "romantic" && t != "vain");
-        k.hair = crate::body::hair::HairStyle::random(k.male, 1.0, &mut self.rng);
-        k.fat = 0.2;
-        k.muscle = 0.2;
+        // (what it does with its hair it has seen at home, and how round it is it has from both of them)
+        k.hair = crate::body::hair::HairStyle::after(&self.people[mo].hair, &self.people[fa].hair, k.male, &mut self.rng);
+        k.fat = 0.10 + 0.25 * ph.fat_set;
+        k.muscle = 0.10 + 0.20 * ph.muscle;
         k.fate = self.decree;
         k.wear = if k.elder { crate::body::wardrobe::elder(k.male, false, &k.family, 0.3, 0.2, &mut self.rng) } else { crate::body::wardrobe::dress(k.male, false, &[(folk::CULTURE_TAG[c as usize], 1.0)], 0.5, 0.2, 0.4, &mut self.rng) };
         let brothers: Vec<Id> = self.people[mo].children.clone();

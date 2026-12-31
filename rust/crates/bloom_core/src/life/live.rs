@@ -333,6 +333,8 @@ pub struct Live {
     pub fore: f32,
     /// when they were last drawing themselves up into a hole that is lower than they are: head down, and knees up
     pub tucked: f32,
+    /// how far below the edge that holds them up they have their feet, metres (nought, or less than that): on a stair, beside a kerb (`stage::sunk`)
+    pub sunk: f32,
     /// game hours since they saw a face
     pub alone: f32,
     pub call_t: f32,
@@ -433,11 +435,13 @@ pub struct Level {
     pub side: f32,
     /// and how far ahead of the middle of them their eyes are, shares again: on their feet, seated, bent double, on all fours, and lying (that is behind them)
     pub ahead: [f32; 5],
+    /// how far to either side of the middle of them they put their feet down
+    pub apart: f32,
 }
 impl Default for Level {
     /// Of whoever was put together, as they are all cast.
     fn default() -> Level {
-        Level { stand: 0.925, sit: 0.44, floor: 0.44, kneel: 0.68, crouch: 0.70, crawl: 0.42, neck: 0.13, lie: 0.2, side: 0.2, ahead: [0.0; 5] }
+        Level { stand: 0.925, sit: 0.44, floor: 0.44, kneel: 0.68, crouch: 0.70, crawl: 0.42, neck: 0.13, lie: 0.2, side: 0.2, ahead: [0.0; 5], apart: 0.05 }
     }
 }
 impl Level {
@@ -450,6 +454,7 @@ impl Level {
             stand: e / h - 0.012, sit: up + 0.042, floor: up + 0.046, kneel: up + (s.hip - s.knee) / h + 0.024,
             crouch: (super::space::stoop(h / 32.0) * 32.0 / h - 1.0 / h - over - 0.024).max(0.465), crawl: (crate::anim::CREEP * 32.0 / h - over - 0.018).min(0.37), neck: (e - s.chin) / h + 0.012,
             lie: 0.214 * h / 32.0, side: 0.15 * h / 32.0, ahead: [s.head_d * 0.5 / h + 0.012, s.head_d * 0.5 / h - 0.03, 0.29, 0.31, -0.115],
+            apart: (s.leg(1.0, 24.0).cx.max(-s.leg(-1.0, 24.0).cx) + 0.2) / h,
         }
     }
 }
@@ -532,6 +537,7 @@ impl Live {
             against: (0, 0.0),
             fore: 0.19,
             tucked: -9.0,
+            sunk: 0.0,
             alone: 0.0,
             call_t: 6.0,
             lived: 0.0,
@@ -571,6 +577,10 @@ impl Live {
             eyes: Default::default(),
         }
     }
+    /// How much lower they stand than that says where they are.
+    pub fn low(&self) -> f32 {
+        if matches!(self.stance, Stance::Stand | Stance::Crouch) && !self.anchored { self.sunk } else { 0.0 }
+    }
     pub fn eye(&self) -> Vec3 {
         if let Some(l) = &self.lay {
             // (wherever the face has got to)
@@ -593,7 +603,7 @@ impl Live {
             Stance::Swim => 0.0, _ => l.ahead[0],
         };
         // (a face does not go through the wall in front of it)
-        self.pos + Vec3::Y * h + dir_of(self.yaw) * ahead.min(self.fore)
+        self.pos + Vec3::Y * (h + self.low()) + dir_of(self.yaw) * ahead.min(self.fore)
     }
     /// Which way the eyes point.
     pub fn look(&self) -> Vec3 {

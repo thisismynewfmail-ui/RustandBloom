@@ -36,6 +36,8 @@ pub struct Signs {
     pub stun: f32,
     /// a jaw that somebody has broken for them
     pub jaw: f32,
+    /// whoever thinks for them has their eyes turned away already, for shame: nobody need do it a second time
+    pub averted: bool,
 }
 
 /// Resting face plus everything pulling on it.

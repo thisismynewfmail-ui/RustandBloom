@@ -1442,7 +1442,8 @@ mod tests {
 
     /// Whoever was born moves exactly as they did before there were androids. (Where joints are at certain moments of certain
     /// things, as written down on the day the first android was put together, in 64ths of a texel; the women's, every other one of
-    /// them, once more when they were given the bodies they have, for a longer leg puts a knee somewhere else. Whoever means to
+    /// them, once more when they were given longer legs, for that puts a knee somewhere else; and all of them when they came to be built
+    /// in blocks, bend at the hips, and rest on the ground with what they really have there. Whoever means to
     /// change how people move has a new list printed by it.)
     #[test]
     fn nobody_born_is_any_different() {
@@ -1468,13 +1469,13 @@ mod tests {
         assert!(got.len() == PEOPLE.len() && far.is_empty(), "somebody who was born moves otherwise than they did: {far:?}\n{got:?}");
     }
     const PEOPLE: [i32; 147] = [
-        -5, 1481, 14, -2, 2554, 46, -794, 1567, 176, 718, 1656, -469, -270, 106, -879, 270, 94, 592, -142, 2139, 597,
-        29, 1478, 12, -15, 2400, -100, -355, 1726, -378, 505, 1870, -271, -162, 53, -257, 137, 53, -186, 94, 2345, 485,
-        -4, 1086, 54, -9, 1961, -295, -735, 1146, -294, 777, 1181, -85, -215, 79, 157, 208, 177, -675, -102, 1496, 258,
-        -4, 1170, 75, -12, 2101, 156, -529, 1163, 23, 205, 1774, -472, -175, 54, -913, 175, 54, -913, -34, 1593, 536,
-        -1, 886, 330, -107, 1018, -618, -763, 179, -616, 371, 140, -424, -243, 150, 1769, 254, 18, 1067, 386, 705, -413,
-        -68, 1661, 13, -89, 2608, 67, -668, 1670, -142, 471, 1652, -127, -157, 56, -267, 133, 56, -195, -107, 2074, 451,
-        9, 1791, 13, 7, 2756, -207, -421, 1884, -301, 657, 2178, -331, -141, 271, -972, 259, 429, 311, -286, 2354, 80,
+        -9, 1475, 14, -3, 2517, 46, -743, 1551, 101, 678, 1607, -368, -252, 83, -758, 252, 106, 680, -73, 1965, 509,
+        29, 1489, 12, -11, 2358, -90, -356, 1686, -350, 490, 1819, -214, -161, 39, -201, 136, 39, -129, 285, 2049, 404,
+        4, 813, 54, -23, 1555, -660, -638, 911, -146, 639, 1046, -42, -184, 100, 231, 184, 81, -524, -61, 1054, -185,
+        -4, 1143, 75, -13, 2040, 153, -583, 1141, 22, 209, 1724, -447, -162, 197, -804, 162, 197, -837, -100, 1510, 542,
+        -12, 603, 330, -139, 747, -677, -670, 192, -564, 342, 164, -376, -183, 430, 2114, 186, 173, 2014, 133, 237, -266,
+        -68, 1670, 13, -89, 2563, 62, -710, 1708, -147, 513, 1688, -131, -172, 40, -205, 147, 40, -133, -91, 1998, 458,
+        3, 1748, 13, 7, 2750, -217, -434, 1884, -210, 606, 2115, -217, -133, 171, -619, 234, 576, 327, -416, 2336, 151,
     ];
 
     /// The current goes: each class in its own order, down to where it stays; and nobody ends up in the floor.

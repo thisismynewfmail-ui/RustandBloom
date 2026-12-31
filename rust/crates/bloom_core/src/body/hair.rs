@@ -73,6 +73,28 @@ impl HairStyle {
             style: 0,
         }
     }
+    /// What a child does with its hair one day: what it has seen at home. A girl mostly wears it as her mother does and a boy as his father, a little longer, a little fuller, parted on the other
+    /// side; and one in ten times each of these is after nobody at all. (What colour it is, and whether it curls, and whether he is going to lose it, is in the genes.)
+    pub fn after(mother: &HairStyle, father: &HairStyle, male: bool, r: &mut Rng) -> HairStyle {
+        let own = HairStyle::random(male, 25.0, r);
+        let (same, other) = if male { (father, mother) } else { (mother, father) };
+        let mut from = |k: f32| if r.chance(0.10) { None } else { Some(if r.chance(k) { same } else { other }) };
+        let (cut, front, long, full, side, tuft) = (from(1.0), from(0.75), from(0.6), from(0.5), from(0.5), from(0.5));
+        // (one that is bald was not born so, and somebody who has been told by a barber what to wear wears something of the kind)
+        let kind = |h: &HairStyle| if h.style > 0 { super::folk::manner::kind(h.style) } else { h.back };
+        let mut near = |v: Option<f32>, or: f32, by: f32| v.map_or(or, |v| (v + r.normal(0.0, by)).clamp(0.0, 1.0));
+        HairStyle {
+            back: cut.map(kind).filter(|b| *b != Back::Bald).unwrap_or(own.back),
+            fringe: front.map_or(own.fringe, |h| h.fringe),
+            len: near(long.map(|h| h.len), own.len, 0.10),
+            volume: near(full.map(|h| h.volume), own.volume, 0.10),
+            part: side.map_or(own.part, |h| h.part),
+            ahoge: tuft.map_or(own.ahoge, |h| h.ahoge),
+            // (his beard, when he comes to have one)
+            beard: if male { cut.map_or(own.beard, |h| h.beard) } else { Beard::None },
+            ..own
+        }
+    }
 }
 
 /// What a hat hides, on a head thirteen texels high: how far the roots of the fringe go down

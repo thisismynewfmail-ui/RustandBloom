@@ -260,6 +260,9 @@ pub struct Animator {
     mood: Mood,
     /// off the ground: texels
     air: Follow<f32>,
+    /// how high they stood last, and whether they have come off the ground since, further than a step is high
+    stood: f32,
+    off: bool,
     arms: wield::Wielding,
     /// what the latest blow is doing to them, and whatever goes on after it
     reels: reel::Reeling,
@@ -318,6 +321,8 @@ fn is_special(s: Stance) -> bool {
 const LOW: f32 = 0.40;
 /// Whoever goes on all fours fits under this, metres: a hole that is one block high, and what lies in it.
 pub const CREEP: f32 = 0.85;
+/// Deeper than that below them, metres, and it is no longer a step: a foot does not go after it.
+pub const BRINK: f32 = 0.7;
 
 /// Where the wrists of somebody hung by them are, right hand (mirror it for the left), as
 /// a share of their height: out past the head on either side.
@@ -398,6 +403,8 @@ impl Animator {
             gait: style,
             mood: Mood::default(),
             air: Follow::default(),
+            stood: 0.0,
+            off: false,
             arms: Default::default(),
             reels: Default::default(),
             plan: Default::default(),
@@ -575,6 +582,12 @@ impl Animator {
         let hh = self.shape.head_h / 13.0;
         let l = Vec3::new(0.0, 3.6 * hh, -self.shape.head_d * 0.5);
         self.frames.0[B::Head.i()].transform_point3(l - Vec3::new(0.0, 0.5 * self.shape.s, 0.0))
+    }
+    /// Which way the eyes themselves are turned, both taken together: as the head is held, and whatever they do of the way beyond that (`eyes`).
+    pub fn glance(&self) -> Vec3 {
+        let [x, y] = [0, 1].map(|a| (self.fs.gaze[0][a] + self.fs.gaze[1][a]) * 0.5);
+        let (x, y) = (-x * 0.46, y * 0.42);
+        self.frames.rot(B::Head) * Vec3::new(x, y, -(1.0 - x * x - y * y).max(0.0).sqrt())
     }
 
     pub fn update(&mut self, dt: f32, d: &Drive) {
@@ -857,8 +870,9 @@ impl Animator {
         // (whoever is made is told to go while they are still bent double over something, and goes: so they come up for it)
         let up = if d.make.is_some() { 1.0 - 0.72 * walk } else { 1.0 };
         // (so much of how high they stand: a child has thicker legs for its height, and not longer ones)
-        let low = if s.born.is_some() { LOW * s.hip } else { 10.5 * k };
-        let mut drop = squat + crouch * low + bk.drop * k * (1.0 - sit) * up + (0.25 + 0.35 * run + 0.4 * slump + af.sag * (1.0 - 0.6 * run) - 0.8 * af.toes) * k + still * 0.18 * sway.abs() * k;
+        // (reckoned in the old order for whoever was put together: they go down as they always did, to the last bit)
+        let low = if s.born.is_some() { crouch * LOW * s.hip } else { crouch * 10.5 * k };
+        let mut drop = squat + low + bk.drop * k * (1.0 - sit) * up + (0.25 + 0.35 * run + 0.4 * slump + af.sag * (1.0 - 0.6 * run) - 0.8 * af.toes) * k + still * 0.18 * sway.abs() * k;
         let limp = (d.hurt[4].max(d.hurt[5])).clamp(0.0, 1.0);
         let landed = self.land.give() * (1.0 - sit);
         drop += limp * 0.9 * k + hips.x + 7.5 * k * landed + crouch * self.duck;
@@ -888,7 +902,9 @@ impl Animator {
         let high = {
             let g = (d.ground)(d.pos.x, d.pos.z, d.pos.y + 0.3).0;
             let h = (d.pos.y - g) * 32.0;
-            self.air.to(if h > 2.5 && d.vel.y.abs() > 0.5 && d.stance == Stance::Stand { h } else { 0.0 }, 0.03, dt).max(0.0) + re.hop * (1.0 - sit) + self.leaps()
+            // (whoever was born takes a step down with their legs, and does not fall off it. From anything higher than that they fall all the way, and so does whoever has jumped)
+            if h > BRINK * 32.0 || d.vel.y > 0.5 { self.off = true } else if h < 1.0 { self.off = false }
+            self.air.to(if h > 2.5 && d.vel.y.abs() > 0.5 && d.stance == Stance::Stand && (self.off || s.born.is_none()) { h } else { 0.0 }, 0.03, dt).max(0.0) + re.hop * (1.0 - sit) + self.leaps()
         };
         let toes = |i: usize| Vec3::new(if i == 0 { -kick[0][0] } else { kick[1][0] } * k, kick[i][1] * k + high + 0.3 * (high > 1.0) as i32 as f32, -kick[i][2] * k);
         // average the two soles, then never let a planted leg overstretch
@@ -928,10 +944,16 @@ impl Animator {
             // (whoever is first seen like that has been like that for a while)
             self.pel_y = Follow::at(goal - self.leaps());
         }
+        // (the world puts somebody up on a step all at once, and lets them down from it as soon as nothing holds them any more. Their hips are where their legs have them, and stay there until there is
+        // a foot under them that says otherwise)
+        let step = d.pos.y - std::mem::replace(&mut self.stood, d.pos.y);
+        if s.born.is_some() && !new && !self.off && self.way() == Way::Legs && step.abs() < BRINK { self.pel_y.x -= step * 32.0; }
         // (what throws itself off the ground does not wait for its hips to follow)
         let leap = self.leaps();
         let goal = goal - leap;
-        let py = self.pel_y.to(goal, if goal < self.pel_y.x { 0.030 } else { 0.045 }, dt) + leap;
+        // (half a block is a high step, and down it nobody goes any faster than up)
+        let steps = s.born.is_some() && lowest < -4.0 * k;
+        let py = self.pel_y.to(goal, if goal < self.pel_y.x && !steps { 0.030 } else { 0.045 }, dt) + leap;
 
         let acc = (inv * (d.vel - self.last_vel) / dt.max(1e-3)).clamp_length_max(14.0);
         let lean = Vec3::new(
@@ -1216,7 +1238,9 @@ impl Animator {
         let yawq = Quat::from_rotation_y(d.yaw);
         let fwd = if v > 0.05 { Vec3::new(d.vel.x, 0.0, d.vel.z) / v } else { yawq * Vec3::NEG_Z };
         let half = (s.leg(1.0, 24.0).cx.max(-s.leg(-1.0, 24.0).cx) / 32.0) * self.gait.width.max(0.7);
-        let g = |p: Vec3, y: f32| (d.ground)(p.x, p.z, y);
+        // (whoever was born and stands on the brink of something deeper than a step stands there with their heels, and does not go after their feet. Whoever is on their way down is another matter)
+        let brink = s.born.is_some() && d.vel.y.abs() < 0.5;
+        let g = |p: Vec3, y: f32| { let (h, n) = (d.ground)(p.x, p.z, y); if brink && h < d.pos.y - BRINK { (d.pos.y, Vec3::Y) } else { (h, n) } };
         let foot = foot.unwrap_or_default();
         let stands = self.stands();
         let length = stands / 24.0;
@@ -1376,7 +1400,7 @@ impl Animator {
             None => Vec3::new(0.0, -0.04 - 0.35 * d.mood.sadness, -1.0).normalize(),
         };
         // shame cannot meet anyone's eye
-        if d.mood.shame > 0.4 {
+        if d.mood.shame > 0.4 && !d.signs.averted {
             dir = (dir + Vec3::new(0.5 * self.shift_goal.signum(), -0.75, 0.0) * d.mood.shame).normalize();
         }
         dir = (dir + self.wander).normalize();
@@ -1431,7 +1455,7 @@ impl Animator {
             // (whoever was born looks out of the eyes they were born with, wherever in the face those are)
             let eye = if self.shape.born.is_some() { f2.skin(&self.rest, B::Head.i()).transform_point3(self.shape.eye(1 - i)) } else { f2.0[B::Head.i()].transform_point3(Vec3::new(ex, 3.2 * hh, -self.shape.head_d * 0.5)) };
             let to = match d.gaze {
-                Some(w) if d.mood.shame <= 0.4 => (inv * (w - d.pos) * 32.0 - eye).normalize_or(Vec3::NEG_Z) + self.wander * 0.6,
+                Some(w) if d.mood.shame <= 0.4 || d.signs.averted => (inv * (w - d.pos) * 32.0 - eye).normalize_or(Vec3::NEG_Z) + self.wander * 0.6,
                 _ => dir,
             };
             let l = hr.inverse() * to;
@@ -2417,6 +2441,44 @@ mod tests {
             a.update(1.0 / 60.0, &d);
         }
         assert!(a.want_turn != 0.0, "should ask the body to turn round");
+    }
+
+    /// What the head does not do of the way the eyes do: whoever was born, and however they stand or go, looks where whoever thinks for them says they look, as far round, as far down and as far
+    /// up as that goes (`life::sense`), and does it once if they are ashamed, and not twice.
+    #[test]
+    fn what_the_head_leaves_the_eyes_do() {
+        use crate::genome::{Genome, Pheno, Population, HUMAN};
+        use crate::life::sense::{tips, ROUND};
+        let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        let mut bad = vec![];
+        for (n, age) in [27.0f32, 44.0, 9.0, 71.0].into_iter().enumerate() {
+            let p = Pheno::of(&Genome::founder(&HUMAN, &Population::default(), n % 2 == 0, &mut Rng::new(40 + n as u64)));
+            let s = Shape::new(&p, &Condition::natural(&p, age));
+            for (stance, seat, v) in [(Stance::Stand, 0.0, 0.0f32), (Stance::Stand, 0.0, 1.3), (Stance::Sit, 0.45, 0.0), (Stance::Crouch, 0.0, 0.6), (Stance::Crawl, 0.0, 0.42)] {
+                let [down, up] = tips(stance);
+                // (whoever is ashamed hangs their head besides, and does not get as far round with it)
+                for (round, tip, shame) in [(0.0f32, 0.0f32, 0.9), (0.6, 0.0, 0.9), (0.4, -0.7, 0.9), (-1.0, 0.0, 0.0), (ROUND, 0.0, 0.0), (-ROUND, 0.0, 0.0), (0.0, down, 0.0), (0.0, up, 0.0), (0.9, -0.8, 0.0), (-1.2, up * 0.6, 0.0)] {
+                    let mut a = Animator::new(s.clone(), Style::default(), true, n as u64);
+                    let dir = Vec3::new(-round.sin() * tip.cos(), tip.sin(), -round.cos() * tip.cos());
+                    let (mut pos, mut face, mut eyes) = (Vec3::ZERO, 0.0, 0.0);
+                    for k in 0..150 {
+                        let vel = Vec3::new(0.0, 0.0, -v);
+                        pos += vel / 60.0;
+                        let gaze = pos + (a.eye_pos() + dir * 60.0) / 32.0;
+                        let mut d = Drive { pos, vel, stance, seat, gaze: Some(gaze), ..Drive::still(&g) };
+                        (d.mood.shame, d.signs.averted) = (shame, true);
+                        a.update(1.0 / 60.0, &d);
+                        if k >= 90 {
+                            let to = ((gaze - pos) * 32.0 - a.eye_pos()).normalize();
+                            face += (a.frames.rot(B::Head) * Vec3::NEG_Z).angle_between(to).to_degrees() / 60.0;
+                            eyes += a.glance().angle_between(to).to_degrees() / 60.0;
+                        }
+                    }
+                    if eyes > 9.0 { bad.push(format!("somebody of {age}, {stance:?} at {v} m/s, {round:.2} round and {tip:.2} up: the face is {face:.0} degrees off, and the eyes still {eyes:.0}")); }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "\n  {}", bad.join("\n  "));
     }
 
     #[test]

@@ -1986,6 +1986,9 @@ func _keep() -> void:
 			for i in was[k].size():
 				off += absi(was[k][i][2] - is_now[k][i][2]) if i < is_now[k].size() and was[k][i][0] == is_now[k][i][0] and was[k][i][1] == is_now[k][i][1] else 100
 			same = off <= 2 and was[k].size() == is_now[k].size()
+		elif k == "whose mind is a model's":
+			# (something may have come into their heads before it was held still. Nothing that was in there may be gone)
+			same = was[k].size() == is_now[k].size() and range(was[k].size()).all(func(i): return was[k][i].slice(0, 2) == is_now[k][i].slice(0, 2) and is_now[k][i][2] - was[k][i][2] in [0, 1, 2, 3])
 		elif k == "explorers":
 			# (it has gone on for a moment before it was held still again: somebody has got up from their fire, or come home)
 			var gone: Array = was[k].filter(func(t): return t not in is_now[k])
