@@ -6,7 +6,8 @@ about in it), `nest/yard.rs` (what stands over the ground), `nest/under.rs` (the
 `world/goods/nest.rs`. What goes on in it, `life/nest/mod.rs`, `clock.rs` (one moment after the other), `held.rs` (where somebody is in it and how
 that has them), `found.rs` (how it comes to be there, and whom it has by then), `ground.rs` (what one cannot walk through), `touch.rs` (what one's
 own hands can do), `desk.rs` (what can be set), `craft.rs` (what they came in), `hunt.rs` (whoever has no number there), `look.rs` (what whoever
-draws it is told), `words.rs` (what is said). Who lives there: [cuckoos](cuckoos.md). The machines: [nest machines](nest-machines.md).
+draws it is told), `toil.rs` (what whoever is under a helmet carries, and where to), `words.rs` (what is said). What hangs over the altar is modelled in Blender,
+`tools/blender/nest.py`. Who lives there: [cuckoos](cuckoos.md). The machines: [nest machines](nest-machines.md).
 **Seen in the game:** a horned head on the map, violet, always there, whether one has been near it or not. One walks there. F6, *Cuckoos and
 nests*, lets one come down near a town and shows what goes on in each.
 
@@ -34,7 +35,7 @@ its own when it is opened.
 | The yard | A ring of tusks with skin between them, a gate, two rows of cages, four huts, the round place where the craft lies. In the cages: whoever has just come, with what they had on, and nothing else. |
 | The head | As high as a house, with horns. One goes in by the mouth. |
 | Receiving | The scales, and the table where everything is taken off somebody that they have with them. |
-| The hall | Two rows of long tables under the thing that hangs out of the roof; those along the walls, with their mouths open; the pool; the heart on its steps at the end. |
+| The hall | Two rows of long tables under the thing that hangs out of the roof; those along the walls, with their mouths open; the pool; the heart on its steps at the end, and over it, out of the wall, the thing they look up at. Its head turns to whoever is in the hall. |
 | Ten bays | A machine in each, with an arch to the hall, and a way along behind them. |
 | The lofts | Over the bays: niches they sleep in, the coffers, the vessels, the faces, the book of lines, the table with the country on it, the room where they look at some of them, and the one where they play with others. |
 | The stoke | The great duct, the furnace it runs to, the wall of warm bricks, and those who breathe for the bellows. |
@@ -53,12 +54,16 @@ four). Nothing is on a timetable.
 | `runs` | One machine: whoever comes by on the rail and is meant for it is in it; it closes, it opens, and whoever is to carry them off is called. |
 | `sends`, `carries` | Bearers, and the crane over the combs: whoever has nothing to carry takes up what has been called for longest. |
 | `serves` | Those who have been made into something do what that is for, and wear out. What there is of air, heat, light and counting is `Stock`. |
+| `toils` | Whoever has a helmet on goes about the house (`toil.rs`): to the racks for rings, bells, crowns and cord, and with those to whichever machine has run out of them (`Bench::parts`: with nothing left it only creeps); with husks to the fire; with stones up into the store. The craft burns those (`FLIGHT`), so whoever empties their coffers keeps it on the ground. |
 | `decides` | Every second and a half somebody is thought of: whoever is worn out is mended, what there is too little of is made, and nobody is taken out of anything there are too few of. |
 
 **What one takes away is missed.** Without breath in the duct everything is slow; without a heart it all but stops; without anybody at the desk a machine
 has two thirds of its pace; without somebody to lead them nobody leaves the cages, until a bearer is sent.
 
 **Nobody dies of it.** Whoever wears out is undone and mended. (A line that ends in there is a line lost.)
+
+**Everybody walks, and everybody uses the stairs.** `walk::route` knows the floors, the lanes round each machine, and what stands in the way (`walk::across`: machines, tables, lamps, the pool, the posts under the great duct). The way is looked for
+once and remembered (`walk::laid`). `faults::carrying` goes every way that anybody is ever led, carried or walked by a helmet, and says where it runs into something; the tests ask it, and so does `cargo run --example nest -- 3`.
 
 ## Getting in, and getting somebody out
 
@@ -69,7 +74,7 @@ them, from 0.86 on whoever can be spared; and it forgets.
 
 Whoever is caught and has a line is taken to a cage, and whoever has none is put out at the gate; what they had with them stays in the
 coffers in the loft either way. That goes for the player too: one can tear oneself loose on the way (as from a hauler), and between the bars of a cage
-an arm goes through, as long as nobody is looking.
+an arm goes through, as long as nobody is looking. Whoever only wants to look at it all says so on F6 (*They take no notice of me*, `Stage::let_you_be`).
 
 What only holds somebody can be undone with one's hands. What has closed round them cannot: they have to go back through the one machine that does it all
 backwards (`Stage::is_to_be_undone`), which one can see to where they are, or from any desk; and be there when they come out of it. Whoever has been
@@ -88,7 +93,7 @@ and they tell people who it was.
 ## Adding to it
 
 * **A room, or something in one:** `numbers.rs` first, then the drawing; `cargo run --example nest -- 3` lists what stands in whose way, and the tests ask the
-  same. If one is to walk there, a name in `walk.rs`.
+  same. If one is to walk there, a name in `walk.rs`; and if it stands on the floor, its box in `ground::still` or `walk::walls`, or people will be led through it.
 * **Something they can be made into:** see [nest machines](nest-machines.md).
 * **Something one can lay one's hand on:** a `Handle`, its box in `aim_nest`, its verbs, its label, and `with_nest`.
 

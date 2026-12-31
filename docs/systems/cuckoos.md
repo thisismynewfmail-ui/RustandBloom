@@ -2,7 +2,7 @@
 
 **Code:** their bodies, `rust/crates/bloom_mill/src/nest/cuckoo.rs` and `mien.rs` (faces that move), hung on the skeleton everybody has in
 `rust/crates/bloom_core/src/body/cuckoo.rs`; who is one, and whose face they have on, `life/nest/kind.rs`; what they do at home,
-`life/nest/duty.rs`; how they get their people, `life/nest/sortie.rs`; what gives them away, `life/nest/tells.rs`; how they go after somebody,
+`life/nest/duty.rs`; how they get their people, `life/nest/sortie.rs`; what gives them away, `life/nest/tells.rs` (and the breath that others have before their mouths when it is cold, `rust/crates/bloom_godot/src/frost.rs`); how they go after somebody,
 `life/nest/hunt.rs`; what they say, `life/nest/words.rs`. On F6, `godot/scripts/ui/cuckoo_bench.gd` and
 `rust/crates/bloom_godot/src/nest.rs`. Where they live: [nests](nests.md).
 **Seen in the game:** at home in a nest, with their own faces. Elsewhere one would have to look twice.
@@ -45,7 +45,7 @@ gives her town away (`has_told_them`).
 |---|---|
 | `Looks`, `Counts` | over the country in the dark, and an hour outside the last houses. A party that comes by is followed home. |
 | `Goes`, `Among` | a stranger comes to town and looks for work. He does what strangers do (`mind.rs`); in between he looks for one who is a good deal alone, and talks to her, where she is, as often as it takes. |
-| `Lurks` | beside a road, or behind the last field, for whoever comes home late. |
+| `Lurks` | beside a road, or behind the last field, for whoever comes home late. Before one's eyes he looks at everybody who comes by (`Stage::somebody_comes_by`) and gets up when the moment is good. She may see him first; and there are other things in a wood at night. |
 | `Takes` | to her, when the moment is good (`how_good_a_moment`: how many could hear it, how dark it is, how far she trusts him). It does not have to go well. |
 | `Brings` | with her on a lead, over the hill. Whoever kills him, or knocks him down, or tears it off her neck, has her free. |
 | `Home` | with nothing, or in a hurry. |
@@ -59,6 +59,9 @@ sends it for somebody by name.
 `Tell`: no breath to be seen in the cold; he does not blink; a cold hand; dogs; the edge of the face, which comes loose with time, and near a fire
 sooner; and somebody who knows the man himself. None of it is proof. It adds up in whoever is near him (`Mask::doubts`), faster in people who notice things and in
 those who have heard of it, slower in whoever is fond of him. Whoever is certain says so, out loud; it comes off; and it stands there.
+
+Whoever has heard of them can *look at a stranger closely*, lay a hand on his shoulder, and, when they are certain, take hold of his face. A language model that speaks for one of them is told what it is and what it says it is
+(`words::what_it_is`); what one can read about him anywhere is that man's (`Person::says_from`).
 
 People remember it (`Deed::Snatched`, `Watched`, `Unmasked`), tell each other, put up bills with names on them, and send for the watch. Whoever has been in a nest
 and has come home knows at once.
