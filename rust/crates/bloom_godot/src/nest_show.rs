@@ -534,10 +534,10 @@ impl NestShow {
                 Some((at, Some(id)))
             }, |r, id, own, there| {
                 // what sits on her head goes where her head really is, and is as large as that
-                let (parts, nape) = shells::on_head(f);
+                let (parts, nape, size) = shells::on_head(f);
                 if parts.is_empty() || !look.live.contains(&id) { return }
                 let Some(head) = cast.nape(id) else { return };
-                let to = look.room.inverse() * head * Affine3A::from_scale(Vec3::splat(shells::ROOMY)) * Affine3A::from_translation(-nape);
+                let to = look.room.inverse() * head * Affine3A::from_scale(size) * Affine3A::from_translation(-nape);
                 for n in parts { if let Some(b) = r.has(n) { there[b as usize] = to * own[b as usize]; } }
             });
         }

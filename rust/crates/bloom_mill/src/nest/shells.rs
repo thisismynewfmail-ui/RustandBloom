@@ -26,18 +26,18 @@ fn v(x: f32, y: f32, z: f32) -> Vec3 {
 const NAPE: f32 = 1.40;
 const NAPE_SITS: f32 = 1.36;
 /// What of a shell sits on her head, and where in the shell's own room that head sits on its neck. A figure has a small head, and people here have a large one, and never hold it quite as one thinks: whoever draws somebody who is
-/// really there puts these parts where her head is, so many times as large ([`ROOMY`]).
-pub fn on_head(f: Form) -> (&'static [&'static str], Vec3) {
+/// really there puts these parts where her head is, so many times as large: and what goes round it is wider yet, for a head has corners.
+pub fn on_head(f: Form) -> (&'static [&'static str], Vec3, Vec3) {
     match f {
-        Form::Helmed => (&["helm", "wink", "nail0", "nail1", "nail2", "nail3", "nail4", "nail5"], v(0.0, NAPE, 0.0)),
-        Form::Voiced => (&["crown"], v(0.0, NAPE_SITS, 0.0)),
-        Form::Spun => (&["brow"], v(0.0, NAPE_SITS, 0.0)),
-        Form::Reeded => (&["mask"], v(0.0, NAPE, 0.0)),
-        Form::Tapped | Form::Jarred => (&["brow"], v(0.0, NAPE - 0.02, 0.0)),
-        _ => (&[], Vec3::ZERO),
+        Form::Helmed => (&["helm", "wink", "nail0", "nail1", "nail2", "nail3", "nail4", "nail5"], v(0.0, NAPE, 0.0), Vec3::splat(ROOMY)),
+        Form::Voiced => (&["crown"], v(0.0, NAPE_SITS, 0.0), v(3.05, ROOMY, 3.05)),
+        Form::Spun => (&["brow"], v(0.0, NAPE_SITS, 0.0), v(3.45, ROOMY, 3.45)),
+        Form::Reeded => (&["mask"], v(0.0, NAPE, 0.0), Vec3::splat(ROOMY)),
+        Form::Tapped | Form::Jarred => (&["brow"], v(0.0, NAPE - 0.02, 0.0), v(3.45, ROOMY, 3.45)),
+        _ => (&[], Vec3::ZERO, Vec3::ONE),
     }
 }
-pub const ROOMY: f32 = 2.35;
+const ROOMY: f32 = 2.35;
 /// The forms that have something of their own about them wherever they are.
 pub fn has_one(f: Form) -> bool {
     !matches!(f, Form::Caged | Form::Celled | Form::Shown)
