@@ -69,6 +69,10 @@ impl Craft {
     pub fn is_out(&self) -> bool {
         self.leg != Leg::Home
     }
+    /// Is it on its way home, with somebody in it?
+    pub fn brings(&self) -> bool {
+        matches!(self.leg, Leg::Back | Leg::Land | Leg::Empty) && !self.aboard.is_empty()
+    }
     /// How bright its light is that it lets down, 0 .. 1.
     pub fn beam(&self) -> f32 {
         match self.leg { Leg::Seek => (self.t / 1.5).min(1.0), Leg::Lift => (1.0 - (self.t - LIFTS) / 0.8).clamp(0.0, 1.0), _ => 0.0 }
@@ -208,7 +212,7 @@ impl Nest {
         for (id, k, t) in v {
             let (a, b) = self.fetched_from_to(id, k);
             // (she waits for whoever is to lead her; and if nobody comes for a long time, she goes where everybody goes)
-            let t = if t < 0.0 { if self.led.contains(&id) { 0.0 } else { (t + dt / super::clock::PATIENT).min(0.0) } } else if self.led.contains(&id) || t > 0.0 { t + dt * super::clock::LED / walk::far(a, b).max(1.0) } else { t + dt * 1e-4 };
+            let t = if t < 0.0 { if self.led.contains(&id) { 0.0 } else { (t + dt / super::clock::PATIENT * if self.coming.contains(&id) { 0.2 } else { 1.0 }).min(0.0) } } else if self.led.contains(&id) || t > 0.0 { t + dt * super::clock::LED / walk::far(a, b).max(1.0) } else { t + dt * 1e-4 };
             let now = self.time;
             let h = self.held_mut(id);
             if t < 1.0 { h.at = At::Fetched(k, t); } else { (h.at, h.form, h.since, h.start) = (At::Seat(Form::Caged, k), Some(Form::Caged), now, None); }

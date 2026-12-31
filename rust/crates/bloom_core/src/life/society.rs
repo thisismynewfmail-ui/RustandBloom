@@ -299,6 +299,8 @@ pub struct Society {
     /// what the cuckoos have grown, and what goes on in it; and the one the player is in, or beside
     pub nests: Vec<super::nest::Nest>,
     pub nest_seen: Option<u16>,
+    /// those from the nests take no notice of the player: somebody only wants to look (F6). It is not kept with the rest
+    pub lets_you_be: bool,
     /// whom a light has just come down on, since the stage last looked
     pub(super) gone_up: Vec<Id>,
     /// whose face is another one now; and who has been undone in a nest because somebody wanted her out
@@ -542,6 +544,7 @@ impl Society {
             stands: vec![],
             nests: vec![],
             nest_seen: None,
+            lets_you_be: false,
             gone_up: vec![],
             faces_changed: vec![],
             undone: vec![],

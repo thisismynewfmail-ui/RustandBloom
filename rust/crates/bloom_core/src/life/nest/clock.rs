@@ -395,7 +395,7 @@ impl Nest {
             if t < 0.0 {
                 // ---- nobody goes anywhere before there is somebody to lead them; and if nobody comes, one of the bearers does
                 let on = self.led.contains(&id);
-                let t = if on { 0.0 } else { t + dt / PATIENT };
+                let t = if on { 0.0 } else { t + dt / PATIENT * if self.coming.contains(&id) { 0.2 } else { 1.0 } };
                 if on || t < 0.0 { self.held_mut(id).at = At::Led(w, t); continue }
                 if w == Works::Count {
                     let h = self.held_mut(id);
@@ -456,7 +456,9 @@ impl Nest {
         let yard = self.held.values().filter(|h| matches!(h.at, At::Seat(Form::Caged, _))).count();
         if count.on && count.who.is_none() && count.awaits.is_none() && !self.held.values().any(|h| matches!(h.at, At::Led(..))) && !self.calls.iter().any(|c| c.then == Then::Bench(Works::Count)) {
             // (as long as there are not many of them nobody is in a hurry: they are to calm down first)
-            let waits = if yard > 14 { 45.0 } else if yard > 6 { 240.0 } else { 900.0 };
+            // (and as long as there is somebody hanging about, or lying in the combs, a few are left where they are: it is as well to have some by the gate)
+            let spare = self.held.values().filter(|h| matches!(h.at, At::Seat(Form::Celled, _)) || matches!(h.at, At::Rack(_)) && h.next.is_none()).count();
+            let waits = if yard > 14 { 45.0 } else if yard > 8 { 240.0 } else if spare > 10 { 9000.0 } else { 900.0 };
             if let Some((id, n)) = self.held.iter().filter_map(|h| if let At::Seat(Form::Caged, n) = h.1.at { Some((*h.0, n, h.1.since)) } else { None }).min_by(|a, b| a.2.total_cmp(&b.2)).filter(|q| self.time - q.2 > waits).map(|q| (q.0, q.1)) {
                 let h = self.held_mut(id);
                 (h.at, h.cage, h.form) = (At::Led(Works::Count, -1.0), n, None);

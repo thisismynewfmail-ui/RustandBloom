@@ -34,7 +34,10 @@ fn one_finds_ones_way() {
         assert!(r.windows(2).all(|w| w[0].distance(w[1]) < 60.0));
         assert!(walk::far(from, q) < 420.0, "{f:?} at {q} is {} m off", walk::far(from, q));
     } }
-    assert!(walk::route(Vec3::new(20.0, -37.0, 45.0), Vec3::new(26.0, -37.0, 40.0)).is_empty());
+    assert!(walk::route(Vec3::new(27.4, -37.0, 45.0), Vec3::new(27.4, -37.0, 49.6)).is_empty());
+    // (but nobody walks through a machine)
+    let (a, b) = (Vec3::new(27.4, -37.0, 45.0), Vec3::new(14.6, -37.0, 45.0));
+    assert!(walk::across(a, b) && !walk::route(a, b).is_empty() && walk::far(a, b) < 34.0, "{}", walk::far(a, b));
     let half = walk::on_the_way(from, Vec3::new(48.0, -37.0, 45.0), 0.5);
     assert!(half.y < 0.0 && half.y > -37.0);
 }

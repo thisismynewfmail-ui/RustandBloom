@@ -73,6 +73,16 @@ impl BloomWorld {
     fn nest_fetch(&self, id: i64) -> VarDictionary {
         self.stage(|st| match st.have_fetched(id as Id) { Ok(t) => vdict! { "ok" => true, "text" => t.as_str() }, Err(t) => vdict! { "ok" => false, "text" => t.as_str() } }).unwrap_or_default()
     }
+    /// Do they take notice of the player?
+    #[func]
+    fn nest_minds_you(&self) -> bool {
+        self.stage(|st| !st.soc.lets_you_be).unwrap_or(true)
+    }
+    /// They take no notice of the player from now on, or they do again; whoever has the player lets go.
+    #[func]
+    fn nest_lets_you_be(&self, on: bool) {
+        self.stage(|st| st.let_you_be(on));
+    }
     /// Somebody of theirs goes out, whatever the hour. What comes of it, in words.
     #[func]
     fn nest_sends(&self, nest: i64) -> GString {

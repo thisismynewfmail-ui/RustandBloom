@@ -88,7 +88,7 @@ impl Society {
     /// Has somebody no business to be there? Whoever is neither one of them nor held by them, and alive.
     pub(in crate::life) fn is_a_stranger_to(&self, nest: u16, id: Id) -> bool {
         let Some(p) = self.people.get(id as usize) else { return false };
-        p.alive() && !p.hatched() && p.fast.is_none() && !p.put() && self.nest(nest).is_some()
+        p.alive() && !p.hatched() && p.fast.is_none() && !p.put() && self.nest(nest).is_some() && !(id == PLAYER && self.lets_you_be)
     }
     /// Somebody of whom they have hold gets out of it: they are loose in there, and have to get out of the place yet.
     pub(in crate::life) fn is_loose(&mut self, id: Id) -> Option<u16> {
@@ -178,6 +178,13 @@ impl Nest {
 }
 
 impl Stage {
+    /// They take no notice of the player from now on, or they do again. Whoever has them lets go.
+    pub fn let_you_be(&mut self, on: bool) {
+        self.soc.lets_you_be = on;
+        if !on { return }
+        self.gripped = None;
+        for n in &mut self.soc.nests { n.sought.remove(&PLAYER); n.yours = None; n.catch = 0.0; if n.sought.is_empty() { n.alarm = 0.0; } }
+    }
     /// What the house notices by itself, four times a second: steps on the plates near a pillar, and whatever goes past those along the walls.
     pub(in crate::life) fn the_house_feels(&mut self, dt: f32) {
         self.feels -= dt;

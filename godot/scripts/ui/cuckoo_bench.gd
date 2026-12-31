@@ -92,7 +92,7 @@ func paint(q: Rect2) -> void:
 	p.button("comes", Rect2(x, y, w, 34), "Let one come down out of sight of this town", _found, {"emblem": "craft", "size": 14, "tone": "amber", "tip": "On dry ground, just out of view of the nearest town. It is on everybody's map as soon as it is there"})
 	y += 44.0
 	y += UI.heading(p, Vector2(x, y), "Nests: %d" % nests.size(), w)
-	var long := clampf(q.end.y - y - 116.0, 44.0, 176.0)
+	var long := clampf(q.end.y - y - 150.0, 44.0, 176.0)
 	p.rows("nests", Rect2(x, y, w, long), nests.size(), 44.0, func(i: int, b: Rect2):
 		var n: Dictionary = nests[i]
 		var k := "nest%d" % i
@@ -113,4 +113,6 @@ func paint(q: Rect2) -> void:
 	p.button("goeson", Rect2(x + third + 5.0, y, third, 34), "An hour on", func(): p.world.nest_goes_on(n["id"], 2400.0); _ask(), {"icon": "hourglass", "size": 13, "tip": "Everything in it goes on for an hour at once"})
 	p.button("sorties", Rect2(x + (third + 5.0) * 2.0, y, third, 34), "Send them out", func(): p.game.hud.toast(p.world.nest_sends(n["id"]), "omen", "cuckoo"), {"emblem": "cuckoo", "size": 13, "tip": "Somebody puts a face on and goes out tonight, whatever the hour"})
 	y += 40.0
+	p.toggle("lets", Rect2(x, y, w, 30), "They take no notice of me", not p.world.nest_minds_you(), func(v): p.world.nest_lets_you_be(v), "One can walk through all of it and look, and nobody comes. Whoever has hold of one lets go")
+	y += 34.0
 	UI.text(p, Vector2(x + 2, y + 12), n["knows"], 13, UI.DIM, "text", 0, w - 4.0)

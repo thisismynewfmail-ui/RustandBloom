@@ -230,7 +230,7 @@ impl Society {
     }
     fn weighs_it_up(&mut self, id: Id, nest: u16) -> (Duty, &'static str) {
         let night = self.clock.is_night();
-        let (caste, need) = { let p = self.p(id); (p.cuckoo.as_ref().map_or(Caste::Wright, |c| c.caste), p.need) };
+        let (caste, was, need) = { let p = self.p(id); let c = p.cuckoo.as_ref(); (c.map_or(Caste::Wright, |c| c.caste), c.map_or(Duty::Idle, |c| c.duty), p.need) };
         let others = self.at_what(nest, id);
         let taken = |d: Duty| others.iter().any(|q| q.1 == d);
         let free = |of: fn(u8) -> Duty, n: u8| (0..n).map(of).find(|d| !taken(*d));
@@ -243,7 +243,10 @@ impl Society {
         for w in Works::ALL {
             let b = &n.benches[w as usize];
             if !b.on || taken(Duty::Hand(w)) { continue }
-            v.push((Duty::Hand(w), k[0] * theirs(caste, w) * (0.03 + 0.8 * b.who.is_some() as u8 as f32 + 0.4 * b.awaits.is_some() as u8 as f32 + 0.3 * w.makes().map_or(0.0, short)), "a machine has nobody at its desk"));
+            // (somebody is in it; somebody is on the way to it, on a bearer or on the rail; and whoever is at it already sees it through)
+            let (full, soon) = (b.who.is_some(), b.awaits.is_some() || w.makes().is_some_and(|f| n.held.values().any(|h| h.next == Some(f))));
+            let much = 0.02 + 0.8 * (full && b.t < 0.75) as u8 as f32 + 0.6 * soon as u8 as f32 + 0.12 * w.makes().map_or(0.0, short);
+            v.push((Duty::Hand(w), k[0] * theirs(caste, w) * much * if was == Duty::Hand(w) && (full || soon) { 2.4 } else { 1.0 }, "a machine has nobody at its desk"));
         }
         // ---- who stands guard, and who looks at everybody
         for i in 0..plan().posts.len() as u8 { if !taken(Duty::Post(i)) { v.push((Duty::Post(i), k[1] * (0.22 + 0.9 * n.alarm), "nobody stands there")); } }
@@ -338,7 +341,10 @@ impl Society {
         let n = &mut self.nests[i];
         n.manned = folk.iter().filter(|f| f.3).fold(0, |m, f| if let Duty::Hand(w) = f.2 { m | 1 << w as u32 } else { m });
         n.led = folk.iter().filter_map(|f| if let Duty::Lead(w) = f.2 { (f.3 || n.led.contains(&w)).then_some(w) } else { None }).collect();
-        let waits: Vec<Id> = n.held.iter().filter(|h| matches!(h.1.at, At::Led(_, t) | At::Fetched(_, t) if t < 1.0)).map(|h| *h.0).collect();
+        n.coming = folk.iter().filter_map(|f| if let Duty::Lead(w) = f.2 { (!f.3).then_some(w) } else { None }).collect();
+        // (somebody goes up as soon as the craft is on its way home: it is a long way from down there)
+        let home = n.craft.brings();
+        let waits: Vec<Id> = n.held.iter().filter(|h| matches!(h.1.at, At::Led(_, t) | At::Fetched(_, t) if t < 1.0) || home && matches!(h.1.at, At::Aboard(_))).map(|h| *h.0).collect();
         // ---- whoever has brought somebody to where they were to be is done with that
         for f in &folk { if let Duty::Lead(w) = f.2 { if !waits.contains(&w) { let now = self.clock.t; if let Some(e) = &mut self.errands[f.0 as usize] { if e.until > now { e.until = now - 100.0; e.arrive = e.arrive.min(now); } } self.expect(f.0, now); } } }
         // ---- and whoever has stood at a machine for a while in which there is nobody goes over to one that has somebody, if nobody sees to that
@@ -367,6 +373,8 @@ impl Nest {
         let (a, b, t) = match self.held.get(&who)?.at {
             At::Fetched(c, t) if t < 1.0 => { let (a, b) = self.fetched_from_to(who, c); (a, b, t) }
             At::Led(w, t) if t < 1.0 => { let (a, b) = self.led_from_to(who, w); (a, b, t) }
+            // (before the craft, and he looks at it)
+            At::Aboard(i) => { let (a, _) = self.fetched_from_to(who, 0); return Some((a + Vec3::new((i as f32 - 1.0) * 1.3, 0.0, 1.9), Vec3::NEG_Z)) }
             _ => return None,
         };
         let long = walk::far(a, b).max(1.0);
@@ -526,6 +534,8 @@ impl Stage {
         }
         a.halt();
         a.stance = Stance::Stand;
+        // (as long as she is not there yet he only stands there)
+        if self.soc.nest(nest).is_some_and(|n| n.held.get(&who).is_some_and(|h| matches!(h.at, At::Aboard(_)))) { a.act = Act::None; self.turn(a, yaw_of(room.transform_vector3(way)), dt); return Vec3::ZERO; }
         a.act = Act::Tug;
         a.tgt = self.shade(who).map(|s| s.pos + Vec3::Y * 1.2);
         if flat.length() < 0.25 { self.turn(a, yaw_of(room.transform_vector3(way)), dt); }

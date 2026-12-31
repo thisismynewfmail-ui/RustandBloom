@@ -213,6 +213,9 @@ pub struct Nest {
     /// at which machines there is somebody at the desk, a bit for each; and who is led by somebody who is really there
     pub manned: u32,
     pub led: Vec<Id>,
+    /// and for whom somebody is on the way
+    #[serde(skip)]
+    pub coming: Vec<Id>,
     /// what each of those under a helmet is about
     pub toil: BTreeMap<Id, Toil>,
     /// when somebody last went each of the rounds, in its own seconds
@@ -236,7 +239,7 @@ pub struct Nest {
 impl Default for Nest {
     fn default() -> Nest {
         let home = |i: usize| if i == CRANE { [48.0, -45.6, 31.0] } else { [44.5 + (i % 4) as f32 * 2.3, -37.0, 72.0 + (i / 4) as f32 * 2.6] };
-        Nest { town: 0, since: 0.0, clock: 0.0, time: 0.0, held: Default::default(), round: 0.0, benches: vec![Bench::default(); Works::ALL.len()], bearers: (0..BEARERS).map(|i| Bearer { at: home(i), yaw: 0.0, job: None }).collect(), calls: vec![], craft: Craft::default(), coffers: vec![], stock: Stock::default(), desk: Desk::default(), manned: 0, led: vec![], toil: Default::default(), rounds: [0.0; 5], alarm: 0.0, sought: Default::default(), yours: None, catch: 0.0, given_away: vec![], known: Default::default(), leaves: vec![], asked: vec![], tally: Tally::default(), next_thought: 0.0 }
+        Nest { town: 0, since: 0.0, clock: 0.0, time: 0.0, held: Default::default(), round: 0.0, benches: vec![Bench::default(); Works::ALL.len()], bearers: (0..BEARERS).map(|i| Bearer { at: home(i), yaw: 0.0, job: None }).collect(), calls: vec![], craft: Craft::default(), coffers: vec![], stock: Stock::default(), desk: Desk::default(), manned: 0, led: vec![], coming: vec![], toil: Default::default(), rounds: [0.0; 5], alarm: 0.0, sought: Default::default(), yours: None, catch: 0.0, given_away: vec![], known: Default::default(), leaves: vec![], asked: vec![], tally: Tally::default(), next_thought: 0.0 }
     }
 }
 impl Nest {
@@ -253,7 +256,7 @@ impl Nest {
     }
     /// All of it but what is in its boxes, for whoever only looks.
     pub fn seen(&self) -> Nest {
-        Nest { town: self.town, since: self.since, clock: self.clock, time: self.time, held: self.held.clone(), round: self.round, benches: self.benches.clone(), bearers: self.bearers.clone(), calls: vec![], craft: self.craft.clone(), coffers: vec![], stock: self.stock, desk: self.desk, tally: self.tally, next_thought: 0.0, manned: self.manned, led: self.led.clone(), toil: self.toil.clone(), rounds: self.rounds, alarm: self.alarm, sought: Default::default(), yours: self.yours, catch: self.catch, given_away: vec![], known: Default::default(), leaves: self.leaves.clone(), asked: vec![] }
+        Nest { town: self.town, since: self.since, clock: self.clock, time: self.time, held: self.held.clone(), round: self.round, benches: self.benches.clone(), bearers: self.bearers.clone(), calls: vec![], craft: self.craft.clone(), coffers: vec![], stock: self.stock, desk: self.desk, tally: self.tally, next_thought: 0.0, manned: self.manned, led: self.led.clone(), coming: vec![], toil: self.toil.clone(), rounds: self.rounds, alarm: self.alarm, sought: Default::default(), yours: self.yours, catch: self.catch, given_away: vec![], known: Default::default(), leaves: self.leaves.clone(), asked: vec![] }
     }
     /// Something is put by: in one of the boxes in the store, all of it in the same one if it fits.
     pub(super) fn puts_by(&mut self, v: Vec<Stack>, r: &mut Rng) {
