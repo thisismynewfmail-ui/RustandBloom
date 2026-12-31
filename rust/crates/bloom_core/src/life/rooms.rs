@@ -333,7 +333,7 @@ impl Society {
         let season = self.clock.season();
         for q in &mut rooms {
             let mid = ((q.lo.0 + q.hi.0) / 2, (q.lo.2 + q.hi.2) / 2);
-            let near = self.land.history.living().filter(|s| s.kind != Size::Works && !self.towns[s.id as usize].folk.is_empty()).min_by_key(|s| (s.x - mid.0).pow(2) + (s.z - mid.1).pow(2)).map(|s| (s.id, ((s.x - mid.0) as f32).hypot((s.z - mid.1) as f32)));
+            let near = self.land.history.living().filter(|s| !s.kind.theirs() && !self.towns[s.id as usize].folk.is_empty()).min_by_key(|s| (s.x - mid.0).pow(2) + (s.z - mid.1).pow(2)).map(|s| (s.id, ((s.x - mid.0) as f32).hypot((s.z - mid.1) as f32)));
             let Some((town, far)) = near else { continue };
             let reach = self.land.towns[town as usize].radius + 90.0;
             // ---- hands

@@ -407,7 +407,7 @@ impl Society {
     pub fn change(&mut self, id: Id, to: Garb) -> bool {
         let clock = self.clock;
         let q = self.p(id);
-        if id <= PLAYER || q.made() || !q.adult(&clock) || !q.alive() || q.guise.is_some() || q.role == Role::Stock || q.plight.as_ref().is_some_and(|p| p.sure > 0.4) || q.follows == PLAYER {
+        if id <= PLAYER || q.made() || q.bare_faced() || !q.adult(&clock) || !q.alive() || q.guise.is_some() || q.role == Role::Stock || q.plight.as_ref().is_some_and(|p| p.sure > 0.4) || q.follows == PLAYER {
             return false;
         }
         let whole = q.wear.items.iter().any(|g| g.slot() == Slot::OuterTop) && q.wear.exposure() < 0.45;
@@ -602,7 +602,8 @@ impl Stage {
         self.get_wet(a.id, a.touch.water, roofed, 1.2);
         a.dress.worn = worn(self.soc.p(a.id));
         // (whatever happens to a child's clothes, it is no business of theirs or of anybody's)
-        if !self.soc.p(a.id).adult(&self.soc.clock) || self.soc.p(a.id).made() {
+        // (and whoever has never had anything on does not miss it: `life/nest`)
+        if !self.soc.p(a.id).adult(&self.soc.clock) || self.soc.p(a.id).made() || self.soc.p(a.id).bare_faced() {
             a.dress.sits = Sits { cold: a.dress.sits.cold, ..Default::default() };
             a.dress.worn.undress = 0.0;
             return;

@@ -111,7 +111,7 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     let town = &s.land.history.places[q.town as usize];
     let age = q.age(c);
     let sort = match (q.male, age < 18.0) { (true, false) => "a man", (false, false) => "a woman", (true, true) => "a boy", (false, true) => "a girl" };
-    let kind = match town.kind { Size::Capital => "great city", Size::Town => "town", Size::Works => "holding pen", _ => "village" };
+    let kind = match town.kind { Size::Capital => "great city", Size::Town => "town", Size::Works => "holding pen", Size::Nest => "nest of things that are not people", _ => "village" };
     let work = if q.role == Role::None { "out of work".into() } else { crate::civ::phrase::an(q.role.title()) };
     if q.elder {
         // (they know nothing of nine peoples, nor what year it is)
@@ -398,6 +398,11 @@ fn straits(st: &Stage, id: Id, out: &mut Brief) {
     let q = s.p(id);
     let now = s.clock.t;
     let mut o = String::new();
+    if let Some(t) = crate::life::nest::words::what_it_is(s, id) { o += &t; }
+    if let Some(t) = s.was_in_a_nest(id).filter(|_| q.fast.is_none() && !q.hatched()) {
+        let days = ((now - t) / crate::time::DAY).max(0.0) as i32;
+        o += &format!("\nSome {} ago you were carried off by things that wear men's faces, and kept under the ground, and you got out of it. You do not talk of it easily. You know what to look for: no breath in the cold, no blinking, a cold hand.", if days < 2 { "day".to_string() } else { format!("{days} days") });
+    }
     if let Some(p) = q.plight.as_ref().filter(|p| p.sure > 0.25) {
         let why: Vec<String> = p.signs.iter().filter(|x| x.1 > 0.15).take(5).map(|x| x.0.text().to_string()).collect();
         let by = if p.by > 0 { format!(" You believe {} is behind it.", called(s, id, p.by)) } else { String::new() };
@@ -405,6 +410,9 @@ fn straits(st: &Stage, id: Id, out: &mut Brief) {
     }
     if let Some(l) = st.leash(id) {
         o += &format!("\nThere is an iron collar locked round your neck and {} holds the chain.", if l.held { called(s, id, PLAYER) } else { "nobody".into() });
+    } else if let Some(t) = crate::life::fast::straits(s, id) {
+        o += "\n";
+        o += &t;
     } else if st.get(id).is_some_and(|a| a.bound != crate::life::live::Bound::Free) {
         o += "\nYour hands are bound.";
     }

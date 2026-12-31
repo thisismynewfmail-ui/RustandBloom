@@ -39,6 +39,7 @@ pub(crate) fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String
     match s {
         Step::Go { pace, .. } => format!("go there at a {}", format!("{pace:?}").to_lowercase()),
         Step::Near { who: w, .. } => format!("come up to {}", who(w)),
+        Step::Take { who: w } => format!("take {} by the hand", who(w)),
         Step::Face(_) => "turn".into(),
         Step::Sit { .. } => "sit down".into(),
         Step::Lie { .. } => "lie down".into(),
@@ -172,6 +173,10 @@ impl BloomWorld {
             Aim::Wheels { id, at, .. } => {
                 d.set("kind", "wheels");
                 d.set("id", *id as i64);
+                d.set("at", conv::v3(*at));
+            }
+            Aim::Nest { at, .. } => {
+                d.set("kind", "nest");
                 d.set("at", conv::v3(*at));
             }
             Aim::None => d.set("kind", "none"),

@@ -215,14 +215,14 @@ fn heed(g: &Ground, c: u8, call: &Call, had: &[Bit]) -> Result<Bit, String> {
         }
         "tell_founding" => {
             let (i, p) = own("place")?;
-            if p.kind == Kind::Works { return Err("Nobody knows how that began. Choose a place where people live.".into()) }
+            if p.kind.theirs() { return Err("Nobody knows how that began. Choose a place where people live.".into()) }
             Bit::Founding(i, stop(&words(&a["text"], 60, 700)?))
         }
         "add_bond" => {
             let ((i, p), (j, q)) = (place("place")?, place("other")?);
             if i == j { return Err("A place has nothing to settle with itself. Name another.".into()) }
             if p.culture != c && q.culture != c { return Err("One of the two has to be a place of this people.".into()) }
-            if [p, q].iter().any(|p| p.ended.is_some() || p.kind == Kind::Works) { return Err("Both have to be places where somebody still lives to remember it.".into()) }
+            if [p, q].iter().any(|p| p.ended.is_some() || p.kind.theirs()) { return Err("Both have to be places where somebody still lives to remember it.".into()) }
             let (knot, lean) = knot(a["kind"].as_str().unwrap_or("")).ok_or(format!("What sort of thing is it? One of {KNOTS}."))?;
             Bit::Bond(Bond { a: i, b: j, knot, year: when(&[p, q])?, lean, text: stop(&words(&a["text"], 40, 520)?) })
         }
@@ -238,7 +238,7 @@ fn heed(g: &Ground, c: u8, call: &Call, had: &[Bit]) -> Result<Bit, String> {
         "add_secret" => {
             let ((i, p), (j, q)) = (place("ruin")?, place("clue_place")?);
             if p.kind != Kind::Ruin { return Err(format!("{} is not a ruin. Choose from RUINS.", p.name)) }
-            if q.ended.is_some() || q.kind == Kind::Works || i == j { return Err("The clue has to lie somewhere people live.".into()) }
+            if q.ended.is_some() || q.kind.theirs() || i == j { return Err("The clue has to lie somewhere people live.".into()) }
             let clue = stop(&words(&a["clue"], 40, 560)?);
             if !clue.contains(&p.name) { return Err(format!("The clue has to name {}, or nobody will know what it gives away.", p.name)) }
             let b = a["clue_on"].as_str().unwrap_or("").to_lowercase();

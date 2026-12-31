@@ -171,6 +171,7 @@ pub fn cook(k: &Kind) -> Option<Cooked> {
     if crate::mill_lamps::ours(k.make) { return crate::mill_lamps::model(k); }
     if k.make == crate::mill_growth::MAKE { return crate::mill_growth::model(k); }
     if crate::works_cage::ours(k.make) { return crate::works_cage::model(k); }
+    if crate::nest_show::ours(k.make) { return crate::nest_show::model(k); }
     let make = station::by_id(k.make)?;
     let rig = make.rig(&k.spec());
     let (mut lo, mut hi) = rig.bounds();
@@ -527,7 +528,8 @@ impl Floor {
         for (k, (b, q)) in f.bones.iter().zip(out.chunks_exact_mut(16)).enumerate() {
             let (x, y, z, t) = (b.matrix3.x_axis, b.matrix3.y_axis, b.matrix3.z_axis, b.translation);
             let glow = if ease < 1.0 && q[13] > 0.0 { q[13] + (self.glow[k] - q[13]) * ease } else { self.glow[k] };
-            q.copy_from_slice(&[x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z, p.heat[k], glow, 0.0, 0.0]);
+            // (the last of them is left as it is: how far it has run, or whose colour it has)
+            q[..15].copy_from_slice(&[x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z, p.heat[k], glow, 0.0]);
         }
         self.wrote(i / 4, f.bones.len() * 4);
     }
@@ -680,6 +682,21 @@ impl Floor {
     pub fn hooked(&mut self, key: u64, from: usize, n: usize, burns: f32) {
         for b in from..from + n { if let Some(q) = self.of_part(key, b) { q[14] = 2.0 + burns; } }
         if let Some(i) = self.starts(key, from) { self.wrote(i, n * 4); }
+    }
+    /// A part has the colour of whoever it is (`bloom_mill::rig::HERS`): that is laid over its paint.
+    pub fn tone(&mut self, key: u64, bone: usize, c: [u8; 3]) {
+        let v = 1.0 + c[0] as f32 + c[1] as f32 * 256.0 + c[2] as f32 * 65536.0;
+        let Some(q) = self.of_part(key, bone) else { return };
+        if q[15] == v { return; }
+        q[15] = v;
+        if let Some(i) = self.starts(key, bone) { self.wrote(i, 4); }
+    }
+    /// It is to be seen, or it is not.
+    pub fn seen(&mut self, key: u64, on: bool) {
+        if let Some(s) = self.stands.get_mut(&key) { if s.node.is_visible() != on { s.node.set_visible(on); } }
+    }
+    pub fn there(&self, key: u64) -> bool {
+        self.stands.contains_key(&key)
     }
     /// It stands in the same room as another one, and in the same light.
     pub fn lit_like(&mut self, key: u64, other: u64) {

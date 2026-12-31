@@ -77,6 +77,10 @@ pub enum Topic {
     Droid(Cog, Option<Seat>),
     /// to somebody who will not keep their distance (`touch`): 0 would they mind .. 2 get away from me
     Room(u8),
+    /// by somebody whom something has hold of (`fast`)
+    Fast(super::fast::Say),
+    /// about those from the nest: which, `nest::words::of_them`
+    Hatched(u8),
 }
 
 /// What people say about weapons, and to them.
@@ -343,7 +347,7 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Loosed(_) => add(&["You're lucky I like you.", "Never do that again. I mean it.", "Next time, ask."]),
         Topic::Adrift => add(&["Where... where am I?", "I was just... How did I get here?", "Everything's spinning.", "What time is it? What DAY is it?", "This isn't where I was."]),
         // (these say it in their own words: `line`, `life/say.rs`)
-        Topic::Report(_) | Topic::Arms(..) | Topic::Droid(..) => {}
+        Topic::Report(_) | Topic::Arms(..) | Topic::Droid(..) | Topic::Fast(_) | Topic::Hatched(_) => {}
         Topic::Coming => add(&["Show me where.", "Stay behind me. Where was this?", "Right. We're on our way.", "Slow down. Who did what?"]),
         Topic::NoAnswer => add(&["Nobody's picking up.", "Come on, answer. Answer!", "Nobody there. I'll have to go myself."]),
         Topic::WhereWatch => add(&["Have you seen the watch?", "Which way's the watch house?", "I need a guard. Quickly!"]),
@@ -469,6 +473,13 @@ impl Society {
 
 /// One line from `a` to `b`.
 pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
+    if let Topic::Hatched(k) = t {
+        return super::nest::words::of_them(s, a, *k, r);
+    }
+    if let Topic::Fast(k) = t {
+        // (whoever something has hold of says what is so, whoever they are)
+        return tone(super::fast::line(s, a, b, *k, r), s.p(a), r);
+    }
     // those who were made have words of their own for most things, and so have people for them
     if let Some(l) = clockwork::line(s, a, b, t, r) {
         return if s.p(a).made() { l } else { tone(l, s.p(a), r) };
@@ -698,6 +709,8 @@ pub fn topic(s: &Society, a: Id, b: Id, r: &mut Rng) -> Topic {
         (Topic::Hunger, if x.need.food < 0.35 { 1.2 } else { 0.0 }),
         (Topic::Need, if x.need.sleep < 0.4 { 0.9 } else { 0.1 }),
     ];
+    // (what goes about with a man's face on)
+    if x.memory.iter().any(|m| matches!(m.act, Deed::Snatched | Deed::Unmasked | Deed::Watched) && now - m.when < 24.0 * crate::time::DAY) && !x.hatched() { w.push((Topic::Hatched(2), 0.9)); }
     if let Some(m) = tale {
         if r.chance(0.45 + if x.has_tag("gossip") { 0.3 } else { 0.0 }) {
             return Topic::Tale(m.clone());
@@ -1251,7 +1264,7 @@ impl Parley {
                 let (qx, qz) = (q.x, q.z);
                 let said = format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.souls(town as usize));
                 // and the next place along, if one has not heard of it
-                let next = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && p.kind != Size::Works && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, compass(p.x - qx, p.z - qz)));
+                let next = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && !p.kind.theirs() && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, compass(p.x - qx, p.z - qz)));
                 match next {
                     Some((id, way)) => { let n = s.hear_of(id).unwrap_or_default(); format!("{said} {n} is {way} of here, if that's where you're going.") }
                     None => said,
@@ -1312,7 +1325,7 @@ impl Parley {
             Ask::Machines => {
                 let w = s.land.history.places.iter().filter(|p| p.kind == Size::Works).min_by_key(|p| (p.x - s.land.history.places[town as usize].x).abs() + (p.z - s.land.history.places[town as usize].z).abs());
                 let dir = w.map_or("out there", |w| compass(w.x - s.land.history.places[town as usize].x, w.z - s.land.history.places[town as usize].z));
-                let lost = s.p(id).memory.iter().any(|m| matches!(m.act, Deed::Vanished | Deed::Machine));
+                let lost = s.p(id).memory.iter().any(|m| matches!(m.act, Deed::Vanished | Deed::Machine | Deed::Snatched));
                 if lost { format!("They took someone from me. The tracks went {dir}. Nobody followed them. Nobody follows them.") } else { r.pick(&["They come at night and they count us.", "They don't hate us. A farmer doesn't hate wheat.", "Rust on the outside. You don't want to know about the inside.", "Ring the bell, put out the lamps, and don't be the one furthest from the wall."]).to_string() + &format!(" They come from the {dir}.") }
             }
             Ask::Feelings => {

@@ -8,6 +8,7 @@ pub mod clip;
 pub mod cloth;
 pub mod common;
 pub mod expr;
+pub mod fasten;
 pub mod gait;
 pub mod grasp;
 mod ground;
@@ -2039,6 +2040,10 @@ impl Animator {
         }
     }
 
+    /// How far out a breath is just now: -1 all the way in .. 1 all the way out.
+    pub fn breathes(&self) -> f32 {
+        self.breath.sin()
+    }
     /// Settle the face: emotion, speech, blinks.
     fn express(&mut self, dt: f32, d: &Drive) {
         let mut g = expr::face(&d.mood, &d.signs);
@@ -2138,6 +2143,11 @@ impl Animator {
         }
         if d.signs.awe > 0.5 || d.signs.dread > 0.8 {
             self.blink = 0.0;
+        }
+        if d.signs.hollow && self.next_blink > 0.3 {
+            // (now and then it remembers, and then it does it twice)
+            self.blink = 0.0;
+            self.next_blink = self.next_blink.max(9.0 + 8.0 * self.rng.f32() * (self.next_blink < 4.0) as u8 as f32) - dt * 0.4;
         }
         self.blink = (self.blink - dt).max(0.0);
         let shut = if self.blink > 0.0 { (PI * (self.blink / takes).min(1.0)).sin().powf(0.6) } else { 0.0 };

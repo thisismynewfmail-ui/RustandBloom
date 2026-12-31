@@ -553,11 +553,11 @@ impl Ground<'_> {
 
 /// Numbers to an instance: where it is, its colour, and four of its own.
 const WIDE: usize = 20;
-struct Flock { node: Gd<MultiMeshInstance3D>, mesh: Gd<MultiMesh>, buf: PackedFloat32Array, shown: usize }
-struct Pen<'a> { s: &'a mut [f32], n: usize }
+pub(crate) struct Flock { node: Gd<MultiMeshInstance3D>, mesh: Gd<MultiMesh>, buf: PackedFloat32Array, shown: usize }
+pub(crate) struct Pen<'a> { s: &'a mut [f32], n: usize }
 impl Pen<'_> {
     #[inline]
-    fn put(&mut self, x: Vec3, y: Vec3, z: Vec3, at: Vec3, c: [f32; 4], d: [f32; 4]) {
+    pub(crate) fn put(&mut self, x: Vec3, y: Vec3, z: Vec3, at: Vec3, c: [f32; 4], d: [f32; 4]) {
         let i = self.n * WIDE;
         if let Some(q) = self.s.get_mut(i..i + WIDE) {
             q.copy_from_slice(&[x.x, y.x, z.x, at.x, x.y, y.y, z.y, at.y, x.z, y.z, z.z, at.z, c[0], c[1], c[2], c[3], d[0], d[1], d[2], d[3]]);
@@ -569,7 +569,7 @@ fn everywhere() -> Aabb {
     Aabb { position: Vector3::new(-1e5, -1e3, -1e5), size: Vector3::new(2e5, 3e3, 2e5) }
 }
 impl Flock {
-    fn new(on: &mut Gd<Node3D>, shape: &Gd<Mesh>, mat: &Gd<ShaderMaterial>, most: usize) -> Flock {
+    pub(crate) fn new(on: &mut Gd<Node3D>, shape: &Gd<Mesh>, mat: &Gd<ShaderMaterial>, most: usize) -> Flock {
         let mut mesh = MultiMesh::new_gd();
         mesh.set_transform_format(TransformFormat::TRANSFORM_3D);
         mesh.set_use_colors(true);
@@ -590,7 +590,7 @@ impl Flock {
         buf.resize(most * WIDE);
         Flock { node, mesh, buf, shown: 0 }
     }
-    fn fill(&mut self, f: impl FnOnce(&mut Pen)) {
+    pub(crate) fn fill(&mut self, f: impl FnOnce(&mut Pen)) {
         let mut p = Pen { s: self.buf.as_mut_slice(), n: 0 };
         f(&mut p);
         let n = p.n;
@@ -608,7 +608,7 @@ impl Flock {
 }
 
 /// A mesh from its corners. `uv` is whatever the shader wants to know of each.
-fn shape(pos: Vec<Vec3>, nrm: Vec<Vec3>, uv: Vec<Vec2>, col: Vec<[f32; 3]>, idx: Vec<i32>) -> Gd<Mesh> {
+pub(crate) fn shape(pos: Vec<Vec3>, nrm: Vec<Vec3>, uv: Vec<Vec2>, col: Vec<[f32; 3]>, idx: Vec<i32>) -> Gd<Mesh> {
     let mut a = VarArray::new();
     a.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     let v3 = |v: Vec<Vec3>| PackedVector3Array::from(v.into_iter().map(conv::v3).collect::<Vec<_>>());

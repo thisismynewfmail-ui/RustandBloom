@@ -12,7 +12,7 @@ extends Node
 ##
 ## Its world is written down in a folder of its own, which it takes away again at the end; the
 ## settings are played with as they come with the game, and put back as they were found. What there is
-## to try about weapons is in `drill_arms.gd`, about the page with everything there is in `drill_plenty.gd`, about androids in `drill_droids.gd` and `drill_palms.gd`, and in a scrap works in `drill_mill.gd` (with nothing but one's hands), `drill_desks.gd` (every page of it) and `drill_house.gd` (on foot), about whatever runs on a head out in the towns in `drill_attended.gd`, and about somebody of whom there are two afterwards in `drill_double.gd`. (`patience=900`: so many seconds may
+## to try about weapons is in `drill_arms.gd`, about the page with everything there is in `drill_plenty.gd`, about androids in `drill_droids.gd` and `drill_palms.gd`, about the display stand and the nests in `drill_nest.gd`, and in a scrap works in `drill_mill.gd` (with nothing but one's hands), `drill_desks.gd` (every page of it) and `drill_house.gd` (on foot), about whatever runs on a head out in the towns in `drill_attended.gd`, and about somebody of whom there are two afterwards in `drill_double.gd`. (`patience=900`: so many seconds may
 ## go by before the world has to be there, and as many more before all of it is done, on a machine that is busy with something else; and
 ## everything it waits for in between has that much longer as well.)
 
@@ -70,6 +70,9 @@ func _ready() -> void:
 			all.insert(all.find(_cell), part)
 		var wounds: RefCounted = preload("res://scripts/drill_wounds.gd").new(self)
 		for part: Callable in wounds.parts():
+			all.insert(all.find(_cell), part)
+		var nest: RefCounted = preload("res://scripts/drill_nest.gd").new(self)
+		for part: Callable in nest.parts():
 			all.insert(all.find(_cell), part)
 		var under: RefCounted = preload("res://scripts/drill_mill.gd").new(self)
 		var desks: RefCounted = preload("res://scripts/drill_desks.gd").new(self)

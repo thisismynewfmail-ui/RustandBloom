@@ -1223,7 +1223,7 @@ fn old_iron(culture: u8, much: f32, d: &mut Dice) -> Vec<Stack> {
 impl Society {
     /// A place where nobody lives, and nobody has a key to.
     pub fn deserted(&self, town: u16) -> bool {
-        self.land.history.places.get(town as usize).is_some_and(|s| s.ended.is_some() || matches!(s.kind, Size::Ruin | Size::Works))
+        self.land.history.places.get(town as usize).is_some_and(|s| s.ended.is_some() || matches!(s.kind, Size::Ruin | Size::Works | Size::Nest))
     }
     /// What there is in such a place before anybody has been through it: the same, whoever asks and whenever.
     pub fn left_behind(&self, l: Place) -> Vec<Stack> {

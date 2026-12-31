@@ -799,6 +799,26 @@ blocks! {
     TUBE_S "tubes: S" Mat ["iron_weep" "tube_s" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
     TUBE_O "tubes: O" Mat ["iron_weep" "tube_o" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
     TUBE_R "tubes: R" Mat ["iron_weep" "tube_r" "iron_weep"] (8, 1, 1) 4.0 OPAQUE|METAL|GLOW, 0.0 3.0;
+    // ---- what a nest is lined with (`civ/own/nest.rs`)
+    NEST_KEY "patterned bronze" Mat ["nest_key" "nest_key" "nest_key"] D 8.0 OPAQUE|METAL|FLOOR, 0.1 6.0;
+    NEST_KEY_LIT "patterned bronze, with a light in it" Mat ["nest_key_lit" "nest_key_lit" "nest_key"] (6, 4, 11) 8.0 OPAQUE|METAL|FLOOR|GLOW, 0.1 9.0;
+    NEST_RIBBED "ribbed chitin" Mat ["nest_scale" "nest_ribbed" "nest_scale"] D 6.0 OPAQUE|BIO|METAL, -0.5 4.0;
+    NEST_TUBES "chitin over pipes" Mat ["nest_scale" "nest_tubes" "nest_scale"] D 6.0 OPAQUE|BIO|METAL, -0.6 4.0;
+    NEST_SCALE "chitin plates" Mat ["nest_scale" "nest_scale" "nest_scale"] D 7.0 OPAQUE|BIO|METAL|FLOOR, -0.5 4.0;
+    NEST_SPINE "black vertebrae" Mat ["nest_scale" "nest_spine" "nest_scale"] D 7.0 OPAQUE|BIO|METAL, -0.6 5.0;
+    NEST_FACES "a wall with faces under it" Mat ["nest_scale" "nest_faces" "nest_scale"] D 5.0 OPAQUE|BIO, -1.0 4.0;
+    NEST_RESIN "set resin" Mat ["nest_resin" "nest_resin" "nest_resin"] D 3.0 OPAQUE|BIO|FLOOR, -0.5 2.0;
+    NEST_SLIT "slit with a green light behind it" Mat ["nest_scale" "nest_slit" "nest_scale"] (8, 14, 4) 6.0 OPAQUE|BIO|GLOW, -0.4 6.0;
+    NEST_RUNES "stone with signs in it" Mat ["nest_runes" "nest_runes" "nest_runes"] (9, 5, 14) 8.0 OPAQUE|ROCK|GLOW, 0.0 9.0;
+    NEST_AMBER "lit resin" Mat ["nest_amber" "nest_amber" "nest_amber"] (14, 9, 4) 2.0 OPAQUE|BIO|GLOW, -0.3 5.0;
+    NEST_VOID "nothing, with stars in it" Mat ["nest_void" "nest_void" "nest_void"] (4, 3, 8) 60.0 OPAQUE|ROCK|GLOW, 0.4 20.0;
+    NEST_GLARE "watching eye" Mat ["nest_scale" "nest_glare" "nest_scale"] (13, 4, 2) 5.0 OPAQUE|BIO|GLOW, -0.8 7.0;
+    NEST_MESH "spun lattice" Glass ["nest_mesh" "nest_mesh" "nest_mesh"] D 3.0 BIO|CUT, -0.4 2.0;
+    NEST_HIDE "stretched hide" Mat ["nest_hide" "nest_hide" "nest_hide"] D 1.4 OPAQUE|BIO|SOFT, -0.7 1.0;
+    NEST_CRUST "crust" Mat ["nest_crust" "nest_crust" "nest_crust"] D 1.6 OPAQUE|ROCK|FLOOR, -0.5 0.3;
+    NEST_LAMP "lamp that comes apart at its edge" Mat ["nest_scale" "nest_lamp" "nest_scale"] (15, 9, 9) 4.0 OPAQUE|METAL|GLOW, 0.0 6.0;
+    NEST_STOKE "concrete, red with heat" Mat ["nest_stoke" "nest_stoke" "nest_stoke"] D 8.0 OPAQUE|ROCK|FLOOR, -0.3 1.0;
+    NEST_BLACK "black water" Liquid ["nest_black" "nest_black" "nest_black"] D 0.0 BIO, -0.6 0.0;
 }
 
 #[inline]

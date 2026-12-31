@@ -173,6 +173,8 @@ pub struct Puppet {
     pub lie: Option<glam::Affine3A>,
     /// what they are put together out of, if that is how they came about (`anim::servo`)
     pub make: Option<crate::anim::servo::Make>,
+    /// something has hold of them who was born, and that is how (`fast`)
+    pub fast: Option<crate::anim::fasten::Fastened>,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -322,6 +324,17 @@ pub struct Stage {
     pub leashes: Vec<super::leash::Leash>,
     /// people the player is carrying about in capsules
     pub canister: Vec<super::capsule::Capsule>,
+    /// two colours of everybody in the nest that is near (`nest/look.rs`)
+    /// until the thing in the sky is heard again; until a nest feels about itself again; and the player, in the hands of one of them
+    pub(in crate::life) hum: f32,
+    pub(in crate::life) feels: f32,
+    /// somebody has told the player about those from the nest, or one of them has been seen
+    pub(in crate::life) heard_of_nests: bool,
+    pub gripped: Option<super::nest::hunt::Gripped>,
+    /// which doors of the nest one is in have been put on the ground (`nest::ground`), and until that is looked at again
+    pub(in crate::life) stood: Vec<u32>,
+    pub(in crate::life) stands_t: f32,
+    pub(in crate::life) nest_tones: std::sync::Arc<std::collections::BTreeMap<Id, [[u8; 3]; 2]>>,
     /// how many more people may take stock of the place this step
     pub(super) surveys: i32,
     /// how many more may let their eyes go this step
@@ -560,6 +573,13 @@ impl Stage {
             ropes: vec![],
             leashes: vec![],
             canister: vec![],
+            hum: 0.0,
+            feels: 0.0,
+            heard_of_nests: false,
+            gripped: None,
+            stood: vec![],
+            stands_t: 0.0,
+            nest_tones: Default::default(),
             surveys: 0,
             looks: 0,
             shy: Default::default(),
@@ -651,6 +671,7 @@ impl Stage {
         let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
         self.time += dt;
         self.minds_the_mill();
+        self.minds_the_nest();
         self.soc.advance(self.soc.clock.t + (dt * self.soc.pace) as f64);
         self.stirred();
         t.lap(0);
@@ -694,6 +715,14 @@ impl Stage {
         self.watch_the_line(dt);
         self.grow_things(dt);
         self.swing_ropes(dt);
+        self.stands_turn(dt);
+        self.minds_the_craft(dt);
+        self.the_house_feels(dt);
+        self.it_has_you(dt);
+        self.leaves_swing(dt);
+        self.some_are_undone();
+        self.stands_t -= dt;
+        if self.stands_t <= 0.0 { self.stands_t = 0.3; self.stands_in_the_nest(); }
         self.pull_chains(dt);
         self.hear_bells();
         self.hear_news(dt);
@@ -716,6 +745,8 @@ impl Stage {
         if self.about_t <= 0.0 {
             self.about_t = 1.0;
             self.get_bearings();
+            self.some_get_out();
+            self.they_look_twice(1.0);
         }
         self.doors_t -= dt;
         if self.doors_t <= 0.0 {
@@ -908,6 +939,7 @@ impl Stage {
             mood,
             signs: {
                 let mut s = signs(q, a.lit);
+                s.hollow = q.masked();
                 s.dazed = s.dazed.max((a.dizzy / 5.0).min(1.0));
                 // (`attend`)
                 s.averted = !q.made();
@@ -939,10 +971,15 @@ impl Stage {
             woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
             lie: a.lie,
             make: q.droid.as_ref().map(|d| crate::anim::servo::Make { turn: a.lay.as_ref().map(|l| l.fall.turn), ..crate::anim::servo::Make::of(d, &crate::droid::code::Cast::of(&q.genome)) }),
+            fast: self.as_fastened(a),
         }
     }
 
     /// Bring onto the stage whoever has come near, and let the rest go.
+    /// How many people there are to be about. (In a nest a few more: those it has hang there and go nowhere, and cost little.)
+    fn most_here(&self) -> usize {
+        self.most + if self.soc.nest_seen.is_some() { 20 } else { 0 }
+    }
     pub fn muster(&mut self) {
         let c = self.you.pos;
         // off
@@ -950,6 +987,11 @@ impl Stage {
             let Some(a) = &self.live[i] else { continue };
             let far = (a.pos.x - c.x).hypot(a.pos.z - c.z);
             let dead = !self.soc.p(a.id).alive();
+            if self.soc.nest_seen.is_some_and(|n| self.soc.p(a.id).town == n && (a.pos.y < c.y - 4.0 || a.fast.is_some()) && self.soc.seen_in_a_nest(n, a.id, a.pos, c, true).is_none()) {
+                let id = a.id;
+                self.dismiss(id);
+                continue;
+            }
             if (far > LEAVE && !dead) || far > LEAVE * 1.6 || !self.store.loaded(a.pos.x as i32, a.pos.z as i32) {
                 let a = self.live[i].take().expect("checked above");
                 self.at.remove(&a.id);
@@ -958,7 +1000,7 @@ impl Stage {
         }
         // fewer are wanted than there are, of those who were born or of those who were made (the same two numbers as further down, and whoever can
         // neither come nor go is in neither): whoever is behind one's back goes first, then whoever is farthest; and nobody one has to do with
-        for (most, made) in [(self.most, false), (self.most / 4, true)] {
+        for (most, made) in [(self.most_here(), false), (self.most / 4, true)] {
             let there = self.live.iter().flatten().filter(|a| !a.put && self.soc.p(a.id).made() == made);
             let over = there.clone().count().saturating_sub(most);
             if over == 0 {
@@ -984,6 +1026,11 @@ impl Stage {
             if (s.x as f32 - c.x).abs() > reach + 900.0 || (s.z as f32 - c.z).abs() > reach + 900.0 {
                 continue;
             }
+            // (in a nest it is not how far off that counts, but whether there is a floor between)
+            if s.kind == crate::civ::history::Kind::Nest && self.soc.nest(ti as u16).is_some() {
+                v.extend(self.folk_of_a_nest(ti as u16, c));
+                continue;
+            }
             for id in &self.soc.towns[ti].folk {
                 if self.at.contains_key(id) || self.soc.live.contains(id) {
                     continue;
@@ -1003,6 +1050,21 @@ impl Stage {
                     v.retain(|x| x.1 != q.id);
                     v.push((0.0, q.id));
                 }
+            }
+        }
+        // and whoever hangs on a stand hangs there, wherever they are from
+        for s in self.soc.stands.iter().filter(|s| s.who != 0 && !self.at.contains_key(&s.who) && !self.soc.live.contains(&s.who)) {
+            if (s.at[0] - c.x).hypot(s.at[2] - c.z) < REACH && self.store.loaded(s.at[0] as i32, s.at[2] as i32) {
+                v.retain(|x| x.1 != s.who);
+                v.push((0.0, s.who));
+            }
+        }
+        // whoever has come out of a nest is wherever that is, and so is whoever they have on a lead
+        for id in self.those_who_are_out() {
+            if !self.at.contains_key(&id) && !self.soc.live.contains(&id) && v.iter().all(|x| x.1 != id) {
+                let w = self.soc.whereabouts(id);
+                let d = (w[0] - c.x).hypot(w[2] - c.z);
+                if d < REACH && self.store.loaded(w[0] as i32, w[2] as i32) { v.push((d * 0.3, id)); }
             }
         }
         // whoever has to be carried may have been carried anywhere
@@ -1044,7 +1106,7 @@ impl Stage {
         });
         // (those who were made have a number of their own, a quarter as many, and keep nobody who was born out of the street)
         let (tin, folk): (Vec<(f32, Id)>, Vec<(f32, Id)>) = v.into_iter().partition(|q| self.soc.p(q.1).made());
-        for (v, most, made) in [(folk, self.most, false), (tin, self.most / 4, true)] {
+        for (v, most, made) in [(folk, self.most_here(), false), (tin, self.most / 4, true)] {
             let room = most.saturating_sub(self.live.iter().flatten().filter(|a| !a.put && self.soc.p(a.id).made() == made).count());
             // (for some there is no room where they say they are: they do not keep the others out)
             let mut left = room.min(12);
@@ -1090,7 +1152,7 @@ impl Stage {
             if a.scene.free && a.bound == Bound::Free {
                 q.plight = None;
             }
-            if a.bound != Bound::Free && a.bound != Bound::Led {
+            if !matches!(a.bound, Bound::Free | Bound::Led | Bound::Fast) {
                 self.bonds.insert(a.id, a.bound);
             }
             let q = self.soc.p_mut(a.id);
@@ -1135,6 +1197,14 @@ impl Stage {
         }
         if self.soc.p(id).put() {
             self.as_it_was_put(id);
+            return;
+        }
+        if self.soc.p(id).fast.is_some() {
+            self.as_it_has_them(id);
+            return;
+        }
+        if self.soc.is_at_home_there(id).is_some() {
+            self.as_it_goes_about(id);
             return;
         }
         let clock = self.soc.clock;
@@ -1210,7 +1280,10 @@ impl Stage {
         let clock = self.soc.clock;
         let q = self.soc.p_mut(id);
         let ph = q.pheno();
-        let shape = crate::body::shape::Shape::new(&ph, &crate::body::shape::Condition { age: q.age(&clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 });
+        let shape = match q.cuckoo.as_ref().and_then(|c| c.figure()) {
+            Some(f) => f.shape(&ph),
+            None => crate::body::shape::Shape::new(&ph, &crate::body::shape::Condition { age: q.age(&clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 }),
+        };
         let (yaw, made) = (q.yaw, q.made());
         let mut a = Live::new(id, at, yaw, shape.h / 32.0, self.soc.seed);
         if !made { a.level = super::live::Level::of(&shape); }
@@ -1384,6 +1457,10 @@ impl Stage {
         a.chat = None;
         a.breach = None;
         let Some(e) = self.soc.errands[a.id as usize].clone() else { return };
+        if self.acts_out(a, &e, there) || self.steps_out_of_there(a, &e) || !there && self.goes_about_that(a, &e) {
+            // (one of those who live in a nest; or somebody who has got loose in one: `nest`)
+            return;
+        }
         if let Some(s) = self.as_it_was_told(a, &e) {
             // (one of those who were made, and somebody has told it: `sayso`)
             a.plan = s;
@@ -1985,6 +2062,9 @@ impl Stage {
         if self.stays_there(a, dt) {
             return;
         }
+        if self.held_fast(a, dt) {
+            return;
+        }
         self.handle_arms(a, dt);
         self.under_arms(a, dt);
         if a.ride.is_some() {
@@ -2029,6 +2109,9 @@ impl Stage {
             want = self.on_the_chain(a, dt);
         } else if !react.is_none() {
             want = self.respond(a, dt);
+        } else if self.soc.p(a.id).bare_faced() {
+            // (they do not chat, are not cold, and do not wonder where they are)
+            want = self.follow_plan(a, dt);
         } else if a.chat.is_some() && self.soc.raider(a.id).is_none() {
             // (whoever has come to rob the place has nothing more to say to anybody)
             self.converse(a, dt);
@@ -2082,7 +2165,8 @@ impl Stage {
         super::mind::famine(p, hours);
         // flesh knits by the calendar; it bleeds by the clock
         let whole = p.body.health();
-        p.body.knit((hours - secs / 3600.0).max(0.0), &ph.med);
+        // (and neither, where nothing in one goes on)
+        if !p.fast.is_some_and(|b| b.stills()) { p.body.knit((hours - secs / 3600.0).max(0.0), &ph.med); }
         if p.fate.deathless && !p.made() {
             // (theirs comes to a point a second, and this is in it. Whoever was put together has a clock of their own for that, and one
             // that is switched off is not to come to by it)
@@ -2162,6 +2246,7 @@ impl Stage {
         match &step {
             Step::Bear { who, what } => (want, done) = self.bears(a, *who, *what, dt),
             Step::Claim { it, of, part } => (want, done) = self.claims(a, *it, *of, *part, dt),
+            Step::Take { who } => (want, done) = self.takes_her(a, *who, dt),
             Step::Go { to, ok, pace } => match self.go(a, *to, *ok, *pace, dt) {
                 Reach::Going(v) => want = v,
                 Reach::There => done = true,
@@ -2781,6 +2866,18 @@ impl Stage {
         floors.filter(|h| (at.y - 2.4..at.y).contains(h)).max_by(f32::total_cmp).map_or(at, |h| Vec3::new(at.x, h, at.z))
     }
 
+    /// PROBE
+    pub fn probe_way(&mut self, id: Id) -> String {
+        let (mut s, legs, pos, to) = {
+            let Some(a) = self.get(id) else { return "not there".into() };
+            let s = format!("pos {:.1?} goal {:.1?} far {:.1?} way {} wi {} tries {} vain {:?} haul {} dare {} stuck {:.1} vel {:.2?} act {:?} plan {} react {:?} tall {} next {:?} paths {}", a.pos, a.goal, a.far, a.way.len(), a.wi, a.tries, a.vain, a.haul, a.dare, a.stuck, a.vel, a.act, a.plan.len(), a.react, a.tall, a.way.get(a.wi).map(|w| w.at), self.paths);
+            (s, self.legs(a), a.pos, a.goal.unwrap_or(a.pos))
+        };
+        let far = self.soc.by_the_stairs(pos, to);
+        s += &format!("\n   by the stairs {far:.1?}");
+        for f in far.iter().take(4) { let (w, good) = self.space.path(&self.store, pos, *f, 0.9, &legs, 9000); s += &format!("\n   to {f:.1}: {} steps, good {good}, ends {:?}, visited {}", w.len(), w.last().map(|w| w.at), self.space.visited().count()); }
+        s
+    }
     /// Make for a place. Long ways follow the streets.
     pub fn go(&mut self, a: &mut Live, to: Vec3, ok: f32, pace: Pace, dt: f32) -> Reach {
         if a.anchored {

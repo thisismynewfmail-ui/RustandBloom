@@ -211,6 +211,7 @@ impl Stage {
             match a.bound {
                 Bound::Free => {}
                 Bound::Led => return "on a chain".into(),
+                Bound::Fast => return "held in the air".into(),
                 _ => return "bound".into(),
             }
             if a.daze > 0.3 && !matches!(a.react, React::Down { .. }) {

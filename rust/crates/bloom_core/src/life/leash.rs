@@ -183,13 +183,18 @@ impl Stage {
         let now = self.soc.clock.t;
         let given = self.soc.p(who).given.clone();
         self.soc.p_mut(who).keep_word(now, Voice::Deed, format!("You took the collar off {given}."));
+        self.with_their_neck_their_own(who);
+        true
+    }
+    /// The player has let go of them, whatever it was that had them: and now? No two people do the same with that.
+    pub(super) fn with_their_neck_their_own(&mut self, who: Id) {
+        let now = self.soc.clock.t;
         let ph = self.soc.p_mut(who).pheno();
         let t = &ph.temper;
         let q = self.soc.p(who);
         let tie = q.tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, now));
         let bold = 0.4 * t.aggro - 0.4 * t.neuro + 0.25 * t.self_control + 0.3 * q.has_tag("brave") as u8 as f32 + q.muscle - 0.55 - tie.fear * 0.4;
         let armed = super::fight::best_arm(q, false).is_some() as u8 as f32;
-        // no two people do the same with their neck their own again
         let v = [
             (0u8, 0.5 + 0.9 * tie.fear + 0.3 * t.neuro),               // run
             (1, (0.9 * bold + 0.35 * armed - 0.25 * t.agree).max(0.0)), // go for them
@@ -198,8 +203,8 @@ impl Stage {
             (4, (tie.like + tie.trust * 0.4 + 0.1).max(0.0) * 2.0),    // let it go, this once
             (5, 0.25 + 0.4 * tie.fear),                                // go down where they stand
         ];
-        let Some(i) = self.at.get(&who).copied() else { return true };
-        let Some(mut a) = self.live[i].take() else { return true };
+        let Some(i) = self.at.get(&who).copied() else { return };
+        let Some(mut a) = self.live[i].take() else { return };
         let k = v[a.rng.weighted(&v.map(|x| x.1.max(0.0)))].0;
         a.feel("surprise", 0.3);
         a.focus = Focus { at: self.you.eye, who: PLAYER, pull: 1.6, until: self.time + 1.6 };
@@ -234,7 +239,6 @@ impl Stage {
         }
         a.t = 0.0;
         self.live[i] = Some(a);
-        true
     }
 
     /// Undo the chain itself, and put back what it interrupted. `whole`: and go on with the

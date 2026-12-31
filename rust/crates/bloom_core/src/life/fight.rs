@@ -1031,6 +1031,10 @@ impl Stage {
                 self.ticks_over(i, dt);
                 continue;
             }
+            if self.soc.p(id).fast.is_some_and(|b| b.stills()) {
+                // (where nothing in one goes on, nothing runs out of one either)
+                continue;
+            }
             let effort = (a.vel.length() / 5.0).min(1.0);
             let (pos, down) = (a.pos, matches!(a.react, React::Down { .. }));
             let ph = self.soc.p_mut(id).pheno();

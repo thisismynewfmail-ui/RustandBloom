@@ -30,6 +30,8 @@ pub enum Aim {
     Thing { id: u32, dist: f32 },
     Beast { id: Id, at: Vec3, dist: f32 },
     Wheels { id: u32, side: super::drive::Side, at: Vec3, dist: f32 },
+    /// something in a nest that is no furniture and nobody (`nest::touch`), and how much room it takes up
+    Nest { what: super::nest::touch::Handle, at: Vec3, dist: f32, lo: Vec3, hi: Vec3 },
 }
 
 /// Something lying about, small enough to fall.
@@ -146,7 +148,13 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     /// the desk of a machine in a scrap works, that somebody else has the levers of (`mill::own_hands`)
     Levers,
     /// a frame that goes by with nobody in it, and takes along whoever does (`mill::touch`)
-    Cling }
+    Cling,
+    // a display stand (`stand`): its dials, whoever one has with one into it, and whoever is in it out of it
+    Adjust, Exhibit, LetDown,
+    // in a nest (`nest::touch`): a machine, a cage from outside and from inside, somebody who is a door, somebody who is held
+    Stop, Start, Catch, Reach, Ask, Force, Undo, Cut,
+    /// somebody who may not be who he says he is: at his face, and then with one's hand (`nest::tells`)
+    Watch, Unmask }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -170,7 +178,7 @@ impl Verb {
             Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
             Verb::Patch => "Stop the leaks",
             Verb::Way => "Ask the way", Verb::Print => "Have a page of it", Verb::Tap => "Tap on the glass",
-            Verb::Levers => "Stand to the levers", Verb::Cling => "Hold on to it",
+            Verb::Levers => "Stand to the levers", Verb::Cling => "Hold on to it", Verb::Adjust => "Settings", Verb::Exhibit => "Put them in the field", Verb::LetDown => "Let them down", Verb::Stop => "Stop it", Verb::Start => "Set it going", Verb::Catch => "Lift the catch", Verb::Reach => "Reach round for the catch", Verb::Ask => "Ask her to open", Verb::Force => "Push", Verb::Undo => "Get her out", Verb::Cut => "Tear the lead off her", Verb::Watch => "Look at him closely", Verb::Unmask => "Take hold of his face",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -208,12 +216,16 @@ pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenT
     /// the pages about androids: one of them; what a machine at a works finds; a showroom. (And which page of it to begin with)
     OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)),
     /// and those about a scrap works: which of its counters, or which of its desks (`mill::own_hands`)
-    OpenMill { lot: (u16, u16), at: super::mill::own_hands::Counter } }
+    OpenMill { lot: (u16, u16), at: super::mill::own_hands::Counter },
+    /// the dials of a display stand, by its number
+    OpenStand(u32),
+    /// the desk of a machine in a nest
+    OpenNest { nest: u16, at: super::nest::Works } }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
 /// add to the end.)
-const WELCOME: [(usize, u16); 2] = [(7, COLLAR), (6, SHOCK_STICK)];
+const WELCOME: [(usize, u16); 3] = [(7, COLLAR), (6, SHOCK_STICK), (8, goods(p::DISPLAY_STAND))];
 
 impl Stage {
     /// Hand over anything on the list that they have never had.
@@ -322,6 +334,10 @@ impl Stage {
             far = d;
             best = Aim::Wheels { id, side, at, dist: d };
         }
+        if let Some((what, at, d, lo, hi)) = self.aim_nest(eye, dir, far) {
+            far = d;
+            best = Aim::Nest { what, at, dist: d, lo, hi };
+        }
         for t in &self.things {
             let h = Vec3::splat(0.17);
             let hit = if !item::stays(t.stack.id) {
@@ -390,6 +406,7 @@ impl Stage {
                 None => (t.pos - Vec3::splat(0.17), t.pos + Vec3::splat(0.17)),
             }),
             Aim::Wheels { id, .. } => self.soc.fleet.get(*id).map(|v| { let b = super::drive::bounds(v.make, &v.place()); (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5])) }),
+            Aim::Nest { lo, hi, .. } => Some((*lo, *hi)),
             Aim::Person { id, .. } | Aim::Beast { id, .. } => self.shades.iter().find(|s| s.id == *id).map(super::fight::hull),
         }
     }
@@ -484,6 +501,12 @@ impl Stage {
                     }
                 } else {
                     v.push(Verb::Talk);
+                    if let Some(by) = q.fast {
+                        // (something has hold of them: they can be spoken to, and they can be got out of it)
+                        let led = self.soc.nest_of(*id).and_then(|n| n.held.get(id)).is_some_and(|h| matches!(h.at, super::nest::At::Led(..) | super::nest::At::Fetched(..) | super::nest::At::Walked(_)));
+                        v.push(match by { super::fast::By::Stand(_) => Verb::LetDown, _ if led => Verb::Cut, _ => Verb::Undo });
+                        return v;
+                    }
                     if q.role == Role::Stock {
                         v.push(Verb::Free);
                     }
@@ -498,6 +521,10 @@ impl Stage {
                     }
                     v.push(Verb::Comfort);
                     v.push(Verb::Shove);
+                    // (whoever has heard what goes about with a man's face on looks at strangers otherwise)
+                    if q.male && !q.made() && q.adult(&self.soc.clock) && self.has_heard_of_them() && (q.role == Role::Wanderer || self.soc.doubt(PLAYER, *id) > 0.0) {
+                        v.push(if self.soc.doubt(PLAYER, *id) >= 0.99 { Verb::Unmask } else { Verb::Watch });
+                    }
                     if self.soc.p(PLAYER).bag.count(CUFFS) + self.soc.p(PLAYER).bag.count(ROPE_COIL) > 0 && matches!(kin, React::Yield { .. }) {
                         v.push(Verb::Bind);
                     }
@@ -535,6 +562,7 @@ impl Stage {
                 }
             }
             Aim::Wheels { id, side, dist, .. } if near(*dist) => v.extend(self.wheel_verbs(*id, *side)),
+            Aim::Nest { what, dist, .. } if near(*dist) => v.extend(self.nest_verbs(*what)),
             Aim::Beast { id, dist, .. } if near(*dist) => {
                 if let Some(c) = self.beast(*id) {
                     if !c.alive() {
@@ -627,6 +655,7 @@ impl Stage {
             }),
             Aim::Thing { id, .. } => self.things.iter().find(|t| t.id == *id).map_or_else(Default::default, |t| (t.stack.name(), if t.stack.n > 1 { format!("{}", t.stack.n) } else { String::new() })),
             Aim::Wheels { id, side, .. } => self.wheel_label(*id, *side),
+            Aim::Nest { what, .. } => self.nest_label(*what),
             Aim::None => Default::default(),
         }
     }
@@ -651,6 +680,7 @@ impl Stage {
             }
             Box_::Chest(x, y, z) => {
                 self.first_look((x, y, z));
+                self.what_the_nest_put_by((x, y, z));
                 self.chests.get_mut(&(x, y, z)).expect("just looked in")
             }
             Box_::Cart(i) => {
@@ -1300,6 +1330,7 @@ impl Stage {
             Aim::Block { cell, state, .. } => self.with_block(v, *cell, *state),
             Aim::Beast { id, .. } => self.with_beast(v, *id),
             Aim::Wheels { id, side, .. } => self.with_vehicle(v, *id, *side),
+            Aim::Nest { what, .. } => self.with_nest(v, *what),
             Aim::None => Then::Nothing,
         }
     }
@@ -1347,6 +1378,20 @@ impl Stage {
         let now = self.soc.clock.t;
         match v {
             Verb::Talk => Then::OpenTalk(id),
+            Verb::Undo | Verb::Cut => self.gets_her_out(id),
+            Verb::Watch => {
+                let v = self.looks_closely_at(id);
+                self.mail.push((id, Msg::Say { from: PLAYER, topic: super::talk::Topic::Stare, secs: 1.0 }));
+                Then::Say(if v.is_empty() { "He blinks, he breathes, and he goes red. There is nothing the matter with him but the way you look at him.".into() } else { v[self.rng.below(v.len())].to_string() })
+            }
+            Verb::Unmask => {
+                let given = self.soc.p(id).given.clone();
+                if self.drops_his_face(id) { Then::Say("There is an edge. You get your nails under it, and pull.".into()) } else { Then::Say(format!("It is {given}'s own.")) }
+            }
+            Verb::LetDown => match self.soc.p(id).fast {
+                Some(super::fast::By::Stand(prop)) => { self.down_from_the_stand(prop, PLAYER); Then::Nothing }
+                _ => Then::Nothing,
+            },
             Verb::Trade => {
                 let l = self.soc.p(id).post.map(|p| (p.town, p.lot));
                 if let Some(no) = l.and_then(|l| self.soc.turned_away(PLAYER, l)) {
@@ -1429,6 +1474,12 @@ impl Stage {
                 Then::Say(format!("{} is free, and staying close to you.", self.soc.p(id).given))
             }
             Verb::Comfort if self.soc.live_wire(id) => Then::Say(self.takes_hold(PLAYER, id)),
+            Verb::Comfort if self.soc.p(id).masked() => {
+                // (one lays a hand on his shoulder, and takes it away again)
+                self.heard_of_nests = true;
+                if let Some(m) = self.soc.p_mut(id).cuckoo.as_mut().and_then(|c| c.mask.as_mut()) { *m.doubts.entry(PLAYER).or_insert(0.0) += 0.5; }
+                Then::Say("Through his coat he is as cold as a pump handle.".into())
+            }
             Verb::Comfort => {
                 self.mail.push((id, Msg::Felt(Felt { part: Part::UpArmR, by: PLAYER, force: 0.2, t: 0.0, kind: Feel::Pat })));
                 let like = self.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.like);

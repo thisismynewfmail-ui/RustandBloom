@@ -1392,6 +1392,22 @@ props! {
     WORKS_FORM "third copy of a form" Read(0.15), true false [8.8 0.7 11.6] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::form;
     WORKS_DUES "list of dues" Read(0.15), true false [8.8 0.9 12.4] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::dues;
     DESK_SLIP "slip off a desk" Read(0.1), true false [3.6 1.6 13.0] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::slip;
+    // ---- out of a nest (`life/fast.rs`) --------------------------------------------------------
+    DISPLAY_STAND "NPC display stand" Tool, true false [42.0 4.7 42.0] 1200.0 0.3 ["nest"] {HUSK 0 4} goods::nest::display_stand;
+    // (and what stands in one: `civ/own/nest.rs`)
+    NEST_COFFER "sealed coffer" Store(24), false true [50.0 25.0 30.0] 60.0 -0.4 ["nestcoffer"] {HUSK 0 4} goods::nest::coffer;
+    NEST_NICHE "niche" Dread(0.3), false true [36.0 78.0 24.0] 40.0 -0.5 ["nestniche"] {HUSK 0 4} goods::nest::niche;
+    NEST_TABLE "workers' table" Table, false true [98.0 38.0 40.0] 90.0 -0.3 ["nesttable"] {HUSK 0 4} goods::nest::table;
+    NEST_CHART "table with the country on it" Study(0.4), false true [82.0 50.0 82.0] 900.0 0.2 ["nestchart"] {HUSK 0 4} goods::nest::chart;
+    NEST_VISAGES "wall of faces" Dread(0.7), false true [102.0 76.0 24.0] 300.0 -0.9 ["nestfaces"] {HUSK 0 4} goods::nest::visages;
+    NEST_LEDGER "book of lines" Read(0.4), false true [100.0 80.0 24.0] 400.0 -0.1 ["nestledger"] {HUSK 0 4} goods::nest::ledger;
+    NEST_STOOL "stool of bones" Sit(14.0), false true [20.0 14.4 20.0] 12.0 -0.2 ["neststool"] {HUSK 0 4} goods::nest::stool;
+    NEST_SHELF "rack of parts" Dread(0.4), false true [92.0 78.0 26.0] 90.0 -0.4 ["nestparts"] {HUSK 0 4} goods::nest::shelf;
+    NEST_DRUM "sweating drum" Dread(0.2), false true [30.0 42.0 30.0] 30.0 -0.4 ["nestparts"] {HUSK 0 4} goods::nest::drum;
+    NEST_VALVES "nest of valves" Dread(0.2), false true [48.0 66.0 20.0] 60.0 -0.3 ["nestparts"] {HUSK 0 4} goods::nest::valves;
+    NEST_REEL "reel of living cord" Dread(0.3), false true [34.4 47.6 45.2] 70.0 -0.4 ["nestparts"] {HUSK 0 4} goods::nest::reel;
+    NEST_HUSKS "heap of husks" Dread(0.5), false true [50.0 12.4 38.0] 4.0 -0.7 ["nestparts"] {HUSK 0 4} goods::nest::husks;
+    NEST_LAMP "bowed lamp" Light, false true [25.0 85.5 35.0] 40.0 -0.1 ["nestlamp"] {HUSK 0 4} goods::nest::lamp;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {

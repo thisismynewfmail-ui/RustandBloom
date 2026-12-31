@@ -199,7 +199,7 @@ pub fn style_tags(p: &Person, wealth: f32, adult: bool, on_duty: bool) -> Vec<(&
         Role::Beggar => &["beggar", "poor"],
         Role::Raider => &["thug", "outcast"],
         Role::Fisher | Role::Sailor => &["salt"],
-        Role::Stock | Role::None | Role::Firefighter => &[],
+        Role::Stock | Role::Cuckoo | Role::None | Role::Firefighter => &[],
     };
     let lead = matches!(p.role, Role::Ruler | Role::Mayor);
     for t in trade {
@@ -526,7 +526,7 @@ fn pockets(p: &mut Person, r: &mut Rng) {
 }
 
 /// Settle the numbers that follow from age, blood and calling.
-fn flesh_out(p: &mut Person, clock: &Clock, r: &mut Rng) {
+pub(super) fn flesh_out(p: &mut Person, clock: &Clock, r: &mut Rng) {
     let ph = p.pheno();
     let age = p.age(clock);
     p.tags = persona(&ph.temper, r);
@@ -624,6 +624,8 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         perch: None,
         gist: None,
         woken: None,
+        fast: None,
+        cuckoo: None,
         told: None,
         stand: 0.0,
         outlook: None,

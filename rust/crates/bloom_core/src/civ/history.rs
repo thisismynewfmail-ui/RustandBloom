@@ -25,6 +25,14 @@ pub enum Kind {
     Ruin,
     /// The Husbandry's.
     Works,
+    /// The cuckoos' (`life/nest`). No history tells of one: they come later, and at night.
+    Nest,
+}
+impl Kind {
+    /// Nobody lives there who could have gone somewhere else.
+    pub fn theirs(self) -> bool {
+        matches!(self, Kind::Works | Kind::Nest)
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

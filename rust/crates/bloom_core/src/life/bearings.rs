@@ -161,9 +161,11 @@ pub enum Sort {
     Ruins,
     /// the Husbandry's
     Works,
+    /// what the cuckoos have grown (`life/nest`): everybody has it on their map as soon as it is there, for at night one sees the light over it, and nobody goes
+    Nest,
 }
 impl Sort {
-    pub const ALL: [Sort; 14] = [Sort::Metropolis, Sort::City, Sort::Town, Sort::Village, Sort::Hamlet, Sort::Fortress, Sort::Monastery, Sort::Mining, Sort::Fishing, Sort::Farm, Sort::Industrial, Sort::Camp, Sort::Ruins, Sort::Works];
+    pub const ALL: [Sort; 15] = [Sort::Metropolis, Sort::City, Sort::Town, Sort::Village, Sort::Hamlet, Sort::Fortress, Sort::Monastery, Sort::Mining, Sort::Fishing, Sort::Farm, Sort::Industrial, Sort::Camp, Sort::Ruins, Sort::Works, Sort::Nest];
     pub fn text(self) -> &'static str {
         match self {
             Sort::Metropolis => "metropolis",
@@ -180,6 +182,7 @@ impl Sort {
             Sort::Camp => "camp",
             Sort::Ruins => "ruins",
             Sort::Works => "works",
+            Sort::Nest => "alien nest",
         }
     }
 }
@@ -195,13 +198,14 @@ pub fn sort_of(land: &Land, ti: usize, folk: usize) -> (Sort, u8) {
         Size::Village => 2,
         Size::Hamlet => 1,
         Size::Ruin => match t.lots.len() { 0..=9 => 1, 10..=34 => 2, 35..=79 => 3, _ => 4 },
-        Size::Works => 3,
+        Size::Works | Size::Nest => 3,
         Size::Outpost => 0,
     };
     match t.kind {
         Size::Ruin if folk > 0 => return (Sort::Town, 3),
         Size::Ruin => return (Sort::Ruins, size),
         Size::Works => return (Sort::Works, size),
+        Size::Nest => return (Sort::Nest, size),
         _ => {}
     }
     match p.purpose.as_str() {
@@ -385,6 +389,10 @@ impl Society {
             if p.ended.is_some() || hidden(p) || matches!(p.kind, Size::Works | Size::Ruin) {
                 continue;
             }
+            if p.kind == Size::Nest {
+                b.learn(p.id, Ken::Told);
+                continue;
+            }
             let d = ((p.x - h.x) as f32).hypot((p.z - h.z) as f32);
             let word = match p.kind {
                 Size::Capital => true,
@@ -497,7 +505,7 @@ impl Stage {
         if self.soc.land.town_at(me.x as i32, me.z as i32).is_none_or(|t| t.culture >= HUSK || self.soc.towns[t.place as usize].folk.is_empty()) {
             return 0;
         }
-        let near: Vec<u16> = self.soc.land.history.places.iter().filter(|p| !hidden(p) && p.kind != Size::Works && (p.x as f32 - me.x).hypot(p.z as f32 - me.z) < 3400.0).map(|p| p.id).collect();
+        let near: Vec<u16> = self.soc.land.history.places.iter().filter(|p| !hidden(p) && !p.kind.theirs() && (p.x as f32 - me.x).hypot(p.z as f32 - me.z) < 3400.0).map(|p| p.id).collect();
         near.into_iter().filter(|p| self.soc.bearings.learn(*p, Ken::Told)).count()
     }
 
@@ -514,7 +522,7 @@ impl Stage {
         let mut q = Quote { far, foot: far / if wheels { By::Wheels.pace() } else { By::Foot.pace() }, wheels, line, ..Default::default() };
         q.why = self.kept_from(to);
         let here = land.towns.iter().any(|t| t.culture < HUSK && !self.soc.towns[t.place as usize].folk.is_empty() && matches!(t.kind, Size::Capital | Size::Town | Size::Village) && (((t.x0 + t.n / 2) as f32 - from[0]).hypot((t.z0 + t.n / 2) as f32 - from[1]) < t.radius + 160.0));
-        let there = !self.soc.towns[to as usize].folk.is_empty() && p.culture < HUSK && !matches!(p.kind, Size::Works | Size::Ruin);
+        let there = !self.soc.towns[to as usize].folk.is_empty() && p.culture < HUSK && !matches!(p.kind, Size::Works | Size::Nest | Size::Ruin);
         let fare = (2.0 + far / 1000.0 * 0.9).round();
         q.no_coach = if !road { "No road goes there." } else if !here { "No coach stops here." } else if !there { "No coach goes there." } else if far < 500.0 { "It is only down the road." } else if self.soc.people[PLAYER as usize].coins < fare && !self.creative { "You have not the fare." } else { "" };
         if road && here && there && far >= 500.0 {
@@ -565,7 +573,7 @@ impl Stage {
         if self.creative {
             return None;
         }
-        if land.town_at(me.x as i32, me.z as i32).is_some_and(|t| t.kind == Size::Works) {
+        if land.town_at(me.x as i32, me.z as i32).is_some_and(|t| t.kind.theirs()) {
             return say("There is no road out of here. One has to find one's own.");
         }
         let near = |a: Vec3, r: f32| (a - me).length() < r;
@@ -707,7 +715,7 @@ impl Stage {
         let mid = Vec2::new(p.x as f32, p.z as f32);
         let side = (Vec2::from(from) - mid).normalize_or(Vec2::Y);
         // a works is nowhere to be found inside of
-        let (near, walls) = if p.kind == Size::Works { (t.radius + 46.0, true) } else { (t.radius * 0.30, false) };
+        let (near, walls) = if p.kind.theirs() { (t.radius + if p.kind == Size::Nest { 26.0 } else { 46.0 }, true) } else { (t.radius * 0.30, false) };
         let want = mid + side * near;
         let mut spots: Vec<(f32, i32, i32)> = vec![];
         if !walls {

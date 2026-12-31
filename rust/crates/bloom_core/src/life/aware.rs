@@ -53,6 +53,7 @@ signs! {
     Blind 0.3 "there is no window, and no light";
     Bound 2.7 "they are tied";
     Chained 3.0 "there is iron round their neck, and somebody has the other end";
+    Gripped 3.4 "something has hold of them that does not get tired";
     Taken 1.0 "they did not come here by themselves";
     Strange 0.4 "they have never seen this place before";
     Alike 0.9 "everybody here has been dressed the same";
@@ -333,6 +334,7 @@ impl Stage {
         }
         add(Sign::Bound, matches!(a.bound, Bound::Cuffed | Bound::Tied | Bound::Hung) as u8 as f32);
         add(Sign::Chained, (a.bound == Bound::Led) as u8 as f32);
+        add(Sign::Gripped, (a.bound == Bound::Fast) as u8 as f32);
         add(Sign::Taken, q.is_some_and(|q| q.taken) as u8 as f32);
         add(Sign::Strange, 1.0 - s.known);
         // these mean little by themselves, and a good deal in a locked room
@@ -422,8 +424,12 @@ impl Stage {
         // (on a chain in a meadow nobody asks where the door has gone)
         let led = self.leash(a.id).map(|l| l.bearing).filter(|_| a.scene.free && stage > 2);
         let t = if let Some(b) = led { Topic::Collared(b) } else if a.scene.free { Topic::Tethered(stage) } else { Topic::Held(stage) };
-        self.utter_at(a, if led.is_some() { PLAYER } else { 0 }, &t, [0.3, 0.5, 0.9][(stage as usize - 1).min(2)]);
-        if stage == 1 {
+        // (whoever something has hold of has words of their own for that, and nowhere to look round to: `fast`)
+        let fast = a.bound == Bound::Fast;
+        if !fast {
+            self.utter_at(a, if led.is_some() { PLAYER } else { 0 }, &t, [0.3, 0.5, 0.9][(stage as usize - 1).min(2)]);
+        }
+        if stage == 1 && !fast {
             a.play(Act::LookAround, 2.6);
         }
         if stage == 2 {
@@ -960,7 +966,8 @@ impl Stage {
         if !held && bound == Bound::Free {
             return (Vec3::ZERO, true);
         }
-        let d = b.pos - a.pos;
+        // (whoever hangs in the air over something is got at from below)
+        let d = if bound == Bound::Fast { let d = b.pos - a.pos; Vec3::new(d.x, d.y.signum() * (d.y.abs() - 2.4).max(0.0), d.z) } else { b.pos - a.pos };
         let store = self.store.clone();
         if d.length() < 1.6 && space::sight(&mut Reader::new(&store), a.eye(), b.eye) > 0.4 {
             a.halt();
@@ -1049,6 +1056,7 @@ impl Stage {
     pub fn unbind(&mut self, who: Id, _by: Id) {
         self.ropes.iter().filter(|r| r.ends.iter().any(|e| matches!(e, super::ropes::End::Body(i, _) if *i == who))).map(|r| r.id).collect::<Vec<_>>().into_iter().for_each(|r| self.untie(r));
         self.unleash(who, false);
+        if self.soc.p(who).fast.is_some() { self.comes_down(who) }
         if let Some(l) = self.get_mut(who) {
             l.bound = Bound::Free;
             l.scene.due = 0.0;

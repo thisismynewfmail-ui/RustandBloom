@@ -18,6 +18,8 @@ pub struct Signs {
     pub mouth_blood: f32,
     pub dazed: f32,
     pub dead: bool,
+    /// a face that somebody has on who was not born with it: it does not blink unless it thinks of it, and nothing comes out of its mouth when it is cold (`life::nest`)
+    pub hollow: bool,
     /// ambient brightness 0..1, sets the pupils
     pub light: f32,
     /// current going through them: over a half it has them, under that it has just let go

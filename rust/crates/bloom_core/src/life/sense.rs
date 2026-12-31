@@ -84,6 +84,11 @@ impl Stage {
             self.hearkens(a, noises, dt);
             return;
         }
+        if self.soc.p(a.id).bare_faced() {
+            // (they have eyes of their own, and mind other things: `nest::hunt`)
+            self.a_cuckoo_notices(a, noises, dt);
+            return;
+        }
         for s in &mut a.seen {
             s.sure -= dt * 0.07;
             s.t += dt;
@@ -455,6 +460,7 @@ impl Stage {
                 a.focus = Focus { at: a.eye(), who: f.by, pull: 1.3, until: self.time + 1.5 };
             }
             Feel::Rub => self.minds_it(a, &f),
+            Feel::Crawl => self.feels_it_move(a, &f),
             Feel::Blow | Feel::Current | Feel::Heat => {
                 a.feel("pain", (f.force * ph.med.pain).min(1.0));
                 a.feel("fear", 0.3);
@@ -517,7 +523,7 @@ impl Stage {
         let brave = 0.35 * me.temper.aggro + 0.25 * me.temper.self_control - 0.35 * me.temper.neuro + if role.armed() { 0.9 } else { 0.0 };
         let busy = a.chat.is_some() || a.busy_with_you;
         // (the last of these: it is theirs, or its arm is, and somebody else has it: `whose`)
-        if self.outsider(a, s) || self.has_had_enough(a, s) || self.over_iron(a, s) || self.knows_it_for_theirs(a, s) {
+        if self.sees_one_of_them(a, s) || self.outsider(a, s) || self.has_had_enough(a, s) || self.over_iron(a, s) || self.knows_it_for_theirs(a, s) {
             return;
         }
         if self.soc.p(a.id).made() && self.soc.p(s.id).made() && self.soc.own_on_another(a.id, s.id) {
@@ -1121,6 +1127,7 @@ impl Stage {
             self.last_orders(a);
         }
         match k {
+            Stay::Duty => return self.at_their_duty(a, dt),
             Stay::Bed => {
                 a.act = Act::None;
                 if a.stance == Stance::Sit {

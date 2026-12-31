@@ -202,7 +202,7 @@ impl Society {
             }
         }
         // ---- has seen something that others ought to know of
-        let dire = q.memory.iter().filter(|m| m.sure > 0.6 && now - m.when < 5.0 * DAY && matches!(m.act, Deed::Machine | Deed::Vanished | Deed::Killed | Deed::Nightmare)).max_by(|a, b| a.when.total_cmp(&b.when)).cloned();
+        let dire = q.memory.iter().filter(|m| m.sure > 0.6 && now - m.when < 5.0 * DAY && matches!(m.act, Deed::Machine | Deed::Snatched | Deed::Unmasked | Deed::Watched | Deed::Vanished | Deed::Killed | Deed::Nightmare)).max_by(|a, b| a.when.total_cmp(&b.when)).cloned();
         if let Some(m) = &dire {
             let news = self.put_down(m, id);
             let mid = &self.land.history.places[ti];
