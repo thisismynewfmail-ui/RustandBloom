@@ -428,7 +428,7 @@ func look_out_of(id: int) -> bool:
 func prefer() -> void:
 	if world == null or world.sky == null:
 		return
-	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": int(smooth.now("folk")), "works": smooth.now("works"), "bright": Prefs.v["bright_night"]})
+	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": int(smooth.now("folk")), "works": smooth.now("works"), "bright": Prefs.v["bright_night"], "gore": Prefs.v["blood"] > 0.0})
 	world.mind_set(Prefs.mind())
 	world.sky.shadow_distance(smooth.now("shadows"))
 	world.sky.dress(int(smooth.now("finery")))
@@ -833,8 +833,8 @@ func _photograph() -> void:
 		await preload("res://scripts/studio_range.gd").run(self, args)
 		get_tree().quit()
 		return
-	if args.has("tour"):
-		# the scrap works of a town, from inside: `tour at=undoer.a t=0,5,10`
+	if args.get("tour", "") in ["1", "descent"] or args.has("tour") and args.has("at"):
+		# the scrap works of a town, from inside: `tour at=undoer.a t=0,5,10` (and not `tour=bag,meet`: those are windows, further down)
 		await preload("res://scripts/studio_tour.gd").run(self, args)
 		get_tree().quit()
 		return

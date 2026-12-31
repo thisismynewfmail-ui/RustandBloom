@@ -48,6 +48,7 @@ pub struct BloomWorld {
     pub land: Option<Arc<Land>>,
     pub sim: Option<Arc<Sim>>,
     pub cast: Option<Cast>,
+    pub strewn: crate::strewn::Strewn,
     pub herd: crate::herd::Herd,
     /// furniture with something moving in it
     pub quick: crate::quick::Quick,
@@ -386,6 +387,7 @@ impl BloomWorld {
                 (cast.makes, cast.borne, cast.bears) = (std::mem::take(&mut o.makes), std::mem::take(&mut o.borne), std::mem::take(&mut o.bears));
                 (cast.goods, cast.plates) = (std::mem::take(&mut o.goods), std::mem::take(&mut o.plates));
                 self.lanterns.hear(std::mem::take(&mut o.lamps));
+                self.strewn.hear(std::mem::take(&mut o.bits));
                 self.heads.hear(std::mem::take(&mut o.doing), std::mem::take(&mut o.seated), std::mem::take(&mut o.states));
                 let mills = std::mem::take(&mut o.mills);
                 self.works.halves = std::mem::take(&mut o.halves);
@@ -459,6 +461,7 @@ impl BloomWorld {
         let (step, eye_at, facing) = (if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look));
         lap("works: before people", || self.works.before(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
         lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
+        self.strewn.show(dt, &mut me, &store, &cast.air);
         lap("works: after people", || self.works.after(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
         lap("works: the sheet", || self.heads.floor.flush());
         let shaken = self.works.shakes(if away { conv::g3(cam) } else { self.play.eye });

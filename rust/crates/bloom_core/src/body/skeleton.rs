@@ -39,9 +39,25 @@ bones! {
     K111 Pelvis, K112 Pelvis, K113 Pelvis, K114 Pelvis, K115 Pelvis,
     Sash1 Pelvis, Sash2 Sash1,
     FlapF Pelvis, FlapB Pelvis,
+    // of whoever was born (`folk`): the bar over each eye, and each brow
+    LidL Head, LidR Head, BrowL Head, BrowR Head,
+    // and whatever hangs on them and swings, link by link (`folk::strand`): from the head, from the chest, from the hips. Which is what is a matter of whoever it is; and where nobody
+    // moves them they go with what they hang from
+    H00 Head, H01 Head, H02 Head, H03 Head, H04 Head, H05 Head, H06 Head, H07 Head,
+    H08 Head, H09 Head, H10 Head, H11 Head, H12 Head, H13 Head, H14 Head, H15 Head,
+    H16 Head, H17 Head, H18 Head, H19 Head, H20 Head, H21 Head, H22 Head, H23 Head,
+    H24 Head, H25 Head, H26 Head, H27 Head, H28 Head, H29 Head, H30 Head, H31 Head,
+    H32 Head, H33 Head, H34 Head, H35 Head, H36 Head, H37 Head, H38 Head, H39 Head,
+    H40 Head, H41 Head, H42 Head, H43 Head,
+    C00 Chest, C01 Chest, C02 Chest, C03 Chest, C04 Chest, C05 Chest, C06 Chest, C07 Chest,
+    C08 Chest, C09 Chest, C10 Chest, C11 Chest, C12 Chest, C13 Chest, C14 Chest, C15 Chest,
+    P00 Pelvis, P01 Pelvis, P02 Pelvis, P03 Pelvis, P04 Pelvis, P05 Pelvis, P06 Pelvis, P07 Pelvis,
+    P08 Pelvis, P09 Pelvis, P10 Pelvis, P11 Pelvis, P12 Pelvis, P13 Pelvis, P14 Pelvis, P15 Pelvis,
 }
 
 pub const NB: usize = B::COUNT as usize;
+/// Of the links of whatever hangs on somebody: the first of each row, and how many there are.
+pub const LINKS: [(B, usize); 3] = [(B::H00, 44), (B::C00, 16), (B::P00, 16)];
 
 impl B {
     #[inline]
@@ -99,13 +115,16 @@ impl Rest {
             set(fa, x, a.elbow, 0.0);
             set(ha, x, a.wrist, 0.0);
             set(fi, x, a.wrist - a.hand_len * 0.5, 0.0);
-            set(th, x - side * 0.3 * a.s, a.wrist - a.hand_len * 0.16, -1.3 * a.s);
+            match &s.born {
+                Some(q) => { let h = q.stand.m.hand(); set(th, x - side * h.wide * 0.22 * q.stand.k, a.wrist, -h.deep * 0.5 * q.stand.k) }
+                None => set(th, x - side * 0.3 * a.s, a.wrist - a.hand_len * 0.16, -1.3 * a.s),
+            }
             let [tg, sh, ft, to] = B::leg(side);
             let l = |r: f32| s.leg(side, r).cx;
             set(tg, l(1.0), g.hip, 0.0);
             set(sh, l(12.5), g.knee, 0.0);
             set(ft, l(24.0), g.sole + g.ankle, 0.0);
-            set(to, l(26.0), g.sole + g.ankle * 0.3, -g.foot_len * 0.42);
+            set(to, l(26.0), g.sole + g.ankle * 0.3, s.born.as_ref().map_or(-g.foot_len * 0.42, |q| q.stand.m.foot().ball * q.stand.k));
         }
         // hair anchors
         let (hd, hy) = (s.head_d * 0.5, s.chin);
@@ -131,6 +150,16 @@ impl Rest {
         set(B::Sash2, -w.hw * 0.62, w.y - 3.6 * k, -w.hf - 0.6 * k);
         set(B::FlapF, 0.0, w.y, -w.hf);
         set(B::FlapB, 0.0, w.y, w.hb);
+        if let Some(q) = &s.born {
+            for (i, (lid, brow)) in [(B::LidL, B::BrowL), (B::LidR, B::BrowR)].into_iter().enumerate() {
+                let (a, b) = (q.lid(i), q.brow(i));
+                set(lid, a.x, a.y, a.z);
+                set(brow, b.x, b.y, b.z);
+            }
+            for t in q.strands.iter() {
+                for (b, at) in t.rest() { set(b, at.x, at.y, at.z); }
+            }
+        }
         Rest(p)
     }
 
@@ -217,7 +246,9 @@ mod tests {
     #[test]
     fn parents_come_first() {
         assert_eq!(PARENT.len(), NB);
-        assert!(NB <= 128);
+        // (they are written into every corner of a body as one byte each)
+        assert!(NB <= 255);
+        for (first, n) in LINKS { assert!((0..n).all(|i| PARENT[first.i() + i] == PARENT[first.i()]), "a row of links hangs from one place"); }
         assert_eq!(B::knot(COLS - 1, ROWS).i() + 1, B::Sash1.i(), "as many names as there are knots");
         for (i, p) in PARENT.iter().enumerate().skip(1) {
             assert!(p.i() < i, "{}", NAMES[i]);

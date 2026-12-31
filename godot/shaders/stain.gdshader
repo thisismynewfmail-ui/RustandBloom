@@ -25,8 +25,11 @@ void fragment() {
 	float spot = step(0.90, hash12(t * 0.7 + s)) * step(length(q), 0.48);
 	if (r > 0.27 && spot < 0.5) discard;
 	float wet = 1.0 - clamp(age / 60.0, 0.0, 1.0);
-	vec3 c = mix(vec3(0.16, 0.035, 0.025), vec3(0.50, 0.015, 0.02), wet) * (0.75 + 0.35 * hash12(t + s));
-	float shine = wet;
+	// (dark where it is deep; bright only at the rim of it, and only for as long as it is wet)
+	float pool = 1.0 - smoothstep(0.08, 0.27, r);
+	vec3 c = mix(mix(vec3(0.115, 0.026, 0.018), vec3(0.062, 0.014, 0.011), pool), mix(vec3(0.300, 0.012, 0.014), vec3(0.135, 0.004, 0.006), pool), wet) * (0.82 + 0.30 * hash12(t + s));
+	// and here and there the sky lies in it
+	float shine = wet * (0.10 + 1.5 * step(0.90, hash12(floor(t * 0.5) + s * 3.0)) * pool);
 	if (tint.a > 0.5) {
 		shine = 1.0 - 0.65 * clamp(age / 240.0, 0.0, 1.0);
 		// thin at the edge, so that the ground is seen through it; and where it is deep it is darker

@@ -31,9 +31,8 @@ func _ready() -> void:
 		p.local_coords = false
 		var m := BoxMesh.new()
 		m.size = Vector3.ONE * 0.035
-		var q := StandardMaterial3D.new()
-		q.vertex_color_use_as_albedo = true
-		q.roughness = 1.0
+		var q := ShaderMaterial.new()
+		q.shader = preload("res://shaders/mote.gdshader")
 		m.material = q
 		p.mesh = m
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -80,6 +79,7 @@ func burst(at: Vector3, dir: Vector3, n: int, col: Color, speed := 3.0, life := 
 	p.scale_amount_min = 0.5 * grain
 	p.scale_amount_max = 1.5 * grain
 	p.color = col
+	p.set_instance_shader_parameter("cell_light", world.light_at(at))
 	p.restart()
 
 
@@ -152,7 +152,11 @@ func take(v: Array) -> void:
 				game.ears.speak(e)
 			"sound":
 				game.ears.at(e["name"], e["at"], e["loud"])
-				if e["name"] in ["soil", "stone", "wood", "metal", "glass", "leaves", "flesh"]:
+				if e["name"] == "flesh":
+					# (small, and as dark as it is; and for whoever has turned blood down there is less of it)
+					if Prefs.v["blood"] > 0.0:
+						burst(e["at"], Vector3.UP, ceili(8.0 * Prefs.v["blood"]), TINTS["flesh"], 2.4, 0.6, 1.0)
+				elif e["name"] in ["soil", "stone", "wood", "metal", "glass", "leaves"]:
 					burst(e["at"], Vector3.UP, 14, TINTS[e["name"]], 2.6, 0.6, 2.0)
 			"step":
 				game.ears.at("stone_step", e["at"], clampf(e["loud"], 0.1, 0.6) * 0.5)
@@ -163,9 +167,9 @@ func take(v: Array) -> void:
 			"blood":
 				var k: float = Prefs.v["blood"]
 				if k > 0.0:
-					burst(e["at"], e["dir"], int((4 + 26 * e["amount"]) * k), Color(0.48, 0.01, 0.02), 2.0 + 2.5 * e["amount"], 0.8)
+					burst(e["at"], e["dir"], int((4 + 26 * e["amount"]) * k), Color(0.30, 0.008, 0.012), 2.0 + 2.5 * e["amount"], 0.8)
 					for l in e["lands"]:
-						_stain(l["at"], l["normal"], l["size"], l["seed"])
+						_bleeds(l["at"], l["normal"], l["size"], l["seed"])
 			"leak":
 				# (oil is not blood: whoever has turned that down has to walk round it all the same)
 				for l in e["lands"]:
@@ -192,7 +196,7 @@ func take(v: Array) -> void:
 
 const TINTS := {
 	"soil": Color(0.42, 0.28, 0.17), "stone": Color(0.52, 0.52, 0.55), "wood": Color(0.62, 0.44, 0.25), "metal": Color(0.60, 0.42, 0.30), "glass": Color(0.80, 0.92, 0.96), "leaves": Color(0.33, 0.55, 0.24),
-	"flesh": Color(0.62, 0.18, 0.2),
+	"flesh": Color(0.27, 0.022, 0.026),
 }
 
 
@@ -210,6 +214,18 @@ func _pool(at: Vector3, n: Vector3, s: float, seed_value: float, hue: Color) -> 
 	q[0].set_instance_shader_parameter("tint", Color(hue.r, hue.g, hue.b, 1.0))
 	q.append(hue)
 	q.append(s)
+
+
+## Blood runs together as well, where there is more and more of it: under whoever lies there it is a pool in the end.
+func _bleeds(at: Vector3, n: Vector3, s: float, seed_value: float) -> void:
+	for q in _stains:
+		if q.size() == 2 and q[1] < 40.0 and q[0].global_basis.z.normalized().dot(n) > 0.9 and q[0].global_position.distance_to(at) < 0.06 + 0.26 * q[0].scale.x:
+			var was: float = q[0].scale.x
+			var wide := minf(sqrt(was * was + 0.16 * s * s), 1.6)
+			q[0].scale = q[0].scale * (wide / was)
+			q[1] = minf(q[1], 3.0)
+			return
+	_stain(at, n, s, seed_value)
 
 
 func _stain(at: Vector3, n: Vector3, s: float, seed_value: float) -> void:

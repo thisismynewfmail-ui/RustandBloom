@@ -233,7 +233,7 @@ fn mask(f: &Figure, seed: u64) -> Option<Box<Mask>> {
 pub(super) fn face_of(f: &Figure, seed: u64) -> FaceLook {
     FaceLook {
         skin: Rgb::hex(0xD9D6D5), hair: Rgb::BLACK, iris: [Rgb::BLACK; 2], male: false, age: 26.0, eye_w: 1.0, eye_h: 1.0, eye_gap: 0.0, tilt: 0.0, lash: 0.0, brow: 0.0, arch: 0.0, nose: 0.0, lip: 0.0, freckle: 0.0, liner: 0.0,
-        shadow: None, lipstick: None, stubble: 0.0, mole: None, marks: vec![], seed, mask: mask(f, seed),
+        shadow: None, lipstick: None, stubble: 0.0, mole: None, marks: vec![], seed, mask: mask(f, seed), born: None,
     }
 }
 

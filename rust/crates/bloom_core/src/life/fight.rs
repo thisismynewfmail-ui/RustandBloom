@@ -19,6 +19,7 @@ use crate::anim::clip::Act;
 use crate::anim::reel::Reel;
 use crate::anim::wield::Do;
 use crate::body::wardrobe::Slot;
+use crate::rng::Rng;
 use crate::world::chunk::Reader;
 use bloom_arms::mech::Swing;
 use glam::Vec3;
@@ -734,6 +735,28 @@ impl Stage {
         self.wound_at(who, by, h, side, turn, arm, k, dir);
     }
 
+    /// That is done to that part of them, out of nowhere and from straight ahead of them, so and so hard: for whoever wants to see what comes of it (F6, the drills). Is there such a part, where they are?
+    pub fn harm(&mut self, who: Id, part: Part, how: How, power: f32) -> bool {
+        let Some(s) = self.shade(who).copied() else { return false };
+        let (made, high, mut r) = (self.soc.p(who).made(), self.heights(who), Rng::new(7));
+        let arm = Arm { how, damage: power, ..Arm::BARE };
+        // (from the crown of their head down, until it is found there)
+        for (h, side) in (0..104).flat_map(|i| [0.0, 0.4, -0.4, 0.95, -0.95].map(|s| (1.03 - i as f32 * 0.01, s))) {
+            let (on, aside) = if made { (h, side) } else { high.on(h, side) };
+            if part_at(on, aside, 0.0, &mut r) == part {
+                self.wound_at(who, 0, h, side, 0.0, &arm, 1.0, -dir_of(s.yaw));
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Where the joints of somebody are, for whatever hits them.
+    pub(super) fn heights(&self, who: Id) -> super::bolts::Heights {
+        let q = self.soc.p(who);
+        super::bolts::Heights::of(&crate::body::shape::Shape::new(&q.nature(), &crate::body::shape::Condition { age: q.age(&self.soc.clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 }))
+    }
+
     /// The same, `turn` of the way round them from the middle of the front.
     #[allow(clippy::too_many_arguments)]
     pub fn wound_at(&mut self, who: Id, by: Id, h: f32, side: f32, turn: f32, arm: &Arm, k: f32, dir: Vec3) {
@@ -742,8 +765,10 @@ impl Stage {
         }
         let Some(s) = self.shade(who).copied() else { return };
         let mut r = self.rng.fork("wound");
-        let part = match &self.soc.p(who).droid { Some(d) => d.part_at(h, side, turn, &mut r), None => part_at(h, side, turn, &mut r) };
-        let at = if s.head { s.eye - dir * 0.12 } else { s.pos + Vec3::Y * (s.eye.y - s.pos.y) / 0.925 * h - dir * 0.2 };
+        // (which height of theirs that is, as a body counts them: `bolts::Heights`)
+        let (on, aside) = if self.soc.p(who).made() { (h, side) } else { self.heights(who).on(h, side) };
+        let part = match &self.soc.p(who).droid { Some(d) => d.part_at(h, side, turn, &mut r), None => part_at(on, aside, turn, &mut r) };
+        let at = if s.head { s.eye - dir * 0.12 } else { s.pos + Vec3::Y * (s.eye.y - s.pos.y) / s.brow * h - dir * 0.2 };
         let mut k = k;
         // caught on what they were holding up
         if arm.reach < 4.5 && !arm.flies && turn != turn.clamp(0.28, 0.72) && s.arm.is_some_and(|g| g.what == Do::Block) && r.chance(0.8) {
@@ -761,7 +786,8 @@ impl Stage {
         let now = self.soc.clock.t;
         let (cover, made) = (armour(self.soc.p(who), part), self.soc.p(who).made());
         let was = self.soc.p(who).body.conscious();
-        let hit = Hit { part, how: arm.how, power: arm.damage * k * if arm.has(Trick::Tame) { 0.6 } else { 1.0 }, cover, place: Some([super::med::round_the(part, turn), down_the(part, h)]), touch: arm.reach < 4.5 };
+        let hit = Hit { part, how: arm.how, power: arm.damage * k * if arm.has(Trick::Tame) { 0.6 } else { 1.0 }, cover, place: Some([super::med::round_the(part, turn), down_the(part, on)]), touch: arm.reach < 4.5 };
+        let had = if made { vec![] } else { self.soc.p(who).severed() };
         let mut b = self.soc.p_mut(who).suffer(&hit, &mut self.rng);
         if let Some((how, share)) = arm.extra {
             // and whatever it was loaded with
@@ -796,6 +822,10 @@ impl Stage {
         self.events.push(Event::Strike { who, part, dir, force: b.depth, how: arm.how, at });
         self.holed(who);
         self.tell_blow(who, by, arm, part);
+        if b.severed && !made {
+            // (it does not go up in smoke)
+            for cut in self.soc.p(who).severed() { if !had.contains(&cut) { self.comes_off(who, cut, had.clone(), dir, b.depth); } }
+        }
         // blood finds its way onto everything
         if !made && (arm.how.bleeds() || b.depth > 0.6 && !matches!(arm.how, How::Shock | How::Fire | How::Cold | How::Beam)) {
             self.events.push(Event::Blood { at, dir, amount: b.depth });

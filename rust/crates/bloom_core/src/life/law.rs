@@ -65,6 +65,7 @@ pub fn price(m: &Memory) -> f32 {
             Deed::Cheated => 4.0,
             Deed::Posed => 9.0,
             Deed::Unlimbed => 16.0 * m.feel.abs(),
+            Deed::Crowded => 9.0 * m.feel.abs(),
             _ => 0.0,
         }
 }

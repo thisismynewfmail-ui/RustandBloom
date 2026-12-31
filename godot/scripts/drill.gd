@@ -68,6 +68,9 @@ func _ready() -> void:
 		var minds: RefCounted = preload("res://scripts/drill_minds.gd").new(self)
 		for part: Callable in minds.parts():
 			all.insert(all.find(_cell), part)
+		var wounds: RefCounted = preload("res://scripts/drill_wounds.gd").new(self)
+		for part: Callable in wounds.parts():
+			all.insert(all.find(_cell), part)
 		var under: RefCounted = preload("res://scripts/drill_mill.gd").new(self)
 		var desks: RefCounted = preload("res://scripts/drill_desks.gd").new(self)
 		# (a call does not hold on to whom it belongs: whoever is only made when they are asked for is kept here until everything has been done)

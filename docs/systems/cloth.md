@@ -1,7 +1,7 @@
 # Skirts, robes and capes
 
 **Code:** the cut, `body/drape.rs`; how it hangs and moves, `anim/cloth.rs`; the cloth one sees, `skirt`, `cape` and `patch` in
-`body/build.rs`. `Animator::update` in `anim/mod.rs` moves it, last of all.
+`body/build.rs`, and on whoever was born `skirt` in `body/folk/tailor.rs`. `Animator::update` in `anim/mod.rs` moves it, last of all but the hair.
 **Seen in the game:** on anybody in a skirt. In the studio: `mode=dresses`.
 
 ## The idea
@@ -26,10 +26,11 @@ Every frame, `Cloth::step`:
 3. **`sew`** keeps neighbours at their distance, and keeps some of the cut, more in felt than in silk.
 4. **`hold_out`** takes each piece of the ring, from one knot to the next, and moves it outside both legs. Not the knots: the
    *line between them*, as it will be drawn. **`bridge`** keeps what hangs in front of the legs in front of the gap as well.
-5. **`off_hips`** and **`rest_on`**: the belly, the seat, the floor. What somebody sits or lies on is held flat under them.
+5. **`off_hips`** and **`rest_on`**: the belly, the seat, the floor. What somebody sits or lies on is held flat under them. The hips of whoever was born have corners, and
+   **`round_corners`** does for those what `hold_out` does for the legs.
 
 A tight skirt shortens the step (`Drape::stride`). What a skirt hides (`Drape::hides`) is made a little slimmer than it is
-(`Ctx::under`), so that there is room for the cloth.
+(`Ctx::under`, `Maker::slim`), so that there is room for the cloth.
 
 It costs about 0.1 to 0.15 ms a person in a build that has not been optimised. Whoever is far away or behind the player is
 animated less often, and their clothes with them.

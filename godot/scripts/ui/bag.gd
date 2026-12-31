@@ -700,7 +700,10 @@ func _groom(r: Rect2) -> void:
 	var y := r.position.y
 	y += UI.heading(self, Vector2(r.position.x, y), "Hair and paint", r.size.x)
 	var n := 0
-	for k in [["style", "Hair"], ["length", "Length"], ["fringe", "Fringe"], ["part", "Parting"], ["tie", "Tied"], ["makeup", "Paint"]]:
+	if g.has("named"):
+		UI.text(self, Vector2(r.position.x + 10, y + 15), str(g.named).capitalize(), 14, UI.DIM, "label")
+		y += 22
+	for k in [["style", "Hair"], ["length", "Length"], ["volume", "Fullness"], ["part", "Parting"], ["dye", "Dye"], ["beard", "Beard"], ["makeup", "Paint"]]:
 		if not g.has(k[0]):
 			continue
 		draw_rect(Rect2(r.position.x, y, r.size.x, 34), Color("002e24") if n % 2 == 0 else Color("00231b"))

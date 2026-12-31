@@ -75,6 +75,8 @@ pub enum Topic {
     Arms(Say, String),
     /// said by one of those who were made, or to one, or of them: what, and about which part of it
     Droid(Cog, Option<Seat>),
+    /// to somebody who will not keep their distance (`touch`): 0 would they mind .. 2 get away from me
+    Room(u8),
 }
 
 /// What people say about weapons, and to them.
@@ -416,6 +418,12 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
             ("boredom", _) => add(&["I'm so BORED.", "Is it always like this?", "Somebody do something."]),
             _ => add(&["Hm."]),
         },
+        Topic::Room(0) => add(&["Do you mind?", "A little room, if it's all the same to you.", "You're standing on top of me.", "There's a whole street, you know."]),
+        Topic::Room(1) => {
+            add(&["Back off.", "That's close enough.", "What do you think you're doing?", "Keep your distance."]);
+            if has("shy") || has("anxious") { v = vec!["Please. Please don't stand so close.", "Could you... not."] }
+        }
+        Topic::Room(_) => add(&["Get away from me!", "Keep your hands to yourself!", "Don't you come near me.", "What is the matter with you?"]),
         Topic::Touched(true, true) => {
             add(&["Oh. Thank you. I needed that.", "Come here, you.", "Don't let go just yet.", "You're warm."]);
             if a.mood.sadness.max(a.mood.grief) > 0.35 { v = vec!["I'm sorry. I'm getting your collar wet.", "I'm all right. No, I'm not. Stay a minute."] }

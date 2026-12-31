@@ -1,6 +1,6 @@
 # Senses
 
-**Code:** `life/sense.rs`, walls and sight lines in `life/space.rs`.
+**Code:** `life/sense.rs`, walls and sight lines in `life/space.rs`; what a touch means, `life/touch.rs`.
 **Seen in the game:** F7 twice, looking at somebody: the cone of sight, everybody they have noticed, every touch, and
 where their eyes are drawn.
 
@@ -11,11 +11,17 @@ where their eyes are drawn.
   cover and walls. A look adds to `Seen::sure`; nobody is noticed in an instant.
 * **Ears.** A `Noise` has a loudness in metres, and may be a plea. Walls muffle it. (The feet of a loader, and a hammer at night, are a
   `Plea::Weight`: what ears make of that is in [what people make of androids](androids-and-people.md), and so is what the first sight of one does.)
-* **Skin.** A `Felt` has a place, a force, a kind (bump, pat, grab, blow, current, heat) and somebody's hand behind it.
+* **Skin.** A `Felt` has a place, a force, a kind (bump, pat, grab, blow, current, heat, and somebody who stays pressed up against them) and somebody's hand behind it.
   `touched` decides what it means: the same hand is a comfort from one person and an outrage from another.
+  How much somebody minds (`minds`) goes by where it was: on the arm anybody may have a hand, on the head somebody they know, round the waist somebody dear to them, and at the hips nobody (`near`). Against that stands how fond
+  they are of whoever it is, and for it how often it has been, whether anybody is looking, and what sort of person they are. It turns into disgust, and fear or anger; they step aside, say so, or go somewhere else and tell
+  somebody (`Deed::Crowded`). On whoever is not grown up a hand lands on the arm, wherever it was going (`lands`).
 * **Attention.** `Focus`: whatever pulls hardest has the eyes, for as long as it lasts. Eyes move first, then the
   head, then the body.
 * **Knowing where one is:** [awareness](awareness.md).
+
+Eyes are where one sees them. `Level` says how high they are and how far ahead of the feet, for whoever it is and whatever they are doing: a child on a chair, somebody on all fours. `Live::eye` goes by it, so what somebody sees, the
+cone that F7 draws, and the view out of [somebody's head](true-minds.md) are all taken from the face that is drawn. `their_eyes_are_where_they_look_out_of` holds the two against each other.
 
 `notice` runs for everybody on the stage each step, and puts what it finds in `heat` (feeling) and `React` (doing)
 before the mind has caught up.
@@ -34,5 +40,5 @@ before the mind has caught up.
 ## Tests
 
 `cargo test -p bloom_core -- life::space life::aware`: one sees through a window and not through a wall; somebody who
-calls from inside one is heard outside, and somebody comes. `life/sense.rs` has no tests of its own: look at what it does
+calls from inside one is heard outside, and somebody comes. `life::touch life::live`: whom one lets how near, and that the eyes are in the face. `life/sense.rs` has no tests of its own: look at what it does
 with F7.

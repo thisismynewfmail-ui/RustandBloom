@@ -52,6 +52,7 @@ mod restless;
 mod rig;
 mod second;
 mod sim;
+mod strewn;
 mod sky;
 mod terrain;
 mod trigger;

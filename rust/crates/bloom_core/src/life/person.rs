@@ -3,6 +3,7 @@
 use super::item::{Bag, Skill, Stack, What};
 use super::med::Body;
 use crate::body::build::{Mark, PersonLook};
+use crate::body::folk::{cut::Custom, manner};
 use crate::body::hair::HairStyle;
 use crate::body::shape::Condition;
 use crate::body::skeleton::B;
@@ -123,6 +124,8 @@ pub enum Deed {
     Fetched,
     /// took their time over somebody there, and liked it; at which station, is in the note
     Relished,
+    /// would not keep their distance from somebody, who minded (`touch`)
+    Crowded,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -165,6 +168,7 @@ impl Deed {
             Deed::Hung => (-0.30, 0.75),
             Deed::Fetched => (0.45, 0.7),
             Deed::Relished => (-0.60, 0.6),
+            Deed::Crowded => (-0.30, 0.45),
             // (for one of those who were made: nobody is ever let go for anything else, and everybody has something to say about it)
             Deed::Fired => (-0.3, 0.5),
             _ => (0.02, 0.08),
@@ -184,6 +188,7 @@ impl Deed {
             Deed::Balked => "would not do as it was told by",
             Deed::Copied => "had another made of",
             Deed::Hung => "sent to the scrap works", Deed::Fetched => "had back from the scrap works", Deed::Relished => "enjoyed it, with",
+            Deed::Crowded => "would not leave be",
         }
     }
 }
@@ -708,17 +713,39 @@ impl Person {
             pheno.form = if g.slim { crate::genome::BodyForm::Slim } else { crate::genome::BodyForm::Classic };
             hair.dye = g.hair.or(hair.dye);
         }
+        let mut outfit = self.wear.clone();
+        if self.droid.is_none() {
+            // after the manner of their own people, whatever that has made of them; and with as much on them as they can afford
+            let who = manner::Who { people: self.people(), male: self.male, age, is: &|t| self.has_tag(t) };
+            (outfit.custom, outfit.means) = (who.people as u8, if age < 14.0 { 0 } else { [0, 1, 1, 2, 3][self.class().min(4) as usize] });
+            (hair.beard, hair.dye) = (manner::beard(&hair, &who), manner::dye(&hair, &who));
+            hair.style = manner::style(&hair, &pheno, &who);
+        }
         PersonLook {
             pheno,
             cond: Condition { age, fat: self.fat, muscle: self.muscle, pregnant: term },
             hair,
             guise: self.guise.clone(),
             droid: self.droid.as_ref().map(|d| Arc::new(Figure::of(d, Cast::of(&self.genome), d.charge))),
-            outfit: self.wear.clone(),
+            outfit,
             seed: self.genome.dev,
             makeup: self.makeup,
             marks,
             severed: self.severed(),
+        }
+    }
+    /// Whose ways are theirs, to look at: those they grew up with; but whoever lives by robbing people looks like the tide left them, a hidden city has its own, and there are those in the
+    /// fields and the woods whom nobody would take for townspeople.
+    pub fn people(&self) -> Custom {
+        if self.elder { return Custom::Elder; }
+        let own = Custom::of(self.culture + 1);
+        let odd = crate::rng::splitmix(self.genome.dev ^ 0x3A9) % 12;
+        match self.role {
+            Role::Raider => Custom::Salt,
+            Role::Stock => Custom::Stock,
+            Role::Hunter | Role::Gardener | Role::Herder | Role::Beekeeper | Role::Woodcutter | Role::Explorer | Role::Wanderer | Role::Apothecary if own == Custom::Hearth && odd < 6 => Custom::Wild,
+            _ if own == Custom::Hearth && odd < 3 && (self.has_tag("dreamy") || self.has_tag("adventurous")) => Custom::Wild,
+            _ => own,
         }
     }
     pub fn severed(&self) -> Vec<B> {
@@ -739,6 +766,7 @@ impl Person {
             k = crate::rng::splitmix(k ^ g.def as u64 ^ (g.seed as u64) << 16 ^ (g.quality as u64) << 48 ^ ((g.blood * 4.0) as u64) << 52 ^ g.torn.iter().fold(g.torn.len() as u64, |k, m| k.rotate_left(9) ^ m.seed as u64) << 4);
         }
         k ^= self.guise.as_ref().map_or(0, |g| g.id);
+        if self.droid.is_none() { k ^= crate::rng::splitmix(self.people() as u64 | (self.hair.style as u64) << 8 | (self.hair.beard as u64) << 16 | self.hair.dye.map_or(0, |d| (d.0 as u64) << 24 | (d.1 as u64) << 32 | (d.2 as u64) << 40)); }
         // (the lamps go yellow when there is not much left in it)
         k ^= self.droid.as_ref().map_or(0, |d| d.key() ^ ((d.charge < 0.16) as u64) << 17);
         k ^ (self.wear.off.len() as u64) << 8 ^ ((self.fat * 12.0) as u64) << 40 ^ self.hair.seed ^ (self.expecting.is_some() as u64) << 60

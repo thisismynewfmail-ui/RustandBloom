@@ -136,6 +136,7 @@ impl Stage {
                     self.touched(a, Felt { part: side_part(a, s.pos), by: s.id, force: s.vel.length(), t: 0.0, kind: Feel::Bump });
                 }
             }
+            self.leaned_on(a, 0.1);
         }
         // ---- eyes
         if (tick + a.id) % 5 == 0 && !asleep && a.stance != Stance::Down {
@@ -421,6 +422,7 @@ impl Stage {
                 a.feel("anger", (0.3 - t.like * 0.3).max(0.0));
                 a.focus = Focus { at: a.eye(), who: f.by, pull: 1.3, until: self.time + 1.5 };
             }
+            Feel::Rub => self.minds_it(a, &f),
             Feel::Blow | Feel::Current | Feel::Heat => {
                 a.feel("pain", (f.force * ph.med.pain).min(1.0));
                 a.feel("fear", 0.3);

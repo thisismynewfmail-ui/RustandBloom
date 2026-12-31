@@ -364,8 +364,15 @@ pub struct Garment {
     /// the number on it, if it was made out of somebody (`life::wrought`)
     #[serde(default, skip_serializing_if = "has_none")]
     pub wrought: u32,
+    /// whose tailors made it, if that is not whoever wears it: one of `civ`'s peoples, counted from one (`folk::cut::Custom`). It is written down when it changes hands, and so a
+    /// coat out of the snow goes on being one in the desert
+    #[serde(default, skip_serializing_if = "nobodys")]
+    pub by: u8,
 }
 fn has_none(v: &u32) -> bool {
+    *v == 0
+}
+fn nobodys(v: &u8) -> bool {
     *v == 0
 }
 
@@ -388,10 +395,11 @@ impl Garment {
             blood: 0.0,
             torn: vec![],
             wrought: 0,
+            by: 0,
         }
     }
     pub fn named(id: &str, a: u32, b: u32, pat: Pattern, quality: u8) -> Garment {
-        Garment { def: def(id).expect("known garment"), a: Rgb::hex(a), b: Rgb::hex(b), pat, quality, seed: 7, blood: 0.0, torn: vec![], wrought: 0 }
+        Garment { def: def(id).expect("known garment"), a: Rgb::hex(a), b: Rgb::hex(b), pat, quality, seed: 7, blood: 0.0, torn: vec![], wrought: 0, by: 0 }
     }
     /// Changing hands costs one grade, down to rags.
     pub fn trade(&mut self) {
@@ -413,6 +421,12 @@ pub struct Outfit {
     pub items: Vec<Garment>,
     /// Slots temporarily hidden (hat off, jacket slung).
     pub off: Vec<Slot>,
+    /// Which people it is worn after the manner of, counted from one (`folk::cut::Custom`; nought: nobody has said), and what they can afford to put on besides, 0 nothing .. 3 gold.
+    /// (Nobody writes these down: whoever draws somebody is told, `Person::look`.)
+    #[serde(default, skip_serializing_if = "nobodys")]
+    pub custom: u8,
+    #[serde(default, skip_serializing_if = "nobodys")]
+    pub means: u8,
 }
 
 impl Outfit {

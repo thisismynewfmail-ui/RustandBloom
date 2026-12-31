@@ -1957,13 +1957,13 @@ impl BloomWorld {
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::new(0.0, 0.0, -flat.length().min(2.4) * (1.0 - raise)), stance: Stance::Stand, act, rate: 1.0, tgt: Some(ahead), gaze: Some(ahead * Vec3::new(1.0, 1.0, 3.0)),
                     mood: Default::default(), signs: Default::default(), talk: 0.0, hurt: [0.0; 6], shock: q.shock * 0.6, seat: 0.0, wind: Vec3::ZERO, hold: [if grip == 2 { 2 } else { 0 }, grip],
-                    arm: armed.as_ref(), view: Some(q.trig.view(Vec3::new(0.0, a.shape.h * 0.925, 0.0), flat.length())), reel: q.blow, woe: q.woe, make: q.make.as_ref(), ground: &ground,
+                    arm: armed.as_ref(), view: Some(q.trig.view(Vec3::new(0.0, a.shape.outlook(), 0.0), flat.length())), reel: q.blow, woe: q.woe, make: q.make.as_ref(), ground: &ground,
                 });
                 // nothing going on: hold what one holds where it can be seen
                 let free = q.act.is_none() && armed.is_none();
                 q.carry += (if free { 1.0 } else { 0.0 } - q.carry) * (1.0 - (-dt * if free { 9.0 } else { 26.0 }).exp());
                 if q.carry > 0.01 {
-                    let h = a.shape.h * 0.925;
+                    let h = a.shape.outlook();
                     let k = a.shape.h / 53.0;
                     let run = (flat.length() / 5.0).min(1.0);
                     let sw = (q.stride * 2.4).sin() * run * 2.0;
@@ -2000,7 +2000,7 @@ impl BloomWorld {
                         a.present(false, Vec3::new(-8.6 * k, h - (15.0 - 3.0 * run) * k, (-13.0 - sw) * k), q.carry * 0.9, 0.35);
                     }
                 }
-                out.set("eye", a.shape.h / 32.0 * 0.925);
+                out.set("eye", a.shape.outlook() / 32.0);
             }
             rig.lit(&light);
             rig.wash(crate::blaze::wash(&q.woe, q.blow.as_ref()));
@@ -2126,7 +2126,7 @@ impl BloomWorld {
             let flat = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
             let top = rig.top;
             if let Some(a) = &mut rig.anim {
-                let eye = a.shape.h / 32.0 * 0.90;
+                let eye = a.shape.outlook() / 32.0 - 0.02;
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: Some(Vec3::new(q.glance.0 * 1.6, eye + q.glance.1, -2.2)), mood: q.mood, signs: q.signs, talk: 0.0,
                     hurt: [q.hurt[0], q.hurt[1], q.hurt[2], q.hurt[3], 0.0, 0.0], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), make: q.make.as_ref(), ground: &flat,

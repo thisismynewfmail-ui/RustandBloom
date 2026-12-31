@@ -61,7 +61,7 @@ pub fn rail(a: u16, culture: u8, tier: u8, cold: f32, r: &mut Rng) -> Vec<Garmen
         .into_iter()
         .filter(|g| (a == COBBLER) == matches!(g.slot(), Slot::FeetOuter) && !matches!(g.slot(), Slot::InnerBottom))
         .map(|mut g| {
-            g.quality = 1;
+            (g.quality, g.by) = (1, culture + 1);
             g
         })
         .collect()

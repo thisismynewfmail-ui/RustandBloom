@@ -2204,7 +2204,7 @@ mod tests {
         let mut st = room();
         let id = somebody(&st, true);
         let at = Vec3::new(4.5, 64.0, 7.8);
-        st.shades.push(Shade { id, pos: at, vel: Vec3::ZERO, yaw: 0.0, eye: at + Vec3::Y * 1.5, tall: 1.65, stance: Default::default(), drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, worn: Default::default(), foe: 0, down: false, lit: 1.0, kind: Being::Person, wide: 0.27, arm: None, head: false, kept: false, made: None });
+        st.shades.push(Shade { id, pos: at, vel: Vec3::ZERO, yaw: 0.0, eye: at + Vec3::Y * 1.5, tall: 1.65, brow: 0.91, stance: Default::default(), drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, worn: Default::default(), foe: 0, down: false, lit: 1.0, kind: Being::Person, wide: 0.27, arm: None, head: false, kept: false, made: None });
         let eye = Vec3::new(4.5, 65.57, 4.3);
         // whichever way it is turned, there is air over the counter
         for way in [0, 2] {
