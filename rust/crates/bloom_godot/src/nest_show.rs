@@ -132,6 +132,8 @@ impl Sees {
 #[derive(Default)]
 pub struct NestShow {
     floor: Floor,
+    /// how many of the things that are to be seen had not been made yet, in the last picture and in this one
+    missing: (u32, u32),
     look: Option<Arc<Look>>,
     /// the clock of the nest as it is shown, seconds of its own
     now: f64,
@@ -383,6 +385,7 @@ impl NestShow {
         let sees = Sees::from(seen_from.map_or(mine.y, |p| look.room.inverse().transform_point3(p).y));
         let go = n.quick();
         let l = plan();
+        self.missing = (self.missing.1, 0);
 
         // ---- the light of the house, a few places of it in every picture
         self.floor.hall(HALL, look.room, Vec3::new(0.0, -58.0, 0.0), Vec3::new(96.0, 12.0, 112.0), 3.5);
@@ -632,12 +635,13 @@ impl NestShow {
 
     /// A model is there, and is to be seen, or it is not.
     fn put(&mut self, key: u64, make: &'static str, count: usize, look: &Look, home: &mut Gd<Node3D>, seen: bool) -> bool {
-        if !seen { self.floor.seen(key, false); return false; }
+        // (as soon as nothing is missing any more of what is to be seen from here, what lies further in is made as well: whoever comes down the stairs is not to see faces that have nothing round them yet)
+        if !seen && (self.floor.there(key) || self.missing.0 > 0) { self.floor.seen(key, false); return false; }
         let kind = Kind { make, variant: 0, house: 0, long: count as u32 };
         let (lo, hi) = (Vec3::new(-2.0, -60.0, -2.0), Vec3::new(98.0, 24.0, 114.0));
         let ok = self.floor.put_under(key, kind, look.room, Some((lo, hi)), Some(HALL), home, false);
-        if ok { self.floor.seen(key, true); }
-        ok
+        if ok { self.floor.seen(key, seen); } else if seen { self.missing.1 += 1; }
+        ok && seen
     }
     /// A row of the same thing: `f` says how each of them stands, where, and who is in it.
     fn row(&mut self, key: u64, make: &'static str, count: usize, look: &Look, f: impl Fn(&Rig, &mut Pose, usize) -> Option<(Affine3A, Option<Id>)>) {

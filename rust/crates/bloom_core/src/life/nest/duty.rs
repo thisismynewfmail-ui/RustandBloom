@@ -10,7 +10,7 @@ use super::words::Word;
 use super::{At, Caste, Nest, Works};
 use crate::anim::clip::Act;
 use crate::anim::Stance;
-use crate::civ::own::nest::numbers::{LOFT, LOW, NAVE, TABLES, TABLE_Z};
+use crate::civ::own::nest::numbers::{LOFT, LOW, NAVE, PLAYS, TABLES, TABLE_Z};
 use crate::civ::own::nest::{plan, walk, Form};
 use crate::life::live::{dir_of, yaw_of, Focus, Pace, Stay, Step};
 use crate::life::mind::{Errand, Goal};
@@ -159,7 +159,7 @@ impl Duty {
             Duty::Faces(k) => { let x = 67.2 + (k % 6) as f32 * 3.6; (Vec3::new(x, up(LOFT), 24.8), Vec3::new(x, up(LOFT) + 1.3, 23.4)) }
             Duty::Chart(k) => round(Vec3::new(18.5, up(LOFT), 75.0), 1.85, k, 6.0),
             Duty::Warm(k) => (Vec3::new(48.0 + ((k % 5) as f32 - 2.0) * 1.45, up(NAVE), 17.8 + (k / 5) as f32 * 1.5), Vec3::new(48.0, up(NAVE) + 3.4, 12.2)),
-            Duty::Play(k) => round(Vec3::new(16.4, up(LOFT), 44.6), 3.1, k, 5.0),
+            Duty::Play(k) => round(PLAYS, 3.1, k, 5.0),
             Duty::Look(k) => { let s = l.seats(Form::Shown).get(k as usize)?; let p = Vec3::from(s.translation); let f = s.transform_vector3(Vec3::NEG_Z); (p + f * 2.2, p + Vec3::Y * 1.5) }
             Duty::Stow(k) => { let q = l.store[k as usize % l.store.len()]; (q - Vec3::Z * 1.05, q + Vec3::Y * 0.5) }
             Duty::Out => { let g = super::hunt::before_the_gate(); (g, g - Vec3::Z * 12.0) }
@@ -267,9 +267,9 @@ impl Society {
         v.push((Duty::Rest, (0.60 - need.sleep).max(0.0) * 11.0 + if night { 0.0 } else { 0.25 }, "tired"));
         if let Some(d) = free(Duty::Warm, 10) { v.push((d, (0.72 - need.food).max(0.0) * 7.0, "cold")); }
         let playing = others.iter().filter(|q| matches!(q.1, Duty::Play(_))).count();
-        if let Some(d) = free(Duty::Play, 5) { v.push((d, k[7] * (0.85 - need.fun).max(0.0) * (2.6 + 1.6 * (playing.min(3)) as f32), if playing > 0 { "the others are at it" } else { "bored" })); }
+        if let Some(d) = free(Duty::Play, 5) { v.push((d, k[7] * (0.95 - need.fun).max(0.0) * (4.5 + 7.5 * (playing.min(3)) as f32), if playing > 0 { "the others are at it" } else { "bored" })); }
         let shown: Vec<u8> = (0..plan().seats(Form::Shown).len() as u8).filter(|i| n.in_seat(Form::Shown, *i as u16).is_some() && !taken(Duty::Look(*i))).collect();
-        if !shown.is_empty() { v.push((Duty::Look(*r.pick(&shown)), k[8] * (0.95 - need.fun).max(0.05) * 1.5, "one wants to look at them")); }
+        if !shown.is_empty() { v.push((Duty::Look(*r.pick(&shown)), k[8] * (0.98 - need.fun).max(0.05) * 4.0, "one wants to look at them")); }
         // (whoever stands about, or does something one can talk over; and nobody is woken for it)
         let me = Vec3::from(self.p(id).at);
         let company: Vec<(Id, f32)> = others.iter().filter(|q| matches!(q.1, Duty::Idle | Duty::Table(_) | Duty::Post(_) | Duty::Chart(_) | Duty::Book(_) | Duty::Look(_) | Duty::Warm(_))).map(|q| (q.0, 1.0 / (12.0 + me.distance(Vec3::from(self.p(q.0).at))))).collect();

@@ -417,7 +417,7 @@ fn they_play_with_one_of_them() {
         let at = mid(nest);
         let d = at.distance(was);
         assert!(d < 0.32, "{d} m at once, after {} s: {:?}", i as f32 * 0.05, nest.game);
-        assert!(at.y > game::RING.y + 0.5 && (at - game::RING).with_y(0.0).length() < 9.5, "she is at {at}");
+        assert!(at.y > crate::civ::own::nest::numbers::PLAYS.y + 0.5 && (at - crate::civ::own::nest::numbers::PLAYS).with_y(0.0).length() < 9.5, "she is at {at}");
         if let Some(g) = nest.game { if g.rests <= 0.0 { to.insert(g.next); } }
         (was, far) = (at, far + d);
     }

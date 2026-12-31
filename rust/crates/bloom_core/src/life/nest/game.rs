@@ -6,7 +6,7 @@
 //! She rolls as a wheel does and not as a ball might, with her face to the side: so whoever stands about sees it go round.
 
 use super::{At, Form, Nest};
-use crate::civ::own::nest::numbers::LOFT;
+use crate::civ::own::nest::numbers::PLAYS;
 use crate::civ::own::nest::plan;
 use crate::life::live::{dir_of, wrap, yaw_of};
 use crate::life::person::Id;
@@ -20,8 +20,7 @@ const ROUND: f32 = 0.52;
 const MIDDLE: f32 = 0.92;
 /// From that seat on they lie up there in the bins; the others lie in the cradles beside the lathe, for whoever fetches them.
 const BINS: u16 = 12;
-/// Where they stand round, and how far from the middle of that she lies before somebody's feet.
-pub const RING: Vec3 = Vec3::new(16.4, LOFT as f32 + 1.0, 44.6);
+/// How far from the middle of the ring she lies before somebody's feet.
 const NEAR: f32 = 2.15;
 
 /// A game that is going on.
@@ -51,7 +50,7 @@ pub struct Game {
 /// Before the feet of whoever has that place in the ring.
 pub fn before(k: u8) -> Vec3 {
     let a = k as f32 / 5.0 * TAU;
-    RING + Vec3::new(a.sin() * NEAR, ROUND, a.cos() * NEAR)
+    PLAYS + Vec3::new(a.sin() * NEAR, ROUND, a.cos() * NEAR)
 }
 /// Where the middle of her is in the bin, which way she looks there, and how far she leans.
 fn in_the_bin(seat: u16, who: Id, time: f64) -> Option<(Vec3, f32, f32)> {
