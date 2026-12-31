@@ -58,6 +58,8 @@ pub struct Stock {
     /// metres of cord on the reels, and stones that nobody has fetched from the hopper yet
     pub cord: f32,
     pub lodes: f32,
+    /// what has been taken off people and lies there: it goes into the fire, if somebody carries it (`toil.rs`)
+    pub husks: f32,
     /// all the stones there have ever been, and the lines that have been read
     pub stones: u32,
     pub lines: u32,
@@ -183,6 +185,7 @@ impl Nest {
         self.round = (was + d).rem_euclid(plan().long as f64);
         for w in Works::ALL { self.runs(w, dt * k, was, d, out); }
         for i in 0..self.bearers.len() { self.carries(i, dt * (0.4 + 0.6 * k.min(1.4)), out); }
+        self.toils(dt);
         self.walks_in(dt, out);
         self.walks_to_the_cages(dt);
         self.forgets(dt);
@@ -191,6 +194,7 @@ impl Nest {
         if self.next_thought <= 0.0 {
             self.next_thought = 1.6;
             self.decides(r);
+            self.sends_the_helmets(r);
         }
         self.sends();
     }
@@ -217,6 +221,8 @@ impl Nest {
         let step = dt * b.pace / (score::lasts(w) * if w.makes().is_some() || w == Works::Undo { self.sets() } else { 1.0 });
         // (with nobody at its desk it feels its way)
         let step = if self.manned >> w as u32 & 1 == 1 { step } else { step * UNMANNED };
+        // (and with nothing left to put on anybody it waits for whoever brings something)
+        let step = if b.parts < 0.05 && w.makes().is_some() && !b.back { step * super::toil::EMPTY_HANDED } else { step };
         let t = (b.t + if b.back { -step } else { step }).clamp(0.0, 1.0);
         self.benches[w as usize].t = t;
         // ---- it closes; it opens
@@ -225,13 +231,15 @@ impl Nest {
             match w {
                 Works::Count => { self.held_mut(id).read = true; self.stock.lines += 1; out.push(Hap::Read(id)); }
                 Works::Table => { self.held_mut(id).bare = true; out.push(Hap::Stripped(id)); }
-                _ => if let Some(f) = w.makes() { let now = self.time; let h = self.held_mut(id); (h.form, h.since) = (Some(f), now); self.tally.made += 1; out.push(Hap::Formed(id, f)); }
+                Works::Hang => self.benches[w as usize].parts = (b.parts - super::toil::USES * 0.5).max(0.0),
+                _ => if let Some(f) = w.makes() { let now = self.time; self.benches[w as usize].parts = (b.parts - super::toil::USES).max(0.0); let h = self.held_mut(id); (h.form, h.since) = (Some(f), now); self.tally.made += 1; out.push(Hap::Formed(id, f)); }
             }
         }
         if b.back && b.t > on && t <= on {
             let h = self.held_mut(id);
             h.last = h.form.take();
             self.tally.undone += 1;
+            self.stock.husks = (self.stock.husks + 1.0).min(60.0);
             out.push(Hap::Undone(id));
         }
         // ---- done: whoever is to come for them is called
@@ -295,6 +303,8 @@ impl Nest {
         while k < self.calls.len() {
             let c = self.calls[k];
             let Some(h) = self.held.get(&c.who) else { self.calls.remove(k); continue };
+            // (whoever goes about under a helmet is waited for until she is back where she stands)
+            if self.toil.contains_key(&c.who) { k += 1; continue }
             let crane = matches!(h.at, At::Seat(Form::Celled, _)) || matches!(c.then, Then::Seat(Form::Celled, _));
             // (whatever they are carried to has to be free, and is kept for them)
             if let Then::Bench(w) = c.then {

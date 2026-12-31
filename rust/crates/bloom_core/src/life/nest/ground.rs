@@ -58,6 +58,11 @@ fn still() -> &'static Vec<Solid> {
         v
     })
 }
+/// Whatever never moves and is in the way of somebody who stands there, in the nest's own room.
+#[cfg(test)]
+pub(super) fn in_the_way(at: Vec3) -> Option<[f32; 6]> {
+    still().iter().find(|b| at.x > b[0] - 0.12 && at.x < b[3] + 0.12 && at.z > b[2] - 0.12 && at.z < b[5] + 0.12 && at.y + 1.6 > b[1] && at.y + 0.4 < b[4]).copied()
+}
 const RING: usize = 10;
 pub fn cages() -> u16 {
     plan().seats(Form::Caged).len() as u16 / 2

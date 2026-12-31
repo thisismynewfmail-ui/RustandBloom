@@ -89,6 +89,7 @@ fn main() {
                         (bloom_mill::nest::shells::shell(q), Box::new(move |r, p| bloom_mill::nest::shells::pose(q, r, p, f("shut", 1.0), true, 0.5, f("now", 3.0), 7)))
                     }
                     "craft" => (bloom_mill::nest::craft::craft(), Box::new(move |r, p| bloom_mill::nest::craft::pose_craft(r, p, f("now", 3.0), f("open", 0.0), t, Vec3::new(0.0, 0.0, f("lean", 0.0)), 1.0))),
+                    "armful" => (C::armful(), Box::new(move |r, p| C::pose_armful(r, p, f("sort", 0.0) as usize, 0.0))),
                     "load" => (C::load(), Box::new(move |r, p| C::pose_load(r, p, f("sort", 0.0) as usize, 0.0))),
                     "stem" => (bloom_mill::nest::places::stem(15.0), Box::new(move |r, p| bloom_mill::nest::places::pose_stem(r, p, f("now", 3.0), 0.5, None))),
                     "idol" => (bloom_mill::nest::places::idol(), Box::new(move |r, p| bloom_mill::nest::places::pose_idol(r, p, t, 1.0))),

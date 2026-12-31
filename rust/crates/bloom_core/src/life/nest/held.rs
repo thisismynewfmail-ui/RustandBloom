@@ -111,6 +111,13 @@ impl Nest {
         let t = self.time + ahead as f64;
         let out = |at: Affine3A, how: Fastened, (strain, ache, hushed, damps): (f32, Ache, bool, f32)| Some(Holds { at, how, stance: Stance::Held, strain, ache, hushed, damps });
         match h.at {
+            At::Seat(Form::Helmed, _) if self.toil.contains_key(&id) => {
+                // (they walk, and only where they are is given; and where there is something to stoop for they stand and look at it)
+                let q = &self.toil[&id];
+                let (strain, ache, hushed, damps) = bears(Form::Helmed);
+                let on = if matches!(q.leg, 1 | 3) { Holds { at: Affine3A::from_rotation_translation(Quat::from_rotation_y(q.yaw), Vec3::from(q.to)), ..led(Vec3::from(q.to), Vec3::from(q.to), 1.0, 0.0) } } else { led(Vec3::from(q.from), Vec3::from(q.to), q.done / q.long.max(0.1), ahead * self.marches(q.leg == 2)) };
+                Some(Holds { strain: (strain + 0.3 * h.wear).clamp(0.0, 1.0), ache, hushed, damps, ..on })
+            }
             At::Seat(f, n) => {
                 let s = l.seats(f).get(n as usize)?;
                 let (own, how, stance) = sits_in(f, id, n, t);

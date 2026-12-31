@@ -1,7 +1,7 @@
 //! What is said in a nest, and about it: by those it has, in whatever they have been made into ([`said`]), what a language model is told who speaks for one of them ([`straits`]), and what stands on the plate beside
 //! somebody ([`plate`]).
 
-use super::{At, Form, Held, Nest, Works};
+use super::{At, Form, Nest, Works};
 use crate::life::fast::{Ache, Say, Way};
 use crate::life::person::{Id, Role, PLAYER};
 use crate::life::society::Society;
@@ -158,7 +158,12 @@ fn sat(f: Form, k: Say, by_you: bool) -> Vec<&'static str> {
 }
 
 /// In a few words what somebody is there, for the plate beside them.
-pub fn plate(n: &Nest, h: &Held) -> String {
+pub fn plate(n: &Nest, id: Id) -> String {
+    let Some(h) = n.held.get(&id) else { return String::new() };
+    if let Some(q) = n.toil.get(&id) {
+        let (what, to) = (q.what.name(), match q.what { super::Load::Parts(w) => format!("to the {}", w.name()), super::Load::Husks => "to the fire".into(), super::Load::Stones(_) => "up into the store".into() });
+        return match q.leg { 0 => format!("under a helmet, and has to fetch {what}"), 4 => "under a helmet, on the way back to where it stands her".into(), _ => format!("under a helmet, and has to carry {what} {to}") }
+    }
     match h.at {
         At::Seat(f, _) => match f {
             Form::Caged => "in a cage in the yard, and nobody has looked at her yet",

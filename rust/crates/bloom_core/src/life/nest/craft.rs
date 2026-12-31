@@ -86,6 +86,8 @@ impl Society {
         if ok.is_empty() { return Err("There is nobody there whom they would take.".into()) }
         let Some(n) = self.nest_mut(nest) else { return Err("There is no nest there.".into()) };
         if n.room() == 0 { return Err("They have no room for anybody.".into()) }
+        // (it burns stones; and if there are none it stays where it is)
+        if !asked && !n.craft.is_out() && !n.fuels() { return Err("They have not enough stones for it to burn.".into()) }
         let c = &mut n.craft;
         if asked { c.prey.extend(ok); c.asked = true; } else { c.prey = ok; }
         c.prey.dedup();

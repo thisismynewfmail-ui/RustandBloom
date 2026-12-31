@@ -122,6 +122,13 @@ impl Way {
             Way::Shut => (0.02, [8.0, 20.0], 0.10, 0.2, Some(Ask::Hush)),
         }
     }
+    /// And what that is on somebody who is held by nothing but bars, or by a cord at her neck, and stands on her own feet.
+    fn on_foot(self) -> Act {
+        match self {
+            Way::Dazed => Act::HoldHead, Way::Look => Act::LookAround, Way::Wrench => Act::Struggle, Way::Plead => Act::Beg, Way::Shout => Act::CallHelp, Way::Reason => Act::Explain, Way::Rage => Act::Stomp, Way::Limp => Act::Droop,
+            Way::Weep => Act::Cry, Way::Pray => Act::Pray, Way::Count => Act::Fidget, Way::Warn => Act::WaveOff, Way::Sing => Act::None, Way::Rest => Act::CrossArms, Way::Jest => Act::Shrug, Way::Shut => Act::HugSelf,
+        }
+    }
 }
 
 /// What is said by somebody who is held.
@@ -289,6 +296,8 @@ impl Stage {
         a.act = Act::None;
         let mut f = a.fast.take().unwrap_or_default();
         self.bears_it(a, &mut f, &seat, dt);
+        // (whatever has her hands has them, and she can do with the rest of herself what she likes; and whoever's hands are her own is seen to do something)
+        if seat.stance != Stance::Held && a.chat.is_none() && !a.busy_with_you { a.act = self.soc.nest_act(a.id).unwrap_or(if seat.damps > 0.8 { Act::None } else { f.way.on_foot() }); }
         f.seat = Some(seat);
         a.fast = Some(f);
         self.live_through(a, dt);

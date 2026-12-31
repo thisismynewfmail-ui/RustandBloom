@@ -319,6 +319,22 @@ fn put_down() -> Plan {
     for x in [40.0f32, 56.0] { idols.push((v(x, feet(NAVE), 10.0), PI)); }
     Plan { works, seats, round, long, loops, store, gems, niches, posts, idols }
 }
+/// In which bays there is a rack of parts that is never empty: which side, which bay.
+pub const RACKS: [(usize, usize); 4] = [(0, 1), (0, 3), (1, 0), (1, 4)];
+/// Where somebody stands who takes something out of one of them, and which way they look.
+pub fn rack(i: usize) -> (Vec3, f32) {
+    let (side, n) = RACKS[i % RACKS.len()];
+    let out = if side == 0 { -1.0 } else { 1.0 };
+    (Vec3::new(bay(side, n).0 - out * 2.0, NAVE as f32 + 1.0, BAY_Z[n].0 as f32 + 2.3), 0.0)
+}
+/// Where somebody stands who brings a machine something to put on people: before it, between the desk and the cradle.
+pub fn feeds(w: Works) -> (Vec3, f32) {
+    let Some(s) = plan().stand(w) else { return (Vec3::new(48.0, NAVE as f32 + 1.0, 45.0), 0.0) };
+    (s.room().transform_point3(Vec3::new(0.9, 0.0, -2.3)), s.yaw + PI)
+}
+/// And before the fire at the end of the great duct.
+pub const FIRE: (Vec3, f32) = (Vec3::new(65.4, LOW as f32 + 1.0, 54.6), PI);
+
 /// All of that, once for every nest there is.
 pub fn plan() -> &'static Plan {
     static P: OnceLock<Plan> = OnceLock::new();

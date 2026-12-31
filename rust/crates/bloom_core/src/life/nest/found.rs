@@ -61,6 +61,8 @@ impl Society {
         self.bearings.learn(id, Ken::Told);
         let now = self.clock.t;
         self.nests.push(Nest::new(id, now - since as f64 * DAY, now, &mut r));
+        // (and what their craft burns: as much as they have come by up to now)
+        if let Some(n) = self.nest_mut(id) { n.puts_by(vec![super::super::item::Stack::new(super::super::item::LODE, r.int(10, 22 + (since * 0.5).min(30.0) as i32) as u16)], &mut r); }
         // ---- who hatches
         for (caste, n) in BROOD { for _ in 0..n {
             let at = self.nest_place(id, self.somewhere_in_a_nest(caste, &mut r));

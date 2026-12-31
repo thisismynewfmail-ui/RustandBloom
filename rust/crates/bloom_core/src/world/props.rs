@@ -1406,7 +1406,7 @@ props! {
     NEST_DRUM "sweating drum" Dread(0.2), false true [30.0 42.0 30.0] 30.0 -0.4 ["nestparts"] {HUSK 0 4} goods::nest::drum;
     NEST_VALVES "nest of valves" Dread(0.2), false true [48.0 66.0 20.0] 60.0 -0.3 ["nestparts"] {HUSK 0 4} goods::nest::valves;
     NEST_REEL "reel of living cord" Dread(0.3), false true [34.4 47.6 45.2] 70.0 -0.4 ["nestparts"] {HUSK 0 4} goods::nest::reel;
-    NEST_HUSKS "heap of husks" Dread(0.5), false true [42.0 13.0 36.0] 4.0 -0.7 ["nestparts"] {HUSK 0 4} goods::nest::husks;
+    NEST_HUSKS "heap of husks" Dread(0.5), false true [50.0 12.4 38.0] 4.0 -0.7 ["nestparts"] {HUSK 0 4} goods::nest::husks;
     NEST_LAMP "bowed lamp" Light, false true [25.0 85.5 35.0] 40.0 -0.1 ["nestlamp"] {HUSK 0 4} goods::nest::lamp;
 }
 

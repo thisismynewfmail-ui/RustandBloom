@@ -293,6 +293,13 @@ impl Cast {
         let (_, q, t) = self.bone(id, B::Head)?.to_scale_rotation_translation();
         Some(Affine3A::from_rotation_translation(q, t))
     }
+    /// Between somebody's two hands, upright, and turned as they are: where whatever is that they carry with both of them.
+    pub fn lap(&self, id: Id) -> Option<Affine3A> {
+        let hands = [self.bone(id, B::HandL)?, self.bone(id, B::HandR)?].map(|m| Vec3::from(m.translation));
+        let (_, q, _) = self.bone(id, B::Chest)?.to_scale_rotation_translation();
+        let f = (q * Vec3::NEG_Z).with_y(0.0).normalize_or(Vec3::NEG_Z);
+        Some(Affine3A::from_rotation_translation(Quat::from_rotation_y((-f.x).atan2(-f.z)), (hands[0] + hands[1]) * 0.5 + f * 0.04))
+    }
     /// The mouths near by that breathe: whose, where that is, which way they look, and how far out the breath is. Neither whoever was made, nor whoever only has somebody's face on.
     pub fn mouths(&self, eye: Vec3, far: f32) -> Vec<(Id, Vec3, Vec3, f32)> {
         self.dolls.iter().filter(|(_, d)| !d.hidden && !d.now.signs.hollow && !d.now.signs.dead && d.now.make.is_none() && d.pos.distance(eye) < far).filter_map(|(id, d)| {

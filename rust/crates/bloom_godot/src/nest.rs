@@ -103,7 +103,7 @@ impl BloomWorld {
             let Some(n) = st.soc.nest(nest as u16) else { return VarArray::new() };
             n.held.iter().map(|(id, h)| {
                 let at = st.soc.nest_seat(nest as u16, *id, 0.0).map_or(glam::Vec3::ZERO, |s| s.at);
-                vdict! { "id" => *id as i64, "name" => st.soc.p(*id).name().as_str(), "is" => words::plate(n, h).as_str(), "form" => h.form.map_or("", |f| f.name()), "wear" => h.wear, "at" => conv::v3(at) }.to_variant()
+                vdict! { "id" => *id as i64, "name" => st.soc.p(*id).name().as_str(), "is" => words::plate(n, *id).as_str(), "form" => h.form.map_or("", |f| f.name()), "wear" => h.wear, "at" => conv::v3(at) }.to_variant()
             }).collect()
         }).unwrap_or_default()
     }
@@ -133,7 +133,7 @@ impl BloomWorld {
                 let p = st.soc.p(*id);
                 let from = st.soc.land.history.places.get(h.from as usize).map_or(String::new(), |p| p.name.clone());
                 let known = st.soc.p(bloom_core::life::person::PLAYER).tie(*id).is_some_and(|t| t.known > 0.1 || t.like.abs() > 0.1) || p.tie(bloom_core::life::person::PLAYER).is_some_and(|t| t.known > 0.1);
-                vdict! { "id" => *id as i64, "name" => p.name().as_str(), "is" => words::plate(n, h).as_str(), "wear" => h.wear, "from" => from.as_str(), "days" => (st.soc.clock.t - h.gone) / bloom_core::time::DAY, "out" => h.out, "kept" => h.kept,
+                vdict! { "id" => *id as i64, "name" => p.name().as_str(), "is" => words::plate(n, *id).as_str(), "wear" => h.wear, "from" => from.as_str(), "days" => (st.soc.clock.t - h.gone) / bloom_core::time::DAY, "out" => h.out, "kept" => h.kept,
                     "rail" => matches!(h.at, At::Rack(_)), "wait" => st.nest_wait(nest, *id).unwrap_or(-1.0), "loose" => h.at == At::Loose, "known" => known, "sort" => h.form.map_or("", |f| f.name()) }.to_variant()
             }).collect();
             vdict! { "nest" => nest as i64, "name" => st.soc.land.history.places[nest as usize].name.as_str(), "here" => &machine(here), "all" => &all, "dials" => &dials, "forms" => &forms, "held" => &held,

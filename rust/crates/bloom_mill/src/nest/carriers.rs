@@ -111,6 +111,60 @@ pub fn pose_load(r: &Rig, p: &mut Pose, sort: usize, sway: f32) {
     }
 }
 
+/// What somebody under a helmet has in her arms: where her hands are is nought, she looks along -z, and it lies against her. All of it is there, and one of it is shown: rings, a bell, a crown, cord, husks, a tray of stones,
+/// a flask, an empty helmet.
+pub fn armful() -> Rig {
+    let mut k = Bench::new(0xA2F1);
+    let b = &mut k;
+    let v = Vec3::new;
+    b.part("a", [0.0; 3], |k| for i in 0..4 { let y = -0.10 + i as f32 * 0.075; k.lathe([0.012 * (i as f32 * 2.1).sin(), y, -0.02], [0.0, 1.0, 0.0], &[[0.17, 0.0], [0.215, 0.012], [0.215, 0.052], [0.17, 0.064]], 12, if i % 2 == 0 { N::BRONZE } else { N::SCALES }); });
+    b.part("b", [0.0; 3], |k| {
+        k.lathe([0.0, -0.13, -0.03], [0.0, 1.0, 0.0], &[[0.17, 0.0], [0.19, 0.03], [0.16, 0.05]], 12, N::BRONZE);
+        k.lathe([0.0, -0.08, -0.03], [0.0, 1.0, 0.0], &[[0.155, 0.0], [0.165, 0.10], [0.145, 0.27], [0.085, 0.38], [0.03, 0.42]], 14, N::GLASS);
+        k.lathe([0.0, -0.06, -0.03], [0.0, 1.0, 0.0], &[[0.03, 0.0], [0.05, 0.08], [0.02, 0.16]], 7, N::AMBER);
+    });
+    b.part("c", [0.0; 3], |k| {
+        k.lathe([0.0, 0.06, -0.03], [0.0, 1.0, 0.0], &[[0.12, 0.0], [0.15, 0.02], [0.15, 0.06], [0.12, 0.08]], 12, N::CHITIN);
+        for i in 0..9 { let a = i as f32 / 9.0 * TAU; let (x, z) = (a.sin(), a.cos()); k.ringed(&[[x * 0.13, 0.08, z * 0.13 - 0.03], [x * 0.20, -0.04, z * 0.18 - 0.03], [x * 0.17, -0.20 - 0.05 * (i % 3) as f32, z * 0.15 - 0.03]], 0.018, 0.010, 0.020, 5, if i % 3 == 0 { N::HOSE } else { N::CABLE }); }
+        k.eye([0.0, 0.11, -0.18], [0.0, 0.2, -1.0], 0.030, N::BONE, N::RUNE);
+    });
+    b.part("d", [0.0; 3], |k| for i in 0..5 {
+        let (r, y, o) = (0.185 - 0.010 * (i % 2) as f32, -0.09 + 0.036 * i as f32, 0.010 * (i as f32 * 1.7).sin());
+        let ring: Vec<(Vec3, f32)> = (0..=14).map(|j| { let a = j as f32 / 14.0 * TAU; (v(a.sin() * r + o, y + 0.008 * (a * 3.0 + i as f32).sin(), a.cos() * r * 0.86 - 0.03), 0.020) }).collect();
+        k.gut(&ring, 5, if i % 2 == 0 { N::CABLE } else { N::TENDON });
+    });
+    b.part("e", [0.0; 3], |k| {
+        k.loft(&[([-0.27, -0.05, -0.03], [0.09, 0.10], 2.2), ([-0.10, -0.02, -0.03], [0.12, 0.15], 2.2), ([0.12, -0.03, -0.03], [0.11, 0.15], 2.2), ([0.28, -0.08, -0.03], [0.07, 0.09], 2.2)], [0.0, 1.0, 0.0], 8, N::FOLDS);
+        for (x, z, y) in [(-0.20f32, -0.12f32, -0.30f32), (0.06, -0.15, -0.38), (0.24, -0.06, -0.26)] { k.feeler(&[[x, -0.06, z], [x * 1.08, -0.18, z - 0.03], [x * 1.12, y, z]], 0.055, 0.020, 5, N::PALE); }
+        for i in 0..4 { let x = -0.18 + 0.12 * i as f32; k.feeler(&[[x, 0.06, 0.04], [x + 0.02, 0.13, -0.05], [x - 0.02, 0.05, -0.16]], 0.016, 0.006, 4, N::BONE); }
+    });
+    b.part("f", [0.0; 3], |k| {
+        k.cube([0.0, -0.10, -0.05], [0.50, 0.035, 0.32], N::HUSK);
+        for s in [-1.0f32, 1.0] { k.cube([s * 0.245, -0.06, -0.05], [0.025, 0.08, 0.32], N::BRONZE).draw(F::Sides, |t, d| meander(t, 5, Some(N::RUNE), d.f())); }
+        for z in [-0.205f32, 0.105] { k.cube([0.0, -0.06, z], [0.50, 0.08, 0.02], N::BRONZE); }
+        for i in 0..9 { let (x, z) = ((i % 3) as f32 * 0.145 - 0.145, (i / 3) as f32 * 0.09 - 0.14); for j in 0..3 { let t = j as f32 * 2.1 + i as f32; k.cone([x, -0.085, z], [x + t.cos() * 0.045, 0.045 - 0.02 * j as f32, z + t.sin() * 0.045], 0.026, 0.003, 5, if i % 4 == 1 { N::HOLD } else { N::RUNE }); } }
+    });
+    b.part("g", [0.0; 3], |k| {
+        k.lathe([0.0, -0.16, -0.04], [0.0, 1.0, 0.0], &[[0.06, 0.0], [0.15, 0.05], [0.17, 0.18], [0.12, 0.30], [0.05, 0.36], [0.05, 0.42]], 12, N::GLASS);
+        k.lathe([0.0, -0.14, -0.04], [0.0, 1.0, 0.0], &[[0.05, 0.0], [0.13, 0.05], [0.145, 0.14], [0.0, 0.15]], 10, N::HOLD);
+        for i in 0..5 { let a = i as f32 / 5.0 * TAU; let (x, z) = (a.sin(), a.cos()); k.feeler(&[[x * 0.07, -0.18, z * 0.07 - 0.04], [x * 0.185, 0.0, z * 0.185 - 0.04], [x * 0.075, 0.21, z * 0.075 - 0.04]], 0.016, 0.010, 4, N::BONE); }
+    });
+    b.part("h", [0.0; 3], |k| {
+        k.loft(&[([0.0, -0.09, -0.01], [0.215, 0.180], 2.3), ([0.0, -0.025, -0.035], [0.235, 0.250], 2.3), ([0.0, 0.050, -0.04], [0.205, 0.225], 2.2), ([0.0, 0.097, -0.035], [0.105, 0.120], 2.2)], [0.0, 1.0, 0.0], 12, N::CHITIN);
+        for s in [-1.0f32, 1.0] { k.feeler(&[[s * 0.100, 0.010, -0.03], [s * 0.165, 0.050, 0.01], [s * 0.175, 0.135, 0.0]], 0.020, 0.005, 5, N::BONE_RIBS); }
+        k.eye([0.0, 0.01, -0.165], [0.0, 0.1, -1.0], 0.026, N::BONE, N::GLARE);
+    });
+    Rig::of(k)
+}
+/// `sort`: which of them she has; `heaves`: how it goes up and down with her, metres.
+pub fn pose_armful(r: &Rig, p: &mut Pose, sort: usize, heaves: f32) {
+    for (i, n) in ["a", "b", "c", "d", "e", "f", "g", "h"].into_iter().enumerate() {
+        let b = r.bone(n);
+        p.grow[b as usize] = if i == sort % SORTS { Vec3::ONE } else { Vec3::ZERO };
+        if i == sort % SORTS { p.slide(b, Vec3::Y * heaves); }
+    }
+}
+
 /// The hips of a bearer's legs: which side, how far back.
 const LEGS: [(f32, f32); 6] = [(-1.0, -0.66), (1.0, -0.66), (-1.0, 0.0), (1.0, 0.0), (-1.0, 0.66), (1.0, 0.66)];
 /// Something between a stretcher and a beetle: a bed with a rim of ribs, six legs under it, and at the head end of it a thing that looks where it goes.

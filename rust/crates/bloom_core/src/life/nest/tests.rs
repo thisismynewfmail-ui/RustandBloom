@@ -165,9 +165,15 @@ fn they_find_something_to_do() {
     let mut did: std::collections::BTreeMap<String, u32> = Default::default();
     let mut by: std::collections::HashMap<Id, std::collections::BTreeSet<String>> = Default::default();
     let room = s.nest_room(n).expect("a room").inverse();
+    let (mut full, mut at_it) = (0u32, 0u32);
     for _ in 0..720 {
         let to = s.clock.t + 4.0;
         s.advance(to);
+        {
+            let q = s.nest(n).expect("n");
+            let v = q.benches.iter().enumerate().filter(|b| b.1.who.is_some() && b.1.on).map(|b| q.manned >> b.0 & 1);
+            for m in v { full += 1; at_it += m; }
+        }
         for id in &brood {
             // (whoever is out of the gate is somewhere else)
             if s.p(*id).cuckoo.as_ref().is_some_and(|c| c.out.is_some()) { *did.entry("Out".into()).or_default() += 1; continue }
@@ -183,9 +189,9 @@ fn they_find_something_to_do() {
     for k in ["Hand", "Post", "Round", "Table", "Book", "Chart", "Rest", "Warm", "Play", "Speak"] { assert!(did.get(k).copied().unwrap_or(0) > 20, "hardly anybody ever does {k}: {did:?}"); }
     // (nobody does only one thing)
     assert!(by.values().all(|v| v.len() >= 2) && by.values().map(|v| v.len()).sum::<usize>() > by.len() * 9 / 2, "{by:?}");
-    // most of the machines with somebody in them have somebody at the desk
-    let m = s.nest(n).expect("n").manned;
-    assert!(m.count_ones() >= 2, "{m:b}");
+    // machines with somebody in them mostly have somebody at the desk
+    eprintln!("{full} times somebody was in a machine, and {at_it} times somebody stood by it");
+    assert!(at_it as f32 > full as f32 * 0.35, "{at_it} of {full}");
 }
 /// The house gets to know that somebody is there who has no number, sends somebody, and forgets them again; and whoever gets out at the gate goes home to where she lived.
 #[test]
@@ -227,4 +233,60 @@ fn it_fetches_whom_it_is_sent_for() {
     for l in [Leg::Rise, Leg::Fly, Leg::Seek, Leg::Lift, Leg::Back, Leg::Land, Leg::Empty] { assert!(legs.contains(&l), "never {l:?}: {legs:?}"); }
     let h = s.nest(n).expect("n").held.get(&her).cloned().expect("she is not there");
     assert!(matches!(h.at, At::Seat(Form::Caged, _)), "{h:?}");
+}
+/// Whoever has a helmet on is walked about by it: to the racks and to the machines that have run out of something, with husks to the fire and with stones up into the store. A machine that nobody brings anything creeps; and
+/// on none of these ways is there a wall.
+#[test]
+fn whoever_has_a_helmet_on_is_walked_about() {
+    use super::toil::{self, Load};
+    let (mut s, n, _) = with_a_nest(5);
+    let mut r = Rng::new(3);
+    let nest = s.nest_mut(n).expect("there");
+    let first = plan().store.len();
+    for b in &mut nest.benches { b.parts = 0.1; }
+    nest.coffers[first].give(crate::life::item::LODE, 40);
+    let below = |n: &Nest| n.coffers.iter().skip(first).map(|b| b.count(crate::life::item::LODE)).sum::<u32>();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut far = 0.0f32;
+    let mut was: std::collections::HashMap<Id, glam::Vec3> = Default::default();
+    for _ in 0..4800 {
+        nest.step(0.25, &mut r, &mut vec![]);
+        for (id, q) in &nest.toil {
+            seen.insert((match q.what { Load::Parts(_) => "parts", Load::Husks => "husks", Load::Stones(_) => "stones" }, q.leg));
+            let at = glam::Vec3::from(nest.holds(*id, 0.0).expect("somewhere").at.translation);
+            // (she goes there: she is not put there)
+            if let Some(p) = was.insert(*id, at) { let d = p.distance(at); assert!(d < 1.2, "{} m in a quarter of a second at {at}", d); far += d; }
+        }
+        was.retain(|id, _| nest.toil.contains_key(id));
+    }
+    assert!(far > 400.0, "they have gone {far} m altogether");
+    for what in ["parts", "husks", "stones"] { assert!(seen.contains(&(what, 2)), "nobody has carried any {what}: {seen:?}"); }
+    assert!(nest.benches.iter().map(|b| b.parts).sum::<f32>() / nest.benches.len() as f32 > 0.35, "{:?}", nest.benches.iter().map(|b| b.parts).collect::<Vec<_>>());
+    assert!(nest.coffers.iter().take(first).any(|b| b.count(crate::life::item::LODE) >= 6), "no stones have come up into the store; {} lie below", below(nest));
+    // ---- if somebody gets the helmets off them, nothing is brought any more
+    let v: Vec<Id> = nest.toil.keys().copied().collect();
+    let stones = nest.stones() + nest.toil.values().map(|q| q.n as u32).sum::<u32>();
+    for id in nest.held.iter().filter(|h| h.1.form == Some(Form::Helmed)).map(|h| *h.0).collect::<Vec<_>>() { nest.held.remove(&id); }
+    nest.desk.want[Form::Helmed as usize] = 0.0;
+    nest.desk.belt = 0.0;
+    nest.step(0.25, &mut r, &mut vec![]);
+    assert!(!v.is_empty() && nest.toil.is_empty());
+    assert_eq!(nest.stones(), stones, "what they had in their arms is gone");
+    // ---- and there is a floor under every one of their ways, and nothing across it
+    let c = crate::civ::own::nest::faults::drawn(5);
+    let mut bad = vec![];
+    for (a, b) in toil::ways() {
+        let long = walk::far(a, b);
+        let steps = (long / 0.5).ceil() as i32;
+        let mut y = a.y;
+        for k in 0..=steps {
+            let q = walk::on_the_way(a, b, k as f32 / steps as f32);
+            let Some(h) = [0.0f32, 0.5, 1.0, -0.5, -1.0, -1.5].into_iter().map(|d| (y * 2.0).round() * 0.5 + d).find(|h| crate::civ::own::nest::faults::stands(&c, glam::Vec3::new(q.x, *h, q.z))) else { bad.push(format!("from {a} to {b} she comes no farther than {q}")); break };
+            y = h;
+            if let Some(s) = super::ground::in_the_way(q) { bad.push(format!("from {a} to {b} she walks into {s:?} at {q}")); break }
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(bad.is_empty(), "{} of them: {:#?}", bad.len(), &bad[..bad.len().min(12)]);
 }

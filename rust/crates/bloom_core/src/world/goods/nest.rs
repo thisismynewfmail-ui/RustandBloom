@@ -166,7 +166,7 @@ pub fn shelf(m: &mut M, s: &Look, _: f32) {
             let x = -30.0 + c as f32 * 20.0 + (s.h(k) - 0.5) * 3.0;
             match (s.h(40 + k) * 7.0) as i32 {
                 // rings, one in another
-                0 => for i in 0..3 { m.drum(x, y + i as f32 * 3.4, 3.0, 7.4 - 0.8 * i as f32, 3.0, "nest_scale", "bio_bone", W); },
+                0 => for i in 0..3 { m.drum(x, y + i as f32 * 3.0, 3.0, 7.4 - 0.8 * i as f32, 3.0, "nest_scale", "bio_bone", W); },
                 // a bell, upside down
                 1 => { m.drum(x, y, 3.0, 5.0, 2.0, "nest_scale", "nest_scale", W); m.drum(x, y + 2.0, 3.0, 7.2, 11.0, "glass", "nest_scale", hx(0xCFE8E0)); m.glow(x, y + 5.0, 3.0, 2.0, 2.4, 2.0, "crystal", hx(0xE0B040)); }
                 // a crown of cables
@@ -181,7 +181,7 @@ pub fn shelf(m: &mut M, s: &Look, _: f32) {
             }
         }
     }
-    m.glow(0.0, 74.6, -4.6, 26.0, 1.2, 1.2, "crystal", hx(0x8CE02A));
+    m.glow(0.0, 73.2, 9.6, 26.0, 1.2, 1.2, "crystal", hx(0x8CE02A));
 }
 
 /// A drum of something that is kept warm: it has a skin, and one sees that it is full.

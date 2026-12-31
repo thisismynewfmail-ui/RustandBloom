@@ -230,6 +230,16 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         "chain" => { let mut a = t(0.42); for i in 0..5 { let x = i as f32 * v(0.018, 0.05); for f in [2350.0, 3720.0, 5480.0] { a.ring(x, f * v(0.9, 1.12), v(0.010, 0.034), 0.34); } a.hiss(x, 0.012, 5200.0, 3000.0, 0.7, 0.0008, 0.30); } a.done(0.36) }
         // (something of iron, as heavy as a bar, comes to rest against something of iron)
         "clang" => { let mut a = t(1.4); for (f, d) in [(196.0f32, 0.34f32), (311.0, 0.26), (524.0, 0.20), (869.0, 0.13), (1423.0, 0.08), (2290.0, 0.04)] { a.ring(0.0, f * v(0.97, 1.03), d, 0.6); } a.hiss(0.0, 0.05, 2600.0, 500.0, 0.8, 0.0006, 1.0); a.ring(0.11, 188.0, 0.10, 0.4); a.room(0.7, 0.4); a.done(0.8) }
+        // (something small and stiff goes over, and stays over)
+        "lever" => { let mut a = t(0.4); a.hiss(0.0, 0.05, 900.0, 1500.0, 0.4, 0.02, 0.35); a.ring(0.05, v(420.0, 470.0), 0.05, 0.6); a.ring(0.055, v(1180.0, 1290.0), 0.025, 0.4); a.hiss(0.05, 0.02, 3200.0, 1200.0, 0.8, 0.0006, 0.8); a.done(0.7) }
+        // (bars, as many as a hand has fingers, one after the other, into stone)
+        "gate" => { let mut a = t(1.6); a.hiss(0.0, 0.5, 300.0, 900.0, 0.5, 0.10, 0.4); for i in 0..5 { let x = 0.40 + i as f32 * v(0.035, 0.06); a.ring(x, v(88.0, 104.0), 0.16, 0.8); a.ring(x, v(410.0, 520.0), 0.05, 0.4); a.hiss(x, 0.05, 1500.0, 260.0, 0.9, 0.0006, 0.6); } a.room(0.6, 0.35); a.done(0.85) }
+        // (something is no longer where it was, and the air closes behind it)
+        "whoosh" => { let mut a = t(0.7); a.hiss(0.0, 0.26, 260.0, 2400.0, 0.6, 0.20, 0.8); a.hiss(0.22, 0.34, 1900.0, 180.0, 0.6, 0.02, 0.6); a.done(0.6) }
+        // (two notes that do not belong together, a long way down, and something that listens)
+        "omen" => { let mut a = t(2.6); for (i, f) in [55.0f32, 58.3, 82.4, 116.5].into_iter().enumerate() { a.slide(0.10 * i as f32, 2.1, f, f * 0.985, 0.25, 0.7, 0.5 - 0.07 * i as f32); } a.hiss(0.2, 1.9, 240.0, 700.0, 0.35, 0.9, 0.22); a.ring(0.9, 932.0, 0.7, 0.05); a.room(1.4, 0.5); a.done(0.6) }
+        // (a lever goes over, and something behind the plate falls into its place)
+        "clunk" => { let mut a = t(0.55); for (f, d) in [(118.0f32, 0.09f32), (183.0, 0.07), (342.0, 0.05), (611.0, 0.03)] { a.ring(0.0, f * v(0.96, 1.04), d, 0.7); } a.hiss(0.0, 0.04, 1800.0, 300.0, 0.9, 0.0006, 0.9); a.ring(0.055, v(760.0, 880.0), 0.02, 0.25); a.done(0.8) }
         "chain_taut" => { let mut a = t(0.8); for i in 0..4 { a.ring(i as f32 * 0.016, v(2600.0, 4800.0), 0.014, 0.35); } for (f, d) in [(610.0, 0.10), (1040.0, 0.13), (1730.0, 0.09), (2880.0, 0.06)] { a.ring(0.07, f * v(0.96, 1.05), d, 0.55); } a.hiss(0.07, 0.05, 3600.0, 900.0, 0.8, 0.0008, 0.8); a.slide(0.10, 0.22, 330.0, v(380.0, 430.0), 0.8, 0.03, 0.10); a.done(0.62) }
         // the ratchet, and then the lock
         "collar" => { let mut a = t(0.95); for i in 0..5 { let x = i as f32 * 0.052; a.ring(x, v(1500.0, 1750.0), 0.010, 0.55); a.hiss(x, 0.010, 4200.0, 2500.0, 0.8, 0.0006, 0.45); } for (f, d) in [(286.0, 0.13), (742.0, 0.11), (1265.0, 0.08), (2110.0, 0.05)] { a.ring(0.34, f * v(0.98, 1.03), d, 0.7); } a.hiss(0.34, 0.04, 2600.0, 700.0, 0.8, 0.0008, 0.9); a.ring(0.55, 940.0, 0.016, 0.6); a.done(0.66) }
@@ -597,9 +607,8 @@ mod tests {
             // (whole names of what belongs to weapons, wherever they stand)
             asked.extend(quoted(&t).filter(|n| (n.starts_with("arm.") || n.starts_with("cry.")) && !n.contains('%') && !n.ends_with('.')).map(|n| (n.to_string(), p.clone())));
         }
-        for (n, p) in &asked {
-            assert!(known(n), "{} asks for \"{n}\"", p.display());
-        }
+        let none: std::collections::BTreeSet<String> = asked.iter().filter(|(n, _)| !known(n)).map(|(n, p)| format!("{} asks for \"{n}\"", p.file_name().unwrap_or_default().to_string_lossy())).collect();
+        assert!(none.is_empty(), "{none:#?}");
         assert!(asked.len() > 60 && ["arm.dry", "arm.drop", "arm.unsheathe", "arm.touch", "arm.magin", "arm.heave"].iter().all(|n| asked.contains_key(*n)), "found only {}: {:?}", asked.len(), asked.keys());
     }
 

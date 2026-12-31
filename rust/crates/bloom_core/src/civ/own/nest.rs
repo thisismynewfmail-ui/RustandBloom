@@ -390,7 +390,8 @@ fn furnish(d: &mut Draw) {
         for i in 0..5 {
             // along the wall that nobody walks by, close together; and a few across from there
             let at = x - out * 8.6 + out * i as f32 * 3.3;
-            let k = kinds[(d.h(side as i32 * 9 + n as i32, i, 77) * 8.0) as usize % 8];
+            // (four of the racks are always there: that is where whoever goes about under a helmet gets things from)
+            let k = if i == 2 && RACKS.contains(&(side, n)) { p::NEST_SHELF } else { kinds[(d.h(side as i32 * 9 + n as i32, i, 77) * 8.0) as usize % 8] };
             if side == 0 && n == 0 && i > 3 || side == 1 && matches!(n, 0 | 1 | 3) && i > 3 { continue }
             d.k.prop(k, at, up, a as f32 + 0.62, 2.0);
             if i % 2 == 1 && !(side == 1 && n == 3) && !(side == 0 && n == 4) { let k = [p::NEST_VALVES, p::NEST_DRUM, p::NEST_HUSKS][(d.h(n as i32, i, 78 + side as i32) * 3.0) as usize % 3]; d.k.prop(k, at - out * 1.4, up, b as f32 + 0.45, 0.0); }

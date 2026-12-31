@@ -35,6 +35,7 @@ const BELT: u64 = 7;
 const BINS: u64 = 8;
 const LOOPS: u64 = 520;
 const LOADS: u64 = 524;
+const ARMFULS: u64 = 528;
 const CRAFT: u64 = 512;
 const BEARER: u64 = 16;
 const BENCH: u64 = 64;
@@ -91,6 +92,7 @@ pub fn model(k: &Kind) -> Option<Cooked> {
     let (rig, copies) = match k.make {
         "nest.rack" => (carriers::rack(), n),
         "nest.load" => (carriers::load(), n),
+        "nest.armful" => (carriers::armful(), n),
         "nest.loop0" => single(carriers::rail(&l.loops[0].0, &|p| if p.y > -24.5 { 1.3 } else { 1.45 })),
         "nest.loop1" => single(carriers::rail(&l.loops[1].0, &|p| if p.y > -24.5 { 1.3 } else { 1.45 })),
         "nest.rail" => single(carriers::rail(&l.round, &|p| if p.y > -24.5 { 2.45 } else { 1.45 })),
@@ -400,6 +402,19 @@ impl NestShow {
                     Some((Affine3A::from_rotation_translation(Quat::from_rotation_y((-flat.z).atan2(flat.x)), at), None))
                 });
             }
+        }
+
+        // ---- what whoever goes about under a helmet has in her arms
+        let arms: Vec<(Id, usize)> = n.toil.iter().filter(|q| q.1.laden()).map(|q| (*q.0, q.1.what.sort())).collect();
+        let count = l.seats(Form::Helmed).len();
+        if self.put(ARMFULS, "nest.armful", count, &look, &mut home, !arms.is_empty()) {
+            self.row(ARMFULS, "nest.armful", count, &look, |r, p, i| {
+                let (id, sort) = *arms.get(i)?;
+                carriers::pose_armful(r, p, sort, 0.0);
+                // (where her hands really are, if she is there; and about there, if she is only a figure in a picture)
+                let at = match cast.lap(id) { Some(m) if look.live.contains(&id) => look.room.inverse() * m, _ => n.holds(id, ahead)?.at * Affine3A::from_translation(Vec3::new(0.0, 1.06, -0.30)) };
+                Some((at, Some(id)))
+            });
         }
 
         // ---- the machines
