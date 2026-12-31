@@ -1,8 +1,10 @@
 extends RefCounted
 ## The part of the self-test (`drill.gd`) about whoever was born, close to: do they stand where they look out of, is a touch felt where it lands, and what becomes of them when they are hurt. An
 ## eye that is shot is gone, and they are hurt there and nowhere else; an arm that is cut off falls down beside them and stays there; whoever has lost a leg goes on without it, on the ground.
-##   godot --headless --path godot -- play drill=wounds seed=5 culture=0
-## In a window, `drill=wounds_album out=/tmp/album` takes a picture of each of those (`who=3` of the people of that number, `male`).
+## And `drill=hole`: whoever wants to get to one gets there through a hole that is one block high, on the ground or a block up, on all fours, and stands up behind it.
+##   godot --headless --path godot -- play drill=wounds,hole seed=5 culture=0
+## In a window, `drill=wounds_album out=/tmp/album` takes a picture of each of those (`who=3` of the people of that number, `male`), and `drill=hole_album` of the way through (with
+## `--fixed-fps 20`: then the world goes on by hand, a step with every picture, however long that takes to draw).
 
 var d: Node  # `drill.gd`
 var game: Node
@@ -14,7 +16,8 @@ func _init(drill: Node) -> void:
 
 
 func parts() -> Array[Callable]:
-	return [_wounds] + ([_wounds_album] if String(game.args.get("drill", "")).contains("wounds_album") else [] as Array[Callable])
+	var asked := String(game.args.get("drill", ""))
+	return [_wounds, _hole] + ([_wounds_album] if asked.contains("wounds_album") else [] as Array[Callable]) + ([_hole_album] if asked.contains("hole_album") else [] as Array[Callable])
 
 
 ## Somebody grown who was not there before, some steps ahead under the open sky; and they are drawn.
@@ -121,4 +124,98 @@ func _wounds_album() -> void:
 		w.garden(true)
 		w.tweak(id, "kill", 1.0)
 	w.garden(false)
+	game.hud.visible = true
+
+
+## A long room of stone up in the air, with a wall across the middle of it, two blocks thick, and one opening in that, one block high and `up` blocks over the floor. Where one stands in it, on this side.
+func _room(up: int) -> Vector3i:
+	var w: BloomWorld = game.world
+	var at := Vector3i(w.player_spot().floor()) + Vector3i(0, 26, 0)
+	w.fill(at + Vector3i(-4, -1, -9), at + Vector3i(4, 5, 9), "stone")
+	w.fill(at + Vector3i(-3, 0, -8), at + Vector3i(3, 5, 8), "air")
+	w.fill(at + Vector3i(-3, 0, 0), at + Vector3i(3, 5, 1), "stone")
+	w.fill(at + Vector3i(0, up, 0), at + Vector3i(0, up, 1), "air")
+	return at
+
+
+## Somebody on the far side, who is to come to where one is.
+func _behind(at: Vector3i, o := {}) -> int:
+	var w: BloomWorld = game.world
+	w.player_at(Vector3(at) + Vector3(0.5, 0.1, -5.5))
+	await d._wait(1.0)
+	var way := {"culture": int(game.args.get("who", "0")), "male": game.args.has("male"), "age": 27.0}
+	way.merge(o, true)
+	var id: int = w.conjure(way, Vector3(at) + Vector3(0.5, 0.0, 6.5))
+	await d._until(func(): return w.head_of(id) != Vector3.ZERO, 40.0)
+	await d._wait(0.5)
+	return id
+
+
+func _hole() -> void:
+	var w: BloomWorld = game.world
+	await d._outside()
+	for up in [0, 1]:
+		var at := _room(up)
+		var id := await _behind(at, {"male": up == 1})
+		var tall: float = w.head_of(id).y - w.feet_of(id).y
+		w.order(id, "follow")
+		var low := 0
+		var worst := 9.0
+		var t := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t < 30000 and w.feet_of(id).z > at.z - 1.5:
+			var z: float = w.feet_of(id).z - at.z
+			if z > 0.3 and z < 1.7:
+				low += int(w.inner(id).get("stance", "") == "Crawl")
+				# (the crown of their head, and what is over it)
+				worst = minf(worst, at.y + up + 1.0 - w.head_of(id).y)
+			await d._wait(0.05)
+		var there: Vector3 = w.feet_of(id) - Vector3(at)
+		d._check("somebody of %.2f m comes through a hole one block high%s (%s)" % [tall, ", a block up in the wall" if up else "", there.snapped(Vector3.ONE * 0.1)], there.z < -1.0)
+		d._check("on all fours, and with their head under the top of it (%.2f m to spare)" % worst, low > 3 and worst > -0.05)
+		d._check("and stands up behind it", await d._until(func(): return w.inner(id).get("stance", "") == "Stand", 4.0))
+		w.tweak(id, "kill", 1.0)
+	await d._outside()
+
+
+func _hole_album() -> void:
+	var w: BloomWorld = game.world
+	var out: String = game.args.get("out", "user://photos")
+	await d._outside()
+	w.set_time(11.0, 0.35)
+	w.pin_weather({"cloud": 0.1, "temp": 18.0})
+	game.hud.visible = false
+	for up in [0, 1]:
+		var at := _room(up)
+		# (cut open on one side, for whoever looks on)
+		w.fill(at + Vector3i(4, 0, -8), at + Vector3i(4, 5, 8), "air")
+		w.fill(at + Vector3i(-3, 5, -8), at + Vector3i(4, 5, 8), "air")
+		w.fill(at + Vector3i(1, 0, 0), at + Vector3i(3, 5, 1), "air")
+		w.fill(at + Vector3i(1, 0, -8), at + Vector3i(4, 0, 8), "air")
+		w.fill(at + Vector3i(1, -1, -8), at + Vector3i(4, -1, 8), "air")
+		var id := await _behind(at, {})
+		var eye := Camera3D.new()
+		game.add_child(eye)
+		eye.fov = 50.0
+		eye.global_position = Vector3(at) + Vector3(4.6, 1.5, 1.6)
+		eye.look_at(Vector3(at) + Vector3(0.5, 0.7 + 0.5 * up, 1.4))
+		eye.current = true
+		w.live(false, 1.0)
+		for i in 10:
+			await game.get_tree().process_frame
+		w.order(id, "follow")
+		var n := 0
+		for i in 400:
+			w.live_on(0.05)
+			await game.get_tree().process_frame
+			var z: float = w.feet_of(id).z - at.z
+			if z < -1.8:
+				break
+			if z < 3.6 and i % 3 == 0:
+				await RenderingServer.frame_post_draw
+				game.get_viewport().get_texture().get_image().save_png("%s/hole%d_%02d.png" % [out, up, n])
+				n += 1
+		w.live(true, 1.0)
+		eye.queue_free()
+		game.player.cam.current = true
+		w.tweak(id, "kill", 1.0)
 	game.hud.visible = true

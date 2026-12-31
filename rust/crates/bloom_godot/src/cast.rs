@@ -1078,7 +1078,9 @@ impl Cast {
             if d.beat % if still { every * 6 } else if dist < 12.0 { 2 } else { 6 } == 0 || d.age < 8 || *id == self.sitter {
                 // (whoever is in a machine may stand on their head there)
                 let chest = rig.anim.as_ref().filter(|_| mill.is_some()).map(|a| node.transform_point3(a.frames.pos(B::Chest) / 32.0));
-                let mid = if let Some(c) = chest { c } else if lie.is_some() { pos + Vec3::Y * 0.2 } else { pos + Vec3::Y * (d.now.tall * 0.62).clamp(if d.now.make.is_some() { 0.2 } else { 0.4 }, 1.3) };
+                // (whoever was born and is bent double, or on all fours in a hole, has their chest lower down: what is over them there is stone, and as dark as that)
+                let up = match d.now.stance { _ if d.now.make.is_some() => 0.62, Stance::Crawl | Stance::Down => 0.25, Stance::Crouch => 0.42, _ => 0.62 };
+                let mid = if let Some(c) = chest { c } else if lie.is_some() { pos + Vec3::Y * 0.2 } else { pos + Vec3::Y * (d.now.tall * up).clamp(if d.now.make.is_some() { 0.2 } else { 0.4 }, 1.3) };
                 fine("people: light", || d.lit.feel(&mut cell.borrow_mut(), mid, std::mem::take(&mut d.stale), &self.air));
                 // whoever sits for the small window is seen, even at the bottom of a mine
                 let mut l = d.lit;
