@@ -4,7 +4,9 @@ A first-person immersive sim for adults, set in a world that was planted. Nine p
 different times share one map, with six centuries of history behind them. Everybody in it
 lives a whole life whether you are watching or not. Something is farming them.
 
-**18+.** Horror, violence and gore.
+A first-person medically accurate 18+ adult voxel world sim where every person is simulated: body, nervous system, genome, mind, relationships, job, home and history. Towns are born, trade, build and grow on their own — near you in full detail, far away in background processes — in a dark, mechanical world with centuries of generated history and realistic biological and social topics and explicit mechanics. **For adults (18+).** The people in the world live, feel and remember, and it contains violence, injury and death; captivity and restraint; and psychological distress. It is for adults, and adult content - including sexual content - is part of it.
+
+**18+.** Horror, erotic scenarios, sexualized androids, violence and gore.
 
 ![A town at dusk](docs/img/town.jpg)
 
