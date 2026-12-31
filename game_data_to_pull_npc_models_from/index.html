@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rust &amp; Bloom</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/android.css">
+<link rel="stylesheet" href="css/desk.css">
+<script type="importmap">{"imports": {"three": "./lib/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="ui">
+  <div id="boot" class="screen center">
+    <svg class="boot-emblem" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="ru" x1=".35" y1="0" x2=".65" y2="1"><stop offset="0" stop-color="#f0b488"/><stop offset=".4" stop-color="#b5663a"/><stop offset="1" stop-color="#57280f"/></linearGradient><linearGradient id="dk" x1=".35" y1="0" x2=".65" y2="1"><stop offset="0" stop-color="#73768a"/><stop offset=".4" stop-color="#383a42"/><stop offset="1" stop-color="#16171b"/></linearGradient><linearGradient id="mt" x1=".35" y1="0" x2=".65" y2="1"><stop offset="0" stop-color="#a8ffe8"/><stop offset=".4" stop-color="#01febd"/><stop offset="1" stop-color="#00a07a"/></linearGradient><linearGradient id="am" x1=".35" y1="0" x2=".65" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".4" stop-color="#ffb43c"/><stop offset="1" stop-color="#b9590e"/></linearGradient></defs><path d="M10.5 2.21L10.84 0.36L13.16 0.36L13.5 2.21L15.6 2.78L16.81 1.34L18.83 2.5L18.19 4.27L19.73 5.81L21.5 5.17L22.66 7.19L21.22 8.4L21.79 10.5L23.64 10.84L23.64 13.16L21.79 13.5L21.22 15.6L22.66 16.81L21.5 18.83L19.73 18.19L18.19 19.73L18.83 21.5L16.81 22.66L15.6 21.22L13.5 21.79L13.16 23.64L10.84 23.64L10.5 21.79L8.4 21.22L7.19 22.66L5.17 21.5L5.81 19.73L4.27 18.19L2.5 18.83L1.34 16.81L2.78 15.6L2.21 13.5L0.36 13.16L0.36 10.84L2.21 10.5L2.78 8.4L1.34 7.19L2.5 5.17L4.27 5.81L5.81 4.27L5.17 2.5L7.19 1.34L8.4 2.78Z" fill="url(#ru)" fill-rule="evenodd" stroke="#00120c" stroke-width="1" stroke-linejoin="miter" stroke-miterlimit="3"/><path d="M20.31 15.44L15.44 20.31L8.56 20.31L3.69 15.44L3.69 8.56L8.56 3.69L15.44 3.69L20.31 8.56Z" fill="url(#dk)" fill-rule="evenodd" stroke="#00120c" stroke-width="0.9" stroke-linejoin="miter" stroke-miterlimit="3"/><g transform="rotate(0 12 12)"><path d="M12 10.6 9.4 7.8 10 4.8 12 3.4l2 1.4.6 3z" fill="url(#mt)" fill-rule="evenodd" stroke="#00120c" stroke-width="0.8" stroke-linejoin="miter" stroke-miterlimit="3"/></g><g transform="rotate(72 12 12)"><path d="M12 10.6 9.4 7.8 10 4.8 12 3.4l2 1.4.6 3z" fill="url(#mt)" fill-rule="evenodd" stroke="#00120c" stroke-width="0.8" stroke-linejoin="miter" stroke-miterlimit="3"/></g><g transform="rotate(144 12 12)"><path d="M12 10.6 9.4 7.8 10 4.8 12 3.4l2 1.4.6 3z" fill="url(#mt)" fill-rule="evenodd" stroke="#00120c" stroke-width="0.8" stroke-linejoin="miter" stroke-miterlimit="3"/></g><g transform="rotate(216 12 12)"><path d="M12 10.6 9.4 7.8 10 4.8 12 3.4l2 1.4.6 3z" fill="url(#mt)" fill-rule="evenodd" stroke="#00120c" stroke-width="0.8" stroke-linejoin="miter" stroke-miterlimit="3"/></g><g transform="rotate(288 12 12)"><path d="M12 10.6 9.4 7.8 10 4.8 12 3.4l2 1.4.6 3z" fill="url(#mt)" fill-rule="evenodd" stroke="#00120c" stroke-width="0.8" stroke-linejoin="miter" stroke-miterlimit="3"/></g><path d="M14.49 13.03L13.03 14.49L10.97 14.49L9.51 13.03L9.51 10.97L10.97 9.51L13.03 9.51L14.49 10.97Z" fill="url(#am)" fill-rule="evenodd" stroke="#00120c" stroke-width="0.8" stroke-linejoin="miter" stroke-miterlimit="3"/></svg>
+    <div class="term">
+      <div class="boot-title">&gt; RUST<span class="amp">&amp;</span>BLOOM</div>
+    </div>
+    <div class="term">
+      <div class="boot-sub">Sentient World &middot; initialising machinery...</div>
+      <div class="bar"><div id="boot-bar"></div></div>
+      <div id="boot-msg"></div>
+    </div>
+  </div>
+</div>
+<noscript>This game needs JavaScript and WebGL2.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
