@@ -54,8 +54,7 @@ impl Stage {
         let fed = own || e.is_some_and(|e| matches!(e.goal, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Visit | Goal::Court));
         let dark = !(7.0..19.0).contains(&self.soc.clock.hour());
         let mut v: Vec<(f32, Prop)> = vec![];
-        let hatched = q.hatched();
-        for x in self.about(a.pos, r, 3.2, |x| x.fill > AWAY && x.kind != p::BLOSSOM && ok(x.def().what) && (adult || !props::grown(x.kind)) && (hatched || !props::of_a_nest(x.kind))) {
+        for x in self.about(a.pos, r, 3.2, |x| x.fill > AWAY && x.kind != p::BLOSSOM && ok(x.def().what) && (adult || !props::grown(x.kind))) {
             let (d, u) = (x.def(), x.def().what);
             let ready = match u {
                 // (it is lit by whoever is in it, and by nobody else)

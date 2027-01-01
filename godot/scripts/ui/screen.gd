@@ -475,7 +475,7 @@ func _grab(b: Variant, i: int, send: Variant, half: bool) -> void:
 		if not s is Dictionary:
 			return
 		if Input.is_key_pressed(KEY_SHIFT) and send != null:
-			world.send_item(b, i, send)
+			_pass_thing(b, i, send)
 			game.sound("pop", 0.5)
 			stale()
 			return
@@ -483,7 +483,7 @@ func _grab(b: Variant, i: int, send: Variant, half: bool) -> void:
 		game.sound("tick", 0.4)
 		return
 	var n: int = 1 if half else held["n"]
-	if world.move_item(held["box"], held["i"], b, i, n):
+	if _shift_thing(held["box"], held["i"], b, i, n):
 		game.sound("tick", 0.5)
 		held["n"] -= n
 		if held["n"] <= 0:
@@ -491,6 +491,15 @@ func _grab(b: Variant, i: int, send: Variant, half: bool) -> void:
 	else:
 		held = {}
 	stale()
+
+
+## How a thing gets from one place to another, and how a stack is sent across. (F6 does both from above: nobody is robbed by it.)
+func _shift_thing(from: Variant, i: int, to: Variant, j: int, n: int) -> bool:
+	return world.move_item(from, i, to, j, n)
+
+
+func _pass_thing(b: Variant, i: int, to: Variant) -> void:
+	world.send_item(b, i, to)
 
 
 func _gui_input(e: InputEvent) -> void:

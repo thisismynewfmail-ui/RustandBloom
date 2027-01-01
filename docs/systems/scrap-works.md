@@ -26,7 +26,7 @@ Four things hold everywhere, and most of what is odd about the code follows from
   to a great house, and everywhere else it is on short time.
 
 It is grim, and it is meant to be. It is lewd: undressed for anybody to look at, nobody in it is under age, and nobody who
-is under age gets past the door, to look, to fetch somebody or with a note (`is_let_in`).
+is under age gets past the door, to look, to fetch somebody or with a note (`is_let_in`). These are robots so go ALL OUT as the scrapworks owners are sadistic robophiles.
 
 ## The two houses
 

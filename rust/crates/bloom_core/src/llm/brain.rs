@@ -611,7 +611,7 @@ impl Stage {
         };
         let (x, y) = (s.p(a).given.clone(), s.p(b).given.clone());
         let minor = !s.p(a).adult(&s.clock) || !s.p(b).adult(&s.clock);
-        let sys = format!("You write down what two people say to one another when they stop to talk. {}\n\n{}{}\n{}{}\n\nWrite four to eight short lines, each as NAME: words. Real talk: particular, a little sideways, about their own lives, their town, their troubles or each other. No narration. {}Finish with one line, AFTER: warmer, cooler or same.", prompt::scene(self, a), brief(a, b), more[0], brief(b, a), more[1], if minor { "One of them is a child: nothing unsuitable. " } else { "Nothing explicit. " });
+        let sys = format!("You write down what two people say to one another when they stop to talk. {}\n\n{}\n{}\n\nWrite four to eight short lines, each as NAME: words. Real talk: particular, a little sideways, about their own lives, their town, their troubles or each other. No narration. {}Finish with one line, AFTER: warmer, cooler or same.", prompt::scene(self, a), brief(a, b), brief(b, a), if minor { "One of them is a child: nothing unsuitable. " } else { "Nothing explicit. " });
         vec![Turn::new(Who::System, sys), Turn::new(Who::User, format!("{x} and {y} stop to talk. {x} speaks first."))]
     }
 
