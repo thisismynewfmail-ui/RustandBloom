@@ -5,6 +5,7 @@
 //! nest in the next, because the walls of it, the roof of it and the letters it is drawn with are theirs (`tongue`).
 
 use super::gene::Of;
+use super::roof::{Form, Spot};
 use super::wall::*;
 use super::{tongue_of, Build};
 use crate::civ::arch::*;
@@ -48,6 +49,11 @@ const WARES: &[(u16, &[&str])] = &[
     (WEAVER, &["bale", "tailor"]), (WINERY, &["strong"]), (BREWERY, &["strong"]),
 ];
 
+/// Glass, with a rib of iron in every fourth course.
+fn ribbed(m: Id, x: i32, _: i32, z: i32, s: &Spot) -> Id {
+    if (x + z * 7).rem_euclid(4) == 0 && s.ridge > 0.6 { IRON } else { m }
+}
+
 impl Build<'_> {
     /// What kind of a tower there is, if there is to be one.
     fn tower_of(&self) -> Option<(i32, i32, Crow)> {
@@ -78,6 +84,35 @@ impl Build<'_> {
         self.sh.wings.push(Wing { from: 0, ..Wing::new(q.0, q.1, q.2, q.3, n + up, Roof::None) });
         tongue_of(self.k.o.culture).cap(self, q, n + up);
         self.crow = Some((q, n + up - 1, top));
+    }
+
+    /// A house of glass: a foot of brick, ribs of iron, and a vault.
+    pub fn glass_house(&mut self) {
+        let old = !matches!(self.k.o.culture, METRO | KURO);
+        let m = &mut self.m;
+        (m.wall, m.upper, m.roof, m.gable, m.ridge, m.verge) = (GLASS, GLASS, GLASS, GLASS, if old { IRON } else { STEEL_DARK }, if old { IRON } else { STEEL_DARK });
+        (m.cornice, m.frame, m.bond) = (m.ridge, m.ridge, ribbed);
+        self.levels(1, 0, 4, 3);
+        let q = self.body;
+        self.wing(q, 0, 1);
+        let along = q.2 - q.0 > q.3 - q.1;
+        self.top(Form::Barrel(1.0), q, 1, along, 0.0);
+    }
+    pub fn glass_walls(&mut self) {
+        let m = self.m;
+        for q in self.faces(0) {
+            for u in 0..q.len {
+                self.wall(&q, u, q.lo + 1, m.base);
+                if u % 3 == 0 || u == q.len - 1 {
+                    for y in q.lo + 2..q.hi { self.wall(&q, u, y, m.frame); }
+                }
+            }
+            if q.front {
+                let d = q.mid();
+                for y in q.lo + 1..q.hi { for u in d - 1..=d + 1 { self.wall(&q, u, y, if u == d && y < q.lo + 4 { pane(GLASS) } else { m.frame }); } }
+                self.door(&q, d, m.door);
+            }
+        }
     }
 
     /// What is on top of a tower, once its walls are drawn.

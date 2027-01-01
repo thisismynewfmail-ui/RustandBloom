@@ -86,11 +86,13 @@ pub struct Shell {
     /// a painted board over an otherwise ordinary door
     pub board: bool,
     pub arch: u16,
+    /// what a window is bricked up with if a stove has to stand before it: nobody did that in houses from before (`guild`)
+    pub mend: Option<Id>,
 }
 
 impl Shell {
     pub fn new(st: Style, wings: Vec<Wing>, ys: Vec<i32>, front: Front) -> Shell {
-        Shell { st, wings, ys, attached: [false; 4], front, lined: true, sealed: false, doors: vec![], special_glass: None, back_door: true, board: false, arch: 0 }
+        Shell { st, wings, ys, attached: [false; 4], front, lined: true, sealed: false, doors: vec![], special_glass: None, back_door: true, board: false, arch: 0, mend: None }
     }
     pub fn storeys(&self) -> i32 {
         self.ys.len() as i32 - 1
