@@ -61,6 +61,10 @@ plaster by now (the paintings for that are in `world/tex/soot.rs`); and last of 
 reason. Where spines and ribs have come through is worked out in `civ/own/mill/growth.rs`. What only stands there, a desk before every station, the frames with the pegs, the
 shelves, is ordinary furniture (`world/goods/mill.rs`).
 
+**What the town has put over it.** In a world where [houses have designs](designs-of-houses.md), the works in an ordinary town is clad on the outside as the street is: brick and
+stone in Meridian, panels and a strip of light in Kurogane (`civ/own/mill/clad.rs`). It is a sheet against the wall and no more. Not a rack, a bench or a door is anywhere else for it, and a
+test holds it to that. The two great ones are never clad.
+
 **Where everything is** is asked of one function, `layout` in `civ/own/mill/course.rs`: each machine in its bay, and for each way its course through the building. The simulation
 reckons with the length of those, the picture draws them, the house cuts its holes for them. The rail and the rings of cups are drawn with a ruler (`civ/own/mill/rails.rs`);
 everything else was laid once by something that knows how to find its way through a full building (`bloom_mill/src/lay.rs`) and is written down in `civ/own/mill/courses.txt`.

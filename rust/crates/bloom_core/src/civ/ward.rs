@@ -585,7 +585,7 @@ mod tests {
     /// walls and not in the air.
     #[test]
     fn everything_has_a_name() {
-        let map = Arc::new(Map::generate(5));
+        let map = Arc::new(Map::to_try(5));
         let h = History::write(&map);
         let land = Land::settle(map, h, &|_, _| {});
         let (mut hung, mut bare) = (0, 0);

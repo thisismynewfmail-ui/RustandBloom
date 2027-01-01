@@ -115,7 +115,6 @@ fn rathaus(k: &mut Work) {
         let (x, y) = (middle(t).0, b.level(7) + 1);
         b.k.dial((x, y, t.1 - 1), N, 4, BLACK_MARBLE, BRASS, CONCRETE_WHITE);
         b.k.hands(v(x as f32 + 0.5, y as f32 + 0.5, t.1 as f32 - 1.4), N, 3, BRASS);
-        b.bells(middle(t), b.level(9) - 2, 1);
         b.great_lamp(middle(l.of('H')), b.level(4) - 8, 5, 8);
     });
 }
@@ -252,7 +251,7 @@ const BRAU_G: Grand = Grand {
 };
 fn brauhaus(k: &mut Work) {
     raise(k, &BRAU_G, &|b, l| {
-        for q in l.each('B') { let (x, z) = middle(q); b.vat((x, z), b.level(0) + 1, 4, COPPER, WATER); }
+        for q in l.each('B') { let (x, z) = middle(q); b.vat((x, z), b.level(0) + 1, 3, COPPER, WATER); }
         for q in l.each('H') { let (x, z) = middle(q); b.great_lamp((x, z), b.level(3) - 6, 4, 6); }
     });
 }

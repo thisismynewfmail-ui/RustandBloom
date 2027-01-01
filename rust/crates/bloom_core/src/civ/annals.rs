@@ -433,7 +433,8 @@ fn tie(h: &History, t: &mut Teller, p: &Settlement, o: &Settlement, of: &FxHashM
             };
             v.extend(BONDS.iter().enumerate().filter(|b| b.1 .0 == w).map(|b| (b.0, first, e.year, None)));
         }
-        let later = |t: &mut Teller| t.r.int((since + 4).min(NOW - 8) as i32, NOW as i32 - 4) as i64;
+        // (and never before there was anybody: some places are very young)
+        let later = |t: &mut Teller| (t.r.int((since + 4).min(NOW - 8) as i32, NOW as i32 - 4) as i64).max(since).min(NOW - 1);
         for (i, b) in BONDS.iter().enumerate() {
             let ok = match b.0 {
                 When::Child => me.parent == Some(him.id),

@@ -3245,7 +3245,7 @@ pub mod tests {
             match all.iter().find(|m| m.0 == seed) {
                 Some(m) => m.1.clone(),
                 None => {
-                    let m = Arc::new(Map::generate(seed));
+                    let m = Arc::new(Map::to_try(seed));
                     let h = History::write(&m);
                     let land = Land::settle(m, h, &|_, _| {});
                     let (people, lots) = folk::populate(&land, &clock, seed, &|_, _| {});

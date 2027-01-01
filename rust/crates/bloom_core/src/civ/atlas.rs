@@ -110,7 +110,7 @@ struct Plot {
 }
 
 fn drawn_once(f: &(u64, u8, u8)) -> bool {
-    f.0 == 0
+    *f == (0, 0, 0)
 }
 
 fn runs(v: impl Iterator<Item = i32>) -> Vec<(u32, i32)> {
@@ -336,7 +336,8 @@ mod tests {
             assert!(a.tile == b.tile && a.h2 == b.h2 && a.hold == b.hold && a.wet == b.wet && a.trees == b.trees && a.kit == b.kit && a.streets.len() == b.streets.len() && a.wards == b.wards && a.chart == b.chart && a.ways == b.ways && a.runs == b.runs);
             assert_eq!(a.lots.len(), b.lots.len());
             for (x, y) in a.lots.iter().zip(b.lots.iter()) {
-                assert!(x.order == y.order && x.stand == y.stand && x.entry == y.entry && (x.plot, x.geared, x.marked) == (y.plot, y.geared, y.marked));
+                let said = |l: &Lot| format!("{} {:?} {:?} {:?} {:?}", ARCHES[l.order.arch as usize].name, l.order, l.stand, l.entry, (l.plot, l.geared, l.marked));
+                assert_eq!(said(x), said(y));
                 assert!(x.spots.len() == y.spots.len() && x.spots.iter().zip(&y.spots).all(|(p, q)| p.at == q.at && p.what == q.what && p.room == q.room && p.unit == q.unit && p.dir == q.dir));
                 assert_eq!(x.mass.len(), y.mass.len());
             }

@@ -115,7 +115,7 @@ impl Society {
                 if !builds(lot.order.culture, trade) {
                     continue;
                 }
-                let order = Order { wear: self.land.care.read().get(&(ti as u16, l)).copied().unwrap_or(lot.order.wear), fit: None, form: 0, face: 0, high: 0, ..lot.order };
+                let order = Order { wear: self.land.care.read().get(&(ti as u16, l)).copied().unwrap_or(lot.order.wear), fit: None, ..lot.order };
                 let Some(fit) = plan::room_for(&order, bench) else { continue };
                 let idea = Idea { why: w.why.clone(), foreman: who, x: w.x.to_vec(), looks: 0.5, work: Work::Fit, ..Default::default() };
                 self.decide(Choice::Better { old: (ti as u16, l), order: Order { fit: Some(fit), ..order }, idea });

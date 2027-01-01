@@ -628,6 +628,8 @@ pub(super) fn streets(t: &mut Town) {
         }
     }
     // ---- and on ground that is nobody's, a few steps from the road, what nobody has come for
+    // (and where no tree stands: nobody has felled any where the town has not levelled the ground)
+    let laid = t.laid();
     if modern {
         let mut n = 0;
         for (x, z, _) in at.iter().step_by(2) {
@@ -637,7 +639,7 @@ pub(super) fn streets(t: &mut Town) {
             }
             let (a, b) = (dice.range(3.0, 9.0) * if dice.chance(0.5) { 1.0 } else { -1.0 }, dice.range(3.0, 9.0) * if dice.chance(0.5) { 1.0 } else { -1.0 });
             let (x, z) = (x + a, z + b);
-            let waste = (-2..=2).all(|p| (-2..=2).all(|q| { let (px, pz) = (x + p as f32, z + q as f32); matches!(tile(t, px, pz), super::town::WILD | super::town::GREEN) && t.ix(px.floor() as i32, pz.floor() as i32).is_some_and(|i| !t.wet.at(i)) }));
+            let waste = (-2..=2).all(|p| (-2..=2).all(|q| { let (px, pz) = (x + p as f32, z + q as f32); matches!(tile(t, px, pz), super::town::WILD | super::town::GREEN) && t.ix(px.floor() as i32, pz.floor() as i32).is_some_and(|i| !t.wet.at(i) && (!laid || t.hold.at(i) > 180)) }));
             // (it lies on the level, or half of it would hang in the air)
             let h = |p: i32, q: i32| t.ix(x.floor() as i32 + p, z.floor() as i32 + q).map_or(0, |i| t.h2.at(i));
             let level = [(-1, -1), (1, -1), (-1, 1), (1, 1), (0, 0)].iter().map(|(p, q)| h(*p, *q)).collect::<Vec<_>>();

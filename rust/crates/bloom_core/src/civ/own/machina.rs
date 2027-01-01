@@ -1246,7 +1246,15 @@ pub(super) mod tests {
                         for a in both(s.culture) {
                             let l = t.lots.iter().find(|l| l.order.arch == a && l.plot == 0);
                             let l = l.unwrap_or_else(|| panic!("{} (seed {seed}, {:?}, {} people) has no {}", s.name, s.kind, s.people, ARCHES[a as usize].name));
-                            let near = (-5..=5).any(|p| (-5..=5).any(|q| matches!(t.tile_at(l.entry[0] + p, l.entry[2] + q), ROAD | WALK)));
+                            // (over its own forecourt, if it has one, and from there on to the street)
+                            let (mut todo, mut been) = (vec![(l.entry[0], l.entry[2], 0)], std::collections::HashSet::new());
+                            let mut near = false;
+                            while let Some((x, z, far)) = todo.pop() {
+                                let tile = t.tile_at(x, z);
+                                if matches!(tile, ROAD | WALK) { near = true; break }
+                                if far > 26 || tile == crate::civ::town::LOT && far > 2 || !been.insert((x, z)) { continue }
+                                for (p, q) in crate::world::block::DIR { todo.insert(0, (x + p, z + q, far + 1)); }
+                            }
                             assert!(near, "there is no street before the {} of {}", ARCHES[a as usize].name, s.name);
                             seen.lock().push((s.name.clone(), a, l.order.tier));
                         }

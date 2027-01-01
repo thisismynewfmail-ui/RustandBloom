@@ -193,7 +193,11 @@ fn bench(o: &Order, f: &Fit) -> State {
 /// Where in a building a bench could go that was not drawn for it: on the level of the door, with its back to a wall and room to stand
 /// before it, where nothing else is and nobody is shut in by it. A corner by the door, if there is one.
 pub fn room_for(o: &Order, what: u16) -> Option<Fit> {
-    let mut c = build(&Order { fit: None, form: 0, face: 0, high: 0, ..*o }).c;
+    // (nobody opens a shop in a tent, nor in what everybody comes to look at)
+    if ARCHES[o.arch as usize].own.is_some_and(|q| q.site == Site::Centre || q.site == Site::Middle) && ARCHES[o.arch as usize].staff != "" && ARCHES[o.arch as usize].cat == Cat::Home {
+        return None;
+    }
+    let mut c = build(&Order { fit: None, ..*o }).c;
     let e = c.marks.iter().find(|m| m.kind == MarkKind::Entry).map(|m| m.at)?;
     let before = ways::unreached(&c);
     // (a mat on the floor is in nobody's way, nor is the panelling along a wall)
@@ -1235,7 +1239,8 @@ mod tests {
         let (mut n, mut none) = (0, vec![]);
         for arch in 0..crate::civ::arch::COUNT as u16 {
             let home = ARCHES[arch as usize].cat == Cat::Home;
-            if !home && !keeps_hours(arch) {
+            // (the two great works have a clock over the gate, and no board)
+            if !home && !keeps_hours(arch) || crate::civ::own::great::is_great(arch) {
                 continue;
             }
             for culture in (0..9u8).filter(|c| builds(*c, arch)) {

@@ -732,7 +732,7 @@ mod tests {
                         }
                         let after = unreached(&c);
                         if after > before {
-                            barred.lock().entry(ARCHES[o.arch as usize].name).or_default().push_str(&format!(" [{} seed {}: {before} to {after}]", o.culture, o.seed));
+                            barred.lock().entry(ARCHES[o.arch as usize].name).or_default().push_str(&format!(" [{} seed {}: {before} to {after}, {:?}]", o.culture, o.seed, lost(&c).1.into_iter().take(4).collect::<Vec<_>>()));
                         }
                     }
                 });

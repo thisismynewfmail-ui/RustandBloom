@@ -1338,7 +1338,11 @@ impl Land {
                     match t.tile.at(j) {
                         GREEN => col.set(a, y, b, AIR),
                         WILD => for q in y - 16..=y + 16 {
-                            if matches!(fast()[id(col.get(a, q, b)) as usize].kind, crate::world::block::Kind::Plant) { col.set(a, q, b, AIR) }
+                            if q < 2 || q > HEIGHT - 3 { continue }
+                            let s = col.get(a, q, b);
+                            // (nor whatever somebody has put down there that is not a wall)
+                            let lies = s != AIR && !full_opaque(s) && full_opaque(col.get(a, q - 1, b)) && col.get(a, q + 1, b) == AIR;
+                            if lies || matches!(fast()[id(s) as usize].kind, crate::world::block::Kind::Plant) { col.set(a, q, b, AIR) }
                         },
                         _ => {}
                     }
@@ -1737,7 +1741,7 @@ mod tests {
     #[test]
     fn a_settled_world() {
         let t0 = std::time::Instant::now();
-        let map = Arc::new(Map::generate(5));
+        let map = Arc::new(Map::to_try(5));
         let h = History::write(&map);
         let land = Arc::new(Land::settle(map.clone(), h, &|_, _| {}));
         eprintln!("settled in {:.0} ms: {}", t0.elapsed().as_secs_f32() * 1e3, census(&land));

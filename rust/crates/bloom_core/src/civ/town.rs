@@ -1741,7 +1741,7 @@ mod tests {
     use super::*;
     #[test]
     fn towns_house_and_feed_their_people() {
-        let m = Map::generate(5);
+        let m = Map::to_try(5);
         let h = History::write(&m);
         let mut kinds = std::collections::BTreeMap::new();
         for p in h.living() {
@@ -1792,7 +1792,7 @@ mod tests {
     #[test]
     fn harbours_have_room() {
         for seed in [3u64, 5, 21] {
-            let m = Map::generate(seed);
+            let m = Map::to_try(seed);
             let h = History::write(&m);
             for s in h.living().filter(|p| p.culture == SALT) {
                 let t = plan_town(&m, s, &[(1.0, 0.0), (0.0, -1.0)]);
