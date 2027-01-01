@@ -102,6 +102,10 @@ impl Plan {
     pub fn new(order: Order, c: Canvas, bulk: Vec<Bulk>, storeys: i32) -> Plan {
         Plan { order, c, bulk, storeys, guide: Default::default() }
     }
+    /// How much room it takes up, in bytes, as near as makes no difference.
+    pub fn weight(&self) -> usize {
+        self.c.b.len() * 2 + self.c.props.len() * std::mem::size_of::<Prop>() + self.c.movers.iter().map(|m| m.b.len() * 8).sum::<usize>() + 4096 + self.guide.get().map_or(0, |g| g.weight())
+    }
     /// How one gets about in it. (It takes a tenth of a second to work out for something enormous: `Land::raise` does that before anybody has to wait for it.)
     pub fn guide(&self) -> &ways::Guide {
         self.guide.get_or_init(|| Box::new(ways::Guide::of(&self.c)))

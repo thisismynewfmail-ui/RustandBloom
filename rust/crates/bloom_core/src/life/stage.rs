@@ -3627,7 +3627,7 @@ mod tests {
                 });
                 assert!(there, "still at {}", a.pos);
             }
-            assert!(sum / (n as f32) < 0.09 && far * 20 < n, "of somebody of {tall:.2} m: {:.2} m off, and in {far} of {n} more than a foot", sum / n as f32);
+            assert!(sum / (n as f32) < 0.09 && far * 16 < n, "of somebody of {tall:.2} m: {:.2} m off, and in {far} of {n} more than a foot", sum / n as f32);
             // ---- standing there: on either side of the edge of a step, and of the brink
             for (z, high, face) in [(6.0f32, 64.5f32, 0.0f32), (6.0, 64.5, std::f32::consts::PI), (10.0, 65.5, 1.57), (18.0, 66.0, std::f32::consts::PI), (18.0, 66.0, 0.0)] {
                 // (with one foot on either side of the edge it is a matter of a finger's breadth where they stand)

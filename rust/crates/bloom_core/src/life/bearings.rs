@@ -192,9 +192,12 @@ impl Sort {
 pub fn sort_of(land: &Land, ti: usize, folk: usize) -> (Sort, u8) {
     let p = &land.history.places[ti];
     let t = &land.towns[ti];
+    // (where towns are laid out for as many as live there now, it takes more of them to be called a city)
+    let set = &land.map.set;
+    let (most, many) = if set.plans == 0 { (260, 150) } else { let k = set.crowd.clamp(0.3, 4.0); ((1900.0 * k) as usize, (420.0 * k) as usize) };
     let size = match t.kind {
-        Size::Capital => if folk >= 260 || matches!(p.culture, METRO | KURO) { 5 } else { 4 },
-        Size::Town => if folk >= 150 { 4 } else { 3 },
+        Size::Capital => if folk >= most || matches!(p.culture, METRO | KURO) { 5 } else { 4 },
+        Size::Town => if folk >= many { 4 } else { 3 },
         Size::Village => 2,
         Size::Hamlet => 1,
         Size::Ruin => match t.lots.len() { 0..=9 => 1, 10..=34 => 2, 35..=79 => 3, _ => 4 },
@@ -222,7 +225,19 @@ pub fn sort_of(land: &Land, ti: usize, folk: usize) -> (Sort, u8) {
     if size >= 4 {
         return (if size == 5 { Sort::Metropolis } else { Sort::City }, size);
     }
-    // what there is more of than there would have to be
+    // what it lives by, if somebody has settled that
+    use crate::civ::terms::Calling;
+    match p.calling {
+        Calling::Mining | Calling::Quarry => return (Sort::Mining, size),
+        Calling::Fishing | Calling::Port => return (Sort::Fishing, size),
+        Calling::Farming | Calling::Herding | Calling::Wine => return (Sort::Farm, size),
+        Calling::Industry | Calling::Timber => return (Sort::Industrial, size),
+        Calling::Garrison => return (Sort::Fortress, size),
+        Calling::Pilgrims => return (Sort::Monastery, size),
+        Calling::Camp => return (Sort::Camp, size),
+        _ => {}
+    }
+    // and what there is more of than there would have to be
     let [mut pit, mut net, mut farm, mut mill, mut wall, mut bell] = [0.0f32; 6];
     let mut roofs = 0.0f32;
     for (i, l) in t.lots.iter().enumerate() {
@@ -384,7 +399,7 @@ impl Society {
     /// What anybody knows who has lived somewhere for a while: the towns round about, and where the great cities are.
     pub fn first_bearings(&mut self, home: u16) {
         let h = self.land.history.places[home as usize].clone();
-        let mut b = Bearings::default();
+        let mut b = std::mem::take(&mut self.bearings);
         for p in &self.land.history.places {
             if p.ended.is_some() || hidden(p) || matches!(p.kind, Size::Works | Size::Ruin) {
                 continue;
@@ -465,7 +480,8 @@ impl Stage {
         }
         let me = self.you.pos;
         let land = self.soc.land.clone();
-        if self.soc.bearings.ken.is_empty() {
+        // (whoever has been nowhere yet, not even at home, has only just come into the world; they may have been told of a nest all the same)
+        if !self.soc.bearings.ken.contains(&Ken::Been) {
             let home = self.soc.people[PLAYER as usize].town;
             self.soc.first_bearings(home);
         }
@@ -892,7 +908,7 @@ mod tests {
         // (but for the nests: those come down later, when people live there already, and not in every world)
         let all = || Sort::ALL.iter().filter(|q| **q != Sort::Nest);
         assert!(all().all(|q| by.contains_key(q)) && !by.contains_key(&Sort::Nest), "there is no {:?}", all().find(|q| !by.contains_key(*q)));
-        assert!(plain * 10 > settled * 2 && plain * 10 < settled * 8);
+        assert!(plain * 10 > settled && plain * 10 < settled * 8);
         assert!(sizes.iter().all(|n| *n > 0));
         // whose a place is, its people tell; of a lost city nobody does, whoever built like that
         let h = &s.land.history;

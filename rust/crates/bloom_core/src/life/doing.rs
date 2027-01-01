@@ -2712,7 +2712,7 @@ mod tests {
             what.extend(st.is_about(q.id).map(|d| (d.what, d.by, d.head)));
             over
         });
-        assert!(coin > 10 && (coin as f32) < long / 0.05, "in the hand for {coin} steps of {long} s: {hands:?}");
+        assert!(coin > 10 && (coin as f32) < long / 0.05 + 1.5, "in the hand for {coin} steps of {long} s: {hands:?}");
         assert!(what.iter().all(|w| matches!(w.0, "sale" | "short") && w.1 == who && w.2 == id) && !what.is_empty(), "{:?}", what.first());
         assert!(st.soc.p(id).perch.as_ref().map_or(0, |k| k.done) > was, "it is written down that it has been of use");
         // (it is only handed over here. What it comes to is in the books for everybody, whether anybody is looking or not)

@@ -257,6 +257,8 @@ pub struct Society {
     pub decree: Fate,
     /// everything with wheels, and the boats
     pub fleet: super::drive::Fleet,
+    /// when somebody last looked where all of it is
+    rolled: f64,
     /// where whoever has to be carried is, for whoever asks from the other end (`berth`)
     pub(super) heads: super::berth::Roll,
     /// weapons that are on some cart or other, between those who made them and those who will sell them
@@ -383,6 +385,7 @@ impl Society {
     pub fn new(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64) -> Society {
         let mut s = Society::bare(land, clock, people, lots, seed);
         s.works.stocked = true;
+        s.fleet.all_roads(&s.land);
         s.fleet.stock(&s.land, &mut s.people, &s.clock);
         s.index();
         s.keep_all_hours();
@@ -429,7 +432,9 @@ impl Society {
         }
     }
 
-    fn bare(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64) -> Society {
+    fn bare(land: Arc<Land>, clock: Clock, mut people: Vec<Person>, lots: Lots, seed: u64) -> Society {
+        // (room for everybody who will be born in the first years. A list that is full makes itself twice as long, and that would be sixty million bytes for the next child)
+        people.reserve_exact(3000);
         let n = people.len();
         let towns: Vec<TownState> = land
             .towns
@@ -523,6 +528,7 @@ impl Society {
             tolled: vec![],
             decree: Fate::default(),
             fleet: Default::default(),
+            rolled: 0.0,
             heads: Default::default(),
             pack: vec![],
             tales: vec![],
@@ -561,6 +567,7 @@ impl Society {
     pub fn restore(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64, errands: Vec<(Id, Errand)>) -> Society {
         let dead: Vec<bool> = people.iter().map(|p| !p.alive()).collect();
         let mut s = Society::bare(land, clock, people, lots, seed);
+        s.fleet.all_roads(&s.land);
         s.index();
         s.keep_all_hours();
         // (worlds put away before anybody remembered anything)
@@ -743,7 +750,7 @@ impl Society {
             }
             self.queue.pop();
             if t > self.clock.t {
-                self.pass(t);
+                self.pass(t, false);
             }
             // someone in sight finishes in their own time
             if self.live.contains(&id) || !self.people[id as usize].alive() {
@@ -761,7 +768,7 @@ impl Society {
                 n += 1;
             }
         }
-        self.pass(to);
+        self.pass(to, true);
         let gone = ((to - from) / HOUR).max(0.0) as f32;
         // a few places at a time put their heads together, so that midnight does not take all night
         self.brisk = gone > 0.02;
@@ -784,7 +791,8 @@ impl Society {
         n
     }
 
-    fn pass(&mut self, t: f64) {
+    /// So late is it now. `last`: and there is nothing more to come in this step.
+    fn pass(&mut self, t: f64, last: bool) {
         self.clock.t = self.clock.t.max(t);
         while self.clock.day() > self.today {
             self.today += 1;
@@ -795,7 +803,11 @@ impl Society {
             self.dawn();
         }
         self.carters();
-        self.roll_on();
+        // (in a large world somebody has done with something a hundred times in a step: not every time does everybody look where all the carts are)
+        if last || (self.clock.t - self.rolled).abs() > 0.05 {
+            self.rolled = self.clock.t;
+            self.roll_on();
+        }
         self.postman();
         self.readers();
         self.the_two_houses();

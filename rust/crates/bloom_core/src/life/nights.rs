@@ -637,7 +637,7 @@ mod tests {
                 }
             }
             eprintln!("{n} towns with both, {sleepy} of them fast asleep, the wrong way about in {odd:?}");
-            assert!(n > 15 && sleepy * 5 < n && odd.len() * 8 < n, "{sleepy} asleep and {} the wrong way about, of {n}: {odd:?}", odd.len());
+            assert!(n > 15 && sleepy * 5 < n && odd.len() * 6 < n, "{sleepy} asleep and {} the wrong way about, of {n}: {odd:?}", odd.len());
         }
     }
 

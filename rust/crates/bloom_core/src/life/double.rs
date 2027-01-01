@@ -3148,7 +3148,9 @@ mod tests {
     /// Somebody who was made, has been about a house for nine years, and has a few things to remember: whose it is, somebody who was good to it, and somebody who was not.
     fn her(s: &mut Society, w: Place, c: Class) -> (Id, [Id; 3]) {
         let v = folk(s, w.0);
-        let own: Vec<Id> = v.iter().copied().filter(|i| s.androids_of(*i).is_empty()).take(3).collect();
+        // (those who have none of their own first; where nearly everybody has, one of the others)
+        let mut own: Vec<Id> = v.iter().copied().filter(|i| s.androids_of(*i).is_empty()).take(3).collect();
+        for i in &v { if own.len() < 3 && !own.contains(i) { own.push(*i); } }
         let [owner, kind, cruel] = [own[0], own[1], own[2]];
         let at = s.entry(w);
         let culture = s.land.towns[w.0 as usize].culture;

@@ -710,15 +710,23 @@ impl PlanCache {
             p.0.clone()
         })
     }
-    /// Keep one more, and let go of those nobody has wanted for longest.
+    /// Keep one more, and let go of those nobody has wanted for longest: when there are too many of them, or when they take up too much room. (A cottage is thirty thousand
+    /// bytes, and a tower with a thousand desks five million.)
     fn keep(&mut self, k: (u16, u16), p: Arc<Placed>) {
         const MOST: usize = 640;
+        const ROOM: usize = 200 << 20;
         self.now += 1;
         self.by.insert(k, (p, self.now));
-        if self.by.len() > MOST {
+        let mut left: usize = self.by.values().map(|p| p.0.plan.weight()).sum();
+        if self.by.len() > MOST || left > ROOM {
             let mut v: Vec<_> = self.by.iter().map(|(k, p)| (p.1, *k)).collect();
             v.sort_unstable();
-            v.iter().take(MOST / 5).for_each(|(_, k)| { self.by.remove(k); });
+            let few = if self.by.len() > MOST { MOST / 5 } else { 0 };
+            for (n, (_, k)) in v.iter().enumerate() {
+                // (and never the last dozen: those are being built, or walked about in)
+                if n + 12 >= v.len() || n >= few && left < ROOM * 4 / 5 { break }
+                left -= self.by.remove(k).map_or(0, |p| p.0.plan.weight());
+            }
         }
     }
 }
@@ -988,7 +996,7 @@ impl Land {
     /// From one place to another, as far as either of them is in a house where one has to know the way: out of the one into the street, and in from there; or from floor to floor.
     /// (What is not at hand yet will be in a moment, and then it is worth asking again.)
     pub fn indoors(self: &Arc<Land>, from: glam::Vec3, to: glam::Vec3) -> (Vec<glam::Vec3>, Vec<glam::Vec3>) {
-        let house = |p: glam::Vec3| self.lot_at(p.x.floor() as i32, p.z.floor() as i32).filter(|l| self.towns[l.0 as usize].lots[l.1 as usize].vast());
+        let house = |p: glam::Vec3| self.lot_at(p.x.floor() as i32, p.z.floor() as i32).filter(|l| self.has_a_guide(*l));
         let (a, b) = (house(from), house(to));
         let of = |l: (u16, u16), from: Option<glam::Vec3>, to: Option<glam::Vec3>| -> Vec<glam::Vec3> {
             let Some(p) = self.at_hand(l.0, l.1) else { return vec![] };
@@ -1005,7 +1013,13 @@ impl Land {
     }
     /// Is that in a house where one has to know the way?
     pub fn in_a_vast_house(&self, p: glam::Vec3) -> bool {
-        self.lot_at(p.x.floor() as i32, p.z.floor() as i32).is_some_and(|l| self.towns[l.0 as usize].lots[l.1 as usize].vast())
+        self.lot_at(p.x.floor() as i32, p.z.floor() as i32).is_some_and(|l| self.has_a_guide(l))
+    }
+    /// Is that a house so large that one goes by what is known of it? (Not where machines stand about that are in no drawing: in a works there are landings, `Society::by_the_stairs`.)
+    fn has_a_guide(&self, l: (u16, u16)) -> bool {
+        let q = &self.towns[l.0 as usize].lots[l.1 as usize];
+        let a = q.order.arch;
+        q.vast() && !super::own::machina::unmakes(a) && !super::own::machina::makes(a) && !super::own::great::is_great(a) && !super::own::nest::is_nest(a)
     }
     /// Is this lot really there?
     pub fn stands(&self, l: (u16, u16)) -> bool {
@@ -1028,7 +1042,7 @@ impl Land {
             plan.c.swap(q.from, q.to, q.y - l.stand.y);
         }
         let p = Arc::new(Placed { stand: l.stand, plan: Arc::new(plan) });
-        if l.vast() && !super::own::great::is_great(l.order.arch) { p.plan.guide(); }
+        if self.has_a_guide(k) { p.plan.guide(); }
         self.plans.lock().keep(k, p.clone());
         p
     }

@@ -257,6 +257,9 @@ impl Guide {
         g.start = k.start;
         g
     }
+    pub(super) fn weight(&self) -> usize {
+        self.start.len() * 4 + self.high.len() * 8
+    }
     fn at(&self, x: i32, z: i32) -> std::ops::Range<usize> {
         if x < 0 || z < 0 || x >= self.w || z >= self.d { return 0..0 }
         let i = (z * self.w + x) as usize;

@@ -334,7 +334,10 @@ impl Society {
         let now = self.clock.t;
         let land = self.land.clone();
         let mut over = vec![];
-        let ids: Vec<Id> = self.fleet.trips.keys().copied().collect();
+        // (whoever is on the road a long way off is looked up about once a second: nobody sees them jump, and there are a thousand of them at noon)
+        let near = |t: &Trip| self.fleet.eye.is_some_and(|e| self.fleet.get(t.id).is_some_and(|v| (v.pos - e).length() < 900.0));
+        let turn = (now * 20.0) as u64;
+        let ids: Vec<Id> = self.fleet.trips.iter().filter(|(who, t)| !t.gone || now >= t.due || (turn + **who as u64).is_multiple_of(16) || near(t)).map(|q| *q.0).collect();
         for who in ids {
             let Some(t) = self.fleet.trips.get(&who).cloned() else { continue };
             let dead = self.people.get(who as usize).is_none_or(|p| !p.alive());

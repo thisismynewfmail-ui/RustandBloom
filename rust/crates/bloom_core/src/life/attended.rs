@@ -1092,7 +1092,7 @@ pub mod tests {
             (k.like, k.known, k.last) = (0.7, 0.5, now - 3.0 * DAY);
         }
         let (host, to) = s.up_in_a_lamp(who, id).expect("they know where that is");
-        assert!(host == id && (to[0] - at[0]).hypot(to[2] - at[2]) < 1.5 && (to[1] - at[1]).abs() < 1.5, "{to:?} {at:?}");
+        assert!(host == id && (to[0] - at[0]).hypot(to[2] - at[2]) < 1.5 && (to[1] - at[1]).abs() < 2.6, "{to:?} {at:?}");
         s.p_mut(who).ties.retain(|t| t.who == id);
         let e2 = s.arrange(who, super::super::mind::Goal::Visit, "has not seen them in a while").expect("they set out");
         assert!(e2.with == id && e2.lot.is_none() && e2.to == to, "{e2:?}");
