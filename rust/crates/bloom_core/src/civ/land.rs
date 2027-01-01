@@ -457,6 +457,52 @@ impl Roads {
         best
     }
 
+    /// Where roads come to the edge of a place that goes so far out, and how each of them goes on from there.
+    fn gates(&self, map: &Map, p: &Settlement, far: f32) -> Vec<Gate> {
+        let c = (p.x as f32, p.z as f32);
+        let out = |q: (f32, f32)| (q.0 - c.0).hypot(q.1 - c.1);
+        // (roads are bent a little wherever they are drawn: `at`)
+        let s = map.seed as u32;
+        let bent = |q: (f32, f32)| { let mut v = q; for _ in 0..4 { v = (q.0 - perlin2(s ^ 0xB1, v.0 * 0.027, v.1 * 0.027) * 6.5, q.1 - perlin2(s ^ 0xB2, v.0 * 0.027, v.1 * 0.027) * 6.5); } v };
+        let high: FxHashMap<usize, f32> = self.links.iter().flat_map(|l| [(l.a, l.ya), (l.b, l.yb)]).filter(|(k, _)| out(node(map, *k)) < far + 400.0).collect();
+        let wide = |a: usize, b: usize| self.links.iter().find(|l| (l.a, l.b) == (a.min(b), a.max(b)) || (l.a, l.b) == (a.max(b), a.min(b))).map_or(2.0, |l| l.half);
+        let mut v: Vec<Gate> = vec![];
+        for l in &self.links {
+            let (a, b) = (out(node(map, l.a)), out(node(map, l.b)));
+            if (a < far) == (b < far) { continue }
+            let (mut a, mut b) = if a < far { (l.a, l.b) } else { (l.b, l.a) };
+            let (half, mut on, mut at) = (l.half, vec![], None);
+            // from there on until it has left the map of the town altogether
+            let edge = |q: (f32, f32)| (q.0 - c.0).abs().max((q.1 - c.1).abs()) > far + 44.0;
+            'walk: for _ in 0..40 {
+                let (p, q) = (node(map, a), node(map, b));
+                let (y0, y1) = (high.get(&a).copied().unwrap_or(0.0), high.get(&b).copied().unwrap_or(0.0));
+                let n = ((q.0 - p.0).hypot(q.1 - p.1) / 7.0).ceil().max(1.0) as i32;
+                for k in 0..=n {
+                    let t = k as f32 / n as f32;
+                    let e = bent((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t));
+                    if at.is_none() && out(e) < far { continue }
+                    at.get_or_insert(e);
+                    on.push([e.0, e.1, y0 + (y1 - y0) * t]);
+                    if edge(e) { break 'walk }
+                }
+                // (at a crossing it goes on with whichever leads away from here)
+                let Some(next) = self.onward(b).into_iter().filter(|k| *k != a).max_by(|k, m| out(node(map, *k)).total_cmp(&out(node(map, *m)))) else { break };
+                (a, b) = (b, next);
+            }
+            let Some(at) = at else { continue };
+            let _ = wide;
+            match v.iter().position(|g| (g.at.0 - at.0).hypot(g.at.1 - at.1) < 30.0) {
+                Some(k) => if v[k].half < half { v[k] = Gate { at, half, on }; },
+                None => v.push(Gate { at, half, on }),
+            }
+        }
+        // (the same order whatever order the roads were laid in)
+        v.sort_by(|a, b| b.half.total_cmp(&a.half).then(a.at.0.total_cmp(&b.at.0)).then(a.at.1.total_cmp(&b.at.1)));
+        v.truncate(8);
+        v
+    }
+
     /// How far it is to the middle of the nearest road, if there is one near at all.
     pub fn by(&self, map: &Map, x: i32, z: i32) -> Option<f32> {
         self.at(map, x as f32 + 0.5, z as f32 + 0.5).map(|r| r.0)
@@ -709,7 +755,7 @@ impl Land {
                         return;
                     }
                     let p = &history.places[i];
-                    *out[i].lock() = Some(Arc::new(plan_town(&map, p, &ways[i])));
+                    *out[i].lock() = Some(Arc::new(plan_town_at(&map, p, &ways[i], &if super::scheme::laid_out(&map, p) { roads.gates(&map, p, radius(p, &map.set)) } else { vec![] })));
                     if i % 9 == 0 {
                         say(&format!("{} is built", p.name), 0.34 + 0.6 * i as f32 / n as f32);
                     }
@@ -862,9 +908,16 @@ impl Land {
     pub fn neighbour(&self, but: u16, x: i32, z: i32) -> bool {
         self.here(x, z).filter(|i| *i != but).map(|i| &self.towns[i as usize]).any(|t| t.ix(x, z).is_some_and(|i| t.hold.at(i) > 0))
     }
+    /// The road here, as `Roads::at` has it; but where a town has been laid out its own streets are all there is, and no road goes on under them.
+    fn road_at(&self, x: f32, z: f32) -> Option<(f32, f32, f32, u32)> {
+        let r = self.roads.at(&self.map, x, z)?;
+        let (ix, iz) = (x.floor() as i32, z.floor() as i32);
+        let within = self.here(ix, iz).any(|i| { let t = &self.towns[i as usize]; let c = ((t.x0 + t.n / 2) as f32, (t.z0 + t.n / 2) as f32); (x - c.0).hypot(z - c.1) < t.radius && t.laid() });
+        (!within).then_some(r)
+    }
     /// Is this the road out in the country, or its verge? (Under a town's own ground there may be one still, that nobody sees.)
     pub fn high_road(&self, x: i32, z: i32) -> bool {
-        self.town_at(x, z).is_none() && self.roads.at(&self.map, x as f32 + 0.5, z as f32 + 0.5).is_some_and(|r| r.0 < r.1 + 2.0)
+        self.town_at(x, z).is_none() && self.road_at(x as f32 + 0.5, z as f32 + 0.5).is_some_and(|r| r.0 < r.1 + 2.0)
     }
     /// How high one stands out of doors at a spot: as the builders levelled it, or as it grew.
     pub fn level(&self, x: f32, z: f32) -> f32 {
@@ -1006,7 +1059,7 @@ impl Land {
         for z in 0..CS {
             for x in 0..CS {
                 let (wx, wz) = (ox + x, oz + z);
-                let Some((d, half, y, k)) = self.roads.at(&self.map, wx as f32 + 0.5, wz as f32 + 0.5) else { continue };
+                let Some((d, half, y, k)) = self.road_at(wx as f32 + 0.5, wz as f32 + 0.5) else { continue };
                 if d > half + 1.6 || self.town_at(wx, wz).is_some() {
                     continue;
                 }
@@ -1076,7 +1129,7 @@ impl Land {
             let (nx, nz) = node(&self.map, l.a);
             let (px, pz) = (nx + l.half + 2.0, nz);
             let (lx, lz) = (px.floor() as i32 - ox, pz.floor() as i32 - oz);
-            if !(0..CS).contains(&lx) || !(0..CS).contains(&lz) || self.town_at(px as i32, pz as i32).is_some() {
+            if !(0..CS).contains(&lx) || !(0..CS).contains(&lz) || self.town_at(px as i32, pz as i32).is_some() || self.road_at(px, pz).is_none() {
                 continue;
             }
             let g = ground(px as i32, pz as i32);
@@ -1087,6 +1140,30 @@ impl Land {
             let kind = if crossing { props::p::SIGNPOST } else if l.half >= 3.0 && l.a % 2 == 0 { props::p::STREET_LAMP } else { continue };
             col.set(lx, g + 1, lz, AIR);
             push_prop(col, kind, [px, g as f32 + 1.0, pz], 0.0, l.culture, 1, l.a as u64);
+        }
+    }
+
+    /// A street over somebody else's water: what one walks on, and what keeps one on it. What holds it up is in `over`, if it is worth looking at.
+    #[allow(clippy::too_many_arguments)]
+    fn over_water(&self, t: &Town, col: &mut Column, sort: u8, x: i32, z: i32, wx: i32, wz: i32, y2: i32, v: State) {
+        let c = t.culture;
+        let y = y2.div_euclid(2);
+        let boards = sort == sort::BOARDS || matches!(c, HEARTH | SALT | YUKI);
+        let deck = if boards { if c == SALT { GREY_WOOD } else { SPRUCE } } else { id(v) };
+        let edge = DIR.iter().any(|(a, b)| t.ix(wx + a, wz + b).is_some_and(|j| t.tile.at(j) == WILD));
+        col.set(x, y, z, deck);
+        if y2 & 1 == 1 && full_opaque(deck) { col.set(x, y + 1, z, st(id(deck), shape::SLAB)); }
+        let under = if boards { st(SPRUCE_LOG, shape::SLAB_TOP) } else { match c { METRO => STEEL_DARK, KURO => CONCRETE_DARK, DEEP => RUST_HEAVY, _ => super::over::masonry(c).0 } };
+        if y > 1 { col.set(x, y - 1, z, under); }
+        if sort == sort::BOARDS {
+            // (a pier: posts, and somewhere to make fast to)
+            if edge && (wx + wz).rem_euclid(5) == 0 {
+                col.set(x, y + 1, z, st(SPRUCE_LOG, shape::POST));
+                let bed = self.map.ground(wx as f32 + 0.5, wz as f32 + 0.5).0 as i32;
+                for q in (bed - 2).max(1)..y { col.set(x, q, z, SPRUCE_LOG); }
+            }
+        } else if edge {
+            col.set(x, y + 1, z, super::ground::rail(c));
         }
     }
 
@@ -1104,19 +1181,39 @@ impl Land {
                 s.a[0].min(s.b[0]) - r < (ox + CS) as f32 && s.a[0].max(s.b[0]) + r > ox as f32 && s.a[1].min(s.b[1]) - r < (oz + CS) as f32 && s.a[1].max(s.b[1]) + r > oz as f32
             })
             .collect();
+        let laid = t.laid();
+        let patch = super::over::Patch::of(t, col.cx, col.cz);
         for z in 0..CS {
             for x in 0..CS {
                 let (wx, wz) = (ox + x, oz + z);
                 let Some(k) = t.ix(wx, wz) else { continue };
                 let tile = t.tile.at(k);
-                if tile == WILD || tile == LOT {
-                    continue;
-                }
                 let y2 = t.h2.at(k) as i32;
                 let y = y2.div_euclid(2);
+                if tile == WILD || tile == LOT {
+                    if laid { super::ground::bank(&patch, col, tile, x, z, wx, wz, y); }
+                    continue;
+                }
                 let half = y2 & 1 == 1;
                 let ward = wards[(z / 4 * 8 + x / 4) as usize].map(|k| &t.wards[k]);
                 let tier = ward.map_or(t.wealth, |w| w.tier).round().clamp(0.0, 4.0) as u8;
+                if laid {
+                    if super::ground::lay(&patch, col, k, x, z, wx, wz, y, ward, tier) {
+                        if !dug(tile) { super::ground::bank(&patch, col, tile, x, z, wx, wz, y); }
+                        if matches!(tile, RAIL_T | YARD) { if let Some(w) = super::ground::wagon(t, wx, wz) { for (q, s) in w.into_iter().enumerate() { if s != AIR { col.set(x, y + 1 + q as i32, z, s); } } } }
+                        continue;
+                    }
+                    if tile == TOWER_T { continue }
+                    if matches!(tile, ROAD | WALK) {
+                        let q = super::ground::spot(&near, wx, wz);
+                        let v = if tile == WALK { pavement(c, tier, DIR.iter().any(|(a, b)| t.tile_at(wx + a, wz + b) == ROAD), wx, wz) } else { q.and_then(|q| super::ground::surface(c, tier, &q, wx, wz)).unwrap_or_else(|| q.map_or(ASPHALT, |q| street(c, tier, q.d, 9.0, q.s.half.min(3.9), Run::Aslant, wx, wz))) };
+                        if t.wet.at(k) { self.over_water(t, col, q.map_or(0, |q| q.s.sort), x, z, wx, wz, y2, v); continue }
+                        col.set(x, y, z, v);
+                        if half && full_opaque(v) { col.set(x, y + 1, z, st(id(v), shape::SLAB)); }
+                        if !super::ground::bridge(&patch, col, x, z, wx, wz, y) { super::ground::bank(&patch, col, tile, x, z, wx, wz, y); }
+                        continue;
+                    }
+                }
                 let v = match tile {
                     WALL_T => {
                         town_wall(col, t, x, z, wx, wz, y);
@@ -1195,8 +1292,10 @@ impl Land {
                 if half && full_opaque(v) {
                     col.set(x, y + 1, z, st(id(v), shape::SLAB));
                 }
+                if laid { super::ground::bank(&patch, col, tile, x, z, wx, wz, y); }
             }
         }
+        if laid { super::over::stamp(&patch, col); }
         // ---- buildings
         for (k, l) in t.lots.iter().enumerate() {
             let (w, d) = l.stand.span();
@@ -1424,7 +1523,7 @@ impl Overlay for Land {
         if out.is_some_and(|o| o.1 >= 0.99) {
             return out;
         }
-        if let Some((d, half, y, _)) = self.roads.at(&self.map, x, z) {
+        if let Some((d, half, y, _)) = self.road_at(x, z) {
             let reach = half + 1.0;
             if d < reach + 9.0 {
                 let (g, w) = self.map.ground(x, z);
@@ -1454,7 +1553,7 @@ impl Overlay for Land {
                 }
             }
         }
-        self.roads.at(&self.map, x as f32 + 0.5, z as f32 + 0.5).is_some_and(|r| r.0 < r.1 + 1.8)
+        self.road_at(x as f32 + 0.5, z as f32 + 0.5).is_some_and(|r| r.0 < r.1 + 1.8)
     }
 
     fn stamp(&self, col: &mut Column, ground: &dyn Fn(i32, i32) -> i32) {
@@ -1482,6 +1581,11 @@ impl Overlay for Land {
                     let t = &self.towns[i as usize];
                     if detail == 2 && t.kind != Kind::Capital {
                         continue;
+                    }
+                    for r in t.runs.iter() {
+                        let (x, z) = ((r.a[0] + r.b[0]) * 0.5, (r.a[1] + r.b[1]) * 0.5);
+                        if x < x0 || x >= x1 || z < z0 || z >= z1 { continue }
+                        out.extend(super::over::from_afar(t, r).into_iter().filter(|m| { let tall = m.hi[1] - m.lo[1]; match detail { 0 => true, 1 => tall > 3.0, _ => tall > 14.0 } }));
                     }
                     for (k, l) in t.lots.iter().enumerate() {
                         let ((x, z), (w, d)) = ((l.stand.x as f32, l.stand.z as f32), l.stand.span());
@@ -1511,6 +1615,7 @@ impl Overlay for Land {
             let tier = t.wealth.round() as u8;
             match t.tile.at(k) {
                 WILD => {}
+                q if q > GREEN => return super::ground::from_afar(t, q, ix, iz),
                 ROAD => return Some(id(street(t.culture, tier, 3.0, 9.0, 3.0, Run::Aslant, ix, iz))),
                 WALK => return Some(id(pavement(t.culture, tier, false, ix, iz))),
                 PLAZA_T => return Some(id(plaza(t.culture, tier, 1, 2))),
@@ -1525,7 +1630,7 @@ impl Overlay for Land {
                 }
             }
         }
-        let r = self.roads.at(&self.map, x, z)?;
+        let r = self.road_at(x, z)?;
         (r.0 < r.1 + 1.0).then(|| Self::road_surface(self.roads.links[r.3 as usize].culture, r.1, ix, iz, 1.0)).map(id)
     }
 }

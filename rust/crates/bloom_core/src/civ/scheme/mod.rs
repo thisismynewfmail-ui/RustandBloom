@@ -21,6 +21,7 @@ use super::style::*;
 use super::town::*;
 use super::ward::{self, Quarter};
 use crate::rng::{hash, Rng};
+use crate::world::block::DIR;
 use crate::world::genesis::Genesis;
 
 mod block;
@@ -48,6 +49,11 @@ pub(super) use pen::{Way, P};
 /// Is this one of the places that are laid out here?
 pub fn lays(s: &Settlement) -> bool {
     s.culture < 9 && matches!(s.kind, Kind::Capital | Kind::Town | Kind::Village | Kind::Hamlet)
+}
+
+/// And is it, in this world?
+pub fn laid_out(map: &crate::world::map::Map, s: &Settlement) -> bool {
+    map.set.plans > 0 && lays(s)
 }
 
 /// What a people thinks a town is.
@@ -85,6 +91,8 @@ pub(super) struct Draft<'q, 'a> {
     pub edge: Vec<f32>,
     /// where the roads from elsewhere come to the edge
     pub gates: Vec<P>,
+    /// and how they go on, if that is known
+    pub roads: Vec<Gate>,
     /// how much of a street each cell of street belongs to, from 1; nought is no street
     pub rank: Vec<u8>,
     /// ground that is spoken for and not built on
@@ -102,19 +110,19 @@ pub(super) struct Draft<'q, 'a> {
 }
 
 /// Lay out all of it.
-pub fn lay(p: &mut Planner, ways: &[(f32, f32)], gates: &[(f32, f32)]) {
+pub fn lay(p: &mut Planner, ways: &[(f32, f32)], gates: &[Gate]) {
     let s = p.s;
     let cells = (p.t.n * p.t.n) as usize;
     let m = (s.x as f32, s.z as f32);
     let rad = p.t.radius;
     let of = scheme_of(s.culture);
     // (every road that arrives has a place where it does; and if none does, one goes out by the land all the same)
-    let mut at: Vec<P> = gates.to_vec();
-    for w in ways {
+    let mut at: Vec<P> = gates.iter().map(|g| g.at).collect();
+    for w in ways.iter().filter(|_| gates.is_empty()) {
         if at.iter().all(|g| { let q = ((g.0 - m.0) / rad, (g.1 - m.1) / rad); q.0 * w.0 + q.1 * w.1 < 0.86 * q.0.hypot(q.1).max(0.1) }) { at.push((m.0 + w.0 * rad, m.1 + w.1 * rad)); }
     }
     let mut d = Draft {
-        r: Rng::new(hash(s.seed, &[0x5C4E3E])), set: p.map.set.clone(), m, rad, edge: vec![rad; pen::ROUND], gates: at, rank: vec![0; cells], held: vec![false; cells], at: vec![0; cells], blocks: vec![], name: 0,
+        r: Rng::new(hash(s.seed, &[0x5C4E3E])), set: p.map.set.clone(), m, rad, edge: vec![rad; pen::ROUND], gates: at, roads: gates.to_vec(), rank: vec![0; cells], held: vec![false; cells], at: vec![0; cells], blocks: vec![], name: 0,
         town: Gene::of(s.culture, hash(s.seed, &[0x6E])), owner: vec![0; cells], loose: vec![], of, p,
     };
     d.p.marked = true;
@@ -136,6 +144,7 @@ pub fn lay(p: &mut Planner, ways: &[(f32, f32)], gates: &[(f32, f32)]) {
         d.divide();
     }
     d.mend();
+    d.bridges();
     d.number();
     d.settle_wards();
     if nomads { d.neighbours(); } else { d.deal(); }
@@ -228,10 +237,45 @@ impl Draft<'_, '_> {
     }
     /// Let the water into whatever has been dug for it. Not before: nobody levels the bed of a lake.
     fn flood(&mut self) {
+        self.still();
         for i in 0..self.p.t.tile.len() {
             if dug(self.p.t.tile.at(i)) {
                 self.p.t.wet.set(i, true);
             }
+        }
+    }
+    /// Water stands level. Each pond is as high as the lowest of its banks, and the ground beside it comes down to it gently.
+    fn still(&mut self) {
+        let n = self.p.t.n;
+        let near = |i: usize| { let (x, z) = (i as i32 % n, i as i32 / n); DIR.iter().filter_map(move |(a, b)| (x + a >= 0 && z + b >= 0 && x + a < n && z + b < n).then(|| ((z + b) * n + x + a) as usize)) };
+        let mut seen = vec![false; self.p.t.tile.len()];
+        for from in 0..seen.len() {
+            if seen[from] || self.p.t.tile.at(from) != POND { continue }
+            let (mut all, mut shore, mut k) = (vec![from], vec![], 0);
+            seen[from] = true;
+            while k < all.len() {
+                for j in near(all[k]) { if self.p.t.tile.at(j) == POND { if !seen[j] { seen[j] = true; all.push(j); } } else { shore.push(j); } }
+                k += 1;
+            }
+            let low = all.iter().chain(&shore).map(|i| self.p.t.h2.at(*i)).min().unwrap_or(0).div_euclid(2) * 2;
+            for i in &all { self.p.t.h2.set(*i, low); }
+            // as far as it is garden
+            let mut edge = shore;
+            for step in 0..14i16 {
+                let mut next = vec![];
+                for i in edge {
+                    if !matches!(self.p.t.tile.at(i), LAWN | BED | GROVE | PATH_T | HEDGE_T | GREEN) || seen[i] { continue }
+                    seen[i] = true;
+                    let most = low + step;
+                    if self.p.t.h2.at(i) > most { self.p.t.h2.set(i, most); next.extend(near(i)); }
+                }
+                edge = next;
+            }
+        }
+        // (and a fountain stands in its water, and not over it)
+        for k in 0..self.p.t.runs.len() {
+            let Some(r) = self.p.t.runs.get(k).copied().filter(|r| r.sort == run::FOUNT) else { continue };
+            if let Some(y) = self.cell((r.a[0], r.a[1])).map(|i| (self.p.t.h2.at(i) as i32).div_euclid(2) as f32) { if let Some(r) = self.p.t.runs.get_mut(k) { r.y = [y, y]; } }
         }
     }
 }

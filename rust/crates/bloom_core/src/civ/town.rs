@@ -28,18 +28,19 @@ pub const LOT: u8 = 4;
 pub const WALL_T: u8 = 5;
 pub const GREEN: u8 = 6;
 /// What a town keeps open on purpose (`scheme`): a way through a garden, water between walls, mown grass, flowers, a paved or
-/// trodden yard, beans in rows, rails, a pond, trees, a clipped hedge, and a tower in the wall of the town.
+/// trodden yard, beans in rows, rails, a pond, trees, a clipped hedge, a tower in the wall of the town, and graves.
 pub const PATH_T: u8 = 7;
 pub const CANAL: u8 = 8;
 pub const LAWN: u8 = 9;
 pub const BED: u8 = 10;
 pub const YARD: u8 = 11;
 pub const CROP: u8 = 12;
-pub const RAIL: u8 = 13;
+pub const RAIL_T: u8 = 13;
 pub const POND: u8 = 14;
 pub const GROVE: u8 = 15;
 pub const HEDGE_T: u8 = 16;
 pub const TOWER_T: u8 = 17;
+pub const GRAVE_T: u8 = 18;
 /// Water that somebody has dug, or let in.
 pub fn dug(tile: u8) -> bool {
     matches!(tile, CANAL | POND)
@@ -155,9 +156,19 @@ pub mod run {
     pub const AQUEDUCT: u8 = 5;
     /// a roof over a street
     pub const ROOF: u8 = 6;
+    /// a tower in the wall of the town: where its middle is, and where the middle of the town is from there
+    pub const TOWER: u8 = 7;
+    /// a fountain: the middle of it, twice
+    pub const FOUNT: u8 = 8;
+    /// where the train stops
+    pub const STOP: u8 = 9;
+    /// a bridge, from one bank to the other
+    pub const SPAN: u8 = 10;
+    /// where a street goes through the wall, from one side of the street to the other
+    pub const PORTAL: u8 = 11;
     /// Is it over one's head?
     pub fn over(sort: u8) -> bool {
-        sort >= IRON
+        matches!(sort, IRON..=ROOF | STOP)
     }
 }
 
@@ -192,6 +203,13 @@ pub struct Town {
     pub ways: Grow<String>,
     /// what runs over and under them
     pub runs: Grow<Run>,
+}
+
+impl Town {
+    /// Has somebody laid it out on purpose (`scheme`), or has it come about street by street?
+    pub fn laid(&self) -> bool {
+        self.streets.iter().next().is_some_and(|s| s.rank > 0)
+    }
 }
 
 /// How far out a place goes. `plans`: how the towns of this world are laid out (`Genesis::plans`); as they are now, a place is as large as the
@@ -273,8 +291,15 @@ pub(super) struct Planner<'a> {
 pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
     plan_town_at(map, s, ways, &[])
 }
+/// A road that comes to a town from elsewhere: where it crosses the edge of it, how wide it is, and how it goes on from there, with how high it lies.
+#[derive(Clone, Debug)]
+pub struct Gate {
+    pub at: (f32, f32),
+    pub half: f32,
+    pub on: Vec<[f32; 3]>,
+}
 /// The same, where it is known exactly at which places those roads come to the edge of it.
-pub fn plan_town_at(map: &Map, s: &Settlement, ways: &[(f32, f32)], gates: &[(f32, f32)]) -> Town {
+pub fn plan_town_at(map: &Map, s: &Settlement, ways: &[(f32, f32)], gates: &[Gate]) -> Town {
     if s.kind == Kind::Ruin {
         return super::fallen::plan_fallen(map, s, ways);
     }

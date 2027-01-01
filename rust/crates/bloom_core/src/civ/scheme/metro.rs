@@ -145,7 +145,7 @@ fn yards(d: &mut Draft, w: Way) {
     let v = d.over(c, l + 20.0, |px, pz| { let (t, s) = (px * ux + pz * uz, px * uz - pz * ux); t.abs() < l && s.abs() < e });
     d.keep(&v, YARD);
     let rails = d.over(c, l + 20.0, |px, pz| { let (t, s) = (px * ux + pz * uz, px * uz - pz * ux); t.abs() < l && s.abs() < e && ((s + e) as i32 % 4 == 1) });
-    d.sow(&rails, RAIL);
+    d.sow(&rails, RAIL_T);
     d.nameless();
     for s in [-1.0f32, 1.0] { let (o, l) = (e + w.wide(), l + 4.0); d.lay((c.0 + uz * o * s - ux * l, c.1 - ux * o * s - uz * l), (c.0 + uz * o * s + ux * l, c.1 - ux * o * s + uz * l), w); }
 }

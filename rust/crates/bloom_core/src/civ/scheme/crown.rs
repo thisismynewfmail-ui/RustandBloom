@@ -121,7 +121,10 @@ fn star(d: &mut Draft, c: P, r: f32, w: Way) {
 }
 /// A basin of water in the middle of a square.
 pub fn basin(d: &mut Draft, c: P, r: f32) {
+    let c = (c.0.floor() + 0.5, c.1.floor() + 0.5);
     for i in d.over(c, r + 1.0, |x, z| x.hypot(z) < r) { if d.p.t.tile.at(i) == PLAZA_T { d.p.t.tile.set(i, POND); d.held[i] = true; d.rank[i] = 0; } }
+    // (and what stands in it, if it is large enough for that)
+    if r >= 4.0 && d.cell(c).is_some_and(|i| d.p.t.tile.at(i) == POND) { let y = d.high(c); d.p.t.runs.push(Run { a: [c.0, c.1], b: [c.0, c.1], half: r.min(6.5), y: [y, y], sort: run::FOUNT }); }
 }
 /// A street along both banks.
 pub fn quays(d: &mut Draft, w: Way) {

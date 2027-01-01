@@ -11,6 +11,8 @@
 //! `form=3` takes the third design of theirs (`guild::gene`), `stray=0.5` lets each house fall so far from it, `form=0` draws houses as they were before; `w d high` give the plot and the storeys, `face=1` a street on the east side too.
 //! `furniture=chair,head_rack` stands pieces of furniture on a bare floor instead of buildings (`across=12` metres to a row).
 //! `town=5,2` shows the first building named as it stands in a town of the second people of world 5, with what is round it.
+//! `place=5,2,capital` shows a whole place of the second people of world 5 and no single building: `off=120,-40` so far from the middle of it, `wide=100` so far to each
+//! side (`bare=1` without the furniture, for a view of all of it), `see=10` at the first thing of that sort in its plan (`town::run`), the next with `nth=1`; `call=Garrison` as if it lived by that.
 //! `heads=0.8` puts somebody into so many of the places furniture has for a head (`world::berths`), `bodies=0.6` somebody
 //! on so many of the plinths and posts, and `parts=1` something on every peg.
 use bloom_core::civ::{arch::*, canvas::KEEP, guild, plan};
@@ -186,6 +188,38 @@ impl Settled {
         eprintln!("{}, lot {}", land.history.places[lot.0].name, lot.1);
         Some(Settled { land, map, lot })
     }
+    /// A whole place, and nothing else in that world has been laid out: one waits long enough as it is.
+    fn place(seed: u64, culture: u8, kind: &str, call: Option<&str>) -> Option<Settled> {
+        use bloom_core::civ::{history::{History, Kind}, land::Land};
+        let map = std::sync::Arc::new(bloom_core::world::map::Map::generate(seed));
+        let mut h = History::write(&map);
+        let kind = match kind { "capital" => Kind::Capital, "town" => Kind::Town, "village" => Kind::Village, _ => Kind::Hamlet };
+        let i = h.places.iter().position(|p| p.culture == culture && p.kind == kind && p.ended.is_none())?;
+        for k in 0..h.places.len() { if k != i { if let Some(p) = h.places.get_mut(k) { if !p.kind.theirs() { p.kind = Kind::Outpost; } } } }
+        if let (Some(p), Some(c)) = (h.places.get_mut(i), call.and_then(|c| serde_json::from_str(&format!("\"{c}\"")).ok())) { p.calling = c; }
+        let land = std::sync::Arc::new(Land::settle(map.clone(), h, &|_, _| {}));
+        Some(Settled { land, map, lot: (i, 0) })
+    }
+    /// So much of it, with its lowest corner at `o`.
+    fn cut(&self, w: &mut World, o: (i32, i32, i32), who: (f32, f32, f32), bare: bool) {
+        use bloom_core::world::{chunk::{Column, CS}, gen::Generator};
+        let gen = Generator { map: self.map.clone(), over: Some(self.land.clone()) };
+        let keys: Vec<(i32, i32)> = (o.2.div_euclid(CS)..=(o.2 + w.n[2] - 1).div_euclid(CS)).flat_map(|z| (o.0.div_euclid(CS)..=(o.0 + w.n[0] - 1).div_euclid(CS)).map(move |x| (x, z))).collect();
+        let (next, done) = (AtomicUsize::new(0), Mutex::new(Vec::<Column>::new()));
+        let t0 = std::time::Instant::now();
+        std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop { let Some(k) = keys.get(next.fetch_add(1, Ordering::Relaxed)) else { return }; let c = gen.column(k.0, k.1); done.lock().expect("no panics").push(c); }); });
+        let cols = done.into_inner().expect("no panics");
+        eprintln!("{} columns in {} ms", cols.len(), t0.elapsed().as_millis());
+        for c in &cols {
+            for z in 0..CS { for x in 0..CS { for y in 0..w.n[1] { if o.1 + y > 0 && o.1 + y < 384 { w.put(c.cx * CS + x - o.0, y, c.cz * CS + z - o.2, c.get(x, o.1 + y, z)); } } } }
+            for q in c.props.iter().filter(|_| !bare) {
+                let p = Vec3::new(q.pos[0] - o.0 as f32, q.pos[1] - o.1 as f32, q.pos[2] - o.2 as f32);
+                if p.x < 0.0 || p.z < 0.0 || p.x > w.n[0] as f32 || p.z > w.n[2] as f32 { continue }
+                people(w, q, Affine3A::from_rotation_translation(Quat::from_rotation_y(q.yaw), p), who);
+                w.model(&props::model(q.kind, q.culture, q.tier, q.seed, q.fill), p, q.yaw);
+            }
+        }
+    }
     /// The ground, the streets and the neighbours, as they are in the world, turned so that the house stands as it was drawn.
     fn lay(&self, w: &mut World, at: (i32, i32, i32), who: (f32, f32, f32)) {
         use bloom_core::civ::canvas::rotate;
@@ -260,7 +294,7 @@ fn trace(w: &World, o: Vec3, d: Vec3, far: f32, shadow: bool, bx: &mut Vec<[f32;
         if next[i] < 0.0 { next[i] = 1e9 }
     }
     let mut t = 0.0;
-    for _ in 0..700 {
+    for _ in 0..1600 {
         let s = w.get(p[0], p[1], p[2]);
         let mut best: Option<Hit> = None;
         if s != AIR {
@@ -471,7 +505,12 @@ fn main() {
     if let Some(s) = &town {
         plans = vec![plan::build(&s.land.towns[s.lot.0].lots[s.lot.1].order)];
     }
-    if plans.is_empty() { return }
+    let place = opt("place").and_then(|v| {
+        let v: Vec<&str> = v.split(',').collect();
+        Settled::place(v.first()?.parse().ok()?, v.get(1)?.parse().ok()?, v.get(2).unwrap_or(&"town"), opt("call").as_deref())
+    });
+    if plans.is_empty() && place.is_none() { return }
+    if place.is_some() { plans.clear(); }
     #[allow(non_snake_case)]
     let EDGE: i32 = if town.is_some() { num("wide", 44.0) as i32 } else { 10 };
     // (as much earth as the deepest cellar needs)
@@ -480,9 +519,28 @@ fn main() {
     let gap = if row { 0 } else { num("gap", 5.0) as i32 };
     let front = plans.iter().map(|p| p.c.d).max().unwrap_or(1);
     let n = [EDGE * 2 + plans.iter().map(|p| p.c.w + gap).sum::<i32>(), G + plans.iter().map(|p| p.c.h).max().unwrap_or(1).max(if town.is_some() { 60 } else { 1 }), EDGE * 2 + front + 6];
+    // (a whole place: so far to each side of a spot in it, from under its ground to over its roofs)
+    let n = if place.is_some() { let k = num("wide", 90.0) as i32 * 2; [k, num("tall", 120.0) as i32, k] } else { n };
     let mut w = World { n, b: vec![AIR; (n[0] * n[1] * n[2]) as usize], q: vec![], at: HashMap::new(), tri: vec![], near: HashMap::new(), skin: vec![] };
+    if let Some(s) = &place {
+        let t = &s.land.towns[s.lot.0];
+        let off: Vec<i32> = opt("off").map_or(vec![0, 0], |v| v.split(',').filter_map(|q| q.parse().ok()).collect());
+        let mut c = (t.x0 + t.n / 2 + off[0], t.z0 + t.n / 2 + off[1]);
+        if let Some(k) = opt("see").and_then(|k| k.parse::<u8>().ok()) {
+            let v: Vec<_> = t.runs.iter().filter(|r| r.sort == k).collect();
+            eprintln!("{} of those", v.len());
+            if let Some(r) = v.get(num("nth", 0.0) as usize) { c = (((r.a[0] + r.b[0]) * 0.5) as i32 + off[0], ((r.a[1] + r.b[1]) * 0.5) as i32 + off[1]); }
+        }
+        if let Some(k) = opt("tile").and_then(|k| k.parse::<u8>().ok()) {
+            let v: Vec<usize> = (0..t.tile.len()).filter(|i| t.tile.at(*i) == k).collect();
+            if let Some(i) = v.get((v.len() as f32 * num("part", 0.5)) as usize) { c = (t.x0 + *i as i32 % t.n + off[0], t.z0 + *i as i32 / t.n + off[1]); }
+        }
+        let y = s.land.level(c.0 as f32, c.1 as f32) as i32;
+        eprintln!("{}: {} lots, {} runs, at {:?}, ground {y}", s.land.history.places[s.lot.0].name, t.lots.len(), t.runs.len(), (c.0 - t.x0 - t.n / 2, c.1 - t.z0 - t.n / 2));
+        s.cut(&mut w, (c.0 - n[0] / 2, y - num("deep", 24.0) as i32, c.1 - n[2] / 2), (num("heads", 0.0), num("bodies", 0.0), num("parts", 0.0)), num("bare", 0.0) > 0.0);
+    }
     let top = match opt("ground").as_deref() { Some("paved") => PAVER, Some("sand") => SAND, Some("snow") => SNOW, _ => GRASS };
-    for z in 0..n[2] {
+    for z in 0..if place.is_some() { 0 } else { n[2] } {
         for x in 0..n[0] {
             for y in 0..=G { w.put(x, y, z, if y < G { DIRT } else if z < EDGE + 5 && z > EDGE - 1 { if row || top != GRASS { PAVER } else { PATH } } else { top }) }
         }
@@ -557,7 +615,11 @@ fn main() {
     let up = right.cross(fwd);
     let fov = 0.62f32;
     let aspect = iw as f32 / ih as f32;
-    let eye = if let Some(p) = opt("at") {
+    let eye = if place.is_some() {
+        // (looking at a spot over the middle of it, from so far away)
+        let v: Vec<f32> = opt("at").map_or(vec![0.0, 8.0, 0.0], |p| p.split(',').filter_map(|v| v.parse().ok()).collect());
+        Vec3::new(n[0] as f32 * 0.5 + v[0], num("deep", 24.0) + v[1], n[2] as f32 * 0.5 + v[2]) - fwd * num("far", 90.0)
+    } else if let Some(p) = opt("at") {
         let v: Vec<f32> = p.split(',').filter_map(|v| v.parse().ok()).collect();
         Vec3::new(EDGE as f32 + v[0], G as f32 + v[1], (EDGE + 6) as f32 + v[2])
     } else {

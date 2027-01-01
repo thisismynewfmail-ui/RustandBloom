@@ -93,7 +93,7 @@ impl Draft<'_, '_> {
                 Garden::Stroll => if edge == 0 { HEDGE_T } else if shore && r0 < 0.3 { BED } else if perlin2(seed ^ 3, x * 0.09, z * 0.09) > 0.30 { GROVE } else if perlin2(seed ^ 3, x * 0.09, z * 0.09) < -0.34 { YARD } else { LAWN },
                 Garden::Quartered => if edge == 0 { HEDGE_T } else if (x.abs() as i32 + z.abs() as i32) % 4 == 0 { HEDGE_T } else { BED },
                 Garden::Green => LAWN,
-                Garden::Graves => if edge == 0 { HEDGE_T } else { LAWN },
+                Garden::Graves => if edge == 0 { HEDGE_T } else if edge == 1 { LAWN } else { GRAVE_T },
             };
             if t != LAWN { put.push((i, t)); }
         }
@@ -199,11 +199,29 @@ impl Draft<'_, '_> {
         let town = self.edge.clone();
         let far = (self.p.t.n / 2 - 5) as f32;
         // the roads go on to where the map of the town ends
-        for g in self.gates.clone() {
+        self.nameless();
+        let w = self.way(1);
+        for g in if self.roads.is_empty() { self.gates.clone() } else { vec![] } {
             let a = self.angle(g);
-            let w = self.way(1);
-            self.nameless();
             self.lay(g, out(self.m, a, far), Way { walk: 0.0, rank: 2, ..w });
+        }
+        // (as the road out there really goes, and by degrees as high)
+        for g in self.roads.clone() {
+            let line: Vec<P> = g.on.iter().map(|q| (q[0], q[1])).filter(|q| self.cell(*q).is_some()).collect();
+            let v = Way { half: g.half.max(w.half * 0.6).min(w.half), walk: 0.0, rank: 2, ..w };
+            let n = line.len();
+            for k in 1..n { self.lay(line[k - 1], line[k], v); }
+            for k in 1..n {
+                let (a, b) = (line[k - 1], line[k]);
+                for z in (a.1.min(b.1) - v.half - 1.0) as i32..=(a.1.max(b.1) + v.half + 1.0) as i32 { for x in (a.0.min(b.0) - v.half - 1.0) as i32..=(a.0.max(b.0) + v.half + 1.0) as i32 {
+                    let Some(i) = self.p.i(x, z) else { continue };
+                    let (d, t) = beside((x as f32 + 0.5, z as f32 + 0.5), a, b);
+                    if d > v.half || self.p.t.tile.at(i) != ROAD || self.p.t.wet.at(i) { continue }
+                    let q = (k as f32 - 1.0 + t) / (n as f32 - 1.0).max(1.0);
+                    let (y, was) = (g.on[k - 1][2] + (g.on[k][2] - g.on[k - 1][2]) * t, self.p.t.h2.at(i) as f32 * 0.5);
+                    self.p.t.h2.set(i, ((was + (y - was) * q * q * (3.0 - 2.0 * q)) * 2.0).round() as i16);
+                } }
+            }
         }
         if n < 1.0 { return }
         self.edge = vec![far; pen::ROUND];

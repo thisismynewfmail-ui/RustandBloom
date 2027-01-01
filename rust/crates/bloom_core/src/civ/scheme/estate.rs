@@ -368,9 +368,42 @@ impl Draft<'_, '_> {
         for line in lines {
             if line.len() < 6 { continue }
             let mut bad = 0;
+            // (it follows a street, and does not go through somebody's garden)
+            // (or through nothing at all yet, and then a street comes with it)
+            let on = line.iter().filter(|q| self.cell(**q).is_some_and(|i| matches!(self.p.t.tile.at(i), ROAD | WALK | PLAZA_T) || sort == run::BEAM && self.p.t.tile.at(i) == WILD)).count();
+            if on * 10 < line.len() * 8 { continue }
             for q in line.windows(2) { for t in 0..3 { let p = mix(q[0], q[1], t as f32 / 3.0); for i in self.over(p, half + 1.0, |x, z| x.abs().max(z.abs()) <= half + 1.0) { if matches!(self.p.t.tile.at(i), LOT | WALL_T | TOWER_T) || self.owner[i] > 0 { bad += 1; } } } }
-            if bad == 0 { self.viaduct(&line, half, high, sort); return true }
+            if bad == 0 { self.viaduct(&line, half, high, sort); self.stops(&line, half, high, sort); return true }
         }
         false
+    }
+    /// Where whoever wants to go along it gets up to it: in the middle of a straight stretch of it that goes as walls do, as far from one another as
+    /// one walks without thinking about it.
+    fn stops(&mut self, line: &[P], half: f32, _high: f32, sort: u8) {
+        if !matches!(sort, run::IRON | run::BEAM) || !self.big() { return }
+        const LONG: f32 = 30.0;
+        let mut had: Vec<P> = self.p.t.runs.iter().filter(|r| r.sort == run::STOP).map(|r| mix((r.a[0], r.a[1]), (r.b[0], r.b[1]), 0.5)).collect();
+        let first = self.p.t.runs.len() - (line.len() - 1);
+        for k in 3..line.len().saturating_sub(4) {
+            let c = line[k];
+            if had.iter().any(|p| apart(*p, c) < 190.0) { continue }
+            let (a, b) = (line[k - 2], line[k + 2]);
+            let (dx, dz) = ((b.0 - a.0).abs(), (b.1 - a.1).abs());
+            if dx.min(dz) > 1.0 { continue }
+            let (ux, uz) = if dx > dz { ((b.0 - a.0).signum(), 0.0) } else { (0.0, (b.1 - a.1).signum()) };
+            let (p, q) = ((c.0 - ux * LONG * 0.5, c.1 - uz * LONG * 0.5), (c.0 + ux * LONG * 0.5, c.1 + uz * LONG * 0.5));
+            // (nobody lives where the platform is to be, nor where the stairs come down)
+            let free = (0..=12).all(|i| { let e = mix((p.0 - ux * 13.0, p.1 - uz * 13.0), q, i as f32 / 12.0); self.over(e, half + 4.4, |x, z| x.abs().max(z.abs()) <= half + 4.4).into_iter().step_by(3).all(|i| !matches!(self.p.t.tile.at(i), LOT | WALL_T | TOWER_T) && self.owner[i] == 0) });
+            if !free { continue }
+            let y = self.p.t.runs.iter().nth(first + k).map_or(0.0, |r| r.y[0]).round();
+            // the line lies level as long as the platform is
+            for i in first..self.p.t.runs.len() {
+                let Some(r) = self.p.t.runs.get_mut(i) else { continue };
+                if apart((r.a[0], r.a[1]), c) < LONG * 0.5 + 12.0 { r.y[0] = y; }
+                if apart((r.b[0], r.b[1]), c) < LONG * 0.5 + 12.0 { r.y[1] = y; }
+            }
+            self.p.t.runs.push(Run { a: [p.0, p.1], b: [q.0, q.1], half, y: [y, y], sort: run::STOP });
+            had.push(c);
+        }
     }
 }

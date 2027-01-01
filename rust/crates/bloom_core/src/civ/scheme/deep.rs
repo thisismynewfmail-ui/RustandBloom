@@ -86,7 +86,7 @@ fn collar(d: &mut Draft) {
             let v = d.over(c, long + 4.0, |x, z| x.abs() < rx && z.abs() < rz);
             d.keep(&v, YARD);
             let v = d.over(c, long + 4.0, |x, z| x.abs() < rx && z.abs() < rz && (if vx.abs() > 0.5 { z + rz } else { x + rx }) as i32 % 4 == 1);
-            d.sow(&v, RAIL);
+            d.sow(&v, RAIL_T);
             d.nameless();
             let (ox, oz) = (rx + w3.wide(), rz + w3.wide());
             d.run(&[(c.0 - ox, c.1 - oz), (c.0 + ox, c.1 - oz), (c.0 + ox, c.1 + oz), (c.0 - ox, c.1 + oz), (c.0 - ox, c.1 - oz)], w3);

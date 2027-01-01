@@ -540,6 +540,43 @@ impl Draft<'_, '_> {
         }
     }
 
+    /// Streets that go over water on something worth looking at. The way over it rises to the middle, so that a boat gets through below.
+    pub fn bridges(&mut self) {
+        let c = self.culture();
+        for s in self.p.lanes.clone() {
+            if s.sort == sort::BOARDS || s.rank > 3 { continue }
+            let (a, b) = ((s.a[0], s.a[1]), (s.b[0], s.b[1]));
+            let n = apart(a, b).ceil() as i32;
+            if n < 8 { continue }
+            let at = |k: i32| mix(a, b, k as f32 / n as f32);
+            let wet = |d: &Self, k: i32| d.cell(at(k)).is_some_and(|i| d.p.t.wet.at(i) && !dug(d.p.t.tile.at(i)) && d.p.t.tile.at(i) == ROAD);
+            let mut k = 1;
+            while k < n {
+                if !wet(self, k) { k += 1; continue }
+                let from = k;
+                while k < n && wet(self, k) { k += 1; }
+                if k >= n || k - from < 6 { continue }
+                let (p, q) = (at((from - 2).max(0)), at((k + 1).min(n)));
+                let len = apart(p, q);
+                let (y0, y1) = (self.high(p), self.high(q));
+                // (iron lies flat; stone and wood have to lean on something)
+                let rise = match c { DEEP => 0.5, METRO | KURO => (len * 0.045).min(4.0), _ => (len * 0.085).min(if s.rank <= 2 { 5.0 } else { 3.0 }) };
+                let wide = s.half + s.walk;
+                let r = wide + 1.0;
+                for z in (p.1.min(q.1) - r) as i32..=(p.1.max(q.1) + r) as i32 {
+                    for x in (p.0.min(q.0) - r) as i32..=(p.0.max(q.0) + r) as i32 {
+                        let Some(i) = self.p.i(x, z) else { continue };
+                        let (d, t) = beside((x as f32 + 0.5, z as f32 + 0.5), p, q);
+                        if d > wide || !self.p.t.wet.at(i) || !matches!(self.p.t.tile.at(i), ROAD | WALK) { continue }
+                        let h = y0 + (y1 - y0) * t + rise * (1.0 - (2.0 * t - 1.0).powi(2));
+                        self.p.t.h2.set(i, (h * 2.0).round() as i16);
+                    }
+                }
+                self.p.t.runs.push(Run { a: [p.0, p.1], b: [q.0, q.1], half: wide, y: [y0, y1], sort: run::SPAN });
+            }
+        }
+    }
+
     // ------------------------------------------------------------ walls
 
     /// A wall all the way round, two blocks and a half thick, where the town ends; towers on it every so often, and a gate wherever a street of the
@@ -570,6 +607,28 @@ impl Draft<'_, '_> {
             let v = self.over(p, 4.0, |x, z| x.hypot(z) <= 3.7);
             if v.iter().filter(|i| self.p.t.tile.at(**i) == WALL_T).count() > 12 && v.iter().all(|i| matches!(self.p.t.tile.at(*i), WALL_T | WILD) && !self.p.t.wet.at(*i)) {
                 for i in v { self.p.t.tile.set(i, TOWER_T); self.held[i] = true; }
+                // (its floor is as high as the ground before its door)
+                let p = (p.0.floor() + 0.5, p.1.floor() + 0.5);
+                let to = if (c.0 - p.0).abs() > (c.1 - p.1).abs() { (p.0 + (c.0 - p.0).signum() * 5.0, p.1) } else { (p.0, p.1 + (c.1 - p.1).signum() * 5.0) };
+                let y = self.high(to).floor();
+                self.p.t.runs.push(Run { a: [p.0, p.1], b: [to.0, to.1], half: 3.7, y: [y, y], sort: run::TOWER });
+            }
+        }
+        // and where a street goes through it, the wall goes on over the street
+        let n = (round * 1.3) as i32;
+        let at = |i: i32| { let a = i as f32 / n as f32 * std::f32::consts::TAU; out(c, a, r(a)) };
+        let street = |d: &Self, p: P| d.cell(p).is_some_and(|i| matches!(d.p.t.tile.at(i), ROAD | WALK) && !d.p.t.wet.at(i));
+        let wall = |d: &Self, p: P| d.over(p, 2.0, |x, z| x.hypot(z) <= 2.0).into_iter().any(|i| matches!(d.p.t.tile.at(i), WALL_T | TOWER_T));
+        let mut i = 0;
+        while i < n {
+            if !street(self, at(i)) { i += 1; continue }
+            let from = i;
+            while i < n && street(self, at(i)) { i += 1; }
+            let (a, b) = (at(from - 1), at(i));
+            let len = apart(a, b);
+            if (2.5..20.0).contains(&len) && wall(self, a) && wall(self, b) {
+                let (p, q) = (self.high(a).floor(), self.high(b).floor());
+                self.p.t.runs.push(Run { a: [a.0, a.1], b: [b.0, b.1], half: 1.5, y: [p, q], sort: run::PORTAL });
             }
         }
     }
