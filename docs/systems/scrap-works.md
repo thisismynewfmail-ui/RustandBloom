@@ -25,8 +25,8 @@ Four things hold everywhere, and most of what is odd about the code follows from
   different is only how busy a house is: where the player has been within the last half hour it is at full stretch, where they have been in the last three days the carts come as
   to a great house, and everywhere else it is on short time.
 
-It is grim, and it is meant to be. It is never lewd: nobody here is undressed for anybody to look at (a shell is what they are made of), nobody in it is under age, and nobody who
-is under age gets past the door, to look, to fetch somebody or with a note (`is_let_in`).
+It is grim, and it is meant to be. It is lewd: undressed for anybody to look at, nobody in it is under age, and nobody who
+is under age gets past the door, to look, to fetch somebody or with a note (`is_let_in`). These are robots so go ALL OUT as the scrapworks owners are sadistic robophiles.
 
 ## The two houses
 
@@ -60,6 +60,10 @@ wherever one of the ways goes through a wall, and says what each way hangs from;
 plaster by now (the paintings for that are in `world/tex/soot.rs`); and last of all `civ/own/mill/lamps.rs` hangs every light there is, out of one table in which each has a
 reason. Where spines and ribs have come through is worked out in `civ/own/mill/growth.rs`. What only stands there, a desk before every station, the frames with the pegs, the
 shelves, is ordinary furniture (`world/goods/mill.rs`).
+
+**What the town has put over it.** In a world where [houses have designs](designs-of-houses.md), the works in an ordinary town is clad on the outside as the street is: brick and
+stone in Meridian, panels and a strip of light in Kurogane (`civ/own/mill/clad.rs`). It is a sheet against the wall and no more. Not a rack, a bench or a door is anywhere else for it, and a
+test holds it to that. The two great ones are never clad.
 
 **Where everything is** is asked of one function, `layout` in `civ/own/mill/course.rs`: each machine in its bay, and for each way its course through the building. The simulation
 reckons with the length of those, the picture draws them, the house cuts its holes for them. The rail and the rings of cups are drawn with a ruler (`civ/own/mill/rails.rs`);
