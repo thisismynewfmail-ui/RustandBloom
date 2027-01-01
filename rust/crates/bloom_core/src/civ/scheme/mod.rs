@@ -15,7 +15,7 @@
 //!
 //! Towns from before there was this are laid out by `town::Planner` alone; it is there for them, and its tools are used here.
 
-use super::guild::gene::Gene;
+use super::guild::gene::{Gene, Of};
 use super::history::{Kind, Settlement};
 use super::style::*;
 use super::town::*;
@@ -45,6 +45,12 @@ pub(super) use block::{Grain, Side};
 pub(super) use deal::Row;
 pub(super) use green::Garden;
 pub(super) use pen::{Way, P};
+
+/// A design as it comes out in this world: higher or lower, and with more or less in its walls, than where nobody has touched those dials.
+pub fn tuned(g: Gene, set: &Genesis) -> Gene {
+    let by = |g: Gene, k: Of, much: f32| if (much - 1.0).abs() < 0.01 { g } else { g.with(k, (g.get(k) as f32 * much + if much > 1.0 { (much - 1.0) * 1.5 } else { 0.0 }).round().clamp(0.0, 15.0) as u8) };
+    by(by(g, Of::Tall, set.height), Of::Graft, set.grafts)
+}
 
 /// Is this one of the places that are laid out here?
 pub fn lays(s: &Settlement) -> bool {
@@ -131,6 +137,9 @@ pub fn lay(p: &mut Planner, ways: &[(f32, f32)], gates: &[Gate]) {
     // (soldiers, and people who will be gone in spring, lay a place out in the same way whoever they are)
     let nomads = camp::camp_here(&d);
     if nomads { camp::camp(&mut d); } else if camp::fort_here(&d) { camp::fort(&mut d); } else { of.bones(&mut d); }
+    // (and where somebody would have it so there is a canal in every town, and in a large one two)
+    if d.set.water > 1.45 && d.big() && !matches!(s.culture, KURO | OSSU) { kuro::cut(&mut d, rad * 0.34, 4.0, 2.2); }
+    if d.set.water > 1.75 && d.capital() { kuro::cut(&mut d, rad * 0.62, 3.4, 2.0); }
     // (the great works of a modern capital choose as they always have: `lately`)
     d.p.great_yard();
     d.sync();
@@ -193,7 +202,7 @@ impl Draft<'_, '_> {
     fn wards(&mut self) {
         let dirs: Vec<(f32, f32)> = self.gates.iter().map(|g| { let (x, z) = (g.0 - self.m.0, g.1 - self.m.1); let l = x.hypot(z).max(1.0); (x / l, z / l) }).collect();
         let mut r = self.r.fork("wards");
-        let mut v = ward::lay_out(&self.p.t, &dirs, self.culture(), Some(self.p.s.calling), &mut r);
+        let mut v = ward::lay_out(&self.p.t, &dirs, self.culture(), Some(self.p.s.calling), self.set.mixing, &mut r);
         for w in &mut v {
             let g = if w.culture == self.culture() { self.town.child(w.culture, 0.34, &mut r) } else { Gene::of(w.culture, r.next_u64()) };
             w.gene = g.0;

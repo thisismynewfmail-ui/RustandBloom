@@ -62,7 +62,7 @@ fn castle(d: &mut Draft) {
     if let Some(c) = keep {
         let r = works.first().map_or(50.0, |a| ARCHES[*a as usize].w.1.max(ARCHES[*a as usize].d.1) as f32 * 0.5 + 16.0);
         let round = move |t: f32, r: f32| { let (x, z) = (t.cos().abs() / r, t.sin().abs() / r); (x.powi(6) + z.powi(6)).powf(-1.0 / 6.0) };
-        if d.steep(c, r + 2.0) < 13.0 {
+        if d.steep(c, r + 2.0) < 13.0 * d.set.water.min(1.4) {
             let n = (r * TAU / 7.0) as i32;
             let line: Vec<P> = (0..=n).map(|i| { let t = i as f32 / n as f32 * TAU; out(c, t, round(t, r)) }).collect();
             // (the way in goes over it before there is any)

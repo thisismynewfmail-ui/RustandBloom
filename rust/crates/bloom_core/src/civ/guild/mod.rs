@@ -16,6 +16,7 @@ pub mod art;
 pub mod deck;
 pub mod engine;
 pub mod gene;
+mod graft;
 pub mod grand;
 pub mod kinds;
 pub mod marks;
@@ -336,6 +337,10 @@ impl Build<'_> {
         let mut c = self.k.c;
         super::ways::open_up(&mut c);
         super::ways::clear_lost(&mut c);
+        if self.a.own.is_none() {
+            let (below, top) = (c.below, *self.sh.ys.last().unwrap_or(&4));
+            graft::grown_in(&mut c, &o, self.g, below, top);
+        }
         // (and from far off it is the colour it has from close by)
         let m = self.m;
         (self.sh.st.wall, self.sh.st.upper, self.sh.st.roof, self.sh.st.gable) = (m.wall, m.upper, m.roof, m.gable);

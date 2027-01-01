@@ -59,6 +59,21 @@ impl Row {
     pub const fn set(self, set: i32) -> Row {
         Row { set, ..self }
     }
+    /// The same row where people build closer together, or higher, than they would of themselves.
+    fn in_this_world(mut self, w: &Genesis) -> Row {
+        if (w.dense - 1.0).abs() > 0.01 {
+            let k = (1.9 - 0.9 * w.dense).max(0.0);
+            self.gap = (self.gap as f32 * k).round() as i32;
+            self.set = (self.set as f32 * k).round() as i32;
+            self.wall |= self.gap == 0 && w.dense > 1.4;
+            if self.wall && w.dense < 0.55 { (self.wall, self.gap, self.set) = (false, 2 + ((0.55 - w.dense) * 7.0) as i32, self.set.max(2)); }
+        }
+        if (w.height - 1.0).abs() > 0.01 && self.high.1 > 0 {
+            let by = |v: u8| ((v as f32 * w.height).round() as u8).max(1);
+            self.high = (by(self.high.0), by(self.high.1));
+        }
+        self
+    }
 }
 
 /// What a trade looks for. Each from nought to one, or to minus one if it would rather not.
@@ -321,6 +336,7 @@ impl Draft<'_, '_> {
             let kinds: Vec<u16> = row.of.iter().flat_map(|(a, n)| std::iter::repeat_n(*a, *n as usize)).filter(|a| builds(theirs, *a)).collect();
             let kinds = if kinds.is_empty() { vec![ROW_HOUSE, TOWNHOUSE] } else { kinds };
             let usual = kinds[self.r.below(kinds.len())];
+            let row = row.in_this_world(&self.set);
             let high = if row.high.1 == 0 { 0 } else { self.r.int(row.high.0 as i32, row.high.1 as i32) };
             for (at, len) in self.gaps(s) {
                 let Some(parts) = share(len, row.w.0 + row.gap, row.w.1 + row.gap, &mut self.r) else {

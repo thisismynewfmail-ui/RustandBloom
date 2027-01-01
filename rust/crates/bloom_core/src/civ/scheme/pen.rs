@@ -42,6 +42,11 @@ pub fn out(c: P, a: f32, r: f32) -> P {
 pub fn apart(a: P, b: P) -> f32 {
     (a.0 - b.0).hypot(a.1 - b.1)
 }
+/// A line from one place to another in pieces of about so many metres.
+pub fn pieces(a: P, b: P, long: f32) -> Vec<P> {
+    let n = (apart(a, b) / long).round().max(1.0) as i32;
+    (0..=n).map(|k| mix(a, b, k as f32 / n as f32)).collect()
+}
 pub fn mix(a: P, b: P, t: f32) -> P {
     (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
 }
@@ -534,7 +539,9 @@ impl Draft<'_, '_> {
         // it goes up and down less than the ground does
         let y: Vec<f32> = p.iter().map(|q| self.high(*q).max(crate::world::map::SEA)).collect();
         let n = p.len();
-        let level: Vec<f32> = (0..n).map(|k| { let v = &y[k.saturating_sub(5)..(k + 6).min(n)]; v.iter().copied().fold(f32::MIN, f32::max) * 0.6 + v.iter().sum::<f32>() / v.len() as f32 * 0.4 + over }).collect();
+        // (and water goes only one way)
+        let most = y.iter().copied().fold(f32::MIN, f32::max) + over;
+        let level: Vec<f32> = (0..n).map(|k| { if sort == run::AQUEDUCT { return most } let v = &y[k.saturating_sub(5)..(k + 6).min(n)]; v.iter().copied().fold(f32::MIN, f32::max) * 0.6 + v.iter().sum::<f32>() / v.len() as f32 * 0.4 + over }).collect();
         for k in 0..n.saturating_sub(1) {
             self.p.t.runs.push(Run { a: [p[k].0, p[k].1], b: [p[k + 1].0, p[k + 1].1], half, y: [level[k], level[k + 1]], sort });
         }
@@ -653,7 +660,7 @@ impl Draft<'_, '_> {
         let culture = w.as_ref().map_or(self.culture(), |w| if builds(w.culture, arch) { w.culture } else { self.culture() });
         let tier = (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1);
         let gene = w.as_ref().map_or(self.town, |w| if w.culture == culture && w.gene != 0 { Gene(w.gene) } else { self.town });
-        let form = gene.child(culture, 0.22, &mut self.r).0;
+        let form = tuned(gene.child(culture, 0.22, &mut self.r), &self.set).0;
         let low = w.as_ref().map_or(self.p.s.wealth, |w| w.tier);
         let wear = if low < 1.5 && !matches!(a.cat, Cat::Farm | Cat::Mega) { ((1.5 - low) * 17.0 + self.r.range(-6.0, 9.0)).clamp(0.0, 34.0) as u8 } else { 0 };
         Order { arch, culture, tier, seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: w.map_or(0, |w| w.look), wear, fit: None, form, face: 0, high: 0 }

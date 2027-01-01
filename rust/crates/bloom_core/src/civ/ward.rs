@@ -326,7 +326,7 @@ struct Side {
 }
 
 /// Divide a town. `ways` are the directions its roads arrive from.
-pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, plan: Option<Calling>, r: &mut Rng) -> Vec<Ward> {
+pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, plan: Option<Calling>, mixing: f32, r: &mut Rng) -> Vec<Ward> {
     use Quarter::*;
     let (cx, cz) = (t.x0 + t.n / 2, t.z0 + t.n / 2);
     let c = t.culture;
@@ -409,6 +409,12 @@ pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, plan: Option<Calli
             Kind::Town => { want = c.quarters().to_vec(); want.extend([Villas, Slum, Edge, Faith, Edge].into_iter().filter(|q| !c.quarters().contains(q))); }
             _ => { want = c.quarters().iter().copied().take(2).collect(); want.push(Edge); }
         }
+    }
+    // (how many of them let anybody in: `Genesis::mixing`)
+    if plan.is_some() && (mixing - 1.0).abs() > 0.01 {
+        if mixing < 0.3 { want.retain(|q| *q != Foreign); }
+        let more = match t.kind { Kind::Capital => ((mixing - 1.0) * 2.0).round() as usize, Kind::Town => (mixing > 1.4) as usize + (mixing > 2.3) as usize, _ => (mixing > 2.5) as usize };
+        for k in 0..more { let at = (3 + k * 3).min(want.len()); want.insert(at, Foreign); }
     }
     if !spots.iter().any(|s| s.2.wet > 0.12) {
         want.retain(|q| *q != Harbour);

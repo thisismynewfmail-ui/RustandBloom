@@ -379,3 +379,28 @@ pub(super) fn from_afar(t: &Town, tile: u8, x: i32, z: i32) -> Option<State> {
         _ => return None,
     })
 }
+
+/// The same on a chart, under its streets and houses: gardens, water, squares, and the wall round all of it.
+pub fn chart(c: &mut crate::color::Canvas, v: &crate::world::chart::View, t: &Town) {
+    let to = |q: i32, o: f32| (q as f32 - o) / v.step;
+    let (x0, x1) = ((to(t.x0, v.x).floor() as i32).max(0), (to(t.x0 + t.n, v.x).ceil() as i32).min(c.w));
+    let (y0, y1) = ((to(t.z0, v.z).floor() as i32).max(0), (to(t.z0 + t.n, v.z).ceil() as i32).min(c.h));
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let tile = t.tile_at((v.x + (x as f32 + 0.5) * v.step).floor() as i32, (v.z + (y as f32 + 0.5) * v.step).floor() as i32);
+            let (colour, much) = match tile {
+                LAWN | GROVE | HEDGE_T | GRAVE_T => ([12.0, 104.0, 66.0], 0.60),
+                BED => ([84.0, 112.0, 70.0], 0.60),
+                PATH_T => ([66.0, 150.0, 116.0], 0.55),
+                CROP => ([74.0, 92.0, 40.0], 0.45),
+                CANAL | POND => ([24.0, 92.0, 122.0], 0.90),
+                PLAZA_T => ([40.0, 128.0, 110.0], 0.75),
+                YARD => ([6.0, 54.0, 48.0], 0.45),
+                RAIL_T => ([104.0, 120.0, 112.0], 0.60),
+                WALL_T | TOWER_T => ([150.0, 246.0, 214.0], 0.90),
+                _ => continue,
+            };
+            crate::world::chart::over(&mut c.px[(y * c.w + x) as usize], colour, much);
+        }
+    }
+}

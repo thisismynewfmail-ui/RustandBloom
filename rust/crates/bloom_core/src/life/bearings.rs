@@ -723,7 +723,7 @@ impl Stage {
                 for i in 2..t.n - 2 {
                     let k = (j * t.n + i) as usize;
                     let paved = |k: usize| matches!(t.tile.at(k), ROAD | WALK | PLAZA_T) && !t.wet.at(k);
-                    if !paved(k) || t.hold.at(k) != 0 {
+                    if !paved(k) || t.hold.at(k) == 0 {
                         continue;
                     }
                     // room to turn round in, and level

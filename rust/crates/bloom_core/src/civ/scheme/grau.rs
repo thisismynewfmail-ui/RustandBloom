@@ -105,7 +105,7 @@ fn hill(d: &mut Draft) {
         for t in gates.iter().copied() { let f = toward(m, out(m, t, 9.0)); d.gate_at(out(m, t, wall_at(t)), f); }
         d.wall(m, &wall_at, 34.0);
         let flat = (0..24).map(|i| d.high(out(m, i as f32 / 24.0 * TAU, wall_at(i as f32 / 24.0 * TAU) + 9.0))).fold((f32::MAX, f32::MIN), |q, h| (q.0.min(h), q.1.max(h)));
-        if flat.1 - flat.0 < 9.0 {
+        if flat.1 - flat.0 < 9.0 * d.set.water.min(1.4) {
             let n = (d.rad * 0.8 * TAU / 9.0) as i32;
             let line: Vec<P> = (0..=n).map(|i| { let t = i as f32 / n as f32 * TAU; out(m, t, wall_at(t) + 7.5) }).collect();
             d.canal(&line, 3.4, 0.0, run::MOAT);

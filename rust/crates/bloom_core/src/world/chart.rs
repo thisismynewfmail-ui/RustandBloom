@@ -29,7 +29,7 @@ const DOOR: [f32; 3] = [255.0, 164.0, 46.0];
 const PATH: [f32; 3] = [236.0, 196.0, 104.0];
 
 /// Lay a colour over a pixel.
-fn over(p: &mut [u8; 4], c: [f32; 3], a: f32) {
+pub(crate) fn over(p: &mut [u8; 4], c: [f32; 3], a: f32) {
     let a = a.clamp(0.0, 1.0);
     let under = p[3] as f32 / 255.0;
     let all = a + under * (1.0 - a);

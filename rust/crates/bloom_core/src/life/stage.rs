@@ -271,6 +271,15 @@ pub struct Noise {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Plea { #[default] None, /** anybody at all */ Company, /** to be let out */ Help, /** nothing: that is only the weight of somebody's feet, or of their work (`tread`) */ Weight }
 
+/// What it has cost to get to each few metres of a town, where one came from, and in which search that was.
+#[derive(Default)]
+struct Slate {
+    cost: Vec<u32>,
+    back: Vec<u32>,
+    stamp: Vec<u32>,
+    now: u32,
+}
+
 pub struct Stage {
     pub soc: Society,
     pub store: Arc<Store>,
@@ -288,6 +297,8 @@ pub struct Stage {
     pub time: f32,
     pub(super) muster_t: f32,
     paths: i32,
+    /// where whoever looks for a way through a town keeps count
+    slate: Slate,
     sol: Solid,
     pub most: usize,
     pub frozen: bool,
@@ -549,6 +560,7 @@ impl Stage {
             time: 0.0,
             muster_t: 0.0,
             paths: 0,
+            slate: Slate::default(),
             sol: Solid::default(),
             most: 120,
             frozen: false,
@@ -3167,25 +3179,42 @@ impl Stage {
         let cell = |v: Vec3| (((v.x as i32 - t.x0) / S).clamp(0, n - 1), ((v.z as i32 - t.z0) / S).clamp(0, n - 1));
         let (a, b) = (cell(from), cell(to));
         let ix = |c: (i32, i32)| (c.1 * n + c.0) as usize;
-        let mut cost = vec![u32::MAX; (n * n) as usize];
-        let mut back = vec![u32::MAX; (n * n) as usize];
+        // (a city has a quarter of a million of these places, and whoever goes to the baker's comes by a hundred: the slate is kept, and not wiped)
+        let mut slate = std::mem::take(&mut self.slate);
+        let Slate { cost, back, stamp, now } = &mut slate;
+        if stamp.len() < (n * n) as usize {
+            *stamp = vec![0; (n * n) as usize];
+            *cost = vec![0; (n * n) as usize];
+            *back = vec![0; (n * n) as usize];
+            *now = 0;
+        }
+        *now += 1;
+        let now = *now;
         let mut open = std::collections::BinaryHeap::new();
-        let h = |c: (i32, i32)| ((c.0 - b.0).abs().max((c.1 - b.1).abs()) * 10) as u32;
+        // (a little too sure of the way: it may be a few steps longer, and is found in a tenth of the time)
+        let h = |c: (i32, i32)| ((c.0 - b.0).abs().max((c.1 - b.1).abs()) * 12) as u32;
         cost[ix(a)] = 0;
+        back[ix(a)] = u32::MAX;
+        stamp[ix(a)] = now;
         open.push(Reverse((h(a), a)));
         let walk = |c: (i32, i32)| -> u32 {
+            use crate::civ::town::*;
             let i = ((c.1 * S + 1) * t.n + c.0 * S + 1) as usize;
+            let tile = t.tile.at(i);
             if t.wet.at(i) {
-                return 90;
+                // over it there may be a bridge
+                return if matches!(tile, ROAD | WALK | PATH_T) { 11 } else { 90 };
             }
             // one's own doorstep is no obstacle
             if (c.0 - a.0).abs().max((c.1 - a.1).abs()) < 5 || (c.0 - b.0).abs().max((c.1 - b.1).abs()) < 5 {
                 return 12;
             }
-            match t.tile.at(i) { LOT => 70, WALL_T => 200, ROAD => 11, WILD => 20, crate::civ::town::GREEN => 15, _ => 10 }
+            match tile { LOT => 70, WALL_T | TOWER_T => 200, ROAD => 11, WILD => 20, GREEN | LAWN | YARD => 15, GROVE | RAIL_T | CROP | GRAVE_T => 20, BED => 30, HEDGE_T => 60, _ => 10 }
         };
+        let mut looked = 0;
         while let Some(Reverse((_, c))) = open.pop() {
-            if c == b {
+            looked += 1;
+            if c == b || looked > 400_000 {
                 break;
             }
             let g = cost[ix(c)];
@@ -3195,19 +3224,23 @@ impl Stage {
                     continue;
                 }
                 let k = g + walk(q) * if dx != 0 && dz != 0 { 14 } else { 10 } / 10;
-                if k < cost[ix(q)] {
-                    cost[ix(q)] = k;
-                    back[ix(q)] = ix(c) as u32;
+                let i = ix(q);
+                if stamp[i] != now || k < cost[i] {
+                    stamp[i] = now;
+                    cost[i] = k;
+                    back[i] = ix(c) as u32;
                     open.push(Reverse((k + h(q), q)));
                 }
             }
         }
+        if stamp[ix(b)] != now { back[ix(b)] = u32::MAX; }
         let mut v = vec![];
         let mut i = ix(b) as u32;
         while i != u32::MAX && i as usize != ix(a) {
             v.push(((i as i32 % n) * S + t.x0 + 1, (i as i32 / n) * S + t.z0 + 1));
             i = back[i as usize];
         }
+        self.slate = slate;
         v.reverse();
         // a waypoint every eighteen metres or at each turn
         let mut out = vec![];

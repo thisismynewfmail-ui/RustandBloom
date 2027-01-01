@@ -40,6 +40,15 @@ impl Scheme for Ossu {
             _ => INSULA,
         }
     }
+    /// Water from the hills, over everybody's head, to the basin in the square.
+    fn lines(&self, d: &mut Draft) {
+        if !d.capital() { return }
+        let (a, m) = (upright(d.axis()), d.m);
+        let s = 16.0 * d.q();
+        let mut v: Vec<(f32, Vec<P>)> = [a + FRAC_PI_2, a - FRAC_PI_2].into_iter().map(|t| { let (p, q) = (out(m, t, d.rad * 0.76), out(m, t, s + 12.0)); (d.high(p) - d.high(q), pieces(p, q, 13.0)) }).collect();
+        v.sort_by(|a, b| b.0.total_cmp(&a.0));
+        d.over_the_street(v.into_iter().map(|q| q.1).collect(), 1.6, 9.0, run::AQUEDUCT);
+    }
     fn bones(&self, d: &mut Draft) {
         match d.kind() { Kind::Capital | Kind::Town => processional(d), _ => oasis(d) }
     }

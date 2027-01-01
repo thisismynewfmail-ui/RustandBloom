@@ -4,6 +4,7 @@
 
 use crate::conv;
 use crate::world::BloomWorld;
+use bloom_core::civ::history::{Deed, History, Kind, NOW};
 use bloom_core::civ::style::PEOPLES;
 use bloom_core::world::chart::{self, Layers, View};
 use bloom_core::world::genesis::{Genesis, How, Page, Shape, KNOBS, LEAST, MOST, PRESETS, WHO};
@@ -56,6 +57,13 @@ struct Seen {
     kinds: Vec<(&'static str, f32)>,
     rivers: usize,
     high: f32,
+    /// whoever lives there by now: name, people, kind, where (as a share of the whole), how many, and what by
+    places: Vec<(String, u8, Kind, [f32; 2], u32, String)>,
+    ruins: usize,
+    /// what is written down about it: a few lines, each with how many years ago that was
+    told: Vec<(i64, String)>,
+    /// how much room all of it takes while somebody plays in it, in megabytes
+    weight: f32,
 }
 impl Default for Look {
     fn default() -> Look {
@@ -78,7 +86,21 @@ fn look(seed: u64, g: Genesis, px: i32, halt: Arc<AtomicBool>) -> Option<JoinHan
             let dry = (m.cells() - n[Biome::Ocean as usize]).max(1) as f32;
             let mut kinds: Vec<_> = Biome::ALL.iter().filter(|b| **b != Biome::Ocean).map(|b| (b.name(), n[*b as usize] as f32 / dry)).filter(|k| k.1 > 0.004).collect();
             kinds.sort_by(|a, b| b.1.total_cmp(&a.1));
-            Some(Seen { chart, land: dry / m.cells() as f32, kinds, rivers: m.reaches.len(), high: m.h.iter().copied().fold(0.0, f32::max) })
+            if halt.load(Relaxed) {
+                return None;
+            }
+            // (six centuries are reckoned faster than one can read about them)
+            let h = History::write(&m);
+            let side = m.metres();
+            let places: Vec<_> = h.living().filter(|p| !p.kind.theirs() && p.culture < 9 && !matches!(p.kind, Kind::Outpost | Kind::Ruin)).map(|p| (p.name.clone(), p.culture, p.kind, [p.x as f32 / side, p.z as f32 / side], p.people, p.calling.says().to_string())).collect();
+            let ruins = h.places.iter().filter(|p| p.kind == Kind::Ruin).count();
+            let of = |k: Kind| places.iter().filter(|p| p.2 == k).count() as f32;
+            let folk: u32 = places.iter().map(|p| p.4).sum();
+            let weight = 420.0 + m.cells() as f32 * 90.0e-6 + (of(Kind::Capital) * 26.0 + of(Kind::Town) * 7.0 + of(Kind::Village) * 1.8 + of(Kind::Hamlet) * 0.8) * g.cities + folk as f32 * 0.024;
+            // a line out of every part of it: what is talked about, and not who married whom
+            let loud: Vec<_> = h.events.iter().filter(|e| matches!(e.deed, Deed::War | Deed::Harvest | Deed::Plague | Deed::Disaster | Deed::Wonder | Deed::Trade | Deed::Omen | Deed::Heresy | Deed::Hero) && e.text.len() < 150).collect();
+            let told: Vec<(i64, String)> = (0..4usize).filter_map(|k| loud.get((loud.len() * (k * 2 + 1) / 8 + (seed % 5) as usize).min(loud.len().saturating_sub(1)))).map(|e| (NOW - e.year, e.text.clone())).collect();
+            Some(Seen { told, chart, land: dry / m.cells() as f32, kinds, rivers: (m.reaches.len() as f32 * 0.032) as usize, high: m.h.iter().copied().fold(0.0, f32::max), places, ruins, weight })
         })
         .ok()
 }
@@ -114,6 +136,11 @@ impl BloomWorld {
         let peoples: Array<VarDictionary> = PEOPLES.iter().take(9).enumerate().map(|(i, n)| vdict! { "id" => i as i64, "name" => *n, "about" => WHO[i] }).collect();
         vdict! { "pages" => &pages, "presets" => &presets, "shapes" => &shapes, "peoples" => &peoples, "least" => LEAST as i64, "most" => MOST as i64, "usual" => &told(&Genesis::default()) }
     }
+    /// What is different about such a world from the usual, in a few words.
+    #[func]
+    fn genesis_text(set: VarDictionary) -> GString {
+        GString::from(&of(&vdict! { "genesis" => &set }).text())
+    }
     /// Somebody would like to see what sort of a land that makes. It is made on a thread of its own, and only the last one asked for is.
     #[func]
     fn genesis_look(&mut self, seed: i64, set: VarDictionary, px: i32) {
@@ -127,7 +154,8 @@ impl BloomWorld {
         self.look.halt = Arc::default();
         self.look.job = look(seed as u64, g, px, self.look.halt.clone());
     }
-    /// The look at it, once there is one: `image`, how much of it is `land`, `kinds` of country with their shares, `rivers`, `high`. `busy` while one is being made.
+    /// The look at it, once there is one: `image`, how much of it is `land`, `kinds` of country with their shares, `rivers` (in kilometres), `high`, and
+    /// who lives there: `places`, `many` of each sort, `people`, `ruins`, what they live `by`, and what is `told` of it; and `weight`, the room it takes up, in megabytes. `busy` while one is being made.
     #[func]
     fn genesis_seen(&mut self) -> VarDictionary {
         if !self.look.job.as_ref().is_some_and(|j| j.is_finished()) {
@@ -141,6 +169,20 @@ impl BloomWorld {
         let Some(s) = s else { return vdict! { "busy" => self.look.job.is_some() } };
         let kinds: Array<VarDictionary> = s.kinds.iter().take(6).map(|(n, k)| vdict! { "name" => *n, "share" => *k as f64 }).collect();
         let image: Gd<ImageTexture> = conv::texture(&s.chart, false);
-        vdict! { "busy" => self.look.job.is_some(), "image" => &image, "land" => s.land as f64, "kinds" => &kinds, "rivers" => s.rivers as i64, "high" => s.high as f64 }
+        let sort = |k: Kind| match k { Kind::Capital => 0i64, Kind::Town => 1, Kind::Village => 2, _ => 3 };
+        let mut places: Vec<_> = s.places.iter().collect();
+        places.sort_by_key(|p| (sort(p.2), std::cmp::Reverse(p.4)));
+        let many: Vec<i64> = (0..4).map(|k| places.iter().filter(|p| sort(p.2) == k).count() as i64).collect();
+        let folk: i64 = places.iter().map(|p| p.4 as i64).sum();
+        let places: Array<VarDictionary> = places.into_iter().map(|(n, c, k, at, people, by)| vdict! { "name" => n.as_str(), "culture" => *c as i64, "kind" => sort(*k), "at" => Vector2::new(at[0], at[1]), "people" => *people as i64, "by" => by.as_str() }).collect();
+        let many: PackedInt64Array = many.into();
+        // what most of them live by, and how many places do
+        let mut by: std::collections::BTreeMap<String, i64> = Default::default();
+        for (_, _, k, _, _, b) in s.places.iter().filter(|p| !p.5.is_empty() && p.2 != Kind::Capital) { let _ = k; *by.entry(b.clone()).or_default() += 1; }
+        let mut by: Vec<_> = by.into_iter().collect();
+        by.sort_by_key(|q| std::cmp::Reverse(q.1));
+        let by: Array<VarDictionary> = by.into_iter().map(|(n, k)| vdict! { "name" => n.as_str(), "many" => k }).collect();
+        let told: Array<VarDictionary> = s.told.iter().map(|(ago, t)| vdict! { "ago" => *ago, "text" => t.as_str() }).collect();
+        vdict! { "busy" => self.look.job.is_some(), "image" => &image, "land" => s.land as f64, "kinds" => &kinds, "rivers" => s.rivers as i64, "high" => s.high as f64, "places" => &places, "many" => &many, "people" => folk, "ruins" => s.ruins as i64, "by" => &by, "told" => &told, "weight" => s.weight as f64 }
     }
 }

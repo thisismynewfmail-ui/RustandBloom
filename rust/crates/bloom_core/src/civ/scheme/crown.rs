@@ -41,6 +41,15 @@ impl Scheme for Crown {
             _ => if s.rank <= 2 { BOULEVARD.shops(22) } else if tier > 2.8 && s.far > 0.6 { HOTELS } else if s.far > 0.86 { MANSARD } else { RUE },
         }
     }
+    /// The old line into town. No train has come in on it for a hundred years, and on Sundays everybody walks up there under the roses.
+    fn lines(&self, d: &mut Draft) {
+        if !d.capital() { return }
+        let (m, s) = (d.m, (d.p.s.seed % 4) as f32);
+        let mut v: Vec<Vec<P>> = vec![];
+        for (from, to) in [(0.86, 0.34), (0.76, 0.34), (0.86, 0.60)] { for k in 0..4 { let t = ((k as f32 + s) * 2.0 + 1.0) * FRAC_PI_4; v.push(pieces(out(m, t, d.rad * from), out(m, t, d.rad * to), 14.0)); } }
+        for k in 0..8 { let t = (k as f32 + 0.5) * FRAC_PI_4; v.push(pieces(out(m, t, d.rad * 0.82), out(m, t, d.rad * 0.36), 14.0)); }
+        d.over_the_street(v, 1.7, 8.0, run::ARCHES);
+    }
     fn bones(&self, d: &mut Draft) {
         match d.kind() { Kind::Capital => etoile(d), Kind::Town => place(d), _ => platanes(d) }
     }

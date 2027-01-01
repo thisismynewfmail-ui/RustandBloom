@@ -24,7 +24,7 @@ impl<'t> Patch<'t> {
     pub fn of(t: &'t Town, cx: i32, cz: i32) -> Patch<'t> {
         let (x0, z0, x1, z1) = ((cx * CS) as f32, (cz * CS) as f32, ((cx + 1) * CS) as f32, ((cz + 1) * CS) as f32);
         let runs = t.runs.iter().enumerate().filter(|(_, r)| {
-            let w = r.half + match r.sort { run::STOP => 16.0, run::SPAN | run::AQUEDUCT => 5.0, _ => 3.0 };
+            let w = r.half + match r.sort { run::STOP => 16.0, run::ARCHES => 36.0, run::SPAN | run::AQUEDUCT => 5.0, _ => 3.0 };
             r.a[0].min(r.b[0]) - w < x1 && r.a[0].max(r.b[0]) + w > x0 && r.a[1].min(r.b[1]) - w < z1 && r.a[1].max(r.b[1]) + w > z0
         }).collect();
         let ponds = (0..=8).any(|a| (0..=8).any(|b| t.tile_at(cx * CS + a * 4 - 1, cz * CS + b * 4 - 1) == POND));
@@ -132,7 +132,12 @@ pub(super) fn stamp(p: &Patch, col: &mut Column) {
         match r.sort {
             run::IRON => iron(c, r, col),
             run::BEAM => beam(r, *k, col),
-            run::ARCHES => arches(c, r, col, false, false),
+            run::ARCHES => {
+                arches(c, r, col, false, false);
+                let lone = |k: Option<usize>| k.and_then(|k| p.t.runs.iter().nth(k)).is_none_or(|n| n.sort != run::ARCHES);
+                if lone(k.checked_sub(1)) { ramp(c, &Run { a: r.b, b: r.a, y: [r.y[1], r.y[0]], ..**r }, col); }
+                if lone(Some(k + 1)) { ramp(c, r, col); }
+            }
             run::AQUEDUCT => arches(c, r, col, true, p.t.runs.iter().nth(k + 1).is_none_or(|n| n.sort != run::AQUEDUCT)),
             run::ROOF => {}
             run::TOWER => tower(p.t, r, col),
@@ -255,6 +260,22 @@ fn arches(c: u8, r: &Run, col: &mut Column, wet: bool, last: bool) {
             if q.v.abs() < 1.0 && k < r.half + 1.4 { fill(col, x, z, g + 1, y, WATER); } else { col.set(x, g + 1, z, if q.v.abs() > 1.8 || k > 3.4 { trim } else { WATER }); }
         });
     }
+}
+
+/// Beyond the end of a line of arches the way down, half a step to a metre, as broad as the top of it.
+fn ramp(c: u8, r: &Run, col: &mut Column) {
+    let (stone, trim, _) = masonry(c);
+    beside(col, r, -(r.b[0] - r.a[0]).hypot(r.b[1] - r.a[1]), 34.0, r.half + 0.5, |col, x, z, q| {
+        let k = q.u - q.len;
+        if k < r.half + 0.5 { return }
+        let y2 = (r.y[1].round() * 2.0 - (k - r.half).floor()) as i32;
+        let (y, half) = (y2.div_euclid(2), y2 & 1 == 1);
+        if full_opaque(col.get(x, y, z)) && full_opaque(col.get(x, y - 1, z)) { return }
+        leg(col, x, z, y - 1, stone);
+        col.set(x, y, z, if q.v.abs() > r.half - 0.5 { stone } else { COBBLE });
+        for g in 1..=3 { col.set(x, y + g, z, AIR); }
+        if q.v.abs() > r.half - 0.5 { col.set(x, y + 1, z, st(stone, shape::WALL)); } else if half { col.set(x, y + 1, z, st(trim, shape::SLAB)); }
+    });
 }
 
 /// Where the train stops: a platform to both sides of the line with a roof over it, and at one end of each the stairs, down to the pavement.

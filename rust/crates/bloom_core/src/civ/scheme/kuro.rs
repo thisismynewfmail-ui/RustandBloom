@@ -117,6 +117,7 @@ fn the_loop(d: &mut Draft) {
 
 /// A canal right across the town, past the middle of it at some distance: from the water to the water, if there is any.
 pub fn cut(d: &mut Draft, off: f32, half: f32, walk: f32) {
+    if d.set.water < 0.15 { return }
     let a = d.water().map_or(d.axis() + FRAC_PI_2, |w| w.0);
     let a = upright(a);
     let (ux, uz) = (a.cos(), a.sin());

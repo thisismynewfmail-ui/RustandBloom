@@ -30,7 +30,7 @@ impl Planner<'_> {
     pub(super) fn plan_streets(&mut self, ways: &[(f32, f32)]) {
         let capital_of = self.s.culture;
         let mut r = self.r.fork("wards");
-        self.t.wards = ward::lay_out(&self.t, ways, capital_of, None, &mut r).into();
+        self.t.wards = ward::lay_out(&self.t, ways, capital_of, None, 1.0, &mut r).into();
         self.t.chart = ward::chart(&self.t);
         if self.t.wards.is_empty() {
             return self.streets(ways);

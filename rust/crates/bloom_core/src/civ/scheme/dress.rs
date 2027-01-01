@@ -33,6 +33,9 @@ impl Draft<'_, '_> {
         let lanes = self.p.lanes.clone();
         let mut put: Vec<P> = vec![];
         let mut kit: Vec<(u16, f32, f32, f32)> = vec![];
+        // (nothing grows under what goes over the street, nor where there is a roof over it)
+        let over: Vec<Run> = self.p.t.runs.iter().filter(|r| run::over(r.sort) || r.sort == run::SPAN).copied().collect();
+        let under = |q: P| over.iter().any(|r| { let w = r.half + if r.sort == run::STOP { 6.0 } else { 2.6 }; (r.a[0].min(r.b[0]) - w..r.a[0].max(r.b[0]) + w).contains(&q.0) && (r.a[1].min(r.b[1]) - w..r.a[1].max(r.b[1]) + w).contains(&q.1) && beside(q, (r.a[0], r.a[1]), (r.b[0], r.b[1])).0 < w });
         let clear = |put: &[P], q: P, d: f32| put.iter().all(|p| (p.0 - q.0).abs() + (p.1 - q.1).abs() > d);
         for s in &lanes {
             let (a, b) = ((s.a[0], s.a[1]), (s.b[0], s.b[1]));
@@ -44,10 +47,11 @@ impl Draft<'_, '_> {
             let from = a.0 * ux + a.1 * uz;
             let every = |step: f32, late: f32| -> Vec<f32> { if step <= 0.0 { return vec![] } let mut t = step - (from + late).rem_euclid(step); let mut v = vec![]; while t < len { v.push(t); t += step; } v };
             let middle = matches!(s.sort, sort::AVENUE | sort::WALK);
+            if s.sort == sort::COVERED { continue }
             if middle && s.half >= 3.0 {
                 for t in every(7.0, 0.0) {
                     let q = (a.0 + ux * t, a.1 + uz * t);
-                    if self.cell(q).is_some_and(|i| self.p.t.tile.at(i) == ROAD && !self.p.t.wet.at(i)) && clear(&put, q, 5.0) { put.push(q); self.p.t.trees.push((q.0.floor() as i32, q.1.floor() as i32)); }
+                    if self.cell(q).is_some_and(|i| self.p.t.tile.at(i) == ROAD && !self.p.t.wet.at(i)) && clear(&put, q, 5.0) && !under(q) { put.push(q); self.p.t.trees.push((q.0.floor() as i32, q.1.floor() as i32)); }
                 }
             }
             for side in [-1.0f32, 1.0] {
@@ -60,7 +64,7 @@ impl Draft<'_, '_> {
                 if rank <= 2 && k.trees[rank - 1] > 0.0 && s.walk >= 2.0 {
                     for t in every(k.trees[rank - 1], 0.0) {
                         let q = at(t);
-                        if good(self, q) && clear(&put, q, 4.5) && !self.at_a_door(q) { put.push(q); self.p.t.trees.push((q.0.floor() as i32, q.1.floor() as i32)); }
+                        if good(self, q) && clear(&put, q, 4.5) && !self.at_a_door(q) && !under(q) { put.push(q); self.p.t.trees.push((q.0.floor() as i32, q.1.floor() as i32)); }
                     }
                 }
                 let step = k.lamps[rank - 1];

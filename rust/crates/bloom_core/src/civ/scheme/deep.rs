@@ -39,6 +39,16 @@ impl Scheme for Deep {
             _ => if tier < 0.9 { BARRACK } else { ROWS },
         }
     }
+    /// What comes up goes over the houses to where it is melted, day and night.
+    fn lines(&self, d: &mut Draft) {
+        if !d.capital() { return }
+        let (a, m) = (upright(d.axis()), d.m);
+        let works = d.p.t.wards.iter().find(|w| w.kind == Quarter::Works).map_or(m, |w| (w.x as f32, w.z as f32));
+        let mut v: Vec<Vec<P>> = vec![];
+        for t in [a, a + PI, a + PI / 2.0, a - PI / 2.0] { for (from, to) in [(0.10, 0.84), (0.16, 0.70), (0.24, 0.84), (0.34, 0.84)] { v.push(pieces(out(m, t, d.rad * from), out(m, t, d.rad * to), 10.0)); } }
+        v.sort_by(|p, q| apart(p[p.len() - 1], works).total_cmp(&apart(q[q.len() - 1], works)));
+        d.over_the_street(v, 1.7, 7.0, run::IRON);
+    }
     fn bones(&self, d: &mut Draft) {
         match d.kind() { Kind::Capital | Kind::Town => collar(d), _ => camp(d) }
     }

@@ -797,9 +797,9 @@ impl Planner<'_> {
         // (where houses have a design that is handed on, it is that of the street with something of whoever builds it: `guild::gene`)
         if let Some(g) = self.t.ward_at(x as i32, z as i32).map(|w| (w.gene, w.culture)).filter(|g| g.0 != 0) {
             let of = if g.1 != o.culture && builds(g.1, arch) { g.1 } else { o.culture };
-            o.form = super::guild::gene::Gene(g.0).child(of, 0.30, &mut self.r).0;
+            o.form = super::scheme::tuned(super::guild::gene::Gene(g.0).child(of, 0.30, &mut self.r), &self.map.set).0;
         } else if self.map.set.plans > 0 && self.s.culture < 9 {
-            o.form = super::guild::gene::Gene::of(self.s.culture, self.s.seed).child(self.s.culture, 0.30, &mut self.r).0;
+            o.form = super::scheme::tuned(super::guild::gene::Gene::of(self.s.culture, self.s.seed).child(self.s.culture, 0.30, &mut self.r), &self.map.set).0;
         }
         if let Some((look, culture)) = self.t.ward_at(x as i32, z as i32).map(|w| (w.look, w.culture)) {
             if culture != o.culture && builds(culture, arch) {

@@ -380,7 +380,9 @@ impl Society {
         let l = (town, self.towns[ti].sites[si].lot);
         let mut put = vec![];
         let mut missing: Vec<Stuff> = vec![];
-        let mut left = blocks.max(1.0);
+        // (how much a crew gets done here: `Genesis::pace`)
+        let quick = self.land.map.set.pace.max(0.05);
+        let mut left = (blocks * quick).max(1.0);
         if let Some(r) = self.land.rising.write().get_mut(&l) {
             let yard = &mut self.towns[ti].yard;
             let mut lead = None;
@@ -414,7 +416,7 @@ impl Society {
         self.laid.extend(put);
         missing.into_iter().for_each(|k| self.miss(l, k));
         self.measure(l);
-        left.max(0.0)
+        (left / quick).max(0.0)
     }
 
     /// How far along is it? Finishes it if there is nothing left to do.
@@ -988,6 +990,9 @@ impl Stage {
             space::put(&self.store, q[0], q[1], q[2], s);
             self.changed((q[0], q[1], q[2]));
         }
+        // (where building goes fast, somebody else has laid three while one was looking at these hands)
+        let quick = self.soc.land.map.set.pace;
+        if quick > 1.05 && self.rng.chance((quick - 1.0) / 3.0) { self.soc.labour_on(j.lot.0, Some(j.lot.1), 3.0 / quick); }
         self.soc.p_mut(a.id).practise(Skill::Build, 0.012);
         self.soc.p_mut(a.id).need.purpose = (self.soc.p(a.id).need.purpose + 0.002).min(1.0);
         if self.crew.laid % 8 == 0 {

@@ -8,11 +8,11 @@
 //! every combination stands in the row. `yaw pitch zoom` move the eye, `hour` the sun; `cut=y` takes the roof off at that
 //! height, `cut=z` slices the front away to that depth; `size=960x600`; `ground=grass|paved|sand|snow|sea` (`sea`: water beyond the first six rows); `row=1` builds
 //! them as a street, wall to wall, and `look=3` in the third family their people have; `t` is the moment, for what moves; `at=x,y,z` puts the eye there and looks along `yaw pitch`, inside a room for instance.
-//! `form=3` takes the third design of theirs (`guild::gene`), `stray=0.5` lets each house fall so far from it, `form=0` draws houses as they were before; `w d high` give the plot and the storeys, `face=1` a street on the east side too.
+//! `form=3` takes the third design of theirs (`guild::gene`), `stray=0.5` lets each house fall so far from it, `form=0` draws houses as they were before, `graft=15` lets something grow in (`guild::graft`); `w d high` give the plot and the storeys, `face=1` a street on the east side too.
 //! `furniture=chair,head_rack` stands pieces of furniture on a bare floor instead of buildings (`across=12` metres to a row).
 //! `town=5,2` shows the first building named as it stands in a town of the second people of world 5, with what is round it.
 //! `place=5,2,capital` shows a whole place of the second people of world 5 and no single building: `off=120,-40` so far from the middle of it, `wide=100` so far to each
-//! side (`bare=1` without the furniture, for a view of all of it), `see=10` at the first thing of that sort in its plan (`town::run`), the next with `nth=1`; `call=Garrison` as if it lived by that.
+//! side (`bare=1` without the furniture, for a view of all of it), `see=10` at the first thing of that sort in its plan (`town::run`), the next with `nth=1`; `call=Garrison` as if it lived by that, `with=grafts:3;dense:1.8` in a world with its dials turned.
 //! `heads=0.8` puts somebody into so many of the places furniture has for a head (`world::berths`), `bodies=0.6` somebody
 //! on so many of the plinths and posts, and `parts=1` something on every peg.
 use bloom_core::civ::{arch::*, canvas::KEEP, guild, plan};
@@ -189,9 +189,9 @@ impl Settled {
         Some(Settled { land, map, lot })
     }
     /// A whole place, and nothing else in that world has been laid out: one waits long enough as it is.
-    fn place(seed: u64, culture: u8, kind: &str, call: Option<&str>) -> Option<Settled> {
+    fn place(seed: u64, culture: u8, kind: &str, call: Option<&str>, set: &str) -> Option<Settled> {
         use bloom_core::civ::{history::{History, Kind}, land::Land};
-        let map = std::sync::Arc::new(bloom_core::world::map::Map::generate(seed));
+        let map = std::sync::Arc::new(bloom_core::world::map::Map::made(seed, &bloom_core::world::genesis::Genesis::said(set.replace(':', "=").split(';'))));
         let mut h = History::write(&map);
         let kind = match kind { "capital" => Kind::Capital, "town" => Kind::Town, "village" => Kind::Village, _ => Kind::Hamlet };
         let i = h.places.iter().position(|p| p.culture == culture && p.kind == kind && p.ended.is_none())?;
@@ -455,7 +455,8 @@ fn main() {
                     if !builds(c, a) { continue }
                     // `form=3`: of the third family of houses of theirs, each a child of it; `form=0` as they were drawn once
                     let family = num("form", 1.0) as u64;
-                    let form = if family == 0 { 0 } else { guild::gene::Gene::of(c, family).child(c, num("stray", 0.3), &mut bloom_core::rng::Rng::new(s as u64 * 977 + plans.len() as u64)).0 };
+                    let form = if family == 0 { guild::gene::Gene(0) } else { guild::gene::Gene::of(c, family).child(c, num("stray", 0.3), &mut bloom_core::rng::Rng::new(s as u64 * 977 + plans.len() as u64)) };
+                    let form = match opt("graft").and_then(|v| v.parse().ok()) { Some(v) => form.with(guild::gene::Of::Graft, v), None => form }.0;
                     plans.push((plans.len(), plan::Order { arch: a, culture: c, tier: t, seed: s as u64, attached: [false; 4], w: num("w", 0.0) as i32, d: num("d", 0.0) as i32, look, wear: num("wear", 0.0) as u8, fit: None, form, face: num("face", 0.0) as u8, high: num("high", 0.0) as u8 }));
                 }
             }
@@ -507,7 +508,7 @@ fn main() {
     }
     let place = opt("place").and_then(|v| {
         let v: Vec<&str> = v.split(',').collect();
-        Settled::place(v.first()?.parse().ok()?, v.get(1)?.parse().ok()?, v.get(2).unwrap_or(&"town"), opt("call").as_deref())
+        Settled::place(v.first()?.parse().ok()?, v.get(1)?.parse().ok()?, v.get(2).unwrap_or(&"town"), opt("call").as_deref(), &opt("with").unwrap_or_default())
     });
     if plans.is_empty() && place.is_none() { return }
     if place.is_some() { plans.clear(); }

@@ -134,10 +134,13 @@ impl Roads {
             let a = live[i];
             let mut c: Vec<(f32, usize)> = order[..k].iter().map(|j| (dist(a, live[*j]), *j)).collect();
             c.sort_by(|a, b| a.0.total_cmp(&b.0));
+            // (`Genesis::roads`: from none at all to twice as many)
+            let much = map.set.roads;
             let take = match a.kind { Kind::Capital => 3, Kind::Town => 2, Kind::Village => 1 + (a.id % 3 == 0) as usize, _ => 1 };
             let half = match a.kind { Kind::Capital => 3.5, Kind::Town => 3.0, Kind::Village => 2.3, _ => 1.4 };
+            let take = if (much - 1.0).abs() < 0.01 { take } else { (take as f32 * much + if much > 1.0 { 0.5 } else { 0.0 }).round() as usize };
             for (d, j) in c.into_iter().take(take) {
-                if d < 16000.0 {
+                if d < 16000.0 * if much < 0.99 { much.max(0.1) } else { 1.0 } {
                     pairs.push((i, j, half));
                 }
             }

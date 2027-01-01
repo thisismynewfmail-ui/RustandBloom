@@ -15,6 +15,9 @@ pub struct Market {
     pub goods: FxHashMap<u16, Good>,
     /// average price level over the last weeks, one entry a day
     pub index: Vec<f32>,
+    /// how much more the land gives here than it usually does, as a part of that; less than nothing if it is less (`Genesis::plenty`)
+    #[serde(skip)]
+    pub extra: f32,
 }
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Good {
@@ -77,6 +80,8 @@ impl super::society::Society {
     /// The markets were open before the story began: what the shops hold is what can be
     /// had, and a fortnight of prices has already gone by.
     pub fn open_markets(&mut self) {
+        let more = self.land.map.set.plenty - 1.0;
+        self.towns.iter_mut().for_each(|t| t.market.extra = more);
         let mut r = self.rng.fork("market");
         for (l, f) in &self.lots {
             let m = &mut self.towns[l.0 as usize].market;
@@ -137,7 +142,7 @@ pub fn labour(role: Role, bench: block::Id, skill: f32, hours: f32, season: f32,
     let deft = (0.45 + 0.9 * skill) * (1.0 + 0.2 * f.grade as f32);
     for (id, per, peak) in yields(role) {
         let when = if *peak == 9 { 1.0 } else { 0.35 + 0.65 * (((season - *peak as f32) * std::f32::consts::FRAC_PI_2).cos() * 0.5 + 0.5) };
-        let n = (per * hours * deft * when * r.range(0.7, 1.3) + r.f32()).floor();
+        let n = (per * hours * deft * when * (1.0 + m.extra) * r.range(0.7, 1.3) + r.f32()).floor();
         if n >= 1.0 {
             worth += item::def(*id).value * n;
             last = *id;

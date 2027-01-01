@@ -709,7 +709,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     let mut d = Drafts { p: vec![] };
     let year = clock.year_days() as f64 * DAY;
     let born = |age: f32, r: &mut Rng| clock.t - (age as f64 + r.f32() as f64) * year;
-    let mixing = match s.culture { METRO => 0.30, KURO | SALT => 0.16, DEEP => 0.10, _ => 0.05 };
+    let mixing = (match s.culture { METRO => 0.30, KURO | SALT => 0.16, DEEP => 0.10, _ => 0.05 } * land.map.set.mixing).min(0.85);
     // (in a street that somebody from elsewhere built, people from there live, and a few who like it better than their own)
     let near = |r: &mut Rng, of: u8| -> u8 {
         // (nobody has ever come in)
@@ -939,7 +939,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         }
     }
 
-    employ(&mut d.p, t, ti as u16, s.culture, clock, &mut lots, &mut r);
+    employ(&mut d.p, t, ti as u16, s.culture, clock, &mut lots, land.map.set.strangers, &mut r);
     // not everybody who sits round a fire out there is only passing through. (They pass for it until all the dice are
     // thrown: the same seed is to go on giving the same people)
     let band = s.purpose == "camp" && crate::rng::hash01(s.seed, &[0x4A1D]) < 0.4;
@@ -1066,7 +1066,7 @@ struct Opening {
     pull: f32,
 }
 
-fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, lots: &mut Lots, r: &mut Rng) {
+fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, lots: &mut Lots, strangers: f32, r: &mut Rng) {
     let mut open: Vec<Opening> = vec![];
     for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0 && (t.kind != Kind::Ruin || l.1.roofed())) {
         let a = l.order.arch;
@@ -1105,6 +1105,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
     }
     // some are already spoken for: those who will go and look at the world
     let scouts = match t.kind { Kind::Capital => 10, Kind::Town => 6, Kind::Village => 3, Kind::Hamlet => 1, _ => 0 };
+    let scouts = if (strangers - 1.0).abs() < 0.01 { scouts } else { (scouts as f32 * strangers).round() as i32 };
     let mut keen: Vec<(f32, usize)> = free.iter().map(|i| { let p = people[*i].pheno(); (p.temper.novelty + 0.3 * p.temper.open - 0.02 * (people[*i].age(clock) - 25.0).max(0.0), *i) }).collect();
     keen.sort_by(|a, b| b.0.total_cmp(&a.0));
     let crew = match t.kind { Kind::Capital => 12, Kind::Town => 5, Kind::Village => 2, _ => 0 };

@@ -2517,6 +2517,8 @@ impl Society {
     // ------------------------------------------------------------- the turning of days
 
     fn midnight(&mut self) {
+        let more = self.land.map.set.plenty - 1.0;
+        self.towns.iter_mut().for_each(|t| t.market.extra = more);
         for i in 0..self.nests.len() { self.it_cools_down(i, 1.0); }
         let year = self.clock.year_days() as f32;
         for t in &mut self.trail {
