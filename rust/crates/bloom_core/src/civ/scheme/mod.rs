@@ -28,6 +28,7 @@ mod crown;
 mod deal;
 mod deep;
 mod dress;
+mod estate;
 mod grau;
 mod green;
 mod hearth;
@@ -120,6 +121,11 @@ pub fn lay(p: &mut Planner, ways: &[(f32, f32)], gates: &[(f32, f32)]) {
     // (the great works of a modern capital choose as they always have: `lately`)
     d.p.great_yard();
     d.sync();
+    d.belt();
+    d.hearts();
+    d.estates();
+    d.parks();
+    d.reach_out();
     d.divide();
     d.mend();
     d.number();
@@ -143,6 +149,14 @@ impl Draft<'_, '_> {
     pub fn big(&self) -> bool {
         matches!(self.p.s.kind, Kind::Capital | Kind::Town)
     }
+    /// How much larger it is than the places of its sort for which these plans were first drawn; and how much larger its squares are, for those do not
+    /// grow as fast as a town does.
+    pub fn k(&self) -> f32 {
+        self.rad / match self.p.s.kind { Kind::Capital => 262.0, Kind::Town => 150.0, Kind::Village => 86.0, _ => 49.0 }
+    }
+    pub fn q(&self) -> f32 {
+        self.k().powf(0.6)
+    }
     pub fn capital(&self) -> bool {
         self.p.s.kind == Kind::Capital
     }
@@ -160,7 +174,7 @@ impl Draft<'_, '_> {
     fn wards(&mut self) {
         let dirs: Vec<(f32, f32)> = self.gates.iter().map(|g| { let (x, z) = (g.0 - self.m.0, g.1 - self.m.1); let l = x.hypot(z).max(1.0); (x / l, z / l) }).collect();
         let mut r = self.r.fork("wards");
-        let mut v = ward::lay_out(&self.p.t, &dirs, self.culture(), &mut r);
+        let mut v = ward::lay_out(&self.p.t, &dirs, self.culture(), Some(self.p.s.calling), &mut r);
         for w in &mut v {
             let g = if w.culture == self.culture() { self.town.child(w.culture, 0.34, &mut r) } else { Gene::of(w.culture, r.next_u64()) };
             w.gene = g.0;

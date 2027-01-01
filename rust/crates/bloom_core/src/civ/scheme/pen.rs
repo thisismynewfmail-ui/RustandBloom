@@ -372,6 +372,12 @@ impl Draft<'_, '_> {
     pub fn run(&mut self, p: &[P], w: Way) -> f32 {
         p.windows(2).map(|q| self.lay(q[0], q[1], w)).sum()
     }
+    /// Straight through a place in a direction and the one against it, as far as the town goes.
+    pub fn across(&mut self, p: P, a: f32, w: Way) -> f32 {
+        let far = |d: &Self, a: f32| { let mut t = 0.0; loop { let q = out(p, a, t + 4.0); if t > d.rad * 2.1 || !d.inside(q.0 as i32, q.1 as i32) { return t } t += 4.0; } };
+        let (e, f) = (far(self, a), far(self, a + std::f32::consts::PI));
+        self.lay(out(p, a, -f), out(p, a, e), w)
+    }
     /// The same without corners.
     pub fn bend(&mut self, p: &[P], w: Way) -> f32 {
         let v = smooth(p, 9.0);

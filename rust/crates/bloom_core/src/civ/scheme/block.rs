@@ -120,6 +120,8 @@ impl Draft<'_, '_> {
                     if b.cells < 500 { return None }
                     let q = self.p.t.wards.get(b.ward).map_or(Quarter::Homes, |w| w.kind);
                     let g = self.of.grain(self, q, apart(b.mid, self.m) / self.rad);
+                    // (houses are deeper than they were when that was written down, and there are gardens behind them)
+                    let g = Grain { w: g.w * 1.36, d: g.d * 1.42, ..g };
                     let (w, d) = ((b.x1 - b.x0) as f32, (b.z1 - b.z0) as f32);
                     // (a long narrow piece along a hillside is not large, whatever its corners say)
                     (((w / g.w).max(d / g.d) > 1.5) && b.cells as f32 > g.w * g.d * 1.25).then_some((k, g))

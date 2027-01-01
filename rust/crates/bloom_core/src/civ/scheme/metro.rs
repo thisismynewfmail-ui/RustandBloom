@@ -60,60 +60,66 @@ fn city(d: &mut Draft) {
     let (w1, w2, w3) = (d.way(1), d.way(2), d.way(3));
     let m = d.m;
     d.bound(|_| f32::MAX);
-    d.ragged(0.03);
+    d.ragged(0.05);
     let rad = d.rad;
+    let (sx, sz) = (22.0 * d.q(), 17.0 * d.q());
     // ---- the civic square, city hall at the head of it
     d.call(true);
-    d.square(m, 26.0, |x, z| x.abs() <= 22.0 && z.abs() <= 17.0);
-    super::crown::basin(d, m, 4.2);
-    d.great(m, (22.0, 17.0));
+    d.square(m, sx + 2.0, |x, z| x.abs() <= sx && z.abs() <= sz);
+    super::crown::basin(d, m, 5.6);
+    d.great(m, (sx, sz));
     for f in [0usize, 1, 2, 3] {
         let (fx, fz) = crate::world::block::DIR[f];
-        let at = (m.0 - fx as f32 * (22.0 + w1.wide() * 2.0 + 2.0), m.1 - fz as f32 * (17.0 + w1.wide() * 2.0 + 2.0));
-        if d.seat(&[marks::metro::CITY_HALL], at, f, 2, 0).is_some() { break }
+        let at = (m.0 - fx as f32 * (sx + w1.wide() * 2.0 + 2.0), m.1 - fz as f32 * (sz + w1.wide() * 2.0 + 2.0));
+        if d.seat(&[marks::metro::CITY_HALL], at, f, 3, 0).is_some() { break }
     }
     // ---- the park: as large as anybody dared to ask for
-    let park = d.room(rad * 0.42, rad * 0.66, 128.0, 88.0, |p| if d.p.t.ward_at(p.0 as i32, p.1 as i32).is_some_and(|w| matches!(w.kind, Quarter::Villas | Quarter::College | Quarter::Homes)) { 5.0 } else { -3.0 });
+    let (gx, gz) = (rad * 0.215, rad * 0.135);
+    let park = d.room(rad * 0.36, rad * 0.64, gx * 2.0 + 24.0, gz * 2.0 + 24.0, |p| if d.p.t.ward_at(p.0 as i32, p.1 as i32).is_some_and(|w| matches!(w.kind, Quarter::Villas | Quarter::College | Quarter::Homes)) { 5.0 } else { -3.0 });
     if let Some(c) = park {
-        d.garden(c, 64.0, Garden::Common, |x, z| x.abs() < 58.0 && z.abs() < 39.0);
+        d.garden(c, gx + 2.0, Garden::Common, |x, z| x.abs() < gx && z.abs() < gz);
         d.call(true);
-        let (a, b) = (58.0 + w2.wide(), 39.0 + w2.wide());
+        let (a, b) = (gx + w2.wide(), gz + w2.wide());
         d.run(&[(c.0 - a, c.1 - b), (c.0 + a, c.1 - b), (c.0 + a, c.1 + b), (c.0 - a, c.1 + b), (c.0 - a, c.1 - b)], w2);
     }
-    // ---- avenues and cross streets, every one from one side of the town to the other
-    let (px, pz) = (22.0 + w1.wide(), 17.0 + w1.wide());
+    // ---- avenues one way, numbered streets the other, every one from one side of the town to the other
+    let (px, pz) = (sx + w1.wide(), sz + w1.wide());
+    let (ax, az) = (112.0, 138.0);
     for s in [-1.0f32, 1.0] {
         d.call(true);
-        d.lay((m.0 + px * s, m.1 - rad), (m.0 + px * s, m.1 + rad), if s < 0.0 { w1.of(sort::TRAM) } else { w1 });
+        d.across((m.0 + px * s, m.1), FRAC_PI_2, if s < 0.0 { w1.of(sort::TRAM) } else { w1 });
         d.call(true);
-        d.lay((m.0 - rad, m.1 + pz * s), (m.0 + rad, m.1 + pz * s), if s > 0.0 { w1.of(sort::TRAM) } else { w2 });
+        d.across((m.0, m.1 + pz * s), 0.0, if s > 0.0 { w1.of(sort::TRAM) } else { w2 });
     }
-    for k in 1..4 {
+    for k in 1..9 {
         for s in [-1.0f32, 1.0] {
-            let (x, z) = (m.0 + (px + 84.0 * k as f32) * s, m.1 + (pz + 104.0 * k as f32) * s);
-            if (x - m.0).abs() < rad * 0.93 { d.call(true); d.lay((x, m.1 - rad), (x, m.1 + rad), if k == 2 { w1 } else { w2 }); }
-            if (z - m.1).abs() < rad * 0.93 { d.call(true); d.lay((m.0 - rad, z), (m.0 + rad, z), w2); }
+            let (x, z) = (m.0 + (px + ax * k as f32) * s, m.1 + (pz + az * k as f32) * s);
+            if (x - m.0).abs() < rad * 0.92 { d.call(true); d.across((x, m.1), FRAC_PI_2, if k % 3 == 2 { w1 } else { w2 }); }
+            if (z - m.1).abs() < rad * 0.92 { d.call(true); d.across((m.0, z), 0.0, if k % 3 == 0 { w1 } else { w2 }); }
         }
     }
     // ---- and the one that was there before them
     let a = d.axis();
     let slant = if (a.tan().abs() - 1.0).abs() < 0.8 { a } else { PI * 0.30 * if d.p.s.seed % 2 == 0 { 1.0 } else { -1.0 } };
     d.call(true);
-    for s in [0.0, PI] { let t = slant + s; d.lay(out(m, t, 30.0), out(m, t, rad * 0.95), w2); }
+    for s in [0.0, PI] { let t = slant + s; d.lay(out(m, t, sx + 8.0), out(m, t, d.reach(t) * 0.97), w2); }
     for g in d.gates.clone() {
         d.nameless();
         if let Some((p, q)) = d.nearest(out(g, d.angle(g) + PI, 26.0), 2) { if q > 2.0 { d.stray(g, p, 0.0, w1); } else { d.lay(g, p, w1); } }
     }
-    // ---- over the street: once round the middle of town, and out to the yards
-    let (ex, ez) = (px + 84.0, pz + 104.0);
+    // ---- over the street: once round the middle of town, and from there out to the edge of it
     let corner = |a: f32, b: f32| (m.0 + a, m.1 + b);
-    let mut line = vec![];
-    for q in [(corner(-ex, -pz), corner(ex, -pz)), (corner(ex, -pz), corner(ex, ez)), (corner(ex, ez), corner(-ex, ez)), (corner(-ex, ez), corner(-ex, -pz))] {
-        let n = (apart(q.0, q.1) / 10.0).ceil() as i32;
-        for k in 0..n { line.push(mix(q.0, q.1, k as f32 / n as f32)); }
+    let row = |v: &[P]| -> Vec<P> { let mut line = vec![]; for q in v.windows(2) { let n = (apart(q[0], q[1]) / 10.0).ceil() as i32; for k in 0..n { line.push(mix(q[0], q[1], k as f32 / n as f32)); } } line.push(v[v.len() - 1]); line };
+    let at = |k: i32, px: f32, step: f32| if k >= 0 { px + step * k as f32 } else { -px - step * (-k - 1) as f32 };
+    let mut rounds = vec![];
+    for (w, e, n, s) in [(-2, 1, -1, 1), (-1, 2, -1, 1), (-2, 1, -2, 0), (-1, 2, -2, 0), (-3, 2, -2, 1), (-2, 2, -2, 1), (-3, 1, -2, 2), (-3, 3, -3, 2), (1, 3, -2, 1), (-4, -1, -2, 1), (-4, 3, -3, 3)] {
+        let (x0, x1, z0, z1) = (at(w, px, ax), at(e, px, ax), at(n, pz, az), at(s, pz, az));
+        rounds.push(row(&[corner(x0, z0), corner(x1, z0), corner(x1, z1), corner(x0, z1), corner(x0, z0)]));
     }
-    line.push(line[0]);
-    d.viaduct(&line, 2.2, 8.0, run::IRON);
+    d.over_the_street(rounds, 2.2, 8.0, run::IRON);
+    let mut outward = vec![];
+    for k in [1, -2, 2, -3, 3, -4] { let x = m.0 + at(k, px, ax); for s in [1.0f32, -1.0] { let mut t = az; while d.inside(x as i32, (m.1 + (t + 10.0) * s) as i32) && !d.is_wet((x, m.1 + (t + 10.0) * s)) { t += 10.0; } if t > az * 2.0 { outward.push(row(&[(x, m.1 + pz * s + 4.0), (x, m.1 + t * s)])); } } }
+    d.over_the_street(outward, 2.2, 8.0, run::IRON);
     yards(d, w3);
 }
 
@@ -123,13 +129,14 @@ fn yards(d: &mut Draft, w: Way) {
     let a = upright(d.angle((x, z)));
     let (ux, uz) = (a.cos(), a.sin());
     // straight in from outside, along the edge of the quarter
-    let Some(c) = d.room(d.rad * 0.5, d.rad * 0.86, if ux.abs() > 0.5 { 84.0 } else { 16.0 }, if ux.abs() > 0.5 { 16.0 } else { 84.0 }, |p| -apart(p, (x, z)) * 0.12) else { return };
-    let v = d.over(c, 60.0, |px, pz| { let (t, s) = (px * ux + pz * uz, px * uz - pz * ux); t.abs() < 42.0 && s.abs() < 7.0 });
+    let (l, e) = (42.0 * d.k().min(2.0), 7.0 * d.k().min(2.0));
+    let Some(c) = d.room(d.rad * 0.5, d.rad * 0.86, if ux.abs() > 0.5 { l * 2.0 } else { e * 2.0 + 2.0 }, if ux.abs() > 0.5 { e * 2.0 + 2.0 } else { l * 2.0 }, |p| -apart(p, (x, z)) * 0.12) else { return };
+    let v = d.over(c, l + 20.0, |px, pz| { let (t, s) = (px * ux + pz * uz, px * uz - pz * ux); t.abs() < l && s.abs() < e });
     d.keep(&v, YARD);
-    let rails = d.over(c, 60.0, |px, pz| { let (t, s) = (px * ux + pz * uz, px * uz - pz * ux); t.abs() < 42.0 && (s.abs() < 7.0) && ((s + 7.0) as i32 % 4 == 1) });
+    let rails = d.over(c, l + 20.0, |px, pz| { let (t, s) = (px * ux + pz * uz, px * uz - pz * ux); t.abs() < l && s.abs() < e && ((s + e) as i32 % 4 == 1) });
     d.sow(&rails, RAIL);
     d.nameless();
-    for s in [-1.0f32, 1.0] { let o = 7.0 + w.wide(); d.lay((c.0 + uz * o * s - ux * 46.0, c.1 - ux * o * s - uz * 46.0), (c.0 + uz * o * s + ux * 46.0, c.1 - ux * o * s + uz * 46.0), w); }
+    for s in [-1.0f32, 1.0] { let (o, l) = (e + w.wide(), l + 4.0); d.lay((c.0 + uz * o * s - ux * l, c.1 - ux * o * s - uz * l), (c.0 + uz * o * s + ux * l, c.1 - ux * o * s + uz * l), w); }
 }
 
 /// A town: one street so wide that the people on one side of it have never met those on the other, a square with the courthouse on it, and the railroad.
@@ -140,12 +147,12 @@ fn main_street(d: &mut Draft) {
     let (ux, uz) = (a.cos(), a.sin());
     let wide = way(w1.half + 1.0, w1.walk + 1.2, w1.bridge);
     let wide = Way { rank: 1, ..wide };
-    let (l, s) = (21.0, 16.0);
+    let (l, s) = (21.0 * d.q(), 16.0 * d.q());
     let off = wide.wide() + s;
     let c = (m.0 - uz * off, m.1 + ux * off);
     d.call(true);
     d.square(m, 9.0, |x, z| x.abs() < 8.0 && z.abs() < 8.0);
-    d.lay((m.0 - ux * d.rad, m.1 - uz * d.rad), (m.0 + ux * d.rad, m.1 + uz * d.rad), wide);
+    d.across(m, a, wide);
     // the square beside it, grass and old trees, and the town hall in the middle with its door to the street
     let f = toward(c, m);
     let (fx, fz) = crate::world::block::DIR[f];
@@ -157,13 +164,13 @@ fn main_street(d: &mut Draft) {
     d.run(&[(c.0 - qx, c.1 - qz), (c.0 + qx, c.1 - qz), (c.0 + qx, c.1 + qz), (c.0 - qx, c.1 + qz), (c.0 - qx, c.1 - qz)], w3);
     d.great(m, (10.0, 10.0));
     // and across it, where it began
-    for k in -2..=2 {
-        let t = k as f32 * 64.0;
+    for k in -4..=4 {
+        let t = k as f32 * 88.0;
         if t.abs() > d.rad * 0.9 { continue }
         d.call(k == 0);
-        let p = (m.0 + ux * t, m.1 + uz * t);
-        d.lay((p.0 - uz * d.rad * 0.92, p.1 + ux * d.rad * 0.92), (p.0 + uz * d.rad * 0.92, p.1 - ux * d.rad * 0.92), if k == 0 { w2 } else { w3 });
+        d.across((m.0 + ux * t, m.1 + uz * t), a + FRAC_PI_2, if k % 2 == 0 { w2 } else { w3 });
     }
+    for k in [-2, -1, 1, 2] { let o = off + s + (k as f32).abs() * 96.0; if o < d.rad * 0.86 { let e = (k as f32).signum(); d.call(false); d.across((m.0 - uz * o * e, m.1 + ux * o * e), a, if (k as i32).abs() == 1 { w2 } else { w3 }); } }
     for g in d.gates.clone() { d.nameless(); if let Some((p, q)) = d.nearest(out(g, d.angle(g) + PI, 20.0), 2) { if q > 1.0 { d.stray(g, p, 0.0, w1); } } }
     yards(d, w3);
 }
@@ -177,7 +184,7 @@ fn crossroads(d: &mut Draft) {
     let (ux, uz) = (a.cos(), a.sin());
     d.call(true);
     d.square(m, 8.0, |x, z| x.abs() < 7.0 && z.abs() < 7.0);
-    d.lay((m.0 - ux * d.rad, m.1 - uz * d.rad), (m.0 + ux * d.rad, m.1 + uz * d.rad), w1);
+    d.across(m, a, w1);
     for g in d.gates.clone() { d.nameless(); let e = if (g.0 - m.0) * ux + (g.1 - m.1) * uz > 0.0 { 0.7 } else { -0.7 }; d.stray(g, (m.0 + ux * d.rad * e, m.1 + uz * d.rad * e), 1.0, w1); }
     d.call(false);
     d.lay((m.0 - uz * d.rad * 0.72, m.1 + ux * d.rad * 0.72), (m.0 + uz * d.rad * 0.72, m.1 - ux * d.rad * 0.72), w2);
@@ -185,7 +192,7 @@ fn crossroads(d: &mut Draft) {
     // what stands along the highway stands back from it, with room before the door to stop
     for (k, a) in [marks::metro::DINER, marks::metro::MOTEL, marks::metro::SILOS].into_iter().enumerate() {
         let side = if k % 2 == 0 { 1.0 } else { -1.0 };
-        let t = [-34.0f32, 42.0, 50.0][k];
+        let t = [-44.0f32, 62.0, 86.0][k];
         let o = w1.wide() + if k == 1 { 3.0 } else { 1.0 };
         let p = (m.0 + ux * t - uz * o * side, m.1 + uz * t + ux * o * side);
         let like = ARCHES[a as usize].own.map_or(0, |o| o.want.0);
@@ -193,7 +200,7 @@ fn crossroads(d: &mut Draft) {
     }
     for s in [-1.0f32, 1.0] {
         d.nameless();
-        let o = 46.0 * s;
+        let o = 66.0 * s;
         d.lay((m.0 - uz * o - ux * d.rad * 0.5, m.1 + ux * o - uz * d.rad * 0.5), (m.0 - uz * o + ux * d.rad * 0.5, m.1 + ux * o + uz * d.rad * 0.5), w3);
         for e in [-1.0f32, 1.0] { let q = d.rad * 0.5 * e; d.lay((m.0 - uz * o + ux * q, m.1 + ux * o + uz * q), (m.0 + ux * q, m.1 + uz * q), w3); }
     }

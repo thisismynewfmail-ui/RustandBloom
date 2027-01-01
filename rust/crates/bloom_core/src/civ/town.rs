@@ -196,16 +196,20 @@ pub struct Town {
 
 /// How far out a place goes. `plans`: how the towns of this world are laid out (`Genesis::plans`); as they are now, a place is as large as the
 /// people in it need it to be.
-pub(super) fn radius(s: &Settlement, plans: u8) -> f32 {
-    if plans > 0 && super::scheme::lays(s) {
+pub(super) fn radius(s: &Settlement, set: &crate::world::genesis::Genesis) -> f32 {
+    if set.plans > 0 && super::scheme::lays(s) {
         let p = (s.people.max(8) as f32).sqrt();
-        return match s.kind {
-            Kind::Capital => (150.0 + p * 4.4).clamp(210.0, 300.0),
-            Kind::Town => (56.0 + p * 7.6).clamp(112.0, 190.0),
-            Kind::Village => (32.0 + p * 7.6).clamp(64.0, 108.0),
-            _ => (28.0 + p * 5.2).clamp(40.0, 58.0),
-        }
-        .round();
+        let k = super::terms::girth(set);
+        // (the same number of people takes less ground in a small world, where there is less of it)
+        let p = p / k.powf(0.75);
+        let r = match s.kind {
+            Kind::Capital if matches!(s.culture, METRO | KURO) => (330.0 + p * 7.6).clamp(560.0, 690.0) * set.cities.powf(0.55),
+            Kind::Capital => (270.0 + p * 7.0).clamp(480.0, 610.0) * set.cities.powf(0.55),
+            Kind::Town => (112.0 + p * 9.0).clamp(238.0, 300.0) * set.cities.powf(0.4),
+            Kind::Village => (70.0 + p * 8.6).clamp(140.0, 184.0),
+            _ => (46.0 + p * 8.0).clamp(84.0, 108.0),
+        };
+        return (r * k).round();
     }
     match s.kind {
         // (the two whose houses are the highest once had less ground than the others; now one of those houses takes a fifth of it)
@@ -275,7 +279,7 @@ pub fn plan_town_at(map: &Map, s: &Settlement, ways: &[(f32, f32)], gates: &[(f3
     if s.kind == Kind::Nest {
         return super::own::nest::site::plan_nest(map, s);
     }
-    let rad = radius(s, map.set.plans);
+    let rad = radius(s, &map.set);
     let n = (rad as i32 + 36) * 2 + 1;
     let cells = (n * n) as usize;
     let seed = s.seed;

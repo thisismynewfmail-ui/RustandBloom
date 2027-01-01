@@ -48,6 +48,12 @@ pub struct Terms {
     pub marvels: f32,
 }
 
+/// How large everything is built in such a world, beside one in which there is room for all of it: a small world has small cities in it, or there would be
+/// nothing else.
+pub fn girth(g: &Genesis) -> f32 {
+    if g.plans == 0 { 1.0 } else { (g.size as f32 / 18_000.0).sqrt().clamp(0.52, 1.0) }
+}
+
 impl Terms {
     pub fn of(g: &Genesis) -> Terms {
         if g.plans == 0 {
@@ -61,7 +67,9 @@ impl Terms {
         let full = b.powf(0.9);
         let crowd = g.crowd;
         let heads = |lo: f32, hi: f32, k: f32| ((lo * k).round().max(6.0) as u32, (hi * k).round().max(8.0) as u32);
-        let close = b.powf(0.22).clamp(0.70, 1.12);
+        // (as far apart as two of them are wide, with a wood between)
+        let k = girth(g);
+        let many = k.powf(1.5);
         Terms {
             new: true,
             first: NOW + 1 - g.years as i64,
@@ -70,10 +78,10 @@ impl Terms {
             least: (105.0 * b).max(25.0),
             rim: (26.0 * b.sqrt()).round().max(14.0) as i32,
             reach: [130.0, 84.0, 50.0].map(|v: f32| (v * b.sqrt().max(0.4)) as i32),
-            room: [25.0, 18.0, 12.0].map(|v: f32| v * close * g.cities.max(1.0).sqrt()),
+            room: [34.0, 22.0, 18.0].map(|v: f32| v * k * g.cities.max(0.8).powf(0.55)),
             most: (340.0 * full * g.places).round().max(12.0) as usize,
-            cap: [700.0 * crowd * g.cities, 180.0 * crowd * g.cities.sqrt(), 50.0 * crowd, 17.0 * crowd],
-            heads: [heads(540.0, 860.0, crowd * g.cities), heads(110.0, 230.0, crowd * g.cities.sqrt()), heads(30.0, 64.0, crowd), heads(9.0, 21.0, crowd)],
+            cap: [1900.0 * crowd * g.cities * many, 390.0 * crowd * g.cities.sqrt() * many, 138.0 * crowd * many, 48.0 * crowd * many],
+            heads: [heads(1300.0, 2300.0, crowd * g.cities * many), heads(260.0, 460.0, crowd * g.cities.sqrt() * many), heads(90.0, 170.0, crowd * many), heads(30.0, 58.0, crowd * many)],
             leave: g.places.max(0.3),
             trouble: 0.045 * (1.0 + g.luck.abs() * 0.9),
             luck: g.luck,

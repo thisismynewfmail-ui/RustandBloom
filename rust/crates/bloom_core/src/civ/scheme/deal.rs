@@ -14,6 +14,9 @@ use crate::civ::own::{great, machina, sober};
 use crate::civ::plan::{self, Order};
 use crate::civ::ward::likes;
 
+/// There is no town with more houses than this.
+const MOST: usize = 4000;
+
 /// Who lives along a front.
 #[derive(Clone, Debug)]
 pub struct Row {
@@ -34,13 +37,19 @@ pub struct Row {
     pub shops: u8,
 }
 
+/// (the plans were drawn for smaller houses: these are as many parts of a hundred wider, and deeper)
+const WIDER: i32 = 128;
+const DEEPER: i32 = 142;
+const fn grown(v: (i32, i32), by: i32) -> (i32, i32) {
+    (v.0 * by / 100, v.1 * by / 100)
+}
 /// Houses that stand wall to wall.
 pub const fn wall(of: &'static [(u16, u8)], w: (i32, i32), d: (i32, i32), high: (u8, u8), shops: u8) -> Row {
-    Row { of, w, d, wall: true, gap: 0, set: 0, high, shops }
+    Row { of, w: grown(w, WIDER), d: grown(d, DEEPER), wall: true, gap: 0, set: 0, high, shops }
 }
 /// Houses that stand by themselves, so far from one another and so far back.
 pub const fn free(of: &'static [(u16, u8)], w: (i32, i32), d: (i32, i32), gap: i32, set: i32, high: (u8, u8)) -> Row {
-    Row { of, w, d, wall: false, gap, set, high, shops: 0 }
+    Row { of, w: grown(w, WIDER), d: grown(d, DEEPER), wall: false, gap, set, high, shops: 0 }
 }
 impl Row {
     pub const fn shops(self, shops: u8) -> Row {
@@ -294,14 +303,13 @@ impl Draft<'_, '_> {
         matches!(ARCHES[a as usize].cat, Cat::Faith | Cat::Farm) || matches!(a, MANSION | VILLA | PALACE | SCHOOL | HOSPITAL | PRISON | EMBASSY | OBSERVATORY | MONASTERY | FARMHOUSE | TOWN_HALL | COURTHOUSE | GREENHOUSE)
     }
 
-    /// People to live in all the rest, the best streets first, until everybody has a roof and a few are to let. What is left then is where the town ends.
+    /// People to live in all the rest, the best streets first. Every front there is has houses on it: if nobody lives in some of them, they are to let, or somebody has left.
     fn homes(&mut self, sides: &[Side]) {
         let mut order: Vec<usize> = (0..sides.len()).collect();
         order.sort_by(|a, b| { let v = |s: &Side| s.far + (s.rank as f32 - 1.0) * 0.10 - if s.square || s.water { 0.25 } else { 0.0 }; v(&sides[*a]).total_cmp(&v(&sides[*b])) });
-        let want = self.p.s.people as f32 * if self.big() { 1.30 } else { 1.45 } + 6.0;
         let mut beds: f32 = self.p.t.lots.iter().map(|l| roofs(&l.order)).sum();
         for k in order {
-            if beds > want { break }
+            if self.p.t.lots.len() > MOST { break }
             let s = &sides[k];
             let w = self.p.t.wards.get(s.ward);
             let (quarter, tier) = (w.map_or(Quarter::Homes, |w| w.kind), w.map_or(self.p.s.wealth, |w| w.tier) + self.r.range(-0.3, 0.3));

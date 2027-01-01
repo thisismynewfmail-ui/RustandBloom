@@ -358,7 +358,7 @@ impl History {
                 SALT => [0.7, 0.8, 0.6, 1.4, 0.6, 1.4],
                 _ => [1.0, 0.9, 1.3, 1.0, 1.7, 0.9],
             };
-            let press = (folk as f32 / if t.new { 1500.0 } else { 900.0 }).min(1.6);
+            let press = (folk as f32 / if t.new { 4200.0 } else { 900.0 }).min(1.6);
             let up = |v: f32, w: f32, help: f32| (v + 0.0019 * t.hurry * w * (0.45 + press) * (0.6 + help) * (1.0 - v * 0.55)).min(1.0);
             let before = k;
             let q = &mut self.crafts[c as usize];
@@ -385,9 +385,11 @@ impl History {
             q.people = (n + grow).max(4.0) as u32;
             q.wealth = (q.wealth * 0.985 + 0.015 * (k.trade * 3.0 + k.metal * 0.9 + fertile * 0.8 + if q.kind == Kind::Capital { 0.9 } else { 0.0 })).clamp(0.2, 4.0);
             // promotion
-            if q.kind == Kind::Hamlet && q.people >= 14 && (year - q.founded) as f32 * t.hurry > 40.0 && r.chance(0.010 * t.hurry) {
+            // (what was twelve people once is three times as many now)
+            let (few, many) = if t.new { ((t.heads[3].1 as f32 * 0.68) as u32, (t.heads[2].1 as f32 * 0.62) as u32) } else { (14, 38) };
+            if q.kind == Kind::Hamlet && q.people >= few && (year - q.founded) as f32 * t.hurry > 40.0 && r.chance(0.010 * t.hurry) {
                 q.kind = Kind::Village;
-            } else if q.kind == Kind::Village && q.people >= 38 && (year - q.founded) as f32 * t.hurry > 90.0 && r.chance(0.0055 * t.hurry) {
+            } else if q.kind == Kind::Village && q.people >= many && (year - q.founded) as f32 * t.hurry > 90.0 && r.chance(0.0055 * t.hurry) {
                 q.kind = Kind::Town;
             }
             let children = match p.kind { Kind::Capital => 0.050, Kind::Town => 0.020, Kind::Village => 0.0068, _ => 0.0 } * t.hurry * t.leave;
