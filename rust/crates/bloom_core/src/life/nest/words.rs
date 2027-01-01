@@ -3,7 +3,7 @@
 
 use super::{At, Form, Nest, Works};
 use crate::life::fast::{Ache, Say, Way};
-use crate::life::person::{Id, Role, PLAYER};
+use crate::life::person::{Deed, Id, PLAYER, Role};
 use crate::life::society::Society;
 use crate::time::{DAY, HOUR};
 
@@ -198,6 +198,17 @@ pub fn plate(n: &Nest, id: Id) -> String {
         At::Aboard(_) => "in the craft".into(),
         At::Fetched(..) => "on a lead across the yard, to a cage".into(),
         At::Walked(_) => "on a lead, somewhere between a town and here".into(),
+    }
+}
+
+impl Society {
+    /// That somebody has been carried off, as somebody who knows them would say it: who it was, if that is known.
+    pub fn who_has_them(&self, knows: Id, who: Id) -> String {
+        let q = self.p(who);
+        if self.nest_of(who).is_none() { return format!("The machines have {}.", q.given) }
+        let [she, ..] = q.spoken_of();
+        let heard = self.p(knows).memory.iter().any(|m| matches!(m.act, Deed::Snatched | Deed::Watched | Deed::Unmasked));
+        if heard { format!("Something has taken {} that goes about with a man's face on and is no man. {} is alive, in that place of theirs under the ground.", q.given, crate::life::talk::cap(she)) } else { format!("{} is gone. {} went out and did not come home, and nobody can say who has {}.", q.given, crate::life::talk::cap(she), q.spoken_of()[1]) }
     }
 }
 

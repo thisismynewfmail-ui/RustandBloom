@@ -166,7 +166,9 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
         }).collect();
         o.say(2, format!("\nAndroids that you know: {}.", v.join("; ")));
     }
-    let taken: Vec<String> = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive() && s.p(t.who).role == Role::Stock && q.role != Role::Stock).map(|t| s.p(t.who).given.clone()).collect();
+    let gone: Vec<Id> = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive() && s.p(t.who).role == Role::Stock && q.role != Role::Stock).map(|t| t.who).collect();
+    for w in gone.iter().filter(|w| s.nest_of(**w).is_some()).take(3) { o.say(1, format!(" {}", s.who_has_them(id, *w))); }
+    let taken: Vec<String> = gone.iter().filter(|w| s.nest_of(**w).is_none()).map(|w| s.p(*w).given.clone()).collect();
     if !taken.is_empty() {
         o.say(1, format!(" The machines have taken {}.", folk::list(&taken)));
     }

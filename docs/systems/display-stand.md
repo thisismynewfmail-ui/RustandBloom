@@ -19,13 +19,13 @@ holds them and how that is to bear, and the rest is a person.
 | | |
 |---|---|
 | `Setting`, `DIALS` | Everything there is to turn. One list for the page, for whoever sets up a gallery of them, and for the language model. `Setting::by_chance` is how somebody with taste would have it, `Setting::told` how it is to hang there, in words. |
-| `Stage::standing`, `turns_the_dial`, `lets_them_down` | What the page goes by. They work on any stand there is: on one's own, and on those in the gallery of a [nest](nests.md) (`nest/gallery.rs`), where the nest keeps how each is set and whom it has. |
+| `Stage::standing`, `turns_the_dial`, `lets_them_down` | What the page goes by. They work on any stand there is: on one's own, and on those in the gallery of a [nest](nests.md) (`life/nest/gallery.rs`), where the nest keeps how each is set and whom it has. |
 | `Setting::strain` | How hard it is to bear, 0 to 1, and what of it is the worst: arms over the head, tight cuffs, spinning, leaning, height. |
 | `Stage::onto_the_stand` | Whoever stands there goes up. It is what the law calls seizing somebody, and whoever sees it may say so. |
 | `Stage::out_onto_the_stand` | The same straight out of a capsule. |
 | `Stage::down_from_the_stand` | The field goes off. Whoever let them out who had not put them there is thanked for it. |
 | `Stage::held_fast` | One step for somebody who is held: they are where that has them, and choose what they do about it. |
-| `Fastened::hold` | From five numbers and a body to the pins and pulls that `held.rs` works out. Nobody is a doll: they wrench, hang, crane their neck. |
+| `Fastened::hold` | From five numbers and a body to the pins and pulls that `anim/held.rs` works out. Nobody is a doll: they wrench, hang, crane their neck. |
 
 **Nothing runs down.** While `By::stills` says so the needs of whoever is in it stand still, they do not bleed and do not heal.
 They notice (`Mind::stilled`). What goes on is their head: hope sinks, memory is made, they talk.

@@ -1,8 +1,8 @@
 # Nest machines
 
-**Code:** `rust/crates/bloom_mill/src/nest/`: `forms.rs` (the two lists), `score.rs` (what somebody goes through in each machine, from one moment to the
-next), `benches.rs` (the machines), `shells.rs` (what has closed round somebody), `places.rs` (where they are then), `gear.rs`, `carriers.rs` (rail,
-racks, bearers, the crane), `flesh.rs`, `stuff.rs` (what it is all made of), `figure.rs` (somebody from afar), `craft.rs`. What one sees,
+**Code:** `rust/crates/bloom_mill/src/nest/`: `bloom_mill/src/nest/forms.rs` (the two lists), `bloom_mill/src/nest/score.rs` (what somebody goes through in each machine, from one moment to the
+next), `bloom_mill/src/nest/benches.rs` (the machines), `bloom_mill/src/nest/shells.rs` (what has closed round somebody), `bloom_mill/src/nest/places.rs` (where they are then), `bloom_mill/src/nest/gear.rs`, `bloom_mill/src/nest/carriers.rs` (rail,
+racks, bearers, the crane), `bloom_mill/src/nest/flesh.rs`, `bloom_mill/src/nest/stuff.rs` (what it is all made of), `bloom_mill/src/nest/figure.rs` (somebody from afar), `bloom_mill/src/nest/craft.rs`. What one sees,
 `rust/crates/bloom_godot/src/nest_show.rs` (and the one thing there that comes out of Blender, `tools/blender/nest.py`: the effigy over the altar, whose joints are moved in `looks_down`); what hangs and swings, `rust/crates/bloom_godot/src/cords.rs`; what one hears,
 `rust/crates/bloom_core/src/sound/nest.rs` and `godot/scripts/nest_noise.gd`; the page of a desk, `godot/scripts/ui/nest_desk.gd`.
 
@@ -21,7 +21,7 @@ racks, bearers, the crane), `flesh.rs`, `stuff.rs` (what it is all made of), `fi
 | `Tapped` | Tap | stones grow on what goes round through her, and drop on the belt |
 | `Reeded` | Fit | breathes for the bellows |
 | `Spun` | Thread | turns the wheel that cord comes from |
-| `Helmed` | Helm | goes where the helmet goes, and carries what it wants carried (`toil.rs`, `carriers::armful`) |
+| `Helmed` | Helm | goes where the helmet goes, and carries what it wants carried (`life/nest/toil.rs`, `carriers::armful`) |
 | `Hearted` | | there is one, and everything goes by hers |
 | `Shown` | | on a [display stand](display-stand.md), to be looked at |
 | `Jarred` | Vat | is being put right |
@@ -52,4 +52,4 @@ own colours. Somebody who comes nearer turns from the one into the other where s
 ## Adding to it
 
 A `Form` and a `Works` at the end of their lists; `score::moment`, `benches`, `shells` or `places`; seats in `civ/own/nest/numbers.rs`; `held::sits_in` and `bears`; what
-it is good for in `Nest::serves`; what she says in `words.rs`; whether hands can undo it, in `touch.rs`.
+it is good for in `Nest::serves`; what she says in `life/nest/words.rs`; whether hands can undo it, in `life/nest/touch.rs`.

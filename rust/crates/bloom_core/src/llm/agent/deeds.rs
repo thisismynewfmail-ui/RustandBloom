@@ -60,7 +60,7 @@ own! {
 pub static ASK_NET: Tool = Tool {
     name: "hire",
     about: "Ask for something to be done that you cannot or would rather not do yourself, for money put by in advance: pinned on the board, asked in person, by telephone, or on the net, where everybody with a handset reads it.",
-    args: &[("task", "fetch|deliver|hunt|rescue|scout|work|favour", "fetch an item, deliver a letter, hunt a beast, rescue somebody from the machines, scout the country, work at your bench, or anything else"), ("what", "text", "the item, beast, person or job it concerns"), ("count", "number", "optional, how many"), ("coins", "number", "what you will pay"), ("how", "board|person|phone|net", "how you ask"), ("person", "text", "optional, whom you ask, unless everybody is to read it"), ("text", "text", "the words of the notice")],
+    args: &[("task", "fetch|deliver|hunt|rescue|scout|work|favour", "fetch an item, deliver a letter, hunt a beast, rescue somebody who has been carried off, scout the country, work at your bench, or anything else"), ("what", "text", "the item, beast, person or job it concerns"), ("count", "number", "optional, how many"), ("coins", "number", "what you will pay"), ("how", "board|person|phone|net", "how you ask"), ("person", "text", "optional, whom you ask, unless everybody is to read it"), ("text", "text", "the words of the notice")],
 };
 
 /// Something they have tried, and how it went.

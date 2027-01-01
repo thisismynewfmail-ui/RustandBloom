@@ -3134,6 +3134,11 @@ impl Society {
         if self.p(id).role != Role::Stock {
             return;
         }
+        // (whoever a nest has is let go of by that first: it knows where she lived, and what she did there)
+        if self.nest_of(id).is_some() {
+            self.is_out_of_there(id, by);
+            return;
+        }
         let Some(town) = self.go_home(id) else { return };
         let p = self.p_mut(id);
         p.role = Role::None;

@@ -15,7 +15,7 @@ use crate::civ::own::nest::numbers::{DEEP, FLOORS, LOFT, NAVE, WIDE};
 use crate::civ::own::nest::{plan, walk, yard};
 use crate::life::live::{wrap, yaw_of, Bound, Focus, Live, Pace, React, Seen, Stay, Step};
 use crate::life::mind::{Errand, Goal};
-use crate::life::person::{Id, Role, PLAYER};
+use crate::life::person::{Deed, Id, Memory, PLAYER, Role};
 use crate::life::sense::by_eyes;
 use crate::life::society::Society;
 use crate::world::chunk::Reader;
@@ -137,6 +137,25 @@ impl Society {
         self.drop_errand(id);
         self.stays_fast(id);
     }
+    /// Somebody who went there to get somebody out has been found in there. A woman they keep, as they keep them all; anybody else is put out at the gate, and has seen it.
+    pub(in crate::life) fn is_found_in_there(&mut self, nest: u16, id: Id) {
+        let mut r = self.rng.fork("found in there");
+        let cage = self.nest(nest).and_then(|n| n.free_seat(Form::Caged, &mut r));
+        match cage.filter(|_| self.has_a_line(id)) {
+            Some(c) => {
+                self.is_brought_in(nest, id, At::Seat(Form::Caged, c));
+                let n = self.nest_mut(nest).expect("it has just taken somebody in");
+                (n.held_mut(id).cage, n.held_mut(id).form) = (c, Some(Form::Caged));
+            }
+            None => {
+                let m = Memory { when: self.clock.t, act: Deed::Watched, by: 0, to: id, place: nest, feel: -0.9, sure: 1.0, from: 0, note: "they had him by the arm, and put him out at their gate".into() };
+                let m = if self.p(id).male { m } else { Memory { note: "they had her by the arm, and put her out at their gate".into(), ..m } };
+                let p = self.p_mut(id);
+                p.mood.fear = (p.mood.fear + 0.5).min(1.0);
+                p.remember(m);
+            }
+        }
+    }
     /// Out at the gate, and over the hill. Whose doing that was, if it was anybody's, is known before long.
     pub(in crate::life) fn is_out_of_there(&mut self, id: Id, by: Id) {
         let Some(nest) = self.nest_of(id).map(|n| n.town) else { return };
@@ -157,9 +176,9 @@ impl Society {
             (p.town, p.home) = (q.town, Some(q));
         }
         if let Some(r) = h.was.filter(|r| !matches!(r, Role::Stock)) { self.p_mut(id).role = r; }
-        // (what the people at home are told, and where it was: for that is what they want to know)
+        // (what the people at home are told, and where it was: from then on a stranger is looked at twice there, and whoever is sent there finds that out)
         let town = self.p(id).town;
-        if let Some(n) = self.nest_mut(nest) { n.given_away.push(town); }
+        if let Some(k) = self.nest_mut(nest).and_then(|n| n.known.get_mut(&town)) { k.heat = (k.heat + 0.4).min(1.0); }
         if self.p(id).alive() && !self.live.contains(&id) { self.next(id); }
     }
 }
