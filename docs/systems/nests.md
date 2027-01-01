@@ -81,14 +81,20 @@ an arm goes through, as long as nobody is looking. Whoever only wants to look at
 What only holds somebody can be undone with one's hands. What has closed round them cannot: they have to go back through the one machine that does it all
 backwards (`Stage::is_to_be_undone`), which one can see to where they are, or from any desk; and be there when they come out of it. Whoever has been
 got out comes along, along the walls and up the stairs. Over the hill they are free: home, to their own bed and their own trade if nobody has those,
-and they tell people who it was.
+and they tell people who it was. From then on that town is on its guard, and the nest finds that out (`Known`, its `heat`).
+
+**Others do that as well.** Whoever misses somebody puts up a notice (`Task::Rescue`, `life/board.rs`), and says in it who has her as far as anybody can tell (`Society::who_has_them`: the machines, something with a man's face on, or nobody knows). Whoever is brave enough, or
+fond enough of her, sets out. If that comes off she is at home again; whoever is found in there is kept, if she is somebody they keep, and is otherwise put out at the gate (`is_found_in_there`). And whoever tears somebody off a lead has the one to deal with who had the
+other end of it in his hand (`has_an_empty_cord`).
+
+What stands about in there is theirs: nobody they have, and nobody else who has got in, opens a box of theirs, reads in their book or sits down on a stool of theirs (`props::of_a_nest`). The player may, and it is noticed.
 
 ## Rules that are never bent
 
 * `Society::has_a_line` is asked before anybody is taken: a woman, grown (eighteen and over), born, alive, **not expecting a child**, and not held by anything
   else. `may_be_held` is asked again by whatever takes hold of her.
 * What is done to people in there is **work**, and never anything else. Whoever is in anything keeps on what they had on under everything
-  else, and has a smock over that; no hold puts anybody's feet further apart than their shoulders.
+  else, and has a shift over that, high at the neck and down to the knee; no hold puts anybody's feet further apart than their shoulders.
 * It is a place of horror and is told as one: by what they say, by what it is like, and by whoever is missing at home. Nothing in it is there to be enjoyed
   by anybody but those who live in it.
 

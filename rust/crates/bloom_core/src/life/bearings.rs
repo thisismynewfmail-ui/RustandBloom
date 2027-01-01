@@ -891,7 +891,9 @@ mod tests {
         }
         let settled = s.land.towns.iter().filter(|t| matches!(t.kind, Size::Village | Size::Hamlet | Size::Town)).count();
         eprintln!("{by:?}\n{sizes:?}, {plain} of {settled} are nothing in particular");
-        assert!(Sort::ALL.iter().all(|q| by.contains_key(q)), "there is no {:?}", Sort::ALL.iter().find(|q| !by.contains_key(*q)));
+        // (but for the nests: those come down later, when people live there already, and not in every world)
+        let all = || Sort::ALL.iter().filter(|q| **q != Sort::Nest);
+        assert!(all().all(|q| by.contains_key(q)) && !by.contains_key(&Sort::Nest), "there is no {:?}", all().find(|q| !by.contains_key(*q)));
         assert!(plain * 10 > settled * 2 && plain * 10 < settled * 8);
         assert!(sizes.iter().all(|n| *n > 0));
         // whose a place is, its people tell; of a lost city nobody does, whoever built like that
