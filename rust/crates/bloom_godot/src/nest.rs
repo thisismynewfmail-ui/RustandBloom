@@ -24,8 +24,10 @@ impl BloomWorld {
     fn cuckoo_here(&self, caste: GString, masked: bool, at: Vector3) -> i64 {
         let Some(c) = Caste::ALL.into_iter().find(|c| c.name() == caste.to_string()) else { return 0 };
         self.stage(|st| {
-            let here = st.soc.land.map_at(at.x as i32, at.z as i32).map(|t| t.place);
-            let nest = here.unwrap_or_else(|| { let p = conv::g3(at); st.soc.land.history.places.iter().min_by_key(|s| ((s.x as f32 - p.x).powi(2) + (s.z as f32 - p.z).powi(2)) as i64).map_or(0, |s| s.id) });
+            // (of the nest that is nearest; and if there is none, of whatever place that is)
+            let p = conv::g3(at);
+            let near = |st: &bloom_core::life::stage::Stage, v: Vec<u16>| v.into_iter().min_by_key(|t| { let s = &st.soc.land.history.places[*t as usize]; ((s.x as f32 - p.x).powi(2) + (s.z as f32 - p.z).powi(2)) as i64 });
+            let Some(nest) = near(st, st.soc.nests.iter().map(|n| n.town).collect()).or_else(|| near(st, st.soc.land.history.places.iter().map(|s| s.id).collect())) else { return 0 };
             let mut r = st.rng.fork("cuckoo");
             let id = st.soc.hatch(c, nest, conv::g3(at).into(), &mut r);
             if masked { if let Some(of) = st.soc.face_for(nest) { st.soc.puts_on(id, of); } }

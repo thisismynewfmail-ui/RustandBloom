@@ -317,3 +317,140 @@ fn whoever_lies_in_wait_takes_who_comes_by() {
     assert!(p.distance(q) < 6.0, "she is {} m behind him", p.distance(q));
     assert!(st.soc.p(her).role == Role::Stock && st.soc.p(her).fast.is_some());
 }
+/// Somebody who is put into a place of one's choice, whoever was in it before.
+fn put(n: &mut Nest, f: Form, k: u16) -> Id {
+    for id in n.held.iter().filter(|h| h.1.at == At::Seat(f, k)).map(|h| *h.0).collect::<Vec<_>>() { n.drops(id); n.held.remove(&id); }
+    let id = *n.held.iter().find(|h| matches!(h.1.at, At::Seat(Form::Celled, _))).expect("somebody in the combs").0;
+    n.drops(id);
+    let h = n.held_mut(id);
+    (h.at, h.form, h.wear) = (At::Seat(f, k), Some(f), 0.0);
+    id
+}
+/// The stands in their gallery are the stands one knows. Each is set otherwise, and what one sets it to is what it does; and whoever comes to look has it a little more as it likes it itself.
+#[test]
+fn no_two_plates_of_the_gallery_are_set_alike() {
+    use crate::life::stand::DIALS;
+    use glam::Vec3;
+    let (mut s, n, _) = with_a_nest(5);
+    let mut r = Rng::new(3);
+    let nest = s.nest_mut(n).expect("there");
+    nest.step(0.05, &mut r, &mut vec![]);
+    assert_eq!(nest.plates.len(), plan().seats(Form::Shown).len());
+    for (i, p) in nest.plates.iter().enumerate() {
+        assert!(nest.plates[..i].iter().all(|q| q.set != p.set), "the {i}th is set as another is");
+        for d in DIALS { let v = p.set.get(d.id).expect(d.id); assert!((d.lo..=d.hi).contains(&v), "{} at {v}", d.id); }
+    }
+    let her = put(nest, Form::Shown, 0);
+    for (d, v) in [("spin", 30.0), ("high", 1.2), ("arms", 120.0), ("hush", 1.0), ("bob", 0.0)] { assert!(nest.plates[0].set.set(d, v)); }
+    for _ in 0..200 { nest.step(0.05, &mut r, &mut vec![]); }
+    let (a, b) = (nest.holds(her, 0.0).expect("up there"), nest.holds(her, 1.0).expect("up there"));
+    let turned = a.at.transform_vector3(Vec3::Z).angle_between(b.at.transform_vector3(Vec3::Z)).to_degrees();
+    assert!((turned - 30.0).abs() < 1.0, "it goes round by {turned} in a second");
+    let high = a.at.translation.y - plan().seats(Form::Shown)[0].translation.y;
+    assert!((high - 1.2 - crate::life::stand::PLATE).abs() < 0.02 && (a.how.arms - 120.0).abs() < 0.1 && a.hushed, "{high} up, {:?}", a.how);
+    assert!(words::straits(&s, s.nest(n).expect("n"), her).expect("words").contains("over your head"));
+    // ---- whoever looks
+    let who = s.towns[n as usize].folk.iter().copied().find(|i| s.p(*i).hatched()).expect("one of them");
+    let like = gallery::tastes(who);
+    let off = |s: &Society| DIALS.iter().map(|d| ((s.nest(n).expect("n").plates[0].set.get(d.id).expect("it") - like.get(d.id).expect("it")) / (d.hi - d.lo)).abs()).sum::<f32>();
+    let was = off(&s);
+    for _ in 0..200 { if let Some((d, v)) = s.turned_by(n, 0, who, &mut r) { s.nest_mut(n).expect("n").plates[0].set.set(d, v); } }
+    assert!(was > 0.5 && off(&s) < was * 0.35, "{was}, and then {}", off(&s));
+}
+/// One stands before one of their plates as before one's own: the same dials, felt by whoever is over it, who knows whose hand it was. Nobody is put up there; and whoever is let down is loose, and follows whoever did that.
+#[test]
+fn their_plates_have_dials_too() {
+    use crate::life::ropes::tests::floor;
+    use crate::life::stage::Stage;
+    use crate::world::props::{p, Prop};
+    use glam::Vec3;
+    let (mut s, n, _) = with_a_nest(5);
+    let mut r = Rng::new(3);
+    s.nest_mut(n).expect("there").step(0.05, &mut r, &mut vec![]);
+    let her = put(s.nest_mut(n).expect("there"), Form::Shown, 2);
+    let at = s.nest_room(n).expect("room").transform_point3(plan().seats(Form::Shown)[2].translation.into());
+    let mut st = Stage::new(s, floor());
+    st.soc.nest_seen = Some(n);
+    st.you.here = false;
+    st.put_here(her, at);
+    let q = Prop { id: 7, kind: p::DISPLAY_STAND, pos: at.to_array(), yaw: 0.0, culture: 9, tier: 4, seed: 1, fill: 0.0, owner: 0 };
+    assert_eq!(st.plate_of_theirs(&q), Some((n, 2)));
+    assert_eq!(st.plate_of_theirs(&Prop { pos: (at + Vec3::X * 3.0).to_array(), ..q.clone() }), None);
+    assert!(st.standing(&q).who == her && st.soc.stands.is_empty(), "it has been written down as one's own");
+    assert_eq!(st.turns_the_dial(&q, "arms", 20.0, PLAYER), Ok(()));
+    st.get_mut(her).expect("she").felt.clear();
+    assert_eq!(st.turns_the_dial(&q, "arms", 165.0, PLAYER), Ok(()));
+    assert!(st.turns_the_dial(&q, "price", 1.0, PLAYER).is_err());
+    assert!(st.standing(&q).set.arms > 160.0);
+    assert!(st.get(her).expect("she").felt.iter().any(|f| f.by == PLAYER), "she has not felt it");
+    assert!(st.soc.p(her).tie(PLAYER).is_some_and(|t| t.fear > 0.0), "she does not mind");
+    st.names_the_plate(&q, "a baker");
+    assert_eq!(st.standing(&q).set.plate, "a baker");
+    // ---- the house says who goes up there
+    let other = st.soc.p(her).town;
+    let _ = other;
+    assert!(st.onto_the_stand(&q, her).is_err() && st.one_for_the_stand(&q).is_none());
+    assert!(st.lets_them_down(&q).is_ok());
+    assert!(st.soc.is_loose(her).is_some() || st.soc.nest(n).expect("n").held.get(&her).is_none_or(|h| h.at == At::Loose), "she is still up there");
+    assert!(st.soc.p(her).fast.is_none() && st.soc.p(her).follows == PLAYER);
+    assert!(st.lets_them_down(&q).is_err(), "there is nobody left to be let down");
+}
+/// When two or more of them are bored they roll one of the balls to each other: she leaves the bin, goes along the floor from one to the next, and lies where she lay when they have had enough of it.
+#[test]
+fn they_play_with_one_of_them() {
+    use glam::Vec3;
+    let (mut s, n, _) = with_a_nest(5);
+    let mut r = Rng::new(8);
+    let nest = s.nest_mut(n).expect("there");
+    let her = put(nest, Form::Balled, 14);
+    // (nobody else lies up there, and she is not worn: nothing fetches her away)
+    for id in nest.held.iter().filter(|h| matches!(h.1.at, At::Seat(Form::Balled, k) if k != 14)).map(|h| *h.0).collect::<Vec<_>>() { nest.held.remove(&id); }
+    let mid = |n: &Nest| n.holds(her, 0.0).expect("somewhere").at.transform_point3(Vec3::Y * 0.92);
+    let lay = mid(nest);
+    for _ in 0..400 { nest.step(0.05, &mut r, &mut vec![]); }
+    assert!(nest.game.is_none(), "with nobody there to play it");
+    nest.ring = vec![0, 2, 3];
+    let (mut to, mut was, mut far) = (std::collections::BTreeSet::new(), mid(nest), 0.0f32);
+    for i in 0..20 * 90 {
+        nest.held_mut(her).wear = 0.0;
+        nest.step(0.05, &mut r, &mut vec![]);
+        let at = mid(nest);
+        let d = at.distance(was);
+        assert!(d < 0.32, "{d} m at once, after {} s: {:?}", i as f32 * 0.05, nest.game);
+        assert!(at.y > crate::civ::own::nest::numbers::PLAYS.y + 0.5 && (at - crate::civ::own::nest::numbers::PLAYS).with_y(0.0).length() < 9.5, "she is at {at}");
+        if let Some(g) = nest.game { if g.rests <= 0.0 { to.insert(g.next); } }
+        (was, far) = (at, far + d);
+    }
+    assert!(to.len() == 3 && far > 30.0, "to {to:?}, {far} m");
+    // ---- they have had enough
+    nest.ring.clear();
+    for _ in 0..20 * 20 { nest.held_mut(her).wear = 0.0; nest.step(0.05, &mut r, &mut vec![]); let at = mid(nest); assert!(at.distance(was) < 0.32, "{} m at once on the way back", at.distance(was)); was = at; }
+    assert!(nest.game.is_none(), "{:?}", nest.game);
+    assert!(mid(nest).distance(lay) < 0.15, "she lies at {}, and lay at {lay}", mid(nest));
+}
+/// Whoever tears somebody off a cord has the one to deal with who had the other end of it.
+#[test]
+fn whoever_led_her_minds() {
+    use crate::life::ropes::tests::floor;
+    use crate::life::stage::Stage;
+    use glam::Vec3;
+    let (mut s, n, _) = with_a_nest(5);
+    let mut r = Rng::new(3);
+    let nest = s.nest_mut(n).expect("there");
+    let her = put(nest, Form::Caged, 3);
+    nest.held_mut(her).at = At::Led(Works::Count, 0.4);
+    let a = Vec3::new(5.0, 64.0, 8.0);
+    let him = s.hatch(Caste::Drover, n, a.to_array(), &mut r);
+    s.p_mut(him).cuckoo.as_mut().expect("one").duty = Duty::Lead(her);
+    let mut st = Stage::new(s, floor());
+    st.soc.nest_seen = Some(n);
+    st.put_here(him, a);
+    st.put_here(her, a + Vec3::X * 1.5);
+    st.you.pos = a + Vec3::Z * 2.0;
+    st.is_got_out(her, PLAYER);
+    let bid = |st: &Stage| st.soc.p(him).cuckoo.as_ref().map(|c| (c.duty, c.bid));
+    assert!(bid(&st).is_some_and(|(d, b)| d == Duty::Hunt(PLAYER) || b == Some(Duty::Hunt(PLAYER))), "{:?}", bid(&st));
+    assert!(st.soc.nest(n).expect("n").sought.contains_key(&PLAYER), "nobody looks for you");
+    // (and she is off it. That floor lies outside the wall, so she is out altogether)
+    assert!(st.soc.p(her).fast.is_none() && st.soc.nest_of(her).is_none());
+}

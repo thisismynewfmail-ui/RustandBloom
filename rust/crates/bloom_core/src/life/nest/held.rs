@@ -118,7 +118,10 @@ impl Nest {
                 let on = if matches!(q.leg, 1 | 3) { Holds { at: Affine3A::from_rotation_translation(Quat::from_rotation_y(q.yaw), Vec3::from(q.to)), ..led(Vec3::from(q.to), Vec3::from(q.to), 1.0, 0.0) } } else { led(Vec3::from(q.from), Vec3::from(q.to), q.done / q.long.max(0.1), ahead * self.marches(q.leg == 2)) };
                 Some(Holds { strain: (strain + 0.3 * h.wear).clamp(0.0, 1.0), ache, hushed, damps, ..on })
             }
+            At::Seat(Form::Shown, n) => self.over(n, h.wear, ahead),
             At::Seat(f, n) => {
+                // (whoever is being rolled about is wherever they have rolled her)
+                if let Some(at) = self.rolled(id, ahead) { let (_, how, stance) = sits_in(f, id, n, t); return Some(Holds { at, how, stance, strain: 0.85, ache: Ache::Giddy, hushed: false, damps: 0.8 }) }
                 let s = l.seats(f).get(n as usize)?;
                 let (own, how, stance) = sits_in(f, id, n, t);
                 // (a leaf goes with its hinge, and whoever is in it goes with the leaf)

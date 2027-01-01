@@ -18,7 +18,8 @@ holds them and how that is to bear, and the rest is a person.
 
 | | |
 |---|---|
-| `Setting`, `DIALS` | Everything there is to turn. One list for the page, for whoever sets up a gallery of them, and for the language model. |
+| `Setting`, `DIALS` | Everything there is to turn. One list for the page, for whoever sets up a gallery of them, and for the language model. `Setting::by_chance` is how somebody with taste would have it, `Setting::told` how it is to hang there, in words. |
+| `Stage::standing`, `turns_the_dial`, `lets_them_down` | What the page goes by. They work on any stand there is: on one's own, and on those in the gallery of a [nest](nests.md) (`nest/gallery.rs`), where the nest keeps how each is set and whom it has. |
 | `Setting::strain` | How hard it is to bear, 0 to 1, and what of it is the worst: arms over the head, tight cuffs, spinning, leaning, height. |
 | `Stage::onto_the_stand` | Whoever stands there goes up. It is what the law calls seizing somebody, and whoever sees it may say so. |
 | `Stage::out_onto_the_stand` | The same straight out of a capsule. |

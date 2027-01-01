@@ -222,9 +222,11 @@ impl Stage {
     /// Nothing has hold of her any more. She knows who it was that did that, and stays close to them, if there is anybody; and otherwise she looks for the way out by herself.
     pub(in crate::life) fn is_got_out(&mut self, id: Id, by: Id) {
         let walked = self.soc.nest_of(id).and_then(|n| n.held.get(&id)).is_some_and(|h| matches!(h.at, At::Walked(_)));
+        let led = self.soc.nest_of(id).filter(|n| n.held.get(&id).is_some_and(|h| matches!(h.at, At::Led(..) | At::Fetched(..)))).map(|n| n.town).and_then(|t| Some((t, self.soc.towns[t as usize].folk.iter().copied().find(|i| self.soc.p(*i).cuckoo.as_ref().is_some_and(|c| c.duty == super::Duty::Lead(id)))?)));
         if walked {
             if by != 0 { self.soc.is_out_of_there(id, by); } else { self.soc.is_out_of_there(id, 0); }
         } else if self.soc.is_loose(id).is_none() { return }
+        if by == PLAYER { if let Some((nest, who)) = led { self.has_an_empty_cord(nest, who, id); } }
         let now = self.soc.clock.t;
         let given = self.soc.p(id).given.clone();
         self.events.push(Event::Sound { name: "nest.catch", at: self.get(id).map_or(self.you.pos, |a| a.pos) + Vec3::Y * 1.2, loud: 0.6 });
@@ -245,6 +247,21 @@ impl Stage {
             if !walked { self.soc.p_mut(id).follows = PLAYER; a.react = React::Follow { who: PLAYER }; }
         }
         self.live[i] = Some(a);
+    }
+    /// Whoever led her has nothing on the end of the cord in its hand. It looks at the hand first; and then for whoever did that.
+    fn has_an_empty_cord(&mut self, nest: u16, who: Id, her: Id) {
+        let Some(i) = self.at.get(&who).copied() else { return };
+        let (Some(mut a), Some(back)) = (self.live[i].take(), self.soc.nest_room(nest).map(|r| r.inverse())) else { return };
+        a.feel("surprise", 1.0);
+        a.feel("anger", 0.7);
+        a.halt();
+        let t = self.soc.cuckoo_says(nest, who, super::words::Word::Torn, &mut a.rng);
+        self.speak(&mut a, PLAYER, t, 0.9);
+        let near = a.pos.distance(self.you.pos) < 9.0 && !self.soc.lets_you_be;
+        self.live[i] = Some(a);
+        let (after, at) = if near { (PLAYER, self.you.pos) } else { (her, self.get(her).map_or(self.you.pos, |q| q.pos)) };
+        self.it_has_a_sign(nest, after, back.transform_point3(at), 0.75);
+        self.soc.is_bidden(who, super::Duty::Hunt(after));
     }
     /// Those that have come out of the undoing on somebody's word, since the last step: they lie on the cradle, and get up.
     pub(in crate::life) fn some_are_undone(&mut self) {

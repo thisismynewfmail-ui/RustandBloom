@@ -323,6 +323,8 @@ fn put_down() -> Plan {
     Plan { works, seats, round, long, loops, store, gems, niches, posts, idols }
 }
 /// Where the bowed lamps stand: in every bay, in the hall between the carved ones, along the great duct, at the ends of the banks of cells.
+/// The middle of the ring up in the loft in which they play, on the floor.
+pub const PLAYS: Vec3 = Vec3::new(16.4, LOFT as f32 + 1.0, 44.6);
 pub fn lamps() -> Vec<Vec3> {
     let [up, low] = [NAVE, LOW].map(|f| f as f32 + 1.0);
     let mut v = vec![];
@@ -333,6 +335,8 @@ pub fn lamps() -> Vec<Vec3> {
     }
     for x in [14.5f32, 30.5, 40.5, 55.5] { for z in [56.0f32, 71.2] { v.push(Vec3::new(x, low, z)); } }
     for z in [12.6f32, 20.0, 28.0] { for x in [8.2f32, 88.6] { v.push(Vec3::new(x, low, z)); } }
+    // (and up in the lofts: round the ring in which they play, and by the table with the country on it)
+    for (x, z) in [(22.6f32, 48.9f32), (10.2, 48.9), (20.8, 39.2), (9.0, 78.4), (28.0, 71.2)] { v.push(Vec3::new(x, PLAYS.y, z)); }
     v
 }
 /// In which bays there is a rack of parts that is never empty: which side, which bay.

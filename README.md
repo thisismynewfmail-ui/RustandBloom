@@ -266,6 +266,12 @@ rail that goes round through all of it, and seventeen machines make something of
 a line that crystals grow on, bellows, wheels. Others go about under a helmet and carry what is wanted, and say they are sorry to whoever they have to
 pass. One of them is the heart, and all of it beats with hers.
 
+When they have done with the day they go up into the lofts. There they have a gallery, display stands like the one in your own bag with somebody over each of them, every
+one set as somebody there likes it (and you can turn the dials of those as well); and across from it a ring in the floor, where they roll somebody who has been
+closed into a ball from one to the other.
+
+![Their gallery, up in one of the lofts](docs/img/nest_gallery.jpg)
+
 ![The hall of a nest, and what they look up at](docs/img/nest_hall.jpg)
 
 None of them is lost. Each has a name, somebody at home who puts up bills with it, and a way back: one can walk in there on tiptoe, undo what has hold of

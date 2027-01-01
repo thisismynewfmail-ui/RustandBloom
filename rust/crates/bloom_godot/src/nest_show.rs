@@ -132,6 +132,8 @@ impl Sees {
 #[derive(Default)]
 pub struct NestShow {
     floor: Floor,
+    /// how many of the things that are to be seen had not been made yet, in the last picture and in this one
+    missing: (u32, u32),
     look: Option<Arc<Look>>,
     /// the clock of the nest as it is shown, seconds of its own
     now: f64,
@@ -383,6 +385,7 @@ impl NestShow {
         let sees = Sees::from(seen_from.map_or(mine.y, |p| look.room.inverse().transform_point3(p).y));
         let go = n.quick();
         let l = plan();
+        self.missing = (self.missing.1, 0);
 
         // ---- the light of the house, a few places of it in every picture
         self.floor.hall(HALL, look.room, Vec3::new(0.0, -58.0, 0.0), Vec3::new(96.0, 12.0, 112.0), 3.5);
@@ -494,7 +497,7 @@ impl NestShow {
                     self.row(key, place_name(f), count, &look, |r, p, i| {
                         if f == Form::Caged {
                             let (a, b) = (seats[i * 2], seats[i * 2 + 1]);
-                            let full = [i * 2, i * 2 + 1].iter().any(|k| who.get(*k).copied().flatten().is_some());
+                            let full = n.is_shut(i as u16);
                             places::pose(f, r, p, full, false, go, t, i, 0.0);
                             let at = (Vec3::from(a.translation) + Vec3::from(b.translation)) * 0.5;
                             return Some((Affine3A { translation: at.into(), ..a }, None));
@@ -522,15 +525,23 @@ impl NestShow {
             let count = shells_of(f);
             if !self.put(key, shell_name(f), count, &look, &mut home, !who.is_empty() && (sees.hall || sees.low)) { continue }
             let beat = places::beats(t, go);
-            self.row(key, shell_name(f), count, &look, |r, p, i| {
+            self.row_on(key, shell_name(f), count, &look, |r, p, i| {
                 let (id, shut) = *who.get(i)?;
+                // (whoever goes about under a helmet is held by nothing else, and has no hold that one could ask for her soles)
                 let near = look.live.contains(&id).then(|| if f == Form::Helmed { cast.nape(id) } else { cast.soles(id) }).flatten();
                 let at = match near {
-                    Some(m) => look.room.inverse() * m,
-                    None => { let h = n.holds(id, ahead)?; if f == Form::Helmed { h.at * Affine3A::from_translation(Vec3::Y * 1.40) } else { h.at } }
+                    Some(m) if f != Form::Helmed => look.room.inverse() * m,
+                    _ => n.holds(id, ahead)?.at,
                 };
                 shells::pose(f, r, p, shut, near.is_none(), beat, t, id);
                 Some((at, Some(id)))
+            }, |r, id, own, there| {
+                // what sits on her head goes where her head really is, and is as large as that
+                let (parts, nape, size) = shells::on_head(f);
+                if parts.is_empty() || !look.live.contains(&id) { return }
+                let Some(head) = cast.nape(id) else { return };
+                let to = look.room.inverse() * head * Affine3A::from_scale(size) * Affine3A::from_translation(-nape);
+                for n in parts { if let Some(b) = r.has(n) { there[b as usize] = to * own[b as usize]; } }
             });
         }
 
@@ -624,15 +635,20 @@ impl NestShow {
 
     /// A model is there, and is to be seen, or it is not.
     fn put(&mut self, key: u64, make: &'static str, count: usize, look: &Look, home: &mut Gd<Node3D>, seen: bool) -> bool {
-        if !seen { self.floor.seen(key, false); return false; }
+        // (as soon as nothing is missing any more of what is to be seen from here, what lies further in is made as well: whoever comes down the stairs is not to see faces that have nothing round them yet)
+        if !seen && (self.floor.there(key) || self.missing.0 > 0) { self.floor.seen(key, false); return false; }
         let kind = Kind { make, variant: 0, house: 0, long: count as u32 };
         let (lo, hi) = (Vec3::new(-2.0, -60.0, -2.0), Vec3::new(98.0, 24.0, 114.0));
         let ok = self.floor.put_under(key, kind, look.room, Some((lo, hi)), Some(HALL), home, false);
-        if ok { self.floor.seen(key, true); }
-        ok
+        if ok { self.floor.seen(key, seen); } else if seen { self.missing.1 += 1; }
+        ok && seen
     }
     /// A row of the same thing: `f` says how each of them stands, where, and who is in it.
     fn row(&mut self, key: u64, make: &'static str, count: usize, look: &Look, f: impl Fn(&Rig, &mut Pose, usize) -> Option<(Affine3A, Option<Id>)>) {
+        self.row_on(key, make, count, look, f, |_, _, _, _| {});
+    }
+    /// The same; and `fits` may put some of the parts somewhere else: `(the model, who, its parts in its own room, and where they come to in the nest's)`.
+    fn row_on(&mut self, key: u64, make: &'static str, count: usize, look: &Look, f: impl Fn(&Rig, &mut Pose, usize) -> Option<(Affine3A, Option<Id>)>, fits: impl Fn(&Rig, Id, &[Affine3A], &mut [Affine3A])) {
         let Some(r) = one(make) else { return };
         let nb = r.bones.len();
         let mut p = r.still();
@@ -641,7 +657,7 @@ impl NestShow {
             let q = f(&r, &mut p, i);
             self.bones.clear();
             match &q {
-                Some((m, _)) => { let fr = r.solve(&p, &[]); self.bones.extend(fr.bones.iter().map(|b| *m * *b)); }
+                Some((m, who)) => { let fr = r.solve(&p, &[]); self.bones.extend(fr.bones.iter().map(|b| *m * *b)); if let Some(id) = who { fits(&r, *id, &fr.bones, &mut self.bones); } }
                 // (nobody has that one: it is nowhere)
                 None => self.bones.resize(nb, Affine3A::from_scale(Vec3::ZERO)),
             }

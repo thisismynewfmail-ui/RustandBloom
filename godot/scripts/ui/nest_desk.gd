@@ -59,6 +59,9 @@ func _dial(key: String, v: float, noise := "") -> void:
 	for q: Dictionary in d.get("forms", []):
 		if "want." + String(q["id"]) == key:
 			q["want"] = v
+	# (a key says what it would do now, and not what it did a moment ago: whoever is quick presses it twice)
+	if key.begins_with("run.") or key.begins_with("back."):
+		_look()
 	_t = minf(_t, 0.06)
 
 

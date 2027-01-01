@@ -78,6 +78,7 @@ pub fn said(s: &Society, nest: &Nest, a: Id, b: Id, k: Say) -> Vec<&'static str>
         At::Fetched(..) => v.extend(["It's got a hand like a rake. Don't look at the hand.", "There's a wall. It's got TEETH on it.", "Those are cages. Those are CAGES."]),
         At::Walked(_) => v.extend(["You haven't blinked. All this way you haven't blinked once.", "Whose face is that? That's not your face, is it. Whose FACE is that?", "Slower. I've lost a shoe. Please, slower.", "They'll see us from the road. Somebody will see us from the road!"]),
         At::Loose => v.extend(["Which way is up?", "Don't run on the patterned bits. It feels it.", "Quiet. The pillars. They're awake."]),
+        At::Seat(Form::Balled, _) if nest.game.is_some_and(|g| g.who == a && g.rests <= 0.0) => v.extend(rolled(by_you)),
         At::Seat(f, _) => v.extend(sat(f, k, by_you)),
     }
     // ---- and what anybody would say, wherever it is
@@ -110,6 +111,12 @@ pub fn said(s: &Society, nest: &Nest, a: Id, b: Id, k: Say) -> Vec<&'static str>
         Say::Round => v.push("There you are. I thought I'd made you up."),
         _ => {}
     }
+    v
+}
+/// Whoever is being rolled about this very moment.
+fn rolled(by_you: bool) -> Vec<&'static str> {
+    let mut v = vec!["No. No no no no no no.", "Ceiling! Floor! Ceiling! Floor!", "Put me BACK! Put me back in the BIN!", "I'm going to be sick, and I don't even think I still can.", "I'm not a ball! I'm a PERSON! I'm the wrong way UP!"];
+    if by_you { v.extend(["Stop them! Can't you see what they're doing? STOP them!", "You there! You, whoever you... are you... STOP it!"]); }
     v
 }
 /// The same, for each of the things that one can be in there.
@@ -226,8 +233,13 @@ pub fn straits(s: &Society, nest: &Nest, id: Id) -> Option<String> {
         At::Walked(_) => "You are being led away from your town at night on a cord round your neck, that is warm and moves. The man who has the other end is not a man: he does not blink, and his hand is as cold as iron.",
         At::Loose => "You are out of it. Nothing has hold of you. But you are still down there, and they are looking.",
     };
+    let more = match h.at {
+        At::Seat(Form::Shown, k) => nest.plates.get(k as usize).map_or(String::new(), |p| format!(" {}", p.set.told())),
+        At::Seat(Form::Balled, _) if nest.game.is_some_and(|g| g.who == id) => " This very moment several of them stand round and roll you from one to the other, for fun, and you see the floor and the ceiling in turn.".into(),
+        _ => String::new(),
+    };
     let hope = if h.wear > 0.6 { "You are worn out, and it comes out in half sentences." } else if hours > 24.0 * 8.0 { "You have been here so long that you are startled when somebody says your name." } else { "You have not given up." };
-    Some(format!("{place} That was {since} ago. {now} {hope} You want nothing so much as to get out, and you would warn anybody who is not one of them. (One can tell them: they do not breathe out steam in the cold, they do not blink, their hands are cold, dogs hate them.)"))
+    Some(format!("{place} That was {since} ago. {now}{more} {hope} You want nothing so much as to get out, and you would warn anybody who is not one of them. (One can tell them: they do not breathe out steam in the cold, they do not blink, their hands are cold, dogs hate them.)"))
 }
 
 /// What one of them says, and what about.
@@ -243,6 +255,10 @@ pub enum Word {
     Alone,
     /// to somebody who is on a lead
     Come,
+    /// to the others, over the ball that they roll
+    Game,
+    /// to whoever has torn somebody off the cord in its hand
+    Torn,
     /// something is in here that has no number; it is gone again; and it is had
     Sees,
     Lost,
@@ -284,6 +300,8 @@ impl Society {
             Word::Sees => say(&["Something walks that has no number.", "It is warm. I can taste where it has been.", "There. THERE.", "You are not counted. Come and be counted.", "Two feet. In shoes. By the wall."]),
             Word::Lost => say(&["It was here. The floor says that it was here.", "Count them. Count them again.", "Stand still. Let it breathe first.", "Gone in behind something. It is holding its breath."]),
             Word::Seen => {}
+            Word::Game => say(&["To me. To me.", "It sings when it rolls. Do you hear it sing?", "Not so hard. There is a face in it.", "That was mine. It was before MY feet.", "Round it goes. What does it see, do you think?", "This one squeaks. I like the one that squeaks.", "Once more. Once more and then the rail."]),
+            Word::Torn => say(&["It has come off. It has COME OFF.", "I had her in my hand. I had her IN MY HAND.", "That is not yours. Give it back. It is counted."]),
             Word::Caught => say(&["Stand still. One is so much less afraid if one stands still.", "Warm. Look how warm it is.", "Mine. Tell the others: mine.", "There you are. There you are. There you are."]),
         }
         if w == Word::Seen { v.extend(["You looked too long.", "It is only a face.", "I had so nearly got it right.", "Do not tell the others. No. You have told the others.", "Was it the smile? It was the smile."].map(String::from)); }

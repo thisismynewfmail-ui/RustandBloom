@@ -239,7 +239,15 @@ fn lofts(d: &mut Draw) {
             let (w, z) = (if side == 0 { 31 } else { 64 }, (a + b) / 2);
             for y in LOFT + 1..=LOFT_TOP { for q in a - 1..=b + 1 { let m = d.lining(&HALLS, w, y, q, y - LOFT, q + 2); d.k.put(w, y, q, m); } }
             d.arch(if side == 0 { (w - 1, w) } else { (w, w + 1) }, (z - 1, z + 2), LOFT, 4, NEST_SPINE);
-            let _ = n;
+            // ---- the one they play in: a ring in the floor with a light in it, a light over it, and two steps along the wall for whoever only looks on
+            if side == 0 && n == 2 {
+                for x in x0..=x1 { for z in a..=b {
+                    let r = (x as f32 + 0.5 - PLAYS.x).hypot(z as f32 + 0.5 - PLAYS.z);
+                    if r < 4.4 { d.k.put(x, LOFT, z, if r < 0.95 { NEST_RUNES } else if r < 3.4 { NEST_SCALE } else { NEST_KEY_LIT }); }
+                } }
+                for x in 15..=17 { for z in 43..=45 { d.k.put(x, LOFT_TOP + 1, z, if x == 16 || z == 44 { NEST_LAMP } else { NEST_AMBER }); } }
+                for x in x0 + 6..=x1 - 8 { d.k.put(x, LOFT + 1, b - 1, st(NEST_SCALE, shape::SLAB)); d.k.put(x, LOFT + 1, b, NEST_SPINE); d.k.put(x, LOFT + 2, b, st(NEST_SCALE, shape::SLAB)); }
+            }
         }
         // ---- the balcony: the floor of it, what holds it, and an edge to lean on
         let (bx0, z0, bx1, z1) = BALCONY[side];

@@ -107,7 +107,7 @@ func paint() -> void:
 	button("reset", Rect2(q.position.x + w + 8, y, w, 34), "As new", func(): _did(world.stand_reset(prop, false), "servo"), {"tone": "metal", "size": 14, "tip": "Every dial back to where it was"})
 	if int(d["who"]) != 0:
 		button("down", Rect2(q.position.x + 2 * (w + 8), y, w, 34), "Let them down", func(): _did(world.stand_down(prop), "tick"), {"size": 14, "tip": "The field goes off"})
-	else:
+	elif not d.get("theirs", false):
 		button("up", Rect2(q.position.x + 2 * (w + 8), y, w, 34), "Put them up", func(): _did(world.stand_up(prop, -1), "tick"), {"size": 14, "off": int(d["next"]) == 0, "tip": String(d["next_name"]) if int(d["next"]) != 0 else "Bring somebody up to it on a chain, or have them follow you"})
 	if said != "" and _said_t < 6.0:
 		UI.text(self, Vector2(q.position.x, q.end.y - 6), said, 14, UI.AMBER, "text", 0, q.size.x)
@@ -123,7 +123,7 @@ func _whom(b: Rect2) -> void:
 	var y := b.position.y
 	if who == 0:
 		UI.text(self, Vector2(x, y + 20), "The field is off", 18, NAME, "head")
-		var v := UI.flow("Look at the plate with somebody in a capsule and press the key for capsules, or bring somebody up to it on a chain.", 14, w)
+		var v := UI.flow("The plate is let into the floor. It takes nobody whom the house has not brought to it." if d.get("theirs", false) else "Look at the plate with somebody in a capsule and press the key for capsules, or bring somebody up to it on a chain.", 14, w)
 		for i in v.size():
 			UI.text(self, Vector2(x, y + 44 + i * 18), v[i], 14, SUB)
 		var kept: Array = d["capsules"]
