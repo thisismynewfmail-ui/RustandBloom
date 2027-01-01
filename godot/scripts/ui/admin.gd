@@ -1202,7 +1202,7 @@ func _still_there() -> bool:
 	return i < v.size() and v[i] is Dictionary and v[i]["id"] == held["item"]["id"]
 
 
-func _move(from: Variant, i: int, to: Variant, j: int, n: int) -> bool:
+func _shift_thing(from: Variant, i: int, to: Variant, j: int, n: int) -> bool:
 	if str(from) == "worn":
 		var ok: bool = world.strip(chosen, who["wear"][i]["slot"], to, j)
 		who = world.person(chosen)
@@ -1210,7 +1210,7 @@ func _move(from: Variant, i: int, to: Variant, j: int, n: int) -> bool:
 	return world.arrange_item(from, i, to, j, n)
 
 
-func _send(b: Variant, i: int, to: Variant) -> void:
+func _pass_thing(b: Variant, i: int, to: Variant) -> void:
 	world.arrange_send(b, i, to)
 
 
