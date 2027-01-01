@@ -12,6 +12,12 @@ pub enum Slot {
     Face, InnerTop, OuterTop, InnerBottom, OuterBottom, FeetInner, FeetOuter,
     Hat, Jacket, Waist, Hands, Neck, Back,
 }
+impl Slot {
+    /// Underwear and bras: once they are on, they stay on.
+    pub fn locked(self) -> bool {
+        matches!(self, Slot::InnerTop | Slot::InnerBottom)
+    }
+}
 /// The seven slots every person is generated with.
 pub const BASE_SLOTS: [Slot; 7] = [
     Slot::Face, Slot::InnerTop, Slot::OuterTop, Slot::InnerBottom, Slot::OuterBottom, Slot::FeetInner, Slot::FeetOuter,

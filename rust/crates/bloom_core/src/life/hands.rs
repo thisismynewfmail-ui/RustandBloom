@@ -710,6 +710,13 @@ impl Stage {
 
     /// Move part of a stack from one place to another; swap if it will not join.
     pub fn shift(&mut self, from: (Box_, usize), to: (Box_, usize), n: u16) -> bool {
+        self.shift_as(from, to, n, true)
+    }
+    /// The same, done from above (F6): nothing is anybody's to have taken, nobody sees it, and nobody is the worse for it.
+    pub fn arrange(&mut self, from: (Box_, usize), to: (Box_, usize), n: u16) -> bool {
+        self.shift_as(from, to, n, false)
+    }
+    fn shift_as(&mut self, from: (Box_, usize), to: (Box_, usize), n: u16, theft: bool) -> bool {
         if from == to {
             return false;
         }
@@ -721,7 +728,7 @@ impl Stage {
         let k = n.min(s.n).max(1);
         let mut part = s.clone();
         part.n = k;
-        let theirs = self.belongs(from.0);
+        let theirs = if theft { self.belongs(from.0) } else { 0 };
         let max = part.def().stack;
         let same = |t: &Stack| t.id == part.id && t.q == part.q && t.wear == part.wear && t.text == part.text && t.data == part.data && t.make == part.make && t.piece == part.piece && t.cut == part.cut && max > 1;
         let b = self.open_box(to.0);
@@ -736,7 +743,7 @@ impl Stage {
             self.open_box(from.0).slots[from.1] = Some(s);
             return false;
         }
-        let robbed = if from.0 == Box_::Me { self.belongs(to.0) } else { 0 };
+        let robbed = if theft && from.0 == Box_::Me { self.belongs(to.0) } else { 0 };
         let mut over = 0;
         match &mut self.open_box(to.0).slots[to.1] {
             Some(t) if same(t) => {
