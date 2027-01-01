@@ -129,7 +129,7 @@ const WOULD_LIKE: [&str; 12] = [
 pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk::Lots, clock: &Clock, seed: u64) {
     for (ti, s) in land.history.places.iter().enumerate() {
         let t = &land.towns[ti];
-        if s.ended.is_some() || s.kept() || s.culture >= HUSK || matches!(s.kind, Size::Ruin | Size::Works) || t.lots.is_empty() {
+        if s.ended.is_some() || s.kept() || s.culture >= HUSK || matches!(s.kind, Size::Ruin | Size::Works | Size::Nest) || t.lots.is_empty() {
             continue;
         }
         let modern = book::MAKERS.contains(&t.culture);
@@ -269,7 +269,7 @@ pub fn wanted_there(land: &Land, ti: u16, lots: &super::folk::Lots, lived: &FxHa
 /// dice of its own. Nobody who was there before is any different for it, but for knowing a face or two more. Worlds put away before there were so many have them when they are next opened (`save.rs`); and there nobody is put
 /// where somebody has been taken out: `left` are the places of which that is known, `looked` those by which whoever plays has been.
 pub fn and_more(land: &Land, all: &mut Vec<Person>, lots: &super::folk::Lots, clock: &Clock, seed: u64, left: &[(u32, u8)], looked: &[u32]) {
-    let towns: Vec<u16> = land.history.places.iter().enumerate().filter(|(ti, s)| s.ended.is_none() && !s.kept() && !matches!(s.kind, Size::Ruin | Size::Works) && book::MAKERS.contains(&land.towns[*ti].culture) && !land.towns[*ti].lots.is_empty()).map(|(ti, _)| ti as u16).collect();
+    let towns: Vec<u16> = land.history.places.iter().enumerate().filter(|(ti, s)| s.ended.is_none() && !s.kept() && !matches!(s.kind, Size::Ruin | Size::Works | Size::Nest) && book::MAKERS.contains(&land.towns[*ti].culture) && !land.towns[*ti].lots.is_empty()).map(|(ti, _)| ti as u16).collect();
     // ---- who lives where, who is in what, and which of these houses have lost somebody
     let mut lived: FxHashMap<u16, FxHashSet<u16>> = FxHashMap::default();
     let mut folk: FxHashMap<u16, Vec<Id>> = FxHashMap::default();

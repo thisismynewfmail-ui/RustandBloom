@@ -20,6 +20,8 @@ use std::collections::VecDeque;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Go { to: Vec3, ok: f32, pace: Pace },
+    /// take somebody by the hand, and along (`nest::tells`)
+    Take { who: Id },
     /// come up to someone and stop at a civil distance
     Near { who: Id, gap: f32, pace: Pace },
     Face(Vec3),
@@ -139,7 +141,7 @@ impl Pace {
 
 /// How the time is spent once there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk, /** in front of the house, glass in hand */ Outside, /** one small job after another (`chores`) */ Tend, /** with a lead in one's side */ Charge }
+pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk, /** in front of the house, glass in hand */ Outside, /** one small job after another (`chores`) */ Tend, /** with a lead in one's side */ Charge, /** whatever one of those who live in a nest is about (`nest::duty`) */ Duty }
 
 /// Whatever has hold of someone's attention.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -172,7 +174,7 @@ pub struct Felt {
     pub kind: Feel,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Feel { Bump, Pat, Grab, Blow, Current, Heat }
+pub enum Feel { Bump, Pat, Grab, Blow, Current, Heat, /** somebody who stays pressed up against them (`touch`) */ Rub, /** something on their skin that moves, and is no hand (`nest`) */ Crawl }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
@@ -240,6 +242,8 @@ pub struct Live {
     pub hold: [u16; 2],
     pub bulk: Bulk,
     pub tall: f32,
+    /// and where on them their eyes are
+    pub level: Level,
     pub touch: Touch,
     pub anchored: bool,
     /// which way the seat faces, for turning back to
@@ -291,6 +295,8 @@ pub struct Live {
     // ---- speaking
     pub say: Option<Line>,
     pub chat: Option<Chat>,
+    /// somebody is speaking to them, or they to somebody, and one of the two has to find the words first: whom, and until when (`llm::agent::speech`)
+    pub listens: Option<(Id, f32)>,
     pub busy_with_you: bool,
     // ---- fighting
     pub cool: f32,
@@ -323,6 +329,14 @@ pub struct Live {
     // ---- company (`presence`)
     /// somebody standing nearer than they like
     pub elbow: Option<Vec3>,
+    /// whoever is up against them, and for how long, seconds (`touch`)
+    pub against: (Id, f32),
+    /// how far it is to whatever is right in front of their face, metres, as far as that matters: whoever goes bent double has it a good way ahead of their feet
+    pub fore: f32,
+    /// when they were last drawing themselves up into a hole that is lower than they are: head down, and knees up
+    pub tucked: f32,
+    /// how far below the edge that holds them up they have their feet, metres (nought, or less than that): on a stair, beside a kerb (`stage::sunk`)
+    pub sunk: f32,
     /// game hours since they saw a face
     pub alone: f32,
     pub call_t: f32,
@@ -402,11 +416,52 @@ pub struct Live {
     pub spark: super::spark::Jolt,
     /// and what the sight of one of those does to whoever was born (`beheld`)
     pub eyes: super::beheld::Eyes,
+    /// something has hold of them that is stronger than they are, and what they make of it (`fast`)
+    pub fast: Option<Box<super::fast::Fast>>,
 }
 
 /// How someone is held.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Bound { #[default] Free, Cuffed, Tied, Hung, /** on a collar and chain */ Led }
+pub enum Bound { #[default] Free, Cuffed, Tied, Hung, /** on a collar and chain */ Led, /** by a thing that does not get tired (`fast`) */ Fast }
+
+/// How high somebody's eyes are, whatever they are doing: shares of how tall they stand. Over whatever they are on: their feet, a seat, the floor, their knees, bent double, all fours. And how far under them the neck is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Level {
+    pub stand: f32,
+    pub sit: f32,
+    pub floor: f32,
+    pub kneel: f32,
+    pub crouch: f32,
+    pub crawl: f32,
+    pub neck: f32,
+    /// the same over what they lie on, on their back or where they fell, and on one side: metres
+    pub lie: f32,
+    pub side: f32,
+    /// and how far ahead of the middle of them their eyes are, shares again: on their feet, seated, bent double, on all fours, and lying (that is behind them)
+    pub ahead: [f32; 5],
+    /// how far to either side of the middle of them they put their feet down
+    pub apart: f32,
+}
+impl Default for Level {
+    /// Of whoever was put together, as they are all cast.
+    fn default() -> Level {
+        Level { stand: 0.925, sit: 0.44, floor: 0.44, kneel: 0.68, crouch: 0.70, crawl: 0.42, neck: 0.13, lie: 0.2, side: 0.2, ahead: [0.0; 5], apart: 0.05 }
+    }
+}
+impl Level {
+    /// Of somebody who was born: a child looks out of a larger head than its mother, and lower down in it. (Where the body goes with each of those is a matter of `anim`; there is a test that they agree.)
+    pub fn of(s: &crate::body::shape::Shape) -> Level {
+        if s.born.is_none() { return Level::default(); }
+        let (h, e) = (s.h, s.outlook());
+        let (up, over) = ((e - s.hip) / h, (h - e + s.born.as_ref().map_or(0.0, |b| b.crest)) / h);
+        Level {
+            stand: e / h - 0.012, sit: up + 0.042, floor: up + 0.046, kneel: up + (s.hip - s.knee) / h + 0.024,
+            crouch: (super::space::stoop(h / 32.0) * 32.0 / h - 1.0 / h - over - 0.024).max(0.465), crawl: (crate::anim::CREEP * 32.0 / h - over - 0.018).min(0.37), neck: (e - s.chin) / h + 0.012,
+            lie: 0.214 * h / 32.0, side: 0.15 * h / 32.0, ahead: [s.head_d * 0.5 / h + 0.012, s.head_d * 0.5 / h - 0.03, 0.29, 0.31, -0.115],
+            apart: (s.leg(1.0, 24.0).cx.max(-s.leg(-1.0, 24.0).cx) + 0.2) / h,
+        }
+    }
+}
 
 impl Live {
     pub fn new(id: Id, pos: Vec3, yaw: f32, tall: f32, seed: u64) -> Live {
@@ -423,6 +478,7 @@ impl Live {
             hold: [0; 2],
             bulk: Bulk { r: 0.20, h: tall },
             tall,
+            level: Level::default(),
             touch: Touch::default(),
             anchored: false,
             bearing: 0.0,
@@ -459,6 +515,7 @@ impl Live {
             face_wait: false,
             say: None,
             chat: None,
+            listens: None,
             busy_with_you: false,
             cool: 0.0,
             aim: 0.0,
@@ -481,6 +538,10 @@ impl Live {
             breach: None,
             led_out: 0.0,
             elbow: None,
+            against: (0, 0.0),
+            fore: 0.19,
+            tucked: -9.0,
+            sunk: 0.0,
             alone: 0.0,
             call_t: 6.0,
             lived: 0.0,
@@ -518,24 +579,36 @@ impl Live {
             tend: Default::default(),
             spark: Default::default(),
             eyes: Default::default(),
+            fast: None,
         }
+    }
+    /// How much lower they stand than that says where they are.
+    pub fn low(&self) -> f32 {
+        if matches!(self.stance, Stance::Stand | Stance::Crouch) && !self.anchored { self.sunk } else { 0.0 }
     }
     pub fn eye(&self) -> Vec3 {
         if let Some(l) = &self.lay {
             // (wherever the face has got to)
             return l.eye();
         }
+        let l = &self.level;
         let h = match self.stance {
-            Stance::Sit => self.seat + self.tall * 0.44,
-            Stance::Floor => self.tall * 0.44,
-            Stance::Kneel => self.tall * 0.68,
-            Stance::Lie | Stance::Side | Stance::Down => self.seat + 0.2,
-            Stance::Crouch => self.tall * 0.70,
-            Stance::Crawl => self.tall * 0.42,
+            Stance::Sit => self.seat + self.tall * l.sit,
+            Stance::Floor => self.tall * l.floor,
+            Stance::Kneel => self.tall * l.kneel,
+            Stance::Lie | Stance::Down => self.seat + l.lie,
+            Stance::Side => self.seat + l.side,
+            Stance::Crouch => self.tall * l.crouch,
+            Stance::Crawl => self.tall * l.crawl,
             Stance::Swim => 0.1,
-            _ => self.tall * 0.925,
+            _ => self.tall * l.stand,
         };
-        self.pos + Vec3::Y * h
+        let ahead = self.tall * match self.stance {
+            Stance::Sit | Stance::Floor => l.ahead[1], Stance::Crouch => l.ahead[2], Stance::Crawl => l.ahead[3], Stance::Lie | Stance::Side | Stance::Down => l.ahead[4],
+            Stance::Swim => 0.0, _ => l.ahead[0],
+        };
+        // (a face does not go through the wall in front of it)
+        self.pos + Vec3::Y * (h + self.low()) + dir_of(self.yaw) * ahead.min(self.fore)
     }
     /// Which way the eyes point.
     pub fn look(&self) -> Vec3 {
@@ -571,4 +644,44 @@ pub const SWIVEL: f32 = 0.95;
 pub fn wrap(a: f32) -> f32 {
     let t = std::f32::consts::TAU;
     (a + t * 0.5).rem_euclid(t) - t * 0.5
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::anim::{Animator, Drive, Style};
+    use crate::body::shape::{Condition, Shape};
+    use crate::genome::{Genome, Pheno, Population, HUMAN};
+    use crate::rng::Rng;
+
+    fn flat(_: f32, _: f32, _: f32) -> (f32, Vec3) {
+        (0.0, Vec3::Y)
+    }
+    /// What somebody sees is seen from where one sees their eyes: whoever it is, and whatever they are doing. (The one is worked out by whoever thinks for them, twenty times a second, and the
+    /// other by whoever draws them.)
+    #[test]
+    fn their_eyes_are_where_they_look_out_of() {
+        let mut bad = vec![];
+        for (n, (male, age)) in [(false, 27.0f32), (true, 27.0), (false, 48.0), (true, 78.0), (true, 9.0), (false, 5.0), (true, 15.0), (false, 16.0)].into_iter().enumerate() {
+            let p = Pheno::of(&Genome::founder(&HUMAN, &Population::default(), male, &mut Rng::new(40 + n as u64)));
+            let s = Shape::new(&p, &Condition::natural(&p, age));
+            let tall = s.h / 32.0;
+            for (what, stance, speed, seat) in [("standing", Stance::Stand, 0.0, 0.0), ("walking", Stance::Stand, 1.3, 0.0), ("sitting", Stance::Sit, 0.0, 0.45), ("on the floor", Stance::Floor, 0.0, 0.0), ("kneeling", Stance::Kneel, 0.0, 0.0),
+                ("bent double", Stance::Crouch, 0.6, 0.0), ("on all fours", Stance::Crawl, 0.42, 0.0), ("in bed", Stance::Lie, 0.0, 0.5), ("on one side", Stance::Side, 0.0, 0.5), ("fallen", Stance::Down, 0.0, 0.0)] {
+                let mut a = Animator::new(s.clone(), Style::of(male, 0.5, 0.5, 0.5), true, 3);
+                let mut l = Live::new(7, Vec3::ZERO, 0.0, tall, 1);
+                (l.level, l.stance, l.seat, l.fore) = (Level::of(&s), stance, seat, 2.0);
+                let (mut sum, mut k) = (Vec3::ZERO, 0.0);
+                for f in 0..240 {
+                    l.vel = Vec3::new(0.0, 0.0, -speed);
+                    l.pos += l.vel / 60.0;
+                    a.update(1.0 / 60.0, &Drive { pos: l.pos, vel: l.vel, stance, seat, gaze: Some(l.pos + Vec3::new(0.0, 1.1, -5.0)), ..Drive::still(&flat) });
+                    if f > 140 { sum += a.eye_pos() / 32.0; k += 1.0; }
+                }
+                let (drawn, thought) = (sum / k, l.eye() - l.pos);
+                if (drawn.y - thought.y).abs() > 0.09 || (drawn.z - thought.z).abs() > 0.16 { bad.push(format!("{what}, {} of {age}, {tall:.2} m: drawn {:.2} up and {:.2} ahead, and looking from {:.2} and {:.2} ({:.3} of them)", if male { "a man" } else { "a woman" }, drawn.y, -drawn.z, thought.y, -thought.z, (drawn.y - seat) / tall)); }
+            }
+        }
+        assert!(bad.is_empty(), "\n  {}", bad.join("\n  "));
+    }
 }

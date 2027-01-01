@@ -165,6 +165,7 @@ whoever changes what a key does, what stops bleeding or how money is earned chan
 **A tool.** A line in `tools!` in `llm/tools.rs`, its arm in `act_on`, and when it is offered in `kit`.
 **Something it should know.** A sentence in `card` (who they are), `scene` (what is round them) or `straits`
 (the spot they are in) in `llm/prompt.rs`. Tell it only what the person knows.
+**Something for whoever has a model for a mind** (something that reaches them, that they can do, are told or are asked): the recipes in [whose mind is a model's](systems/true-minds.md).
 
 ## Before you commit
 

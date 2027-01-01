@@ -786,6 +786,7 @@ impl Stage {
             let hid = if s.sneak { 0.45 } else { 1.0 } * if s.vel.length() < 0.2 { 0.6 } else { 1.0 };
             // it takes nobody under age, nobody who is expecting a child, and nobody behind a wall
             let fit = !s.down && (if s.id == PLAYER { self.keep.spared <= 0.0 } else { self.soc.p(s.id).expecting.is_none() }) && self.soc.p(s.id).role != Role::Stock;
+            let fit = !s.down && (if s.id == PLAYER { self.keep.spared <= 0.0 && !self.creative } else { self.soc.p(s.id).adult(&self.soc.clock) && self.soc.p(s.id).expecting.is_none() }) && self.soc.p(s.id).role != Role::Stock;
             let v = d / hid / if s.foe != 0 { 1.6 } else { 1.0 };
             if fit && v < 34.0 && (d < 9.0 || self.outside(s.pos)) && prey.is_none_or(|p| v < p.0) {
                 prey = Some((v, s.id));
@@ -1121,6 +1122,8 @@ impl Stage {
     }
     /// The player struggles in something's grip. True once they are free.
     pub fn struggle(&mut self, force: f32) -> bool {
+        // (one of those from the nest has one by the arm)
+        if self.gripped.is_some() { return self.tear_loose(); }
         let Some(i) = self.herd.iter().position(|c| c.grab == PLAYER) else { return true };
         let id = self.herd[i].id;
         self.keep.still = 0.0;
@@ -1144,7 +1147,7 @@ impl Stage {
         }
         self.raid_t = 20.0;
         let h = self.soc.clock.hour();
-        if !(21.0..24.0).contains(&h) && !(0.0..4.5).contains(&h) || !self.you.here || self.herd.iter().any(|c| c.kind == SHEPHERD && c.alive()) {
+        if !(21.0..24.0).contains(&h) && !(0.0..4.5).contains(&h) || !self.looked_at() || self.herd.iter().any(|c| c.kind == SHEPHERD && c.alive()) {
             return;
         }
         let c = self.you.pos;
@@ -1370,7 +1373,7 @@ impl Stage {
             let size = c.stature(now);
             self.shades.push(Shade {
                 worn: Default::default(),
-                id: c.id, pos: c.pos, vel: c.vel, yaw: c.yaw, eye: c.pos + Vec3::Y * q.size[1] * size * 0.85, tall: q.size[1] * size, stance: crate::anim::Stance::Stand, drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, foe: 0,
+                id: c.id, pos: c.pos, vel: c.vel, yaw: c.yaw, eye: c.pos + Vec3::Y * q.size[1] * size * 0.85, tall: q.size[1] * size, brow: 0.85, stance: crate::anim::Stance::Stand, drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, foe: 0,
                 down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5 * size, arm: None, head: false, kept: false, made: None,
             });
         }

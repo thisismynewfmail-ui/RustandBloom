@@ -410,6 +410,27 @@ mod tests {
         }
     }
 
+    /// What stands about in a nest is for whoever lives there. Nobody else opens a box of theirs, reads in their book or sits down on a stool of theirs, whatever they are short of.
+    #[test]
+    fn what_is_theirs_is_theirs() {
+        let mut st = room();
+        let c = Vec3::new(4.5, 64.0, 2.5);
+        for (i, k) in (p::NEST_COFFER..=p::NEST_LAMP).enumerate() {
+            stand(&mut st, k, c + Vec3::new((i % 5) as f32 * 1.6 - 3.2, 0.0, (i / 5) as f32 * 1.6 - 1.6), 1.0);
+        }
+        let mut a = somebody(&mut st, true, c);
+        st.soc.p_mut(a.id).need.fun = 0.0;
+        st.soc.p_mut(a.id).need.comfort = 0.0;
+        for _ in 0..60 {
+            let x = st.diversion(&mut a, 9.0, |_| true).map(|x| DEFS[x.kind as usize].name);
+            assert!(x.is_none(), "{x:?}");
+        }
+        let id = st.soc.hatch(crate::life::nest::Caste::Teller, 0, c.into(), &mut crate::rng::Rng::new(4));
+        st.soc.p_mut(id).need.fun = 0.0;
+        let mut one = Box::new(Live::new(id, c, 0.0, 1.9, 3));
+        assert!((0..60).any(|_| st.diversion(&mut one, 9.0, |_| true).is_some()), "nor does one of them");
+    }
+
     /// No drink, no pipe, no cards for money, and nothing made to hurt anybody, for the young.
     #[test]
     fn not_for_the_young() {

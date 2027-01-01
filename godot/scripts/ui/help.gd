@@ -52,6 +52,7 @@ const PAGES := [
 		["coin", "Money at work", "{market} opens prices, businesses and houses. Buy where a thing is cheap and sell where it is dear, put money into a business for a share of what it makes, or buy a house and move in."],
 		["letter", "The tithe", "If you own a house or a business, whoever rules there asks for something every week. A plate under the small map says how much. Tell a guard, a clerk or the mayor that you have come to pay what you owe."],
 		["cube", "Capsules", "In creative mode ({creative}), look at somebody and press {capsule} to draw them into a capsule. Look at the ground and press it again to set them down. They will want to know what happened."],
+		["plinth", "The display stand", "A plate you set down like any furniture. Aim at it with somebody in a capsule and press {capsule}: they hang in the field over it. The right mouse button on the plate opens its dials: how fast it turns, how high, how the arms are held, the colour. Nobody gets hungry or tired in it. They are awake, though, and they know who put them there."],
 		["wings", "Flying", "In creative mode, press {jump} twice to leave the ground. {jump} takes you up, {crouch} down, and {sprint} is faster. You stand again as soon as you come down to the ground, or fall if you press {jump} twice."],
 		["chained", "The collar", "It is in the eighth place on your belt. Close it round a grown person's neck with {alt}, and the end of the chain is in your hand: hold {attack} to haul, tap it to jerk, {drop} to let go. Other people have eyes."],
 	]],
@@ -73,6 +74,23 @@ const PAGES := [
 		["cell", "What they run on", "A cell lasts a day and a half, and a head by itself some weeks. At the end of it they stop where they are. There are sockets where they live and work, and a power cell from your bag will do for a while."],
 		["press", "The scrap works", "At the Intake one gives somebody up: for money, for a new one, for a fortnight. Keep your half of the ticket. In the Store everything has a number on it, and everything came through that door."],
 		["cog", "Below the street", "It goes down a long way, and every machine has a desk. {use} it, and you have the levers: what is done, how slowly, and the red one, which stops the floor. Whoever is in it can see who pulls. In the counting-house one asks where somebody is; and it is told, when the wall has turned."],
+	]],
+	["Nests", "cuckoo", [
+		["cuckoo", "The horned head on the map", "It is theirs. They came from somewhere else, and every nest lies just out of sight of some town. It is always on the map; to travel there you have to have been there. In a yard with a wall of tusks there are cages, a place where something lies that flies, and a head as high as a house. One goes in by the mouth."],
+		["lens", "Strangers", "They take women along, and never a child, and they go about as men, with somebody's face on who lives far away. Look for whoever has no breath before his mouth when it is cold, does not blink, and is given a wide berth by dogs. Once you have heard of them you can look at a stranger closely, and when you are certain, take hold of his face."],
+		["warn", "In there", "Whoever is a pillar there feels your steps on the patterned plates: walk where the floor is grown over, or on tiptoe ({crouch}), and keep away from the carved ones along the walls. If they catch you, tear yourself loose on the way ({attack}, again and again). In a cage, reach through the bars for the catch ({use}) as long as nobody looks. In creative mode ({creative}) you are not there for any of them, nor for the machines."],
+		["palm", "Getting somebody out", "Look at her and press {use}. What only holds her you can undo. What has closed round her has to be taken off again by the machine that does it all backwards: have her brought there, from where she is or from any desk, and be there when it opens. She comes along then. Over the hill she is free, and goes home."],
+		["cog", "The desks", "Every machine has one, and all of them hang on the same cords: how fast everything goes, which way round the rail, whom the doors open for, how many there are to be of what, and whom it has, by name. What they are short of makes them slow: take the heart, the breath or the helmets away, and see. The craft burns the stones out of their coffers."],
+		["capsule", "Up in the lofts", "On one side they have a gallery: display stands like yours, each with somebody over it. The right button opens the dials of those as well, and there is a key to let her down. Across from there they roll somebody about who has been closed into a ball. If you tear somebody off a lead, whoever has the other end of it comes after you."],
+		["news", "Whoever is gone", "She is still somewhere. Her name is on the board, her people look for her, and her things are in a coffer in the loft over the hall. In the overseer's view ({admin}) you can have somebody fetched, to see where they are taken."]]],
+	["Minds", "cog", [
+		["cog", "By their own wits", "Everybody here lives by wits of their own, and all of this goes on without a language model. If you have one (Settings, Model) it can find the words for people. And for whomever you choose, one at a time, it can be their whole mind."],
+		["lens", "True LLM Mode", "Open the overseer's view with {admin}, choose somebody, and press it. From then on it decides what they do, plans over days, thinks twice about what cannot be taken back, remembers, hires, buys, sells, writes and speaks for them, out of all that the world knows of them. It is off for everybody to begin with."],
+		["focus", "Behind their eyes", "Background / idle, beside it, puts you behind their eyes for as long as you like, wherever they go or are taken. Your own body stays where it stood, and nothing befalls it. {admin} brings you back."],
+		["news", "What goes on in there", "There, {mind} opens the glass: what they need and feel, wear and carry; what they think, plan and remember; whom they see and what they make of them; the way they mean to go; and every word that was said."],
+		["tome", "What they keep", "Whoever has ever had it on has a folder in agent_npcs, beside your worlds: who they are, what they remember, every word and every thought. Switched off, they keep it, and know it still when it is switched on again."],
+		["hourglass", "If nobody answers", "While the model is slow, or gone, they live by their own wits like everybody else, and are asked again later. Nothing waits for it."],
+		["heartbreak", "When it is over", "They can die like anybody. The glass says of what, what they said last, and what they had still wanted."],
 	]],
 	["Dangers", "poison", [
 		["omen", "The Husbandry", "Machines. They come between nine in the evening and half past four, and take whoever is out of doors. If the crickets stop, or something large passes overhead without a sound, go inside."],
@@ -97,7 +115,7 @@ func begin(o: Dictionary) -> void:
 func paint() -> void:
 	var q := sheet(middle(1180, 690), "Handbook", "doc", "lamp_green")
 	for i in PAGES.size():
-		var r := Rect2(q.position.x, q.position.y + i * 58.0, 196, 50)
+		var r := Rect2(q.position.x, q.position.y + i * 52.0, 196, 46)
 		button("page%d" % i, r, PAGES[i][0], func(): page = i, {"on": i == page, "left": true, "size": 16, "emblem": PAGES[i][1]})
 	para(Vector2(q.position.x + 2.0, q.end.y - 92.0), "Every key can be changed: %s, Settings, Keys." % Prefs.hint("menu"), 190.0, 14, UI.DIM)
 	var z := Rect2(q.position + Vector2(214, 0), q.size - Vector2(214, 0))

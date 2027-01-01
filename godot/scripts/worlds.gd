@@ -3,6 +3,8 @@ extends RefCounted
 ## The shelf of saved worlds.
 
 const ROOT := "user://worlds"
+## And where everybody has a folder who has had a language model for a mind, of whatever world they are (`llm/agent/keep.rs`).
+const MINDS := "user://agent_npcs"
 
 
 static func all() -> Array:
@@ -42,8 +44,10 @@ static func free_name(n: String) -> String:
 	return k
 
 
+## A world is thrown away, and with it whatever its people remember who had a folder of their own.
 static func remove(n: String) -> void:
 	_clear("%s/%s" % [ROOT, n])
+	BloomWorld.forget_minds(ProjectSettings.globalize_path(MINDS), n)
 
 
 static func _clear(p: String) -> void:

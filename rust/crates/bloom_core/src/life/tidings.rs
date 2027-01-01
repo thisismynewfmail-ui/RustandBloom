@@ -157,7 +157,8 @@ impl Stage {
     /// What has happened in the town the player is in, a line at a time.
     pub(super) fn hear_news(&mut self, dt: f32) {
         self.news_t -= dt;
-        if self.news_t > 0.0 {
+        // (whoever looks out of somebody else's eyes hears what those hear, and nothing of what is told to the player)
+        if self.news_t > 0.0 || self.host() != 0 {
             return;
         }
         self.news_t = 1.5;
@@ -210,6 +211,7 @@ impl Stage {
             match a.bound {
                 Bound::Free => {}
                 Bound::Led => return "on a chain".into(),
+                Bound::Fast => return "held in the air".into(),
                 _ => return "bound".into(),
             }
             if a.daze > 0.3 && !matches!(a.react, React::Down { .. }) {

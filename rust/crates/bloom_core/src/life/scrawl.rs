@@ -178,7 +178,7 @@ pub(super) fn reason(s: &Society, id: Id) -> Option<Reason> {
         v.push((0.35 + 0.25 * t.agree, Why::Thanks, Matter { to: m.by, what: written(&c, Pen::Thanks, "", &mut r), ..Default::default() }, post(m.by), None));
     }
     // ---- it has seen something, from wherever it stands of a night
-    if let Some(m) = q.memory.iter().filter(|m| m.sure > 0.6 && m.from == 0 && now - m.when < 4.0 * DAY && matches!(m.act, Deed::Machine | Deed::Vanished | Deed::Killed)).max_by(|a, b| a.when.total_cmp(&b.when)) {
+    if let Some(m) = q.memory.iter().filter(|m| m.sure > 0.6 && m.from == 0 && now - m.when < 4.0 * DAY && matches!(m.act, Deed::Machine | Deed::Snatched | Deed::Unmasked | Deed::Vanished | Deed::Killed)).max_by(|a, b| a.when.total_cmp(&b.when)) {
         let c = Case::new(s, id, 0, None)?;
         v.push((0.40 + 0.2 * t.consc, Why::Warn, Matter { what: written(&c, Pen::Seen, &s.tell_as(m, id), &mut r), ..Default::default() }, Spot::Board(town), Some(m.clone())));
     }

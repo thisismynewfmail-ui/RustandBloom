@@ -201,7 +201,7 @@ impl Society {
             }
         }
         // ---- has seen something that others ought to know of
-        let dire = q.memory.iter().filter(|m| m.sure > 0.6 && now - m.when < 5.0 * DAY && matches!(m.act, Deed::Machine | Deed::Vanished | Deed::Killed | Deed::Nightmare)).max_by(|a, b| a.when.total_cmp(&b.when)).cloned();
+        let dire = q.memory.iter().filter(|m| m.sure > 0.6 && now - m.when < 5.0 * DAY && matches!(m.act, Deed::Machine | Deed::Snatched | Deed::Unmasked | Deed::Watched | Deed::Vanished | Deed::Killed | Deed::Nightmare)).max_by(|a, b| a.when.total_cmp(&b.when)).cloned();
         if let Some(m) = &dire {
             let news = self.put_down(m, id);
             let mid = &self.land.history.places[ti];
@@ -588,6 +588,10 @@ impl Society {
         }
         let what = l.page.text.lines().filter(|x| x.len() > 40).nth(0).unwrap_or("").chars().take(150).collect::<String>();
         p.note(now, format!("A letter came from {from}: \"{what}\""), 0.4, vec![by]);
+        if self.post_in.len() >= 48 {
+            self.post_in.remove(0);
+        }
+        self.post_in.push((now, by, to, l.page.text.clone()));
         // and they keep it about them for a while
         if let Some(s) = self.leaf_item(id) {
             let held = self.p(to).bag.iter().filter(|s| s.data & 0xFFFF_0000 == LEAF).count();

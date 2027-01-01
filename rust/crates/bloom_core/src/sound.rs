@@ -2,6 +2,7 @@
 
 pub mod arms;
 pub mod great;
+pub mod nest;
 
 use crate::rng::{hash_str, Rng};
 use std::f32::consts::{PI, TAU};
@@ -156,7 +157,7 @@ impl Tape {
 pub const LOOPS: &[&str] = &["wind", "sand", "rain", "crickets", "fire", "machine", "murmur", "heart", "water", "ironshod", "freewheel"];
 /// Is it one of them, one of the choirs of animals, or one of those that weapons make?
 pub fn round(name: &str) -> bool {
-    LOOPS.contains(&name) || voices::DAWNS.contains(&name) || arms::round(name)
+    LOOPS.contains(&name) || nest::ROUND.contains(&name) || voices::DAWNS.contains(&name) || arms::round(name)
 }
 
 /// Make a sound by name. `take` gives each playing its own accidents.
@@ -165,6 +166,9 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         return v;
     }
     let seed = hash_str(0, name) ^ (take as u64) << 40;
+    if let Some(v) = nest::make(name, seed) {
+        return v;
+    }
     let mut g = Rng::new(seed ^ 7);
     let mut v = |lo: f32, hi: f32| g.range(lo, hi);
     let t = |s: f32| Tape::new(s, seed);
@@ -224,12 +228,27 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         // ---- small things
         // links knocking together: never twice the same handful
         "chain" => { let mut a = t(0.42); for i in 0..5 { let x = i as f32 * v(0.018, 0.05); for f in [2350.0, 3720.0, 5480.0] { a.ring(x, f * v(0.9, 1.12), v(0.010, 0.034), 0.34); } a.hiss(x, 0.012, 5200.0, 3000.0, 0.7, 0.0008, 0.30); } a.done(0.36) }
+        // (something of iron, as heavy as a bar, comes to rest against something of iron)
+        "clang" => { let mut a = t(1.4); for (f, d) in [(196.0f32, 0.34f32), (311.0, 0.26), (524.0, 0.20), (869.0, 0.13), (1423.0, 0.08), (2290.0, 0.04)] { a.ring(0.0, f * v(0.97, 1.03), d, 0.6); } a.hiss(0.0, 0.05, 2600.0, 500.0, 0.8, 0.0006, 1.0); a.ring(0.11, 188.0, 0.10, 0.4); a.room(0.7, 0.4); a.done(0.8) }
+        // (something small and stiff goes over, and stays over)
+        "lever" => { let mut a = t(0.4); a.hiss(0.0, 0.05, 900.0, 1500.0, 0.4, 0.02, 0.35); a.ring(0.05, v(420.0, 470.0), 0.05, 0.6); a.ring(0.055, v(1180.0, 1290.0), 0.025, 0.4); a.hiss(0.05, 0.02, 3200.0, 1200.0, 0.8, 0.0006, 0.8); a.done(0.7) }
+        // (bars, as many as a hand has fingers, one after the other, into stone)
+        "gate" => { let mut a = t(1.6); a.hiss(0.0, 0.5, 300.0, 900.0, 0.5, 0.10, 0.4); for i in 0..5 { let x = 0.40 + i as f32 * v(0.035, 0.06); a.ring(x, v(88.0, 104.0), 0.16, 0.8); a.ring(x, v(410.0, 520.0), 0.05, 0.4); a.hiss(x, 0.05, 1500.0, 260.0, 0.9, 0.0006, 0.6); } a.room(0.6, 0.35); a.done(0.85) }
+        // (something is no longer where it was, and the air closes behind it)
+        "whoosh" => { let mut a = t(0.7); a.hiss(0.0, 0.26, 260.0, 2400.0, 0.6, 0.20, 0.8); a.hiss(0.22, 0.34, 1900.0, 180.0, 0.6, 0.02, 0.6); a.done(0.6) }
+        // (two notes that do not belong together, a long way down, and something that listens)
+        "omen" => { let mut a = t(2.6); for (i, f) in [55.0f32, 58.3, 82.4, 116.5].into_iter().enumerate() { a.slide(0.10 * i as f32, 2.1, f, f * 0.985, 0.25, 0.7, 0.5 - 0.07 * i as f32); } a.hiss(0.2, 1.9, 240.0, 700.0, 0.35, 0.9, 0.22); a.ring(0.9, 932.0, 0.7, 0.05); a.room(1.4, 0.5); a.done(0.6) }
+        // (a lever goes over, and something behind the plate falls into its place)
+        "clunk" => { let mut a = t(0.55); for (f, d) in [(118.0f32, 0.09f32), (183.0, 0.07), (342.0, 0.05), (611.0, 0.03)] { a.ring(0.0, f * v(0.96, 1.04), d, 0.7); } a.hiss(0.0, 0.04, 1800.0, 300.0, 0.9, 0.0006, 0.9); a.ring(0.055, v(760.0, 880.0), 0.02, 0.25); a.done(0.8) }
         "chain_taut" => { let mut a = t(0.8); for i in 0..4 { a.ring(i as f32 * 0.016, v(2600.0, 4800.0), 0.014, 0.35); } for (f, d) in [(610.0, 0.10), (1040.0, 0.13), (1730.0, 0.09), (2880.0, 0.06)] { a.ring(0.07, f * v(0.96, 1.05), d, 0.55); } a.hiss(0.07, 0.05, 3600.0, 900.0, 0.8, 0.0008, 0.8); a.slide(0.10, 0.22, 330.0, v(380.0, 430.0), 0.8, 0.03, 0.10); a.done(0.62) }
         // the ratchet, and then the lock
         "collar" => { let mut a = t(0.95); for i in 0..5 { let x = i as f32 * 0.052; a.ring(x, v(1500.0, 1750.0), 0.010, 0.55); a.hiss(x, 0.010, 4200.0, 2500.0, 0.8, 0.0006, 0.45); } for (f, d) in [(286.0, 0.13), (742.0, 0.11), (1265.0, 0.08), (2110.0, 0.05)] { a.ring(0.34, f * v(0.98, 1.03), d, 0.7); } a.hiss(0.34, 0.04, 2600.0, 700.0, 0.8, 0.0008, 0.9); a.ring(0.55, 940.0, 0.016, 0.6); a.done(0.66) }
         "door_rattle" => { let mut a = t(0.95); for i in 0..4 { let x = i as f32 * v(0.14, 0.19); a.ring(x, v(120.0, 150.0), 0.045, 0.9); a.ring(x + 0.012, v(820.0, 980.0), 0.016, 0.5); a.hiss(x, 0.05, 1300.0, 500.0, 0.8, 0.001, 0.6); } a.done(0.62) }
         "capsule_in" => { let mut a = t(0.95); a.slide(0.0, 0.42, 170.0, 1500.0, 0.12, 0.06, 0.55); a.hiss(0.0, 0.42, 500.0, 6200.0, 0.5, 0.12, 0.9); a.slide(0.42, 0.06, 900.0, 240.0, 0.0, 0.002, 0.9); a.ring(0.44, 2093.0, 0.16, 0.45); a.ring(0.44, 3140.0, 0.10, 0.25); a.done(0.6) }
         "capsule_out" => { let mut a = t(0.8); a.slide(0.0, 0.06, 260.0, 1100.0, 0.0, 0.002, 1.0); a.ring(0.0, 1760.0, 0.08, 0.4); a.hiss(0.03, 0.40, 5200.0, 420.0, 0.6, 0.01, 0.8); a.slide(0.03, 0.36, 1250.0, 180.0, 0.12, 0.01, 0.45); a.slide(0.36, 0.12, 120.0, 52.0, 0.0, 0.002, 0.8); a.done(0.6) }
+        // a field that comes on under somebody, four notes that close on one another, and one that goes off
+        "stand_on" => { let mut a = t(1.7); for (i, f) in [98.0f32, 147.0, 220.0, 331.0].into_iter().enumerate() { a.slide(i as f32 * 0.05, 1.2, f * 0.6, f, 0.10, 0.25, 0.5 - 0.08 * i as f32); a.ring(0.42 + 0.03 * i as f32, f * 4.0, 0.22, 0.22); } a.hiss(0.0, 0.8, 300.0, 4200.0, 0.4, 0.3, 0.35); a.done(0.6) }
+        "stand_off" => { let mut a = t(1.2); for f in [331.0f32, 220.0, 110.0] { a.slide(0.0, 0.8, f, f * 0.38, 0.12, 0.01, 0.45); } a.hiss(0.0, 0.5, 3600.0, 240.0, 0.5, 0.01, 0.4); a.done(0.5) }
         "ding" => { let mut a = t(0.8); a.ring(0.0, 1318.5, 0.16, 0.7); a.ring(0.11, 1760.0, 0.22, 0.7); a.done(0.4) }
         // voices with no words in them
         "sob" => { let mut a = t(1.7); let f = v(330.0, 520.0); for i in 0..4 { let x = i as f32 * v(0.24, 0.36); a.hiss(x, 0.10, 1500.0, 2300.0, 0.5, 0.03, 0.35); a.slide(x + 0.08, 0.17, f * v(0.95, 1.15), f * 0.82, 0.35, 0.03, 0.6 - 0.09 * i as f32); a.slide(x + 0.08, 0.17, f * 2.02, f * 1.7, 0.3, 0.03, 0.2); } a.dull(3000.0); a.done(0.42) }
@@ -556,7 +575,7 @@ mod tests {
     fn every_sound_asked_for_exists() {
         // (what animals say is in a file of its own)
         let [here, beasts] = [include_str!("sound.rs"), include_str!("sound/voices.rs")].map(|t| &t[..t.find("#[cfg(test)]").expect("the end of it")]);
-        let known = |n: &str| if n.starts_with("arm.") || n.starts_with("cry.") { arms::make(n, 0).is_some() } else { [here, beasts].iter().any(|t| t.contains(&format!("\"{n}\""))) };
+        let known = |n: &str| if n.starts_with("arm.") || n.starts_with("cry.") { arms::make(n, 0).is_some() } else { [here, beasts].iter().any(|t| t.contains(&format!("\"{n}\""))) || nest::make(n, 0).is_some() };
         let core = Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut v = vec![];
         for d in ["src", "../bloom_godot/src"] {
@@ -588,9 +607,8 @@ mod tests {
             // (whole names of what belongs to weapons, wherever they stand)
             asked.extend(quoted(&t).filter(|n| (n.starts_with("arm.") || n.starts_with("cry.")) && !n.contains('%') && !n.ends_with('.')).map(|n| (n.to_string(), p.clone())));
         }
-        for (n, p) in &asked {
-            assert!(known(n), "{} asks for \"{n}\"", p.display());
-        }
+        let none: std::collections::BTreeSet<String> = asked.iter().filter(|(n, _)| !known(n)).map(|(n, p)| format!("{} asks for \"{n}\"", p.file_name().unwrap_or_default().to_string_lossy())).collect();
+        assert!(none.is_empty(), "{none:#?}");
         assert!(asked.len() > 60 && ["arm.dry", "arm.drop", "arm.unsheathe", "arm.touch", "arm.magin", "arm.heave"].iter().all(|n| asked.contains_key(*n)), "found only {}: {:?}", asked.len(), asked.keys());
     }
 
@@ -613,7 +631,10 @@ mod tests {
     }
     #[test]
     fn sounds_are_heard_and_end() {
-        for n in ["own.0", "own.23", "soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
+        for n in ["hive", "craft", "beam", "unmask", "snare", "nest.click", "nest.leaf", "nest.catch", "nest.stops", "nest.goes", "nest.lode"].into_iter().chain(nest::ROUND) {
+            fit(n, 1);
+        }
+        for n in ["own.0", "own.23", "soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "stand_on", "stand_off", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
             fit(n, 1);
         }
         for k in 0..5 {

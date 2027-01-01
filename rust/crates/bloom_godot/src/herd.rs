@@ -94,6 +94,17 @@ impl Rig {
             m.set_instance_shader_parameter("beat", &beat.to_variant());
         }
     }
+    /// The same for something so large that it is not equally light everywhere on it: `f` is asked for every piece where that is.
+    pub fn light_by(&mut self, f: &mut dyn FnMut(Vec3) -> [f32; 4], life: f32, beat: f32) {
+        for m in &mut self.meshes {
+            let at = conv::g3(m.get_global_position());
+            let mut l = Lit::default();
+            l.cell = f(at);
+            conv::lit(m, &l);
+            m.set_instance_shader_parameter("life", &life.to_variant());
+            m.set_instance_shader_parameter("beat", &beat.to_variant());
+        }
+    }
     /// Turn a joint away from its rest, in its own space.
     pub fn turn(&mut self, name: &str, q: Quat) {
         if let Some((n, rest)) = self.joints.get_mut(name) {

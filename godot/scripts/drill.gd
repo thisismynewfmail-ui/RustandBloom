@@ -12,7 +12,7 @@ extends Node
 ##
 ## Its world is written down in a folder of its own, which it takes away again at the end; the
 ## settings are played with as they come with the game, and put back as they were found. What there is
-## to try about weapons is in `drill_arms.gd`, about the page with everything there is in `drill_plenty.gd`, about androids in `drill_droids.gd` and `drill_palms.gd`, and in a scrap works in `drill_mill.gd` (with nothing but one's hands), `drill_desks.gd` (every page of it) and `drill_house.gd` (on foot), about whatever runs on a head out in the towns in `drill_attended.gd`, and about somebody of whom there are two afterwards in `drill_double.gd`. (`patience=900`: so many seconds may
+## to try about weapons is in `drill_arms.gd`, about the page with everything there is in `drill_plenty.gd`, about androids in `drill_droids.gd` and `drill_palms.gd`, about the display stand and the nests in `drill_nest.gd`, and in a scrap works in `drill_mill.gd` (with nothing but one's hands), `drill_desks.gd` (every page of it) and `drill_house.gd` (on foot), about whatever runs on a head out in the towns in `drill_attended.gd`, and about somebody of whom there are two afterwards in `drill_double.gd`. (`patience=900`: so many seconds may
 ## go by before the world has to be there, and as many more before all of it is done, on a machine that is busy with something else; and
 ## everything it waits for in between has that much longer as well.)
 
@@ -64,6 +64,15 @@ func _ready() -> void:
 			all.insert(all.find(_menu), part)
 		var held: RefCounted = preload("res://scripts/drill_palms.gd").new(self)
 		for part: Callable in held.parts():
+			all.insert(all.find(_cell), part)
+		var minds: RefCounted = preload("res://scripts/drill_minds.gd").new(self)
+		for part: Callable in minds.parts():
+			all.insert(all.find(_cell), part)
+		var wounds: RefCounted = preload("res://scripts/drill_wounds.gd").new(self)
+		for part: Callable in wounds.parts():
+			all.insert(all.find(_cell), part)
+		var nest: RefCounted = preload("res://scripts/drill_nest.gd").new(self)
+		for part: Callable in nest.parts():
 			all.insert(all.find(_cell), part)
 		var under: RefCounted = preload("res://scripts/drill_mill.gd").new(self)
 		var desks: RefCounted = preload("res://scripts/drill_desks.gd").new(self)
@@ -1922,7 +1931,11 @@ func _whole() -> Dictionary:
 	var me: Dictionary = w.me()
 	var c: Dictionary = {}
 	await _until(func(): c.merge(w.council(), true); return not c.is_empty(), 5.0)
+	# (whoever has a language model for a mind, and what they remember: it has a folder of its own, beside the world)
+	var minds := []
+	await _until(func(): minds.assign(w.true_minds()); return not minds.is_empty(), 1.0)
 	return {
+		"whose mind is a model's": minds.map(func(m): return [m["name"], m["on"], m["memories"]]),
 		"where one stands": w.player_spot().round(), "what is on the belt": me["belt"].map(func(s): return "%s %d" % [s["name"], s["n"]] if s is Dictionary else ""), "coins": snappedf(me["coins"], 0.1),
 		"how many live": w.vitals().get("souls", 0), "every place": w.places().map(func(p): return [p["name"], p["kind"], p["folk"]]), "what one knows of": w.map_places().map(func(p): return [p["id"], p["ken"]]),
 		"addresses": w.map_books(), "pins": w.map_pins(), "how close one looked": snappedf(w.map_zoom(0.0), 0.01), "explorers": w.treks(0.0).map(func(t): return [t["id"], t["lead"], t["leg"], t["found"]]),
@@ -1947,6 +1960,9 @@ func _keep() -> void:
 	w.gain("rope", 3)
 	_laid = w.player_spot().floor() + Vector3(3, 4, 0)
 	w.show_marks(_laid)
+	for i in 30:
+		if w.who_near(i) > 1 and w.true_llm(w.who_near(i), true)["ok"]:
+			break
 	await _wait(6.0)
 	await _until(func(): return not game._keeping, 60.0)
 	game.folder = Worlds.free_name("Drill")
@@ -1973,6 +1989,9 @@ func _keep() -> void:
 			for i in was[k].size():
 				off += absi(was[k][i][2] - is_now[k][i][2]) if i < is_now[k].size() and was[k][i][0] == is_now[k][i][0] and was[k][i][1] == is_now[k][i][1] else 100
 			same = off <= 2 and was[k].size() == is_now[k].size()
+		elif k == "whose mind is a model's":
+			# (something may have come into their heads before it was held still. Nothing that was in there may be gone)
+			same = was[k].size() == is_now[k].size() and range(was[k].size()).all(func(i): return was[k][i].slice(0, 2) == is_now[k][i].slice(0, 2) and is_now[k][i][2] - was[k][i][2] in [0, 1, 2, 3])
 		elif k == "explorers":
 			# (it has gone on for a moment before it was held still again: somebody has got up from their fire, or come home)
 			var gone: Array = was[k].filter(func(t): return t not in is_now[k])

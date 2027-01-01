@@ -1,7 +1,7 @@
 # The language model
 
 **Code:** `llm/wire.rs` (talking to the server), `llm/brain.rs` (what is asked, and what is done with it),
-`llm/prompt.rs` (what somebody is told), `llm/tools.rs` (what they can do), `llm/iron.rs` (both of these, where weapons
+`llm/calls.rs` (what a model has written out instead of calling for it), `llm/prompt.rs` (what somebody is told), `llm/tools.rs` (what they can do), `llm/iron.rs` (both of these, where weapons
 are concerned), `llm/clockwork.rs` (both, for [those who were made](androids-talking.md)), `llm/theirs.rs` (what one that was born can do about one of those: [on whose say-so](androids-and-people.md)), `llm/counsel.rs` with `life/advice.rs` (asked before something is decided), `llm/quill.rs` (what is written),
 `llm/signs.rs` (what stands over a door), `llm/lore.rs` (the past), `llm/mod.rs`.
 **Seen in the game:** Settings, *Language model*; F7 shows what was asked and answered, and how far it moved anybody.
@@ -13,8 +13,8 @@ Everything works without one. With one:
 * **It speaks for people** (`on`): conversations, chatter in earshot, thoughts that are read. The game
   has already decided; the model finds the words.
 * **It writes for them**: letters, books, bills, notebooks, from a draft that is already right ([whatever is written](written-things.md)).
-* **It decides for them** (`whole`, *True LLM Mode*): they think when something happens and when they have been left alone,
-  and act by calling tools; and it is asked before a council builds, a place sends people out, an explorer goes on, a village is named.
+* **It is asked before things are decided** (`counsel`): before a council builds, a place sends people out, an explorer goes on, a village is named.
+* **It is somebody's whole mind** (*True LLM Mode*, F6): for one person at a time, whoever that is, and whether or not it speaks for everybody else. That has [a page of its own](true-minds.md).
 * **It writes the lore** while the world is made ([what is remembered](lore.md)).
 
 Nobody waits. A question goes out on a thread, life goes on, and the answer is used when it comes (`digest`, `hear_mind`);
@@ -75,7 +75,7 @@ Only places near the player are asked, a few at a time, and never while hours ar
 
 ## Without a model to hand
 
-`tools/stand_in.py` answers in the right form and says nothing clever: `good`, or in one of its moods (`malformed`, `wrong`, `refuse`, `slow`, `mute`, `cut`, `long`).
+`tools/stand_in.py` answers in the right form and says nothing clever: `good`, or in one of its moods (`weak`, `toolless`, `malformed`, `wrong`, `refuse`, `slow`, `mute`, `cut`, `long`).
 
 ```bash
 python3 tools/stand_in.py --port 5080 --mode good &

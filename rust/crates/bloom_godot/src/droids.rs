@@ -49,7 +49,7 @@ pub(crate) fn lot_of(l: Vector2i) -> Place {
     (l.x.max(0) as u16, l.y.max(0) as u16)
 }
 /// The name of a socket as the scripts write it: `left_arm`.
-fn seat_name(s: Seat) -> String {
+pub(crate) fn seat_name(s: Seat) -> String {
     s.name().replace(' ', "_")
 }
 /// What it can be sent out for, as the scripts call it; `w` is whom it is about, if it is about anybody.

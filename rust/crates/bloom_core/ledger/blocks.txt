@@ -629,3 +629,22 @@ tubes: E
 tubes: S
 tubes: O
 tubes: R
+patterned bronze
+patterned bronze, with a light in it
+ribbed chitin
+chitin over pipes
+chitin plates
+black vertebrae
+a wall with faces under it
+set resin
+slit with a green light behind it
+stone with signs in it
+lit resin
+nothing, with stars in it
+watching eye
+spun lattice
+stretched hide
+crust
+lamp that comes apart at its edge
+concrete, red with heat
+black water

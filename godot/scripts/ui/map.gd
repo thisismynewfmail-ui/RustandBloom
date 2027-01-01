@@ -112,8 +112,13 @@ func _look() -> void:
 				break
 
 
+## What the cuckoos have grown is on every map, however little of the country one sees of it at a time, and nothing else is ever laid over its sign.
+static func _nest(p: Dictionary) -> bool:
+	return p["what"] == "alien nest"
+
+
 static func _weight(p: Dictionary) -> float:
-	return p["size"] * 10.0 + (60.0 if p["mine"] else 0.0) + (4.0 if p["ken"] == 3 else 0.0) + minf(p["folk"], 900.0) * 0.01 - (12.0 if p["gone"] else 0.0)
+	return (500.0 if _nest(p) else 0.0) + p["size"] * 10.0 + (60.0 if p["mine"] else 0.0) + (4.0 if p["ken"] == 3 else 0.0) + minf(p["folk"], 900.0) * 0.01 - (12.0 if p["gone"] else 0.0)
 
 
 func _me() -> Vector3:
@@ -654,10 +659,10 @@ func _places(v: Rect2, to: Callable) -> void:
 	var close := v.size.y * zoom / WORLD
 	for p in places:
 		var chosen: bool = pick.get("of", "") == "place" and pick["id"] == p["id"]
-		if not chosen and not _place_shown(p):
+		if not chosen and not _nest(p) and not _place_shown(p):
 			continue
 		var asked: bool = only["towns"].has(p["sort"]) or not only["realms"].is_empty() or not only["marks"].is_empty()
-		if not chosen and not asked and not p["mine"] and zoom < [6.0, 4.5, 2.6, 1.4, 0.0, 0.0][p["size"]] * (1.3 if p["gone"] else 1.0):
+		if not chosen and not asked and not p["mine"] and not _nest(p) and zoom < [6.0, 4.5, 2.6, 1.4, 0.0, 0.0][p["size"]] * (1.3 if p["gone"] else 1.0):
 			continue
 		var c: Vector2 = to.call(p["at"].x, p["at"].z)
 		if not v.grow(-12).has_point(c):
@@ -686,7 +691,7 @@ func _places(v: Rect2, to: Callable) -> void:
 				UI.icon(self, c, "target", px + 16.0 + 3.0 * sin(age * 4.0), UI.AMBER)
 			taken.append(b)
 			hot(id, b.grow(2.0), _choose.bind(p, "place"), "" if zoom > 4.0 and p["size"] > 1 else "%s\n%s of %s" % [p["name"], sentence(p["what"]), p["people_name"]])
-		if p["size"] >= 4 or zoom >= [16.0, 11.0, 6.5, 2.6, 0.0, 0.0][p["size"]] or on or p["mine"] or asked and zoom > 3.0:
+		if p["size"] >= 4 or _nest(p) or zoom >= [16.0, 11.0, 6.5, 2.6, 0.0, 0.0][p["size"]] or on or p["mine"] or asked and zoom > 3.0:
 			named.append([p, c, on, id, px, _drawn.back()])
 	for n in named:
 		_name(v, n, taken)
@@ -699,6 +704,8 @@ func _name(v: Rect2, n: Array, taken: Array[Rect2]) -> void:
 	var tone := Color("52e0cc")
 	if p["hidden"]:
 		tone = Color("b98cff")
+	elif _nest(p):
+		tone = Color("d58cff")
 	elif p["what"] == "works":
 		tone = Color("ff6464")
 	elif p["gone"]:
@@ -1086,11 +1093,12 @@ func _foot(r: Rect2) -> void:
 	var y := r.get_center().y + 5.0
 	var x := r.position.x + 4.0
 	var out := _life_of("party")
-	var towns: int = places.reduce(func(a, p): return a + int(p["what"] != "works" and not p["gone"]), 0)
+	var towns: int = places.reduce(func(a, p): return a + int(p["what"] != "works" and not _nest(p) and not p["gone"]), 0)
 	var been: int = places.reduce(func(a, p): return a + int(p["ken"] == 3), 0)
 	var works: int = places.reduce(func(a, p): return a + int(p["what"] == "works"), 0)
+	var nests: int = places.reduce(func(a, p): return a + int(_nest(p)), 0)
 	var w: String = lines.get("sky", "")
-	for s: Array in [["party", "%d parties of explorers away from home" % out], ["at_village", "%d places on your map, %d visited" % [towns, been]], ["at_works", "%d works of the Husbandry known" % works if works != 1 else "one works of the Husbandry known"], ["cloud", w]]:
+	for s: Array in [["party", "%d parties of explorers away from home" % out], ["at_village", "%d places on your map, %d visited" % [towns, been]], ["at_works", "%d works of the Husbandry known" % works if works != 1 else "one works of the Husbandry known"], ["at_nest", "" if nests == 0 else ("one alien nest" if nests == 1 else "%d alien nests" % nests)], ["cloud", w]]:
 		if s[1] == "":
 			continue
 		UI.icon(self, Vector2(x + 7, y - 5), s[0], 13.0, UI.GLOW)
@@ -1311,7 +1319,7 @@ func _turn_back() -> void:
 	if _arrive < 0.0 and world.travel_off():
 		going = {}
 		game.sound("soil_step", 0.6)
-		game.hud.toast("You think better of it, and turn round.", "word", "boots")
+		game.hud.toast("You think better of it, and turn round.", "word", "atlas")
 		_home()
 
 

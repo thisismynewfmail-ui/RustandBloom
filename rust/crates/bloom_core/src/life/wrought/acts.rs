@@ -346,6 +346,10 @@ impl Stage {
 
     /// One step of all of those near by who are awake in something: the lights that are carried, and one at a time has something to say.
     pub(super) fn they_go_on(&mut self, dt: f32, turn: u32) {
+        // (what the player has about them stands where the player stands, and there is nobody in just now to say anything to)
+        if self.host() != 0 {
+            return;
+        }
         self.unsaid.hush -= dt;
         if !self.unsaid.hum.is_empty() { self.it_is_hummed() }
         if turn % 40 == 13 && !self.soc.wrought.is_empty() {

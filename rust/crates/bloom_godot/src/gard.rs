@@ -9,6 +9,7 @@ use bloom_core::life::garden;
 use bloom_core::life::hands::{facing, Aim};
 use bloom_core::life::item::{self, *};
 use bloom_core::life::live::*;
+use bloom_core::anim::Stance;
 use bloom_core::life::med::Part;
 use bloom_core::life::mind::{self, Goal};
 use bloom_core::life::person::{Id, *};
@@ -33,11 +34,12 @@ fn word(d: &VarDictionary, k: &str) -> String {
 fn part_named(n: &str) -> Part {
     match n { "ankles" => Part::FootR, "waist" => Part::Hips, "chest" => Part::Chest, _ => Part::HandR }
 }
-fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
+pub(crate) fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
     let who = |i: &Id| st.soc.p(*i).given.clone();
     match s {
         Step::Go { pace, .. } => format!("go there at a {}", format!("{pace:?}").to_lowercase()),
         Step::Near { who: w, .. } => format!("come up to {}", who(w)),
+        Step::Take { who: w } => format!("take {} by the hand", who(w)),
         Step::Face(_) => "turn".into(),
         Step::Sit { .. } => "sit down".into(),
         Step::Lie { .. } => "lie down".into(),
@@ -173,6 +175,10 @@ impl BloomWorld {
                 d.set("id", *id as i64);
                 d.set("at", conv::v3(*at));
             }
+            Aim::Nest { at, .. } => {
+                d.set("kind", "nest");
+                d.set("at", conv::v3(*at));
+            }
             Aim::None => d.set("kind", "none"),
         }
         self.play.pointed(a);
@@ -238,21 +244,21 @@ impl BloomWorld {
             }
             st.set_age(id, years);
             let clock = st.soc.clock;
-            let (key, tall) = {
+            let (key, tall, level) = {
                 let p = st.soc.p_mut(id);
                 let ph = p.pheno();
                 let s = bloom_core::body::shape::Shape::new(&ph, &bloom_core::body::shape::Condition { age: p.age(&clock), fat: p.fat, muscle: p.muscle, pregnant: 0.0 });
-                (p.look_key() ^ (years * 4.0) as u64, s.h / 32.0)
+                (p.look_key() ^ (years * 4.0) as u64, s.h / 32.0, bloom_core::life::live::Level::of(&s))
             };
             if let Some(a) = st.get_mut(id) {
                 a.look_key = key;
-                a.tall = tall;
+                (a.tall, a.level) = (tall, level);
                 a.bulk.h = tall;
             }
         });
     }
     /// Change something about somebody: any need or feeling by name, or `coins blood
-    /// muscle fat heal kill ill drunk like`.
+    /// muscle fat heal kill ill drunk like`, or something done to a part of them, `hurt forearm_l edge`.
     #[func]
     fn tweak(&self, id: i64, what: GString, v: f32) {
         let id = id as Id;
@@ -285,6 +291,11 @@ impl BloomWorld {
                     }
                 }
                 "kill" => st.kill(id, 0, "an act of god"),
+                // (`hurt forearm_l edge`, and how hard: 9 is a fist, 60 a rifle, 200 an axe swung by somebody large)
+                n if n.starts_with("hurt ") => {
+                    let mut q = n.split(' ').skip(1);
+                    if let (Some((part, _)), Some(how)) = (q.next().and_then(crate::rig::part_of), q.next().and_then(crate::rig::harm_of)) { st.harm(id, part, how, v); }
+                }
                 "crowded" => st.soc.p_mut(id).crowded = v.clamp(0.0, 1.0),
                 n if Needs::NAMES.contains(&n) => { let p = st.soc.p_mut(id); let d = v - p.need.get(n); p.need.add(n, d); }
                 n => {
@@ -780,7 +791,7 @@ impl BloomWorld {
         let (sites, ropes) = (st.soc.towns.iter().map(|t| t.sites.len()).sum::<usize>(), st.ropes.len());
         let mut d = vdict! {
             "ms" => ms, "bodies" => bodies as i64, "souls" => st.soc.count() as i64, "lost" => st.lost as i64, "found" => st.found as i64, "things" => st.things.len() as i64, "ropes" => ropes as i64, "sites" => sites as i64,
-            "pace" => st.soc.pace, "beasts" => st.beasts() as i64, "machines" => st.machines() as i64,
+            "pace" => st.soc.pace, "beasts" => st.beasts() as i64, "machines" => st.machines() as i64, "strewn" => st.bits.len() as i64,
         };
         let chores: VarArray = CHORES.iter().zip(st.laps.now.iter().zip(&st.laps.worst)).map(|(n, (a, b))| vdict! { "name" => *n, "now" => *a, "worst" => *b }.to_variant()).collect();
         d.set("chores", &chores);
@@ -843,7 +854,10 @@ impl BloomWorld {
         }
         let seen: VarArray = a.seen.iter().map(|q| vdict! { "id" => q.id as i64, "name" => if q.id == PLAYER { "you".to_string() } else if (q.id as usize) < s.people.len() { s.p(q.id).given.clone() } else { st.beast(q.id).map_or("something".into(), |c| c.kind().name.to_string()) }.as_str(), "at" => conv::v3(q.at), "sure" => q.sure, "clear" => q.clear }.to_variant()).collect();
         d.set("seen", &seen);
-        let felt: VarArray = a.felt.iter().map(|q| vdict! { "part" => q.part.name(), "kind" => format!("{:?}", q.kind).as_str(), "force" => q.force, "t" => q.t, "at" => conv::v3(a.lie.map_or(a.pos + Vec3::Y * a.tall * part_height(q.part), |l| l.transform_point3(Vec3::Y * 0.2))) }.to_variant()).collect();
+        // (a touch glows where it landed: at the height that part of them is, whoever they are, and as they are standing, sitting or lying)
+        let up = |q: Part| { let l = &a.level; let k = match a.stance { Stance::Sit => l.sit, Stance::Floor => l.floor, Stance::Kneel => l.kneel, Stance::Crouch => l.crouch, Stance::Crawl => l.crawl, _ => l.stand }; part_height(q) * k / l.stand.max(0.1) };
+        let side = |q: Part| match q { Part::EyeR | Part::UpArmR | Part::ForeArmR | Part::HandR | Part::ThighR | Part::ShinR | Part::FootR => 0.16, Part::EyeL | Part::UpArmL | Part::ForeArmL | Part::HandL | Part::ThighL | Part::ShinL | Part::FootL => -0.16, _ => 0.0 };
+        let felt: VarArray = a.felt.iter().map(|q| { let (much, who) = bloom_core::life::touch::told(s, a, q); vdict! { "part" => q.part.name(), "kind" => format!("{:?}", q.kind).as_str(), "force" => q.force, "t" => q.t, "minds" => much, "who" => who.as_str(), "at" => conv::v3(a.lie.map_or(a.pos + Vec3::Y * (a.low() + a.seat + a.tall * up(q.part)) + Vec3::new(a.yaw.cos(), 0.0, -a.yaw.sin()) * side(q.part), |l| l.transform_point3(Vec3::Y * 0.2))) }.to_variant() }).collect();
         d.set("felt", &felt);
         let way: PackedVector3Array = a.way.iter().skip(a.wi).map(|w| conv::v3(w.at)).collect::<Vec<_>>().into();
         d.set("way", &way);
@@ -928,5 +942,8 @@ impl BloomWorld {
 
 /// Where on a standing body a part is, as a share of its height.
 fn part_height(p: Part) -> f32 {
-    match p.region() { 0 => 0.92, 1 => 0.65, 2 | 3 => 0.55, _ => 0.25 }
+    match p {
+        Part::Head => 0.90, Part::EyeR | Part::EyeL => 0.82, Part::Neck => 0.75, Part::Chest => 0.66, Part::Belly => 0.56, Part::Hips => 0.50,
+        Part::UpArmR | Part::UpArmL => 0.66, Part::ForeArmR | Part::ForeArmL => 0.56, Part::HandR | Part::HandL => 0.48, Part::ThighR | Part::ThighL => 0.36, Part::ShinR | Part::ShinL => 0.16, Part::FootR | Part::FootL => 0.03,
+    }
 }

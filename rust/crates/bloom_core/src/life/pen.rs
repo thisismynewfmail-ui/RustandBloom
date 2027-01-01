@@ -236,7 +236,7 @@ impl Society {
     }
     /// The living place nearest to a spot in the country.
     pub fn nearest_place(&self, x: f32, z: f32) -> u16 {
-        self.land.history.living().filter(|p| p.culture < 9 && p.kind != Size::Works && !self.towns[p.id as usize].folk.is_empty()).min_by(|a, b| { let d = |p: &crate::civ::history::Settlement| (p.x as f32 - x).hypot(p.z as f32 - z); d(a).total_cmp(&d(b)) }).map_or(0, |p| p.id)
+        self.land.history.living().filter(|p| p.culture < 9 && !p.kind.theirs() && !self.towns[p.id as usize].folk.is_empty()).min_by(|a, b| { let d = |p: &crate::civ::history::Settlement| (p.x as f32 - x).hypot(p.z as f32 - z); d(a).total_cmp(&d(b)) }).map_or(0, |p| p.id)
     }
     /// Who sleeps under that roof.
     pub fn dwellers(&self, l: (u16, u16)) -> Vec<Id> {

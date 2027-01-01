@@ -45,6 +45,7 @@ pub fn picture(s: Sort) -> &'static str {
         Sort::Camp => "at_camp",
         Sort::Ruins => "at_ruins",
         Sort::Works => "at_works",
+        Sort::Nest => "at_nest",
     }
 }
 
@@ -70,6 +71,15 @@ pub fn seal(sort: Sort, size: u8, realm: u8, ken: Ken, gone: bool, px: i32) -> C
         // no wall, and no colour but one
         lay(&mut out, &glyph::draw("ringback", px), ink, 0.92);
         lay(&mut out, &glyph::draw("at_works", px * 9 / 10), c, if ken == Ken::Been { 1.0 } else { 0.85 });
+        return out;
+    }
+    if sort == Sort::Nest {
+        // nor has this one a wall: it is a light, and a head in it. (It is on every map, and it is never faint.)
+        let light = Rgb(190, 96, 250);
+        lay(&mut out, &glyph::draw("ringback", px), Rgb(14, 4, 22), 0.95);
+        lay(&mut out, &glyph::draw("ringback", px * 88 / 100), light, if ken == Ken::Been { 0.40 } else { 0.16 });
+        lay(&mut out, &glyph::draw("ringgone", px), light, 1.0);
+        lay(&mut out, &glyph::draw("at_nest", px * 74 / 100), if ken == Ken::Been { Rgb(255, 236, 255) } else { Rgb(236, 180, 255) }, 1.0);
         return out;
     }
     let ring = if gone { "ringgone" } else { ["ring0", "ring1", "ring2", "ring3", "ring4", "ring5"][(size as usize).min(5)] };

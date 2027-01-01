@@ -2202,7 +2202,7 @@ impl Stage {
             g.queue.retain(|q| q.2 > now);
         }
         if changed {
-            self.brain.stir(id);
+            self.brain.stir(id, "");
         }
         if dark || a.react.urgent() || a.say.is_some() || a.chat.is_some() || a.busy_with_you || matches!(a.react, React::Held { .. }) {
             return;
@@ -2372,6 +2372,9 @@ impl Stage {
 
     /// Whoever is in the player's bag, where it is dark. They are not to be seen, and can be heard, a little.
     fn from_the_bag(&mut self) {
+        if self.host() != 0 {
+            return;
+        }
         let v: Vec<Id> = self.soc.p(PLAYER).bag.iter().filter_map(|s| s.lump.as_ref()).map(|l| l.limb.soul).filter(|id| *id != 0 && !self.at.contains_key(id) && (*id as usize) < self.soc.people.len()).collect();
         for id in v {
             let at = self.you.pos + Vec3::Y * 0.9;
@@ -2379,7 +2382,7 @@ impl Stage {
                 continue;
             }
             if self.take_stock_of_itself(id, at, false) {
-                self.brain.stir(id);
+                self.brain.stir(id, "");
             }
             let now = self.soc.clock.t;
             let (q, g) = (self.soc.p(id), self.soc.p(id).gist());
@@ -2406,6 +2409,7 @@ impl Stage {
             let now = self.soc.clock.t;
             self.soc.p_mut(who).keep_word(now, Voice::Them, text.clone());
         }
+        self.words_pass(who, to, &text, loud, Some(at), crate::llm::agent::Via::Aloud);
         self.events.push(Event::Say { who, to, text, secs, loud });
         if loud > 0.8 {
             self.noises.push(Noise { at, loud: 14.0, by: who, dire: false, plea: Plea::None });

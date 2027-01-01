@@ -70,7 +70,8 @@ what it took to make them fit. They stand in the lists of the labour robots and 
   a mould, an `Art`, pieces in `part`, a face. Look at it from four sides, at every grade, loose, and with a stranger's arm on.
 * **A wig:** a `Wig`, a list of `Lock`s along curves. `wigs_are_whole` holds them to their size.
 * **A gown:** a `Front` painted in `body/paint.rs`, an `Extra` for the pieces in `body/gown.rs`, and a line at the end of the wardrobe.
-  Clothes are cut to the body as it has been put together; nothing can be sewn for labour robots and service machines (`goes_on`).
+  Clothes are cut to the body as it has been put together; nothing can be sewn for labour robots and service machines (`goes_on`). A hat is made for the head it is to go on, and a wig lies flat under it (`press`). Whatever is added to the wardrobe is tried on every sort of them that
+  wears anything, whole and in part, by `everything_there_is_to_wear`.
 * **Something every class could use:** `droid/bench.rs`.
 
 ## Tests

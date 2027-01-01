@@ -3,6 +3,7 @@
 use super::item::{Bag, Skill, Stack, What};
 use super::med::Body;
 use crate::body::build::{Mark, PersonLook};
+use crate::body::folk::{cut::Custom, manner};
 use crate::body::hair::HairStyle;
 use crate::body::shape::Condition;
 use crate::body::skeleton::B;
@@ -123,6 +124,14 @@ pub enum Deed {
     Fetched,
     /// took their time over somebody there, and liked it; at which station, is in the note
     Relished,
+    /// would not keep their distance from somebody, who minded (`touch`)
+    Crowded,
+    /// something that was no man took somebody away (`nest`)
+    Snatched,
+    /// something stood out there and looked in; what there was to be seen of it is in the note
+    Watched,
+    /// was found out to have somebody else's face on
+    Unmasked,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -165,6 +174,10 @@ impl Deed {
             Deed::Hung => (-0.30, 0.75),
             Deed::Fetched => (0.45, 0.7),
             Deed::Relished => (-0.60, 0.6),
+            Deed::Crowded => (-0.30, 0.45),
+            Deed::Snatched => (-1.0, 1.0),
+            Deed::Watched => (-0.3, 0.6),
+            Deed::Unmasked => (-0.9, 1.0),
             // (for one of those who were made: nobody is ever let go for anything else, and everybody has something to say about it)
             Deed::Fired => (-0.3, 0.5),
             _ => (0.02, 0.08),
@@ -184,6 +197,8 @@ impl Deed {
             Deed::Balked => "would not do as it was told by",
             Deed::Copied => "had another made of",
             Deed::Hung => "sent to the scrap works", Deed::Fetched => "had back from the scrap works", Deed::Relished => "enjoyed it, with",
+            Deed::Crowded => "would not leave be",
+            Deed::Snatched => "carried off", Deed::Watched => "stood in the dark and watched", Deed::Unmasked => "had a face on that was not theirs, before",
         }
     }
 }
@@ -264,6 +279,8 @@ pub enum Role {
     Barber, Apothecary, Medic, Nurse, Scientist, Teacher, Scholar, Librarian, Scribe, Clerk, Banker, Mayor, Ruler, Guard, Captain, Soldier, Judge, Priest, Monk, Minstrel, Actor,
     Dancer, Waiter, Porter, Servant, Farmer, Herder, Beekeeper, Gardener, Miner, Mason, Woodcutter, Fisher, Sailor, Shipwright, Labourer, Engineer, Mechanic, Courier, Trader, Hunter,
     Explorer, Builder, Caretaker, Gravedigger, Painter, Gladiator, Trainer, Dealer, Reporter, Firefighter, Wanderer, Raider, Beggar, Stock,
+    /// whoever has come out of a nest, and has nobody's face on (`nest`)
+    Cuckoo,
 }
 impl Role {
     pub fn title(self) -> &'static str {
@@ -280,7 +297,7 @@ impl Role {
             Role::Labourer => "labourer", Role::Engineer => "engineer", Role::Mechanic => "mechanic", Role::Courier => "courier", Role::Trader => "trader", Role::Hunter => "hunter",
             Role::Explorer => "explorer", Role::Builder => "builder", Role::Caretaker => "caretaker", Role::Gravedigger => "gravedigger", Role::Painter => "painter",
             Role::Gladiator => "gladiator", Role::Trainer => "trainer", Role::Dealer => "croupier", Role::Reporter => "reporter", Role::Firefighter => "firefighter", Role::Wanderer => "wanderer", Role::Raider => "raider",
-            Role::Beggar => "beggar", Role::Stock => "tagged",
+            Role::Beggar => "beggar", Role::Stock => "tagged", Role::Cuckoo => "cuckoo",
         }
     }
     /// Hours on duty; the end may pass midnight.
@@ -311,7 +328,7 @@ impl Role {
             Role::Medic | Role::Nurse | Role::Apothecary | Role::Barber => Skill::Medicine,
             Role::Keeper | Role::Trader | Role::Banker | Role::Dealer | Role::Clerk => Skill::Trade,
             Role::Mayor | Role::Ruler | Role::Judge | Role::Waiter | Role::Reporter | Role::Courier | Role::Servant | Role::Porter => Skill::Talk,
-            Role::Guard | Role::Soldier | Role::Gladiator | Role::Raider | Role::Captain | Role::Trainer => Skill::Fight,
+            Role::Guard | Role::Soldier | Role::Gladiator | Role::Raider | Role::Captain | Role::Trainer | Role::Cuckoo => Skill::Fight,
             Role::Scientist | Role::Teacher | Role::Scholar | Role::Librarian | Role::Scribe | Role::Printer => Skill::Science,
             Role::Priest | Role::Monk | Role::Gravedigger => Skill::Faith,
             Role::Minstrel | Role::Actor | Role::Dancer | Role::Painter | Role::Potter => Skill::Art,
@@ -327,7 +344,7 @@ impl Role {
             Role::Mayor | Role::Judge | Role::Banker => 46.0,
             Role::Medic | Role::Scientist | Role::Captain | Role::Engineer | Role::Jeweller => 34.0,
             Role::Keeper | Role::Teacher | Role::Scholar | Role::Priest | Role::Smith | Role::Trader => 22.0,
-            Role::None | Role::Child | Role::Beggar | Role::Stock | Role::Wanderer => 0.0,
+            Role::None | Role::Child | Role::Beggar | Role::Stock | Role::Wanderer | Role::Cuckoo => 0.0,
             Role::Servant | Role::Porter | Role::Labourer | Role::Waiter | Role::Caretaker | Role::Gravedigger => 9.0,
             _ => 15.0,
         }
@@ -537,6 +554,12 @@ pub struct Person {
     /// which of those who were made has got them out of their sleep, and how often (`tread`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub woken: Option<super::tread::Woken>,
+    /// something has hold of them, and they are where that is (`fast`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast: Option<super::fast::By>,
+    /// not one of us: hatched, and here for a reason (`nest`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuckoo: Option<Box<super::nest::Cuckoo>>,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }
@@ -705,17 +728,40 @@ impl Person {
             pheno.form = if g.slim { crate::genome::BodyForm::Slim } else { crate::genome::BodyForm::Classic };
             hair.dye = g.hair.or(hair.dye);
         }
+        let mut outfit = self.wear.clone();
+        if self.droid.is_none() {
+            // after the manner of their own people, whatever that has made of them; and with as much on them as they can afford
+            let who = manner::Who { people: self.people(), male: self.male, age, is: &|t| self.has_tag(t) };
+            (outfit.custom, outfit.means) = (who.people as u8, if age < 14.0 { 0 } else { [0, 1, 1, 2, 3][self.class().min(4) as usize] });
+            (hair.beard, hair.dye) = (manner::beard(&hair, &who), manner::dye(&hair, &who));
+            hair.style = manner::style(&hair, &pheno, &who);
+        }
         PersonLook {
             pheno,
             cond: Condition { age, fat: self.fat, muscle: self.muscle, pregnant: term },
             hair,
             guise: self.guise.clone(),
             droid: self.droid.as_ref().map(|d| Arc::new(Figure::of(d, Cast::of(&self.genome), d.charge))),
-            outfit: self.wear.clone(),
+            cuckoo: self.cuckoo.as_ref().and_then(|c| c.figure()),
+            outfit,
             seed: self.genome.dev,
             makeup: self.makeup,
             marks,
             severed: self.severed(),
+        }
+    }
+    /// Whose ways are theirs, to look at: those they grew up with; but whoever lives by robbing people looks like the tide left them, a hidden city has its own, and there are those in the
+    /// fields and the woods whom nobody would take for townspeople.
+    pub fn people(&self) -> Custom {
+        if self.elder { return Custom::Elder; }
+        let own = Custom::of(self.culture + 1);
+        let odd = crate::rng::splitmix(self.genome.dev ^ 0x3A9) % 12;
+        match self.role {
+            Role::Raider => Custom::Salt,
+            Role::Stock => Custom::Stock,
+            Role::Hunter | Role::Gardener | Role::Herder | Role::Beekeeper | Role::Woodcutter | Role::Explorer | Role::Wanderer | Role::Apothecary if own == Custom::Hearth && odd < 6 => Custom::Wild,
+            _ if own == Custom::Hearth && odd < 3 && (self.has_tag("dreamy") || self.has_tag("adventurous")) => Custom::Wild,
+            _ => own,
         }
     }
     pub fn severed(&self) -> Vec<B> {
@@ -731,11 +777,13 @@ impl Person {
     }
     /// Changes when the visible body has to be rebuilt.
     pub fn look_key(&self) -> u64 {
+        if let Some(f) = self.cuckoo.as_ref().and_then(|c| c.figure()) { return f.key() ^ self.body.look_key() }
         let mut k = self.body.look_key() ^ self.genome.dev;
         for g in &self.wear.items {
             k = crate::rng::splitmix(k ^ g.def as u64 ^ (g.seed as u64) << 16 ^ (g.quality as u64) << 48 ^ ((g.blood * 4.0) as u64) << 52 ^ g.torn.iter().fold(g.torn.len() as u64, |k, m| k.rotate_left(9) ^ m.seed as u64) << 4);
         }
         k ^= self.guise.as_ref().map_or(0, |g| g.id);
+        if self.droid.is_none() { k ^= crate::rng::splitmix(self.people() as u64 | (self.hair.style as u64) << 8 | (self.hair.beard as u64) << 16 | self.hair.dye.map_or(0, |d| (d.0 as u64) << 24 | (d.1 as u64) << 32 | (d.2 as u64) << 40)); }
         // (the lamps go yellow when there is not much left in it)
         k ^= self.droid.as_ref().map_or(0, |d| d.key() ^ ((d.charge < 0.16) as u64) << 17);
         k ^ (self.wear.off.len() as u64) << 8 ^ ((self.fat * 12.0) as u64) << 40 ^ self.hair.seed ^ (self.expecting.is_some() as u64) << 60

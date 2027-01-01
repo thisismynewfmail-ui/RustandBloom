@@ -449,6 +449,7 @@ pub fn spend(p: &mut Person, ph: &Pheno, g: Goal, hours: f32) {
         p.need.add(n, v * hours);
     }
     p.need = held(p.fate, was, p.need);
+    if p.fast.is_some_and(|b| b.stills()) { p.need = stilled(was, p.need) }
     p.run_on(g, hours);
     let l = p.need.list();
     // feelings settle toward what life is like
@@ -492,6 +493,10 @@ pub fn famine(p: &mut Person, hours: f32) {
 }
 
 /// Needs as the gardener's switches leave them. Nobody it is done to can tell.
+/// Nor of whoever is where nothing in one runs down (`fast::By::stills`): the body stands still, and the rest of them does not.
+pub fn stilled(was: Needs, now: Needs) -> Needs {
+    Needs { food: was.food, water: was.water, sleep: was.sleep, relief: was.relief, wash: was.wash, comfort: was.comfort, ..now }
+}
 pub fn held(f: super::person::Fate, was: Needs, now: Needs) -> Needs {
     if f.paused {
         return was;

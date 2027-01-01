@@ -907,7 +907,7 @@ mod tests {
         if d.class() == Class::Nandroid {
             outfit.put(Garment::named("nanuniform", 0x4A66C4, 0xF2F0EC, Pattern::Solid, 1));
         }
-        PersonLook { pheno: d.model().build.person(0.0), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit, seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(std::sync::Arc::new(Figure::of(d, Cast::plain(), 1.0))) }
+        PersonLook { pheno: d.model().build.person(0.0), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit, seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(std::sync::Arc::new(Figure::of(d, Cast::plain(), 1.0))), cuckoo: None }
     }
     fn one(c: Class, model: u8, seed: u64) -> Droid {
         let mut d = Droid::new(c, model, &mut Rng::new(seed));

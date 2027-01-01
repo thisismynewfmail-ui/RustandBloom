@@ -108,7 +108,7 @@ impl Society {
     fn draws(&self, ti: usize) -> f32 {
         let t = &self.towns[ti];
         let (beds, jobs) = self.openings(ti);
-        let hurt = t.news.iter().rev().take(12).filter(|n| matches!(n.act, Deed::Machine | Deed::Killed) && self.clock.t - n.t < 20.0 * DAY).count() as f32;
+        let hurt = t.news.iter().rev().take(12).filter(|n| matches!(n.act, Deed::Machine | Deed::Snatched | Deed::Killed) && self.clock.t - n.t < 20.0 * DAY).count() as f32;
         0.38 * (beds.max(0) as f32 / 4.0).min(1.0) + 0.28 * (jobs.max(0) as f32 / 3.0).min(1.0) + 0.05 * self.land.towns[ti].wealth + 0.18 * t.zeal - 0.6 * t.alarm - 0.05 * hurt
     }
 

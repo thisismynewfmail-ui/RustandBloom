@@ -15,7 +15,7 @@ const PAGES := [
 ]
 const WALKS := ["forward", "forward", "forward", "back", "left", "right"]
 ## Buttons that would end the test, leave the machine, or change how it is played for good.
-const NOT := ["leave", "quit", "title", "dir", "bye", "x", "full", "fullscreen", "vsync", "delete", "url"]
+const NOT := ["leave", "quit", "title", "dir", "bye", "x", "full", "fullscreen", "vsync", "delete", "url", "folder"]
 
 var game: Node
 var left := 60.0
@@ -92,7 +92,7 @@ func _process(dt: float) -> void:
 		q[0].call()
 		return
 	var p: Player = game.player
-	match r.randi_range(0, 19):
+	match r.randi_range(0, 20):
 		0, 1, 2, 3:
 			_hold = WALKS[r.randi_range(0, WALKS.size() - 1)]
 			_key(_hold, true)
@@ -176,6 +176,21 @@ func _process(dt: float) -> void:
 				game.screen._set_off(false)
 				note("set out for somewhere")
 				_next = 6.0
+		20:
+			# behind somebody else's eyes, with a mind of their own in there or without one; and now and then something becomes of them meanwhile
+			var id: int = w.who_near(r.randi_range(0, 6))
+			if id < 2:
+				return
+			if r.randf() < 0.6:
+				note("switched a mind %s" % ("on" if w.true_llm(id, r.randf() < 0.8)["ok"] else "that is not to be had"))
+			if game.look_out_of(id):
+				note("looked out of somebody")
+				_next = r.randf_range(1.0, 4.0)
+				if r.randf() < 0.15:
+					w.tweak(id, "kill", 1.0)
+				elif r.randf() < 0.2:
+					w.carry(id, w.settle(w.feet_of(id) + Vector3(r.randf_range(-300, 300), 90, r.randf_range(-300, 300))))
+					w.let_go(id)
 
 
 ## The pages about androids are about somebody, or some house: the nearest there is; and if there is nobody of that sort about,
@@ -285,6 +300,11 @@ func _press(s: Screen) -> void:
 		s.words = ["hello there", "come with me, we will find it", "watch out!", "is anybody there?"][r.randi_range(0, 3)]
 		s._type()
 		note("said something in passing")
+		return
+	if s.name.begins_with("eyes") and r.randf() < 0.35:
+		var k: String = ["mind", "mind", "admin", "menu", "inspect"][r.randi_range(0, 4)]
+		_tap(k)
+		note("behind their eyes: %s" % k)
 		return
 	if s.name.begins_with("admin") and r.randf() < 0.12:
 		var id := _somebody()

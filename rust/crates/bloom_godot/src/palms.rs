@@ -83,7 +83,7 @@ impl Palms {
     /// nobody would see the eyes of whoever is held as low as people do hold things. Nor is anybody's arm long enough to hold a face where one sees
     /// the whole of it. So one leans after it, and that is not seen: all that there is of one in this picture is two forearms.)
     pub fn reach(&mut self, a: &mut Animator, cast: Option<&mut Cast>, dt: f32, w: f32) {
-        let (h, k) = (a.shape.h * 0.925, a.shape.h / 53.0);
+        let (h, k) = (a.shape.outlook(), a.shape.h / 53.0);
         let talks = cast.as_ref().is_some_and(|c| c.scene.as_ref().is_some_and(|s| Some(s.id) == self.id));
         self.up += (if talks { 1.0 } else { 0.0 } - self.up) * (1.0 - (-dt * 5.0).exp());
         let u = self.up;
@@ -183,7 +183,7 @@ impl Palms {
         // ---- where it is between the hands: facing whoever has it
         let tall = rig.bind().anim.as_ref().map_or(13.0, |a| a.shape.h);
         // (in the arms that one sees oneself it looks at where one is looking from, and that does not lean)
-        let near_by = arms.bind().anim.as_ref().map(|a| { let eye = Vec3::new(0.0, a.shape.h * 0.925, 0.0); (metres(looks_up(between(a, tall), eye, tall)), eye / 32.0) });
+        let near_by = arms.bind().anim.as_ref().map(|a| { let eye = Vec3::new(0.0, a.shape.outlook(), 0.0); (metres(looks_up(between(a, tall), eye, tall)), eye / 32.0) });
         // (and in those that everybody else sees it is as broad as it is)
         let broad = rig.bind().anim.as_ref().filter(|a| a.shape.block.is_some()).map_or(0.0, |a| a.shape.head_w * 0.5 + 0.5);
         if let Some(a) = &mut full.bind_mut().anim { a.broad = broad; }

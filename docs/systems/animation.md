@@ -1,8 +1,9 @@
 # Animation
 
 **Code:** `anim/mod.rs` (the animator), `anim/clip.rs` (gestures), `anim/affect.rs` (posture and gait from
-feeling), `anim/reel.rs` (what a blow does), `anim/ik.rs` (limbs and springs), `anim/chain.rs` (hair), `anim/cloth.rs` ([skirts](cloth.md)),
-`anim/links.rs` (iron chain), `anim/expr.rs` (faces); whoever was put together and not born has [some more](androids-moving.md), and whomever a machine has hold of
+feeling), `anim/reel.rs` (what a blow does), `anim/ik.rs` (limbs and springs), `anim/cloth.rs` ([skirts](cloth.md)), `anim/links.rs` (iron chain), `anim/expr.rs` (faces); of
+[whoever was born](people-drawn.md), `anim/bearing.rs` (how their people holds itself), `anim/reach.rs` (getting a hand to a thing), `anim/ground.rs` (lying, sitting and crawling on top of what is there) and `anim/strand.rs` (hair,
+braids, sashes, capes); of whoever was made, `anim/chain.rs` (what hangs on them); whoever was put together and not born has [some more](androids-moving.md), and whomever a machine has hold of
 [three](#in-the-hold-of-a-machine). On screen: `bloom_godot/src/rig.rs`, `bloom_godot/src/cast.rs`.
 
 ## The idea
@@ -12,6 +13,7 @@ are, how fast, their stance, their act, what they look at and work on, how they 
 a pose:
 
 1. feet are planted on real ground and stay there until they have to step (`Ground` gives the height anywhere);
+   the hips of whoever was born go by them and not by where the world has put the body, so that a step is taken with the legs, up and down, without a hop; and no foot goes over the brink of anything deeper than `BRINK`;
 2. the pelvis rides between them; the spine balances, breathes, leans into turns and slopes;
 3. the act pulls hands and spine toward its targets, weighted in and out;
 4. [feeling](emotion.md) bends all of it;
@@ -21,6 +23,16 @@ a pose:
 
 The core moves people twenty times a second; the screen interpolates and animates every frame, with fewer joints for
 those far away.
+
+## What a body knows by itself
+
+* **To get a hand to it** (`stoops` in `anim/reach.rs`). First that shoulder goes forward and the trunk turns after it; then they bend at the hips, and the seat goes back so that they stay over their feet; for what is low
+  they go down at the knees, and for what is high up on their toes. As little of it as will do, worked out all at once. What is four metres off nobody bows to.
+* **To be on top of the ground** (`anim/ground.rs`). There are places all over their skin (`Flesh`), and it is known which of them is lowest. Knees come down on the floor and not through it; the thighs of somebody
+  small lie on the seat and their feet dangle; a head as large as theirs is laid on the pillow by the neck and the back together. `on_top_of_it_and_not_in_it` measures the skin itself, for all ages, in every posture.
+* **To keep their head down** (`ducks`). On all fours the crown stays under `CREEP`, so that it fits through a hole one block high; bent double it stays under what [the way](walking.md) reckons with (`stoop`).
+* **To come down again** (`Land`): the knees give, the arms go out, and more so the farther it was.
+* **To move as their people do** (`Bearing`): the same walk, held otherwise.
 
 ## Being struck
 
@@ -81,7 +93,8 @@ Skirts hang by other rules there: the cloth goes along with the hips, and thighs
 * **A stance:** a variant at the end of `Stance`; if it is not a way of standing or sitting, an arm in `special_pose`;
   its eye height in `Live::eye`, neck height in `Live::neck`, bulk in `life/stage.rs`. A test plays every act in every
   stance.
-* **Something else that dangles** from the head: a line in `Chains::new` in `anim/chain.rs`. From the hips: [cloth](cloth.md).
+* **Something else that dangles:** `Maker::strand` ([people](people-drawn.md)); on an android, a line in `Chains::new` in `anim/chain.rs`. From the hips: [cloth](cloth.md).
+* **Whatever changes the pose after `update`** (a hand on a reins, a foot on a pedal): what swings, and the bars over the eyes, are not in the pose. `brings_along` takes them with it.
 * **Something fastened to the throat:** ask `Animator::below_chin` where it is. Under a bowed head it lies further down.
 
 ## Tests

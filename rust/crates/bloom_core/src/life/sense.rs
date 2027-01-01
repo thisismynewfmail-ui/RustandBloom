@@ -26,6 +26,12 @@ use glam::Vec3;
 pub fn field(ang: f32) -> f32 {
     if ang < 0.5 { 1.0 } else if ang < 1.05 { 1.0 - (ang - 0.5) / 0.55 * 0.6 } else if ang < 1.75 { 0.4 - (ang - 1.05) / 0.7 * 0.36 } else { 0.0 }
 }
+/// How far round somebody who was born can look without turning round, to either side: the head goes most of that way and the eyes the rest of it (`anim`: `look`). What is beyond that they do not see.
+pub const ROUND: f32 = 1.55;
+/// And how far down, past their own chin, and how far up: with one's hands on the ground that is not much.
+pub fn tips(s: Stance) -> [f32; 2] {
+    [-1.2, match s { Stance::Crawl => 0.45, Stance::Crouch => 1.0, _ => 1.1 }]
+}
 /// Metres at which a grown person in daylight becomes a smudge.
 pub const SIGHT: f32 = 44.0;
 
@@ -76,6 +82,11 @@ impl Stage {
         if a.lay.is_some() {
             // whoever goes nowhere has time to listen, and not much else (`attended`)
             self.hearkens(a, noises, dt);
+            return;
+        }
+        if self.soc.p(a.id).bare_faced() {
+            // (they have eyes of their own, and mind other things: `nest::hunt`)
+            self.a_cuckoo_notices(a, noises, dt);
             return;
         }
         for s in &mut a.seen {
@@ -136,6 +147,7 @@ impl Stage {
                     self.touched(a, Felt { part: side_part(a, s.pos), by: s.id, force: s.vel.length(), t: 0.0, kind: Feel::Bump });
                 }
             }
+            self.leaned_on(a, 0.1);
         }
         // ---- eyes
         if (tick + a.id) % 5 == 0 && !asleep && a.stance != Stance::Down {
@@ -262,11 +274,17 @@ impl Stage {
             a.head = 0.0;
             return;
         }
+        // nobody who was born has eyes in the back of their head. What is further round than a neck goes they look at if they can turn round to it, and will, or not at all. (Whoever was made has
+        // a neck of their own: `Animator::neck_of`)
+        let made = self.soc.p(a.id).made();
+        let turns = a.vel.length() < 0.2 && !a.anchored && !a.put && a.tgt.is_none();
+        let (eye, yaw) = (a.eye(), a.yaw);
+        let behind = |at: Vec3| !made && wrap(yaw_of(at - eye) - yaw).abs() > ROUND;
         if self.time > a.focus.until {
             // weigh everything in view against everything else
             let mut best = Focus { at: ahead, who: 0, pull: 0.30, until: self.time + a.rng.range(0.7, 2.2) };
             let speed = a.vel.length();
-            if let Some(t) = a.tgt {
+            if let Some(t) = a.tgt.filter(|t| made || !behind(*t) && t.distance(eye) > 0.3) {
                 best = Focus { at: t, who: 0, pull: 0.62, until: self.time + a.rng.range(0.5, 1.4) };
             } else if speed > 0.4 {
                 best.at = a.eye() + a.vel.normalize_or_zero() * 5.0 - Vec3::Y * a.rng.range(0.2, 0.9);
@@ -301,6 +319,10 @@ impl Stage {
                     // (and then one looks again)
                     w += super::beheld::draws(&a.eyes.seen, s.id, self.time);
                 }
+                // (one talks to somebody back there over one's shoulder)
+                if behind(s.at) && chatty != Some(s.id) && (!turns || w <= 0.36) {
+                    continue;
+                }
                 if w > best.pull {
                     best = Focus { at: s.at, who: s.id, pull: w, until: self.time + a.rng.range(0.6, 1.8) * (1.0 + love) };
                 }
@@ -317,12 +339,22 @@ impl Stage {
         if a.focus.who != 0 {
             if let Some(s) = self.shade(a.focus.who) {
                 a.focus.at = s.eye;
+            } else if !made && a.focus.at.distance(eye) < 0.4 {
+                // (they have gone, and nobody looks at the inside of their own head)
+                (a.focus.at, a.focus.until) = (ahead, 0.0);
             }
         }
         // the eyes jump; what they rest on wanders a little
         let j = 0.05 * (a.focus.at - a.eye()).length().min(4.0);
         let n = |k: f32| ((self.time * 0.9 + k + a.id as f32).sin() * 1.7 + (self.time * 2.3 + k * 3.0).sin()) * 0.3;
-        let goal = a.focus.at + Vec3::new(n(0.0), n(1.3) * 0.6, n(2.1)) * j;
+        let mut goal = a.focus.at + Vec3::new(n(0.0), n(1.3) * 0.6, n(2.1)) * j;
+        let shame = if made { 0.0 } else { super::passion::felt(self.soc.p(a.id), &a.heat).shame };
+        if shame > 0.4 {
+            // shame cannot meet anyone's eye: down, and to one side, now this one and now that. (So they do not see them either)
+            let (d, side) = (goal - eye, if ((self.time + a.id as f32 * 3.7) * 0.07).sin() < 0.0 { -0.5 } else { 0.5 });
+            let away = Vec3::new(yaw.cos(), 0.0, -yaw.sin()) * side - Vec3::Y * 0.75;
+            goal = eye + (d.normalize_or(dir_of(yaw)) + away * shame).normalize() * d.length().max(1.0);
+        }
         let k = 1.0 - (-dt * 16.0).exp();
         a.gaze += (goal - a.gaze) * k;
         let d = a.gaze - a.eye();
@@ -340,6 +372,12 @@ impl Stage {
             }
         }
         a.head = off.clamp(-1.2, 1.2);
+        let off = wrap(yaw_of(d) - a.yaw);
+        let (tip, tips) = (d.y.atan2(d.x.hypot(d.z)), tips(a.stance));
+        if !made && (off.abs() > ROUND || !(tips[0]..tips[1]).contains(&tip)) {
+            let tip = tip.clamp(tips[0], tips[1]);
+            a.gaze = a.eye() + (dir_of(a.yaw + off.clamp(-ROUND, ROUND)) * tip.cos() + Vec3::Y * tip.sin()) * d.length();
+        }
     }
 
     /// Something in this street that was not here last week. The first good look at it
@@ -420,6 +458,8 @@ impl Stage {
                 a.feel("anger", (0.3 - t.like * 0.3).max(0.0));
                 a.focus = Focus { at: a.eye(), who: f.by, pull: 1.3, until: self.time + 1.5 };
             }
+            Feel::Rub => self.minds_it(a, &f),
+            Feel::Crawl => self.feels_it_move(a, &f),
             Feel::Blow | Feel::Current | Feel::Heat => {
                 a.feel("pain", (f.force * ph.med.pain).min(1.0));
                 a.feel("fear", 0.3);
@@ -481,7 +521,7 @@ impl Stage {
         let brave = 0.35 * me.temper.aggro + 0.25 * me.temper.self_control - 0.35 * me.temper.neuro + if role.armed() { 0.9 } else { 0.0 };
         let busy = a.chat.is_some() || a.busy_with_you;
         // (the last of these: it is theirs, or its arm is, and somebody else has it: `whose`)
-        if self.outsider(a, s) || self.has_had_enough(a, s) || self.over_iron(a, s) || self.knows_it_for_theirs(a, s) {
+        if self.sees_one_of_them(a, s) || self.outsider(a, s) || self.has_had_enough(a, s) || self.over_iron(a, s) || self.knows_it_for_theirs(a, s) {
             return;
         }
         if self.soc.p(a.id).made() && self.soc.p(s.id).made() && self.soc.own_on_another(a.id, s.id) {
@@ -671,6 +711,7 @@ impl Stage {
     }
 
     pub fn deliver(&mut self, to: Id, m: Msg) {
+        if matches!(m, Msg::Say { from: PLAYER, .. } | Msg::Chat { from: PLAYER, .. } | Msg::Later { from: PLAYER, .. }) && self.overlooks_you(to) { return }
         let Some(i) = self.at.get(&to).copied() else { return };
         let Some(mut a) = self.live[i].take() else { return };
         match m {
@@ -760,6 +801,11 @@ impl Stage {
     pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
         if self.has_other_words(a.id, t) { return; }
         let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
+        // (whoever has a model for a mind has words of their own for whatever does not get out of one before one has thought. A cry does, and so does what goes
+        // over a counter: that is said as it is always said)
+        if !matches!(t, Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain | Topic::Yield | Topic::Blood | Topic::Raiders | Topic::Price(..) | Topic::Bell | Topic::Shutting(_) | Topic::Report(_) | Topic::Arms(..) | Topic::Droid(..)) && self.finds_the_words(a.id, to, &text) {
+            return;
+        }
         let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, Topic::Arms(k, _) => say::loud(*k), Topic::Droid(k, _) => clockwork::loud(*k), _ => 0.5 };
         self.speak(a, to, text, loud);
         if let Topic::Arms(k, x) = t {
@@ -767,6 +813,8 @@ impl Stage {
         }
     }
     pub fn speak(&mut self, a: &mut Live, to: Id, text: String, loud: f32) {
+        // (nobody talks to somebody of whom they do not know that they are there: `nest::unseen`)
+        if to == PLAYER && self.overlooks_you(a.id) { return }
         // (out of a block of steel it comes as if from the next room)
         let loud = loud * self.soc.p(a.id).droid.as_ref().and_then(|d| d.block()).map_or(1.0, |q| q.lets_out());
         let secs = 0.9 + text.chars().count() as f32 * 0.052;
@@ -775,6 +823,7 @@ impl Stage {
             let now = self.soc.clock.t;
             self.soc.p_mut(a.id).keep_word(now, Voice::Them, text.clone());
         }
+        self.words_pass(a.id, to, &text, loud, Some(a.pos), crate::llm::agent::Via::Aloud);
         self.events.push(Event::Say { who: a.id, to, text, secs, loud });
         if loud > 0.8 {
             self.noises.push(Noise { at: a.pos, loud: 14.0, by: a.id, dire: false, plea: Plea::None });
@@ -807,8 +856,17 @@ impl Stage {
                     self.parting(a, c.with, c.secs);
                     return;
                 }
-                if c.last.is_none() && (a.pos - self.you.pos).length() < 15.0 {
-                    self.brain.overhear(a.id, c.with);
+                if c.last.is_none() {
+                    let own = self.brain.agents.on(a.id) || self.brain.agents.on(c.with);
+                    if own || (a.pos - self.you.pos).length() < 15.0 {
+                        self.brain.overhear(a.id, c.with);
+                    }
+                    // (what somebody says who has a model for a mind is worth waiting for, a little)
+                    if own && c.secs < 14.0 && !self.brain.scripts.contains_key(&(a.id, c.with)) && self.brain.is_finding_out(a.id, c.with) {
+                        c.next = 0.4;
+                        a.chat = Some(c);
+                        return;
+                    }
                 }
                 if let Some((who, words)) = self.brain.scripts.get_mut(&(a.id, c.with)).and_then(|v| v.pop_front()) {
                     let n = words.chars().count();
@@ -1067,6 +1125,7 @@ impl Stage {
             self.last_orders(a);
         }
         match k {
+            Stay::Duty => return self.at_their_duty(a, dt),
             Stay::Bed => {
                 a.act = Act::None;
                 if a.stance == Stance::Sit {
@@ -1298,6 +1357,10 @@ impl Stage {
                     let w = a.rng.f32() * std::f32::consts::TAU;
                     a.goal = None;
                     a.tgt = Some(mate.filter(|_| a.rng.chance(0.6)).unwrap_or(e + Vec3::new(w.cos(), 0.0, w.sin()) * a.rng.range(2.0, 8.0)));
+                }
+                if let Some(t) = a.tgt.filter(|_| a.act != Act::None && !self.soc.p(a.id).made()) {
+                    // (one waves to somebody with one's face to them)
+                    self.turn(a, yaw_of(t - me), dt);
                 }
                 if a.act == Act::None {
                     if let Some(t) = a.tgt {
@@ -1543,4 +1606,95 @@ pub(super) fn tool_for(a: Act) -> u16 {
 /// Buildings whose doors are open to anyone at any hour.
 pub fn public(a: u16) -> bool {
     matches!(kin(a), PARK | GRAVEYARD | WELLHOUSE | MONUMENT | PLAYGROUND | SHRINE | CHAPEL | CATHEDRAL | TEMPLE | STATION | GATEHOUSE | TOILETS | WATCH_HOUSE | HOSPITAL | CLINIC)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::ropes::tests::floor;
+    use super::super::society::tests::world;
+    use super::*;
+
+    fn somebody(st: &Stage, made: bool) -> Id {
+        let clock = st.soc.clock;
+        (20..20000).find(|i| { let p = st.soc.p(*i); p.alive() && p.made() == made && p.adult(&clock) && p.body.gait() > 0.9 }).expect("somebody")
+    }
+    /// What lies right under their nose, or a little behind that, they look at as far as a chin goes down, and what is straight over them as far as it goes up.
+    #[test]
+    fn nobody_looks_through_their_own_chin() {
+        let mut st = Stage::new(world(5), floor());
+        let id = somebody(&st, false);
+        for (at, up) in [(Vec3::new(4.5, 64.0, 4.45), false), (Vec3::new(4.55, 64.9, 4.75), false), (Vec3::new(4.5, 70.0, 4.6), true)] {
+            let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.7, 3);
+            for _ in 0..60 {
+                st.time += 0.05;
+                a.focus = Focus { at, who: 0, pull: 0.3, until: st.time + 1.0 };
+                st.attend(&mut a, 0.05, false);
+            }
+            let (tip, tips) = (a.look().y.asin(), tips(Stance::Stand));
+            assert!((tips[0] - 0.01..tips[1] + 0.01).contains(&tip) && (tip > 0.0) == up && tip.abs() > 0.8 && round(&a) < ROUND + 0.01, "{at}: {tip}, and {} round", round(&a));
+        }
+    }
+
+    /// How far round from where they are turned they look.
+    fn round(a: &Live) -> f32 {
+        wrap(yaw_of(a.gaze - a.eye()) - a.yaw).abs()
+    }
+
+    /// There is somebody behind them whom they would dearly like to keep an eye on. On the way somewhere they look where they are going; on a chair as well, or over their shoulder as far as a neck
+    /// goes; and whoever just stands there turns round. Nobody looks through the back of their own head. (Whoever was made has a neck of their own.)
+    #[test]
+    fn nobody_looks_out_of_the_back_of_their_head() {
+        let mut st = Stage::new(world(5), floor());
+        let (one, made) = (somebody(&st, false), somebody(&st, true));
+        let other = (one + 1..20000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() }).expect("another");
+        let mut go = |st: &mut Stage, id: Id, vel: f32, sits: bool| {
+            let now = st.soc.clock.t;
+            st.soc.p_mut(id).tie_mut(other, now).fear = 1.0;
+            let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.7, 3);
+            (a.vel, a.anchored) = (Vec3::new(0.0, 0.0, -vel), sits);
+            if sits { a.stance = Stance::Sit; }
+            let at = Vec3::new(5.5, 65.5, 10.5);
+            let (mut most, mut ahead) = (0.0f32, 0);
+            for _ in 0..400 {
+                st.time += 0.05;
+                a.seen = vec![Seen { id: other, at, sure: 1.0, clear: 1.0, t: 0.0 }];
+                st.attend(&mut a, 0.05, false);
+                most = most.max(round(&a));
+                ahead += (round(&a) < 1.2) as i32;
+            }
+            (most, ahead, wrap(yaw_of(at - a.pos) - a.yaw).abs())
+        };
+        for (what, vel, sits) in [("walking", 1.3, false), ("sitting", 0.0, true)] {
+            let (most, ahead, _) = go(&mut st, one, vel, sits);
+            assert!(most < ROUND + 0.01, "{what}: {most}");
+            assert!(ahead > 380, "{what}: looked ahead of them {ahead} times of 400");
+        }
+        let (most, _, left) = go(&mut st, one, 0.0, false);
+        assert!(most < ROUND + 0.01 && left < 1.3, "standing: {most}, and still {left} to go");
+        let (most, ..) = go(&mut st, made, 1.3, false);
+        assert!(most > ROUND + 0.5, "one of the others: {most}");
+    }
+
+    /// Whoever is ashamed looks at the floor beside one, and does not see one's face; and whoever has nothing to be ashamed of looks one in the eye.
+    #[test]
+    fn shame_cannot_meet_anybodys_eye() {
+        let mut st = Stage::new(world(5), floor());
+        let id = somebody(&st, false);
+        for (shame, least, most) in [(0.0, 0.0, 0.08), (1.0, 0.45, 1.1)] {
+            let p = st.soc.p_mut(id);
+            p.mood = Default::default();
+            p.mood.shame = shame;
+            let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.7, 3);
+            a.heat.shame = shame;
+            let face = Vec3::new(4.5, 65.5, 2.0);
+            for _ in 0..60 {
+                st.time += 0.05;
+                a.focus = Focus { at: face, who: 0, pull: 1.0, until: st.time + 1.0 };
+                st.attend(&mut a, 0.05, false);
+            }
+            let off = a.look().angle_between(face - a.eye());
+            assert!((least..most).contains(&off), "with {shame} of it they look {off} past one's face");
+            assert!(shame == 0.0 || a.look().y < -0.25, "{}", a.look());
+        }
+    }
 }

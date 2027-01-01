@@ -38,6 +38,8 @@ pub struct NpcRig {
     look: Option<PersonLook>,
     pub pose: Pose,
     pub face: FaceState,
+    /// as it was when it was last painted: the bars over their eyes and their brows, which stand off it, go by that and not by what they feel a moment later
+    drawn: FaceState,
     pub anim: Option<Animator>,
     shadow: Option<godot::classes::geometry_instance_3d::ShadowCastingSetting>,
     /// how high the top of them is when they stand, hat and all, in blocks
@@ -64,6 +66,8 @@ pub struct NpcRig {
     pressing: Option<Box<Pressing>>,
     /// parts that are not on them any more, though this body was made with them, a bit for each (`droid::Seat`): of those nothing is seen
     gone: u8,
+    /// somebody looks out of them (`behind_their_eyes`)
+    behind: bool,
     /// parts that are theirs and are drawn somewhere else: from where each is on them to there, in their own space, metres
     apart: [Option<glam::Affine3A>; 6],
     /// how a machine measures them, if they were put together
@@ -166,6 +170,7 @@ impl NpcRig {
         self.anim = Some(anim);
         self.face_tex = ft;
         self.face_key = self.face.key();
+        self.drawn = self.face;
         self.top = p.body.pos.iter().map(|q| q[1]).fold(0.0, f32::max);
         self.bones = moved(&p);
         self.measure = look.droid.as_ref().map(|f| Measure::of(&p, f));
@@ -264,6 +269,9 @@ impl NpcRig {
     fn moves(&self, fr: &Frames, rest: &Rest, i: usize) -> glam::Affine3A {
         let m = fr.skin(rest, i);
         let m = glam::Affine3A { translation: m.translation / 32.0, ..m };
+        if self.behind && OVER_THE_COLLAR[i] {
+            return glam::Affine3A::from_scale_rotation_translation(glam::Vec3::splat(1e-4), glam::Quat::IDENTITY, fr.pos(B::Neck) / 32.0);
+        }
         if self.gone == 0 && self.apart.iter().all(|a| a.is_none()) {
             return m;
         }
@@ -280,6 +288,10 @@ impl NpcRig {
     }
     pub fn gone(&self) -> u8 {
         self.gone
+    }
+    /// One looks out of this one: nothing is drawn of what is over their collar, for it would be before one's eyes, or round them.
+    pub fn behind_their_eyes(&mut self, on: bool) {
+        self.behind = on;
     }
     /// That part goes on being theirs, and does what they do with it, but is drawn from another place: where the joint is now that it is on them by, in their own space, metres. `None`: it
     /// is where it belongs.
@@ -318,25 +330,27 @@ impl NpcRig {
     pub fn apply(&mut self) -> bool {
         let Some(p) = &self.person else { return false };
         let Some(skel) = self.skel else { return false };
-        let fr = match &self.anim {
-            Some(a) => a.frames.clone(),
-            None => Frames::solve(&p.rest, &self.pose),
+        let mut painted = false;
+        let key = self.face.key();
+        if key != self.face_key && self.face_due.is_none_or(|t| std::time::Instant::now() >= t) {
+            self.face_due = Some(std::time::Instant::now() + std::time::Duration::from_secs_f32(self.face_pace));
+            self.face_key = key;
+            self.drawn = self.face;
+            if let Some(t) = &mut self.face_tex {
+                t.update(&conv::image(&face::paint(&p.look, &self.face), true));
+                painted = true;
+            }
+        }
+        let fr = match &mut self.anim {
+            Some(a) => { a.features(Some(&self.drawn)); a.frames.clone() }
+            None => { let mut fr = Frames::solve(&p.rest, &self.pose); if let Some(b) = &p.shape.born { bloom_core::body::folk::lift(b, &p.rest, &mut fr, &self.drawn); } fr }
         };
         let fr = self.pressing.as_ref().and_then(|q| q.frames(&fr)).unwrap_or(fr);
         let mut rs = RenderingServer::singleton();
         for i in self.bones.iter().map(|b| *b as usize) {
             rs.skeleton_bone_set_transform(skel, i as i32, conv::xf(&self.moves(&fr, &p.rest, i), 1.0));
         }
-        let key = self.face.key();
-        if key != self.face_key && self.face_due.is_none_or(|t| std::time::Instant::now() >= t) {
-            self.face_due = Some(std::time::Instant::now() + std::time::Duration::from_secs_f32(self.face_pace));
-            self.face_key = key;
-            if let Some(t) = &mut self.face_tex {
-                t.update(&conv::image(&face::paint(&p.look, &self.face), true));
-                return true;
-            }
-        }
-        false
+        painted
     }
 }
 
@@ -355,6 +369,8 @@ pub fn skins() -> Vec<Gd<ShaderMaterial>> {
             .to_vec()
     })
 }
+/// Which of the bones are over somebody's collar.
+static OVER_THE_COLLAR: std::sync::LazyLock<[bool; NB]> = std::sync::LazyLock::new(|| std::array::from_fn(|i| build::descends(B::from_index(i), B::Neck)));
 /// The bones that have anything hanging on them.
 fn moved(p: &PersonMesh) -> Vec<u8> {
     let mut on = [false; NB];
@@ -394,6 +410,7 @@ impl NpcRig {
         for v in [&mut ph.hip, &mut ph.waist, &mut ph.bust, &mut ph.seat, &mut ph.frame, &mut ph.shoulder, &mut ph.limb, &mut ph.eye_w, &mut ph.eye_h, &mut ph.eye_gap, &mut ph.eye_tilt, &mut ph.jaw, &mut ph.brow] {
             *v = 0.0;
         }
+        (ph.form, ph.more) = (bloom_core::genome::BodyForm::Classic, Default::default());
         ph.height = 165.0;
         ph.skin = 0.45;
         ph.freckle = 0.0;
@@ -426,6 +443,11 @@ impl NpcRig {
         l.outfit = wardrobe::dress(male, &[(tag.to_string().as_str(), 1.0)], wealth, r.f32(), 0.3, &mut r);
         l.hair = bloom_core::body::hair::HairStyle::random(male, age, &mut r);
         l.seed = seed as u64;
+        // (the tag of a people is the first word of what it wears)
+        l.outfit.custom = bloom_core::life::folk::CULTURE_TAG.iter().position(|t| *t == tag.to_string()).map_or(0, |i| i as u8 + 1);
+        l.outfit.means = (wealth * 3.4) as u8;
+        let who = bloom_core::body::folk::manner::Who { people: bloom_core::body::folk::cut::Custom::of(l.outfit.custom), male, age, is: &|_| false };
+        l.hair.style = bloom_core::body::folk::manner::style(&l.hair, &ph, &who);
         l.makeup = if male { 0.0 } else { r.f32() * wealth };
         self.set_look(l);
     }
@@ -677,6 +699,13 @@ impl NpcRig {
                 *h = h.max(o);
             }
             signs.dead |= q.body.wits <= 0.0;
+            // (and what that did to their eyes and their jaw, as `stage::signs` has it)
+            let eyes = q.body.eyes();
+            for (k, part) in [Part::EyeR, Part::EyeL].into_iter().enumerate() {
+                signs.ruined[k] = signs.ruined[k].max(1.0 - eyes[k]);
+                signs.bruise[k] = signs.bruise[k].max(q.body.wounds.iter().filter(|w| w.part == part).map(|w| w.depth).sum::<f32>().min(1.0));
+            }
+            signs.jaw = q.body.jaw();
         }
         if self.view.is_some() {
             // (one's own arms are in a space of their own, and that stays where it is)
@@ -755,7 +784,9 @@ impl NpcRig {
         let f = |k: &str, or: f32| d.get(k).and_then(|v| v.try_to::<f64>().ok().or_else(|| v.try_to::<i64>().ok().map(|i| i as f64))).map_or(or, |v| v as f32);
         let st = |k: &str| d.get(k).map(|v| v.to_string()).unwrap_or_default();
         let (Some(how), Some((part, behind))) = (harm_of(&st("how")), part_of(&st("part"))) else { return 0.0 };
-        let (u, v) = (f("round", if behind { 0.5 } else { 0.0 }), f("down", 0.5));
+        // (what hits an eye hits it where it is: a little to that side, and three quarters of the way down a head)
+        let (round, down) = match part { Part::EyeR => (0.05, 0.73), Part::EyeL => (0.95, 0.73), _ => (if behind { 0.5 } else { 0.0 }, 0.5) };
+        let (u, v) = (f("round", round), f("down", down));
         let q = self.trial.get_or_insert_default();
         let mut r = Rng::new(7 + q.reel.map_or(0, |r| r.n as u64));
         let b = q.body.take(&Hit { part, how, power: f("power", 30.0), cover: 0.0, place: Some([u, v]), touch: true }, &a_constitution(), &mut r);
@@ -902,11 +933,11 @@ impl NpcRig {
     }
 }
 
-fn harm_of(n: &str) -> Option<How> {
+pub fn harm_of(n: &str) -> Option<How> {
     How::ALL.iter().copied().find(|h| format!("{h:?}").eq_ignore_ascii_case(n))
 }
 /// `forearm_l`, `thigh_r`, `chest`; and what is struck from behind: `back`, `loins`, `seat`, `nape`.
-fn part_of(n: &str) -> Option<(Part, bool)> {
+pub fn part_of(n: &str) -> Option<(Part, bool)> {
     let q = n.to_lowercase().replace('_', "").replace("upperarm", "uparm");
     let behind = match q.as_str() { "back" => Some(Part::Chest), "loins" => Some(Part::Belly), "seat" => Some(Part::Hips), "nape" => Some(Part::Neck), _ => None };
     behind.map(|p| (p, true)).or_else(|| Part::ALL.iter().copied().find(|p| format!("{p:?}").eq_ignore_ascii_case(&q)).map(|p| (p, false)))

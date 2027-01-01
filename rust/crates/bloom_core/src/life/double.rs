@@ -1221,6 +1221,8 @@ impl Society {
             stand: 0.0,
             outlook: None,
             woken: None,
+            fast: None,
+            cuckoo: None,
             pheno: None,
             ..was.clone()
         };
@@ -3514,7 +3516,8 @@ mod tests {
                 }
                 Ill::Muddled => assert!(told(&s, of, of) != told(&s, id, of) && s.p(id).memory.len() == s.p(of).memory.len()),
                 Ill::TooSoon => assert!(droid(&s, id).dread > droid(&s, of).dread + 0.2),
-                Ill::Burnt => assert!(s.p(id).mood.fear > 0.3),
+                // (unless whoever had the lever has told it beforehand what it would be: then it knows, and is not frightened)
+                Ill::Burnt => assert!(matches!(twin(&s, id).kind, Kind::Knows | Kind::Gentle) || s.p(id).mood.fear > 0.3 + 0.25 * s.p(of).nature().temper.neuro.min(0.0), "{:?}", s.p(id).mood),
                 Ill::Odd => assert!(twin(&s, id).odd && !twin(&s, of).odd),
                 Ill::Torn => {}
             }

@@ -60,12 +60,12 @@ How willing she is goes from 0 to 1 (`Society::will`): what she feels about whoe
 
 ## What they say
 
-Whoever is in a thing says what stands in its row (`Ware::says`) and what `words.rs` has besides (`besides`), and of their own accord only what is so just then: every line has with it when it is said (`words::When`: at night, in the rain, in a crowd, with a low cell), and `how_it_is_there` says how it is. The rest is what anybody says on the thirteen occasions that only they have: the last thirteen of `plaint::Cue`, four lines to each of the five classes, in `words.rs`. In a bag it is said by
+Whoever is in a thing says what stands in its row (`Ware::says`) and what `life/wrought/words.rs` has besides (`besides`), and of their own accord only what is so just then: every line has with it when it is said (`words::When`: at night, in the rain, in a crowd, with a low cell), and `how_it_is_there` says how it is. The rest is what anybody says on the thirteen occasions that only they have: the last thirteen of `plaint::Cue`, four lines to each of the five classes, in `life/wrought/words.rs`. In a bag it is said by
 a voice with nobody to be seen (`Event::Call`). One talks to whoever is in the thing in one's hand with the key with which one talks to anybody, in the same window; and a word, or a hand that lies on it for two seconds, is what `Society::will` counts the days from.
 Townspeople have a word for theirs in the course of a day, most of them.
 
 She says something when she is handed over, lent, put on, put away or used, and when somebody comes by with whom she had lived (`Stage::notices`). Whoever takes her without having been given her hears it for eight seconds, and so does the street; and whenever she sees whose she is she calls them by
-their name, unless she would rather stay where she is (`calls_for_whose_she_is`). What the owner makes of it stands in `whose.rs`, as with anybody who is carried off. A language model is told what she is by `told_what_it_is_in`, in the place of her body and of the day's work.
+their name, unless she would rather stay where she is (`calls_for_whose_she_is`). What the owner makes of it stands in `life/whose.rs`, as with anybody who is carried off. A language model is told what she is by `told_what_it_is_in`, in the place of her body and of the day's work.
 
 They are known. Whoever knew her, and sees in whose hand she is now, stops and says so, and whoever signed for it says something about the weather (`they_are_known`). And everybody who has been given up has eight notes of their own (`sound::great::tunes::eight`), which go on being theirs: the next of them is heard
 whenever the thing moves, a lid, a hinge, a reel, the foot of a stick on the pavement (`one_of_her_notes`), and whoever is awake in one, and has a full cell and nothing to do, hums all eight (`hums_them`), so that whoever knew her knows in the next room.
@@ -101,7 +101,7 @@ Two that came up the road under one lot, and are in one room again, know one ano
 `droid/wrought.rs` is one engine for all of them. A thing is a few real limbs of that very model, with their casting, their paint, their dirt and their holes (`bit`), in the bend they were given, cut off clean where the thing begins; and iron, brass,
 leather and glass off the bench on which weapons are made (`Work::iron`). All of it is packed into one mesh with one painting (`shaped`). It is built *round* the limb: how long a hand is says how large the glass between two of them is, so that a hundred
 models go through one recipe. The metals of the house
-are as its machines are, dark, dull and heavy: black iron, steel pins, zinc, one leather, and brass where a limb ends (`coats/works.rs`; steel for brass in the black house). So whatever has a colour is hers: the shell, the cord, which is wound in the
+are as its machines are, dark, dull and heavy: black iron, steel pins, zinc, one leather, and brass where a limb ends (`bloom_arms/src/coats/works.rs`; steel for brass in the black house). So whatever has a colour is hers: the shell, the cord, which is wound in the
 colour of the hair, and the eye that looks at one, which is the one that she had.
 
 Whoever comes to the great works has had everything loose off her by then, so no board, crate, cone or lamp that a model goes about with is on a thing that was made of it. `husk::of_a_limb` and `husk::bare` look which pieces of a mesh go round the bone and are the shell, and take away whatever only stands off it; where that sat there is a hole
@@ -119,20 +119,20 @@ A weapon is drawn by whoever draws weapons. They are told out of whom it is (`Wr
 On the screen (`goods.rs`) every one of them is asked for by a number that has been written down a moment before (`note`), and drawn on the thread that draws pieces of people. Until it is there, the plain shape of such a thing is in its place. The lanterns nearest by are
 real lights, four at the most.
 
-A slot in a bag knows what to say of it (`goods::tell`), and `ui/good_card.gd` is the card with the very one on it, large. To see them without going to the works: `tools/shot.sh out.png 1600x900 -- mode=goods kind=lantern,stick`, side by side out of all
+A slot in a bag knows what to say of it (`goods::tell`), and `godot/scripts/ui/good_card.gd` is the card with the very one on it, large. To see them without going to the works: `tools/shot.sh out.png 1600x900 -- mode=goods kind=lantern,stick`, side by side out of all
 five classes; and in the game itself `good=lantern:nandroid:0:4` in one's own hand, `given=` in somebody else's, `laid=` on the ground (the head of `godot/scripts/studio_parts.gd`).
 
 ## Adding one more thing
 
 1. **A row** in `WARES`: a word for its `id` that will never change, what is taken for it, what it does, the number it is bought for, what whoever is in it is told, and five lines. If there is somebody in it, write all four of `is`, `feels`, `can` and
-   `cannot`; `words.rs` puts them together.
+   `cannot`; `life/wrought/words.rs` puts them together.
 2. **What it is in the world** (`Goes`): a thing at the end of `things!`, a garment at the end of the wardrobe with the tag `wrought`, a class of weapon, a piece of furniture, a vehicle. Then `cargo run -p bloom_core --example ledger`.
 3. **What it is asked for:** if there is a `Does` for that, nothing more is to be done, for `helped` finds it. If not, one more `Does`, how it is measured (`helps::measure`), and one question at the place where the world would need it.
 4. **Only if it does what none before it has done,** an arm in `uses_a_ware`, or a line in `they_see_to_it`.
 5. **How the hands are shut** in it, in `pose_of`.
 6. **What it looks like:** a function in `droid/wrought.rs` and its name in the list in `shaped`. Lay the limbs with `laid` and `so_that`, make the rest with `Work::iron`, and say at the end where one takes hold of it (`w.grip`), or that it hangs. Look at it out of every class:
    a hand may be a claw, a shovel or a pair of shears.
-7. A line in the table above, a sentence as a test in `tried.rs` for the number it is bought for, and its word in `HELD` in the tests of `droid/wrought.rs`.
+7. A line in the table above, a sentence as a test in `life/wrought/tried.rs` for the number it is bought for, and its word in `HELD` in the tests of `droid/wrought.rs`.
 
 ## Do not
 

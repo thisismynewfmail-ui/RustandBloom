@@ -123,7 +123,7 @@ fn android(culture: u8, tier: u8, seed: u64, part: Option<bloom_core::droid::Sea
         }
         None => form::Figure::of(&d, cast, 0.9),
     };
-    let look = PersonLook { pheno: d.model().build.person(cast.size), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: Default::default(), seed, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(std::sync::Arc::new(f.clone())) };
+    let look = PersonLook { pheno: d.model().build.person(cast.size), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: Default::default(), seed, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(std::sync::Arc::new(f.clone())), cuckoo: None };
     let mut m = form::build(&look, &f);
     let mut state = face::FaceState::default();
     if part.is_none() {

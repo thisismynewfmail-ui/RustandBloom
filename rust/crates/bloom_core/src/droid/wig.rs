@@ -9,6 +9,7 @@ use crate::body::mesh::*;
 use crate::body::paint::{each, Layer, Part, HAIR, HEAD, HEAD_BOT, HEAD_TOP};
 use crate::body::shape::Shape;
 use crate::body::skeleton::B;
+use crate::body::wardrobe::Form;
 use crate::color::{Canvas, Rgb};
 use crate::noise::tile_value;
 use crate::rng::{hash01, Rng};
@@ -493,6 +494,48 @@ pub fn build(b: &mut Builder, s: &Shape, w: &Wig, c: &Cast, seed: u64, hat: Opti
                 m.lock(l, *q, full, c.wig_curl, c.wig_long);
                 m.b.is_hair(at, Hair::Lock);
             }
+        }
+    }
+}
+
+/// How far down a hat comes in front, and how far round the sides, in thirteenths of the head from the crown (`body::build::hat_mesh`). Nothing, of what only sits on top.
+pub fn edge(hat: Form) -> Option<(f32, f32)> {
+    Some(match hat {
+        Form::Headset | Form::Crown | Form::Lobes | Form::Folded => return None,
+        Form::Beret => (0.9, 0.9),
+        Form::WideBrim | Form::Straw | Form::Fedora | Form::Tricorn | Form::TopHat => (1.9, 1.9),
+        Form::Beanie => (4.4, 4.4),
+        Form::Bonnet | Form::Coif | Form::HoodUp => (1.6, 11.6),
+        Form::Helmet => (3.6, 3.6),
+        Form::Hard | Form::Kabuto => (3.8, 3.8),
+        _ => (3.4, 3.4),
+    })
+}
+/// Whatever hair there is on a head that has a hat put on it: under the hat it lies flat on the skull, and below the edge of it it stands out again as it likes. (A wig is a good
+/// deal larger than hair, and would come through the brim.)
+pub fn press(b: &mut Builder, s: &Shape, hat: Form) {
+    let Some((front, round)) = edge(hat) else { return };
+    let k = s.head_h / 13.0;
+    let crown = s.chin + s.head_h;
+    for (from, to, _) in b.hair.clone() {
+        for v in &mut b.v[from as usize..to as usize] {
+            let r = (crown - v.p.y) / k;
+            let q = s.head(r.clamp(0.0, 13.0));
+            let (dx, dz) = (v.p.x - q.cx, v.p.z - q.cz);
+            // (a hair's breadth under the skin of it: from there to where it comes out again it goes under the edge, and not through it)
+            let (hw, hd) = (q.hw - 0.3 * k, if dz < 0.0 { q.hf } else { q.hb } - 0.3 * k);
+            let face = dz < -0.9 * hd && dx.abs() < 0.92 * hw;
+            // (it takes a finger's breadth to come out again)
+            let u = ((if face { front } else { round } + 0.9 - r) / 0.9).clamp(0.0, 1.0);
+            let over = (dx.abs() / hw).max(dz.abs() / hd);
+            if u <= 0.0 {
+                continue;
+            }
+            if over > 1.0 {
+                let m = 1.0 + (1.0 / over - 1.0) * u;
+                (v.p.x, v.p.z) = (q.cx + dx * m, q.cz + dz * m);
+            }
+            v.p.y = v.p.y.min(crown + 0.35 * k);
         }
     }
 }

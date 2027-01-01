@@ -4,7 +4,8 @@ use crate::conv;
 use crate::play::stack_dict;
 use crate::world::BloomWorld;
 use bloom_core::civ::history::Kind as Size;
-use bloom_core::body::hair::{Back, Beard, Fringe, HairStyle};
+use bloom_core::body::folk::locks::STYLES;
+use bloom_core::body::hair::{Beard, HairStyle};
 use bloom_core::body::guise::Guise;
 use bloom_core::life::hands::Aim;
 use bloom_core::life::item::{self, *};
@@ -16,9 +17,15 @@ use bloom_core::world::chunk::Reader;
 use glam::Vec3;
 use godot::prelude::*;
 
-const BACKS: [Back; 14] = [Back::Bald, Back::Shaved, Back::Mohawk, Back::Short, Back::Pixie, Back::Curly, Back::Bob, Back::Topknot, Back::Bun, Back::Ponytail, Back::HighTail, Back::Twin, Back::Braid, Back::Long];
-const FRINGES: [Fringe; 6] = [Fringe::None, Fringe::Wispy, Fringe::Swept, Fringe::Blunt, Fringe::Curtain, Fringe::Spiky];
-const BEARDS: [Beard; 6] = [Beard::None, Beard::Stubble, Beard::Moustache, Beard::Goatee, Beard::Full, Beard::Long];
+const BEARDS: [Beard; 10] = [Beard::None, Beard::Stubble, Beard::Moustache, Beard::Goatee, Beard::Chops, Beard::Short, Beard::Full, Beard::Forked, Beard::Braided, Beard::Long];
+
+/// Which way round the wheel a colour is, 0..1.
+fn hue(c: bloom_core::color::Rgb) -> f32 {
+    let (r, g, b) = (c.0 as f32, c.1 as f32, c.2 as f32);
+    let (hi, lo) = (r.max(g).max(b), r.min(g).min(b));
+    let d = (hi - lo).max(1.0);
+    (if hi == r { (g - b) / d } else if hi == g { 2.0 + (b - r) / d } else { 4.0 + (r - g) / d } / 6.0).rem_euclid(1.0)
+}
 
 fn place_of(l: Vector2i) -> (u16, u16) {
     (l.x as u16, l.y as u16)
@@ -120,6 +127,7 @@ impl BloomWorld {
         });
         self.clock.hold = hold;
         self.works.goes_easy(f("works", 1.0) < 0.75);
+        self.strewn.shown = f("gore", 1.0) > 0.5;
         if let Some(s) = &mut self.sky {
             s.set("bright_night", &(f("bright", 0.0) > 0.5).to_variant());
         }
@@ -157,9 +165,10 @@ impl BloomWorld {
     fn player_yaw(&self) -> f32 {
         self.stage(|st| st.soc.p(PLAYER).yaw).unwrap_or(0.0)
     }
+    /// Where one stands; or, looking out of somebody else, where they do.
     #[func]
     fn player_spot(&self) -> Vector3 {
-        conv::v3(self.play.pos)
+        conv::v3(self.seen_from().map_or(self.play.pos, |v| v.pos))
     }
     /// Take up the player's life where it was left.
     #[func]
@@ -245,7 +254,7 @@ impl BloomWorld {
             }
             let (x, z) = (self.play.pos.x as i32, self.play.pos.z as i32);
             let away = s.land.town_at(x, z).is_none();
-            if let Some(p) = s.land.history.living().filter(|p| away && !matches!(p.kind, Size::Outpost | Size::Works)).min_by_key(|p| ((p.x - x) as i64).pow(2) + ((p.z - z) as i64).pow(2)) {
+            if let Some(p) = s.land.history.living().filter(|p| away && !matches!(p.kind, Size::Outpost | Size::Works | Size::Nest)).min_by_key(|p| ((p.x - x) as i64).pow(2) + ((p.z - z) as i64).pow(2)) {
                 add("pin", [p.x as f32, 0.0, p.z as f32], Color::from_rgb(1.0, 1.0, 1.0), &p.name);
             }
             v
@@ -320,7 +329,7 @@ impl BloomWorld {
         let night = !(5.5..20.0).contains(&h);
         let warm = l.temp > 9.0 && l.rain < 0.05;
         let crowd = self.cast.as_ref().map_or(0, |c| c.near(self.play.pos, 11.0).count()) as f32;
-        let works = self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].kind == Size::Works)).unwrap_or(false);
+        let works = self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].kind.theirs())).unwrap_or(false);
         let deep = open < 0.05 && p.y < 58.0;
         // a house that is taken to be alive has noises of its own (`mill_noise.gd`), and one hears it two streets away
         let mill = self.mill_near(p, open);
@@ -380,7 +389,7 @@ impl BloomWorld {
             && self.sim.as_ref().and_then(|s| s.stage.try_lock()).is_none_or(|st| {
                 l.towns[t as usize].lots.iter().enumerate().any(|(i, q)| bloom_core::life::hours::merry(q.order.works_as()) && (q.entry[0] - x).pow(2) + (q.entry[2] - z).pow(2) < 40 * 40 && st.soc.keeps_open((t, i as u16), st.soc.clock.t))
             });
-        if p.kind == Size::Works { "8".into() } else if lit || gathering || (17.0..19.5).contains(&h) || (7.0..8.5).contains(&h) { GString::from(&format!("{}", p.culture)) } else { GString::new() }
+        if p.kind.theirs() { "8".into() } else if lit || gathering || (17.0..19.5).contains(&h) || (7.0..8.5).contains(&h) { GString::from(&format!("{}", p.culture)) } else { GString::new() }
     }
 
     // ------------------------------------------------------------- money
@@ -451,14 +460,18 @@ impl BloomWorld {
     #[func]
     fn grooming(&self) -> VarDictionary {
         self.stage(|st| {
+            let clock = st.soc.clock;
+            let worn = st.me().look(&clock).hair;
             let p = st.soc.p(PLAYER);
             let at = |i: usize, n: usize| i as f32 / (n - 1) as f32;
+            // (as it is worn now, whether anybody ever said so or not)
+            let style = (worn.style as usize).clamp(1, STYLES.len()) - 1;
             let mut d = vdict! {
-                "style" => at(BACKS.iter().position(|b| *b == p.hair.back).unwrap_or(0), BACKS.len()), "length" => p.hair.len, "volume" => p.hair.volume,
-                "fringe" => at(FRINGES.iter().position(|b| *b == p.hair.fringe).unwrap_or(0), FRINGES.len()), "part" => p.hair.part * 0.5 + 0.5, "makeup" => p.makeup,
+                "style" => at(style, STYLES.len()), "named" => STYLES[style].name.replace('_', " ").as_str(), "length" => p.hair.len, "volume" => p.hair.volume,
+                "dye" => p.hair.dye.map_or(0.0, |c| 0.04 + 0.96 * hue(c)), "part" => p.hair.part * 0.5 + 0.5, "makeup" => p.makeup,
             };
             if p.male {
-                d.set("beard", at(BEARDS.iter().position(|b| *b == p.hair.beard).unwrap_or(0), BEARDS.len()));
+                d.set("beard", at(BEARDS.iter().position(|b| *b == worn.beard).unwrap_or(0), BEARDS.len()));
             }
             d
         })
@@ -472,9 +485,9 @@ impl BloomWorld {
             let v = v.clamp(0.0, 1.0);
             let ix = |n: usize| ((v * (n - 1) as f32).round() as usize).min(n - 1);
             match what.to_string().as_str() {
-                "style" => p.hair.back = BACKS[ix(BACKS.len())],
-                "fringe" => p.hair.fringe = FRINGES[ix(FRINGES.len())],
-                "beard" => p.hair.beard = BEARDS[ix(BEARDS.len())],
+                "style" => { let own = p.look(&clock).hair; (p.hair.style, p.hair.beard, p.hair.dye) = (ix(STYLES.len()) as u8 + 1, own.beard, own.dye); }
+                "beard" => { let own = p.look(&clock).hair; (p.hair.style, p.hair.beard, p.hair.dye) = (own.style, BEARDS[ix(BEARDS.len())], own.dye); }
+                "dye" => { let own = p.look(&clock).hair; (p.hair.style, p.hair.beard) = (own.style, own.beard); p.hair.dye = (v > 0.03).then(|| bloom_core::color::Rgb::hsv((v - 0.04).max(0.0) / 0.96, 0.62, 0.78)); }
                 "length" => p.hair.len = v,
                 "volume" => p.hair.volume = v,
                 "part" => p.hair.part = v * 2.0 - 1.0,

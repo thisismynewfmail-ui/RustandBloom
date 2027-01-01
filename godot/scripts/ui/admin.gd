@@ -18,6 +18,7 @@ const TOOLS := [
 	["items", "box", "Furniture and things", "Things", "Press where it should stand. R turns it."],
 	["arms", "pistol", "Weapons", "Weapons", "Press the ground to lay it there, or somebody to choose them."],
 	["droids", "droid", "Androids", "Androids", "Press the ground to set one down, or somebody to choose them."],
+	["cuckoos", "cuckoo", "Cuckoos and nests", "Cuckoos", "Press the ground to set one of them down, or somebody to choose them."],
 	["erase", "bin", "Take away", "", "Press what should go."],
 ]
 const FOLK := ["Hearth", "Crown", "Metro", "Kuro", "Grau", "Yuki", "Deep", "Salt", "Ossu"]
@@ -53,7 +54,7 @@ const EVENTS := [
 	["Everybody is afraid", "uneasy", "fear"], ["Everybody goes hungry", "food", "hunger"], ["Everybody has what they need", "comfort", "plenty"],
 ]
 ## Tools with which whoever is chosen stays on the page.
-const WITH_THEM := ["look", "hand", "pose", "rope", "people", "droids"]
+const WITH_THEM := ["look", "hand", "pose", "rope", "people", "droids", "cuckoos"]
 const BAR := 118.0  # how far down the toolbar reaches
 const LEFT := 86.0  # and how far in the tools
 
@@ -99,9 +100,11 @@ var age_text := ""
 var weather := 0
 var sky := {"cloud": 0.3, "rain": 0.0, "wind": 4.0, "temp": 14.0, "fog": 0.0, "snow": 0.0}
 
-var leaf := 0  # how somebody is, or what they wear
+var leaf := 0  # how somebody is, what they wear, what they are made of, what goes on in there
+var mind := {}  # how it stands with whoever is chosen and the language model (`true_llm_of`)
 var bench := ArmsBench.new()  # the tool for weapons
 var droids := DroidBench.new()  # and the one for those who were made
+var brood := CuckooBench.new()  # and the one for those who came from somewhere else
 
 var _ghost := MeshInstance3D.new()
 var _from = null
@@ -143,6 +146,7 @@ func begin(o: Dictionary) -> void:
 	tool = o.get("tool", tool)
 	bench.begin(self)
 	droids.begin(self)
+	brood.begin(self)
 	if o.get("id", 0) > 0:
 		_choose(o["id"])
 	_run(run)
@@ -224,6 +228,9 @@ func _process(dt: float) -> void:
 			var w: Dictionary = world.person(chosen)
 			if not w.is_empty():
 				who = w
+				var m: Dictionary = world.true_llm_of(chosen)
+				if not m.is_empty():
+					mind = m
 			bench.think()
 			droids.look()
 	if held_id > 0:
@@ -273,7 +280,7 @@ func _show_ghost() -> void:
 			_ghost.visible = true
 			_ghost.scale = (hi - lo) + Vector3.ONE * 0.02
 			_ghost.global_position = (lo + hi) * 0.5
-		"people", "items", "beasts", "arms", "droids":
+		"people", "items", "beasts", "arms", "droids", "cuckoos":
 			_ghost.visible = true
 			_ghost.scale = {"people": Vector3(0.5, 1.7, 0.5), "arms": Vector3(0.9, 0.12, 0.9), "droids": Vector3(0.6, 1.65, 0.6)}.get(tool, Vector3(0.4, 0.4, 0.4))
 			_ghost.global_position = p + Vector3(0, _ghost.scale.y * 0.5, 0)
@@ -382,6 +389,11 @@ func _press() -> void:
 				_choose(_aim["id"])
 			else:
 				droids.set_down(world.settle(_point()))
+		"cuckoos":
+			if kind == "person":
+				_choose(_aim["id"])
+			else:
+				brood.set_down(world.settle(_point()))
 		"erase":
 			world.erase()
 
@@ -405,6 +417,7 @@ func _release() -> void:
 func _choose(id: int) -> void:
 	chosen = id
 	who = world.person(id)
+	mind = world.true_llm_of(id)
 	age_text = "%d" % int(who.get("age", 0.0))
 	bench.think()
 	droids.look()
@@ -762,7 +775,7 @@ func _cultures(at: Vector2, w: float) -> float:
 func _panel(r: Rect2) -> void:
 	if tool in ["look", "hand", "erase"]:
 		return
-	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 640.0, "blocks": 640.0, "items": 640.0, "arms": 560.0, "droids": 640.0, "sky": 396.0}[tool]
+	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 640.0, "blocks": 640.0, "items": 640.0, "arms": 560.0, "droids": 640.0, "cuckoos": 640.0, "sky": 396.0}[tool]
 	r.size.y = minf(h, size.y - r.position.y - 124.0)
 	_side = r.end.x
 	var name := "Weather"
@@ -859,6 +872,8 @@ func _panel(r: Rect2) -> void:
 			bench.paint(q)
 		"droids":
 			droids.paint(q)
+		"cuckoos":
+			brood.paint(q)
 		"sky":
 			var k := 0
 			for n: Array in [["cloud", "cloudy", "Cloud", 0.0, 1.2, "%.2f"], ["rain", "rain", "Rain", 0.0, 1.0, "%.2f"], ["wind", "windy", "Wind", 0.0, 26.0, "%.0f m/s"], ["temp", "warmth", "Warmth", -20.0, 38.0, "%.0f°C"], ["fog", "foggy", "Fog", 0.0, 1.0, "%.2f"], ["snow", "snowing", "Snow", 0.0, 1.0, "%.2f"]]:
@@ -896,16 +911,31 @@ func _inspect(r: Rect2) -> void:
 	UI.lit(self, c.position + Vector2(12, 26), who["name"], 20, UI.GLOW, "label", 0, w - 24)
 	para(c.position + Vector2(12, 27), "%s. %s." % [sentence(who["role"]), sentence(who["status"])], w - 24, 14, UI.TEXT, 2)
 	y += 78
+	y += _mind_of_their_own(x, y, w)
+	var made: bool = who["droid"]
+	# (nobody chooses clothes for a child from up here)
+	var pages := [["How it is" if made else "How they are", "anatomy", 0]]
 	if who["adult"]:
-		# (nobody chooses clothes for a child from up here)
-		var made: bool = who["droid"]
-		tabs("whom", Rect2(x, y, w, 32), [["How they are", "anatomy"], ["What they wear", "suit"]] if not made else [["How it is", "anatomy"], ["Wears", "suit"], ["Parts", "part"]], mini(leaf, 2 if made else 1), func(i): leaf = i)
-		y += 40
-		if leaf == 1:
+		pages.append(["Wears" if made else "Wear", "suit", 1])
+	if made:
+		pages.append(["Parts", "part", 2])
+	pages.append(["Mind", "cog", 3])
+	var at := 0
+	for i in pages.size():
+		if pages[i][2] == leaf:
+			at = i
+	# (four of them have no room for a picture each)
+	tabs("whom", Rect2(x, y, w, 32), pages.map(func(p): return p.slice(0, 2 if pages.size() < 4 else 1)), at, func(i): leaf = pages[i][2])
+	y += 40
+	match int(pages[at][2]):
+		1:
 			_wardrobe(Rect2(x, y, w, q.end.y - y))
 			return
-		if leaf == 2 and made:
+		2:
 			droids.chosen(Rect2(x, y, w, q.end.y - y))
+			return
+		3:
+			_what_goes_on_in_there(Rect2(x, y, w, q.end.y - y))
 			return
 	if who["droid"]:
 		# (it was grown the day it was made, and there is no more to be typed about that)
@@ -921,7 +951,10 @@ func _inspect(r: Rect2) -> void:
 	button("look", Rect2(x + 194, y, w - 194, 32), "Look into them", func(): var i := chosen; game.open("person", {"id": i, "above": true}), {"emblem": "lens", "size": 15})
 	y += 38
 	var posed: bool = world.is_posed(chosen)
-	button("wake", Rect2(x, y, w, 32), "Give them back their mind" if posed else "They are themselves", func(): world.waken(chosen), {"icon": "mind", "off": not posed, "tone": "amber", "size": 15})
+	var half_ := (w - 6.0) * 0.5
+	button("wake", Rect2(x, y, half_, 32), "Give them back their mind" if posed else "They are themselves", func(): world.waken(chosen), {"icon": "mind", "off": not posed, "tone": "amber", "size": 14})
+	# (whoever they have no use for they do not fetch, and it says why)
+	brood.fetching(Rect2(x + half_ + 6.0, y, half_, 32))
 	y += 38
 	# side by side: what may happen to this one
 	var fate: Dictionary = who["fate"]
@@ -954,6 +987,61 @@ func _inspect(r: Rect2) -> void:
 		var p := Vector2(x + (i % 2) * (half + 4), y + (i / 2) * 25 - 5)
 		UI.text(self, p + Vector2(1, 18), UI.titled(moods[i]["name"]), 14, UI.TEXT)
 		slider("m%d" % i, Rect2(p + Vector2(66, 0), Vector2(half - 80, 26)), moods[i]["v"], 0.0, 1.0, _need.bind(moods[i]["name"]))
+
+
+## Whether a language model is this one's mind, and no one else's; and the way in behind their eyes. Returns how much room that took.
+func _mind_of_their_own(x: float, y: float, w: float) -> float:
+	var on: bool = mind.get("on", false)
+	var no: String = mind.get("not", "")
+	var half := (w - 6.0) * 0.5
+	button("llm", Rect2(x, y, half, 36), "True LLM Mode", _think_for_them, {
+		"on": on, "emblem": "cog", "size": 16, "off": no != "" and not on,
+		"tip": no if no != "" and not on else ("A model is their mind: it decides, plans, remembers and speaks for them. Press to give them back their own wits. Nothing is forgotten" if on else "For this one alone: a language model becomes their mind, and decides, plans, remembers and speaks for them. They get a folder in agent_npcs. It is off for everybody to begin with")})
+	button("eyes", Rect2(x + half + 6.0, y, half, 36), "Background / idle", func(): game.look_out_of(chosen), {
+		"icon": "eye", "size": 16, "off": not who["alive"],
+		"tip": "See the world out of their eyes, wherever they go, for as long as you like. %s shows what goes on in there, %s brings you back" % [Prefs.hint("mind"), Prefs.hint("admin")]})
+	var s := MindCard.state(mind, who["status"]) if not mind.is_empty() else ""
+	var busy: bool = on and mind.get("asks", "") != ""
+	draw_circle(Vector2(x + 7.0, y + 49.0), 4.0, UI.GLOW if on and mind.get("up", false) else (UI.AMBER if on else UI.FAINT))
+	if busy:
+		draw_circle(Vector2(x + 7.0, y + 49.0), 7.0, Color(UI.CYAN, 0.25 + 0.2 * sin(age * 7.0)))
+	UI.text(self, Vector2(x + 18, y + 54), s, 14, UI.CYAN if busy else (UI.TEXT if on else UI.DIM), "text", 0, w - 18.0)
+	return 64.0
+
+
+func _think_for_them() -> void:
+	var r: Dictionary = world.true_llm(chosen, not mind.get("on", false))
+	game.hud.toast(r["text"], "word" if r["ok"] else "warn", "cog")
+	if r["ok"] and not mind.get("on", false):
+		leaf = 3
+	mind = world.true_llm_of(chosen)
+
+
+## Who they say they are, what they want, how far they have got with it; and what it has taken so far.
+func _what_goes_on_in_there(r: Rect2) -> void:
+	var x := r.position.x
+	var y := r.position.y
+	var w := r.size.x
+	if not mind.get("kept", false):
+		UI.emblem(self, Vector2(x + 14, y + 16), "cog", 24.0)
+		var down := para(Vector2(x + 36, y), "%s has never had a model for a mind. In True LLM Mode it decides what they do, plans over days, thinks twice, remembers in words, hires, buys and sells, writes and speaks for them, out of everything the world knows of them: what they are like, what they need, whom they love and what has been done to them. Whoever has it answers to what happens, whether you are there or not." % who["given"], w - 40.0, 15, UI.TEXT)
+		para(Vector2(x + 36, y + down + 14.0), "Switched off again they go on by their own wits, and keep what they remember. The model is the one in Settings, under Model%s." % ("" if mind.get("up", false) or mind.is_empty() else "; nobody has been heard from there yet"), w - 40.0, 15, UI.DIM)
+		return
+	if mind["story"] != "":
+		y += UI.heading(self, Vector2(x, y), "As they would tell it", w)
+		y += MindCard.para(self, Vector2(x, y - 4.0), mind["story"], w, 14, UI.TEXT, 6) + 6.0
+	y += UI.heading(self, Vector2(x, y), "What they are after", w)
+	MindCard.aims(self, Rect2(x, y - 4.0, w, r.end.y - y - 66.0), mind["aims"], mind["words"], age)
+	y = r.end.y - 58.0
+	UI.hair(self, Rect2(x, y, w, 1.0), UI.FAINT)
+	var v := [["memories", mind["memories"]], ["lines of talk", mind["lines"]], ["thoughts", mind["thoughts"]], ["steps done", mind["done"]], ["for nothing", mind["failed"]], ["held back", mind["better"]]]
+	for i in v.size():
+		var p := Vector2(x + (i % 3) * w / 3.0, y + 17.0 + (i / 3) * 17.0)
+		UI.text(self, p, "%d" % v[i][1], 14, UI.GLOW, "label")
+		UI.text(self, p + Vector2(UI.width("%d" % v[i][1], 14, "label") + 5.0, 0), v[i][0], 13, UI.DIM, "text", 0, w / 3.0 - 34.0)
+	UI.text(self, Vector2(x, y + 53.0), "agent_npcs / %s" % mind["folder"] if mind["folder"] != "" else "Their folder comes with the first saving.", 12, UI.DIM, "mono", 0, w - 74.0)
+	if mind["folder"] != "":
+		button("folder", Rect2(x + w - 70.0, y + 37.0, 70, 22), "Open", func(): OS.shell_open(ProjectSettings.globalize_path("%s/%s" % [Worlds.MINDS, mind["folder"]])), {"size": 12, "tone": "metal", "tip": "Show their folder"})
 
 
 ## What they have on, to be taken off and put on again, and the skins they could wear instead.

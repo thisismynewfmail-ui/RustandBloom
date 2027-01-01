@@ -4,7 +4,9 @@ A first-person immersive sim for adults, set in a world that was planted. Nine p
 different times share one map, with six centuries of history behind them. Everybody in it
 lives a whole life whether you are watching or not. Something is farming them.
 
-**18+.** Horror, violence and gore.
+A first-person medically accurate 18+ adult voxel world sim where every person is simulated: body, nervous system, genome, mind, relationships, job, home and history. Towns are born, trade, build and grow on their own — near you in full detail, far away in background processes — in a dark, mechanical world with centuries of generated history and realistic biological and social topics and explicit mechanics. **For adults (18+).** The people in the world live, feel and remember, and it contains violence, injury and death; captivity and restraint; and psychological distress. It is for adults, and adult content - including sexual content - is part of it.
+
+**18+.** Horror, erotic scenarios, sexualized androids, violence and gore.
 
 ![A town at dusk](docs/img/town.jpg)
 
@@ -124,6 +126,8 @@ for everybody:
 * **God Mode**: they are hurt like anybody and mend a point a second, never fall below one, and never faint.
 * **Paused**: their meters stand still. Nothing else about them changes, and they do not know.
 * **No hunger**: food and water stop running down, and nothing else does.
+
+Above those are two keys that need a language model, or do more with one: **True LLM Mode** and **Background / idle**. They are described [below](#one-persons-whole-mind).
 
 ![The overseer's view, with the roof off the tavern](docs/img/overseer.jpg)
 
@@ -249,6 +253,33 @@ raises a hand, and who came back to switch them on again. Yours can be sent for 
 words, and without one through what the talk window offers. What it is for pulls at it all the while; a librarian who has
 walked out of the library with you will want to go back, unless you give it reason not to.
 
+**And there are nests.** On the map each has a horned head for a sign, from the first day; one has to have walked there before one can travel
+there. Something from somewhere else has come down just out of sight of a town, and what it is here for is people. Its cuckoos go out at night and
+look where there is light; they lie beside the road; and some of them take a man's face off a wall, that belongs to somebody who lives far
+away, and come to town to look for work. They are good listeners. They take women, never a child, and nobody who is expecting one.
+
+![The yard of a nest: somebody has just come out of the craft, and is led to a cage](docs/img/nest_yard.jpg)
+
+Over the ground there is a yard with cages, and a head as high as a house; one goes in by the mouth. Under it there are a hall, ten bays, lofts, a
+stoke and combs, and everything in there goes by those it has. They are weighed, everything they have with them is put by in a coffer, they hang on a
+rail that goes round through all of it, and seventeen machines make something of them: warm bricks, balls, doors, pillars, lamps, a choir that counts,
+a line that crystals grow on, bellows, wheels. Others go about under a helmet and carry what is wanted, and say they are sorry to whoever they have to
+pass. One of them is the heart, and all of it beats with hers.
+
+When they have done with the day they go up into the lofts. There they have a gallery, display stands like the one in your own bag with somebody over each of them, every
+one set as somebody there likes it (and you can turn the dials of those as well); and across from it a ring in the floor, where they roll somebody who has been
+closed into a ball from one to the other.
+
+![Their gallery, up in one of the lofts](docs/img/nest_gallery.jpg)
+
+![The hall of a nest, and what they look up at](docs/img/nest_hall.jpg)
+
+None of them is lost. Each has a name, somebody at home who puts up bills with it, and a way back: one can walk in there on tiptoe, undo what has hold of
+her, send her backwards through the machine that takes all of it off again, and bring her up the stairs. If one is caught one gets to see the
+cages from the inside. And whoever comes home again knows what to look for: no breath in the cold, a face that does not blink, a dog that goes round him.
+
+![Somebody carries what the helmet wants carried](docs/img/nest_bay.jpg)
+
 ## What they do by themselves
 
 None of this is scripted. Each is something people sense, remember or feel, weighed with the rest:
@@ -288,10 +319,26 @@ and point it at any server that speaks the OpenAI chat protocol. It starts out s
 template from the server if it offers them.
 
 * *Let a language model speak for people*: conversations, letters, books, what stands over a shop's door.
-* *True LLM Mode*: it also decides what they do.
+* *Ask it before things are decided*: councils, companies, grudges, and names for new villages.
 * *Language model writes the lore* (on the New world page): it adds to the world's history.
 
 Nobody waits for the model. Until it answers, people fall back on their own words.
+
+### One person's whole mind
+
+Press **F6**, choose anybody, person or android, and press **True LLM Mode**. From then on the model is *that one's* mind, and nobody else's: it decides what they do, lays plans over days and
+carries them out, thinks twice about what cannot be taken back, keeps promises or breaks them, remembers, dreams, talks things over, hires somebody for what they cannot do themselves, on the board
+or over the net, buys, and sells, androids with their papers too. It does so out of everything the game knows of them: what they are like, what they need, whom they love, what has been done to
+them, and what they promised you. It is off for everybody to begin with, and can be on for as many as your server has patience for.
+
+**Background / idle**, beside it, puts you behind their eyes, for a minute or all night. You see what they see, wherever they go or are taken, while your own body stands where you left it. **L** opens
+the glass: needs, feelings, what they wear, hold and carry; what they think, plan and remember; whom they see and what they make of them; the way they mean to go; and every word that was said, by them or near
+them. **F6** brings you back.
+
+![Behind an android's eyes, with the glass open](docs/img/eyes.jpg)
+
+What they remember stays theirs when it is switched off, and is there when it is switched on again. Everybody who has had it on has a folder in `agent_npcs`, beside your worlds, with their memories, every word and
+every thought in plain text, and a `config.json` you may change.
 
 ## Your own skins
 
@@ -325,5 +372,5 @@ recipe for every kind of thing you might add, and the rules that keep saved worl
 
 The latest changes were built and tested on a machine without a graphics card: how fast they
 run on a real one is not known, and the Windows library was compiled but not started. The
-language model features were tested against a stand-in server, not a real model. There is no
+language model features, True LLM Mode among them, were tested against a stand-in server that answers well, badly or not at all, and not against a real model. There is no
 ready-made library for Macs; `tools/build.sh` should make one, but nobody has tried.

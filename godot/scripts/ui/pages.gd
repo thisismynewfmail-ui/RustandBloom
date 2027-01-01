@@ -599,7 +599,7 @@ func _send() -> void:
 # ------------------------------------------------------------- work on the board
 
 const JOBS := [["fetch", "Bring something", "an item"], ["letter", "Carry a letter", "to whom"], ["hunt", "Kill a beast", "wolf, fox, bear..."], ["rescue", "Bring somebody home", "whom they took"], ["scout", "Look at the country", ""], ["favour", "Anything else", "in a few words"]]
-const PINS := {"fetch": "gift", "letter": "letter", "hunt": "paw", "rescue": "cuffs", "scout": "atlas", "work": "toolbox", "favour": "palm"}
+const PINS := {"fetch": "gift", "letter": "letter", "hunt": "paw", "rescue": "cuffs", "scout": "atlas", "work": "toolbox", "favour": "palm", "sale": "coin"}
 
 
 func _board() -> void:

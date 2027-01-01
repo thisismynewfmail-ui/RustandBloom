@@ -181,3 +181,5 @@ brolly
 hand lantern
 lodestar
 valuer
+lode
+living cord

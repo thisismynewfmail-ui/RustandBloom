@@ -242,6 +242,11 @@ pub struct Society {
     /// everything anyone is asking for, in every town
     pub notices: Vec<super::board::Notice>,
     pub next_notice: u32,
+    /// what of it is over, since somebody last listened; and when it was last looked at what is waited on (`adverts`)
+    pub settled: Vec<super::adverts::Settled>,
+    /// letters that have come: when, from whom, to whom, and all that stood in them (`llm::agent`)
+    pub post_in: Vec<(f64, Id, Id, String)>,
+    pub(super) browsed: i64,
     /// what the player has put down, by kind
     pub kills: FxHashMap<u8, u32>,
     /// what the lord of the place wants of the player, and since when
@@ -289,6 +294,20 @@ pub struct Society {
     pub done: FxHashMap<Id, super::duty::Tally>,
     /// those of them whom the watch has in a cell (`custody`), and those whom it has let go this minute, for whoever can see them
     pub custody: Vec<super::custody::Custody>,
+    /// display stands: how each is set, and whom it has (`stand`)
+    pub stands: Vec<super::stand::Standing>,
+    /// what the cuckoos have grown, and what goes on in it; and the one the player is in, or beside
+    pub nests: Vec<super::nest::Nest>,
+    pub nest_seen: Option<u16>,
+    /// those from the nests take no notice of the player: somebody only wants to look (F6). It is not kept with the rest
+    pub lets_you_be: bool,
+    /// the same, because the player is in creative mode: said anew at every step, and asked together with that (`nest::unseen`)
+    pub creative: bool,
+    /// whom a light has just come down on, since the stage last looked
+    pub(super) gone_up: Vec<Id>,
+    /// whose face is another one now; and who has been undone in a nest because somebody wanted her out
+    pub(super) faces_changed: Vec<Id>,
+    pub(super) undone: Vec<(u16, Id)>,
     pub(super) let_go: Vec<Id>,
     /// a page for everything that has been made out of somebody, by the number on it, and the last number that was given (`wrought`)
     pub wrought: std::collections::BTreeMap<u32, super::wrought::Wrought>,
@@ -461,6 +480,9 @@ impl Society {
             strains: vec![],
             notices: vec![],
             next_notice: 0,
+            settled: vec![],
+            post_in: vec![],
+            browsed: 0,
             kills: Default::default(),
             laid: vec![],
             opened: vec![],
@@ -521,6 +543,14 @@ impl Society {
             works: Default::default(),
             done: FxHashMap::default(),
             custody: vec![],
+            stands: vec![],
+            nests: vec![],
+            nest_seen: None,
+            lets_you_be: false,
+            creative: false,
+            gone_up: vec![],
+            faces_changed: vec![],
+            undone: vec![],
             let_go: vec![],
             wrought: Default::default(),
             next_wrought: 0,
@@ -768,9 +798,11 @@ impl Society {
         self.carters();
         self.roll_on();
         self.postman();
+        self.readers();
         self.the_two_houses();
         self.the_copyists();
         self.the_mills();
+        self.the_nests_go_on(t);
     }
 
     /// The council of a place is to sit next.
@@ -778,8 +810,8 @@ impl Society {
         self.moot.push_front(ti);
     }
 
-    /// Look in on them again at such a time.
-    pub(super) fn expect(&mut self, id: Id, at: f64) {
+    /// Look in on them again at such a time. (Whoever changes how long an errand goes on has to say so here, or nobody ever asks what they do next.)
+    pub(crate) fn expect(&mut self, id: Id, at: f64) {
         self.queue.push(Reverse((ticks(at), id)));
     }
 
@@ -788,6 +820,11 @@ impl Society {
         if self.live.remove(&id) && self.people[id as usize].alive() {
             if self.people[id as usize].put() {
                 // it is where it was left, and nobody has taken it anywhere because they stopped looking
+                self.drop_errand(id);
+                self.next(id);
+                return;
+            }
+            if self.people[id as usize].fast.is_some() {
                 self.drop_errand(id);
                 self.next(id);
                 return;
@@ -821,6 +858,10 @@ impl Society {
     /// Where someone out of sight is just now.
     pub fn whereabouts(&self, id: Id) -> [f32; 3] {
         let p = &self.people[id as usize];
+        if let Some((at, _)) = p.fast.and_then(|b| self.held_at(b)) {
+            // (something has hold of them, and they are where that is)
+            return at;
+        }
         if let Some(w) = p.droid.as_ref().and_then(|d| d.berth.bearer()).filter(|w| *w != id && (*w as usize) < self.people.len() && !self.p(*w).prone()) {
             // (in somebody's hands, or in their bag: wherever they are)
             return self.whereabouts(w);
@@ -838,6 +879,10 @@ impl Society {
             return at.into();
         }
         let Some(e) = &self.errands[id as usize] else { return p.at };
+        if p.cuckoo.is_some() && !self.live.contains(&id) {
+            // (in their own house they go by the stairs, whether anybody looks or not)
+            if let Some(at) = self.about_the_nest(id, e) { return at; }
+        }
         if self.live.contains(&id) || e.arrive <= e.set_out {
             return p.at;
         }
@@ -892,8 +937,15 @@ impl Society {
     pub fn next(&mut self, id: Id) {
         let i = id as usize;
         self.tell_town(id);
+        if self.stays_fast(id) {
+            return;
+        }
+        if self.people[i].cuckoo.is_some() && (self.goes_about_it(id) || self.is_out_there(id)) {
+            // (one of those who live in a nest, and is at home, or out for somebody: `nest::duty`, `nest::sortie`)
+            return;
+        }
         if self.people[i].role == Role::Stock {
-            self.first(id);
+            if !self.looks_for_the_way_out(id) { self.first(id); }
             return;
         }
         if self.stays_put(id) || self.goes_by_it(id) {
@@ -2232,7 +2284,7 @@ impl Society {
         }
         let p = self.p_mut(who);
         match m.act {
-            Deed::Machine | Deed::Vanished => {
+            Deed::Machine | Deed::Vanished | Deed::Snatched | Deed::Unmasked => {
                 p.mood.fear = (p.mood.fear + 0.35 * m.sure).min(1.0);
                 p.need.safety = (p.need.safety - 0.15 * m.sure).max(0.0);
             }
@@ -2323,6 +2375,11 @@ impl Society {
             // (whoever was made is weighed, and let fall: `beheld`)
             Deed::Machine if m.note == super::beheld::LET_FALL => format!("a machine picked {y} up in {place}, and weighed {0}, and let {0} fall", if who != 0 && who == m.to { me } else { self.p(m.to).spoken_of()[1] }),
             Deed::Machine => format!("the machines came to {place} and took {b}"),
+            // (nobody knows what to call them. Whoever it was that had her by the hand had a name, and it was not his)
+            Deed::Snatched if m.by == 0 || self.p(m.by).bare_faced() => format!("something came to {place} in the night and took {y} away"),
+            Deed::Snatched => format!("a stranger took {y} by the hand in {place}, and what went off with {} over the hill was no man", if who != 0 && who == m.to { me } else { self.p(m.to).spoken_of()[1] }),
+            Deed::Watched => format!("something was out behind the last houses of {place} in the dark, and looked in{}", if m.note.is_empty() { String::new() } else { format!(": {}", m.note) }),
+            Deed::Unmasked => format!("there was one among them in {place} with somebody else's face on"),
             Deed::Beast if m.to == 0 => format!("there is {} about near {place}", super::item::some(1, &m.note)),
             Deed::Beast => format!("{} was set upon by {} near {place}", one(m.to, i), super::item::some(1, &m.note)),
             Deed::Stole if !m.note.is_empty() && super::whose::gone_off(m, &x, &y, place).is_some() => super::whose::gone_off(m, &x, &y, place).unwrap_or_default(),
@@ -2333,6 +2390,7 @@ impl Society {
             Deed::Nightmare if !m.note.is_empty() => format!("{x} dreamt of {}", super::say::with_kind(self, who, &m.note).unwrap_or(m.note.clone())),
             Deed::Built => format!("{} has been finished in {place}", m.note),
             Deed::Seized if self.p(m.to).made() => format!("{x} held {y} captive in {place}"),
+            Deed::Crowded => format!("{x} would not leave {y} be, and in the middle of {place}"),
             Deed::Exposed => format!("{x} was seen about {place} in {}", if m.note.is_empty() { "a state" } else { &m.note }),
             Deed::Posed => format!("{x} went about {place} in somebody else's uniform"),
             Deed::Wonder => m.note.clone(),
@@ -2457,6 +2515,7 @@ impl Society {
     // ------------------------------------------------------------- the turning of days
 
     fn midnight(&mut self) {
+        for i in 0..self.nests.len() { self.it_cools_down(i, 1.0); }
         let year = self.clock.year_days() as f32;
         for t in &mut self.trail {
             *t *= 0.96;
@@ -2605,7 +2664,9 @@ impl Society {
         let p = &mut self.people[i];
         let want = (0.15 + 0.5 * ph.muscle + if hard { 0.18 } else { 0.0 } - (age - 58.0).max(0.0) * 0.008).clamp(0.05, 0.95);
         p.muscle += (want - p.muscle) * 0.04;
-        p.fat = (p.fat + (p.need.food - 0.45) * 0.004 * ph.med.metab.recip()).clamp(0.01, 0.95);
+        // (somebody who eats well puts on weight, and it stays about where it is in the family)
+        let own = 0.10 + 0.5 * ph.fat_set + (age - 35.0).clamp(0.0, 30.0) * 0.003;
+        p.fat = (p.fat + (p.need.food - 0.45) * 0.004 * ph.med.metab.recip() + (own - p.fat) * 0.012).clamp(0.01, 0.95);
         // clothes wear out
         for g in &mut p.wear.items {
             if self.rng.chance(if hard { 0.02 } else { 0.010 }) {
@@ -2678,9 +2739,10 @@ impl Society {
         let ph = k.pheno();
         k.tags = folk::persona(&ph.temper, &mut self.rng);
         k.tags.retain(|t| t != "romantic" && t != "vain");
-        k.hair = crate::body::hair::HairStyle::random(k.male, 1.0, &mut self.rng);
-        k.fat = 0.2;
-        k.muscle = 0.2;
+        // (what it does with its hair it has seen at home, and how round it is it has from both of them)
+        k.hair = crate::body::hair::HairStyle::after(&self.people[mo].hair, &self.people[fa].hair, k.male, &mut self.rng);
+        k.fat = 0.10 + 0.25 * ph.fat_set;
+        k.muscle = 0.10 + 0.20 * ph.muscle;
         k.fate = self.decree;
         k.wear = if k.elder { crate::body::wardrobe::elder(k.male, &k.family, 0.3, 0.2, &mut self.rng) } else { crate::body::wardrobe::dress(k.male, &[(folk::CULTURE_TAG[c as usize], 1.0)], 0.5, 0.2, 0.4, &mut self.rng) };
         let brothers: Vec<Id> = self.people[mo].children.clone();
@@ -3070,6 +3132,11 @@ impl Society {
     /// Out of the pens and home again.
     pub fn free(&mut self, id: Id, by: Id) {
         if self.p(id).role != Role::Stock {
+            return;
+        }
+        // (whoever a nest has is let go of by that first: it knows where she lived, and what she did there)
+        if self.nest_of(id).is_some() {
+            self.is_out_of_there(id, by);
             return;
         }
         let Some(town) = self.go_home(id) else { return };

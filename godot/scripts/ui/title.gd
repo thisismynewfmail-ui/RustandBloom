@@ -388,7 +388,7 @@ func _new() -> void:
 	button("dice", Rect2(g.end.x - 142, y, 130, 36), "Another", func(): o["seed"] = randi() % 1000000; o["name"] = BloomArt.word(o["seed"]), {"tone": "metal", "icon": "swap", "size": 15, "tip": "Another world"})
 	var half := (g.size.x - 6.0) * 0.5
 	_switch(Rect2(g.position.x + 2, g.end.y - 52 - more, half, 50), "lore", "Language model writes the lore", "Books and names, on top of the reckoning")
-	_switch(Rect2(g.position.x + 4 + half, g.end.y - 52 - more, half, 50), "mind", "True LLM Mode", "It is everyone's mind. Slow, and strange.")
+	_switch(Rect2(g.position.x + 4 + half, g.end.y - 52 - more, half, 50), "mind", "Ask it before things are decided", "Councils, companies, grudges and names")
 	if more > 0.0:
 		var ok := signal_.ends_with("listening.")
 		UI.icon(self, Vector2(x + 8, g.end.y - 16), "signal", 16, UI.GLOW if ok else UI.AMBER)

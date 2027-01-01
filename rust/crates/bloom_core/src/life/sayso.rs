@@ -877,7 +877,8 @@ impl Stage {
             }
         }
         self.soc.did_as_told(by, id);
-        self.brain.stir(id);
+        let n = crate::llm::prompt::called(&self.soc, id, by);
+        self.brain.stir(id, &format!("{n} has told you to {}.", o.told()));
         Ok(())
     }
     /// How far apart those two are, if both of them can be seen.
@@ -909,7 +910,8 @@ impl Stage {
                 self.soc.hear(w, &m, id);
             }
         }
-        self.brain.stir(by);
+        let n = self.soc.p(id).given.clone();
+        self.brain.stir(by, &format!("{n} will not {}.", o.told()));
     }
 
     // ------------------------------------------------------------- people, with their own hands

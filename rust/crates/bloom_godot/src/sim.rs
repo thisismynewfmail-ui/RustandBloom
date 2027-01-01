@@ -56,10 +56,19 @@ pub struct Out {
     pub doing: Vec<Doing>,
     pub seated: Vec<Seated>,
     pub states: Vec<(u32, f32)>,
+    /// what has come off somebody, and where it is
+    pub bits: Vec<crate::strewn::Lies>,
     /// everything there is to be seen of the scrap works that is near (`life::mill::look`)
     pub mills: Vec<Arc<Look>>,
     /// and whoever is being put together by hand, as far as they are (`life::double`)
     pub halves: Vec<Half>,
+    /// the nest that is near, if one is (`nest_show.rs`)
+    pub nest: Option<Arc<bloom_core::life::nest::look::Look>>,
+    pub aloft: Vec<bloom_core::life::nest::craft::Aloft>,
+    /// who is on a lead, and who has the other end; and who has hoses for fingers (`cords.rs`)
+    pub leads: (Vec<(Id, Id)>, Vec<Id>),
+    /// light that has hold of somebody, near by (`field.rs`)
+    pub fields: Vec<crate::field::Field>,
     /// vehicles that have moved or changed since they were last fetched, and all that are there
     pub wheels: FxHashMap<Vid, Vehicle>,
     pub yard: Vec<Vid>,
@@ -79,6 +88,8 @@ pub struct Sim {
     speed: AtomicU32,
     /// rain, cold, and what else is in the air
     pub climate: Mutex<(f32, f32, f32)>,
+    /// whom something has gone over that is no hand, where, and how fast (`cords.rs`)
+    pub touches: Mutex<Vec<(Id, bloom_core::life::med::Part, f32)>>,
     /// whose looks have been handed over, when it is stepped by hand
     sent: Mutex<FxHashMap<Id, u64>>,
 }
@@ -93,6 +104,7 @@ impl Sim {
             paused: AtomicBool::new(true),
             speed: AtomicU32::new(1f32.to_bits()),
             climate: Mutex::new((0.0, 0.3, 0.0)),
+            touches: Mutex::default(),
             sent: Mutex::default(),
         });
         let t = s.clone();
@@ -116,6 +128,8 @@ impl Sim {
                     // (somebody may look about in it all the same, and before a world is entered it stands still as well)
                     let mut st = self.stage.lock();
                     st.you.pos = self.you.lock().pos;
+                    // (or wherever they are whose eyes it is seen with)
+                    st.ride_along(0.0);
                     st.new_ground();
                 }
                 std::thread::sleep(Duration::from_millis(8));
@@ -127,6 +141,7 @@ impl Sim {
                 let mut st = self.stage.lock();
                 st.you = self.you.lock().clone();
                 (st.soc.rain, st.soc.cold, st.soc.choke) = *self.climate.lock();
+                for (id, part, force) in self.touches.lock().drain(..) { st.mail.push((id, bloom_core::life::stage::Msg::Felt(bloom_core::life::live::Felt { part, by: 0, force, t: 0.0, kind: bloom_core::life::live::Feel::Crawl }))); }
                 st.tick(STEP);
                 self.publish(&mut st, &mut sent, t0);
             }
@@ -213,6 +228,9 @@ impl Sim {
         let ride = st.ridden();
         let heads = (st.doings(), st.seated_heads(), st.how_they_stand());
         let (mills, halves) = (crate::works::looks(st), st.halves());
+        let bits = st.bits.iter().map(Into::into).collect();
+        let fields = st.stands_in_sight().iter().map(Into::into).collect();
+        let (nest, aloft, leads) = (st.nest_look(), st.aloft(), st.on_leads());
         // (a works to try things in has people of its own, whom nobody in the books knows)
         let mut v = v;
         crate::works_trial::folk(&mut v, &mut looks);
@@ -242,7 +260,9 @@ impl Sim {
         (o.kept, o.makes, o.borne, o.bears) = (kept, makes, borne, bears);
         (o.goods, o.plates, o.lamps) = (goods, plates, lamps);
         (o.doing, o.seated, o.states) = heads;
-        (o.mills, o.halves) = (mills, halves);
+        (o.mills, o.halves, o.bits) = (mills, halves, bits);
+        o.fields = fields;
+        (o.nest, o.aloft, o.leads) = (nest, aloft, leads);
         o.ms += (ms - o.ms) * 0.05;
     }
 }

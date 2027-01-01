@@ -174,9 +174,11 @@ func _draw() -> void:
 		_chores(Rect2(362, 56, 330, 44 + 18 * _v.get("chores", []).size()))
 		if not _w.is_empty():
 			_cart(Rect2(size.x - 414, 56, 400, 44 + 19 * _w["lines"].size()))
-	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] else {}
+	var own: Array = world.true_minds()
+	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] or own.any(func(v): return v["on"]) else {}
 	if not m.is_empty() and not full:
-		_model(m, Rect2(14, 336, 678, 62 + 38 * mini(m["log"].size(), 7)))
+		var more := 17 * mini(own.size(), 6) + (8 if own.size() > 0 else 0)
+		_model(m, Rect2(14, 336, 678, 62 + more + 38 * mini(m["log"].size(), 7)), own)
 		var from: float = 56.0 if _w.is_empty() else 112.0 + 19.0 * _w["lines"].size()
 		var much := 0
 		for v in m.get("asked", []):
@@ -213,11 +215,19 @@ func _cart(r: Rect2) -> void:
 
 
 ## What the language model has been asked, and what it said.
-func _model(m: Dictionary, r: Rect2) -> void:
+func _model(m: Dictionary, r: Rect2, own: Array) -> void:
 	var how := "answering" if m["up"] else "silent, trying again in %ds" % int(m["quiet"])
 	var q := _pane(r, "Language model: %s" % how, "terminal")
 	_say(q.position + Vector2(0, 13), "%d thinking, %d waiting; %dk words in, %dk out" % [m["busy"], m["queued"], m["in"] / 1300, m["out"] / 1300], 15, UI.TEXT if m["up"] else UI.AMBER)
 	var y := q.position.y + 34
+	# (whoever has it for a mind, and what they are about in there)
+	for o: Dictionary in own.slice(0, 6):
+		_say(Vector2(q.position.x, y), o["name"], 14, HI if o["on"] else UI.DIM, 0, 190)
+		_say(Vector2(q.position.x + 200, y), ("%s, %.0f s" % [MindCard.doing(o["asks"]), o["waits"]] if o["asks"] != "" else o["status"]) if o["on"] else "by their own wits", 13, UI.TEXT if o["on"] else UI.DIM, 0, q.size.x - 330)
+		_say(Vector2(q.end.x, y), "%d memories, %dk" % [o["memories"], int(o["tokens"]) / 1000], 12, UI.DIM, 2)
+		y += 17
+	if own.size() > 0:
+		y += 8
 	for l in m["log"].slice(0, 7):
 		UI.text(self, Vector2(q.position.x, y), "> %s (%.1fs)" % [l["what"], l["secs"]], 14, UI.AMBER, "mono", 0, q.size.x)
 		UI.text(self, Vector2(q.position.x + 14, y + 17), String(l["came"]).replace("\n", " "), 14, UI.TEXT, "mono", 0, q.size.x - 14)
@@ -360,7 +370,10 @@ func _plans(r: Rect2) -> void:
 	for s in _d.get("felt", []):
 		if y > q.end.y:
 			break
-		_say(Vector2(x, y), "felt a %s on the %s" % [String(s["kind"]).to_lower(), s["part"]], 14, UI.ROSE, 0, q.size.x)
+		var much := float(s.get("minds", 0.0))
+		_say(Vector2(x, y), "felt a %s" % s.get("who", "touch"), 14, UI.ROSE if much > 0.1 else UI.TEXT, 0, q.size.x - 120)
+		draw_rect(Rect2(q.end.x - 110, y - 10, 110, 10), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(q.end.x - 110, y - 10, 110 * clampf(much, 0, 1), 10), Color(UI.ROSE, 0.75))
 		y += 17
 
 

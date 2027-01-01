@@ -18,6 +18,8 @@ pub struct Signs {
     pub mouth_blood: f32,
     pub dazed: f32,
     pub dead: bool,
+    /// a face that somebody has on who was not born with it: it does not blink unless it thinks of it, and nothing comes out of its mouth when it is cold (`life::nest`)
+    pub hollow: bool,
     /// ambient brightness 0..1, sets the pupils
     pub light: f32,
     /// current going through them: over a half it has them, under that it has just let go
@@ -34,6 +36,10 @@ pub struct Signs {
     pub wince: f32,
     pub gasp: f32,
     pub stun: f32,
+    /// a jaw that somebody has broken for them
+    pub jaw: f32,
+    /// whoever thinks for them has their eyes turned away already, for shame: nobody need do it a second time
+    pub averted: bool,
 }
 
 /// Resting face plus everything pulling on it.
@@ -77,6 +83,9 @@ pub fn face(m: &Mood, s: &Signs) -> FaceState {
     f.ruined = s.ruined;
     f.nosebleed = s.nosebleed;
     f.mouth_blood = s.mouth_blood;
+    // (it hangs, whatever they feel about anything)
+    f.jaw = s.jaw;
+    if s.jaw > 0.4 { (f.open, f.smile) = (f.open.max(0.34), f.smile.min(0.0)); }
     let dilate = 0.30 + 0.45 * (1.0 - s.light) + 0.50 * fear + 0.30 * love + 0.2 * sur;
     // one blown pupil is the classic sign of a serious head injury
     f.pupil = [c(dilate + if s.dazed > 0.75 { 0.8 } else { 0.0 }), c(dilate)];

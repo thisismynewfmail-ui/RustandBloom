@@ -446,6 +446,18 @@ impl Stage {
     pub(super) fn uses(&self, q: &Prop) -> Vec<Verb> {
         let d = q.def();
         let (on, me) = (q.fill > 0.5, self.soc.p(PLAYER));
+        if super::stand::is_stand(q.kind) {
+            // (one of a nest's is let into the floor: its dials, and whoever is over it)
+            if let Some((nest, k)) = self.plate_of_theirs(q) { return if self.soc.nest(nest).is_some_and(|n| n.in_seat(super::nest::Form::Shown, k).is_some()) { vec![Verb::Adjust, Verb::LetDown] } else { vec![Verb::Adjust] } }
+            // (its dials; and then whoever is over it, or could be. Nobody pulls it away from under somebody by a slip of the finger)
+            let busy = self.soc.stand(q.id).is_some_and(|s| s.who != 0);
+            let mut v = vec![Verb::Adjust];
+            if busy { v.push(Verb::LetDown) } else {
+                if self.one_for_the_stand(q).is_some() { v.push(Verb::Exhibit) }
+                v.push(if self.whose(q) != 0 { Verb::Steal } else { Verb::Take });
+            }
+            return v;
+        }
         let mut v = match d.what {
             _ if crate::world::berths::make_of(q.kind).is_some() => self.with_somebody_in(q),
             Use::Eat(_) if q.fill > 0.0 => vec![Verb::Eat],
@@ -570,6 +582,17 @@ impl Stage {
         let say = |s: &str| Then::Say(s.to_string());
         if let Some((_, t)) = self.opens(q).filter(|o| o.0 == v) {
             return t;
+        }
+        match v {
+            Verb::Adjust => return Then::OpenStand(q.id),
+            Verb::LetDown => {
+                return match self.lets_them_down(q) { Ok(s) | Err(s) if !s.is_empty() => Then::Say(s), _ => Then::Nothing };
+            }
+            Verb::Exhibit => {
+                let Some(who) = self.one_for_the_stand(q) else { return Then::Say("There is nobody near enough to it.".into()) };
+                return match self.onto_the_stand(q, who) { Ok(()) => Then::Nothing, Err(e) => Then::Say(e) };
+            }
+            _ => {}
         }
         if matches!(d.what, Use::Dread(_)) {
             return self.dread(v, q);

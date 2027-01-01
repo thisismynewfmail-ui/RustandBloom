@@ -161,7 +161,7 @@ pub(super) fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
     let hat = shown(Slot::Hat).and_then(|g| crate::body::hair::hidden(Some(g.def().form)));
     let clad = Clad {
         chest: top.is_some_and(|c| c.hem > 6.0), hips: low.is_some() || skirt, sleeve: sleeve as u8, legs: low.map_or(0.0, |c| c.legs.max(0.0)) as u8, shoes: shown(Slot::FeetOuter).is_some_and(|g| g.def().form != Form::Sandal), gloves: shown(Slot::Hands).is_some(),
-        hat: hat.is_some_and(|h| h.1 > 0.5), face: shown(Slot::Face).is_some(), skirt,
+        hat: hat.is_some_and(|h| h.1 > 0.5), rim: shown(Slot::Hat).and_then(|g| wig::edge(g.def().form)).map_or(0.0, |e| e.0), face: shown(Slot::Face).is_some(), skirt,
         lenses: shown(Slot::Face).map_or(0, |g| match g.def().form { Form::Glasses => 1, Form::Round => 2, Form::Shades => 3, Form::Monocle => 4, _ => 0 }),
     };
     let bare = [f.head.is_none(), f.limbs[0].is_none(), f.limbs[1].is_none(), f.limbs[2].is_none(), f.limbs[3].is_none()];
@@ -188,6 +188,10 @@ pub(super) fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
         wig::dye(&mut atlas, c, w.up, w.rolled(), h.seed as u64, (5 - h.grade.min(5)) as f32);
     }
 
+    if let Some(g) = shown(Slot::Hat) {
+        wig::press(&mut b, &s, g.def().form);
+    }
+
     // ---- clothes, on whatever will take them
     let gone = |x: B| {
         let side = |s: Seat| build::descends(x, s.bone());
@@ -206,7 +210,7 @@ pub(super) fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
     }
     for slot in [Slot::Waist, Slot::Neck, Slot::Back] {
         if let Some(g) = shown(slot) {
-            build::extra(&mut b, &cx, g.def().cut.extra, Layer::Skin, 0.9 * s.s, true);
+            build::extra(&mut b, &cx, g.def().cut.extra, Layer::Skin, 0.9 * s.s, true, &gone);
         }
     }
     if let Some(g) = shown(Slot::Hat) {
@@ -229,7 +233,7 @@ fn mask(f: &Figure, seed: u64) -> Option<Box<Mask>> {
 pub(super) fn face_of(f: &Figure, seed: u64) -> FaceLook {
     FaceLook {
         skin: Rgb::hex(0xD9D6D5), hair: Rgb::BLACK, iris: [Rgb::BLACK; 2], male: false, age: 26.0, eye_w: 1.0, eye_h: 1.0, eye_gap: 0.0, tilt: 0.0, lash: 0.0, brow: 0.0, arch: 0.0, nose: 0.0, lip: 0.0, freckle: 0.0, liner: 0.0,
-        shadow: None, lipstick: None, stubble: 0.0, mole: None, marks: vec![], seed, mask: mask(f, seed),
+        shadow: None, lipstick: None, stubble: 0.0, mole: None, marks: vec![], seed, mask: mask(f, seed), born: None, cuckoo: None,
     }
 }
 
@@ -368,7 +372,7 @@ mod tests {
 
     fn look(f: &Figure, o: Outfit) -> PersonLook {
         let p = f.head.unwrap().model().build.person(0.0);
-        PersonLook { pheno: p, cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: o, seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None }
+        PersonLook { pheno: p, cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: o, seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None, cuckoo: None }
     }
 
     /// An arm that lies there and does not know it yet closes its hand; what is nearest to the shoulder stays where it is. A leg draws up
@@ -495,6 +499,54 @@ mod tests {
             }
         }
         let _ = code::governor(&founder(Class::Basic, &mut r));
+    }
+
+    /// Whatever there is to wear, for whomever it was cut, goes on every sort of them that anything goes on at all: something is to be seen of it, it is on them and not beside
+    /// them, and it stands as well as they do. On whatever of them there is: with an arm gone, or both legs, it hangs on the rest. (What is worn next to the skin is not to be seen on
+    /// somebody whose skin is a shell, and paint for the face is for faces.)
+    #[test]
+    fn everything_there_is_to_wear() {
+        let mut r = Rng::new(24);
+        let (mut n, mut odd) = (0, vec![]);
+        for c in [Class::Basic, Class::Fembot, Class::Nandroid] {
+            let models = book::models(c).len();
+            for (g, def) in DEFS.iter().enumerate().filter(|(_, d)| !matches!(d.slot, Slot::InnerTop | Slot::InnerBottom) && d.form != Form::Makeup) {
+                // (every garment on one model of each sort, and by the end every model has had a good many on)
+                let mut d = Droid::new(c, (g % models) as u8, &mut r);
+                if d.torso.is_none() {
+                    continue;
+                }
+                match g % 5 { 3 => { d.take(Seat::ArmR); } 4 => { d.take(Seat::LegL); d.take(Seat::LegR); } _ => {} }
+                let f = Figure::of(&d, Cast::plain(), 1.0);
+                let mut o = Outfit::default();
+                o.put(Garment::named(def.id, def.a[g % def.a.len()], def.b[g % def.b.len()], def.pats[g % def.pats.len()], (g % 4) as u8));
+                let what = format!("{} on {} ({c:?}, {})", def.name, d.model().id, ["whole", "whole", "whole", "one arm", "no legs"][g % 5]);
+                let bare = build(&look(&f, Outfit::default()), &f);
+                let clad = build(&look(&f, o), &f);
+                n += 1;
+                let same = bare.body.idx.len() == clad.body.idx.len() && bare.atlas.px == clad.atlas.px && bare.face.idx.len() == clad.face.idx.len();
+                if same == goes_on(&f, def.slot) {
+                    odd.push(format!("{what}: {}", if same { "nothing is seen of it" } else { "it is on something that nothing goes on" }));
+                }
+                let room = |m: &PersonMesh| m.body.pos.iter().fold((Vec3::splat(99.0), Vec3::splat(-99.0)), |(a, b), p| (a.min((*p).into()), b.max((*p).into())));
+                if clad.body.pos.iter().any(|p| p.iter().any(|v| !v.is_finite())) {
+                    odd.push(format!("{what}: it is nowhere"));
+                    continue;
+                }
+                let ((lo, hi), (a, b)) = (room(&clad), room(&bare));
+                if (a - lo).max_element() > 0.75 || (hi - b).max_element() > 0.75 {
+                    odd.push(format!("{what}: from {lo} to {hi}, and they are from {a} to {b}"));
+                }
+                if lo.y < a.y - 0.12 {
+                    odd.push(format!("{what}: {:.2} m under the ground", a.y - lo.y));
+                }
+                if !clad.body.uv.iter().all(|uv| uv.iter().all(|v| (-0.001..=1.001).contains(v))) {
+                    odd.push(format!("{what}: painted from beside the sheet"));
+                }
+            }
+        }
+        println!("{n} tried on");
+        assert!(n > 300 && odd.is_empty(), "{n} tried on, and {}:\n{}", odd.len(), odd.join("\n"));
     }
 
     /// Nothing can be sewn for a labour robot; and what is worn over one good arm and one iron one has one sleeve.

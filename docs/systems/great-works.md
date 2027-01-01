@@ -55,11 +55,11 @@ away from the street, the roads slant up towards it. The black house is the same
 ## The building
 
 `great::draw(k, 2)` and `draw(k, 3)` draw it, and there is one drawing for both, not four: one says everything of the left wall, in metres from there (`Pen`), and draws the right one as in a mirror (`Pen::side`); in the black house
-every storey stands further in by `Pen::inset`. Only the roof and the front are two (`roof.rs` and `front.rs`, `black.rs`). It goes in this order, and that matters: first whatever has a place for a head in it, because whoever is in a
+every storey stands further in by `Pen::inset`. Only the roof and the front are two (`civ/own/great/roof.rs` and `civ/own/great/front.rs`, `civ/own/great/black.rs`). It goes in this order, and that matters: first whatever has a place for a head in it, because whoever is in a
 rack is remembered by its number; rock everywhere; what lies under the floor; the second house; the hall; roof and front; the stairs, which go through floors that are there; what stands in the hall; then the holes for whatever goes
 through a wall or a floor (`pierce`: where that takes away a floor on which people walk there is a grating in its place); then lamps and furniture.
 
-From the street Meridian's is a pair of scales: its beam lies on the ridge and nods once in sixteen beats, its hand hangs before the round window, and from either end a rod goes down into a tower (`beam`, `rods` in `front.rs`). The
+From the street Meridian's is a pair of scales: its beam lies on the ridge and nods once in sixteen beats, its hand hangs before the round window, and from either end a rod goes down into a tower (`beam`, `rods` in `civ/own/great/front.rs`). The
 word over the long window is a row of holes with fire behind them. Kurogane's is a black slab with a slit in it, and behind the slit it burns from the plinth to the roof. Nothing on a roof there is pale: tar, cinders, soot (`tar`).
 
 It is a kind of building of its own, `GREAT_WORKS` in Meridian and `GREAT_YARD` in Kurogane, and counts as a `RECYCLER` for everybody who asks what a house is good for (`kin`). `house_of` says which of the four houses a lot is. A
@@ -121,7 +121,7 @@ moment of it on both walls falls on the sixty-fourth beat.
 
 ## The rules
 
-They stand at the head of `works_great.rs`, each as a sentence, and with all of them nothing has ever locked. Most of them were learnt from a lock, so whoever takes one out should run `balance holds`
+They stand at the head of `bloom_mill/src/works_great.rs`, each as a sentence, and with all of them nothing has ever locked. Most of them were learnt from a lock, so whoever takes one out should run `balance holds`
 first. The four that matter most:
 
 * **The limit of a ring holds for whoever is new.** Whoever comes back to it out of one of its own machines is always let on, and nobody ever stands at one of its switches: whoever finds their way off
@@ -154,7 +154,7 @@ from near by it is a lamp. So a row that comes down is a string of faces.
 
 **Distance ends in black.** The smoke in there is seen only where a lamp or a fire stands in it; between two lights it is dark (`Dusk::MERIDIAN`, `Dusk::KUROGANE`: `haze` and `column` are a tenth of what they are in a town).
 
-**The stroke.** `fall.rs` has it in beats of the house (`rust/crates/bloom_mill/src/pulse.rs`): a bell at -4; out to the edge by 8; there they hang until 12, and nothing is done; at 14 they are all home, seven
+**The stroke.** `bloom_mill/src/fall.rs` has it in beats of the house (`rust/crates/bloom_mill/src/pulse.rs`): a bell at -4; out to the edge by 8; there they hang until 12, and nothing is done; at 14 they are all home, seven
 metres lower, with one knock; in by 22. Nobody asks how fast somebody falls, only where they are (`Leg::along`): so none of them comes home a hair later than the next.
 What it is like (`great_stroke.rs`): in the four beats before it the whole house holds its breath, and with the knock the lamps over their boxes go out and come up again one by one.
 
@@ -162,7 +162,7 @@ What it is like (`great_stroke.rs`): in the four beats before it the whole house
 (`hearth_far_too` in `godot/shaders/hearth.gdshaderinc`). Half way up hangs a bank of smoke (`works_bank`), lit from underneath.
 
 **What is in the air.** Some hundreds of embers go up through all of the hall, and nobody flies them: where one is follows from its number and the clock (`godot/shaders/mill_embers.gdshader`). Light comes in
-slanting through the windows, as the sun stands, with the bars of the panes in it (`mill_shaft.gdshader`, `Works::rays`), and whoever goes by in a frame cuts it. Fires of which there is much have tongues as high as
+slanting through the windows, as the sun stands, with the bars of the panes in it (`godot/shaders/mill_shaft.gdshader`, `Works::rays`), and whoever goes by in a frame cuts it. Fires of which there is much have tongues as high as
 somebody (`Stuff::Blaze` in `rust/crates/bloom_mill/src/fly.rs`). The iron of the floor is wet, and whatever burns stands in it upside down (`godot/shaders/voxel_solid.gdshaderinc`). And when something very heavy
 comes down, every ember in the hall jumps and the lamps give way for a moment (`Air::blow`).
 
@@ -170,7 +170,7 @@ comes down, every ember in the hall jumps and the lamps give way for a moment (`
 tapped it goes on in her mouth instead. The street does not see into the hall, and from there it is not even loaded: the window is told where sixteen of those are who hang on the wheels, and draws them itself
 (`rust/crates/bloom_godot/src/great_window.rs`, `godot/shaders/great_window.gdshader`).
 
-**The house breathes.** Its blowers go on the beat, and all fires with them (`Hearth::blown` in `hall.rs`): with every beat a push, so that one knows even in the farthest box which beat it is.
+**The house breathes.** Its blowers go on the beat, and all fires with them (`Hearth::blown` in `bloom_mill/src/hall.rs`): with every beat a push, so that one knows even in the farthest box which beat it is.
 
 **Without current** (`Look::power` nought) the bells over the hall die one after another, from the street to the fires, one in every bar; what is left is the fire, and the eyes of whoever hangs there. When it comes
 back they come up again the other way round (`Walls::dark` in `great_stroke.rs`).
@@ -179,18 +179,18 @@ back they come up again the other way round (`Walls::dark` in `great_stroke.rs`)
 with the same person in it; it is not worked out, and costs one thing more to draw.
 
 **To look at it:** `tools/shot.sh /abs/out.png 1280x720 -- mode=hall at=v3` looks at it from one of the great views (`v3` to `v13` in `godot/scripts/studio_hall.gd`); `beats=-4,6,11,12.6,13.3,14.1` shows the stroke
-beat by beat; `cost=1` says what a picture costs; `live=/abs/folder` keeps it open (`godot/scripts/studio_live.gd`).
+beat by beat; `cost=1` says what a picture costs; `live=<folder>` keeps it open (`godot/scripts/studio_live.gd`).
 
 ## Adding to it
 
 **Something that can be made.** Its line in `MADE`: on which road, what is asked of each box, what of the proving floor, how many an hour, and where somebody is in it afterwards (`Within`). What it asks
 for has to be an option of the machine that stands there; a test looks.
 
-**A machine.** Its make in `station::ALL`, as [everywhere](machines-that-move.md). As long as there is none, `plinth.rs` puts a plinth in the box that takes as long and says the same `Deed::Serve` at the same
-moment; a make with that `id` takes its place by itself, and its line in `plinth.rs` can go. On the right wall the job is told in `Job::kind` what is being made and in `Job::place` at which stop of its way it
+**A machine.** Its make in `station::ALL`, as [everywhere](machines-that-move.md). As long as there is none, `bloom_mill/src/plinth.rs` puts a plinth in the box that takes as long and says the same `Deed::Serve` at the same
+moment; a make with that `id` takes its place by itself, and its line in `bloom_mill/src/plinth.rs` can go. On the right wall the job is told in `Job::kind` what is being made and in `Job::place` at which stop of its way it
 is, counted from one over the boxes and then on over the proving floor; and it says that number back with `Deed::Serve(place)` when the thing is so far.
 
-**A way.** Its line in `plan_great_ways.rs`; and in `works_great.rs`, by the name of the switch at which it begins, who goes by it. A switch with more than one way on at which nobody says anything keeps
+**A way.** Its line in `bloom_mill/src/plan_great_ways.rs`; and in `bloom_mill/src/works_great.rs`, by the name of the switch at which it begins, who goes by it. A switch with more than one way on at which nobody says anything keeps
 whoever comes there for ever.
 
 ## Do not
@@ -199,13 +199,13 @@ whoever comes there for ever.
   stood for good were each of them reasonable.
 * **Do not let a wall wait for something that may never come.** A box in which nothing can be done lets whoever is in it by (`BY`).
 * **Do not reckon the beat with `%`.** Somebody may turn the wheel, and then a beat is longer than it was.
-* **Do not ask `house == 1`.** The black great house is 3, and would come out brown. A test compares their colours (`hall.rs`).
+* **Do not ask `house == 1`.** The black great house is 3, and would come out brown. A test compares their colours (`bloom_mill/src/hall.rs`).
 * **Do not give somebody who falls a speed of their own**, or a spring at the end. One of them would come home late, and it would be a row of lifts.
 * **Do not put a second lamp with a long shadow into the hall.** The picture of the shadows has one large tile, and the great shadow has it.
 
 ## Tests
 
-`cargo test -p bloom_mill --lib great`, in `works_great.rs`:
+`cargo test -p bloom_mill --lib great`, in `bloom_mill/src/works_great.rs`:
 
 * `both_plans_hold`, `every_station_has_an_heir`, `every_road_asks_for_what_there_is`: the plan itself.
 * `in_one_piece_or_in_twentieths`: it does not matter whether anybody looks.

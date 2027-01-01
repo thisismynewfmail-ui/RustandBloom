@@ -1186,7 +1186,7 @@ mod tests {
         for (i, m, _) in all() {
             let d = Droid::new(Class::Fembot, i, &mut r);
             let f = Figure::of(&d, Cast::plain(), 1.0);
-            let look = PersonLook { pheno: m.build.person(0.0), cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: Default::default(), seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None };
+            let look = PersonLook { pheno: m.build.person(0.0), cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: Default::default(), seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None, cuckoo: None };
             let tris = form::build(&look, &f).body.idx.len() / 3;
             assert!((5_000..=13_000).contains(&tris), "{}: {tris} triangles", m.id);
             let q = form::loose(&Lump::from(d.head));

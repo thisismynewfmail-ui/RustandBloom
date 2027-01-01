@@ -1,6 +1,7 @@
 //! Work that somebody wants done: pinned to a board, asked across a counter, or rung
 //! through. Whoever does it is paid out of money that was put by when it was asked.
 
+use super::adverts::Ware;
 use super::beast;
 use super::folk;
 use super::item::{self, *};
@@ -28,11 +29,13 @@ pub enum Task {
     Favour,
     /// one of those who were made, which is not where it belongs: it is to be there again, and nobody else's shadow
     Return { who: Id },
+    /// something that whoever asks is selling: whoever takes it on brings the money (`adverts`)
+    Sale { ware: Ware, price: f32 },
 }
 
 /// How word of it goes out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum How { #[default] Board, Person, Phone }
+pub enum How { #[default] Board, Person, Phone, /** wherever anybody has a handset */ Net }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Notice {
@@ -54,6 +57,9 @@ pub struct Notice {
     /// what had already been killed when it was taken on
     #[serde(default)]
     pub from: u32,
+    /// somebody is waiting for it, and it does not hang there until those with time on their hands come by (`adverts`)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub soon: bool,
 }
 
 impl Notice {
@@ -63,7 +69,7 @@ impl Notice {
             Task::Fetch { item, n } => format!("Bring {}", item::some(n, item::def(item).name)),
             Task::Deliver { to } => format!("Carry a letter to {} in {}", s.p(to).name(), s.land.history.places[s.p(to).town as usize].name),
             Task::Hunt { kind, n } => format!("Put down {}", item::some(n, beast::kind(kind).name)),
-            Task::Rescue { who } => format!("Bring {} home from the machines", s.p(who).name()),
+            Task::Rescue { who } => format!("Bring {} home from {}", s.p(who).name(), if s.nest_of(who).is_some() { "wherever they are kept" } else { "the machines" }),
             Task::Scout { cell } => {
                 let q = &s.land.history.places[self.town as usize];
                 format!("Go and see what lies {} of {}", super::talk::compass(cell.0 * 32 - q.x, cell.1 * 32 - q.z), q.name)
@@ -71,6 +77,7 @@ impl Notice {
             Task::Work { role, .. } => format!("Work as {} {}", if "aeiou".contains(&role.title()[..1]) { "an" } else { "a" }, role.title()),
             Task::Favour => "As asked".into(),
             Task::Return { who } => format!("Bring {} back to {}", s.p(who).given, if self.by != 0 { s.p(self.by).name() } else { "where it belongs".into() }),
+            Task::Sale { ware, price } => format!("For sale: {}, for {price:.0} coins", s.ware(&ware)),
         }
     }
 }
@@ -81,7 +88,8 @@ impl Society {
     }
     /// Everything pinned up in a town, and everything asked of one person.
     pub fn notices_for(&self, who: Id, town: Option<u16>) -> Vec<&Notice> {
-        self.notices.iter().filter(|n| n.taker == who || n.taker == 0 && (n.to == who || n.to == 0 && n.by != who && Some(n.town) == town)).collect()
+        let net = self.on_the_net(who);
+        self.notices.iter().filter(|n| n.taker == who || n.taker == 0 && (n.to == who || n.to == 0 && n.by != who && if n.how == How::Net { net } else { Some(n.town) == town })).collect()
     }
 
     /// Ask for something to be done. The money leaves the asker's purse now.
@@ -102,7 +110,7 @@ impl Society {
         self.next_notice += 1;
         let id = self.next_notice;
         let now = self.clock.t;
-        self.notices.push(Notice { id, by, town, task, pay, text, when: now, until: now + DAY * 6.0, how, to, taker: 0, from: 0 });
+        self.notices.push(Notice { id, by, town, task, pay, text, when: now, until: now + DAY * 6.0, how, to, taker: 0, from: 0, soon: false });
         Some(id)
     }
 
@@ -147,20 +155,25 @@ impl Society {
             _ => {}
         }
         if who != PLAYER {
-            let step = |goal, w, lot| Intent { goal, lot, who: w, hour: -1.0, why: "there is money in it".into(), task: id, at: None, from: 0.0 };
-            let v = match n.task {
-                Task::Fetch { .. } => vec![step(Goal::Forage, 0, None), step(Goal::Visit, n.by, None)],
-                Task::Deliver { to } => vec![step(Goal::Visit, to, None)],
-                Task::Hunt { .. } => vec![step(Goal::Forage, 0, None), step(Goal::Visit, n.by, None)],
-                Task::Rescue { .. } | Task::Scout { .. } => vec![step(Goal::Explore, 0, None)],
-                Task::Favour => vec![step(Goal::Visit, n.by, None)],
-                // (one goes about, and asks, and looks round corners)
-                Task::Return { .. } => vec![step(Goal::Stroll, 0, None), step(Goal::Visit, n.by, None)],
-                Task::Work { .. } => vec![],
-            };
+            let v = self.what_it_takes(&n);
             self.p_mut(who).plan.extend(v);
         }
         Ok(())
+    }
+    /// What whoever has said that they will do it has to do for that, one thing after another.
+    pub(super) fn what_it_takes(&self, n: &Notice) -> Vec<Intent> {
+        let step = |goal, w, lot| Intent { goal, lot, who: w, hour: -1.0, why: "there is money in it".into(), task: n.id, at: None, from: 0.0 };
+        match n.task {
+            Task::Fetch { .. } => vec![step(Goal::Forage, 0, None), step(Goal::Visit, n.by, None)],
+            Task::Deliver { to } => vec![step(Goal::Visit, to, None)],
+            Task::Hunt { .. } => vec![step(Goal::Forage, 0, None), step(Goal::Visit, n.by, None)],
+            Task::Rescue { .. } | Task::Scout { .. } => vec![step(Goal::Explore, 0, None)],
+            Task::Favour => vec![step(Goal::Visit, n.by, None)],
+            // (one goes about, and asks, and looks round corners)
+            Task::Return { .. } => vec![step(Goal::Stroll, 0, None), step(Goal::Visit, n.by, None)],
+            Task::Sale { ware, .. } => vec![Intent { why: format!("to see about {}", self.ware(&ware)), ..step(Goal::Visit, n.by, None) }],
+            Task::Work { .. } => vec![],
+        }
     }
 
     /// Has the taker done what was asked?
@@ -171,6 +184,8 @@ impl Society {
             Task::Rescue { who } => self.p(who).alive() && self.p(who).role != Role::Stock,
             Task::Scout { cell } => self.known.contains(&cell),
             Task::Return { who } => self.back_again(who),
+            // (the money is there, and so is whoever sells it)
+            Task::Sale { ware, price } => self.p(n.taker).coins >= price && self.has_any_of(n.by, &ware) && { let (a, b) = (self.whereabouts(n.taker), self.whereabouts(n.by)); (a[0] - b[0]).hypot(a[2] - b[2]) < 9.0 },
             Task::Deliver { .. } | Task::Work { .. } | Task::Favour => false,
         }
     }
@@ -178,6 +193,9 @@ impl Society {
     /// Hand over what was wanted and be paid for it.
     pub fn hand_in(&mut self, id: u32) -> Result<f32, String> {
         let Some(n) = self.notice(id).cloned() else { return Err("That is over and done with.".into()) };
+        if matches!(n.task, Task::Sale { .. }) {
+            return if self.done(&n) { self.close_sale(id) } else { Err("One goes there, and brings the money.".into()) };
+        }
         if n.taker == 0 || !self.done(&n) && !matches!(n.task, Task::Deliver { .. } | Task::Favour) {
             return Err("It isn't done yet.".into());
         }
@@ -218,6 +236,7 @@ impl Society {
 
     fn pay_for(&mut self, n: &Notice) -> f32 {
         self.notices.retain(|x| x.id != n.id);
+        self.over_with(n, n.pay, true);
         self.p_mut(n.taker).coins += n.pay;
         let now = self.clock.t;
         if n.by != 0 && self.p(n.by).alive() {
@@ -324,6 +343,8 @@ impl Society {
             s.p_mut(id).plan.retain(|p| p.task != e.task);
         };
         match n.task {
+            // (they have been, and seen it, and have it; or whatever stood in the way)
+            Task::Sale { .. } => { let _ = self.close_sale(n.id); }
             Task::Fetch { item, n: k } if e.goal == Goal::Forage => {
                 let short = (k as u32).saturating_sub(self.p(id).bag.count(item)) as u16;
                 if short == 0 {
@@ -375,6 +396,8 @@ impl Society {
             Task::Rescue { who } if self.p(who).role != Role::Stock || !self.p(who).alive() => give_up(self),
             Task::Rescue { who } => {
                 let odds = 0.06 + 0.16 * self.strength(id).min(3.2) + 0.15 * self.p(id).skill(Skill::Stealth) + if e.with > 1 { 0.12 } else { 0.0 };
+                // (out of a cage, or off a hook, is one thing; whoever has been closed into something has to be undone first, and that takes its time)
+                let odds = odds * if self.nest_of(who).is_some_and(|n| n.way_out_for(who) != super::nest::touch::Way::Now) { 0.6 } else { 1.0 };
                 let works = self.p(who).town;
                 if self.rng.chance(odds) {
                     self.free(who, id);
@@ -382,7 +405,7 @@ impl Society {
                 } else {
                     give_up(self);
                     if self.rng.chance(0.35) {
-                        self.seize(id, works);
+                        if self.nest(works).is_some() { self.is_found_in_there(works, id); } else { self.seize(id, works); }
                     }
                 }
             }
@@ -420,12 +443,13 @@ impl Society {
         let clock = self.clock;
         for n in std::mem::take(&mut self.notices) {
             let over = now > n.until || !self.p(n.by).alive() || n.taker > PLAYER && !self.p(n.taker).alive();
-            let moot = match n.task { Task::Rescue { who } => !self.p(who).alive() || n.taker == 0 && self.p(who).role != Role::Stock, Task::Deliver { to } => !self.p(to).alive(), Task::Return { who } => !self.p(who).alive() || n.taker == 0 && self.back_again(who), _ => false };
+            let moot = match n.task { Task::Rescue { who } => !self.p(who).alive() || n.taker == 0 && self.p(who).role != Role::Stock, Task::Deliver { to } => !self.p(to).alive(), Task::Return { who } => !self.p(who).alive() || n.taker == 0 && self.back_again(who), Task::Sale { ware, .. } => !self.has_any_of(n.by, &ware), _ => false };
             if n.town == ti && (over || moot) {
                 self.p_mut(n.by).coins += n.pay;
                 if n.taker > PLAYER {
                     self.p_mut(n.taker).plan.retain(|p| p.task != n.id);
                 }
+                self.over_with(&n, 0.0, false);
             } else {
                 self.notices.push(n);
             }
@@ -449,7 +473,7 @@ impl Society {
             if let Some(who) = lost {
                 let pay = (q.coins * 0.8).clamp(12.0, 260.0);
                 let [he, him, ..] = self.p(who).spoken_of();
-                let text = format!("The machines have {}. {} is somewhere in that place, I know it. All I have to whoever brings {him} back.", self.p(who).given, super::talk::cap(he));
+                let text = if self.nest_of(who).is_some() { format!("{} All I have to whoever brings {him} back.", self.who_has_them(*id, who)) } else { format!("The machines have {}. {} is somewhere in that place, I know it. All I have to whoever brings {him} back.", self.p(who).given, super::talk::cap(he)) };
                 made += self.ask_for(*id, ti, Task::Rescue { who }, pay, text, How::Board, 0).is_some() as usize;
                 if self.rng.chance(0.5) {
                     break;
@@ -504,7 +528,7 @@ impl Society {
             // or a word between two shops in the same line
             let who = who.or_else(|| {
                 let here = &self.land.history.places[ti as usize];
-                let next = self.land.history.living().filter(|p| p.id != ti && self.souls(p.id as usize) > 10 && p.kind != Size::Works).min_by_key(|p| (p.x - here.x).pow(2) + (p.z - here.z).pow(2))?.id;
+                let next = self.land.history.living().filter(|p| p.id != ti && self.souls(p.id as usize) > 10 && !p.kind.theirs()).min_by_key(|p| (p.x - here.x).pow(2) + (p.z - here.z).pow(2))?.id;
                 let by = folk.iter().copied().find(|i| self.p(*i).coins > 24.0 && self.p(*i).post.is_some_and(|p| self.lots.get(&(p.town, p.lot)).is_some_and(|f| f.owner == *i)))?;
                 let to = self.mortals(next as usize).find(|i| self.p(*i).role == self.p(by).role).or_else(|| self.mortals(next as usize).next())?;
                 Some((by, to))
@@ -532,7 +556,7 @@ impl Society {
     fn look_for_work(&mut self, ti: u16, folk: &[Id]) {
         let now = self.clock.t;
         let clock = self.clock;
-        let open: Vec<u32> = self.notices.iter().filter(|n| n.town == ti && n.taker == 0 && n.to == 0 && now - n.when > DAY * 1.5).map(|n| n.id).collect();
+        let open: Vec<u32> = self.notices.iter().filter(|n| n.town == ti && n.taker == 0 && n.to == 0 && !n.soon && now - n.when > DAY * 1.5).map(|n| n.id).collect();
         if open.is_empty() {
             return;
         }
@@ -556,7 +580,7 @@ impl Society {
     pub fn opening(&self, l: (u16, u16)) -> Option<(u16, Role)> {
         let f = self.lots.get(&l)?;
         let t = self.land.towns.get(l.0 as usize)?;
-        if t.place != l.0 || self.land.history.places[l.0 as usize].kind == Size::Works {
+        if t.place != l.0 || self.land.history.places[l.0 as usize].kind.theirs() {
             return None;
         }
         t.lots.get(l.1 as usize)?.spots.iter().enumerate().find_map(|(i, s)| match s.what {

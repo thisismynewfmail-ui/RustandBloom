@@ -3,13 +3,15 @@ extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
 ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
-const EDITION := "bloom-bridge-1186df3b"
+const EDITION := "bloom-bridge-558a8de9"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
-	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
+	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "eyes": "res://scripts/ui/eyes.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
 	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "another": "res://scripts/ui/another.gd",
 	"works_desk": "res://scripts/ui/works_desk.gd", "works_intake": "res://scripts/ui/works_intake.gd", "works_store": "res://scripts/ui/works_store.gd", "works_tally": "res://scripts/ui/works_tally.gd",
+	"stand": "res://scripts/ui/stand.gd",
+	"nest_desk": "res://scripts/ui/nest_desk.gd",
 }
 
 var world: BloomWorld
@@ -36,6 +38,8 @@ var _warned := -60000
 var _marks := []
 var _marks_t := 0.0
 var _ails := {}  # what the picture shows of the body's troubles
+var troubles := {}  # whose those are, if one looks out of somebody else (`ui/eyes.gd`)
+var wants := 0  # how much of the country is still being made
 ## what is drawn, and whether that is more than this machine can keep up with
 var smooth: Node = preload("res://scripts/smooth.gd").new()
 
@@ -66,6 +70,9 @@ func _ready() -> void:
 	ears = Sounds.new()
 	ears.game = self
 	add_child(ears)
+	var under: Node3D = preload("res://scripts/nest_noise.gd").new()
+	under.game = self
+	add_child(under)
 	if args.has("knobs"):
 		# numbers of the light that are turned while one plays (`knobs.gd`)
 		var n: Node = load("res://scripts/knobs.gd").new()
@@ -73,6 +80,11 @@ func _ready() -> void:
 		n.path = String(args["knobs"])
 		add_child(n)
 	add_child(preload("res://scripts/pad.gd").new(self))
+	if args.has("by"):
+		# (somebody else's hands: a script of whoever works on the game, from anywhere on the disk, that does in it what it likes. `by=/abs/mine.gd`, a Node with a `game`)
+		var n: Node = load(String(args["by"])).new()
+		n.game = self
+		add_child(n)
 	if args.has("title") and args.has("drill"):
 		# (from the front door: `drill.gd` presses the keys)
 		open("title")
@@ -233,6 +245,7 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 	move_child(world, 0)
 	opts["view"] = opts.get("view", int(Prefs.v["view"]))
 	opts["pace"] = 1440.0 / (maxf(Prefs.v["day"], 1.0) * 60.0)
+	opts["minds"] = ProjectSettings.globalize_path(Worlds.MINDS)
 	world.begin(opts)
 	making = true
 
@@ -362,13 +375,14 @@ func _process(dt: float) -> void:
 			else:
 				hud.toast(s, "warn")
 	BlackBox.beat(dt, _where)
-	world.frame(dt, player.cam.global_position)
+	wants = world.frame(dt, player.cam.global_position)
 	fx.take(world.happenings())
 	_senses(dt)
 	_mind_t -= dt
 	if _mind_t <= 0.0:
 		_mind_t = 1.0
-		if Prefs.v["llm_on"] or Prefs.v["llm_all"]:
+		# (or it may be somebody's mind, whatever the settings say about everybody else)
+		if Prefs.v["llm_on"] or Prefs.v["llm_all"] or world.true_minds().any(func(m): return m["on"]):
 			var t: String = world.mind_state().get("trouble", "")
 			if t != "":
 				hud.toast("The language model is silent, so people speak for themselves. %s" % t, "warn")
@@ -382,7 +396,7 @@ func _process(dt: float) -> void:
 
 ## The body's troubles, laid over the picture.
 func _senses(dt: float) -> void:
-	var me := hud.me
+	var me := hud.me if troubles.is_empty() else troubles
 	if me.is_empty():
 		return
 	var m: ShaderMaterial = senses.material
@@ -407,11 +421,24 @@ func _senses(dt: float) -> void:
 	senses.visible = worst > 0.004
 
 
+## See the world with somebody else's eyes, for as long as one likes. (F6 there, and one is back.)
+func look_out_of(id: int) -> bool:
+	var e: String = world.look_out_of(id)
+	if e != "":
+		hud.toast(e, "warn")
+		sound("tick", 0.4)
+		return false
+	var from := player.cam.global_transform
+	shut_all()
+	open("eyes", {"id": id, "from": from})
+	return true
+
+
 ## Tell the world what the settings page wants of it.
 func prefer() -> void:
 	if world == null or world.sky == null:
 		return
-	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": int(smooth.now("folk")), "works": smooth.now("works"), "bright": Prefs.v["bright_night"]})
+	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": int(smooth.now("folk")), "works": smooth.now("works"), "bright": Prefs.v["bright_night"], "gore": Prefs.v["blood"] > 0.0})
 	world.mind_set(Prefs.mind())
 	world.sky.shadow_distance(smooth.now("shadows"))
 	world.sky.dress(int(smooth.now("finery")))
@@ -628,7 +655,7 @@ func creative(on: bool) -> void:
 	hud.me["creative"] = on
 	sound("open" if on else "close", 0.7)
 	if on:
-		hud.toast("Creative mode: your needs and health stay full, and your bag (%s) has everything there is in it. Look at someone and press %s to catch them in a capsule; %s again sets them down. Press %s twice to fly." % [Prefs.hint("bag"), Prefs.hint("capsule"), Prefs.hint("capsule"), Prefs.hint("jump")])
+		hud.toast("Creative mode: nothing from elsewhere knows that you are there, your needs and health stay full, and your bag (%s) has everything there is in it. Look at someone and press %s to catch them in a capsule; %s again sets them down. Press %s twice to fly." % [Prefs.hint("bag"), Prefs.hint("capsule"), Prefs.hint("capsule"), Prefs.hint("jump")])
 	else:
 		var n: int = hud.me.get("kept", 0)
 		hud.toast("Survival mode: you are flesh and blood again.%s" % (" Whoever is in a capsule stays there until you come back to creative mode." if n > 0 else ""), "word", "pain")
@@ -690,6 +717,10 @@ func outcome(d: Dictionary) -> void:
 		open("works", {"lot": d["works"], "page": d.get("at", 0)})
 	elif d.has("showroom"):
 		open("showroom", {"lot": d["showroom"]})
+	elif d.has("stand"):
+		open("stand", {"prop": d["stand"]})
+	elif d.has("nest"):
+		open("nest_desk", {"nest": d["nest"], "at": d["at"]})
 
 
 func sound(n: String, v := 1.0) -> void:
@@ -816,8 +847,8 @@ func _photograph() -> void:
 		await preload("res://scripts/studio_range.gd").run(self, args)
 		get_tree().quit()
 		return
-	if args.has("tour"):
-		# the scrap works of a town, from inside: `tour at=undoer.a t=0,5,10`
+	if args.get("tour", "") in ["1", "descent"] or args.has("tour") and args.has("at"):
+		# the scrap works of a town, from inside: `tour at=undoer.a t=0,5,10` (and not `tour=bag,meet`: those are windows, further down)
 		await preload("res://scripts/studio_tour.gd").run(self, args)
 		get_tree().quit()
 		return
@@ -943,7 +974,9 @@ func _photograph() -> void:
 			player.pitch = atan2(d.y - 0.1, Vector2(d.x, d.z).length())
 		await _linger(1.5)
 		_tick("met somebody")
-		print("walked up to ", world.person(id).get("role", "nobody"), " ", id, ", ", snappedf(world.head_of(id).distance_to(player.cam.global_position), 0.1), " m away")
+		var who: Dictionary = world.person(id)
+		var how: Dictionary = world.inner(id)
+		print("walked up to %s %d, %.1f m away: %s; %s, %s, %s" % [who.get("role", "nobody"), id, world.head_of(id).distance_to(player.cam.global_position), who.get("status", ""), how.get("stance", "?"), how.get("act", "?"), ", ".join(Array(how.get("plan", [])))])
 	if args.has("creative"):
 		creative(true)
 	if args.has("capsules"):

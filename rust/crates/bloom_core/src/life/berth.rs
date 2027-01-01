@@ -516,7 +516,7 @@ impl Stage {
     }
 
     /// Everything hard within so far of a point, as boxes: the ground, and whatever stands on it.
-    fn hard(&self, r: &mut Reader, c: Vec3, far: f32) -> Vec<[f32; 6]> {
+    pub(super) fn hard(&self, r: &mut Reader, c: Vec3, far: f32) -> Vec<[f32; 6]> {
         let (lo, hi) = (c - Vec3::splat(far), c + Vec3::splat(far));
         let mut sol = Solid::default();
         // (and a thin wall that stands by itself holds whatever rolls against it, as it does whoever walks into it)

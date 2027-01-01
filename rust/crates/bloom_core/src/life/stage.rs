@@ -173,6 +173,8 @@ pub struct Puppet {
     pub lie: Option<glam::Affine3A>,
     /// what they are put together out of, if that is how they came about (`anim::servo`)
     pub make: Option<crate::anim::servo::Make>,
+    /// something has hold of them who was born, and that is how (`fast`)
+    pub fast: Option<crate::anim::fasten::Fastened>,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -184,6 +186,8 @@ pub struct Shade {
     pub yaw: f32,
     pub eye: Vec3,
     pub tall: f32,
+    /// how high the eyes are when they stand up straight, a share of that
+    pub brow: f32,
     pub stance: Stance,
     pub drawn: bool,
     pub sneak: bool,
@@ -274,6 +278,8 @@ pub struct Stage {
     pub live: Vec<Option<Box<Live>>>,
     pub at: FxHashMap<Id, usize>,
     pub you: You,
+    /// whoever's eyes the world is seen with, if they are not the player's own (`host`)
+    pub(super) host: Option<Box<super::host::Host>>,
     pub events: Vec<Event>,
     pub mail: Vec<(Id, Msg)>,
     pub noises: Vec<Noise>,
@@ -292,6 +298,9 @@ pub struct Stage {
     /// the latest of them: who, from where, to where, and what stopped them
     pub woes: VecDeque<(Id, Vec3, Vec3, String)>,
     pub things: Vec<super::hands::Thing>,
+    /// what has come off somebody who was born, and lies about (`bits`); and how many there have been
+    pub bits: Vec<super::bits::Bit>,
+    pub next_bit: u32,
     /// arrows, bombs, balls of fire: whatever is in the air just now
     pub bolts: Vec<super::bolts::Bolt>,
     pub(super) next_bolt: u32,
@@ -315,6 +324,17 @@ pub struct Stage {
     pub leashes: Vec<super::leash::Leash>,
     /// people the player is carrying about in capsules
     pub canister: Vec<super::capsule::Capsule>,
+    /// two colours of everybody in the nest that is near (`nest/look.rs`)
+    /// until the thing in the sky is heard again; until a nest feels about itself again; and the player, in the hands of one of them
+    pub(in crate::life) hum: f32,
+    pub(in crate::life) feels: f32,
+    /// somebody has told the player about those from the nest, or one of them has been seen
+    pub(in crate::life) heard_of_nests: bool,
+    pub gripped: Option<super::nest::hunt::Gripped>,
+    /// which doors of the nest one is in have been put on the ground (`nest::ground`), and until that is looked at again
+    pub(in crate::life) stood: Vec<u32>,
+    pub(in crate::life) stands_t: f32,
+    pub(in crate::life) nest_tones: std::sync::Arc<std::collections::BTreeMap<Id, [[u8; 3]; 2]>>,
     /// how many more people may take stock of the place this step
     pub(super) surveys: i32,
     /// how many more may let their eyes go this step
@@ -441,6 +461,21 @@ pub fn slung(q: &Person, hand: Option<Piece>) -> [Option<Piece>; 2] {
     out
 }
 
+/// How far below the edge that holds them up somebody has their feet. A body rests on whatever there is under any of it, and legs come down on what is under them: whoever stands on the brink of a step
+/// stands on the lower one, and is drawn there. Whoever walks has one foot ahead of them and one behind (`vel`), and the hips go by whichever is lower, for a leg is no longer than it is
+/// (`Animator::step_feet`): so on the way down they are down a little before they have got there, and on the way up they come up a little after.
+fn sunk(r: &mut Reader, pos: Vec3, yaw: f32, apart: f32, vel: Vec3) -> f32 {
+    let side = Vec3::new(yaw.cos(), 0.0, -yaw.sin()) * apart;
+    let stride = (Vec3::new(vel.x, 0.0, vel.z) * 0.25).clamp_length_max(0.45);
+    let ways = if stride.length_squared() > 0.01 { [side, -side, stride, -stride] } else { [side, -side, side, -side] };
+    let mut low = 0.0f32;
+    for w in ways {
+        let h = space::footing(r, pos.x + w.x, pos.y + 0.55, pos.z + w.z).0 - pos.y;
+        if h > -crate::anim::BRINK { low = low.min(h); }
+    }
+    low
+}
+
 /// What a body's state does to its face.
 pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
     let b = &q.body;
@@ -460,6 +495,7 @@ pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
         light: lit,
         current: b.shock,
         burning: (b.alight * 1.6).min(1.0),
+        jaw: b.jaw(),
         ..Default::default()
     }
 }
@@ -504,6 +540,7 @@ impl Stage {
             live: vec![],
             at: FxHashMap::default(),
             you: You::default(),
+            host: None,
             events: vec![],
             mail: vec![],
             noises: vec![],
@@ -520,6 +557,8 @@ impl Stage {
             found: 0,
             woes: VecDeque::new(),
             things: vec![],
+            bits: vec![],
+            next_bit: 0,
             bolts: vec![],
             next_bolt: 0,
             blow: None,
@@ -534,6 +573,13 @@ impl Stage {
             ropes: vec![],
             leashes: vec![],
             canister: vec![],
+            hum: 0.0,
+            feels: 0.0,
+            heard_of_nests: false,
+            gripped: None,
+            stood: vec![],
+            stands_t: 0.0,
+            nest_tones: Default::default(),
             surveys: 0,
             looks: 0,
             shy: Default::default(),
@@ -610,6 +656,9 @@ impl Stage {
 
     /// One step of the visible world.
     pub fn tick(&mut self, dt: f32) {
+        // (somebody else's eyes may be looked out of: then it all goes by where those are)
+        self.ride_along(dt);
+        self.they_overlook_you();
         if self.frozen {
             // nothing moves but what the gardener moves
             self.swing_ropes(dt);
@@ -623,6 +672,7 @@ impl Stage {
         let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
         self.time += dt;
         self.minds_the_mill();
+        self.minds_the_nest();
         self.soc.advance(self.soc.clock.t + (dt * self.soc.pace) as f64);
         self.stirred();
         t.lap(0);
@@ -651,9 +701,18 @@ impl Stage {
         self.din.extend(noises.iter().filter(|n| n.loud >= 15.0));
         for i in 0..self.live.len() {
             let Some(mut a) = self.live[i].take() else { continue };
-            self.notice(&mut a, &noises, dt);
+            // (for those from a nest there may be nobody where the player is: `nest::unseen`)
+            let blind = self.overlooks_you(a.id);
+            let you = if blind { self.has_no_idea_of_you(&mut a); self.you_are_not_there() } else { None };
+            if blind && noises.iter().any(|n| n.by == PLAYER) {
+                let others: Vec<Noise> = noises.iter().filter(|n| n.by != PLAYER).copied().collect();
+                self.notice(&mut a, &others, dt);
+            } else {
+                self.notice(&mut a, &noises, dt);
+            }
             self.live_one(&mut a, dt);
             self.but_for_the_flesh(&mut a);
+            self.you_are_there_again(you);
             self.live[i] = Some(a);
         }
         t.lap(3);
@@ -666,6 +725,14 @@ impl Stage {
         self.watch_the_line(dt);
         self.grow_things(dt);
         self.swing_ropes(dt);
+        self.stands_turn(dt);
+        self.minds_the_craft(dt);
+        self.the_house_feels(dt);
+        self.it_has_you(dt);
+        self.leaves_swing(dt);
+        self.some_are_undone();
+        self.stands_t -= dt;
+        if self.stands_t <= 0.0 { self.stands_t = 0.3; self.stands_in_the_nest(); }
         self.pull_chains(dt);
         self.hear_bells();
         self.hear_news(dt);
@@ -688,6 +755,8 @@ impl Stage {
         if self.about_t <= 0.0 {
             self.about_t = 1.0;
             self.get_bearings();
+            self.some_get_out();
+            self.they_look_twice(1.0);
         }
         self.doors_t -= dt;
         if self.doors_t <= 0.0 {
@@ -697,8 +766,8 @@ impl Stage {
         }
         self.mind_lamps(dt);
         self.mind_yours();
+        self.bits_fall(dt);
         t.lap(7);
-        self.stir_witnesses();
         self.ponder(dt);
         t.lap(8);
         self.laps = t.done();
@@ -783,11 +852,12 @@ impl Stage {
             self.shades.push(Shade {
                 id: a.id,
                 // (whoever wants to speak to somebody in a lamp comes and stands under it)
-                pos: lay.map_or(a.pos, |l| l.stood_before(a.pos)),
+                pos: lay.map_or(a.pos + Vec3::Y * a.low(), |l| l.stood_before(a.pos)),
                 vel: if self.frozen { Vec3::ZERO } else { a.vel },
                 yaw: a.yaw,
                 eye: a.eye(),
                 tall: lay.map_or(a.tall, |l| l.top() - l.stood_before(a.pos).y),
+                brow: a.level.stand,
                 stance: a.stance,
                 drawn: a.drawn,
                 // (whoever goes on their belly because they have to is not hiding from anybody)
@@ -817,6 +887,7 @@ impl Stage {
                 yaw: y.yaw,
                 eye: y.eye,
                 tall: y.tall,
+                brow: 0.925,
                 stance: if y.crouch { Stance::Crouch } else { Stance::Stand },
                 drawn: y.drawn,
                 sneak: y.crouch,
@@ -878,7 +949,10 @@ impl Stage {
             mood,
             signs: {
                 let mut s = signs(q, a.lit);
+                s.hollow = q.masked();
                 s.dazed = s.dazed.max((a.dizzy / 5.0).min(1.0));
+                // (`attend`)
+                s.averted = !q.made();
                 // what is being held up in front of them, and what they make of it: nothing at all, some of them
                 let fear = a.heat.fear;
                 let faced = a.under.0 != 0 && a.under.1 > 0.3;
@@ -907,10 +981,15 @@ impl Stage {
             woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
             lie: a.lie,
             make: q.droid.as_ref().map(|d| crate::anim::servo::Make { turn: a.lay.as_ref().map(|l| l.fall.turn), ..crate::anim::servo::Make::of(d, &crate::droid::code::Cast::of(&q.genome)) }),
+            fast: self.as_fastened(a),
         }
     }
 
     /// Bring onto the stage whoever has come near, and let the rest go.
+    /// How many people there are to be about. (In a nest a few more: those it has hang there and go nowhere, and cost little.)
+    fn most_here(&self) -> usize {
+        self.most + if self.soc.nest_seen.is_some() { 20 } else { 0 }
+    }
     pub fn muster(&mut self) {
         let c = self.you.pos;
         // off
@@ -918,6 +997,12 @@ impl Stage {
             let Some(a) = &self.live[i] else { continue };
             let far = (a.pos.x - c.x).hypot(a.pos.z - c.z);
             let dead = !self.soc.p(a.id).alive();
+            // (in a nest there is a floor between; and whoever of theirs is out in the country is seen as far off as anybody)
+            if self.soc.nest_seen.is_some_and(|n| self.soc.p(a.id).town == n && (a.pos.y < c.y - 4.0 || a.fast.is_some()) && self.soc.nest_round(a.pos).is_some_and(|q| q.0 == n) && self.soc.seen_in_a_nest(n, a.id, a.pos, c, true).is_none()) {
+                let id = a.id;
+                self.dismiss(id);
+                continue;
+            }
             if (far > LEAVE && !dead) || far > LEAVE * 1.6 || !self.store.loaded(a.pos.x as i32, a.pos.z as i32) {
                 let a = self.live[i].take().expect("checked above");
                 self.at.remove(&a.id);
@@ -926,7 +1011,7 @@ impl Stage {
         }
         // fewer are wanted than there are, of those who were born or of those who were made (the same two numbers as further down, and whoever can
         // neither come nor go is in neither): whoever is behind one's back goes first, then whoever is farthest; and nobody one has to do with
-        for (most, made) in [(self.most, false), (self.most / 4, true)] {
+        for (most, made) in [(self.most_here(), false), (self.most / 4, true)] {
             let there = self.live.iter().flatten().filter(|a| !a.put && self.soc.p(a.id).made() == made);
             let over = there.clone().count().saturating_sub(most);
             if over == 0 {
@@ -952,6 +1037,11 @@ impl Stage {
             if (s.x as f32 - c.x).abs() > reach + 900.0 || (s.z as f32 - c.z).abs() > reach + 900.0 {
                 continue;
             }
+            // (in a nest it is not how far off that counts, but whether there is a floor between)
+            if s.kind == crate::civ::history::Kind::Nest && self.soc.nest(ti as u16).is_some() {
+                v.extend(self.folk_of_a_nest(ti as u16, c));
+                continue;
+            }
             for id in &self.soc.towns[ti].folk {
                 if self.at.contains_key(id) || self.soc.live.contains(id) {
                     continue;
@@ -971,6 +1061,21 @@ impl Stage {
                     v.retain(|x| x.1 != q.id);
                     v.push((0.0, q.id));
                 }
+            }
+        }
+        // and whoever hangs on a stand hangs there, wherever they are from
+        for s in self.soc.stands.iter().filter(|s| s.who != 0 && !self.at.contains_key(&s.who) && !self.soc.live.contains(&s.who)) {
+            if (s.at[0] - c.x).hypot(s.at[2] - c.z) < REACH && self.store.loaded(s.at[0] as i32, s.at[2] as i32) {
+                v.retain(|x| x.1 != s.who);
+                v.push((0.0, s.who));
+            }
+        }
+        // whoever has come out of a nest is wherever that is, and so is whoever they have on a lead
+        for id in self.those_who_are_out() {
+            if !self.at.contains_key(&id) && !self.soc.live.contains(&id) && v.iter().all(|x| x.1 != id) {
+                let w = self.soc.whereabouts(id);
+                let d = (w[0] - c.x).hypot(w[2] - c.z);
+                if d < REACH && self.store.loaded(w[0] as i32, w[2] as i32) { v.push((d * 0.3, id)); }
             }
         }
         // whoever has to be carried may have been carried anywhere
@@ -1003,7 +1108,8 @@ impl Stage {
         // whoever comes driving into sight is on the stage before anybody else, and over the number; and so is whoever comes to rob the place
         v.retain(|(_, id)| {
             // (and so is whoever can neither come nor go: a head on a shelf keeps nobody out)
-            let first = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone) || self.soc.raider(*id).is_some() || self.soc.p(*id).put();
+            // (and whoever is being looked out of, before all of them)
+            let first = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone) || self.soc.raider(*id).is_some() || self.soc.p(*id).put() || *id == self.host();
             if first {
                 self.embody(*id);
             }
@@ -1011,7 +1117,7 @@ impl Stage {
         });
         // (those who were made have a number of their own, a quarter as many, and keep nobody who was born out of the street)
         let (tin, folk): (Vec<(f32, Id)>, Vec<(f32, Id)>) = v.into_iter().partition(|q| self.soc.p(q.1).made());
-        for (v, most, made) in [(folk, self.most, false), (tin, self.most / 4, true)] {
+        for (v, most, made) in [(folk, self.most_here(), false), (tin, self.most / 4, true)] {
             let room = most.saturating_sub(self.live.iter().flatten().filter(|a| !a.put && self.soc.p(a.id).made() == made).count());
             // (for some there is no room where they say they are: they do not keep the others out)
             let mut left = room.min(12);
@@ -1057,7 +1163,7 @@ impl Stage {
             if a.scene.free && a.bound == Bound::Free {
                 q.plight = None;
             }
-            if a.bound != Bound::Free && a.bound != Bound::Led {
+            if !matches!(a.bound, Bound::Free | Bound::Led | Bound::Fast) {
                 self.bonds.insert(a.id, a.bound);
             }
             let q = self.soc.p_mut(a.id);
@@ -1102,6 +1208,14 @@ impl Stage {
         }
         if self.soc.p(id).put() {
             self.as_it_was_put(id);
+            return;
+        }
+        if self.soc.p(id).fast.is_some() {
+            self.as_it_has_them(id);
+            return;
+        }
+        if self.soc.is_at_home_there(id).is_some() {
+            self.as_it_goes_about(id);
             return;
         }
         let clock = self.soc.clock;
@@ -1177,8 +1291,13 @@ impl Stage {
         let clock = self.soc.clock;
         let q = self.soc.p_mut(id);
         let ph = q.pheno();
-        let tall = crate::body::shape::Shape::new(&ph, &crate::body::shape::Condition { age: q.age(&clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 }).h / 32.0;
-        let mut a = Live::new(id, at, q.yaw, tall, self.soc.seed);
+        let shape = match q.cuckoo.as_ref().and_then(|c| c.figure()) {
+            Some(f) => f.shape(&ph),
+            None => crate::body::shape::Shape::new(&ph, &crate::body::shape::Condition { age: q.age(&clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 }),
+        };
+        let (yaw, made) = (q.yaw, q.made());
+        let mut a = Live::new(id, at, yaw, shape.h / 32.0, self.soc.seed);
+        if !made { a.level = super::live::Level::of(&shape); }
         a.bound = self.bonds.get(&id).copied().unwrap_or_default();
         self.as_it_stands(&mut a);
         a
@@ -1349,6 +1468,10 @@ impl Stage {
         a.chat = None;
         a.breach = None;
         let Some(e) = self.soc.errands[a.id as usize].clone() else { return };
+        if self.acts_out(a, &e, there) || self.steps_out_of_there(a, &e) || !there && self.goes_about_that(a, &e) {
+            // (one of those who live in a nest; or somebody who has got loose in one: `nest`)
+            return;
+        }
         if let Some(s) = self.as_it_was_told(a, &e) {
             // (one of those who were made, and somebody has told it: `sayso`)
             a.plan = s;
@@ -1950,6 +2073,9 @@ impl Stage {
         if self.stays_there(a, dt) {
             return;
         }
+        if self.held_fast(a, dt) {
+            return;
+        }
         self.handle_arms(a, dt);
         self.under_arms(a, dt);
         if a.ride.is_some() {
@@ -1994,9 +2120,14 @@ impl Stage {
             want = self.on_the_chain(a, dt);
         } else if !react.is_none() {
             want = self.respond(a, dt);
+        } else if self.soc.p(a.id).bare_faced() {
+            // (they do not chat, are not cold, and do not wonder where they are)
+            want = self.follow_plan(a, dt);
         } else if a.chat.is_some() && self.soc.raider(a.id).is_none() {
             // (whoever has come to rob the place has nothing more to say to anybody)
             self.converse(a, dt);
+        } else if a.listens.is_some() && self.hears_them_out(a, dt) {
+            want = Vec3::ZERO;
         } else if let Some(v) = self.fret(a, dt) {
             want = v;
         } else {
@@ -2045,7 +2176,8 @@ impl Stage {
         super::mind::famine(p, hours);
         // flesh knits by the calendar; it bleeds by the clock
         let whole = p.body.health();
-        p.body.knit((hours - secs / 3600.0).max(0.0), &ph.med);
+        // (and neither, where nothing in one goes on)
+        if !p.fast.is_some_and(|b| b.stills()) { p.body.knit((hours - secs / 3600.0).max(0.0), &ph.med); }
         if p.fate.deathless && !p.made() {
             // (theirs comes to a point a second, and this is in it. Whoever was put together has a clock of their own for that, and one
             // that is switched off is not to come to by it)
@@ -2123,6 +2255,7 @@ impl Stage {
         match &step {
             Step::Bear { who, what } => (want, done) = self.bears(a, *who, *what, dt),
             Step::Claim { it, of, part } => (want, done) = self.claims(a, *it, *of, *part, dt),
+            Step::Take { who } => (want, done) = self.takes_her(a, *who, dt),
             Step::Go { to, ok, pace } => match self.go(a, *to, *ok, *pace, dt) {
                 Reach::Going(v) => want = v,
                 Reach::There => done = true,
@@ -2645,6 +2778,7 @@ impl Stage {
         self.as_it_stands(a);
         a.put = put;
         self.script(a, false);
+        self.on_their_own_way(a);
         self.change_between(a);
         if self.soc.p(a.id).word.is_none() {
             self.tempted(a);
@@ -2840,15 +2974,27 @@ impl Stage {
         let mut v = pace.speed() * (0.9 + 0.2 * (hash(a.id as u64, &[5]) % 100) as f32 / 100.0) * (0.75 + 0.25 * a.tall / 1.65) * body;
         // somebody dragging a leg is not to be hurried
         let hurry = (v / 1.2).clamp(0.1, 1.0);
-        a.stance = match w.gait {
+        // over the sill of a hole that is lower than they are: up as far as their head goes under the top of it, then bent double with their hands on the sill until their chest is level with it, and in
+        // on all fours, head first
+        let room = if w.gait == Gait::Climb { self.space.room(&self.store, w.at, 0.0) } else { 9.0 };
+        let sill = room < a.tall - 0.02;
+        let bends = sill && dist < 1.4 && a.pos.y + a.tall > w.at.y + room - 0.06;
+        let over = sill && (a.pos.y > w.at.y - 0.02 || dist < 0.6 && a.pos.y > w.at.y - 0.2);
+        let leans = sill && a.pos.y > w.at.y - 0.32;
+        // (down before a hole, and not in it: on the way down a head goes a good way forward)
+        let soon = a.way.get(a.wi + 1).filter(|n| matches!(w.gait, Gait::Walk | Gait::Crouch) && flat(n.at - a.pos).length() < 1.7).map(|n| n.gait);
+        let gait = match (w.gait, soon) { (_, Some(Gait::Crawl)) => Gait::Crawl, (Gait::Walk, Some(Gait::Crouch)) => Gait::Crouch, (g, _) => g };
+        a.stance = match gait {
             Gait::Crouch => Stance::Crouch,
             Gait::Crawl => Stance::Crawl,
+            Gait::Climb if over || leans => Stance::Crawl,
+            Gait::Climb if bends => Stance::Crouch,
             Gait::Climb => Stance::Climb,
             Gait::Swim => Stance::Swim,
             _ if a.go == Go::Drag => Stance::Crawl,
             _ => if pace == Pace::Sneak { Stance::Crouch } else { Stance::Stand },
         };
-        v *= match w.gait { Gait::Crouch => 0.6, Gait::Crawl => 0.42, Gait::Swim => 0.6, _ => 1.0 };
+        v *= match gait { Gait::Crouch => 0.6, Gait::Crawl => 0.42, Gait::Swim => 0.6, _ => 1.0 };
         // open what is in the way, or what one is standing in
         let own = Way { at: a.pos, gait: Gait::Walk, door: true, over: false };
         for q in [Some(own), Some(w), a.way.get(a.wi + 1).copied()].into_iter().flatten().filter(|q| q.door) {
@@ -2900,6 +3046,14 @@ impl Stage {
             // a little higher than the lip, or the toes catch on it
             a.vel.y = (w.at.y + if w.at.y > a.pos.y { 0.14 } else { 0.0 } - a.pos.y).clamp(-1.0, 1.0) * 2.2 * (0.45 + 0.55 * body);
             v = v.min(0.9);
+            if sill { a.tucked = self.time; }
+            if over && !a.touch.ground {
+                // the arms carry them in: nobody drops from there for as long as that takes
+                let to = d / dist.max(0.01) * 1.2;
+                a.vel = Vec3::new(to.x, 22.0 * dt + ((w.at.y + 0.03 - a.pos.y) * 5.0).max(0.0), to.z);
+            } else if a.stance != Stance::Climb {
+                a.vel.y += 22.0 * dt;
+            }
         }
         let mut dir = d / dist.max(0.01);
         // look a little past the corner so that turns are rounded
@@ -2908,7 +3062,7 @@ impl Stage {
             dir = (dir + e * (0.8 - dist) * 0.7).normalize_or(dir);
         }
         // whoever we are after is not in our way
-        let after = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } | React::Help { who, .. } | React::Follow { who } | React::Shield { who, .. } => who, _ => 0 };
+        let after = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } | React::Help { who, .. } | React::Follow { who } | React::Shield { who, .. } => who, _ => self.soc.works.mills.ear.loose.iter().find(|x| x.after == a.id || x.held == a.id).map_or(0, |x| x.who) };
         // somebody is standing just where we are bound: wait our turn
         let me = a.pos;
         if last && after == 0 && a.far.is_empty() && dist < 2.2 && a.queue < 24.0 {
@@ -3125,9 +3279,10 @@ impl Stage {
             let v = a.vel;
             self.turn(a, yaw_of(v), dt);
         }
-        a.bulk = Bulk { r: 0.20, h: match a.stance { Stance::Crouch => space::stoop(a.tall), Stance::Crawl | Stance::Down => 0.8, Stance::Swim => 0.9, _ => a.tall } };
-        // still, and standing on something: nothing to work out
-        let rest = speed < 0.02 && a.touch.ground && !wet && want == Vec3::ZERO && a.vel.y > -2.0 && (self.time * 20.0) as u32 % 16 != a.id % 16;
+        self.keeps_down(a);
+        a.bulk = Bulk { r: 0.20, h: match a.stance { Stance::Crouch => space::stoop(a.tall), Stance::Crawl | Stance::Down => 0.8, Stance::Swim => 0.9, Stance::Climb if self.time < a.tucked + 0.12 => 0.95, _ => a.tall } };
+        // still, and standing on something: nothing to work out. (Whoever has a foot on each of two steps is asked every time whether that is still so)
+        let rest = speed < 0.02 && a.touch.ground && a.sunk == 0.0 && !wet && want == Vec3::ZERO && a.vel.y > -2.0 && (self.time * 20.0) as u32 % 16 != a.id % 16;
         if rest {
             a.vel = Vec3::ZERO;
             return;
@@ -3153,6 +3308,7 @@ impl Stage {
         let mut t = Touch::default();
         // small steps so that nobody is ever inside a wall
         let n = ((a.vel.length() * dt) / 0.35).ceil().clamp(1.0, 8.0) as i32;
+        let stood = a.pos.y;
         for _ in 0..n {
             t = space::slide(&mut self.sol, &mut r, &mut a.pos, &mut a.vel, a.bulk, dt / n as f32, step);
         }
@@ -3172,11 +3328,42 @@ impl Stage {
             a.stance = Stance::Stand;
         }
         a.touch = t;
+        // (somebody is let down from a step before they have noticed. Whoever has been in the air for longer than that is falling)
+        let to = if (t.ground || a.air_t < 0.22 && a.vel.y <= 0.0) && !self.soc.p(a.id).made() { sunk(&mut r, a.pos, a.yaw, a.tall * a.level.apart, a.vel) } else { 0.0 };
+        // (and whoever has just been put up on one has their feet where they were)
+        let was = (a.sunk - (a.pos.y - stood)).clamp(-crate::anim::BRINK, 0.0);
+        a.sunk = if t.ground && speed > 0.1 { was + (to - was) * 0.6 } else { to };
         if self.time as i32 % 2 == a.id as i32 % 2 {
             let l = r.light(a.pos.x.floor() as i32, a.pos.y as i32 + 1, a.pos.z.floor() as i32);
             let sun = self.soc.clock.sun_height().clamp(0.03, 1.0);
             let lamp = ((l >> 8 & 15).max(l >> 4 & 15).max(l & 15)) as f32 / 15.0;
             a.lit = ((l >> 12) as f32 / 15.0 * sun).max(lamp);
+        }
+    }
+
+    /// Whoever is under something that is lower than they are stays down for as long as they are under it, whatever has just come into their head: a friend to wave to, somebody at the other
+    /// end of the hole, the wish to be somewhere else.
+    fn keeps_down(&mut self, a: &mut Live) {
+        // (and how far ahead of them their face can be)
+        a.fore = if matches!(a.stance, Stance::Crouch | Stance::Crawl) {
+            let store = self.store.clone();
+            let (mut r, d, h) = (Reader::new(&store), dir_of(a.yaw), if a.stance == Stance::Crawl { 0.45 } else { 0.8 });
+            [0.30, 0.42, 0.54].into_iter().take_while(|q| { let p = a.pos + d * (*q + 0.06) + Vec3::Y * h; passable(r.get(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32)) }).last().unwrap_or(0.19)
+        } else {
+            0.19
+        };
+        if !matches!(a.stance, Stance::Stand | Stance::Crouch) || a.touch.ladder || a.touch.water > 0.3 { return; }
+        // (nobody stands on one leg, and nobody runs on one: on their hands and knees if they have to be somewhere else, and otherwise they sit there)
+        let q = self.soc.p(a.id);
+        if !q.made() && q.body.one_legged() {
+            a.stance = if a.vel.x.hypot(a.vel.z) > 0.08 { Stance::Crawl } else { Stance::Floor };
+            return;
+        }
+        let room = self.space.room(&self.store, a.pos, 0.17);
+        if room < space::stoop(a.tall) {
+            a.stance = Stance::Crawl;
+        } else if room < a.tall {
+            a.stance = Stance::Crouch;
         }
     }
 
@@ -3294,6 +3481,155 @@ mod tests {
         st.script(&mut a, true);
         let over = a.pos.y + a.seat - space::footing(&mut Reader::new(&st.store), a.pos.x, a.pos.y, a.pos.z).0;
         assert!(a.anchored && matches!(a.stance, Stance::Lie | Stance::Side) && over < 0.1, "{:?}, {over} m over the floor", a.stance);
+    }
+
+    /// A wall with a hole in it, one block high: at the foot of it, or a block up. Men, women and children go through it on their hands and knees, and stop to wave in the middle; and nothing of
+    /// them is ever in the stone, as they are drawn or as they are. The next room is lower than they are, and they go bent double in there.
+    #[test]
+    fn through_the_hole_in_the_wall() {
+        use super::super::ropes::tests::floor;
+        use super::super::society::tests::world;
+        use crate::anim::{Animator, Drive, Style};
+        use crate::body::skeleton::B;
+        for up in [1, 0] {
+            let store = floor();
+            // a wall two blocks thick from side to side, all the way up, and a tunnel through it; behind it a low room, and behind that the open
+            for x in -14..24 { for y in 64..70 { for z in [8, 9] { space::put(&store, x, y, z, STONE); } } }
+            for z in [8, 9] { space::put(&store, 4, 64 + up, z, AIR); }
+            for x in 0..9 { for z in 10..14 { space::put(&store, x, 66 + up, z, STONE); } }
+            let mut st = Stage::new(world(5), store);
+            let clock = st.soc.clock;
+            for (grown, male) in [(true, true), (true, false), (false, true)] {
+                let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) == grown && p.age(&clock) > 7.0 && p.male == male && p.body.gait() > 0.9 && (grown || p.age(&clock) < 12.0) }).expect("somebody");
+                let shape = { let p = st.soc.p(id); crate::body::shape::Shape::new(&p.nature(), &crate::body::shape::Condition { age: p.age(&clock), fat: p.fat, muscle: p.muscle, pregnant: 0.0 }) };
+                let tall = shape.h / 32.0;
+                let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), std::f32::consts::PI, tall, 3);
+                let mut drawn = Animator::new(shape.clone(), Style::of(male, 0.5, 0.5, 0.5), true, 3);
+                let to = Vec3::new(4.5, 64.0, 16.5);
+                let (mut crawled, mut waited, mut worst, mut there) = (0, 0, (0.0f32, String::new()), false);
+                for _ in 0..1600 {
+                    st.time += 0.05;
+                    st.paths = 5;
+                    // (in the middle of it something else comes into their head, and they get up. Or they would)
+                    let inside = (8.3..9.7).contains(&a.pos.z) && (a.pos.x - 4.5).abs() < 0.6;
+                    let v = if inside && waited < 40 {
+                        waited += 1;
+                        a.stance = Stance::Stand;
+                        a.act = Act::Wave;
+                        Vec3::ZERO
+                    } else {
+                        a.act = Act::None;
+                        match st.go(&mut a, to, 0.6, Pace::Walk, 0.05) { Reach::Going(v) => v, Reach::There => { there = true; break } Reach::Cannot => Vec3::ZERO }
+                    };
+                    st.drift(&mut a, v, 0.05);
+                    // (whoever is not much taller than the hole goes through it bent double)
+                    let small = space::stoop(tall) <= 1.0;
+                    if inside && a.touch.ground { let low = a.stance == Stance::Crawl || small && a.stance == Stance::Crouch; crawled += low as i32; assert!(low, "{:?} in a hole one block high, at {}, {tall:.2} m", a.stance, a.pos); }
+                    let ground = |x: f32, z: f32, y: f32| space::footing(&mut Reader::new(&st.store), x, y, z);
+                    for _ in 0..3 { drawn.update(1.0 / 60.0, &Drive { pos: a.pos, yaw: a.yaw, vel: a.vel, stance: a.stance, act: a.act, ..Drive::still(&ground) }); }
+                    // the front and the back of the crown of their head, and the highest of their back: wherever they are in the wall, they are in the hole in it, and not in the stone over it. (Somebody
+                    // who bends down or gets up is allowed a hand's breadth of it, for a moment)
+                    let top = [(B::Head, Vec3::new(0.0, shape.head_h, -shape.head_d * 0.45)), (B::Head, Vec3::new(0.0, shape.head_h, shape.head_d * 0.45)), (B::Pelvis, Vec3::new(0.0, 0.0, shape.torso(17.0).hb))];
+                    for (what, (b, p)) in ["brow", "crown", "back"].into_iter().zip(top) {
+                        let q = a.pos + glam::Quat::from_rotation_y(a.yaw) * drawn.frames.0[b.i()].transform_point3(p) / 32.0;
+                        let over = q.y - (65.0 + up as f32) - if inside && waited > 15 { 0.0 } else { 0.12 };
+                        if (8.02..9.98).contains(&q.z) && over > worst.0 { worst = (over, format!("{what}, at {q} of somebody at {} after {waited}, {:?}", a.pos, a.stance)); }
+                    }
+                }
+                assert!(there, "{} of {tall:.2} m, {up} up: still at {} in {:?}", if male { "he" } else { "she" }, a.pos, a.stance);
+                assert!(crawled > 45, "{crawled}");
+                assert!(worst.0 < 0.03, "{:.2} m of somebody of {tall:.2} in the ceiling, {up} up: {}", worst.0, worst.1);
+            }
+        }
+    }
+
+    /// Up a flight of low steps and down again, and standing about on the edge of one: their eyes are where one sees them, and so is the rest of them, for whoever aims at it. (A body rests on the
+    /// upper step as soon as any of it is over that, and both legs may be over the lower one.) On the brink of something deeper they stand with their heels on it.
+    #[test]
+    fn on_a_stair_they_are_where_one_sees_them() {
+        use super::super::ropes::tests::floor;
+        use super::super::society::tests::world;
+        use crate::anim::{Animator, Drive, Style};
+        use crate::world::block::{shape, st as state};
+        let store = floor();
+        // half a block up every two metres; and at the far end a whole block down
+        for x in 0..9 { for z in 6..18 {
+            let half = ((z - 6) / 2 + 1).min(4);
+            for y in 0..half / 2 { space::put(&store, x, 64 + y, z, STONE); }
+            if half % 2 == 1 { space::put(&store, x, 64 + half / 2, z, state(STONE, shape::SLAB)); }
+        } }
+        for x in 0..9 { for z in 18..24 { space::put(&store, x, 64, z, STONE); } }
+        let mut st = Stage::new(world(5), store);
+        let clock = st.soc.clock;
+        for grown in [true, false] {
+            let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) == grown && p.age(&clock) > 7.0 && p.body.gait() > 0.9 && (grown || p.age(&clock) < 12.0) }).expect("somebody");
+            let shape = { let p = st.soc.p(id); crate::body::shape::Shape::new(&p.nature(), &crate::body::shape::Condition { age: p.age(&clock), fat: p.fat, muscle: p.muscle, pregnant: 0.0 }) };
+            let tall = shape.h / 32.0;
+            let body = |at: Vec3, yaw: f32| { let mut a = Live::new(id, at, yaw, tall, 3); a.level = crate::life::live::Level::of(&shape); a };
+            let mut off = |st: &Stage, a: &Live, drawn: &mut Animator| {
+                let ground = |x: f32, z: f32, y: f32| space::footing(&mut Reader::new(&st.store), x, y, z);
+                for _ in 0..3 { drawn.update(1.0 / 60.0, &Drive { pos: a.pos, yaw: a.yaw, vel: a.vel, stance: a.stance, act: a.act, ..Drive::still(&ground) }); }
+                a.pos.y + drawn.eye_pos().y / 32.0 - a.eye().y
+            };
+            // ---- there and back
+            let mut a = body(Vec3::new(4.5, 64.0, 4.5), std::f32::consts::PI);
+            let mut drawn = Animator::new(shape.clone(), Style::of(true, 0.5, 0.5, 0.5), true, 3);
+            let (mut sum, mut n, mut far) = (0.0, 0, 0);
+            for to in [Vec3::new(4.5, 66.0, 16.5), Vec3::new(4.5, 64.0, 4.5)] {
+                let there = (0..900).any(|_| {
+                    st.time += 0.05;
+                    st.paths = 5;
+                    let v = match st.go(&mut a, to, 0.5, Pace::Walk, 0.05) { Reach::Going(v) => v, Reach::There => return true, Reach::Cannot => Vec3::ZERO };
+                    st.drift(&mut a, v, 0.05);
+                    let e = off(&st, &a, &mut drawn).abs();
+                    (sum, n, far) = (sum + e, n + 1, far + (e > 0.30) as i32);
+                    false
+                });
+                assert!(there, "still at {}", a.pos);
+            }
+            assert!(sum / (n as f32) < 0.09 && far * 20 < n, "of somebody of {tall:.2} m: {:.2} m off, and in {far} of {n} more than a foot", sum / n as f32);
+            // ---- standing there: on either side of the edge of a step, and of the brink
+            for (z, high, face) in [(6.0f32, 64.5f32, 0.0f32), (6.0, 64.5, std::f32::consts::PI), (10.0, 65.5, 1.57), (18.0, 66.0, std::f32::consts::PI), (18.0, 66.0, 0.0)] {
+                // (with one foot on either side of the edge it is a matter of a finger's breadth where they stand)
+                for d in [-0.30f32, -0.16, if face == 1.57 { -0.04 } else { -0.08 }, if face == 1.57 { 0.03 } else { 0.08 }, 0.16, 0.30] {
+                    let on = if z == 18.0 { -d } else { d };
+                    // (a body is two tenths of a metre to either side, and holds on by that)
+                    let y = if on > -0.18 { high } else if z == 18.0 { 65.0 } else { high - 0.5 };
+                    let mut a = body(Vec3::new(4.5, y, z + d), face);
+                    let mut drawn = Animator::new(shape.clone(), Style::of(true, 0.5, 0.5, 0.5), true, 3);
+                    let mut e = 0.0;
+                    for _ in 0..30 { st.time += 0.05; st.drift(&mut a, Vec3::ZERO, 0.05); e = off(&st, &a, &mut drawn); }
+                    assert!(e.abs() < 0.09, "{d:+.2} m from the edge at {z}, turned to {face:.1}: drawn {e:+.2} m from where they look out of ({} sunk {:.2})", a.pos, a.sunk);
+                }
+            }
+        }
+    }
+
+    /// Whoever has lost a leg gets to where they are going all the same, on the ground; and when they are there they sit there. With a new one on they walk.
+    #[test]
+    fn nobody_stands_on_one_leg() {
+        use super::super::ropes::tests::floor;
+        use super::super::society::tests::world;
+        let mut st = Stage::new(world(5), floor());
+        let clock = st.soc.clock;
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.body.gait() > 0.9 }).expect("somebody");
+        for (gone, new) in [(Part::ShinR, false), (Part::ThighL, false), (Part::FootL, false), (Part::ShinR, true)] {
+            (st.soc.p_mut(id).body.lost, st.soc.p_mut(id).body.grafted) = (1 << gone as u32, if new { 1 << gone as u32 } else { 0 });
+            let whole = new || gone == Part::FootL;
+            let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.7, 3);
+            let (mut n, mut up) = (0, 0);
+            for _ in 0..1200 {
+                st.time += 0.05;
+                st.paths = 5;
+                let Reach::Going(v) = st.go(&mut a, Vec3::new(4.5, 64.0, 9.5), 0.6, Pace::Walk, 0.05) else { break };
+                st.drift(&mut a, v, 0.05);
+                if a.vel.length() > 0.1 { n += 1; up += (a.stance == Stance::Stand) as i32; }
+            }
+            assert!(a.pos.z > 8.6 && n > 20, "{gone:?}: still at {}", a.pos);
+            assert!(if whole { up > n * 9 / 10 } else { up == 0 }, "{gone:?}: upright {up} times of {n}");
+            for _ in 0..30 { st.time += 0.05; a.stance = Stance::Stand; st.drift(&mut a, Vec3::ZERO, 0.05); }
+            assert_eq!(a.stance, if whole { Stance::Stand } else { Stance::Floor }, "{gone:?}");
+        }
     }
 
     /// Halfway up a wall they see a friend and wave. They do not go on rising.

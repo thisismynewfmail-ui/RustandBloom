@@ -305,7 +305,7 @@ fn nudge(q: &mut Play, r: &mut Reader, spans: Option<&std::sync::Arc<space::Span
 
 /// How far off whatever is that one points at; `reach`, if it is nothing.
 fn off(a: &Aim, reach: f32) -> f32 {
-    match a { Aim::None => reach, Aim::Block { dist, .. } | Aim::Prop { dist, .. } | Aim::Person { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } => *dist }
+    match a { Aim::None => reach, Aim::Block { dist, .. } | Aim::Prop { dist, .. } | Aim::Person { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } | Aim::Nest { dist, .. } => *dist }
 }
 type OfTheWorks = ((crate::works_hand::Lot, bloom_mill::flow::Tok), bloom_core::life::mill::touch::Touch, crate::works_hand::Under);
 /// What one points at in a scrap works, when what one sees there (`u`) comes before what the books say is behind it (`a`): somebody; or something that is nobody, and what is to be said of it.
@@ -609,6 +609,8 @@ impl BloomWorld {
             Then::OpenWorks { lot, page } => vdict! { "works" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
             Then::OpenShowroom(lot) => vdict! { "showroom" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
             Then::OpenMill { lot, at } => self.opens_the_works(lot, at),
+            Then::OpenStand(prop) => vdict! { "stand" => prop as i64 },
+            Then::OpenNest { nest, at } => vdict! { "nest" => nest as i64, "at" => at.name() },
         }
     }
 
@@ -627,6 +629,8 @@ impl BloomWorld {
         ties.sort_by(|a, b| (b.like.abs() + b.known + b.love).total_cmp(&(a.like.abs() + a.known + a.love)));
         let ties: VarArray = ties
             .iter()
+            // (with a man's face on one does not say who one's friends are)
+            .filter(|t| !(p.masked() && s.p(t.who).hatched()))
             .take(24)
             .map(|t| vdict! { "id" => t.who as i64, "name" => who(t.who).as_str(), "kin" => format!("{:?}", t.kin).as_str(), "like" => t.like, "trust" => t.trust, "love" => t.love, "fear" => t.fear, "known" => t.known, "alive" => s.p(t.who).alive() }.to_variant())
             .collect();
@@ -1345,7 +1349,7 @@ impl BloomWorld {
             (Aim::Person { id, .. }, Some(c)) if droid => (c.corners(*id), c.extent(*id).or(room)),
             _ => (corners, room),
         };
-        let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
+        let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Nest { .. } => "nest", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
         let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand, "key" => key as i64, "droid" => droid, "lift" => up.is_some() || loose, "kick" => boot };
         if let Some((lo, hi)) = room {
@@ -1365,7 +1369,14 @@ impl BloomWorld {
                 d.set("dist", *dist);
                 d.set("top", normal.y > 0.5);
             }
-            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } => d.set("dist", *dist),
+            Aim::Prop { prop, dist, .. } if bloom_core::life::stand::is_stand(prop.kind) => {
+                d.set("dist", *dist);
+                if *dist < 3.6 {
+                    d.set("stand", prop.id as i64);
+                    d.set("hand", "Settings");
+                }
+            }
+            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } | Aim::Nest { dist, .. } => d.set("dist", *dist),
             Aim::Person { id, dist, .. } => {
                 d.set("id", *id as i64);
                 d.set("dist", *dist);
@@ -1513,6 +1524,10 @@ impl BloomWorld {
         let Some(sim) = self.sim.clone() else { return VarDictionary::new() };
         let a = self.play.aimed.clone().unwrap_or(Aim::None);
         let slot = self.play.slot;
+        // (whatever is in the hand: on the plate of a display stand this button opens its dials)
+        if let Aim::Prop { prop, dist, .. } = &a {
+            if bloom_core::life::stand::is_stand(prop.kind) && *dist < 3.6 { return self.then(Then::OpenStand(prop.id)) }
+        }
         let mut st = sim.stage.lock();
         st.you.slot = slot;
         if let Some((lot, at)) = self.play.there.take().filter(|_| st.has_something_for_it()) {
@@ -1957,13 +1972,13 @@ impl BloomWorld {
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::new(0.0, 0.0, -flat.length().min(2.4) * (1.0 - raise)), stance: Stance::Stand, act, rate: 1.0, tgt: Some(ahead), gaze: Some(ahead * Vec3::new(1.0, 1.0, 3.0)),
                     mood: Default::default(), signs: Default::default(), talk: 0.0, hurt: [0.0; 6], shock: q.shock * 0.6, seat: 0.0, wind: Vec3::ZERO, hold: [if grip == 2 { 2 } else { 0 }, grip],
-                    arm: armed.as_ref(), view: Some(q.trig.view(Vec3::new(0.0, a.shape.h * 0.925, 0.0), flat.length())), reel: q.blow, woe: q.woe, make: q.make.as_ref(), ground: &ground,
+                    arm: armed.as_ref(), view: Some(q.trig.view(Vec3::new(0.0, a.shape.outlook(), 0.0), flat.length())), reel: q.blow, woe: q.woe, make: q.make.as_ref(), ground: &ground,
                 });
                 // nothing going on: hold what one holds where it can be seen
                 let free = q.act.is_none() && armed.is_none();
                 q.carry += (if free { 1.0 } else { 0.0 } - q.carry) * (1.0 - (-dt * if free { 9.0 } else { 26.0 }).exp());
                 if q.carry > 0.01 {
-                    let h = a.shape.h * 0.925;
+                    let h = a.shape.outlook();
                     let k = a.shape.h / 53.0;
                     let run = (flat.length() / 5.0).min(1.0);
                     let sw = (q.stride * 2.4).sin() * run * 2.0;
@@ -2000,7 +2015,7 @@ impl BloomWorld {
                         a.present(false, Vec3::new(-8.6 * k, h - (15.0 - 3.0 * run) * k, (-13.0 - sw) * k), q.carry * 0.9, 0.35);
                     }
                 }
-                out.set("eye", a.shape.h / 32.0 * 0.925);
+                out.set("eye", a.shape.outlook() / 32.0);
             }
             rig.lit(&light);
             rig.wash(crate::blaze::wash(&q.woe, q.blow.as_ref()));
@@ -2126,7 +2141,7 @@ impl BloomWorld {
             let flat = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
             let top = rig.top;
             if let Some(a) = &mut rig.anim {
-                let eye = a.shape.h / 32.0 * 0.90;
+                let eye = a.shape.outlook() / 32.0 - 0.02;
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: Some(Vec3::new(q.glance.0 * 1.6, eye + q.glance.1, -2.2)), mood: q.mood, signs: q.signs, talk: 0.0,
                     hurt: [q.hurt[0], q.hurt[1], q.hurt[2], q.hurt[3], 0.0, 0.0], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), make: q.make.as_ref(), ground: &flat,

@@ -1,7 +1,9 @@
 //! Building people: proportions, skeleton, geometry, textures.
 pub mod build;
+pub mod cuckoo;
 pub mod drape;
 pub mod face;
+pub mod folk;
 pub mod gown;
 pub mod guise;
 pub mod hair;

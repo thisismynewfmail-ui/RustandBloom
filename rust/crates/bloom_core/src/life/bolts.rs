@@ -348,7 +348,7 @@ pub fn whereabouts(s: &Shade, at: Vec3, r: &mut Rng) -> (f32, f32, f32) {
         return (h, (q.dot(right) / 0.26).clamp(-1.0, 1.0), r.f32());
     }
     // (whoever is sitting or kneeling has less of themselves to the metre)
-    let high = ((s.eye.y - s.pos.y) / 0.925).max(s.tall * 0.35);
+    let high = ((s.eye.y - s.pos.y) / s.brow).max(s.tall * 0.35);
     let low = s.tall - high;
     let h = ((q.y + low) / s.tall.max(0.4)).clamp(0.02, 0.99);
     let (x, z) = (q.dot(right), q.dot(ahead));
@@ -365,6 +365,31 @@ fn scatter(dir: Vec3, spread: f32, r: &mut Rng) -> Vec3 {
     let x = dir.cross(up).normalize_or(Vec3::X);
     let y = x.cross(dir);
     (dir + x * r.gauss() * s * 0.5 + y * r.gauss() * s * 0.5).normalize_or(dir)
+}
+
+/// Where the joints of somebody are who was born, and what those heights are in [`part_at`], which counts as people were drawn once: the head was smaller, and the shoulders were higher. So a blow finds on anybody
+/// what one sees it land on, an eye where that face has it, a child's knee where a child has one.
+pub struct Heights { at: [(f32, f32); 11], half: [(f32, f32); 4] }
+impl Heights {
+    pub fn of(s: &crate::body::shape::Shape) -> Heights {
+        let q = |y: f32| (y / s.h).clamp(0.0, 1.0);
+        let k = s.head_h / 8.0;
+        let (low, high) = s.born.as_ref().map_or((0.805, 0.853), |b| (q(s.chin + (8.0 - b.face.foot / 8.0) * k), q(s.chin + (8.0 - b.face.top / 8.0) * k)));
+        let across = |r: f32| (q(s.torso(r).y), (s.torso(r).hw / 32.0 / 0.26).max(0.05));
+        Heights {
+            at: [(0.0, 0.0), (q(s.ankle), 0.055), (q(s.knee), 0.257), (q(s.crotch), 0.445), (q(s.waist), 0.575), (q(s.shoulder - s.yoke * s.s), 0.70), (q(s.shoulder), 0.735), (q(s.chin), 0.765), (low, 0.805), (high, 0.853), (1.0, 1.0)],
+            // half as wide as the trunk is, from the hips up: beside that there is an arm
+            half: [across(18.0), across(12.0), across(6.0), across(1.5)],
+        }
+    }
+    /// How high that would have been, and how far to one side.
+    pub fn on(&self, h: f32, side: f32) -> (f32, f32) {
+        let along = |v: &[(f32, f32)], x: f32| { let i = v.windows(2).position(|w| x <= w[1].0).unwrap_or(v.len() - 2); let (a, b) = (v[i], v[i + 1]); a.1 + (b.1 - a.1) * ((x - a.0) / (b.0 - a.0).max(1e-4)).clamp(0.0, 1.0) };
+        let to = along(&self.at, h);
+        // (a head is as broad as it is, and a leg is found by which side of them it is on)
+        let side = if (0.42..0.735).contains(&to) { side * 0.80 / along(&self.half, h).max(0.2) } else { side };
+        (to, side.clamp(-1.0, 1.0))
+    }
 }
 
 /// The part of the body a blow of this height and side finds, when it is known from which way it came. Heights are
@@ -410,4 +435,43 @@ pub fn down_the(p: Part, h: f32) -> f32 {
         Part::FootR | Part::FootL => (0.055, 0.0),
     };
     ((top - h) / (top - end)).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::body::shape::{Condition, Shape};
+    use crate::genome::{Genome, Pheno, Population, HUMAN};
+
+    /// What one sees it land on is what it has hit: the eye where that face has its eyes, the arm where that arm hangs, and a child's knee where a child has one.
+    #[test]
+    fn it_hits_what_it_lands_on() {
+        let mut bad = vec![];
+        for (n, age) in [6.0f32, 12.0, 27.0, 34.0, 74.0, 17.0].into_iter().enumerate() {
+            let p = Pheno::of(&Genome::founder(&HUMAN, &Population::default(), n % 2 == 0, &mut Rng::new(9 + n as u64)));
+            let s = Shape::new(&p, &Condition::natural(&p, age));
+            let q = Heights::of(&s);
+            let mut hits = |what: &str, y: f32, x: f32, want: &[Part]| {
+                for k in 0..12 {
+                    let (h, side) = q.on(y / s.h, x / 32.0 / 0.26);
+                    let got = part_at(h, side, 0.0, &mut Rng::new(k));
+                    if !want.contains(&got) { bad.push(format!("{what} of somebody of {age}: {got:?} ({h:.3}, {side:.2})")); break; }
+                }
+            };
+            let (r, l) = (s.eye(1), s.eye(0));
+            hits("the right eye", r.y, r.x, &[Part::EyeR]);
+            hits("the left eye", l.y, l.x, &[Part::EyeL]);
+            hits("the forehead", s.chin + s.head_h * 0.9, 0.0, &[Part::Head]);
+            hits("the breastbone", s.torso(4.0).y, 0.0, &[Part::Chest]);
+            hits("the navel", s.torso(11.5).y, 0.0, &[Part::Belly]);
+            hits("the hips", s.torso(18.0).y, 0.0, &[Part::Hips]);
+            hits("the right arm", s.torso(5.0).y, s.arm_at(1.0).x, &[Part::UpArmR]);
+            hits("the left arm", s.torso(5.0).y, -s.arm_at(-1.0).x, &[Part::UpArmL]);
+            let (th, sh) = (s.leg(1.0, 7.0), s.leg(-1.0, 18.0));
+            hits("the right thigh", th.y, th.cx, &[Part::ThighR]);
+            hits("the left shin", sh.y, sh.cx, &[Part::ShinL]);
+            hits("the right foot", s.ankle * 0.4, th.cx, &[Part::FootR]);
+        }
+        assert!(bad.is_empty(), "\n  {}", bad.join("\n  "));
+    }
 }
