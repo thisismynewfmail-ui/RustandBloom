@@ -5,7 +5,7 @@ about in it), `civ/own/nest/yard.rs` (what stands over the ground), `civ/own/nes
 `civ/own/nest/faults.rs` (what is wrong with the drawing, if something is); what it is lined with, `world/tex/nest.rs`; its furniture,
 `world/goods/nest.rs`. What goes on in it, `life/nest/mod.rs`, `life/nest/clock.rs` (one moment after the other), `life/nest/held.rs` (where somebody is in it and how
 that has them), `life/nest/found.rs` (how it comes to be there, and whom it has by then), `life/nest/ground.rs` (what one cannot walk through), `life/nest/touch.rs` (what one's
-own hands can do), `life/nest/desk.rs` (what can be set), `life/nest/craft.rs` (what they came in), `life/nest/hunt.rs` (whoever has no number there), `life/nest/look.rs` (what whoever
+own hands can do), `life/nest/desk.rs` (what can be set), `life/nest/craft.rs` (what they came in), `life/nest/hunt.rs` (whoever has no number there), `life/nest/unseen.rs` (creative mode: nobody is there), `life/nest/look.rs` (what whoever
 draws it is told), `life/nest/toil.rs` (what whoever is under a helmet carries, and where to), `life/nest/gallery.rs` (the display stands up in the loft), `life/nest/game.rs` (what they play), `life/nest/words.rs` (what is said). What hangs over the altar is modelled in Blender,
 `tools/blender/nest.py`. Who lives there: [cuckoos](cuckoos.md). The machines: [nest machines](nest-machines.md).
 **Seen in the game:** a horned head on the map, violet, always there, whether one has been near it or not. One walks there. F6, *Cuckoos and
@@ -76,7 +76,10 @@ them, from 0.86 on whoever can be spared; and it forgets.
 
 Whoever is caught and has a line is taken to a cage, and whoever has none is put out at the gate; what they had with them stays in the
 coffers in the loft either way. That goes for the player too: one can tear oneself loose on the way (as from a hauler), and between the bars of a cage
-an arm goes through, as long as nobody is looking. Whoever only wants to look at it all says so on F6 (*They take no notice of me*, `Stage::let_you_be`).
+an arm goes through, as long as nobody is looking.
+
+**In creative mode (F4) the player is not there for them** (`life/nest/unseen.rs`): not seen, heard or felt by anybody from a nest, with whatever face on, at home or in a town; no pillar, no carved head and no machine of the Husbandry minds them either, whoever has them lets go at once, and whoever one talks to looks
+straight through one. As long as it is the turn of one of them the player is taken out of what there is around it (`Stage::you_are_not_there`), so that whatever is added to what people do holds for that as well. Out of creative mode the same can be said of the nests alone, on F6 (*They take no notice of me*, `Stage::let_you_be`).
 
 What only holds somebody can be undone with one's hands. What has closed round them cannot: they have to go back through the one machine that does it all
 backwards (`Stage::is_to_be_undone`), which one can see to where they are, or from any desk; and be there when they come out of it. Whoever has been

@@ -715,6 +715,7 @@ impl Stage {
     }
 
     pub fn deliver(&mut self, to: Id, m: Msg) {
+        if matches!(m, Msg::Say { from: PLAYER, .. } | Msg::Chat { from: PLAYER, .. } | Msg::Later { from: PLAYER, .. }) && self.overlooks_you(to) { return }
         let Some(i) = self.at.get(&to).copied() else { return };
         let Some(mut a) = self.live[i].take() else { return };
         match m {
@@ -816,6 +817,8 @@ impl Stage {
         }
     }
     pub fn speak(&mut self, a: &mut Live, to: Id, text: String, loud: f32) {
+        // (nobody talks to somebody of whom they do not know that they are there: `nest::unseen`)
+        if to == PLAYER && self.overlooks_you(a.id) { return }
         // (out of a block of steel it comes as if from the next room)
         let loud = loud * self.soc.p(a.id).droid.as_ref().and_then(|d| d.block()).map_or(1.0, |q| q.lets_out());
         let secs = 0.9 + text.chars().count() as f32 * 0.052;

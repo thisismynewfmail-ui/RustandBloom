@@ -152,7 +152,7 @@ impl Stage {
         use super::sortie::Leg;
         let v: Vec<(Id, Vec3)> = self.live.iter().flatten().filter(|a| a.react.is_none() && a.fast.is_none() && self.soc.p(a.id).cuckoo.as_deref().and_then(|c| c.out.as_deref()).is_some_and(|s| s.leg == Leg::Lurks)).map(|a| (a.id, a.pos)).collect();
         for (id, at) in v {
-            let eyes = |of: Id, p: Vec3| self.live.iter().flatten().filter(|q| q.id != of && q.id != id && q.fast.is_none() && !self.soc.p(q.id).hatched() && q.pos.distance(p) < 15.0).count() + (self.you.here && self.you.pos.distance(p) < 15.0 && !self.soc.lets_you_be) as usize;
+            let eyes = |of: Id, p: Vec3| self.live.iter().flatten().filter(|q| q.id != of && q.id != id && q.fast.is_none() && !self.soc.p(q.id).hatched() && q.pos.distance(p) < 15.0).count() + (self.you.here && self.you.pos.distance(p) < 15.0 && !self.soc.unseen()) as usize;
             let best = self.live.iter().flatten().filter(|o| o.id != id && o.fast.is_none() && o.pos.distance(at) < 36.0 && self.soc.has_a_line(o.id)).map(|o| (self.soc.how_good_a_moment(id, o.id) * (-0.9 * eyes(o.id, o.pos) as f32).exp(), o.id)).max_by(|a, b| a.0.total_cmp(&b.0));
             let Some((k, her)) = best.filter(|q| q.0 > 0.10) else { continue };
             if !self.rng.chance((k * 0.4).min(0.5)) { continue }

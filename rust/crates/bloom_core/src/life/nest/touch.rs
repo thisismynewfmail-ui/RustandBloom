@@ -257,7 +257,7 @@ impl Stage {
         a.halt();
         let t = self.soc.cuckoo_says(nest, who, super::words::Word::Torn, &mut a.rng);
         self.speak(&mut a, PLAYER, t, 0.9);
-        let near = a.pos.distance(self.you.pos) < 9.0 && !self.soc.lets_you_be;
+        let near = a.pos.distance(self.you.pos) < 9.0 && !self.soc.unseen();
         self.live[i] = Some(a);
         let (after, at) = if near { (PLAYER, self.you.pos) } else { (her, self.get(her).map_or(self.you.pos, |q| q.pos)) };
         self.it_has_a_sign(nest, after, back.transform_point3(at), 0.75);

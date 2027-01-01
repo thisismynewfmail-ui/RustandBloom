@@ -1375,6 +1375,8 @@ impl Stage {
     }
 
     fn with_person(&mut self, v: Verb, id: Id) -> Then {
+        // (one talks to the air)
+        if matches!(v, Verb::Talk | Verb::Trade | Verb::Comfort) && self.overlooks_you(id) { return Then::Say(format!("{} looks straight through you. There is nobody where you stand.", if self.soc.p(id).bare_faced() { "It" } else { "He" })) }
         let now = self.soc.clock.t;
         match v {
             Verb::Talk => Then::OpenTalk(id),
@@ -2233,9 +2235,10 @@ mod tests {
         st.welcome();
         let b = &st.me().bag.slots;
         let on = |i: usize| b[i].as_ref().map(|s| s.id);
-        assert_eq!((on(6), on(7)), (Some(SHOCK_STICK), Some(COLLAR)));
+        // (something to ward off with, something to lead somebody on, and a display stand)
+        assert_eq!((on(6), on(7), on(8)), (Some(SHOCK_STICK), Some(COLLAR), Some(goods(p::DISPLAY_STAND))));
         assert!(b[6].as_ref().is_some_and(|s| s.piece.is_some() && s.data > 0));
-        assert_eq!(b[..BELT].iter().flatten().count(), 2);
+        assert_eq!(b[..BELT].iter().flatten().count(), 3);
         assert_eq!(st.me().bag.count(CELL), 6);
     }
 

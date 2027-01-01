@@ -114,6 +114,8 @@ func paint(q: Rect2) -> void:
 	y += 37.0
 	p.button("sorties", Rect2(x, y, w, 32), "Send somebody out", func(): p.game.hud.toast(p.world.nest_sends(n["id"]), "omen", "cuckoo"), {"emblem": "cuckoo", "size": 14, "tip": "Somebody puts a face on and goes to have a look, whatever the hour"})
 	y += 38.0
-	p.toggle("lets", Rect2(x, y, w, 30), "They take no notice of me", not p.world.nest_minds_you(), func(v): p.world.nest_lets_you_be(v), "One can walk through all of it and look, and nobody comes. Whoever has hold of one lets go")
+	# (in creative mode they never do, whatever is said here)
+	var made: bool = p.world.is_creative()
+	p.toggle("lets", Rect2(x, y, w, 30), "They take no notice of me" + (": creative mode" if made else ""), not p.world.nest_minds_you(), func(v): p.world.nest_lets_you_be(v), "In creative mode you are not there for them at all" if made else "One can walk through all of it and look, and nobody comes. Whoever has hold of one lets go")
 	y += 34.0
 	UI.text(p, Vector2(x + 2, y + 12), n["knows"], 13, UI.DIM, "text", 0, w - 4.0)

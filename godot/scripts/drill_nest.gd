@@ -159,12 +159,26 @@ func _nest() -> void:
 		d._check("and sets it going again", await d._click("run") and await d._until(func(): return goes.call() == was, 2.0))
 	game.shut_all()
 	# ---- and whoever has no number there
-	var minds := func() -> float: return w.nest_desk(id, "turn").get("alarm", 0.0)
+	# (how sure it is of the player: there may be somebody else there whom it looks for)
+	var minds := func() -> float: return w.nest_desk(id, "turn").get("you", 0.0)
 	w.nest_lets_you_be(false)
 	await d._stand(w.settle(w.nest_spot(id, Vector3(48, 1, 24))))
 	d._check("the house gets to know that somebody is there", await d._until(func(): return minds.call() > 0.3, 60.0))
 	w.nest_lets_you_be(true)
 	d._check("and forgets it", await d._until(func(): return minds.call() < 0.05, 5.0))
+	# ---- in creative mode there is nobody there for them, whatever else has been said
+	w.nest_lets_you_be(false)
+	await d._press("creative")
+	d._check("in creative mode one is not there for them", await d._until(func(): return not w.nest_minds_you(), 2.0))
+	await d._stand(w.settle(w.nest_spot(id, Vector3(48, 1, 24))))
+	var most := 0.0
+	for i in 40:
+		await d._wait(0.25)
+		most = maxf(most, minds.call())
+	d._check("one can stand there for ten seconds and nothing stirs (%.2f)" % most, most < 0.05)
+	await d._press("creative")
+	d._check("and out of it one is there again", await d._until(func(): return w.nest_minds_you(), 2.0))
+	w.nest_lets_you_be(true)
 	# ---- their gallery: the same page as on one's own stand, and whoever hangs there feels it
 	var over := {}
 	var plate := Vector3.ZERO

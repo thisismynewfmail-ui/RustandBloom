@@ -27,6 +27,7 @@ pub mod sortie;
 pub mod tells;
 pub mod toil;
 pub mod touch;
+pub mod unseen;
 #[cfg(test)]
 mod tests;
 pub mod words;

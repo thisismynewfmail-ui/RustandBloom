@@ -357,7 +357,7 @@ impl Society {
     /// How many people there are who would hear it, but for those two. (Whoever is asleep hears less.)
     pub(super) fn within_earshot(&self, at: Vec3, town: u16, not: &[Id]) -> f32 {
         let Some(t) = self.towns.get(town as usize) else { return 0.0 };
-        t.folk.iter().chain([&PLAYER]).filter(|i| !not.contains(i) && self.p(**i).alive() && !self.p(**i).hatched()).filter(|i| Vec3::from(self.whereabouts(**i)).distance(at) < EARSHOT).map(|i| if self.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Sleep) { 0.3 } else { 1.0 }).sum()
+        t.folk.iter().chain([&PLAYER]).filter(|i| **i != PLAYER || !self.unseen()).filter(|i| !not.contains(i) && self.p(**i).alive() && !self.p(**i).hatched()).filter(|i| Vec3::from(self.whereabouts(**i)).distance(at) < EARSHOT).map(|i| if self.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Sleep) { 0.3 } else { 1.0 }).sum()
     }
     /// How good a moment it would be to take her, just now: 0 .. 1. `by`: who, if it is one who has a face on and has talked to her.
     pub(super) fn how_good_a_moment(&self, by: Id, her: Id) -> f32 {

@@ -301,6 +301,8 @@ pub struct Society {
     pub nest_seen: Option<u16>,
     /// those from the nests take no notice of the player: somebody only wants to look (F6). It is not kept with the rest
     pub lets_you_be: bool,
+    /// the same, because the player is in creative mode: said anew at every step, and asked together with that (`nest::unseen`)
+    pub creative: bool,
     /// whom a light has just come down on, since the stage last looked
     pub(super) gone_up: Vec<Id>,
     /// whose face is another one now; and who has been undone in a nest because somebody wanted her out
@@ -545,6 +547,7 @@ impl Society {
             nests: vec![],
             nest_seen: None,
             lets_you_be: false,
+            creative: false,
             gone_up: vec![],
             faces_changed: vec![],
             undone: vec![],

@@ -655,7 +655,7 @@ func creative(on: bool) -> void:
 	hud.me["creative"] = on
 	sound("open" if on else "close", 0.7)
 	if on:
-		hud.toast("Creative mode: your needs and health stay full, and your bag (%s) has everything there is in it. Look at someone and press %s to catch them in a capsule; %s again sets them down. Press %s twice to fly." % [Prefs.hint("bag"), Prefs.hint("capsule"), Prefs.hint("capsule"), Prefs.hint("jump")])
+		hud.toast("Creative mode: nothing from elsewhere knows that you are there, your needs and health stay full, and your bag (%s) has everything there is in it. Look at someone and press %s to catch them in a capsule; %s again sets them down. Press %s twice to fly." % [Prefs.hint("bag"), Prefs.hint("capsule"), Prefs.hint("capsule"), Prefs.hint("jump")])
 	else:
 		var n: int = hud.me.get("kept", 0)
 		hud.toast("Survival mode: you are flesh and blood again.%s" % (" Whoever is in a capsule stays there until you come back to creative mode." if n > 0 else ""), "word", "pain")

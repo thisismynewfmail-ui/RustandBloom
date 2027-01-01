@@ -92,7 +92,7 @@ impl BloomWorld {
     /// Do they take notice of the player?
     #[func]
     fn nest_minds_you(&self) -> bool {
-        self.stage(|st| !st.soc.lets_you_be).unwrap_or(true)
+        self.stage(|st| !st.soc.unseen()).unwrap_or(true)
     }
     /// They take no notice of the player from now on, or they do again; whoever has the player lets go.
     #[func]
@@ -163,7 +163,7 @@ impl BloomWorld {
                     "rail" => matches!(h.at, At::Rack(_)), "wait" => st.nest_wait(nest, *id).unwrap_or(-1.0), "loose" => h.at == At::Loose, "known" => known, "sort" => h.form.map_or("", |f| f.name()) }.to_variant()
             }).collect();
             vdict! { "nest" => nest as i64, "name" => st.soc.land.history.places[nest as usize].name.as_str(), "here" => &machine(here), "all" => &all, "dials" => &dials, "forms" => &forms, "held" => &held,
-                "air" => s.air, "heat" => s.heat, "light" => s.light, "count" => s.count, "cord" => s.cord, "stones" => s.stones as i64, "quick" => n.quick(), "alarm" => n.alarm, "made" => n.tally.made as i64, "undone" => n.tally.undone as i64, "fetched" => n.tally.fetched as i64, "lost" => n.tally.lost as i64 }
+                "air" => s.air, "heat" => s.heat, "light" => s.light, "count" => s.count, "cord" => s.cord, "stones" => s.stones as i64, "quick" => n.quick(), "alarm" => n.alarm, "you" => n.sought.get(&bloom_core::life::person::PLAYER).map_or(0.0, |s| s.sure), "made" => n.tally.made as i64, "undone" => n.tally.undone as i64, "fetched" => n.tally.fetched as i64, "lost" => n.tally.lost as i64 }
         }).unwrap_or_default()
     }
     /// Something is set on a desk (`life/nest/desk.rs`). Nothing, or what stood in the way of it.

@@ -94,6 +94,7 @@ impl Stage {
         let now = self.soc.clock.t;
         for id in self.brain.agents.heeding() {
             let part = by == id || to == id;
+            if by == PLAYER && self.overlooks_you(id) { continue }
             let q = self.soc.p(id);
             if !q.alive() || by != id && !q.body.conscious() || by != id && q.droid.as_ref().is_some_and(|d| !d.on) {
                 continue;

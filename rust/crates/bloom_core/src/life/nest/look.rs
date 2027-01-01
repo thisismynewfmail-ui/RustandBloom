@@ -28,6 +28,8 @@ pub struct Look {
     /// where whoever looks is, in the nest's own room; how much the house minds that they are there, 0 .. 1
     pub you: Vec3,
     pub minds: f32,
+    /// and whether there is nobody there for anything in it (`unseen.rs`)
+    pub unseen: bool,
 }
 
 impl Stage {
@@ -111,7 +113,7 @@ impl Stage {
         let live: FxHashSet<Id> = n.held.keys().copied().filter(|id| self.at.contains_key(id)).collect();
         // (the boxes stay where they are)
         let nest = n.seen();
-        Some(Arc::new(Look { nest, room, tones: self.nest_tones.clone(), live: Arc::new(live), you: room.inverse().transform_point3(self.you.pos), minds: self.soc.nests[i].alarm }))
+        Some(Arc::new(Look { nest, room, tones: self.nest_tones.clone(), live: Arc::new(live), you: room.inverse().transform_point3(self.you.pos), minds: self.soc.nests[i].alarm, unseen: self.soc.unseen() }))
     }
 }
 /// So near one has to be to somebody the house has for them to be themselves, and not a figure in its picture: in the combs, and anywhere else; and to one of theirs. Metres.
