@@ -24,7 +24,6 @@ use crate::time::HOUR;
 use crate::world::block::{f, fast, id, passable, Kind, AIR};
 use crate::world::chunk::Reader;
 use crate::world::gen::Generator;
-use crate::world::map::{mi, MAP};
 use glam::{IVec3, Vec3};
 
 /// Lines of sight to one look, and how far they go by day, metres.
@@ -358,7 +357,7 @@ impl Society {
         }
         self.next_find += 1;
         let f = Find { id: self.next_find, cell: (s.at[0] >> 5, s.at[2] >> 5), at: s.at, what: s.what, worth: s.worth, by: id, t: self.clock.t, sort: s.sort, item: s.item, left: s.left, place: s.place, trips: 0 };
-        let j = mi(f.cell.0.clamp(0, MAP - 1), f.cell.1.clamp(0, MAP - 1));
+        let j = self.land.map.ix(f.cell.0, f.cell.1);
         self.trail[j] = (self.trail[j] + f.worth * 0.5).clamp(-1.5, 3.0);
         if let Some(t) = self.treks.iter_mut().find(|t| t.who.contains(&id)) {
             if !t.finds.iter().any(|q| same(q.sort, q.at, f.sort, f.at)) {

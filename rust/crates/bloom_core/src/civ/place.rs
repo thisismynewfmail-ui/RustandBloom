@@ -179,7 +179,7 @@ mod tests {
     #[test]
     fn stamping_covers_the_building_once() {
         for rot in 0..4u8 {
-            let p = build(&Order { arch: arch::COTTAGE, culture: 0, tier: 2, seed: 3, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None });
+            let p = build(&Order { arch: arch::COTTAGE, culture: 0, tier: 2, seed: 3, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 });
             let want = p.c.b.iter().filter(|s| **s != KEEP && **s != AIR).count();
             let props = p.c.props.len();
             let (w, d) = (p.c.w, p.c.d);

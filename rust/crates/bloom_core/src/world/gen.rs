@@ -196,7 +196,7 @@ impl Generator {
             return None;
         }
         let stand = fbm2(s as u32 ^ 82, tx as f32 * 0.017, tz as f32 * 0.017, 2) * 0.5 + 0.5;
-        if !r.chance(thick * (0.35 + 1.25 * stand)) || self.over.as_ref().is_some_and(|o| o.cleared(tx, tz)) || self.map.sight_at(tx, tz, 3).is_some() {
+        if !r.chance(thick * (0.35 + 1.25 * stand) * self.map.set.woods) || self.over.as_ref().is_some_and(|o| o.cleared(tx, tz)) || self.map.sight_at(tx, tz, 3).is_some() {
             return None;
         }
         Some((tx, tz, k, b, flora::tree_for(b, gx, gz, &mut r)))
@@ -261,7 +261,7 @@ impl Generator {
         let m = &self.map;
         let s = m.seed as u32;
         let (ox, oz) = (cx * 32, cz * 32);
-        if ox < 0 || oz < 0 || ox >= SIZE as i32 || oz >= SIZE as i32 {
+        if cx < 0 || cz < 0 || cx >= m.side || cz >= m.side {
             for z in 0..32 {
                 for x in 0..32 {
                     for y in 0..=SEA as i32 {
@@ -299,7 +299,7 @@ impl Generator {
         let fire = m.vents.iter().find(|v| (v.x - ox as f32 - 16.0).hypot(v.z - oz as f32 - 16.0) < v.r + 26.0).map(|v| v.fire as i32);
         let top = sights.iter().map(|w| w.y + w.tall + 3).chain([ground, fire.unwrap_or(0)]).max().unwrap_or(ground).min(HEIGHT - 3);
 
-        let caves = Caves::new(s, ox, oz, ground);
+        let caves = Caves::new(s, ox, oz, ground, m.set.caves);
         let mut data = vec![AIR; (32 * 32 * (top + 2).max(1)) as usize];
         let at = |x: i32, y: i32, z: i32| ((y * 32 + z) * 32 + x) as usize;
         let mut biomes = [[Biome::Meadow; 32]; 32];
@@ -403,6 +403,10 @@ impl Generator {
             c.sec[sy as usize] = Sec::from_vec(v);
         }
         self.plants(&mut c, &hm, &biomes);
+        // (no branch has grown into the lid of a box that was there before it)
+        for h in sights.iter().flat_map(|w| w.holders(s)).filter(|h| (h.x.div_euclid(32), h.z.div_euclid(32)) == (cx, cz)) {
+            (h.y..(h.y + 3).min(HEIGHT)).for_each(|y| c.set(h.x - ox, y, h.z - oz, AIR));
+        }
         if let Some(o) = &self.over {
             o.stamp(&mut c, &|x, z| {
                 let (lx, lz) = (x - ox + 1, z - oz + 1);
@@ -426,7 +430,10 @@ impl Generator {
             // mountains carry their own, and show it
             (ORE_IRON, (top - 100).max(0) / 14, 11, 300), (ORE_COAL, (top - 100).max(0) / 18, 13, 260), (ORE_COPPER, (top - 110).max(0) / 26, 10, 220), (ORE_SILVER, (top - 150).max(0) / 50, 7, 250),
         ];
+        let rich = self.map.set.ores;
         for (k, n, size, max) in table {
+            // (a little of it is some of the time one and some of the time none)
+            let n = if rich == 1.0 { n } else { let v = n as f32 * rich; v as i32 + r.chance(v.fract()) as i32 };
             for _ in 0..n {
                 if matches!(k, ORE_RUBY | ORE_SAPPHIRE | CRYSTAL) && !r.chance(0.35) {
                     continue;
@@ -563,7 +570,7 @@ mod tests {
         let g = Generator { map: Arc::new(Map::generate(7)), over: None };
         // find some land
         let i = g.map.h.iter().position(|h| *h > 90.0).unwrap() as i32;
-        let (cx, cz) = (i % MAP, i / MAP);
+        let (cx, cz) = g.map.xz(i as usize);
         let t = std::time::Instant::now();
         let a = g.column(cx, cz);
         let b = g.column(cx + 1, cz);
@@ -614,9 +621,9 @@ mod tests {
         };
         let mut all = vec![];
         for b in 0..Biome::COUNT as u8 {
-            let at: Vec<i32> = (0..MAP * MAP).filter(|i| m.biome[*i as usize] == b).collect();
+            let at: Vec<i32> = (0..m.cells() as i32).filter(|i| m.biome[*i as usize] == b).collect();
             if let Some(i) = at.get(at.len() / 2) {
-                all.push(look(Biome::from_u8(b).name().into(), i % MAP, i / MAP));
+                all.push(look(Biome::from_u8(b).name().into(), i % m.side, i / m.side));
             }
         }
         let mut seen = vec![];
@@ -653,11 +660,11 @@ mod tests {
         }
         assert!(n[0] >= 5 && n[1] >= 2, "{n:?}");
         // a stretch of the Rustfields
-        let at: Vec<i32> = (0..MAP * MAP).filter(|i| g.map.biome[*i as usize] == Biome::Rustfields as u8).collect();
+        let at: Vec<i32> = (0..g.map.cells() as i32).filter(|i| g.map.biome[*i as usize] == Biome::Rustfields as u8).collect();
         let mut boxes = 0;
         let some: Vec<&i32> = at.iter().step_by((at.len() / 160).max(1)).collect();
         for i in &some {
-            let c = g.column(**i % MAP, **i / MAP);
+            let c = g.column(**i % g.map.side, **i / g.map.side);
             for q in c.props.iter().filter(|q| q.kind == p::STRONGBOX) {
                 let (x, y, z) = (q.pos[0] as i32 & 31, q.pos[1] as i32, q.pos[2] as i32 & 31);
                 assert!(full_opaque(c.get(x, y - 1, z)) && c.get(x, y, z) == AIR);

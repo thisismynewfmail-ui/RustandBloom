@@ -62,15 +62,19 @@ pub struct Caves {
     hall: Vec<f32>,
     mouth: Vec<f32>,
     ny: usize,
+    /// half the width of the sheets whose crossing is open, and from where on a hall is one
+    thin: f32,
+    vast: f32,
 }
 const XZ: usize = 9;
 /// Half the width of the sheets whose crossing is open.
 const THIN: f32 = 0.0085;
 impl Caves {
-    pub fn new(s: u32, ox: i32, oz: i32, top: i32) -> Caves {
+    /// `much`: how much of the rock is hollow, beside what is usual.
+    pub fn new(s: u32, ox: i32, oz: i32, top: i32, much: f32) -> Caves {
         let ny = (top / 4 + 2) as usize;
         let n = XZ * XZ * ny;
-        let mut c = Caves { a: Vec::with_capacity(n), b: Vec::with_capacity(n), hall: Vec::with_capacity(n), mouth: vec![], ny };
+        let mut c = Caves { a: Vec::with_capacity(n), b: Vec::with_capacity(n), hall: Vec::with_capacity(n), mouth: vec![], ny, thin: THIN * much, vast: if much > 0.0 { 0.44 - 0.14 * (much - 1.0) } else { 9.0 } };
         for y in 0..ny {
             for z in 0..XZ {
                 for x in 0..XZ {
@@ -99,8 +103,8 @@ impl Caves {
                 (lo[j], hi[j]) = (lo[j].min(f[i]), hi[j].max(f[i]));
             }
         }
-        let w = THIN.sqrt();
-        lo[0] < w && hi[0] > -w && lo[1] < w && hi[1] > -w || hi[2] > 0.44
+        let w = self.thin.sqrt();
+        lo[0] < w && hi[0] > -w && lo[1] < w && hi[1] > -w || hi[2] > self.vast
     }
     fn tri(&self, f: &[f32], x: i32, y: i32, z: i32) -> f32 {
         let (ix, iy, iz) = ((x / 4) as usize, ((y / 4) as usize).min(self.ny - 2), (z / 4) as usize);
@@ -115,10 +119,10 @@ impl Caves {
     }
     pub fn open(&self, x: i32, y: i32, z: i32) -> bool {
         let (a, b) = (self.tri(&self.a, x, y, z), self.tri(&self.b, x, y, z));
-        if a * a + b * b < THIN {
+        if a * a + b * b < self.thin {
             return true;
         }
-        y < 52 && self.tri(&self.hall, x, y, z) > 0.44
+        y < 52 && self.tri(&self.hall, x, y, z) > self.vast
     }
     /// May a cave break the surface here?
     pub fn mouth(&self, x: i32, z: i32) -> bool {

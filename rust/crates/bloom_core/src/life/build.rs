@@ -1327,7 +1327,7 @@ mod tests {
         let gen = Generator { map: land.map.clone(), over: Some(land.clone()) };
         // the middle of a stretch with loose stuff on it, well away from any place
         let (x, z) = land.roads.all().into_iter().map(|(a, b)| {
-            let (p, q) = (node(seed, a), node(seed, b));
+            let (p, q) = (node(&land.map, a), node(&land.map, b));
             let (x, z) = unbend(seed, (p.0 + q.0) * 0.5, (p.1 + q.1) * 0.5);
             (x as i32, z as i32)
         }).filter(|(x, z)| land.high_road(*x, *z) && [(0, 0), (70, 0), (-70, 0), (0, 70), (0, -70)].iter().all(|d| land.map_at(x + d.0, z + d.1).is_none()))

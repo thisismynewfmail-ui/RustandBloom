@@ -12,7 +12,7 @@ use bloom_core::life::space;
 use bloom_core::life::talk;
 use bloom_core::world::chart::{self, House, Layers, View};
 use bloom_core::world::chunk::Reader;
-use bloom_core::world::map::{mi, Biome, CELL};
+use bloom_core::world::map::Biome;
 use bloom_core::world::props::{self, Use};
 use bloom_core::world::weather::Local;
 use godot::prelude::*;
@@ -76,7 +76,7 @@ impl BloomWorld {
                 }
                 None => {
                     let map = &land.map;
-                    let b = Biome::from_u8(map.biome[mi((at.x / CELL) as i32, (at.z / CELL) as i32)]);
+                    let b = map.biome_of(map.cell(at.x, at.z));
                     d.set("place", -1);
                     d.set("name", b.name());
                     d.set("kind", "wild");

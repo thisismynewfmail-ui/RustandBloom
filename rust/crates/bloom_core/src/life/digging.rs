@@ -810,7 +810,6 @@ mod tests {
     use super::*;
     use crate::time::HOUR;
     use crate::world::block::{st, OAK, ORE_IRON};
-    use crate::world::map::MAP;
 
     fn made(s: &Society, c: (i32, i32)) -> Column {
         Generator { map: s.land.map.clone(), over: Some(s.land.clone()) }.column(c.0, c.1)
@@ -823,7 +822,7 @@ mod tests {
         let mid = s.land.history.places[0].clone();
         (0..6000)
             .map(move |i| { let (a, r) = (i as f32 * 0.61, 8.0 + (i as f32).sqrt() * 1.6); ((mid.x >> 5) + (a.cos() * r) as i32, (mid.z >> 5) + (a.sin() * r) as i32) })
-            .filter(|c| (4..MAP - 4).contains(&c.0) && (4..MAP - 4).contains(&c.1) && s.land.map_at(c.0 * 32 + 16, c.1 * 32 + 16).is_none())
+            .filter(|c| s.land.map.holds(*c) && s.land.map_at(c.0 * 32 + 16, c.1 * 32 + 16).is_none())
             .filter_map(move |c| spy(&made(s, c), &|x, z| s.may_take(x, z)).into_iter().find(|q| q.sort == sort && (item == 0 || q.item == item)).map(|q| Find { id: 77, cell: c, at: q.at, what: q.what, worth: q.worth, sort: q.sort, item: q.item, left: q.left, ..Default::default() }))
     }
     /// All of a find that anybody may take, by the rules that `hew` goes by.

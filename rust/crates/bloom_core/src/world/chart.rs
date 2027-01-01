@@ -7,7 +7,7 @@
 //! On top of what can be measured somebody has drawn what cannot be missed: mountains with snow on them, woods with the
 //! right sort of tree, dunes, reeds. They belong to the land and not to the picture of it (`signs`).
 
-use super::map::{mi, Biome, Map, CELL, MAP, SEA};
+use super::map::{Biome, Map, CELL, SEA};
 use crate::color::Canvas;
 use crate::rng::hash01;
 use glam::Vec2;
@@ -151,7 +151,7 @@ pub fn draw(map: &Map, v: &View, roads: &[Way], paths: &[Way], show: Layers) -> 
                         let (iu, iq) = (u.floor(), q.floor());
                         let edge = |t: f32| ((t - 0.5) * 2.4 + 0.5).clamp(0.0, 1.0);
                         let (fu, fq) = (edge(u - iu), edge(q - iq));
-                        let near4 = |a: i32, b: i32| mi(iu as i32 + a, iq as i32 + b);
+                        let near4 = |a: i32, b: i32| map.ix(iu as i32 + a, iq as i32 + b);
                         let mut tone = [0.0f32; 3];
                         let mut lake = 0.0f32;
                         // near enough to see it, a border wanders just as it does on the ground
@@ -328,10 +328,10 @@ fn signs(map: &Map, v: &View, c: &mut Canvas) {
         for i in i0..=i1 {
             let r = |k: i64| hash01(map.seed ^ 0x516, &[i, j, k]);
             let (x, z) = ((i as f32 + 0.5 + (r(1) - 0.5) * 0.7) * gap, (j as f32 + 0.5 + (r(2) - 0.5) * 0.6) * gap);
-            if x < 0.0 || z < 0.0 || x >= MAP as f32 * CELL || z >= MAP as f32 * CELL {
+            if x < 0.0 || z < 0.0 || x >= map.metres() || z >= map.metres() {
                 continue;
             }
-            let k = mi((x / CELL) as i32, (z / CELL) as i32);
+            let k = map.ix((x / CELL) as i32, (z / CELL) as i32);
             let h = map.h[k];
             if h <= SEA + 1.5 || map.lake[k] > 0.0 {
                 continue;
@@ -558,7 +558,7 @@ mod tests {
     #[test]
     fn a_chart_shows_land_and_lets_the_sea_through() {
         let m = Map::generate(42);
-        let side = super::super::map::MAP as f32 * CELL;
+        let side = m.metres();
         let t = std::time::Instant::now();
         let v = View { x: 0.0, z: 0.0, step: side / 512.0, w: 512, h: 512 };
         let c = draw(&m, &v, &[([4000.0, 4000.0], [9000.0, 7000.0])], &[], Layers::default());

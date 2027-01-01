@@ -559,7 +559,7 @@ mod tests {
     use std::sync::OnceLock;
 
     fn order(kuro: bool, tier: u8, seed: u64) -> Order {
-        Order { arch: if kuro { RECLAIM_YARD } else { RECYCLER }, culture: if kuro { BLACK } else { TOWN }, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }
+        Order { arch: if kuro { RECLAIM_YARD } else { RECYCLER }, culture: if kuro { BLACK } else { TOWN }, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }
     }
     /// Both of them, as they are built.
     fn both() -> &'static [(&'static House, Plan); 2] {

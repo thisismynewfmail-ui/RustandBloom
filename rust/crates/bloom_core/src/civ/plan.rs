@@ -28,6 +28,12 @@ pub struct Order {
     pub wear: u8,
     /// a bench that was carried into it since, and made a shop of it
     pub fit: Option<Fit>,
+    /// the design it comes from (`guild::gene`); nought is a house as they were drawn before there were any
+    pub form: u64,
+    /// sides besides the front that have a street before them: 1 E, 2 S, 4 W
+    pub face: u8,
+    /// how many storeys it is to have; 0 is its own affair
+    pub high: u8,
 }
 
 /// Something to work at, in a house that was not built for it: which bench, in which of the building's own cells, and which way
@@ -113,6 +119,9 @@ fn margins(o: &Order) -> [i32; 4] {
 
 /// Size of the lot this order needs, `(frontage, depth)`.
 pub fn footprint(o: &Order) -> (i32, i32) {
+    if o.form > 0 {
+        return super::guild::footprint(o);
+    }
     let a = &ARCHES[o.arch as usize];
     let mut r = seeded(o);
     let m = margins(o);
@@ -184,7 +193,7 @@ fn bench(o: &Order, f: &Fit) -> State {
 /// Where in a building a bench could go that was not drawn for it: on the level of the door, with its back to a wall and room to stand
 /// before it, where nothing else is and nobody is shut in by it. A corner by the door, if there is one.
 pub fn room_for(o: &Order, what: u16) -> Option<Fit> {
-    let mut c = build(&Order { fit: None, ..*o }).c;
+    let mut c = build(&Order { fit: None, form: 0, face: 0, high: 0, ..*o }).c;
     let e = c.marks.iter().find(|m| m.kind == MarkKind::Entry).map(|m| m.at)?;
     let before = ways::unreached(&c);
     // (a mat on the floor is in nobody's way, nor is the panelling along a wall)
@@ -294,6 +303,9 @@ fn set_down(c: &mut Canvas, o: &Order, k: u16, (x, y, z): (i32, i32, i32)) {
 
 /// As it was on the day it was finished.
 fn raise(o: &Order) -> Plan {
+    if o.form > 0 {
+        return super::guild::raise(o);
+    }
     let a = &ARCHES[o.arch as usize];
     let (lw, ld) = footprint(o);
     let m = margins(o);
@@ -1227,7 +1239,7 @@ mod tests {
                 continue;
             }
             for culture in (0..9u8).filter(|c| builds(*c, arch)) {
-                let o = Order { arch, culture, tier: ARCHES[arch as usize].tier.0, seed: 7 + arch as u64, attached: [false; 4], w: 0, d: 0, look: culture, wear: 0, fit: None };
+                let o = Order { arch, culture, tier: ARCHES[arch as usize].tier.0, seed: 7 + arch as u64, attached: [false; 4], w: 0, d: 0, look: culture, wear: 0, fit: None, form: 0, face: 0, high: 0 };
                 let o = if home { match room_for(&o, ST_OVEN) { Some(f) => Order { fit: Some(f), ..o }, None => continue } } else { o };
                 let c = build(&o).c;
                 n += 1;
@@ -1259,7 +1271,7 @@ mod tests {
             let Some(culture) = (0..9u8).find(|c| builds(*c, a)) else { continue };
             for seed in 0..5u64 {
                 for (look, wear) in [(ELDER, 66 + seed as u8 * 3), (0, 50 + seed as u8 * 9), (0, 30)] {
-                    let o = Order { arch: a, culture, tier: q.tier.1.min(3).max(q.tier.0), seed: 71 + seed, attached: [false; 4], w: 0, d: 0, look, wear, fit: None };
+                    let o = Order { arch: a, culture, tier: q.tier.1.min(3).max(q.tier.0), seed: 71 + seed, attached: [false; 4], w: 0, d: 0, look, wear, fit: None, form: 0, face: 0, high: 0 };
                     let want = bier(&o) as usize + strongbox(&o) as usize;
                     assert!(want < 2 && (wear > 48 || want == 0));
                     if want == 0 {

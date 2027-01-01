@@ -1,24 +1,30 @@
-//! Weather over the whole continent on a 64x64 grid, half a kilometre to a cell.
+//! Weather over the whole continent on a 64x64 grid, half a kilometre to a cell in a world of the usual size.
 //!
 //! Pressure systems drift east and set the wind. The wind carries heat and moisture;
 //! moisture rises off the sea and wet ground, and falls again where air is lifted by
 //! mountains, squeezed along fronts, or cooled past what it can hold. Over dry ground a gale
 //! lifts the ground itself, and downwind of a burning mountain ash comes down.
 
-use super::map::{Biome, Map, MAP, SEA, SIZE};
+use super::map::{Biome, Map, CELL, SEA, USUAL};
 use crate::noise::fbm3;
 use crate::time::*;
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
 pub const N: usize = 64;
-/// metres to a cell
-const M: f32 = SIZE / N as f32;
+/// metres to a cell, where nobody says otherwise
+const WAS: f32 = USUAL as f32 * CELL / N as f32;
+fn was() -> f32 {
+    WAS
+}
 const STEP: f64 = 6.0; // in-game minutes between updates
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Weather {
     seed: u32,
+    /// metres to a cell of it
+    #[serde(default = "was")]
+    pub wide: f32,
     /// climate mean, degrees C
     base: Vec<f32>,
     height: Vec<f32>,
@@ -115,18 +121,19 @@ impl Local {
 pub struct Drifts {
     snow: Vec<f32>,
     mild: Vec<bool>,
+    wide: f32,
 }
 impl Drifts {
     /// The same everywhere.
     pub fn even(snow: f32) -> Drifts {
-        Drifts { snow: vec![snow; N * N], mild: vec![true; N * N] }
+        Drifts { snow: vec![snow; N * N], mild: vec![true; N * N], wide: WAS }
     }
     /// In steps of about a sixteenth of a block.
     pub fn at(&self, x: f32, y: f32, z: f32) -> u8 {
         if self.snow.is_empty() {
             return 0;
         }
-        let (u, v) = ((x / M - 0.5).clamp(0.0, N as f32 - 1.001), (z / M - 0.5).clamp(0.0, N as f32 - 1.001));
+        let (u, v) = ((x / self.wide - 0.5).clamp(0.0, N as f32 - 1.001), (z / self.wide - 0.5).clamp(0.0, N as f32 - 1.001));
         let (ix, iz) = (u as usize, v as usize);
         let (fx, fz) = (u - ix as f32, v - iz as f32);
         let q = |a: usize, b: usize| self.snow[(iz + b) * N + ix + a];
@@ -161,20 +168,28 @@ pub fn celsius(t: f32) -> f32 {
     -15.0 + t * 46.0
 }
 
+/// Every cell of the map under one of the sky's.
+fn under(map: &Map, i: usize, mut f: impl FnMut(usize)) {
+    let side = map.side as usize;
+    let (x, z) = (i % N, i / N);
+    for b in z * side / N..(z + 1) * side / N {
+        for a in x * side / N..(x + 1) * side / N {
+            f(b * side + a);
+        }
+    }
+}
+
 impl Weather {
     pub fn new(map: &Map) -> Weather {
-        let k = MAP as usize / N;
         let avg = |f: &dyn Fn(usize) -> f32| -> Vec<f32> {
             (0..N * N)
                 .map(|i| {
-                    let (x, z) = (i % N * k, i / N * k);
-                    let mut s = 0.0;
-                    for b in 0..k {
-                        for a in 0..k {
-                            s += f((z + b) * MAP as usize + x + a);
-                        }
-                    }
-                    s / (k * k) as f32
+                    let (mut s, mut n) = (0.0, 0);
+                    under(map, i, |j| {
+                        s += f(j);
+                        n += 1;
+                    });
+                    s / n as f32
                 })
                 .collect()
         };
@@ -183,7 +198,7 @@ impl Weather {
         let sea = avg(&|i| (map.h[i] <= SEA || map.lake[i] > 0.0) as u8 as f32);
         let n = N * N;
         let mut w = Weather {
-            seed: map.seed as u32 ^ 0xA1B, temp: base.clone(), vapour: base.iter().map(|t| hold(*t) * 0.55).collect(),
+            seed: map.seed as u32 ^ 0xA1B, wide: map.metres() / N as f32, temp: base.clone(), vapour: base.iter().map(|t| hold(*t) * 0.55).collect(),
             base, height, sea, cloud: vec![0.1; n], rain: vec![0.0; n], front: vec![0.0; n], wind: vec![Vec2::X; n], snow: vec![0.0; n],
             wet: vec![0.0; n], last: 0.0, loose: vec![], dust: vec![], vents: vec![],
         };
@@ -196,13 +211,16 @@ impl Weather {
 
     /// What a world put away before there was sand on the wind does not know about its own ground.
     pub fn mend(&mut self, map: &Map) {
-        let k = MAP as usize / N;
+        self.wide = map.metres() / N as f32;
         if self.loose.len() != N * N {
             self.loose = (0..N * N)
                 .map(|i| {
-                    let (x, z) = (i % N * k, i / N * k);
-                    let all: f32 = (0..k * k).map(|j| loose(Biome::from_u8(map.biome[(z + j / k) * MAP as usize + x + j % k]))).sum();
-                    all / (k * k) as f32
+                    let (mut all, mut n) = (0.0, 0);
+                    under(map, i, |j| {
+                        all += loose(Biome::from_u8(map.biome[j]));
+                        n += 1;
+                    });
+                    all / n as f32
                 })
                 .collect();
         }
@@ -245,9 +263,11 @@ impl Weather {
         let day = (c.t / DAY) as f32;
         let warm = warmth(c.season());
         let sun = c.sun_height().max(0.0);
+        // (in a smaller world each of these cells is smaller, and a storm is as large as anywhere)
+        let wide = self.wide / WAS;
         let p = |x: f32, z: f32| {
             // systems a few kilometres across, crossing the map in about two days
-            fbm3(self.seed, x * 0.055 - day * 1.05, z * 0.055 + day * 0.12, day * 0.35, 3)
+            fbm3(self.seed, x * wide * 0.055 - day * 1.05, z * wide * 0.055 + day * 0.12, day * 0.35, 3)
         };
         // pressure is smooth, so every other cell is sampled and the rest interpolated
         const H: usize = N / 2 + 2;
@@ -267,7 +287,7 @@ impl Weather {
         for z in 0..N {
             for x in 0..N {
                 let i = z * N + x;
-                let (dx, dz) = (g(x + 2, z + 1) - g(x, z + 1), g(x + 1, z + 2) - g(x + 1, z));
+                let (dx, dz) = ((g(x + 2, z + 1) - g(x, z + 1)) / wide, (g(x + 1, z + 2) - g(x + 1, z)) / wide);
                 // wind runs along the isobars, spills a little toward the low, rides a westerly
                 let v = Vec2::new(-dz, dx) * 26.0 - Vec2::new(dx, dz) * 9.0 + Vec2::new(3.6, 0.0);
                 let rough = 1.0 - 0.25 * (1.0 - self.sea[i]);
@@ -289,7 +309,7 @@ impl Weather {
             for x in 0..N {
                 let i = z * N + x;
                 // metres per second to cells per step, sped up to match the short year
-                let k = self.wind[i] * hours * 0.62;
+                let k = self.wind[i] * hours * 0.62 / wide;
                 let (a, b) = (x as f32 - k.x, z as f32 - k.y);
                 t2[i] = at(&self.temp, a, b);
                 v2[i] = at(&self.vapour, a, b);
@@ -367,7 +387,7 @@ impl Weather {
     }
 
     pub fn at(&self, x: f32, y: f32, z: f32, c: &Clock) -> Local {
-        let (u, v) = ((x / M - 0.5).clamp(0.0, N as f32 - 1.001), (z / M - 0.5).clamp(0.0, N as f32 - 1.001));
+        let (u, v) = ((x / self.wide - 0.5).clamp(0.0, N as f32 - 1.001), (z / self.wide - 0.5).clamp(0.0, N as f32 - 1.001));
         let (ix, iz) = (u as usize, v as usize);
         let (fx, fz) = (u - ix as f32, v - iz as f32);
         let w = [(ix, iz, (1.0 - fx) * (1.0 - fz)), (ix + 1, iz, fx * (1.0 - fz)), (ix, iz + 1, (1.0 - fx) * fz), (ix + 1, iz + 1, fx * fz)];
@@ -422,7 +442,7 @@ impl Weather {
 
     /// The lying snow by itself, for whoever draws it.
     pub fn drifts(&self) -> Drifts {
-        Drifts { snow: self.snow.clone(), mild: self.base.iter().map(|b| *b >= 12.0).collect() }
+        Drifts { snow: self.snow.clone(), mild: self.base.iter().map(|b| *b >= 12.0).collect(), wide: self.wide }
     }
 
     /// Snow, wetness, cloud and rain, four numbers to a cell, for shaders.
@@ -445,7 +465,7 @@ mod tests {
         let (mut hot, mut cold) = (f32::MIN, f32::MAX);
         let (mut summer, mut winter) = ((0.0, 0), (0.0, 0));
         // a spot in each quarter of the land
-        let spots: Vec<(f32, f32)> = [(0.3, 0.3), (0.6, 0.35), (0.35, 0.65), (0.6, 0.7), (0.5, 0.5), (0.7, 0.25)].iter().map(|(a, b)| (a * SIZE, b * SIZE)).collect();
+        let spots: Vec<(f32, f32)> = [(0.3, 0.3), (0.6, 0.35), (0.35, 0.65), (0.6, 0.7), (0.5, 0.5), (0.7, 0.25)].iter().map(|(a, b)| (a * m.metres(), b * m.metres())).collect();
         let mut changes = 0;
         let mut last = vec![""; spots.len()];
         // five days out of the middle of each season
@@ -484,7 +504,7 @@ mod tests {
         let mut w = Weather::new(&m);
         let mut c = Clock::new(600, 4);
         w.spin_up(&c);
-        let place = |b: Biome| (0..(MAP * MAP) as usize).filter(|i| m.biome[*i] == b as u8).map(|i| ((i as i32 % MAP) as f32 * 32.0 + 16.0, (i as i32 / MAP) as f32 * 32.0 + 16.0)).step_by(97).take(60).collect::<Vec<_>>();
+        let place = |b: Biome| (0..m.cells()).filter(|i| m.biome[*i] == b as u8).map(|i| { let (x, z) = m.xz(i); (x as f32 * 32.0 + 16.0, z as f32 * 32.0 + 16.0) }).step_by(97).take(60).collect::<Vec<_>>();
         let (sand, green) = (place(Biome::Desert), place(Biome::Oakwood));
         assert!(sand.len() > 10 && green.len() > 10);
         let (mut storms, mut hours, mut worst) = (0, 0, 0.0f32);

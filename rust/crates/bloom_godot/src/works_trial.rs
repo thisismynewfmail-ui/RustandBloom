@@ -30,7 +30,7 @@ use bloom_core::world::block::State;
 use bloom_core::world::chunk::Column;
 use bloom_core::world::far::Mass;
 use bloom_core::world::gen::Overlay;
-use bloom_core::world::map::{Biome, Map, MAP};
+use bloom_core::world::map::Map;
 use bloom_mill::body::{Ask, Part};
 use bloom_mill::flow::{circuit, Ms, Run, Runs, St, Tok, Where};
 use bloom_mill::plan;
@@ -156,13 +156,10 @@ pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A
     let words = |k: &str| o.get(k).map(|v| v.to_string()).unwrap_or_default();
     let house = (words("mill") == "kuro") as u8;
     let h = numbers::house(house);
-    let i = (0..(MAP * MAP) as usize)
-        .filter(|i| map.biome[*i] == Biome::Meadow as u8 && map.near[*i].is_empty() && map.lake[*i] == 0.0)
-        .min_by_key(|i| (*i as i32 % MAP - MAP / 2).pow(2) + (*i as i32 / MAP - MAP / 2).pow(2))? as i32;
-    let (x, z) = (i % MAP * 32, i / MAP * 32);
+    let (x, z) = map.green()?;
     let y = (map.ground(x as f32, z as f32).0 as i32 + 3).max(62);
     let stand = Stand { x, y, z, rot: 0, w: h.w, d: h.d };
-    let order = Order { arch: if house == 1 { 301 } else { 299 }, culture: if house == 1 { KURO } else { METRO }, tier: 2, seed: 7, attached: [false; 4], w: h.w, d: h.d, look: 0, wear: 0, fit: None };
+    let order = Order { arch: if house == 1 { 301 } else { 299 }, culture: if house == 1 { KURO } else { METRO }, tier: 2, seed: 7, attached: [false; 4], w: h.w, d: h.d, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 };
     let (mut r, style) = (Rng::new(5), style_as(order.culture, 2, 0, 3));
     let mut k = Work::new(&order, &style, h.w, h.d, &mut r);
     mill::draw(&mut k, h);

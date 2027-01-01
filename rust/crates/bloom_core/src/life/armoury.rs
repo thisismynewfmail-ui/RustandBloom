@@ -1700,7 +1700,7 @@ mod tests {
                 let a = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(q) = ARCHES.get(a) else { break };
                 let Some(culture) = (0..9u8).find(|c| arch::builds(*c, a as u16)) else { continue };
-                let racks = [q.tier.0, q.tier.1].into_iter().map(|tier| build(&Order { arch: a as u16, culture, tier, seed: 91, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }).c.props.iter().filter(|q| q.kind == p::WEAPON_RACK).count()).max().unwrap_or(0);
+                let racks = [q.tier.0, q.tier.1].into_iter().map(|tier| build(&Order { arch: a as u16, culture, tier, seed: 91, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }).c.props.iter().filter(|q| q.kind == p::WEAPON_RACK).count()).max().unwrap_or(0);
                 if racks > 0 {
                     let mut v = found.lock().expect("nobody has fallen over");
                     v.0 += 1;

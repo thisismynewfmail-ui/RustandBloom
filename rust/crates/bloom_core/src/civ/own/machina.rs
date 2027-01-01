@@ -1194,7 +1194,7 @@ pub(super) mod tests {
 
     const ALL: [u16; 4] = [ANDROID_FACTORY, RECYCLER, ANDROID_WORKS, RECLAIM_YARD];
     fn order(a: u16, tier: u8, seed: u64) -> Order {
-        Order { arch: a, culture: if ARCHES[a as usize].who == 1 << KURO { KURO } else { METRO }, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }
+        Order { arch: a, culture: if ARCHES[a as usize].who == 1 << KURO { KURO } else { METRO }, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }
     }
     /// Each of them as five purses would have it, and three times over.
     fn some() -> Vec<Plan> {

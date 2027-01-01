@@ -3774,7 +3774,7 @@ mod tests {
                 Ok(dir) => {
                     let mut k = crate::save::Keeper::new(dir);
                     let card = k.card().expect("a world that has been put away");
-                    let land = k.land(Arc::new(crate::world::map::Map::of(card.seed, card.version)), &|_, _| {}).expect("its towns");
+                    let land = k.land(Arc::new(card.map()), &|_, _| {}).expect("its towns");
                     let t = std::time::Instant::now();
                     let s = k.open(Arc::new(land), Default::default()).expect("it can be opened").soc;
                     eprintln!("opened in {:.1} s, {} people", t.elapsed().as_secs_f64(), s.people.len());

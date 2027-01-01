@@ -8,21 +8,21 @@ use bloom_core::life::stage::{Event, Stage};
 use bloom_core::time::{Clock, DAY};
 use bloom_core::world::chunk::Store;
 use bloom_core::world::gen::Generator;
-use bloom_core::world::map::{mi, Biome, Map, CELL, MAP};
+use bloom_core::world::map::{Biome, Map, CELL};
 use glam::Vec3;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 fn find(m: &Map, name: &str) -> (f32, f32) {
     let mut best = (f32::MAX, (0.0, 0.0));
-    for z in 8..MAP - 8 {
-        for x in 8..MAP - 8 {
-            let i = mi(x, z);
+    for z in 8..m.side - 8 {
+        for x in 8..m.side - 8 {
+            let i = m.ix(x, z);
             if Biome::from_u8(m.biome[i]).name() != name {
                 continue;
             }
-            let same = [(3, 0), (-3, 0), (0, 3), (0, -3)].iter().filter(|(a, c)| m.biome[mi(x + a, z + c)] == m.biome[i]).count();
-            let d = ((x - MAP / 2).pow(2) + (z - MAP / 2).pow(2)) as f32 + (4 - same) as f32 * 9000.0;
+            let same = [(3, 0), (-3, 0), (0, 3), (0, -3)].iter().filter(|(a, c)| m.biome[m.ix(x + a, z + c)] == m.biome[i]).count();
+            let d = ((x - m.side / 2).pow(2) + (z - m.side / 2).pow(2)) as f32 + (4 - same) as f32 * 9000.0;
             if d < best.0 {
                 best = (d, ((x as f32 + 0.5) * CELL, (z as f32 + 0.5) * CELL));
             }
@@ -38,7 +38,7 @@ fn years(a: &[String]) {
     let n: i32 = a.get(4).and_then(|v| v.parse().ok()).unwrap_or(1);
     let gone: f32 = a.get(5).and_then(|v| v.parse().ok()).unwrap_or(0.0);
     let mut w = Wild::default();
-    let r = w.book(&m, web::range_of(x, z)).clone();
+    let r = w.book(&m, web::range_of(&m, x, z)).clone();
     for (k, f) in &r.full {
         w.count(&m, *k, x, z, -f * gone);
     }

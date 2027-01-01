@@ -4,7 +4,8 @@ extends Screen
 ## addresses and the key, which is also how one says what one wants to see; on the right whatever has been pointed at,
 ## and the way there.
 
-static var WORLD: float = BloomWorld.map_wide()
+## What one sees of a world at a zoom of one, in metres: the measure of everything on the glass, however large the world is that lies under it.
+const WORLD := 32768.0
 const CLOSEST := 72.0
 const SIDE := 280.0
 
@@ -54,6 +55,7 @@ var plan_of := -1
 var going := {}  # a journey, while there is one
 var _arrive := -1.0
 
+var wide := WORLD  # how far this world goes
 var _near: Texture2D
 var _near_at := Rect2()
 var _asked := []
@@ -69,15 +71,16 @@ var _set_down: Array[Rect2] = []  # and where the things stand that no name is w
 
 func begin(o: Dictionary) -> void:
 	var k := str(world.get_instance_id())
+	wide = world.map_wide()
 	if not _whole.has(k):
-		_whole = {k: world.map_chart(0, 0, WORLD / 1024.0, 1024, 1024)}
+		_whole = {k: world.map_chart(0, 0, wide / 1024.0, 1024, 1024)}
 	_board = BloomArt.circuit(256)
 	sorts = BloomWorld.map_sorts()
 	realms = BloomWorld.map_realms()
 	_look()
 	_home()
 	var z: float = world.map_zoom(0.0)
-	zoom = float(o.get("zoom", z if z > 0.5 else 5.0))
+	zoom = maxf(float(o.get("zoom", z if z > 0.5 else 5.0)), _least())
 	want = zoom
 	if o.has("page"):
 		page = int(o["page"])
@@ -173,7 +176,7 @@ func wheel(d: int) -> void:
 
 
 func _zoom(k: float, about := Vector2.ZERO) -> void:
-	want = clampf(want * k, 1.0, CLOSEST)
+	want = clampf(want * k, _least(), CLOSEST)
 	hold_at = about
 	glide = Vector2(-1, -1)
 	world.map_zoom(want)
@@ -211,9 +214,14 @@ func key(e: InputEventKey) -> bool:
 
 
 func _everything() -> void:
-	want = 1.0
+	want = _least()
 	hold_at = Vector2.ZERO
-	glide = Vector2(0.5, 0.5)
+	glide = Vector2.ONE * 0.5 * wide / WORLD
+
+
+## From how far off all of it fits on the glass.
+func _least() -> float:
+	return WORLD / wide
 
 
 func _gui_input(e: InputEvent) -> void:
@@ -246,7 +254,8 @@ func paint() -> void:
 	var half := v.size / (v.size.y * zoom) * 0.5
 	# (a little of the dark round the edge may be seen, so that nothing at the edge is under a panel)
 	var slack := Vector2(minf(half.x * 0.72, 0.42), minf(half.y * 0.5, 0.2))
-	mid = mid.clamp((half - slack).min(Vector2(0.5, 0.5)), (Vector2.ONE - half + slack).max(Vector2(0.5, 0.5)))
+	var all := Vector2.ONE * wide / WORLD
+	mid = mid.clamp((half - slack).min(all * 0.5), (all - half + slack).max(all * 0.5))
 	_chart(v, half)
 	var to := func(x: float, z: float) -> Vector2: return v.get_center() + (Vector2(x, z) / WORLD - mid) * v.size.y * zoom
 	draw_set_transform(Vector2.ZERO)
@@ -305,7 +314,7 @@ func _chart(v: Rect2, half: Vector2) -> void:
 		world.map_ask(0, seen.position.x, seen.position.y, WORLD / (v.size.y * zoom * UI.k), roundi(v.size.x * UI.k), roundi(v.size.y * UI.k), what)
 	# the picture of the whole underneath, and the last good one over it, both where they belong
 	var place := func(at: Rect2) -> Rect2: return Rect2(v.position + (at.position - seen.position) / seen.size * v.size, at.size / seen.size * v.size)
-	_lay(_whole.values()[0], place.call(Rect2(0, 0, WORLD, WORLD)), v)
+	_lay(_whole.values()[0], place.call(Rect2(0, 0, wide, wide)), v)
 	if _near != null:
 		_lay(_near, place.call(_near_at), v)
 	UI.scan(self, v, 0.45)

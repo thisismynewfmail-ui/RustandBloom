@@ -56,6 +56,11 @@ const SHOWS: &[(u16, &str, &[Give])] = &[
 /// Pictures of things that go round, and do.
 const TURN: [&str; 3] = ["gear", "blade", "wheel"];
 
+/// Is there a picture for that trade?
+pub fn shown(kind: u16) -> bool {
+    SHOWS.iter().any(|q| q.0 == kind && !q.1.is_empty())
+}
+
 /// The pictures, each under its name, one square to a block. A dot is the dark ground of a sign and a comma the pale
 /// one, and a picture keeps to one of them; the letters are colours, in `INKS`.
 const SHEET: &str = "
@@ -1455,7 +1460,7 @@ mod tests {
             for c in (0..9u8).filter(|c| builds(*c, *a)) {
                 for s in 0..3u64 {
                     let tier = k.tier.0 + ((s * 2 + c as u64) % (k.tier.1 - k.tier.0 + 1) as u64) as u8;
-                    let o = Order { arch: *a, culture: c, tier, seed: 40 + s * 7 + *a as u64, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0, fit: None };
+                    let o = Order { arch: *a, culture: c, tier, seed: 40 + s * 7 + *a as u64, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 };
                     let worn = build(&o);
                     BARE.set(true);
                     let bare = build(&o);

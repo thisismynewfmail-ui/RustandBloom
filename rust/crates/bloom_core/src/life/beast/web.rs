@@ -14,7 +14,7 @@
 use super::nature::*;
 use super::*;
 use crate::time::Clock;
-use crate::world::map::{Biome, Map, CELL, MAP};
+use crate::world::map::{Biome, Map, CELL};
 use std::collections::BTreeMap;
 
 /// Side of a range, in cells of the map: sixteen of them are half a kilometre.
@@ -113,31 +113,31 @@ pub fn born_in(k: u8) -> f32 {
 
 /// How many of each a range holds when it is left alone.
 pub fn holds(map: &Map, range: u16) -> Vec<(u8, f32)> {
-    let n = MAP / RANGE;
+    let n = map.side / RANGE;
     let (rx, rz) = ((range as i32 % n) * RANGE, (range as i32 / n) * RANGE);
     let mut v: BTreeMap<u8, f32> = BTreeMap::new();
     let share = KM2 / (RANGE * RANGE) as f32;
     for z in rz..rz + RANGE {
         for x in rx..rx + RANGE {
-            let i = (z * MAP + x) as usize;
+            let i = map.ix(x, z);
             let b = Biome::from_u8(map.biome[i]);
             for (k, d) in dwellers(b) {
-                *v.entry(*k).or_default() += d * share;
+                *v.entry(*k).or_default() += d * share * map.set.beasts;
             }
             let sea = map.h[i] <= crate::world::map::SEA;
             if sea || map.lake[i] > 0.0 || !map.near[i].is_empty() {
                 let wet = if sea || map.lake[i] > 0.0 { 1.0 } else { 0.3 };
                 for (k, d) in swimmers(b, sea, map.temp[i] > 0.55) {
-                    *v.entry(*k).or_default() += d * share * wet;
+                    *v.entry(*k).or_default() += d * share * wet * map.set.beasts;
                 }
             }
         }
     }
     v.into_iter().filter(|e| e.1 > 0.0).collect()
 }
-pub fn range_of(x: f32, z: f32) -> u16 {
-    let c = |v: f32| ((v / CELL) as i32).clamp(0, MAP - 1) / RANGE;
-    (c(z) * (MAP / RANGE) + c(x)) as u16
+pub fn range_of(map: &Map, x: f32, z: f32) -> u16 {
+    let c = |v: f32| ((v / CELL) as i32).clamp(0, map.side - 1) / RANGE;
+    (c(z) * (map.side / RANGE) + c(x)) as u16
 }
 
 /// A range somebody has interfered with, or that has not yet got over it.
@@ -175,7 +175,7 @@ impl Wild {
     }
     /// What share of its usual number a kind has here.
     pub fn share(&self, map: &Map, k: u8, x: f32, z: f32) -> f32 {
-        let range = range_of(x, z);
+        let range = range_of(map, x, z);
         let Some(r) = self.ranges.get(&range) else { return 1.0 };
         let now = r.now.get(&k).copied();
         let full = if r.full.is_empty() { holds(map, range).iter().find(|e| e.0 == k).map(|e| e.1) } else { r.full.get(&k).copied() };
@@ -183,13 +183,13 @@ impl Wild {
     }
     /// So many fewer of them, or more.
     pub fn count(&mut self, map: &Map, k: u8, x: f32, z: f32, by: f32) {
-        let r = self.book(map, range_of(x, z));
+        let r = self.book(map, range_of(map, x, z));
         let n = r.now.entry(k).or_default();
         *n = (*n + by).max(0.0);
     }
     /// Take up to `n` of what can be hunted about a place, the commonest first. Says what it came to.
     pub fn hunt(&mut self, map: &Map, x: f32, z: f32, want: u16, r: &mut Rng) -> Option<u8> {
-        let b = self.book(map, range_of(x, z));
+        let b = self.book(map, range_of(map, x, z));
         let v: Vec<(u8, f32)> = b.now.iter().filter(|(k, n)| **n >= 1.0 && nature(**k).class() & want != 0 && nature(**k).dread < 0.6 && nature(**k).way != Way::Cloud).map(|(k, n)| (*k, *n)).collect();
         if v.is_empty() {
             return None;
@@ -306,7 +306,7 @@ pub fn from_afar(b: Biome, clock: &Clock, dice: f32) -> &'static str {
 pub fn wilderness(map: std::sync::Arc<Map>, clock: Clock, seed: u64) -> crate::life::society::Society {
     use crate::civ::history::{History, Kind as Size};
     let mut h = History::write(&map);
-    let mid = (MAP as f32 * CELL * 0.5) as i64;
+    let mid = (map.metres() * 0.5) as i64;
     let mut one = h.living().max_by_key(|p| (p.x as i64 - mid).pow(2) + (p.z as i64 - mid).pow(2)).expect("somebody somewhere").clone();
     (one.id, one.kind, one.parent) = (0, Size::Hamlet, None);
     h.places = [one].into_iter().collect();
@@ -411,7 +411,7 @@ impl Stage {
         let mut r = Rng::new(hash(self.soc.seed, &[k.0 as i64, k.1 as i64, (clock.t / DAY * 2.0) as i64, late as i64]));
         let town = land.town_at(x as i32, z as i32).is_some();
         let b = land.map.biome_at(x, z);
-        let i = (((z / CELL) as i32).clamp(0, MAP - 1) * MAP + ((x / CELL) as i32).clamp(0, MAP - 1)) as usize;
+        let i = land.map.ix((x / CELL) as i32, (z / CELL) as i32);
         let warm = land.map.temp[i];
         let temp = -11.0 + 42.0 * warm + 8.0 * crate::time::warmth(season);
         let sea = land.map.h[i] <= crate::world::map::SEA;
@@ -686,9 +686,9 @@ mod tests {
     #[test]
     fn night_brings_out_whoever_slept_through_the_day() {
         let map = crate::life::society::tests::world(5).land.map.clone();
-        let at = |i: i32| ((i % MAP) as f32 * CELL + 9.0, (i / MAP) as f32 * CELL + 9.0);
+        let at = |i: i32| ((i % map.side) as f32 * CELL + 9.0, (i / map.side) as f32 * CELL + 9.0);
         // the middle of a wood
-        let same = |i: i32| [-3, 3, -3 * MAP, 3 * MAP].iter().all(|d| map.biome.get((i + d) as usize) == Some(&(Biome::Oakwood as u8)));
+        let same = |i: i32| [-3, 3, -3 * map.side, 3 * map.side].iter().all(|d| map.biome.get((i + d) as usize) == Some(&(Biome::Oakwood as u8)));
         let i = (0..map.biome.len() as i32).find(|i| map.biome[*i as usize] == Biome::Oakwood as u8 && same(*i)).expect("oaks");
         let (x, z) = at(i);
         let gen = crate::world::gen::Generator { map: map.clone(), over: None };
@@ -807,10 +807,10 @@ mod tests {
     fn what_is_shot_is_missing_and_comes_back() {
         let map = crate::life::society::tests::world(5).land.map.clone();
         let i = (0..map.biome.len()).find(|i| map.biome[*i] == Biome::Oakwood as u8).expect("oaks") as i32;
-        let (x, z) = ((i % MAP) as f32 * CELL + 9.0, (i / MAP) as f32 * CELL + 9.0);
+        let (x, z) = ((i % map.side) as f32 * CELL + 9.0, (i / map.side) as f32 * CELL + 9.0);
         let mut w = Wild::default();
         assert_eq!(w.share(&map, DEER, x, z), 1.0);
-        let had = w.book(&map, range_of(x, z)).now[&DEER];
+        let had = w.book(&map, range_of(&map, x, z)).now[&DEER];
         w.count(&map, DEER, x, z, -had * 0.7);
         assert!((w.share(&map, DEER, x, z) - 0.3).abs() < 0.01);
         let mut c = Clock::new(612, 4);

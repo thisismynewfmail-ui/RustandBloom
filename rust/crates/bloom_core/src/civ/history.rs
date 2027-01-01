@@ -129,14 +129,14 @@ pub struct History {
 
 /// How much a people likes the look of a piece of land.
 fn suits(m: &Map, c: u8, x: i32, z: i32) -> f32 {
-    let i = mi(x, z);
+    let i = m.ix(x, z);
     let h = m.h[i];
     let high = if matches!(c, DEEP | GRAU | YUKI) { 188.0 } else { 150.0 };
     if h <= SEA + 1.0 || h > high || m.lake[i] > 0.0 || m.sight_at(x * 32 + 16, z * 32 + 16, 150).is_some() {
         return -9.0;
     }
     let b = Biome::from_u8(m.biome[i]);
-    let near = |r: i32, f: &dyn Fn(usize) -> bool| (-r..=r).any(|a| (-r..=r).any(|q| f(mi(x + a, z + q))));
+    let near = |r: i32, f: &dyn Fn(usize) -> bool| (-r..=r).any(|a| (-r..=r).any(|q| f(m.ix(x + a, z + q))));
     let water = near(3, &|j| !m.near[j].is_empty() || m.lake[j] > 0.0) as u8 as f32;
     let coast = near(3, &|j| m.h[j] <= SEA) as u8 as f32;
     let flat = 1.0 - m.rough[i];
@@ -144,7 +144,7 @@ fn suits(m: &Map, c: u8, x: i32, z: i32) -> f32 {
     let like = |v: &[Biome]| v.contains(&b) as u8 as f32;
     use Biome::*;
     // steep ground suits nobody, though some mind it less
-    let steep = (0..4).map(|d| (m.h[mi(x + [0, 1, 0, -1][d], z + [-1, 0, 1, 0][d])] - h).abs()).fold(0.0f32, f32::max);
+    let steep = (0..4).map(|d| (m.h[m.ix(x + [0, 1, 0, -1][d], z + [-1, 0, 1, 0][d])] - h).abs()).fold(0.0f32, f32::max);
     let s = match c {
         HEARTH => like(&[Meadow, Lavender, Steppe, FlowerSea, OliveHills]) * 1.4 + like(&[Oakwood, Birchwood, Heath]) * 0.8 + water + flat * 0.8,
         CROWN => like(&[Meadow, Lavender, Oakwood, CherryGrove, OliveHills, Jacaranda, GoldenWood]) + water * 1.3 + flat * 0.7 + coast * 0.3,
@@ -174,7 +174,7 @@ fn suits(m: &Map, c: u8, x: i32, z: i32) -> f32 {
     let mut wet = 0;
     for b in (-6..=6).step_by(2) {
         for a in (-6..=6).step_by(2) {
-            let j = mi(x + a, z + b);
+            let j = m.ix(x + a, z + b);
             wet += (m.h[j] <= SEA + 0.5 || m.lake[j] > 0.0) as i32;
         }
     }
@@ -189,7 +189,7 @@ fn suits(m: &Map, c: u8, x: i32, z: i32) -> f32 {
 fn room(m: &Map, c: u8, x: i32, z: i32, reach: i32) -> bool {
     let dry = |a: i32, b: i32| {
         let (h, w) = m.ground((x * 32 + 16 + a) as f32, (z * 32 + 16 + b) as f32);
-        h >= w || m.bog[mi(x, z)] > 0.3 && w > SEA + 0.5
+        h >= w || m.bog[m.ix(x, z)] > 0.3 && w > SEA + 0.5
     };
     let mut all = 0;
     for b in -4..=4 {
@@ -206,7 +206,7 @@ fn near_mean(m: &Map, x: i32, z: i32, f: impl Fn(usize) -> f32) -> f32 {
         return 0.0;
     }
     let v = [(0, 0), (3, 0), (-3, 0), (0, 3), (0, -3), (2, 2), (-2, 2), (2, -2), (-2, -2)];
-    v.iter().map(|(a, b)| f(mi(x + a, z + b))).sum::<f32>() / v.len() as f32
+    v.iter().map(|(a, b)| f(m.ix(x + a, z + b))).sum::<f32>() / v.len() as f32
 }
 
 /// No more living places than this at once.
@@ -231,13 +231,13 @@ impl History {
         for c in 0..9u8 {
             let mut best: Vec<_> = (0..9000)
                 .map(|_| {
-                    let (x, z) = (r.int(26, MAP - 27), r.int(26, MAP - 27));
+                    let (x, z) = (r.int(26, map.side - 27), r.int(26, map.side - 27));
                     let apart = h.places.iter().map(|p| (((p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2)) as f32).sqrt()).fold(900.0f32, f32::min);
                     // a seat has dry ground all round it, whatever it can see from the walls
                     let (mut wet, mut n) = (0, 0);
                     for b in (-6..=6i32).step_by(2) {
                         for a in (-6..=6i32).step_by(2) {
-                            let i = mi(x + a, z + b);
+                            let i = map.ix(x + a, z + b);
                             n += 1;
                             wet += (map.h[i] <= SEA || map.lake[i] > 0.0) as i32;
                         }
@@ -274,7 +274,7 @@ impl History {
     #[allow(clippy::too_many_arguments)]
     fn found(&mut self, culture: u8, kind: Kind, x: i32, z: i32, year: i64, parent: Option<u16>, name: String, map: &Map, r: &mut Rng) -> u16 {
         let id = self.places.len() as u16;
-        let coast = (-4..=4).any(|a| (-4..=4).any(|b| map.h[mi(x + a, z + b)] <= SEA));
+        let coast = (-4..=4).any(|a| (-4..=4).any(|b| map.h[map.ix(x + a, z + b)] <= SEA));
         let (jx, jz) = (r.int(-8, 8), r.int(-8, 8));
         self.places.push(Settlement {
             id, name, culture, kind, x: x * 32 + 16 + jx, z: z * 32 + 16 + jz, founded: year, ended: None, people: if kind == Kind::Capital { 24 } else { 9 },
@@ -333,7 +333,7 @@ impl History {
                 continue;
             }
             let k = self.crafts[p.culture as usize];
-            let fertile = Biome::from_u8(map.biome[mi(p.x / 32, p.z / 32)]).fertile();
+            let fertile = Biome::from_u8(map.biome[map.ix(p.x / 32, p.z / 32)]).fertile();
             let cap = match p.kind { Kind::Capital => 420.0, Kind::Town => 130.0, Kind::Village => 46.0, _ => 17.0 } * (0.55 + 0.35 * k.farming + 0.2 * fertile + 0.15 * k.trade);
             let n = p.people as f32;
             let grow = n * 0.032 * (1.0 - n / cap) + r.f32();
@@ -361,7 +361,7 @@ impl History {
         let mut best: Vec<_> = (0..90)
             .filter_map(|_| {
                 let (x, z) = (px + r.int(-reach, reach), pz + r.int(-reach, reach));
-                if !(14..MAP - 14).contains(&x) || !(14..MAP - 14).contains(&z) {
+                if !(14..map.side - 14).contains(&x) || !(14..map.side - 14).contains(&z) {
                     return None;
                 }
                 let s = suits(map, c, x, z);
@@ -590,10 +590,10 @@ impl History {
                 let p = &ruins[r.below(ruins.len())];
                 (p.x / 32 + r.int(-34, 34), p.z / 32 + r.int(-34, 34))
             } else {
-                (r.int(20, MAP - 21), r.int(20, MAP - 21))
+                (r.int(20, map.side - 21), r.int(20, map.side - 21))
             };
-            let i = mi(x, z);
-            if !(20..MAP - 20).contains(&x) || !(20..MAP - 20).contains(&z) || map.h[i] <= SEA + 3.0 || map.h[i] > 140.0 || map.lake[i] > 0.0 || !far(self, x, z, 17) || map.sight_at(x * 32 + 16, z * 32 + 16, 130).is_some() {
+            let i = map.ix(x, z);
+            if !(20..map.side - 20).contains(&x) || !(20..map.side - 20).contains(&z) || map.h[i] <= SEA + 3.0 || map.h[i] > 140.0 || map.lake[i] > 0.0 || !far(self, x, z, 17) || map.sight_at(x * 32 + 16, z * 32 + 16, 130).is_some() {
                 continue;
             }
             let heart = n == 0;
@@ -609,8 +609,8 @@ impl History {
             if n >= 7 {
                 break;
             }
-            let (x, z) = (r.int(24, MAP - 25), r.int(24, MAP - 25));
-            let i = mi(x, z);
+            let (x, z) = (r.int(24, map.side - 25), r.int(24, map.side - 25));
+            let i = map.ix(x, z);
             let wild = matches!(Biome::from_u8(map.biome[i]), Biome::Jungle | Biome::Desert | Biome::Darkwood | Biome::Taiga | Biome::SnowTaiga | Biome::Badlands | Biome::Marsh | Biome::Redwood | Biome::Volcanic | Biome::Mangrove | Biome::Bamboo | Biome::Tundra);
             if !(wild || k > 4000) || map.h[i] <= SEA + 2.0 || map.h[i] > 170.0 || map.lake[i] > 0.0 || !far(self, x, z, 20) || map.sight_at(x * 32 + 16, z * 32 + 16, 170).is_some() || !room(map, 0, x, z, 110) {
                 continue;
@@ -645,13 +645,13 @@ impl History {
             if got >= 150 {
                 break;
             }
-            let (x, z) = (r.int(16, MAP - 17), r.int(16, MAP - 17));
-            let i = mi(x, z);
+            let (x, z) = (r.int(16, map.side - 17), r.int(16, map.side - 17));
+            let i = map.ix(x, z);
             if map.h[i] <= SEA + 1.0 || map.lake[i] > 0.0 || map.h[i] > 200.0 || !far(self, x, z, 10) || map.sight_at(x * 32 + 16, z * 32 + 16, 90).is_some() {
                 continue;
             }
             let what = list[(k + got) % list.len()];
-            let coast = (-2..=2).any(|a| (-2..=2).any(|b| map.h[mi(x + a, z + b)] <= SEA));
+            let coast = (-2..=2).any(|a| (-2..=2).any(|b| map.h[map.ix(x + a, z + b)] <= SEA));
             let ok = match what {
                 "lighthouse" => coast,
                 "mine" | "quarry" => map.rough[i] > 0.34 && map.h[i] < 170.0,
@@ -759,7 +759,7 @@ mod tests {
         let mut names = std::collections::HashSet::new();
         for p in &h.places {
             assert!(names.insert(p.name.clone()) || p.kind == Kind::Outpost || p.kind == Kind::Works, "two places called {}", p.name);
-            assert!(m.h[mi(p.x / 32, p.z / 32)] > SEA);
+            assert!(m.h[m.ix(p.x / 32, p.z / 32)] > SEA);
         }
     }
 }

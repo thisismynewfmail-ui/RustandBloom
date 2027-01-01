@@ -53,8 +53,7 @@ impl BloomWorld {
         let n = l.roads.count();
         let fresh = self.charts.ways.as_ref().is_some_and(|w| w.0 == n) && self.charts.ways_t > 0.0;
         if !fresh {
-            let seed = l.map.seed;
-            let at = |i: usize| { let p = land::node(seed, i); [p.0, p.1] };
+            let at = |i: usize| { let p = land::node(&l.map, i); [p.0, p.1] };
             let roads = match &self.charts.ways {
                 Some(w) if w.0 == n => w.1.clone(),
                 _ => l.roads.all().into_iter().map(|(a, b)| (at(a), at(b))).collect(),
@@ -114,8 +113,8 @@ impl BloomWorld {
     }
     /// How many metres of world the map shows from edge to edge.
     #[func]
-    fn map_wide() -> f32 {
-        bearings::WIDE
+    fn map_wide(&self) -> f32 {
+        self.land.as_ref().map_or(32768.0, |l| l.map.metres())
     }
 
     // ------------------------------------------------------------- who and what is on it

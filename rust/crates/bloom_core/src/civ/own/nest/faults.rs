@@ -7,7 +7,7 @@ use crate::civ::plan::{self, Order};
 use glam::Affine3A;
 
 pub fn order(seed: u64) -> Order {
-    Order { arch: NEST, culture: crate::civ::style::HUSK, tier: 2, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }
+    Order { arch: NEST, culture: crate::civ::style::HUSK, tier: 2, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }
 }
 pub fn drawn(seed: u64) -> Canvas {
     plan::build(&order(seed)).c

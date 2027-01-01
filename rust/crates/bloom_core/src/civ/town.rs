@@ -665,7 +665,7 @@ impl Planner<'_> {
 
     pub(super) fn order(&mut self, arch: u16, tier: f32) -> Order {
         let a = &ARCHES[arch as usize];
-        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }
+        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }
     }
 
     /// The same, for a spot: built as its neighbourhood builds, by whoever lives there.
