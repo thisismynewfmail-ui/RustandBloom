@@ -231,6 +231,11 @@ pub struct Prop {
     pub owner: u32,
 }
 
+/// Furniture of a nest. It is for whoever lives there: nobody else opens a box of theirs, or lays a hand on anything in there to pass the time. (The player may. It has a sign of that.)
+pub fn of_a_nest(kind: u16) -> bool {
+    (p::NEST_COFFER..=p::NEST_LAMP).contains(&kind)
+}
+
 /// What `fill` says when it does not say how much is left. A tap that runs, a drawer that is out,
 /// a wheel that goes round (under a half is always "in use"; this much, that it stops by itself):
 pub const GOING: f32 = 0.3125;

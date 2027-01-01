@@ -1,6 +1,6 @@
 # Cuckoos
 
-**Code:** their bodies, `rust/crates/bloom_mill/src/nest/cuckoo.rs` and `mien.rs` (faces that move), hung on the skeleton everybody has in
+**Code:** their bodies, `rust/crates/bloom_mill/src/nest/cuckoo.rs` and `bloom_mill/src/nest/mien.rs` (faces that move), hung on the skeleton everybody has in
 `rust/crates/bloom_core/src/body/cuckoo.rs`; who is one, and whose face they have on, `life/nest/kind.rs`; what they do at home,
 `life/nest/duty.rs`; how they get their people, `life/nest/sortie.rs`; what gives them away, `life/nest/tells.rs` (and the breath that others have before their mouths when it is cold, `rust/crates/bloom_godot/src/frost.rs`); how they go after somebody,
 `life/nest/hunt.rs`; what they say, `life/nest/words.rs`. On F6, `godot/scripts/ui/cuckoo_bench.gd` and

@@ -69,7 +69,7 @@ impl Notice {
             Task::Fetch { item, n } => format!("Bring {}", item::some(n, item::def(item).name)),
             Task::Deliver { to } => format!("Carry a letter to {} in {}", s.p(to).name(), s.land.history.places[s.p(to).town as usize].name),
             Task::Hunt { kind, n } => format!("Put down {}", item::some(n, beast::kind(kind).name)),
-            Task::Rescue { who } => format!("Bring {} home from the machines", s.p(who).name()),
+            Task::Rescue { who } => format!("Bring {} home from {}", s.p(who).name(), if s.nest_of(who).is_some() { "wherever they are kept" } else { "the machines" }),
             Task::Scout { cell } => {
                 let q = &s.land.history.places[self.town as usize];
                 format!("Go and see what lies {} of {}", super::talk::compass(cell.0 * 32 - q.x, cell.1 * 32 - q.z), q.name)
@@ -400,6 +400,8 @@ impl Society {
             Task::Rescue { who } if self.p(who).role != Role::Stock || !self.p(who).alive() => give_up(self),
             Task::Rescue { who } => {
                 let odds = 0.06 + 0.16 * self.strength(id).min(3.2) + 0.15 * self.p(id).skill(Skill::Stealth) + if e.with > 1 { 0.12 } else { 0.0 };
+                // (out of a cage, or off a hook, is one thing; whoever has been closed into something has to be undone first, and that takes its time)
+                let odds = odds * if self.nest_of(who).is_some_and(|n| n.way_out_for(who) != super::nest::touch::Way::Now) { 0.6 } else { 1.0 };
                 let works = self.p(who).town;
                 if self.rng.chance(odds) {
                     self.free(who, id);
@@ -407,7 +409,7 @@ impl Society {
                 } else {
                     give_up(self);
                     if self.rng.chance(0.35) {
-                        self.seize(id, works);
+                        if self.nest(works).is_some() { self.is_found_in_there(works, id); } else { self.seize(id, works); }
                     }
                 }
             }
@@ -475,7 +477,7 @@ impl Society {
             if let Some(who) = lost {
                 let pay = (q.coins * 0.8).clamp(12.0, 260.0);
                 let [he, him, ..] = self.p(who).spoken_of();
-                let text = format!("The machines have {}. {} is somewhere in that place, I know it. All I have to whoever brings {him} back.", self.p(who).given, super::talk::cap(he));
+                let text = if self.nest_of(who).is_some() { format!("{} All I have to whoever brings {him} back.", self.who_has_them(*id, who)) } else { format!("The machines have {}. {} is somewhere in that place, I know it. All I have to whoever brings {him} back.", self.p(who).given, super::talk::cap(he)) };
                 made += self.ask_for(*id, ti, Task::Rescue { who }, pay, text, How::Board, 0).is_some() as usize;
                 if self.rng.chance(0.5) {
                     break;

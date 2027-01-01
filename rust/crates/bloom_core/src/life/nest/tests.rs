@@ -454,3 +454,31 @@ fn whoever_led_her_minds() {
     // (and she is off it. That floor lies outside the wall, so she is out altogether)
     assert!(st.soc.p(her).fast.is_none() && st.soc.nest_of(her).is_none());
 }
+/// Others may go and get somebody out as well. Whoever is got out is at home again and does what she did; the nest has nobody of that name any more. Whoever is found in there is kept, if she is somebody they keep, and if not put out at the gate.
+#[test]
+fn somebody_else_gets_her_out() {
+    let (mut s, n, t) = with_a_nest(5);
+    let her = s.towns[t as usize].folk.iter().copied().find(|i| s.has_a_line(*i) && s.p(*i).home.is_some()).expect("somebody");
+    let (home, was) = (s.p(her).home, s.p(her).role);
+    let grown = |s: &Society, i: Id| s.p(i).adult(&s.clock) && i != her && s.p(i).fast.is_none();
+    let him = s.towns[t as usize].folk.iter().copied().find(|i| s.p(*i).male && grown(&s, *i)).expect("him");
+    let other = s.towns[t as usize].folk.iter().copied().find(|i| s.has_a_line(*i) && grown(&s, *i)).expect("another");
+    s.is_brought_in(n, her, At::Seat(Form::Caged, 0));
+    // ---- what is said of it: nobody knows who has her, until they have heard of them
+    assert!(s.p(him).memory.iter().all(|m| !matches!(m.act, Deed::Snatched | Deed::Watched | Deed::Unmasked)), "he has heard already");
+    let told = s.who_has_them(him, her);
+    assert!(told.contains(&s.p(her).given) && told.contains("nobody can say") && !told.contains("machines"), "{told}");
+    // ---- one who is found in there
+    s.is_found_in_there(n, him);
+    assert!(s.nest_of(him).is_none() && s.p(him).fast.is_none() && s.p(him).role != Role::Stock && s.p(him).town == t);
+    assert!(s.who_has_them(him, her).contains("man's face"), "{}", s.who_has_them(him, her));
+    s.is_found_in_there(n, other);
+    assert!(matches!(s.nest(n).expect("n").held.get(&other).map(|h| h.at), Some(At::Seat(Form::Caged, _))) && s.p(other).role == Role::Stock);
+    assert!(s.p(other).bag.iter().next().is_none(), "they have left her everything");
+    // ---- and one who is not
+    s.free(her, him);
+    let p = s.p(her);
+    assert!(s.nest_of(her).is_none() && p.fast.is_none() && p.home == home && p.role == was && p.town == t, "{:?} {:?} {:?}", p.fast, p.home, p.role);
+    assert!(p.memory.iter().any(|m| m.act == Deed::Saved && m.by == him));
+    assert!(s.towns[t as usize].folk.contains(&her) && !s.towns[n as usize].folk.contains(&her));
+}

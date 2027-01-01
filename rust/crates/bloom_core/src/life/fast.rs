@@ -272,8 +272,10 @@ impl Stage {
 
     /// One step for somebody who is held: they are where that has them, and make of it what they make of it. False, if nothing has.
     pub(super) fn held_fast(&mut self, a: &mut Live, dt: f32) -> bool {
-        let Some(by) = self.soc.p(a.id).fast else { return false };
-        let Some(seat) = self.seat_of(a.id, by) else {
+        let by = self.soc.p(a.id).fast;
+        // (somebody has seen to it that nothing has them any more, while nobody stood by)
+        if by.is_none() && a.fast.is_none() { return false }
+        let Some((by, seat)) = by.and_then(|by| Some((by, self.seat_of(a.id, by)?))) else {
             // (it is not there any more, whatever it was)
             self.soc.loosens(a.id);
             (a.fast, a.bound, a.stance) = (None, Bound::Free, Stance::Stand);

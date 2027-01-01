@@ -1,12 +1,12 @@
 # Nests
 
-**Code:** the house, `rust/crates/bloom_core/src/civ/own/nest.rs` with `nest/numbers.rs` (where everything is), `nest/walk.rs` (how one gets
-about in it), `nest/yard.rs` (what stands over the ground), `nest/under.rs` (the stoke and the combs), `nest/site.rs` (where one comes down),
-`nest/faults.rs` (what is wrong with the drawing, if something is); what it is lined with, `world/tex/nest.rs`; its furniture,
-`world/goods/nest.rs`. What goes on in it, `life/nest/mod.rs`, `clock.rs` (one moment after the other), `held.rs` (where somebody is in it and how
-that has them), `found.rs` (how it comes to be there, and whom it has by then), `ground.rs` (what one cannot walk through), `touch.rs` (what one's
-own hands can do), `desk.rs` (what can be set), `craft.rs` (what they came in), `hunt.rs` (whoever has no number there), `look.rs` (what whoever
-draws it is told), `toil.rs` (what whoever is under a helmet carries, and where to), `gallery.rs` (the display stands up in the loft), `game.rs` (what they play), `words.rs` (what is said). What hangs over the altar is modelled in Blender,
+**Code:** the house, `rust/crates/bloom_core/src/civ/own/nest.rs` with `civ/own/nest/numbers.rs` (where everything is), `civ/own/nest/walk.rs` (how one gets
+about in it), `civ/own/nest/yard.rs` (what stands over the ground), `civ/own/nest/under.rs` (the stoke and the combs), `civ/own/nest/site.rs` (where one comes down),
+`civ/own/nest/faults.rs` (what is wrong with the drawing, if something is); what it is lined with, `world/tex/nest.rs`; its furniture,
+`world/goods/nest.rs`. What goes on in it, `life/nest/mod.rs`, `life/nest/clock.rs` (one moment after the other), `life/nest/held.rs` (where somebody is in it and how
+that has them), `life/nest/found.rs` (how it comes to be there, and whom it has by then), `life/nest/ground.rs` (what one cannot walk through), `life/nest/touch.rs` (what one's
+own hands can do), `life/nest/desk.rs` (what can be set), `life/nest/craft.rs` (what they came in), `life/nest/hunt.rs` (whoever has no number there), `life/nest/look.rs` (what whoever
+draws it is told), `life/nest/toil.rs` (what whoever is under a helmet carries, and where to), `life/nest/gallery.rs` (the display stands up in the loft), `life/nest/game.rs` (what they play), `life/nest/words.rs` (what is said). What hangs over the altar is modelled in Blender,
 `tools/blender/nest.py`. Who lives there: [cuckoos](cuckoos.md). The machines: [nest machines](nest-machines.md).
 **Seen in the game:** a horned head on the map, violet, always there, whether one has been near it or not. One walks there. F6, *Cuckoos and
 nests*, lets one come down near a town and shows what goes on in each.
@@ -54,9 +54,9 @@ four). Nothing is on a timetable.
 | `runs` | One machine: whoever comes by on the rail and is meant for it is in it; it closes, it opens, and whoever is to carry them off is called. |
 | `sends`, `carries` | Bearers, and the crane over the combs: whoever has nothing to carry takes up what has been called for longest. |
 | `serves` | Those who have been made into something do what that is for, and wear out. What there is of air, heat, light and counting is `Stock`. |
-| `toils` | Whoever has a helmet on goes about the house (`toil.rs`): to the racks for rings, bells, crowns and cord, and with those to whichever machine has run out of them (`Bench::parts`: with nothing left it only creeps); with husks to the fire; with stones up into the store. The craft burns those (`FLIGHT`), so whoever empties their coffers keeps it on the ground. |
-| `plates_turn` | Their gallery (`gallery.rs`). The plates in it are [display stands](display-stand.md) like one's own, let into the floor, each set otherwise (`Nest::plates`), and they open the same page with the same dials. Whoever comes there to look has a taste of its own (`tastes`) and now and then turns something nearer to it; whoever hangs there feels that, whoever does it. One can let her down there, but the plate takes nobody whom the house has not brought. |
-| `plays` | When at least two of them are up in the loft with nothing to do, they take somebody who has been closed into a ball out of the bin and roll her from one to the other (`game.rs`), and put her back when they have had enough, or when she is wanted. |
+| `toils` | Whoever has a helmet on goes about the house (`life/nest/toil.rs`): to the racks for rings, bells, crowns and cord, and with those to whichever machine has run out of them (`Bench::parts`: with nothing left it only creeps); with husks to the fire; with stones up into the store. The craft burns those (`FLIGHT`), so whoever empties their coffers keeps it on the ground. |
+| `plates_turn` | Their gallery (`life/nest/gallery.rs`). The plates in it are [display stands](display-stand.md) like one's own, let into the floor, each set otherwise (`Nest::plates`), and they open the same page with the same dials. Whoever comes there to look has a taste of its own (`tastes`) and now and then turns something nearer to it; whoever hangs there feels that, whoever does it. One can let her down there, but the plate takes nobody whom the house has not brought. |
+| `plays` | When at least two of them are up in the loft with nothing to do, they take somebody who has been closed into a ball out of the bin and roll her from one to the other (`life/nest/game.rs`), and put her back when they have had enough, or when she is wanted. |
 | `decides` | Every second and a half somebody is thought of: whoever is worn out is mended, what there is too little of is made, and nobody is taken out of anything there are too few of. |
 
 **What one takes away is missed.** Without breath in the duct everything is slow; without a heart it all but stops; without anybody at the desk a machine
@@ -94,8 +94,10 @@ and they tell people who it was.
 
 ## Adding to it
 
-* **A room, or something in one:** `numbers.rs` first, then the drawing; `cargo run --example nest -- 3` lists what stands in whose way, and the tests ask the
-  same. If one is to walk there, a name in `walk.rs`; and if it stands on the floor, its box in `ground::still` or `walk::walls`, or people will be led through it.
+The tests are in `civ/own/nest/tests.rs` (what the house is like) and `life/nest/tests.rs` (what goes on in it); what a player does there is tried in `godot/scripts/drill_nest.gd` (`drill=nest`).
+
+* **A room, or something in one:** `civ/own/nest/numbers.rs` first, then the drawing; `cargo run --example nest -- 3` lists what stands in whose way, and the tests ask the
+  same. If one is to walk there, a name in `civ/own/nest/walk.rs`; and if it stands on the floor, its box in `ground::still` or `walk::walls`, or people will be led through it.
 * **Something they can be made into:** see [nest machines](nest-machines.md).
 * **Something one can lay one's hand on:** a `Handle`, its box in `aim_nest`, its verbs, its label, and `with_nest`.
 
