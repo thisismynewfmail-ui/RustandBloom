@@ -120,7 +120,7 @@ impl Society {
         let near = |i: Id| i > PLAYER && self.p(i).alive() && self.p(i).town == p.town && self.p(i).role != Role::Stock;
         v.extend(Some(p.partner).filter(|i| near(*i)));
         for k in v.clone() {
-            v.extend(self.p(k).children.iter().copied().filter(|c| near(*c) && !self.p(*c).adult(&clock)));
+            v.extend(self.p(k).children.iter().copied().filter(|c| near(*c)));
         }
         v.sort_unstable();
         v.dedup();
@@ -155,7 +155,7 @@ impl Society {
             }
             let id = all.get(self.rng.below(all.len().max(1))).copied().unwrap_or(0);
             let p = self.p(id);
-            if !p.alive() || p.made() || !p.adult(&clock) || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) || self.trek_of(id).is_some() || self.waits_for_you(id) {
+            if !p.alive() || p.made() || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) || self.trek_of(id).is_some() || self.waits_for_you(id) {
                 continue;
             }
             let (ti, c) = (p.town as usize, p.culture);
@@ -199,7 +199,7 @@ impl Society {
     pub fn remove_to(&mut self, who: &[Id], to: u16, why: &str) {
         let Some(head) = who.first().copied() else { return };
         let from = self.p(head).town;
-        let left = self.p(head).home.map(|h| (h.town, h.lot)).filter(|h| self.dwellers(*h).iter().all(|i| who.contains(i)) && self.p(head).adult(&self.clock));
+        let left = self.p(head).home.map(|h| (h.town, h.lot)).filter(|h| self.dwellers(*h).iter().all(|i| who.contains(i)));
         // beds first: whoever gets there and finds nothing has only themselves to blame
         let t = self.land.towns[to as usize].clone();
         let mut free = self.free_beds(to);
@@ -328,7 +328,7 @@ impl Society {
         let clock = self.clock;
         let Some((at, why)) = self.somewhere(ti) else { return false };
         let folk: Vec<Id> = self.mortals(ti).collect();
-        let fit = |s: &Society, i: Id| { let p = s.p(i); i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && !s.live.contains(&i) && p.follows == 0 && p.plight.is_none() && !matches!(p.role, Role::Ruler | Role::Mayor | Role::Stock) && !s.is_away(i) && s.trek_of(i).is_none() && !s.waits_for_you(i) };
+        let fit = |s: &Society, i: Id| { let p = s.p(i); i > PLAYER && p.age(&clock) < 55.0 && !s.live.contains(&i) && p.follows == 0 && p.plight.is_none() && !matches!(p.role, Role::Ruler | Role::Mayor | Role::Stock) && !s.is_away(i) && s.trek_of(i).is_none() && !s.waits_for_you(i) };
         // (nobody leaves a husband behind who is somewhere in the hills with a notebook)
         let whole = |s: &Society, i: Id| s.household(i).iter().all(|q| s.trek_of(*q).is_none() && !s.is_away(*q));
         let lead = folk.iter().copied().filter(|i| fit(self, *i) && whole(self, *i)).max_by(|a, b| {
@@ -469,7 +469,7 @@ impl Society {
         }
         // somebody has to do everything
         let clock = self.clock;
-        let mut grown: Vec<Id> = who.iter().copied().filter(|i| self.p(*i).adult(&clock)).collect();
+        let mut grown: Vec<Id> = who.iter().copied().collect();
         grown.sort_by(|a, b| self.handy(*b).total_cmp(&self.handy(*a)));
         for (k, i) in grown.iter().enumerate() {
             let r = match k { 0 | 1 => Role::Builder, 2 => Role::Farmer, 3 => Role::Hunter, 4 => Role::Labourer, 5 => Role::Explorer, 6 => Role::Woodcutter, _ => Role::None };
@@ -525,7 +525,7 @@ impl Society {
             self.think_of_a_road(ti);
         }
         let clock = self.clock;
-        let gang = self.towns[ti].folk.iter().filter(|i| { let p = self.p(**i); p.adult(&clock) && matches!(p.role, Role::Labourer | Role::Builder | Role::Miner | Role::Mason) && p.gait() > 0.6 }).count() as f32;
+        let gang = self.towns[ti].folk.iter().filter(|i| { let p = self.p(**i);matches!(p.role, Role::Labourer | Role::Builder | Role::Miner | Role::Mason) && p.gait() > 0.6 }).count() as f32;
         let purse = self.towns[ti].treasury;
         let Some(mut w) = self.towns[ti].road.take() else { return };
         // (a hamlet's whole strength, or a few of a town's)

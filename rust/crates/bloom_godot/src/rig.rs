@@ -440,7 +440,7 @@ impl NpcRig {
         let ph = Pheno::of(&Genome::founder(&HUMAN, &Population::default(), male, &mut r));
         let mut l = PersonLook::reference(ph.clone());
         l.cond = Condition::natural(&ph, age);
-        l.outfit = wardrobe::dress(male, age >= 18.0, &[(tag.to_string().as_str(), 1.0)], wealth, r.f32(), 0.3, &mut r);
+        l.outfit = wardrobe::dress(male, &[(tag.to_string().as_str(), 1.0)], wealth, r.f32(), 0.3, &mut r);
         l.hair = bloom_core::body::hair::HairStyle::random(male, age, &mut r);
         l.seed = seed as u64;
         // (the tag of a people is the first word of what it wears)
@@ -543,7 +543,7 @@ impl NpcRig {
         let years = 31.0 * 12.0 * clock.month as f64 * DAY;
         let mut p = folk::newborn(folk::founder(c, male, seed as u64, &mut r), c, "", clock.t - years, 0, &mut r);
         p.role = if people > 8 { Role::Firefighter } else { Role::Guard };
-        folk::clothe(&mut p, c, &clock, 0.2, &mut r);
+        folk::clothe(&mut p, c, 0.2, &mut r);
         for g in std::mem::take(&mut p.closet) {
             p.wear.put(g);
         }

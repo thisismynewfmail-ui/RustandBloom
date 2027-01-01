@@ -284,7 +284,7 @@ impl BloomWorld {
         let (p, clock) = (st.soc.p(id as Id), &st.soc.clock);
         // (whoever was put together has a box in there, and not a throat: which of them, by `droid::Class`)
         let iron = p.droid.as_ref().map_or(-1, |d| d.class() as i64);
-        vdict! { "high" => high, "grown" => p.adult(clock), "awake" => p.alive() && p.body.conscious(), "last" => p.died.is_some_and(|t| clock.t - t < 1.0), "iron" => iron }
+        vdict! { "high" => high,"awake" => p.alive() && p.body.conscious(), "last" => p.died.is_some_and(|t| clock.t - t < 1.0), "iron" => iron }
     }
     /// Whoever is alight, and whoever has something on them that goes on eating: who, where, and how badly the one and the other.
     /// Null if the world is busy: then it is as it was.

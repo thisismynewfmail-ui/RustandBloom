@@ -473,7 +473,7 @@ mod tests {
         assert!(s.reckon(oven).expect("said so").contains("bakery"));
         assert_eq!(s.reckon(oven), None, "and only once");
         // a hand, a night, and money in the till
-        let who = s.soc.towns[town as usize].folk.iter().copied().find(|i| !s.soc.p(*i).made() && s.soc.p(*i).adult(&s.soc.clock) && s.soc.p(*i).role != Role::Stock).expect("somebody");
+        let who = s.soc.towns[town as usize].folk.iter().copied().find(|i| !s.soc.p(*i).made() && s.soc.p(*i).role != Role::Stock).expect("somebody");
         assert_eq!(s.soc.want_hand().map(|w| w.2), Some(Role::Baker));
         assert!(s.soc.take_hand(who).expect("hired").contains("bakery"));
         assert!(s.soc.want_hand().is_none() && s.soc.p(who).plan[0].at.is_some());

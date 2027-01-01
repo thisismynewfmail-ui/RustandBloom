@@ -540,7 +540,6 @@ impl Stage {
         let Some(q) = p.plight.as_deref() else { return Ploy::None };
         let s = &a.scene;
         let has = |w: &str| p.has_tag(w) as u8 as f32;
-        let grown = p.adult(&self.soc.clock);
         let brave = 0.35 * t.aggro + 0.2 * t.self_control - 0.35 * t.neuro + 0.3 * has("brave") + p.muscle - 0.5;
         let (fear, anger, sad) = ((a.heat.fear + p.mood.fear * 0.5).min(1.0), (a.heat.anger + p.mood.anger * 0.5).min(1.0), p.mood.sadness.max(p.mood.grief));
         let hands = !matches!(a.bound, Bound::Cuffed | Bound::Hung) && p.body.arms().iter().any(|h| *h > 0.4);
@@ -586,7 +585,7 @@ impl Stage {
             let captor = if q.by == s.watcher { 1.0 } else { 0.7 };
             v.push((Ploy::Plead(s.watcher), (0.6 + 0.9 * fear + 0.2 * t.agree - 0.5 * brave.max(0.0)) * quiet * captor));
             let d = self.shade(s.watcher).map_or(99.0, |w| (w.pos - a.pos).length());
-            if grown && s.free && d < 5.0 && a.bound != Bound::Hung {
+            if s.free && d < 5.0 && a.bound != Bound::Hung {
                 v.push((Ploy::Rush(s.watcher), (brave + anger - 0.35).max(0.0) * 2.2));
             }
         }
@@ -1146,7 +1145,7 @@ mod tests {
     fn boxed(wall: State, r: i32, roof: bool, seed: u64) -> (Stage, Id) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && !p.role.law() && p.role != Role::Stock }).nth(seed as usize * 3).expect("somebody");
+        let id = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.body.gait() > 0.9 && !p.role.law() && p.role != Role::Stock }).nth(seed as usize * 3).expect("somebody");
         for y in 64..68 {
             for x in -r..=r {
                 for z in -r..=r {
@@ -1284,7 +1283,7 @@ mod tests {
         let (mut st, id) = boxed(STONE, 3, true, 3);
         let c = st.soc.clock;
         let mut r = crate::rng::Rng::new(5);
-        let mates: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.adult(&c) && p.tie(id).is_none() }).take(3).collect();
+        let mates: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.tie(id).is_none() }).take(3).collect();
         let d = crate::body::wardrobe::def("paperstock").expect("the smock");
         for (k, i) in mates.iter().chain([&id]).enumerate() {
             let p = st.soc.p_mut(*i);
@@ -1321,7 +1320,7 @@ mod tests {
         for seed in 0..4 {
             let (mut st, id) = boxed(STONE, 2, true, seed); // (out of a wooden box they are out by themselves, through the first hole they have made, before anybody has got there)
             let c = st.soc.clock;
-            let who = (20..9000).find(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && p.role != Role::Stock }).expect("a passer-by");
+            let who = (20..9000).find(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.body.gait() > 0.9 && p.role != Role::Stock }).expect("a passer-by");
             st.live.push(Some(Box::new(Live::new(who, Vec3::new(12.5, 64.0, 5.5), 1.0, 1.7, 4))));
             st.at.insert(who, 1);
             st.soc.live.insert(who);

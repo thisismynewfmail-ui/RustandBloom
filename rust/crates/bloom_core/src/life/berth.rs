@@ -1058,9 +1058,6 @@ impl Stage {
         if d.go() != Go::Not {
             return Err(format!("There is too much of {name} for that."));
         }
-        if !self.soc.p(by).adult(&self.soc.clock) {
-            return Err("No. Not that.".into());
-        }
         let at = self.get(id).map_or_else(|| Vec3::from(self.soc.whereabouts(id)), |a| a.pos);
         if !self.within_arms(by, at) {
             return Err(format!("{name} is out of reach."));
@@ -1106,9 +1103,6 @@ impl Stage {
     }
     /// The same for a part that is nobody.
     pub fn punt_thing(&mut self, by: Id, at: usize, dir: Vec3) -> Result<(), String> {
-        if !self.soc.p(by).adult(&self.soc.clock) {
-            return Err("No. Not that.".into());
-        }
         let muscle = self.soc.p(by).droid.as_ref().map_or(self.soc.p(by).muscle, |d| d.able().hit * 0.42);
         let Some(t) = self.things.get_mut(at) else { return Err("It is not there any more.".into()) };
         let flat = Vec3::new(dir.x, 0.0, dir.z).normalize_or(Vec3::X);
@@ -1512,7 +1506,7 @@ pub mod tests {
     /// Somebody grown, who was born, standing there.
     pub fn somebody(st: &mut Stage, at: Vec3, not: &[Id]) -> Id {
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| !not.contains(i) && { let q = st.soc.p(*i); q.alive() && !q.made() && q.adult(&c) && q.role != Role::Stock && !q.role.law() && q.home.is_some() && q.body.gait() > 0.8 && q.body.arms().iter().all(|a| *a > 0.8) }).expect("somebody");
+        let id = (20..9000).find(|i| !not.contains(i) && { let q = st.soc.p(*i); q.alive() && !q.made() && q.role != Role::Stock && !q.role.law() && q.home.is_some() && q.body.gait() > 0.8 && q.body.arms().iter().all(|a| *a > 0.8) }).expect("somebody");
         st.put_here(id, at);
         id
     }
@@ -1794,7 +1788,7 @@ pub mod tests {
         let mut st = Stage::new(world(5), floor());
         let id = head(&mut st, Class::Nandroid, Vec3::new(8.5, 64.0, 8.5));
         let c = st.soc.clock;
-        let kids: Vec<Id> = (20..9000).filter(|i| st.soc.p(*i).alive() && !st.soc.p(*i).made() && !st.soc.p(*i).adult(&c)).take(12).collect();
+        let kids: Vec<Id> = (20..9000).filter(|i| st.soc.p(*i).alive() && !st.soc.p(*i).made()).take(12).collect();
         let mut r = Rng::new(3);
         for k in &kids {
             st.soc.p_mut(*k).mood.anger = 1.0;
@@ -1806,7 +1800,7 @@ pub mod tests {
         }
         assert!(kids.len() == 12 && st.soc.p(id).memory.iter().all(|m| m.act != Deed::Hit));
         // (whereas there are some who are grown)
-        let grown: Vec<Id> = (20..9000).filter(|i| st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).adult(&c)).take(300).collect();
+        let grown: Vec<Id> = (20..9000).filter(|i| st.soc.p(*i).alive() && !st.soc.p(*i).made()).take(300).collect();
         // (a few would on any day of the week, and a good many when they are beside themselves)
         let mut would = |anger: f32| grown.iter().filter(|g| { st.soc.p_mut(**g).mood.anger = anger; (0..20).any(|_| st.soc.designs_on(**g, id, true, &mut r) == Some(Bear::Kick)) }).count();
         let (calm, wild) = (would(0.0), would(1.0));
@@ -1941,7 +1935,7 @@ pub mod tests {
         }
         assert!(v.len() >= 40);
         st.most = 5;
-        let ids: Vec<Id> = { let c = st.soc.clock; (20..9000).filter(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.adult(&c) }).take(5).collect() };
+        let ids: Vec<Id> = { let c = st.soc.clock; (20..9000).filter(|i| { let q = st.soc.p(*i); q.alive() && !q.made() }).take(5).collect() };
         for (k, i) in ids.iter().enumerate() {
             st.put_here(*i, Vec3::new(2.5 + 2.0 * k as f32, 64.0, 2.5));
         }

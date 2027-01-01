@@ -338,9 +338,6 @@ pub fn wrought(culture: u8, c: Class, skill: f32, bench: u8, d: &mut Dice) -> Pi
 /// What goes with the place somebody works at, and not with what they are: a stick for whoever walks behind cattle,
 /// and for a trader the two or three things he has not got rid of yet.
 pub fn of_the_trade(p: &mut Person, works_at: u16, clock: &Clock) {
-    if !p.adult(clock) {
-        return;
-    }
     let mut d = Dice::new(hash(p.genome.dev, &[0x0F7A]));
     let empty = !p.bag.iter().any(|s| s.piece.is_some());
     if empty && matches!(works_at, BARN | PASTURE | STABLE) && matches!(p.role, Role::Farmer | Role::Herder) && d.chance(0.55) {
@@ -446,12 +443,11 @@ impl Society {
     }
 
     /// Somebody is in a shop about a weapon: they look at what there is, and take one, or not; leave the old one on the
-    /// counter; and do not forget what goes in it. Nobody under age is served. Nothing at all came of it if it says
-    /// nothing.
+    /// counter; and do not forget what goes in it. Nothing at all came of it if it says nothing.
     pub fn deal_in_arms(&mut self, id: Id, l: Place) -> Option<Bargain> {
         let clock = self.clock;
         let i = id as usize;
-        if id <= PLAYER || !self.people[i].alive() || !self.people[i].adult(&clock) || self.people[i].role == Role::Stock {
+        if id <= PLAYER || !self.people[i].alive() || self.people[i].role == Role::Stock {
             return None;
         }
         let why = self.people[i].lore.lack.map(|k| k.why).or(self.people[i].lore.wish.map(|_| Why::Fancy))?;
@@ -707,7 +703,7 @@ impl Society {
     fn fit_out(&mut self, id: Id, places: &[Place], served: bool) {
         let i = id as usize;
         let (clock, day) = (self.clock, self.clock.day());
-        if !self.people[i].adult(&clock) || !self.people[i].could_hold_one() {
+        if !self.people[i].could_hold_one() {
             return;
         }
         let role = self.people[i].role;
@@ -826,9 +822,6 @@ impl Society {
         let (clock, now, day) = (self.clock, self.clock.t, self.clock.day());
         let alarm = self.towns[self.people[i].town as usize].alarm;
         let p = &mut self.people[i];
-        if !p.adult(&clock) {
-            return;
-        }
         // seen, and thought about, and in the end forgotten
         if p.lore.wish.is_some_and(|w| now - w.since > 18.0 * DAY) {
             p.lore.wish = None;
@@ -989,7 +982,7 @@ impl Society {
         let mut left: Vec<Stack> = self.people[dead as usize].bag.slots.iter_mut().filter(|s| s.as_ref().is_some_and(|s| s.piece.is_some())).filter_map(|s| s.take()).collect();
         left.sort_by(|a, b| b.value().total_cmp(&a.value()));
         self.people[dead as usize].lore.lent = None;
-        let among: Vec<Id> = among.iter().copied().filter(|w| *w != dead && self.p(*w).alive() && self.p(*w).adult(&clock)).take(12).collect();
+        let among: Vec<Id> = among.iter().copied().filter(|w| *w != dead && self.p(*w).alive()).take(12).collect();
         for (n, s) in left.into_iter().enumerate() {
             let s = Stack { owner: 0, ..s };
             let who = if n > 0 { None } else { among.iter().map(|w| (arms::worth_taking(&mut self.people[*w as usize], &s, &clock, 0.5), *w)).filter(|w| w.0 > 0.2).max_by(|a, b| a.0.total_cmp(&b.0)) };
@@ -1005,7 +998,7 @@ impl Society {
     pub(super) fn plunder(&mut self, who: &[Id], town: u16) {
         let clock = self.clock;
         let racks: Vec<Place> = (0..self.land.towns[town as usize].lots.len() as u16).map(|li| (town, li)).filter(|l| self.lots.get(l).is_some_and(|f| matches!(f.trade, ARMS | SMITHY) || is_armoury(f.trade))).collect();
-        let who: Vec<Id> = who.iter().copied().filter(|w| self.p(*w).alive() && self.p(*w).adult(&clock)).take(3).collect();
+        let who: Vec<Id> = who.iter().copied().filter(|w| self.p(*w).alive()).take(3).collect();
         for w in who {
             let mut best: Option<(f32, Place, usize)> = None;
             for l in &racks {
@@ -1056,7 +1049,7 @@ impl Society {
         }
         self.people[i].lore.lent = None;
         // whoever did it helps himself; if it was the watch, it is written down and locked away
-        if by > PLAYER && self.p(by).alive() && self.p(by).adult(&clock) {
+        if by > PLAYER && self.p(by).alive() {
             if self.p(by).role.law() {
                 for s in std::mem::take(&mut left) {
                     self.to_armoury(town, s);
@@ -1071,7 +1064,7 @@ impl Society {
         }
         // then those who are left, if any of them would have it in the house
         let p = &self.people[i];
-        let kin: Vec<Id> = std::iter::once(p.partner).chain(p.children.iter().copied()).chain(p.ties.iter().filter(|t| matches!(t.kin, Kin::Parent | Kin::Sibling)).map(|t| t.who)).filter(|k| *k > PLAYER && self.p(*k).alive() && self.p(*k).adult(&clock) && self.p(*k).role != Role::Stock).take(10).collect();
+        let kin: Vec<Id> = std::iter::once(p.partner).chain(p.children.iter().copied()).chain(p.ties.iter().filter(|t| matches!(t.kin, Kin::Parent | Kin::Sibling)).map(|t| t.who)).filter(|k| *k > PLAYER && self.p(*k).alive() && self.p(*k).role != Role::Stock).take(10).collect();
         let home = self.people[i].home.map(|h| (h.town, h.lot));
         for s in left {
             let s = Stack { owner: 0, ..s };
@@ -1478,7 +1471,7 @@ impl Society {
         let clock = self.clock;
         let suits = |p: &Person| calling(p.role).iter().any(|c| c.0 == class && c.1 > 0.25) && matches!(p.role, Role::Captain | Role::Explorer | Role::Hunter | Role::Soldier | Role::Gladiator | Role::Raider | Role::Sailor | Role::Trader | Role::Banker | Role::Mayor | Role::Ruler | Role::Wanderer | Role::Judge);
         // (and not somebody who has never been out, and to whom nobody has ever come in)
-        let v: Vec<Id> = self.people.iter().skip(2).filter(|p| p.alive() && p.adult(&clock) && !p.elder && maker.people().is_none_or(|c| c == p.culture) && suits(p) && !p.bag.iter().any(|s| s.piece.is_some_and(|q| q.story != 0))).map(|p| p.id).collect();
+        let v: Vec<Id> = self.people.iter().skip(2).filter(|p| p.alive() && !p.elder && maker.people().is_none_or(|c| c == p.culture) && suits(p) && !p.bag.iter().any(|s| s.piece.is_some_and(|q| q.story != 0))).map(|p| p.id).collect();
         let Some(s) = self.famous(k).filter(|_| !v.is_empty()) else { return };
         let p = &mut self.people[*d.pick(&v) as usize];
         // it hangs where the other one hung
@@ -1508,7 +1501,7 @@ impl Society {
     /// It comes out of the same boxes that anybody else would have found it in.
     pub(super) fn dig_up(&mut self, who: Id, town: u16) -> Option<String> {
         let clock = self.clock;
-        if !self.deserted(town) || !self.p(who).adult(&clock) {
+        if !self.deserted(town) {
             return None;
         }
         let n = self.land.towns[town as usize].lots.len();
@@ -1605,10 +1598,6 @@ fn recast(b: &mut Bag) {
 /// Somebody who has never held one of these might still know what a barrel is for: what the odds are that a stranger
 /// in the player's own shop takes a weapon off the shelf at all.
 pub(super) fn would_have(s: &mut Society, id: Id, q: &Stack, price: f32) -> bool {
-    let clock = s.clock;
-    if !s.p(id).adult(&clock) {
-        return false;
-    }
     let why = s.p(id).lore.lack.map_or(Why::Fancy, |k| k.why);
     let purse = s.p(id).coins * 0.6;
     let mine = arms::best_slot(s.p(id), 8.0, false).and_then(|k| s.p(id).bag.slots[k].as_ref()).map_or(6.0, |q| s.p(id).leans_on(q));
@@ -1725,7 +1714,7 @@ mod tests {
         for p in s.people.iter().skip(2).filter(|p| p.alive() && !p.made()) {
             let v: Vec<Piece> = p.bag.iter().filter_map(|s| s.piece).collect();
             assert!(p.bag.iter().all(|s| s.piece.is_some() == class_of(s.id).is_some()), "{} has one that is nothing in particular", p.name());
-            assert!(v.is_empty() || p.adult(&clock) && p.role != Role::Stock, "{}, {:?}", p.name(), p.role);
+            assert!(v.is_empty() || p.role != Role::Stock, "{}, {:?}", p.name(), p.role);
             let has = p.goes_armed() || p.role.armed() && !v.is_empty();
             let e = by.entry(p.role).or_insert((0, 0));
             (e.0, e.1) = (e.0 + 1, e.1 + has as u32);
@@ -1804,7 +1793,7 @@ mod tests {
     }
 
     /// A week goes by. Whatever there was is still somewhere, and what has been sold is not in the window any more; new
-    /// ones come in, a few at a time; and still no child has one.
+    /// ones come in, a few at a time.
     fn a_week_of_trade(s: &mut Society) {
         let before = census(s);
         let l = a_shop(s, ARMS);
@@ -1814,11 +1803,10 @@ mod tests {
         let days = 7.0;
         s.advance(s.clock.t + days * DAY);
         let after = census(s);
-        let (mut new, mut children) = (0, 0);
+        let mut new = 0;
         for p in s.people.iter().skip(2).filter(|p| p.alive()) {
             for q in p.bag.iter().filter_map(|s| s.piece) {
                 new += (who.get(&key(&q)) != Some(&p.id)) as u32;
-                children += !p.adult(&s.clock) as u32;
             }
         }
         let lacks: Vec<Why> = s.people.iter().filter_map(|p| p.lore.lack.map(|k| k.why)).collect();
@@ -1833,7 +1821,6 @@ mod tests {
         assert!(after.values().all(|k| *k == 1), "one of each, still: {:?}", after.iter().find(|q| *q.1 > 1));
         let there = stands(&s.lots[&l]);
         assert!(there >= 4 && gone.iter().all(|g| !after.contains_key(&key(g))), "{there} in the shop after {days} days");
-        assert_eq!(children, 0);
         // (a dog of boiler plate that guards a gate goes on doing it with its teeth)
         let teeth: Vec<_> = s.people.iter().skip(2).filter(|p| p.alive() && !p.could_hold_one()).collect();
         assert!(!teeth.is_empty() && teeth.iter().all(|p| p.lore.lent.is_none()), "issued with what they cannot hold: {:?}", teeth.iter().filter(|p| p.lore.lent.is_some()).map(|p| p.name()).collect::<Vec<_>>());
@@ -1969,7 +1956,7 @@ mod tests {
         let has = |s: &Society, id: Id, q: &Piece| s.p(id).bag.iter().any(|s| s.piece.is_some_and(|x| key(&x) == key(q)));
         let clock = s.clock;
         // ---- a father, and a daughter who hunts
-        let (dad, girl) = s.people.iter().skip(2).filter(|p| p.alive() && p.role != Role::Stock && !p.bag.iter().any(|s| s.piece.is_some())).find_map(|p| p.children.iter().find(|c| s.p(**c).alive() && s.p(**c).adult(&clock)).map(|c| (p.id, *c))).expect("a grown child");
+        let (dad, girl) = s.people.iter().skip(2).filter(|p| p.alive() && p.role != Role::Stock && !p.bag.iter().any(|s| s.piece.is_some())).find_map(|p| p.children.iter().find(|c| s.p(**c).alive()).map(|c| (p.id, *c))).expect("a child");
         s.p_mut(girl).role = Role::Hunter;
         s.p_mut(girl).bag.slots.iter_mut().filter(|s| s.as_ref().is_some_and(|s| s.piece.is_some())).for_each(|s| *s = None);
         for c in [s.p(dad).partner].into_iter().chain(s.p(dad).children.clone()).filter(|c| *c != girl && *c > PLAYER).collect::<Vec<_>>() {
@@ -2016,7 +2003,7 @@ mod tests {
     fn over_the_hill(s: &mut Society) {
         use crate::life::trek::Aim;
         let clock = s.clock;
-        let band = |s: &Society, t: usize| s.towns[t].folk.iter().copied().filter(|i| s.p(*i).role == Role::Raider && s.p(*i).adult(&clock) && s.p(*i).alive()).collect::<Vec<Id>>();
+        let band = |s: &Society, t: usize| s.towns[t].folk.iter().copied().filter(|i| s.p(*i).role == Role::Raider && s.p(*i).alive()).collect::<Vec<Id>>();
         let camps: Vec<usize> = (0..s.towns.len()).filter(|t| band(s, *t).len() > 1).collect();
         let all: Vec<Piece> = camps.iter().flat_map(|t| band(s, *t)).flat_map(|i| s.p(i).bag.iter().filter_map(|s| s.piece).collect::<Vec<_>>()).collect();
         let rough = all.iter().filter(|q| Maker::of_people(10).iter().any(|m| m.0 == q.maker)).count();

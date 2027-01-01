@@ -456,7 +456,7 @@ impl Society {
         let orphans: Vec<(Vid, Id)> = self.fleet.all.values().filter(|v| v.owner > PLAYER && !self.p(v.owner).alive()).map(|v| (v.id, v.owner)).collect();
         for (id, was) in orphans {
             let p = self.p(was);
-            let heir = std::iter::once(p.partner).chain(p.children.iter().copied()).find(|i| *i > PLAYER && self.p(*i).alive() && self.p(*i).adult(&self.clock)).unwrap_or(0);
+            let heir = std::iter::once(p.partner).chain(p.children.iter().copied()).find(|i| *i > PLAYER && self.p(*i).alive()).unwrap_or(0);
             self.fleet.give(id, heir);
         }
     }

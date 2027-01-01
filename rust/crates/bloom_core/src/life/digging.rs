@@ -645,7 +645,7 @@ impl Stage {
         let sent = self.soc.trek_of(a.id).filter(|t| matches!(t.aim, Aim::Fetch(_)) && !t.back && t.way.is_empty()).map(|t| (t.home, Vec3::from(t.to), t.by_hand >= EACH * t.who.len() as f32 - 0.5));
         let p = self.soc.p(a.id);
         let (role, town) = (p.role, sent.map_or(p.town, |s| s.0));
-        if !p.adult(&self.soc.clock) || sent.is_none() && !matches!(role, Role::Miner | Role::Woodcutter | Role::Mason) {
+        if sent.is_none() && !matches!(role, Role::Miner | Role::Woodcutter | Role::Mason) {
             return (None, false);
         }
         // ---- a find
@@ -839,7 +839,7 @@ mod tests {
     }
     fn party(s: &mut Society, ti: usize) -> usize {
         let clock = s.clock;
-        let who: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i| { let p = s.p(*i); *i > PLAYER && p.alive() && p.adult(&clock) }).take(3).collect();
+        let who: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i| { let p = s.p(*i); *i > PLAYER && p.alive() }).take(3).collect();
         s.treks.push(Trek { id: 9001, lead: who[0], who, home: ti as u16, aim: Aim::Fetch(77), leg: Leg::Look, since: clock.t, began: clock.t, until: clock.t, from: [0.0; 3], to: [0.0; 3], food: 3.0, path: vec![], way: vec![], goal: (0, 0), back: false, nights: 0, finds: vec![], worth: 0.0, x: vec![], load: vec![], notes: vec![], by_hand: 0.0, marks: vec![], strong: 0, purse: 0.0, had: vec![] });
         s.treks.len() - 1
     }
@@ -1118,7 +1118,7 @@ mod tests {
         let mut st = Stage::new(world(5), bank(Bank::Shows));
         st.soc.pace = 0.0;
         let clock = st.soc.clock;
-        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() }).expect("somebody");
+        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() }).expect("somebody");
         st.soc.p_mut(who).role = Role::Miner;
         let ti = st.soc.p(who).town as usize;
         let gold = crate::world::block::ORE_GOLD;
@@ -1166,7 +1166,7 @@ mod tests {
         }
         st.store.col(0, 0).expect("ground").write().rebuild_top();
         let clock = st.soc.clock;
-        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() }).expect("somebody");
+        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() }).expect("somebody");
         let ti = st.soc.p(who).town;
         st.soc.towns[ti as usize].finds = vec![Find { id: 77, cell: (0, 0), at: gold[0], what: "gold".into(), worth: 1.0, sort: Sort::Gems, item: crate::world::block::ORE_GOLD, left: 9.0, ..Default::default() }];
         let to = [gold[0][0] as f32 + 0.5, 64.0, 3.5];
@@ -1223,7 +1223,7 @@ mod tests {
         let wood = |st: &Stage| (-20..28).flat_map(|x| (-20..9).flat_map(move |z| (64..90).map(move |y| (x, y, z)))).filter(|p| st.store.get(p.0, p.1, p.2).is_some_and(|s| trunk(s) || leaf(s))).count();
         assert!(wood(&st) > 20);
         let clock = st.soc.clock;
-        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() }).expect("somebody");
+        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() }).expect("somebody");
         st.soc.p_mut(who).role = Role::Woodcutter;
         let ti = st.soc.p(who).town as usize;
         st.soc.towns[ti].finds = vec![Find { id: 78, cell: (0, -1), at: [4, 65, -6], what: "timber".into(), worth: 0.5, sort: Sort::Timber, item: crate::world::block::OAK_LOG, left: 60.0, ..Default::default() }];

@@ -115,7 +115,7 @@ impl Society {
     /// What hangs on the pegs upstairs, in the Store, has a number on it like everything else in the house: whoever it came off was somebody, with a name, and somebody signed for them and said
     /// why. Of most of them that is all there is left to be asked after.
     fn has_a_number_on_it(&mut self, l: Place, r: &mut Rng) {
-        let folk: Vec<Id> = self.mortals(l.0 as usize).filter(|i| *i > PLAYER && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock }).collect();
+        let folk: Vec<Id> = self.mortals(l.0 as usize).filter(|i| *i > PLAYER && { let q = self.p(*i);q.role != Role::Stock }).collect();
         let v: Vec<Lump> = self.lots.get(&l).into_iter().flat_map(|f| f.stock.iter()).filter_map(|s| s.lump.as_deref().copied()).filter(|x| x.limb.soul == 0).collect();
         let now = self.clock.t;
         let Some(g) = self.plan_at(l) else { return };
@@ -245,7 +245,7 @@ impl Society {
     /// So many on the Line, so many heads, so many in the stack; and what has come off them on the pegs.
     fn have_been_there(&mut self, l: Place, g: &Graph, few: [usize; 3], seed: u64) {
         let mut r = Rng::new(seed ^ 0xBEE);
-        let folk: Vec<Id> = self.mortals(l.0 as usize).filter(|i| *i > PLAYER && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock }).collect();
+        let folk: Vec<Id> = self.mortals(l.0 as usize).filter(|i| *i > PLAYER && { let q = self.p(*i);q.role != Role::Stock }).collect();
         // ---- on the Line, in frames that go by empty
         for _ in 0..few[0] {
             let empty: Vec<Tok> = self.works.mills.at(l).map_or(vec![], |m| m.works.flow.toks.iter().filter(|t| t.c.docket.what == What::Frame && matches!(t.at, Where::On(w) if g.ways[w as usize].kind == Kind::Rail && !g.ways[w as usize].id.starts_with("in."))).map(|t| t.id).collect());
@@ -344,7 +344,7 @@ impl Society {
     }
     /// Somebody off the lorry, that has come from such a town: they were somebody's there until yesterday, or the day before, and whoever has signed goes about there and knows it.
     pub(super) fn is_unloaded(&mut self, l: Place, from: u16, read: bool, r: &mut Rng) {
-        let folk: Vec<Id> = if from == l.0 { vec![] } else { self.mortals(from as usize).filter(|i| *i > PLAYER && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock }).collect() };
+        let folk: Vec<Id> = if from == l.0 { vec![] } else { self.mortals(from as usize).filter(|i| *i > PLAYER && { let q = self.p(*i);q.role != Role::Stock }).collect() };
         let (id, lot) = self.somebody_with_a_past(l, from, As::Hung, 0.0, &folk, r);
         // (whoever has a letter already has been through their pockets there, or on the way)
         if read { self.has_nothing_with_them(id); } else { self.has_something_with_them(id); }

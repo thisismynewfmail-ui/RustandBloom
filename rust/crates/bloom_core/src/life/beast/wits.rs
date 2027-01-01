@@ -142,13 +142,12 @@ impl Stage {
                         }
                     }
                     let near = d / (seen * (1.0 - calm)).max(0.02);
-                    let grown = s.id == PLAYER || self.soc.p(s.id).adult(&self.soc.clock);
-                    if guards && d < 8.0 * n.guards && grown && n.guards > c.rng(11) {
+                    if guards && d < 8.0 * n.guards && n.guards > c.rng(11) {
                         v.foe = Some((d, s.id));
                     }
                     let bad = n.dread >= 0.75 && q.harm > 0.0;
                     let bitter = matches!(c.kind, TICK | RASPER | LANCET | TEAR_MOTH | PITJAW | SOLIFUGE | CYST_SOW | CRACKER | SHARK | SLOUGH_EEL);
-                    if (bad || bitter) && c.owner == 0 && grown && s.lit > 0.0 && c.pant <= 0.0 && age > 0.8 && c.trust < 0.3 {
+                    if (bad || bitter) && c.owner == 0 && s.lit > 0.0 && c.pant <= 0.0 && age > 0.8 && c.trust < 0.3 {
                         // it knows what people are, and is only as brave as it is empty
                         let keen = if bitter { 0.80 } else { 0.30 + if night { 0.12 } else { 0.0 } + if pack > 2.0 { 0.06 } else { 0.0 } };
                         let range = match c.kind { PITJAW => 3.2, CROCODILE => 7.0, TICK => 14.0, SHARK => 24.0, _ => 20.0 } * seen.min(1.2);

@@ -130,7 +130,7 @@ fn a_lantern_shuts_for_whoever_she_likes_when_somebody_draws_and_opens_for_whom_
     }
 }
 
-/// Six degrees off for the third grade; for those she is fond of she lies, and the less the fonder she is of whoever asks. And no child is ever looked for.
+/// Six degrees off for the third grade; for those she is fond of she lies, and the less the fonder she is of whoever asks.
 #[test]
 fn a_lodestar_points_to_one_person_and_lies_for_those_she_is_fond_of() {
     let mut st = stage();
@@ -158,10 +158,10 @@ fn a_lodestar_points_to_one_person_and_lies_for_those_she_is_fond_of() {
     // ---- further off than she goes
     st.soc.p_mut(to).at = [4.0, 64.0, -5000.0];
     assert!(st.soc.points(no, PLAYER, [4.0, 64.0, 4.0]).is_none());
-    // ---- the next of those she knows, and never anybody who is not grown
-    let child = (20..).find(|i| { let q = st.soc.p(*i); q.alive() && !q.adult(&st.soc.clock) && !q.made() }).expect("a child");
+    // ---- the next of those she knows
+    let child = (20..).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() }).expect("a child");
     likes(&mut st.soc, who, child, 0.9);
-    assert!(!st.soc.could_be_looked_for(no).contains(&child));
+    assert!(st.soc.could_be_looked_for(no).contains(&child));
     let at = st.you.pos + Vec3::Z;
     assert_eq!(st.uses_a_ware(0, &Aim::Person { id: child, at, dist: 1.0, h: 0.5, side: 0.0 }).map(|u| u.say).as_deref(), Some("She shuts her eye."));
     assert_eq!(st.soc.page(no).map(|w| w.points), Some(to));
@@ -375,7 +375,7 @@ fn they_have_the_lock_changed() {
     assert!(st.soc.opens_that(PLAYER, l).is_none() && st.soc.page(no).is_some_and(|w| w.barred.is_empty()));
 }
 
-/// On the page with everything there is one has one of them out of any model; there is a page about it, and somebody in it who was nowhere before; and nobody who is not grown has any.
+/// On the page with everything there is one has one of them out of any model; there is a page about it, and somebody in it who was nowhere before; and anybody who is not grown has one too.
 #[test]
 fn whoever_has_plenty_of_everything_has_these_too() {
     let mut st = stage();

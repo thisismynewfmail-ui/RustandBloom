@@ -646,7 +646,7 @@ impl Society {
             made::clothe(self.p_mut(id), of, cold, &mut own);
         }
         let owner = self.p(id).droid.as_ref().filter(|d| d.on).map_or(0, |d| d.owner);
-        if owner > PLAYER && self.p(owner).alive() && self.p(owner).adult(&self.clock) && self.p(owner).town == self.p(id).town && !self.live.contains(&owner) {
+        if owner > PLAYER && self.p(owner).alive() && self.p(owner).town == self.p(id).town && !self.live.contains(&owner) {
             self.lives_with(id, owner, &mut r);
             // (and what it would ask of them, and whether somebody lies awake over it: `theirs`)
             if self.p(id).alive() {
@@ -1239,7 +1239,6 @@ impl Stage {
         a.tend.sees_to(id, self.time);
         let q = self.soc.p(a.id);
         let t = q.nature().temper;
-        let grown = q.adult(&self.soc.clock);
         let mine = self.soc.has_the_say(a.id, id);
         let like = q.tie(id).map_or(0.0, |t| t.like);
         let trade = matches!(q.role, Role::Mechanic | Role::Engineer | Role::Caretaker | Role::Nurse | Role::Medic | Role::Servant);
@@ -1253,7 +1252,7 @@ impl Stage {
         };
         let will = soft + 0.75 * mine as u8 as f32 + 0.22 * trade as u8 as f32 - 0.5 * hurry as u8 as f32;
         a.focus = Focus { at: at + Vec3::Y * 1.2, who: id, pull: 0.9, until: self.time + 2.4 };
-        if grown && hands && a.rng.chance(will.clamp(0.0, 0.95)) && self.lead_near(at) {
+        if hands && a.rng.chance(will.clamp(0.0, 0.95)) && self.lead_near(at) {
             a.plan.push_front(Step::Lead { who: id });
             a.plan.push_front(Step::Near { who: id, gap: 0.8, pace: Pace::Walk });
             a.t = 0.0;
@@ -1327,14 +1326,11 @@ impl Stage {
         // (nobody looks round for it every second; and whoever has none of them about them throws no dice over it)
         let me = a.pos;
         let q = self.soc.p(a.id);
-        let about = q.made() || q.adult(&self.soc.clock) && self.near(me, 7.5).any(|s| s.id != a.id && s.kind == Being::Person && self.soc.p(s.id).made());
+        let about = q.made() || self.near(me, 7.5).any(|s| s.id != a.id && s.kind == Being::Person && self.soc.p(s.id).made());
         a.tend.bid = self.time + if about { a.rng.range(6.0, 12.0) } else { 9.0 };
         if q.made() {
             // (it has them about it as well)
             self.asks_its_people(a);
-            return;
-        }
-        if !q.adult(&self.soc.clock) {
             return;
         }
         // (one that has been switched off stands there until somebody thinks of it)
@@ -2255,7 +2251,7 @@ pub mod tests {
         let t = st.soc.p(id).town;
         st.soc.p_mut(id).post = Some(Post { town: t, lot: 0, spot: u16::MAX });
         // (whoever has the papers is there: that holds a good deal)
-        let who = st.soc.people.iter().skip(20).find(|q| q.alive() && !q.made() && q.adult(&st.soc.clock) && q.role != Role::Stock).expect("somebody").id;
+        let who = st.soc.people.iter().skip(20).find(|q| q.alive() && !q.made() && q.role != Role::Stock).expect("somebody").id;
         st.put_here(who, C + Vec3::X * 1.6);
         let now = st.soc.clock.t;
         st.soc.errands[who as usize] = Some(Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 1e6, from: C.into(), to: C.into(), why: String::new(), task: 0, haste: false });
@@ -2287,7 +2283,7 @@ pub mod tests {
         let mut st = room();
         let id = at_work(&mut st, Class::Nandroid, Role::Clerk, C);
         let t = st.soc.p(id).town;
-        let v: Vec<Id> = st.soc.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.adult(&st.soc.clock) && q.role != Role::Stock && q.plan.is_empty()).map(|q| q.id).take(24).collect();
+        let v: Vec<Id> = st.soc.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.role != Role::Stock && q.plan.is_empty()).map(|q| q.id).take(24).collect();
         st.soc.p_mut(id).post = Some(Post { town: t, lot: 0, spot: u16::MAX });
         droid(&mut st.soc, id).firm = Some((t, 0));
         let day = (st.soc.clock.t / DAY).floor() * DAY;
@@ -2480,7 +2476,7 @@ pub mod tests {
         st.count_the_dark();
         assert!(st.dark.iter().any(|d| d.0 == id), "there it stands, and nobody has seen it");
         // ---- who does what about it
-        let folk: Vec<Id> = st.soc.people.iter().skip(20).filter(|q| q.adult(&st.soc.clock) && q.alive() && !q.made() && q.role != Role::Stock).map(|q| q.id).take(300).collect();
+        let folk: Vec<Id> = st.soc.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.role != Role::Stock).map(|q| q.id).take(300).collect();
         let (mut kind, mut hard) = ((0, 0), (0, 0));
         for i in folk {
             let soft = st.soc.p(i).nature().temper.empathy;
@@ -2649,7 +2645,7 @@ pub mod tests {
     fn whose_it_is_makes_all_the_difference() {
         let mut s = corner();
         let mut by: BTreeMap<String, usize> = BTreeMap::new();
-        for p in s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.adult(&s.clock)) {
+        for p in s.people.iter().skip(2).filter(|p| p.alive() && !p.made()) {
             *by.entry(format!("{:?}", Manner::of(&s, p.id, None))).or_default() += 1;
         }
         eprintln!("{by:?}");
@@ -2659,7 +2655,7 @@ pub mod tests {
         let mut end = vec![];
         for m in [Manner::Kind, Manner::Cruel] {
             let id = one(&mut s, Class::Nandroid);
-            let owner = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&s.clock) && p.home.is_some() && Manner::of(&s, p.id, Some(id)) == m && s.towns[p.town as usize].folk.contains(&p.id)).expect("somebody like that").id;
+            let owner = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.home.is_some() && Manner::of(&s, p.id, Some(id)) == m && s.towns[p.town as usize].folk.contains(&p.id)).expect("somebody like that").id;
             s.give_android(id, owner);
             let whole = s.p(id).droid.as_ref().expect("made").health();
             for d in 0..60 {
@@ -2762,7 +2758,7 @@ pub mod tests {
         let mut s = world(5);
         s.advance(((s.clock.t / DAY).floor() + 1.0) * DAY + 21.0 * HOUR);
         let (id, l) = everyone(&s).filter(|p| p.tireless() && s.able(p.id)).filter_map(|p| { let w = p.post?; let e = s.errands[p.id as usize].as_ref()?; let l = (w.town, w.lot); (e.goal == Goal::Work && e.lot == Some(l) && e.arrive <= s.clock.t && e.until > s.clock.t + 30.0 && ARCHES[s.arch(l) as usize].cat != Cat::Home && s.keeps_open(l, s.clock.t + 20.0)).then_some((p.id, l)) }).min().expect("somebody behind a counter");
-        let who = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.town == l.0 && p.adult(&s.clock) && p.plight.is_none()).expect("somebody").id;
+        let who = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.town == l.0 && p.plight.is_none()).expect("somebody").id;
         let t = s.clock.t;
         let q = s.p_mut(who);
         q.ties.clear();
@@ -2782,7 +2778,7 @@ pub mod tests {
     #[test]
     fn are_you_deaf() {
         let mut st = room();
-        let v: Vec<Id> = st.soc.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.adult(&st.soc.clock) && q.role != Role::Stock && q.partner == 0).map(|q| q.id).take(2).collect();
+        let v: Vec<Id> = st.soc.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.role != Role::Stock && q.partner == 0).map(|q| q.id).take(2).collect();
         let (owner, other) = (v[0], v[1]);
         stand(&mut st, p::POT_PLANT, C + Vec3::X * 3.0, 1.0);
         let id = at_work(&mut st, Class::Nandroid, Role::Servant, C);

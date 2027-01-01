@@ -210,7 +210,6 @@ impl Society {
 
     /// Somebody has it, for what is on the ticket. What was in the till is in the till, and what was on the peg is in the bag; and whoever it is goes along, or is carried.
     pub(in crate::life) fn store_sells(&mut self, l: Place, by: Id, what: Goods) -> Result<Dealt, String> {
-        if by > PLAYER && !self.p(by).adult(&self.clock) { return Err("Not under eighteen.".into()); }
         let Some(s) = self.in_the_store(l).into_iter().find(|s| s.what == what) else { return Err("Somebody else has had it.".into()) };
         if self.p(by).coins < s.coins { return Err(format!("They want \u{a4}{:.2} for it, and you have not got that.", s.coins)); }
         let dealt = |s: &Stall| Dealt { what: s.name.clone(), bill: s.coins, ..Dealt::default() };
@@ -281,7 +280,7 @@ impl Society {
         let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, day, 0x5702]));
         let n = self.works.mills.at(l).map_or(0, |m| m.store.len());
         if n == 0 || !self.lots.get(&l).is_some_and(|f| !f.staff.is_empty()) { return; }
-        let folk: Vec<Id> = self.mortals(l.0 as usize).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock && q.coins > 12.0 }).collect();
+        let folk: Vec<Id> = self.mortals(l.0 as usize).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i);q.role != Role::Stock && q.coins > 12.0 }).collect();
         if folk.is_empty() { return; }
         for _ in 0..r.below(3) {
             let who = folk[r.below(folk.len())];

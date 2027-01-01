@@ -586,7 +586,7 @@ mod tests {
         let id = s.conjure(c, true, 31.0, town, Role::None, at);
         s.p_mut(id).coins = 200.0;
         let before = s.p(id).haunts.iter().filter(|h| h.what == About::Place).count();
-        let old = (2..s.people.len() as Id).find(|i| *i != id && s.p(*i).town == town && s.p(*i).alive() && s.p(*i).adult(&s.clock)).expect("a neighbour");
+        let old = (2..s.people.len() as Id).find(|i| *i != id && s.p(*i).town == town && s.p(*i).alive()).expect("a neighbour");
         assert!(before < 8, "knows {before} places already");
         assert!(s.p(old).haunts.iter().filter(|h| h.what == About::Place).count() > 9, "a neighbour knows {}", s.p(old).haunts.len());
         s.advance(s.clock.t + 7.0 * DAY);

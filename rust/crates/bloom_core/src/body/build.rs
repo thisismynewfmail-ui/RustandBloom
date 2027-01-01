@@ -1381,7 +1381,7 @@ mod tests {
             let g = Genome::founder(&HUMAN, &Population::default(), i % 2 == 0, &mut r);
             let ph = Pheno::of(&g);
             let mut look = PersonLook::reference(ph);
-            look.outfit = dress(i % 2 == 0, true, &[(["hearth", "kuro", "yuki", "grau"][i % 4], 1.0)], r.f32(), r.f32(), r.f32(), &mut r);
+            look.outfit = dress(i % 2 == 0, &[(["hearth", "kuro", "yuki", "grau"][i % 4], 1.0)], r.f32(), r.f32(), r.f32(), &mut r);
             look.cond.age = 18.0 + r.f32() * 60.0;
             let m = build(&look);
             took.push(t.elapsed().as_secs_f32() * 1000.0);

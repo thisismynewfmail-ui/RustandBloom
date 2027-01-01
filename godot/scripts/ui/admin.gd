@@ -1059,12 +1059,11 @@ func _wardrobe(r: Rect2) -> void:
 		var b := Rect2(x + 2 + (n % COLS) * (px + UI.GAP), y + (n / COLS) * (px + UI.GAP), px, px)
 		var k := "g%d" % n
 		n += 1
-		var base: bool = g["slot"] in ["InnerTop", "InnerBottom"]
 		UI.slot(self, b, not g["off"], warm(k) > 0.3)
 		UI.stack(self, b, g["item"], world, g["off"])
-		hot(k, b, _wear.bind(g["slot"], not g["off"]) if not base else Callable(), "%s%s" % [UI.titled(g["item"]["name"]), ", stays on" if base else (": put it back on" if g["off"] else ": take it off")])
+		hot(k, b, _wear.bind(g["slot"], not g["off"]), "%s%s" % [UI.titled(g["item"]["name"]), ": put it back on" if g["off"] else ": take it off"])
 	if n == 0:
-		UI.text(self, Vector2(x + 2, y + 16), "Nothing that would come off.", 15, UI.DIM)
+		UI.text(self, Vector2(x + 2, y + 16), "Nothing on them.", 15, UI.DIM)
 	y += maxf(ceili(n / float(COLS)) * (px + UI.GAP), 26.0) + 12
 	y += UI.heading(self, Vector2(x, y), "Skins", w)
 	skins("skin", Rect2(x + 1, y + 2, w, r.end.y - y - 2), chosen, func(): who = world.person(chosen))

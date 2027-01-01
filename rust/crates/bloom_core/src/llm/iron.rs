@@ -27,7 +27,6 @@ fn mind(s: &Society, id: Id, w: &Weapon) -> &'static str {
     let (q, now) = (s.p(id), s.clock.t);
     if q.flinches(w, now) > 0.18 { return " (which terrifies you)" }
     if !q.sees_weapon(w) { return " (you have no idea what that is)" }
-    if !q.adult(&s.clock) { return "" }
     let like = q.fancy(w, now);
     if q.lore.wish.is_some_and(|l| l.piece == Some(w.piece)) { " (which you would give a good deal for)" } else if like > 0.38 { " (you would like one like it)" } else if like < -0.45 { " (hideous, you think)" } else { "" }
 }
@@ -100,10 +99,8 @@ pub fn beset(st: &Stage, id: Id) -> String {
     if q.memory.iter().any(|m| m.act == Deed::Nightmare && m.by == id && now - m.when < 2.0 * crate::time::DAY) {
         o += " You dream of it.";
     }
-    if q.adult(&s.clock) {
-        if let Some(l) = s.longing(id).filter(|_| q.lore.wish.is_some_and(|w| w.want > 0.3)) {
-            o += &format!("\nYou cannot get {l}{} out of your head.", if l.contains(", which") { "," } else { "" });
-        }
+    if let Some(l) = s.longing(id).filter(|_| q.lore.wish.is_some_and(|w| w.want > 0.3)) {
+        o += &format!("\nYou cannot get {l}{} out of your head.", if l.contains(", which") { "," } else { "" });
     }
     o
 }
@@ -112,7 +109,7 @@ pub fn beset(st: &Stage, id: Id) -> String {
 pub fn schooled(s: &Society, id: Id) -> String {
     let (q, now) = (s.p(id), s.clock.t);
     let own: Vec<_> = q.bag.iter().filter(|x| x.arms().is_some_and(|p| !p.class.is_tool())).filter_map(|x| x.facts()).collect();
-    if !q.adult(&s.clock) || own.is_empty() && !q.role.armed() && q.role != Role::Smith {
+    if own.is_empty() && !q.role.armed() && q.role != Role::Smith {
         return String::new();
     }
     let [well, some, none] = s.schooling(id);
@@ -170,8 +167,8 @@ impl Stage {
     pub(super) fn take_arms(&mut self, who: Id, act: &str, name: &str, to: Option<Id>, talk: Option<&mut Parley>) -> String {
         let clock = self.soc.clock;
         let q = self.soc.p(who);
-        if !q.adult(&clock) || q.role == Role::Stock {
-            return "No. You would not touch one.".into();
+        if q.role == Role::Stock {
+            return "You have nothing of the sort on you.".into();
         }
         let named = which(q, name);
         if !name.is_empty() && named.is_none() && act != "refuse" {
@@ -230,9 +227,6 @@ impl Stage {
                 .unwrap_or_default(),
             "point" | "aim" => {
                 let Some(to) = to else { return "They are not here.".into() };
-                if !self.soc.p(to).adult(&clock) {
-                    return "No. You would not do that.".into();
-                }
                 let Some(i) = slot(self) else { return "You have nothing to point.".into() };
                 let at = if to == PLAYER { Some(self.you.pos + Vec3::Y * 1.3) } else { self.get(to).map(|b| b.pos + Vec3::Y * b.tall * 0.72) };
                 let Some(at) = at else { return "They are not here.".into() };
@@ -276,9 +270,6 @@ impl Stage {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn offer_arms(&mut self, who: Id, to: Id, p: Piece, sells: bool, price: f32, you: bool, near: bool) -> String {
         let clock = self.soc.clock;
-        if !self.soc.p(who).adult(&clock) || !self.soc.p(to).adult(&clock) {
-            return "No. That is nothing for a child.".into();
-        }
         if !near {
             return "They are not here to ask.".into();
         }
@@ -312,9 +303,6 @@ impl Stage {
     /// Hand one in particular to somebody, for nothing.
     pub(super) fn gives_away(&mut self, who: Id, to: Id, p: Piece) -> String {
         let clock = self.soc.clock;
-        if !self.soc.p(who).adult(&clock) || !self.soc.p(to).adult(&clock) {
-            return "No. That is nothing for a child.".into();
-        }
         if !self.soc.hand_over(who, to, p, 0.0) {
             return "They have nowhere to put it.".into();
         }

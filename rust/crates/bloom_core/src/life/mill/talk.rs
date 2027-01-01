@@ -562,7 +562,7 @@ impl Stage {
         if !r.chance(0.45) { return; }
         let v: Vec<Id> = self.live.iter().flatten().filter(|a| a.id > PLAYER && (a.pos.y - street).abs() < 3.0 && a.say.is_none() && a.react.is_none() && a.chat.is_none() && a.vel.length() < 0.3 && (a.pos - self.you.pos).length() < 14.0).map(|a| a.id).filter(|i| {
             let q = self.soc.p(*i);
-            !q.made() && q.adult(&self.soc.clock) && self.soc.keeps_a_counter(*i).is_none() && self.soc.land.lot_at(self.get(*i).map_or(0, |a| a.pos.x.floor() as i32), self.get(*i).map_or(0, |a| a.pos.z.floor() as i32)) == Some(l) && !self.soc.works.mills.ear.scales.iter().any(|s| s.0 == *i && s.1 > self.time)
+            !q.made() && self.soc.keeps_a_counter(*i).is_none() && self.soc.land.lot_at(self.get(*i).map_or(0, |a| a.pos.x.floor() as i32), self.get(*i).map_or(0, |a| a.pos.z.floor() as i32)) == Some(l) && !self.soc.works.mills.ear.scales.iter().any(|s| s.0 == *i && s.1 > self.time)
         }).collect();
         if v.is_empty() { return; }
         let who = v[r.below(v.len())];

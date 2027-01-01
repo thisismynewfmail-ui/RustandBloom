@@ -417,7 +417,7 @@ impl Society {
                     continue;
                 }
                 let p = self.p(i);
-                if !p.alive() || p.made() || p.town != town || !p.adult(&clock) || p.age(&clock) > 60.0 || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) {
+                if !p.alive() || p.made() || p.town != town || p.age(&clock) > 60.0 || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) {
                     continue;
                 }
                 let itch = match p.role { Role::Explorer => 0.7, Role::Hunter | Role::Wanderer => 0.4, Role::None | Role::Labourer => 0.25, _ => continue };
@@ -939,7 +939,7 @@ impl Society {
             let odds = (0.10 - d / 9000.0).max(0.0) * if night { 2.4 } else { 1.0 } / (self.treks[k].who.len() as f32).sqrt();
             if self.rng.chance(odds) {
                 let clock = self.clock;
-                let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i| self.p(*i).adult(&clock) && self.p(*i).expecting.is_none() && !self.live.contains(i)).collect();
+                let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i|self.p(*i).expecting.is_none() && !self.live.contains(i)).collect();
                 if !who.is_empty() {
                     let one = *self.rng.pick(&who);
                     let name = self.p(one).given.clone();
@@ -1550,7 +1550,7 @@ impl Society {
     /// somebody has lit a lamp.
     pub(super) fn prowl(&mut self, ti: usize) {
         let clock = self.clock;
-        let band: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); p.role == Role::Raider && p.adult(&clock) && !self.live.contains(i) }).collect();
+        let band: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); p.role == Role::Raider && !self.live.contains(i) }).collect();
         if band.len() < 2 || self.treks.iter().any(|t| t.home as usize == ti) {
             return;
         }
@@ -1585,7 +1585,7 @@ impl Society {
             let p = self.p(i);
             // (whoever has lived off other people all their life does not leave off at sixty)
             let old = if p.role == Role::Raider { 70.0 } else { 60.0 };
-            if i <= PLAYER || p.made() || !p.adult(&clock) || p.age(&clock) > old || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) || matches!(p.role, Role::Stock | Role::Ruler) {
+            if i <= PLAYER || p.made() || p.age(&clock) > old || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) || matches!(p.role, Role::Stock | Role::Ruler) {
                 continue;
             }
             let t = p.nature().temper;
@@ -1695,7 +1695,7 @@ impl Society {
         let arms = |s: &Society, i: Id| s.strength(i);
         let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i| !self.live.contains(i)).collect();
         let ours: f32 = who.iter().map(|i| arms(self, *i)).sum();
-        let up: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i| self.p(*i).adult(&clock) && !self.live.contains(i) && (self.p(*i).role.law() || self.rng_peek(*i) < 0.12)).collect();
+        let up: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i|!self.live.contains(i) && (self.p(*i).role.law() || self.rng_peek(*i) < 0.12)).collect();
         let theirs: f32 = up.iter().map(|i| arms(self, *i)).sum::<f32>() * 0.8;
         let odds = (ours + 0.5) / (ours + theirs + 1.0);
         let won = self.rng.chance(odds);
@@ -1914,7 +1914,7 @@ impl Society {
         if have >= want {
             return;
         }
-        let who = self.mortals(ti).filter(|i| { let p = self.p(*i); *i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) && !self.is_away(*i) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
+        let who = self.mortals(ti).filter(|i| { let p = self.p(*i); *i > PLAYER && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) && !self.is_away(*i) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
         if let Some(i) = who.filter(|i| self.p(*i).nature().temper.novelty > 0.0) {
             self.p_mut(i).role = Role::Explorer;
         }
@@ -2154,7 +2154,7 @@ mod tests {
         // ---- six of them, with forty coins each, as it goes when somebody is there to see it: who comes, who is called out, and what is told of it
         let band = |s: &mut Society, home: usize, to: u16| {
             let (clock, q) = (s.clock, s.land.history.places[to as usize].clone());
-            let fit = |i: &Id| { let p = s.p(*i); p.adult(&clock) && p.age(&clock) < 50.0 && p.body.plight() < 0.1 && p.body.gait() > 0.9 && !p.role.law() && !matches!(p.role, Role::Stock | Role::Ruler) && p.plight.is_none() && p.follows == 0 && !s.live.contains(i) && s.trek_of(*i).is_none() && !s.is_away(*i) };
+            let fit = |i: &Id| { let p = s.p(*i);p.age(&clock) < 50.0 && p.body.plight() < 0.1 && p.body.gait() > 0.9 && !p.role.law() && !matches!(p.role, Role::Stock | Role::Ruler) && p.plight.is_none() && p.follows == 0 && !s.live.contains(i) && s.trek_of(*i).is_none() && !s.is_away(*i) };
             let who: Vec<Id> = s.towns[home].folk.iter().copied().filter(fit).take(6).collect();
             if who.len() < 6 {
                 return None;
@@ -2187,7 +2187,7 @@ mod tests {
         let (home, k) = near.iter().find_map(|t| band(&mut s, *t, to).map(|k| (*t as u16, k))).expect("nobody else will go");
         let (id, who, m) = (s.treks[k].id, s.treks[k].who.clone(), s.middle(to));
         // (one of the watch sits tied up in somebody's cellar)
-        let some = |s: &Society, n: usize| { let c = s.clock; s.towns[to as usize].folk.iter().copied().filter(|i| { let p = s.p(*i); p.adult(&c) && p.age(&c) < 60.0 && p.body.plight() < 0.1 && p.body.gait() > 0.9 && p.plight.is_none() && p.follows == 0 && !matches!(p.role, Role::Stock | Role::Ruler) && s.trek_of(*i).is_none() && !s.is_away(*i) }).nth(n).expect("somebody") };
+        let some = |s: &Society, n: usize| { let c = s.clock; s.towns[to as usize].folk.iter().copied().filter(|i| { let p = s.p(*i);p.age(&c) < 60.0 && p.body.plight() < 0.1 && p.body.gait() > 0.9 && p.plight.is_none() && p.follows == 0 && !matches!(p.role, Role::Stock | Role::Ruler) && s.trek_of(*i).is_none() && !s.is_away(*i) }).nth(n).expect("somebody") };
         let held = some(&s, 0);
         let (role, cellar) = (s.p(held).role, [m[0] + 40.0, m[1] - 5.0, m[2]]);
         s.drop_errand(held);
