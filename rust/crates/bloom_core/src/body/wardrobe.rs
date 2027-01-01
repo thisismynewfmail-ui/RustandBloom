@@ -528,7 +528,17 @@ pub fn affinity(d: &Def, tags: &[(&str, f32)]) -> f32 {
     tags.iter().filter(|(t, _)| d.tags.contains(t)).map(|(_, w)| w).sum()
 }
 
+/// All that anyone under eighteen is ever given to wear.
+const PLAIN: &[&str] = &[
+    "undershirt", "juban", "mockneck", "turtleneck", "braies", "tshirt", "shirt", "plaid", "henley", "sweater", "hoodie", "tunic", "kimono", "haori", "robe", "trousers", "jeans",
+    "longskirt", "overalls", "hose", "breeches", "hakama", "slacks", "socks", "kneesocks", "tabi", "footwraps", "workboots", "sneakers", "loafers", "sandals", "geta", "furboots",
+    "wrappedshoes", "denimjacket", "longcoat", "winterhaori", "parka", "cloak", "strawhat", "ballcap", "beanie", "bonnet", "coif", "glasses", "roundspecs", "scarf", "backpack",
+    "paperstock", "leatherbelt",
+];
 impl Def {
+    pub fn for_minors(&self) -> bool {
+        PLAIN.contains(&self.id)
+    }
     /// Kept for one occasion or one calling, and not dealt to anybody without it.
     pub fn private(&self) -> bool {
         self.tags.iter().any(|t| matches!(*t, "stock" | "bed" | "bath" | "mourning" | "fire" | "wrought") || t.starts_with("watch"))

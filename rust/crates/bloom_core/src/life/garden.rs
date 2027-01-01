@@ -214,6 +214,21 @@ impl Stage {
         self.undress(id, slot, false)
     }
 
+    /// From above: something they have on comes right off them and lies at a place that has room for it; or changes places with another of its kind that lies there.
+    pub fn strip_worn(&mut self, id: Id, slot: Slot, to: (super::hands::Box_, usize)) -> bool {
+        if slot.locked() || !self.soc.p(id).adult(&self.soc.clock) || self.soc.p(id).wear.get(slot).is_none() {
+            return false;
+        }
+        match self.open_box(to.0).slots.get(to.1) {
+            Some(Some(s)) => return s.wear.as_ref().is_some_and(|g| g.slot() == slot) && self.dress_them(id, to),
+            Some(None) => {}
+            None => return false,
+        }
+        let Some(g) = self.soc.p_mut(id).wear.take(slot) else { return false };
+        self.open_box(to.0).slots[to.1] = Some(Stack::garment(g));
+        self.undress(id, slot, false)
+    }
+
     /// Take something off somebody or put it back on. Only grown people, and never the
     /// layer beneath.
     pub fn undress(&mut self, id: Id, slot: Slot, off: bool) -> bool {
