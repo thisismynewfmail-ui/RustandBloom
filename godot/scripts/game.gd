@@ -733,6 +733,14 @@ func _photograph_title() -> void:
 	screen.page = args.get("page", "")
 	if screen.page == "new":
 		screen._sketch()
+	if screen.page == "make":
+		# (`page=make dials=1 tab=3 preset=4`: the table a world is made on, once there is a land to be seen on it)
+		screen.table().full = args.has("dials")
+		screen.table().tab = int(args.get("tab", "0"))
+		if args.has("preset"):
+			screen.table()._take(int(args["preset"]))
+		while screen.table().seen.is_empty() or screen.table().busy:
+			await get_tree().process_frame
 	if args.has("screen"):
 		# (once the page behind it has been drawn)
 		for i in 20:

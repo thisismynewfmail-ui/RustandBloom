@@ -10,7 +10,8 @@ const TOP := 194.0
 ## What the peoples are called: the same names that everybody uses who lives there.
 var _folk: Array = BloomWorld.map_realms().slice(0, 9).map(func(r): return String(r["name"]).substr(0, 1).to_upper() + String(r["name"]).substr(1))
 var stage: Diorama
-var page := ""  # "", new, load
+var page := ""  # "", make, new, load
+var gen: GenesisPage  # what the world that is to be made will be like
 var worlds := []
 var o := {"name": "", "seed": 0, "lore": false, "mind": false}
 var me := {"given": "", "family": "", "male": false, "culture": 0, "age": 24.0, "seed": 1, "place": "village"}
@@ -45,7 +46,8 @@ func begin(_o: Dictionary) -> void:
 
 
 func finish() -> void:
-	pass
+	if gen:
+		gen.close()
 
 
 func key(e: InputEventKey) -> bool:
@@ -72,6 +74,8 @@ func _process(dt: float) -> void:
 			told.append(p["text"])
 			if told.size() > 8:
 				told.pop_front()
+	elif page == "make":
+		table().process(dt)
 	elif page == "new" and (o["lore"] or o["mind"]):
 		_sound_out()
 
@@ -91,6 +95,7 @@ func _sound_out() -> void:
 
 func failed(why: String) -> void:
 	making = false
+	page = ""
 	_back()
 	word = why
 
@@ -101,8 +106,18 @@ func still() -> Texture2D:
 
 
 func _back() -> void:
+	if page == "new":
+		page = "make"
+		return
 	page = ""
 	stage.recast(Prefs.v["favourite"])
+
+
+## The table it is made on. It is put up when somebody first wants it.
+func table() -> GenesisPage:
+	if gen == null:
+		gen = GenesisPage.new(self, o)
+	return gen
 
 
 func paint() -> void:
@@ -115,6 +130,10 @@ func paint() -> void:
 	draw_polygon([Vector2.ZERO, Vector2(1000, 0), Vector2(760, size.y), Vector2(0, size.y)], [dark, Color(dark, 0), Color(dark, 0), dark])
 	match now:
 		"making": _making()
+		"make":
+			# (it takes the whole page, and the sign outside goes up)
+			_make()
+			return
 		"new": _new()
 		"load": _load()
 		_: _front()
@@ -346,8 +365,16 @@ func _view(f: Rect2, pic: Texture2D, emblem := "") -> void:
 # ------------------------------------------------------------- beginning
 
 func _begin_new() -> void:
-	page = "new"
-	_sketch()
+	page = "make"
+
+
+## Everything that can be settled about a world before there is one.
+func _make() -> void:
+	dim(0.5)
+	var t := 1.0 - pow(1.0 - clampf(_here / 0.24, 0.0, 1.0), 3.0)
+	var r := UI.snap(Rect2(28.0 - (1.0 - t) * 140.0, 18.0, size.x - 56.0, size.y - 36.0))
+	var q := pane("sheet", r, "New world", "spring", _back, "Back")
+	table().paint(q, _back, func(): page = "new"; _sketch())
 
 
 func _sketch() -> void:
@@ -381,11 +408,10 @@ func _new() -> void:
 	var g := _panel(Rect2(q.position, Vector2(wide, 142 + more)), "The world")
 	var x := g.position.x + 12.0
 	var y := g.position.y + 10.0
-	UI.text(self, Vector2(x, y + 24), "Name", 15, UI.TEXT, "label")
-	field("name", Rect2(x + 52, y, 262, 36), o["name"], func(t): o["name"] = t, "what it is called")
-	UI.text(self, Vector2(x + 334, y + 24), "Seed", 15, UI.TEXT, "label")
-	field("seed", Rect2(x + 380, y, 150, 36), str(o["seed"]), func(t): o["seed"] = int(t) if String(t).is_valid_int() else String(t).hash())
-	button("dice", Rect2(g.end.x - 142, y, 130, 36), "Another", func(): o["seed"] = randi() % 1000000; o["name"] = BloomArt.word(o["seed"]), {"tone": "metal", "icon": "swap", "size": 15, "tip": "Another world"})
+	UI.emblem(self, Vector2(x + 18, y + 18), "atlas", 32.0)
+	UI.lit(self, Vector2(x + 44, y + 17), o["name"] if String(o["name"]).strip_edges() != "" else BloomArt.word(o["seed"]), 19, UI.GLOW, "label", 0, g.size.x - 200)
+	UI.text(self, Vector2(x + 44, y + 36), table().text() + " Seed %d." % int(o["seed"]), 14, Color("8fcdb8"), "text", 0, g.size.x - 200)
+	button("dice", Rect2(g.end.x - 142, y, 130, 36), "Change it", func(): page = "make", {"tone": "metal", "icon": "gear", "size": 15, "tip": "Back to the table it is made on"})
 	var half := (g.size.x - 6.0) * 0.5
 	_switch(Rect2(g.position.x + 2, g.end.y - 52 - more, half, 50), "lore", "Language model writes the lore", "Books and names, on top of the reckoning")
 	_switch(Rect2(g.position.x + 4 + half, g.end.y - 52 - more, half, 50), "mind", "Ask it before things are decided", "Councils, companies, grudges and names")
@@ -427,7 +453,7 @@ func _new() -> void:
 	for i in 3:
 		var place: String = PLACES[i][0].to_lower()
 		button("p%d" % i, Rect2(x + 112 + i * (cw + 6.0), y, cw, 38), PLACES[i][0], func(): me["place"] = place, {"on": me["place"] == place, "emblem": PLACES[i][1], "size": 15})
-	button("back", Rect2(q.position.x, q.end.y - 54, 170, 54), "Back", _back, {"icon": "back", "tone": "metal", "size": 18})
+	button("back", Rect2(q.position.x, q.end.y - 54, 170, 54), "The world", _back, {"icon": "back", "tone": "metal", "size": 18})
 	button("go", Rect2(q.end.x - 290, q.end.y - 54, 290, 54), "Begin", _begin, {"emblem": "spring", "size": 23, "tone": "amber"})
 
 
@@ -446,6 +472,9 @@ func _begin() -> void:
 	told = []
 	done = 0.0
 	var w := {"seed": int(o["seed"]), "name": Worlds.free_name(o["name"])}
+	var made := table().told()
+	if not made.is_empty():
+		w["genesis"] = made
 	if o["lore"]:
 		w["lore"] = 1
 	if o["mind"] != bool(Prefs.v["llm_all"]):

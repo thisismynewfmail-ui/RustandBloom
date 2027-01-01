@@ -112,6 +112,7 @@ impl BloomWorld {
                         House { at: [l.stand.x as f32, l.stand.z as f32], size: [w as f32, d as f32], door: [l.entry[0] as f32 + 0.5, l.entry[2] as f32 + 0.5], open: l.arch().cat != Cat::Home }
                     })
                     .collect();
+                bloom_core::civ::ground::chart(&mut c, &v, t);
                 chart::plan(&mut c, &v, &streets, &houses);
             }
             *out.lock() = Some((c, v));

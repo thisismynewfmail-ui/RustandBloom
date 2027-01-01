@@ -53,54 +53,55 @@ fn castle(d: &mut Draft) {
     let mut keep = None;
     if let Some(a) = works.first().copied() {
         let q = ARCHES[a as usize].d.1 as f32;
-        if let Some(c) = d.room(rad * 0.30, rad * 0.56, 118.0, 118.0, |p| d.high(p) * 0.14 - (p.1 - m.1) * 0.05 - apart(p, (m.0, m.1 - rad * 0.42)) * 0.06) {
+        let wide = (ARCHES[a as usize].w.1.max(ARCHES[a as usize].d.1) + 58) as f32;
+        if let Some(c) = d.room(rad * 0.28, rad * 0.56, wide, wide, |p| d.high(p) * 0.14 - (p.1 - m.1) * 0.05 - apart(p, (m.0, m.1 - rad * 0.42)) * 0.06) {
             if d.seat_one(a, (c.0, c.1 + q * 0.5), 2, 7, 0) { keep = Some(c); }
         }
     }
-    for a in works.into_iter().skip(1) { d.estate(a, 0.4, 0.76); }
+    for a in works.iter().copied().skip(1) { d.estate(a, 0.4, 0.76); }
     if let Some(c) = keep {
-        let r = 50.0;
+        let r = works.first().map_or(50.0, |a| ARCHES[*a as usize].w.1.max(ARCHES[*a as usize].d.1) as f32 * 0.5 + 16.0);
         let round = move |t: f32, r: f32| { let (x, z) = (t.cos().abs() / r, t.sin().abs() / r); (x.powi(6) + z.powi(6)).powf(-1.0 / 6.0) };
-        if d.steep(c, 52.0) < 11.0 {
+        if d.steep(c, r + 2.0) < 13.0 * d.set.water.min(1.4) {
             let n = (r * TAU / 7.0) as i32;
             let line: Vec<P> = (0..=n).map(|i| { let t = i as f32 / n as f32 * TAU; out(c, t, round(t, r)) }).collect();
             // (the way in goes over it before there is any)
-            d.lay((c.0, c.1 + 40.0), (c.0, c.1 + 60.0), w1);
-            d.canal(&line, 4.2, 0.0, run::MOAT);
+            d.lay((c.0, c.1 + r - 12.0), (c.0, c.1 + r + 12.0), w1);
+            d.canal(&line, 5.4, 0.0, run::MOAT);
         }
         d.call(true);
         d.ring(c, move |t| round(t, r + 8.0 + w2.wide()), w2);
         // the street from its gate to the middle of town
         d.call(true);
-        d.lay((c.0, c.1 + 58.0), (c.0, m.1), w1);
+        d.lay((c.0, c.1 + r + 8.0), (c.0, m.1), w1);
         if (c.0 - m.0).abs() > 4.0 { d.lay((c.0, m.1), m, w1); }
     }
     // ---- the crossing where distances are measured from
     d.call(true);
-    d.square(m, 15.0, |x, z| x.abs() <= 13.0 && z.abs() <= 13.0);
+    d.square(m, 23.0, |x, z| x.abs() <= 21.0 && z.abs() <= 21.0);
     let o = d.order_of(MONUMENT, 3.0, m);
     let (w, q) = crate::civ::plan::footprint(&o);
     let y = d.high(m) as i32;
     d.take(&o, crate::civ::canvas::Stand { x: m.0 as i32 - w / 2, y, z: m.1 as i32 - q / 2, rot: 2, w, d: q }, true);
     // ---- the great road, with its two turnings; and the streets to both sides of it
     let a = upright(d.axis());
-    great_road(d, a, 22.0, w1);
+    great_road(d, a, 34.0, w1);
     let (ux, uz) = (a.cos(), a.sin());
     for s in [-1.0f32, 1.0] {
-        d.call(true);
-        let o = 72.0 * s;
-        d.lay((m.0 - uz * o - ux * rad * 0.92, m.1 + ux * o - uz * rad * 0.92), (m.0 - uz * o + ux * rad * 0.92, m.1 + ux * o + uz * rad * 0.92), w2);
-        d.call(true);
-        let o = 62.0 * s;
-        d.lay((m.0 + ux * o - uz * rad * 0.9, m.1 + uz * o + ux * rad * 0.9), (m.0 + ux * o + uz * rad * 0.9, m.1 + uz * o - ux * rad * 0.9), w2);
+        for k in 1..6 {
+            let (o, e) = (106.0 * k as f32 * s, 118.0 * k as f32 * s);
+            if o.abs() < rad * 0.88 { d.call(k < 3); d.across((m.0 - uz * o, m.1 + ux * o), a, if k % 2 == 1 { w2 } else { w3 }); }
+            if e.abs() < rad * 0.88 { d.call(k < 3); d.across((m.0 + ux * e, m.1 + uz * e), a + FRAC_PI_2, if k % 2 == 1 { w2 } else { w3 }); }
+        }
     }
     // ---- temples in a row, on the side nobody comes from on business
     row_of_temples(d, 0.76, w2);
-    super::kuro::cut(d, 104.0, 2.6, 1.6);
-    if let Some(c) = d.room(rad * 0.4, rad * 0.74, 66.0, 56.0, |p| if d.p.t.ward_at(p.0 as i32, p.1 as i32).is_some_and(|w| matches!(w.kind, Quarter::Villas | Quarter::Faith)) { 4.0 } else { 0.0 }) {
-        d.garden(c, 33.0, Garden::Stroll, |x, z| x.abs() < 30.0 && z.abs() < 25.0);
+    super::kuro::cut(d, rad * 0.30, 3.2, 1.8);
+    let (gx, gz) = (30.0 * (d.k() * 0.74).max(1.0), 25.0 * (d.k() * 0.74).max(1.0));
+    if let Some(c) = d.room(rad * 0.34, rad * 0.74, gx * 2.0 + 8.0, gz * 2.0 + 8.0, |p| if d.p.t.ward_at(p.0 as i32, p.1 as i32).is_some_and(|w| matches!(w.kind, Quarter::Villas | Quarter::Faith)) { 4.0 } else { 0.0 }) {
+        d.garden(c, gx + 3.0, Garden::Stroll, |x, z| x.abs() < gx && z.abs() < gz);
         d.call(false);
-        let (rx, rz) = (30.0 + w3.wide(), 25.0 + w3.wide());
+        let (rx, rz) = (gx + w3.wide(), gz + w3.wide());
         d.run(&[(c.0 - rx, c.1 - rz), (c.0 + rx, c.1 - rz), (c.0 + rx, c.1 + rz), (c.0 - rx, c.1 + rz), (c.0 - rx, c.1 - rz)], w3);
     }
 }
@@ -130,7 +131,7 @@ fn row_of_temples(d: &mut Draft, far: f32, w: Way) {
     d.lay(c, (d.m.0 + ux * d.rad * 0.3, d.m.1 + uz * d.rad * 0.3), w);
     let (x, z) = (c.0 + ux * (w.wide() + 2.0), c.1 + uz * (w.wide() + 2.0));
     let f = toward((x, z), d.m);
-    for (k, v) in [(-1.0f32, &[PAGODA, SHRINE][..]), (0.0, &[TEMPLE, MONASTERY]), (1.0, &[SHRINE, PAGODA])] { d.seat(v, (x - uz * k * 34.0, z + ux * k * 34.0), f, 2, 0); }
+    for (k, v) in [(-1.0f32, &[PAGODA, SHRINE][..]), (0.0, &[TEMPLE, MONASTERY]), (1.0, &[SHRINE, PAGODA])] { d.seat(v, (x - uz * k * 62.0, z + ux * k * 62.0), f, 2, 0); }
 }
 
 /// A town on the great road: inns, and a flight of steps up to the temple at the far end.
@@ -139,15 +140,15 @@ fn post(d: &mut Draft) {
     let m = d.m;
     let a = upright(d.axis());
     d.call(true);
-    d.square(m, 11.0, |x, z| x.abs() <= 10.0 && z.abs() <= 10.0);
+    d.square(m, 17.0, |x, z| x.abs() <= 15.0 && z.abs() <= 15.0);
     let o = d.order_of(MONUMENT, 2.0, m);
     let y = d.high(m) as i32;
     d.take(&o, crate::civ::canvas::Stand { x: m.0 as i32 - 5, y, z: m.1 as i32 - 5, rot: 2, w: 10, d: 10 }, true);
-    d.great(m, (10.0, 10.0));
-    great_road(d, a, 18.0, w1);
+    d.great(m, (15.0, 15.0));
+    great_road(d, a, 27.0, w1);
     let (ux, uz) = (a.cos(), a.sin());
-    for s in [-1.0f32, 1.0] { d.call(false); let o = 50.0 * s; d.lay((m.0 - uz * o - ux * d.rad * 0.8, m.1 + ux * o - uz * d.rad * 0.8), (m.0 - uz * o + ux * d.rad * 0.8, m.1 + ux * o + uz * d.rad * 0.8), w2); }
-    for k in [-1.0f32, 0.0, 1.0] { d.call(false); let o = 58.0 * k; d.lay((m.0 + ux * o - uz * d.rad * 0.8, m.1 + uz * o + ux * d.rad * 0.8), (m.0 + ux * o + uz * d.rad * 0.8, m.1 + uz * o - ux * d.rad * 0.8), w2); }
+    for s in [-2.0f32, -1.0, 1.0, 2.0] { d.call(false); let o = 84.0 * s; d.across((m.0 - uz * o, m.1 + ux * o), a, w2); }
+    for k in [-2.0f32, -1.0, 0.0, 1.0, 2.0] { d.call(false); let o = 92.0 * k; d.across((m.0 + ux * o, m.1 + uz * o), a + FRAC_PI_2, w2); }
     row_of_temples(d, 0.7, w2);
 }
 
@@ -160,16 +161,16 @@ fn springs(d: &mut Draft) {
     let l = d.rad * 0.82;
     let at = |t: f32, o: f32| (m.0 + ux * t - uz * o, m.1 + uz * t + ux * o);
     d.call(true);
-    d.square(m, 13.0, |x, z| x.abs() <= 12.0 && z.abs() <= 12.0);
-    d.great(m, (12.0, 12.0));
+    d.square(m, 18.0, |x, z| x.abs() <= 17.0 && z.abs() <= 17.0);
+    d.great(m, (17.0, 17.0));
     let n = (l * 2.0 / 7.0) as i32;
-    let side = 4.0 + w2.wide();
+    let side = 5.4 + w2.wide();
     // (both streets and the bridges first; the water goes under them)
     for s in [-1.0f32, 1.0] { d.call(s > 0.0); d.lay(at(-l, side * s), at(l, side * s), if s > 0.0 { Way { rank: 1, ..w2 } } else { w2 }); }
     let mut t = -l + 16.0;
-    while t < l { if t.abs() > 15.0 { d.nameless(); d.lay(at(t, -side), at(t, side), w3); } t += 27.0; }
-    for s in [-1.0f32, 1.0] { let line: Vec<P> = (0..=n / 2).map(|i| at(s * (13.0 + i as f32 / (n / 2) as f32 * (l - 13.0)), 0.0)).collect(); d.canal(&line, 2.4, 0.0, run::CANAL); }
-    for k in [-1.0f32, 1.0] { d.call(false); let o = 48.0 * k; d.lay(at(o, -d.rad * 0.8), at(o, d.rad * 0.8), w2); d.call(false); d.lay(at(-d.rad * 0.7, 52.0 * k), at(d.rad * 0.7, 52.0 * k), w3); }
+    while t < l { if t.abs() > 20.0 { d.nameless(); d.lay(at(t, -side), at(t, side), w3); } t += 34.0; }
+    for s in [-1.0f32, 1.0] { let line: Vec<P> = (0..=n / 2).map(|i| at(s * (18.0 + i as f32 / (n / 2) as f32 * (l - 18.0)), 0.0)).collect(); d.canal(&line, 3.4, 0.0, run::CANAL); }
+    for k in [-2.0f32, -1.0, 1.0, 2.0] { d.call(false); let o = 86.0 * k; d.lay(at(o, -d.rad * 0.8), at(o, d.rad * 0.8), w2); d.call(false); d.lay(at(-d.rad * 0.7, 88.0 * k), at(d.rad * 0.7, 88.0 * k), w3); }
     for g in d.gates.clone() { d.nameless(); if let Some((p, q)) = d.nearest(out(g, d.angle(g) + PI, 18.0), 2) { if q > 1.0 { d.stray(g, p, 1.0, w1); } } }
     row_of_temples(d, 0.72, w2);
 }
@@ -180,7 +181,7 @@ fn terraces(d: &mut Draft) {
     let village = d.kind() == Kind::Village;
     let m = d.m;
     d.call(true);
-    d.square(m, 8.0, |x, z| x.hypot(z) < if village { 7.5 } else { 6.0 });
+    d.square(m, 12.0, |x, z| x.hypot(z) < if village { 11.0 } else { 8.0 });
     let o = d.order_of(WELLHOUSE, 1.0, m);
     let y = d.high(m) as i32;
     d.take(&o, crate::civ::canvas::Stand { x: m.0 as i32 - 4, y, z: m.1 as i32 - 4, rot: 2, w: 9, d: 9 }, true);
@@ -191,17 +192,18 @@ fn terraces(d: &mut Draft) {
     for g in d.gates.clone() { d.nameless(); if let Some((p, q)) = d.nearest(out(g, d.angle(g) + PI, 30.0), 1) { if q > 1.0 { d.stray(g, p, 3.0, w1); } } }
     if !village { return }
     // up the hill, where the trees are left alone
-    let c = d.room(d.rad * 0.46, d.rad * 0.76, 30.0, 34.0, |p| d.high(p) * 0.5);
+    let c = d.room(d.rad * 0.46, d.rad * 0.76, 46.0, 48.0, |p| d.high(p) * 0.5);
     if let Some(c) = c {
         let f = toward(c, m);
         let (fx, fz) = crate::world::block::DIR[f];
         d.seat(&[SHRINE], c, f, 1, 0);
-        d.garden(c, 17.0, Garden::Stroll, |x, z| x.abs() < 14.0 && z.abs() < 14.0);
+        d.garden(c, 25.0, Garden::Stroll, |x, z| x.abs() < 21.0 && z.abs() < 21.0);
         d.nameless();
-        d.lay((c.0 + fx as f32 * 15.0, c.1 + fz as f32 * 15.0), (c.0 + fx as f32 * 3.0, c.1 + fz as f32 * 3.0), w3);
-        d.stray((c.0 + fx as f32 * 15.0, c.1 + fz as f32 * 15.0), m, 2.0, w3.of(sort::SACRED));
+        d.lay((c.0 + fx as f32 * 23.0, c.1 + fz as f32 * 23.0), (c.0 + fx as f32 * 3.0, c.1 + fz as f32 * 3.0), w3);
+        d.stray((c.0 + fx as f32 * 23.0, c.1 + fz as f32 * 23.0), m, 2.0, w3.of(sort::SACRED));
     }
-    for (k, off) in [(0, 40.0f32), (1, -40.0)] {
+    for (k, off) in [(0, 62.0f32), (1, -62.0), (2, 112.0), (3, -112.0)] {
+        if off.abs() > d.rad * 0.8 { continue }
         d.call(false);
         let (a, h) = (d.axis() + FRAC_PI_2, here);
         let p = out(m, a, off);

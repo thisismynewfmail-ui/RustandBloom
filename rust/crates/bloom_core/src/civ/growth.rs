@@ -812,7 +812,7 @@ pub fn carry_out(map: &Map, s: &Settlement, t: &Town, d: &Draft, seed: u64) -> O
 
 /// The same town on a larger sheet, now that it is a larger town. `s.kind` says what it has become.
 pub fn enlarge(map: &Map, s: &Settlement, t: &Town) -> Town {
-    let mut rad = town::radius(s, map.set.plans).max(t.radius + 24.0);
+    let mut rad = town::radius(s, &map.set).max(t.radius + 24.0);
     // (the chart of neighbourhoods is in steps of a few metres, and has to stay in step)
     while ((rad as i32 + 36) - t.n / 2) % ward::FINE != 0 {
         rad += 1.0;
@@ -859,7 +859,7 @@ pub fn enlarge(map: &Map, s: &Settlement, t: &Town) -> Town {
 /// The first map of a place that has only just been thought of: a ring trodden round a fire, a way out, and
 /// somewhere to put the tents.
 pub fn plan_camp(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
-    let rad = town::radius(s, map.set.plans);
+    let rad = town::radius(s, &map.set);
     let n = (rad as i32 + 36) * 2 + 1;
     let cells = (n * n) as usize;
     let t = Town {

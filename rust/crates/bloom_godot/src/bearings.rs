@@ -285,7 +285,8 @@ impl BloomWorld {
     }
     /// The ground plan of a settlement: `houses` (four numbers each: where its corner is, how wide
     /// and how deep), `names` and `signs` to go with them, and `streets` (five each: from where to
-    /// where, and how wide).
+    /// where, and how wide). `ground` is a picture of what lies open, as wide as `wide` metres, and `over` what goes over the streets on legs, or over the
+    /// water (five each again: from where to where, and what it is: `town::run`).
     #[func]
     fn town_plan(&self, id: i64) -> VarDictionary {
         let Some(t) = self.land.as_ref().and_then(|l| l.towns.get(id as usize)) else { return VarDictionary::new() };
@@ -318,7 +319,11 @@ impl BloomWorld {
             let s = t.streets.iter().filter(|s| s.name as usize == k + 1).max_by(|a, b| { let l = |s: &bloom_core::civ::town::Street| (s.b[0] - s.a[0]).hypot(s.b[1] - s.a[1]); l(a).total_cmp(&l(b)) })?;
             Some(vdict! { "name" => n.as_str(), "a" => Vector2::new(s.a[0], s.a[1]), "b" => Vector2::new(s.b[0], s.b[1]) }.to_variant())
         }).collect();
-        vdict! { "wards" => &wards, "ways" => &ways, "houses" => &houses, "names" => &names, "signs" => &signs, "streets" => &streets, "at" => Vector2::new(t.x0 as f32, t.z0 as f32), "wide" => t.n as f32 }
+        let side = (t.n / 2).clamp(16, 1024);
+        let mut open = bloom_core::color::Canvas::new(side, side);
+        bloom_core::civ::ground::chart(&mut open, &View { x: t.x0 as f32, z: t.z0 as f32, step: t.n as f32 / side as f32, w: side, h: side }, t);
+        let over: PackedFloat32Array = t.runs.iter().filter(|r| bloom_core::civ::town::run::over(r.sort) || r.sort == bloom_core::civ::town::run::SPAN).flat_map(|r| [r.a[0], r.a[1], r.b[0], r.b[1], r.sort as f32]).collect::<Vec<_>>().into();
+        vdict! { "ground" => &conv::texture(&open, false), "over" => &over, "wards" => &wards, "ways" => &ways, "houses" => &houses, "names" => &names, "signs" => &signs, "streets" => &streets, "at" => Vector2::new(t.x0 as f32, t.z0 as f32), "wide" => t.n as f32 }
     }
     /// Everywhere with a name, whether one knows of it or not: for whoever is testing.
     #[func]

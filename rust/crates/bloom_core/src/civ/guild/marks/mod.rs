@@ -15,6 +15,7 @@ use crate::world::block::*;
 use crate::world::props::p;
 
 pub(super) mod cloth;
+pub mod common;
 pub mod crown;
 pub mod deep;
 pub mod floors;
@@ -39,18 +40,24 @@ macro_rules! marks {
         pub const END: u16 = $at + SIZE as u16;
         pub const TABLE: [crate::civ::arch::Arch; SIZE] = [$(crate::civ::arch::Arch {
             name: $n, cat: crate::civ::arch::Cat::$cat, w: ($w, $w), d: ($d, $d), floors: ($f, $f), tier: $t, mass: &[crate::civ::arch::Mass::Special], front: crate::civ::shell::Front::$front, tall: $tall,
-            roof: None, ground: $g, upper: $u, staff: $staff, feat: "", yard: (0, 0, 0), who: 1 << $who,
+            roof: None, ground: $g, upper: $u, staff: $staff, feat: "", yard: (0, 0, 0), who: $crate::civ::guild::marks::mask($who),
             own: Some(crate::civ::arch::Own { like: crate::civ::arch::$like, want: $want, site: crate::civ::arch::Site::$site, draw: $draw }),
         }),*];
     };
 }
 pub(crate) use marks;
 
+/// Who builds it, if all of them do.
+pub(super) const ANYBODY: u8 = 99;
+pub(super) const fn mask(who: u8) -> u16 {
+    if who >= 16 { 0x1FF } else { 1 << who }
+}
+
 /// Where the numbers of them begin: behind everything there was before.
 pub const START: u16 = crate::civ::own::nest::END;
-pub const TABLES: [&[Arch]; 9] = [&metro::TABLE, &crown::TABLE, &hearth::TABLE, &grau::TABLE, &yuki::TABLE, &kuro::TABLE, &deep::TABLE, &salt::TABLE, &ossu::TABLE];
+pub const TABLES: [&[Arch]; 10] = [&metro::TABLE, &crown::TABLE, &hearth::TABLE, &grau::TABLE, &yuki::TABLE, &kuro::TABLE, &deep::TABLE, &salt::TABLE, &ossu::TABLE, &common::TABLE];
 /// One past the last of them.
-pub const END: u16 = ossu::END;
+pub const END: u16 = common::END;
 /// Is it one of these?
 pub fn is_mark(a: u16) -> bool {
     a >= START
@@ -195,7 +202,7 @@ mod tests {
                     let beds = p.c.props.iter().filter(|q| matches!(q.def().what, Use::Sleep(_))).count();
                     if a.cat == Cat::Home && beds == 0 { say("no beds".into()) }
                     // (what has fifty storeys may take a little longer)
-                    if ms > if a.floors.1 > 40 { 8000 } else { 2500 } { say(format!("takes {ms} ms to draw")) }
+                    if ms > 2500 + a.floors.1 as u128 * 90 { say(format!("takes {ms} ms to draw")) }
                     eprintln!("{:28} tier {} {:3} x {:3}: {ms:5} ms, {:4} rooms, {beds:4} beds, {bench:4} benches, {} things", a.name, o.tier, p.c.w, p.c.d, p.c.rooms.len(), p.c.props.len());
                 });
             }

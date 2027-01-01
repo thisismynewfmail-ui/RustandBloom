@@ -93,7 +93,7 @@ impl Draft<'_, '_> {
                 Garden::Stroll => if edge == 0 { HEDGE_T } else if shore && r0 < 0.3 { BED } else if perlin2(seed ^ 3, x * 0.09, z * 0.09) > 0.30 { GROVE } else if perlin2(seed ^ 3, x * 0.09, z * 0.09) < -0.34 { YARD } else { LAWN },
                 Garden::Quartered => if edge == 0 { HEDGE_T } else if (x.abs() as i32 + z.abs() as i32) % 4 == 0 { HEDGE_T } else { BED },
                 Garden::Green => LAWN,
-                Garden::Graves => if edge == 0 { HEDGE_T } else { LAWN },
+                Garden::Graves => if edge == 0 { HEDGE_T } else if edge == 1 { LAWN } else { GRAVE_T },
             };
             if t != LAWN { put.push((i, t)); }
         }
@@ -199,11 +199,29 @@ impl Draft<'_, '_> {
         let town = self.edge.clone();
         let far = (self.p.t.n / 2 - 5) as f32;
         // the roads go on to where the map of the town ends
-        for g in self.gates.clone() {
+        self.nameless();
+        let w = self.way(1);
+        for g in if self.roads.is_empty() { self.gates.clone() } else { vec![] } {
             let a = self.angle(g);
-            let w = self.way(1);
-            self.nameless();
             self.lay(g, out(self.m, a, far), Way { walk: 0.0, rank: 2, ..w });
+        }
+        // (as the road out there really goes, and by degrees as high)
+        for g in self.roads.clone() {
+            let line: Vec<P> = g.on.iter().map(|q| (q[0], q[1])).filter(|q| self.cell(*q).is_some()).collect();
+            let v = Way { half: g.half.max(w.half * 0.6).min(w.half), walk: 0.0, rank: 2, ..w };
+            let n = line.len();
+            for k in 1..n { self.lay(line[k - 1], line[k], v); }
+            for k in 1..n {
+                let (a, b) = (line[k - 1], line[k]);
+                for z in (a.1.min(b.1) - v.half - 1.0) as i32..=(a.1.max(b.1) + v.half + 1.0) as i32 { for x in (a.0.min(b.0) - v.half - 1.0) as i32..=(a.0.max(b.0) + v.half + 1.0) as i32 {
+                    let Some(i) = self.p.i(x, z) else { continue };
+                    let (d, t) = beside((x as f32 + 0.5, z as f32 + 0.5), a, b);
+                    if d > v.half || self.p.t.tile.at(i) != ROAD || self.p.t.wet.at(i) { continue }
+                    let q = (k as f32 - 1.0 + t) / (n as f32 - 1.0).max(1.0);
+                    let (y, was) = (g.on[k - 1][2] + (g.on[k][2] - g.on[k - 1][2]) * t, self.p.t.h2.at(i) as f32 * 0.5);
+                    self.p.t.h2.set(i, ((was + (y - was) * q * q * (3.0 - 2.0 * q)) * 2.0).round() as i16);
+                } }
+            }
         }
         if n < 1.0 { return }
         self.edge = vec![far; pen::ROUND];
@@ -217,6 +235,7 @@ impl Draft<'_, '_> {
             if apart(p, self.m) < town[a as usize % pen::ROUND] - 4.0 { self.held[i] = true; }
         }
         let mut left = n.round() as i32;
+        let mut tracks: Vec<P> = vec![];
         // along the roads first; then behind those fields, by a track
         for round in 0..3 {
             if left <= 0 { break }
@@ -238,7 +257,7 @@ impl Draft<'_, '_> {
                 if self.kind() == Kind::Hamlet || round > 0 || self.r.chance(0.9) { self.take(&o, p, true); left -= 1; }
             }
             if round < 2 && left > 0 {
-                // a track out into the land, from any road
+                // a track out into the land, from any road; and no two beside one another
                 for _ in 0..3 {
                     let Some(s) = (!self.p.lanes.is_empty()).then(|| self.p.lanes[self.r.below(self.p.lanes.len())]) else { break };
                     let p = mix((s.a[0], s.a[1]), (s.b[0], s.b[1]), 0.5);
@@ -246,7 +265,7 @@ impl Draft<'_, '_> {
                     let (ux, uz) = ((s.b[0] - s.a[0]), (s.b[1] - s.a[1]));
                     let a = uz.atan2(ux) + if self.r.chance(0.5) { 1.57 } else { -1.57 };
                     let q = out(p, a, 46.0);
-                    if self.cell(q).is_some() { self.stray(p, q, 2.0, way(1.5, 0.0, 6.0)); }
+                    if self.cell(q).is_some() && tracks.iter().all(|t| apart(*t, p) > 52.0) && self.nearest(mix(p, q, 0.6), 4).is_none_or(|n| n.1 > 20.0) { tracks.push(p); self.stray(p, q, 2.0, way(1.5, 0.0, 6.0)); }
                 }
             }
         }

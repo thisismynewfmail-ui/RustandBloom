@@ -85,6 +85,11 @@ fn paint(s: State) -> (Rgb, u8) {
     (c, k)
 }
 
+/// The colour of a block from so far away that one sees nothing else of it.
+pub fn shade(s: State) -> Rgb {
+    paint(s).0
+}
+
 /// Build tile `(tx, tz)` at `level`; positions are relative to the tile corner.
 pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
     let (size, step) = LEVELS[level];

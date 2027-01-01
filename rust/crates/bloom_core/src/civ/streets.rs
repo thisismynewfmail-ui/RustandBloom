@@ -30,7 +30,7 @@ impl Planner<'_> {
     pub(super) fn plan_streets(&mut self, ways: &[(f32, f32)]) {
         let capital_of = self.s.culture;
         let mut r = self.r.fork("wards");
-        self.t.wards = ward::lay_out(&self.t, ways, capital_of, &mut r).into();
+        self.t.wards = ward::lay_out(&self.t, ways, capital_of, None, 1.0, &mut r).into();
         self.t.chart = ward::chart(&self.t);
         if self.t.wards.is_empty() {
             return self.streets(ways);
@@ -469,6 +469,14 @@ impl Planner<'_> {
                     seen[i] = true;
                     open.push(i as i32);
                 }
+            }
+        }
+        // (and if something stands in the middle that is larger than any square, from the street nearest to it: `scheme`)
+        if self.marked && open.iter().all(|i| !matches!(self.t.tile.at(*i as usize), ROAD | PLAZA_T)) {
+            let c = (self.s.x - self.t.x0, self.s.z - self.t.z0);
+            if let Some(i) = (0..n * n).filter(|i| matches!(self.t.tile.at(*i as usize), ROAD | PLAZA_T)).min_by_key(|i| (i % n - c.0).pow(2) + (i / n - c.1).pow(2)) {
+                seen[i as usize] = true;
+                open.push(i);
             }
         }
         while let Some(i) = open.pop() {

@@ -48,6 +48,12 @@ pub struct Terms {
     pub marvels: f32,
 }
 
+/// How large everything is built in such a world, beside one in which there is room for all of it: a small world has small cities in it, or there would be
+/// nothing else.
+pub fn girth(g: &Genesis) -> f32 {
+    if g.plans == 0 { 1.0 } else { (g.size as f32 / 18_000.0).sqrt().clamp(0.52, 1.0) }
+}
+
 impl Terms {
     pub fn of(g: &Genesis) -> Terms {
         if g.plans == 0 {
@@ -61,7 +67,9 @@ impl Terms {
         let full = b.powf(0.9);
         let crowd = g.crowd;
         let heads = |lo: f32, hi: f32, k: f32| ((lo * k).round().max(6.0) as u32, (hi * k).round().max(8.0) as u32);
-        let close = b.powf(0.22).clamp(0.70, 1.12);
+        // (as far apart as two of them are wide, with a wood between)
+        let k = girth(g);
+        let many = k.powf(1.5);
         Terms {
             new: true,
             first: NOW + 1 - g.years as i64,
@@ -70,10 +78,10 @@ impl Terms {
             least: (105.0 * b).max(25.0),
             rim: (26.0 * b.sqrt()).round().max(14.0) as i32,
             reach: [130.0, 84.0, 50.0].map(|v: f32| (v * b.sqrt().max(0.4)) as i32),
-            room: [25.0, 18.0, 12.0].map(|v: f32| v * close * g.cities.max(1.0).sqrt()),
+            room: [34.0, 22.0, 18.0].map(|v: f32| v * k * g.cities.max(0.8).powf(0.55)),
             most: (340.0 * full * g.places).round().max(12.0) as usize,
-            cap: [700.0 * crowd * g.cities, 180.0 * crowd * g.cities.sqrt(), 50.0 * crowd, 17.0 * crowd],
-            heads: [heads(540.0, 860.0, crowd * g.cities), heads(110.0, 230.0, crowd * g.cities.sqrt()), heads(30.0, 64.0, crowd), heads(9.0, 21.0, crowd)],
+            cap: [1900.0 * crowd * g.cities * many, 390.0 * crowd * g.cities.sqrt() * many, 138.0 * crowd * many, 48.0 * crowd * many],
+            heads: [heads(1300.0, 2300.0, crowd * g.cities * many), heads(260.0, 460.0, crowd * g.cities.sqrt() * many), heads(90.0, 170.0, crowd * many), heads(30.0, 58.0, crowd * many)],
             leave: g.places.max(0.3),
             trouble: 0.045 * (1.0 + g.luck.abs() * 0.9),
             luck: g.luck,
@@ -119,13 +127,15 @@ pub enum Calling {
     Spa,
     /// a river, and one place to cross it
     Bridge,
+    /// it will not be here next year: tents, wagons, and a fire that has come all the way with them
+    Camp,
 }
 impl Calling {
     /// What one calls such a place: a mining town, a fishing village.
     pub fn says(self) -> &'static str {
         match self {
             Calling::None => "", Calling::Seat => "the seat of", Calling::Market => "market", Calling::Farming => "farming", Calling::Herding => "herding", Calling::Fishing => "fishing", Calling::Port => "port", Calling::Mining => "mining",
-            Calling::Quarry => "quarrying", Calling::Timber => "timber", Calling::Industry => "mill", Calling::Wine => "wine", Calling::Garrison => "garrison", Calling::Pilgrims => "pilgrim", Calling::College => "college", Calling::Spa => "spa", Calling::Bridge => "bridge",
+            Calling::Quarry => "quarrying", Calling::Timber => "timber", Calling::Industry => "mill", Calling::Wine => "wine", Calling::Garrison => "garrison", Calling::Pilgrims => "pilgrim", Calling::College => "college", Calling::Spa => "spa", Calling::Bridge => "bridge", Calling::Camp => "nomad",
         }
     }
     /// What there is more of there than people need for themselves, for it is what they sell. Most particular first.
@@ -147,6 +157,7 @@ impl Calling {
             Calling::College => &[ACADEMY, LIBRARY, BOOKSHOP, BINDERY, CAFE, LODGING],
             Calling::Spa => &[BATHHOUSE, BATHHOUSE, HOTEL, INN, TEAHOUSE, RESTAURANT, PHARMACY],
             Calling::Bridge => &[INN, MARKET_HALL, STABLE, TAVERN, WATCH_HOUSE],
+            Calling::Camp => &[LODGING, WAREHOUSE, SMITHY, TAVERN],
         }
     }
     /// The quarters a town of such a sort has beside where people live.
@@ -168,6 +179,7 @@ impl Calling {
             Calling::College => &[College, College, Villas, Market, Night],
             Calling::Spa => &[Villas, Villas, Night, Market, Faith],
             Calling::Bridge => &[Harbour, Market, Garrison, Works, Night],
+            Calling::Camp => &[Edge, Market],
         }
     }
     /// How much of a wall such a place needs.
@@ -220,6 +232,8 @@ pub fn calling(m: &Map, s: &Settlement, busy: &[Calling], r: &mut Rng) -> Callin
         (College, big * 0.55 + of(&[CROWN, METRO, GRAU, KURO]) * 0.15 - 0.15),
         (Spa, if hot { 1.6 } else { 0.05 + water * 0.2 + big * 0.1 } + of(&[YUKI, CROWN]) * 0.25),
         (Bridge, water * 1.1 + big * 0.15 - 0.1),
+        // (only what is small can be packed up)
+        (Camp, if s.kind == Kind::Hamlet { 0.42 + (1.0 - trees) * 0.15 + of(&[OSSU, HEARTH, YUKI, SALT]) * 0.18 } else { -9.0 }),
     ];
     let mut best = (f32::MIN, Market);
     for (k, v) in all {
@@ -236,7 +250,7 @@ mod tests {
 
     #[test]
     fn every_calling_has_somewhere_to_work() {
-        for c in [Calling::Market, Calling::Farming, Calling::Herding, Calling::Fishing, Calling::Port, Calling::Mining, Calling::Quarry, Calling::Timber, Calling::Industry, Calling::Wine, Calling::Garrison, Calling::Pilgrims, Calling::College, Calling::Spa, Calling::Bridge] {
+        for c in [Calling::Market, Calling::Farming, Calling::Herding, Calling::Fishing, Calling::Port, Calling::Mining, Calling::Quarry, Calling::Timber, Calling::Industry, Calling::Wine, Calling::Garrison, Calling::Pilgrims, Calling::College, Calling::Spa, Calling::Bridge, Calling::Camp] {
             assert!(!c.says().is_empty() && !c.quarters().is_empty());
             // (whoever lives there builds at least two of those things themselves)
             for who in 0..9 {

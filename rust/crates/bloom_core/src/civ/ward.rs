@@ -10,6 +10,7 @@ use super::grow::Field;
 use super::history::Kind;
 use super::names;
 use super::style::*;
+use super::terms::Calling;
 use super::town::Town;
 use crate::noise::fbm2;
 use crate::rng::Rng;
@@ -325,7 +326,7 @@ struct Side {
 }
 
 /// Divide a town. `ways` are the directions its roads arrive from.
-pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, r: &mut Rng) -> Vec<Ward> {
+pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, plan: Option<Calling>, mixing: f32, r: &mut Rng) -> Vec<Ward> {
     use Quarter::*;
     let (cx, cz) = (t.x0 + t.n / 2, t.z0 + t.n / 2);
     let c = t.culture;
@@ -369,7 +370,9 @@ pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, r: &mut Rng) -> Ve
     let turn = r.f32() * std::f32::consts::TAU;
     let mut spots: Vec<(f32, f32, Side)> = vec![];
     let (inner, outer) = match t.kind { Kind::Capital => (6, 11), Kind::Town => (3, 6), _ => (0, 3) };
-    for (n, far) in [(inner, 0.36), (outer, if village { 0.55 } else { 0.74 })] {
+    // (as towns are now there is room for a third ring of them, and what the place lives by decides what is in it: `scheme`)
+    let rings: &[(i32, f32)] = match (plan.is_some(), t.kind) { (true, Kind::Capital) if rad > 400.0 => &[(7, 0.27), (12, 0.54), (17, 0.82)], (true, Kind::Capital) => &[(6, 0.32), (12, 0.72)], (true, Kind::Town) => &[(5, 0.36), (10, 0.76)], (true, _) => &[(5, 0.62)], _ => &[(inner, 0.36), (outer, if village { 0.55 } else { 0.74 })] };
+    for &(n, far) in rings {
         for k in 0..n {
             let a = turn * if far < 0.5 { 1.0 } else { 0.6 } + (k as f32 + r.range(-0.16, 0.16)) / n as f32 * std::f32::consts::TAU;
             let far = far * r.range(0.93, 1.08);
@@ -399,6 +402,20 @@ pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, r: &mut Rng) -> Ve
         },
         _ => vec![if r.chance(0.5) { Works } else { Edge }],
     };
+    if let Some(c) = plan {
+        match t.kind {
+            Kind::Capital if rad > 400.0 => want.extend([Market, Works, Slum, Edge, Villas, Harbour, Night, Edge, Faith, Works, Garrison, Edge, College, Market, Foreign, Slum, Villas, Edge]),
+            Kind::Capital => want.extend([Edge, Works, Villas]),
+            Kind::Town => { want = c.quarters().to_vec(); want.extend([Villas, Slum, Edge, Faith, Edge].into_iter().filter(|q| !c.quarters().contains(q))); }
+            _ => { want = c.quarters().iter().copied().take(2).collect(); want.push(Edge); }
+        }
+    }
+    // (how many of them let anybody in: `Genesis::mixing`)
+    if plan.is_some() && (mixing - 1.0).abs() > 0.01 {
+        if mixing < 0.3 { want.retain(|q| *q != Foreign); }
+        let more = match t.kind { Kind::Capital => ((mixing - 1.0) * 2.0).round() as usize, Kind::Town => (mixing > 1.4) as usize + (mixing > 2.3) as usize, _ => (mixing > 2.5) as usize };
+        for k in 0..more { let at = (3 + k * 3).min(want.len()); want.insert(at, Foreign); }
+    }
     if !spots.iter().any(|s| s.2.wet > 0.12) {
         want.retain(|q| *q != Harbour);
     }

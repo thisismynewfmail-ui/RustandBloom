@@ -213,7 +213,8 @@ pub fn raise(k: &mut Work, g: &Grand, more: &dyn Fn(&mut Build, &Laid)) {
         for (_, _, q) in &l.courts { b.ways_out(*q); }
         more(b, &l);
     };
-    let wish = g.way.map(|w| (w, n));
+    // (whoever settles how high a house is before it is drawn has to hear how high this one is)
+    let wish = g.way.or((k.o.culture == METRO).then_some(6)).map(|w| (w, n));
     built(k, Twist { body: Some(all), way: wish, masses: Some(&heap), more: Some(&after), over: 34, plain: true });
 }
 

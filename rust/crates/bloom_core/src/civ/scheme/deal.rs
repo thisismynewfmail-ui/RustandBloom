@@ -10,9 +10,13 @@ use super::pen::*;
 use super::*;
 use crate::civ::arch::*;
 use crate::civ::canvas::Stand;
+use crate::civ::guild::marks;
 use crate::civ::own::{great, machina, sober};
 use crate::civ::plan::{self, Order};
 use crate::civ::ward::likes;
+
+/// There is no town with more houses than this.
+const MOST: usize = 4000;
 
 /// Who lives along a front.
 #[derive(Clone, Debug)]
@@ -34,13 +38,19 @@ pub struct Row {
     pub shops: u8,
 }
 
+/// (the plans were drawn for smaller houses: these are as many parts of a hundred wider, and deeper)
+const WIDER: i32 = 128;
+const DEEPER: i32 = 142;
+const fn grown(v: (i32, i32), by: i32) -> (i32, i32) {
+    (v.0 * by / 100, v.1 * by / 100)
+}
 /// Houses that stand wall to wall.
 pub const fn wall(of: &'static [(u16, u8)], w: (i32, i32), d: (i32, i32), high: (u8, u8), shops: u8) -> Row {
-    Row { of, w, d, wall: true, gap: 0, set: 0, high, shops }
+    Row { of, w: grown(w, WIDER), d: grown(d, DEEPER), wall: true, gap: 0, set: 0, high, shops }
 }
 /// Houses that stand by themselves, so far from one another and so far back.
 pub const fn free(of: &'static [(u16, u8)], w: (i32, i32), d: (i32, i32), gap: i32, set: i32, high: (u8, u8)) -> Row {
-    Row { of, w, d, wall: false, gap, set, high, shops: 0 }
+    Row { of, w: grown(w, WIDER), d: grown(d, DEEPER), wall: false, gap, set, high, shops: 0 }
 }
 impl Row {
     pub const fn shops(self, shops: u8) -> Row {
@@ -48,6 +58,21 @@ impl Row {
     }
     pub const fn set(self, set: i32) -> Row {
         Row { set, ..self }
+    }
+    /// The same row where people build closer together, or higher, than they would of themselves.
+    fn in_this_world(mut self, w: &Genesis) -> Row {
+        if (w.dense - 1.0).abs() > 0.01 {
+            let k = (1.9 - 0.9 * w.dense).max(0.0);
+            self.gap = (self.gap as f32 * k).round() as i32;
+            self.set = (self.set as f32 * k).round() as i32;
+            self.wall |= self.gap == 0 && w.dense > 1.4;
+            if self.wall && w.dense < 0.55 { (self.wall, self.gap, self.set) = (false, 2 + ((0.55 - w.dense) * 7.0) as i32, self.set.max(2)); }
+        }
+        if (w.height - 1.0).abs() > 0.01 && self.high.1 > 0 {
+            let by = |v: u8| ((v as f32 * w.height).round() as u8).max(1);
+            self.high = (by(self.high.0), by(self.high.1));
+        }
+        self
     }
 }
 
@@ -122,7 +147,7 @@ impl Draft<'_, '_> {
         for a in PLAIN as u16..COUNT as u16 {
             let q = &ARCHES[a as usize];
             let Some(o) = q.own.filter(|_| builds(c, a) && q.cat != Cat::Mega && sober(a) && !great::is_great(a) && !matches!(c, METRO | KURO if machina::both(c).contains(&a))) else { continue };
-            if matches!(o.site, Site::Shore | Site::Quay | Site::Height) || self.p.t.lots.iter().any(|l| l.order.arch == a) { continue }
+            if a >= marks::common::FORT || matches!(o.site, Site::Shore | Site::Quay | Site::Height) || q.w.1.max(q.d.1) >= super::estate::LARGE || self.p.t.lots.iter().any(|l| l.order.arch == a) { continue }
             let mut dice = Rng::new(self.p.s.seed).fork(q.name);
             let (from, per) = o.want;
             if people < from || !capital && !dice.chance(0.62) { continue }
@@ -214,7 +239,8 @@ impl Draft<'_, '_> {
         if k < 0 || k + w > s.len() { return None }
         let front: Vec<i32> = s.v[k as usize..(k + w) as usize].to_vec();
         let (near, far) = (*front.iter().min()?, *front.iter().max()?);
-        if far - near > 7 { return None }
+        // (along a street that goes at a slant each of them stands back to where its furthest corner is)
+        if far - near > (w + 2).max(7) { return None }
         let v0 = far + set;
         let (mut deep, mut lo, mut hi) = (0, i16::MAX, i16::MIN);
         'back: while deep < d.1 {
@@ -294,14 +320,13 @@ impl Draft<'_, '_> {
         matches!(ARCHES[a as usize].cat, Cat::Faith | Cat::Farm) || matches!(a, MANSION | VILLA | PALACE | SCHOOL | HOSPITAL | PRISON | EMBASSY | OBSERVATORY | MONASTERY | FARMHOUSE | TOWN_HALL | COURTHOUSE | GREENHOUSE)
     }
 
-    /// People to live in all the rest, the best streets first, until everybody has a roof and a few are to let. What is left then is where the town ends.
+    /// People to live in all the rest, the best streets first. Every front there is has houses on it: if nobody lives in some of them, they are to let, or somebody has left.
     fn homes(&mut self, sides: &[Side]) {
         let mut order: Vec<usize> = (0..sides.len()).collect();
         order.sort_by(|a, b| { let v = |s: &Side| s.far + (s.rank as f32 - 1.0) * 0.10 - if s.square || s.water { 0.25 } else { 0.0 }; v(&sides[*a]).total_cmp(&v(&sides[*b])) });
-        let want = self.p.s.people as f32 * if self.big() { 1.30 } else { 1.45 } + 6.0;
         let mut beds: f32 = self.p.t.lots.iter().map(|l| roofs(&l.order)).sum();
         for k in order {
-            if beds > want { break }
+            if self.p.t.lots.len() > MOST { break }
             let s = &sides[k];
             let w = self.p.t.wards.get(s.ward);
             let (quarter, tier) = (w.map_or(Quarter::Homes, |w| w.kind), w.map_or(self.p.s.wealth, |w| w.tier) + self.r.range(-0.3, 0.3));
@@ -311,6 +336,7 @@ impl Draft<'_, '_> {
             let kinds: Vec<u16> = row.of.iter().flat_map(|(a, n)| std::iter::repeat_n(*a, *n as usize)).filter(|a| builds(theirs, *a)).collect();
             let kinds = if kinds.is_empty() { vec![ROW_HOUSE, TOWNHOUSE] } else { kinds };
             let usual = kinds[self.r.below(kinds.len())];
+            let row = row.in_this_world(&self.set);
             let high = if row.high.1 == 0 { 0 } else { self.r.int(row.high.0 as i32, row.high.1 as i32) };
             for (at, len) in self.gaps(s) {
                 let Some(parts) = share(len, row.w.0 + row.gap, row.w.1 + row.gap, &mut self.r) else {
@@ -393,7 +419,7 @@ impl Draft<'_, '_> {
     }
 
     /// When everybody has a place: who shares a wall with whom, and who looks on more than one street.
-    fn neighbours(&mut self) {
+    pub fn neighbours(&mut self) {
         let n = self.p.t.lots.len();
         for k in 0..n {
             let (o, s) = (self.p.t.lots[k].order, self.p.t.lots[k].stand);

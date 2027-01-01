@@ -67,6 +67,7 @@ pub const TABLES: [&[Arch]; 19 + crate::civ::guild::marks::TABLES.len()] = [
     crate::civ::guild::marks::TABLES[6],
     crate::civ::guild::marks::TABLES[7],
     crate::civ::guild::marks::TABLES[8],
+    crate::civ::guild::marks::TABLES[9],
 ];
 pub const COUNT: usize = crate::civ::guild::marks::END as usize - PLAIN;
 

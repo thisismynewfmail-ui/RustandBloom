@@ -28,18 +28,19 @@ pub const LOT: u8 = 4;
 pub const WALL_T: u8 = 5;
 pub const GREEN: u8 = 6;
 /// What a town keeps open on purpose (`scheme`): a way through a garden, water between walls, mown grass, flowers, a paved or
-/// trodden yard, beans in rows, rails, a pond, trees, a clipped hedge, and a tower in the wall of the town.
+/// trodden yard, beans in rows, rails, a pond, trees, a clipped hedge, a tower in the wall of the town, and graves.
 pub const PATH_T: u8 = 7;
 pub const CANAL: u8 = 8;
 pub const LAWN: u8 = 9;
 pub const BED: u8 = 10;
 pub const YARD: u8 = 11;
 pub const CROP: u8 = 12;
-pub const RAIL: u8 = 13;
+pub const RAIL_T: u8 = 13;
 pub const POND: u8 = 14;
 pub const GROVE: u8 = 15;
 pub const HEDGE_T: u8 = 16;
 pub const TOWER_T: u8 = 17;
+pub const GRAVE_T: u8 = 18;
 /// Water that somebody has dug, or let in.
 pub fn dug(tile: u8) -> bool {
     matches!(tile, CANAL | POND)
@@ -155,9 +156,19 @@ pub mod run {
     pub const AQUEDUCT: u8 = 5;
     /// a roof over a street
     pub const ROOF: u8 = 6;
+    /// a tower in the wall of the town: where its middle is, and where the middle of the town is from there
+    pub const TOWER: u8 = 7;
+    /// a fountain: the middle of it, twice
+    pub const FOUNT: u8 = 8;
+    /// where the train stops
+    pub const STOP: u8 = 9;
+    /// a bridge, from one bank to the other
+    pub const SPAN: u8 = 10;
+    /// where a street goes through the wall, from one side of the street to the other
+    pub const PORTAL: u8 = 11;
     /// Is it over one's head?
     pub fn over(sort: u8) -> bool {
-        sort >= IRON
+        matches!(sort, IRON..=ROOF | STOP)
     }
 }
 
@@ -194,18 +205,31 @@ pub struct Town {
     pub runs: Grow<Run>,
 }
 
+impl Town {
+    /// Has somebody laid it out on purpose (`scheme`), or has it come about street by street?
+    pub fn laid(&self) -> bool {
+        self.streets.iter().next().is_some_and(|s| s.rank > 0)
+    }
+}
+
 /// How far out a place goes. `plans`: how the towns of this world are laid out (`Genesis::plans`); as they are now, a place is as large as the
 /// people in it need it to be.
-pub(super) fn radius(s: &Settlement, plans: u8) -> f32 {
-    if plans > 0 && super::scheme::lays(s) {
+pub(super) fn radius(s: &Settlement, set: &crate::world::genesis::Genesis) -> f32 {
+    if set.plans > 0 && super::scheme::lays(s) {
         let p = (s.people.max(8) as f32).sqrt();
-        return match s.kind {
-            Kind::Capital => (150.0 + p * 4.4).clamp(210.0, 300.0),
-            Kind::Town => (56.0 + p * 7.6).clamp(112.0, 190.0),
-            Kind::Village => (32.0 + p * 7.6).clamp(64.0, 108.0),
-            _ => (28.0 + p * 5.2).clamp(40.0, 58.0),
-        }
-        .round();
+        let k = super::terms::girth(set);
+        // (the same number of people takes less ground in a small world, where there is less of it)
+        let p = p / k.powf(0.75);
+        let r = match s.kind {
+            Kind::Capital if matches!(s.culture, METRO | KURO) => (330.0 + p * 7.6).clamp(560.0, 690.0) * set.cities.powf(0.55),
+            Kind::Capital => (270.0 + p * 7.0).clamp(480.0, 610.0) * set.cities.powf(0.55),
+            Kind::Town => (112.0 + p * 9.0).clamp(238.0, 300.0) * set.cities.powf(0.4),
+            // (a fort is as large as what stands in it)
+            Kind::Village if s.calling == super::terms::Calling::Garrison => 170.0,
+            Kind::Village => (70.0 + p * 8.6).clamp(140.0, 184.0),
+            _ => (46.0 + p * 8.0).clamp(84.0, 108.0),
+        };
+        return (r * k).round();
     }
     match s.kind {
         // (the two whose houses are the highest once had less ground than the others; now one of those houses takes a fifth of it)
@@ -267,15 +291,22 @@ pub(super) struct Planner<'a> {
 pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
     plan_town_at(map, s, ways, &[])
 }
+/// A road that comes to a town from elsewhere: where it crosses the edge of it, how wide it is, and how it goes on from there, with how high it lies.
+#[derive(Clone, Debug)]
+pub struct Gate {
+    pub at: (f32, f32),
+    pub half: f32,
+    pub on: Vec<[f32; 3]>,
+}
 /// The same, where it is known exactly at which places those roads come to the edge of it.
-pub fn plan_town_at(map: &Map, s: &Settlement, ways: &[(f32, f32)], gates: &[(f32, f32)]) -> Town {
+pub fn plan_town_at(map: &Map, s: &Settlement, ways: &[(f32, f32)], gates: &[Gate]) -> Town {
     if s.kind == Kind::Ruin {
         return super::fallen::plan_fallen(map, s, ways);
     }
     if s.kind == Kind::Nest {
         return super::own::nest::site::plan_nest(map, s);
     }
-    let rad = radius(s, map.set.plans);
+    let rad = radius(s, &map.set);
     let n = (rad as i32 + 36) * 2 + 1;
     let cells = (n * n) as usize;
     let seed = s.seed;
@@ -766,9 +797,9 @@ impl Planner<'_> {
         // (where houses have a design that is handed on, it is that of the street with something of whoever builds it: `guild::gene`)
         if let Some(g) = self.t.ward_at(x as i32, z as i32).map(|w| (w.gene, w.culture)).filter(|g| g.0 != 0) {
             let of = if g.1 != o.culture && builds(g.1, arch) { g.1 } else { o.culture };
-            o.form = super::guild::gene::Gene(g.0).child(of, 0.30, &mut self.r).0;
+            o.form = super::scheme::tuned(super::guild::gene::Gene(g.0).child(of, 0.30, &mut self.r), &self.map.set).0;
         } else if self.map.set.plans > 0 && self.s.culture < 9 {
-            o.form = super::guild::gene::Gene::of(self.s.culture, self.s.seed).child(self.s.culture, 0.30, &mut self.r).0;
+            o.form = super::scheme::tuned(super::guild::gene::Gene::of(self.s.culture, self.s.seed).child(self.s.culture, 0.30, &mut self.r), &self.map.set).0;
         }
         if let Some((look, culture)) = self.t.ward_at(x as i32, z as i32).map(|w| (w.look, w.culture)) {
             if culture != o.culture && builds(culture, arch) {

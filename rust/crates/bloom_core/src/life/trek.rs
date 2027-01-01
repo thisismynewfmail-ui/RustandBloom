@@ -935,7 +935,7 @@ impl Society {
         let near = self.land.history.places.iter().filter(|s| s.kind == Size::Works && s.ended.is_none()).map(|s| ((s.x as f32 - at[0]).hypot(s.z as f32 - at[2]), s.id)).min_by(|a, b| a.0.total_cmp(&b.0)).filter(|n| n.0 < 620.0);
         if let Some((d, w)) = near {
             let odds = (0.10 - d / 9000.0).max(0.0) * if night { 2.4 } else { 1.0 } / (self.treks[k].who.len() as f32).sqrt();
-            if self.rng.chance(odds) {
+            if self.rng.chance(odds * self.land.map.set.peril) {
                 let clock = self.clock;
                 let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i|self.p(*i).expecting.is_none() && !self.live.contains(i)).collect();
                 if !who.is_empty() {
@@ -963,7 +963,7 @@ impl Society {
             }
         }
         let steep = self.land.map.rough[i];
-        if self.rng.chance(0.0016 + 0.004 * steep + if night { 0.002 } else { 0.0 }) {
+        if self.rng.chance((0.0016 + 0.004 * steep + if night { 0.002 } else { 0.0 }) * self.land.map.set.peril) {
             let who = { let v = &self.treks[k].who; v[self.rng.below(v.len())] };
             if self.live.contains(&who) {
                 return false;
@@ -1907,7 +1907,9 @@ impl Society {
         if n < 5 || self.land.towns[ti].culture >= HUSK {
             return;
         }
-        let want = match self.land.towns[ti].kind { Size::Capital => 12, Size::Town => 9, Size::Village => 3 + (ti % 2), Size::Hamlet => 2, _ => 0 }.min(n / 6).max((n >= 8) as usize);
+        let much = self.land.map.set.strangers;
+        let want = match self.land.towns[ti].kind { Size::Capital => 12, Size::Town => 9, Size::Village => 3 + (ti % 2), Size::Hamlet => 2, _ => 0 };
+        let want = if (much - 1.0).abs() < 0.01 { want } else { (want as f32 * much).round() as usize }.min(n / 6).max((n >= 8 && much > 0.05) as usize);
         let have = self.towns[ti].folk.iter().filter(|i| self.p(**i).role == Role::Explorer).count();
         if have >= want {
             return;

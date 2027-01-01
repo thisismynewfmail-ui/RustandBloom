@@ -402,12 +402,27 @@ func _town(v: Rect2, to: Callable) -> void:
 		return
 	var a := clampf((zoom - 14.0) / 8.0, 0.0, 1.0)
 	var scale := v.size.y * zoom / WORLD
+	# what lies open: gardens, water, squares, the wall round it
+	var ground: Texture2D = plan.get("ground")
+	if ground:
+		var all := Rect2(to.call(plan["at"].x, plan["at"].y), Vector2.ONE * float(plan["wide"]) * scale)
+		var see := all.intersection(v.grow(-2))
+		if see.has_area():
+			var k := ground.get_size() / all.size
+			draw_texture_rect_region(ground, see, Rect2((see.position - all.position) * k, see.size * k), Color(1, 1, 1, a))
 	var s: PackedFloat32Array = plan["streets"]
 	for i in s.size() / 5:
 		var p: Vector2 = to.call(s[i * 5], s[i * 5 + 1])
 		var q: Vector2 = to.call(s[i * 5 + 2], s[i * 5 + 3])
 		if v.grow(-3).intersects(Rect2(p, q - p).abs().grow(1.0)):
 			_clip_line(v.grow(-2), p, q, Color("0c3a36", 0.9 * a), maxf(s[i * 5 + 4] * scale, 1.0))
+	# what goes over them on legs, and over the water
+	var o: PackedFloat32Array = plan.get("over", PackedFloat32Array())
+	for i in o.size() / 5:
+		var p: Vector2 = to.call(o[i * 5], o[i * 5 + 1])
+		var q: Vector2 = to.call(o[i * 5 + 2], o[i * 5 + 3])
+		if v.grow(-3).intersects(Rect2(p, q - p).abs().grow(1.0)):
+			_clip_line(v.grow(-2), p, q, Color(UI.AMBER if int(o[i * 5 + 4]) != 10 else UI.ICE, 0.7 * a), maxf(1.6 * scale, 1.0))
 	var h: PackedFloat32Array = plan["houses"]
 	for i in h.size() / 4:
 		var p: Vector2 = to.call(h[i * 4], h[i * 4 + 1])

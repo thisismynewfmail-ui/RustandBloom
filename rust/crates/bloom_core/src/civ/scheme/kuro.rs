@@ -43,6 +43,9 @@ impl Scheme for Kuro {
             _ => if s.rank <= 2 && s.far < 0.55 && city { PENCILS.shops(24) } else if s.far > 0.6 && s.len() > 34 && tier < 2.6 && city { DANCHI } else { LANES },
         }
     }
+    fn lines(&self, d: &mut Draft) {
+        if d.capital() { the_loop(d); }
+    }
     fn bones(&self, d: &mut Draft) {
         match d.kind() { Kind::Capital => station(d), Kind::Town => arcade(d), _ => road(d) }
     }
@@ -52,58 +55,69 @@ fn station(d: &mut Draft) {
     let (w1, w2, w3) = (d.way(1), d.way(2), d.way(3));
     let m = d.m;
     let rad = d.rad;
-    d.ragged(0.04);
+    d.ragged(0.05);
+    let (sx, sz) = (21.0 * d.q(), 16.0 * d.q());
     d.call(true);
-    d.square(m, 24.0, |x, z| x.abs() <= 21.0 && z.abs() <= 16.0);
+    d.square(m, sx + 3.0, |x, z| x.abs() <= sx && z.abs() <= sz);
     let o = d.order_of(MONUMENT, 3.0, m);
     let (w, q) = crate::civ::plan::footprint(&o);
     let y = d.high(m) as i32;
     d.take(&o, crate::civ::canvas::Stand { x: m.0 as i32 - w / 2, y, z: m.1 as i32 - q / 2, rot: 2, w, d: q }, true);
-    d.great(m, (21.0, 16.0));
-    // the station, on whichever side of it is left
-    for f in [0usize, 2, 1, 3] {
-        let (fx, fz) = crate::world::block::DIR[f];
-        let at = (m.0 - fx as f32 * (23.0 + w2.wide() * 2.0), m.1 - fz as f32 * (18.0 + w2.wide() * 2.0));
-        if d.seat(&[STATION], at, f, 2, 0).is_some() { break }
-    }
+    d.great(m, (sx, sz));
     // ---- a street round the square, and eight that go out from the corners and the sides of it
-    let (qx, qz) = (21.0 + w2.wide(), 16.0 + w2.wide());
+    let (qx, qz) = (sx + w2.wide(), sz + w2.wide());
     d.call(true);
     d.run(&[(m.0 - qx, m.1 - qz), (m.0 + qx, m.1 - qz), (m.0 + qx, m.1 + qz), (m.0 - qx, m.1 + qz), (m.0 - qx, m.1 - qz)], w2);
     for s in [-1.0f32, 1.0] {
         d.call(true);
-        d.lay((m.0 + qx * s, m.1 - rad), (m.0 + qx * s, m.1 + rad), if s > 0.0 { w1 } else { w2 });
+        d.across((m.0 + qx * s, m.1), FRAC_PI_2, if s > 0.0 { w1 } else { w2 });
         d.call(true);
-        d.lay((m.0 - rad, m.1 + qz * s), (m.0 + rad, m.1 + qz * s), if s > 0.0 { w1.of(sort::TRAM) } else { w2 });
+        d.across((m.0, m.1 + qz * s), 0.0, if s > 0.0 { w1.of(sort::TRAM) } else { w2 });
+        // and further out more of them, none quite as far from the next as from the last
+        for (k, o) in [(0, 0.27f32), (1, 0.50), (2, 0.74)] {
+            let t = rad * (o + (d.p.s.seed >> (k * 3 + 1) & 7) as f32 * 0.006);
+            d.call(k < 2);
+            d.across((m.0 + (qx + t) * s, m.1), FRAC_PI_2, if k == 1 { w1 } else { w2 });
+            d.call(k < 2);
+            d.across((m.0, m.1 + (qz + t * 0.92) * s), 0.0, if k == 2 { w3 } else { w2 });
+        }
     }
-    // ---- the loop: the line that never stops, and the road under it
-    let (a, b) = (rad * 0.50, rad * 0.43);
-    let round = move |t: f32| { let (c, s) = (t.cos().abs() / a, t.sin().abs() / b); (c.powi(4) + s.powi(4)).powf(-0.25) };
-    d.call(true);
-    d.ring(m, round, w2);
-    let n = (a * TAU / 9.0) as i32;
-    let line: Vec<P> = (0..=n).map(|i| { let t = i as f32 / n as f32 * TAU; out(m, t, round(t)) }).collect();
-    d.viaduct(&line, 2.0, 9.0, run::BEAM);
-    d.call(true);
-    d.ring(m, move |t| round(t) * 1.66, w1);
-    for g in d.gates.clone() { d.nameless(); let t = d.angle(g); d.stray(g, out(m, t, (round(t) * 1.66).min(d.reach(t) * 0.9)), 0.0, w1); }
+    for g in d.gates.clone() { d.nameless(); if let Some((p, q)) = d.nearest(out(g, d.angle(g) + std::f32::consts::PI, 26.0), 2) { if q > 1.0 { d.stray(g, p, 0.0, w1); } } }
     // ---- water, in a cut
-    cut(d, rad * 0.30, 3.6, 2.4);
+    cut(d, rad * 0.38, 4.4, 2.6);
     // ---- a wood with a shrine in it, in the middle of all that, which nobody has ever dared to build on
-    if let Some(c) = d.room(rad * 0.30, rad * 0.72, 70.0, 62.0, |p| -apart(p, m) * 0.02) {
+    let (gx, gz) = (32.0 * (d.k() * 0.72).max(1.0), 28.0 * (d.k() * 0.72).max(1.0));
+    if let Some(c) = d.room(rad * 0.24, rad * 0.72, gx * 2.0 + 8.0, gz * 2.0 + 8.0, |p| -apart(p, m) * 0.02) {
         let f = toward(c, m);
         let (fx, fz) = crate::world::block::DIR[f];
         d.seat(&[PAGODA, SHRINE], (c.0 + fx as f32 * 4.0, c.1 + fz as f32 * 4.0), f, 1, 0);
-        d.garden(c, 36.0, Garden::Stroll, |x, z| x.abs() < 32.0 && z.abs() < 28.0);
-        d.path(&[c, (c.0 + fx as f32 * 34.0, c.1 + fz as f32 * 30.0)], 1.5);
+        d.garden(c, gx + 4.0, Garden::Stroll, |x, z| x.abs() < gx && z.abs() < gz);
+        d.path(&[c, (c.0 + fx as f32 * (gx + 2.0), c.1 + fz as f32 * (gz + 2.0))], 1.5);
         d.call(false);
-        let (rx, rz) = (32.0 + w3.wide(), 28.0 + w3.wide());
+        let (rx, rz) = (gx + w3.wide(), gz + w3.wide());
         d.run(&[(c.0 - rx, c.1 - rz), (c.0 + rx, c.1 - rz), (c.0 + rx, c.1 + rz), (c.0 - rx, c.1 + rz), (c.0 - rx, c.1 - rz)], w3);
+    }
+}
+/// The line that never stops, all the way round the middle of the town on legs of concrete, and the road under it; and one that goes out of it, straight, to
+/// where people sleep.
+fn the_loop(d: &mut Draft) {
+    let (m, rad) = (d.m, d.rad);
+    let w2 = d.way(2);
+    let round = |a: f32, b: f32| move |t: f32| { let (c, s) = (t.cos().abs() / a, t.sin().abs() / b); (c.powi(4) + s.powi(4)).powf(-0.25) };
+    let sizes = [(0.46, 0.40), (0.52, 0.44), (0.40, 0.35), (0.58, 0.50), (0.50, 0.36), (0.36, 0.46), (0.64, 0.55), (0.33, 0.30), (0.70, 0.60), (0.26, 0.24)];
+    let lines: Vec<Vec<P>> = sizes.iter().map(|(a, b)| { let (a, b) = (rad * a, rad * b); let f = round(a, b); let n = (a * TAU / 9.0) as i32; (0..=n).map(|i| { let t = i as f32 / n as f32 * TAU; out(m, t, f(t)) }).collect() }).collect();
+    let was = d.p.t.runs.len();
+    if d.over_the_street(lines, 2.2, 9.0, run::BEAM) {
+        d.call(true);
+        let v: Vec<P> = d.p.t.runs.iter().skip(was).map(|r| (r.a[0], r.a[1])).collect();
+        d.run(&v, w2);
+        if let (Some(a), Some(b)) = (v.last().copied(), v.first().copied()) { d.lay(a, b, w2); }
     }
 }
 
 /// A canal right across the town, past the middle of it at some distance: from the water to the water, if there is any.
 pub fn cut(d: &mut Draft, off: f32, half: f32, walk: f32) {
+    if d.set.water < 0.15 { return }
     let a = d.water().map_or(d.axis() + FRAC_PI_2, |w| w.0);
     let a = upright(a);
     let (ux, uz) = (a.cos(), a.sin());
@@ -125,26 +139,26 @@ fn arcade(d: &mut Draft) {
     let (ux, uz) = (a.cos(), a.sin());
     let l = d.rad * 0.46;
     d.call(true);
-    d.square(m, 11.0, |x, z| x.abs() < 10.0 && z.abs() < 10.0);
+    d.square(m, 17.0, |x, z| x.abs() < 15.0 && z.abs() < 15.0);
     let covered = Way { half: 3.0, walk: 1.4, rank: 1, sort: sort::COVERED, bridge: 30.0 };
     d.lay((m.0 - ux * l, m.1 - uz * l), (m.0 + ux * l, m.1 + uz * l), covered);
-    d.great(m, (10.0, 10.0));
+    d.great(m, (15.0, 15.0));
     let (s, t) = ((m.0 - ux * (l + 6.0), m.1 - uz * (l + 6.0)), (m.0 + ux * (l + 4.0), m.1 + uz * (l + 4.0)));
-    d.square((m.0 - ux * l, m.1 - uz * l), 14.0, |x, z| x.abs() < 12.0 && z.abs() < 12.0);
-    let st = (s.0 - ux * 8.0, s.1 - uz * 8.0);
+    d.square((m.0 - ux * l, m.1 - uz * l), 19.0, |x, z| x.abs() < 17.0 && z.abs() < 17.0);
+    let st = (s.0 - ux * 13.0, s.1 - uz * 13.0);
     d.seat(&[STATION], st, toward(st, m), 2, 2);
-    let c = (t.0 + ux * 16.0, t.1 + uz * 16.0);
+    let c = (t.0 + ux * 30.0, t.1 + uz * 30.0);
     d.seat(&[SHRINE, PAGODA], c, toward(c, m), 1, 0);
-    d.garden(c, 24.0, Garden::Stroll, |x, z| x.hypot(z) < 21.0);
+    d.garden(c, 36.0, Garden::Stroll, |x, z| x.hypot(z) < 33.0);
     d.path(&[t, c], 1.5);
     d.call(false);
-    d.ring(c, |_| 23.0, w3);
-    for k in [-1.0f32, 0.0, 1.0] {
+    d.ring(c, |_| 35.5, w3);
+    for k in [-2.0f32, -1.0, 0.0, 1.0, 2.0] {
         d.call(true);
         let p = (m.0 + ux * k * l * 0.78, m.1 + uz * k * l * 0.78);
-        d.lay((p.0 - uz * d.rad * 0.95, p.1 + ux * d.rad * 0.95), (p.0 + uz * d.rad * 0.95, p.1 - ux * d.rad * 0.95), if k == 0.0 { w1 } else { w2 });
+        d.across(p, a + FRAC_PI_2, if k == 0.0 { w1 } else { w2 });
     }
-    for s in [-1.0f32, 1.0] { d.call(false); let o = 54.0 * s; d.lay((m.0 - uz * o - ux * d.rad * 0.9, m.1 + ux * o - uz * d.rad * 0.9), (m.0 - uz * o + ux * d.rad * 0.9, m.1 + ux * o + uz * d.rad * 0.9), w2); }
+    for s in [-2.0f32, -1.0, 1.0, 2.0] { d.call(false); let o = 92.0 * s; d.across((m.0 - uz * o, m.1 + ux * o), a, if s.abs() < 1.5 { w2 } else { w3 }); }
     for g in d.gates.clone() { d.nameless(); if let Some((p, q)) = d.nearest(out(g, d.angle(g) + PI, 20.0), 2) { if q > 1.0 { d.stray(g, p, 0.0, w1); } } }
     cut(d, d.rad * 0.62, 2.6, 1.4);
 }
@@ -155,15 +169,15 @@ fn road(d: &mut Draft) {
     let a = upright(d.axis());
     let (ux, uz) = (a.cos(), a.sin());
     d.call(true);
-    d.square(m, 8.0, |x, z| x.abs() < 7.0 && z.abs() < 7.0);
+    d.square(m, 12.0, |x, z| x.abs() < 11.0 && z.abs() < 11.0);
     d.lay((m.0 - ux * d.rad * 0.95, m.1 - uz * d.rad * 0.95), (m.0 + ux * d.rad * 0.95, m.1 + uz * d.rad * 0.95), w1);
     for g in d.gates.clone() { d.nameless(); let e = if (g.0 - m.0) * ux + (g.1 - m.1) * uz > 0.0 { 0.7 } else { -0.7 }; d.stray(g, (m.0 + ux * d.rad * e, m.1 + uz * d.rad * e), 1.0, w1); }
     let side = if d.p.s.seed % 2 == 0 { 1.0 } else { -1.0 };
     let c = (m.0 - uz * d.rad * 0.55 * side, m.1 + ux * d.rad * 0.55 * side);
     d.seat(&[SHRINE], c, toward(c, m), 1, 0);
-    d.garden(c, 18.0, Garden::Stroll, |x, z| x.hypot(z) < 15.0);
+    d.garden(c, 27.0, Garden::Stroll, |x, z| x.hypot(z) < 24.0);
     d.call(false);
     d.lay(m, mix(m, c, 0.66), w3);
     d.lay(m, (m.0 + uz * d.rad * 0.7 * side, m.1 - ux * d.rad * 0.7 * side), w3);
-    for s in [-1.0f32, 1.0] { d.nameless(); let o = 34.0 * s; d.lay((m.0 + ux * o - uz * d.rad * 0.5, m.1 + uz * o + ux * d.rad * 0.5), (m.0 + ux * o + uz * d.rad * 0.5, m.1 + uz * o - ux * d.rad * 0.5), w3); }
+    for s in [-1.0f32, 1.0] { d.nameless(); let o = 58.0 * s; d.lay((m.0 + ux * o - uz * d.rad * 0.5, m.1 + uz * o + ux * d.rad * 0.5), (m.0 + ux * o + uz * d.rad * 0.5, m.1 + uz * o - ux * d.rad * 0.5), w3); }
 }

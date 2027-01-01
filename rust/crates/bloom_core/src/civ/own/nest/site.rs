@@ -29,7 +29,7 @@ pub fn plan_nest(map: &Map, s: &Settlement) -> Town {
     let t = Town {
         place: s.id, culture: s.culture, wealth: s.wealth, kind: s.kind, x0: s.x - n / 2, z0: s.z - n / 2, n, tile: Field::all(WILD, cells), h2: Field::all(0, cells),
         hold: Field::all(0, cells), wet: Field::all(false, cells), lots: Default::default(), streets: Default::default(), kit: Default::default(), trees: Default::default(),
-        radius: town::radius(s, map.set.plans), seed: s.seed, wards: Default::default(), chart: Field::all(0, 0), ways: Default::default(), runs: Default::default(),
+        radius: town::radius(s, &map.set), seed: s.seed, wards: Default::default(), chart: Field::all(0, 0), ways: Default::default(), runs: Default::default(),
     };
     let mut p = Planner { map, s, t, r: Rng::new(s.seed), good: (1.0, 0.0), squares: vec![], lanes: vec![], later: false, marked: false };
     p.survey();

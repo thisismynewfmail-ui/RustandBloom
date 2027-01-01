@@ -34,6 +34,9 @@ impl Society {
     pub fn the_nests_come(&mut self) {
         let mut r = Rng::new(hash(self.seed, &[0x4E57, 1]));
         let n = match r.f32() { x if x < 0.14 => 0, x if x < 0.52 => 1, x if x < 0.84 => 2, _ => 3 };
+        // (how many more, or fewer, than come of themselves: `Genesis::nests`)
+        let much = self.land.map.set.nests;
+        let n = if (much - 1.0).abs() < 0.01 { n } else { (n.max((much > 1.2) as usize) as f32 * much).round() as usize };
         for _ in 0..n {
             let mut towns: Vec<(f32, u16)> = self.land.history.living().filter(|p| p.culture < 9 && !p.kept() && matches!(p.kind, Size::Capital | Size::Town | Size::Village) && self.towns[p.id as usize].folk.len() > 24).filter(|p| self.nests.iter().all(|n| { let q = &self.land.history.places[n.town as usize]; (q.x as f32 - p.x as f32).hypot(q.z as f32 - p.z as f32) > 2600.0 })).map(|p| ((self.towns[p.id as usize].folk.len() as f32).sqrt(), p.id)).collect();
             while !towns.is_empty() {
