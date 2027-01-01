@@ -1035,7 +1035,7 @@ mod tests {
         let to = land.towns.iter().filter(|t| t.place != home && !st.soc.towns[t.place as usize].folk.is_empty() && t.kind == Size::Village).map(|t| t.place).min_by_key(|p| { let (a, b) = (&land.history.places[*p as usize], &land.history.places[home as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) }).expect("a village");
         st.soc.bearings.learn(to, Ken::Been);
         let clock = st.soc.clock;
-        let v: Vec<Id> = (20..4000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.role != Role::Stock && st.soc.trek_of(*i).is_none() }).take(3).collect();
+        let v: Vec<Id> = (20..4000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock && st.soc.trek_of(*i).is_none() }).take(3).collect();
         let (tied, friend, coachman) = (v[0], v[1], v[2]);
         for (k, i) in [tied, friend, coachman].into_iter().enumerate() {
             let mut a = Live::new(i, me + Vec3::new(3.0 + k as f32, 0.0, 2.0), 0.0, 1.7, i as u64);

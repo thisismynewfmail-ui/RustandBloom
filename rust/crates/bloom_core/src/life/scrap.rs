@@ -290,7 +290,7 @@ impl Society {
     /// Is there a heap one could go through, for somebody who has nothing better?
     pub(super) fn heap_for(&self, id: Id) -> Option<Place> {
         let q = self.p(id);
-        if q.made() || !q.adult(&self.clock) || q.class() > 1 || !matches!(q.role, Role::None | Role::Beggar | Role::Wanderer) || !crate::droid::book::MAKERS.contains(&self.land.towns[q.town as usize].culture) {
+        if q.made() || q.class() > 1 || !matches!(q.role, Role::None | Role::Beggar | Role::Wanderer) || !crate::droid::book::MAKERS.contains(&self.land.towns[q.town as usize].culture) {
             return None;
         }
         // (some do, and some would not be seen there)
@@ -596,7 +596,7 @@ mod tests {
     }
     /// Somebody new, in the town of that yard, who belongs to somebody there.
     fn of_somebody(s: &mut Society, y: Place, c: Class) -> (Id, Id) {
-        let who = s.mortals(y.0 as usize).find(|i| { let q = s.p(*i); *i > PLAYER && q.adult(&s.clock) && q.home.is_some() && q.role != Role::Stock }).expect("somebody with a door of their own");
+        let who = s.mortals(y.0 as usize).find(|i| { let q = s.p(*i); *i > PLAYER && q.home.is_some() && q.role != Role::Stock }).expect("somebody with a door of their own");
         let (at, culture) = (s.entry(y), s.land.towns[y.0 as usize].culture);
         let id = s.make_android(&Draft::new(c, Role::Servant, y.0, culture), at);
         s.give_android(id, who);
@@ -778,7 +778,7 @@ mod tests {
     #[test]
     fn those_who_live_off_the_heap() {
         let (mut s, _, y) = both();
-        let who = s.mortals(y.0 as usize).find(|i| *i > PLAYER && s.p(*i).adult(&s.clock) && s.p(*i).role != Role::Stock).expect("somebody");
+        let who = s.mortals(y.0 as usize).find(|i| *i > PLAYER &&s.p(*i).role != Role::Stock).expect("somebody");
         s.leave_post(who);
         let q = s.p_mut(who);
         (q.role, q.house, q.coins) = (Role::Beggar, Some(0), 2.0);

@@ -315,7 +315,6 @@ impl Stage {
         let warm = if made { 0.0 } else { super::clockwork::regard(&self.soc, w, Some(id)).0 };
         let care = 0.38 + 0.35 * warm + 0.39 * q.tie(id).map_or(0.0, |t| t.like) - 0.4 * q.tie(by).map_or(0.0, |t| t.like + t.fear) + if made { 0.5 } else { 0.0 };
         let hard = 0.62 * (t.aggro - 0.45) - 0.68 * warm;
-        let grown = q.adult(&self.soc.clock);
         let secs = self.rng.range(0.4, 1.4);
         if let Some(a) = self.get_mut(w) {
             a.focus = Focus { at: a.eye(), who: id, pull: 1.2, until: a.focus.until.max(0.0) };
@@ -324,7 +323,7 @@ impl Stage {
                 a.feel("fear", 0.35);
             }
         }
-        let topic = if prone { return } else if care > 0.35 { Topic::Shock } else if hard > 0.7 && grown && !made { Topic::Laugh } else { return };
+        let topic = if prone { return } else if care > 0.35 { Topic::Shock } else if hard > 0.7 && !made { Topic::Laugh } else { return };
         self.mail.push((w, Msg::Say { from: by, topic, secs }));
     }
 
@@ -996,7 +995,7 @@ pub mod tests {
         assert!(s.p(id).need.company < 0.4);
         // and picked up again, and among people, it comes back
         let t = s.p(id).town;
-        let boss = s.mortals(t as usize).find(|i| *i > PLAYER && s.p(*i).adult(&s.clock) && s.p(*i).home.is_some()).expect("somebody");
+        let boss = s.mortals(t as usize).find(|i| *i > PLAYER &&s.p(*i).home.is_some()).expect("somebody");
         let mut r = Rng::new(1);
         s.takes_home(boss, id, &mut r);
         let was = mute(&s);
@@ -1049,7 +1048,7 @@ pub mod tests {
     fn it_is_asked_the_way() {
         let mut s = world(5);
         let t = s.land.history.living().filter(|h| h.culture == METRO && h.kind != Size::Works).max_by_key(|h| s.souls(h.id as usize)).expect("a city").id;
-        let who = s.mortals(t as usize).find(|i| *i > PLAYER && s.p(*i).adult(&s.clock)).expect("somebody");
+        let who = s.mortals(t as usize).find(|i| *i > PLAYER).expect("somebody");
         let id = super::super::made::tests::one(&mut s, Class::Basic);
         s.p_mut(id).droid.as_mut().expect("made").take(Seat::Torso);
         s.refit(id);
@@ -1079,7 +1078,7 @@ pub mod tests {
         s.refit(id);
         let t = s.p(id).town;
         let clock = s.clock;
-        let who = s.mortals(t as usize).find(|i| *i > PLAYER && s.p(*i).adult(&clock) && s.p(*i).home.is_some()).expect("somebody");
+        let who = s.mortals(t as usize).find(|i| *i > PLAYER &&s.p(*i).home.is_some()).expect("somebody");
         let h = s.p(who).home.expect("just looked");
         let e = s.entry((h.town, h.lot));
         let at = s.land.street_by(e[0] as i32, e[2] as i32).expect("a street");

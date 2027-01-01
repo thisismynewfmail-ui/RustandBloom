@@ -165,7 +165,7 @@ impl Stage {
                 let near = flat(at - c.pos);
                 if c.t > 3.0 && q.bold >= 0.4 && n.mass > 60.0 && near < 6.0 && q.harm > 0.0 {
                     // it has said so as clearly as it can
-                    let who = self.near(at, 3.0).filter(|s| s.id != c.id && !s.down && !s.head && (s.kind != Being::Person || self.soc.p(s.id).adult(&self.soc.clock))).map(|s| s.id).next();
+                    let who = self.near(at, 3.0).filter(|s| s.id != c.id && !s.down && !s.head && (s.kind != Being::Person)).map(|s| s.id).next();
                     if let Some(id) = who {
                         (c.urge, c.t, c.chase) = (Urge::Hunt(id), 0.0, n.wind * 0.6);
                         self.cry(c, true);

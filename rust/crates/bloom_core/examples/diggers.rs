@@ -47,7 +47,7 @@ fn main() {
             });
         }
     });
-    let who: Vec<Id> = soc.towns[ti].folk.iter().copied().filter(|i| { let p = soc.p(*i); *i > PLAYER && p.alive() && p.adult(&clock) && p.plight.is_none() && p.follows == 0 && soc.trek_of(*i).is_none() }).take(3).collect();
+    let who: Vec<Id> = soc.towns[ti].folk.iter().copied().filter(|i| { let p = soc.p(*i); *i > PLAYER && p.alive() && p.plight.is_none() && p.follows == 0 && soc.trek_of(*i).is_none() }).take(3).collect();
     let top = |x: i32, z: i32| store.col(x >> 5, z >> 5).map_or(80.0, |c| c.read().top[((z & 31) << 5 | (x & 31)) as usize] as f32 + 1.0);
     let to = [f.at[0] as f32 + 3.5, top(f.at[0] + 3, f.at[2]), f.at[2] as f32 + 0.5];
     soc.towns[ti].finds.push(f.clone());

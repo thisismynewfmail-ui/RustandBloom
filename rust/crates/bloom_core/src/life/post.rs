@@ -158,8 +158,7 @@ impl Society {
         let now = self.clock.t;
         let clock = self.clock;
         let q = self.p(id);
-        let grown = q.adult(&clock);
-        if id <= PLAYER || !q.alive() || q.age(&clock) < 13.0 || q.role == Role::Stock || q.plight.is_some() || !q.body.conscious() || self.leaves.iter().any(|l| l.page.by == id && (q.made() || !l.tin) && now - l.page.when < 3.0 * DAY) {
+        if id <= PLAYER || !q.alive() || q.role == Role::Stock || q.plight.is_some() || !q.body.conscious() || self.leaves.iter().any(|l| l.page.by == id && (q.made() || !l.tin) && now - l.page.when < 3.0 * DAY) {
             return None;
         }
         if q.made() {
@@ -176,9 +175,9 @@ impl Society {
             Spot::Sent(now + 5.0 * HOUR + far)
         };
         let ok = |i: Id| i > 0 && i != id && self.p(i).alive() && self.p(i).role != Role::Stock && (i != PLAYER || self.p(PLAYER).tie(id).is_some() || self.p(id).tie(PLAYER).is_some_and(|t| t.known > 0.1));
-        // ---- fond of somebody, and both of an age to be
-        if grown {
-            if let Some(x) = q.ties.iter().filter(|x| x.love > 0.32 && x.kin != Kin::Spouse && ok(x.who) && self.p(x.who).adult(&clock)).max_by(|a, b| a.love.total_cmp(&b.love)) {
+        // ---- fond of somebody
+        {
+            if let Some(x) = q.ties.iter().filter(|x| x.love > 0.32 && x.kin != Kin::Spouse && ok(x.who)).max_by(|a, b| a.love.total_cmp(&b.love)) {
                 let o = self.p(x.who);
                 if folk::drawn_to(q, o) && !folk::akin(q, o) && q.at_ease_with(x.who) && o.at_ease_with(id) && (q.partner == 0 || q.partner == x.who) {
                     v.push((0.35 + x.love * 0.6 + 0.15 * q.has_tag("shy") as u8 as f32, Why::Love, Matter { to: x.who, ..Default::default() }, post(self, x.who), None));
@@ -190,9 +189,9 @@ impl Society {
             v.push((0.35 + 0.25 * q.has_tag("greedy") as u8 as f32 + (x.debt / 90.0).min(0.3), Why::Debt, Matter { to: x.who, sum: x.debt.round(), ..Default::default() }, post(self, x.who), None));
         }
         // ---- wants company, of one person in particular
-        if grown && !q.made() && (q.need.company < 0.5 || t.extra > 0.5) {
+        if !q.made() && (q.need.company < 0.5 || t.extra > 0.5) {
             let lot = self.towns[ti].uses.get(Goal::Drinkup as usize).and_then(|u| u.iter().copied().find(|l| self.lots.get(&(town, *l)).is_some_and(|f| !f.name.is_empty())));
-            let friend = q.ties.iter().filter(|x| x.like > 0.4 && ok(x.who) && (self.p(x.who).town == town || x.who == PLAYER) && self.p(x.who).adult(&clock) && !self.p(x.who).made() && self.p(x.who).plan.is_empty()).max_by(|a, b| a.like.total_cmp(&b.like));
+            let friend = q.ties.iter().filter(|x| x.like > 0.4 && ok(x.who) && (self.p(x.who).town == town || x.who == PLAYER) && !self.p(x.who).made() && self.p(x.who).plan.is_empty()).max_by(|a, b| a.like.total_cmp(&b.like));
             if let (Some(l), Some(x)) = (lot, friend) {
                 let n = self.lots[&(town, l)].name.trim_start_matches("The ").trim_start_matches("the ").to_string();
                 let inn = if n.contains("'s ") { n } else { format!("the {n}") };
@@ -219,7 +218,7 @@ impl Society {
         }
         // ---- cannot find what they need, and is one to say so
         let (g, lack) = self.towns[ti].lack.iter().enumerate().map(|(i, v)| (i, *v)).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 0.0));
-        if grown && !q.made() && q.age(&clock) > 28.0 && lack > 1.5 && self.head_of(ti) != id {
+        if !q.made() && q.age(&clock) > 28.0 && lack > 1.5 && self.head_of(ti) != id {
             let said = self.leaves.iter().filter(|l| l.why == Why::Complain && l.spot == Spot::Board(town)).count();
             if said < 2 {
                 v.push((0.16 + 0.14 * t.consc.max(0.0) + 0.2 * (q.has_tag("blunt") || q.has_tag("stubborn") || q.has_tag("diligent")) as u8 as f32, Why::Complain, Matter { what: inkwell::grievance(Goal::ALL[g.min(Goal::ALL.len() - 1)]).into(), sum: g as f32, ..Default::default() }, Spot::Board(town), None));
@@ -244,8 +243,8 @@ impl Society {
             v.push((0.6, Why::Missing, Matter { who: self.p(who).name(), place: self.land.history.places[ti].name.clone(), news: format!("{n} went out for {}, and the kettle was still on", ["wood", "water", "a breath of air", "the dog"][who as usize % 4]), ..Default::default() }, Spot::Board(town), None));
         }
         // ---- hates somebody, and has not the courage
-        if grown && t.aggro > 0.4 {
-            if let Some(x) = q.ties.iter().find(|x| x.like < -0.55 && ok(x.who) && self.p(x.who).adult(&clock) && self.p(x.who).town == town) {
+        if t.aggro > 0.4 {
+            if let Some(x) = q.ties.iter().find(|x| x.like < -0.55 && ok(x.who) && self.p(x.who).town == town) {
                 if let Some(m) = q.memory.iter().find(|m| m.by == x.who && m.act.weigh().0 < -0.1) {
                     // (they do not say who they are, and they do say what it is about)
                     let news = self.tell_to(m, 0, x.who);
@@ -254,7 +253,7 @@ impl Society {
             }
         }
         // ---- lives beside somebody they cannot stand
-        if let (true, Some(h)) = (grown, q.home) {
+        if let Some(h) = q.home {
             if let Some(x) = q.ties.iter().find(|x| x.like < -0.25 && ok(x.who) && x.who != PLAYER && self.p(x.who).home.is_some_and(|k| k.town == h.town && k.lot != h.lot && k.lot.abs_diff(h.lot) < 4)) {
                 let l = self.p(x.who).home.expect("just seen").lot;
                 let what = ["Your hens have been in my beans", "The noise, at night. You know which noise", "It is your drain, and it is my cellar", "That tree is on my side, and so are its opinions", "You wave at me. Stop it"][(id as usize + l as usize) % 5];
@@ -280,9 +279,7 @@ impl Society {
 
     /// Write it, and send it, or pin it up.
     pub fn take_up_pen(&mut self, id: Id, why: Why, m: Matter, spot: Spot, news: Option<Memory>) -> u32 {
-        // nothing of the kind to or from anybody who is not grown, whoever asks for it
         let clock = self.clock;
-        let why = if why == Why::Love && !(self.p(id).adult(&clock) && m.to > 0 && self.p(m.to).adult(&clock)) { Why::Chat } else { why };
         self.next_leaf += 1;
         let page = Desk::of(self, id, self.next_leaf as u64 * 7919 + clock.day() as u64).letter(id, why, &m);
         self.next_leaf -= 1;
@@ -462,10 +459,10 @@ impl Society {
         for _ in 0..4 {
             let i = folk[self.rng.below(folk.len())];
             let q = self.p(i);
-            if i <= PLAYER || !q.alive() || !q.adult(&clock) || q.coins < 70.0 || q.role == Role::Stock || q.ties.iter().any(|t| t.debt > 7.0) {
+            if i <= PLAYER || !q.alive() || q.coins < 70.0 || q.role == Role::Stock || q.ties.iter().any(|t| t.debt > 7.0) {
                 continue;
             }
-            let poor = q.ties.iter().find(|t| t.who > PLAYER && t.like > 0.2 && t.debt == 0.0 && !matches!(t.kin, Kin::Spouse) && self.p(t.who).alive() && !self.p(t.who).made() && self.p(t.who).adult(&clock) && self.p(t.who).town as usize == ti && self.p(t.who).coins < 14.0).map(|t| t.who);
+            let poor = q.ties.iter().find(|t| t.who > PLAYER && t.like > 0.2 && t.debt == 0.0 && !matches!(t.kin, Kin::Spouse) && self.p(t.who).alive() && !self.p(t.who).made() && self.p(t.who).town as usize == ti && self.p(t.who).coins < 14.0).map(|t| t.who);
             let Some(o) = poor else { continue };
             let sum = (q.coins * self.rng.range(0.1, 0.25)).clamp(8.0, 60.0).round();
             let now = clock.t;
@@ -510,7 +507,7 @@ impl Society {
         }
         let from = if by > 0 { self.p(by).given.clone() } else { "nobody who would sign it".into() };
         let clock = self.clock;
-        let grown = by > 0 && self.p(to).adult(&clock) && self.p(by).adult(&clock);
+        let grown = by > 0;
         let mut like = 0.03;
         match l.why {
             Why::Love if grown => {
@@ -731,7 +728,7 @@ mod tests {
 
     fn two(s: &Society, ok: impl Fn(&Society, Id, Id) -> bool) -> (Id, Id) {
         let c = s.clock;
-        s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock && !s.live.contains(&p.id)).find_map(|p| p.ties.iter().map(|t| t.who).find(|o| *o > PLAYER && s.p(*o).alive() && s.p(*o).adult(&c) && s.p(*o).town == p.town && ok(s, p.id, *o)).map(|o| (p.id, o))).expect("two such people")
+        s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.role != Role::Stock && !s.live.contains(&p.id)).find_map(|p| p.ties.iter().map(|t| t.who).find(|o| *o > PLAYER && s.p(*o).alive() && s.p(*o).town == p.town && ok(s, p.id, *o)).map(|o| (p.id, o))).expect("two such people")
     }
 
     /// There is a reason for every sort of letter, it says what it is about, and it does something to whoever gets it.
@@ -781,19 +778,19 @@ mod tests {
         assert!(s.towns[ti].lack[Goal::Eat as usize] > 6.5 && s.on_board(ti as u16).any(|l| l.id == id && l.page.text.contains("come home hungry") && l.page.title.contains("mayor")));
     }
 
+    /// A love letter is a love letter, whoever writes it and whoever gets it.
     #[test]
-    fn nobody_courts_a_child() {
+    fn a_letter_says_what_it_says() {
         let mut s = world(5);
         let c = s.clock;
         let kid = s.people.iter().skip(2).find(|p| p.alive() && (13.5..17.0).contains(&p.age(&c))).expect("somebody that age").id;
-        let old = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&c)).expect("somebody grown").id;
+        let old = s.people.iter().skip(2).find(|p| p.alive() && !p.made()).expect("somebody else").id;
         for (a, b) in [(kid, old), (old, kid)] {
             s.p_mut(a).ties.clear();
             s.p_mut(a).tie_mut(b, c.t).love = 1.0;
             s.p_mut(a).tie_mut(b, c.t).like = 0.9;
-            assert!(s.reason(a).is_none_or(|r| r.1 != Why::Love && r.1 != Why::Threat));
             let id = s.take_up_pen(a, Why::Love, Matter { to: b, ..Default::default() }, Spot::Board(0), None);
-            assert_eq!(s.leaf(id).map(|l| l.why), Some(Why::Chat), "it is an ordinary letter or none");
+            assert_eq!(s.leaf(id).map(|l| l.why), Some(Why::Love), "{} courts {}", s.p(a).name(), s.p(b).name());
         }
     }
 
@@ -808,7 +805,7 @@ mod tests {
         (s.p_mut(PLAYER).at, s.p_mut(PLAYER).town) = ([q.x as f32, 70.0, q.z as f32], town as u16);
         // somebody has been good to a good many people
         for i in s.towns[town].folk.clone().into_iter().take(150) {
-            if s.p(i).adult(&s.clock) {
+            {
                 let now = s.clock.t;
                 s.p_mut(i).tie_mut(PLAYER, now).known = 0.5;
                 s.p_mut(i).tie_mut(PLAYER, now).like = 0.6;
@@ -827,7 +824,6 @@ mod tests {
                     // (a notice about somebody missing that has come down is put up again, and says what it said)
                     assert!(texts.insert(l.page.text.clone()) || l.why == Why::Missing, "written twice: {}", l.page.text);
                     let c = &s.clock;
-                    assert!(l.why != Why::Love || s.p(l.page.by).adult(c) && s.p(l.to).adult(c));
                 }
             }
         }

@@ -488,7 +488,7 @@ impl Society {
                     beds.remove(k);
                 }
             }
-            let mut heads: Vec<Id> = self.mortals(ti).filter(|i| self.p(*i).adult(&clock) && self.p(*i).coins > 4.0 && !settled(*i)).collect();
+            let mut heads: Vec<Id> = self.mortals(ti).filter(|i|self.p(*i).coins > 4.0 && !settled(*i)).collect();
             heads.sort_by_key(|i| std::cmp::Reverse(self.p(*i).home.map_or(99, |h| crowd.get(&h.lot).copied().unwrap_or(0))));
             let mut first = back.iter().copied().find(|i| lives(self, *i).is_some());
             // one household after another, for as long as there are beds and anybody who needs one
@@ -501,7 +501,7 @@ impl Society {
                 // (the player goes along with whoever they live with, whatever town they are said to be of)
                 let roof = |i: Id| self.p(i).home.map(|h| (h.town, h.lot));
                 family.extend(Some(self.p(id).partner).filter(|p| if *p == PLAYER { self.p(PLAYER).alive() && roof(PLAYER).is_none_or(|r| Some(r) == roof(id)) } else { *p > 0 && self.p(*p).town == l.0 }));
-                family.extend(self.p(id).children.iter().copied().filter(|c| self.p(*c).alive() && self.p(*c).town == l.0 && !self.p(*c).adult(&clock)));
+                family.extend(self.p(id).children.iter().copied().filter(|c| self.p(*c).alive() && self.p(*c).town == l.0));
                 if first.is_some() && family.len() > beds.len() {
                     continue;
                 }
@@ -528,7 +528,7 @@ impl Society {
         if role == Role::None {
             return;
         }
-        let who = self.mortals(ti).filter(|i| { let p = self.p(*i); p.adult(&clock) && p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Beggar | Role::Courier) && !self.is_away(*i) }).max_by(|x, y| self.p(*x).skill(role.skill()).total_cmp(&self.p(*y).skill(role.skill())));
+        let who = self.mortals(ti).filter(|i| { let p = self.p(*i);p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Beggar | Role::Courier) && !self.is_away(*i) }).max_by(|x, y| self.p(*x).skill(role.skill()).total_cmp(&self.p(*y).skill(role.skill())));
         if let (Some(id), Some((spot, _))) = (who, bench) {
             let p = self.p_mut(id);
             p.role = role;
@@ -755,7 +755,7 @@ impl Stage {
             self.soc.break_ground(town, lot, 0.5);
         }
         let clock = self.soc.clock;
-        let mut crew: Vec<Id> = self.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = self.soc.p(*i); *i != PLAYER && p.adult(&clock) && p.alive() && p.follows == 0 && p.gait() > 0.6 && !self.soc.is_away(*i) }).collect();
+        let mut crew: Vec<Id> = self.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = self.soc.p(*i); *i != PLAYER && p.alive() && p.follows == 0 && p.gait() > 0.6 && !self.soc.is_away(*i) }).collect();
         crew.sort_by_key(|i| { let p = self.soc.p(*i); (p.role != Role::Builder, p.post.is_some(), (p.skill(Skill::Build) * -100.0) as i32) });
         crew.truncate(hands);
         let entry = Vec3::from(self.soc.entry((town, lot)));
@@ -1239,7 +1239,7 @@ impl Stage {
         for b in self.live.iter().flatten().filter(|b| b.job.is_none() && b.react.is_none() && b.bound == Bound::Free) {
             let p = self.soc.p(b.id);
             let Some(e) = &self.soc.errands[b.id as usize] else { continue };
-            if b.id <= PLAYER || p.role == Role::Builder || !p.adult(&clock) || p.follows != 0 || !matches!(e.goal, super::mind::Goal::Stroll | super::mind::Goal::Chat | super::mind::Goal::Rest | super::mind::Goal::Fun | super::mind::Goal::Visit | super::mind::Goal::Play) {
+            if b.id <= PLAYER || p.role == Role::Builder || p.follows != 0 || !matches!(e.goal, super::mind::Goal::Stroll | super::mind::Goal::Chat | super::mind::Goal::Rest | super::mind::Goal::Fun | super::mind::Goal::Visit | super::mind::Goal::Play) {
                 continue;
             }
             let handy = self.soc.handy(b.id);
@@ -1405,7 +1405,7 @@ mod tests {
         let far = (0..s.land.towns.len() as u16).max_by_key(|t| s.land.towns[*t as usize].lots.len()).expect("a city");
         let there = Post { town: far, lot: s.land.towns[far as usize].lots.len() as u16 - 1, spot: 0 };
         assert!(there.lot as usize >= s.land.towns[ti].lots.len());
-        let single: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i| s.p(*i).adult(&clock) && s.p(*i).partner == 0).collect();
+        let single: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i|s.p(*i).partner == 0).collect();
         let (who, bride) = (single[0], single[1]);
         s.p_mut(who).home = Some(there);
         s.p_mut(who).coins = 500.0;

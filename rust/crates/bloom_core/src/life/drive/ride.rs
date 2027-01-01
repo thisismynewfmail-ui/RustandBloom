@@ -269,9 +269,8 @@ impl Stage {
         a.feel("fear", 0.6);
         a.feel("anger", 0.5);
         let ph = self.soc.p_mut(who).pheno();
-        let grown = self.soc.p(who).adult(&self.soc.clock);
         let bold = 0.4 * ph.temper.aggro - 0.35 * ph.temper.neuro + self.soc.p(who).muscle - 0.55;
-        a.react = if grown && bold > 0.15 { React::Fight { foe: PLAYER, t: 0.0 } } else { React::Flee { from: self.you.pos, t: 14.0 } };
+        a.react = if bold > 0.15 { React::Fight { foe: PLAYER, t: 0.0 } } else { React::Flee { from: self.you.pos, t: 14.0 } };
         self.utter(&mut a, PLAYER, &crate::life::talk::Topic::Shock);
         self.live[i] = Some(a);
         self.soc.fleet.trips.remove(&who);

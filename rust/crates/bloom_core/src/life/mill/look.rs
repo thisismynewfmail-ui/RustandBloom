@@ -420,7 +420,7 @@ impl Stage {
         let now = s.clock.t;
         let fits = |id: Id| { let q = s.p(id); id > crate::life::person::PLAYER && q.alive() && q.wakeful() && !q.put() && q.town == l.0 && q.droid.as_deref().is_some_and(|d| d.moves() && d.torso.is_some()) };
         let whose = |id: Id| s.p(id).droid.as_deref().map_or(0, |d| d.owner);
-        let of = |o: Id| o > crate::life::person::PLAYER && { let q = s.p(o); q.alive() && q.adult(&s.clock) && q.town == l.0 && !s.is_away(o) };
+        let of = |o: Id| o > crate::life::person::PLAYER && { let q = s.p(o); q.alive() && q.town == l.0 && !s.is_away(o) };
         let (it, owner) = s.towns[l.0 as usize].folk.iter().copied().filter(|i| fits(*i) && of(whose(*i))).map(|i| (i, whose(i))).next()?;
         self.soc.works.wants.insert(owner, crate::life::owners::Want { aim: crate::life::owners::Aim::Sell, whom: it, seat: None, much: 1.0, coins: 0.0, since: now, tried: 0 });
         let door = Vec3::from(self.soc.entry(l));

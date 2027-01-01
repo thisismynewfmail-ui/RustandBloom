@@ -3,7 +3,6 @@
 //! It has eyes, and it can say please. Most people walk past; that is what makes the others remarkable. Somebody stops for a word.
 //! Somebody picks it up and takes it home, because it was raining. Somebody knows whose it is; somebody else knows where they give
 //! money for such things, and ask nothing. Somebody has a lamp on the corner with nobody in it. And somebody has had a bad day.
-//! (Nobody does that who is not grown: whoever is small squats down, and asks what it is called.)
 //!
 //! And then there are those who were made themselves. They do not kick it, nor sell it, and they do not look away: that could be
 //! them, and they know it. What they can do about it is not much, for nobody can be theirs; but they can carry one home, to where
@@ -94,9 +93,9 @@ impl Society {
             }
         }
     }
-    /// Somebody who came past: grown, on their feet, and not one of those who belong to anybody.
+    /// Somebody who came past: on their feet, and not one of those who belong to anybody.
     fn passer_by(&self, ti: usize, id: Id, r: &mut Rng) -> Option<Id> {
-        let v: Vec<Id> = self.mortals(ti).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock && q.body.conscious() && q.body.gait() > 0.5 && !self.is_away(*i) }).collect();
+        let v: Vec<Id> = self.mortals(ti).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i); q.role != Role::Stock && q.body.conscious() && q.body.gait() > 0.5 && !self.is_away(*i) }).collect();
         // whoever it belongs to hears of it, sooner or later
         let owner = self.p(id).droid.as_ref().map_or(0, |d| d.owner);
         if v.contains(&owner) && r.chance(0.6) {
@@ -109,10 +108,10 @@ impl Society {
         }
         (!v.is_empty()).then(|| *r.pick(&v))
     }
-    /// Whoever lives in that house, or works there, and is grown.
+    /// Whoever lives in that house, or works there.
     fn somebody_of(&self, l: Place, r: &mut Rng) -> Option<Id> {
         let at = |w: Option<Post>| w.is_some_and(|w| (w.town, w.lot) == l);
-        let v: Vec<Id> = self.mortals(l.0 as usize).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i); (at(q.home) || at(q.post)) && q.adult(&self.clock) && q.role != Role::Stock }).collect();
+        let v: Vec<Id> = self.mortals(l.0 as usize).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i); (at(q.home) || at(q.post)) && q.role != Role::Stock }).collect();
         (!v.is_empty()).then(|| *r.pick(&v))
     }
     /// One of those who were made, awake, on their own feet, and with a hand to do anything with.
@@ -122,7 +121,7 @@ impl Society {
         q.alive() && q.wakeful() && !q.put() && q.droid.as_ref().is_some_and(|d| d.able().hands > 0 && d.price.is_none()) && self.works_there(i).is_none()
     }
     fn thief(&self, ti: usize, r: &mut Rng) -> Option<Id> {
-        let v: Vec<Id> = self.mortals(ti).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock && !q.role.law() && q.coins < 40.0 && (q.has_tag("sly") || q.has_tag("greedy") || q.nature().temper.agree < -0.5) }).collect();
+        let v: Vec<Id> = self.mortals(ti).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i); q.role != Role::Stock && !q.role.law() && q.coins < 40.0 && (q.has_tag("sly") || q.has_tag("greedy") || q.nature().temper.agree < -0.5) }).collect();
         (!v.is_empty()).then(|| *r.pick(&v))
     }
 
@@ -133,7 +132,6 @@ impl Society {
         let d = self.p(id).droid.as_ref()?;
         let ph = q.nature();
         let t = &ph.temper;
-        let grown = q.adult(&self.clock);
         if d.owner == who {
             // (it stands on the kitchen table, where it lives. Nobody carries it round to the front door for that; one has a word with it, or one has not)
             let at = self.whereabouts(id);
@@ -146,10 +144,6 @@ impl Society {
         }
         if q.made() {
             return self.fellow_feeling(who, id, sure, r);
-        }
-        if !grown {
-            // (whoever is small stops, and squats down, and asks what it is called)
-            return r.chance(0.5).then_some(Bear::Word);
         }
         let like = q.tie(id).map_or(0.0, |t| t.like);
         let has = |w: &str| q.has_tag(w) as u8 as f32;
@@ -501,7 +495,7 @@ impl Stage {
     /// one in the lamp. There are people who think of that. (Out of sight it comes to the same: `heads_by_night`.)
     fn has_a_screwdriver(&self, a: &mut Live, id: Id) -> bool {
         let (q, hour) = (self.soc.p(a.id), self.soc.clock.hour());
-        let sort = q.adult(&self.soc.clock) && !q.role.law() && q.coins < 40.0 && (q.has_tag("sly") || q.has_tag("greedy") || q.nature().temper.agree < -0.5);
+        let sort = !q.role.law() && q.coins < 40.0 && (q.has_tag("sly") || q.has_tag("greedy") || q.nature().temper.agree < -0.5);
         if !sort || (5.0..22.5).contains(&hour) || !self.soc.trade_there(id).is_some_and(|t| matches!(t, Trade::Light | Trade::Signal | Trade::Answer | Trade::Fortune)) {
             return false;
         }
@@ -893,13 +887,12 @@ mod tests {
                 continue;
             }
             let d = q.droid.as_ref().expect("made");
-            assert!(d.berth.bearer().is_none_or(|w| s.p(w).alive() && s.p(w).adult(&s.clock)));
+            assert!(d.berth.bearer().is_none_or(|w| s.p(w).alive()));
             let what = match d.berth { Berth::Set(..) if s.trade_there(*id).is_some_and(|t| t.work()) => "work", Berth::Set(..) => "shelf", Berth::Held(_) => "held", _ if q.at == *was => "there", _ => "elsewhere" };
             *n.entry(what).or_default() += 1;
             assert!(s.towns[q.town as usize].folk.contains(id), "it is nobody's neighbour");
             for m in q.memory.iter().filter(|m| m.act == Deed::Hit && m.by != 0 && m.when > day) {
-                assert!(s.p(m.by).adult(&s.clock), "a child did that");
-            }
+                }
         }
         let moved: usize = n.iter().filter(|(k, _)| **k != "there").map(|x| x.1).sum();
         assert!(moved > ids.len() / 2 && n.len() >= 3, "{n:?}");
@@ -958,7 +951,7 @@ mod tests {
         let e = s.entry((town, 0));
         s.put_android(id, Berth::Free, e);
         let clock = s.clock;
-        let boss = s.mortals(town as usize).find(|i| *i > PLAYER && s.p(*i).adult(&clock) && s.p(*i).home.is_some()).expect("somebody");
+        let boss = s.mortals(town as usize).find(|i| *i > PLAYER && s.p(*i).home.is_some()).expect("somebody");
         s.give_android(who, boss);
         {
             let d = s.p_mut(id).droid.as_deref_mut().expect("made");
@@ -976,7 +969,7 @@ mod tests {
         let n = count(&s, &mut r);
         assert!(n["home"] > 100 && n["word"] > 60 && !n.contains_key("return"), "{n:?}");
         // it is somebody's: then papers are papers
-        let other = s.mortals(town as usize).filter(|i| *i > PLAYER && *i != boss && s.p(*i).adult(&clock)).find(|i| s.p(*i).home.is_some()).expect("somebody else");
+        let other = s.mortals(town as usize).filter(|i| *i > PLAYER && *i != boss).find(|i| s.p(*i).home.is_some()).expect("somebody else");
         s.give_android(id, other);
         s.p_mut(who).droid.as_deref_mut().expect("made").govern = 0.95;
         s.put_android(id, Berth::Free, e);

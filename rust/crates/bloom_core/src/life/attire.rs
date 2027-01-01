@@ -5,9 +5,6 @@
 //! that each people keeps for itself (`mores`), or by the language model where there is one, and comes out as nine
 //! numbers: so much shame, cold and pride, and so much wish to cover oneself, hide, hurry, ask somebody, go home, or not to
 //! care (`Sits`). Whatever they then do they do because of those numbers, and so does whoever sees them.
-//!
-//! Children have no part in any of this. They are dressed, they stay dressed, and nobody can change it: `change`,
-//! `take_coat` and every reaction ask for somebody grown on both sides.
 
 use super::estate::Place;
 use super::live::*;
@@ -135,10 +132,10 @@ const BATH: &[&str] = &["towelwrap"];
 const TRADE: &[&str] = &["chefcoat", "apronshirt", "overalls", "scrubs", "labcoat", "maiddress", "firecoat"];
 /// What the watch wears, of all nine peoples: whoever has one of these on is taken for one of them.
 const WATCH: &[&str] = &["uniform", "wardencoat", "shellcoat", "towntabard", "watchhaori", "gatecoat", "harbourcoat", "corselet"];
-/// What is exchanged when one changes. What is worn beneath is nobody's business, and stays.
-const OUTER: [Slot; 7] = [Slot::OuterTop, Slot::OuterBottom, Slot::Jacket, Slot::Hat, Slot::FeetOuter, Slot::Hands, Slot::Waist];
-/// What anybody else could ever take off somebody.
-const COATS: [Slot; 5] = [Slot::Jacket, Slot::Hat, Slot::Neck, Slot::Hands, Slot::Back];
+/// What is exchanged when one changes: all of it, down to the skin.
+const OUTER: [Slot; 10] = [Slot::OuterTop, Slot::OuterBottom, Slot::Jacket, Slot::Hat, Slot::FeetOuter, Slot::Hands, Slot::Waist, Slot::InnerTop, Slot::InnerBottom, Slot::FeetInner];
+/// What anybody else can take off somebody: anything they have on, and nothing is fixed to them.
+const COATS: [Slot; 8] = [Slot::Jacket, Slot::Hat, Slot::Neck, Slot::Hands, Slot::Back, Slot::InnerTop, Slot::InnerBottom, Slot::FeetInner];
 
 /// Look at somebody.
 pub fn worn(p: &Person) -> Worn {
@@ -196,7 +193,7 @@ pub fn worn(p: &Person) -> Worn {
 /// In the words of whoever tells it afterwards.
 pub fn in_words(w: &Worn) -> &'static str {
     match w.garb {
-        Garb::Under => "their underclothes",
+        Garb::Under => "nothing at all",
         Garb::Bath => "nothing but a towel",
         Garb::Night => "a nightshirt",
         _ if w.posing => "a uniform they have no right to",
@@ -398,11 +395,11 @@ impl Society {
     }
 
     /// Put on what one has for an occasion, and hang up what one had on. False if there is nothing to be changed, or it is
-    /// not for them to change it: children, the player, and whoever is shut in somewhere.
+    /// not for them to change it: whoever is shut in somewhere.
     pub fn change(&mut self, id: Id, to: Garb) -> bool {
         let clock = self.clock;
         let q = self.p(id);
-        if id <= PLAYER || q.made() || !q.adult(&clock) || !q.alive() || q.guise.is_some() || q.role == Role::Stock || q.plight.as_ref().is_some_and(|p| p.sure > 0.4) || q.follows == PLAYER {
+        if q.made() || !q.alive() || q.guise.is_some() || q.role == Role::Stock || q.plight.as_ref().is_some_and(|p| p.sure > 0.4) || q.follows == PLAYER {
             return false;
         }
         let whole = q.wear.items.iter().any(|g| g.slot() == Slot::OuterTop) && q.wear.exposure() < 0.45;
@@ -457,7 +454,7 @@ impl Society {
             let need: Vec<Slot> = [Slot::OuterTop, Slot::OuterBottom, Slot::FeetOuter].into_iter().filter(|s| q.wear.get(*s).is_none()).collect();
             let tag = super::folk::CULTURE_TAG[q.culture as usize % super::folk::CULTURE_TAG.len()];
             let mut r = Rng::new(q.genome.dev ^ clock.t as u64);
-            let old = if q.elder { wardrobe::elder(q.male, true, &q.family, 0.0, 0.0, &mut r) } else { wardrobe::dress(q.male, true, &[(tag, 1.0), ("poor", 0.8)], 0.12, 0.2, 0.4, &mut r) };
+            let old = if q.elder { wardrobe::elder(q.male, &q.family, 0.0, 0.0, &mut r) } else { wardrobe::dress(q.male, &[(tag, 1.0), ("poor", 0.8)], 0.12, 0.2, 0.4, &mut r) };
             for mut g in old.items.into_iter().filter(|g| need.contains(&g.slot())) {
                 g.quality = g.quality.max(3);
                 q.wear.put(g);
@@ -501,20 +498,15 @@ impl Society {
             Garb::Best => {
                 let w = [0.2, 0.45, 0.62, 0.85, 1.0][q.class() as usize % 5];
                 let tag = super::folk::CULTURE_TAG[q.culture as usize % super::folk::CULTURE_TAG.len()];
-                let o = if q.elder { wardrobe::elder(q.male, true, &q.family, 0.85, 0.2 + self.cold * 0.4, &mut r) } else { wardrobe::dress(q.male, true, &[(tag, 1.0), ("rich", 0.6), ("noble", 0.2 * w)], w, 0.86, 0.25 + self.cold * 0.4, &mut r) };
+                let o = if q.elder { wardrobe::elder(q.male, &q.family, 0.85, 0.2 + self.cold * 0.4, &mut r) } else { wardrobe::dress(q.male, &[(tag, 1.0), ("rich", 0.6), ("noble", 0.2 * w)], w, 0.86, 0.25 + self.cold * 0.4, &mut r) };
                 o.items.into_iter().filter(|g| matches!(g.slot(), Slot::OuterTop | Slot::OuterBottom | Slot::FeetOuter | Slot::Jacket)).map(|mut g| { g.quality = g.quality.min(2); g }).collect()
             }
             _ => vec![],
         }
     }
-    /// Take somebody's coat, hat, scarf, gloves or bag from them: whatever is outermost, and never more than that. From
-    /// nobody who is not grown, and from nobody who could object.
+    /// Take anything at all off somebody: whatever is outermost of what they have on, down to the skin.
     pub fn take_coat(&mut self, from: Id) -> Option<Garment> {
-        let clock = self.clock;
         let q = self.p_mut(from);
-        if !q.adult(&clock) {
-            return None;
-        }
         let s = COATS.into_iter().find(|s| q.wear.get(*s).is_some())?;
         let g = q.wear.take(s);
         q.dressed = 0;
@@ -526,7 +518,7 @@ impl Society {
         let lot = self.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?;
         let k = arch::kin(self.arch(l));
         let q = self.p(id);
-        if !q.adult(&self.clock) || self.lots.get(&l).is_some_and(|f| f.owner == id || f.staff.contains(&id)) {
+        if self.lots.get(&l).is_some_and(|f| f.owner == id || f.staff.contains(&id)) {
             return None;
         }
         let w = worn(q);
@@ -596,8 +588,8 @@ impl Stage {
         let roofed = self.roofed(a.pos);
         self.get_wet(a.id, a.touch.water, roofed, 1.2);
         a.dress.worn = worn(self.soc.p(a.id));
-        // (whatever happens to a child's clothes, it is no business of theirs or of anybody's)
-        if !self.soc.p(a.id).adult(&self.soc.clock) || self.soc.p(a.id).made() {
+        // (an android has no skin to show, and nothing to be ashamed of)
+        if self.soc.p(a.id).made() {
             a.dress.sits = Sits { cold: a.dress.sits.cold, ..Default::default() };
             a.dress.worn.undress = 0.0;
             return;
@@ -724,7 +716,7 @@ impl Stage {
     fn lender(&self, id: Id, at: Vec3, r: f32) -> Option<Id> {
         self.near(at, r)
             .filter(|s| s.id != id && s.kind == Being::Person && !s.down && !matches!(s.stance, Stance::Lie | Stance::Side))
-            .filter(|s| self.soc.p(s.id).adult(&self.soc.clock) && self.soc.p(s.id).wear.get(Slot::Jacket).is_some() && self.get(s.id).is_some_and(|l| l.react.is_none() && l.bound == Bound::Free))
+            .filter(|s|self.soc.p(s.id).wear.get(Slot::Jacket).is_some() && self.get(s.id).is_some_and(|l| l.react.is_none() && l.bound == Bound::Free))
             .map(|s| (self.would_lend(s.id, id), s.id))
             .filter(|v| v.0 > 0.0)
             .max_by(|x, y| x.0.total_cmp(&y.0))
@@ -739,7 +731,7 @@ impl Stage {
     /// A coat goes from one pair of shoulders to another.
     pub(super) fn lend_coat(&mut self, from: Id, to: Id) -> bool {
         let clock = self.soc.clock;
-        if !self.soc.p(from).adult(&clock) || !self.soc.p(to).adult(&clock) || from <= PLAYER {
+        if self.soc.p(from).role == Role::Stock || self.soc.p(to).role == Role::Stock {
             return false;
         }
         let Some(g) = self.soc.p_mut(from).wear.take(Slot::Jacket) else { return false };
@@ -769,10 +761,10 @@ impl Stage {
         true
     }
 
-    /// Has somebody a coat, or a hat, or anything else that comes off without more ado, and are they grown?
+    /// Has somebody a coat, or a hat, or anything else that comes off without more ado?
     pub(super) fn has_coat(&self, id: Id) -> bool {
         let q = self.soc.p(id);
-        q.adult(&self.soc.clock) && COATS.iter().any(|s| q.wear.get(*s).is_some())
+        COATS.iter().any(|s| q.wear.get(*s).is_some())
     }
 
     /// Ask for a loan of a coat, to somebody's face.
@@ -812,7 +804,7 @@ impl Stage {
     /// Get into something else: a few seconds with one's arms in the air.
     pub(super) fn change_into(&mut self, a: &mut Live, garb: Garb) -> bool {
         if a.act != Act::Preen {
-            if self.soc.p(a.id).garb == garb && self.soc.p(a.id).wear.exposure() < 0.45 || !self.soc.p(a.id).adult(&self.soc.clock) {
+            if self.soc.p(a.id).garb == garb && self.soc.p(a.id).wear.exposure() < 0.45 {
                 return true;
             }
             (a.act, a.tgt) = (Act::Preen, None);
@@ -879,7 +871,7 @@ impl Stage {
     pub(super) fn sees_dress(&mut self, a: &mut Live, s: &Shade) -> bool {
         let w = s.worn;
         let clock = self.soc.clock;
-        if s.id == a.id || !matches!(s.kind, Being::Person | Being::You) || !self.soc.p(a.id).adult(&clock) || !self.soc.p(s.id).adult(&clock) {
+        if s.id == a.id || !matches!(s.kind, Being::Person | Being::You) {
             return false;
         }
         let asks = if s.id == PLAYER { self.yours.asks } else { self.get(s.id).map_or(Asks::Street, |l| l.dress.asks) };
@@ -1062,10 +1054,6 @@ impl Stage {
         let was = self.yours;
         let w = worn(self.soc.p(PLAYER));
         self.yours.worn = w;
-        if !self.soc.p(PLAYER).adult(&self.soc.clock) {
-            self.yours.worn.undress = 0.0;
-            return;
-        }
         let asks = self.soc.asks(PLAYER, at);
         let (n, dear) = self.eyes_on(PLAYER, at);
         let case = self.soc.case(PLAYER, &w, asks, at, n, dear, roofed);
@@ -1108,7 +1096,7 @@ impl Stage {
     /// Changing, on the way from one thing to the next: at home, or where one took one's things off.
     pub(super) fn change_between(&mut self, a: &mut Live) {
         let q = self.soc.p(a.id);
-        if !q.adult(&self.soc.clock) || a.ride.is_some() {
+        if a.ride.is_some() {
             return;
         }
         let Some(e) = self.soc.errands[a.id as usize].clone() else { return };
@@ -1142,7 +1130,7 @@ mod tests {
     use crate::time::{DAY, HOUR};
 
     fn someone(s: &Society, k: usize) -> Id {
-        (20..s.people.len() as Id).filter(|i| { let q = s.p(*i); q.adult(&s.clock) && q.alive() && q.role != Role::Stock && q.home.is_some() && q.guise.is_none() }).nth(k).expect("somebody")
+        (20..s.people.len() as Id).filter(|i| { let q = s.p(*i);q.alive() && q.role != Role::Stock && q.home.is_some() && q.guise.is_none() }).nth(k).expect("somebody")
     }
 
     /// The network says what it was brought up to say; and that is what one would expect of people.
@@ -1190,7 +1178,6 @@ mod tests {
                 // (not every trade has clothes of its own: to the others one goes in what one wears by day)
                 assert_eq!(s.p(id).garb, if g == Garb::Work && !crate::life::folk::has_work_clothes(s.p(id)) { Garb::Day } else { g });
                 assert_eq!(w.undress > 0.35, bare, "{g:?} {w:?}");
-                assert!(s.p(id).wear.items.iter().filter(|g| matches!(g.slot(), Slot::InnerTop | Slot::InnerBottom)).count() == 2, "what is beneath stays where it is");
             }
             s.change(id, Garb::Day);
             let now: Vec<u16> = { let mut v: Vec<u16> = s.p(id).wear.items.iter().map(|g| g.def).collect(); v.sort(); v };
@@ -1209,33 +1196,33 @@ mod tests {
         let s = world(5);
         let mut r = Rng::new(3);
         let mut n = 0;
-        for i in (20..s.people.len() as Id).filter(|i| { let q = s.p(*i); q.alive() && q.adult(&s.clock) && matches!(q.culture, CROWN | METRO) && !q.role.law() }).take(700) {
+        for i in (20..s.people.len() as Id).filter(|i| { let q = s.p(*i); q.alive() && matches!(q.culture, CROWN | METRO) && !q.role.law() }).take(700) {
             let mut q = s.p(i).clone();
             let of = s.land.towns[q.town as usize].culture;
-            crate::life::folk::clothe(&mut q, of, &s.clock, 0.3, &mut r);
+            crate::life::folk::clothe(&mut q, of, 0.3, &mut r);
             assert!(!worn(&q).posing, "{}, a {}, was dealt a uniform", q.name(), q.role.title());
             n += 1;
         }
         assert!(n > 500, "only {n}");
     }
 
+    /// Everybody is dressed, and what is on them comes off like anything else and goes back on the same way.
     #[test]
-    fn children_stay_dressed() {
+    fn what_is_on_comes_off_and_goes_back() {
         let mut s = world(5);
-        let v: Vec<Id> = (2..s.people.len() as Id).filter(|i| s.p(*i).alive() && !s.p(*i).adult(&s.clock)).collect();
+        let v: Vec<Id> = (2..s.people.len() as Id).filter(|i| { let q = s.p(*i); q.alive() && !q.made() && q.role != Role::Stock && q.guise.is_none() && q.follows != PLAYER }).collect();
         assert!(v.len() > 500);
         for id in v {
-            let was = s.p(id).wear.clone();
-            for g in [Garb::Night, Garb::Bath, Garb::Best, Garb::Work, Garb::Mourning, Garb::Under, Garb::Rags, Garb::Day] {
-                assert!(!s.change(id, g));
-            }
-            assert!(s.take_coat(id).is_none() && s.turned_away(id, (0, 0)).is_none());
-            assert_eq!(was, s.p(id).wear);
-            assert!(s.p(id).wear.exposure() < 0.45 && s.p(id).wear.items.iter().all(|g| g.def().for_minors()));
-        }
-        // nor do the new things ever get near them
-        for d in ["nightshirt", "nightgown", "towelwrap", "dressinggown", "mourningcoat"] {
-            assert!(!wardrobe::DEFS[wardrobe::def(d).expect("made") as usize].for_minors());
+            let was: Vec<u16> = { let mut w: Vec<u16> = s.p(id).wear.items.iter().map(|g| g.def).collect(); w.sort(); w };
+            assert!(s.change(id, Garb::Night), "{}", s.p(id).name());
+            assert!(worn(s.p(id)).undress > 0.35, "{}", s.p(id).name());
+            s.change(id, Garb::Day);
+            let now: Vec<u16> = { let mut w: Vec<u16> = s.p(id).wear.items.iter().map(|g| g.def).collect(); w.sort(); w };
+            assert_eq!(was, now, "{}", s.p(id).name());
+            let before = s.p(id).wear.clone();
+            assert!(s.take_coat(id).is_some(), "{}", s.p(id).name());
+            assert_ne!(before, s.p(id).wear, "{}", s.p(id).name());
+            assert!(s.p(id).wear.exposure() < 0.45, "{}", s.p(id).name());
         }
     }
 
@@ -1250,7 +1237,7 @@ mod tests {
         let c = st.soc.middle(town);
         super::super::hours::tests::lay(&st, c, 4);
         // somebody who lives near, and is not made of brass
-        let id = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let q = st.soc.p(*i); !q.made() && q.adult(&st.soc.clock) && q.body.gait() > 0.9 && q.guise.is_none() }).min_by(|a, b| {
+        let id = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let q = st.soc.p(*i); !q.made() && q.body.gait() > 0.9 && q.guise.is_none() }).min_by(|a, b| {
             let d = |i: Id| st.soc.p(i).home.map_or(1e9, |h| { let e = st.soc.entry((h.town, h.lot)); ((e[0] - c[0]).hypot(e[2] - c[2]) - 45.0).abs() });
             d(*a).total_cmp(&d(*b))
         }).expect("somebody");
@@ -1261,7 +1248,7 @@ mod tests {
         let t = st.soc.clock.t;
         st.soc.set(id, Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: t, arrive: t, until: t + 40.0, from: at.into(), to: at.into(), why: String::new(), haste: false, task: 0 });
         // (and there is somebody there to see it)
-        let some: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| *i != id && { let q = st.soc.p(*i); !q.made() && q.adult(&st.soc.clock) && q.body.gait() > 0.9 && !q.role.law() && !st.soc.live.contains(i) }).take(5).collect();
+        let some: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| *i != id && { let q = st.soc.p(*i); !q.made() && q.body.gait() > 0.9 && !q.role.law() && !st.soc.live.contains(i) }).take(5).collect();
         for (k, o) in some.into_iter().enumerate() {
             let to: [f32; 3] = (at + Vec3::new(4.0 + k as f32 * 1.5, 0.0, 3.0 - k as f32 * 1.6)).into();
             st.soc.set(o, Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: t, arrive: t, until: t + 25.0, from: to, to, why: String::new(), haste: false, task: 0 });
@@ -1307,7 +1294,7 @@ mod tests {
         let town = (0..st.soc.towns.len() as u16).filter(|t| st.soc.land.history.places[*t as usize].culture == GRAU && st.soc.towns[*t as usize].folk.len() > 38).min_by(|a, b| { let w = |t: &u16| st.soc.land.towns[*t as usize].wealth; w(a).total_cmp(&w(b)) }).expect("a village");
         let c = st.soc.middle(town);
         super::super::hours::tests::lay(&st, c, 3);
-        let v: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.guise.is_none() && q.body.gait() > 0.9 }).take(61).collect();
+        let v: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let q = st.soc.p(*i);q.guise.is_none() && q.body.gait() > 0.9 }).take(61).collect();
         for i in &v {
             st.embody(*i);
         }
@@ -1384,7 +1371,7 @@ mod tests {
     fn every_watch_in_its_own() {
         let mut s = world(5);
         let clock = s.clock;
-        let v: Vec<Id> = (2..s.people.len() as Id).filter(|i| s.p(*i).alive() && !s.p(*i).made() && s.p(*i).adult(&clock) && s.p(*i).role != Role::Stock && s.p(*i).guise.is_none()).collect();
+        let v: Vec<Id> = (2..s.people.len() as Id).filter(|i| s.p(*i).alive() && !s.p(*i).made() &&s.p(*i).role != Role::Stock && s.p(*i).guise.is_none()).collect();
         let tag = |g: &Garment| g.def().tags.iter().find_map(|t| t.strip_prefix("watch").and_then(|k| k.parse::<u8>().ok()).map(|_| g.def().tags.iter().filter_map(|t| t.strip_prefix("watch").and_then(|k| k.parse::<u8>().ok())).collect::<Vec<_>>()));
         let mut seen: std::collections::BTreeMap<u8, std::collections::BTreeSet<(&str, &str)>> = Default::default();
         let (mut watch, mut fire, mut old) = (0, 0, 0);

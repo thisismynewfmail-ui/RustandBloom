@@ -385,7 +385,6 @@ impl Stage {
         let t = self.soc.p(a.id).tie(f.by).copied().unwrap_or(Tie::new(f.by, 0.0));
         let ph = self.soc.p_mut(a.id).pheno();
         let shy = 0.4 + 0.25 * ph.temper.neuro;
-        let grown = self.soc.p(a.id).adult(&self.soc.clock);
         match f.kind {
             Feel::Bump => {
                 if f.force > 2.6 {
@@ -407,7 +406,7 @@ impl Stage {
             Feel::Pat => {
                 if t.like > 0.25 {
                     a.feel("joy", 0.25);
-                    if t.love > 0.3 && grown {
+                    if t.love > 0.3 {
                         a.feel("love", 0.3);
                     }
                 } else {
@@ -437,7 +436,7 @@ impl Stage {
         if !q.elder || s.kind != Being::You || a.chat.is_some() || a.busy_with_you || q.tie(s.id).is_some_and(|t| t.known >= 0.05) {
             return false;
         }
-        let (town, grown, d) = (q.town, q.adult(&self.soc.clock), (s.pos - a.pos).length());
+        let (town, d) = (q.town, (s.pos - a.pos).length());
         // (the city is what nobody has ever come to. Whoever runs into one of them in the wood has not come to it)
         let c = &self.soc.land.history.places[town as usize];
         if (s.pos.x - c.x as f32).hypot(s.pos.z - c.z as f32) > self.soc.land.towns[town as usize].radius + 4.0 {
@@ -445,7 +444,7 @@ impl Stage {
         }
         if d >= 9.0 {
             // from across the street one looks; and one of them comes over
-            if grown && !a.anchored && self.soc.towns[town as usize].first.is_none() && !a.plan.iter().take(2).any(|p| p.firm()) && a.react.is_none() {
+            if !a.anchored && self.soc.towns[town as usize].first.is_none() && !a.plan.iter().take(2).any(|p| p.firm()) && a.react.is_none() {
                 a.focus = Focus { at: s.eye, who: s.id, pull: 1.2, until: self.time + 3.0 };
                 if !matches!(a.plan.front(), Some(Step::Go { to, .. }) if (*to - s.pos).length() < 6.0) {
                     a.plan.push_front(Step::Go { to: s.pos, ok: 3.0, pace: Pace::Walk });
@@ -476,7 +475,6 @@ impl Stage {
         let now = self.soc.clock.t;
         let me = self.soc.p_mut(a.id).pheno();
         let q = self.soc.p(a.id);
-        let grown = q.adult(&self.soc.clock);
         let role = q.role;
         let t = q.tie(s.id).copied();
         let like = t.map_or(0.0, |t| t.like);
@@ -498,7 +496,7 @@ impl Stage {
                 self.utter(a, 0, &Topic::Alarm);
                 // heard by whoever is near; for the rest there is the bell
                 let m = Memory { when: now, act: Deed::Machine, by: 0, to: 0, place: self.soc.p(a.id).town, feel: -1.0, sure: 1.0, from: 0, note: String::new() };
-                if grown && (brave > 0.05 || role.law()) {
+                if brave > 0.05 || role.law() {
                     self.soc.cry_danger(a.id, &m, s.pos.into());
                 }
                 a.react = if brave > 0.7 && role.armed() { React::Fight { foe: s.id, t: 0.0 } } else { React::Flee { from: s.pos, t: 14.0 } };
@@ -510,7 +508,7 @@ impl Stage {
             }
             _ => {}
         }
-        if self.soc.storming && !s.down && self.meet_raider(a, s, brave, grown) {
+        if self.soc.storming && !s.down && self.meet_raider(a, s, brave) {
             return;
         }
         if s.head {
@@ -527,7 +525,7 @@ impl Stage {
                 a.feel("grief", 0.8);
             }
             self.utter(a, 0, &Topic::Shock);
-            a.react = if !dead && me.temper.empathy > -0.4 && grown { React::Help { who: s.id, t: 0.0 } } else { React::Gawk { at: s.pos, who: s.id, t: 3.5 } };
+            a.react = if !dead && me.temper.empathy > -0.4 { React::Help { who: s.id, t: 0.0 } } else { React::Gawk { at: s.pos, who: s.id, t: 3.5 } };
             return;
         }
         // somebody being led about by the neck
@@ -581,7 +579,7 @@ impl Stage {
             a.react = if brave > -0.1 { React::Gawk { at: s.pos, who: s.id, t: 4.0 } } else { React::Flee { from: s.pos, t: 5.0 } };
             return;
         }
-        if (s.blood > 0.03 || s.hurt > 0.45) && grown && me.temper.empathy > -0.2 && !busy && like > -0.4 {
+        if (s.blood > 0.03 || s.hurt > 0.45) && me.temper.empathy > -0.2 && !busy && like > -0.4 {
             self.utter(a, s.id, &Topic::Blood);
             if a.rng.chance(0.5 + like * 0.4) || matches!(role, Role::Medic | Role::Nurse) {
                 a.react = React::Help { who: s.id, t: 0.0 };
@@ -625,7 +623,7 @@ impl Stage {
 
     /// Strangers with their hands in the tills, as whoever lives there sees them, and as they see whoever lives there.
     /// True if there is nothing else to be thought about.
-    fn meet_raider(&mut self, a: &mut Live, s: &Shade, brave: f32, grown: bool) -> bool {
+    fn meet_raider(&mut self, a: &mut Live, s: &Shade, brave: f32) -> bool {
         let (mine, theirs) = (self.soc.raider(a.id), self.soc.raider(s.id));
         let d = (s.pos - a.pos).length();
         let whole = self.soc.p(a.id).body.plight() < 0.35;
@@ -639,14 +637,12 @@ impl Stage {
             a.feel(if law { "anger" } else { "fear" }, 0.6);
             self.utter(a, 0, &Topic::Raiders);
             // the watch, and whoever has it in them, go for the nearest; everybody else goes the other way
-            a.react = if grown && whole && (law || brave > 0.75) { React::Fight { foe: s.id, t: 0.0 } } else { React::Flee { from: s.pos, t: 12.0 } };
+            a.react = if whole && (law || brave > 0.75) { React::Fight { foe: s.id, t: 0.0 } } else { React::Flee { from: s.pos, t: 12.0 } };
             return true;
         }
         if mine.is_some() {
-            // (nobody lifts a hand against a child, and one's own are one's own)
-            let small = !self.soc.p(s.id).adult(&self.soc.clock);
             let threat = s.foe == a.id || s.drawn && d < 9.0 || self.soc.p(s.id).role.law() && d < 11.0;
-            if theirs.is_none() && !small && threat {
+            if theirs.is_none() && threat {
                 a.react = if whole { React::Fight { foe: s.id, t: 0.0 } } else { React::Flee { from: s.pos, t: 10.0 } };
             }
             return true;
@@ -873,7 +869,6 @@ impl Stage {
     /// How it ends depends on how it went.
     fn parting(&mut self, a: &mut Live, with: Id, secs: f32) {
         let m = self.soc.meet(a.id, with, (secs * self.soc.pace / 60.0 * 2.0).max(0.2));
-        let grown = self.soc.p(a.id).adult(&self.soc.clock) && self.soc.p(with).adult(&self.soc.clock);
         let near = self.shade(with).map(|s| s.pos);
         if m.quarrel {
             a.feel("anger", 0.5);
@@ -881,10 +876,10 @@ impl Stage {
             self.utter(a, with, &Topic::Insult);
             self.mail.push((with, Msg::Say { from: a.id, topic: Topic::Insult, secs: 0.0 }));
             let hot = self.soc.p_mut(a.id).pheno().temper.aggro + a.heat.anger > 1.2;
-            if hot && grown {
+            if hot {
                 a.react = React::Fight { foe: with, t: 0.0 };
             }
-        } else if (m.engaged || m.kiss) && grown {
+        } else if m.engaged || m.kiss {
             a.feel("love", 0.6);
             a.feel("joy", 0.5);
             a.plan.push_front(Step::Do { act: Act::Hug, secs: 3.0, at: near.map(|p| p + Vec3::Y * 1.1) });

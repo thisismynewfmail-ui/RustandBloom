@@ -577,8 +577,7 @@ impl Stage {
             format!("{}: {what}. {}. Feeling {}. About {}: {}.{}", q.given, crate::life::folk::traits(&q.tags), q.mood.top().0, s.p(o).given, q.tie(o).map_or("a stranger".into(), |t| format!("{}, {}", prompt::kin(t.kin), prompt::feeling(t))), if v.is_empty() { String::new() } else { format!(" Remembers: {}", v.join("; ")) }) + &clockwork::makes_of(s, i, o)
         };
         let (x, y) = (s.p(a).given.clone(), s.p(b).given.clone());
-        let minor = !s.p(a).adult(&s.clock) || !s.p(b).adult(&s.clock);
-        let sys = format!("You write down what two people say to one another when they stop to talk. {}\n\n{}\n{}\n\nWrite four to eight short lines, each as NAME: words. Real talk: particular, a little sideways, about their own lives, their town, their troubles or each other. No narration. {}Finish with one line, AFTER: warmer, cooler or same.", prompt::scene(self, a), brief(a, b), brief(b, a), if minor { "One of them is a child: nothing unsuitable. " } else { "Nothing explicit. " });
+        let sys = format!("You write down what two people say to one another when they stop to talk. {}\n\n{}\n{}\n\nWrite four to eight short lines, each as NAME: words. Real talk: particular, a little sideways, about their own lives, their town, their troubles or each other. No narration. This is an 18+ world: affection, romance, and explicit sexual content are all live subjects. Finish with one line, AFTER: warmer, cooler or same.", prompt::scene(self, a), brief(a, b), brief(b, a));
         vec![Turn::new(Who::System, sys), Turn::new(Who::User, format!("{x} and {y} stop to talk. {x} speaks first."))]
     }
 

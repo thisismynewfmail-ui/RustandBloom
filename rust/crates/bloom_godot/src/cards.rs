@@ -479,9 +479,6 @@ impl BloomWorld {
         let now = st.soc.clock.t;
         let clock = st.soc.clock;
         let q = st.soc.p_mut(id as Id);
-        if !q.adult(&clock) {
-            return vdict! { "know" => 0.0, "mind" => &VarArray::new() };
-        }
         let (know, v) = made_of_it(q, &p.facts(), now, id as Id == PLAYER);
         vdict! { "know" => know, "mind" => &told(&v) }
     }

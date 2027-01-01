@@ -56,7 +56,7 @@ impl Society {
     /// Whom she can be asked for: whoever gave her up first, and then whoever she has met, those she knows best before the others. Nobody who is not grown is ever looked for.
     pub fn could_be_looked_for(&self, no: u32) -> Vec<Id> {
         let Some(w) = self.page(no).filter(|w| w.who != 0) else { return vec![] };
-        let ok = |i: Id| i != w.who && i != PLAYER && self.people.get(i as usize).is_some_and(|q| q.alive()) && !self.too_young(i);
+        let ok = |i: Id| i != w.who && i != PLAYER && self.people.get(i as usize).is_some_and(|q| q.alive());
         let mut v: Vec<(f32, Id)> = self.p(w.who).ties.iter().filter(|t| t.known > 0.05 && ok(t.who) && t.who != w.by).map(|t| (t.known, t.who)).collect();
         v.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         (w.by != 0 && ok(w.by)).then_some(w.by).into_iter().chain(v.into_iter().take(12).map(|q| q.1)).collect()
@@ -160,9 +160,6 @@ impl Stage {
         if !matches!(id, HAND_LANTERN | BROLLY | LODESTAR | VALUER | STITCH | LATCHKEY) {
             return None;
         }
-        if self.soc.too_young(PLAYER) {
-            return Some(Used::says(NOT_FOR_YOU));
-        }
         let grade = 6 - q.clamp(1, 5);
         let w = wares::of_item(id)?;
         Some(match id {
@@ -216,9 +213,6 @@ impl Stage {
         let Some(her) = self.soc.soul_of(no).filter(|w| self.soc.p(*w).wakeful()) else { return Used::says("It does not look anywhere.") };
         if let Aim::Person { id, .. } = a {
             // (that one, from now on: if she has ever met them)
-            if self.soc.too_young(*id) {
-                return Used::says("She shuts her eye.");
-            }
             let known = self.soc.p(her).tie(*id).is_some_and(|t| t.known > 0.0) || self.soc.page(no).is_some_and(|w| w.by == *id);
             let name = self.soc.p(*id).given.clone();
             if !known {
@@ -345,7 +339,7 @@ impl Stage {
         let k = w.ware();
         let own = if w.of != 0 { self.soc.p(w.of).given.clone() } else { w.plate.clone() };
         // ---- who is in, and whether they can see the step
-        let home = |s: &Stage, id: Id| { let q = s.soc.p(id); q.alive() && !s.soc.too_young(id) && q.home.is_some_and(|h| (h.town, h.lot) == l) };
+        let home = |s: &Stage, id: Id| { let q = s.soc.p(id); q.alive() &&q.home.is_some_and(|h| (h.town, h.lot) == l) };
         let v: Vec<(Id, Vec3, bool)> = self.live.iter().flatten().filter(|a| (a.pos - at).length() < 18.0 && home(self, a.id)).map(|a| (a.id, a.pos, a.seen.iter().any(|s| s.id == PLAYER && s.sure > 0.4 && s.t < 2.5))).collect();
         let Some((id, pos, sees)) = v.iter().find(|q| q.2).or(v.first()).copied() else { return };
         if !self.unsaid.told(id, self.time, 40.0) { return }
@@ -434,7 +428,7 @@ impl Stage {
         }
         let q = self.soc.p(a.id);
         let has = |id: u16| q.bag.iter().find(|s| s.id == id && s.wrought != 0).map(|s| s.wrought);
-        if !held && OURS.iter().all(|i| has(*i).is_none()) || self.soc.too_young(a.id) {
+        if !held && OURS.iter().all(|i| has(*i).is_none()) {
             return;
         }
         let busy = a.act != Act::None || a.react.urgent() || a.anchored || a.drawn;
@@ -512,7 +506,7 @@ impl Stage {
         if set == 0 || will < UNWILLING { return }
         // ---- who is there that does not want to be seen
         let look = self.you.look;
-        let found = self.live.iter().flatten().filter(|a| a.id != PLAYER && self.soc.p(a.id).alive() && !self.soc.too_young(a.id)).filter_map(|a| {
+        let found = self.live.iter().flatten().filter(|a| a.id != PLAYER && self.soc.p(a.id).alive()).filter_map(|a| {
             let to = a.pos - here;
             let d = to.length();
             let behind = to.dot(look) < 0.0;
@@ -581,7 +575,7 @@ impl Stage {
             if worst.is_none_or(|w| (kind, -d) > (w.2, -w.0)) { worst = Some((d, a.id, kind)) }
         }
         let Some((_, who, kind)) = worst else { return };
-        if self.soc.too_young(who) || !self.unsaid.told(who, self.time, if kind == 3 { 12.0 } else { 90.0 }) { return }
+        if !self.unsaid.told(who, self.time, if kind == 3 { 12.0 } else { 90.0 }) { return }
         // ---- whom she is fond of she does not give away; and whoever she does not care for hears of it late
         let fond = self.soc.p(her).tie(who).is_some_and(|t| t.like > 0.45);
         let coat = self.soc.p(who).wear.items.iter().find(|g| g.def().tags.contains(&"coat")).map(|g| g.def().name);

@@ -392,7 +392,7 @@ fn look_at_the_towns() {
     use crate::civ::town::*;
     use crate::world::props::kind;
     let s = crate::life::society::tests::world(5);
-    let adults = |t: u16| s.people.iter().filter(|p| p.alive() && !p.made() && p.town == t && p.adult(&s.clock)).count();
+    let adults = |t: u16| s.people.iter().filter(|p| p.alive() && !p.made() && p.town == t).count();
     for (i, t) in s.land.towns.iter().enumerate() {
         let k = |n: &str| t.kit.iter().filter(|q| Some(q.0) == kind(n)).count();
         let slant = t.streets.iter().filter(|s| (s.a[0] - s.b[0]).abs() > 0.5 && (s.a[1] - s.b[1]).abs() > 0.5).count();
@@ -465,7 +465,7 @@ fn people_own_carts_and_go_about_in_them() {
     println!("{n} of them: {}; {} with an owner, {} trips under way", Make::ALL.iter().map(|m| format!("{} {}", of(*m), m.spec().name)).collect::<Vec<_>>().join(", "), s.fleet.all.values().filter(|v| v.owner != 0).count(), s.fleet.trips.len());
     assert!(of(Make::Bicycle) > 60 && of(Make::HandCart) > 60 && of(Make::Wain) > 20 && of(Make::Coach) > 2);
     for v in s.fleet.all.values() {
-        assert!(v.owner == 0 || v.make == Make::Bicycle || s.p(v.owner).adult(&s.clock), "a child owns a {}", v.title());
+        assert!(v.owner == 0 || v.make == Make::Bicycle, "{}", v.title());
     }
     // no two of them in one place
     let mut at: Vec<(Vec3, Vid)> = s.fleet.all.values().map(|v| (v.pos, v.id)).collect();

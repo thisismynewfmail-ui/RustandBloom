@@ -957,9 +957,6 @@ impl Stage {
                 Then::Say(self.answer(q))
             }
             Verb::Smoke => {
-                if !self.soc.p(PLAYER).adult(&self.soc.clock) {
-                    return say("Not yet, for a few years.");
-                }
                 self.enjoy(q);
                 self.start(q, 14.0);
                 self.hear("match", at, 0.4);
@@ -1906,7 +1903,7 @@ pub mod tests {
         assert_eq!(st.whose(&q), owner);
         assert_eq!(st.verbs(&aim(&q)), [Verb::Drink, Verb::Steal]);
         // somebody is looking
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && *i != owner).expect("somebody");
+        let id = (20..4000).find(|i|st.soc.p(*i).alive() && !st.soc.p(*i).made() && *i != owner).expect("somebody");
         let mut a = super::super::live::Live::new(id, at + Vec3::X * 2.0, 0.0, 1.6, 3);
         a.seen.push(super::super::live::Seen { id: PLAYER, at, sure: 1.0, clear: 1.0, t: 0.0 });
         st.live.push(Some(Box::new(a)));

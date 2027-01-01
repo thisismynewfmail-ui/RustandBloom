@@ -483,7 +483,7 @@ pub fn clothe(p: &mut Person, of: u8, cold: f32, r: &mut Rng) {
     let male = p.male || d.model().build.square;
     match d.class() {
         _ if coat => {
-            let mut o = wardrobe::dress(male, true, &folk::style_tags(p, w, true, false), w, 0.35, cold * 0.3, r);
+            let mut o = wardrobe::dress(male, &folk::style_tags(p, w, false), w, 0.35, cold * 0.3, r);
             o.items.retain(|g| !under(g) && !g.def().private());
             for g in folk::work_clothes(p, of, cold, r) {
                 o.put(g);
@@ -494,7 +494,7 @@ pub fn clothe(p: &mut Person, of: u8, cold: f32, r: &mut Rng) {
         // (half of them go about as they came out of the crate, and nobody has ever thought anything of it)
         Class::Basic if !r.chance(0.55) => {}
         _ => {
-            let mut o = wardrobe::dress(male, true, &folk::style_tags(p, w, true, !off_duty), w, 0.35, cold * 0.3, r);
+            let mut o = wardrobe::dress(male, &folk::style_tags(p, w, !off_duty), w, 0.35, cold * 0.3, r);
             o.items.retain(|g| !under(g) && !g.def().private());
             if d.class() == Class::Basic {
                 // an apron, a cap, a waistcoat; hardly ever the whole of it
@@ -646,7 +646,7 @@ fn settle(land: &Land, ti: usize, folk: &[Id], all: &mut Vec<Person>, lots: &mut
         let p = &all[*i as usize];
         let Some(h) = p.home.filter(|h| h.town == town && (h.lot as usize) < t.lots.len()) else { continue };
         let l = &t.lots[h.lot as usize];
-        if !p.adult(clock) || l.arch().cat != Cat::Home || !land.stands((town, h.lot)) {
+        if l.arch().cat != Cat::Home || !land.stands((town, h.lot)) {
             continue;
         }
         let unit = l.spots.get(h.spot as usize).map_or(0, |s| if s.unit >= 64 { s.unit } else { 0 });
@@ -823,10 +823,9 @@ fn acquaint(id: Id, key: Place, folk: &[Id], all: &mut [Person], lots: &Lots, cl
     let warm = small(all[id as usize].droid.as_ref().expect("it was made").class());
     for (o, kin, known) in v {
         let them = all[o as usize].pheno();
-        let young = !all[o as usize].adult(clock);
         let last = clock.t - r.range(0.02, 2.0) as f64 * DAY;
-        let like = (0.10 + 0.45 * (me.temper.bond - 0.35) + 0.25 * (me.temper.agree - 0.5) + 0.2 * (them.temper.agree - 0.5) + if young { 0.15 } else { 0.0 } + r.normal(0.0, 0.14)).clamp(-0.8, 0.95);
-        let back = (0.06 + warm + 0.4 * (them.temper.empathy - 0.5) - 0.2 * (them.temper.aggro - 0.5) + if young { 0.22 } else { 0.0 } + r.normal(0.0, 0.18)).clamp(-0.8, 0.95);
+        let like = (0.10 + 0.45 * (me.temper.bond - 0.35) + 0.25 * (me.temper.agree - 0.5) + 0.2 * (them.temper.agree - 0.5) + r.normal(0.0, 0.14)).clamp(-0.8, 0.95);
+        let back = (0.06 + warm + 0.4 * (them.temper.empathy - 0.5) - 0.2 * (them.temper.aggro - 0.5) + r.normal(0.0, 0.18)).clamp(-0.8, 0.95);
         let fear = if kin == Kin::Boss { (0.25 * me.temper.neuro - 0.3 * back.max(-0.4)).clamp(0.0, 0.5) } else { 0.0 };
         for (a, b, like, kin, fear) in [(id, o, like, kin, fear), (o, id, back, if kin == Kin::Boss { Kin::None } else { kin }, 0.0)] {
             let kin = if kin == Kin::None { if like > 0.45 { Kin::Friend } else if like < -0.4 { Kin::Rival } else { Kin::None } } else { kin };
@@ -1132,7 +1131,7 @@ impl Society {
     fn heir_of(&self, id: Id) -> Id {
         let q = self.p(id);
         let v: Vec<Id> = std::iter::once(q.partner).chain(q.children.iter().copied()).filter(|h| *h != 0 && self.p(*h).alive() && !self.p(*h).made()).collect();
-        v.iter().copied().find(|h| self.p(*h).adult(&self.clock)).unwrap_or(0)
+        v.iter().copied().next().unwrap_or(0)
     }
     /// The place that keeps what is the town's: the town hall, or the next best thing.
     pub(super) fn keeper(&self, town: u16) -> Option<Place> {
@@ -1969,11 +1968,11 @@ pub mod tests {
             let id = one(&mut s, c);
             let clock = s.clock;
             let p = s.p(id);
-            assert!(p.born == clock.t && p.adult(&clock) && p.age(&clock) == droid::GROWN && p.role != Role::Child);
+            assert!(p.born == clock.t && p.age(&clock) == droid::GROWN && p.role != Role::Child);
             assert!(!["child", "boy", "girl", "man", "woman"].contains(&p.stranger(&clock)) && p.bare() == 0.0);
             assert!(p.droid.as_ref().is_some_and(|d| d.whole() && d.head.grade == 5 && d.on && d.charge > 0.9));
             s.set_age(id, 9.0);
-            assert!(s.p(id).adult(&s.clock) && s.p(id).born == clock.t);
+            assert!(s.p(id).born == clock.t);
         }
         in_order(&s);
     }
@@ -2001,7 +2000,7 @@ pub mod tests {
                 let b = &p.body;
                 assert!(b.blood == 1.0 && b.wounds.is_empty() && b.ill == 0.0 && b.illness.is_empty() && b.drunk == 0.0 && b.toxin == 0.0 && b.air == 1.0, "{}: {b:?}", p.name());
                 assert!([p.need.food, p.need.water, p.need.sleep, p.need.relief] == [1.0; 4] && p.need.wash == 0.9, "{}: {:?}", p.name(), p.need);
-                assert!(p.partner == 0 && p.expecting.is_none() && p.children.is_empty() && p.ties.iter().all(|t| t.love == 0.0) && p.adult(&s.clock));
+                assert!(p.partner == 0 && p.expecting.is_none() && p.children.is_empty() && p.ties.iter().all(|t| t.love == 0.0));
                 assert!(p.need.list().iter().all(|v| v.is_finite()) && p.droid.as_ref().is_some_and(|d| d.charge.is_finite() && d.away.is_finite() && d.dread.is_finite()));
                 if let Some(e) = &s.errands[*i as usize] {
                     assert!(!flesh.contains(&e.goal), "{} means to {}", p.name(), e.goal.text());
@@ -2126,7 +2125,7 @@ pub mod tests {
         let town = s.p(id).town;
         in_order(&s);
         assert!(s.purse_of(id, None) == Some(id) && !s.p(id).tireless());
-        let who: Vec<Id> = s.mortals(town as usize).filter(|i| { let p = s.p(*i); p.adult(&s.clock) && p.home.is_some() && p.partner > PLAYER && p.role != Role::Stock }).take(2).collect();
+        let who: Vec<Id> = s.mortals(town as usize).filter(|i| { let p = s.p(*i); p.home.is_some() && p.partner > PLAYER && p.role != Role::Stock }).take(2).collect();
         let (a, b) = (who[0], who[1]);
         s.give_android(id, a);
         in_order(&s);
@@ -2174,7 +2173,7 @@ pub mod tests {
     fn what_becomes_of_it() {
         let mut s = world(5);
         let town = { let id = one(&mut s, Class::Nandroid); s.p(id).town as usize };
-        let grown = |s: &Society, i: Id| s.p(i).adult(&s.clock) && s.p(i).role != Role::Stock && s.p(i).home.is_some();
+        let grown = |s: &Society, i: Id| s.p(i).role != Role::Stock && s.p(i).home.is_some();
         let wed = s.mortals(town).find(|i| grown(&s, *i) && s.p(*i).partner > PLAYER && s.p(s.p(*i).partner).alive()).expect("a married person");
         let alone = s.mortals(town).find(|i| grown(&s, *i) && s.p(*i).partner == 0 && s.p(*i).children.is_empty()).expect("a single person");
         for (who, heir) in [(wed, s.p(wed).partner), (alone, 0)] {
@@ -2225,7 +2224,7 @@ pub mod tests {
         assert!((st.get(id).expect("in sight").pos - shelf).length() < 1e-3);
         st.dismiss(id);
         // ---- in somebody's bag, it is wherever they are, and nobody can see it
-        let who = (20..9000).find(|i| st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).adult(&st.soc.clock)).expect("somebody");
+        let who = (20..9000).find(|i| st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("somebody");
         st.put_android(id, Berth::Bagged(who), shelf);
         assert_eq!(st.soc.whereabouts(id), st.soc.whereabouts(who));
         st.embody(id);
@@ -2323,7 +2322,7 @@ pub mod tests {
         s.people[1].died = None;
         let id = one(s, Class::Nandroid);
         let town = s.p(id).town;
-        let who = s.mortals(town as usize).find(|i| s.p(*i).adult(&s.clock) && s.p(*i).home.is_some() && s.p(*i).role != Role::Stock).expect("somebody");
+        let who = s.mortals(town as usize).find(|i| s.p(*i).home.is_some() && s.p(*i).role != Role::Stock).expect("somebody");
         s.give_android(id, who);
         let yours = one(s, Class::Basic);
         s.give_android(yours, PLAYER);

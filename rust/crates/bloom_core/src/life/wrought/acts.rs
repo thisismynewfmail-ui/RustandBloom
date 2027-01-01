@@ -191,7 +191,7 @@ impl Stage {
     /// Whose she is, if that is not whoever has her, and they are somebody who can still be called.
     fn taken_from(&self, who: Id, by: Id) -> Option<Id> {
         let own = self.soc.p(who).droid.as_deref().map_or(0, |d| d.owner);
-        (own != 0 && by != 0 && own != by && own != who && self.soc.people.get(own as usize).is_some_and(|q| q.alive()) && !self.soc.too_young(own)).then_some(own)
+        (own != 0 && by != 0 && own != by && own != who && self.soc.people.get(own as usize).is_some_and(|q| q.alive())).then_some(own)
     }
     fn how_they_have_it(&self, no: u32, by: Id) -> Kept {
         if by == 0 { return Kept::Lying }
@@ -231,7 +231,7 @@ impl Stage {
         if why.is_none() && matches!(is, Kept::Hand | Kept::Worn) {
             let her = self.soc.p(who);
             let old = self.live.iter().flatten().filter(|a| a.id != by && (a.pos - at).length() < 9.0).find(|a| her.tie(a.id).is_some_and(|t| t.known > 0.45)).map(|a| a.id);
-            why = old.filter(|i| !self.soc.too_young(*i) && self.unsaid.told(*i ^ 0x4B1D_0000, self.time, 900.0)).map(|i| (Cue::Kin, i));
+            why = old.filter(|i|self.unsaid.told(*i ^ 0x4B1D_0000, self.time, 900.0)).map(|i| (Cue::Kin, i));
         }
         if let Some((c, to)) = why { self.unsaid.due.entry(no).or_insert((Some(c), to, now + 15.0)); }
     }
@@ -280,7 +280,7 @@ impl Stage {
             .filter_map(|w| Some((w.no, if w.who != 0 { w.who } else { w.of }, w.by, w.last.1, self.where_is_it(w.no)?.0))).collect();
         for (no, her, signed, by, at) in held {
             let v: Vec<Id> = self.live.iter().flatten().filter(|a| a.id != by && a.id != her && a.react.is_none() && !a.busy_with_you && a.chat.is_none() && a.say.is_none() && !a.anchored && (a.pos - at).length() < 7.5)
-                .filter(|a| a.seen.iter().any(|s| s.id == by && s.sure > 0.4 && s.t < 2.5) && !self.soc.too_young(a.id))
+                .filter(|a| a.seen.iter().any(|s| s.id == by && s.sure > 0.4 && s.t < 2.5))
                 .filter(|a| a.id == signed || self.soc.p(a.id).tie(her).is_some_and(|t| t.known > 0.45) || self.soc.of_its_house(a.id, her)).map(|a| a.id).collect();
             let Some(id) = v.into_iter().find(|i| self.unsaid.told(i ^ 0x2C17_0000 ^ no << 8, self.time, 900.0)) else { continue };
             let p = whereis::chance(self.soc.seed, no, self.soc.clock.t, id as i64);
@@ -440,7 +440,7 @@ impl Stage {
     }
     /// Has the player an umbrella open over them?
     pub fn under_a_brolly(&self) -> bool {
-        self.brolly_in_hand().is_some_and(|b| b.1) && !self.soc.too_young(PLAYER)
+        self.brolly_in_hand().is_some_and(|b| b.1)
     }
     /// How much there is left to be afraid of in the dark for whoever has a light in their hand with somebody in it: 1, without.
     pub(in crate::life) fn not_alone_in_the_dark(&self, town: bool) -> f32 {

@@ -351,7 +351,7 @@ fn draft(o: &VarDictionary, clock: &Clock, town: u16) -> (Person, Rng) {
     p.muscle = 0.2 + 0.5 * ph.muscle;
     p.skills = [0.08; 16];
     let of = p.culture;
-    folk::clothe(&mut p, of, clock, 0.35, &mut r);
+    folk::clothe(&mut p, of, 0.35, &mut r);
     (p, r)
 }
 
@@ -686,7 +686,7 @@ impl BloomWorld {
         let knows: VarArray = Class::ALL.iter().filter(|c| c.flies() || c.base().harm == How::Shock).map(|c| vdict! { "id" => id_of(*c) as i64, "name" => c.name(), "v" => p.know(&Piece::plain(*c).facts()) }.to_variant()).collect();
         let arm = st.get(id).and_then(|a| a.wield.piece).map_or(0, |p| crate::cards::note(&p));
         let mut out = vdict! {
-            "id" => id as i64, "name" => p.name().as_str(), "given" => p.given.as_str(), "male" => p.male, "age" => p.age(clock), "adult" => p.adult(clock), "alive" => p.alive(), "cause" => p.cause.as_str(),
+            "id" => id as i64, "name" => p.name().as_str(), "given" => p.given.as_str(), "male" => p.male, "age" => p.age(clock),"alive" => p.alive(), "cause" => p.cause.as_str(),
             "role" => p.role.title(), "culture" => p.culture as i64, "town" => s.land.history.places[p.town as usize].name.as_str(), "coins" => p.coins, "class" => p.class() as i64,
             "status" => s.status(id).as_str(), "story" => story.as_str(), "dream" => p.dream.as_str(), "tags" => &tags, "hurts" => &hurts,
             "blood" => p.body.blood, "pain" => p.body.pain, "wits" => p.body.wits, "wind" => p.body.wind, "heat" => p.body.heat, "drunk" => p.body.drunk, "ill" => p.body.ill, "toxin" => p.body.toxin,
@@ -842,10 +842,10 @@ impl BloomWorld {
                 st.uncollar(w.who);
             }
             // someone dear if there is anyone, else whoever is closest
-            let dear = st.soc.p(PLAYER).ties.iter().filter(|t| t.like + t.love > 0.2).map(|t| t.who).filter(|i| !st.kept(*i)).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && !p.made() && p.role != Role::Stock }).max_by(|a, b| { let v = |i: &Id| st.soc.p(PLAYER).tie(*i).map_or(0.0, |t| t.like + t.love); v(a).total_cmp(&v(b)) });
+            let dear = st.soc.p(PLAYER).ties.iter().filter(|t| t.like + t.love > 0.2).map(|t| t.who).filter(|i| !st.kept(*i)).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock }).max_by(|a, b| { let v = |i: &Id| st.soc.p(PLAYER).tie(*i).map_or(0.0, |t| t.like + t.love); v(a).total_cmp(&v(b)) });
             let id = dear.or_else(|| {
                 let d = |i: &Id| { let w = st.soc.whereabouts(*i); (w[0] - at.x).hypot(w[2] - at.z) };
-                st.soc.mortals(town as usize).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) }).min_by(|a, b| d(a).total_cmp(&d(b)))
+                st.soc.mortals(town as usize).filter(|i| { let p = st.soc.p(*i); p.alive() }).min_by(|a, b| d(a).total_cmp(&d(b)))
             })?;
             let w = Vec3::from(st.soc.whereabouts(id));
             st.dismiss(id);
@@ -2483,14 +2483,12 @@ impl BloomWorld {
         let Some(sim) = &self.sim else { return false };
         let mut st = sim.stage.lock();
         let id = who as Id;
-        let clock = st.soc.clock;
         let k = wardrobe::ALL_SLOTS.iter().copied().find(|k| format!("{k:?}") == slot.to_string());
-        let adult = st.soc.p(id).adult(&clock);
         let p = st.soc.p_mut(id);
         if from >= 0 {
             let Some(s) = p.bag.slots.get_mut(from as usize).and_then(|s| s.take()) else { return false };
             match s.wear.clone() {
-                Some(g) if adult || g.def().for_minors() => {
+                Some(g) => {
                     let old = p.wear.put(g);
                     p.bag.slots[from as usize] = old.map(Stack::garment);
                 }
@@ -2500,10 +2498,7 @@ impl BloomWorld {
                 }
             }
         } else if let Some(k) = k {
-            // only grown people's clothes come off, and never the last layer
-            if !adult || matches!(k, Slot::InnerTop | Slot::InnerBottom) {
-                return false;
-            }
+            // anything on the body comes off, down to the skin
             if let Some(g) = p.wear.take(k) {
                 if let Some(back) = p.bag.add(Stack::garment(g)) {
                     p.wear.put(back.wear.expect("just put in"));
@@ -2670,8 +2665,8 @@ impl BloomWorld {
     /// Why somebody cannot be given what is in that pocket.
     #[func]
     fn not_for(&self, id: i64, slot: i64) -> GString {
-        let young = self.sim.as_ref().is_some_and(|s| { let mut st = s.stage.lock(); let item = st.me().bag.slots.get(slot as usize).and_then(|s| s.as_ref()).map(|s| s.id); item.is_some_and(|i| !st.may_have(id as Id, i)) });
-        GString::from(if young { bloom_core::life::stage::Stage::TOO_YOUNG } else { "You cannot give that away." })
+        let _ = (id, slot);
+        GString::from("You cannot give that away.")
     }
     #[func]
     fn gift(&self, id: i64, slot: i64) -> GString {

@@ -335,7 +335,7 @@ impl BloomWorld {
         let Some(town) = self.here() else { return 0 };
         self.stage(|st| {
             let clock = st.soc.clock;
-            let by = st.soc.towns[town as usize].folk.iter().copied().find(|i| *i > PLAYER && st.soc.p(*i).alive() && st.soc.p(*i).adult(&clock))?;
+            let by = st.soc.towns[town as usize].folk.iter().copied().find(|i| *i > PLAYER && st.soc.p(*i).alive())?;
             Some(st.soc.take_up_pen(by, Why::Thanks, Matter { to: PLAYER, news: "you held the ladder".into(), ..Default::default() }, Spot::Waiting(town), None) as i64)
         })
         .flatten()
@@ -350,7 +350,7 @@ impl BloomWorld {
             let t = &mut st.soc.towns[town as usize];
             (t.zeal, t.treasury) = (1.0, t.treasury.max(600.0));
             st.soc.deliberate(town as usize);
-            let v: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| *i > PLAYER && st.soc.p(*i).alive() && st.soc.p(*i).adult(&clock)).take(2).collect();
+            let v: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| *i > PLAYER && st.soc.p(*i).alive()).take(2).collect();
             if let [a, b] = v[..] {
                 st.soc.slighted(a, b, "has been called a liar at the well");
             }

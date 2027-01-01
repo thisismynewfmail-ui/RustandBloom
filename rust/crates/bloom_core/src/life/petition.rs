@@ -107,7 +107,7 @@ impl Standing {
 /// What somebody who was born would put on paper about one of them, and how much. Nothing, for whoever has nothing of the kind to say.
 pub(super) fn reason(s: &Society, id: Id) -> Option<Reason> {
     let q = s.p(id);
-    if q.made() || !q.adult(&s.clock) {
+    if q.made() {
         return None;
     }
     let been = dealings::with(s, id, None);
@@ -463,7 +463,7 @@ impl Society {
         }
         st.let_go = have_been_let_go(self, ti);
         // twenty people, and tomorrow twenty others
-        let folk: Vec<Id> = self.mortals(ti).filter(|i| *i > PLAYER && self.p(*i).adult(&self.clock) && self.p(*i).role != Role::Stock).collect();
+        let folk: Vec<Id> = self.mortals(ti).filter(|i| *i > PLAYER &&self.p(*i).role != Role::Stock).collect();
         let step = (folk.len() / 20).max(1);
         let from = hash(self.seed, &[ti as i64, self.clock.day(), 0x9071]) as usize % step;
         for i in folk.iter().skip(from).step_by(step).take(20) {

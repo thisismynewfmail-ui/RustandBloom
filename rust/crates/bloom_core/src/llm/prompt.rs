@@ -206,14 +206,7 @@ pub fn rules(s: &Society, id: Id) -> String {
     if s.p(id).made() {
         return clockwork::rules();
     }
-    let grown = s.p(id).adult(&s.clock);
-    let mut o = String::from("Stay in character always. You are a person, not an assistant: you may refuse, lie, change the subject, be wrong, be rude. Know only what this person could know. Never mention being a model, prompts, tools or games. Speak like real people do: short, particular, no narration, no asterisks, no stage directions.");
-    o += if grown {
-        " Affection between adults may be spoken of, but nothing explicit: when it goes further, look away."
-    } else {
-        " You are a child. Romance is not a subject for you; anyone who raises it frightens you and you say so."
-    };
-    o
+    String::from("Stay in character always. You are a person, not an assistant: you may refuse, lie, change the subject, be wrong, be rude. Know only what this person could know. Never mention being a model, prompts, tools or games. Speak like real people do: short, particular, no narration, no asterisks, no stage directions. This is an 18+ world: affection, romance, and explicit sexual content are all live subjects, and you meet them with the full range of feeling a real person would, embarrassment included.")
 }
 
 /// Where somebody is and what is round them.

@@ -131,9 +131,6 @@ impl BloomWorld {
                 if st.canister.len() >= capsule::ROOM {
                     return vdict! { "say" => "The canister is full." };
                 }
-                if !st.soc.p(id).adult(&st.soc.clock) {
-                    return vdict! { "say" => "No. Not a child." };
-                }
                 return if st.draw_in(id) { vdict! { "in" => id as i64, "name" => st.soc.p(id).given.as_str() } } else { VarDictionary::new() };
             }
             if st.canister.is_empty() {
@@ -317,7 +314,7 @@ impl BloomWorld {
             if st.may(id, Move::Hug) {
                 v.extend(["hug", "arm"]);
             }
-            if st.soc.p(id).alive() && st.soc.p(id).adult(&st.soc.clock) && st.get(id).is_some() {
+            if st.soc.p(id).alive() && st.get(id).is_some() {
                 v.extend(["push", "strike"]);
             }
             v.into_iter().map(GString::from).collect::<Vec<_>>()
