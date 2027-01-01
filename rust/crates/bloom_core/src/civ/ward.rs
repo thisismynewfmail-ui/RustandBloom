@@ -53,6 +53,9 @@ pub struct Ward {
     pub look: u8,
     /// whose hands built it
     pub culture: u8,
+    /// the design all its houses come from (`guild::gene`); nought where nobody has thought of that
+    #[serde(default)]
+    pub gene: u64,
 }
 
 impl Quarter {
@@ -329,7 +332,7 @@ pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, r: &mut Rng) -> Ve
     let rad = t.radius;
     // a rich town has poor streets in it all the same, and a poor one has somebody who is doing well
     let wealth = t.wealth * 0.58 + 0.55;
-    let ward = |name: String, quarter: String, kind: Quarter, x: i32, z: i32, tier: f32, look: u8, culture: u8| Ward { name, quarter, kind, x, z, tier: tier.clamp(0.0, 4.0), look, culture };
+    let ward = |name: String, quarter: String, kind: Quarter, x: i32, z: i32, tier: f32, look: u8, culture: u8| Ward { name, quarter, kind, x, z, tier: tier.clamp(0.0, 4.0), look, culture, gene: 0 };
     let looks = super::face::families(c).len().max(1);
     let first = r.below(looks);
     if matches!(t.kind, Kind::Hamlet | Kind::Outpost | Kind::Ruin | Kind::Works | Kind::Nest) || c > 8 {

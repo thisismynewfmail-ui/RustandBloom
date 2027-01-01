@@ -14,10 +14,14 @@
 
 pub mod art;
 pub mod deck;
+pub mod engine;
 pub mod gene;
+pub mod grand;
 pub mod kinds;
 pub mod marks;
+pub mod program;
 pub mod roof;
+pub mod skin;
 pub mod tongue;
 pub mod wall;
 pub mod works;
@@ -147,10 +151,10 @@ fn pick(r: &mut Rng, (a, b): (i32, i32), tier: u8) -> i32 {
 
 /// How much ground an order takes: what it was given, or what it would like.
 pub fn footprint(o: &Order) -> (i32, i32) {
-    let a = &ARCHES[o.arch as usize];
+    let (gw, gd) = program::ground(o.arch);
     let mut r = Rng::new(hash(o.seed, &[0xF007, o.arch as i64]));
     let m = margins(o);
-    let (w, d) = (pick(&mut r, a.w, o.tier) + m[1] + m[3], pick(&mut r, a.d, o.tier) + m[0] + m[2]);
+    let (w, d) = (pick(&mut r, gw, o.tier) + m[1] + m[3], pick(&mut r, gd, o.tier) + m[0] + m[2]);
     (if o.w > 0 { o.w } else { w }, if o.d > 0 { o.d } else { d })
 }
 
@@ -185,7 +189,7 @@ pub fn raise_as(o: &Order, (lw, ld): (i32, i32), tw: &Twist) -> Plan {
     let mut dice = r.fork("by hand");
     let k = Work::new(o, &st, lw, ld, &mut dice);
     // as deep as such a house is, and the rest of the plot behind it
-    let deep = (ld - m[0] - m[2]).min(a.d.1.max(8) + 2).max(5);
+    let deep = (ld - m[0] - m[2]).min(program::ground(o.arch).1 .1.max(8) + 2).max(5);
     let body = tw.body.unwrap_or((m[3], m[0], lw - 1 - m[1], m[0] + deep - 1));
     let mut b = Build {
         k, a, kin: kin(o.arch), g: gene_of(o), m: Mats::from(&st), sh: Shell::new(st, vec![], vec![0], a.front), tops: vec![], gables: vec![], body, entered: false, shelves: vec![], hut: false, wish: tw.way, way: 0, n: 0, crow: None,
@@ -194,21 +198,23 @@ pub fn raise_as(o: &Order, (lw, ld): (i32, i32), tw: &Twist) -> Plan {
     b.sh.arch = o.arch;
     b.sh.attached = o.attached;
     t.mats(&mut b);
+    marks::cloth::dress(&mut b);
     b.sh.lined = o.tier > 0;
     b.sh.sealed = matches!(b.kin, PRISON | CLUB | WAREHOUSE | BARN | FOUNDRY | GENERATOR | GRANARY | SMOKEHOUSE);
     b.sh.mend = Some(b.m.wall);
-    if b.kin == GREENHOUSE {
+    let glass = b.kin == GREENHOUSE && tw.masses.is_none();
+    if glass {
         b.glass_house();
     } else {
         match tw.masses { Some(f) => f(&mut b), None => t.masses(&mut b) }
         if !tw.plain { b.trade_masses(); }
-        b.stairhead();
+        if !b.sh.grand { b.stairhead(); }
     }
     let top = *b.sh.ys.last().expect("a floor at least");
     let span = ((body.2 - body.0).max(body.3 - body.1) + 1).min(44);
     b.k.sheet(top + (span * 3 / 2 + 20).max(tw.over), 4);
     b.walls();
-    if b.kin == GREENHOUSE {
+    if glass {
         b.glass_walls();
     } else {
         t.skin(&mut b);
@@ -216,11 +222,11 @@ pub fn raise_as(o: &Order, (lw, ld): (i32, i32), tw: &Twist) -> Plan {
     b.trade_tower();
     b.roof_doors();
     b.roofing();
-    if b.kin != GREENHOUSE {
+    if !glass {
         t.tops(&mut b);
     }
     if !tw.plain { b.trade_front(); }
-    if b.kin != GREENHOUSE {
+    if !glass {
         t.heart(&mut b);
     }
     if let Some(f) = tw.more { f(&mut b); }
@@ -236,7 +242,7 @@ impl Build<'_> {
     }
     /// How many storeys such a house has here.
     pub fn floors(&mut self) -> i32 {
-        let a = self.a.floors;
+        let a = program::storeys(self.k.o.arch);
         if self.k.o.high > 0 {
             return (self.k.o.high as i32).clamp(1, a.1.max(3) + 2);
         }
@@ -297,7 +303,9 @@ impl Build<'_> {
                         }
                     }
                     let edge = (here && sh.boundary(f, x, z)) || (under && sh.boundary(f - 1, x, z));
-                    c.put(x, y, z, if f == 0 { if edge { m.base } else { sh.st.floor } } else if edge { m.cornice } else if here { sh.st.floor_up } else { sh.st.ceil });
+                    // (a hall goes up through all of them)
+                    let hollow = f > 0 && here && sh.hollow(f, x, z);
+                    c.put(x, y, z, if hollow { AIR } else if f == 0 { if edge { m.base } else { sh.st.floor } } else if edge { m.cornice } else if here { sh.st.floor_up } else { sh.st.ceil });
                     if here {
                         let wall = sh.boundary(f, x, z);
                         for k in y + 1..sh.ys[f as usize + 1] {
@@ -316,8 +324,12 @@ impl Build<'_> {
             super::shell::line_inside(&mut self.k.c, &self.sh);
         }
         // (a street may have made a house higher than such a house is anywhere else: then somebody lives up there)
-        let upper = if !self.a.upper.is_empty() || self.sh.storeys() < 2 { self.a.upper } else if self.a.cat == Cat::Home { "split:bedroom/5,study/3,bath/2" } else if matches!(self.a.cat, Cat::Shop | Cat::Table | Cat::Craft) { "split:living/4,kitchen/3,bedroom/4,bath/2" } else { "one:store" };
-        if self.a.cat == Cat::Home { rooms::furnish_home(&mut self.k.c, &self.sh, self.a.ground, upper, self.k.r) } else { rooms::furnish(&mut self.k.c, &self.sh, self.a.ground, upper, self.k.r) }
+        // (a house that has room for it has more in it than the old table says)
+        let inner = { let sh = &self.sh; (0..self.k.d).flat_map(|z| (0..self.k.w).map(move |x| (x, z))).filter(|(x, z)| sh.mask(0, *x, *z)).count() as i32 };
+        let wide = if self.a.own.is_none() { program::rooms(self.k.o.arch, self.tier(), inner) } else { None };
+        let ground = wide.map_or(self.a.ground, |w| w.0);
+        let upper = if let Some((_, u)) = wide.filter(|w| !w.1.is_empty()) { u } else if !self.a.upper.is_empty() || self.sh.storeys() < 2 { self.a.upper } else if self.a.cat == Cat::Home { "split:bedroom/5,study/3,bath/2" } else if matches!(self.a.cat, Cat::Shop | Cat::Table | Cat::Craft) { "split:living/4,kitchen/3,bedroom/4,bath/2" } else { "one:store" };
+        if self.sh.grand { rooms::grand::furnish(&mut self.k.c, &self.sh, self.a.cat == Cat::Home, self.k.r) } else if self.a.cat == Cat::Home { rooms::furnish_home(&mut self.k.c, &self.sh, ground, upper, self.k.r) } else { rooms::furnish(&mut self.k.c, &self.sh, ground, upper, self.k.r) }
         self.trade_yard();
         self.ground();
         self.somewhere_to_work();

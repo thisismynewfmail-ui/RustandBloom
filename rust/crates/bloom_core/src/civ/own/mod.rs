@@ -59,6 +59,14 @@ pub const TABLES: [&[Arch]; 19 + crate::civ::guild::marks::TABLES.len()] = [
     &nest::TABLE,
     // and after all of those, what each people has one of to a town (`guild::marks`)
     crate::civ::guild::marks::TABLES[0],
+    crate::civ::guild::marks::TABLES[1],
+    crate::civ::guild::marks::TABLES[2],
+    crate::civ::guild::marks::TABLES[3],
+    crate::civ::guild::marks::TABLES[4],
+    crate::civ::guild::marks::TABLES[5],
+    crate::civ::guild::marks::TABLES[6],
+    crate::civ::guild::marks::TABLES[7],
+    crate::civ::guild::marks::TABLES[8],
 ];
 pub const COUNT: usize = crate::civ::guild::marks::END as usize - PLAIN;
 
@@ -81,6 +89,12 @@ pub fn sober(a: u16) -> bool {
     use std::sync::OnceLock;
     static YES: OnceLock<Vec<bool>> = OnceLock::new();
     YES.get_or_init(|| super::arch::ARCHES.iter().enumerate().map(|(i, q)| q.own.is_none() || crate::civ::guild::marks::is_mark(i as u16) || SOBER.contains(&q.name) || machina::makes(i as u16) || machina::unmakes(i as u16) || great::is_great(i as u16) || nest::is_nest(i as u16)).collect())[a as usize]
+}
+
+/// May anybody put that up, in a world whose towns are laid out so (`Genesis::plans`)? What has been drawn since is for new worlds only, and there
+/// nothing is built that nobody would have a use for.
+pub fn allowed(plans: u8, a: u16) -> bool {
+    if plans == 0 { !crate::civ::guild::marks::is_mark(a) } else { sober(a) }
 }
 
 pub(super) fn raise(draw: fn(&mut Work), o: &Order, st: &Style, w: i32, d: i32, r: &mut Rng) -> Out {

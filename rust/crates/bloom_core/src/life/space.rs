@@ -40,8 +40,8 @@ pub(crate) const BODY: f32 = GIRTH;
 /// One surface a person could stand on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Span {
-    /// the cell the feet are in
-    pub y: u8,
+    /// the cell the feet are in (there are houses now that are higher than a byte can count)
+    pub y: u16,
     /// how far above the bottom of that cell, sixteenths
     pub lift: u8,
     /// clear height above the feet, eighths of a metre, up to 31
@@ -208,20 +208,20 @@ pub(crate) fn shaft(get: impl Fn(i32) -> State, skip: impl Fn(i32, State) -> Opt
                     }
                 }
                 let cell = if top.fract() > 0.97 { top.ceil() } else { top.floor() };
-                v.push(Span { y: cell as u8, lift: ((top - cell).max(0.0) * 16.0) as u8, clear: clear.min(31) as u8, flags });
+                v.push(Span { y: cell as u16, lift: ((top - cell).max(0.0) * 16.0) as u8, clear: clear.min(31) as u8, flags });
             }
         } else if matches!(fast()[id(s) as usize].kind, Kind::Ladder | Kind::Vine) {
             // hanging on a ladder with nothing underfoot
             let clear = (0..3).take_while(|d| overhead(get(y + d), false).is_some_and(|h| h >= 1.0)).count() as u8 * 8;
             if clear >= 8 {
-                v.push(Span { y: y as u8, lift: 0, clear: clear.min(31), flags: CLIMB });
+                v.push(Span { y: y as u16, lift: 0, clear: clear.min(31), flags: CLIMB });
             }
         } else if low(below) {
             // the top of a fence or a garden wall. Nobody stands there, but like a table it
             // can be got over by whoever has no other way
             let clear = (0..3).take_while(|d| overhead(get(y + d), false).is_some_and(|h| h >= 1.0)).count() as u8 * 8;
             if clear >= 8 {
-                v.push(Span { y: y as u8, lift: 0, clear, flags: FURN });
+                v.push(Span { y: y as u16, lift: 0, clear, flags: FURN });
             }
         }
         below = get(y);

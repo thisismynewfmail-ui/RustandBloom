@@ -8,6 +8,7 @@
 use super::grow::Grow;
 use super::names;
 use super::style::*;
+use super::terms::{self, Calling, Terms};
 use crate::rng::{hash, Rng};
 use crate::world::map::*;
 use serde::{Deserialize, Serialize};
@@ -54,6 +55,9 @@ pub struct Settlement {
     pub seed: u64,
     /// what outposts are for
     pub purpose: String,
+    /// what it lives by (`terms`); nothing in worlds from before anybody asked
+    #[serde(default)]
+    pub calling: Calling,
 }
 
 /// What a lost city is for in which somebody still lives.
@@ -110,6 +114,38 @@ pub struct Crafts {
     pub war: f32,
 }
 
+/// Something that is carried from one place to another, and always has been.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Route {
+    pub from: u16,
+    pub to: u16,
+    pub what: String,
+    pub since: i64,
+}
+
+/// How a place came by what it lives by.
+fn began(c: Calling, who: &str, here: &str, r: &mut Rng) -> String {
+    let v: &[&str] = match c {
+        Calling::Market => &["{who} put a table in the road at {here} and sold onions from it. There has been a market there ever since", "The fair at {here} was to last three days, by order of {who}. Nobody has gone home yet"],
+        Calling::Farming => &["{who} drained the low field at {here}. It took eleven years, and the first harvest paid for all of them", "At {here} {who} sowed what everybody else had thrown away, and it came up"],
+        Calling::Herding => &["{who} came over the hill to {here} with four hundred head and no money, and was made welcome", "The winter was mild at {here}, and {who}'s flock doubled. So did everybody's"],
+        Calling::Fishing => &["{who} let down a net off {here} to see how deep it was, and needed six people to pull it up", "The shoals turned in toward {here} in {who}'s time, and have not gone away"],
+        Calling::Port => &["{who} sank nine old hulls full of stones at {here}, and behind them it has been calm ever since", "A ship put in at {here} out of the storm. {who} charged the captain for it, and then thought further"],
+        Calling::Mining => &["{who} lost a dog down a hole near {here}. It came up black, and by the next winter there were forty people with lamps", "The well at {here} tasted of iron. {who} was the first who did not complain about it"],
+        Calling::Quarry => &["{who} split a boulder behind {here} for a doorstep, and saw what was inside it", "Half a cathedral has come out of the hill at {here}. {who} drove in the first wedge"],
+        Calling::Timber => &["{who} dammed the stream at {here} and hung a saw in it", "The wood behind {here} was let to {who} for as long as it should stand. It is still standing, most of it"],
+        Calling::Industry => &["{who} put a boiler in a barn at {here}, and had to take the roof off it within the year", "The first chimney at {here} was {who}'s. One could count them, then"],
+        Calling::Wine => &["{who} planted the south slope at {here} against everybody's advice, and nobody has mentioned it since", "A barrel was forgotten at {here}. {who} found it, and was not seen for two days"],
+        Calling::Garrison => &["{who} was sent to hold {here} for a month, with sixty others. Nobody came to relieve them, and they married", "They dug the ditch at {here} in nine nights, {who} says, and were shot at on eight of them"],
+        Calling::Pilgrims => &["{who} got up and walked at {here}, who had not walked since childhood. The next year there were a thousand, on crutches", "A hand was found in the ground at {here}, and would not decay. {who} built a roof over it"],
+        Calling::College => &["{who} taught eleven children to read in a stable at {here}. Three of them wrote books, and one of them wrote about the stable", "{who} left nine hundred books to {here} on condition that somebody opened them"],
+        Calling::Spa => &["{who} fell into the spring at {here} with a bad leg, and climbed out with two good ones", "The snow never lay behind {here}. {who} was the first to take off their boots and find out why"],
+        Calling::Bridge => &["{who} built the bridge at {here}, and a house on the end of it, and took a penny from everybody for the rest of a long life", "The ferryman at {here} drowned. {who} had been saying for years that there ought to be a bridge"],
+        Calling::None | Calling::Seat => &["{who} looked round {here}, and said that it would do"],
+    };
+    format!("{}.", r.pick(v).replace("{who}", who).replace("{here}", here))
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct History {
     pub seed: u64,
@@ -122,6 +158,9 @@ pub struct History {
     /// what has happened since the story began
     #[serde(default)]
     pub since: Grow<Event>,
+    /// who sells what to whom, as it has come to be in all those years
+    #[serde(default)]
+    pub routes: Vec<Route>,
     /// what is told of it: by `annals`, or by a language model if one was asked
     #[serde(default)]
     pub lore: super::annals::Lore,
@@ -209,8 +248,6 @@ fn near_mean(m: &Map, x: i32, z: i32, f: impl Fn(usize) -> f32) -> f32 {
     v.iter().map(|(a, b)| f(m.ix(x + a, z + b))).sum::<f32>() / v.len() as f32
 }
 
-/// No more living places than this at once.
-const PLACES: usize = 340;
 
 impl History {
     /// The chronicle as it stood when there were so many places in it.
@@ -219,7 +256,8 @@ impl History {
     }
     pub fn write(map: &Map) -> History {
         let mut r = Rng::new(hash(map.seed, &[0x4157]));
-        let mut h = History { seed: map.seed, places: Grow::new(), events: vec![], crafts: Default::default(), ties: [[0.0; 9]; 9], rulers: vec![], since: Grow::new(), lore: Default::default() };
+        let t = &Terms::of(&map.set);
+        let mut h = History { seed: map.seed, places: Grow::new(), events: vec![], crafts: Default::default(), ties: [[0.0; 9]; 9], rulers: vec![], since: Grow::new(), routes: vec![], lore: Default::default() };
         for a in 0..9 {
             for b in 0..a {
                 let v = r.range(-0.35, 0.45);
@@ -229,9 +267,12 @@ impl History {
         }
         // ---- the plantings
         for c in 0..9u8 {
+            if !map.set.has(c) {
+                continue;
+            }
             let mut best: Vec<_> = (0..9000)
                 .map(|_| {
-                    let (x, z) = (r.int(26, map.side - 27), r.int(26, map.side - 27));
+                    let (x, z) = (r.int(t.rim, map.side - t.rim - 1), r.int(t.rim, map.side - t.rim - 1));
                     let apart = h.places.iter().map(|p| (((p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2)) as f32).sqrt()).fold(900.0f32, f32::min);
                     // a seat has dry ground all round it, whatever it can see from the walls
                     let (mut wet, mut n) = (0, 0);
@@ -243,12 +284,12 @@ impl History {
                         }
                     }
                     let wet = (wet as f32 / n as f32 - 0.12).max(0.0);
-                    (suits(map, c, x, z) + (apart / 160.0).min(1.0) * 3.0 - if apart < 105.0 { 6.0 } else { 0.0 } - wet * 14.0, x, z)
+                    (suits(map, c, x, z) + (apart / t.apart).min(1.0) * 3.0 - if apart < t.least { 6.0 } else { 0.0 } - if t.new && apart < t.least * 0.8 { 60.0 } else { 0.0 } - wet * 14.0, x, z)
                 })
                 .collect();
             best.sort_by(|a, b| b.0.total_cmp(&a.0));
             let Some(&(_, x, z)) = best.iter().take(2500).find(|q| room(map, c, q.1, q.2, 200)).or(best.first()) else { continue };
-            let year = r.int(2, 60) as i64;
+            let year = t.first - 1 + (r.int(2, 60) as f32 / t.hurry.max(1.0)).round() as i64;
             let name = if c == METRO { "Meridian".to_string() } else if c == KURO { "Kurogane".into() } else if c == GRAU { "Grauholt".into() } else if c == OSSU { "Ossuun".into() } else { names::place(c, &mut r) };
             let id = h.found(c, Kind::Capital, x, z, year, None, name.clone(), map, &mut r);
             let who = names::full(c, names::given(c, r.chance(0.5), &mut r), names::family(c, &mut r));
@@ -262,10 +303,13 @@ impl History {
             ];
             h.tell(year, Deed::Founding, &[c], Some(id), vec![who.clone()], format!("{who} and the first of {} {}. They called the place {name}.", PEOPLES[c as usize], r.pick(&how)));
         }
-        for year in 1..=NOW {
-            h.turn(map, year, &mut r);
+        for year in t.first..=NOW {
+            h.turn(map, t, year, &mut r);
         }
-        h.settle_accounts(map, &mut r);
+        h.settle_accounts(map, t, &mut r);
+        if t.new {
+            h.take_up_trades(map);
+        }
         h.events.sort_by_key(|e| e.year);
         super::annals::reckon(&mut h, map);
         h
@@ -278,7 +322,7 @@ impl History {
         let (jx, jz) = (r.int(-8, 8), r.int(-8, 8));
         self.places.push(Settlement {
             id, name, culture, kind, x: x * 32 + 16 + jx, z: z * 32 + 16 + jz, founded: year, ended: None, people: if kind == Kind::Capital { 24 } else { 9 },
-            wealth: 1.0, parent, coast, seed: hash(self.seed, &[id as i64, 77]), purpose: String::new(),
+            wealth: 1.0, parent, coast, seed: hash(self.seed, &[id as i64, 77]), purpose: String::new(), calling: Calling::None,
         });
         id
     }
@@ -295,7 +339,7 @@ impl History {
         self.places.iter().find(|p| p.kind == Kind::Capital && p.culture == c)
     }
 
-    fn turn(&mut self, map: &Map, year: i64, r: &mut Rng) {
+    fn turn(&mut self, map: &Map, t: &Terms, year: i64, r: &mut Rng) {
         for c in 0..9u8 {
             let folk: u32 = self.places.iter().filter(|p| p.culture == c && p.ended.is_none()).map(|p| p.people).sum();
             if folk == 0 {
@@ -314,8 +358,8 @@ impl History {
                 SALT => [0.7, 0.8, 0.6, 1.4, 0.6, 1.4],
                 _ => [1.0, 0.9, 1.3, 1.0, 1.7, 0.9],
             };
-            let press = (folk as f32 / 900.0).min(1.6);
-            let up = |v: f32, w: f32, help: f32| (v + 0.0019 * w * (0.45 + press) * (0.6 + help) * (1.0 - v * 0.55)).min(1.0);
+            let press = (folk as f32 / if t.new { 1500.0 } else { 900.0 }).min(1.6);
+            let up = |v: f32, w: f32, help: f32| (v + 0.0019 * t.hurry * w * (0.45 + press) * (0.6 + help) * (1.0 - v * 0.55)).min(1.0);
             let before = k;
             let q = &mut self.crafts[c as usize];
             q.farming = up(k.farming, bend[0], k.metal);
@@ -334,39 +378,40 @@ impl History {
             }
             let k = self.crafts[p.culture as usize];
             let fertile = Biome::from_u8(map.biome[map.ix(p.x / 32, p.z / 32)]).fertile();
-            let cap = match p.kind { Kind::Capital => 420.0, Kind::Town => 130.0, Kind::Village => 46.0, _ => 17.0 } * (0.55 + 0.35 * k.farming + 0.2 * fertile + 0.15 * k.trade);
+            let cap = t.cap[Terms::kind(p.kind)] * (0.55 + 0.35 * k.farming + 0.2 * fertile + 0.15 * k.trade);
             let n = p.people as f32;
-            let grow = n * 0.032 * (1.0 - n / cap) + r.f32();
+            let grow = n * 0.032 * t.hurry * (1.0 - n / cap) + r.f32();
             let q = &mut self.places[i];
             q.people = (n + grow).max(4.0) as u32;
             q.wealth = (q.wealth * 0.985 + 0.015 * (k.trade * 3.0 + k.metal * 0.9 + fertile * 0.8 + if q.kind == Kind::Capital { 0.9 } else { 0.0 })).clamp(0.2, 4.0);
             // promotion
-            if q.kind == Kind::Hamlet && q.people >= 14 && year - q.founded > 40 && r.chance(0.010) {
+            if q.kind == Kind::Hamlet && q.people >= 14 && (year - q.founded) as f32 * t.hurry > 40.0 && r.chance(0.010 * t.hurry) {
                 q.kind = Kind::Village;
-            } else if q.kind == Kind::Village && q.people >= 38 && year - q.founded > 90 && r.chance(0.0055) {
+            } else if q.kind == Kind::Village && q.people >= 38 && (year - q.founded) as f32 * t.hurry > 90.0 && r.chance(0.0055 * t.hurry) {
                 q.kind = Kind::Town;
             }
-            let children = match p.kind { Kind::Capital => 0.050, Kind::Town => 0.020, Kind::Village => 0.0068, _ => 0.0 };
-            if n > cap * 0.45 && r.chance(children) && self.places.iter().filter(|s| s.ended.is_none()).count() < PLACES {
-                self.colonise(map, &p, year, r);
+            let children = match p.kind { Kind::Capital => 0.050, Kind::Town => 0.020, Kind::Village => 0.0068, _ => 0.0 } * t.hurry * t.leave;
+            if n > cap * 0.45 && r.chance(children) && self.places.iter().filter(|s| s.ended.is_none()).count() < t.most {
+                self.colonise(map, t, &p, year, r);
             }
         }
-        self.fortunes(year, r);
+        self.fortunes(t, year, r);
     }
 
-    fn colonise(&mut self, map: &Map, from: &Settlement, year: i64, r: &mut Rng) {
+    fn colonise(&mut self, map: &Map, t: &Terms, from: &Settlement, year: i64, r: &mut Rng) {
         let c = from.culture;
-        let reach = match from.kind { Kind::Capital => 130, Kind::Town => 84, _ => 50 };
+        let reach = t.reach[Terms::kind(from.kind).min(2)];
         let (px, pz) = (from.x / 32, from.z / 32);
         let mut best: Vec<_> = (0..90)
             .filter_map(|_| {
                 let (x, z) = (px + r.int(-reach, reach), pz + r.int(-reach, reach));
-                if !(14..map.side - 14).contains(&x) || !(14..map.side - 14).contains(&z) {
+                let rim = t.rim.min(14);
+                if !(rim..map.side - rim).contains(&x) || !(rim..map.side - rim).contains(&z) {
                     return None;
                 }
                 let s = suits(map, c, x, z);
                 let room = self.places.iter().map(|p| {
-                    let need = match p.kind { Kind::Capital => 24.0, Kind::Town => 18.0, _ => 12.0 };
+                    let need = t.room[Terms::kind(p.kind).min(2)];
                     (((p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2)) as f32).sqrt() - need
                 }).fold(99.0f32, f32::min);
                 (s > 0.8 && room > 0.0).then_some((s + r.f32() * 0.8, x, z))
@@ -409,18 +454,20 @@ impl History {
     }
 
     /// Luck, malice, and the other thing.
-    fn fortunes(&mut self, year: i64, r: &mut Rng) {
+    fn fortunes(&mut self, t: &Terms, year: i64, r: &mut Rng) {
         let live: Vec<usize> = (0..self.places.len()).filter(|i| self.places[*i].ended.is_none()).collect();
         if live.is_empty() {
             return;
         }
         let pick = |r: &mut Rng| live[r.below(live.len())];
-        if r.chance(0.045) {
+        if r.chance(t.trouble * t.hurry) {
             let i = pick(r);
             let p = self.places[i].clone();
             let c = p.culture;
             let who = self.person(c, r);
             let k = r.below(9);
+            // (somebody has settled what sort of years those were)
+            let k = if t.new && r.chance(t.luck.abs() * 0.7) { if t.luck < 0.0 { *r.pick(&[0, 0, 1, 1, 2, 4, 6]) } else { *r.pick(&[3, 3, 5, 7, 8]) } } else { k };
             match k {
                 0 => {
                     self.places[i].people = (p.people as f32 * r.range(0.45, 0.75)) as u32 + 3;
@@ -470,7 +517,7 @@ impl History {
             }
         }
         // ---- war is mostly between neighbours who already dislike each other
-        if year > 90 && r.chance(0.020) {
+        if (year - t.first) as f32 * t.hurry > 89.0 && r.chance(t.war * t.hurry) {
             let i = pick(r);
             let a = self.places[i].clone();
             let near = live.iter().filter(|j| self.places[**j].culture != a.culture).min_by_key(|j| {
@@ -480,7 +527,7 @@ impl History {
             if let Some(&j) = near {
                 let b = self.places[j].clone();
                 let (ca, cb) = (a.culture as usize, b.culture as usize);
-                let heat = -self.ties[ca][cb] + self.crafts[ca].war * 0.5 + if a.culture == SALT { 0.4 } else { 0.0 };
+                let heat = -self.ties[ca][cb] + self.crafts[ca].war * 0.5 + if a.culture == SALT { 0.4 } else { 0.0 } + t.heat;
                 if heat > 0.1 {
                     let who = self.person(a.culture, r);
                     let foe = self.person(b.culture, r);
@@ -501,6 +548,12 @@ impl History {
                         if wins && b.kind == Kind::Hamlet && r.chance(0.5) {
                             self.places[j].culture = a.culture;
                         }
+                        // and some are not there afterwards
+                        if t.new && wins && matches!(b.kind, Kind::Village | Kind::Hamlet | Kind::Town) && r.chance(0.22) && self.places[j].culture == b.culture {
+                            self.fall(t, j, year, r);
+                            let how = r.pick(&["Nobody put the fires out", "They took down the walls stone by stone, and sowed salt", "The bell is in somebody else's tower now", "It burned for three days and could be seen from the sea"]);
+                            self.tell(year, Deed::War, &[a.culture, b.culture], Some(b.id), vec![], format!("{} was not built again. {how}.", b.name));
+                        }
                     }
                 }
             }
@@ -515,8 +568,10 @@ impl History {
             }
         }
         // ---- the Harvest comes on a rhythm nobody has been able to prove
-        if year % 37 == 11 || (year > 250 && r.chance(0.010)) {
-            let ripe: Vec<usize> = live.iter().copied().filter(|i| self.places[*i].kind != Kind::Capital && self.places[*i].people > 12).collect();
+        let due = year.rem_euclid(37) == 11;
+        let many = if !t.new { (due || (year > 250 && r.chance(0.010))) as i32 } else { (if due { t.harvest.floor() as i32 + r.chance(t.harvest.fract()) as i32 } else { 0 }) + r.chance(0.008 * t.harvest * t.hurry) as i32 };
+        for _ in 0..many {
+            let ripe: Vec<usize> = live.iter().copied().filter(|i| self.places[*i].kind != Kind::Capital && self.places[*i].people > 12 && self.places[*i].ended.is_none()).collect();
             if ripe.is_empty() {
                 return;
             }
@@ -529,33 +584,47 @@ impl History {
                 "was gone by morning. In the mud were tracks like a rake's, all the same distance apart",
                 "sent no carts to market. There was a tag nailed to the gate with a number on it, and the number was the number of people",
             ];
-            self.places[i].ended = Some(year);
-            self.places[i].kind = Kind::Ruin;
-            let t = r.pick(&texts);
-            self.tell(year, Deed::Harvest, &[p.culture], Some(p.id), vec![], format!("{} {t}.", p.name));
+            self.fall(t, i, year, r);
+            let text = r.pick(&texts);
+            self.tell(year, Deed::Harvest, &[p.culture], Some(p.id), vec![], format!("{} {text}.", p.name));
+            if self.places[i].ended.is_none() {
+                self.tell(year + 1, Deed::Founding, &[p.culture], Some(p.id), vec![], format!("By the next spring others had moved into the empty houses of {}. They say that the beds were still good.", p.name));
+            }
         }
     }
 
+    /// A place falls silent. Where hardly anything is to be left of what was, somebody has moved in by the next year.
+    fn fall(&mut self, t: &Terms, i: usize, year: i64, r: &mut Rng) {
+        let p = &mut self.places[i];
+        if t.new && !r.chance(t.ruins) {
+            p.people = p.people / 4 + 3;
+            return;
+        }
+        p.ended = Some(year);
+        p.kind = Kind::Ruin;
+    }
+
     /// Bring the numbers to the present day and place what stands alone.
-    fn settle_accounts(&mut self, map: &Map, r: &mut Rng) {
+    fn settle_accounts(&mut self, map: &Map, t: &Terms, r: &mut Rng) {
         // the smallest peoples still get a proper seat
         for i in 0..self.places.len() {
             let p = &mut self.places[i];
             if p.ended.is_none() {
-                p.people = match p.kind {
-                    Kind::Capital => p.people.clamp(300, 460),
-                    Kind::Town => p.people.clamp(76, 150),
-                    Kind::Village => p.people.clamp(26, 58),
-                    _ => p.people.clamp(9, 20),
-                };
+                let (lo, hi) = t.heads[Terms::kind(p.kind)];
+                p.people = p.people.clamp(lo, hi);
                 if p.kind == Kind::Capital {
                     p.wealth = p.wealth.max(2.3);
+                }
+                if t.wealth != 0.0 {
+                    p.wealth = (p.wealth + t.wealth * 1.3).clamp(0.2, 4.0);
                 }
             }
         }
         // the largest towns have what the capital had no room for, and it is what they are known by
         for c in 0..9u8 {
-            let works = super::site::great_works(c, map.seed);
+            let works = super::site::great_works(c, map.seed, map.set.plans);
+            let n = if t.new { (2.0 + (works.len() as f32 - 2.0) * t.marvels).round().max(0.0) as usize } else { works.len() };
+            let works: Vec<u16> = if t.new && t.marvels < 0.05 || works.is_empty() { vec![] } else { works.iter().copied().cycle().take(n).collect() };
             let mut towns: Vec<(u32, u16)> = self.places.iter().filter(|p| p.culture == c && p.kind == Kind::Town && p.ended.is_none()).map(|p| (p.people, p.id)).collect();
             towns.sort_by_key(|t| (std::cmp::Reverse(t.0), t.1));
             let seat = self.capital(c).map(|p| (0, p.id));
@@ -563,7 +632,7 @@ impl History {
                 let p = &mut self.places[id as usize];
                 if k >= 2 {
                     p.purpose = format!("great:{k}");
-                    p.people = p.people.max(110);
+                    p.people = p.people.max(if t.new { (t.heads[1].0 + t.heads[1].1) / 2 } else { 110 });
                 }
                 let (name, since) = (p.name.clone(), p.founded);
                 let what = super::arch::title(works[k], c);
@@ -579,7 +648,7 @@ impl History {
         let far = |s: &Self, x: i32, z: i32, d: i32| s.places.iter().all(|p| (p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2) > d * d);
         let mut n = 0;
         for k in 0..2400 {
-            if n >= 26 {
+            if n >= t.works as usize {
                 break;
             }
             // first where the ground has already turned; the greatest sore is round the heart of it
@@ -593,7 +662,7 @@ impl History {
                 (r.int(20, map.side - 21), r.int(20, map.side - 21))
             };
             let i = map.ix(x, z);
-            if !(20..map.side - 20).contains(&x) || !(20..map.side - 20).contains(&z) || map.h[i] <= SEA + 3.0 || map.h[i] > 140.0 || map.lake[i] > 0.0 || !far(self, x, z, 17) || map.sight_at(x * 32 + 16, z * 32 + 16, 130).is_some() {
+            if !(20..map.side - 20).contains(&x) || !(20..map.side - 20).contains(&z) || map.h[i] <= SEA + 3.0 || map.h[i] > 140.0 || map.lake[i] > 0.0 || !far(self, x, z, if t.new { (17.0 * t.room[1] / 18.0) as i32 } else { 17 }) || map.sight_at(x * 32 + 16, z * 32 + 16, 130).is_some() {
                 continue;
             }
             let heart = n == 0;
@@ -606,7 +675,7 @@ impl History {
         // the cities of whoever was here before, where people do not go, and have mostly not been
         let mut n = 0;
         for k in 0..6000 {
-            if n >= 7 {
+            if n >= t.lost {
                 break;
             }
             let (x, z) = (r.int(24, map.side - 25), r.int(24, map.side - 25));
@@ -642,7 +711,7 @@ impl History {
         let list = ["mine", "mine", "mine", "shrine", "lighthouse", "camp", "camp", "camp", "watch", "observatory", "monastery", "mast", "quarry", "camp", "shrine", "ruin", "ruin", "monument", "mill", "graveyard"];
         for k in 0..5200 {
             let got = self.places.iter().filter(|p| p.kind == Kind::Outpost).count();
-            if got >= 150 {
+            if got >= t.lonely {
                 break;
             }
             let (x, z) = (r.int(16, map.side - 17), r.int(16, map.side - 17));
@@ -704,6 +773,65 @@ impl History {
                 "a light in a window, and then in the next, and the next, as if it was being carried to bed",
             ]);
             self.tell(r.int(540, NOW as i32 - 3) as i64, Deed::Omen, &[c], None, vec![who.clone()], format!("{who} came home to {from} out of the wild and spoke of {what}. It was put down to the mushrooms."));
+        }
+    }
+
+    /// What every place lives by, since when, and who buys it. (With dice of its own. The largest places choose first, and who comes after them does
+    /// something else.)
+    fn take_up_trades(&mut self, map: &Map) {
+        let mut r = Rng::new(hash(self.seed, &[0xCA11]));
+        let mut order: Vec<usize> = (0..self.places.len()).filter(|i| { let p = &self.places[*i]; p.ended.is_none() && p.culture < 9 && Terms::kind(p.kind) < 4 && !matches!(p.kind, Kind::Outpost | Kind::Works | Kind::Nest) }).collect();
+        order.sort_by_key(|i| (Terms::kind(self.places[*i].kind), *i));
+        let far = |a: &Settlement, b: &Settlement| ((a.x - b.x) as f32).hypot((a.z - b.z) as f32);
+        for i in order.iter().copied() {
+            let p = self.places[i].clone();
+            let busy: Vec<Calling> = order.iter().map(|j| &self.places[*j]).filter(|q| q.id != p.id && q.calling != Calling::None && far(q, &p) < if q.culture == p.culture { 5200.0 } else { 2600.0 }).map(|q| q.calling).collect();
+            let c = terms::calling(map, &p, &busy, &mut r);
+            let q = &mut self.places[i];
+            q.calling = c;
+            q.wealth = (q.wealth + match c { Calling::Market | Calling::Port | Calling::Spa | Calling::Wine | Calling::College => 0.3, Calling::Fishing | Calling::Herding | Calling::Quarry | Calling::Garrison => -0.2, _ => 0.0 }).clamp(0.2, 4.0);
+            if matches!(p.kind, Kind::Town | Kind::Village) && r.chance(if p.kind == Kind::Town { 0.9 } else { 0.35 }) {
+                let who = self.person(p.culture, &mut r);
+                let year = p.founded + ((NOW - p.founded) as f32 * r.range(0.15, 0.8)) as i64;
+                self.tell(year.min(NOW - 2), Deed::Trade, &[p.culture], Some(p.id), vec![who.clone()], began(c, &who, &p.name, &mut r));
+            }
+        }
+        // ---- and who buys it
+        let sells = |c: Calling| -> &'static [&'static str] {
+            match c {
+                Calling::Farming => &["flour", "barley", "cheese"], Calling::Herding => &["wool", "hides", "mutton on the hoof"], Calling::Fishing => &["salt fish", "eels in barrels", "lamp oil"], Calling::Mining => &["iron", "coal", "silver, a little", "copper"],
+                Calling::Quarry => &["cut stone", "millstones", "slate"], Calling::Timber => &["planks", "pit props", "charcoal"], Calling::Industry => &["machine parts", "cloth by the mile", "wire", "nails"], Calling::Wine => &["wine", "brandy", "vinegar"],
+                Calling::Port => &["what comes in by ship", "spice", "news"], Calling::College => &["books", "doctors"], Calling::Pilgrims => &["candles", "blessings"], _ => &[],
+            }
+        };
+        for i in order.iter().copied() {
+            let p = self.places[i].clone();
+            let goods = sells(p.calling);
+            if goods.is_empty() || p.kind == Kind::Hamlet {
+                continue;
+            }
+            // whoever is large and near, and on speaking terms; and if it is somebody else's town, so much the better for the story
+            let mut v: Vec<(f32, usize)> = order.iter().copied().filter(|j| *j != i && matches!(self.places[*j].kind, Kind::Capital | Kind::Town) && self.places[*j].calling != p.calling).map(|j| {
+                let q = &self.places[j];
+                let like = if q.culture == p.culture { 0.25 } else { self.ties[p.culture as usize][q.culture as usize] };
+                (far(q, &p) * (1.3 - like * 0.6) * if q.kind == Kind::Capital { 0.6 } else { 1.0 } * r.range(0.8, 1.25), j)
+            }).collect();
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (_, j) in v.into_iter().take(if p.kind == Kind::Town { 2 } else { 1 }) {
+                let q = self.places[j].clone();
+                if self.ties[p.culture as usize][q.culture as usize] < -0.45 && p.culture != q.culture {
+                    continue;
+                }
+                let since = (p.founded.max(q.founded) + 12).min(NOW - 3);
+                let since = since + ((NOW - since) as f32 * r.range(0.2, 0.95)) as i64;
+                let what = *r.pick(goods);
+                self.routes.push(Route { from: p.id, to: q.id, what: what.into(), since });
+                if p.kind == Kind::Town && r.chance(0.55) || p.culture != q.culture && r.chance(0.5) {
+                    let (who, other) = (self.person(p.culture, &mut r), self.person(q.culture, &mut r));
+                    let how = r.pick(&["They shook hands on it, and each counted their fingers afterwards", "It was written on the back of a hymn", "Nobody has changed the price since", "The first cart was robbed, and the second had a dog on it", "Both of them thought they had cheated the other"]);
+                    self.tell(since, Deed::Trade, &[p.culture, q.culture], Some(p.id), vec![who.clone(), other.clone()], format!("{who} of {} agreed with {other} of {} on a price for {what}. {how}.", p.name, q.name));
+                }
+            }
         }
     }
 

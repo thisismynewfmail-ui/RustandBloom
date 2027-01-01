@@ -84,6 +84,9 @@ impl Kuro {
 }
 
 impl Tongue for Kuro {
+    fn lid(&self, b: &mut Build, q: (i32, i32, i32, i32), floor: i32, along_x: bool) {
+        let _ = (b, q, floor, along_x);
+    }
     fn room(&self, _: &Order) -> [i32; 4] {
         [2, 1, 1, 1]
     }

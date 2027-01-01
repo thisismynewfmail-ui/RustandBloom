@@ -53,6 +53,9 @@ impl Yuki {
 }
 
 impl Tongue for Yuki {
+    fn lid(&self, b: &mut Build, q: (i32, i32, i32, i32), floor: i32, along_x: bool) {
+        b.top(Form::Irimoya(0.95), q, floor, along_x, 2.0);
+    }
     fn room(&self, _: &Order) -> [i32; 4] {
         [2, 2, 2, 2]
     }

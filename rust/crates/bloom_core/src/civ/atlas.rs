@@ -61,6 +61,12 @@ struct Sheet {
     /// which of `ways` each street is called after, from 1
     #[serde(default)]
     called: Vec<u8>,
+    /// how much of a street each is, and what sort
+    #[serde(default)]
+    sorts: Vec<(u8, u8)>,
+    /// what runs over and under them
+    #[serde(default)]
+    runs: Vec<super::town::Run>,
     #[serde(default)]
     ways: Vec<String>,
     #[serde(default)]
@@ -205,6 +211,8 @@ pub fn write(v: &Survey) -> Result<Vec<u8>, String> {
                 .collect(),
             streets: t.streets.iter().map(|s| (s.a, s.b, s.half, s.walk)).collect(),
             called: t.streets.iter().map(|s| s.name).collect(),
+            sorts: t.streets.iter().map(|s| (s.rank, s.sort)).collect(),
+            runs: t.runs.iter().copied().collect(),
             ways: t.ways.iter().cloned().collect(),
             wards: t.wards.iter().cloned().collect(),
             chart: runs(t.chart.iter().map(|v| v as i32)),
@@ -291,7 +299,7 @@ pub fn read(b: &[u8]) -> Result<Read, String> {
                 hold: unroll(&t.hold).map(|v| v as u8).collect(),
                 wet: unroll(&t.wet).map(|v| v != 0).collect(),
                 lots: lots.into(),
-                streets: t.streets.iter().enumerate().map(|(k, (a, b, half, walk))| Street { a: *a, b: *b, half: *half, walk: *walk, name: t.called.get(k).copied().unwrap_or(0) }).collect(),
+                streets: t.streets.iter().enumerate().map(|(k, (a, b, half, walk))| Street { a: *a, b: *b, half: *half, walk: *walk, name: t.called.get(k).copied().unwrap_or(0), rank: t.sorts.get(k).map_or(0, |s| s.0), sort: t.sorts.get(k).map_or(0, |s| s.1) }).collect(),
                 kit: t.kit.into_iter().filter_map(|(k, x, z, f)| Some((props_.get(k as usize).copied().flatten()?, x, z, f))).collect(),
                 trees: t.trees.into(),
                 radius: t.radius,
@@ -299,6 +307,7 @@ pub fn read(b: &[u8]) -> Result<Read, String> {
                 wards: t.wards.into(),
                 chart: super::grow::Field::all(0, 0),
                 ways: t.ways.into(),
+                runs: t.runs.into(),
             };
             town.chart = if t.chart.is_empty() { super::ward::chart(&town) } else { unroll(&t.chart).map(|v| v as u8).collect() };
             super::lately::streets(&mut town);
@@ -324,7 +333,7 @@ mod tests {
         assert_eq!(v.len(), s.land.towns.len());
         for (a, b) in s.land.towns.iter().zip(&v) {
             assert!((a.place, a.kind, a.x0, a.z0, a.n, a.seed, a.radius.to_bits()) == (b.place, b.kind, b.x0, b.z0, b.n, b.seed, b.radius.to_bits()));
-            assert!(a.tile == b.tile && a.h2 == b.h2 && a.hold == b.hold && a.wet == b.wet && a.trees == b.trees && a.kit == b.kit && a.streets.len() == b.streets.len() && a.wards == b.wards && a.chart == b.chart && a.ways == b.ways);
+            assert!(a.tile == b.tile && a.h2 == b.h2 && a.hold == b.hold && a.wet == b.wet && a.trees == b.trees && a.kit == b.kit && a.streets.len() == b.streets.len() && a.wards == b.wards && a.chart == b.chart && a.ways == b.ways && a.runs == b.runs);
             assert_eq!(a.lots.len(), b.lots.len());
             for (x, y) in a.lots.iter().zip(b.lots.iter()) {
                 assert!(x.order == y.order && x.stand == y.stand && x.entry == y.entry && (x.plot, x.geared, x.marked) == (y.plot, y.geared, y.marked));

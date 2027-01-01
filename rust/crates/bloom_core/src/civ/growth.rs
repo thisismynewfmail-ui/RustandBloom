@@ -78,7 +78,7 @@ impl<'a> Planner<'a> {
     /// Take up the plan of a town that stands already.
     fn again(map: &'a Map, s: &'a Settlement, t: &Town, seed: u64) -> Planner<'a> {
         let q = match t.kind { Kind::Capital => 21, Kind::Town => 15, Kind::Village => 10, _ => 7 };
-        Planner { map, s, t: t.clone(), r: Rng::new(seed), good: (1.0, 0.0), squares: vec![(s.x, s.z, q)], lanes: t.streets.iter().copied().collect(), later: true }
+        Planner { map, s, t: t.clone(), r: Rng::new(seed), good: (1.0, 0.0), squares: vec![(s.x, s.z, q)], lanes: t.streets.iter().copied().collect(), later: true, marked: false }
     }
 
     /// How far out a thing belongs, 0 the middle .. 4 outside.
@@ -370,7 +370,7 @@ impl<'a> Planner<'a> {
                     for w in super::streets::simplify(&way, 0.9).windows(2) {
                         if (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1) < 4.0 {
                             // too short to be called a street, and still one has to get across
-                            let s = Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half: 1.6, walk: 0.0, name: 0 };
+                            let s = Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half: 1.6, walk: 0.0, name: 0, rank: 0, sort: 0 };
                             self.pave(&s);
                             self.lanes.push(s);
                         } else {
@@ -529,7 +529,7 @@ impl<'a> Planner<'a> {
         let had: Vec<String> = self.t.wards.iter().map(|w| w.name.clone()).collect();
         let name = ward::christen(self.s.culture, kind, self.s.culture, &had, &mut self.r);
         let look = 1 + self.r.below(super::face::families(self.s.culture).len().max(1)) as u8;
-        let w = Ward { quarter: name.clone(), name, kind, x, z, tier: tier.clamp(0.0, 4.0), look, culture: self.s.culture };
+        let w = Ward { quarter: name.clone(), name, kind, x, z, tier: tier.clamp(0.0, 4.0), look, culture: self.s.culture, gene: self.t.wards.first().map_or(0, |w| w.gene) };
         // whatever is nearer to it than to anybody else, and has nothing on it yet
         let m = ward::across(&self.t);
         let mut own = vec![];
@@ -670,7 +670,7 @@ pub fn drafts(map: &Map, s: &Settlement, t: &Town, a: u16, hint: &Hint, seed: u6
         if path.len() < 4 || p.crowds(&path[1..]) || path.iter().any(|q| (hint.barred)(q.0 as i32, q.1 as i32)) || path.iter().any(|q| p.dist(q.0, q.1) > limit) {
             continue;
         }
-        let bits: Vec<Street> = path.windows(2).map(|w| Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half, walk, name: 0 }).collect();
+        let bits: Vec<Street> = path.windows(2).map(|w| Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half, walk, name: 0, rank: 0, sort: 0 }).collect();
         let was = p.lay(&bits);
         let mut found = None;
         let mut fr = p.fronts_of(&bits);
@@ -733,7 +733,7 @@ pub fn drafts(map: &Map, s: &Settlement, t: &Town, a: u16, hint: &Hint, seed: u6
             let way = p.way_between(door, 110.0);
             if let Some(way) = way.filter(|w| w.len() > 1 && w.iter().step_by(3).all(|q| !(hint.barred)(q.0 as i32, q.1 as i32))) {
                 let line = super::streets::simplify(&way, 0.8);
-                let bits: Vec<Street> = line.windows(2).map(|w| Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half: 1.2, walk: 0.0, name: 0 }).collect();
+                let bits: Vec<Street> = line.windows(2).map(|w| Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half: 1.2, walk: 0.0, name: 0, rank: 0, sort: 0 }).collect();
                 let was = p.lay(&bits);
                 if let Some(i) = p.i(door.0, door.1) {
                     stand.y = (p.t.h2.at(i) as i32).div_euclid(2);
@@ -812,7 +812,7 @@ pub fn carry_out(map: &Map, s: &Settlement, t: &Town, d: &Draft, seed: u64) -> O
 
 /// The same town on a larger sheet, now that it is a larger town. `s.kind` says what it has become.
 pub fn enlarge(map: &Map, s: &Settlement, t: &Town) -> Town {
-    let mut rad = town::radius(s).max(t.radius + 24.0);
+    let mut rad = town::radius(s, map.set.plans).max(t.radius + 24.0);
     // (the chart of neighbourhoods is in steps of a few metres, and has to stay in step)
     while ((rad as i32 + 36) - t.n / 2) % ward::FINE != 0 {
         rad += 1.0;
@@ -824,7 +824,7 @@ pub fn enlarge(map: &Map, s: &Settlement, t: &Town) -> Town {
         tile: Field::all(WILD, cells), h2: Field::all(0, cells), hold: Field::all(0, cells), wet: Field::all(false, cells),
         ..t.clone()
     };
-    let mut p = Planner { map, s, t: fresh, r: Rng::new(hash(t.seed, &[n as i64])), good: (1.0, 0.0), squares: vec![], lanes: vec![], later: true };
+    let mut p = Planner { map, s, t: fresh, r: Rng::new(hash(t.seed, &[n as i64])), good: (1.0, 0.0), squares: vec![], lanes: vec![], later: true, marked: false };
     p.survey();
     let off = n / 2 - t.n / 2;
     for z in 0..t.n {
@@ -842,7 +842,7 @@ pub fn enlarge(map: &Map, s: &Settlement, t: &Town) -> Town {
         // what was the whole village is the old middle of town now
         let had = vec![];
         let name = ward::christen(s.culture, Quarter::Heart, s.culture, &had, &mut p.r);
-        p.t.wards.push(Ward { quarter: name.clone(), name, kind: Quarter::Heart, x: s.x, z: s.z, tier: t.wealth, look: 0, culture: s.culture });
+        p.t.wards.push(Ward { quarter: name.clone(), name, kind: Quarter::Heart, x: s.x, z: s.z, tier: t.wealth, look: 0, culture: s.culture, gene: 0 });
     }
     let chart = ward::chart(&p.t);
     let m = ward::across(&p.t);
@@ -859,15 +859,15 @@ pub fn enlarge(map: &Map, s: &Settlement, t: &Town) -> Town {
 /// The first map of a place that has only just been thought of: a ring trodden round a fire, a way out, and
 /// somewhere to put the tents.
 pub fn plan_camp(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
-    let rad = town::radius(s);
+    let rad = town::radius(s, map.set.plans);
     let n = (rad as i32 + 36) * 2 + 1;
     let cells = (n * n) as usize;
     let t = Town {
         place: s.id, culture: s.culture, wealth: s.wealth, kind: s.kind, x0: s.x - n / 2, z0: s.z - n / 2, n, tile: Field::all(WILD, cells), h2: Field::all(0, cells),
         hold: Field::all(0, cells), wet: Field::all(false, cells), lots: Default::default(), streets: Default::default(), kit: Default::default(), trees: Default::default(),
-        radius: rad, seed: s.seed, wards: Default::default(), chart: Field::all(0, 0), ways: Default::default(),
+        radius: rad, seed: s.seed, wards: Default::default(), chart: Field::all(0, 0), ways: Default::default(), runs: Default::default(),
     };
-    let mut p = Planner { map, s, t, r: Rng::new(s.seed), good: (1.0, 0.0), squares: vec![], lanes: vec![], later: false };
+    let mut p = Planner { map, s, t, r: Rng::new(s.seed), good: (1.0, 0.0), squares: vec![], lanes: vec![], later: false, marked: false };
     p.survey();
     let r = 6;
     for z in -r..=r {
@@ -885,7 +885,7 @@ pub fn plan_camp(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
     for d in out {
         let path = p.feel((s.x as f32 + d.0 * 5.0, s.z as f32 + d.1 * 5.0), if matches!(s.culture, METRO | KURO | YUKI | OSSU) { town::axis(d) } else { d }, 34.0, lane.0);
         if path.len() > 2 {
-            let bits: Vec<Street> = path.windows(2).map(|w| Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half: lane.0, walk: 0.0, name: 0 }).collect();
+            let bits: Vec<Street> = path.windows(2).map(|w| Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half: lane.0, walk: 0.0, name: 0, rank: 0, sort: 0 }).collect();
             p.lay(&bits);
             p.lanes.extend(bits);
         }

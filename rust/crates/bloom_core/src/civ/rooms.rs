@@ -4,6 +4,8 @@
 //! then the room takes something of that sort that its people would have, at their class, and that
 //! is not in it yet. So no two bakeries are alike, and nobody has anything above their purse.
 
+pub mod grand;
+
 use super::arch;
 use super::canvas::*;
 use super::shell::Shell;
@@ -89,23 +91,23 @@ struct Top {
 
 /// Fit out the whole building.
 pub fn furnish(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, r: &mut Rng) {
-    fit_out(c, sh, ground, upper, false, r);
+    fit_out(c, sh, ground, upper, false, false, r);
 }
 /// The same for a house that people live in: whatever has become of its plan on the plot there was, there is a bed in it. (A house that
 /// has one anyway comes out as it always did: things are known by their place in the list, in saved worlds too.)
 pub fn furnish_home(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, r: &mut Rng) {
     let was = (c.clone(), r.clone());
-    fit_out(c, sh, ground, upper, false, r);
+    fit_out(c, sh, ground, upper, false, sh.mend.is_some(), r);
     if beds(c) == 0 {
         (*c, *r) = was;
-        fit_out(c, sh, ground, upper, true, r);
+        fit_out(c, sh, ground, upper, true, sh.mend.is_some(), r);
     }
 }
 /// Beds there are, in the whole building.
 fn beds(c: &Canvas) -> usize {
     c.props.iter().filter(|p| matches!(p.def().what, Use::Sleep(_)) && props::sleeps(p.kind) > 0).count()
 }
-fn fit_out(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, abed: bool, r: &mut Rng) {
+fn fit_out(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, abed: bool, full: bool, r: &mut Rng) {
     let n = sh.storeys();
     let ways = wells(sh);
     // the last storey there is for a bed: not the top of a turret, if somebody has put one on the house since
@@ -150,6 +152,12 @@ fn fit_out(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, abed: bool, r:
             fl.lay_out(sh, f, plan, &shafts, &mut q);
         }
         fl.reach(sh, f, &here);
+        // (a new house is as full as it looks: whoever could live there has somewhere to lie, upstairs or, if there is no upstairs, wherever there is)
+        if full && (f > 0 || last == 0) {
+            let floor = fl.occ.iter().filter(|o| **o != OUT).count();
+            fl.more_beds((floor / 24).clamp(1, 14), &mut r.fork(&format!("sleepers {f}")));
+            fl.reach(sh, f, &here);
+        }
         // (on the top floor, which is the last chance there is; and what has to be got at may have cost the bed again)
         for go in 0..4 {
             if !abed || f != last || beds(fl.c) > 0 {
@@ -449,12 +457,13 @@ impl Floor<'_> {
             }
             "hall" => {
                 let (a, b) = rest.split_once(';').unwrap_or(("hall", rest));
-                let (a, b) = (room_name(a), room_name(b));
+                // (several sorts of room along one corridor: one after the other, and then from the beginning)
+                let (a, b): (_, Vec<&'static str>) = (room_name(a), b.split('+').map(room_name).collect());
                 for (i, q) in regions.iter().enumerate() {
                     if q.w().min(q.d()) < 6 {
-                        self.room(if i == 0 && f == 0 { a } else { b }, *q, r);
+                        self.room(if i == 0 && f == 0 { a } else { b[i % b.len()] }, *q, r);
                     } else {
-                        self.corridor(*q, a, b, i == 0 && f == 0, well, sh, r);
+                        self.corridor(*q, a, &b, i == 0 && f == 0, well, sh, r);
                     }
                 }
             }
@@ -649,9 +658,11 @@ impl Floor<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn corridor(&mut self, q: Rect, a: &'static str, b: &'static str, entry: bool, well: &[Rect], sh: &Shell, r: &mut Rng) {
+    fn corridor(&mut self, q: Rect, a: &'static str, of: &[&'static str], entry: bool, well: &[Rect], sh: &Shell, r: &mut Rng) {
         let along_x = q.w() >= q.d();
         let (short, long, l0) = if along_x { (q.d(), q.w(), q.x0) } else { (q.w(), q.d(), q.z0) };
+        let b = of[0];
+        let mut next = 0;
         let need = match b { "pod" | "monkcell" | "cells" => 3, "office" | "garret" => 4, "guestroom" => 5, "flat" => 6, "classroom" | "ward" | "lab" => 8, _ => 5 };
         let wide = if short >= 13 { 2 } else { 1 };
         // two-sided when both sides still make rooms
@@ -721,7 +732,8 @@ impl Floor<'_> {
                     let line: Vec<_> = (a0..=a1).map(|l| put(l, wall)).collect();
                     self.partition(&line, face, None);
                     let ((x0, z0), (x1, z1)) = (put(a0, *s1), put(a1, *s2));
-                    rooms.push((b, Rect { x0: x0.min(x1), z0: z0.min(z1), x1: x0.max(x1), z1: z0.max(z1) }));
+                    rooms.push((of[next % of.len()], Rect { x0: x0.min(x1), z0: z0.min(z1), x1: x0.max(x1), z1: z0.max(z1) }));
+                    next += 1;
                 }
                 // close the corners between door walls
                 for l in start..=l - 1 {
@@ -788,7 +800,56 @@ impl Floor<'_> {
             }
         }
         self.bare.push((kind, q, (q.z0..=q.z1).flat_map(|z| (q.x0..=q.x1).map(move |x| (x, z))).map(|(x, z)| self.at(x, z)).collect()));
+        if self.mend.is_some() {
+            self.for_everybody(kind, q, r);
+        }
         self.fill(kind, q, &[], r);
+    }
+    /// In a new house (`guild`) there are as many beds as there is room for, before anybody thinks of a wardrobe: of each of these the first that
+    /// goes in.
+    fn for_everybody(&mut self, kind: &str, q: Rect, r: &mut Rng) {
+        const TWO: &[&str] = &["w:=double", "w:=bed", "k:=bed"];
+        const ONE: &[&str] = &["w:=bed", "k:=bed"];
+        const OVER: &[&str] = &["w:=bunk", "w:=bed", "k:=bed"];
+        let want: &[&[&str]] = match (kind, q.area()) {
+            ("flat", 42..) => &[TWO, OVER],
+            ("flat" | "studio", 20..) => &[TWO],
+            ("flat" | "pod" | "garret", _) => &[ONE],
+            ("bedroom", 24..) => &[TWO, ONE],
+            ("bedroom", 12..) => &[TWO],
+            ("bedroom", _) => &[ONE],
+            ("nursery", 12..) => &[OVER],
+            _ => return,
+        };
+        let st = self.st.clone();
+        self.used.clear();
+        self.dye = r.next_u64() as u32;
+        for one in want {
+            let n = beds(self.c);
+            for it in one.iter().map(|t| parse(t)).filter(|it| it.meant_for(&st)) {
+                self.put(&it, q, r);
+                if beds(self.c) > n { break }
+            }
+        }
+    }
+
+    /// So many people are to sleep on this storey, or as many as there is a free wall for.
+    fn more_beds(&mut self, want: usize, r: &mut Rng) {
+        const WHERE: [&str; 8] = ["nursery", "garret", "bedroom", "flat", "studio", "study", "living", "dining"];
+        let (lo, hi) = (self.y as f32 - 0.1, self.top as f32 + 0.9);
+        let here = |s: &Self| s.c.props.iter().filter(|p| matches!(p.def().what, Use::Sleep(_)) && p.pos[1] > lo && p.pos[1] < hi).map(|p| props::sleeps(p.kind) as usize).sum::<usize>();
+        let mut v: Vec<(&'static str, Rect)> = self.bare.iter().map(|b| (b.0, b.1)).filter(|b| WHERE.contains(&b.0) && b.1.area() >= 6).collect();
+        v.sort_by_key(|(k, q)| (WHERE.iter().position(|w| w == k), -q.area()));
+        let st = self.st.clone();
+        for what in ["w:=bunk", "w:=bed", "k:=bed"] {
+            let it = parse(what);
+            for (kind, q) in &v {
+                if here(self) >= want { return }
+                // (a bunk is for those who are small, or poor)
+                if what == "w:=bunk" && (st.tier > 2 && *kind != "nursery" || q.area() < 12) { continue }
+                self.put(&it, *q, r);
+            }
+        }
     }
 
     /// Somebody lives here, and the plan has come out without anywhere to lie down. The room that suits best is emptied and furnished
@@ -890,6 +951,17 @@ impl Floor<'_> {
             for it in compiled(kind) {
                 if it.meant_for(&st) && matches!(it.goods.first(), Some(What::Any(t)) if MORE.contains(t)) && r.chance(0.6 * (more - round as f32).min(1.0)) {
                     self.put(&Item { n: 1, apart: false, ..it.clone() }, q, r);
+                }
+            }
+        }
+        // (and in a new house nobody leaves half a hall empty: what there is once for forty square metres there is twice for eighty)
+        if self.mend.is_some() {
+            let again = ((q.area() as f32 / if matches!(kind, "flat" | "bedroom" | "living" | "study" | "bath" | "office") { 60.0 } else { 46.0 }).round() as i32 - 1).clamp(0, 7);
+            for _ in 0..again {
+                for it in compiled(kind) {
+                    if it.meant_for(&st) && matches!(it.place, b'w' | b'c' | b'r' | b'b' | b'h' | b'a') && r.chance(it.chance * 0.85) {
+                        self.put(it, q, r);
+                    }
                 }
             }
         }

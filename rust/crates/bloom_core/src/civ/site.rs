@@ -13,9 +13,14 @@ use crate::world::map::SEA;
 
 /// The largest things a people knows how to build, beginning with the one that stands at the head of the
 /// square in its capital in this world.
-pub fn great_works(c: u8, seed: u64) -> Vec<u16> {
+pub fn great_works(c: u8, seed: u64, plans: u8) -> Vec<u16> {
     let mut v = vec![match c { GRAU => MEGA_KEEP, CROWN => MEGA_DOME, METRO | KURO => MEGA_SPIRE, HEARTH => MEGA_HALL, YUKI => MEGA_TEMPLE, DEEP => MEGA_PIT, SALT => MEGA_HULK, _ => MEGA_ZIGGURAT }];
-    v.extend((PLAIN as u16..COUNT as u16).filter(|a| builds(c, *a) && ARCHES[*a as usize].cat == Cat::Mega));
+    v.extend((PLAIN as u16..COUNT as u16).filter(|a| builds(c, *a) && ARCHES[*a as usize].cat == Cat::Mega && (plans > 0 || !super::guild::marks::is_mark(*a))));
+    // (and where towns are laid out as they are now, only what somebody would build who has to live with it)
+    v.retain(|a| plans == 0 || super::own::sober(*a));
+    if v.is_empty() {
+        return v;
+    }
     let k = hash(seed, &[0x6EA7, c as i64]) as usize % v.len();
     v.rotate_left(k);
     // what stands in the sea cannot stand on the square
@@ -27,11 +32,12 @@ pub fn great_works(c: u8, seed: u64) -> Vec<u16> {
 
 /// Which of its people's great works a town has, if any. A capital has two; the next few towns have one
 /// each, which is written into their history as `great:2` and so on.
-pub fn great_works_of(s: &super::history::Settlement, seed: u64) -> Vec<u16> {
-    let v = great_works(s.culture, seed);
+pub fn great_works_of(s: &super::history::Settlement, seed: u64, plans: u8) -> Vec<u16> {
+    let v = great_works(s.culture, seed, plans);
     match s.kind {
         Kind::Capital => v.into_iter().take(2).collect(),
-        Kind::Town => s.purpose.strip_prefix("great:").and_then(|k| k.parse::<usize>().ok()).and_then(|k| v.get(k).copied()).into_iter().collect(),
+        Kind::Town if v.is_empty() => vec![],
+        Kind::Town => s.purpose.strip_prefix("great:").and_then(|k| k.parse::<usize>().ok()).and_then(|k| v.get(if plans > 0 { k % v.len() } else { k }).copied()).into_iter().collect(),
         _ => vec![],
     }
 }
@@ -45,7 +51,7 @@ impl Planner<'_> {
         // (its own dice: whatever is added to a table later does not move the rest of the town)
         for a in PLAIN as u16..COUNT as u16 {
             let q = &ARCHES[a as usize];
-            let Some(own) = q.own.filter(|_| builds(c, a) && q.cat != Cat::Mega && !super::lately::due(c, a)) else { continue };
+            let Some(own) = q.own.filter(|_| builds(c, a) && q.cat != Cat::Mega && !super::lately::due(c, a) && super::own::allowed(self.map.set.plans, a)) else { continue };
             let mut dice = Rng::new(self.s.seed).fork(q.name);
             let (from, per) = own.want;
             // a capital has one of each; elsewhere a place is known for some of them and not for others
@@ -69,7 +75,7 @@ impl Planner<'_> {
     pub(super) fn from_home(&mut self, fronts: &[super::town::Front]) {
         let wards: Vec<(usize, u8, f32)> = self.t.wards.iter().enumerate().filter(|w| w.1.culture != self.s.culture).map(|(k, w)| (k, w.culture, w.tier)).collect();
         for (k, c, tier) in wards {
-            let mut v: Vec<u16> = (PLAIN as u16..COUNT as u16).filter(|a| builds(c, *a) && { let q = &ARCHES[*a as usize]; q.cat != Cat::Mega && q.w.1 <= 22 && q.d.1 <= 30 && q.own.is_some_and(|o| matches!(o.site, Site::Centre | Site::Inner | Site::Middle)) }).collect();
+            let mut v: Vec<u16> = (PLAIN as u16..COUNT as u16).filter(|a| builds(c, *a) && super::own::allowed(self.map.set.plans, *a) && { let q = &ARCHES[*a as usize]; q.cat != Cat::Mega && q.w.1 <= 22 && q.d.1 <= 30 && q.own.is_some_and(|o| matches!(o.site, Site::Centre | Site::Inner | Site::Middle)) }).collect();
             v.extend([TEAHOUSE, SHRINE, RESTAURANT, BATHHOUSE].into_iter().filter(|a| builds(c, *a)));
             let mut n = 0;
             while n < 3 && !v.is_empty() {

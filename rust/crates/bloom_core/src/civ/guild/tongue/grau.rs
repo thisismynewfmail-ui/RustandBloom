@@ -49,6 +49,9 @@ const LOW: Art = &["<>", "g", "g", "b/_"];
 const SHUT: Art = &["w", "B", "w", "w"];
 
 impl Tongue for Grau {
+    fn lid(&self, b: &mut Build, q: (i32, i32, i32, i32), floor: i32, along_x: bool) {
+        b.top(Form::Gable(1.75), q, floor, along_x, 0.0);
+    }
     fn room(&self, o: &Order) -> [i32; 4] {
         [if o.tier >= 1 { 2 } else { 1 }, 1, 1, 1]
     }

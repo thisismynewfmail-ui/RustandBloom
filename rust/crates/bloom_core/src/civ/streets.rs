@@ -421,7 +421,7 @@ impl Planner<'_> {
     }
 
     /// Every street can be got to from the square. What cannot be joined is taken up.
-    fn join_up(&mut self) {
+    pub(super) fn join_up(&mut self) {
         for _ in 0..3 {
             let seen = self.reached();
             let lost: Vec<usize> = (0..self.lanes.len()).filter(|k| { let s = &self.lanes[*k]; !(0..=4).any(|q| { let t = q as f32 / 4.0; self.i((s.a[0] + (s.b[0] - s.a[0]) * t) as i32, (s.a[1] + (s.b[1] - s.a[1]) * t) as i32).is_some_and(|i| seen[i]) }) }).collect();
