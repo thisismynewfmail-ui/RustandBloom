@@ -547,19 +547,21 @@ impl NestShow {
 
         // ---- the thing in the roof, and those along the walls
         let hall = mine.y < -14.0 && mine.y > -40.5;
-        self.wakes += ((if hall { 0.35 + 0.65 * look.minds } else { 0.15 }) - self.wakes) * (dt * 0.4).min(1.0);
+        // (and if there is nobody there for it, it does not look at anybody)
+        let seen_there = hall && !look.unseen;
+        self.wakes += ((if seen_there { 0.35 + 0.65 * look.minds } else { 0.15 }) - self.wakes) * (dt * 0.4).min(1.0);
         if self.put(STEM, "nest.stem", 0, &look, &mut home, sees.hall) {
             if let Some(r) = one("nest.stem") {
                 let root = Vec3::new(plan_of::STEM.0, ROOT.0, plan_of::STEM.1);
                 let mut p = r.still();
-                places::pose_stem(&r, &mut p, t, self.wakes, hall.then(|| mine - root));
+                places::pose_stem(&r, &mut p, t, self.wakes, seen_there.then(|| mine - root));
                 let mut f = r.solve(&p, &[]);
                 for q in &mut f.bones { *q = Affine3A::from_translation(root) * *q; }
                 self.floor.pose(STEM, &p, &f);
             }
         }
         if self.put(IDOLS, "nest.idol", l.idols.len(), &look, &mut home, sees.hall) {
-            for (i, (at, _)) in l.idols.iter().enumerate() { let want = if hall && at.distance(mine) < 9.0 { 1.0 } else { 0.15 + 0.6 * look.minds }; let q = &mut self.sees[i.min(15)]; *q += (want - *q) * (dt * 1.6).min(1.0); }
+            for (i, (at, _)) in l.idols.iter().enumerate() { let want = if seen_there && at.distance(mine) < 9.0 { 1.0 } else { 0.15 + 0.6 * look.minds }; let q = &mut self.sees[i.min(15)]; *q += (want - *q) * (dt * 1.6).min(1.0); }
             let sees = self.sees;
             self.row(IDOLS, "nest.idol", l.idols.len(), &look, |r, p, i| { let (at, yaw) = l.idols[i]; places::pose_idol(r, p, sees[i.min(15)], t + i as f32 * 1.7); Some((Affine3A::from_scale_rotation_translation(Vec3::splat(GREAT), Quat::from_rotation_y(yaw), at), None)) });
         }
@@ -599,7 +601,7 @@ impl NestShow {
         e.rig.node.set_transform(conv::xf(&(look.room * stands), 1.0));
         // ---- where to
         let d = stands.inverse().transform_point3(mine) - BROW;
-        let there = mine.y > -38.0 && mine.y < -11.0 && mine.x > 32.0 && mine.x < 64.0 && d.z < 1.0;
+        let there = !look.unseen && mine.y > -38.0 && mine.y < -11.0 && mine.x > 32.0 && mine.x < 64.0 && d.z < 1.0;
         let sway = [0.16 * (t * 0.21).sin() + 0.05 * (t * 0.57).sin(), -0.34 + 0.07 * (t * 0.17).sin()];
         let want = if there { [(-d.x).atan2(-d.z), d.y.atan2(d.x.hypot(d.z))] } else { sway };
         let want = [want[0].clamp(-0.95, 0.95), want[1].clamp(-1.05, 0.30)];

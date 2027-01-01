@@ -658,6 +658,7 @@ impl Stage {
     pub fn tick(&mut self, dt: f32) {
         // (somebody else's eyes may be looked out of: then it all goes by where those are)
         self.ride_along(dt);
+        self.they_overlook_you();
         if self.frozen {
             // nothing moves but what the gardener moves
             self.swing_ropes(dt);
@@ -700,9 +701,18 @@ impl Stage {
         self.din.extend(noises.iter().filter(|n| n.loud >= 15.0));
         for i in 0..self.live.len() {
             let Some(mut a) = self.live[i].take() else { continue };
-            self.notice(&mut a, &noises, dt);
+            // (for those from a nest there may be nobody where the player is: `nest::unseen`)
+            let blind = self.overlooks_you(a.id);
+            let you = if blind { self.has_no_idea_of_you(&mut a); self.you_are_not_there() } else { None };
+            if blind && noises.iter().any(|n| n.by == PLAYER) {
+                let others: Vec<Noise> = noises.iter().filter(|n| n.by != PLAYER).copied().collect();
+                self.notice(&mut a, &others, dt);
+            } else {
+                self.notice(&mut a, &noises, dt);
+            }
             self.live_one(&mut a, dt);
             self.but_for_the_flesh(&mut a);
+            self.you_are_there_again(you);
             self.live[i] = Some(a);
         }
         t.lap(3);

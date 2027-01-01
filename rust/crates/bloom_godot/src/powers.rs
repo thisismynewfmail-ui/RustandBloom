@@ -112,7 +112,8 @@ impl BloomWorld {
     /// Everything one has to look after is full, and stays full.
     #[func]
     fn creative(&self, on: bool) {
-        self.stage(|st| st.creative = on);
+        // (and nothing from elsewhere knows of whoever is in it: at once, even if nothing moves just now)
+        self.stage(|st| { st.creative = on; st.they_overlook_you(); });
     }
     #[func]
     fn is_creative(&self) -> bool {

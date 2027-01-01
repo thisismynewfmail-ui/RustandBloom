@@ -785,7 +785,7 @@ impl Stage {
             // stillness, and going low, are both a kind of invisibility
             let hid = if s.sneak { 0.45 } else { 1.0 } * if s.vel.length() < 0.2 { 0.6 } else { 1.0 };
             // it takes nobody under age, nobody who is expecting a child, and nobody behind a wall
-            let fit = !s.down && (if s.id == PLAYER { self.keep.spared <= 0.0 } else { self.soc.p(s.id).adult(&self.soc.clock) && self.soc.p(s.id).expecting.is_none() }) && self.soc.p(s.id).role != Role::Stock;
+            let fit = !s.down && (if s.id == PLAYER { self.keep.spared <= 0.0 && !self.creative } else { self.soc.p(s.id).adult(&self.soc.clock) && self.soc.p(s.id).expecting.is_none() }) && self.soc.p(s.id).role != Role::Stock;
             let v = d / hid / if s.foe != 0 { 1.6 } else { 1.0 };
             if fit && v < 34.0 && (d < 9.0 || self.outside(s.pos)) && prey.is_none_or(|p| v < p.0) {
                 prey = Some((v, s.id));
