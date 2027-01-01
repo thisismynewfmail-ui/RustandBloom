@@ -70,7 +70,7 @@ use godot::prelude::*;
 
 /// Which scripts this library belongs to. `tests/bridge.rs` works it out from everything that is offered here, `game.gd` has the
 /// same, and the start scripts look for it in the compiled file before they start anything.
-pub const EDITION: &str = "bloom-bridge-fb45996a";
+pub const EDITION: &str = "bloom-bridge-acd77677";
 
 struct Bloom;
 

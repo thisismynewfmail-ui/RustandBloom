@@ -243,6 +243,24 @@ impl Stage {
         if free { Ok(()) } else { Err(format!("{name}'s hands are tied.")) }
     }
 
+    /// From above: what lies at a place is put on somebody, and what they had on there lies there instead. Nothing goes on that would not go on them (`Society::may_wear`).
+    pub fn dress_them(&mut self, id: Id, from: (super::hands::Box_, usize)) -> bool {
+        let Some(g) = self.open_box(from.0).slots.get(from.1).and_then(|s| s.as_ref()).and_then(|s| s.wear.clone()) else { return false };
+        // (only somebody grown is dressed from above, and what they wear under everything is not changed for something else)
+        let p = self.soc.p(id);
+        if !p.adult(&self.soc.clock) || g.slot().locked() || !self.soc.may_wear(id, &g) {
+            return false;
+        }
+        let slot = g.slot();
+        let old = self.soc.p_mut(id).wear.put(g);
+        self.open_box(from.0).slots[from.1] = old.map(Stack::garment);
+        if id == PLAYER {
+            let p = self.me();
+            p.dressed = p.outfit_key();
+        }
+        self.undress(id, slot, false)
+    }
+
     /// Take something off somebody or put it back on. Only grown people, and never the
     /// layer beneath.
     pub fn undress(&mut self, id: Id, slot: Slot, off: bool) -> bool {
@@ -562,5 +580,36 @@ mod tests {
         assert!(st.soc.p(man).adult(&st.soc.clock) && st.soc.errands[man as usize].is_some());
         assert!(st.gift(man, slot).is_some() && st.soc.p(man).bag.count(wine) == 1, "a grown man may have it");
         assert!(st.undress(man, Slot::OuterTop, true) && !st.undress(man, Slot::InnerTop, true));
+    }
+
+    /// F6 moves things between somebody's bag and one's own, and dresses them out of either. It is not theft; underwear is not swapped; and a child is not dressed from above.
+    #[test]
+    fn dressed_and_moved_from_above() {
+        use super::super::{hands::Box_, item::COAL};
+        let mut s = world(5);
+        let clock = s.clock;
+        let man = s.conjure(3, true, 40.0, 0, Role::Smith, [0.0; 3]);
+        let child = s.conjure(3, false, 9.0, 0, Role::Child, [0.0; 3]);
+        assert!(s.p(man).adult(&clock) && !s.p(child).adult(&clock));
+        let mut st = Stage::new(s, Default::default());
+        st.me().bag = super::super::item::Bag::sized(12);
+        let worn = st.soc.p(man).wear.get(Slot::OuterTop).expect("a shirt").clone();
+        let under = st.soc.p(man).wear.get(Slot::InnerTop).expect("underwear").clone();
+        // what they wear under everything is not changed for another
+        st.me().bag.slots[0] = Some(Stack::garment(under));
+        assert!(!st.dress_them(man, (Box_::Me, 0)));
+        // a shirt goes on, and the one they had on goes where it came from
+        st.me().bag.slots[1] = Some(Stack::garment(worn.clone()));
+        assert!(st.dress_them(man, (Box_::Me, 1)));
+        assert!(st.me().bag.slots[1].as_ref().is_some_and(|x| x.wear.as_ref().is_some_and(|g| g.slot() == Slot::OuterTop)));
+        st.me().bag.slots[2] = Some(Stack::garment(worn));
+        assert!(!st.dress_them(child, (Box_::Me, 2)));
+        // and from their bag to one's own and back, with nobody the worse for it
+        let memories = st.soc.p(man).memory.len();
+        st.soc.p_mut(man).bag.slots[0] = Some(Stack::new(COAL, 3));
+        assert!(st.arrange((Box_::Person(man), 0), (Box_::Me, 5), 3));
+        assert_eq!(st.me().bag.count(COAL), 3);
+        assert!(st.arrange((Box_::Me, 5), (Box_::Person(man), 0), 3));
+        assert_eq!(st.soc.p(man).memory.len(), memories);
     }
 }

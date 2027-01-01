@@ -643,7 +643,12 @@ impl BloomWorld {
                 let g = p.wear.items.iter().find(|g| g.slot() == *k);
                 let mut d = vdict! { "slot" => format!("{k:?}").as_str(), "off" => p.wear.off.contains(k) };
                 if let Some(g) = g {
-                    d.set("item", &stack_dict(&Stack::garment(g.clone())));
+                    let mut it = stack_dict(&Stack::garment(g.clone()));
+                    if k.locked() {
+                        // (it is on them, and it stays on them)
+                        it.set("locked", true);
+                    }
+                    d.set("item", &it);
                 }
                 d.to_variant()
             })
@@ -2476,6 +2481,25 @@ impl BloomWorld {
         let Some(s) = st.open_box(a).slots.get(i as usize).cloned().flatten() else { return false };
         let j = st.open_box(b).place_for(&s);
         j.is_some_and(|j| st.shift((a, i as usize), (b, j), s.n))
+    }
+    /// The move and the send of the overseer's page: done from above, so nothing is anybody's to have taken.
+    #[func]
+    fn arrange_item(&self, from: Variant, i: i64, to: Variant, j: i64, n: i64) -> bool {
+        self.sim.as_ref().is_some_and(|s| s.stage.lock().arrange((box_of(&from), i as usize), (box_of(&to), j as usize), n.clamp(1, 9999) as u16))
+    }
+    #[func]
+    fn arrange_send(&self, from: Variant, i: i64, to: Variant) -> bool {
+        let Some(sim) = &self.sim else { return false };
+        let mut st = sim.stage.lock();
+        let (a, b) = (box_of(&from), box_of(&to));
+        let Some(s) = st.open_box(a).slots.get(i as usize).cloned().flatten() else { return false };
+        let j = st.open_box(b).place_for(&s);
+        j.is_some_and(|j| st.arrange((a, i as usize), (b, j), s.n))
+    }
+    /// A garment from any place in any of these, put on somebody; what they had on there takes its place.
+    #[func]
+    fn dress(&self, who: i64, from: Variant, i: i64) -> bool {
+        self.sim.as_ref().is_some_and(|s| s.stage.lock().dress_them(who as Id, (box_of(&from), i.max(0) as usize)))
     }
     /// Put on what is in a slot, or take off what is worn.
     #[func]
