@@ -447,7 +447,12 @@ impl Society {
         let home = self.land.history.places[q.from as usize].clone();
         let coast = growth::shore(&self.land.map, q.at.0, q.at.1);
         let year = NOW + (self.clock.t / (DAY * self.clock.year_days() as f64)) as i64;
-        let s = Settlement { id: 0, name: q.name.clone(), culture: home.culture, kind: Size::Hamlet, x: q.at.0, z: q.at.1, founded: year.max(NOW), ended: None, people: who.len() as u32, wealth: (home.wealth * 0.7).clamp(0.6, 2.6), parent: Some(q.from), coast, seed: self.rng.next_u64(), purpose: String::new() };
+        let mut s = Settlement { calling: Default::default(), id: 0, name: q.name.clone(), culture: home.culture, kind: Size::Hamlet, x: q.at.0, z: q.at.1, founded: year.max(NOW), ended: None, people: who.len() as u32, wealth: (home.wealth * 0.7).clamp(0.6, 2.6), parent: Some(q.from), coast, seed: self.rng.next_u64(), purpose: String::new() };
+        // (what there is round it decides what they will live by, and not what the last two have done)
+        if self.land.map.set.plans > 0 {
+            let near: Vec<_> = self.land.history.living().filter(|p| (p.x as f32 - s.x as f32).hypot(p.z as f32 - s.z as f32) < 3600.0).map(|p| p.calling).collect();
+            s.calling = crate::civ::terms::calling(&self.land.map, &s, &near, &mut crate::rng::Rng::new(s.seed ^ 0xCA11));
+        }
         let id = self.land.found(s);
         self.founded.push(id);
         self.towns.push(TownState { treasury: q.coins, yard: q.yard.clone(), zeal: 1.0, uses: vec![vec![]; super::mind::NG], ..Default::default() });

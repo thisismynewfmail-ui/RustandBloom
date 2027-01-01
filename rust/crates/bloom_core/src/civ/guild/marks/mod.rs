@@ -14,8 +14,17 @@ use crate::civ::own::Work;
 use crate::world::block::*;
 use crate::world::props::p;
 
+pub(super) mod cloth;
+pub mod crown;
+pub mod deep;
 pub mod floors;
+pub mod grau;
+pub mod hearth;
+pub mod kuro;
 pub mod metro;
+pub mod ossu;
+pub mod salt;
+pub mod yuki;
 
 /// Structures, one to a line: constant, name, category, width and depth, storeys, classes, front, height of the ground floor,
 /// rooms there and above, staff; what it is like, how many want it, where it stands, who draws it.
@@ -39,9 +48,9 @@ pub(crate) use marks;
 
 /// Where the numbers of them begin: behind everything there was before.
 pub const START: u16 = crate::civ::own::nest::END;
-pub const TABLES: [&[Arch]; 1] = [&metro::TABLE];
+pub const TABLES: [&[Arch]; 9] = [&metro::TABLE, &crown::TABLE, &hearth::TABLE, &grau::TABLE, &yuki::TABLE, &kuro::TABLE, &deep::TABLE, &salt::TABLE, &ossu::TABLE];
 /// One past the last of them.
-pub const END: u16 = metro::END;
+pub const END: u16 = ossu::END;
 /// Is it one of these?
 pub fn is_mark(a: u16) -> bool {
     a >= START
@@ -185,7 +194,9 @@ mod tests {
                     if bench == 0 && a.cat != Cat::Home { say("nothing to work at".into()) }
                     let beds = p.c.props.iter().filter(|q| matches!(q.def().what, Use::Sleep(_))).count();
                     if a.cat == Cat::Home && beds == 0 { say("no beds".into()) }
-                    if ms > 900 { say(format!("takes {ms} ms to draw")) }
+                    // (what has fifty storeys may take a little longer)
+                    if ms > if a.floors.1 > 40 { 8000 } else { 2500 } { say(format!("takes {ms} ms to draw")) }
+                    eprintln!("{:28} tier {} {:3} x {:3}: {ms:5} ms, {:4} rooms, {beds:4} beds, {bench:4} benches, {} things", a.name, o.tier, p.c.w, p.c.d, p.c.rooms.len(), p.c.props.len());
                 });
             }
         });

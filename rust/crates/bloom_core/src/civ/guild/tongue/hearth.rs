@@ -66,6 +66,9 @@ impl Hearth {
 }
 
 impl Tongue for Hearth {
+    fn lid(&self, b: &mut Build, q: (i32, i32, i32, i32), floor: i32, along_x: bool) {
+        b.top(Form::Gable(1.25), q, floor, along_x, 1.0);
+    }
     fn room(&self, _: &Order) -> [i32; 4] {
         [2, 1, 2, 1]
     }

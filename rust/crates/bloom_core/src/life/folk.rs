@@ -1086,7 +1086,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
             let again = seen.iter().filter(|x| **x == role).count().min(60) as u8;
             open.push(Opening { role, lot: li as u16, spot: si as u16, rank: if role == Role::Keeper && maker { 2 } else { rank.min(3) } + again * 2 + (arch::kin(a) == SHRINE) as u8 * 3, at: mid, pull: if night { 0.9 } else { 0.0 } });
             seen.push(role);
-            rank += (role != Role::Keeper || !maker) as u8;
+            rank = rank.saturating_add((role != Role::Keeper || !maker) as u8);
         }
         for (k, role) in staff_of(a).into_iter().enumerate() {
             let rank = if matches!(role, Role::Ruler | Role::Mayor | Role::Priest | Role::Captain | Role::Judge | Role::Medic) { 0 } else { (if rank == 0 { 0 } else { 2 }) + (k as u8).min(4) };

@@ -52,6 +52,9 @@ const SHOP_LOW: Art = &["G/~", "G", "t/-"];
 const SHUT: Art = &["w", "B", "w"];
 
 impl Tongue for Salt {
+    fn lid(&self, b: &mut Build, q: (i32, i32, i32, i32), floor: i32, along_x: bool) {
+        b.top(Form::Gambrel, q, floor, along_x, 1.0);
+    }
     fn room(&self, _: &Order) -> [i32; 4] {
         [2, 1, 2, 1]
     }

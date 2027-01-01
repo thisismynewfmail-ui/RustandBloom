@@ -53,6 +53,10 @@ impl Crown {
 }
 
 impl Tongue for Crown {
+    fn lid(&self, b: &mut Build, q: (i32, i32, i32, i32), floor: i32, along_x: bool) {
+        let high = (((q.2 - q.0).min(q.3 - q.1)) as f32 * 0.34).clamp(3.0, 6.0);
+        b.top(Form::Mansard(high), q, floor, along_x, 1.0);
+    }
     fn room(&self, o: &Order) -> [i32; 4] {
         [if o.tier >= 2 { 2 } else { 1 }, 1, 1, 1]
     }

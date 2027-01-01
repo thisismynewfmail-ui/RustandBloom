@@ -8,6 +8,7 @@
 use super::canvas::*;
 use crate::life::space::{leaves, prop_box, shaft, step, surface, Legs, Span, BODY, CLIMB, FURN};
 use crate::world::block::*;
+use crate::world::chunk::HEIGHT;
 use crate::world::props::{self, Prop, Use};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -44,23 +45,68 @@ impl Walk {
     }
     /// The same, and boxes stand about in it that nobody walks through: machines.
     pub(super) fn among(c: &Canvas, legs: &Legs, more: &[[f32; 6]]) -> Walk {
-        let furn: Vec<[f32; 6]> = c.props.iter().filter(|q| props::DEFS[q.kind as usize].solid).map(prop_box).chain(more.iter().copied()).map(|b| [b[0], b[1] + c.below as f32, b[2], b[3], b[4] + c.below as f32, b[5]]).collect();
+        Walk::scan(c, legs, more, None)
+    }
+    /// The same drawing after something small has been done to it: only those shafts are looked at again in which anything can be different.
+    fn again(&self, c: &Canvas, changed: &[bool]) -> Walk {
+        Walk::scan(c, &LEGS, &[], Some((self, changed)))
+    }
+    fn scan(c: &Canvas, legs: &Legs, more: &[[f32; 6]], old: Option<(&Walk, &[bool])>) -> Walk {
         let row = (c.w * c.d) as usize;
-        let top = c.b.chunks(row).rposition(|l| l.iter().any(|s| *s != KEEP && *s != AIR)).unwrap_or(0) as i32;
-        let hi = (top + 3).min(250);
-        let mut k = Walk { w: c.w, d: c.d, below: c.below, start: Vec::with_capacity((c.w * c.d + 1) as usize), v: Vec::with_capacity(2048), seen: vec![] };
+        let stale = |i: usize| old.is_none_or(|o| o.1[i]);
+        // (over the last thing there is in a shaft there is nothing to stand on)
+        let mut tops = vec![0i32; row];
+        if old.is_none() {
+            for (y, l) in c.b.chunks(row).enumerate() {
+                for (t, s) in tops.iter_mut().zip(l) { if *s != KEEP && *s != AIR { *t = y as i32; } }
+            }
+        } else {
+            for (i, t) in tops.iter_mut().enumerate().filter(|t| stale(t.0)) { *t = (0..c.b.len() / row).rev().find(|y| { let s = c.b[y * row + i]; s != KEEP && s != AIR }).unwrap_or(0) as i32; }
+        }
+        let mut k = Walk { w: c.w, d: c.d, below: c.below, start: Vec::with_capacity((c.w * c.d + 1) as usize), v: Vec::with_capacity(old.map_or(2048, |o| o.0.v.len() + 64)), seen: vec![] };
         let mut close = vec![];
+        // (what stands near each cell, in the order in which it was put there)
+        let mut furn: Vec<[f32; 6]> = vec![];
+        let mut by: Vec<Vec<u32>> = vec![vec![]; row];
+        for b in c.props.iter().filter(|q| props::DEFS[q.kind as usize].solid).map(prop_box).chain(more.iter().copied()) {
+            let b = [b[0], b[1] + c.below as f32, b[2], b[3], b[4] + c.below as f32, b[5]];
+            let n = furn.len() as u32;
+            let mut near = false;
+            for z in ((b[2] - 1.8).floor() as i32).max(0)..=((b[5] + 0.8).ceil() as i32).min(c.d - 1) {
+                for x in ((b[0] - 1.8).floor() as i32).max(0)..=((b[3] + 0.8).ceil() as i32).min(c.w - 1) { let i = (z * c.w + x) as usize; if stale(i) { by[i].push(n); near = true; } }
+            }
+            if near { furn.push(b); }
+        }
         for z in 0..c.d {
             for x in 0..c.w {
                 k.start.push(k.v.len() as u32);
+                let i = (z * c.w + x) as usize;
+                if let Some((o, _)) = old.filter(|_| !stale(i)) { k.v.extend_from_slice(&o.v[o.at(x, z)]); continue }
                 let at = (x as f32 + 0.5, z as f32 + 0.5);
                 close.clear();
-                close.extend(furn.iter().filter(|b| at.0 + 1.3 > b[0] && at.0 - 1.3 < b[3] && at.1 + 1.3 > b[2] && at.1 - 1.3 < b[5]).copied());
+                close.extend(by[i].iter().map(|i| furn[*i as usize]).filter(|b| at.0 + 1.3 > b[0] && at.0 - 1.3 < b[3] && at.1 + 1.3 > b[2] && at.1 - 1.3 < b[5]));
+                let hi = (tops[i].max(c.below) + 3).min(HEIGHT - 2);
                 shaft(|y| real(c, x, y - c.below, z), |_, _| None, hi, at, &close, &mut k.v);
             }
         }
         k.start.push(k.v.len() as u32);
         k.seen = vec![false; k.v.len()];
+        // (in something enormous, whoever got somewhere before gets there now, and only goes on from where it is different)
+        let vast = c.b.len() > 2_200_000;
+        if let Some((o, _)) = old.filter(|_| vast) {
+            let mut open: Vec<(i32, i32, usize)> = vec![];
+            for z in 0..c.d {
+                for x in 0..c.w {
+                    if !stale((z * c.w + x) as usize) {
+                        let (a, b) = (k.at(x, z), o.at(x, z));
+                        let edge = (-1..=1).any(|e| (-1..=1).any(|f| { let (p, q) = (x + e, z + f); p >= 0 && q >= 0 && p < c.w && q < c.d && stale((q * c.w + p) as usize) }));
+                        for (i, j) in a.zip(b) { if o.seen[j] { k.seen[i] = true; if edge { open.push((x, z, i)); } } }
+                    }
+                }
+            }
+            k.on_from(open, legs);
+            return k;
+        }
         k.flood(legs);
         k
     }
@@ -125,6 +171,10 @@ impl Walk {
             }
         }
         open.iter().for_each(|o| self.seen[o.2] = true);
+        self.on_from(open, legs);
+    }
+    /// From all of these places to wherever one gets from there.
+    fn on_from(&mut self, mut open: Vec<(i32, i32, usize)>, legs: &Legs) {
         while let Some((x, z, i)) = open.pop() {
             let me = self.v[i];
             if me.flags & CLIMB != 0 {
@@ -156,7 +206,8 @@ impl Walk {
     }
     /// Has anybody been within arm's reach of there?
     pub(super) fn near(&self, x: i32, y: i32, z: i32) -> bool {
-        (-1..=1).any(|a| (-1..=1).any(|b| self.at(x + a, z + b).any(|i| self.seen[i] && (self.v[i].y as i32 - self.below - y).abs() <= 1)))
+        // (a shaft is known from the bottom up)
+        (-1..=1).any(|a| (-1..=1).any(|b| { let r = self.at(x + a, z + b); let from = r.start + self.v[r.clone()].partition_point(|s| (s.y as i32) < y + self.below - 1); (from..r.end).take_while(|i| self.v[*i].y as i32 - self.below - y <= 1).any(|i| self.seen[i]) }))
     }
     /// Has anybody stood with their feet in this cell, or on the stair just under it?
     fn stood(&self, x: i32, y: i32, z: i32) -> bool {
@@ -264,14 +315,68 @@ fn missed(q: &Prop) -> f32 {
 
 type Cell = (i32, i32, i32);
 
+/// Which pieces of furniture there are about each cell: in a great house nobody looks at all of them every time.
+struct Near {
+    w: i32,
+    d: i32,
+    /// layers of eight, from the lowest thing there is
+    n: i32,
+    from: i32,
+    /// where in `v` the list of each place begins
+    start: Vec<u32>,
+    v: Vec<u32>,
+}
+impl Near {
+    /// Whatever reaches within two steps of a cell, on its own storey, in the order in which it was put there.
+    fn of(c: &Canvas) -> Near {
+        let (lo, hi) = (-c.below - 8, c.h + 8);
+        let n = (hi - lo) / 8 + 1;
+        let mut k = Near { w: c.w, d: c.d, n, from: lo, start: vec![0; (c.w * c.d * n) as usize + 1], v: vec![] };
+        let area: Vec<[i32; 6]> = c.props.iter().map(|q| { let b = prop_box(q); [((b[0] - 2.6).floor() as i32).max(0), k.layer((b[1] - 2.5).floor() as i32), ((b[2] - 2.6).floor() as i32).max(0), ((b[3] + 1.6).ceil() as i32).min(c.w - 1), k.layer((b[4] + 1.0).ceil() as i32), ((b[5] + 1.6).ceil() as i32).min(c.d - 1)] }).collect();
+        let each = |q: &[i32; 6], f: &mut dyn FnMut(usize, usize)| if q[3] >= q[0] { for l in q[1]..=q[4] { for z in q[2]..=q[5] { let at = ((l * c.d + z) * c.w) as usize; f(at + q[0] as usize, at + q[3] as usize); } } };
+        for q in &area { each(q, &mut |a, b| k.start[a + 1..=b + 1].iter_mut().for_each(|n| *n += 1)); }
+        let mut sum = 0;
+        for n in &mut k.start { sum += *n; *n = sum; }
+        k.v = vec![0; sum as usize];
+        let mut next = k.start.clone();
+        for (i, q) in area.iter().enumerate() { each(q, &mut |a, b| for n in &mut next[a..=b] { k.v[*n as usize] = i as u32; *n += 1; }); }
+        k
+    }
+    fn layer(&self, y: i32) -> i32 {
+        ((y - self.from).div_euclid(8)).clamp(0, self.n - 1)
+    }
+    /// Some of it has been carried out, and everything after that has moved up in the list.
+    fn without(&mut self, gone: &[usize]) {
+        let (mut to, mut from) = (0, 0);
+        let first = gone.first().copied().unwrap_or(usize::MAX) as u32;
+        for p in 0..self.start.len() - 1 {
+            let end = self.start[p + 1] as usize;
+            self.start[p] = to as u32;
+            for i in from..end {
+                let g = self.v[i];
+                if g < first { self.v[to] = g; to += 1; continue }
+                let n = gone.partition_point(|k| *k < g as usize);
+                if gone.get(n) != Some(&(g as usize)) { self.v[to] = g - n as u32; to += 1; }
+            }
+            from = end;
+        }
+        *self.start.last_mut().expect("one more than there are places") = to as u32;
+        self.v.truncate(to);
+    }
+    fn at(&self, x: i32, y: i32, z: i32) -> impl Iterator<Item = usize> + '_ {
+        let (x, z) = (x.clamp(0, self.w - 1), z.clamp(0, self.d - 1));
+        let i = ((self.layer(y) * self.d + z) * self.w + x) as usize;
+        self.v[self.start[i] as usize..self.start[i + 1] as usize].iter().map(|i| *i as usize)
+    }
+}
+
 /// The cheapest way from somewhere nobody can get to, to somewhere they can: each cell, and
 /// whether it is passed on a ladder. Nothing if it would cost more than `most`.
-fn dig(c: &Canvas, k: &Walk, to: Cell, own: Option<usize>, most: f32) -> Option<Vec<(Cell, bool)>> {
-    let layers = c.h + c.below;
+fn dig(c: &Canvas, k: &Walk, near: &Near, to: Cell, own: Option<usize>, most: f32) -> Option<Vec<(Cell, bool)>> {
     let ix = |p: Cell, l: bool| (((p.1 + c.below) * c.d + p.2) * c.w + p.0) as usize * 2 + l as usize;
     let inside = |p: Cell| p.0 >= 0 && p.2 >= 0 && p.0 < c.w && p.2 < c.d && p.1 > -c.below && p.1 < c.h - 2;
-    let bulky = |a: Cell, b: Cell| c.props.iter().enumerate().filter(|(i, q)| Some(*i) != own && in_the_way(q, a, b)).map(|(_, q)| missed(q)).sum::<f32>();
-    let mut cost = vec![f32::MAX; (layers * c.d * c.w) as usize * 2];
+    let bulky = |a: Cell, b: Cell| near.at(a.0.min(b.0), a.1.min(b.1), a.2.min(b.2)).filter(|i| Some(*i) != own && in_the_way(&c.props[*i], a, b)).map(|i| missed(&c.props[i])).sum::<f32>();
+    let mut cost: rustc_hash::FxHashMap<usize, f32> = Default::default();
     let mut from: rustc_hash::FxHashMap<usize, (Cell, bool)> = Default::default();
     let mut open: BinaryHeap<Reverse<(u32, Cell, bool)>> = BinaryHeap::new();
     let q = |f: f32| (f * 64.0) as u32;
@@ -283,12 +388,12 @@ fn dig(c: &Canvas, k: &Walk, to: Cell, own: Option<usize>, most: f32) -> Option<
         }
         let v = body(c, p, 0, |_, _| ()) + bulky(p, p) + if dx != 0 && dz != 0 { 1.0 } else { 0.0 } + dy.abs() as f32 * 2.0;
         if v < most {
-            cost[ix(p, false)] = v;
+            cost.insert(ix(p, false), v);
             open.push(Reverse((q(v), p, false)));
         }
     }
     while let Some(Reverse((_, p, ladder))) = open.pop() {
-        let me = cost[ix(p, ladder)];
+        let me = cost[&ix(p, ladder)];
         if !ladder && k.stood(p.0, p.1, p.2) {
             let mut way = vec![(p, ladder)];
             let mut at = (p, ladder);
@@ -299,8 +404,8 @@ fn dig(c: &Canvas, k: &Walk, to: Cell, own: Option<usize>, most: f32) -> Option<
             return Some(way);
         }
         let mut go = |t: Cell, l: bool, v: f32| {
-            if inside(t) && me + v < most && me + v < cost[ix(t, l)] - 1e-3 {
-                cost[ix(t, l)] = me + v;
+            if inside(t) && me + v < most && me + v < cost.get(&ix(t, l)).copied().unwrap_or(f32::MAX) - 1e-3 {
+                cost.insert(ix(t, l), me + v);
                 from.insert(ix(t, l), (p, ladder));
                 open.push(Reverse((q(me + v), t, l)));
             }
@@ -340,19 +445,24 @@ fn dig(c: &Canvas, k: &Walk, to: Cell, own: Option<usize>, most: f32) -> Option<
     None
 }
 
-/// Make the way that was found.
-fn cut(c: &mut Canvas, way: &[(Cell, bool)], own: Option<usize>) {
+/// Make the way that was found. Says in which shafts anything is different now, and what was carried out.
+fn cut(c: &mut Canvas, near: &Near, way: &[(Cell, bool)], own: Option<usize>) -> (Vec<bool>, Vec<usize>) {
     let mut gone: Vec<usize> = vec![];
+    let mut changed = vec![false; (c.w * c.d) as usize];
+    let (w, d) = (c.w, c.d);
+    let mut mark = |x0: i32, z0: i32, x1: i32, z1: i32| for z in z0.max(0)..=z1.min(d - 1) { for x in x0.max(0)..=x1.min(w - 1) { changed[(z * w + x) as usize] = true; } };
+    for (p, _) in way { mark(p.0 - 1, p.2 - 1, p.0 + 1, p.2 + 1); }
     for w in way.windows(2).map(|w| (w[0].0, w[1].0)).chain(way.first().map(|w| (w.0, w.0))) {
-        gone.extend((0..c.props.len()).filter(|i| Some(*i) != own && in_the_way(&c.props[*i], w.0, w.1)));
+        gone.extend(near.at(w.0 .0.min(w.1 .0), w.0 .1.min(w.1 .1), w.0 .2.min(w.1 .2)).filter(|i| Some(*i) != own && in_the_way(&c.props[*i], w.0, w.1)));
     }
     // and whatever was standing on it
     let tops: Vec<[f32; 6]> = gone.iter().map(|i| prop_box(&c.props[*i])).collect();
     gone.extend((0..c.props.len()).filter(|i| { let p = c.props[*i].pos; tops.iter().any(|b| (p[1] - b[4]).abs() < 0.12 && p[0] > b[0] && p[0] < b[3] && p[2] > b[2] && p[2] < b[5]) }));
     gone.sort_unstable();
     gone.dedup();
-    for i in gone.into_iter().rev() {
-        c.props.remove(i);
+    for i in &gone { let b = prop_box(&c.props[*i]); mark(b[0].floor() as i32 - 3, b[2].floor() as i32 - 3, b[3].ceil() as i32 + 2, b[5].ceil() as i32 + 2); }
+    for i in gone.iter().rev() {
+        c.props.remove(*i);
     }
     // the door that belongs in this house
     let mut kinds: std::collections::BTreeMap<Id, u32> = Default::default();
@@ -423,6 +533,7 @@ fn cut(c: &mut Canvas, way: &[(Cell, bool)], own: Option<usize>) {
         }
         i = j + 1;
     }
+    (changed, gone)
 }
 
 /// Set right what later work has left hanging in the air or walled in, and forget rooms whose
@@ -430,6 +541,7 @@ fn cut(c: &mut Canvas, way: &[(Cell, bool)], own: Option<usize>) {
 fn tidy(c: &mut Canvas) -> usize {
     let holds = |x: f32, y: f32, z: f32| !passable(real(c, x.floor() as i32, y.floor() as i32, z.floor() as i32));
     let boxes: Vec<[f32; 6]> = c.props.iter().map(prop_box).collect();
+    let near = Near::of(c);
     // where each thing should be, if anywhere
     let place: Vec<Option<[f32; 3]>> = c
         .props
@@ -439,7 +551,7 @@ fn tidy(c: &mut Canvas) -> usize {
             let d = &props::DEFS[q.kind as usize];
             let (p, b) = (q.pos, boxes[i]);
             let stands = [(p[0], p[2]), (b[0], b[2]), (b[3], b[2]), (b[0], b[5]), (b[3], b[5])].iter().any(|(x, z)| holds(*x, p[1] - 0.06, *z) || holds(*x, p[1] - 0.3, *z))
-                || boxes.iter().enumerate().any(|(j, o)| j != i && (o[4] - p[1]).abs() < 0.2 && p[0] > o[0] - 0.1 && p[0] < o[3] + 0.1 && p[2] > o[2] - 0.1 && p[2] < o[5] + 0.1);
+                || near.at(p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32).map(|j| (j, &boxes[j])).any(|(j, o)| j != i && (o[4] - p[1]).abs() < 0.2 && p[0] > o[0] - 0.1 && p[0] < o[3] + 0.1 && p[2] > o[2] - 0.1 && p[2] < o[5] + 0.1);
             if q.kind == props::p::BOAT {
                 return Some(p); // afloat, or drawn up
             }
@@ -484,6 +596,7 @@ pub fn open_up(c: &mut Canvas) -> usize {
     let row = (c.w * c.d) as usize;
     let benches: Vec<Cell> = c.b.iter().enumerate().filter(|(_, s)| **s != KEEP && fast()[id(**s) as usize].kind == Kind::Model).map(|(i, _)| ((i % c.w as usize) as i32, (i / row) as i32 - c.below, (i % row) as i32 / c.w)).collect();
     let mut k = Walk::of(c);
+    let mut near = Near::of(c);
     while made < 90 {
         // beds, seats and benches first, then rooms with nothing in them to miss
         let mut lost: Option<(Cell, Option<usize>, f32)> = None;
@@ -503,11 +616,12 @@ pub fn open_up(c: &mut Canvas) -> usize {
             lost = c.rooms.iter().filter(|r| r.x1 > r.x0 && r.z1 > r.z0).map(|r| (r, ((r.x0 + r.x1) / 2, r.y, (r.z0 + r.z1) / 2))).find(|(r, p)| !hopeless.contains(p) && !(r.z0..=r.z1).any(|z| (r.x0..=r.x1).any(|x| k.stood(x, r.y, z)))).map(|(_, p)| (p, None, 34.0));
         }
         let Some((to, own, most)) = lost else { break };
-        match dig(c, &k, to, own, most) {
+        match dig(c, &k, &near, to, own, most) {
             Some(way) => {
-                cut(c, &way, own);
+                let (changed, gone) = cut(c, &near, &way, own);
                 made += 1;
-                k = Walk::of(c);
+                if !gone.is_empty() { near.without(&gone); }
+                k = k.again(c, &changed);
                 let at = own.map_or(to, |_| to);
                 if !k.near(at.0, at.1, at.2) {
                     hopeless.push(to);
@@ -681,14 +795,14 @@ mod tests {
         let k = Walk::of(&p.c);
         for t in lost(&p.c).1.into_iter().take(4) {
             let own = p.c.props.iter().position(|q| (q.pos[0].floor() as i32, q.pos[1].round() as i32, q.pos[2].floor() as i32) == t);
-            let Some(way) = dig(&p.c, &k, t, own, 1e5) else {
+            let Some(way) = dig(&p.c, &k, &Near::of(&p.c), t, own, 1e5) else {
                 eprintln!("{t:?} {own:?}: no way whatever; {:?}", own.map(|i| (&props::DEFS[p.c.props[i].kind as usize].name, p.c.props[i].pos)));
                 for z in t.2 - 1..=t.2 + 1 {
                     eprintln!("     {}", (t.0 - 1..=t.0 + 1).map(|x| (t.1 - 2..=t.1 + 1).map(|y| { let s = real(&p.c, x, y, z); format!("{}/{}", BLOCKS[id(s) as usize].name, meta(s)) }).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(" | "));
                 }
                 continue;
             };
-            eprintln!("{t:?} {own:?}: {way:?}, cheap enough: {}", dig(&p.c, &k, t, own, 80.0).is_some());
+            eprintln!("{t:?} {own:?}: {way:?}, cheap enough: {}", dig(&p.c, &k, &Near::of(&p.c), t, own, 80.0).is_some());
             for w in way.windows(2) {
                 let ((x, y, z), (a, b, c)) = (w[0].0, w[1].0);
                 let find = |x: i32, y: i32, z: i32| k.at(x, z).map(|i| k.v[i]).find(|s| { let h = s.y as i32 - k.below; h == y || h + 1 == y && s.lift >= 8 });

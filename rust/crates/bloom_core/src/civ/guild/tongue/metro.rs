@@ -124,6 +124,10 @@ impl Metro {
 }
 
 impl Tongue for Metro {
+    fn lid(&self, b: &mut Build, q: (i32, i32, i32, i32), floor: i32, along_x: bool) {
+        // (a parapet, and what stands behind it)
+        let _ = (b, q, floor, along_x);
+    }
     fn room(&self, o: &Order) -> [i32; 4] {
         let (way, _) = Self::settle(o);
         match way {

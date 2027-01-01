@@ -27,6 +27,23 @@ pub const PLAZA_T: u8 = 3;
 pub const LOT: u8 = 4;
 pub const WALL_T: u8 = 5;
 pub const GREEN: u8 = 6;
+/// What a town keeps open on purpose (`scheme`): a way through a garden, water between walls, mown grass, flowers, a paved or
+/// trodden yard, beans in rows, rails, a pond, trees, a clipped hedge, and a tower in the wall of the town.
+pub const PATH_T: u8 = 7;
+pub const CANAL: u8 = 8;
+pub const LAWN: u8 = 9;
+pub const BED: u8 = 10;
+pub const YARD: u8 = 11;
+pub const CROP: u8 = 12;
+pub const RAIL: u8 = 13;
+pub const POND: u8 = 14;
+pub const GROVE: u8 = 15;
+pub const HEDGE_T: u8 = 16;
+pub const TOWER_T: u8 = 17;
+/// Water that somebody has dug, or let in.
+pub fn dug(tile: u8) -> bool {
+    matches!(tile, CANAL | POND)
+}
 
 /// `Lot::plot` of whatever was decided on after the story began.
 pub const LATER: u8 = 255;
@@ -90,6 +107,58 @@ pub struct Street {
     pub walk: f32,
     /// what it is called: one more than its place in `Town::ways`, or 0 for a street nobody named
     pub name: u8,
+    /// how much of a street it is, from 1, the ones everybody comes in by, to 4, where two people cannot pass; 0 if nobody has said
+    pub rank: u8,
+    /// what sort (`sort`)
+    pub sort: u8,
+}
+/// Sorts of street, by what there is on it.
+pub mod sort {
+    /// like any other
+    pub const PLAIN: u8 = 0;
+    /// trees down the middle
+    pub const AVENUE: u8 = 1;
+    /// a tram down the middle
+    pub const TRAM: u8 = 2;
+    /// for walking up and down: gravel, trees to both sides
+    pub const WALK: u8 = 3;
+    /// the way something is carried in procession, between lions
+    pub const SACRED: u8 = 4;
+    /// boards, over mud or over water
+    pub const BOARDS: u8 = 5;
+    /// under a roof from one end to the other
+    pub const COVERED: u8 = 6;
+    /// between the backs of two rows
+    pub const MEWS: u8 = 7;
+}
+
+/// Something that runs along, over or under the streets: water in a cut, rails on legs.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Run {
+    pub a: [f32; 2],
+    pub b: [f32; 2],
+    /// half as wide as it is
+    pub half: f32,
+    /// how high it lies at each end, in blocks: the face of the water, or what one walks on
+    pub y: [f32; 2],
+    pub sort: u8,
+}
+pub mod run {
+    /// water between walls, and the same round a wall
+    pub const CANAL: u8 = 0;
+    pub const MOAT: u8 = 1;
+    /// rails on legs of iron, on a beam of concrete, on arches of stone
+    pub const IRON: u8 = 2;
+    pub const BEAM: u8 = 3;
+    pub const ARCHES: u8 = 4;
+    /// water on arches
+    pub const AQUEDUCT: u8 = 5;
+    /// a roof over a street
+    pub const ROOF: u8 = 6;
+    /// Is it over one's head?
+    pub fn over(sort: u8) -> bool {
+        sort >= IRON
+    }
 }
 
 #[derive(Clone)]
@@ -121,9 +190,23 @@ pub struct Town {
     pub chart: Field<u8>,
     /// names of streets
     pub ways: Grow<String>,
+    /// what runs over and under them
+    pub runs: Grow<Run>,
 }
 
-pub(super) fn radius(s: &Settlement) -> f32 {
+/// How far out a place goes. `plans`: how the towns of this world are laid out (`Genesis::plans`); as they are now, a place is as large as the
+/// people in it need it to be.
+pub(super) fn radius(s: &Settlement, plans: u8) -> f32 {
+    if plans > 0 && super::scheme::lays(s) {
+        let p = (s.people.max(8) as f32).sqrt();
+        return match s.kind {
+            Kind::Capital => (150.0 + p * 4.4).clamp(210.0, 300.0),
+            Kind::Town => (56.0 + p * 7.6).clamp(112.0, 190.0),
+            Kind::Village => (32.0 + p * 7.6).clamp(64.0, 108.0),
+            _ => (28.0 + p * 5.2).clamp(40.0, 58.0),
+        }
+        .round();
+    }
     match s.kind {
         // (the two whose houses are the highest once had less ground than the others; now one of those houses takes a fifth of it)
         Kind::Capital => if matches!(s.culture, METRO | KURO) && !super::own::great::stand() { 205.0 } else { 220.0 },
@@ -176,17 +259,23 @@ pub(super) struct Planner<'a> {
     pub(super) lanes: Vec<Street>,
     /// the town stands already, and this is somebody adding to it
     pub(super) later: bool,
+    /// houses are only marked on the ground, and drawn when all of them have a place (`scheme`)
+    pub(super) marked: bool,
 }
 
 /// `ways` are unit vectors toward the roads that arrive here.
 pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
+    plan_town_at(map, s, ways, &[])
+}
+/// The same, where it is known exactly at which places those roads come to the edge of it.
+pub fn plan_town_at(map: &Map, s: &Settlement, ways: &[(f32, f32)], gates: &[(f32, f32)]) -> Town {
     if s.kind == Kind::Ruin {
         return super::fallen::plan_fallen(map, s, ways);
     }
     if s.kind == Kind::Nest {
         return super::own::nest::site::plan_nest(map, s);
     }
-    let rad = radius(s);
+    let rad = radius(s, map.set.plans);
     let n = (rad as i32 + 36) * 2 + 1;
     let cells = (n * n) as usize;
     let seed = s.seed;
@@ -197,16 +286,19 @@ pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
         s,
         t: Town {
             place: s.id, culture: s.culture, wealth: s.wealth, kind: s.kind, x0: s.x - n / 2, z0: s.z - n / 2, n, tile: Field::all(WILD, cells), h2: Field::all(0, cells),
-            hold: Field::all(0, cells), wet: Field::all(false, cells), lots: Grow::new(), streets: Grow::new(), kit: Grow::new(), trees: Grow::new(), radius: rad, seed, wards: Grow::new(), chart: Field::all(0, 0), ways: Grow::new(),
+            hold: Field::all(0, cells), wet: Field::all(false, cells), lots: Grow::new(), streets: Grow::new(), kit: Grow::new(), trees: Grow::new(), radius: rad, seed, wards: Grow::new(), chart: Field::all(0, 0), ways: Grow::new(), runs: Grow::new(),
         },
         r,
         good: (a.cos(), a.sin()),
         squares: vec![],
         lanes: vec![],
         later: false,
+        marked: false,
     };
     p.survey();
     match s.kind {
+        // (whoever has settled it that way gets towns as they are laid out now)
+        _ if map.set.plans > 0 && super::scheme::lays(s) => { super::scheme::lay(&mut p, ways, gates); return p.t }
         Kind::Works => p.works(),
         Kind::Outpost => p.lonely(),
         _ => {
@@ -354,7 +446,7 @@ impl Planner<'_> {
         if len < 4.0 {
             return;
         }
-        let s = Street { a: [a.0, a.1], b: [b.0, b.1], half, walk, name: 0 };
+        let s = Street { a: [a.0, a.1], b: [b.0, b.1], half, walk, name: 0, rank: 0, sort: 0 };
         self.pave(&s);
         self.lanes.push(s);
     }
@@ -660,7 +752,7 @@ impl Planner<'_> {
                 }
             }
         }
-        self.t.lots.push(inspect(o, stand));
+        self.t.lots.push(if self.marked { Lot { order: *o, stand, spots: vec![], entry: [stand.x, stand.y + 1, stand.z], mass: vec![], plot: 0, geared: false, marked: false } } else { inspect(o, stand) });
     }
 
     pub(super) fn order(&mut self, arch: u16, tier: f32) -> Order {
@@ -671,6 +763,13 @@ impl Planner<'_> {
     /// The same, for a spot: built as its neighbourhood builds, by whoever lives there.
     pub(super) fn order_at(&mut self, arch: u16, tier: f32, x: f32, z: f32) -> Order {
         let mut o = self.order(arch, tier);
+        // (where houses have a design that is handed on, it is that of the street with something of whoever builds it: `guild::gene`)
+        if let Some(g) = self.t.ward_at(x as i32, z as i32).map(|w| (w.gene, w.culture)).filter(|g| g.0 != 0) {
+            let of = if g.1 != o.culture && builds(g.1, arch) { g.1 } else { o.culture };
+            o.form = super::guild::gene::Gene(g.0).child(of, 0.30, &mut self.r).0;
+        } else if self.map.set.plans > 0 && self.s.culture < 9 {
+            o.form = super::guild::gene::Gene::of(self.s.culture, self.s.seed).child(self.s.culture, 0.30, &mut self.r).0;
+        }
         if let Some((look, culture)) = self.t.ward_at(x as i32, z as i32).map(|w| (w.look, w.culture)) {
             if culture != o.culture && builds(culture, arch) {
                 (o.culture, o.look) = (culture, look);
@@ -736,7 +835,7 @@ impl Planner<'_> {
             self.wall(ways);
         }
         // what else they are known for, while there is still room to choose from
-        for a in super::site::great_works_of(self.s, self.map.seed).into_iter().skip((self.s.kind == Kind::Capital) as usize) {
+        for a in super::site::great_works_of(self.s, self.map.seed, self.map.set.plans).into_iter().skip((self.s.kind == Kind::Capital) as usize) {
             if ARCHES[a as usize].own.is_some_and(|o| o.site == Site::Quay) {
                 self.by_water(a, true, false);
             } else {
@@ -1067,7 +1166,7 @@ impl Planner<'_> {
         if self.s.kind != Kind::Capital {
             return;
         }
-        let mega = super::site::great_works(c, self.map.seed)[0];
+        let mega = super::site::great_works(c, self.map.seed, self.map.set.plans)[0];
         let o = self.order(mega, 4.0);
         let (w, d) = plan::footprint(&o);
         // stand it at the head of the square, on whichever side is driest and flattest

@@ -258,7 +258,7 @@ impl Society {
         for a in 0..ARCHES.len() as u16 {
             let q = &ARCHES[a as usize];
             let k = arch::kin(a);
-            if !builds(c, a) || matches!(q.cat, Cat::Husk) || matches!(k, RUIN | CAMP | GATEHOUSE | WELLHOUSE | WATERMILL | MONUMENT if a < PLAIN as u16) && k != MONUMENT {
+            if !builds(c, a) || !crate::civ::own::allowed(self.land.map.set.plans, a) || matches!(q.cat, Cat::Husk) || matches!(k, RUIN | CAMP | GATEHOUSE | WELLHOUSE | WATERMILL | MONUMENT if a < PLAIN as u16) && k != MONUMENT {
                 continue;
             }
             let home = q.cat == Cat::Home;
@@ -368,7 +368,8 @@ impl Society {
         };
         let mut list: Vec<u16> = list.iter().copied().filter(|a| builds(c, *a)).collect();
         // and now and then one of the houses only they build
-        list.extend((PLAIN as u16..ARCHES.len() as u16).filter(|a| builds(c, *a) && ARCHES[*a as usize].cat == Cat::Home));
+        let plans = self.land.map.set.plans;
+        list.extend((PLAIN as u16..ARCHES.len() as u16).filter(|a| builds(c, *a) && crate::civ::own::allowed(plans, *a) && ARCHES[*a as usize].cat == Cat::Home));
         if list.is_empty() {
             list = (0..PLAIN as u16).filter(|a| builds(c, *a) && ARCHES[*a as usize].cat == Cat::Home).collect();
         }

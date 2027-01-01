@@ -36,6 +36,10 @@ pub trait Tongue: Sync {
     fn cap(&self, b: &mut Build, q: (i32, i32, i32, i32), floor: i32) {
         b.top(Form::Pyramid(1.9), q, floor, true, 1.0);
     }
+    /// The roof over a long wing of something large, whose last floor is that one: as they have always put roofs on large things.
+    fn lid(&self, b: &mut Build, q: (i32, i32, i32, i32), floor: i32, along_x: bool) {
+        b.top(Form::Gable(1.1), q, floor, along_x, 1.0);
+    }
     /// A door in a bay of the ground floor: the cell it hangs in, and the bay.
     fn doorway(&self, b: &mut Build, q: &Face, d: i32, u: i32, w: i32);
     /// The way into something that wants to be looked up to, in the middle of a front.

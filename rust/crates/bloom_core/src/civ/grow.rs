@@ -209,7 +209,7 @@ impl Mark for bool {
     fn of(b: u32) -> bool {
         b & 1 == 1
     }
-    const SIZE: u32 = 8;
+    const SIZE: u32 = 1;
 }
 impl Mark for i16 {
     fn bits(self) -> u32 {

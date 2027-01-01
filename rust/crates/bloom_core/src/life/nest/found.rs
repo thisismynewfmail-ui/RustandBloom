@@ -53,7 +53,7 @@ impl Society {
         let mut name = called(&mut r);
         while self.land.history.places.iter().any(|p| p.name == name) { name = called(&mut r); }
         let year = NOW + (self.clock.t / (DAY * self.clock.year_days() as f64)) as i64;
-        let s = Settlement { id: 0, name: name.clone(), culture: HUSK, kind: Size::Nest, x, z, founded: year, ended: None, people: 0, wealth: 2.0, parent: None, coast: false, seed: r.next_u64(), purpose: "nest".into() };
+        let s = Settlement { id: 0, name: name.clone(), culture: HUSK, kind: Size::Nest, x, z, founded: year, ended: None, people: 0, calling: Default::default(), wealth: 2.0, parent: None, coast: false, seed: r.next_u64(), purpose: "nest".into() };
         let id = self.land.found(s);
         self.founded.push(id);
         self.towns.push(TownState { uses: vec![vec![]; NG], ..Default::default() });

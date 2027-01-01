@@ -26,10 +26,14 @@ pub struct Wing {
     /// corners cut off by this much
     pub cut: i32,
     pub round: bool,
+    /// one room from its floor to its roof, however many storeys that is beside it
+    pub open: bool,
+    /// its own rooms, below and above, where a building is made of parts that are for different things (`Shell::grand`)
+    pub what: (&'static str, &'static str),
 }
 impl Wing {
     pub fn new(x0: i32, z0: i32, x1: i32, z1: i32, to: i32, roof: Roof) -> Wing {
-        Wing { x0, z0, x1, z1, from: 0, to, roof, cut: 0, round: false }
+        Wing { x0, z0, x1, z1, from: 0, to, roof, cut: 0, round: false, open: false, what: ("", "") }
     }
     pub fn covers(&self, x: i32, z: i32) -> bool {
         if x < self.x0 || x > self.x1 || z < self.z0 || z > self.z1 {
@@ -88,17 +92,23 @@ pub struct Shell {
     pub arch: u16,
     /// what a window is bricked up with if a stove has to stand before it: nobody did that in houses from before (`guild`)
     pub mend: Option<Id>,
+    /// it is made of parts with a wall between every two of them, and each has rooms of its own (`guild::grand`)
+    pub grand: bool,
 }
 
 impl Shell {
     pub fn new(st: Style, wings: Vec<Wing>, ys: Vec<i32>, front: Front) -> Shell {
-        Shell { st, wings, ys, attached: [false; 4], front, lined: true, sealed: false, doors: vec![], special_glass: None, back_door: true, board: false, arch: 0, mend: None }
+        Shell { st, wings, ys, attached: [false; 4], front, lined: true, sealed: false, doors: vec![], special_glass: None, back_door: true, board: false, arch: 0, mend: None, grand: false }
     }
     pub fn storeys(&self) -> i32 {
         self.ys.len() as i32 - 1
     }
     pub fn mask(&self, f: i32, x: i32, z: i32) -> bool {
         self.wings.iter().any(|w| w.from <= f && f < w.to && w.covers(x, z))
+    }
+    /// Is there nothing there on that storey but the air in a high room?
+    pub fn hollow(&self, f: i32, x: i32, z: i32) -> bool {
+        self.grand && self.wings.iter().any(|w| w.open && w.from < f && f < w.to && x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1)
     }
     pub fn boundary(&self, f: i32, x: i32, z: i32) -> bool {
         self.mask(f, x, z) && DIR.iter().any(|(a, b)| !self.mask(f, x + a, z + b))
