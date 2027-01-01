@@ -3140,10 +3140,10 @@ mod tests {
     fn twin(s: &Society, id: Id) -> &Twin {
         droid(s, id).twin().expect("there are two of it")
     }
-    /// People of that town, grown up, with a door of their own.
+    /// People of that town, grown up, with a door of their own, or a flat over the shop.
     fn folk(s: &Society, town: u16) -> Vec<Id> {
         let c = s.clock;
-        s.towns[town as usize].folk.iter().copied().filter(|i| *i > 20 && { let q = s.p(*i); !q.made() && q.adult(&c) && q.role != Role::Stock && q.home.is_some_and(|h| h.town == town && ARCHES[s.arch((h.town, h.lot)) as usize].cat == Cat::Home) }).collect()
+        s.towns[town as usize].folk.iter().copied().filter(|i| *i > 20 && { let q = s.p(*i); !q.made() && q.adult(&c) && q.role != Role::Stock && q.home.is_some_and(|h| h.town == town && matches!(ARCHES[s.arch((h.town, h.lot)) as usize].cat, Cat::Home | Cat::Shop | Cat::Table | Cat::Craft)) }).collect()
     }
     /// Somebody who was made, has been about a house for nine years, and has a few things to remember: whose it is, somebody who was good to it, and somebody who was not.
     fn her(s: &mut Society, w: Place, c: Class) -> (Id, [Id; 3]) {

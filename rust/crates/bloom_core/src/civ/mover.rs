@@ -31,6 +31,8 @@ pub enum Motion {
     /// Along an axis, and then again from the beginning: how far, how long that takes, what share of the way it had
     /// gone at first. Where it sets out and where it arrives had better be out of sight.
     Belt { axis: u8, far: f32, every: f32, late: f32 },
+    /// Along a line that has been laid somewhere else, round its bends, stopping on the way (`civ::trains`): which, how far behind the front of the train, and how late.
+    Track { path: u32, back: f32, late: f32 },
 }
 
 #[derive(Clone, Debug)]
@@ -72,12 +74,13 @@ impl Mover {
                 (match a % 3 { 0 => Vec3::new(0.0, k.cos() * r, k.sin() * r), 1 => Vec3::new(k.sin() * r, 0.0, k.cos() * r), _ => Vec3::new(-k.sin() * r, k.cos() * r, 0.0) }, Quat::IDENTITY)
             }
             Motion::Belt { axis: a, far, every, late } => (axis(a) * far * (t / every + late).rem_euclid(1.0), Quat::IDENTITY),
+            Motion::Track { path, back, late } => super::trains::course(path).map_or((Vec3::ZERO, Quat::IDENTITY), |c| c.car(t + late, back)),
         }
     }
     /// How far any of it gets from the still point.
     pub fn reach(&self) -> f32 {
         let own = self.b.iter().map(|(p, _)| Vec3::from(p.map(|v| v as f32)).length() + 1.0).fold(0.5, f32::max);
-        own + match self.motion { Motion::Slide { far, .. } | Motion::Belt { far, .. } => far.abs(), Motion::Ring { r, .. } => r, _ => 0.0 }
+        own + match self.motion { Motion::Slide { far, .. } | Motion::Belt { far, .. } => far.abs(), Motion::Ring { r, .. } => r, Motion::Track { path, .. } => super::trains::course(path).map_or(0.0, |c| c.reach()), _ => 0.0 }
     }
     /// What there is of it to push against and to stand on, in blocks round its still point.
     pub fn solids(&self) -> Vec<[f32; 6]> {

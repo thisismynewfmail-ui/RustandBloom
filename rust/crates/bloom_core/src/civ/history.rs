@@ -15,6 +15,11 @@ use serde::{Deserialize, Serialize};
 
 pub const NOW: i64 = 612;
 
+/// How a year is said. They are counted from when the first bells were hung, and some places are older than that.
+pub fn said(year: i64) -> String {
+    if year > 0 { year.to_string() } else { format!("{} before the bells", 1 - year) }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Capital,

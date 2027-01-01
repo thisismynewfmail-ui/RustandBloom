@@ -320,13 +320,15 @@ impl Draft<'_, '_> {
         matches!(ARCHES[a as usize].cat, Cat::Faith | Cat::Farm) || matches!(a, MANSION | VILLA | PALACE | SCHOOL | HOSPITAL | PRISON | EMBASSY | OBSERVATORY | MONASTERY | FARMHOUSE | TOWN_HALL | COURTHOUSE | GREENHOUSE)
     }
 
-    /// People to live in all the rest, the best streets first. Every front there is has houses on it: if nobody lives in some of them, they are to let, or somebody has left.
+    /// People to live in all the rest, the best streets first. In a town every front there is has houses on it: if nobody lives in some of them, they are to let, or somebody has left.
+    /// A village has as many as it needs and a third more, and what is over is somebody's garden, or a field.
     fn homes(&mut self, sides: &[Side]) {
         let mut order: Vec<usize> = (0..sides.len()).collect();
         order.sort_by(|a, b| { let v = |s: &Side| s.far + (s.rank as f32 - 1.0) * 0.10 - if s.square || s.water { 0.25 } else { 0.0 }; v(&sides[*a]).total_cmp(&v(&sides[*b])) });
         let mut beds: f32 = self.p.t.lots.iter().map(|l| roofs(&l.order)).sum();
+        let enough = if self.big() { f32::MAX } else { self.p.s.people as f32 * 1.45 + 8.0 };
         for k in order {
-            if self.p.t.lots.len() > MOST { break }
+            if self.p.t.lots.len() > MOST || beds > enough { break }
             let s = &sides[k];
             let w = self.p.t.wards.get(s.ward);
             let (quarter, tier) = (w.map_or(Quarter::Homes, |w| w.kind), w.map_or(self.p.s.wealth, |w| w.tier) + self.r.range(-0.3, 0.3));

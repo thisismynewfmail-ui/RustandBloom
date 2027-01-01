@@ -2,7 +2,8 @@
 
 **Code:** `civ/scheme/mod.rs` (the order of work); `civ/scheme/pen.rs` (the tools); a file to each people: `civ/scheme/hearth.rs`, `civ/scheme/crown.rs`,
 `civ/scheme/metro.rs`, `civ/scheme/kuro.rs`, `civ/scheme/grau.rs`, `civ/scheme/yuki.rs`, `civ/scheme/deep.rs`, `civ/scheme/salt.rs`, `civ/scheme/ossu.rs`; `civ/scheme/camp.rs` (forts and camps);
-`civ/scheme/estate.rs` (ground for what is large, squares, parks), `civ/scheme/block.rs`, `civ/scheme/deal.rs`, `civ/scheme/green.rs`, `civ/scheme/dress.rs`. What becomes of it in the world: `civ/ground.rs` and `civ/over.rs`.
+`civ/scheme/estate.rs` (ground for what is large, squares, parks), `civ/scheme/block.rs`, `civ/scheme/deal.rs`, `civ/scheme/green.rs`, `civ/scheme/dress.rs`. What becomes of it in the world: `civ/ground.rs` and `civ/over.rs`; what runs on
+the lines, `civ/trains.rs`.
 **Seen in the game:** every town of a world that was made since there is a [table to make it on](new-worlds.md); the map, close up.
 
 ## The idea
@@ -37,6 +38,14 @@ Besides streets, squares and lots there are gardens, beds, beans, yards, graves,
 each looks like for each people, `ground::surface` what a street is paved with. Lines are kept as `Town::runs`: an iron railway, a beam, arches, a bridge, a
 tower in the wall, a portal, a fountain, each so wide and so high (`town::run`), and `over::stamp` builds whatever part of them is in a column. Canals and ponds are
 water like any other afterwards: `Town::wet` says so, and nobody walks there. People prefer streets and garden paths and go over bridges (`Stage::streets`).
+
+### Trains
+
+Three peoples have something that runs over their streets: Meridian an iron railway round the middle of town, and a branch to the edge of it; Kurogane a beam, and on both sides of it a
+white train that makes no sound; the Deepworks tubs, from the pit to where it is melted. `trains::of` makes a timetable of every line (`Course`): round and round if it comes back to where
+it began, otherwise there and back, with a halt at each platform (`run::STOP`) as long as it takes to get in. A car is a part that moves like any other
+([machines that move](own-structures.md)), by `Motion::Track`; one gets in, sits down on a bench, and is taken along. Nothing of it is saved. Corners are laid as curves (`pen::curved`), whatever grows into
+the line is cut back (`Patch::cleared`), and `nothing_stands_on_the_line` goes along every line of a world and looks.
 
 ## Adding to it
 

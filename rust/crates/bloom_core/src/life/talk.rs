@@ -1262,7 +1262,7 @@ impl Parley {
                 let told: Vec<&String> = s.land.history.lore.legends.iter().filter(|l| l.0 == town).map(|l| &l.1).collect();
                 let past = if !told.is_empty() && r.chance(0.6) { format!(" {}", r.pick(&told)) } else if e.is_empty() { String::new() } else { format!(" {}", r.pick(&e).text) };
                 let (qx, qz) = (q.x, q.z);
-                let said = format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.souls(town as usize));
+                let said = format!("{} has stood since the year {}. There are {} of us.{past}", q.name, crate::civ::history::said(q.founded), s.souls(town as usize));
                 // and the next place along, if one has not heard of it
                 let next = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && !p.kind.theirs() && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, compass(p.x - qx, p.z - qz)));
                 match next {

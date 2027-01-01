@@ -1,3 +1,4 @@
+//! The chronicle and the towns of two worlds from before, in numbers, for whoever has changed something and wants to know that those are still what they were.
 use bloom_core::{civ::{history::{History, Kind}, town::plan_town}, world::map::Map};
 fn main() {
     for seed in [5u64, 42] {

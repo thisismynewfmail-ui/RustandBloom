@@ -284,6 +284,17 @@ impl Stand {
         };
         (self.x as f32 + a, self.z as f32 + b)
     }
+    /// And back: where in the drawing a place in the world is.
+    pub fn unpoint(&self, wx: f32, wz: f32) -> (f32, f32) {
+        let (w, d) = (self.w as f32, self.d as f32);
+        let (a, b) = (wx - self.x as f32, wz - self.z as f32);
+        match self.rot {
+            0 => (a, b),
+            1 => (b, d - a),
+            2 => (w - a, d - b),
+            _ => (w - b, a),
+        }
+    }
     pub fn yaw(&self, y: f32) -> f32 {
         y - self.rot as f32 * std::f32::consts::FRAC_PI_2
     }

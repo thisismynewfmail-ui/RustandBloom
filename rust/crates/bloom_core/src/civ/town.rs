@@ -94,6 +94,11 @@ impl Lot {
     pub fn arch(&self) -> &'static Arch {
         &ARCHES[self.order.works_as() as usize]
     }
+    /// Is it so large that nobody finds their way about in it without knowing the house? (`ways::Guide`)
+    pub fn vast(&self) -> bool {
+        let ground = self.stand.w * self.stand.d;
+        ground > 700 && { let top = self.mass.iter().map(|m| m.hi[1]).fold(0.0f32, f32::max) - self.stand.y as f32; ground as f32 * top > 20_000.0 }
+    }
     /// Is there enough of it left to live in? (`wear`)
     pub fn roofed(&self) -> bool {
         self.order.wear < 40

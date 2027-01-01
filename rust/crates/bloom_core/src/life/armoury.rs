@@ -100,6 +100,13 @@ fn besides(a: u16) -> Option<Rack> {
         metro::INTERCHANGE | grau::GIBBET_COURT => WATCH_HOUSE,
         grau::BLACK_MINSTER => BARRACKS,
         yuki::SEATED_GIANT | ossu::CARVED_CLIFF => SMITHY,
+        // (what is as large as a street has a guardroom in it if there are guards, and something to break a door down with if there are none)
+        a if crate::civ::guild::marks::is_mark(a) => match ARCHES[a as usize].staff {
+            s if s.contains("soldier") || s.contains("guard*1") => BARRACKS,
+            s if s.contains("guard") || s.contains("captain") => WATCH_HOUSE,
+            s if s.contains("smith") => SMITHY,
+            _ => FIRE_STATION,
+        },
         _ => return None,
     })
 }
@@ -353,7 +360,8 @@ pub fn of_the_trade(p: &mut Person, works_at: u16, clock: &Clock) {
         }
         let _ = p.bag.add(s);
     }
-    if p.role == Role::Trader {
+    // (into a city that nobody knows of nobody has ever brought anything)
+    if p.role == Role::Trader && !p.elder {
         for _ in 0..1 + d.below(3) {
             // (nobody walks for three days to sell people what they have at home)
             let from = ((p.culture as usize + 1 + d.below(8)) % 9) as u8;
@@ -1769,9 +1777,11 @@ mod tests {
         // knives), and on every bier in a house lies what was laid on it
         let theirs = |q: &Piece| q.maker == Maker::Elder;
         let (mut there, mut biers) = (0, 0);
-        for q in s.people.iter().filter(|p| p.elder).flat_map(|p| p.bag.iter()).filter_map(|s| s.piece) {
-            assert!(theirs(&q) || q.class.is_tool(), "{}", q.facts().name);
-            there += theirs(&q) as u32;
+        for p in s.people.iter().filter(|p| p.elder) {
+            for q in p.bag.iter().filter_map(|s| s.piece) {
+                assert!(theirs(&q) || q.class.is_tool(), "{} ({:?}, {:?}) in the bag of {}, {:?}, in {:?}", q.facts().name, q.maker, q.class, p.name(), p.role, s.land.history.places[p.town as usize]);
+                there += theirs(&q) as u32;
+            }
         }
         for (l, f) in s.lots.iter().filter(|x| s.deserted(x.0 .0)) {
             assert!(f.stock.iter().filter_map(|s| s.piece).all(|q| theirs(&q)), "{}", f.name);
@@ -2073,18 +2083,21 @@ mod tests {
                 e.2 += (plan::bier(o) || plan::strongbox(o)) as u32;
                 if fallen::elder(&t) {
                     assert!(q.iter().all(|q| q.maker == Maker::Elder) && !(plan::bier(o) && q.is_empty()), "{:?}", v);
-                    first = first.or((!q.is_empty()).then_some(l));
+                    // (where somebody lives the cupboards have something in them already)
+                    first = first.or((!q.is_empty() && !s.lots.contains_key(&l)).then_some(l));
                 }
                 assert!(q.iter().all(|q| q.grade < 5 || q.story != 0));
             }
         }
         let lost = s.land.history.places.iter().filter(|q| fallen::elder(q)).count();
         eprintln!("{lost} lost cities; lots, weapons, and lots with something made for them: {n:?}");
-        assert!(n["works"].1 > 20 && (lost == 0 || n["lost cities"].2 >= lost as u32));
+        assert!(n["works"].1 > 20 && first.is_some() && (lost == 0 || n["lost cities"].2 >= lost as u32));
         if let Some(l) = first {
             let v = s.left_behind(l);
             let f = s.lift_the_lid(l);
-            assert!(f.stock.iter().cloned().eq(v.iter().cloned()) && f.owner == 0);
+            // (two handfuls of the same thing lie there as one)
+            let sum = |v: Vec<Stack>| { let mut n: std::collections::BTreeMap<u16, u32> = Default::default(); let mut q: Vec<Piece> = vec![]; for s in v { *n.entry(s.id).or_default() += s.n as u32; q.extend(s.piece); } (n, q) };
+            assert!(sum(f.stock.iter().cloned().collect()) == sum(v.clone()) && f.owner == 0, "{:?} and {v:?}", f.stock);
             f.stock.slots.iter_mut().for_each(|s| *s = None);
             assert!(s.lift_the_lid(l).stock.iter().next().is_none(), "it does not grow back");
         }

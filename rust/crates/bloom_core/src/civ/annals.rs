@@ -240,7 +240,7 @@ pub fn reckon(h: &mut History, map: &Map) {
         let land = country(map, p);
         let e = of.get(&p.id).into_iter().flatten().map(|i| &h.events[*i]).find(|e| e.deed == Deed::Founding);
         let who = e.and_then(|e| e.people.first().cloned()).unwrap_or_else(|| t.somebody(p.culture).0);
-        let year = p.founded.to_string();
+        let year = super::history::said(p.founded);
         let from = p.parent.map_or("", &name);
         let by = near[p.id as usize].first().copied().map_or("nowhere", &name);
         let (n, m, month) = (number(t.r.int(5, 19) as usize), number(t.r.int(12, 44) as usize), t.month());
@@ -319,7 +319,7 @@ pub fn reckon(h: &mut History, map: &Map) {
             let (who, male) = t.somebody(p.culture);
             let f = [Fame::Hero, Fame::Crime, Fame::Crime, Fame::Maker, Fame::Saint, Fame::Fool][t.r.below(6)];
             let year = t.r.int((p.founded + 6).min(NOW - 9) as i32, NOW as i32 - 6) as i64;
-            let (month, k, y) = (t.month(), number(t.r.int(3, 29) as usize), year.to_string());
+            let (month, k, y) = (t.month(), number(t.r.int(3, 29) as usize), super::history::said(year));
             let mut slots = vec![("who", who.as_str()), ("here", p.name.as_str()), ("near", by.as_str()), ("year", y.as_str()), ("month", month), ("inn", inn(p.culture)), ("temple", temple(p.culture)), ("n", k.as_str())];
             slots.extend(he(male));
             let l = t.worn.pick(20 + f as u32, fame(f), &mut t.r);
@@ -347,7 +347,7 @@ pub fn reckon(h: &mut History, map: &Map) {
         let (bearer, clue, truth, spot) = *set.iter().find(|s| s.1 == one).unwrap_or(&set[0]);
         let (who, other) = (t.somebody(if lost { q.culture } else { p.culture }).0, t.somebody(p.culture).0);
         let folk = p.people.clamp(13, 60) as usize;
-        let year = if lost { t.r.int(q.founded.max(120) as i32, NOW as i32 - 20).to_string() } else { p.ended.unwrap_or(NOW).to_string() };
+        let year = if lost { t.r.int(q.founded.max(120) as i32, NOW as i32 - 20).to_string() } else { super::history::said(p.ended.unwrap_or(NOW)) };
         let (n, few) = (number(folk), number(folk - 1));
         let there = [("ruin", p.name.as_str()), ("at", q.name.as_str()), ("who", who.as_str()), ("other", other.as_str()), ("year", year.as_str()), ("n", n.as_str()), ("few", few.as_str())];
         let of = |c: u8| { let mut v = there.to_vec(); v.extend([("inn", inn(c)), ("temple", temple(c))]); v };
@@ -474,7 +474,7 @@ fn tie(h: &History, t: &mut Teller, p: &Settlement, o: &Settlement, of: &FxHashM
     if ga == gb {
         gb = wares(b.culture).iter().copied().find(|g| *g != ga).unwrap_or("nothing");
     }
-    let (n, year_, month) = (number(t.r.int(3, 41) as usize), year.to_string(), t.month());
+    let (n, year_, month) = (number(t.r.int(3, 41) as usize), super::history::said(year), t.month());
     let l = t.worn.pick(100 + i as u32, lines, &mut t.r);
     let text = sentence(&mut t.r, l, &[("a", &a.name), ("b", &b.name), ("year", &year_), ("ga", ga), ("gb", gb), ("x", &x), ("y", &y), ("n", &n), ("month", month), ("ruin", ruin.as_deref().unwrap_or("")), ("inn", inn(a.culture)), ("temple", temple(a.culture))]);
     Some(Bond { a: a.id, b: b.id, knot: *knot, year, lean: (lean * t.r.range(0.8, 1.2)).clamp(-0.45, 0.45), text })

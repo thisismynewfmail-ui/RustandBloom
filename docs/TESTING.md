@@ -17,6 +17,9 @@ at a time. What moves in a scrap works has a crate of its own with a hundred tes
 The rule for a new system: a test for the plain case, one for the case where it must *not* happen, and one
 that would have caught the bug you just fixed.
 
+Most tests stand in one world that is made for all of them (`Map::to_try`): a small one, in which every people has a city, a town and a village. `BLOOM_WORLD=before cargo test …` has
+them try it on a world as they were made before one could [choose](systems/new-worlds.md), and `BLOOM_WORLD="size=32000 shape=isles"` on any other.
+
 ## Watching the numbers
 
 `cargo run --release -p bloom_core --example <name> -- <args>`
@@ -32,6 +35,10 @@ that would have caught the bug you just fixed.
 | `winds` | seed | how often it blows hard enough for sand to fly, country by country: a few hours in a hundred over a desert, never over a wood |
 | `beds` | seeds | how many plans of homes there are, and which of them have no bed: none |
 | `weigh` | seed, culture, kind, radius | the faces of a town, sort by sort, over ground and under it, and of its shadows and the land far off |
+| `kinds` | seed, words for a world | how many cities, towns and villages every people has in it |
+| `crowd` | seed, words for a world | how long a world takes to make, how much room it takes, and a day in it |
+| `hist` | seed | the whole chronicle of a world from before, in numbers: the same today as yesterday |
+| `town` | seed, file, kind | the plans of nine peoples side by side, as a picture |
 | `ledger` | | see [saves](SAVES.md) |
 
 Five more make a picture and stop, for looking at without starting the game: `looks -- out.ppm` (the metal of the

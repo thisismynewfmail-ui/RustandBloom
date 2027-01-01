@@ -695,7 +695,9 @@ mod tests {
     fn a_house(s: &mut Society, c: Class, warm: bool) -> (Id, Id) {
         let id = one(s, c);
         let town = s.p(id).town;
-        let who = s.people.iter().skip(20).find(|q| q.alive() && !q.made() && q.adult(&s.clock) && q.home.is_some() && q.role != Role::Stock && !q.role.law() && q.partner == 0 && q.children.is_empty() && q.town == town && !s.is_away(q.id)).expect("somebody like that").id;
+        // (somebody with a household: whoever lives over a shop has none that it could belong to)
+        let keeps_house = |q: &Person| q.home.is_some_and(|h| crate::civ::arch::ARCHES[s.arch((h.town, h.lot)) as usize].cat == crate::civ::arch::Cat::Home);
+        let who = s.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.adult(&s.clock) && q.home.is_some() && q.role != Role::Stock && !q.role.law() && q.partner == 0 && q.children.is_empty() && q.town == town && !s.is_away(q.id)).min_by_key(|q| (!keeps_house(q), q.id)).expect("somebody like that").id;
         s.give_android(id, who);
         let k = if warm { (0.95, 0.9, 0.8, 0.1) } else { (0.05, 0.2, 0.2, 0.9) };
         of_mind(s, who, |t| (t.empathy, t.agree, t.open, t.aggro, t.neuro) = (k.0, k.1, k.2, k.3, 0.4));
@@ -869,14 +871,21 @@ mod tests {
         let now = st.soc.clock.t;
         st.soc.drop_errand(who);
         st.soc.errands[who as usize] = Some(Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 1e5, from: [5.0, 64.0, 5.0], to: [5.0, 64.0, 5.0], why: String::new(), task: 0, haste: false });
+        let out = st.soc.errands[who as usize].clone();
         st.put_here(who, Vec3::new(5.0, 64.0, 5.0));
         st.put_here(id, Vec3::new(8.0, 64.0, 5.0));
+        // (they have not thought of anywhere else to go in the meantime, and it need not look for them)
+        st.soc.errands[who as usize] = out.clone();
+        st.soc.errands[id as usize] = out;
         let q = st.soc.p_mut(id);
         q.told = Some(Box::new(Told { by: id, what: Order::Fetch(who), when: now, at: [5.0, 64.0, 5.0], words: String::new(), tries: 1 }));
         if let Some(a) = st.get_mut(who) {
             (a.plan, a.arrived) = ([Step::Wait(900.0)].into(), true);
         }
         st.get_mut(id).expect("there").plan = [Step::Near { who, gap: 1.2, pace: Pace::Walk }, Step::Tells { who, what: Order::Fetch(who) }, Step::Wait(500.0)].into();
+        // (there is no kitchen that it longs for, and it has nothing on its mind but this)
+        (st.soc.p_mut(id).home, st.soc.p_mut(id).post) = (None, None);
+        st.get_mut(id).expect("there").arrived = true;
         let mut words = vec![];
         // (they may have something to say to it themselves, before it gets a word in)
         for _ in 0..120 {
@@ -887,7 +896,7 @@ mod tests {
             }
         }
         eprintln!("{words:?}");
-        assert!(words.iter().any(|w| w.0 == id) && words.iter().any(|w| w.0 == who), "{words:?}");
+        assert!(words.iter().any(|w| w.0 == id) && words.iter().any(|w| w.0 == who), "{who}: {words:?}, {:?}, {}, {:?}", st.soc.p(who).role, st.soc.p(who).name(), st.get(who).map(|a| (a.act, a.plan.clone(), a.react)));
         let came = st.soc.p(who).memory.iter().any(|m| m.act == Deed::Kind && m.by == id);
         assert_eq!(came, st.get(id).is_some_and(|a| a.react == React::Follow { who }), "{:?}", st.get(id).map(|a| a.react));
     }

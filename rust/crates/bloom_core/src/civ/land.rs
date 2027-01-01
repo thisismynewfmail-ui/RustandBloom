@@ -629,6 +629,10 @@ pub struct Land {
     pub care: RwLock<FxHashMap<(u16, u16), u8>>,
     /// what people have taken out of the ground, or cut down, while nobody was looking: by column, block by block
     pub worked: RwLock<FxHashMap<(i32, i32), Vec<([i32; 3], State)>>>,
+    /// which lots there are in every sixteen metres of a town, and how many of its lots have been written down there
+    near: RwLock<FxHashMap<u16, (usize, FxHashMap<(i32, i32), Vec<u16>>)>>,
+    /// what runs on the lines of each town, for whoever has been near enough to see it
+    trains: Mutex<FxHashMap<u16, Arc<Vec<Arc<Placed>>>>>,
     /// trees that have been cut down, by their cell of the lattice, and when
     pub felled: RwLock<FxHashMap<(i32, i32), f64>>,
     /// goes up by one whenever something is added to the map that was not there when the story began
@@ -654,6 +658,8 @@ impl Land {
             care: RwLock::new(self.care.read().clone()),
             worked: RwLock::new(self.worked.read().clone()),
             felled: RwLock::new(self.felled.read().clone()),
+            near: Default::default(),
+            trains: Default::default(),
             edition: Default::default(),
         }
     }
@@ -788,11 +794,15 @@ impl Land {
         }
         // plots stay empty until somebody builds on them
         let drawn = towns.iter().enumerate().flat_map(|(i, t)| t.lots.iter().enumerate().filter(|l| l.1.plot > 0).map(move |(k, _)| (i as u16, k as u16))).collect();
-        Land { map, history: Arc::new(history), roads, towns: { let t = Towns::default(); towns.into_iter().for_each(|v| { t.push(v); }); t }, index, plans: Default::default(), gone: Mutex::new(drawn), rising: Default::default(), made_do: Default::default(), care: Default::default(), worked: Default::default(), felled: Default::default(), edition: AtomicU32::new(0) }
+        Land { map, history: Arc::new(history), roads, towns: { let t = Towns::default(); towns.into_iter().for_each(|v| { t.push(v); }); t }, index, plans: Default::default(), gone: Mutex::new(drawn), rising: Default::default(), made_do: Default::default(), care: Default::default(), worked: Default::default(), felled: Default::default(), near: Default::default(), trains: Default::default(), edition: AtomicU32::new(0) }
     }
 
     // ------------------------------------------------------------ what is added to it
 
+    /// The trains of a town. Nobody has thought of them before somebody looks.
+    pub fn trains(&self, town: u16) -> Arc<Vec<Arc<Placed>>> {
+        self.trains.lock().entry(town).or_insert_with(|| Arc::new(super::trains::of(&self.towns[town as usize]).into_iter().map(Arc::new).collect())).clone()
+    }
     /// How often the map has been added to.
     pub fn edition(&self) -> u32 {
         self.edition.load(AtomicOrd::Acquire)
@@ -944,17 +954,58 @@ impl Land {
             (!t.wet.at(i) && matches!(t.tile.at(i), super::town::ROAD | super::town::WALK)).then(|| [x as f32 + 0.5, t.h2.at(i) as f32 * 0.5 + 1.0, z as f32 + 0.5])
         })
     }
-    /// The settlement and lot standing on this spot.
+    /// The settlement and lot standing on this spot. (Everybody asks this all the time, and a city has thousands of them: which there are in every sixteen metres is written down.)
     pub fn lot_at(&self, x: i32, z: i32) -> Option<(u16, u16)> {
+        let cell = (x >> 4, z >> 4);
         for i in self.here(x, z) {
-            for (k, l) in self.towns[i as usize].lots.iter().enumerate() {
-                let (w, d) = l.stand.span();
-                if x >= l.stand.x && x < l.stand.x + w && z >= l.stand.z && z < l.stand.z + d && self.stands((i, k as u16)) {
-                    return Some((i, k as u16));
-                }
+            let t = &self.towns[i as usize];
+            let n = t.lots.len();
+            let on = |k: u16| {
+                let l = &t.lots[k as usize].stand;
+                let (w, d) = l.span();
+                x >= l.x && x < l.x + w && z >= l.z && z < l.z + d && self.stands((i, k))
+            };
+            if n < 40 {
+                if let Some(k) = (0..n as u16).find(|k| on(*k)) { return Some((i, k)) }
+                continue;
             }
+            let known = self.near.read().get(&i).filter(|f| f.0 == n).map(|f| f.1.get(&cell).and_then(|v| v.iter().copied().find(|k| on(*k))));
+            let hit = known.unwrap_or_else(|| {
+                let mut all = self.near.write();
+                let f = all.entry(i).or_default();
+                for k in f.0..n {
+                    let l = &t.lots[k].stand;
+                    let (w, d) = l.span();
+                    for a in l.x >> 4..=(l.x + w - 1) >> 4 { for b in l.z >> 4..=(l.z + d - 1) >> 4 { f.1.entry((a, b)).or_default().push(k as u16); } }
+                }
+                f.0 = n;
+                f.1.get(&cell).and_then(|v| v.iter().copied().find(|k| on(*k)))
+            });
+            if let Some(k) = hit { return Some((i, k)) }
         }
         None
+    }
+    /// From one place to another, as far as either of them is in a house where one has to know the way: out of the one into the street, and in from there; or from floor to floor.
+    /// (What is not at hand yet will be in a moment, and then it is worth asking again.)
+    pub fn indoors(self: &Arc<Land>, from: glam::Vec3, to: glam::Vec3) -> (Vec<glam::Vec3>, Vec<glam::Vec3>) {
+        let house = |p: glam::Vec3| self.lot_at(p.x.floor() as i32, p.z.floor() as i32).filter(|l| self.towns[l.0 as usize].lots[l.1 as usize].vast());
+        let (a, b) = (house(from), house(to));
+        let of = |l: (u16, u16), from: Option<glam::Vec3>, to: Option<glam::Vec3>| -> Vec<glam::Vec3> {
+            let Some(p) = self.at_hand(l.0, l.1) else { return vec![] };
+            let s = p.stand;
+            let in_it = |q: glam::Vec3| { let (x, z) = s.unpoint(q.x, q.z); [x, q.y - s.y as f32, z] };
+            let v = p.plan.guide().way(from.map(in_it), to.map(in_it)).unwrap_or_default();
+            v.into_iter().map(|q| { let (x, z) = s.point(q[0], q[2]); glam::Vec3::new(x, q[1] + s.y as f32, z) }).collect()
+        };
+        match (a, b) {
+            (None, None) => Default::default(),
+            (Some(a), Some(b)) if a == b => if (from.y - to.y).abs() > 2.5 || (from.x - to.x).hypot(from.z - to.z) > 24.0 { (vec![], of(a, Some(from), Some(to))) } else { Default::default() },
+            _ => (a.map_or(vec![], |l| of(l, Some(from), None)), b.map_or(vec![], |l| of(l, None, Some(to)))),
+        }
+    }
+    /// Is that in a house where one has to know the way?
+    pub fn in_a_vast_house(&self, p: glam::Vec3) -> bool {
+        self.lot_at(p.x.floor() as i32, p.z.floor() as i32).is_some_and(|l| self.towns[l.0 as usize].lots[l.1 as usize].vast())
     }
     /// Is this lot really there?
     pub fn stands(&self, l: (u16, u16)) -> bool {
@@ -977,6 +1028,7 @@ impl Land {
             plan.c.swap(q.from, q.to, q.y - l.stand.y);
         }
         let p = Arc::new(Placed { stand: l.stand, plan: Arc::new(plan) });
+        if l.vast() && !super::own::great::is_great(l.order.arch) { p.plan.guide(); }
         self.plans.lock().keep(k, p.clone());
         p
     }
@@ -1379,6 +1431,7 @@ impl Land {
                     return;
                 }
                 let (a, b, h) = (x + dx - ox, z + dz - oz, y + 1 + dy);
+                if laid && patch.cleared(x + dx, h, z + dz) { return }
                 if (0..CS).contains(&a) && (0..CS).contains(&b) && (1..HEIGHT).contains(&h) {
                     let was = col.get(a, h, b);
                     if was == AIR || matches!(fast()[id(was) as usize].kind, crate::world::block::Kind::Plant) {

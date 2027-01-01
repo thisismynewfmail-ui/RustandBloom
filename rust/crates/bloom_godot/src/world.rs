@@ -612,7 +612,7 @@ impl BloomWorld {
             }
             for (i, e) in history.events.iter().enumerate() {
                 if i % 40 == 0 {
-                    say(&format!("{}: {}", e.year, e.text), 0.14 + 0.14 * i as f32 / history.events.len() as f32);
+                    say(&format!("{}: {}", bloom_core::civ::history::said(e.year), e.text), 0.14 + 0.14 * i as f32 / history.events.len() as f32);
                 }
             }
             let land = Arc::new(Land::settle(map.clone(), history, &say));

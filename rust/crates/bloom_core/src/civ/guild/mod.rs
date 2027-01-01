@@ -331,6 +331,12 @@ impl Build<'_> {
         let ground = wide.map_or(self.a.ground, |w| w.0);
         let upper = if let Some((_, u)) = wide.filter(|w| !w.1.is_empty()) { u } else if !self.a.upper.is_empty() || self.sh.storeys() < 2 { self.a.upper } else if self.a.cat == Cat::Home { "split:bedroom/5,study/3,bath/2" } else if matches!(self.a.cat, Cat::Shop | Cat::Table | Cat::Craft) { "split:living/4,kitchen/3,bedroom/4,bath/2" } else { "one:store" };
         if self.sh.grand { rooms::grand::furnish(&mut self.k.c, &self.sh, self.a.cat == Cat::Home, self.k.r) } else if self.a.cat == Cat::Home { rooms::furnish_home(&mut self.k.c, &self.sh, ground, upper, self.k.r) } else { rooms::furnish(&mut self.k.c, &self.sh, ground, upper, self.k.r) }
+        // (a town has so many weapons and no more: what hangs in a house with seventy guard posts hangs in ten of them)
+        let racks = self.k.c.props.iter().filter(|q| q.kind == crate::world::props::p::WEAPON_RACK).count();
+        if racks > 10 {
+            let (mut k, every) = (0, racks as f32 / 10.0);
+            self.k.c.props.retain(|q| { if q.kind != crate::world::props::p::WEAPON_RACK { return true } k += 1; (k as f32 / every) as i32 != ((k - 1) as f32 / every) as i32 });
+        }
         self.trade_yard();
         self.ground();
         self.somewhere_to_work();
@@ -346,7 +352,7 @@ impl Build<'_> {
         (self.sh.st.wall, self.sh.st.upper, self.sh.st.roof, self.sh.st.gable) = (m.wall, m.upper, m.roof, m.gable);
         let mut bulk = bulk_of(&self.sh);
         bulk.extend(self.k.bulk);
-        Plan { order: o, c, bulk, storeys: self.sh.storeys() }
+        Plan::new(o, c, bulk, self.sh.storeys())
     }
     /// Whoever works here has something to work at, if the rooms have come out without it: in whichever of them there is a wall for it,
     /// with a window in it or without.

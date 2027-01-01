@@ -282,17 +282,23 @@ mod tests {
     #[test]
     fn there_is_room_for_an_oven() {
         let (mut n, mut fits, mut boards) = (0, 0, 0);
+        let mut drawn = [[0; 2]; 2];
+        let mut none = vec![];
         let (mut took, mut worst) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
         for a in [COTTAGE, ROW_HOUSE, TOWNHOUSE, FARMHOUSE, SHACK, LONGHOUSE] {
             for c in (0..9u8).filter(|c| builds(*c, a)) {
-                for seed in 0..3u64 {
-                    let o = Order { arch: a, culture: c, tier: (ARCHES[a as usize].tier.0 + 1).min(ARCHES[a as usize].tier.1), seed: 40 + seed * 77 + c as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 };
+                // (those that are drawn as they always were, and those that come from a design)
+                for seed in 0..6u64 {
+                    let form = if seed % 2 == 0 { 0 } else { crate::civ::guild::gene::Gene::of(c, seed * 31 + a as u64).0 };
+                    let o = Order { arch: a, culture: c, tier: (ARCHES[a as usize].tier.0 + 1).min(ARCHES[a as usize].tier.1), seed: 40 + seed * 77 + c as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form, face: 0, high: 0 };
                     n += 1;
+                    drawn[(form > 0) as usize][0] += 1;
                     let t0 = std::time::Instant::now();
                     let f = plan::room_for(&o, ST_OVEN);
                     (took, worst) = (took + t0.elapsed(), worst.max(t0.elapsed()));
-                    let Some(f) = f else { continue };
+                    let Some(f) = f else { none.push((ARCHES[a as usize].name, c, seed)); continue };
                     fits += 1;
+                    drawn[(form > 0) as usize][1] += 1;
                     let (was, now) = (plan::build(&o), plan::build(&Order { fit: Some(f), ..o }));
                     let at = (f.at[0] as i32, f.at[1] as i32, f.at[2] as i32);
                     assert_eq!(id(now.c.get(at.0, at.1, at.2)), ST_OVEN);
@@ -309,6 +315,7 @@ mod tests {
                 }
             }
         }
+        eprintln!("as before, and from a design: {drawn:?}; none in {none:?}");
         eprintln!("room in {fits} of {n}, a board by the door of {boards}; {:?} to look at one, {worst:?} at worst", took / n as u32);
         assert!(fits * 10 > n * 8 && boards * 10 > fits * 8, "{fits} of {n}, {boards} boards");
     }

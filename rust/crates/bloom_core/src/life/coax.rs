@@ -526,7 +526,7 @@ impl Parley {
                     (Class::Misc, _) => format!("And {n_} of us! I counted! I waited till they'd all gone past!"),
                 };
                 let near = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && !p.kind.theirs() && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, super::talk::compass(p.x - qx, p.z - qz)));
-                let (name, year, souls) = (&q.name, q.founded, s.souls(town as usize));
+                let (name, year, souls) = (&q.name, crate::civ::history::said(q.founded), s.souls(town as usize));
                 let said_ = match class {
                     Class::Basic => format!("{name}. Founded in the year {year}. Population: {souls}. {us}"),
                     Class::Fembot => format!("{name} has been here since the year {year}, and it tells everybody. {souls} people. {us}"),

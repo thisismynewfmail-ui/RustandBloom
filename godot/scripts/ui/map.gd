@@ -1236,7 +1236,7 @@ func _story(s: Rect2) -> void:
 	var key := "%s %d %d" % [pick["name"], int(wide), story.hash()]
 	if key != _told_of:
 		_told_of = key
-		_telling = [["dim", "Founded in the year %d" % pick["founded"]]]
+		_telling = [["dim", "Founded in the year %s" % pick["founded"]]]
 		for part in [["What became of it", "secret", "rose"], ["Lately", "news", "text"], ["How it began", "began", "text"], ["Its neighbours", "bonds", "text"], ["Whom they speak of", "souls", "text"], ["They say", "said", "amber"], ["The people", "folk", "text"], ["What is remembered", "past", "dim"]]:
 			var v: PackedStringArray = story.get(part[1], PackedStringArray())
 			# (what is new in a place one has only been told of has not reached one)

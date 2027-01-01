@@ -31,6 +31,7 @@ pub mod style;
 pub mod telling;
 pub mod terms;
 pub mod town;
+pub mod trains;
 pub mod ward;
 pub mod ways;
 pub mod wear;

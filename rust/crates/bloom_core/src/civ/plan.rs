@@ -95,6 +95,17 @@ pub struct Plan {
     pub c: Canvas,
     pub bulk: Vec<Bulk>,
     pub storeys: i32,
+    /// the way about in it, once somebody has asked
+    guide: std::sync::OnceLock<Box<ways::Guide>>,
+}
+impl Plan {
+    pub fn new(order: Order, c: Canvas, bulk: Vec<Bulk>, storeys: i32) -> Plan {
+        Plan { order, c, bulk, storeys, guide: Default::default() }
+    }
+    /// How one gets about in it. (It takes a tenth of a second to work out for something enormous: `Land::raise` does that before anybody has to wait for it.)
+    pub fn guide(&self) -> &ways::Guide {
+        self.guide.get_or_init(|| Box::new(ways::Guide::of(&self.c)))
+    }
 }
 
 fn seeded(o: &Order) -> Rng {
@@ -344,7 +355,7 @@ fn raise(o: &Order) -> Plan {
         if keeps_hours(o.arch) {
             first_board(&mut c, o);
         }
-        return Plan { order: *o, c, bulk, storeys };
+        return Plan::new(*o, c, bulk, storeys);
     }
     let mut wings = masses(a, o, mass, &st, body, floors, &mut r);
     if a.feat.contains("steeple") {
@@ -391,7 +402,7 @@ fn raise(o: &Order) -> Plan {
         first_board(&mut c, o);
     }
     let bulk = bulk_of(&sh);
-    Plan { order: *o, c, bulk, storeys: n }
+    Plan::new(*o, c, bulk, n)
 }
 
 /// The cell before the front door. (Behind a porch, or up a step, that is a little further in than where one comes up to the house.)

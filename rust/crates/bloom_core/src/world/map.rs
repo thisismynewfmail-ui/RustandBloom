@@ -470,7 +470,7 @@ impl Map {
     /// them try it on a world from before, and `BLOOM_WORLD="size=32000 shape=isles"` on any other.
     #[cfg(test)]
     pub fn to_try(seed: u64) -> Map {
-        let words = std::env::var("BLOOM_WORLD").unwrap_or("size=9000 crowd=0.5".into());
+        let words = std::env::var("BLOOM_WORLD").unwrap_or("size=14120 crowd=0.5".into());
         if words == "before" { return Map::of(seed, 2, None) }
         Map::made(seed, &Genesis::said(words.split_whitespace()))
     }

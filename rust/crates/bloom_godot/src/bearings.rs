@@ -139,7 +139,7 @@ impl BloomWorld {
                     Some(
                         vdict! {
                             "id" => p.id as i64, "name" => p.name.as_str(), "sort" => sort as i64, "what" => sort.text(), "size" => size as i64, "culture" => p.culture as i64, "people_name" => if p.lost() { "whoever was here before" } else if p.kind == Size::Nest { "the cuckoos" } else { PEOPLES[(p.culture as usize).min(9)] },
-                            "at" => Vector3::new(p.x as f32, 0.0, p.z as f32), "founded" => p.founded, "gone" => (p.ended.is_some() || p.kind == Size::Ruin) && folk == 0, "hidden" => p.kept(), "ken" => ken as i64, "folk" => folk as i64,
+                            "at" => Vector3::new(p.x as f32, 0.0, p.z as f32), "founded" => bloom_core::civ::history::said(p.founded).as_str(), "gone" => (p.ended.is_some() || p.kind == Size::Ruin) && folk == 0, "hidden" => p.kept(), "ken" => ken as i64, "folk" => folk as i64,
                             "wealth" => p.wealth, "radius" => l.towns[p.id as usize].radius, "mine" => mine == Some(p.id), "capital" => p.kind == Size::Capital, "tone" => realm_colour(p.culture),
                         }
                         .to_variant(),
@@ -336,7 +336,7 @@ impl BloomWorld {
             .map(|p| {
                 vdict! {
                     "id" => p.id as i64, "name" => p.name.as_str(), "kind" => format!("{:?}", p.kind).as_str(), "culture" => p.culture as i64, "people_name" => if p.lost() { "whoever was here before" } else { PEOPLES[(p.culture as usize).min(9)] }, "at" => Vector3::new(p.x as f32, 0.0, p.z as f32),
-                    "founded" => p.founded, "gone" => p.ended.is_some(), "folk" => folk.get(p.id as usize).copied().unwrap_or(0) as i64, "wealth" => p.wealth, "purpose" => p.purpose.as_str(),
+                    "founded" => bloom_core::civ::history::said(p.founded).as_str(), "gone" => p.ended.is_some(), "folk" => folk.get(p.id as usize).copied().unwrap_or(0) as i64, "wealth" => p.wealth, "purpose" => p.purpose.as_str(),
                 }
                 .to_variant()
             })
@@ -346,7 +346,7 @@ impl BloomWorld {
     #[func]
     fn place_story(&self, id: i64) -> VarDictionary {
         let Some(l) = &self.land else { return VarDictionary::new() };
-        let past: PackedStringArray = l.history.about(id as u16).iter().map(|e| GString::from(&format!("{}. {}", e.year, e.text))).collect::<Vec<_>>().into();
+        let past: PackedStringArray = l.history.about(id as u16).iter().map(|e| GString::from(&format!("{}. {}", bloom_core::civ::history::said(e.year), e.text))).collect::<Vec<_>>().into();
         let news: PackedStringArray = self.stage(|st| st.soc.towns[id as usize].news.iter().rev().take(8).map(|n| GString::from(n.text.as_str())).collect::<Vec<_>>()).unwrap_or_default().into();
         let p = &l.history.places[id as usize];
         // what is told of it (`civ::annals`): how it began, who came of it, how it stands with the others, and what is only said

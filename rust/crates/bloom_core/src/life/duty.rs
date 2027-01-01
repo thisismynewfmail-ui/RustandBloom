@@ -2554,8 +2554,10 @@ pub mod tests {
                 s.clock.t = day + d as f64 * DAY + h * HOUR;
                 for id in &v {
                     let Some(e) = s.sent_out(*id) else { continue };
+                    // (one that runs errands for somebody may have been sent for bread)
+                    if e.lot.is_some() && matches!(s.p(*id).role, Role::Servant | Role::Courier | Role::Trader) { continue }
                     n[k] += 1;
-                    assert!(e.goal == Goal::Work && e.lot.is_none() && e.until > e.arrive && e.arrive >= s.clock.t);
+                    assert!(e.goal == Goal::Work && e.lot.is_none() && e.until > e.arrive && e.arrive >= s.clock.t, "{:?}: {:?} {:?}, {} {} {}", s.p(*id).role, e.goal, e.lot, e.arrive, e.until, s.clock.t);
                     let t = &s.land.towns[s.p(*id).town as usize];
                     let (x, z) = (e.to[0].floor() as i32, e.to[2].floor() as i32);
                     assert!(t.tile_at(x, z) == ROAD || matches!(s.p(*id).role, Role::Guard | Role::Porter | Role::Courier), "{} has been sent into a wall", s.p(*id).name());

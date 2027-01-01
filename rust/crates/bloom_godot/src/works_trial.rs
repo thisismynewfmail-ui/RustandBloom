@@ -164,7 +164,7 @@ pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A
     let mut k = Work::new(&order, &style, h.w, h.d, &mut r);
     mill::draw(&mut k, h);
     let c: Canvas = k.c;
-    let plan = Arc::new(Plan { order, c, bulk: vec![], storeys: 1 });
+    let plan = Arc::new(Plan::new(order, c, vec![], 1));
     let (room, laid) = (course::in_the_world(&stand), course::layout(house));
     let g = plan::graph(house, &|id| laid.long(id));
     let names = g.ways.iter().map(|w| w.id.as_str().into()).collect();

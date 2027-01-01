@@ -101,8 +101,21 @@ impl Draft<'_, '_> {
         out
     }
 
+    /// A capital has somebody in it whom everybody has to ask, and they sit somewhere. If there has been no ground for what was meant for them, it is the next smaller thing, and in
+    /// the end a palace like anybody's.
+    fn who_rules(&mut self) {
+        let rules = |a: u16| ARCHES[a as usize].staff.split(',').any(|q| q.trim() == "ruler");
+        if !self.capital() || self.p.t.lots.iter().any(|l| rules(l.order.arch)) { return }
+        let c = self.culture();
+        let mut v: Vec<u16> = (0..COUNT as u16).filter(|a| rules(*a) && builds(c, *a) && sober(*a) && !great::is_great(*a) && ARCHES[*a as usize].own.is_none_or(|o| !matches!(o.site, Site::Quay | Site::Shore))).collect();
+        // (one of their own before one that anybody has)
+        v.sort_by_key(|a| { let q = &ARCHES[*a as usize]; (std::cmp::Reverse(marks::is_mark(*a)), std::cmp::Reverse(q.w.1 * q.d.1)) });
+        for a in v { if self.on_street(a, 0.06, 0.55) || self.on_street(a, 0.06, 0.95) { return } }
+    }
+
     /// Find a place for each of them, and lay the streets round it.
     pub fn estates(&mut self) {
+        self.who_rules();
         for a in self.large() {
             let site = ARCHES[a as usize].own.map_or(Site::Middle, |o| o.site);
             match site {
@@ -384,6 +397,8 @@ impl Draft<'_, '_> {
         const LONG: f32 = 30.0;
         let mut had: Vec<P> = self.p.t.runs.iter().filter(|r| r.sort == run::STOP).map(|r| mix((r.a[0], r.a[1]), (r.b[0], r.b[1]), 0.5)).collect();
         let first = self.p.t.runs.len() - (line.len() - 1);
+        // (the line as it was laid, which is not to the inch where it was drawn)
+        let line: Vec<P> = self.p.t.runs.iter().skip(first).map(|r| (r.a[0], r.a[1])).chain(line.last().copied()).collect();
         for k in 3..line.len().saturating_sub(4) {
             let c = line[k];
             if had.iter().any(|p| apart(*p, c) < 190.0) { continue }

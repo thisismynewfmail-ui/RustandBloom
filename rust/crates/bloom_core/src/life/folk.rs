@@ -1137,7 +1137,10 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
     // each step fills the place whose trade is furthest behind its due
     let home: Vec<u8> = t.lots.iter().map(|l| l.order.culture).collect();
     let mut filled: FxHashMap<Role, f32> = FxHashMap::default();
-    while !free.is_empty() && !open.is_empty() {
+    // (where a town has been laid out there is more to do than there are people; and all the same there are always some who have nothing: they are between two things, or
+    // nobody would have them, and it is they who go and see when somebody wants a wall built, or an oven carried into an empty house)
+    let idle = if t.laid() { ((free.len() as f32 * 0.07).round() as usize).max((free.len() > 12) as usize) } else { 0 };
+    while free.len() > idle && !open.is_empty() {
         let due = |o: &Opening| (filled.get(&o.role).copied().unwrap_or(0.0) + 0.5) / share(o.role) + o.rank as f32 * 0.4 - o.pull;
         let Some(k) = (0..open.len()).min_by(|a, b| due(&open[*a]).total_cmp(&due(&open[*b])).then(a.cmp(b))) else { break };
         let o = open.swap_remove(k);
