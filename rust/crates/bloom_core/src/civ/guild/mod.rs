@@ -16,6 +16,7 @@ pub mod art;
 pub mod deck;
 pub mod gene;
 pub mod kinds;
+pub mod marks;
 pub mod roof;
 pub mod tongue;
 pub mod wall;
@@ -104,6 +105,11 @@ pub struct Build<'a> {
     pub shelves: Vec<(i32, i32, i32, usize)>,
     /// there is a way out on the roof
     pub hut: bool,
+    /// what somebody has settled already: which way, and how many storeys
+    pub wish: Option<(u8, i32)>,
+    /// which of its ways of building a people has settled on for this house, and how many storeys it is to have (`Tongue::mats`)
+    pub way: u8,
+    pub n: i32,
     /// the topmost room of its tower, and what that is for
     pub crow: Option<((i32, i32, i32, i32), i32, kinds::Crow)>,
 }
@@ -148,10 +154,30 @@ pub fn footprint(o: &Order) -> (i32, i32) {
     (if o.w > 0 { o.w } else { w }, if o.d > 0 { o.d } else { d })
 }
 
+/// What is different about a house that is like no other in its street.
+#[derive(Default, Clone, Copy)]
+pub struct Twist<'t> {
+    /// what the walls may stand on, if not the whole plot: x0 z0 x1 z1
+    pub body: Option<(i32, i32, i32, i32)>,
+    /// which of its ways of building, as the people itself numbers them, and how many storeys
+    pub way: Option<(u8, i32)>,
+    /// how it is heaped up, in place of how it would be
+    pub masses: Option<&'t dyn Fn(&mut Build)>,
+    /// what is drawn when walls and roofs are there and nobody has moved in yet
+    pub more: Option<&'t dyn Fn(&mut Build)>,
+    /// how much sky there has to be over the last floor, if that is a great deal
+    pub over: i32,
+    /// no tower, no wares, nothing that such a place would have otherwise
+    pub plain: bool,
+}
+
 /// As it was on the day it was finished.
 pub fn raise(o: &Order) -> Plan {
+    raise_as(o, footprint(o), &Twist::default())
+}
+/// The same, with something different about it, on so much ground.
+pub fn raise_as(o: &Order, (lw, ld): (i32, i32), tw: &Twist) -> Plan {
     let a = &ARCHES[o.arch as usize];
-    let (lw, ld) = footprint(o);
     let mut r = Rng::new(hash(o.seed, &[0x6171D, o.arch as i64, o.culture as i64]));
     let t = tongue_of(o.culture);
     let m = margins(o);
@@ -160,9 +186,9 @@ pub fn raise(o: &Order) -> Plan {
     let k = Work::new(o, &st, lw, ld, &mut dice);
     // as deep as such a house is, and the rest of the plot behind it
     let deep = (ld - m[0] - m[2]).min(a.d.1.max(8) + 2).max(5);
-    let body = (m[3], m[0], lw - 1 - m[1], m[0] + deep - 1);
+    let body = tw.body.unwrap_or((m[3], m[0], lw - 1 - m[1], m[0] + deep - 1));
     let mut b = Build {
-        k, a, kin: kin(o.arch), g: gene_of(o), m: Mats::from(&st), sh: Shell::new(st, vec![], vec![0], a.front), tops: vec![], gables: vec![], body, entered: false, shelves: vec![], hut: false, crow: None,
+        k, a, kin: kin(o.arch), g: gene_of(o), m: Mats::from(&st), sh: Shell::new(st, vec![], vec![0], a.front), tops: vec![], gables: vec![], body, entered: false, shelves: vec![], hut: false, wish: tw.way, way: 0, n: 0, crow: None,
         streets: [true, o.face & 1 == 1, o.face & 2 == 2, o.face & 4 == 4],
     };
     b.sh.arch = o.arch;
@@ -174,13 +200,13 @@ pub fn raise(o: &Order) -> Plan {
     if b.kin == GREENHOUSE {
         b.glass_house();
     } else {
-        t.masses(&mut b);
-        b.trade_masses();
+        match tw.masses { Some(f) => f(&mut b), None => t.masses(&mut b) }
+        if !tw.plain { b.trade_masses(); }
         b.stairhead();
     }
     let top = *b.sh.ys.last().expect("a floor at least");
-    let span = (body.2 - body.0).max(body.3 - body.1) + 1;
-    b.k.sheet(top + span * 3 / 2 + 20, 4);
+    let span = ((body.2 - body.0).max(body.3 - body.1) + 1).min(44);
+    b.k.sheet(top + (span * 3 / 2 + 20).max(tw.over), 4);
     b.walls();
     if b.kin == GREENHOUSE {
         b.glass_walls();
@@ -193,10 +219,11 @@ pub fn raise(o: &Order) -> Plan {
     if b.kin != GREENHOUSE {
         t.tops(&mut b);
     }
-    b.trade_front();
+    if !tw.plain { b.trade_front(); }
     if b.kin != GREENHOUSE {
         t.heart(&mut b);
     }
+    if let Some(f) = tw.more { f(&mut b); }
     b.finish()
 }
 
@@ -297,6 +324,9 @@ impl Build<'_> {
         let mut c = self.k.c;
         super::ways::open_up(&mut c);
         super::ways::clear_lost(&mut c);
+        // (and from far off it is the colour it has from close by)
+        let m = self.m;
+        (self.sh.st.wall, self.sh.st.upper, self.sh.st.roof, self.sh.st.gable) = (m.wall, m.upper, m.roof, m.gable);
         let mut bulk = bulk_of(&self.sh);
         bulk.extend(self.k.bulk);
         Plan { order: o, c, bulk, storeys: self.sh.storeys() }

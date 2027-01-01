@@ -1,9 +1,9 @@
-//! The Saltmarch builds out of ships.
+//! The Saltmarch builds as it builds boats: of boards, tarred and painted, and tight.
 //!
-//! Some of them were their own. A hull turned over makes a roof that is tight already; a stern with its windows makes the front
-//! of a house that somebody can be proud of; a mast stays standing, because one never knows. The boards are painted with
-//! whatever was left from the boat. It stands on posts, for twice a year the sea comes in to have a look. On the gable there
-//! is a winch with a hook; it is for the nets. The hook is cleaned more often than one would for nets.
+//! The foot is of stone, for twice a year the sea comes in to have a look, and the boards are painted with whatever was left
+//! from the boat. Steep roofs, white edges, shutters that shut. Whoever waits for somebody has a railed walk on the ridge to
+//! wait on, and the watch has a mast with a yard to hoist signals from. On the gable of a store or a fish house is a beam with
+//! a winch; it is for the nets. The hook is cleaned more often than one would for nets.
 
 use super::super::art::Art;
 use super::super::gene::Of;
@@ -171,32 +171,12 @@ impl Tongue for Salt {
                 b.k.prop(p::FIGUREHEAD, x as f32 + 0.5, g.base as f32 + 1.4, z as f32 + 0.5, g.q.dir as f32);
             }
         }
-        // a mast that has been left standing, with what belongs on one
         let (x0, z0, x1, z1) = b.body;
-        if b.g.get(Of::Tall) >= 9 || matches!(b.kin, TAVERN | INN | WATCH_HOUSE | TOWN_HALL | GUILDHALL) {
-            let (x, z) = ((x0 + x1) / 2, z0 + (z1 - z0) * 2 / 3);
-            if let Some(top) = b.eaves(x, z) {
-                let y0 = b.sh.ys[b.sh.storeys() as usize].min(top as i32);
-                let y = top.ceil() as i32;
-                let h = 9 + b.g.one(Of::Tall, 5) as i32;
-                for k in y0 + 1..y + h {
-                    let g = b.k.c.get(x, k, z);
-                    if g == KEEP || g == AIR || k > y - 2 { b.k.put(x, k, z, st(OAK_LOG, if k < y + 2 { shape::CUBE } else { shape::WALL })); }
-                }
-                // the yard, a furled sail on it, the nest over that
-                for a in -3..=3i32 {
-                    b.k.soft(x + a, y + h - 4, z, st(OAK_LOG, shape::BEAM_X));
-                    if a != 0 { b.k.soft(x + a, y + h - 5, z, st(SAILCLOTH, shape::BEAM_X)); }
-                }
-                for (a, c) in DIR {
-                    b.k.soft(x + a, y + h - 2, z + c, st(DRIFTWOOD, shape::SLAB_TOP));
-                }
-                for s in [-1, 1] {
-                    b.k.garland(v(x as f32 + 0.5 + s as f32 * 3.0, (y + h - 4) as f32, z as f32 + 0.5), v(x as f32 + 0.5 + s as f32 * 3.0, y as f32 + 1.0, z0 as f32), 0.5, ROPE_BALE, 0, KEEP);
-                }
-                let flag = vec![([0, 0, 0], st(CLAD_BLACK, shape::PANE)), ([1, 0, 0], st(SKULLS, shape::PANE)), ([2, 0, 0], st(CLAD_BLACK, shape::PANE))];
-                b.moves(v(x as f32 + 0.9, (y + h) as f32 - 0.5, z as f32 + 0.5), Motion::Swing { axis: 1, far: 0.35, every: 3.1, late: 0.0 }, flag, false);
-            }
+        let (x, z) = ((x0 + x1) / 2, (z0 + z1) / 2);
+        if matches!(b.kin, WATCH_HOUSE | TOWN_HALL) {
+            self.signals(b, x, z);
+        } else if b.tier() >= 2 && b.g.get(Of::Show) >= 8 && x1 - x0 >= 8 && matches!(b.a.cat, Cat::Home) {
+            self.walk(b, x, z);
         }
         // the smoke goes out through a pipe of bricks
         let x = if b.g.get(Of::Whim) & 2 == 0 { x0 + 1 } else { x1 - 1 };
@@ -213,15 +193,13 @@ impl Tongue for Salt {
 
     /// A hook on a rope, over the door.
     fn heart(&self, b: &mut Build) {
-        if b.g.get(Of::Heart) < 5 {
+        // a winch over the doors of whoever has something to lift
+        if !matches!(b.a.cat, Cat::Craft | Cat::Works | Cat::Farm) && !matches!(b.kin, GENERAL | GROCER) {
             return;
         }
         let Some(g) = b.gables.iter().find(|g| g.q.dir == N && g.y - g.base >= 3).copied() else { return };
-        let y = g.y;
-        b.put(&g.q, g.u, y, 1, joist(OAK_LOG));
-        let at = b.point(&g.q, g.u, y - 1, 1);
-        let (axis, _) = b.axes(&g.q);
-        b.moves(at, Motion::Swing { axis, far: 0.18, every: 4.6, late: b.g.much(Of::Whim) }, vec![([0, 0, 0], CHAIN), ([0, -1, 0], CHAIN), ([0, -2, 0], st(IRON, shape::WALL))], false);
+        b.put(&g.q, g.u, g.y, 1, joist(OAK_LOG));
+        b.hoist(&g.q, g.u, g.y, b.sh.ys[1] + 1, NETTING);
     }
 
     fn doorway(&self, b: &mut Build, q: &Face, d: i32, u: i32, w: i32) {
@@ -283,6 +261,48 @@ impl Salt {
                 for k in 0..y {
                     b.put(&q, u, k + 0, 0, if u % 2 == 0 { st(OAK_LOG, shape::CUBE) } else { m.base });
                 }
+            }
+        }
+    }
+}
+
+impl Salt {
+    /// A mast with a yard, for signals: whoever keeps the watch can be read from the sea.
+    fn signals(&self, b: &mut Build, x: i32, z: i32) {
+        let Some(top) = b.eaves(x, z) else { return };
+        let y0 = b.sh.ys[b.sh.storeys() as usize].min(top as i32);
+        let (y, h) = (top.ceil() as i32, 10);
+        for k in y0 + 1..y + h {
+            let g = b.k.c.get(x, k, z);
+            if g == KEEP || g == AIR || k > y - 2 { b.k.put(x, k, z, st(OAK_LOG, if k < y + 2 { shape::CUBE } else { shape::WALL })); }
+        }
+        for a in -2..=2i32 {
+            b.k.soft(x + a, y + h - 4, z, st(OAK_LOG, shape::BEAM_X));
+        }
+        // black balls hoisted for a storm, and a flag
+        for (a, late) in [(-2i32, 0.0), (2, 0.5)] {
+            b.moves(v(x as f32 + a as f32 + 0.5, (y + 2) as f32 + 0.5, z as f32 + 0.5), Motion::Slide { axis: 1, far: (h - 8) as f32, every: 90.0, rest: 0.42, late }, vec![([0, 0, 0], st(TARRED, shape::WALL))], false);
+        }
+        let flag = vec![([0, 0, 0], st(CLAD_RED, shape::PANE)), ([1, 0, 0], st(SAILCLOTH, shape::PANE))];
+        b.moves(v(x as f32 + 0.9, (y + h) as f32 - 0.5, z as f32 + 0.5), Motion::Swing { axis: 1, far: 0.35, every: 3.1, late: 0.0 }, flag, false);
+    }
+    /// A railed walk on the ridge, and somebody has stood on it a great deal.
+    fn walk(&self, b: &mut Build, x: i32, z: i32) {
+        let m = b.m;
+        let Some(top) = b.eaves(x, z) else { return };
+        let y = top.ceil() as i32;
+        let n = b.sh.ys[b.sh.storeys() as usize];
+        for a in -2..=2i32 {
+            for c in -2..=2i32 {
+                // the posts go down through the slope of the roof
+                let edge = a.abs() == 2 || c.abs() == 2;
+                if a.abs() == 2 && c.abs() == 2 {
+                    for k in (n + 1..y).rev() {
+                        if matches!(b.k.c.get(x + a, k, z + c), KEEP | AIR) { b.k.put(x + a, k, z + c, st(m.trim, shape::POST)); } else { break }
+                    }
+                }
+                b.k.put(x + a, y, z + c, low(OAK));
+                if edge { b.k.put(x + a, y + 1, z + c, st(m.trim, shape::FENCE)); }
             }
         }
     }

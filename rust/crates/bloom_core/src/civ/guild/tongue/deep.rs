@@ -1,9 +1,9 @@
-//! The Deepworks live in what they have taken off the trains.
+//! The Deepworks build as the seam goes: in rows, quickly, and out of what the train brings.
 //!
-//! A house is a boiler with a door in it. They come down to the pit on their backs, worn out, and somebody knocks out the tubes
-//! and hangs a curtain. Where there is brick, it holds up iron; where there is iron, it is riveted, and sweats. Stairs go up
-//! on the outside, for indoors is too dear, and from one roof to the next lie gangways. Over every other house a beam goes up
-//! and down, slowly, all day and all night, pumping what stands in the cellars into a hole somebody else is responsible for.
+//! A shift's house is a vault of sheet iron on a foot of brick; it comes flat on a wagon and stands in two days. Where the seam
+//! has lasted there are terraces of brick with a stack to every fire, and behind them works with a roof like a saw, for the
+//! light. Whoever owns the hole builds in black brick and brass. Only where there is work for an engine is there one: a beam
+//! that goes up and down over a foundry or a pump house, a belt wheel on the wall of a smithy.
 
 use super::super::art::Art;
 use super::super::deck::On;
@@ -25,8 +25,8 @@ pub struct Deep;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Way {
-    /// a cylinder lying on a foot of brick
-    Boiler,
+    /// a vault of sheet iron on a foot of brick
+    Vault,
     /// brick, and a roof with teeth
     Shed,
     /// timber from the pit, and whatever keeps the rain off
@@ -54,11 +54,11 @@ impl Deep {
     fn way(b: &Build) -> Way {
         let g = b.g.get(Of::Mass);
         match (b.a.cat, b.tier()) {
-            (Cat::Craft | Cat::Works, 0..=2) => if g < 9 { Way::Shed } else { Way::Boiler },
-            (_, 0) => if g < 9 { Way::Prop } else { Way::Boiler },
-            (_, 1) => if g < 5 { Way::Prop } else if g < 12 { Way::Boiler } else { Way::Shed },
-            (_, 2) => if g < 8 { Way::Boiler } else { Way::Shed },
-            _ => if g < 4 { Way::Boiler } else { Way::Brass },
+            (Cat::Craft | Cat::Works, 0..=2) => if g < 9 { Way::Shed } else { Way::Vault },
+            (_, 0) => if g < 9 { Way::Prop } else { Way::Vault },
+            (_, 1) => if g < 5 { Way::Prop } else if g < 12 { Way::Vault } else { Way::Shed },
+            (_, 2) => if g < 8 { Way::Vault } else { Way::Shed },
+            _ => if g < 4 { Way::Vault } else { Way::Brass },
         }
     }
 }
@@ -76,12 +76,12 @@ impl Tongue for Deep {
         let m = &mut b.m;
         m.base = if t >= 3 { RUSTIC_DARK } else { DEEP_COBBLE };
         (m.wall, m.upper, m.frame, m.trim, m.roof) = match way {
-            Way::Boiler => (of(&[DARK_BRICK, BROWN_BRICK, DEEP_COBBLE, RED_BRICK]), of(&[RIVETED, RUST_PLATE, RIVETED, GREEBLE_RUST]), STEEL_DARK, RUST_PLATE, of(&[RIVETED, RIVETED, CORRUGATED, RUST_PLATE])),
+            Way::Vault => (of(&[DARK_BRICK, BROWN_BRICK, DEEP_COBBLE, RED_BRICK]), of(&[CORRUGATED, SIDING_PEELING, CORRUGATED, CORRUGATED_RUST]), STEEL_DARK, STEEL_DARK, of(&[CORRUGATED, CORRUGATED, CORRUGATED_RUST, CORRUGATED])),
             Way::Shed => (of(&[RED_BRICK, DARK_BRICK, BROWN_BRICK, BRICK_DIAPER]), of(&[RED_BRICK, DARK_BRICK, BROWN_BRICK, BRICK_DIAPER]), BROWN_BRICK, STEEL_DARK, of(&[CORRUGATED, CORRUGATED_RUST, ROOF_SLATE, CORRUGATED])),
             Way::Prop => (of(&[MINE_TIMBER, BATTEN_TAR, TARRED, GREY_WOOD]), of(&[CORRUGATED_RUST, TARRED, SIDING_PEELING, CORRUGATED]), MINE_TIMBER, RUST_PLATE, CORRUGATED),
             Way::Brass => (BLACK_BRICK, of(&[BLACK_BRICK, DARK_BRICK, BRICK_DIAPER]), RUSTIC_DARK, BRASS, of(&[ROOF_COPPER, ROOF_SLATE, VERDIGRIS])),
         };
-        m.accent = b.g.pick(Of::Stone, &[GAUGES, RIVETED, VENT, PIPES_BRASS]);
+        m.accent = if matches!(b.a.cat, Cat::Craft | Cat::Works) { b.g.pick(Of::Stone, &[VENT, RIVETED, VENT, PIPES_BRASS]) } else { m.trim };
         m.cornice = m.trim;
         m.sill = STEEL_DARK;
         m.ridge = m.trim;
@@ -116,7 +116,7 @@ impl Tongue for Deep {
         b.wing(body, 0, n);
         let row = b.sh.attached[1] || b.sh.attached[3];
         match way {
-            Way::Boiler => {
+            Way::Vault => {
                 // one drum, or, where it is broad, two side by side
                 if w >= 13 {
                     let h = w / 2;
@@ -143,7 +143,7 @@ impl Tongue for Deep {
                 if b.sh.attached[q.dir] {
                     continue;
                 }
-                let iron = way == Way::Boiler && f > 0;
+                let iron = way == Way::Vault && f > 0;
                 let bay = if iron { 1 } else { b.g.pick(Of::Rhythm, &[2, 3, 2, 4]) };
                 let v = rhythm(q.len, bay, if iron { 2 } else { 1 }, 1);
                 if f == 0 && q.front {
@@ -163,7 +163,7 @@ impl Tongue for Deep {
                         match way {
                             Way::Prop => if edge || u % 3 == 0 { b.wall(&q, u, y, m.frame) },
                             // hoops round the drum
-                            Way::Boiler if f > 0 => { if u % 3 == 0 { b.on(&q, u, y, flat(m.trim)); } }
+                            Way::Vault if f > 0 => { if u % 3 == 0 { b.on(&q, u, y, flat(m.trim)); } }
                             Way::Shed | Way::Brass => if edge || q.len > 8 && u % 2 == 0 { b.on(&q, u, y, half(m.frame)); },
                             _ => {}
                         }
@@ -205,12 +205,10 @@ impl Tongue for Deep {
             if b.sh.attached[g.q.dir] || g.y - g.base < 2 {
                 continue;
             }
-            // the front end of a boiler: a round door with bolts round it, or a dial
-            if way == Way::Boiler {
-                b.wall(&g.q, g.u, g.base + 1, if b.g.get(Of::Show) > 7 { GAUGES } else { pane(PANES_LIT) });
-                for (a, k) in [(-1, 1), (1, 1), (0, 2), (-1, 2), (1, 2)] {
-                    if b.solid(&g.q, g.u + a, g.base + k) { b.on(&g.q, g.u + a, g.base + k, flat(m.trim)); }
-                }
+            // a vault has a vent in the end of it, over the window
+            if way == Way::Vault {
+                b.wall(&g.q, g.u, g.base + 1, pane(WINDOW));
+                if b.solid(&g.q, g.u, g.base + 2) { b.on(&g.q, g.u, g.base + 2, flat(VENT)); }
             } else {
                 b.glaze(&g.q, g.u, 1, g.base + 1, g.base + 1, m.glass);
             }
@@ -225,11 +223,12 @@ impl Tongue for Deep {
     fn heart(&self, b: &mut Build) {
         let m = b.m;
         let (x0, z0, x1, z1) = b.body;
-        let g = b.g.get(Of::Heart);
-        if g < 5 || x1 - x0 < 6 {
+        // (nobody has an engine in a bedroom)
+        if x1 - x0 < 6 || !matches!(b.a.cat, Cat::Craft | Cat::Works) {
             return;
         }
-        if g >= 11 || matches!(b.a.cat, Cat::Craft | Cat::Works) {
+        if matches!(b.kin, FOUNDRY | GENERATOR | SAWMILL | MASON | BREWERY | FACTORY | GLASSWORKS) {
+            // the beam of the engine that drives the hammers, or the pump
             let (cx, cz) = ((x0 + x1) / 2, (z0 + z1) / 2);
             let Some(top) = b.eaves(cx, cz) else { return };
             let y = top.ceil() as i32;
@@ -244,7 +243,7 @@ impl Tongue for Deep {
             c.push(([-long, -2, 0], st(STEEL_DARK, shape::THIN)));
             b.moves(v(cx as f32 + 0.5, y as f32 + 2.5, cz as f32 + 0.5), Motion::Swing { axis: 2, far: 0.16, every: 6.4, late: b.g.much(Of::Whim) }, c, true);
         } else if let Some(q) = b.faces(0).into_iter().find(|q| q.front) {
-            // or a wheel on the wall, and a belt into the house
+            // the wheel on the wall that the belt of every bench inside comes from
             let u = if b.g.get(Of::Whim) & 1 == 0 { 1 } else { q.len - 2 };
             let y = q.hi + 1;
             if b.room_before(&q, u - 1, u + 1, y, 1) && b.sh.storeys() > 1 {

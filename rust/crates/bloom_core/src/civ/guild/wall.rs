@@ -399,7 +399,10 @@ impl Build<'_> {
         }
         // a door in one of the bays, and not often in the middle one
         let n = v.len().max(1);
-        let k = match self.g.one(super::gene::Of::Whim, 3) { 0 => 0, 1 => n / 2, _ => n - 1 };
+        // (whoever has drawn one bay narrower than the rest has drawn it for the door)
+        let least = v.iter().map(|q| q.1).min().unwrap_or(1);
+        let only = v.iter().filter(|q| q.1 == least).count() == 1 && n > 1 && least <= 2;
+        let k = if only { v.iter().position(|q| q.1 == least).unwrap_or(0) } else { match self.g.one(super::gene::Of::Whim, 3) { 0 => 0, 1 => n / 2, _ => n - 1 } };
         for (i, (u, w)) in v.iter().enumerate() {
             if i != k {
                 self.bay(q, *u, *w, if self.sh.sealed { a.shut } else if front == Front::Shop { a.shop } else { a.house });

@@ -209,20 +209,17 @@ impl Tongue for Crown {
     }
 
     fn heart(&self, b: &mut Build) {
-        // the tube under the cornice, and what goes through it
-        let m = b.m;
-        if b.tier() == 0 {
+        // a lamp on an arm to either side of the door of whatever is open after dark
+        if b.tier() == 0 || b.a.cat == Cat::Home && b.tier() < 3 {
             return;
         }
-        let n = b.sh.wings[0].to;
-        let Some(q) = b.faces(n - 1).into_iter().filter(|q| q.dir == N).max_by_key(|q| q.len) else { return };
-        if b.g.get(Of::Heart) >= 5 && q.len >= 6 {
-            for u in 0..q.len {
-                b.on(&q, u, q.hi - 1, st(m.pipe, shape::BEAM_X));
+        let Some(q) = b.faces(0).into_iter().find(|q| q.front) else { return };
+        let Some(du) = b.sh.doors.iter().filter(|d| d.2 == q.dir).find_map(|d| (0..q.len).find(|u| q.at(*u, 0) == (d.0, d.1))) else { return };
+        for s in [-2, 2] {
+            let u = du + s;
+            if u > 0 && u < q.len - 1 && b.room_before(&q, u, u, q.lo + 4, 1) {
+                b.off(&q, u, q.lo + 4, 1, LANTERN);
             }
-            let (_, along) = b.axes(&q);
-            let at = b.point(&q, 0, q.hi - 1, 1);
-            b.moves(at, Motion::Slide { axis: along, far: (q.len - 1) as f32, every: 17.0, rest: 0.3, late: b.g.much(Of::Whim) }, vec![([0, 0, 0], st(GOLD, shape::WALL))], true);
         }
     }
 

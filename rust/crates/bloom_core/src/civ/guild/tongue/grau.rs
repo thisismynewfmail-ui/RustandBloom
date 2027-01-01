@@ -196,7 +196,8 @@ impl Tongue for Grau {
     fn heart(&self, b: &mut Build) {
         // a chain over a wheel, and two weights, one up and one down
         let m = b.m;
-        if b.tier() == 0 || b.g.get(Of::Heart) < 5 {
+        // (where goods go up, and nowhere else)
+        if !matches!(b.a.cat, Cat::Craft | Cat::Works | Cat::Farm) && !matches!(b.kin, GENERAL | GROCER | GUILDHALL | DEPARTMENT) {
             return;
         }
         let n = b.sh.wings[0].to;

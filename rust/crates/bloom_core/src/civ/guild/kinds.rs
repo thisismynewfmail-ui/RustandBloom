@@ -219,7 +219,7 @@ impl Build<'_> {
             BARBER => { let (x, z) = q.at((du + 1).min(q.len - 1), 1); self.k.prop(p::BARBER_POLE, x as f32 + 0.5, q.lo as f32 + 2.4, z as f32 + 0.75, q.dir as f32); }
             CLINIC | HOSPITAL | PHARMACY => { let y = q.hi + 1; let (x, z) = q.at(du, 1); self.k.prop(p::CLINIC_SIGN, x as f32 + 0.5, y as f32 + 0.4, z as f32 + 0.85, q.dir as f32); }
             WATCH_HOUSE | PRISON => {
-                // blue light to both sides of the door, and something on a chain for whoever does not take the hint
+                // blue light to both sides of the door; and where there is still a law about it, a cage on a chain
                 for s in [-2, 2] {
                     if (0..q.len).contains(&(du + s)) {
                         self.off(&q, du + s, q.lo + 3, 1, st(POLICE_LAMP, shape::POST));
@@ -227,7 +227,8 @@ impl Build<'_> {
                 }
                 let u = if du < q.len / 2 { q.len - 2 } else { 1 };
                 let y = q.hi + 1;
-                if self.off(&q, u, y + 1, 1, st(IRON, shape::BEAM_Z)) {
+                let old = matches!(self.k.o.culture, GRAU | HEARTH | OSSU);
+                if old && self.off(&q, u, y + 1, 1, st(IRON, shape::BEAM_Z)) {
                     let b = vec![([0, 0, 0], CHAIN), ([0, -1, 0], st(BARS, shape::CUBE)), ([0, -2, 0], st(BARS, shape::CUBE))];
                     let at = self.point(&q, u, y, 1);
                     let (axis, _) = self.axes(&q);

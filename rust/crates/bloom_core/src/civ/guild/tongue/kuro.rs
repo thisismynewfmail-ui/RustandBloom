@@ -250,26 +250,29 @@ impl Tongue for Kuro {
     fn heart(&self, b: &mut Build) {
         let m = b.m;
         let n = b.sh.storeys();
-        // pipes down the front of it, and a wheel in the wall that somebody has never found the cover of
+        // what comes down the front of it in pipes
         let Some(q) = b.faces(0).into_iter().find(|q| q.front) else { return };
         let u = if b.g.get(Of::Whim) & 1 == 0 { q.len - 1 } else { 0 };
         if Self::way(b) != Way::Old {
             for y in 1..b.sh.ys[n as usize] {
-                b.off(&q, u, y, 1, half(if y % 7 == 3 { VENT } else if y % 7 == 4 { GAUGES } else { m.pipe }));
+                b.off(&q, u, y, 1, half(if y % 7 == 3 { VENT } else { m.pipe }));
             }
         }
-        if b.g.get(Of::Heart) >= 6 && n >= 3 {
+        // and a fan where there is cooking, or welding, or three hundred people dancing
+        if n >= 2 && (matches!(b.a.cat, Cat::Table | Cat::Craft | Cat::Works) || matches!(b.kin, CLUB | ARCADE | BATHHOUSE)) {
             let Some(w) = b.faces(1).into_iter().filter(|q| q.dir == N).max_by_key(|q| q.len) else { return };
             let u = if u == 0 { w.len - 3 } else { 2 };
             if w.len >= 6 && b.room_before(&w, u - 1, u + 1, w.lo + 2, 1) {
                 for a in -1..=1 {
                     for k in 1..=3 {
-                        b.wall(&w, u + a, w.lo + k, GREEBLE_DARK);
+                        b.wall(&w, u + a, w.lo + k, if a == 0 && k == 2 { VENT } else { m.upper });
+                        if a != 0 || k != 2 { b.on(&w, u + a, w.lo + k, flat(m.metal)); }
                     }
                 }
                 let at = b.point(&w, u, w.lo + 2, 1);
                 let (axis, _) = b.axes(&w);
-                b.moves(at, Motion::Spin { axis, rate: 0.45 }, cog(1, axis, STEEL, NEON_RED), false);
+                let blades = vec![([0, 0, 0], st(STEEL_DARK, shape::POST)), (if axis == 2 { [1, 0, 0] } else { [0, 0, 1] }, st(STEEL, shape::CARPET)), (if axis == 2 { [-1, 0, 0] } else { [0, 0, -1] }, st(STEEL, shape::CARPET))];
+                b.moves(at, Motion::Spin { axis, rate: 0.9 }, blades, false);
             }
         }
     }
