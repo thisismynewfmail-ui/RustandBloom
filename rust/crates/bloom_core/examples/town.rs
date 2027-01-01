@@ -49,6 +49,9 @@ fn main() {
     let who: Vec<u8> = var("WHO").map_or((0..9).collect(), |w| w.split(',').filter_map(|k| k.parse().ok()).collect());
     let nth: usize = var("NTH").and_then(|k| k.parse().ok()).unwrap_or(0);
     let list: Vec<_> = who.iter().filter_map(|c| h.living().filter(|p| p.kind == kind && p.culture == *c).nth(nth)).collect();
+    // (`CALL=Garrison`: as if they all lived by that)
+    let call: Option<bloom_core::civ::terms::Calling> = var("CALL").and_then(|c| serde_json::from_str(&format!("\"{c}\"")).ok());
+    let list: Vec<_> = list.into_iter().cloned().map(|mut s| { if let Some(c) = call { s.calling = c; } s }).collect();
     let across = list.len().clamp(1, 3);
     let down = list.len().div_ceil(across).max(1);
     let mut img = vec![[24u8, 26, 28]; side * across * side * down];

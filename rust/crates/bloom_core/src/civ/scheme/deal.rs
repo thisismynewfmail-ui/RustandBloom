@@ -10,6 +10,7 @@ use super::pen::*;
 use super::*;
 use crate::civ::arch::*;
 use crate::civ::canvas::Stand;
+use crate::civ::guild::marks;
 use crate::civ::own::{great, machina, sober};
 use crate::civ::plan::{self, Order};
 use crate::civ::ward::likes;
@@ -131,7 +132,7 @@ impl Draft<'_, '_> {
         for a in PLAIN as u16..COUNT as u16 {
             let q = &ARCHES[a as usize];
             let Some(o) = q.own.filter(|_| builds(c, a) && q.cat != Cat::Mega && sober(a) && !great::is_great(a) && !matches!(c, METRO | KURO if machina::both(c).contains(&a))) else { continue };
-            if matches!(o.site, Site::Shore | Site::Quay | Site::Height) || self.p.t.lots.iter().any(|l| l.order.arch == a) { continue }
+            if a >= marks::common::FORT || matches!(o.site, Site::Shore | Site::Quay | Site::Height) || q.w.1.max(q.d.1) >= super::estate::LARGE || self.p.t.lots.iter().any(|l| l.order.arch == a) { continue }
             let mut dice = Rng::new(self.p.s.seed).fork(q.name);
             let (from, per) = o.want;
             if people < from || !capital && !dice.chance(0.62) { continue }
@@ -223,7 +224,8 @@ impl Draft<'_, '_> {
         if k < 0 || k + w > s.len() { return None }
         let front: Vec<i32> = s.v[k as usize..(k + w) as usize].to_vec();
         let (near, far) = (*front.iter().min()?, *front.iter().max()?);
-        if far - near > 7 { return None }
+        // (along a street that goes at a slant each of them stands back to where its furthest corner is)
+        if far - near > (w + 2).max(7) { return None }
         let v0 = far + set;
         let (mut deep, mut lo, mut hi) = (0, i16::MAX, i16::MIN);
         'back: while deep < d.1 {
@@ -401,7 +403,7 @@ impl Draft<'_, '_> {
     }
 
     /// When everybody has a place: who shares a wall with whom, and who looks on more than one street.
-    fn neighbours(&mut self) {
+    pub fn neighbours(&mut self) {
         let n = self.p.t.lots.len();
         for k in 0..n {
             let (o, s) = (self.p.t.lots[k].order, self.p.t.lots[k].stand);

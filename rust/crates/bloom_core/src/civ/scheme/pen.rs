@@ -554,8 +554,11 @@ impl Draft<'_, '_> {
                 let q = apart(p, c);
                 if q > most + 6.0 { continue }
                 let i = (b * n + a) as usize;
-                let w = r((p.1 - c.1).atan2(p.0 - c.0));
-                if (q - w).abs() <= 1.5 && !self.p.t.wet.at(i) && matches!(self.p.t.tile.at(i), WILD | WALK) { self.p.t.tile.set(i, WALL_T); self.rank[i] = 0; self.held[i] = true; }
+                let t = (p.1 - c.1).atan2(p.0 - c.0);
+                let w = r(t);
+                // (as thick where it goes in and out as where it goes round)
+                let lean = ((r(t + 0.012) - r(t - 0.012)) / 0.024 / w.max(1.0)).clamp(-3.0, 3.0);
+                if (q - w).abs() <= 1.5 * (1.0 + lean * lean).sqrt() && !self.p.t.wet.at(i) && matches!(self.p.t.tile.at(i), WILD | WALK) { self.p.t.tile.set(i, WALL_T); self.rank[i] = 0; self.held[i] = true; }
             }
         }
         // towers: where the wall is, and not where the street goes through it

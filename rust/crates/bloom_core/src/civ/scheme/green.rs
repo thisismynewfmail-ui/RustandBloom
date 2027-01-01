@@ -217,6 +217,7 @@ impl Draft<'_, '_> {
             if apart(p, self.m) < town[a as usize % pen::ROUND] - 4.0 { self.held[i] = true; }
         }
         let mut left = n.round() as i32;
+        let mut tracks: Vec<P> = vec![];
         // along the roads first; then behind those fields, by a track
         for round in 0..3 {
             if left <= 0 { break }
@@ -238,7 +239,7 @@ impl Draft<'_, '_> {
                 if self.kind() == Kind::Hamlet || round > 0 || self.r.chance(0.9) { self.take(&o, p, true); left -= 1; }
             }
             if round < 2 && left > 0 {
-                // a track out into the land, from any road
+                // a track out into the land, from any road; and no two beside one another
                 for _ in 0..3 {
                     let Some(s) = (!self.p.lanes.is_empty()).then(|| self.p.lanes[self.r.below(self.p.lanes.len())]) else { break };
                     let p = mix((s.a[0], s.a[1]), (s.b[0], s.b[1]), 0.5);
@@ -246,7 +247,7 @@ impl Draft<'_, '_> {
                     let (ux, uz) = ((s.b[0] - s.a[0]), (s.b[1] - s.a[1]));
                     let a = uz.atan2(ux) + if self.r.chance(0.5) { 1.57 } else { -1.57 };
                     let q = out(p, a, 46.0);
-                    if self.cell(q).is_some() { self.stray(p, q, 2.0, way(1.5, 0.0, 6.0)); }
+                    if self.cell(q).is_some() && tracks.iter().all(|t| apart(*t, p) > 52.0) && self.nearest(mix(p, q, 0.6), 4).is_none_or(|n| n.1 > 20.0) { tracks.push(p); self.stray(p, q, 2.0, way(1.5, 0.0, 6.0)); }
                 }
             }
         }

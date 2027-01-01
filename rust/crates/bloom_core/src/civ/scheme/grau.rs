@@ -57,7 +57,7 @@ fn hill(d: &mut Draft) {
     // ---- the market, longer than it is wide, and not quite square
     let a = upright(d.axis());
     let (ux, uz) = (a.cos(), a.sin());
-    let (l, s) = if big { (25.0, 16.0) } else { (18.0, 12.0) };
+    let (l, s) = if big { (25.0 * d.q(), 16.0 * d.q()) } else { (18.0 * d.q(), 12.0 * d.q()) };
     d.call(true);
     let skew = if d.p.s.seed % 2 == 0 { 0.16 } else { -0.16 };
     d.square(m, l + 5.0, move |x, z| { let (t, q) = (x * ux + z * uz, x * uz - z * ux); t.abs() <= l && q.abs() <= s + t * skew });
@@ -69,8 +69,8 @@ fn hill(d: &mut Draft) {
     // ---- who rules, on the highest ground, and a way up that turns twice
     let works = crate::civ::site::great_works_of(d.p.s, d.p.map.seed, 1);
     for (k, a) in works.into_iter().enumerate() {
-        let side = if big { 92.0 } else { 88.0 };
-        let c = d.room(d.rad * if k == 0 { 0.30 } else { 0.38 }, d.rad * 0.60, side, side, |p| d.high(p) * 0.30 - apart(p, m) * 0.01);
+        let side = (ARCHES[a as usize].w.1.max(ARCHES[a as usize].d.1) + 24) as f32;
+        let c = d.room(d.rad * if k == 0 { 0.26 } else { 0.34 }, d.rad * 0.60, side, side, |p| d.high(p) * 0.30 - apart(p, m) * 0.01);
         let Some(c) = c else { continue };
         let f = toward(c, m);
         let (fx, fz) = crate::world::block::DIR[f];
@@ -113,11 +113,24 @@ fn hill(d: &mut Draft) {
         // a lane behind the wall, for whoever has to run along it
         d.call(false);
         d.ring(m, |t| wall_at(t) - 6.5, w4);
+        // and one before it, beyond the water, where those live who came too late
+        d.call(false);
+        let edge = d.edge.clone();
+        d.ring(m, |t| (wall_at(t) + 24.0).min(super::hearth::d_reach(&edge, t) * 0.95), w3);
     }
+    // ---- streets that begin at no gate
+    for k in 0..if big { 7 } else { 4 } {
+        let t = gates[0] + (k as f32 + 0.5) * TAU / if big { 7.0 } else { 4.0 };
+        if gates.iter().any(|g| ((g - t + PI).rem_euclid(TAU) - PI).abs() < 0.24) { continue }
+        d.call(false);
+        d.stray(out(m, t, wall_at(t) * 0.24), out(m, t, wall_at(t) - 7.0), 5.0, w3);
+    }
+    if big { for (r, s) in [(0.27, 3u32), (0.80, 5)] { d.call(true); d.ring(m, |t| wall_at(t) * (r + perlin2(seed ^ s, t.cos() * 2.0, t.sin() * 2.0) * 0.09), if r < 0.5 { w2 } else { w3 }); } }
     // ---- half-way out, a street that joins the gate streets up
     d.call(true);
     d.ring(m, |t| wall_at(t) * (0.54 + perlin2(seed ^ 7, t.cos() * 2.0, t.sin() * 2.0) * 0.14), w2);
-    if let Some(c) = d.room(d.rad * 0.36, d.rad * 0.66, 30.0, 30.0, |_| 0.0) { d.garden(c, 15.0, Garden::Graves, |x, z| x.abs().max(z.abs()) < 13.0); d.nameless(); d.ring(c, |_| 15.0, w3); }
+    let g = 13.0 * d.k();
+    if let Some(c) = d.room(d.rad * 0.36, d.rad * 0.66, g * 2.0 + 6.0, g * 2.0 + 6.0, |_| 0.0) { d.garden(c, g + 2.0, Garden::Graves, |x, z| x.abs().max(z.abs()) < g); d.nameless(); d.ring(c, |_| g * 1.2, w3); }
 }
 
 /// A village: one way in, a round green, and all the houses looking at it.
@@ -125,9 +138,9 @@ fn rundling(d: &mut Draft) {
     let (w1, w3) = (d.way(1), d.way(3));
     let village = d.kind() == Kind::Village;
     let m = d.m;
-    let r = if village { 15.0 } else { 9.0 };
+    let r = if village { 25.0 } else { 15.0 };
     d.call(true);
-    d.square(m, 6.0, |x, z| x.hypot(z) < 5.6);
+    d.square(m, 8.0, |x, z| x.hypot(z) < 7.6);
     let o = d.order_of(WELLHOUSE, 1.0, m);
     let y = d.high(m) as i32;
     d.take(&o, crate::civ::canvas::Stand { x: m.0 as i32 - 4, y, z: m.1 as i32 - 4, rot: 2, w: 9, d: 9 }, true);
@@ -138,11 +151,11 @@ fn rundling(d: &mut Draft) {
     for g in d.gates.clone() { let t = d.angle(g); d.stray(g, out(m, t, r + 2.0), 4.0, w1); }
     if !village { return }
     let t = d.axis() + PI;
-    let c = out(m, t, r + 20.0);
+    let c = out(m, t, r + 30.0);
     if d.p.s.people >= 26 && d.dry(c, 12.0) { d.seat(&[CHAPEL], c, toward(c, m), 2, 0); d.nameless(); d.lay(c, out(m, t, r), w3); }
     // behind the barns a path all the way round, and the forest begins
     d.call(false);
     let edge = d.edge.clone();
-    d.ring(m, move |a| (r + 46.0).min(super::hearth::d_reach(&edge, a) * 0.84), w3);
-    for k in 0..3 { d.nameless(); let a = t + 1.0 + k as f32 * 1.6; d.stray(out(m, a, r + 2.0), out(m, a, r + 46.0), 2.0, w3); }
+    d.ring(m, move |a| (r + 66.0).min(super::hearth::d_reach(&edge, a) * 0.84), w3);
+    for k in 0..4 { d.nameless(); let a = t + 1.0 + k as f32 * 1.6; d.stray(out(m, a, r + 2.0), out(m, a, r + 66.0), 2.0, w3); d.nameless(); d.stray(out(m, a + 0.3, r + 66.0), out(m, a + 0.3, d.reach(a) * 0.9), 3.0, w3); }
 }

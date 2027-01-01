@@ -141,6 +141,7 @@ fn began(c: Calling, who: &str, here: &str, r: &mut Rng) -> String {
         Calling::College => &["{who} taught eleven children to read in a stable at {here}. Three of them wrote books, and one of them wrote about the stable", "{who} left nine hundred books to {here} on condition that somebody opened them"],
         Calling::Spa => &["{who} fell into the spring at {here} with a bad leg, and climbed out with two good ones", "The snow never lay behind {here}. {who} was the first to take off their boots and find out why"],
         Calling::Bridge => &["{who} built the bridge at {here}, and a house on the end of it, and took a penny from everybody for the rest of a long life", "The ferryman at {here} drowned. {who} had been saying for years that there ought to be a bridge"],
+        Calling::Camp => &["{who} stopped at {here} because a wheel had come off, and by the time it was mended there were thirty fires", "They come to {here} when the grass does. {who} says that they have never once agreed to, and that everybody has always been there", "{who} was told to strike the tents at {here} by spring, and never said of which year"],
         Calling::None | Calling::Seat => &["{who} looked round {here}, and said that it would do"],
     };
     format!("{}.", r.pick(v).replace("{who}", who).replace("{here}", here))

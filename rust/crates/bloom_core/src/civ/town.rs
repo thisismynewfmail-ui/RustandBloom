@@ -206,6 +206,8 @@ pub(super) fn radius(s: &Settlement, set: &crate::world::genesis::Genesis) -> f3
             Kind::Capital if matches!(s.culture, METRO | KURO) => (330.0 + p * 7.6).clamp(560.0, 690.0) * set.cities.powf(0.55),
             Kind::Capital => (270.0 + p * 7.0).clamp(480.0, 610.0) * set.cities.powf(0.55),
             Kind::Town => (112.0 + p * 9.0).clamp(238.0, 300.0) * set.cities.powf(0.4),
+            // (a fort is as large as what stands in it)
+            Kind::Village if s.calling == super::terms::Calling::Garrison => 170.0,
             Kind::Village => (70.0 + p * 8.6).clamp(140.0, 184.0),
             _ => (46.0 + p * 8.0).clamp(84.0, 108.0),
         };

@@ -51,6 +51,9 @@ impl Scheme for Metro {
             _ => if s.far > 0.80 { PORCHES } else { STOOPS },
         }
     }
+    fn lines(&self, d: &mut Draft) {
+        if d.capital() { elevated(d); }
+    }
     fn bones(&self, d: &mut Draft) {
         match d.kind() { Kind::Capital => city(d), Kind::Town => main_street(d), _ => crossroads(d) }
     }
@@ -107,6 +110,15 @@ fn city(d: &mut Draft) {
         d.nameless();
         if let Some((p, q)) = d.nearest(out(g, d.angle(g) + PI, 26.0), 2) { if q > 2.0 { d.stray(g, p, 0.0, w1); } else { d.lay(g, p, w1); } }
     }
+    yards(d, w3);
+}
+
+/// The iron road over the street.
+fn elevated(d: &mut Draft) {
+    let (m, rad, w1) = (d.m, d.rad, d.way(1));
+    let (sx, sz) = (22.0 * d.q(), 17.0 * d.q());
+    let (px, pz, ax, az) = (sx + w1.wide(), sz + w1.wide(), 112.0, 138.0);
+    let _ = rad;
     // ---- over the street: once round the middle of town, and from there out to the edge of it
     let corner = |a: f32, b: f32| (m.0 + a, m.1 + b);
     let row = |v: &[P]| -> Vec<P> { let mut line = vec![]; for q in v.windows(2) { let n = (apart(q[0], q[1]) / 10.0).ceil() as i32; for k in 0..n { line.push(mix(q[0], q[1], k as f32 / n as f32)); } } line.push(v[v.len() - 1]); line };
@@ -120,7 +132,6 @@ fn city(d: &mut Draft) {
     let mut outward = vec![];
     for k in [1, -2, 2, -3, 3, -4] { let x = m.0 + at(k, px, ax); for s in [1.0f32, -1.0] { let mut t = az; while d.inside(x as i32, (m.1 + (t + 10.0) * s) as i32) && !d.is_wet((x, m.1 + (t + 10.0) * s)) { t += 10.0; } if t > az * 2.0 { outward.push(row(&[(x, m.1 + pz * s + 4.0), (x, m.1 + t * s)])); } } }
     d.over_the_street(outward, 2.2, 8.0, run::IRON);
-    yards(d, w3);
 }
 
 /// Rails from the edge of town to where things are made, with sidings. Nobody lives beside them who can help it.

@@ -49,52 +49,60 @@ impl Scheme for Crown {
 fn etoile(d: &mut Draft) {
     let (w1, w2, w3) = (d.way(1), d.way(2), d.way(3));
     let m = d.m;
+    let rad = d.rad;
+    let q = 24.0 * d.q();
     d.call(true);
-    d.square(m, 25.0, |x, z| x.hypot(z) < 24.0);
+    d.square(m, q + 1.0, |x, z| x.hypot(z) < q);
     let o = d.order_of(ARCH, 4.0, m);
-    let (w, q) = crate::civ::plan::footprint(&o);
+    let (w, e) = crate::civ::plan::footprint(&o);
     let y = d.high(m) as i32;
-    d.take(&o, crate::civ::canvas::Stand { x: m.0 as i32 - w / 2, y, z: m.1 as i32 - q / 2, rot: 2, w, d: q }, true);
+    d.take(&o, crate::civ::canvas::Stand { x: m.0 as i32 - w / 2, y, z: m.1 as i32 - e / 2, rot: 2, w, d: e }, true);
     // the great axis: to what the town is known for, with a garden before it as long as one can see
-    d.great(m, (24.0, 24.0));
+    d.great(m, (q, q));
     let mega = d.p.t.lots.get(1).map(|l| { let (w, q) = l.stand.span(); (l.stand.x as f32 + w as f32 / 2.0, l.stand.z as f32 + q as f32 / 2.0) });
     // eight of them, and every gate at the end of one or close to it
     let avenue = w1.of(sort::AVENUE);
     for k in 0..8 {
         let a = k as f32 * FRAC_PI_4;
-        if mega.is_some_and(|g| { let v = d.angle(g) - a; (v + PI).rem_euclid(TAU) - PI < 0.4 && (v + PI).rem_euclid(TAU) - PI > -0.4 }) { continue }
+        // (not through what it leads to)
+        let from = if mega.is_some_and(|g| { let v = d.angle(g) - a; ((v + PI).rem_euclid(TAU) - PI).abs() < 0.3 && apart(g, m) < rad * 0.4 }) { mega.map_or(q, |g| apart(g, m) + 96.0) } else { q - 4.0 };
         d.call(true);
-        let far = d.reach(a) * 0.96;
-        let straight = k % 2 == 0;
-        d.lay(out(m, a, 20.0), out(m, a, far), if straight { avenue } else { w2 });
+        d.lay(out(m, a, from), out(m, a, d.reach(a) * 0.96), if k % 2 == 0 { avenue } else { w2 });
     }
     for g in d.gates.clone() {
         d.nameless();
         let a = (d.angle(g) / FRAC_PI_4).round() * FRAC_PI_4;
-        d.stray(g, out(m, a, d.rad * 0.72), 0.0, w1);
+        d.stray(g, out(m, a, rad * 0.76), 0.0, w1);
     }
     // boulevards, one inside the other, eight-sided: nobody has ever walked along a circle
-    for (k, r) in [0.44f32, 0.78].into_iter().enumerate() {
+    let rounds: &[f32] = if rad > 400.0 { &[0.29, 0.55, 0.81] } else { &[0.42, 0.78] };
+    for (k, r) in rounds.iter().copied().enumerate() {
         d.call(true);
-        let v: Vec<P> = (0..=8).map(|i| { let a = i as f32 * FRAC_PI_4; let far = d.rad * r; out(m, a, if i % 2 == 0 { far } else { far * 1.16 }) }).collect();
+        let v: Vec<P> = (0..=8).map(|i| { let a = i as f32 * FRAC_PI_4; out(m, a, rad * r * if i % 2 == 0 { 1.0 } else { 1.16 }) }).collect();
         // (with corners, and upright between them where it can be)
         let mut line = vec![];
         for q in v.windows(2) { line.push(q[0]); line.push(mix(q[0], q[1], 0.5)); }
         line.push(v[8]);
-        d.run(&line, if k == 0 { w2.of(sort::AVENUE) } else { w1.of(sort::AVENUE) });
+        d.run(&line, if k == 1 { w1.of(sort::AVENUE) } else { w2.of(sort::AVENUE) });
     }
-    // round places where avenues cross the boulevard, each with a fountain
-    for k in 0..4 {
-        let c = out(m, k as f32 * FRAC_PI_2, d.rad * 0.44);
-        if d.dry(c, 16.0) && d.cell(c).is_some_and(|i| !d.held[i]) { d.square(c, 14.0, |x, z| x.hypot(z) < 13.0); basin(d, c, 3.4); }
+    // between every two avenues, from the first boulevard on, a lesser one
+    for k in 0..8 { let a = (k as f32 + 0.5) * FRAC_PI_4; d.call(false); d.lay(out(m, a, rad * rounds[0]), out(m, a, d.reach(a) * 0.95), w2); }
+    // round places where avenues cross the boulevards, each with a fountain
+    for (k, r) in (0..8).map(|k| (k, rounds[(k / 4) as usize % rounds.len()])) {
+        let c = out(m, k as f32 * FRAC_PI_2 + if k >= 4 { FRAC_PI_4 } else { 0.0 }, rad * r * if k >= 4 { 1.16 } else { 1.0 });
+        let s = if k < 4 { 19.0 } else { 15.0 };
+        if d.dry(c, s + 2.0) && d.cell(c).is_some_and(|i| !d.held[i]) { d.square(c, s + 1.0, |x, z| x.hypot(z) < s); basin(d, c, s * 0.26); }
     }
     // the park of whoever had it laid out, and the one that was a fortress
-    if let Some(c) = d.room(d.rad * 0.50, d.rad * 0.74, 92.0, 76.0, |p| if d.p.t.ward_at(p.0 as i32, p.1 as i32).is_some_and(|w| w.kind == Quarter::Villas) { 6.0 } else { 0.0 }) {
-        d.garden(c, 46.0, Garden::Formal, |x, z| x.abs() < 43.0 && z.abs() < 34.0);
+    let (px, pz) = (43.0 * (d.k() * 0.74).max(1.0), 34.0 * (d.k() * 0.74).max(1.0));
+    if let Some(c) = d.room(rad * 0.36, rad * 0.74, px * 2.0 + 10.0, pz * 2.0 + 10.0, |p| if d.p.t.ward_at(p.0 as i32, p.1 as i32).is_some_and(|w| w.kind == Quarter::Villas) { 6.0 } else { 0.0 }) {
+        d.garden(c, px + 2.0, Garden::Formal, |x, z| x.abs() < px && z.abs() < pz);
         d.call(true);
-        d.run(&[(c.0 - 47.0, c.1 - 38.0), (c.0 + 47.0, c.1 - 38.0), (c.0 + 47.0, c.1 + 38.0), (c.0 - 47.0, c.1 + 38.0), (c.0 - 47.0, c.1 - 38.0)], w3);
+        let (x, z) = (px + w3.wide() + 0.5, pz + w3.wide() + 0.5);
+        d.run(&[(c.0 - x, c.1 - z), (c.0 + x, c.1 - z), (c.0 + x, c.1 + z), (c.0 - x, c.1 + z), (c.0 - x, c.1 - z)], w3);
     }
-    if let Some(c) = d.room(d.rad * 0.56, d.rad * 0.80, 84.0, 84.0, |_| 0.0) { star(d, c, 40.0, w3); }
+    let r = 40.0 * (d.k() * 0.66).max(1.0);
+    if let Some(c) = d.room(rad * 0.50, rad * 0.84, r * 2.1, r * 2.1, |_| 0.0) { star(d, c, r, w3); }
     quays(d, w2);
 }
 
@@ -133,13 +141,13 @@ fn place(d: &mut Draft) {
     let m = d.m;
     let a = upright(d.axis());
     let (ux, uz) = (a.cos(), a.sin());
-    let (l, s) = (24.0, 15.0);
+    let (l, s) = (24.0 * d.q(), 15.0 * d.q());
     let (rx, rz) = if ux.abs() > 0.5 { (l, s) } else { (s, l) };
     d.call(true);
     d.square(m, l + 1.0, |x, z| x.abs() <= rx && z.abs() <= rz);
-    basin(d, m, 3.6);
+    basin(d, m, 4.6);
     d.great(m, (rx, rz));
-    let church = (m.0 + ux * (l + 6.0), m.1 + uz * (l + 6.0));
+    let church = (m.0 + ux * (l + 9.0), m.1 + uz * (l + 9.0));
     d.seat(&[CHAPEL], church, toward(church, m), 2, 3);
     for k in 0..4 {
         let t = a + k as f32 * FRAC_PI_2;
@@ -154,10 +162,15 @@ fn place(d: &mut Draft) {
     let k = 0.42;
     let v = [(-1.0, -k), (-k, -1.0), (k, -1.0), (1.0, -k), (1.0, k), (k, 1.0), (-k, 1.0), (-1.0, k), (-1.0, -k)].map(|q: P| (m.0 + q.0 * r, m.1 + q.1 * r));
     d.run(&v, w2.of(sort::AVENUE));
-    if let Some(c) = d.room(d.rad * 0.48, d.rad * 0.82, 62.0, 50.0, |p| d.high(p) * 0.1) {
-        d.garden(c, 31.0, Garden::Formal, |x, z| x.abs() < 28.0 && z.abs() < 22.0);
+    // and half-way to it from the square another, for shops
+    d.call(true);
+    d.run(&v.map(|q| mix(m, q, 0.5)), w3);
+    let (gx, gz) = (40.0, 31.0);
+    if let Some(c) = d.room(d.rad * 0.48, d.rad * 0.82, gx * 2.0 + 8.0, gz * 2.0 + 8.0, |p| d.high(p) * 0.1) {
+        d.garden(c, gx + 2.0, Garden::Formal, |x, z| x.abs() < gx && z.abs() < gz);
         d.call(false);
-        d.run(&[(c.0 - 31.0, c.1 - 25.0), (c.0 + 31.0, c.1 - 25.0), (c.0 + 31.0, c.1 + 25.0), (c.0 - 31.0, c.1 + 25.0), (c.0 - 31.0, c.1 - 25.0)], w3);
+        let (x, z) = (gx + 4.0, gz + 4.0);
+        d.run(&[(c.0 - x, c.1 - z), (c.0 + x, c.1 - z), (c.0 + x, c.1 + z), (c.0 - x, c.1 + z), (c.0 - x, c.1 - z)], w3);
     }
     quays(d, w2);
 }
@@ -172,7 +185,7 @@ fn platanes(d: &mut Draft) {
     let side: f32 = if d.p.s.seed % 2 == 0 { 1.0 } else { -1.0 };
     let (px, pz) = (-uz * side, ux * side);
     d.call(true);
-    let q = if village { 12.0 } else { 7.0 };
+    let q = if village { 18.0 } else { 11.0 };
     d.square(m, q, |x, z| x.abs() < q && z.abs() < q - 1.0);
     let o = d.order_of(WELLHOUSE, 1.0, m);
     let y = d.high(m) as i32;
@@ -184,6 +197,8 @@ fn platanes(d: &mut Draft) {
     let church = (m.0 + px * (q + 3.0), m.1 + pz * (q + 3.0));
     if d.p.s.people >= 26 { d.seat(&[CHAPEL], church, toward(church, m), 2, 3); }
     d.call(false);
-    for s in [-1.0f32, 1.0] { let c = (m.0 + ux * 30.0 * s, m.1 + uz * 30.0 * s); d.lay((c.0 - px * (q + 2.0), c.1 - pz * (q + 2.0)), (c.0 + px * d.rad * 0.62, c.1 + pz * d.rad * 0.62), w2); d.nameless(); d.lay((c.0 - px * (q + 2.0), c.1 - pz * (q + 2.0)), (c.0 - px * (q + 44.0), c.1 - pz * (q + 44.0)), w3); }
+    for s in [-2.0f32, -1.0, 1.0, 2.0] { let c = (m.0 + ux * 46.0 * s, m.1 + uz * 46.0 * s); d.lay((c.0 - px * (q + 2.0), c.1 - pz * (q + 2.0)), (c.0 + px * d.rad * 0.62, c.1 + pz * d.rad * 0.62), w2); d.nameless(); d.lay((c.0 - px * (q + 2.0), c.1 - pz * (q + 2.0)), (c.0 - px * (q + 66.0), c.1 - pz * (q + 66.0)), w3); }
+    // a lane behind the gardens on either side
+    for (o, far) in [(q + 62.0, 0.7f32), (-(q + 66.0), 0.66)] { d.call(false); let c = (m.0 + px * o, m.1 + pz * o); d.stray((c.0 - ux * d.rad * far, c.1 - uz * d.rad * far), (c.0 + ux * d.rad * far, c.1 + uz * d.rad * far), 2.0, w3); }
     quays(d, w3);
 }

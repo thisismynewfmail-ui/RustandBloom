@@ -48,7 +48,7 @@ fn harbour(d: &mut Draft) {
     let m = d.m;
     let rad = d.rad;
     let sea = d.water();
-    let (r1, r2) = if capital { (22.0, 15.0) } else if big { (15.0, 11.0) } else { (8.0, 7.0) };
+    let (r1, r2) = if capital { (36.0, 25.0) } else if big { (22.0, 16.0) } else { (12.0, 11.0) };
     d.call(true);
     d.square(m, r1 + 2.0, |x, z| (x / r1).powi(4) + (z / r2).powi(4) <= 1.0);
     let o = d.order_of(if big { MONUMENT } else { WELLHOUSE }, 2.0, m);
@@ -62,13 +62,13 @@ fn harbour(d: &mut Draft) {
     let field = d.distance(|i| d.p.t.wet.at(i));
     let back = d.angle(shore) + PI;
     let mut lines: Vec<Vec<P>> = vec![];
-    let steps: &[f32] = if capital { &[7.0, 52.0, 98.0, 146.0, 196.0, 250.0] } else if big { &[7.0, 48.0, 92.0, 138.0] } else { &[6.0, 42.0] };
+    let steps: &[f32] = if capital { &[9.0, 74.0, 142.0, 212.0, 284.0, 360.0, 440.0, 524.0] } else if big { &[8.0, 68.0, 130.0, 196.0, 264.0] } else { &[7.0, 58.0, 112.0] };
     for (k, far) in steps.iter().copied().enumerate() {
         let line = d.level(&field, out(shore, back, far), far, 0.94);
         if line.len() < 7 { continue }
         d.call(k < 2);
         let v: Vec<P> = line.iter().copied().step_by(3).chain(line.last().copied()).collect();
-        d.bend(&v, if k == 0 { Way { rank: 1, ..w1 } } else if k == 2 { w2 } else if k == 1 { Way { rank: 2, ..w2 } } else { w3 });
+        d.bend(&v, if k == 0 { Way { rank: 1, ..w1 } } else if k == 2 || k == 5 { w2 } else if k == 1 { Way { rank: 2, ..w2 } } else { w3 });
         lines.push(v);
     }
     // ---- down to it, straight, from wherever one is
@@ -77,7 +77,7 @@ fn harbour(d: &mut Draft) {
     for s in [-1.0f32, 1.0] { d.nameless(); let t = back + s * 0.0; d.lay(m, out(m, t, rad * 0.9), w2); if s < 0.0 { break } }
     if let Some(quay) = lines.first().cloned() {
         let far: f32 = quay.windows(2).map(|q| apart(q[0], q[1])).sum();
-        let gap = if capital { 52.0 } else if big { 46.0 } else { 40.0 };
+        let gap = if capital { 78.0 } else if big { 68.0 } else { 58.0 };
         let n = (far / gap).floor().max(1.0) as i32;
         let along = |t: f32| { let mut left = t; for q in quay.windows(2) { let l = apart(q[0], q[1]); if left <= l { return mix(q[0], q[1], left / l.max(0.1)); } left -= l; } quay[quay.len() - 1] };
         for k in 0..=n {
@@ -86,7 +86,7 @@ fn harbour(d: &mut Draft) {
             // (up the slope: away from the water, a few steps at a time)
             let mut line = vec![p];
             let mut q = p;
-            for _ in 0..if village { 6 } else { 24 } {
+            for _ in 0..if village { 12 } else if capital { 60 } else { 32 } {
                 let Some(i) = d.cell(q) else { break };
                 let nn = d.p.t.n as usize;
                 if i < nn * 4 || i + nn * 4 >= field.len() { break }
@@ -100,7 +100,7 @@ fn harbour(d: &mut Draft) {
             if line.len() > 2 { d.bend(&line, if k % 3 == 1 { w3 } else { d.way(4) }); }
         }
         // ---- and straight out
-        let piers = if capital { 5 } else if big { 3 } else if village { 2 } else { 1 };
+        let piers = if capital { 9 } else if big { 5 } else if village { 3 } else { 2 };
         for k in 0..piers {
             let p = along(far * (k as f32 + 0.5) / piers as f32);
             let Some(i) = d.cell(p) else { continue };
@@ -108,17 +108,17 @@ fn harbour(d: &mut Draft) {
             if i < nn * 4 || i + nn * 4 >= field.len() { continue }
             let g = (field[i + 3] - field[i - 3], field[i + nn * 3] - field[i - nn * 3]);
             let t = upright((-g.1).atan2(-g.0));
-            let long = if k == piers / 2 { 1.5 } else { 1.0 } * if capital { 46.0 } else if big { 34.0 } else { 22.0 };
+            let long = if k == piers / 2 { 1.5 } else { 1.0 } * if capital { 78.0 } else if big { 54.0 } else { 32.0 };
             d.call(false);
-            if let Some(e) = d.pier(p, t, long, if big { 2.4 } else { 1.7 }) {
+            if let Some(e) = d.pier(p, t, long, if capital { 3.4 } else if big { 2.8 } else { 1.9 }) {
                 // (at its end it has a head, where a boat can lie across)
-                if big { let (ux, uz) = (t.cos(), t.sin()); let w = 9.0; d.nameless(); d.head((e.0 - uz * w, e.1 + ux * w), (e.0 + uz * w, e.1 - ux * w), 2.0); }
+                if big { let (ux, uz) = (t.cos(), t.sin()); let w = 15.0; d.nameless(); d.head((e.0 - uz * w, e.1 + ux * w), (e.0 + uz * w, e.1 - ux * w), 2.0); }
             }
         }
     }
     for g in d.gates.clone() { d.nameless(); if let Some((p, q)) = d.nearest(out(g, d.angle(g) + PI, 22.0), 2) { if q > 1.0 { d.stray(g, p, 3.0, w1); } } }
     if capital { d.p.by_water(LIGHTHOUSE, false, true); d.sync(); }
-    if big { if let Some(c) = d.room(rad * 0.3, rad * 0.75, 40.0, 40.0, |p| d.high(p) * 0.3) { d.garden(c, 20.0, Garden::Graves, |x, z| x.abs().max(z.abs()) < 17.0); d.nameless(); d.ring(c, |_| 20.0, w3); } }
+    if big { let g = 17.0 * d.k().min(2.0); if let Some(c) = d.room(rad * 0.3, rad * 0.75, g * 2.0 + 6.0, g * 2.0 + 6.0, |p| d.high(p) * 0.3) { d.garden(c, g + 3.0, Garden::Graves, |x, z| x.abs().max(z.abs()) < g); d.nameless(); d.ring(c, |_| g * 1.18, w3); } }
 }
 /// A port that the water has left, or never came to: the same streets, and nothing to look at.
 fn inland(d: &mut Draft) {
@@ -131,6 +131,5 @@ fn inland(d: &mut Draft) {
     for g in d.gates.clone() { d.nameless(); d.stray(g, m, 5.0, w1); }
     d.call(false);
     d.stray(out(m, a + FRAC_PI_2, d.rad * 0.85), out(m, a - FRAC_PI_2, d.rad * 0.85), 4.0, w2);
-    let r = d.rad * 0.56;
-    if d.kind() != Kind::Hamlet { d.ring(m, |_| r, w3); }
+    if d.kind() != Kind::Hamlet { for r in [0.3f32, 0.56, 0.8] { d.call(false); let far = d.rad * r; d.ring(m, |_| far, if r < 0.5 { w2 } else { w3 }); if !d.big() && r > 0.5 { break } } }
 }

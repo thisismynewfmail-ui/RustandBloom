@@ -24,6 +24,7 @@ use crate::rng::{hash, Rng};
 use crate::world::genesis::Genesis;
 
 mod block;
+mod camp;
 mod crown;
 mod deal;
 mod deep;
@@ -53,6 +54,8 @@ pub fn lays(s: &Settlement) -> bool {
 pub(super) trait Scheme: Sync {
     /// The bones of it. Streets, squares and everything that has to lie where it lies.
     fn bones(&self, d: &mut Draft);
+    /// What runs over the streets on legs, if anything does: it comes when the great works stand, and goes where they do not.
+    fn lines(&self, _: &mut Draft) {}
     /// How what is left between them is divided: how large a block is in such a quarter, so far out (0 at the middle, 1 at the
     /// edge), and by what sort of street.
     fn grain(&self, d: &Draft, q: Quarter, far: f32) -> Grain;
@@ -117,20 +120,25 @@ pub fn lay(p: &mut Planner, ways: &[(f32, f32)], gates: &[(f32, f32)]) {
     d.p.marked = true;
     d.ragged(0.06);
     d.wards();
-    of.bones(&mut d);
+    // (soldiers, and people who will be gone in spring, lay a place out in the same way whoever they are)
+    let nomads = camp::camp_here(&d);
+    if nomads { camp::camp(&mut d); } else if camp::fort_here(&d) { camp::fort(&mut d); } else { of.bones(&mut d); }
     // (the great works of a modern capital choose as they always have: `lately`)
     d.p.great_yard();
     d.sync();
+    of.lines(&mut d);
     d.belt();
     d.hearts();
-    d.estates();
+    if !nomads { d.estates(); }
     d.parks();
-    d.reach_out();
-    d.divide();
+    if !nomads {
+        d.reach_out();
+        d.divide();
+    }
     d.mend();
     d.number();
     d.settle_wards();
-    d.deal();
+    if nomads { d.neighbours(); } else { d.deal(); }
     d.green();
     d.p.baptise(&mut Rng::new(hash(s.seed, &[0xBA97])));
     d.draw();
@@ -167,6 +175,8 @@ impl Draft<'_, '_> {
     pub fn way(&self, rank: u8) -> Way {
         let mut w = self.of.ways(self.big())[(rank.clamp(1, 4) - 1) as usize];
         w.rank = rank.clamp(1, 4);
+        // (a larger town can pay for longer bridges)
+        w.bridge *= self.k().max(1.0);
         w
     }
 

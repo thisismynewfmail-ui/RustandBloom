@@ -49,7 +49,7 @@ fn collar(d: &mut Draft) {
     let (w1, w2, w3) = (d.way(1), d.way(2), d.way(3));
     let m = d.m;
     let rad = d.rad;
-    let q = if big { 21.0 } else { 14.0 };
+    let q = if big { 21.0 } else { 14.0 } * d.q();
     d.call(true);
     d.square(m, q + 1.0, |x, z| x.abs().max(z.abs()) <= q && x.abs() + z.abs() <= q * 1.55);
     let o = d.order_of(MONUMENT, 2.0, m);
@@ -68,24 +68,24 @@ fn collar(d: &mut Draft) {
     d.lay((m.0 - uz * rad * 0.93, m.1 + ux * rad * 0.93), (m.0 + uz * rad * 0.93, m.1 - ux * rad * 0.93), w1);
     for g in d.gates.clone() { d.nameless(); if let Some((p, e)) = d.nearest(out(g, d.angle(g) + PI, 24.0), 1) { if e > 1.0 { d.stray(g, p, 0.0, w1); } } }
     for s in [-1.0f32, 1.0] {
-        for (k, o) in [(0, 78.0f32), (1, 156.0)] {
+        for (k, o) in [(0, 102.0f32), (1, 204.0), (2, 306.0), (3, 408.0), (4, 510.0)] {
             if o > rad * 0.86 { continue }
             d.call(k == 0);
-            let l = rad * 0.92;
-            d.lay((m.0 - uz * o * s - ux * l, m.1 + ux * o * s - uz * l), (m.0 - uz * o * s + ux * l, m.1 + ux * o * s + uz * l), w2);
+            d.across((m.0 - uz * o * s, m.1 + ux * o * s), a, if k % 2 == 0 { w2 } else { w3 });
             d.call(false);
-            d.lay((m.0 + ux * o * s - uz * l, m.1 + uz * o * s + ux * l), (m.0 + ux * o * s + uz * l, m.1 + uz * o * s - ux * l), w2);
+            d.across((m.0 + ux * o * s, m.1 + uz * o * s), a + std::f32::consts::FRAC_PI_2, if k % 2 == 0 { w2 } else { w3 });
         }
     }
     // ---- the yard: where the trucks stand, beside whatever smokes
     if let Some((x, z)) = d.p.t.wards.iter().find(|w| w.kind == Quarter::Works).map(|w| (w.x as f32, w.z as f32)) {
         let b = upright(d.angle((x, z)));
         let (vx, vz) = (b.cos(), b.sin());
-        let (rx, rz) = if vx.abs() > 0.5 { (36.0, 9.0) } else { (9.0, 36.0) };
+        let (long, deep) = (36.0 * d.k().min(2.0), 9.0 * d.k().min(1.8));
+        let (rx, rz) = if vx.abs() > 0.5 { (long, deep) } else { (deep, long) };
         if let Some(c) = d.room(rad * 0.34, rad * 0.8, rx * 2.0 + 8.0, rz * 2.0 + 8.0, |p| -apart(p, (x, z)) * 0.1) {
-            let v = d.over(c, 40.0, |x, z| x.abs() < rx && z.abs() < rz);
+            let v = d.over(c, long + 4.0, |x, z| x.abs() < rx && z.abs() < rz);
             d.keep(&v, YARD);
-            let v = d.over(c, 40.0, |x, z| x.abs() < rx && z.abs() < rz && (if vx.abs() > 0.5 { z + rz } else { x + rx }) as i32 % 4 == 1);
+            let v = d.over(c, long + 4.0, |x, z| x.abs() < rx && z.abs() < rz && (if vx.abs() > 0.5 { z + rz } else { x + rx }) as i32 % 4 == 1);
             d.sow(&v, RAIL);
             d.nameless();
             let (ox, oz) = (rx + w3.wide(), rz + w3.wide());
@@ -93,10 +93,11 @@ fn collar(d: &mut Draft) {
         }
     }
     // ---- a place for the names, with a few thin trees
-    if let Some(c) = d.room(rad * 0.3, rad * 0.7, 40.0, 36.0, |_| 0.0) { d.garden(c, 20.0, Garden::Graves, |x, z| x.abs() < 17.0 && z.abs() < 15.0); d.nameless(); d.ring(c, |_| 20.0, w3); }
+    let (gx, gz) = (17.0 * d.k().min(2.0), 15.0 * d.k().min(2.0));
+    if let Some(c) = d.room(rad * 0.3, rad * 0.7, gx * 2.0 + 6.0, gz * 2.0 + 6.0, |_| 0.0) { d.garden(c, gx + 3.0, Garden::Graves, |x, z| x.abs() < gx && z.abs() < gz); d.nameless(); let (x, z) = (gx + 4.0, gz + 4.0); d.run(&[(c.0 - x, c.1 - z), (c.0 + x, c.1 - z), (c.0 + x, c.1 + z), (c.0 - x, c.1 + z), (c.0 - x, c.1 - z)], w3); }
     // what came up and was no use
-    for k in 0..if big { 4 } else { 2 } {
-        let r = d.r.range(12.0, 20.0);
+    for k in 0..if big { 6 } else { 3 } {
+        let r = d.r.range(18.0, 34.0) * if big { 1.0 } else { 0.7 };
         if let Some(c) = d.room(rad * 0.72, rad * 0.98, r * 2.0, r * 2.0, |p| k as f32 * 0.01 - d.high(p) * 0.05) { heap(d, c, r); }
     }
     super::crown::quays(d, w2);
@@ -110,7 +111,7 @@ fn heap(d: &mut Draft, c: P, r: f32) {
     for i in v {
         if d.p.t.tile.at(i) != GREEN { continue }
         let (x, z) = ((d.p.t.x0 + i as i32 % n) as f32 - c.0, (d.p.t.z0 + i as i32 / n) as f32 - c.1);
-        let up = ((r - x.hypot(z)) * 0.8).clamp(0.0, 9.0);
+        let up = ((r - x.hypot(z)) * 0.8).clamp(0.0, 14.0);
         let h = d.p.t.h2.at(i);
         d.p.t.h2.set(i, h + (up * 2.0) as i16);
     }
@@ -124,15 +125,15 @@ fn camp(d: &mut Draft) {
     let a = upright(d.axis());
     let (ux, uz) = (a.cos(), a.sin());
     d.call(true);
-    d.square(m, 9.0, |x, z| x.abs().max(z.abs()) < 8.0);
+    d.square(m, 13.0, |x, z| x.abs().max(z.abs()) < 12.0);
     let o = d.order_of(WELLHOUSE, 1.0, m);
     let y = d.high(m) as i32;
     d.take(&o, crate::civ::canvas::Stand { x: m.0 as i32 - 4, y, z: m.1 as i32 - 4, rot: 2, w: 9, d: 9 }, true);
-    if d.p.s.people >= 24 { for s in [1.0f32, -1.0] { let at = (m.0 - uz * 13.0 * s, m.1 + ux * 13.0 * s); if d.seat(&[MINE_HEAD], at, toward(at, m), 2, 3).is_some() { break } } }
+    if d.p.s.people >= 24 { for s in [1.0f32, -1.0] { let at = (m.0 - uz * 18.0 * s, m.1 + ux * 18.0 * s); if d.seat(&[MINE_HEAD], at, toward(at, m), 2, 3).is_some() { break } } }
     d.lay((m.0 - ux * d.rad * 0.92, m.1 - uz * d.rad * 0.92), (m.0 + ux * d.rad * 0.92, m.1 + uz * d.rad * 0.92), if village { w1.of(sort::TRAM) } else { w1 });
     for g in d.gates.clone() { d.nameless(); let e = if (g.0 - m.0) * ux + (g.1 - m.1) * uz > 0.0 { 0.7 } else { -0.7 }; d.stray(g, (m.0 + ux * d.rad * e, m.1 + uz * d.rad * e), 1.0, w1); }
     if !village { return }
-    for s in [-1.0f32, 1.0] { d.call(false); let o = 31.0 * s; d.lay((m.0 - uz * o - ux * d.rad * 0.62, m.1 + ux * o - uz * d.rad * 0.62), (m.0 - uz * o + ux * d.rad * 0.62, m.1 + ux * o + uz * d.rad * 0.62), w3); for e in [-1.0f32, 1.0] { d.nameless(); let t = d.rad * 0.5 * e; d.lay((m.0 - uz * o + ux * t, m.1 + ux * o + uz * t), (m.0 + ux * t, m.1 + uz * t), w3); } }
-    let r = 12.0;
+    for s in [-2.0f32, -1.0, 1.0, 2.0] { d.call(false); let o = 54.0 * s; d.lay((m.0 - uz * o - ux * d.rad * 0.62, m.1 + ux * o - uz * d.rad * 0.62), (m.0 - uz * o + ux * d.rad * 0.62, m.1 + ux * o + uz * d.rad * 0.62), w3); for e in [-1.0f32, 1.0] { d.nameless(); let t = d.rad * 0.5 * e; d.lay((m.0 - uz * o + ux * t, m.1 + ux * o + uz * t), (m.0 + ux * t, m.1 + uz * t), w3); } }
+    let r = 20.0;
     if let Some(c) = d.room(d.rad * 0.66, d.rad * 0.95, r * 2.0, r * 2.0, |_| 0.0) { heap(d, c, r); }
 }

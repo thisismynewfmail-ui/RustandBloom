@@ -70,6 +70,8 @@ impl Draft<'_, '_> {
         for a in PLAIN as u16..COUNT as u16 {
             let q = &ARCHES[a as usize];
             let Some(o) = q.own.filter(|_| builds(c, a) && !matches!(q.cat, Cat::Mega | Cat::Husk) && sober(a) && !great::is_great(a) && !(matches!(c, METRO | KURO) && machina::both(c).contains(&a))) else { continue };
+            // (what everybody has: a fort where there is a town round it, and the rest only where somebody has put it on purpose: `camp`)
+            if a >= marks::common::FORT && !(a == marks::common::FORT && kind == Kind::Capital || a == marks::common::STOCKADE && kind == Kind::Town) { continue }
             if q.w.1.max(q.d.1) < LARGE || self.p.t.lots.iter().any(|l| l.order.arch == a) { continue }
             let mut dice = Rng::new(self.p.s.seed).fork(q.name);
             let (from, per) = o.want;
@@ -327,10 +329,15 @@ impl Draft<'_, '_> {
         let mut given: Vec<P> = vec![];
         for _ in 0..if self.capital() { 14 } else { 6 } {
             self.number();
+            // (a street that one cannot get to from the middle of the town is none)
+            let mut on = vec![false; (n * n) as usize];
+            let mut todo: Vec<i32> = self.over(self.m, 60.0, |_, _| true).into_iter().filter(|i| self.street_at(*i)).map(|i| i as i32).collect();
+            for i in &todo { on[*i as usize] = true; }
+            while let Some(i) = todo.pop() { for q in [1i32, -1, n, -n] { let j = i + q; if j >= 0 && j < n * n && !on[j as usize] && self.street_at(j as usize) { on[j as usize] = true; todo.push(j); } } }
             let mut met = vec![false; self.blocks.len() + 1];
             for i in 0..(n * n) as usize {
                 let k = self.at[i] as usize;
-                if k > 0 && !met[k] && [1i32, -1, n, -n].iter().any(|q| { let j = i as i32 + q; j >= 0 && j < n * n && self.street_at(j as usize) }) { met[k] = true; }
+                if k > 0 && !met[k] && [1i32, -1, n, -n].iter().any(|q| { let j = i as i32 + q; j >= 0 && j < n * n && on[j as usize] }) { met[k] = true; }
             }
             let Some(k) = (0..self.blocks.len()).filter(|k| !met[k + 1] && self.blocks[*k].cells > 1400 && given.iter().all(|g| apart(*g, self.blocks[*k].mid) > 12.0)).max_by_key(|k| self.blocks[*k].cells) else { break };
             let b = self.blocks[k].clone();
@@ -340,7 +347,8 @@ impl Draft<'_, '_> {
             for z in (b.z0..=b.z1).step_by(9) { for x in (b.x0..=b.x1).step_by(9) {
                 if self.p.i(x, z).is_none_or(|i| self.at[i] as usize != k + 1) { continue }
                 let p = (x as f32 + 0.5, z as f32 + 0.5);
-                if let Some((q, far)) = self.nearest(p, 3) { if best.is_none_or(|b| far < b.0) { best = Some((far, p, q)); } }
+                let near = self.p.lanes.iter().filter(|s| s.rank <= 3).map(|s| { let (a, b) = ((s.a[0], s.a[1]), (s.b[0], s.b[1])); let (d, t) = beside(p, a, b); (mix(a, b, t), d) }).filter(|q| self.cell(q.0).is_some_and(|i| on[i])).min_by(|a, b| a.1.total_cmp(&b.1));
+                if let Some((q, far)) = near { if best.is_none_or(|b| far < b.0) { best = Some((far, p, q)); } }
             } }
             let Some((far, p, q)) = best else { continue };
             if far > 170.0 { continue }

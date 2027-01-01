@@ -57,11 +57,11 @@ fn processional(d: &mut Draft) {
     // the wall: four long sides and round corners
     let side = rad * 0.84;
     let wall_at = move |t: f32| { let (c, s) = (t.cos().abs() / side, t.sin().abs() / (side * 0.94)); (c.powi(5) + s.powi(5)).powf(-0.2).min(rad * 0.97) };
-    let (l, s) = if big { (24.0, 16.0) } else { (15.0, 11.0) };
+    let (l, s) = if big { (24.0 * d.q(), 16.0 * d.q()) } else { (15.0 * d.q(), 11.0 * d.q()) };
     d.call(true);
     let (rx, rz) = if ux.abs() > 0.5 { (l, s) } else { (s, l) };
     d.square(m, l + 1.0, |x, z| x.abs() <= rx && z.abs() <= rz);
-    super::crown::basin(d, m, if big { 4.6 } else { 3.2 });
+    super::crown::basin(d, m, if big { 6.4 } else { 4.2 });
     // ---- the house at the end of it, in a court of its own
     let works = crate::civ::site::great_works_of(d.p.s, d.p.map.seed, 1);
     let mut temple = false;
@@ -83,14 +83,24 @@ fn processional(d: &mut Draft) {
     for g in d.gates.clone() { d.nameless(); let t = upright(d.angle(g)); d.stray(g, out(m, t, (wall_at(t) + 9.0).min(rad * 0.96)), 0.0, w1); }
     // ---- the street with a roof
     let e = if d.p.s.seed % 2 == 0 { 1.0 } else { -1.0 };
-    let o = (s + 34.0) * e;
+    let o = (s + 56.0) * e;
+    // streets beside the way, as straight as it is, and others across them
+    for k in 1..4 { for e in [-1.0f32, 1.0] {
+        let o = rad * 0.23 * k as f32 * e;
+        if !big && k > 1 { continue }
+        let o = if big { o } else { rad * 0.44 * e };
+        d.call(k == 1);
+        d.lay((m.0 - uz * o - ux * side * 0.95, m.1 + ux * o - uz * side * 0.95), (m.0 - uz * o + ux * side * 0.95, m.1 + ux * o + uz * side * 0.95), if k == 2 { w2 } else { w3 });
+        d.call(false);
+        d.lay((m.0 + ux * o - uz * side * 0.9, m.1 + uz * o + ux * side * 0.9), (m.0 + ux * o + uz * side * 0.9, m.1 + uz * o - ux * side * 0.9), if k == 2 { w2 } else { w3 });
+    } }
     let souk = Way { half: 2.6, walk: 0.8, rank: 2, sort: sort::COVERED, bridge: 20.0 };
     d.call(true);
-    let q = if big { 74.0 } else { 46.0 };
+    let q = if big { 74.0 } else { 46.0 } * d.k();
     d.lay((m.0 - uz * o - ux * q, m.1 + ux * o - uz * q), (m.0 - uz * o + ux * q, m.1 + ux * o + uz * q), souk);
     // ---- water, and a garden in four parts
-    super::kuro::cut(d, rad * 0.46, if big { 3.2 } else { 2.2 }, 2.0);
-    let (gx, gz) = if big { (26.0, 22.0) } else { (17.0, 15.0) };
+    super::kuro::cut(d, rad * 0.46, if big { 4.4 } else { 2.8 }, 2.2);
+    let (gx, gz) = if big { (26.0 * (d.k() * 0.8), 22.0 * (d.k() * 0.8)) } else { (17.0 * d.q(), 15.0 * d.q()) };
     if let Some(c) = d.room(rad * 0.26, rad * 0.66, gx * 2.0 + 10.0, gz * 2.0 + 10.0, |p| if d.p.t.ward_at(p.0 as i32, p.1 as i32).is_some_and(|w| w.kind == Quarter::Villas) { 5.0 } else { 0.0 }) {
         d.garden(c, gx + 1.0, Garden::Quartered, |x, z| x.abs() < gx && z.abs() < gz);
         d.call(false);
@@ -102,6 +112,10 @@ fn processional(d: &mut Draft) {
         d.wall(m, wall_at, 30.0);
         d.call(false);
         d.ring(m, |t| wall_at(t) - 6.0, d.way(4));
+        // and one outside it, for the brickmakers, and whoever came by night and was not let in
+        d.call(false);
+        let edge = d.edge.clone();
+        d.ring(m, |t| (wall_at(t) + 14.0).min(super::hearth::d_reach(&edge, t) * 0.96), w3);
     }
     let _ = TAU;
 }
@@ -111,10 +125,10 @@ fn oasis(d: &mut Draft) {
     let (w1, w3) = (d.way(1), d.way(3));
     let village = d.kind() == Kind::Village;
     let m = d.m;
-    let r = if village { 17.0 } else { 10.0 };
+    let r = if village { 27.0 } else { 16.0 };
     let seed = d.p.s.seed as u32 ^ 0x0A515;
     d.call(true);
-    d.square(m, 6.0, |x, z| x.hypot(z) < 5.5);
+    d.square(m, 8.0, |x, z| x.hypot(z) < 7.6);
     let o = d.order_of(WELLHOUSE, 1.0, m);
     let y = d.high(m) as i32;
     d.take(&o, crate::civ::canvas::Stand { x: m.0 as i32 - 4, y, z: m.1 as i32 - 4, rot: 2, w: 9, d: 9 }, true);
@@ -124,6 +138,6 @@ fn oasis(d: &mut Draft) {
     d.path(&[(m.0 - r - 3.0, m.1), (m.0 + r + 3.0, m.1)], 1.0);
     for g in d.gates.clone() { let t = d.angle(g); d.stray(g, out(m, t, ring(t)), 4.0, w1); }
     let t = d.axis();
-    for k in 0..if village { 4 } else { 2 } { d.call(false); let a = t + PI / 4.0 + k as f32 * if village { FRAC_PI_2 } else { PI }; d.stray(out(m, a, ring(a)), out(m, a, d.rad * 0.85), 4.0, w3); }
-    if village { d.call(false); let edge = d.edge.clone(); d.ring(m, move |t| (ring(t) + 32.0).min(super::hearth::d_reach(&edge, t) * 0.82), w3); }
+    for k in 0..if village { 4 } else { 3 } { d.call(false); let a = t + PI / 4.0 + k as f32 * if village { FRAC_PI_2 } else { PI }; d.stray(out(m, a, ring(a)), out(m, a, d.rad * 0.85), 4.0, w3); }
+    if village { d.call(false); let edge = d.edge.clone(); d.ring(m, move |t| (ring(t) + 56.0).min(super::hearth::d_reach(&edge, t) * 0.82), w3); }
 }

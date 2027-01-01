@@ -58,7 +58,7 @@ fn market(d: &mut Draft) {
     let a = upright(d.axis());
     let (ux, uz) = (a.cos(), a.sin());
     let m = d.m;
-    let (half, wide) = if big { (46.0, 15.0) } else { (31.0, 11.0) };
+    let (half, wide) = if big { (46.0 * d.q(), 15.0 * d.q()) } else { (31.0 * d.q(), 11.0 * d.q()) };
     // like a cigar: whoever drove cattle here wanted them between two rows of houses
     let lens = move |x: f32, z: f32| { let (t, s) = (x * ux + z * uz, (x * uz - z * ux).abs()); t.abs() <= half && s <= 4.0 + (wide - 4.0) * (1.0 - (t / half).powi(2)) };
     d.call(true);
@@ -92,7 +92,7 @@ fn market(d: &mut Draft) {
     // the far end of the long gardens
     for s in [-1.0f32, 1.0] {
         d.call(false);
-        let off = wide + 46.0;
+        let off = wide + 64.0;
         let (p, q) = ((m.0 - uz * off * s - ux * half * 1.5, m.1 + ux * off * s - uz * half * 1.5), (m.0 - uz * off * s + ux * half * 1.5, m.1 + ux * off * s + uz * half * 1.5));
         d.stray(p, q, 4.0, w3);
         for e in [(p, ends[1]), (q, ends[0])] { d.nameless(); d.stray(e.0, e.1, 2.0, w3); }
@@ -104,8 +104,17 @@ fn market(d: &mut Draft) {
     let edge = d.edge.clone();
     let reach = move |a: f32| edge[(a.rem_euclid(TAU) / TAU * ROUND as f32) as usize % ROUND];
     d.ring(m, |a| reach(a) * (much + perlin2(seed, a.cos() * 1.6, a.sin() * 1.6) * 0.13), w2);
-    for _ in 0..if big { 2 } else { 1 } {
-        let r = if big { 24.0 } else { 18.0 };
+    // another round the middle of it, and lanes that go out between the roads to where the cows are
+    if big { d.call(true); d.ring(m, |a| reach(a) * (0.33 + perlin2(seed ^ 5, a.cos() * 1.6, a.sin() * 1.6) * 0.07), w2); }
+    let n = if big { 9 } else { 5 };
+    for k in 0..n {
+        let t = a + (k as f32 + 0.5) * TAU / n as f32;
+        if d.gates.iter().any(|g| ((d.angle(*g) - t + std::f32::consts::PI).rem_euclid(TAU) - std::f32::consts::PI).abs() < 0.22) { continue }
+        d.call(false);
+        d.stray(out(m, t, reach(t) * if big { 0.33 } else { 0.30 }), out(m, t, reach(t) * 0.93), 6.0, w3);
+    }
+    for _ in 0..if big { 3 } else { 1 } {
+        let r = if big { 36.0 } else { 25.0 };
         if let Some(c) = d.room(d.rad * 0.42, d.rad * 0.80, r * 2.0, r * 2.0, |_| 0.0) {
             d.garden(c, r, Garden::Green, |x, z| (x * 0.9).hypot(z) < r);
             d.ring(c, |_| r + 2.0, w3);
@@ -122,7 +131,7 @@ fn green(d: &mut Draft) {
     let (ux, uz) = (a.cos(), a.sin());
     let m = d.m;
     d.call(true);
-    let (l, s) = if village { (25.0, 13.0) } else { (11.0, 8.0) };
+    let (l, s) = if village { (37.0, 20.0) } else { (18.0, 13.0) };
     let (rx, rz) = if ux.abs() > 0.5 { (l, s) } else { (s, l) };
     // a well on a few flagstones, and grass round it
     d.square(m, 7.0, |x, z| x.hypot(z) < 6.5);
@@ -151,10 +160,10 @@ fn green(d: &mut Draft) {
     d.call(false);
     let turn = d.axis() + FRAC_PI_2;
     let edge = d.edge.clone();
-    d.ring(m, |t| { let (c, q) = (t.cos() / (rx + 42.0), t.sin() / (rz + 40.0)); (1.0 / c.hypot(q)).min(d_reach(&edge, t) * 0.86) }, w3);
-    for k in 0..2 {
+    d.ring(m, |t| { let (c, q) = (t.cos() / (rx + 62.0), t.sin() / (rz + 60.0)); (1.0 / c.hypot(q)).min(d_reach(&edge, t) * 0.86) }, w3);
+    for k in 0..4 {
         d.nameless();
-        let t = turn + k as f32 * std::f32::consts::PI;
+        let t = turn + k as f32 * std::f32::consts::FRAC_PI_2 + if k % 2 == 1 { 0.5 } else { 0.0 };
         d.stray((m.0 + t.cos() * (rx + 2.0), m.1 + t.sin() * (rz + 2.0)), out(m, t, d.rad * 0.85), 4.0, w3);
     }
     waterside(d, w3);
