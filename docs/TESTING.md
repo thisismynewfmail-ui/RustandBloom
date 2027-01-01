@@ -35,6 +35,11 @@ them try it on a world as they were made before one could [choose](systems/new-w
 | `winds` | seed | how often it blows hard enough for sand to fly, country by country: a few hours in a hundred over a desert, never over a wood |
 | `beds` | seeds | how many plans of homes there are, and which of them have no bed: none |
 | `weigh` | seed, culture, kind, radius | the faces of a town, sort by sort, over ground and under it, and of its shadows and the land far off |
+| `census` | seed, words for a world | for every people and every size of place: who has work, a bed of their own, who goes exploring; empty houses; who rules |
+| `great` | words for a world; with `BLOOM_GREAT=1` | whether every modern town has its factory and its works, and every capital its great works |
+| `where` | seed, culture (99: all capitals) | where the cities are, what is large in them, and the platforms of their railways: for the camera |
+| `hoard` | seed, words for a world | how much room it takes up while somebody goes from city to city |
+| `put_away` | seed, folder, words for a world | how long it takes to save such a world and to open it, and how much there is in the folder |
 | `kinds` | seed, words for a world | how many cities, towns and villages every people has in it |
 | `crowd` | seed, words for a world | how long a world takes to make, how much room it takes, and a day in it |
 | `hist` | seed | the whole chronicle of a world from before, in numbers: the same today as yesterday |
@@ -143,6 +148,8 @@ bag), `arm=rifle:cinderlock:3:7` (a weapon in the bag, by its sort, maker, grade
 on the ground), `slot=2` (the third on the belt: they are counted from nought), `tweak=relief:0,wanted:60,coins:120` (how one is),
 `log=1` (a line of every sort at the left), `wait=4` (let it live for so many seconds), `press=alt` (hold a key down while the
 picture is taken), `bare=1` (nothing of the interface), `view=2` (see less, and be ready sooner).
+`views=3892,150,19330>3892,80,19154@10;…` walks round a world with the camera: from where, at what, and at what hour, as many as one likes, each saved beside `shot` with its number (`where` says what is where).
+`size=14000 crowd=0.5 shape=isles with_pace=2` and the like say what sort of world it is to be, here and in the drill, and `before=1` that it is to be one from before one could [choose](systems/new-worlds.md).
 `tour=bag,map:zoom~22,meet:press~do_trade,person:tab~2,admin:tool~house` photographs many windows in one go, and presses
 things in them. `album=` and the name of a file does the same for androids and pieces of them, a line of it to a picture: its name, and then
 `bear= heads= pieces= droids= goods= shelve= look= talk= hour=` (the head of `godot/scripts/studio_parts.gd`); each is saved beside `shot`.

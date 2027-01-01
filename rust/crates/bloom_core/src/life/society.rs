@@ -567,7 +567,6 @@ impl Society {
     pub fn restore(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64, errands: Vec<(Id, Errand)>) -> Society {
         let dead: Vec<bool> = people.iter().map(|p| !p.alive()).collect();
         let mut s = Society::bare(land, clock, people, lots, seed);
-        s.fleet.all_roads(&s.land);
         s.index();
         s.keep_all_hours();
         // (worlds put away before anybody remembered anything)
@@ -1135,7 +1134,7 @@ impl Society {
                     .ties
                     .iter()
                     .filter(|t| t.like > 0.2 && t.kin != Kin::Spouse && t.who > 1)
-                    .filter(|t| self.people[t.who as usize].town == town && self.people[t.who as usize].alive() && self.people[t.who as usize].home.map(|h| (h.town, h.lot)) != homely)
+                    .filter(|t| { let w = self.p(t.who); w.id == t.who && w.town == town && w.alive() && w.home.map(|h| (h.town, h.lot)) != homely })
                     .map(|t| (t.like + ((now - t.last) / DAY).min(8.0) as f32 * 0.1, t.who))
                     .collect();
                 v.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -1357,7 +1356,7 @@ impl Society {
         if p.partner != 0 && self.people[p.partner as usize].alive() {
             return Some(p.partner);
         }
-        p.ties.iter().filter(|t| t.love > 0.3 && self.people[t.who as usize].alive() && t.who != PLAYER).max_by(|a, b| a.love.total_cmp(&b.love)).map(|t| t.who)
+        p.ties.iter().filter(|t| t.love > 0.3 && self.p(t.who).alive() && t.who != PLAYER).max_by(|a, b| a.love.total_cmp(&b.love)).map(|t| t.who)
     }
     /// Would they drop what they are doing for this person?
     fn free_for(&self, who: Id, by: Id) -> bool {
@@ -2826,7 +2825,8 @@ impl Society {
         let m = Memory { when: now, act: if hand != 0 { Deed::Killed } else { Deed::Died }, by: 0, to: id, place: town, feel: -0.9, sure: 1.0, from: 0, note: cause.to_string() };
         for t in ties.iter().filter(|t| t.like > 0.3 || matches!(t.kin, Kin::Spouse | Kin::Parent | Kin::Child | Kin::Sibling)) {
             let w = t.who as usize;
-            if t.who > 1 && self.people[w].alive() {
+            // (the dog has been told in its own way)
+            if t.who > 1 && self.people.get(w).is_some_and(|p| p.alive()) {
                 let care = self.people[w].tie(id).map_or(0.3, |t| t.like).max(0.2);
                 self.people[w].mood.grief = (self.people[w].mood.grief + care).min(1.0);
                 self.people[w].remember(m.clone());
@@ -2841,10 +2841,11 @@ impl Society {
             self.all_who_knew(id, &m);
         }
         // somebody will write to those who grieve
-        let left: Vec<Id> = ties.iter().map(|t| t.who).filter(|w| *w > 1 && self.people[*w as usize].alive() && self.people[*w as usize].mood.grief > 0.4).take(2).collect();
+        // (among those somebody was fond of there may be a dog: it grieves as well, and gets no letter. `p` knows that it is nobody)
+        let left: Vec<Id> = ties.iter().map(|t| t.who).filter(|w| *w > 1 && self.p(*w).id == *w && self.p(*w).alive() && self.p(*w).mood.grief > 0.4).take(2).collect();
         for w in left {
             // (one of those who were made may be the dearest of them, and has nothing in its drawer for this: then it is whoever comes next)
-            if let Some(f) = self.people[w as usize].ties.iter().filter(|t| t.who > 1 && t.who != id && t.like > 0.25 && self.people[t.who as usize].alive() && !self.people[t.who as usize].made()).max_by(|a, b| a.like.total_cmp(&b.like)).map(|t| t.who) {
+            if let Some(f) = self.people[w as usize].ties.iter().filter(|t| t.who > 1 && t.who != id && t.like > 0.25 && self.p(t.who).id == t.who && self.p(t.who).alive() && !self.p(t.who).made()).max_by(|a, b| a.like.total_cmp(&b.like)).map(|t| t.who) {
                 self.minded.push_back(f);
             }
         }
@@ -3397,6 +3398,25 @@ pub mod tests {
         let k = s.p(*s.p(PLAYER).children.last().expect("one"));
         assert!(k.mother == PLAYER && k.father == him && k.home.map(|h| (h.town, h.lot)) == s.p(him).home.map(|h| (h.town, h.lot)) && s.towns[k.town as usize].folk.contains(&k.id), "with a roof, in a town");
         assert!(s.cries.iter().any(|c| c.0 == u16::MAX && c.1.contains(&k.given)), "and is told what it is called");
+    }
+
+    /// Somebody dies who was fond of a dog. The dog is no one of the people in the book, and nobody looks it up there: not whoever passes the word on, nor whoever writes
+    /// to those who are left, nor those who think of going to see whom they miss.
+    #[test]
+    fn a_dog_is_nobody_in_the_book() {
+        let mut s = world(5);
+        let who = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&s.clock) && p.ties.iter().any(|t| t.like > 0.5 && t.who > 1) }).expect("somebody with a friend");
+        let now = s.clock.t;
+        let friend = s.p(who).ties.iter().find(|t| t.like > 0.5 && t.who > 1).expect("just looked").who;
+        for (w, dog) in [(who, 7), (friend, 8)] {
+            let t = s.p_mut(w).tie_mut(super::super::beast::BEAST0 + dog, now - 9.0 * DAY);
+            (t.like, t.known, t.last) = (0.9, 1.0, now - 9.0 * DAY);
+        }
+        let _ = s.arrange(who, Goal::Visit, "they have not been seen for a while");
+        s.die(who, "a fall", 0);
+        assert!(!s.p(who).alive() && s.p(friend).mood.grief > 0.0);
+        let _ = s.arrange(friend, Goal::Visit, "they have not been seen for a while");
+        s.advance(now + 30.0 * HOUR);
     }
 
     /// The player is left behind like anybody else: with the purse and the roof, and free to marry again.

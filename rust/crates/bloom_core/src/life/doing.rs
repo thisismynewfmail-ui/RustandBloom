@@ -2934,7 +2934,7 @@ mod tests {
         for id in &there { st.embody(*id); }
         assert!(there.len() >= 3 && there.iter().all(|i| st.get(*i).is_some()));
         let c = st.soc.clock;
-        let who = (20..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.adult(&c) && q.town == y.0 && q.home.is_some() && !q.role.law() && q.body.gait() > 0.8 && !st.at.contains_key(i) }).expect("somebody");
+        let who = (20..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.adult(&c) && q.town == y.0 && q.home.is_some() && !q.role.law() && q.body.gait() > 0.8 && q.body.arms().iter().all(|a| *a > 0.8) && !st.at.contains_key(i) }).expect("somebody");
         st.soc.p_mut(who).coins = 4000.0;
         st.soc.works.wants.insert(who, Want { aim: Aim::Buy, whom: 0, seat: None, much: 0.9, coins: 100.0, since: c.t, tried: 0 });
         let at = st.before(&q);
@@ -2970,15 +2970,22 @@ mod tests {
         a.plan.push_back(Step::Stay(Stay::Mill));
         st.is_sold(&mut a, will);
         assert!(st.is_to(q.id, "sold") && matches!(a.plan[1], Step::Bear { .. }));
+        // (whoever mills about is somewhere else in five seconds)
+        a.plan = [Step::Stay(Stay::Still)].into_iter().collect();
         st.live[i] = Some(a);
         go_on(&mut st, 5.0);
-        // ---- and out of the rack
+        // ---- and out of the rack: it is the next thing that they have in mind
+        {
+            let a = st.live[i].as_mut().expect("there");
+            a.plan = [Step::Bear { who: will, what: Bear::Aside }, Step::Stay(Stay::Still)].into_iter().collect();
+            (a.sub, a.t) = (0.0, 0.0);
+        }
         let mut held = 0;
-        until_over(&mut st, who, 40.0, |st, a| {
-            let (_, over) = st.bears(a, will, Bear::Aside, 0.05);
+        for _ in 0..800 {
+            go_on(&mut st, 0.05);
             held += (st.soc.p(will).droid.as_ref().is_some_and(|d| d.berth == Berth::Held(who))) as i32;
-            over || held > 200
-        });
+            if held > 200 || !matches!(st.live[i].as_ref().and_then(|a| a.plan.front()), Some(Step::Bear { .. })) { break }
+        }
         assert!(held > 0 && st.whoever_is_in(q.id).iter().all(|v| v.1 != will), "held for {held}: {:?}", st.soc.p(will).droid.as_ref().map(|d| d.berth));
     }
 
@@ -3082,7 +3089,8 @@ mod tests {
             let q = put_prop(&mut st, k, Vec3::new(4.5, 64.0, 2.5), std::f32::consts::PI);
             let a = Aim::Prop { prop: Box::new(q.clone()), at: Vec3::from(q.pos) + Vec3::Y * 0.8, dist: 1.6 };
             assert!(st.verbs(&a).contains(&v), "{trade:?}: {:?}", st.verbs(&a));
-            go_on(&mut st, 0.1);
+            // (whatever the one before it still had to say has been said by now)
+            go_on(&mut st, 6.0);
             st.events.clear();
             assert_eq!(st.enact(v, &a), Then::Nothing);
             go_on(&mut st, 2.5);

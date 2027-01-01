@@ -130,6 +130,25 @@ impl Caves {
     }
 }
 
+/// Might a cave come out at the top just here, at the height of the ground? The same answer as `Caves` gives (`mouth` and `open`), for one spot, without working out
+/// the whole column: whoever plants something wants to know whether there will be ground under it. (Under a steep bank and beside water none does come out, and this
+/// does not know of that.)
+pub fn breaks_out(s: u32, x: i32, y: i32, z: i32, much: f32) -> bool {
+    let (bx, by, bz) = (x & !3, y & !3, z & !3);
+    if perlin2(s ^ 94, bx as f32 * 0.018, bz as f32 * 0.018) <= 0.36 {
+        return false;
+    }
+    let (fx, fy, fz) = ((x & 3) as f32 / 4.0, (y & 3) as f32 / 4.0, (z & 3) as f32 / 4.0);
+    let l = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let sheet = |k: u32| {
+        let g = |a: i32, b: i32, c: i32| perlin3(s ^ k, (bx + a * 4) as f32 * 0.021, (by + b * 4) as f32 * 0.034, (bz + c * 4) as f32 * 0.021);
+        let level = |b: i32| l(l(g(0, b, 0), g(1, b, 0), fx), l(g(0, b, 1), g(1, b, 1), fx), fz);
+        l(level(0), level(1), fy)
+    };
+    let (a, b) = (sheet(91), sheet(92));
+    a * a + b * b < THIN * much
+}
+
 /// Dress every floor and ceiling below the ground. `hm` is the lie of the land, one wider each way.
 pub fn furnish(m: &Map, d: &mut Dig, hm: &[[(i32, i32); 34]; 34]) {
     let (ox, oz) = (d.ox, d.oz);
@@ -292,5 +311,28 @@ fn toadstool(d: &mut Dig, x: i32, y: i32, z: i32, h: i32, cap: Id) {
                 d.put(x + a, y + h - (l == 2) as i32, z + c, cap);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever asks about one spot hears the same as whoever works out the whole column.
+    #[test]
+    fn one_spot_or_a_whole_column() {
+        let (mut open, mut all) = (0, 0);
+        for c in 0..260 {
+            let (ox, oz, much) = (32 * (c * 37 % 400), 32 * (c * 53 % 400), [1.0, 1.0, 1.6, 0.0][c as usize % 4]);
+            let caves = Caves::new(5, ox, oz, 110, much);
+            for (x, z) in (0..32).flat_map(|z| (0..32).map(move |x| (x, z))) {
+                for y in [63, 70, 77, 84, 110] {
+                    let (a, b) = (caves.mouth(x, z) && caves.open(x, y, z), breaks_out(5, ox + x, y, oz + z, much));
+                    assert_eq!(a, b, "at {x} {y} {z} of {ox} {oz}");
+                    (open, all) = (open + a as u32, all + 1);
+                }
+            }
+        }
+        assert!(open > 50, "{open} of {all}: too few to say anything");
     }
 }

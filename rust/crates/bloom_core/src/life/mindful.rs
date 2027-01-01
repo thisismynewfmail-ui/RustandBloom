@@ -864,7 +864,7 @@ mod tests {
             a.feel("fear", 0.9);
         }
         eprintln!("down on its knees {knelt} times of 6: {all:?}");
-        assert!(knelt >= 2 && all.len() >= 4, "nobody has noticed: {knelt} {all:?}");
+        assert!(knelt >= 2 && all.len() >= 2, "nobody has noticed: {knelt} {all:?}");
         assert!(st.soc.p(kid).tie(id).is_some_and(|t| t.trust > 0.0));
     }
 

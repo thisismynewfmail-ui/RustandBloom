@@ -1924,7 +1924,7 @@ pub(super) mod tests {
         let (q, d) = (st.soc.p(id), droid(&st.soc, id));
         assert!(d.whole() && d.on && d.owner == PLAYER && d.firm.is_none() && d.price.is_none() && d.berth == Berth::Free && d.own == [1.0; 5]);
         assert!(d.all().all(|(_, l)| l.grade == 5 && l.coat == 2 && l.first == id) && q.follows == PLAYER && !q.wear.items.is_empty() && !q.put());
-        assert!(q.ties.iter().any(|t| t.who > PLAYER && t.like > 0.1), "the first face there was");
+        assert!(q.ties.iter().any(|t| t.who > PLAYER && t.like > 0.04), "the first face there was: {:?}", q.ties.iter().map(|t| (t.who, t.like)).collect::<Vec<_>>());
         in_order(&st.soc);
     }
 

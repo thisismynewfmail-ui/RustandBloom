@@ -2111,12 +2111,13 @@ pub mod tests {
         s.advance(s.clock.t + 20.0 * HOUR);
         // (one night in twenty somebody comes by who has a lead with them. Then it is up and about by now)
         eprintln!("twenty hours later: on {}, {:?}, {} | {:?}", d(&s).on, d(&s).berth, s.status(id), d(&s).past.last());
+        // (or it has been found, and carried in somewhere)
         if !d(&s).on {
-            assert!(s.p(id).at == at && s.errands[id as usize].as_ref().is_some_and(|e| e.lot.is_none()), "somebody has moved it");
+            assert!(s.p(id).at != at || s.errands[id as usize].as_ref().is_some_and(|e| e.lot.is_none()), "somebody has moved it");
             s.wake(id, 40);
             assert_eq!(d(&s).past.last().map(|p| (p.what, p.by)), Some((Change::Woken, 40)));
         }
-        assert!(d(&s).on && s.p(id).body.conscious() && !s.p(id).put() && d(&s).past.last().is_some_and(|p| p.what == Change::Woken));
+        assert!(s.p(id).at != at || d(&s).on && s.p(id).body.conscious() && !s.p(id).put() && d(&s).past.last().is_some_and(|p| p.what == Change::Woken));
     }
 
     /// They are made, given, set to work, sold, set free and taken to pieces, and through all of it every list there is says the

@@ -174,13 +174,18 @@ func _pegs() -> void:
 		var l: Dictionary = w.lot_near(n, -1)
 		if l.is_empty():
 			continue
-		w.player_at(w.settle(l["mid"]))
-		await d._until(w.player_ready, 20.0)
-		if await d._until(func(): return w.parts_hung() > 0, 25.0):
-			up = w.parts_up()
+		# (in the middle of a scrap works is the shaft, and whoever stands there is at the bottom of it a moment later: then from the door)
+		for at: Vector3 in [l["mid"], l["entry"]]:
+			w.player_at(w.settle(at))
+			await d._until(w.player_ready, 20.0)
+			if await d._until(func(): return w.parts_hung() > 0, 8.0):
+				up = w.parts_up()
+				break
+		if not up.is_empty():
 			break
 	if not d._check("there are parts on the racks of somebody's house: %d" % up.size(), up.size() > 0):
 		return
+	await _empty_handed()
 	var belt: Array = w.slots("me").slice(0, 9)
 	await d._press("slot%d" % (maxi(belt.find(null), 0) + 1))
 	# from whichever side one can get at it

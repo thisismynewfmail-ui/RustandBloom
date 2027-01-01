@@ -1075,6 +1075,8 @@ fn share(r: Role) -> f32 {
     }
 }
 
+/// Somebody is found for this one before any other, and it does not count as one of its trade: the garages have to have theirs as well.
+const FIRST: f32 = 1000.0;
 /// One opening: what it is, where, and how much the town needs it filled.
 struct Opening {
     role: Role,
@@ -1116,6 +1118,16 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
             let rank = if matches!(role, Role::Ruler | Role::Mayor | Role::Priest | Role::Captain | Role::Judge | Role::Medic) { 0 } else { (if rank == 0 { 0 } else { 2 }) + (k as u8).min(4) };
             open.push(Opening { role, lot: li as u16, spot: u16::MAX, rank, at: mid, pull: if night { 0.7 } else { 0.0 } });
         }
+        // (there is one house in town in which those who were made are put right, however large the town is: it has as many hands as there are people who send them there.
+        // Otherwise whoever brings an arm waits for a week)
+        if t.laid() && arch::kin(a) == ANDROID_FACTORY {
+            let of_them = |o: &Opening| o.lot == li as u16 && o.role == Role::Mechanic;
+            let want = (people.len() / 110).clamp(3, 20);
+            for _ in open.iter().filter(|o| of_them(o)).count()..want {
+                open.push(Opening { role: Role::Mechanic, lot: li as u16, spot: u16::MAX, rank: 0, at: mid, pull: FIRST });
+            }
+            open.iter_mut().filter(|o| of_them(o)).take(want).for_each(|o| o.pull = FIRST);
+        }
     }
     let mut free: Vec<usize> = (0..people.len()).filter(|i| (18.0..68.0).contains(&people[*i].age(clock))).collect();
     for p in people.iter_mut() {
@@ -1129,6 +1141,8 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
     let mut keen: Vec<(f32, usize)> = free.iter().map(|i| { let p = people[*i].pheno(); (p.temper.novelty + 0.3 * p.temper.open - 0.02 * (people[*i].age(clock) - 25.0).max(0.0), *i) }).collect();
     keen.sort_by(|a, b| b.0.total_cmp(&a.0));
     let crew = match t.kind { Kind::Capital => 12, Kind::Town => 5, Kind::Village => 2, _ => 0 };
+    // (and those who build, more of them where there is more to do: `Society::hands` keeps it at that)
+    let crew = if t.laid() && crew > 2 { crew.max((2 + people.len() as i32 / 45).min(36)) } else { crew };
     for (k, (_, i)) in keen.iter().take(((scouts + crew) as usize).min(free.len() / 5)).enumerate() {
         people[*i].role = if (k as i32) < scouts { Role::Explorer } else { Role::Builder };
     }
@@ -1144,7 +1158,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
         let due = |o: &Opening| (filled.get(&o.role).copied().unwrap_or(0.0) + 0.5) / share(o.role) + o.rank as f32 * 0.4 - o.pull;
         let Some(k) = (0..open.len()).min_by(|a, b| due(&open[*a]).total_cmp(&due(&open[*b])).then(a.cmp(b))) else { break };
         let o = open.swap_remove(k);
-        *filled.entry(o.role).or_insert(0.0) += 1.0;
+        if o.pull < FIRST { *filled.entry(o.role).or_insert(0.0) += 1.0; }
         let mut best = (f32::MIN, 0usize);
         for (k, i) in free.iter().enumerate() {
             let p = &people[*i];

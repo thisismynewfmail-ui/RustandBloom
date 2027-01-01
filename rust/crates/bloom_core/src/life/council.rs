@@ -727,7 +727,9 @@ impl Society {
         let clock = self.clock;
         let folk: Vec<Id> = self.mortals(ti).collect();
         let crew = folk.iter().filter(|i| self.p(**i).role == Role::Builder).count();
-        let want = (2 + folk.len() / 40 + (self.towns[ti].zeal > 0.4) as usize).min(14).min(1 + folk.len() / 6);
+        // (in a city of two thousand there are twenty sites at a time, and fourteen pairs of hands are not enough for that)
+        let most = if self.land.towns[ti].laid() { 36 } else { 14 };
+        let want = (2 + folk.len() / 40 + (self.towns[ti].zeal > 0.4) as usize).min(most).min(1 + folk.len() / 6);
         if crew >= want {
             return;
         }

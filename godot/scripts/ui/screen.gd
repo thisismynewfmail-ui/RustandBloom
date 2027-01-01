@@ -204,14 +204,19 @@ func knob(id: String, p: Vector2, r: float, icon: String, fn: Callable, on := fa
 
 ## The pages of a window, side by side. `names`: [what it says, its pictogram].
 func tabs(id: String, r: Rect2, names: Array, at: int, fn: Callable) -> void:
-	# each as wide as what is on it, or all as narrow as there is room for
+	# each as wide as what is on it; in smaller letters, if there is not room enough; and only then all as narrow as it takes
 	var px := 18.0
-	var fs := 15
+	var fs := 16
 	var wide := PackedFloat32Array()
-	var sum := 0.0
-	for n: Array in names:
-		wide.append(UI.width(String(n[0]).to_upper(), fs, "label") + 26.0 + (px + 7.0 if n.size() > 1 else 0.0))
-		sum += wide[-1] + 4.0
+	var sum := INF
+	while sum > r.size.x and fs > 11:
+		fs -= 1
+		px = 18.0 if fs > 13 else 15.0
+		wide.clear()
+		sum = 0.0
+		for n: Array in names:
+			wide.append(UI.width(String(n[0]).to_upper(), fs, "label") + (26.0 if fs > 13 else 20.0) + (px + 7.0 if n.size() > 1 else 0.0))
+			sum += wide[-1] + 4.0
 	var k := minf(r.size.x / maxf(sum, 1.0), 1.0)
 	UI.hair(self, Rect2(r.position.x, r.end.y - 1.5, r.size.x, 1.5), Color("0d9a72"))
 	var x := r.position.x

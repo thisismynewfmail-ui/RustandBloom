@@ -211,7 +211,14 @@ impl Generator {
         }
         // no trees clinging to cliffs
         let (h2, _) = self.map.ground(tx as f32 + 2.5, tz as f32 + 0.5);
-        ((h2 - h as f32).abs() <= 5.0).then_some(([tx, h + 1, tz], k ^ 1, b, t))
+        if (h2 - h as f32).abs() > 5.0 {
+            return None;
+        }
+        // and none over the mouth of a cave, with nothing under it to stand on. (In the worlds from before they hang there as they always have)
+        if self.map.set.plans > 0 && deep::breaks_out(self.map.seed as u32, tx, h, tz, self.map.set.caves) {
+            return None;
+        }
+        Some(([tx, h + 1, tz], k ^ 1, b, t))
     }
 
     /// The height of the ground and of the water on it. (As in `column`: water never stands above its own bank.)
@@ -588,6 +595,25 @@ mod tests {
             }
         }
         assert!(b.max_top() > 60);
+    }
+
+    /// Every tree has something under its foot, also where the ground is hollow.
+    #[test]
+    fn no_tree_hangs_over_a_hole() {
+        let g = Generator { map: Arc::new(Map::made(5, &crate::world::genesis::Genesis { size: 9000, caves: 1.6, ..Default::default() })), over: None };
+        let (mut feet, mut hang) = (0, vec![]);
+        for i in 0..700 {
+            let (cx, cz) = (4 + i * 37 % (g.map.side - 8), 4 + i * 91 % (g.map.side - 8));
+            let trees = g.trees_over(cx, cz);
+            if trees.is_empty() { continue }
+            let c = g.column(cx, cz);
+            for (at, k, ..) in trees.iter().filter_map(|t| g.rooted(t.0.0, t.0.1, &|x, z| g.lie(x, z))).filter(|t| (t.0[0] >> 5, t.0[2] >> 5) == (cx, cz)) {
+                feet += 1;
+                if c.get(at[0] & 31, at[1] - 1, at[2] & 31) == AIR { hang.push((at, k)) }
+            }
+        }
+        eprintln!("{feet} trees looked at");
+        assert!(feet > 2000 && hang.is_empty(), "{} of {feet} hang in the air: {:?}", hang.len(), &hang[..hang.len().min(5)]);
     }
 
     #[test]

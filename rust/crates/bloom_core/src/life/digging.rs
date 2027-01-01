@@ -908,31 +908,43 @@ mod tests {
                 }
             }
         }
+        if all.len() != held.len() && std::env::var("SAY").is_ok() {
+            for p in all.iter().filter(|p| !held.contains(*p)).take(50) { eprintln!("   {} hangs at {p:?} over {}", BLOCKS[id(m.get(p[0], p[1], p[2])) as usize].name, BLOCKS[id(m.get(p[0], p[1] - 1, p[2])) as usize].name); }
+        }
         all.len() - held.len()
     }
 
     /// Woods get thinner by the tree, from the foot to the last leaf.
     #[test]
     fn a_felled_tree_is_gone_to_the_last_leaf() {
+        // (in three woods, a large one and two that are next to it)
+        let some: Vec<Find> = wherever(&world(5), Sort::Timber, 0).take(3).collect();
+        let clean = some.into_iter().enumerate().filter(|(k, f)| cut_down(f.clone(), *k == 0)).count();
+        assert_eq!(clean, 3, "woods of which nothing hangs in the air");
+    }
+    /// All of one wood. Does nothing hang in the air afterwards?
+    fn cut_down(f: Find, large: bool) -> bool {
         let mut s = world(5);
-        let f = somewhere(&s, Sort::Timber, 0);
         let ti = (0..s.towns.len()).find(|t| s.towns[*t].folk.len() > 40).expect("a town");
         let logs = |s: &Society| there(s, &f).len();
         let (n0, loose) = (logs(&s), adrift(&s, f.cell));
         s.towns[ti].finds.push(f.clone());
         let got = s.hew(ti, 77, 150.0);
         let n1 = logs(&s);
-        assert_eq!(got, 150.0);
-        assert!(n1 < n0 && n1 + 60 > n0, "{n0} logs before and {n1} after: they came for a cartload");
+        assert!(got == 150.0 || !large && got > 0.0);
+        assert!(n1 < n0 && (!large || n1 + 60 > n0), "{n0} logs before and {n1} after: they came for a cartload");
         // and then all of it
         while s.towns[ti].finds.iter().find(|q| q.id == 77).expect("still known").left > 0.0 {
             s.hew(ti, 77, 600.0);
         }
         assert_eq!(logs(&s), 0);
         let now = adrift(&s, f.cell);
-        assert!(now <= loose, "{now} pieces of wood and leaf hang in the air, and {loose} did before, in {:?}", f.cell);
+        if now > loose {
+            eprintln!("{now} pieces of wood and leaf hang in the air, and {loose} did before, in {:?}", f.cell);
+            return false;
+        }
         let cut = s.land.felled.read().len();
-        assert!(cut > 3 && s.land.worked.read().is_empty());
+        assert!(cut > if large { 3 } else { 0 } && s.land.worked.read().is_empty());
         eprintln!("{n0} logs, {n1} after a day; at the end {cut} trees are down, {loose} pieces adrift before and {now} after");
         // what is gone from ground that is loaded is the same as what is missing when it is made
         let gone: FxHashSet<[i32; 3]> = s.hewn.iter().map(|h| h.0).collect();
@@ -942,10 +954,17 @@ mod tests {
         for (i, y) in (0..1024).flat_map(|i| (1..now.top.iter().chain(&was.top).copied().max().unwrap_or(0) as i32 + 1).map(move |y| (i, y))) {
             let (x, z) = (i & 31, i >> 5);
             let (a, b) = (was.get(x, y, z), now.get(x, y, z));
-            if gone.contains(&[f.cell.0 * 32 + x, y, f.cell.1 * 32 + z]) { if b == a { only += 1 } else { both += 1 } } else if a != b { only += 1 }
+            let cut = gone.contains(&[f.cell.0 * 32 + x, y, f.cell.1 * 32 + z]);
+            if cut && b == a || !cut && b != a {
+                only += 1;
+                if std::env::var("SAY").is_ok() && only < 60 { eprintln!("   {x} {y} {z}: cut {cut}, was {}, is {}", BLOCKS[id(a) as usize].name, BLOCKS[id(b) as usize].name); }
+            } else if cut {
+                both += 1;
+            }
         }
         // (a tuft of grass comes up where a stem was)
-        assert!(both > 300 && only * 50 < both, "{both} blocks are gone by both accounts, {only} by one of them");
+        assert!((both > 300 || !large) && only * 50 < both.max(300), "{both} blocks are gone by both accounts, {only} by one of them");
+        true
     }
 
     /// Whoever cuts one that stands in a wood leaves the others as they were.
