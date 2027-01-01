@@ -1889,6 +1889,11 @@ impl Stage {
         if selling { (base * (0.52 + 0.22 * k + 0.12 * like - greed)).max(0.1) } else { (base * (1.32 - 0.26 * k - 0.16 * like + greed)).max(0.2) }
     }
 
+    /// Is that something to hand to somebody of their age? (Drink, tobacco, weapons and the odd things are for the grown, whoever gives them.)
+    pub fn may_have(&self, id: Id, item: u16) -> bool {
+        self.soc.p(id).adult(&self.soc.clock) || !(super::wrought::wares::is_ware(item) || item::prop_of(item).is_some_and(crate::world::props::grown) || matches!(item::def(item).kind, What::Weapon(_) | What::Ammo) || matches!(item::def(item).kind, What::Food { drunk, .. } if drunk > 0.02))
+    }
+
     /// Swap money for goods. Returns what went wrong, if anything did.
     pub fn deal(&mut self, id: Id, slot: usize, n: u16, selling: bool) -> Result<f32, String> {
         let shop = self.wares(id);

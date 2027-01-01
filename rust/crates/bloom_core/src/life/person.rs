@@ -580,6 +580,9 @@ impl Person {
     pub fn shift(&self) -> (f32, f32) {
         self.rota.map_or(if self.tireless() { (0.0, 24.0) } else { self.role.shift() }, |r| (r.from, r.to))
     }
+    pub fn adult(&self, c: &Clock) -> bool {
+        self.age(c) >= 18.0
+    }
     /// What somebody who has never met them would call them: by their trade, or if they have none,
     /// by how they look.
     pub fn stranger(&self, c: &Clock) -> &'static str {

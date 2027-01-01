@@ -2516,6 +2516,12 @@ impl BloomWorld {
     fn dress(&self, who: i64, from: Variant, i: i64) -> bool {
         self.sim.as_ref().is_some_and(|s| s.stage.lock().dress_them(who as Id, (box_of(&from), i.max(0) as usize)))
     }
+    /// What somebody has on in a slot comes off them into a place in any of these.
+    #[func]
+    fn strip(&self, who: i64, slot: GString, to: Variant, j: i64) -> bool {
+        let k = bloom_core::body::wardrobe::ALL_SLOTS.iter().copied().find(|k| format!("{k:?}") == slot.to_string());
+        k.is_some_and(|k| self.sim.as_ref().is_some_and(|s| s.stage.lock().strip(who as Id, k, (box_of(&to), j.max(0) as usize))))
+    }
     /// Put on what is in a slot, or take off what is worn.
     #[func]
     fn wear(&self, who: i64, slot: GString, from: i64) -> bool {

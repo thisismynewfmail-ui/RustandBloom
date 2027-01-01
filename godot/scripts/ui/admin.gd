@@ -1084,30 +1084,58 @@ func _wardrobe(r: Rect2) -> void:
 	_pile("stock", r, v, skins_top)
 
 
+## Every place there is to wear something, as places to drag from and to, like those of a bag.
 func _worn_rows(v: Array, x: float, w: float) -> void:
-	const COLS := 6
-	var px := (w - 4.0) / COLS - UI.GAP
-	var on: Array = who["wear"].filter(func(g): return g.has("item"))
+	const COLS := 7
+	var px := floorf((w - 2.0) / 9.0) - UI.GAP
+	var all: Array = who["wear"]
 	v.append([24.0, func(y: float): UI.heading(self, Vector2(x, y), "Wearing", w)])
-	if on.is_empty():
-		var id := "worn/0"
-		v.append([38.0, func(y: float):
-			UI.text(self, Vector2(x + 2, y + 16), "Nothing on them.", 15, UI.DIM)
-			hot(id, Rect2(x, y, w, 30), _wear.bind("", false), "Drop a garment here to put it on them")])
-		return
-	var rows_ := ceili(on.size() / float(COLS))
+	var rows_ := ceili(all.size() / float(COLS))
 	for row in rows_:
 		v.append([px + UI.GAP + (12.0 if row == rows_ - 1 else 0.0), func(y: float):
-			for n in range(row * COLS, mini((row + 1) * COLS, on.size())):
-				var g: Dictionary = on[n]
-				var b := Rect2(x + 2 + (n % COLS) * (px + UI.GAP), y, px, px)
+			for n in range(row * COLS, mini((row + 1) * COLS, all.size())):
+				var g: Dictionary = all[n]
+				var b := Rect2(x + 1 + (n % COLS) * (px + UI.GAP), y + UI.GAP * 0.5, px, px)
 				var k := "worn/%d" % n
-				UI.slot(self, b, not g["off"], warm(k) > 0.3)
-				UI.stack(self, b, g["item"], world, g["off"])
-				# (what is locked stays on: a press on it takes nothing off)
-				var shut: bool = g["item"].get("locked", false)
-				var how: String = ": it stays on" if shut else (": put it back on" if g["off"] else ": take it off")
-				hot(k, b, _wear.bind(g["slot"], not shut and not g["off"]), "%s%s" % [UI.titled(g["item"]["name"]), how])])
+				UI.slot(self, b, false, warm(k) > 0.3)
+				var tip: String = String(g["slot"]).capitalize()
+				if g.has("item"):
+					var mine: bool = not held.is_empty() and str(held["box"]) == "worn" and held["i"] == n
+					UI.stack(self, b, g["item"], world, g["off"] or mine)
+					tip = "%s%s" % [UI.titled(g["item"]["name"]), ": it stays on" if g["item"].get("locked", false) else ""]
+				hot(k, b, _grab_worn.bind(n), tip, _toggle_worn.bind(n))
+				if over == k and g.has("item") and held.is_empty():
+					_card = [g["item"], ""]])
+
+
+## A press on one of those: pick up what is there, or put down what the cursor carries.
+func _grab_worn(n: int) -> void:
+	var g: Dictionary = who["wear"][n]
+	if not held.is_empty():
+		if str(held["box"]) != "worn" and held["item"]["kind"] == "clothing" and world.dress(chosen, held["box"], held["i"]):
+			game.sound("leaves", 0.5)
+		held = {}
+	elif g.has("item") and not g["item"].get("locked", false):
+		if Input.is_key_pressed(KEY_SHIFT):
+			var bag := things(chosen)
+			for j in bag.size():
+				if not bag[j] is Dictionary:
+					if world.strip(chosen, g["slot"], chosen, j):
+						game.sound("pop", 0.5)
+					break
+		else:
+			held = {"box": "worn", "i": n, "n": 1, "item": g["item"], "new": true}
+			game.sound("tick", 0.4)
+	stale()
+	who = world.person(chosen)
+
+
+## The other button: open it or do it up again, as it was.
+func _toggle_worn(n: int) -> void:
+	var g: Dictionary = who["wear"][n]
+	if held.is_empty() and g.has("item") and not g["item"].get("locked", false):
+		world.undress(chosen, g["slot"], not g["off"])
+		who = world.person(chosen)
 
 
 ## The belt of one bag and then the rest of it, as the inventory has them. `send` is where Shift-click sends a thing.
@@ -1166,29 +1194,24 @@ func _pile(id: String, r: Rect2, v: Array, low: Array) -> void:
 func _still_there() -> bool:
 	if not _stock:
 		return false
-	var v := things(held["box"])
 	var i: int = held["i"]
+	if str(held["box"]) == "worn":
+		var on: Array = who.get("wear", [])
+		return i < on.size() and on[i].has("item") and on[i]["item"]["id"] == held["item"]["id"]
+	var v := things(held["box"])
 	return i < v.size() and v[i] is Dictionary and v[i]["id"] == held["item"]["id"]
 
 
 func _move(from: Variant, i: int, to: Variant, j: int, n: int) -> bool:
+	if str(from) == "worn":
+		var ok: bool = world.strip(chosen, who["wear"][i]["slot"], to, j)
+		who = world.person(chosen)
+		return ok
 	return world.arrange_item(from, i, to, j, n)
 
 
 func _send(b: Variant, i: int, to: Variant) -> void:
 	world.arrange_send(b, i, to)
-
-
-## A garment dragged to where they are dressed goes on them; with nothing in the hand it is what they have on that is taken off or put back.
-func _wear(slot: String, off: bool) -> void:
-	if not held.is_empty():
-		if held["item"]["kind"] == "clothing" and world.dress(chosen, held["box"], held["i"]):
-			game.sound("leaves", 0.5)
-		held = {}
-		stale()
-	elif slot != "":
-		world.undress(chosen, slot, off)
-	who = world.person(chosen)
 
 
 ## Pressed twice, as in the bag: one's own thing is eaten, read, put on or taken in the hand; and a garment of theirs they put on.
