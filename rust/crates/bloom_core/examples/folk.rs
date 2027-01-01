@@ -120,7 +120,7 @@ fn still(l: &PersonLook, yaw: f32) -> Shot {
 pub fn someone(male: bool, seed: u64, age: f32) -> PersonLook {
     let mut r = Rng::new(seed);
     let p = Pheno::of(&Genome::founder(&HUMAN, &Population::default(), male, &mut r));
-    PersonLook { cond: Condition::natural(&p, age), hair: bloom_core::body::hair::HairStyle::random(male, age, &mut r), outfit: Outfit::default(), seed, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None, pheno: p }
+    PersonLook { cond: Condition::natural(&p, age), hair: bloom_core::body::hair::HairStyle::random(male, age, &mut r), outfit: Outfit::default(), seed, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None, cuckoo: None, pheno: p }
 }
 
 fn main() {

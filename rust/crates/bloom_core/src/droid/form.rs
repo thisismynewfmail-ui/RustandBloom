@@ -233,7 +233,7 @@ fn mask(f: &Figure, seed: u64) -> Option<Box<Mask>> {
 pub(super) fn face_of(f: &Figure, seed: u64) -> FaceLook {
     FaceLook {
         skin: Rgb::hex(0xD9D6D5), hair: Rgb::BLACK, iris: [Rgb::BLACK; 2], male: false, age: 26.0, eye_w: 1.0, eye_h: 1.0, eye_gap: 0.0, tilt: 0.0, lash: 0.0, brow: 0.0, arch: 0.0, nose: 0.0, lip: 0.0, freckle: 0.0, liner: 0.0,
-        shadow: None, lipstick: None, stubble: 0.0, mole: None, marks: vec![], seed, mask: mask(f, seed), born: None,
+        shadow: None, lipstick: None, stubble: 0.0, mole: None, marks: vec![], seed, mask: mask(f, seed), born: None, cuckoo: None,
     }
 }
 
@@ -372,7 +372,7 @@ mod tests {
 
     fn look(f: &Figure, o: Outfit) -> PersonLook {
         let p = f.head.unwrap().model().build.person(0.0);
-        PersonLook { pheno: p, cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: o, seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None }
+        PersonLook { pheno: p, cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: o, seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None, cuckoo: None }
     }
 
     /// An arm that lies there and does not know it yet closes its hand; what is nearest to the shoulder stays where it is. A leg draws up

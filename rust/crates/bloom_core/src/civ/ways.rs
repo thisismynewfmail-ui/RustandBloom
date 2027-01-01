@@ -529,6 +529,22 @@ pub fn unreached(c: &Canvas) -> usize {
     props.chain(benches).filter(|p| !k.near(p.0, p.1, p.2)).count()
 }
 
+/// What nobody can get to after all has no business there: a chair is taken out again, a bench too.
+pub fn clear_lost(c: &mut Canvas) {
+    let k = Walk::of(c);
+    let away = |x: i32, y: i32, z: i32| !k.near(x, y, z);
+    let (w, d) = (c.w, c.d);
+    let benches: Vec<Cell> = (-c.below..c.h).flat_map(|y| (0..d).flat_map(move |z| (0..w).map(move |x| (x, y, z)))).filter(|p| { let s = c.get(p.0, p.1, p.2); s != KEEP && fast()[id(s) as usize].kind == Kind::Model && away(p.0, p.1, p.2) }).collect();
+    c.props.retain(|q| !matches!(props::DEFS[q.kind as usize].what, Use::Sleep(_) | Use::Sit(_)) || !away(q.pos[0].floor() as i32, q.pos[1].round() as i32, q.pos[2].floor() as i32));
+    benches.into_iter().for_each(|p| c.put(p.0, p.1, p.2, AIR));
+}
+
+/// Which those are.
+#[cfg(test)]
+pub fn lost(c: &Canvas) -> Vec<(i32, i32, i32)> {
+    tests::lost(c).1
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::arch::{builds, Cat, ARCHES, COUNT, RUIN};
@@ -537,7 +553,7 @@ mod tests {
     use super::*;
 
     /// Beds, seats and benches of a drawing that nobody could get to.
-    fn lost(c: &Canvas) -> (usize, Vec<Cell>) {
+    pub fn lost(c: &Canvas) -> (usize, Vec<Cell>) {
         let k = Walk::of(c);
         let mut v: Vec<Cell> = c.props.iter().filter(|q| matches!(props::DEFS[q.kind as usize].what, Use::Sleep(_) | Use::Sit(_))).map(|q| (q.pos[0].floor() as i32, q.pos[1].round() as i32, q.pos[2].floor() as i32)).collect();
         for y in -c.below..c.h {
@@ -564,7 +580,7 @@ mod tests {
             .flat_map(|a| (0..9u8).filter(move |c| builds(*c, a)).flat_map(move |c| (0..3u64).map(move |s| (a, c, s))))
             .map(|(a, c, s)| {
                 let t = ARCHES[a as usize].tier;
-                Order { arch: a, culture: c, tier: t.0 + ((c as u64 + a as u64 + s) % (t.1 - t.0 + 1) as u64) as u8, seed: 900 + a as u64 * 97 + c as u64 * 13 + s, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0, fit: None }
+                Order { arch: a, culture: c, tier: t.0 + ((c as u64 + a as u64 + s) % (t.1 - t.0 + 1) as u64) as u8, seed: 900 + a as u64 * 97 + c as u64 * 13 + s, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }
             })
             .collect();
         let next = std::sync::atomic::AtomicUsize::new(0);
@@ -619,7 +635,7 @@ mod tests {
             .flat_map(|a| (0..9u8).filter(move |c| builds(*c, a)).flat_map(move |c| (0..3u64).map(move |s| (a, c, s))))
             .map(|(a, c, s)| {
                 let t = ARCHES[a as usize].tier;
-                Order { arch: a, culture: c, tier: t.0 + ((c as u64 + a as u64 + s) % (t.1 - t.0 + 1) as u64) as u8, seed: 900 + a as u64 * 97 + c as u64 * 13 + s, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0, fit: None }
+                Order { arch: a, culture: c, tier: t.0 + ((c as u64 + a as u64 + s) % (t.1 - t.0 + 1) as u64) as u8, seed: 900 + a as u64 * 97 + c as u64 * 13 + s, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }
             })
             .collect();
         let next = std::sync::atomic::AtomicUsize::new(0);
@@ -660,7 +676,7 @@ mod tests {
     fn look_at_one() {
         let v: Vec<u64> = std::env::var("ONE").unwrap_or_default().split(',').filter_map(|x| x.parse().ok()).collect();
         let b = |i: usize| v.get(i).is_some_and(|x| *x > 0);
-        let o = Order { arch: v[0] as u16, culture: v[1] as u8, tier: v[2] as u8, seed: v[3], attached: [false, b(5), b(6), b(4)], w: 0, d: 0, look: 0, wear: 0, fit: None };
+        let o = Order { arch: v[0] as u16, culture: v[1] as u8, tier: v[2] as u8, seed: v[3], attached: [false, b(5), b(6), b(4)], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 };
         let p = build(&o);
         let k = Walk::of(&p.c);
         for t in lost(&p.c).1.into_iter().take(4) {

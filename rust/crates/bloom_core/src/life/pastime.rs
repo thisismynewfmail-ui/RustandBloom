@@ -47,14 +47,14 @@ impl Stage {
     /// Whatever within `r` metres would do somebody the most good just now.
     pub(super) fn diversion(&mut self, a: &mut Live, r: f32, ok: impl Fn(Use) -> bool) -> Option<Prop> {
         let q = self.soc.p(a.id);
-        let (adult, need) = (q.adult(&self.soc.clock), q.need);
+        let need = q.need;
         let e = self.soc.errands[a.id as usize].as_ref();
         // one does not eat what is in a shop window, nor wipe down other people's tables
         let own = e.is_some_and(|e| e.lot.is_some() && e.lot == q.home.map(|h| (h.town, h.lot)));
         let fed = own || e.is_some_and(|e| matches!(e.goal, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Visit | Goal::Court));
         let dark = !(7.0..19.0).contains(&self.soc.clock.hour());
         let mut v: Vec<(f32, Prop)> = vec![];
-        for x in self.about(a.pos, r, 3.2, |x| x.fill > AWAY && x.kind != p::BLOSSOM && ok(x.def().what) && (adult || !props::grown(x.kind))) {
+        for x in self.about(a.pos, r, 3.2, |x| x.fill > AWAY && x.kind != p::BLOSSOM && ok(x.def().what)) {
             let (d, u) = (x.def(), x.def().what);
             let ready = match u {
                 // (it is lit by whoever is in it, and by nobody else)
@@ -188,7 +188,6 @@ impl Stage {
             return false;
         }
         // ---- and what they have of it
-        let adult = self.soc.p(a.id).adult(&self.soc.clock);
         let q = self.soc.p_mut(a.id);
         for (n, v) in serves(d.what) {
             q.need.add(n, v);
@@ -197,7 +196,7 @@ impl Stage {
             q.practise(s, 0.2);
         }
         match d.what {
-            Use::Drink(_, _, strong) if adult && strong > 0.0 => q.body.drunk = (q.body.drunk + strong * 0.4).min(0.85),
+            Use::Drink(_, _, strong) if strong > 0.0 => q.body.drunk = (q.body.drunk + strong * 0.4).min(0.85),
             Use::Wash(_) => q.wear.items.iter_mut().for_each(|g| g.blood *= 0.4),
             Use::Dread(v) => {
                 q.mood.fear = (q.mood.fear + 0.12 * v).min(1.0);
@@ -241,19 +240,17 @@ impl Stage {
     /// What they sit down to, in this house, at this hour of their life.
     pub(super) fn fare(&mut self, id: Id, goal: Goal, lot: Option<Place>) -> u16 {
         let q = self.soc.p(id);
-        let adult = q.adult(&self.soc.clock);
         let (c, t) = lot.map_or((q.culture, q.class()), |l| { let o = &self.soc.land.towns[l.0 as usize].lots[l.1 as usize].order; (o.culture, o.tier) });
-        let tags: &[&str] = match goal { Goal::Eat => &["dish", "dish", "dish", "bread", "sweet", "fruit"], Goal::Drinkup if adult => &["strong"], _ => &["drink"] };
-        let ok = |k: u16| props::DEFS[k as usize].carry && (adult || !props::grown(k)) && matches!(props::DEFS[k as usize].what, Use::Eat(_) | Use::Drink(..));
+        let tags: &[&str] = match goal { Goal::Eat => &["dish", "dish", "dish", "bread", "sweet", "fruit"], Goal::Drinkup => &["strong"], _ => &["drink"] };
+        let ok = |k: u16| props::DEFS[k as usize].carry && matches!(props::DEFS[k as usize].what, Use::Eat(_) | Use::Drink(..));
         let tag = *self.rng.pick(tags);
         props::choose(tag, c, t, &[], &mut self.rng, &ok).unwrap_or(if goal == Goal::Eat { p::BREAD } else { p::GLASS_CUP })
     }
     /// Something to eat or drink that is standing about where they are going.
     pub(super) fn laid_out(&self, id: Id, goal: Goal, to: Vec3) -> Option<Prop> {
-        let adult = self.soc.p(id).adult(&self.soc.clock);
         self.find_prop(to, 5.0, |q| {
-            let right = match q.def().what { Use::Eat(v) => goal == Goal::Eat && v > 0.15, Use::Drink(w, _, a) => match goal { Goal::Drinkup if adult => a > 0.05, Goal::Eat => false, _ => a <= 0.05 && w > 0.1 }, _ => false };
-            right && q.def().carry && q.fill > 0.4 && q.owner != PLAYER && (adult || !props::grown(q.kind))
+            let right = match q.def().what { Use::Eat(v) => goal == Goal::Eat && v > 0.15, Use::Drink(w, _, a) => match goal { Goal::Drinkup => a > 0.05, Goal::Eat => false, _ => a <= 0.05 && w > 0.1 }, _ => false };
+            right && q.def().carry && q.fill > 0.4 && q.owner != PLAYER
         })
     }
 }
@@ -288,10 +285,9 @@ impl Society {
             Goal::Learn => &["books", "desk", "lab"],
             _ => return,
         };
-        let adult = self.people[id as usize].adult(&self.clock);
         let mut r: Rng = self.rng.fork("dabble");
         let tag = *r.pick(tags);
-        let Some(k) = props::choose(tag, o.0, o.1, &[], &mut r, &|k| adult || !props::grown(k)) else { return };
+        let Some(k) = props::choose(tag, o.0, o.1, &[], &mut r, &|_| true) else { return };
         let u = props::DEFS[k as usize].what;
         let q = &mut self.people[id as usize];
         let much = 0.5 * hours.min(1.0) * taste(q, u).min(1.6);
@@ -317,7 +313,7 @@ mod tests {
     use crate::world::props::DEFS;
 
     fn somebody(st: &mut Stage, adult: bool, at: Vec3) -> Box<Live> {
-        let id = (20..6000).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) == adult && q.alive() && !q.made() && q.age(&st.soc.clock) > 7.0 && !st.at.contains_key(i) }).expect("somebody");
+        let id = (20..6000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.age(&st.soc.clock) > 7.0 && !st.at.contains_key(i) }).expect("somebody");
         let q = st.soc.p_mut(id);
         q.need = Needs { food: 0.4, water: 0.4, sleep: 0.5, relief: 0.4, wash: 0.4, company: 0.4, fun: 0.4, comfort: 0.4, safety: 0.6, purpose: 0.4 };
         Box::new(Live::new(id, at, 0.0, 1.6, 3))
@@ -412,6 +408,27 @@ mod tests {
         if sorts.contains(&p::MUG) {
             assert!(held, "one sees them take it");
         }
+    }
+
+    /// What stands about in a nest is for whoever lives there. Nobody else opens a box of theirs, reads in their book or sits down on a stool of theirs, whatever they are short of.
+    #[test]
+    fn what_is_theirs_is_theirs() {
+        let mut st = room();
+        let c = Vec3::new(4.5, 64.0, 2.5);
+        for (i, k) in (p::NEST_COFFER..=p::NEST_LAMP).enumerate() {
+            stand(&mut st, k, c + Vec3::new((i % 5) as f32 * 1.6 - 3.2, 0.0, (i / 5) as f32 * 1.6 - 1.6), 1.0);
+        }
+        let mut a = somebody(&mut st, true, c);
+        st.soc.p_mut(a.id).need.fun = 0.0;
+        st.soc.p_mut(a.id).need.comfort = 0.0;
+        for _ in 0..60 {
+            let x = st.diversion(&mut a, 9.0, |_| true).map(|x| DEFS[x.kind as usize].name);
+            assert!(x.is_none(), "{x:?}");
+        }
+        let id = st.soc.hatch(crate::life::nest::Caste::Teller, 0, c.into(), &mut crate::rng::Rng::new(4));
+        st.soc.p_mut(id).need.fun = 0.0;
+        let mut one = Box::new(Live::new(id, c, 0.0, 1.9, 3));
+        assert!((0..60).any(|_| st.diversion(&mut one, 9.0, |_| true).is_some()), "nor does one of them");
     }
 
     /// No drink, no pipe, no cards for money, and nothing made to hurt anybody, for the young.

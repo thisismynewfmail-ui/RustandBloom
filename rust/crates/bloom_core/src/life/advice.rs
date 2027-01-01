@@ -197,7 +197,6 @@ impl Society {
         let what = what.to_string();
         self.advised(Matter::Slight(who), 0.8, |s| {
             let q = s.p(who);
-            let grown = q.adult(&s.clock);
             let them = if by == PLAYER { "the traveller".to_string() } else if by > PLAYER { s.name(by) } else { "whoever it was".into() };
             let ph = q.nature();
             let t = &ph.temper;
@@ -210,10 +209,8 @@ impl Society {
                 Way { key: Goal::Work as i64, text: "work, and not look up".into(), own: 0.2 + 0.2 * t.consc },
                 Way { key: Goal::Worship as i64, text: "pray about it".into(), own: 0.1 + 0.3 * q.has_tag("devout") as u8 as f32 },
             ];
-            if grown {
-                ways.push(Way { key: Goal::Drinkup as i64, text: "drink it down".into(), own: 0.15 + 0.1 * t.extra });
-                ways.push(Way { key: WRITING, text: if by > 0 { format!("write to {them}") } else { "write it down, and leave it on somebody's door".into() }, own: 0.1 });
-            }
+            ways.push(Way { key: Goal::Drinkup as i64, text: "drink it down".into(), own: 0.15 + 0.1 * t.extra });
+            ways.push(Way { key: WRITING, text: if by > 0 { format!("write to {them}") } else { "write it down, and leave it on somebody's door".into() }, own: 0.1 });
             if by > PLAYER && s.p(by).alive() {
                 ways.push(Way { key: FACING, text: format!("go to {them} and have it out"), own: 0.15 + 0.25 * m.anger + 0.15 * t.aggro });
             }
@@ -234,7 +231,7 @@ impl Society {
         let by = self.p(who).memory.iter().rev().find(|m| m.to == who && m.by > 0 && m.act.weigh().0 < 0.0 && now - m.when < 6.0 * HOUR).map_or(0, |m| m.by);
         let best = a.lean.iter().filter(|l| l.1 > 0.25).max_by(|x, y| x.1.total_cmp(&y.1)).map(|l| l.0);
         let done = match best {
-            Some(WRITING) if self.p(who).adult(&self.clock) => {
+            Some(WRITING) => {
                 self.write_about_it(who, by);
                 "wrote it down".to_string()
             }

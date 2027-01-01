@@ -28,7 +28,7 @@ use crate::time::HOUR;
 use crate::world::block::{self, *};
 use crate::world::chunk::Column;
 use crate::world::gen::Generator;
-use crate::world::map::{MAP, SEA};
+use crate::world::map::SEA;
 use glam::{Vec2, Vec3};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -161,9 +161,11 @@ pub enum Sort {
     Ruins,
     /// the Husbandry's
     Works,
+    /// what the cuckoos have grown (`life/nest`): everybody has it on their map as soon as it is there, for at night one sees the light over it, and nobody goes
+    Nest,
 }
 impl Sort {
-    pub const ALL: [Sort; 14] = [Sort::Metropolis, Sort::City, Sort::Town, Sort::Village, Sort::Hamlet, Sort::Fortress, Sort::Monastery, Sort::Mining, Sort::Fishing, Sort::Farm, Sort::Industrial, Sort::Camp, Sort::Ruins, Sort::Works];
+    pub const ALL: [Sort; 15] = [Sort::Metropolis, Sort::City, Sort::Town, Sort::Village, Sort::Hamlet, Sort::Fortress, Sort::Monastery, Sort::Mining, Sort::Fishing, Sort::Farm, Sort::Industrial, Sort::Camp, Sort::Ruins, Sort::Works, Sort::Nest];
     pub fn text(self) -> &'static str {
         match self {
             Sort::Metropolis => "metropolis",
@@ -180,6 +182,7 @@ impl Sort {
             Sort::Camp => "camp",
             Sort::Ruins => "ruins",
             Sort::Works => "works",
+            Sort::Nest => "alien nest",
         }
     }
 }
@@ -195,13 +198,14 @@ pub fn sort_of(land: &Land, ti: usize, folk: usize) -> (Sort, u8) {
         Size::Village => 2,
         Size::Hamlet => 1,
         Size::Ruin => match t.lots.len() { 0..=9 => 1, 10..=34 => 2, 35..=79 => 3, _ => 4 },
-        Size::Works => 3,
+        Size::Works | Size::Nest => 3,
         Size::Outpost => 0,
     };
     match t.kind {
         Size::Ruin if folk > 0 => return (Sort::Town, 3),
         Size::Ruin => return (Sort::Ruins, size),
         Size::Works => return (Sort::Works, size),
+        Size::Nest => return (Sort::Nest, size),
         _ => {}
     }
     match p.purpose.as_str() {
@@ -363,7 +367,7 @@ pub fn road_to(land: &Land, from: [f32; 2], to: u16) -> (Vec<[f32; 2]>, bool) {
     let r = &land.roads;
     let start = r.nearest(from[0] as i32, from[1] as i32);
     let goal = r.nearest(p.x, p.z);
-    let spot = |i: usize| { let q = node(land.map.seed, i); let q = unbend(land.map.seed, q.0, q.1); [q.0, q.1] };
+    let spot = |i: usize| { let q = node(&land.map, i); let q = unbend(land.map.seed, q.0, q.1); [q.0, q.1] };
     let near = |i: usize, a: [f32; 2]| gap(spot(i), a) < 420.0;
     if near(start, from) && near(goal, end) {
         if let Some(cells) = r.route(start, goal) {
@@ -383,6 +387,10 @@ impl Society {
         let mut b = Bearings::default();
         for p in &self.land.history.places {
             if p.ended.is_some() || hidden(p) || matches!(p.kind, Size::Works | Size::Ruin) {
+                continue;
+            }
+            if p.kind == Size::Nest {
+                b.learn(p.id, Ken::Told);
                 continue;
             }
             let d = ((p.x - h.x) as f32).hypot((p.z - h.z) as f32);
@@ -497,7 +505,7 @@ impl Stage {
         if self.soc.land.town_at(me.x as i32, me.z as i32).is_none_or(|t| t.culture >= HUSK || self.soc.towns[t.place as usize].folk.is_empty()) {
             return 0;
         }
-        let near: Vec<u16> = self.soc.land.history.places.iter().filter(|p| !hidden(p) && p.kind != Size::Works && (p.x as f32 - me.x).hypot(p.z as f32 - me.z) < 3400.0).map(|p| p.id).collect();
+        let near: Vec<u16> = self.soc.land.history.places.iter().filter(|p| !hidden(p) && !p.kind.theirs() && (p.x as f32 - me.x).hypot(p.z as f32 - me.z) < 3400.0).map(|p| p.id).collect();
         near.into_iter().filter(|p| self.soc.bearings.learn(*p, Ken::Told)).count()
     }
 
@@ -514,7 +522,7 @@ impl Stage {
         let mut q = Quote { far, foot: far / if wheels { By::Wheels.pace() } else { By::Foot.pace() }, wheels, line, ..Default::default() };
         q.why = self.kept_from(to);
         let here = land.towns.iter().any(|t| t.culture < HUSK && !self.soc.towns[t.place as usize].folk.is_empty() && matches!(t.kind, Size::Capital | Size::Town | Size::Village) && (((t.x0 + t.n / 2) as f32 - from[0]).hypot((t.z0 + t.n / 2) as f32 - from[1]) < t.radius + 160.0));
-        let there = !self.soc.towns[to as usize].folk.is_empty() && p.culture < HUSK && !matches!(p.kind, Size::Works | Size::Ruin);
+        let there = !self.soc.towns[to as usize].folk.is_empty() && p.culture < HUSK && !matches!(p.kind, Size::Works | Size::Nest | Size::Ruin);
         let fare = (2.0 + far / 1000.0 * 0.9).round();
         q.no_coach = if !road { "No road goes there." } else if !here { "No coach stops here." } else if !there { "No coach goes there." } else if far < 500.0 { "It is only down the road." } else if self.soc.people[PLAYER as usize].coins < fare && !self.creative { "You have not the fare." } else { "" };
         if road && here && there && far >= 500.0 {
@@ -565,7 +573,7 @@ impl Stage {
         if self.creative {
             return None;
         }
-        if land.town_at(me.x as i32, me.z as i32).is_some_and(|t| t.kind == Size::Works) {
+        if land.town_at(me.x as i32, me.z as i32).is_some_and(|t| t.kind.theirs()) {
             return say("There is no road out of here. One has to find one's own.");
         }
         let near = |a: Vec3, r: f32| (a - me).length() < r;
@@ -707,7 +715,7 @@ impl Stage {
         let mid = Vec2::new(p.x as f32, p.z as f32);
         let side = (Vec2::from(from) - mid).normalize_or(Vec2::Y);
         // a works is nowhere to be found inside of
-        let (near, walls) = if p.kind == Size::Works { (t.radius + 46.0, true) } else { (t.radius * 0.30, false) };
+        let (near, walls) = if p.kind.theirs() { (t.radius + if p.kind == Size::Nest { 26.0 } else { 46.0 }, true) } else { (t.radius * 0.30, false) };
         let want = mid + side * near;
         let mut spots: Vec<(f32, i32, i32)> = vec![];
         if !walls {
@@ -854,8 +862,6 @@ fn footing(c: &Column, x: i32, z: i32) -> Option<f32> {
     Some(y as f32 + 0.02)
 }
 
-/// Everything the map screen wants to know of how large the world is.
-pub const WIDE: f32 = MAP as f32 * 32.0;
 
 #[cfg(test)]
 mod tests {
@@ -883,7 +889,9 @@ mod tests {
         }
         let settled = s.land.towns.iter().filter(|t| matches!(t.kind, Size::Village | Size::Hamlet | Size::Town)).count();
         eprintln!("{by:?}\n{sizes:?}, {plain} of {settled} are nothing in particular");
-        assert!(Sort::ALL.iter().all(|q| by.contains_key(q)), "there is no {:?}", Sort::ALL.iter().find(|q| !by.contains_key(*q)));
+        // (but for the nests: those come down later, when people live there already, and not in every world)
+        let all = || Sort::ALL.iter().filter(|q| **q != Sort::Nest);
+        assert!(all().all(|q| by.contains_key(q)) && !by.contains_key(&Sort::Nest), "there is no {:?}", all().find(|q| !by.contains_key(*q)));
         assert!(plain * 10 > settled * 2 && plain * 10 < settled * 8);
         assert!(sizes.iter().all(|n| *n > 0));
         // whose a place is, its people tell; of a lost city nobody does, whoever built like that
@@ -1035,7 +1043,7 @@ mod tests {
         let to = land.towns.iter().filter(|t| t.place != home && !st.soc.towns[t.place as usize].folk.is_empty() && t.kind == Size::Village).map(|t| t.place).min_by_key(|p| { let (a, b) = (&land.history.places[*p as usize], &land.history.places[home as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) }).expect("a village");
         st.soc.bearings.learn(to, Ken::Been);
         let clock = st.soc.clock;
-        let v: Vec<Id> = (20..4000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.role != Role::Stock && st.soc.trek_of(*i).is_none() }).take(3).collect();
+        let v: Vec<Id> = (20..4000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock && st.soc.trek_of(*i).is_none() }).take(3).collect();
         let (tied, friend, coachman) = (v[0], v[1], v[2]);
         for (k, i) in [tied, friend, coachman].into_iter().enumerate() {
             let mut a = Live::new(i, me + Vec3::new(3.0 + k as f32, 0.0, 2.0), 0.0, 1.7, i as u64);

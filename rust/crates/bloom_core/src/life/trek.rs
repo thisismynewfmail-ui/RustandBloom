@@ -25,7 +25,7 @@ use crate::time::{DAY, HOUR};
 use crate::world::block::{self, *};
 use crate::world::chunk::{Column, CS};
 use crate::world::gen::Generator;
-use crate::world::map::{mi, Biome, CELL, MAP, SEA};
+use crate::world::map::{Biome, CELL, SEA};
 use crate::world::chunk::Reader;
 use crate::world::props::{p, Prop};
 use super::stage::Stage;
@@ -293,9 +293,7 @@ pub fn inside(c: &Column, free: &dyn Fn(i32, i32) -> bool) -> Vec<Seen> {
 fn cell_of(at: [f32; 3]) -> (i32, i32) {
     ((at[0] / CELL) as i32, (at[2] / CELL) as i32)
 }
-fn on_map(c: (i32, i32)) -> bool {
-    (4..MAP - 4).contains(&c.0) && (4..MAP - 4).contains(&c.1)
-}
+
 
 impl Society {
     pub fn trek_of(&self, id: Id) -> Option<&Trek> {
@@ -325,7 +323,7 @@ impl Society {
     /// Weigh up a piece of country nobody at home has told them about.
     fn sniff(&self, c: (i32, i32), home: (i32, i32), reach: f32) -> [f32; NOSE] {
         let m = &self.land.map;
-        let i = mi(c.0, c.1);
+        let i = self.land.map.ix(c.0, c.1);
         let mut new = 0.0;
         for b in -2..=2 {
             for a in -2..=2 {
@@ -333,7 +331,7 @@ impl Society {
             }
         }
         // how much one would see from it
-        let round = [(3, 0), (-3, 0), (0, 3), (0, -3)].iter().map(|(a, b)| m.h[mi((c.0 + a).clamp(0, MAP - 1), (c.1 + b).clamp(0, MAP - 1))]).sum::<f32>() / 4.0;
+        let round = [(3, 0), (-3, 0), (0, 3), (0, -3)].iter().map(|(a, b)| m.h[m.ix(c.0 + a, c.1 + b)]).sum::<f32>() / 4.0;
         let d = ((c.0 - home.0) as f32).hypot((c.1 - home.1) as f32) / reach.max(1.0);
         let b = Biome::from_u8(m.biome[i]);
         [
@@ -358,7 +356,7 @@ impl Society {
             let a = self.rng.f32() * std::f32::consts::TAU;
             let d = self.rng.range(0.25, 1.0) * reach;
             let c = (home.0 + (a.cos() * d) as i32, home.1 + (a.sin() * d) as i32);
-            if !on_map(c) || self.land.map.h[mi(c.0, c.1)] <= SEA + 0.5 {
+            if !self.land.map.holds(c) || self.land.map.h[self.land.map.ix(c.0, c.1)] <= SEA + 0.5 {
                 continue;
             }
             let x = self.sniff(c, home, reach);
@@ -417,7 +415,7 @@ impl Society {
                     continue;
                 }
                 let p = self.p(i);
-                if !p.alive() || p.made() || p.town != town || !p.adult(&clock) || p.age(&clock) > 60.0 || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) {
+                if !p.alive() || p.made() || p.town != town || p.age(&clock) > 60.0 || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) {
                     continue;
                 }
                 let itch = match p.role { Role::Explorer => 0.7, Role::Hunter | Role::Wanderer => 0.4, Role::None | Role::Labourer => 0.25, _ => continue };
@@ -493,8 +491,8 @@ impl Society {
         if a == b {
             return Some(vec![b]);
         }
-        let v = self.land.roads.line(&self.land.map, mi(a.0, a.1), mi(b.0, b.1))?;
-        Some(v.into_iter().skip(1).map(|k| (k as i32 % MAP, k as i32 / MAP)).collect())
+        let v = self.land.roads.line(&self.land.map, self.land.map.ix(a.0, a.1), self.land.map.ix(b.0, b.1))?;
+        Some(v.into_iter().skip(1).map(|k| self.land.map.xz(k)).collect())
     }
 
     /// What one of them is doing on this leg.
@@ -778,7 +776,7 @@ impl Society {
         let last = through[n - 1];
         t.path.extend(&through[..n - 1]);
         let to = self.footing(last);
-        let hours = self.walk(at, to) / HOUR * (1.0 + 0.4 * self.land.map.rough[mi(last.0, last.1)] as f64);
+        let hours = self.walk(at, to) / HOUR * (1.0 + 0.4 * self.land.map.rough[self.land.map.ix(last.0, last.1)] as f64);
         self.leg(k, Leg::Walk, hours.max(0.2));
         self.treks[k].to = to;
     }
@@ -827,7 +825,7 @@ impl Society {
             let a = self.rng.f32() * std::f32::consts::TAU;
             let d = self.rng.range(4.0, 14.0f32.min(left).max(5.0));
             let c = (from.0 + (a.cos() * d) as i32, from.1 + (a.sin() * d) as i32);
-            if !on_map(c) || self.land.map.h[mi(c.0, c.1)] <= SEA + 0.5 {
+            if !self.land.map.holds(c) || self.land.map.h[self.land.map.ix(c.0, c.1)] <= SEA + 0.5 {
                 continue;
             }
             let x = self.sniff(c, home, 60.0);
@@ -908,7 +906,7 @@ impl Society {
     }
     pub(super) fn wear_path(&mut self, v: &[(i32, i32)], n: f32, culture: u8) {
         for w in v.windows(2) {
-            let (a, b) = (mi(w[0].0, w[0].1), mi(w[1].0, w[1].1));
+            let (a, b) = (self.land.map.ix(w[0].0, w[0].1), self.land.map.ix(w[1].0, w[1].1));
             if a == b || (w[0].0 - w[1].0).abs() > 1 || (w[0].1 - w[1].1).abs() > 1 {
                 continue;
             }
@@ -932,14 +930,14 @@ impl Society {
         let (lead, at) = (self.treks[k].lead, self.treks[k].to);
         let c = cell_of(at);
         let night = self.clock.is_night();
-        let i = mi(c.0, c.1);
+        let i = self.land.map.ix(c.0, c.1);
         // machines, if there are any about
         let near = self.land.history.places.iter().filter(|s| s.kind == Size::Works && s.ended.is_none()).map(|s| ((s.x as f32 - at[0]).hypot(s.z as f32 - at[2]), s.id)).min_by(|a, b| a.0.total_cmp(&b.0)).filter(|n| n.0 < 620.0);
         if let Some((d, w)) = near {
             let odds = (0.10 - d / 9000.0).max(0.0) * if night { 2.4 } else { 1.0 } / (self.treks[k].who.len() as f32).sqrt();
             if self.rng.chance(odds) {
                 let clock = self.clock;
-                let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i| self.p(*i).adult(&clock) && self.p(*i).expecting.is_none() && !self.live.contains(i)).collect();
+                let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i|self.p(*i).expecting.is_none() && !self.live.contains(i)).collect();
                 if !who.is_empty() {
                     let one = *self.rng.pick(&who);
                     let name = self.p(one).given.clone();
@@ -1024,13 +1022,13 @@ impl Society {
         let c = cell_of(at);
         let ti = self.treks[k].home as usize;
         let lead = self.treks[k].lead;
-        let high = self.land.map.h[mi(c.0, c.1)] > [(4, 0), (-4, 0), (0, 4), (0, -4)].iter().map(|(a, b)| self.land.map.h[mi((c.0 + a).clamp(0, MAP - 1), (c.1 + b).clamp(0, MAP - 1))]).fold(0.0, f32::max);
+        let high = self.land.map.h[self.land.map.ix(c.0, c.1)] > [(4, 0), (-4, 0), (0, 4), (0, -4)].iter().map(|(a, b)| self.land.map.h[self.land.map.ix(c.0 + a, c.1 + b)]).fold(0.0, f32::max);
         let r = if high { 4 } else { 1 };
         // (nobody walks home to say that there is a wood behind the wood)
         let old_hat: Vec<(i32, i32)> = (-6..=6).flat_map(|b| (-6..=6).map(move |a| (c.0 + a, c.1 + b))).filter(|q| self.known.contains(q)).collect();
         for b in -r..=r {
             for a in -r..=r {
-                if a * a + b * b <= r * r + 1 && on_map((c.0 + a, c.1 + b)) {
+                if a * a + b * b <= r * r + 1 && self.land.map.holds((c.0 + a, c.1 + b)) {
                     self.known.insert((c.0 + a, c.1 + b));
                 }
             }
@@ -1049,7 +1047,7 @@ impl Society {
             let f = Find { id: self.next_find, cell: (s.at[0] >> 5, s.at[2] >> 5), at: s.at, what: s.what.clone(), worth: s.worth, by: lead, t: self.clock.t, sort: s.sort, item: s.item, left: s.left, place: s.place, trips: 0 };
             // a trail worth following grows stronger, one that is not is remembered too
             for (a, b) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let j = mi((f.cell.0 + a).clamp(0, MAP - 1), (f.cell.1 + b).clamp(0, MAP - 1));
+                let j = self.land.map.ix(f.cell.0 + a, f.cell.1 + b);
                 self.trail[j] = (self.trail[j] + s.worth * 0.5).clamp(-1.5, 3.0);
             }
             let day = self.clock.date();
@@ -1084,18 +1082,18 @@ impl Society {
 
     /// Somebody has been to have a look at a cell for the town, and tells it what is there.
     pub fn look_over(&mut self, id: Id, c: (i32, i32)) {
-        let c = (c.0.clamp(0, MAP - 1), c.1.clamp(0, MAP - 1));
+        let c = { let far = self.land.map.side - 1; (c.0.clamp(0, far), c.1.clamp(0, far)) };
         let ti = self.p(id).town as usize;
         for b in -2..=2 {
             for a in -2..=2 {
-                if on_map((c.0 + a, c.1 + b)) {
+                if self.land.map.holds((c.0 + a, c.1 + b)) {
                     self.known.insert((c.0 + a, c.1 + b));
                 }
             }
         }
         for s in self.seen_from(ti, c, 2).into_iter().take(2) {
             self.next_find += 1;
-            let j = mi((s.at[0] >> 5).clamp(0, MAP - 1), (s.at[2] >> 5).clamp(0, MAP - 1));
+            let j = self.land.map.ix(s.at[0] >> 5, s.at[2] >> 5);
             self.trail[j] = (self.trail[j] + s.worth * 0.5).clamp(-1.5, 3.0);
             let f = Find { id: self.next_find, cell: (s.at[0] >> 5, s.at[2] >> 5), at: s.at, what: s.what, worth: s.worth, by: id, t: self.clock.t, sort: s.sort, item: s.item, left: s.left, place: s.place, trips: 0 };
             self.reported(ti, f, false);
@@ -1150,7 +1148,7 @@ impl Society {
             let g = Generator { map: self.land.map.clone(), over: Some(self.land.clone()) };
             v.extend(spy(&g.column(c.0, c.1), &|x, z| self.may_take(x, z)));
         }
-        let i = mi(c.0, c.1);
+        let i = self.land.map.ix(c.0, c.1);
         let b = Biome::from_u8(self.land.map.biome[i]);
         if self.land.map.lake[i] > 0.0 && hash01(self.seed, &[c.0 as i64 >> 2, c.1 as i64 >> 2, 0xF15]) < 0.4 {
             v.push(Seen { sort: Sort::Fish, at: [x, 0, z], what: "a lake that boils with fish".into(), worth: 0.5, item: item::goods(p::FISH), left: 120.0, place: 0 });
@@ -1262,7 +1260,7 @@ impl Society {
         let (dx, dz) = [(0, 0), (1, 0), (0, 1), (-1, 0), (0, -1)][q.trips as usize % 5];
         let g = Generator { map: self.land.map.clone(), over: Some(self.land.clone()) };
         let mut shown: Vec<Seen> = vec![];
-        for c in [(q.cell.0, q.cell.1), (q.cell.0 + dx, q.cell.1 + dz)].into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().filter(|c| on_map(*c)) {
+        for c in [(q.cell.0, q.cell.1), (q.cell.0 + dx, q.cell.1 + dz)].into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().filter(|c| self.land.map.holds(*c)) {
             shown.extend(inside(&g.column(c.0, c.1), &|x, z| self.may_take(x, z)));
         }
         shown.retain(|s| !self.towns[ti].finds.iter().chain(&self.treks[k].finds).any(|o| o.item == s.item && (o.at[0] - s.at[0]).abs().max((o.at[2] - s.at[2]).abs()) < 24));
@@ -1550,7 +1548,7 @@ impl Society {
     /// somebody has lit a lamp.
     pub(super) fn prowl(&mut self, ti: usize) {
         let clock = self.clock;
-        let band: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); p.role == Role::Raider && p.adult(&clock) && !self.live.contains(i) }).collect();
+        let band: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); p.role == Role::Raider && !self.live.contains(i) }).collect();
         if band.len() < 2 || self.treks.iter().any(|t| t.home as usize == ti) {
             return;
         }
@@ -1585,7 +1583,7 @@ impl Society {
             let p = self.p(i);
             // (whoever has lived off other people all their life does not leave off at sixty)
             let old = if p.role == Role::Raider { 70.0 } else { 60.0 };
-            if i <= PLAYER || p.made() || !p.adult(&clock) || p.age(&clock) > old || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) || matches!(p.role, Role::Stock | Role::Ruler) {
+            if i <= PLAYER || p.made() || p.age(&clock) > old || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) || matches!(p.role, Role::Stock | Role::Ruler) {
                 continue;
             }
             let t = p.nature().temper;
@@ -1695,7 +1693,7 @@ impl Society {
         let arms = |s: &Society, i: Id| s.strength(i);
         let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i| !self.live.contains(i)).collect();
         let ours: f32 = who.iter().map(|i| arms(self, *i)).sum();
-        let up: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i| self.p(*i).adult(&clock) && !self.live.contains(i) && (self.p(*i).role.law() || self.rng_peek(*i) < 0.12)).collect();
+        let up: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i|!self.live.contains(i) && (self.p(*i).role.law() || self.rng_peek(*i) < 0.12)).collect();
         let theirs: f32 = up.iter().map(|i| arms(self, *i)).sum::<f32>() * 0.8;
         let odds = (ours + 0.5) / (ours + theirs + 1.0);
         let won = self.rng.chance(odds);
@@ -1914,7 +1912,7 @@ impl Society {
         if have >= want {
             return;
         }
-        let who = self.mortals(ti).filter(|i| { let p = self.p(*i); *i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) && !self.is_away(*i) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
+        let who = self.mortals(ti).filter(|i| { let p = self.p(*i); *i > PLAYER && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) && !self.is_away(*i) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
         if let Some(i) = who.filter(|i| self.p(*i).nature().temper.novelty > 0.0) {
             self.p_mut(i).role = Role::Explorer;
         }
@@ -2154,7 +2152,7 @@ mod tests {
         // ---- six of them, with forty coins each, as it goes when somebody is there to see it: who comes, who is called out, and what is told of it
         let band = |s: &mut Society, home: usize, to: u16| {
             let (clock, q) = (s.clock, s.land.history.places[to as usize].clone());
-            let fit = |i: &Id| { let p = s.p(*i); p.adult(&clock) && p.age(&clock) < 50.0 && p.body.plight() < 0.1 && p.body.gait() > 0.9 && !p.role.law() && !matches!(p.role, Role::Stock | Role::Ruler) && p.plight.is_none() && p.follows == 0 && !s.live.contains(i) && s.trek_of(*i).is_none() && !s.is_away(*i) };
+            let fit = |i: &Id| { let p = s.p(*i);p.age(&clock) < 50.0 && p.body.plight() < 0.1 && p.body.gait() > 0.9 && !p.role.law() && !matches!(p.role, Role::Stock | Role::Ruler) && p.plight.is_none() && p.follows == 0 && !s.live.contains(i) && s.trek_of(*i).is_none() && !s.is_away(*i) };
             let who: Vec<Id> = s.towns[home].folk.iter().copied().filter(fit).take(6).collect();
             if who.len() < 6 {
                 return None;
@@ -2187,7 +2185,7 @@ mod tests {
         let (home, k) = near.iter().find_map(|t| band(&mut s, *t, to).map(|k| (*t as u16, k))).expect("nobody else will go");
         let (id, who, m) = (s.treks[k].id, s.treks[k].who.clone(), s.middle(to));
         // (one of the watch sits tied up in somebody's cellar)
-        let some = |s: &Society, n: usize| { let c = s.clock; s.towns[to as usize].folk.iter().copied().filter(|i| { let p = s.p(*i); p.adult(&c) && p.age(&c) < 60.0 && p.body.plight() < 0.1 && p.body.gait() > 0.9 && p.plight.is_none() && p.follows == 0 && !matches!(p.role, Role::Stock | Role::Ruler) && s.trek_of(*i).is_none() && !s.is_away(*i) }).nth(n).expect("somebody") };
+        let some = |s: &Society, n: usize| { let c = s.clock; s.towns[to as usize].folk.iter().copied().filter(|i| { let p = s.p(*i);p.age(&c) < 60.0 && p.body.plight() < 0.1 && p.body.gait() > 0.9 && p.plight.is_none() && p.follows == 0 && !matches!(p.role, Role::Stock | Role::Ruler) && s.trek_of(*i).is_none() && !s.is_away(*i) }).nth(n).expect("somebody") };
         let held = some(&s, 0);
         let (role, cellar) = (s.p(held).role, [m[0] + 40.0, m[1] - 5.0, m[2]]);
         s.drop_errand(held);
@@ -2396,7 +2394,7 @@ mod tests {
         let mid = s.land.history.places[0].clone();
         let (cell, shown) = (0..4000)
             .map(|i| { let a = i as f32 * 0.61; let r = 6.0 + (i as f32).sqrt() * 1.3; ((mid.x >> 5) + (a.cos() * r) as i32, (mid.z >> 5) + (a.sin() * r) as i32) })
-            .filter(|c| on_map(*c) && s.land.map_at(c.0 * 32 + 16, c.1 * 32 + 16).is_none())
+            .filter(|c| s.land.map.holds(*c) && s.land.map_at(c.0 * 32 + 16, c.1 * 32 + 16).is_none())
             .find_map(|c| { let v = inside(&g.column(c.0, c.1), &|x, z| s.may_take(x, z)); (!v.is_empty()).then_some((c, v)) })
             .expect("hollow places with something in them");
         let ti = (0..s.towns.len()).find(|t| s.towns[*t].folk.len() > 60 && s.land.towns[*t].culture < HUSK).expect("a town");

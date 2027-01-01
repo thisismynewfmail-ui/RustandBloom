@@ -333,7 +333,7 @@ impl Society {
         let season = self.clock.season();
         for q in &mut rooms {
             let mid = ((q.lo.0 + q.hi.0) / 2, (q.lo.2 + q.hi.2) / 2);
-            let near = self.land.history.living().filter(|s| s.kind != Size::Works && !self.towns[s.id as usize].folk.is_empty()).min_by_key(|s| (s.x - mid.0).pow(2) + (s.z - mid.1).pow(2)).map(|s| (s.id, ((s.x - mid.0) as f32).hypot((s.z - mid.1) as f32)));
+            let near = self.land.history.living().filter(|s| !s.kind.theirs() && !self.towns[s.id as usize].folk.is_empty()).min_by_key(|s| (s.x - mid.0).pow(2) + (s.z - mid.1).pow(2)).map(|s| (s.id, ((s.x - mid.0) as f32).hypot((s.z - mid.1) as f32)));
             let Some((town, far)) = near else { continue };
             let reach = self.land.towns[town as usize].radius + 90.0;
             // ---- hands
@@ -473,7 +473,7 @@ mod tests {
         assert!(s.reckon(oven).expect("said so").contains("bakery"));
         assert_eq!(s.reckon(oven), None, "and only once");
         // a hand, a night, and money in the till
-        let who = s.soc.towns[town as usize].folk.iter().copied().find(|i| !s.soc.p(*i).made() && s.soc.p(*i).adult(&s.soc.clock) && s.soc.p(*i).role != Role::Stock).expect("somebody");
+        let who = s.soc.towns[town as usize].folk.iter().copied().find(|i| !s.soc.p(*i).made() && s.soc.p(*i).role != Role::Stock).expect("somebody");
         assert_eq!(s.soc.want_hand().map(|w| w.2), Some(Role::Baker));
         assert!(s.soc.take_hand(who).expect("hired").contains("bakery"));
         assert!(s.soc.want_hand().is_none() && s.soc.p(who).plan[0].at.is_some());

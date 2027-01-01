@@ -53,6 +53,7 @@ signs! {
     Blind 0.3 "there is no window, and no light";
     Bound 2.7 "they are tied";
     Chained 3.0 "there is iron round their neck, and somebody has the other end";
+    Gripped 3.4 "something has hold of them that does not get tired";
     Taken 1.0 "they did not come here by themselves";
     Strange 0.4 "they have never seen this place before";
     Alike 0.9 "everybody here has been dressed the same";
@@ -333,6 +334,7 @@ impl Stage {
         }
         add(Sign::Bound, matches!(a.bound, Bound::Cuffed | Bound::Tied | Bound::Hung) as u8 as f32);
         add(Sign::Chained, (a.bound == Bound::Led) as u8 as f32);
+        add(Sign::Gripped, (a.bound == Bound::Fast) as u8 as f32);
         add(Sign::Taken, q.is_some_and(|q| q.taken) as u8 as f32);
         add(Sign::Strange, 1.0 - s.known);
         // these mean little by themselves, and a good deal in a locked room
@@ -422,8 +424,12 @@ impl Stage {
         // (on a chain in a meadow nobody asks where the door has gone)
         let led = self.leash(a.id).map(|l| l.bearing).filter(|_| a.scene.free && stage > 2);
         let t = if let Some(b) = led { Topic::Collared(b) } else if a.scene.free { Topic::Tethered(stage) } else { Topic::Held(stage) };
-        self.utter_at(a, if led.is_some() { PLAYER } else { 0 }, &t, [0.3, 0.5, 0.9][(stage as usize - 1).min(2)]);
-        if stage == 1 {
+        // (whoever something has hold of has words of their own for that, and nowhere to look round to: `fast`)
+        let fast = a.bound == Bound::Fast;
+        if !fast {
+            self.utter_at(a, if led.is_some() { PLAYER } else { 0 }, &t, [0.3, 0.5, 0.9][(stage as usize - 1).min(2)]);
+        }
+        if stage == 1 && !fast {
             a.play(Act::LookAround, 2.6);
         }
         if stage == 2 {
@@ -534,7 +540,6 @@ impl Stage {
         let Some(q) = p.plight.as_deref() else { return Ploy::None };
         let s = &a.scene;
         let has = |w: &str| p.has_tag(w) as u8 as f32;
-        let grown = p.adult(&self.soc.clock);
         let brave = 0.35 * t.aggro + 0.2 * t.self_control - 0.35 * t.neuro + 0.3 * has("brave") + p.muscle - 0.5;
         let (fear, anger, sad) = ((a.heat.fear + p.mood.fear * 0.5).min(1.0), (a.heat.anger + p.mood.anger * 0.5).min(1.0), p.mood.sadness.max(p.mood.grief));
         let hands = !matches!(a.bound, Bound::Cuffed | Bound::Hung) && p.body.arms().iter().any(|h| *h > 0.4);
@@ -580,7 +585,7 @@ impl Stage {
             let captor = if q.by == s.watcher { 1.0 } else { 0.7 };
             v.push((Ploy::Plead(s.watcher), (0.6 + 0.9 * fear + 0.2 * t.agree - 0.5 * brave.max(0.0)) * quiet * captor));
             let d = self.shade(s.watcher).map_or(99.0, |w| (w.pos - a.pos).length());
-            if grown && s.free && d < 5.0 && a.bound != Bound::Hung {
+            if s.free && d < 5.0 && a.bound != Bound::Hung {
                 v.push((Ploy::Rush(s.watcher), (brave + anger - 0.35).max(0.0) * 2.2));
             }
         }
@@ -960,7 +965,8 @@ impl Stage {
         if !held && bound == Bound::Free {
             return (Vec3::ZERO, true);
         }
-        let d = b.pos - a.pos;
+        // (whoever hangs in the air over something is got at from below)
+        let d = if bound == Bound::Fast { let d = b.pos - a.pos; Vec3::new(d.x, d.y.signum() * (d.y.abs() - 2.4).max(0.0), d.z) } else { b.pos - a.pos };
         let store = self.store.clone();
         if d.length() < 1.6 && space::sight(&mut Reader::new(&store), a.eye(), b.eye) > 0.4 {
             a.halt();
@@ -1049,6 +1055,7 @@ impl Stage {
     pub fn unbind(&mut self, who: Id, _by: Id) {
         self.ropes.iter().filter(|r| r.ends.iter().any(|e| matches!(e, super::ropes::End::Body(i, _) if *i == who))).map(|r| r.id).collect::<Vec<_>>().into_iter().for_each(|r| self.untie(r));
         self.unleash(who, false);
+        if self.soc.p(who).fast.is_some() { self.comes_down(who) }
         if let Some(l) = self.get_mut(who) {
             l.bound = Bound::Free;
             l.scene.due = 0.0;
@@ -1138,7 +1145,7 @@ mod tests {
     fn boxed(wall: State, r: i32, roof: bool, seed: u64) -> (Stage, Id) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && !p.role.law() && p.role != Role::Stock }).nth(seed as usize * 3).expect("somebody");
+        let id = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.body.gait() > 0.9 && !p.role.law() && p.role != Role::Stock }).nth(seed as usize * 3).expect("somebody");
         for y in 64..68 {
             for x in -r..=r {
                 for z in -r..=r {
@@ -1276,7 +1283,7 @@ mod tests {
         let (mut st, id) = boxed(STONE, 3, true, 3);
         let c = st.soc.clock;
         let mut r = crate::rng::Rng::new(5);
-        let mates: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.adult(&c) && p.tie(id).is_none() }).take(3).collect();
+        let mates: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.tie(id).is_none() }).take(3).collect();
         let d = crate::body::wardrobe::def("paperstock").expect("the smock");
         for (k, i) in mates.iter().chain([&id]).enumerate() {
             let p = st.soc.p_mut(*i);
@@ -1313,7 +1320,7 @@ mod tests {
         for seed in 0..4 {
             let (mut st, id) = boxed(STONE, 2, true, seed); // (out of a wooden box they are out by themselves, through the first hole they have made, before anybody has got there)
             let c = st.soc.clock;
-            let who = (20..9000).find(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && p.role != Role::Stock }).expect("a passer-by");
+            let who = (20..9000).find(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.body.gait() > 0.9 && p.role != Role::Stock }).expect("a passer-by");
             st.live.push(Some(Box::new(Live::new(who, Vec3::new(12.5, 64.0, 5.5), 1.0, 1.7, 4))));
             st.at.insert(who, 1);
             st.soc.live.insert(who);

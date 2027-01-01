@@ -239,7 +239,7 @@ fn it_is_theirs_again_when_they_are_fetched() {
         let mut no = 0;
         let things = vec![Stack::new(goods(crate::world::props::p::LOCKET), 1), Stack::new(COMPASS, 1), Stack::new(HAMMER, 1), Stack::new(ROPE_COIL, 1), Stack { text: Some("Come home.".into()), ..Stack::new(PAPER_SHEET, 1) }, Stack::new(OIL, 1)];
         let id = somebody(&mut s, l, Class::Nandroid, things, None, 14.0, &mut no);
-        let by = s.mortals(l.0 as usize).find(|i| *i > PLAYER && !s.p(*i).made() && s.p(*i).adult(&s.clock)).expect("somebody grown");
+        let by = s.mortals(l.0 as usize).find(|i| *i > PLAYER && !s.p(*i).made()).expect("somebody grown");
         s.p_mut(by).coins = 900.0;
         comes_in(&mut s, l, id, by);
         until(&mut s, l, 6.0, "they hang there, with nothing", |s| behind_the_last(s, l, id));

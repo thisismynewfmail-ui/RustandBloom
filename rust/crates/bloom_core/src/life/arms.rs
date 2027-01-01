@@ -517,7 +517,7 @@ fn one_of(kinds: &[(Class, f32)], culture: u8, rough: f32, good: u8, d: &mut Dic
 /// time it is asked, and nobody's dice are touched. Under eighteen it is always nothing.
 pub fn kit(p: &Person, clock: &Clock) -> Vec<Stack> {
     let mut out = vec![];
-    if !p.adult(clock) || p.role == Role::Stock {
+    if p.role == Role::Stock {
         return out;
     }
     let mut d = Dice::new(hash(p.genome.dev, &[0x4152_4D53, p.role as i64]));
@@ -613,9 +613,6 @@ pub fn rough_worth(p: &Piece) -> f32 {
 /// How much somebody would like to have a weapon that is lying there, or hanging there, for nothing: 0 leave it
 /// .. 1 already in their hands.
 pub fn worth_taking(p: &mut Person, s: &Stack, clock: &Clock, danger: f32) -> f32 {
-    if !p.adult(clock) {
-        return 0.0;
-    }
     let (Some(w), Some(a)) = (s.facts(), s.arm()) else { return 0.0 };
     let now = clock.t;
     let liking = p.fancy(&w, now);
@@ -688,7 +685,7 @@ mod tests {
         assert!(p.fancy(&f, clock.t + 20.0) < 0.0);
     }
 
-    /// Soldiers have something, most people nothing, children never.
+    /// Soldiers have something, most people nothing, and a child soldier has one too.
     #[test]
     fn not_everybody_is_armed() {
         let mut n = [0; 3];
@@ -703,7 +700,7 @@ mod tests {
             p.born = c.t - 14.0 * 48.0 * DAY;
             n[2] += !kit(&p, &c).is_empty() as i32;
         }
-        assert!(n[0] > 285 && n[1] < 25 && n[2] == 0, "{n:?}");
+        assert!(n[0] > 285 && n[1] < 25 && n[2] > 285, "{n:?}");
     }
 
     /// A people carries mostly what is made at home.
@@ -730,7 +727,7 @@ mod tests {
         let (mut gain, mut n) = ([0.0f32; 2], 0);
         for seed in 0..220u64 {
             let (mut p, clock) = someone(METRO, Role::Clerk, seed + 40);
-            folk::clothe(&mut p, METRO, &clock, 0.6, &mut Rng::new(seed));
+            folk::clothe(&mut p, METRO, 0.6, &mut Rng::new(seed));
             let cloth: Vec<Piece> = (0..8).map(|k| Piece::of_number(Class::Revolver, Maker::Cinderlock, 2, seed * 8 + k)).collect();
             let all = cloth.iter().map(|q| becomes(&p.wear, q)).sum::<f32>() / 8.0;
             let most = cloth.iter().map(|q| becomes(&p.wear, q)).fold(-9.0f32, f32::max) - all;
@@ -768,7 +765,7 @@ mod tests {
                 for seed in 0..80u64 {
                     let (mut p, clock) = someone(c, Role::Clerk, seed + 7);
                     let mut r = Rng::new(seed);
-                    folk::clothe(&mut p, c, &clock, 0.5, &mut r);
+                    folk::clothe(&mut p, c, 0.5, &mut r);
                     p.tags = folk::persona(&p.pheno().temper, &mut r);
                     for k in 0..6 {
                         let kinds = m.makes();

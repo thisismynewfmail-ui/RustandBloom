@@ -209,7 +209,7 @@ impl Society {
     /// Whoever has the say: the mayor or the ruler, or failing that whoever is most looked up to.
     pub fn head_of(&self, ti: usize) -> Id {
         let clock = self.clock;
-        self.mortals(ti).find(|i| matches!(self.p(*i).role, Role::Ruler | Role::Mayor)).or_else(|| self.mortals(ti).filter(|i| self.p(*i).adult(&clock)).max_by(|a, b| { let s = |i: Id| { let p = self.p(i); p.skill(Skill::Talk) * 3.0 + p.coins.max(1.0).ln() * 0.3 + p.age(&clock) * 0.01 }; s(*a).total_cmp(&s(*b)) })).unwrap_or(0)
+        self.mortals(ti).find(|i| matches!(self.p(*i).role, Role::Ruler | Role::Mayor)).or_else(|| self.mortals(ti).max_by(|a, b| { let s = |i: Id| { let p = self.p(i); p.skill(Skill::Talk) * 3.0 + p.coins.max(1.0).ln() * 0.3 + p.age(&clock) * 0.01 }; s(*a).total_cmp(&s(*b)) })).unwrap_or(0)
     }
 
     /// Everything the place could do with, most wanted first.
@@ -239,10 +239,9 @@ impl Society {
                 Some(h) if arch::kin(t.lots[h.lot as usize].order.arch) != CAMP => *taken.entry(h.lot).or_insert(0) += 1,
                 _ => roofless += 1.0,
             }
-            let grown = p.adult(&clock);
-            idle += (grown && p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Beggar | Role::Wanderer) && p.age(&clock) < 64.0) as u8 as f32;
+            idle += (p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Beggar | Role::Wanderer) && p.age(&clock) < 64.0) as u8 as f32;
             spirit += (0.6 - p.need.purpose).max(0.0);
-            young += (!grown) as u8 as f32;
+            young += (p.age(&clock) < 18.0) as u8 as f32;
         }
         // three to a bed is as good as nowhere to sleep
         let crowded: f32 = taken.iter().map(|(l, k)| k.saturating_sub(t.lots.get(*l as usize).map_or(0, |l| l.beds_for_locals().max(1))) as f32).sum();
@@ -351,7 +350,7 @@ impl Society {
         let t = self.land.towns[ti].clone();
         let c = t.culture;
         // somebody without a bed, with the household they would bring; the better off first, for they are paying
-        let wait: Vec<Id> = self.mortals(ti).filter(|i| { let p = self.p(*i); p.adult(&clock) && p.home.is_none() }).collect();
+        let wait: Vec<Id> = self.mortals(ti).filter(|i| { let p = self.p(*i);p.home.is_none() }).collect();
         let head = wait.iter().copied().max_by(|a, b| self.p(*a).coins.total_cmp(&self.p(*b).coins));
         let class = head.map_or(t.wealth, |h| self.p(h).class() as f32);
         let mut n = wait.len();
@@ -725,7 +724,7 @@ impl Society {
         let who = folk
             .iter()
             .copied()
-            .filter(|i| { let p = self.p(*i); p.adult(&clock) && p.age(&clock) < 60.0 && p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Beggar | Role::Wanderer) && p.body.gait() > 0.7 })
+            .filter(|i| { let p = self.p(*i);p.age(&clock) < 60.0 && p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Beggar | Role::Wanderer) && p.body.gait() > 0.7 })
             .max_by(|a, b| self.handy(*a).total_cmp(&self.handy(*b)));
         if let Some(i) = who.filter(|i| self.handy(*i) > 0.25) {
             self.p_mut(i).role = Role::Builder;
@@ -735,9 +734,6 @@ impl Society {
     /// How much somebody is one to pick up a hammer: their trade, their hands, what people say of them.
     pub fn handy(&self, id: Id) -> f32 {
         let p = self.p(id);
-        if !p.adult(&self.clock) {
-            return 0.0;
-        }
         let ph = p.nature();
         let t = &ph.temper;
         let trade: f32 = match p.role {
@@ -929,7 +925,7 @@ impl Society {
         }
         let Some((_, i, tier, price)) = best else { return };
         let l = &t.lots[i as usize];
-        let mut order = Order { tier, seed: self.rng.next_u64(), wear: 0, w: l.stand.w, d: l.stand.d, fit: None, ..l.order };
+        let mut order = Order { tier, seed: self.rng.next_u64(), wear: 0, w: l.stand.w, d: l.stand.d, fit: None, form: 0, face: 0, high: 0, ..l.order };
         if let Some(f) = l.order.fit {
             // what began in somebody's front room gets a house of its own, if there is ground enough, or else a better front room
             let own = Order { arch: l.order.works_as(), ..order };
@@ -1289,7 +1285,7 @@ mod tests {
         let lots = s.land.towns[ti].lots.len();
         // more people come than there are beds for, and there is a little money
         let cap = s.land.towns.iter().position(|t| t.kind == Size::Capital && t.culture == HEARTH).expect("a capital");
-        let mut more: Vec<Id> = s.towns[cap].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).adult(&s.clock) && s.p(*i).role != Role::Ruler).collect();
+        let mut more: Vec<Id> = s.towns[cap].folk.iter().copied().filter(|i| !s.p(*i).made() &&s.p(*i).role != Role::Ruler).collect();
         let mut out: Vec<Id> = vec![];
         while out.iter().filter(|i| s.p(**i).home.is_none()).count() < 5 {
             let five = more.split_off(more.len().saturating_sub(5));
@@ -1357,7 +1353,7 @@ mod tests {
         assert!(s.land.towns[ti].lots.len() >= lots);
         if ARCHES[s.drawn(l) as usize].cat == Cat::Home {
             // (also if it stands where another one stood that nobody lived in)
-            assert!(s.towns[ti].folk.iter().any(|i| s.p(*i).home.is_some_and(|h| (h.town, h.lot) == l)), "and nobody moved in, where {:?} was before: {} beds in {}, {} without a bed, {} grown with money, {:?}", site.old, s.land.towns[ti].lots[l.1 as usize].spots.iter().filter(|q| matches!(q.what, SpotKind::Bed(_))).count(), ARCHES[s.arch(l) as usize].name, s.towns[ti].folk.iter().filter(|i| s.p(**i).home.is_none()).count(), s.towns[ti].folk.iter().filter(|i| s.p(**i).adult(&s.clock) && s.p(**i).coins > 4.0).count(), s.fresh);
+            assert!(s.towns[ti].folk.iter().any(|i| s.p(*i).home.is_some_and(|h| (h.town, h.lot) == l)), "and nobody moved in, where {:?} was before: {} beds in {}, {} without a bed, {} grown with money, {:?}", site.old, s.land.towns[ti].lots[l.1 as usize].spots.iter().filter(|q| matches!(q.what, SpotKind::Bed(_))).count(), ARCHES[s.arch(l) as usize].name, s.towns[ti].folk.iter().filter(|i| s.p(**i).home.is_none()).count(), s.towns[ti].folk.iter().filter(|i|s.p(**i).coins > 4.0).count(), s.fresh);
         } else {
             assert!(s.lots.get(&l).is_some());
         }
@@ -1379,7 +1375,7 @@ mod tests {
         s.buy_home(PLAYER, (town, lot)).expect("it was for sale");
         assert_eq!(s.openings(ti).0, before - room, "nobody comes here for the beds in it");
         // a friend who would like to be near, and whoever the player is married to: neither has anywhere to sleep
-        let v: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i| s.p(*i).adult(&clock) && s.p(*i).partner == 0 && s.p(*i).role != Role::Ruler).take(2).collect();
+        let v: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i|s.p(*i).partner == 0 && s.p(*i).role != Role::Ruler).take(2).collect();
         let (friend, mate) = (v[0], v[1]);
         for i in [friend, mate] {
             let p = s.p_mut(i);
@@ -1392,7 +1388,7 @@ mod tests {
         assert_eq!(s.dwellers((town, lot)), [mate], "one of them is at home there, and the other is not");
         // nor is a family that comes from somewhere else
         let other = (0..s.towns.len()).find(|t| *t != ti && s.land.towns[*t].culture < HUSK && s.towns[*t].folk.len() > 20).expect("another place");
-        let few: Vec<Id> = s.towns[other].folk.iter().copied().filter(|i| s.p(*i).adult(&clock) && s.p(*i).role != Role::Ruler).take(3).collect();
+        let few: Vec<Id> = s.towns[other].folk.iter().copied().filter(|i|s.p(*i).role != Role::Ruler).take(3).collect();
         s.remove_to(&few, town, "of a test");
         assert!(few.iter().all(|i| s.p(*i).town == town) && s.dwellers((town, lot)) == [mate]);
     }

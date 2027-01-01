@@ -136,6 +136,7 @@ pub fn sewn(d: &Def) -> Sewn {
         "vest" => Sewn { neck: N::Collar, waistcoat: true, tie: true, buttons: true, cuffs: true, ..b },
         "uniform" => Sewn { neck: N::Stand, buttons: true, badge: true, tied: T::Belt, cuffs: true, ..b },
         "paperstock" => Sewn { kind: K::Dress, neck: N::Crew, tag: true, loose: true, fall: F::Straight, ..b },
+        "nestshift" => Sewn { kind: K::Dress, neck: N::High, tag: true, loose: true, fall: F::Regular, ..b },
         "nightshirt" => Sewn { kind: K::Dress, neck: N::Collar, buttons: true, loose: true, fall: F::Regular, ..b },
         "nightgown" => Sewn { kind: K::Dress, neck: N::Ruffle, bow: true, sleeve: L::Puff, loose: true, fall: F::Loose, ..b },
         "towelwrap" => Sewn { kind: K::Wrap, neck: N::Strap, fall: F::Straight, ..b },
@@ -240,7 +241,7 @@ pub fn trims(c: Custom, d: &Def, seed: u32) -> Vec<Trim> {
     let long = d.cut.skirt > 9.0;
     let mut may = |t: Trim, p: f32, k: u32| if roll(k) < p && !out.contains(&t) { out.push(t) };
     match (d.slot, c) {
-        _ if matches!(d.id, "paperstock" | "towelwrap" | "nightshirt" | "nightgown" | "nanuniform" | "librarygown" | "wardgown" | "backplate" | "uniform" | "chefcoat" | "scrubs" | "labcoat" | "mourningcoat") => {}
+        _ if matches!(d.id, "paperstock" | "nestshift" | "towelwrap" | "nightshirt" | "nightgown" | "nanuniform" | "librarygown" | "wardgown" | "backplate" | "uniform" | "chefcoat" | "scrubs" | "labcoat" | "mourningcoat") => {}
         (Slot::OuterTop, Custom::Hearth) => { may(X::Stitch, 0.42, 1); may(X::Nails, 0.20, 2); if long || plain { may(X::Shawl, 0.10, 3); } }
         (Slot::OuterTop, Custom::Crown) => { if fine { may(X::Brocade, 0.42, 1); may(X::Clockheart, 0.14, 2); } }
         (Slot::OuterTop, Custom::Metro) => { if d.id == "hoodie" { may(X::Strings, 0.9, 1); } may(X::Bag, 0.24, 2); if plain { may(X::Choker, 0.16, 3); may(X::Stripes, 0.16, 4); } }

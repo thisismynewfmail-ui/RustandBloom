@@ -72,6 +72,8 @@ struct Floor<'a> {
     bare: Vec<(&'static str, Rect, Vec<u8>)>,
     /// whatever else has to go, a bed stays if it can
     abed: bool,
+    /// what to brick a window up with, if there is no other wall for a stove (`Shell::mend`)
+    mend: Option<Id>,
 }
 
 /// A flat top that small things can stand on.
@@ -106,6 +108,9 @@ fn beds(c: &Canvas) -> usize {
 fn fit_out(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, abed: bool, r: &mut Rng) {
     let n = sh.storeys();
     let ways = wells(sh);
+    // the last storey there is for a bed: not the top of a turret, if somebody has put one on the house since
+    let roomy = |f: i32| (0..c.d).flat_map(|z| (0..c.w).map(move |x| (x, z))).filter(|(x, z)| sh.mask(f, *x, *z) && !sh.boundary(f, *x, *z)).count() >= 14;
+    let last = if sh.mend.is_some() { (0..n).rev().find(|f| roomy(*f)).unwrap_or(0) } else { n - 1 };
     for f in 0..n {
         let plan = if f == 0 || upper.is_empty() { ground } else { upper };
         let (y, top) = (sh.ys[f as usize] + 1, sh.ys[f as usize + 1]);
@@ -117,7 +122,7 @@ fn fit_out(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, abed: bool, r:
                 }
             }
         }
-        let mut fl = Floor { c, st: &sh.st, occ, y, top, unit: f as u16, tops: vec![], hung: vec![], used: vec![], dye: 0, bare: vec![], abed };
+        let mut fl = Floor { c, st: &sh.st, occ, y, top, unit: f as u16, tops: vec![], hung: vec![], used: vec![], dye: 0, bare: vec![], abed, mend: sh.mend };
         if f == 0 {
             for (x, z, d) in &sh.doors {
                 fl.keep_door(*x, *z, *d);
@@ -147,7 +152,7 @@ fn fit_out(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, abed: bool, r:
         fl.reach(sh, f, &here);
         // (on the top floor, which is the last chance there is; and what has to be got at may have cost the bed again)
         for go in 0..4 {
-            if !abed || f < n - 1 || beds(fl.c) > 0 {
+            if !abed || f != last || beds(fl.c) > 0 {
                 break;
             }
             fl.somewhere_to_sleep(&mut r.fork(&format!("bed {go}")));
@@ -170,7 +175,7 @@ pub fn fit(c: &mut Canvas, st: &Style, kind: &str, (x0, z0, x1, z1): (i32, i32, 
             }
         }
     }
-    let mut f = Floor { c, st, occ, y, top, unit: 0, tops: vec![], hung: vec![], used: vec![], dye: 0, bare: vec![], abed: false };
+    let mut f = Floor { c, st, occ, y, top, unit: 0, tops: vec![], hung: vec![], used: vec![], dye: 0, bare: vec![], abed: false, mend: None };
     // the feet of ladders and the insides of doorways stay clear
     let mut ways = vec![];
     for z in z0..=z1 {
@@ -968,6 +973,7 @@ impl Floor<'_> {
                         slots = self.slots(q, r, false);
                     }
                     if !slots.into_iter().any(|(x, z, d)| self.try_wall(what, it, x, z, d, q, r)) {
+                        if let (What::Station(b), 0) = (what, done) { self.before_a_window(b, q, r); }
                         break;
                     }
                     done += 1;
@@ -980,6 +986,25 @@ impl Floor<'_> {
                 no.push(k);
             }
         }
+    }
+    /// There was no wall for it but one with a window in it. Then there was a window in it.
+    fn before_a_window(&mut self, b: Id, q: Rect, r: &mut Rng) -> bool {
+        let Some(m) = self.mend else { return false };
+        for (x, z, d) in self.slots(q, r, false) {
+            let (dx, dz) = DIR[d];
+            if !matches!(self.at(x - dx, z - dz), FREE | LANE) {
+                continue;
+            }
+            for y in self.y..self.top {
+                let s = self.c.get(x + dx, y, z + dz);
+                if s != KEEP && s != AIR && matches!(fast()[id(s) as usize].kind, Kind::Glass) || s == AIR {
+                    self.c.put(x + dx, y, z + dz, m);
+                }
+            }
+            self.station(b, x, z, (d + 2) % 4, 0);
+            return true;
+        }
+        false
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2022,7 +2047,7 @@ mod tests {
             for culture in (0..9u8).filter(|c| builds(*c, arch)) {
                 for tier in [a.tier.0, a.tier.1] {
                     for (k, (w, d)) in [(0, 0), (a.w.0, a.d.0), (a.w.0, a.d.1)].into_iter().enumerate() {
-                        let o = Order { arch, culture, tier, seed: 7919 * k as u64 + arch as u64 + culture as u64, attached: [false, k == 2, false, k > 0], w, d, look: culture, wear: 0, fit: None };
+                        let o = Order { arch, culture, tier, seed: 7919 * k as u64 + arch as u64 + culture as u64, attached: [false, k == 2, false, k > 0], w, d, look: culture, wear: 0, fit: None, form: 0, face: 0, high: 0 };
                         let l = inspect(&o, Stand { x: 0, y: 64, z: 0, rot: 0, w: 1, d: 1 });
                         n += 1;
                         if l.beds_for_locals() == 0 {
@@ -2081,7 +2106,7 @@ mod tests {
                     let (mut seen, mut faces, mut odd) = (BTreeSet::new(), BTreeSet::new(), 0);
                     for a in (0..COUNT as u16).filter(|a| builds(c, *a) && *a != RUIN && !matches!(ARCHES[*a as usize].cat, Cat::Husk | Cat::Mega) && (ARCHES[*a as usize].tier.0..=ARCHES[*a as usize].tier.1).contains(&t)) {
                         for seed in 0..2 {
-                            for q in build(&Order { arch: a, culture: c, tier: t, seed: 77 + seed * 31 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }).c.props {
+                            for q in build(&Order { arch: a, culture: c, tier: t, seed: 77 + seed * 31 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }).c.props {
                                 seen.insert(q.kind);
                                 faces.insert(look(q.kind, q.culture, q.tier, q.seed));
                                 odd += props::DEFS[q.kind as usize].tags.contains(&"odd") as usize;

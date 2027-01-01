@@ -4,12 +4,15 @@ extends Node
 
 ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
 const EDITION := "bloom-bridge-acd77677"
+const EDITION := "bloom-bridge-558a8de9"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
 	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "eyes": "res://scripts/ui/eyes.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
 	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "another": "res://scripts/ui/another.gd",
 	"works_desk": "res://scripts/ui/works_desk.gd", "works_intake": "res://scripts/ui/works_intake.gd", "works_store": "res://scripts/ui/works_store.gd", "works_tally": "res://scripts/ui/works_tally.gd",
+	"stand": "res://scripts/ui/stand.gd",
+	"nest_desk": "res://scripts/ui/nest_desk.gd",
 }
 
 var world: BloomWorld
@@ -68,6 +71,9 @@ func _ready() -> void:
 	ears = Sounds.new()
 	ears.game = self
 	add_child(ears)
+	var under: Node3D = preload("res://scripts/nest_noise.gd").new()
+	under.game = self
+	add_child(under)
 	if args.has("knobs"):
 		# numbers of the light that are turned while one plays (`knobs.gd`)
 		var n: Node = load("res://scripts/knobs.gd").new()
@@ -75,6 +81,11 @@ func _ready() -> void:
 		n.path = String(args["knobs"])
 		add_child(n)
 	add_child(preload("res://scripts/pad.gd").new(self))
+	if args.has("by"):
+		# (somebody else's hands: a script of whoever works on the game, from anywhere on the disk, that does in it what it likes. `by=/abs/mine.gd`, a Node with a `game`)
+		var n: Node = load(String(args["by"])).new()
+		n.game = self
+		add_child(n)
 	if args.has("title") and args.has("drill"):
 		# (from the front door: `drill.gd` presses the keys)
 		open("title")
@@ -645,7 +656,7 @@ func creative(on: bool) -> void:
 	hud.me["creative"] = on
 	sound("open" if on else "close", 0.7)
 	if on:
-		hud.toast("Creative mode: your needs and health stay full, and your bag (%s) has everything there is in it. Look at someone and press %s to catch them in a capsule; %s again sets them down. Press %s twice to fly." % [Prefs.hint("bag"), Prefs.hint("capsule"), Prefs.hint("capsule"), Prefs.hint("jump")])
+		hud.toast("Creative mode: nothing from elsewhere knows that you are there, your needs and health stay full, and your bag (%s) has everything there is in it. Look at someone and press %s to catch them in a capsule; %s again sets them down. Press %s twice to fly." % [Prefs.hint("bag"), Prefs.hint("capsule"), Prefs.hint("capsule"), Prefs.hint("jump")])
 	else:
 		var n: int = hud.me.get("kept", 0)
 		hud.toast("Survival mode: you are flesh and blood again.%s" % (" Whoever is in a capsule stays there until you come back to creative mode." if n > 0 else ""), "word", "pain")
@@ -707,6 +718,10 @@ func outcome(d: Dictionary) -> void:
 		open("works", {"lot": d["works"], "page": d.get("at", 0)})
 	elif d.has("showroom"):
 		open("showroom", {"lot": d["showroom"]})
+	elif d.has("stand"):
+		open("stand", {"prop": d["stand"]})
+	elif d.has("nest"):
+		open("nest_desk", {"nest": d["nest"], "at": d["at"]})
 
 
 func sound(n: String, v := 1.0) -> void:

@@ -20,6 +20,8 @@ use std::collections::VecDeque;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Go { to: Vec3, ok: f32, pace: Pace },
+    /// take somebody by the hand, and along (`nest::tells`)
+    Take { who: Id },
     /// come up to someone and stop at a civil distance
     Near { who: Id, gap: f32, pace: Pace },
     Face(Vec3),
@@ -139,7 +141,7 @@ impl Pace {
 
 /// How the time is spent once there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk, /** in front of the house, glass in hand */ Outside, /** one small job after another (`chores`) */ Tend, /** with a lead in one's side */ Charge }
+pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk, /** in front of the house, glass in hand */ Outside, /** one small job after another (`chores`) */ Tend, /** with a lead in one's side */ Charge, /** whatever one of those who live in a nest is about (`nest::duty`) */ Duty }
 
 /// Whatever has hold of someone's attention.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -172,7 +174,7 @@ pub struct Felt {
     pub kind: Feel,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Feel { Bump, Pat, Grab, Blow, Current, Heat, /** somebody who stays pressed up against them (`touch`) */ Rub }
+pub enum Feel { Bump, Pat, Grab, Blow, Current, Heat, /** somebody who stays pressed up against them (`touch`) */ Rub, /** something on their skin that moves, and is no hand (`nest`) */ Crawl }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
@@ -414,11 +416,13 @@ pub struct Live {
     pub spark: super::spark::Jolt,
     /// and what the sight of one of those does to whoever was born (`beheld`)
     pub eyes: super::beheld::Eyes,
+    /// something has hold of them that is stronger than they are, and what they make of it (`fast`)
+    pub fast: Option<Box<super::fast::Fast>>,
 }
 
 /// How someone is held.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Bound { #[default] Free, Cuffed, Tied, Hung, /** on a collar and chain */ Led }
+pub enum Bound { #[default] Free, Cuffed, Tied, Hung, /** on a collar and chain */ Led, /** by a thing that does not get tired (`fast`) */ Fast }
 
 /// How high somebody's eyes are, whatever they are doing: shares of how tall they stand. Over whatever they are on: their feet, a seat, the floor, their knees, bent double, all fours. And how far under them the neck is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -575,6 +579,7 @@ impl Live {
             tend: Default::default(),
             spark: Default::default(),
             eyes: Default::default(),
+            fast: None,
         }
     }
     /// How much lower they stand than that says where they are.

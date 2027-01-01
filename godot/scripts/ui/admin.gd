@@ -18,6 +18,7 @@ const TOOLS := [
 	["items", "box", "Furniture and things", "Things", "Press where it should stand. R turns it."],
 	["arms", "pistol", "Weapons", "Weapons", "Press the ground to lay it there, or somebody to choose them."],
 	["droids", "droid", "Androids", "Androids", "Press the ground to set one down, or somebody to choose them."],
+	["cuckoos", "cuckoo", "Cuckoos and nests", "Cuckoos", "Press the ground to set one of them down, or somebody to choose them."],
 	["erase", "bin", "Take away", "", "Press what should go."],
 ]
 const FOLK := ["Hearth", "Crown", "Metro", "Kuro", "Grau", "Yuki", "Deep", "Salt", "Ossu"]
@@ -53,7 +54,7 @@ const EVENTS := [
 	["Everybody is afraid", "uneasy", "fear"], ["Everybody goes hungry", "food", "hunger"], ["Everybody has what they need", "comfort", "plenty"],
 ]
 ## Tools with which whoever is chosen stays on the page.
-const WITH_THEM := ["look", "hand", "pose", "rope", "people", "droids"]
+const WITH_THEM := ["look", "hand", "pose", "rope", "people", "droids", "cuckoos"]
 const BAR := 118.0  # how far down the toolbar reaches
 const LEFT := 86.0  # and how far in the tools
 
@@ -104,6 +105,7 @@ var mind := {}  # how it stands with whoever is chosen and the language model (`
 var _stock := false  # are their things and one's own on the page, just now?
 var bench := ArmsBench.new()  # the tool for weapons
 var droids := DroidBench.new()  # and the one for those who were made
+var brood := CuckooBench.new()  # and the one for those who came from somewhere else
 
 var _ghost := MeshInstance3D.new()
 var _from = null
@@ -145,6 +147,7 @@ func begin(o: Dictionary) -> void:
 	tool = o.get("tool", tool)
 	bench.begin(self)
 	droids.begin(self)
+	brood.begin(self)
 	if o.get("id", 0) > 0:
 		_choose(o["id"])
 	_run(run)
@@ -278,7 +281,7 @@ func _show_ghost() -> void:
 			_ghost.visible = true
 			_ghost.scale = (hi - lo) + Vector3.ONE * 0.02
 			_ghost.global_position = (lo + hi) * 0.5
-		"people", "items", "beasts", "arms", "droids":
+		"people", "items", "beasts", "arms", "droids", "cuckoos":
 			_ghost.visible = true
 			_ghost.scale = {"people": Vector3(0.5, 1.7, 0.5), "arms": Vector3(0.9, 0.12, 0.9), "droids": Vector3(0.6, 1.65, 0.6)}.get(tool, Vector3(0.4, 0.4, 0.4))
 			_ghost.global_position = p + Vector3(0, _ghost.scale.y * 0.5, 0)
@@ -392,6 +395,11 @@ func _press() -> void:
 				_choose(_aim["id"])
 			else:
 				droids.set_down(world.settle(_point()))
+		"cuckoos":
+			if kind == "person":
+				_choose(_aim["id"])
+			else:
+				brood.set_down(world.settle(_point()))
 		"erase":
 			world.erase()
 
@@ -778,7 +786,7 @@ func _cultures(at: Vector2, w: float) -> float:
 func _panel(r: Rect2) -> void:
 	if tool in ["look", "hand", "erase"]:
 		return
-	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 640.0, "blocks": 640.0, "items": 640.0, "arms": 560.0, "droids": 640.0, "sky": 396.0}[tool]
+	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 640.0, "blocks": 640.0, "items": 640.0, "arms": 560.0, "droids": 640.0, "cuckoos": 640.0, "sky": 396.0}[tool]
 	r.size.y = minf(h, size.y - r.position.y - 124.0)
 	_side = r.end.x
 	var name := "Weather"
@@ -875,6 +883,8 @@ func _panel(r: Rect2) -> void:
 			bench.paint(q)
 		"droids":
 			droids.paint(q)
+		"cuckoos":
+			brood.paint(q)
 		"sky":
 			var k := 0
 			for n: Array in [["cloud", "cloudy", "Cloud", 0.0, 1.2, "%.2f"], ["rain", "rain", "Rain", 0.0, 1.0, "%.2f"], ["wind", "windy", "Wind", 0.0, 26.0, "%.0f m/s"], ["temp", "warmth", "Warmth", -20.0, 38.0, "%.0f°C"], ["fog", "foggy", "Fog", 0.0, 1.0, "%.2f"], ["snow", "snowing", "Snow", 0.0, 1.0, "%.2f"]]:
@@ -952,7 +962,10 @@ func _inspect(r: Rect2) -> void:
 	button("look", Rect2(x + 194, y, w - 194, 32), "Look into them", func(): var i := chosen; game.open("person", {"id": i, "above": true}), {"emblem": "lens", "size": 15})
 	y += 38
 	var posed: bool = world.is_posed(chosen)
-	button("wake", Rect2(x, y, w, 32), "Give them back their mind" if posed else "They are themselves", func(): world.waken(chosen), {"icon": "mind", "off": not posed, "tone": "amber", "size": 15})
+	var half_ := (w - 6.0) * 0.5
+	button("wake", Rect2(x, y, half_, 32), "Give them back their mind" if posed else "They are themselves", func(): world.waken(chosen), {"icon": "mind", "off": not posed, "tone": "amber", "size": 14})
+	# (whoever they have no use for they do not fetch, and it says why)
+	brood.fetching(Rect2(x + half_ + 6.0, y, half_, 32))
 	y += 38
 	# side by side: what may happen to this one
 	var fate: Dictionary = who["fate"]

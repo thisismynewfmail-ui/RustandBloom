@@ -31,7 +31,8 @@ use crate::nn::Mlp;
 use crate::rng::hash_str;
 use crate::time::Clock;
 use crate::world::chunk::{Column, Sec, Store, SECTIONS};
-use crate::world::map::{Map, MAP};
+use crate::world::genesis::Genesis;
+use crate::world::map::Map;
 use crate::world::props::Prop;
 use crate::world::weather::Weather;
 use glam::Vec3;
@@ -43,8 +44,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Which ground a world stands on, for `Map::of`. A world keeps the one it was begun on for ever, so a
-/// card may well be written with an older number than this.
-pub const VERSION: u32 = 2;
+/// card may well be written with an older number than this. From 3 on what it was made with is on the card.
+pub const VERSION: u32 = 3;
 
 /// The label on the spine.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -57,6 +58,15 @@ pub struct Card {
     pub people: usize,
     #[serde(default)]
     pub lore: bool,
+    /// what was settled before it was made; nothing for a world from before there was a choice
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genesis: Option<Genesis>,
+}
+impl Card {
+    /// The ground it stands on.
+    pub fn map(&self) -> Map {
+        Map::of(self.seed, self.version, self.genesis.as_ref())
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -128,6 +138,14 @@ struct Books {
     leashes: Vec<crate::life::leash::Leash>,
     #[serde(default)]
     canister: Vec<crate::life::capsule::Capsule>,
+    /// display stands: how they are set, and whom they have
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    stands: Vec<crate::life::stand::Standing>,
+    /// the nests, and all that goes on in them; and whether there has been any thought of them at all
+    #[serde(default)]
+    nests: Vec<crate::life::nest::Nest>,
+    #[serde(default)]
+    nested: bool,
     #[serde(default)]
     creative: bool,
     /// switches thrown for everybody
@@ -352,7 +370,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         people[PLAYER as usize].at = at.into();
     }
     Copy_ {
-        card: Card { version: if s.land.map.old { 1 } else { VERSION }, name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: (0..s.towns.len()).map(|t| s.souls(t)).sum(), lore },
+        card: Card { version: if s.land.map.old { 1 } else if s.land.map.set == Genesis::before() { 2 } else { VERSION }, genesis: Some(&s.land.map.set).filter(|g| !s.land.map.old && **g != Genesis::before()).cloned(), name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: (0..s.towns.len()).map(|t| s.souls(t)).sum(), lore },
         history: s.land.history.clone(),
         people,
         lots: s.lots.iter().map(|(k, v)| (*k, v.clone())).collect(),
@@ -389,7 +407,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             culled: s.culled.iter().map(|(k, v)| (*k, *v)).collect(),
             wild: s.wild.clone(),
             ropes: st.ropes.clone(),
-            bonds: st.live.iter().flatten().filter(|a| !matches!(a.bound, Bound::Free | Bound::Led)).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
+            bonds: st.live.iter().flatten().filter(|a| !matches!(a.bound, Bound::Free | Bound::Led | Bound::Fast)).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
             premises: s.premises.clone(),
             fresh: s.fresh.clone(),
             next_room: s.next_room,
@@ -407,6 +425,9 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             desk: crate::life::post::Satchel { taken: st.taken.iter().copied().collect(), ..s.satchel() },
             leashes: st.leashes.clone(),
             canister: st.canister.clone(),
+            stands: s.stands.clone(),
+            nests: s.nests.clone(),
+            nested: true,
             creative: st.creative,
             decree: s.decree,
             gifts: st.gifts,
@@ -435,7 +456,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             back_since: s.back_since.iter().map(|(k, v)| (*k, *v)).collect(),
             told: s.told.clone(),
             bearings: s.bearings.clone(),
-            wide: MAP as u32,
+            wide: s.land.map.side as u32,
             fleet: s.fleet.ledger(),
             ajar: s.ajar.iter().copied().collect(),
             mores: s.mores.clone(),
@@ -714,8 +735,9 @@ impl Keeper {
         soc.mend_places();
         soc.notable = b.notable;
         soc.known = b.known.into_iter().collect::<FxHashSet<_>>();
+        let side = soc.land.map.side as u32;
         for (i, v) in b.trail {
-            let i = i % b.wide + i / b.wide * MAP as u32;
+            let i = i % b.wide + i / b.wide * side;
             if let Some(t) = soc.trail.get_mut(i as usize) {
                 *t = v;
             }
@@ -793,6 +815,8 @@ impl Keeper {
             st.bonds.insert(l.who, Bound::Led);
         }
         st.soc.decree = b.decree;
+        st.soc.stands = b.stands;
+        st.soc.nests = b.nests;
         (st.canister, st.leashes, st.creative, st.gifts) = (b.canister, b.leashes, b.creative, b.gifts);
         st.release_the_young();
         (st.soc.pack, st.soc.tales, st.soc.unsettled) = (b.pack, b.tales, b.unsettled);
@@ -814,6 +838,10 @@ impl Keeper {
         } else if yards.is_some() {
             st.the_works_are_drawn_anew(left);
             self.drawn = Some(u32::MAX);
+        }
+        if !b.nested {
+            // (a world from before they had come. They come now)
+            st.soc.the_nests_come();
         }
         st.spread_tales();
         st.welcome();
@@ -875,6 +903,16 @@ mod tests {
             st.soc.towns[town as usize].book.push(Charge { who: 9001, act: Deed::Stole, to: 0, when: now, at, by: 4000, filed: now, price: 12.0, done: false });
         }
         (st.creative, st.soc.decree.sated) = (true, true);
+        // somebody who hangs in the light over a plate, turned a good way round, and how it is set
+        let hung_up = st.soc.people.iter().find(|p| p.id > 300 && p.alive() && !p.made() && p.adult(&st.soc.clock) && p.role != crate::life::person::Role::Stock).expect("somebody").id;
+        {
+            use crate::life::{fast::By, stand::{Setting, Standing}};
+            let q = crate::world::props::Prop { id: 0x8000_0009, kind: crate::world::props::p::DISPLAY_STAND, pos: [102.5, 70.0, -92.5], yaw: 0.5, culture: 0, tier: 0, seed: 1, fill: 0.0, owner: PLAYER };
+            let set = Setting { spin: -21.0, hue: 0.78, plate: "Not for sale".into(), ..Default::default() };
+            st.soc.stands.push(Standing { set, who: hung_up, by: PLAYER, since: 3.5, round: 123.0, pace: -21.0, up: 0.45, ..Standing::new(&q) });
+            st.soc.p_mut(hung_up).fast = Some(By::Stand(q.id));
+            st.store.col(3, -4).expect("there").write().props.push(q);
+        }
         // a cart that has been about, a bicycle that is no more, and a boat among the furniture
         let mine = st.soc.fleet.all.values().find(|v| v.spec().cargo > 9 && v.owner > PLAYER).map(|v| v.id).expect("a cart");
         st.soc.fleet.give(mine, PLAYER);
@@ -980,6 +1018,8 @@ mod tests {
             assert!(b.stocked && a.jobs.len() == b.jobs.len() && !a.jobs.is_empty() && a.jobs == b.jobs && a.wants == b.wants && a.belt == b.belt && a.unfelt == b.unfelt && (a.next, a.seen) == (b.next, b.seen));
         }
         assert_eq!((s2.soc.custody.len(), &s2.soc.custody), (1, &st.soc.custody), "it is still in the cell");
+        assert_eq!((&s2.soc.stands, s2.soc.p(hung_up).fast), (&st.soc.stands, st.soc.p(hung_up).fast), "and whoever hung in the light still hangs there");
+        assert_eq!(s2.soc.whereabouts(hung_up), s2.soc.stands[0].has_them_at().0);
         assert!(s2.soc.p(tin[1]).put() && s2.soc.whereabouts(tin[1]) == s2.soc.whereabouts(4000) && s2.soc.p(tin[0]).droid.as_ref().is_some_and(|d| d.lacks().count() >= 2));
         assert_eq!(store.get(3 * 32 + 5, 70, -4 * 32 + 6), Some(crate::world::block::st(OAK, 3)));
         {

@@ -1,4 +1,5 @@
-//! The continental map: 1024x1024 cells of 32 m, thirty-two kilometres on a side.
+//! The map of a world: cells of 32 m, and as many of them to a side as somebody has asked for (`Genesis::size`), from four
+//! kilometres to forty-eight.
 //!
 //! Plates of land lean on one another and mountains rise along some of their seams. Then water runs
 //! downhill for a very long time: every cell is worn down by what drains through it, which is what
@@ -10,6 +11,7 @@
 //! Worlds begun on the first, smaller continent stay on it: `old.rs`.
 
 use super::block::*;
+use super::genesis::{Genesis, Shape};
 use super::wonders::{self, Sites, Wonder};
 use crate::noise::*;
 use crate::rng::{hash, hash01, splitmix, Rng};
@@ -17,9 +19,9 @@ use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
-pub const MAP: i32 = 1024;
+/// How many cells there were to a side of every world before one could choose (`Genesis::size`).
+pub const USUAL: i32 = 1024;
 pub const CELL: f32 = 32.0;
-pub const SIZE: f32 = MAP as f32 * CELL;
 pub const SEA: f32 = 62.0;
 /// No ground stands higher.
 pub const TOP: f32 = 326.0;
@@ -142,6 +144,10 @@ pub struct Vent {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Map {
     pub seed: u64,
+    /// how many cells there are to a side
+    pub side: i32,
+    /// what was settled before it was made
+    pub set: Genesis,
     /// begun before the world was made larger
     pub old: bool,
     pub h: Vec<f32>,
@@ -170,9 +176,10 @@ pub struct Map {
     pub sites: Sites,
 }
 
+/// The place of a cell in the lists of a map so many cells wide; whatever is beyond its edge counts as the edge.
 #[inline]
-pub fn mi(x: i32, z: i32) -> usize {
-    (z.clamp(0, MAP - 1) * MAP + x.clamp(0, MAP - 1)) as usize
+pub fn index(side: i32, x: i32, z: i32) -> usize {
+    (z.clamp(0, side - 1) * side + x.clamp(0, side - 1)) as usize
 }
 
 #[derive(PartialEq)]
@@ -275,31 +282,104 @@ fn flood(h: &[f32], n: i32, sea: f32, tilt: f32) -> (Vec<f32>, Vec<u32>, Vec<u32
     (fill, to, order)
 }
 
-/// Land that has been rained on: heights on a coarse square, `W` cells to a side.
-const W: i32 = 512;
-fn weathered(seed: u64, s: u32) -> Vec<f32> {
-    let n = W as usize;
-    let lobes: Vec<(f32, f32, f32)> = (0..5)
-        .map(|i| {
-            let r = |k: i64| hash01(seed, &[91, i, k]);
-            let a = r(0) * 1.1 + i as f32 / 5.0 * std::f32::consts::TAU + hash01(seed, &[1]) * 6.283;
-            let d = 0.20 + 0.38 * r(1);
-            (a.cos() * d, a.sin() * d, 0.40 + 0.26 * r(2))
-        })
-        .collect();
+/// Whether there is land at a place, by the lie of the whole: nought and less is sea, one the middle of it. `(dx, dz)` go
+/// from -1 to 1 across the world.
+struct Lie {
+    shape: Shape,
+    /// round patches: middle, and how far they reach
+    lobes: Vec<(f32, f32, f32)>,
+    /// which way it is turned
+    turn: (f32, f32),
+}
+impl Lie {
+    fn new(set: &Genesis, seed: u64) -> Lie {
+        let turn = (hash01(seed, &[1]) * 6.283).sin_cos();
+        let lobes = match set.shape {
+            // (a few dozen of them in a sea of the usual size, each a day's walk across at the most)
+            Shape::Isles => (0..(14.0 + 62.0 * set.area().sqrt()) as i64)
+                .map(|i| {
+                    let r = |k: i64| hash01(seed, &[92, i, k]);
+                    let (a, d) = (r(0) * std::f32::consts::TAU, r(1).sqrt() * 0.80);
+                    (a.cos() * d, a.sin() * d, (0.055 + 0.16 * r(2) * r(3)) * (1.0 / set.breadth().max(0.35)).sqrt())
+                })
+                .collect(),
+            _ => (0..5)
+                .map(|i| {
+                    let r = |k: i64| hash01(seed, &[91, i, k]);
+                    let a = r(0) * 1.1 + i as f32 / 5.0 * std::f32::consts::TAU + hash01(seed, &[1]) * 6.283;
+                    let d = 0.20 + 0.38 * r(1);
+                    (a.cos() * d, a.sin() * d, 0.40 + 0.26 * r(2))
+                })
+                .collect(),
+        };
+        Lie { shape: set.shape, lobes, turn: (turn.1, turn.0) }
+    }
+    fn at(&self, dx: f32, dz: f32) -> f32 {
+        let round = || self.lobes.iter().map(|l| 1.0 - (dx - l.0).hypot(dz - l.1) / l.2).fold(-1.0f32, f32::max);
+        // along the way it is turned, and across
+        let (t, q) = (dx * self.turn.0 + dz * self.turn.1, dz * self.turn.0 - dx * self.turn.1);
+        match self.shape {
+            Shape::Continent | Shape::Isles | Shape::Shards => round(),
+            Shape::Great => 0.92 - (dx.abs().max(dz.abs()) - 0.86).max(0.0) * 4.0,
+            Shape::Twins => 0.78 - (t.abs() - 0.50).abs() * 1.7 - (q.abs() - 0.55).max(0.0) * 1.6,
+            Shape::Ring => 0.86 - (dx.hypot(dz) - 0.60).abs() * 2.7,
+            Shape::Horn => {
+                // three quarters of a ring, thick at the one end and a point at the other
+                let (x, z) = (t + 0.10, q);
+                let a = (z.atan2(x) / std::f32::consts::TAU + 0.5).clamp(0.0, 1.0);
+                let thick = 0.14 + 0.24 * smooth(0.10, 0.85, a);
+                0.95 - ((x.hypot(z) - 0.56).abs() / thick) * 0.62 - smooth(0.12, 0.0, a) * 1.4
+            }
+        }
+    }
+}
+
+/// Nine peoples have to stand somewhere. Where a world that was meant to be small has come out all sea, the sea goes down.
+fn enough(mut cont: Vec<f32>, set: &Genesis) -> Vec<f32> {
+    let share = match set.shape { Shape::Isles => 0.24, Shape::Twins | Shape::Ring | Shape::Horn => 0.36, _ => 0.46 } * set.land.min(1.3);
+    let mut v = cont.clone();
+    let k = ((1.0 - share) * v.len() as f32) as usize;
+    let (_, level, _) = v.select_nth_unstable_by(k.min(cont.len() - 1), f32::total_cmp);
+    let up = -level.min(0.0);
+    if up > 0.0 {
+        cont.iter_mut().for_each(|c| *c += up);
+    }
+    cont
+}
+
+/// Land that has been rained on: heights on a square half as fine as the map, `w` cells to a side.
+fn weathered(set: &Genesis, seed: u64, s: u32, w: i32) -> Vec<f32> {
+    let n = w as usize;
+    // what is so many metres wide is that wide in a world of any size: `q` times as much of it goes into this one as into
+    // the one there always was. `fit` is how much of the map is the world that was asked for; round it there is only sea
+    let q = (w * 2) as f32 * CELL / 32_768.0;
+    let fit = (set.size as f32 / ((w * 2) as f32 * CELL)).min(1.0);
+    let lie = Lie::new(set, seed);
+    let rim = if set.shape == Shape::Great { (0.90, 0.985) } else { (0.80, 0.97) };
+    // (the land of a small world reaches its rim nearly everywhere: there the rim has bays and heads of its own, or one would see a ruler)
+    let small = (1.0 - q).clamp(0.0, 1.0);
+    let (bays, often) = (0.12 + 0.16 * small, 9.0 * q.max(0.62));
     // how much a place is land: above nought it is
     let cont = rows(n, |x, z| {
         let (u, v) = (x as f32 / n as f32, z as f32 / n as f32);
         // warped coordinates keep coastlines from looking like noise
-        let wx = u * 6.2 + 0.62 * fbm2(s ^ 1, u * 5.0, v * 5.0, 4);
-        let wz = v * 6.2 + 0.62 * fbm2(s ^ 2, u * 5.0, v * 5.0, 4);
-        let (dx, dz) = (u * 2.0 - 1.0, v * 2.0 - 1.0);
-        let lobe = lobes.iter().map(|l| 1.0 - (dx - l.0).hypot(dz - l.1) / l.2).fold(-1.0f32, f32::max);
-        let edge = dx.abs().max(dz.abs());
+        let wx = u * 6.2 * q + 0.62 * fbm2(s ^ 1, u * 5.0 * q, v * 5.0 * q, 4);
+        let wz = v * 6.2 * q + 0.62 * fbm2(s ^ 2, u * 5.0 * q, v * 5.0 * q, 4);
+        let (dx, dz) = ((u * 2.0 - 1.0) / fit, (v * 2.0 - 1.0) / fit);
+        let lobe = lie.at(dx, dz);
+        let edge = dx.abs().max(dz.abs()) + small * (dx.abs().min(dz.abs()) - 0.55).max(0.0) * 0.6;
         // islands, in strings, where nothing else is
         let isle = smooth(0.66, 0.86, ridged2(s ^ 7, wx * 0.8 + 40.0, wz * 0.8, 3)) * smooth(-0.02, -0.30, lobe) * 0.42;
-        -0.10 + 0.62 * lobe.max(-0.45) + 0.80 * fbm2(s ^ 3, wx, wz, 6) + isle - smooth(0.80, 0.97, edge + 0.12 * fbm2(s ^ 8, u * 9.0, v * 9.0, 3)) * 1.7
+        let mut c = -0.10 + 0.62 * lobe.max(-0.45) + 0.80 * set.coast * fbm2(s ^ 3, wx, wz, 6) + isle * set.isles - smooth(rim.0, rim.1, edge + bays * fbm2(s ^ 8, u * often, v * often, 3)) * 1.7;
+        if set.shape == Shape::Shards {
+            // the sea has got in along every crack
+            c -= 0.62 * smooth(0.70, 0.94, ridged2(s ^ 9, wx * 1.9, wz * 1.9, 3)) * smooth(0.75, 0.10, c);
+        }
+        c + (set.land - 1.0) * 0.55
     });
+    let cont = if small > 0.0 { enough(cont, set) } else { cont };
+    // (and its plates are smaller, or the one range that is there would be all of it)
+    let p = if q < 1.0 { q.sqrt() } else { q };
     // how fast the ground rises under it
     let lift = rows(n, |x, z| {
         let c = cont[z * n + x];
@@ -307,15 +387,15 @@ fn weathered(seed: u64, s: u32) -> Vec<f32> {
             return 0.0;
         }
         let (u, v) = (x as f32 / n as f32, z as f32 / n as f32);
-        let px = u * 5.0 + 0.34 * fbm2(s ^ 21, u * 7.0, v * 7.0, 4);
-        let pz = v * 5.0 + 0.34 * fbm2(s ^ 22, u * 7.0, v * 7.0, 4);
+        let px = u * 5.0 * p + 0.34 * fbm2(s ^ 21, u * 7.0 * p, v * 7.0 * p, 4);
+        let pz = v * 5.0 * p + 0.34 * fbm2(s ^ 22, u * 7.0 * p, v * 7.0 * p, 4);
         let (d, a, b) = plates(s ^ 23, px, pz);
         let push = ((hash01(seed, &[a as i64, b as i64]) - 0.30) / 0.70).max(0.0);
-        let belt = (1.0 - smooth(0.0, 0.46, d)).powf(1.25) * push.powf(0.6) * (0.70 + 0.75 * fbm2(s ^ 24, u * 14.0, v * 14.0, 3));
-        let hills = smooth(-0.05, 0.42, fbm2(s ^ 6, u * 11.0, v * 11.0, 4));
-        let high = smooth(0.12, 0.34, fbm2(s ^ 25, u * 4.0, v * 4.0, 3)) * 0.05;
+        let belt = (1.0 - smooth(0.0, 0.46, d)).powf(1.25) * push.powf(0.6) * (0.70 + 0.75 * fbm2(s ^ 24, u * 14.0 * q, v * 14.0 * q, 3));
+        let hills = smooth(-0.05, 0.42, fbm2(s ^ 6, u * 11.0 * q, v * 11.0 * q, 4));
+        let high = smooth(0.12, 0.34, fbm2(s ^ 25, u * 4.0 * q, v * 4.0 * q, 3)) * 0.05;
         // (the coast itself hardly rises, except where a range runs out to sea)
-        (0.028 + 0.120 * hills + high) * smooth(0.0, 0.16, c) + 1.12 * belt.max(0.0) * smooth(0.0, 0.10, c)
+        (0.028 + 0.120 * set.hills * hills + high * set.hills) * smooth(0.0, 0.16, c) + 1.12 * set.peaks * belt.max(0.0) * smooth(0.0, 0.10, c)
     });
     let mut h: Vec<f32> = (0..n * n)
         .map(|i| {
@@ -323,11 +403,13 @@ fn weathered(seed: u64, s: u32) -> Vec<f32> {
             if c <= 0.0 { SEA - 2.0 + (c * 74.0).max(-48.0) } else { SEA + 1.8 + 10.0 * smooth(0.0, 0.24, c) + 3.0 * hash01(seed, &[i as i64]) }
         })
         .collect();
-    // a very long time, in fourteen strides. Each cell is raised, and worn towards the one it drains
-    // into by as much water as passes through it (solved from the sea upward, so any stride is safe)
+    // a very long time, in fourteen strides (or as many as were asked for). Each cell is raised, and worn towards the one it
+    // drains into by as much water as passes through it (solved from the sea upward, so any stride is safe)
+    let strides = ((14.0 * set.worn).round() as i32).clamp(3, 35);
+    let (rise, wear) = (14.0 / strides as f32, 0.34 * (1.0 + 0.45 * (set.worn - 1.0)));
     let mut area = vec![0.0f32; n * n];
-    for _ in 0..14 {
-        let (_, to, order) = flood(&h, W, SEA, 0.004);
+    for _ in 0..strides {
+        let (_, to, order) = flood(&h, w, SEA, 0.004);
         area.fill(1.0);
         for &i in order.iter().rev() {
             if to[i as usize] != u32::MAX {
@@ -339,8 +421,8 @@ fn weathered(seed: u64, s: u32) -> Vec<f32> {
             if to[i] == u32::MAX || h[i] <= SEA {
                 continue;
             }
-            let f = 0.34 * area[i].sqrt();
-            h[i] = (h[i] + 1.5 * 17.5 * lift[i] + f * h[to[i] as usize]) / (1.0 + f);
+            let f = wear * area[i].sqrt();
+            h[i] = (h[i] + 1.5 * 17.5 * lift[i] * rise + f * h[to[i] as usize]) / (1.0 + f);
         }
         // and soil creeps
         let was = h.clone();
@@ -363,25 +445,38 @@ fn bank(s: u32, x: f32, z: f32) -> (f32, f32) {
 }
 
 impl Map {
-    pub(super) fn empty(seed: u64) -> Map {
-        let n = (MAP * MAP) as usize;
+    pub(super) fn empty(seed: u64, set: &Genesis) -> Map {
+        let side = set.side();
+        let n = (side * side) as usize;
         Map {
-            seed, old: false, h: vec![0.0; n], lake: vec![0.0; n], temp: vec![0.0; n], rain: vec![0.0; n], flow: vec![0.0; n], biome: vec![0; n], rough: vec![0.0; n],
+            seed, side, set: set.clone(), old: false, h: vec![0.0; n], lake: vec![0.0; n], temp: vec![0.0; n], rain: vec![0.0; n], flow: vec![0.0; n], biome: vec![0; n], rough: vec![0.0; n],
             mesa: vec![0.0; n], dune: vec![0.0; n], cliff: vec![0.0; n], bog: vec![0.0; n], reaches: vec![], near: vec![vec![]; n], vents: vec![], sores: vec![], wonders: vec![], sites: Default::default(),
         }
     }
-    /// The ground a saved world stands on: `version` is the one on its card.
-    pub fn of(seed: u64, version: u32) -> Map {
-        if version < 2 { super::old::map(seed) } else { Map::generate(seed) }
+    /// The ground a saved world stands on: `version` and `set` are what its card says.
+    pub fn of(seed: u64, version: u32, set: Option<&Genesis>) -> Map {
+        match (version, set) {
+            (0 | 1, _) => super::old::map(seed),
+            (_, None) => Map::made(seed, &Genesis::before()),
+            (_, Some(g)) => Map::made(seed, g),
+        }
+    }
+    /// A world as it is made when nobody has said anything.
+    pub fn generate(seed: u64) -> Map {
+        Map::made(seed, &Genesis::default())
     }
 
-    pub fn generate(seed: u64) -> Map {
+    pub fn made(seed: u64, set: &Genesis) -> Map {
+        let set = &set.clone().sane();
         let s = splitmix(seed) as u32;
-        let mut m = Map::empty(seed);
-        let coarse = weathered(seed, s);
-        let at = |x: i32, z: i32| coarse[(z.clamp(0, W - 1) * W + x.clamp(0, W - 1)) as usize];
-        let k = MAP / W;
-        let n = MAP as usize;
+        let mut m = Map::empty(seed, set);
+        let side = m.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
+        let w = side / 2;
+        let coarse = weathered(set, seed, s, w);
+        let at = |x: i32, z: i32| coarse[(z.clamp(0, w - 1) * w + x.clamp(0, w - 1)) as usize];
+        let k = side / w;
+        let n = side as usize;
         let up = rows(n, |x, z| {
             let (u, v) = ((x as f32 + 0.5) / k as f32 - 0.5, (z as f32 + 0.5) / k as f32 - 0.5);
             let (ix, iz) = (u.floor() as i32, v.floor() as i32);
@@ -401,8 +496,8 @@ impl Map {
             *h = (*h - over + 118.0 * (1.0 - (-over / 118.0).exp())).max(12.0);
         }
         // the edge of the map is sea, whatever else happens
-        for i in 0..MAP {
-            for (x, z) in [(i, 0), (0, i), (i, MAP - 1), (MAP - 1, i)] {
+        for i in 0..side {
+            for (x, z) in [(i, 0), (0, i), (i, side - 1), (side - 1, i)] {
                 m.h[mi(x, z)] = m.h[mi(x, z)].min(SEA - 20.0);
             }
         }
@@ -418,8 +513,10 @@ impl Map {
 
     /// How uneven the land is round each cell, 0 a table .. 1 the high mountains.
     fn steepness(&mut self) {
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
         let h = &self.h;
-        self.rough = rows(MAP as usize, |x, z| {
+        self.rough = rows(side as usize, |x, z| {
             let (x, z) = (x as i32, z as i32);
             let (mut lo, mut hi) = (f32::MAX, f32::MIN);
             for (a, b) in [(0, 0), (2, 0), (-2, 0), (0, 2), (0, -2), (1, 1), (-1, 1), (1, -1), (-1, -1)] {
@@ -432,19 +529,24 @@ impl Map {
 
     /// Two or three mountains that are still being made.
     fn fires(&mut self, s: u32) {
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
         let mut r = Rng::new(hash(self.seed, &[0xF1]));
-        let want = r.int(2, 4) as usize;
+        let want = (r.int(2, 4) as f32 * self.set.fires * self.set.area().max(0.34)).round() as usize;
+        // (on a small piece of land one of them has to be a small one)
+        let small = self.set.breadth().min(1.0).powf(0.6);
+        let edge = self.part(70, 24);
         for _ in 0..4000 {
             if self.vents.len() >= want {
                 break;
             }
-            let (x, z) = (r.int(70, MAP - 71), r.int(70, MAP - 71));
+            let (x, z) = (r.int(edge, side - edge - 1), r.int(edge, side - edge - 1));
             let h = self.h[mi(x, z)];
-            let apart = self.vents.iter().all(|v| (v.x / CELL - x as f32).hypot(v.z / CELL - z as f32) > 190.0);
+            let apart = self.vents.iter().all(|v| (v.x / CELL - x as f32).hypot(v.z / CELL - z as f32) > 190.0 * small / self.set.fires.max(1.0).sqrt());
             if !(SEA + 4.0..150.0).contains(&h) || !apart {
                 continue;
             }
-            let (foot, tall) = (r.range(24.0, 36.0), r.range(120.0, 175.0));
+            let (foot, tall) = (r.range(24.0, 36.0) * small, r.range(120.0, 175.0) * small.max(0.55));
             let rim = (h + tall).min(TOP - 40.0);
             for b in -40..=40 {
                 for a in -40..=40 {
@@ -462,30 +564,39 @@ impl Map {
 
     /// Basins scooped by ice and by sinking ground, for lakes.
     fn hollows(&mut self, s: u32) {
-        for z in 4..MAP - 4 {
-            for x in 4..MAP - 4 {
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
+        if self.set.lakes <= 0.0 {
+            return;
+        }
+        let lip = 0.54 - 0.13 * (self.set.lakes - 1.0);
+        for z in 4..side - 4 {
+            for x in 4..side - 4 {
                 let i = mi(x, z);
                 let h = self.h[i];
                 if h < SEA + 5.0 || h > 210.0 {
                     continue;
                 }
                 let b = perlin2(s ^ 9, x as f32 * 0.052, z as f32 * 0.052) + 0.35 * perlin2(s ^ 10, x as f32 * 0.13, z as f32 * 0.13);
-                if b > 0.54 {
-                    self.h[i] = (h - (b - 0.54) * 92.0).max(SEA + 2.0);
+                if b > lip {
+                    self.h[i] = (h - (b - lip) * 92.0).max(SEA + 2.0);
                 }
             }
         }
     }
 
     fn climate(&mut self, s: u32) {
-        for z in 0..MAP {
+        let (q, set) = (self.side as f32 * CELL / 32_768.0, self.set.clone());
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
+        for z in 0..side {
             // moisture carried on a westerly, dropped as the ground rises
             let mut wet = 1.0f32;
             let mut last = SEA;
-            for x in 0..MAP {
+            for x in 0..side {
                 let i = mi(x, z);
                 let h = self.h[i];
-                let (u, v) = (x as f32 / MAP as f32, z as f32 / MAP as f32);
+                let (u, v) = (x as f32 / side as f32, z as f32 / side as f32);
                 if h <= SEA {
                     wet = (wet + 0.026).min(1.0);
                 } else {
@@ -493,17 +604,19 @@ impl Map {
                     wet = (wet - lift - 0.0007).max(0.16);
                 }
                 last = h;
-                let local = fbm2(s ^ 11, u * 11.0, v * 11.0, 4) * 0.62;
+                let local = fbm2(s ^ 11, u * 11.0 * q, v * 11.0 * q, 4) * 0.62;
                 self.rain[i] = (wet * 0.72 + 0.13 + local).clamp(0.0, 1.0);
                 // cold in the north, warm in the south, colder with height
-                let t = 0.05 + 0.94 * v + fbm2(s ^ 12, u * 6.0, v * 6.0, 3) * 0.20 - (h - SEA).max(0.0) * 0.0030;
+                let north = 0.05 + 0.94 * v;
+                let north = if set.span == 1.0 { north } else { 0.50 + (north - 0.50) * set.span };
+                let t = north + fbm2(s ^ 12, u * 6.0 * q, v * 6.0 * q, 3) * 0.20 - (h - SEA).max(0.0) * 0.0030 + set.heat * 0.42;
                 self.temp[i] = t.clamp(0.0, 1.0);
             }
         }
         // weather does not respect grid rows: mix rain across latitudes
         for _ in 0..4 {
             let src = std::mem::take(&mut self.rain);
-            self.rain = rows(MAP as usize, |x, z| (-6..=6).map(|k| src[mi(x as i32 + k / 2, z as i32 + k)]).sum::<f32>() / 13.0);
+            self.rain = rows(side as usize, |x, z| (-6..=6).map(|k| src[mi(x as i32 + k / 2, z as i32 + k)]).sum::<f32>() / 13.0);
         }
         // every world has its deserts and its rain woods, however its mountains happen to lie: how
         // wet a place is counts by how many places are drier
@@ -512,24 +625,29 @@ impl Map {
         if !all.is_empty() {
             for r in &mut self.rain {
                 *r = 0.25 * *r + 0.75 * all.partition_point(|v| v < r) as f32 / all.len() as f32;
+                if set.rain != 0.0 {
+                    *r = (*r + set.rain * 0.42).clamp(0.0, 1.0);
+                }
             }
         }
     }
 
     /// Fill the basins, then send rain downhill.
     fn drain(&mut self) {
-        let n = (MAP * MAP) as usize;
-        let (fill, ..) = flood(&self.h, MAP, SEA, 0.012);
+        let side = self.side;
+        let n = (side * side) as usize;
+        let (fill, ..) = flood(&self.h, side, SEA, 0.012);
+        let silt = 6.5 * (1.0 - 0.34 * (self.set.lakes - 1.0)).clamp(0.3, 1.34);
         for i in 0..n {
             // Shallow basins have long since silted up into plains, gently uneven ones,
             // so water still has to find its way across. Deep ones hold lakes.
             let d = fill[i] - self.h[i];
-            if self.h[i] > SEA && d > 0.02 && d < 6.5 {
-                let (x, z) = ((i as i32 % MAP) as f32, (i as i32 / MAP) as f32);
+            if self.h[i] > SEA && d > 0.02 && (d < silt || self.set.lakes <= 0.0) {
+                let (x, z) = ((i as i32 % side) as f32, (i as i32 / side) as f32);
                 self.h[i] = fill[i] + 1.4 + 1.3 * fbm2(self.seed as u32 ^ 77, x * 0.16, z * 0.16, 3);
             }
         }
-        let (fill, to, order) = flood(&self.h, MAP, SEA, 0.012);
+        let (fill, to, order) = flood(&self.h, side, SEA, 0.012);
         for i in 0..n {
             self.flow[i] = if self.h[i] > SEA { 0.25 + self.rain[i] } else { 0.0 };
         }
@@ -541,21 +659,21 @@ impl Map {
             }
         }
         for i in 0..n {
-            if self.h[i] > SEA && fill[i] - self.h[i] > 1.6 {
+            if self.h[i] > SEA && fill[i] - self.h[i] > 1.6 && self.set.lakes > 0.0 {
                 self.lake[i] = fill[i].floor();
             }
         }
         // rivers cut down in proportion to what they carry
-        const T: f32 = 120.0;
-        let width = |f: f32| (2.0 + (f - T).max(0.0).sqrt() * 0.17).min(24.0);
+        let most = if self.set.rivers > 0.0 { 120.0 / self.set.rivers.powf(1.35) } else { f32::MAX };
+        let width = |f: f32| (2.0 + (f - most).max(0.0).sqrt() * 0.17).min(24.0);
         let jit = |i: usize, k: i64| (hash01(self.seed, &[i as i64, k]) - 0.5) * 19.0;
         let centre = |i: usize| -> [f32; 2] {
-            [((i as i32 % MAP) as f32 + 0.5) * CELL + jit(i, 1), ((i as i32 / MAP) as f32 + 0.5) * CELL + jit(i, 2)]
+            [((i as i32 % side) as f32 + 0.5) * CELL + jit(i, 1), ((i as i32 / side) as f32 + 0.5) * CELL + jit(i, 2)]
         };
         let surf: Vec<f32> = (0..n).map(|i| if self.h[i] <= SEA { SEA } else { (fill[i] - (width(self.flow[i]) * 0.16).min(2.8)).max(SEA) }).collect();
         for &i in &order {
             let i = i as usize;
-            if to[i] == u32::MAX || self.flow[i] < T || self.h[i] <= SEA {
+            if to[i] == u32::MAX || self.flow[i] < most || self.h[i] <= SEA {
                 continue;
             }
             let j = to[i] as usize;
@@ -566,20 +684,22 @@ impl Map {
         }
         self.index_reaches();
         for i in 0..n {
-            if self.flow[i] >= T && self.h[i] > SEA {
+            if self.flow[i] >= most && self.h[i] > SEA {
                 self.rain[i] = (self.rain[i] + 0.12).min(1.0);
             }
         }
     }
     /// Note which reaches pass by each cell.
     pub(super) fn index_reaches(&mut self) {
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
         let pad = if self.old { 46.0 } else { 78.0 };
         for (k, r) in self.reaches.iter().enumerate() {
             let (x0, x1) = (r.a[0].min(r.b[0]) - pad, r.a[0].max(r.b[0]) + pad);
             let (z0, z1) = (r.a[1].min(r.b[1]) - pad, r.a[1].max(r.b[1]) + pad);
             for cz in (z0 / CELL).floor() as i32..=(z1 / CELL).floor() as i32 {
                 for cx in (x0 / CELL).floor() as i32..=(x1 / CELL).floor() as i32 {
-                    if (0..MAP).contains(&cx) && (0..MAP).contains(&cz) {
+                    if (0..side).contains(&cx) && (0..side).contains(&cz) {
                         self.near[mi(cx, cz)].push(k as u32);
                     }
                 }
@@ -588,9 +708,11 @@ impl Map {
     }
 
     fn classify(&mut self, s: u32) {
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
         use Biome::*;
-        for z in 0..MAP {
-            for x in 0..MAP {
+        for z in 0..side {
+            for x in 0..side {
                 let i = mi(x, z);
                 let (h, t, r, rough) = (self.h[i], self.temp[i], self.rain[i], self.rough[i]);
                 let (fx, fz) = (x as f32, z as f32);
@@ -659,14 +781,14 @@ impl Map {
         self.sicken(s);
         // the shapes that go with some countries fade in over a few cells
         let soft = |f: &(dyn Fn(usize) -> f32 + Sync)| -> Vec<f32> {
-            let a = rows(MAP as usize, |x, z| (-2..=2).map(|k| f(mi(x as i32 + k, z as i32))).sum::<f32>() / 5.0);
-            rows(MAP as usize, |x, z| (-2..=2).map(|k| a[mi(x as i32, z as i32 + k)]).sum::<f32>() / 5.0)
+            let a = rows(side as usize, |x, z| (-2..=2).map(|k| f(mi(x as i32 + k, z as i32))).sum::<f32>() / 5.0);
+            rows(side as usize, |x, z| (-2..=2).map(|k| a[mi(x as i32, z as i32 + k)]).sum::<f32>() / 5.0)
         };
         let (h, biome) = (&self.h, &self.biome);
         let mesa = soft(&|i| (biome[i] == Badlands as u8) as u8 as f32);
         let dune = soft(&|i| (biome[i] == Desert as u8) as u8 as f32);
         let bog = soft(&|i| matches!(Biome::from_u8(biome[i]), Marsh | Mangrove) as u8 as f32);
-        let cliff = rows(MAP as usize, |x, z| {
+        let cliff = rows(side as usize, |x, z| {
             let v = h[mi(x as i32, z as i32)];
             if !(SEA - 16.0..SEA + 40.0).contains(&v) { return 0.0 }
             smooth(0.04, 0.34, perlin2(s ^ 13, x as f32 * 0.028, z as f32 * 0.028))
@@ -676,18 +798,25 @@ impl Map {
 
     /// The Blight: a few sores a long way from one another, ragged at the edge.
     fn sicken(&mut self, s: u32) {
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
         let mut r = Rng::new(hash(self.seed, &[0xB1]));
-        let want = r.int(4, 6) as usize;
+        let (bad, small) = (self.set.blight, self.set.breadth().min(1.0).sqrt());
+        let want = r.int(4, 6) as f32 * bad * self.set.area().max(0.2);
+        let want = if bad > 0.0 { want.round().max(1.0) as usize } else { 0 };
+        let edge = self.part(60, 16);
+        let apart = (150.0 * small / bad.max(1.0).sqrt()) as i32;
         for _ in 0..6000 {
             if self.sores.len() >= want {
                 break;
             }
-            let (x, z) = (r.int(60, MAP - 61), r.int(60, MAP - 61));
+            let (x, z) = (r.int(edge, side - edge - 1), r.int(edge, side - edge - 1));
             let i = mi(x, z);
-            if !(SEA + 5.0..140.0).contains(&self.h[i]) || self.lake[i] > 0.0 || self.rough[i] > 0.42 || self.sores.iter().any(|q| ((q.0 - x).pow(2) + (q.1 - z).pow(2)) < 150 * 150) {
+            if !(SEA + 5.0..140.0).contains(&self.h[i]) || self.lake[i] > 0.0 || self.rough[i] > 0.42 || self.sores.iter().any(|q| ((q.0 - x).pow(2) + (q.1 - z).pow(2)) < apart * apart) {
                 continue;
             }
             let reach = if self.sores.is_empty() { 26 } else { r.int(10, 18) };
+            let reach = (reach as f32 * small * (1.0 + 0.16 * (bad - 1.0))) as i32;
             for b in -40..=40 {
                 for a in -40..=40 {
                     // arms of it reach out along whatever lies low
@@ -702,10 +831,48 @@ impl Map {
         }
     }
 
+    /// Where a cell is in the lists; what is beyond the edge counts as the edge.
+    #[inline]
+    pub fn ix(&self, x: i32, z: i32) -> usize {
+        index(self.side, x, z)
+    }
+    /// And which cell it is that is in such a place.
+    #[inline]
+    pub fn xz(&self, i: usize) -> (i32, i32) {
+        (i as i32 % self.side, i as i32 / self.side)
+    }
+    /// Is such a cell on it, and not at the very edge?
+    pub fn holds(&self, c: (i32, i32)) -> bool {
+        (4..self.side - 4).contains(&c.0) && (4..self.side - 4).contains(&c.1)
+    }
+    pub fn cells(&self) -> usize {
+        (self.side * self.side) as usize
+    }
+    /// From edge to edge.
+    pub fn metres(&self) -> f32 {
+        self.side as f32 * CELL
+    }
+    /// So many cells in a world of the usual size, and as large a part of this one (at least so many).
+    pub fn part(&self, cells: i32, least: i32) -> i32 {
+        (cells * self.side / USUAL).max(least)
+    }
+    /// What grows in a cell.
+    pub fn biome_of(&self, c: (i32, i32)) -> Biome {
+        Biome::from_u8(self.biome[self.ix(c.0, c.1)])
+    }
+    /// Somewhere green and dry near the middle of it, metres: where things are put up to be looked at.
+    pub fn green(&self) -> Option<(i32, i32)> {
+        let far = |i: &usize| { let (x, z) = self.xz(*i); (x - self.side / 2).pow(2) + (z - self.side / 2).pow(2) };
+        let i = (0..self.cells()).filter(|i| self.biome[*i] == Biome::Meadow as u8 && self.near[*i].is_empty() && self.lake[*i] == 0.0).min_by_key(far)?;
+        let (x, z) = self.xz(i);
+        Some((x * CELL as i32, z * CELL as i32))
+    }
     pub fn cell(&self, x: f32, z: f32) -> (i32, i32) {
-        (((x / CELL) as i32).clamp(0, MAP - 1), ((z / CELL) as i32).clamp(0, MAP - 1))
+        (((x / CELL) as i32).clamp(0, self.side - 1), ((z / CELL) as i32).clamp(0, self.side - 1))
     }
     pub fn biome_at(&self, x: f32, z: f32) -> Biome {
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
         // feathered edges: borders wander by a few metres instead of running straight
         let s = self.seed as u32;
         let j = 15.0;
@@ -720,6 +887,8 @@ impl Map {
 
     /// Catmull-Rom over cell centres.
     pub fn sample(&self, f: &[f32], x: f32, z: f32) -> f32 {
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
         let (u, v) = (x / CELL - 0.5, z / CELL - 0.5);
         let (ix, iz) = (u.floor() as i32, v.floor() as i32);
         let (fx, fz) = (u - ix as f32, v - iz as f32);
@@ -737,6 +906,8 @@ impl Map {
         s
     }
     pub fn linear(&self, f: &[f32], x: f32, z: f32) -> f32 {
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
         let (u, v) = (x / CELL - 0.5, z / CELL - 0.5);
         let (ix, iz) = (u.floor() as i32, v.floor() as i32);
         let (fx, fz) = (u - ix as f32, v - iz as f32);
@@ -746,6 +917,8 @@ impl Map {
 
     /// Ground before anyone built on it: `(height, water surface or 0)`.
     pub fn ground(&self, x: f32, z: f32) -> (f32, f32) {
+        let side = self.side;
+        let mi = move |x: i32, z: i32| index(side, x, z);
         if self.old {
             return super::old::ground(self, x, z);
         }
@@ -919,8 +1092,8 @@ mod tests {
             }
             assert!(by.iter().filter(|b| **b > 30).count() >= 22, "only {} countries", by.iter().filter(|b| **b > 30).count());
             // the edges are sea, so nobody walks off the world
-            for i in 0..MAP {
-                assert!(m.h[mi(i, 0)] <= SEA && m.h[mi(0, i)] <= SEA && m.h[mi(MAP - 1, i)] <= SEA);
+            for i in 0..m.side {
+                assert!(m.h[m.ix(i, 0)] <= SEA && m.h[m.ix(0, i)] <= SEA && m.h[m.ix(m.side - 1, i)] <= SEA);
             }
         }
     }
@@ -935,7 +1108,7 @@ mod tests {
             (612, 5546, &[(12.000001, 62.0, 0), (100.49707, 0.0, 8), (56.862732, 62.0, 0), (117.21025, 0.0, 10), (89.68005, 0.0, 2), (42.426243, 62.0, 0), (77.71764, 0.0, 8), (73.9751, 0.0, 12), (103.41499, 0.0, 10), (63.703323, 0.0, 1), (23.85194, 62.0, 0), (16.95258, 62.0, 0), (73.55926, 0.0, 13), (76.441605, 0.0, 8), (88.96262, 0.0, 11), (36.38908, 62.0, 0), (130.52184, 0.0, 16), (67.58097, 0.0, 2), (67.75069, 0.0, 2), (77.52452, 78.0, 11), (46.080276, 62.0, 0), (82.27937, 0.0, 2), (12.209136, 62.0, 0), (109.83908, 0.0, 10)]),
         ];
         for (seed, reaches, spots) in WAS {
-            let m = Map::of(*seed, 1);
+            let m = Map::of(*seed, 1, None);
             assert_eq!(m.reaches.len(), *reaches);
             for (i, (h, w, b)) in spots.iter().enumerate() {
                 let i = i as i32;
@@ -945,5 +1118,62 @@ mod tests {
                 assert_eq!(m.biome_at(x, z) as u8, *b);
             }
         }
+    }
+
+    /// And so do those from before one could say how a world was to be made: no dial in the middle of its range moves a stone.
+    #[test]
+    fn worlds_from_before_there_were_dials_have_not_moved() {
+        type Golden = (u64, usize, usize, &'static [(f32, f32, u8)]);
+        const WAS: &[Golden] = &[
+            (5, 17508, 808, &[(11.99996, 62.0, 0), (74.0, 0.0, 2), (68.89868, 0.0, 14), (57.789307, 62.0, 0), (61.270607, 62.0, 0), (80.29722, 0.0, 9), (65.04276, 0.0, 34), (77.13328, 0.0, 4), (55.171043, 62.0, 0), (154.47937, 0.0, 31), (67.81096, 0.0, 9), (12.9541235, 62.0, 0), (76.677635, 0.0, 3), (62.80067, 0.0, 35), (52.089363, 62.0, 0), (52.054417, 62.0, 0), (193.888, 0.0, 17), (181.62663, 0.0, 16), (73.091034, 0.0, 12), (21.335363, 62.0, 0), (48.889717, 62.0, 0), (73.05717, 0.0, 7), (11.999999, 62.0, 0), (102.644005, 0.0, 21)]),
+            (42, 17861, 790, &[(12.61447, 62.0, 0), (189.2302, 0.0, 17), (74.06378, 0.0, 11), (65.51738, 0.0, 11), (43.372765, 62.0, 0), (32.59932, 62.0, 0), (190.92635, 0.0, 17), (206.22194, 0.0, 17), (75.01053, 0.0, 21), (64.63688, 0.0, 2), (72.23113, 0.0, 10), (27.772163, 62.0, 0), (63.112522, 0.0, 14), (157.11685, 0.0, 16), (41.77026, 62.0, 0), (39.836807, 62.0, 0), (146.05054, 0.0, 10), (70.98834, 0.0, 4), (46.081142, 62.0, 0), (40.20195, 62.0, 0), (100.973305, 0.0, 29), (84.32068, 0.0, 4), (13.856258, 62.0, 0), (81.56772, 0.0, 2)]),
+            (612, 15469, 743, &[(12.717653, 62.0, 0), (49.543213, 62.0, 0), (62.49524, 0.0, 5), (93.857376, 0.0, 30), (32.077515, 62.0, 0), (57.003105, 62.0, 0), (149.86848, 0.0, 10), (73.25877, 0.0, 11), (61.002327, 62.0, 0), (58.172493, 62.0, 0), (58.31206, 62.0, 0), (12.657747, 62.0, 0), (90.08077, 0.0, 3), (103.93517, 0.0, 3), (39.43549, 62.0, 0), (59.21817, 62.0, 0), (93.032455, 0.0, 30), (74.0, 0.0, 11), (111.45849, 0.0, 2), (58.789, 62.0, 0), (73.20266, 0.0, 8), (73.80914, 0.0, 4), (11.983257, 62.0, 0), (77.80928, 0.0, 23)]),
+        ];
+        for (seed, reaches, sights, spots) in WAS {
+            let m = Map::of(*seed, 2, None);
+            assert_eq!((m.side, m.reaches.len(), m.wonders.len()), (USUAL, *reaches, *sights));
+            for (i, (h, w, b)) in spots.iter().enumerate() {
+                let i = i as i32;
+                let (x, z) = (1700.5 + (i * 7919 % 29000) as f32, 1900.5 + (i * 6007 % 28800) as f32);
+                let (h2, w2) = m.ground(x, z);
+                assert!((h2 - h).abs() < 1e-3 && (w2 - w).abs() < 1e-3, "seed {seed}, spot {i}: {h2} {w2}, and was {h} {w}");
+                assert_eq!(m.biome_at(x, z) as u8, *b);
+            }
+        }
+    }
+
+    /// From four kilometres to forty-eight, however the land lies and whatever is turned as far as it goes: there is land to
+    /// stand on, sea all round it, water that runs downhill and nothing that is not a number.
+    #[test]
+    fn worlds_of_every_size_and_shape() {
+        use crate::world::genesis::{Genesis, KNOBS, LEAST, MOST};
+        let well = |g: &Genesis, seed: u64| {
+            let m = Map::made(seed, g);
+            let what = format!("{g:?}");
+            assert_eq!(m.side, g.clone().sane().side());
+            assert!(m.h.iter().chain(&m.temp).chain(&m.rain).chain(&m.flow).chain(&m.rough).all(|v| v.is_finite()), "{what}");
+            let dry = m.h.iter().filter(|h| **h > SEA).count() as f32 / m.cells() as f32;
+            (0..m.side).for_each(|i| assert!([(i, 0), (0, i), (m.side - 1, i), (i, m.side - 1)].iter().all(|c| m.h[m.ix(c.0, c.1)] <= SEA), "one could walk off it: {what}"));
+            assert!(m.reaches.iter().all(|r| r.yb <= r.ya + 1e-3), "water runs uphill: {what}");
+            assert!(m.reaches.iter().all(|r| [r.a[0], r.a[1], r.b[0], r.b[1]].iter().all(|v| (0.0..=m.metres()).contains(v))), "{what}");
+            dry
+        };
+        for (i, (shape, ..)) in Shape::ALL.iter().enumerate() {
+            for (size, seed) in [(LEAST, 3 + i as u64), (11_000, 40 + i as u64)] {
+                let dry = well(&Genesis { size, shape: *shape, ..Genesis::default() }, seed);
+                assert!((0.16..0.97).contains(&dry), "{shape:?} at {size}: {:.0}% of it is land", dry * 100.0);
+            }
+        }
+        for far in [|k: &crate::world::genesis::Knob| k.lo, |k: &crate::world::genesis::Knob| k.hi] {
+            let mut g = Genesis { size: 6_000, ..Genesis::default() };
+            KNOBS.iter().for_each(|k| assert!(g.turn(k.key, far(k))));
+            well(&g, 9);
+            for k in KNOBS {
+                let mut g = Genesis { size: LEAST, ..Genesis::default() };
+                g.turn(k.key, far(k));
+                well(&g, 11);
+            }
+        }
+        well(&Genesis { size: MOST, ..Genesis::default() }, 5);
     }
 }

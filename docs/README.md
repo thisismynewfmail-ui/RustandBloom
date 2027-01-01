@@ -84,6 +84,10 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [creative mode, capsules, the switches and the overseer's view](systems/creative-and-switches.md) ·
 [furniture, goods and what they are for](systems/props.md) ·
 [the collar, the chain and ropes](systems/collar-and-chain.md) ·
+[the display stand, and whoever is held](systems/display-stand.md) ·
+[nests: what has come down over the hill, and what goes on in there](systems/nests.md) ·
+[cuckoos: who lives in them, and goes about with a man's face on](systems/cuckoos.md) ·
+[nest machines: what somebody is made into, by what, and what for](systems/nest-machines.md) ·
 [how the interface looks: the page, metal, glass and icons](systems/interface.md) ·
 [the windows about androids: one of them, the factory, the showroom](systems/androids-windows.md) ·
 [the music of the great works](systems/music.md) ·

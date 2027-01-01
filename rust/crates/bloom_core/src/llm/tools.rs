@@ -144,9 +144,8 @@ pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     if q.made() {
         return clockwork::kit(st, who, you, whole);
     }
-    let grown = q.adult(&s.clock);
     let mut v = vec![&REMEMBER, &RECALL, &FEEL, &REGARD];
-    if grown && st.get(who).is_some_and(|a| a.dress.worn.undress > 0.3 || a.dress.worn.mess() > 0.4 || a.dress.worn.posing || a.dress.sits.cold > 0.5) {
+    if st.get(who).is_some_and(|a| a.dress.worn.undress > 0.3 || a.dress.worn.mess() > 0.4 || a.dress.worn.posing || a.dress.sits.cold > 0.5) {
         v.push(&DRESS);
     }
     if you {
@@ -162,20 +161,18 @@ pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     if q.role != Role::Stock {
         v.push(&BOARD);
         v.push(&TAKE);
-        if grown && q.coins > 6.0 {
+        if q.coins > 6.0 {
             v.push(&ASK);
         }
     }
-    if grown {
-        v.push(if q.follows != 0 { &LEAVE } else { &FOLLOW });
-        v.push(&ATTACK);
-        if q.role != Role::Stock && q.bag.iter().any(|s| s.arms().is_some_and(|p| !p.class.is_tool())) {
-            v.push(&ARMS);
-        }
-        v.push(&COURT);
-        if q.partner == 0 && q.ties.iter().any(|t| t.love > 0.5) {
-            v.push(&MARRY);
-        }
+    v.push(if q.follows != 0 { &LEAVE } else { &FOLLOW });
+    v.push(&ATTACK);
+    if q.role != Role::Stock && q.bag.iter().any(|s| s.arms().is_some_and(|p| !p.class.is_tool())) {
+        v.push(&ARMS);
+    }
+    v.push(&COURT);
+    if q.partner == 0 && q.ties.iter().any(|t| t.love > 0.5) {
+        v.push(&MARRY);
     }
     if !q.plan.is_empty() {
         v.push(&DROP);
@@ -359,9 +356,6 @@ impl Stage {
             return Ok("You say you will do it.".into());
         }
         let (seller, buyer) = if o.sells { (o.from, PLAYER) } else { (PLAYER, o.from) };
-        if !self.may_have(buyer, o.item) {
-            return Err(Stage::TOO_YOUNG.into());
-        }
         if self.soc.p(buyer).coins < o.price {
             return Err("There is not the money for it.".into());
         }
@@ -397,7 +391,6 @@ impl Stage {
         if let Some(o) = theirs::act(self, who, c, &mut talk) {
             return o;
         }
-        let grown = |st: &Stage, i: Id| st.soc.p(i).adult(&clock);
         let near = |st: &Stage, i: Id, r: f32| -> bool {
             if you && i == PLAYER { return true }
             let at = |k: Id| if k == PLAYER { Some(st.you.pos) } else { st.get(k).map(|a| a.pos) };
@@ -426,9 +419,6 @@ impl Stage {
                 if v.is_empty() { "Nothing comes to mind.".into() } else { v.join("\n") }
             }
             "weigh_dress" => {
-                if !grown(self, who) {
-                    return "You are dressed as you should be.".into();
-                }
                 let v: Vec<f32> = crate::life::attire::Sits::NAMES.iter().map(|k| (num(c, k).unwrap_or(0.0) / 10.0).clamp(0.0, 1.0)).collect();
                 let till = self.time + 180.0;
                 let Some(a) = self.get_mut(who) else { return "Nobody can see you.".into() };
@@ -438,9 +428,6 @@ impl Stage {
             }
             "feel" => {
                 let (e, v) = (text(c, "emotion").to_lowercase(), num(c, "strength").unwrap_or(0.5).clamp(0.0, 1.0));
-                if e == "love" && !grown(self, who) {
-                    return "You are too young for that.".into();
-                }
                 self.soc.p_mut(who).mood.add(&e, v * 0.5);
                 if let Some(a) = self.get_mut(who) {
                     a.feel(&e, v);
@@ -478,7 +465,7 @@ impl Stage {
                 let s = &self.soc;
                 let q = s.p(i);
                 let old = clockwork::looks_to_be(s, i).unwrap_or_else(|| format!("about {} years old", (q.age(&clock) / 5.0).round() as i32 * 5));
-                let mut o = format!("{}: {}, {old}, in {}.", prompt::called(s, who, i), q.role.title(), s.land.history.places[q.town as usize].name);
+                let mut o = format!("{}: {}, {old}, in {}.", prompt::called(s, who, i), q.role.title(), s.land.history.places[q.says_from(&s.people) as usize].name);
                 match s.p(who).tie(i) {
                     Some(t) => o += &format!(" {}; {}.", prompt::kin(t.kin), prompt::feeling(t)),
                     None => o += " You have never spoken.",
@@ -492,9 +479,6 @@ impl Stage {
             "go" => {
                 // (there is no lead that would go into anybody who was born)
                 let Some(g) = goal(text(c, "what")).filter(|g| *g != Goal::Charge || self.soc.p(who).made()) else { return "You cannot think how to begin.".into() };
-                if matches!(g, Goal::Drinkup | Goal::Steal | Goal::Guard) && !grown(self, who) {
-                    return "You are too young for that.".into();
-                }
                 let with = if text(c, "person").is_empty() { 0 } else { whom!("person") };
                 let lot = place(&self.soc, who, text(c, "place"));
                 if lot.is_none() && !text(c, "place").is_empty() && with == 0 {
@@ -550,12 +534,6 @@ impl Stage {
                 if !near(self, i, 5.0) {
                     return "They are not close enough to hand anything to.".into();
                 }
-                if matches!(item::def(k).kind, What::Weapon(_) | What::Ammo) && !grown(self, i) {
-                    return "Not to a child.".into();
-                }
-                if !self.may_have(i, k) {
-                    return Stage::TOO_YOUNG.into();
-                }
                 let Some(s) = self.pass(who, i, k, n, false) else { return format!("You have no {}.", item::def(k).name) };
                 let what = s.said();
                 let worth = s.value() * s.n as f32;
@@ -580,12 +558,6 @@ impl Stage {
                 let price = num(c, "coins").unwrap_or(0.0).clamp(0.0, 1e6).round();
                 let sells = text(c, "side") != "buy";
                 let (seller, buyer) = if sells { (who, i) } else { (i, who) };
-                if matches!(item::def(k).kind, What::Weapon(_) | What::Ammo) && !(grown(self, who) && grown(self, i)) {
-                    return "No. Not that, and not at that age.".into();
-                }
-                if !self.may_have(buyer, k) {
-                    return if sells { Stage::TOO_YOUNG.into() } else { "Nobody would sell you that at your age.".into() };
-                }
                 if self.soc.p(who).bag.count(k) < n as u32 && sells {
                     return format!("You do not have {}.", item::some(n, item::def(k).name));
                 }
@@ -658,7 +630,7 @@ impl Stage {
             },
             "follow" => {
                 let i = whom!("person");
-                if !grown(self, who) || self.soc.p(who).role == Role::Stock && i != PLAYER {
+                if self.soc.p(who).role == Role::Stock && i != PLAYER {
                     return "You cannot.".into();
                 }
                 self.soc.p_mut(who).follows = i;
@@ -678,9 +650,6 @@ impl Stage {
             }
             "attack" => {
                 let i = whom!("person");
-                if !grown(self, who) || !grown(self, i) {
-                    return "No. You would not do that.".into();
-                }
                 let why = text(c, "why").to_string();
                 let n = prompt::called(&self.soc, who, i);
                 self.soc.p_mut(who).note(now, format!("I went for {n}: {why}"), 0.8, vec![i]);
@@ -722,7 +691,7 @@ impl Stage {
                 // was trouble; the watch will make of it what it is worth
                 let worst = self.soc.p(who).memory.iter().filter(|m| m.by == i && m.when > self.soc.p(i).squared).max_by(|a, b| law::price(a).total_cmp(&law::price(b))).cloned().filter(|m| law::price(m) > 0.0);
                 let town = self.soc.p(who).town;
-                let m = worst.unwrap_or(Memory { when: now, act: Deed::Trespass, by: i, to: who, place: town, feel: -0.3, sure: if grown(self, i) { 0.8 } else { 0.1 }, from: 0, note: why.clone() });
+                let m = worst.unwrap_or(Memory { when: now, act: Deed::Trespass, by: i, to: who, place: town, feel: -0.3, sure: 0.8, from: 0, note: why.clone() });
                 let n = prompt::called(&self.soc, who, i);
                 self.soc.p_mut(who).note(now, format!("I am going to the watch about {n}: {why}"), 0.6, vec![i]);
                 self.soc.p_mut(who).word = Some(law::Word { m, at: at.into(), ring: false, tried: 0 });
@@ -826,7 +795,7 @@ impl Stage {
             "court" => {
                 let i = whom!("person");
                 let s = &self.soc;
-                if !grown(self, who) || !grown(self, i) || folk::akin(s.p(who), s.p(i)) || !folk::drawn_to(s.p(who), s.p(i)) {
+                if folk::akin(s.p(who), s.p(i)) || !folk::drawn_to(s.p(who), s.p(i)) {
                     return "No. Not that.".into();
                 }
                 let t = self.soc.p_mut(who).tie_mut(i, now);
@@ -847,7 +816,7 @@ impl Stage {
                 let i = whom!("person");
                 let s = &self.soc;
                 let both = s.p(who).tie(i).is_some_and(|t| t.love > 0.5) && (i == PLAYER || s.p(i).tie(who).is_some_and(|t| t.love > 0.5));
-                if !grown(self, who) || !grown(self, i) || s.p(who).partner != 0 || s.p(i).partner != 0 || folk::akin(s.p(who), s.p(i)) || !both {
+                if s.p(who).partner != 0 || s.p(i).partner != 0 || folk::akin(s.p(who), s.p(i)) || !both {
                     return "It is not to be, or not yet.".into();
                 }
                 match &mut talk {
@@ -934,7 +903,7 @@ mod tests {
     fn all_of_it() {
         let (mut st, v) = staged(2);
         let (a, b) = (v[0], v[1]);
-        let k = item::all().find(|k| (2..17).contains(&item::def(*k).stack) && st.may_have(b, *k)).expect("something that comes in small heaps");
+        let k = item::all().find(|k| (2..17).contains(&item::def(*k).stack)).expect("something that comes in small heaps");
         let n = item::def(k).stack as u16 * 2 + 1;
         for i in [a, b] {
             st.soc.p_mut(i).bag = crate::life::item::Bag::sized(16);

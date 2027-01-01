@@ -165,7 +165,7 @@ impl Stage {
     fn some_of_them(&self, n: usize, r: &mut crate::rng::Rng) -> Vec<Id> {
         let c = self.you.pos;
         let t = self.soc.land.town_at(c.x as i32, c.z as i32).map_or(self.soc.p(PLAYER).town, |t| t.place);
-        let f: Vec<Id> = self.soc.mortals(t as usize).filter(|i| self.soc.p(*i).adult(&self.soc.clock)).collect();
+        let f: Vec<Id> = self.soc.mortals(t as usize).collect();
         (0..n.min(f.len())).map(|_| f[r.below(f.len())]).collect()
     }
     fn gladden_stock(&mut self, at: Vec3) {

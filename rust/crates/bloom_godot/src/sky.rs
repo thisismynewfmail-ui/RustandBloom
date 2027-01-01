@@ -51,7 +51,6 @@ const KEYS: [Key; 8] = [
 ];
 
 /// Metres to a cell of the weather's map.
-const CELL_OF_SKY: f32 = 32768.0 / N as f32;
 /// How high the clouds ride.
 const DECK: f32 = 272.0;
 
@@ -259,6 +258,9 @@ pub struct BloomSky {
     /// 0 plain, 1 good, 2 fine, 3 finest: how large the picture of the shadows is, how smooth the edges, are there mirrors in water
     #[init(val = 2)]
     finery: i32,
+    /// how far the world goes, metres: the pictures of the weather and of the climate lie over all of it
+    #[init(val = 32768.0)]
+    wide: f32,
     /// numbers tried out while looking at pictures: `view.tscn -- tune=sun:0.9,punch:0.3`
     knobs: BTreeMap<String, f32>,
     fresh_knobs: Vec<(String, f32)>,
@@ -411,6 +413,7 @@ impl INode3D for BloomSky {
         if let Some(g) = &self.ground {
             for (d, _) in &mut self.decks {
                 d.set_shader_parameter("ground_state", &g.to_variant());
+                d.set_shader_parameter("map_size", &self.wide.to_variant());
             }
         }
         self.base_mut().add_child(&we);
@@ -709,7 +712,8 @@ impl BloomSky {
 
     /// How much cloud there is over a spot of the map, between one cell of the weather and the next.
     fn cover(&self, x: f32, z: f32) -> f32 {
-        let (u, v) = (x / CELL_OF_SKY - 0.5, z / CELL_OF_SKY - 0.5);
+        let cell = self.wide / N as f32;
+        let (u, v) = (x / cell - 0.5, z / cell - 0.5);
         let at = |i: f32, k: f32| self.lies[((k.clamp(0.0, N as f32 - 1.0) as usize) * N + i.clamp(0.0, N as f32 - 1.0) as usize) * 4 + 2];
         let (a, b) = (u.floor(), v.floor());
         let (p, q) = (u - a, v - b);
@@ -934,9 +938,17 @@ impl BloomSky {
         self.bolt = Vector2::new(off.x, off.z);
         self.bolts.push(off);
     }
+    /// How large the world is that all this is over. Before anything listens.
+    pub fn set_wide(&mut self, m: f32) {
+        self.wide = m;
+        for (d, _) in &mut self.decks {
+            d.set_shader_parameter("map_size", &m.to_variant());
+        }
+    }
     /// Materials whose surfaces collect snow and rain.
     #[func]
     pub fn listen(&mut self, mut m: Gd<ShaderMaterial>) {
+        m.set_shader_parameter("map_size", &self.wide.to_variant());
         if let Some(g) = &self.ground {
             m.set_shader_parameter("ground_state", &g.to_variant());
         }

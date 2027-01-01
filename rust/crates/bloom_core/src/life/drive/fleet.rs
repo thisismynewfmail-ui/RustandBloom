@@ -321,9 +321,6 @@ fn keeps(p: &Person, clock: &Clock, culture: u8) -> Option<Make> {
         let most = if rounds { 0.85 } else { [0.10, 0.22, 0.24, 0.16, 0.08][class as usize] };
         return ((11.0..68.0).contains(&age) && h(0) < most).then_some(Make::Bicycle);
     }
-    if !p.adult(clock) {
-        return None;
-    }
     if h(1) < match (culture, class) { (CROWN, 3) => 0.22, (CROWN, 4) => 0.55, (_, 4) => 0.15, _ => 0.0 } {
         return Some(Make::Coach);
     }
@@ -558,7 +555,7 @@ impl Fleet {
             let old = !matches!(t.culture, METRO | KURO);
             let owner = match *kind {
                 k if k == props::p::BICYCLE => whose(at, &has, id as u64, &|p| p.age(clock) > 9.0 && p.age(clock) < 70.0),
-                k if k == props::p::CART => whose(at, &has, id as u64, &|p| p.adult(clock) && matches!(p.role, Role::Trader | Role::Porter | Role::Farmer | Role::Miller | Role::Labourer | Role::Mason | Role::Woodcutter | Role::Miner | Role::Keeper | Role::Smith) || old && p.adult(clock) && p.standing() >= 3),
+                k if k == props::p::CART => whose(at, &has, id as u64, &|p| matches!(p.role, Role::Trader | Role::Porter | Role::Farmer | Role::Miller | Role::Labourer | Role::Mason | Role::Woodcutter | Role::Miner | Role::Keeper | Role::Smith) || old && p.standing() >= 3),
                 _ => 0,
             };
             let tier = if owner != 0 { people[owner as usize].standing() } else { (t.wealth * 4.0) as u8 };
@@ -622,7 +619,7 @@ impl Fleet {
             match q.kind {
                 k if k == props::p::BOAT || k == props::p::CART => firm.map_or(0, |f| f.staff.iter().copied().find(|i| *i > PLAYER).unwrap_or(f.owner)),
                 _ => {
-                    let v: Vec<Id> = people.iter().filter(|p| p.town == t && p.alive() && p.id > PLAYER && !p.made() && p.adult(clock) && p.class() >= 1 && p.role != Role::Stock && self.of(p.id).is_empty()).map(|p| p.id).collect();
+                    let v: Vec<Id> = people.iter().filter(|p| p.town == t && p.alive() && p.id > PLAYER && !p.made() && p.class() >= 1 && p.role != Role::Stock && self.of(p.id).is_empty()).map(|p| p.id).collect();
                     if v.is_empty() { 0 } else { v[(hash(q.id as u64, &[9]) % v.len() as u64) as usize] }
                 }
             }

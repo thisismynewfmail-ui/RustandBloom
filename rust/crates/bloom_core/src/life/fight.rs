@@ -185,7 +185,6 @@ impl Stage {
         let now = self.soc.clock.t;
         let q = self.soc.p(a.id);
         let (plight, muscle) = (q.body.plight(), q.muscle);
-        let grown = q.adult(&self.soc.clock);
         let d = s.pos - a.pos;
         let dist = d.length();
         // enough is enough; and what is being pointed at one has a say in it
@@ -193,7 +192,7 @@ impl Stage {
         let nerve = 0.55 + 0.18 * me.temper.aggro + 0.15 * me.temper.self_control - 0.18 * me.temper.neuro + if q.role.armed() { 0.25 } else { 0.0 } - awe;
         // (nor does anybody take in the dead, or somebody else's prisoner)
         let settled = arrest && !super::beast::is_beast(foe) && (!self.soc.p(foe).alive() || !s.drawn && self.soc.holds_against(a.id, foe) <= 0.0);
-        if plight > nerve || (s.down && !arrest) || settled || !grown || t > 60.0 {
+        if plight > nerve || (s.down && !arrest) || settled || t > 60.0 {
             let run = plight > nerve;
             self.stand_down(a);
             if run {
@@ -947,15 +946,14 @@ impl Stage {
         }
         let swept = matches!(how, How::Heavy | How::Blast | How::Force | How::Crush) && b.depth > 0.5 || how == How::Shot && b.depth > 0.75 || arm.has(Trick::Knock) && b.depth > 0.35 || how == How::Shock && !part.is_limb() && self.soc.p(a.id).body.shock > 0.7;
         let q = self.soc.p(a.id);
-        let grown = q.adult(&self.soc.clock);
         let armed = best_slot(q, 5.0, false).is_some_and(|i| q.bag.slots[i].as_ref().is_some_and(|s| s.facts().is_some_and(|f| q.know(&f) > 0.2)));
         let bold = 0.35 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle + super::arms::nerve(q.role) - 0.6 - 1.1 * dread - 0.5 * (1.0 - q.health() / 100.0).clamp(0.0, 1.0) - if how == How::Shock { 0.25 } else { 0.0 };
         let near = self.shade(by).map_or(9.0, |s| (s.pos - a.pos).length());
         a.react = if b.downed || b.killed || !q.body.conscious() || swept {
             React::Down { t: if b.downed || b.killed { 3.0 + b.depth * 6.0 } else { 1.4 + b.depth * 2.0 } }
-        } else if grown && bold > 0.1 && q.body.plight() < 0.6 && by != 0 {
+        } else if bold > 0.1 && q.body.plight() < 0.6 && by != 0 {
             React::Fight { foe: by, t: 0.01 }
-        } else if grown && near < 4.0 && dread > 0.45 && a.rng.chance(0.5) {
+        } else if near < 4.0 && dread > 0.45 && a.rng.chance(0.5) {
             // nowhere to go, and it might happen again
             if a.rng.chance(0.5) { React::Yield { to: by, t: 6.0 } } else { React::Cower { t: 5.0 } }
         } else {
@@ -1010,7 +1008,7 @@ impl Stage {
     /// is wearing stays whole.)
     fn holed(&mut self, who: Id) {
         let q = self.soc.p(who);
-        let marks: Vec<_> = if q.adult(&self.soc.clock) { q.body.fresh().collect() } else { vec![] };
+        let marks: Vec<_> = q.body.fresh().collect();
         for m in &marks {
             self.soc.p_mut(who).wear.tear(m);
         }
@@ -1029,6 +1027,10 @@ impl Stage {
             }
             if self.soc.p(id).made() {
                 self.ticks_over(i, dt);
+                continue;
+            }
+            if self.soc.p(id).fast.is_some_and(|b| b.stills()) {
+                // (where nothing in one goes on, nothing runs out of one either)
                 continue;
             }
             let effort = (a.vel.length() / 5.0).min(1.0);
@@ -1147,7 +1149,7 @@ mod tests {
     }
     fn put(st: &mut Stage, x: f32, adult: bool, but: &[Id]) -> Id {
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); !but.contains(i) && p.alive() && !p.made() && p.adult(&c) == adult && p.age(&c) > 8.0 && p.role != Role::Stock && p.body.gait() > 0.9 && p.muscle > 0.25 }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); !but.contains(i) && p.alive() && !p.made() == adult && p.age(&c) > 8.0 && p.role != Role::Stock && p.body.gait() > 0.9 && p.muscle > 0.25 }).expect("somebody");
         let i = st.live.len();
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(x, 64.0, 5.0), if x < 12.0 { -std::f32::consts::FRAC_PI_2 } else { std::f32::consts::FRAC_PI_2 }, 1.7, id as u64))));
         st.at.insert(id, i);

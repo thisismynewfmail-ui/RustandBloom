@@ -764,7 +764,7 @@ pub fn country(land: &Land, from: u16, to: u16) -> Option<Vec<Vec2>> {
     let cells = r.route(r.door(from as usize), r.door(to as usize))?;
     let mut out: Vec<Vec2> = vec![];
     let bend = |p: Vec2| Vec2::from(crate::civ::land::unbend(land.map.seed, p.x, p.y));
-    let nodes: Vec<Vec2> = cells.iter().map(|c| Vec2::from(crate::civ::land::node(land.map.seed, *c))).collect();
+    let nodes: Vec<Vec2> = cells.iter().map(|c| Vec2::from(crate::civ::land::node(&land.map, *c))).collect();
     for w in nodes.windows(2) {
         let n = ((w[1] - w[0]).length() / 5.0).ceil().max(1.0) as i32;
         for k in 0..n {

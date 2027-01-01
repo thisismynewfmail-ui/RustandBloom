@@ -68,9 +68,9 @@ that nobody else has. The trousers are the same for all of them.
 
 ## Children
 
-They have no part in any of this. They are dressed, they stay dressed, and nobody can change it: `change`, `take_coat`,
-`lend_coat` and `sees_dress` all ask for somebody grown, on both sides, and `Def::for_minors` lists the only garments a
-child is ever given. `children_stay_dressed` goes through every child in the world. Keep it so.
+They are dressed like anybody else, and what they have on is as alterable as anybody's: `change`, `take_coat`,
+`lend_coat` and `sees_dress` all ask for somebody grown, on both sides, so a child's clothes come off and go on through
+the same doors as everybody else's, and a child feels what anybody feels when it happens.
 
 ## Adding to it
 

@@ -419,7 +419,7 @@ fn main() {
         }
         let f = form::Figure::of(&d, cast, 0.9);
         let dress = match d.model().art { book::Art::Nan(a) => a.dress, _ => 0x3A4A6A };
-        let look = PersonLook { pheno: d.model().build.person(cast.size), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: o.get("wear").copied().or((class == Class::Nandroid && frames > 0).then_some("maiddress")).map(|w| dressed(w, dress)).unwrap_or_default(), seed: 7 + *mi as u64, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(Arc::new(f.clone())) };
+        let look = PersonLook { pheno: d.model().build.person(cast.size), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: o.get("wear").copied().or((class == Class::Nandroid && frames > 0).then_some("maiddress")).map(|w| dressed(w, dress)).unwrap_or_default(), seed: 7 + *mi as u64, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(Arc::new(f.clone())), cuckoo: None };
         let (ox, oy) = ((i as i32 % cols) * cw, (i as i32 / cols) * ch);
         let yaw = match *v { "front" => std::f32::consts::PI, "side" => std::f32::consts::FRAC_PI_2, "back" => 0.0, "left" => -std::f32::consts::FRAC_PI_2, "rear" => 0.65, _ => std::f32::consts::PI - 0.62 };
         let view = Quat::from_rotation_x(n("pitch", 0.10)) * Quat::from_rotation_y(yaw);

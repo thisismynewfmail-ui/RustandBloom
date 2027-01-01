@@ -5,7 +5,8 @@
 //! out of here to the last block, and are then set down in the corner of a larger sea. Nothing here
 //! should ever change again.
 
-use super::map::{Biome, Map, Reach, CELL, MAP, SEA};
+use super::genesis::Genesis;
+use super::map::{Biome, Map, Reach, CELL, SEA, USUAL as MAP};
 use crate::noise::*;
 use crate::rng::{hash01, splitmix};
 use std::cmp::Ordering;
@@ -263,12 +264,12 @@ impl Old {
 /// The old continent, in the north-western corner of the new sea.
 pub fn map(seed: u64) -> Map {
     let o = Old::generate(seed);
-    let mut m = Map::empty(seed);
+    let mut m = Map::empty(seed, &Genesis::before());
     m.old = true;
     for z in 0..MAP {
         for x in 0..MAP {
             // (its edges were sea all round, so what lies past them is more of the same)
-            let (i, j) = (super::map::mi(x, z), mi(x, z));
+            let (i, j) = (m.ix(x, z), mi(x, z));
             let inside = x < OLD && z < OLD;
             m.h[i] = o.h[j];
             m.temp[i] = o.temp[j];
@@ -304,17 +305,17 @@ pub fn ground(m: &Map, x: f32, z: f32) -> (f32, f32) {
     let (cx, cz) = m.cell(x, z);
     let mut water = 0.0f32;
     // lakes: level surface over a softened bowl
-    let lk = m.lake[super::map::mi(cx, cz)];
+    let lk = m.lake[m.ix(cx, cz)];
     let mut lake = lk;
     for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-        lake = lake.max(m.lake[super::map::mi(cx + a, cz + b)]);
+        lake = lake.max(m.lake[m.ix(cx + a, cz + b)]);
     }
     if lake > 0.0 && h < lake {
         h -= 1.0 + (lake - h).min(6.0) * 0.6;
         water = lake;
     }
     // rivers, with a wandering bank
-    let near = &m.near[super::map::mi(cx, cz)];
+    let near = &m.near[m.ix(cx, cz)];
     if !near.is_empty() {
         let wx = x + perlin2(s ^ 51, x * 0.034, z * 0.034) * 7.0;
         let wz = z + perlin2(s ^ 52, x * 0.034, z * 0.034) * 7.0;

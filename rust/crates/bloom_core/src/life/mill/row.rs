@@ -332,7 +332,7 @@ impl Stage {
         let street = self.soc.entry(l)[1];
         for (who, id) in by {
             let near = self.get(who).is_some_and(|a| (a.pos.y - street).abs() < 3.0 && a.say.is_none() && a.chat.is_none() && (a.pos - self.you.pos).length() < 16.0) && self.soc.land.lot_at(self.get(who).map_or(0, |a| a.pos.x.floor() as i32), self.get(who).map_or(0, |a| a.pos.z.floor() as i32)) == Some(l);
-            if !near || !r.chance(0.35) || self.soc.p(who).made() || !self.soc.p(who).adult(&self.soc.clock) { continue; }
+            if !near || !r.chance(0.35) || self.soc.p(who).made() { continue; }
             let k = super::talk::Known::new().with("name", self.soc.p(id).given.clone());
             let Some(t) = super::talk::pick(&[super::words::OWNERS], Voice::Watcher, "wall", bloom_mill::station::Temper::Any, &k, &|t| self.soc.works.mills.ear.had(t), &mut r) else { continue };
             self.soc.works.mills.ear.keep(&t);

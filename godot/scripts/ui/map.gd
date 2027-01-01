@@ -4,7 +4,8 @@ extends Screen
 ## addresses and the key, which is also how one says what one wants to see; on the right whatever has been pointed at,
 ## and the way there.
 
-static var WORLD: float = BloomWorld.map_wide()
+## What one sees of a world at a zoom of one, in metres: the measure of everything on the glass, however large the world is that lies under it.
+const WORLD := 32768.0
 const CLOSEST := 72.0
 const SIDE := 280.0
 
@@ -54,6 +55,7 @@ var plan_of := -1
 var going := {}  # a journey, while there is one
 var _arrive := -1.0
 
+var wide := WORLD  # how far this world goes
 var _near: Texture2D
 var _near_at := Rect2()
 var _asked := []
@@ -69,15 +71,16 @@ var _set_down: Array[Rect2] = []  # and where the things stand that no name is w
 
 func begin(o: Dictionary) -> void:
 	var k := str(world.get_instance_id())
+	wide = world.map_wide()
 	if not _whole.has(k):
-		_whole = {k: world.map_chart(0, 0, WORLD / 1024.0, 1024, 1024)}
+		_whole = {k: world.map_chart(0, 0, wide / 1024.0, 1024, 1024)}
 	_board = BloomArt.circuit(256)
 	sorts = BloomWorld.map_sorts()
 	realms = BloomWorld.map_realms()
 	_look()
 	_home()
 	var z: float = world.map_zoom(0.0)
-	zoom = float(o.get("zoom", z if z > 0.5 else 5.0))
+	zoom = maxf(float(o.get("zoom", z if z > 0.5 else 5.0)), _least())
 	want = zoom
 	if o.has("page"):
 		page = int(o["page"])
@@ -112,8 +115,13 @@ func _look() -> void:
 				break
 
 
+## What the cuckoos have grown is on every map, however little of the country one sees of it at a time, and nothing else is ever laid over its sign.
+static func _nest(p: Dictionary) -> bool:
+	return p["what"] == "alien nest"
+
+
 static func _weight(p: Dictionary) -> float:
-	return p["size"] * 10.0 + (60.0 if p["mine"] else 0.0) + (4.0 if p["ken"] == 3 else 0.0) + minf(p["folk"], 900.0) * 0.01 - (12.0 if p["gone"] else 0.0)
+	return (500.0 if _nest(p) else 0.0) + p["size"] * 10.0 + (60.0 if p["mine"] else 0.0) + (4.0 if p["ken"] == 3 else 0.0) + minf(p["folk"], 900.0) * 0.01 - (12.0 if p["gone"] else 0.0)
 
 
 func _me() -> Vector3:
@@ -168,7 +176,7 @@ func wheel(d: int) -> void:
 
 
 func _zoom(k: float, about := Vector2.ZERO) -> void:
-	want = clampf(want * k, 1.0, CLOSEST)
+	want = clampf(want * k, _least(), CLOSEST)
 	hold_at = about
 	glide = Vector2(-1, -1)
 	world.map_zoom(want)
@@ -206,9 +214,14 @@ func key(e: InputEventKey) -> bool:
 
 
 func _everything() -> void:
-	want = 1.0
+	want = _least()
 	hold_at = Vector2.ZERO
-	glide = Vector2(0.5, 0.5)
+	glide = Vector2.ONE * 0.5 * wide / WORLD
+
+
+## From how far off all of it fits on the glass.
+func _least() -> float:
+	return WORLD / wide
 
 
 func _gui_input(e: InputEvent) -> void:
@@ -241,7 +254,8 @@ func paint() -> void:
 	var half := v.size / (v.size.y * zoom) * 0.5
 	# (a little of the dark round the edge may be seen, so that nothing at the edge is under a panel)
 	var slack := Vector2(minf(half.x * 0.72, 0.42), minf(half.y * 0.5, 0.2))
-	mid = mid.clamp((half - slack).min(Vector2(0.5, 0.5)), (Vector2.ONE - half + slack).max(Vector2(0.5, 0.5)))
+	var all := Vector2.ONE * wide / WORLD
+	mid = mid.clamp((half - slack).min(all * 0.5), (all - half + slack).max(all * 0.5))
 	_chart(v, half)
 	var to := func(x: float, z: float) -> Vector2: return v.get_center() + (Vector2(x, z) / WORLD - mid) * v.size.y * zoom
 	draw_set_transform(Vector2.ZERO)
@@ -300,7 +314,7 @@ func _chart(v: Rect2, half: Vector2) -> void:
 		world.map_ask(0, seen.position.x, seen.position.y, WORLD / (v.size.y * zoom * UI.k), roundi(v.size.x * UI.k), roundi(v.size.y * UI.k), what)
 	# the picture of the whole underneath, and the last good one over it, both where they belong
 	var place := func(at: Rect2) -> Rect2: return Rect2(v.position + (at.position - seen.position) / seen.size * v.size, at.size / seen.size * v.size)
-	_lay(_whole.values()[0], place.call(Rect2(0, 0, WORLD, WORLD)), v)
+	_lay(_whole.values()[0], place.call(Rect2(0, 0, wide, wide)), v)
 	if _near != null:
 		_lay(_near, place.call(_near_at), v)
 	UI.scan(self, v, 0.45)
@@ -654,10 +668,10 @@ func _places(v: Rect2, to: Callable) -> void:
 	var close := v.size.y * zoom / WORLD
 	for p in places:
 		var chosen: bool = pick.get("of", "") == "place" and pick["id"] == p["id"]
-		if not chosen and not _place_shown(p):
+		if not chosen and not _nest(p) and not _place_shown(p):
 			continue
 		var asked: bool = only["towns"].has(p["sort"]) or not only["realms"].is_empty() or not only["marks"].is_empty()
-		if not chosen and not asked and not p["mine"] and zoom < [6.0, 4.5, 2.6, 1.4, 0.0, 0.0][p["size"]] * (1.3 if p["gone"] else 1.0):
+		if not chosen and not asked and not p["mine"] and not _nest(p) and zoom < [6.0, 4.5, 2.6, 1.4, 0.0, 0.0][p["size"]] * (1.3 if p["gone"] else 1.0):
 			continue
 		var c: Vector2 = to.call(p["at"].x, p["at"].z)
 		if not v.grow(-12).has_point(c):
@@ -686,7 +700,7 @@ func _places(v: Rect2, to: Callable) -> void:
 				UI.icon(self, c, "target", px + 16.0 + 3.0 * sin(age * 4.0), UI.AMBER)
 			taken.append(b)
 			hot(id, b.grow(2.0), _choose.bind(p, "place"), "" if zoom > 4.0 and p["size"] > 1 else "%s\n%s of %s" % [p["name"], sentence(p["what"]), p["people_name"]])
-		if p["size"] >= 4 or zoom >= [16.0, 11.0, 6.5, 2.6, 0.0, 0.0][p["size"]] or on or p["mine"] or asked and zoom > 3.0:
+		if p["size"] >= 4 or _nest(p) or zoom >= [16.0, 11.0, 6.5, 2.6, 0.0, 0.0][p["size"]] or on or p["mine"] or asked and zoom > 3.0:
 			named.append([p, c, on, id, px, _drawn.back()])
 	for n in named:
 		_name(v, n, taken)
@@ -699,6 +713,8 @@ func _name(v: Rect2, n: Array, taken: Array[Rect2]) -> void:
 	var tone := Color("52e0cc")
 	if p["hidden"]:
 		tone = Color("b98cff")
+	elif _nest(p):
+		tone = Color("d58cff")
 	elif p["what"] == "works":
 		tone = Color("ff6464")
 	elif p["gone"]:
@@ -1086,11 +1102,12 @@ func _foot(r: Rect2) -> void:
 	var y := r.get_center().y + 5.0
 	var x := r.position.x + 4.0
 	var out := _life_of("party")
-	var towns: int = places.reduce(func(a, p): return a + int(p["what"] != "works" and not p["gone"]), 0)
+	var towns: int = places.reduce(func(a, p): return a + int(p["what"] != "works" and not _nest(p) and not p["gone"]), 0)
 	var been: int = places.reduce(func(a, p): return a + int(p["ken"] == 3), 0)
 	var works: int = places.reduce(func(a, p): return a + int(p["what"] == "works"), 0)
+	var nests: int = places.reduce(func(a, p): return a + int(_nest(p)), 0)
 	var w: String = lines.get("sky", "")
-	for s: Array in [["party", "%d parties of explorers away from home" % out], ["at_village", "%d places on your map, %d visited" % [towns, been]], ["at_works", "%d works of the Husbandry known" % works if works != 1 else "one works of the Husbandry known"], ["cloud", w]]:
+	for s: Array in [["party", "%d parties of explorers away from home" % out], ["at_village", "%d places on your map, %d visited" % [towns, been]], ["at_works", "%d works of the Husbandry known" % works if works != 1 else "one works of the Husbandry known"], ["at_nest", "" if nests == 0 else ("one alien nest" if nests == 1 else "%d alien nests" % nests)], ["cloud", w]]:
 		if s[1] == "":
 			continue
 		UI.icon(self, Vector2(x + 7, y - 5), s[0], 13.0, UI.GLOW)

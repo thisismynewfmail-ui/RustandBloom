@@ -1175,7 +1175,7 @@ mod tests {
         assert!(off(&mut st).is_err() && st.may_touch(PLAYER, id).is_err() && droid(&st.soc, id).whole());
         // ---- somebody else's
         let town = st.soc.p(id).town as usize;
-        let who = st.soc.mortals(town).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.home.is_some() && q.role != Role::Stock }).expect("somebody");
+        let who = st.soc.mortals(town).find(|i| { let q = st.soc.p(*i);q.home.is_some() && q.role != Role::Stock }).expect("somebody");
         st.soc.give_android(id, who);
         let e = off(&mut st).expect_err("she is not theirs");
         assert!(e.contains(&st.soc.p(who).name()), "{e}");
@@ -1210,7 +1210,7 @@ mod tests {
     fn it_takes_as_long_as_it_takes() {
         let mut s = world(5);
         let id = one(&mut s, Class::Basic);
-        let v: Vec<Id> = (20..9000).filter(|i| { let q = s.p(*i); q.alive() && !q.made() && q.adult(&s.clock) }).take(2).collect();
+        let v: Vec<Id> = (20..9000).filter(|i| { let q = s.p(*i); q.alive() && !q.made() }).take(2).collect();
         (s.p_mut(v[0]).skills[Skill::Metal as usize], s.p_mut(v[0]).skills[Skill::Craft as usize]) = (0.05, 0.05);
         s.p_mut(v[1]).skills[Skill::Metal as usize] = 0.95;
         let secs = |s: &Society, by: usize, at: Seat, how: Leave| s.takes(v[by], id, at, how);
@@ -1276,7 +1276,7 @@ mod tests {
             let mut st = room();
             let id = one(&mut st.soc, Class::Fembot);
             let town = st.soc.p(id).town as usize;
-            let v: Vec<Id> = st.soc.mortals(town).filter(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.home.is_some() && q.role != Role::Stock }).take(2).collect();
+            let v: Vec<Id> = st.soc.mortals(town).filter(|i| { let q = st.soc.p(*i);q.home.is_some() && q.role != Role::Stock }).take(2).collect();
             st.soc.give_android(id, v[0]);
             let here = st.you.pos;
             st.put_here(id, here + Vec3::X * 1.4);
@@ -1300,7 +1300,7 @@ mod tests {
     #[test]
     fn what_it_is_like_goes_by_whose_hands_it_was() {
         let mut s = world(5);
-        let by = (20..9000).find(|i| { let q = s.p(*i); q.alive() && !q.made() && q.adult(&s.clock) }).expect("somebody");
+        let by = (20..9000).find(|i| { let q = s.p(*i); q.alive() && !q.made() }).expect("somebody");
         let id = one(&mut s, Class::Fembot);
         let first = s.p(id).clone();
         let (need, mood) = (first.need, first.mood);
@@ -1328,7 +1328,7 @@ mod tests {
     fn a_better_one_and_ones_own() {
         let mut s = world(5);
         let id = one(&mut s, Class::Fembot);
-        let by = (20..9000).find(|i| { let q = s.p(*i); q.alive() && !q.made() && q.adult(&s.clock) }).expect("somebody");
+        let by = (20..9000).find(|i| { let q = s.p(*i); q.alive() && !q.made() }).expect("somebody");
         let own = s.comes_off(id, by, Leave::Trust, Seat::ArmL).expect("her own");
         let calm = |s: &mut Society| { s.p_mut(id).mood = Mood::default(); s.p_mut(id).droid.as_mut().expect("made").dread = 0.3; };
         let dread = |s: &Society| droid(s, id).dread;
@@ -1427,7 +1427,7 @@ mod tests {
         for same in [true, false] {
             let mut st = room();
             let id = beside(&mut st, Class::Nandroid, 0);
-            let thief = (20..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.adult(&st.soc.clock) }).expect("somebody");
+            let thief = (20..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() }).expect("somebody");
             st.soc.switch_android(id, false, if same { thief } else { 0 });
             let (mood, dread) = (st.soc.p(id).mood, droid(&st.soc, id).dread);
             st.soc.comes_off(id, thief, Leave::Dark, Seat::ArmL).expect("an arm");

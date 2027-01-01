@@ -41,6 +41,8 @@ pub struct FaceLook {
     pub mask: Option<Box<crate::droid::visage::Mask>>,
     /// one that somebody was born with: what is where in it, and what is on it (`folk::mien`)
     pub born: Option<std::sync::Arc<super::folk::mien::Visage>>,
+    /// one that nobody here has: four eyes, or a slit (`cuckoo`)
+    pub cuckoo: Option<super::cuckoo::Figure>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -201,6 +203,7 @@ fn burnt(mut c: Canvas, k: f32) -> Canvas {
 
 /// The face of somebody as it is at this moment: theirs, if they were born with it (`folk::mien`), and otherwise what the works has given them (`droid::visage`).
 pub fn paint(look: &FaceLook, st: &FaceState) -> Canvas {
+    if let Some(f) = &look.cuckoo { return super::cuckoo::paint(f, st) }
     if let Some(m) = &look.mask {
         let c = crate::droid::visage::paint(m, st);
         return if st.power < 0.995 { dimmed(c, st.power) } else if st.power > 1.005 { burnt(c, st.power - 1.0) } else { c };

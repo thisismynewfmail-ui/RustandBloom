@@ -99,7 +99,7 @@ fn aimed_at(st: &Stage, eye: Vec3, look: Vec3, far: f32) -> Aim {
 fn room_at(st: &mut Stage, a: &Aim) -> Option<Vec3> {
     let p = match a {
         Aim::Block { at, normal, .. } => *at + *normal * 0.32,
-        Aim::Prop { at, .. } | Aim::Person { at, .. } | Aim::Beast { at, .. } | Aim::Wheels { at, .. } => *at,
+        Aim::Prop { at, .. } | Aim::Person { at, .. } | Aim::Beast { at, .. } | Aim::Wheels { at, .. } | Aim::Nest { at, .. } => *at,
         Aim::Thing { .. } | Aim::None => st.before_you(),
     };
     st.room_for(p)
@@ -112,7 +112,8 @@ impl BloomWorld {
     /// Everything one has to look after is full, and stays full.
     #[func]
     fn creative(&self, on: bool) {
-        self.stage(|st| st.creative = on);
+        // (and nothing from elsewhere knows of whoever is in it: at once, even if nothing moves just now)
+        self.stage(|st| { st.creative = on; st.they_overlook_you(); });
     }
     #[func]
     fn is_creative(&self) -> bool {
@@ -127,12 +128,20 @@ impl BloomWorld {
         let pick = self.grip.pick;
         let r = self.stage(|st| {
             let a = aimed_at(st, eye, look, DRAW);
+            // (a display stand: whoever is next out of the canister goes up there, as if one put down a block)
+            if let Aim::Prop { prop, .. } = &a {
+                if bloom_core::life::stand::is_stand(prop.kind) {
+                    if st.canister.is_empty() { return vdict! { "say" => "The canister is empty. Look at somebody and catch them first." } }
+                    let k = pick.min(st.canister.len() - 1);
+                    return match st.out_onto_the_stand(k, prop) {
+                        Ok(id) => vdict! { "out" => id as i64, "name" => st.soc.p(id).given.as_str(), "stand" => prop.id as i64 },
+                        Err(e) => vdict! { "say" => e.as_str() },
+                    };
+                }
+            }
             if let Aim::Person { id, .. } = a {
                 if st.canister.len() >= capsule::ROOM {
                     return vdict! { "say" => "The canister is full." };
-                }
-                if !st.soc.p(id).adult(&st.soc.clock) {
-                    return vdict! { "say" => "No. Not a child." };
                 }
                 return if st.draw_in(id) { vdict! { "in" => id as i64, "name" => st.soc.p(id).given.as_str() } } else { VarDictionary::new() };
             }
@@ -317,7 +326,7 @@ impl BloomWorld {
             if st.may(id, Move::Hug) {
                 v.extend(["hug", "arm"]);
             }
-            if st.soc.p(id).alive() && st.soc.p(id).adult(&st.soc.clock) && st.get(id).is_some() {
+            if st.soc.p(id).alive() && st.get(id).is_some() {
                 v.extend(["push", "strike"]);
             }
             v.into_iter().map(GString::from).collect::<Vec<_>>()

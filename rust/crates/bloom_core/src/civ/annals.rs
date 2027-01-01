@@ -16,7 +16,7 @@ use super::telling::*;
 use super::town::Town;
 use crate::rng::{hash, Rng};
 use crate::time::MONTHS;
-use crate::world::map::{mi, Biome, Map};
+use crate::world::map::{Biome, Map};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
@@ -201,14 +201,14 @@ impl Teller {
 }
 
 fn country(map: &Map, p: &Settlement) -> String {
-    Biome::from_u8(map.biome[mi(p.x / 32, p.z / 32)]).name().trim_start_matches("the ").to_string()
+    Biome::from_u8(map.biome[map.ix(p.x / 32, p.z / 32)]).name().trim_start_matches("the ").to_string()
 }
 fn far(a: &Settlement, b: &Settlement) -> f32 {
     ((a.x - b.x) as f32).hypot((a.z - b.z) as f32)
 }
 /// Does anybody live there who could tell it?
 fn peopled(p: &Settlement) -> bool {
-    p.ended.is_none() && p.culture < HUSK && p.kind != Kind::Works
+    p.ended.is_none() && p.culture < HUSK && !p.kind.theirs()
 }
 
 /// Tell whatever has not been told yet. The same world is told the same way every time; nothing in the chronicle is changed.

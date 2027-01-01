@@ -558,6 +558,12 @@ func _hands(dt: float) -> void:
 				game.outcome(world.act(2 if Input.is_key_pressed(KEY_SHIFT) and verbs.size() > 2 else 1))
 		elif bears() > 0:
 			made_of(bears())
+	# (the plate of a display stand: this button opens its dials, whatever one has in the hand)
+	if int(aimed.get("stand", 0)) > 0 and Input.is_action_just_pressed("alt"):
+		_use_t = -9.0
+		_stop_digging()
+		game.open("stand", {"prop": aimed["stand"]})
+		return
 	var collar := _holds("NPC collar")
 	if Input.is_action_just_pressed("drop"):
 		if collar and _tied():

@@ -224,7 +224,7 @@ impl Society {
     pub(in crate::life) fn what_it_says(&mut self, no: u32, why: Option<Cue>, to: Id, how: &[When]) -> Option<String> {
         let w = self.page(no)?;
         let (who, at) = (w.who, whereis::chance(self.seed, no, self.clock.t, 0x3A15));
-        if who == 0 || to != 0 && self.too_young(to) {
+        if who == 0 {
             return None;
         }
         let k = self.p(who).droid.as_deref()?.class();

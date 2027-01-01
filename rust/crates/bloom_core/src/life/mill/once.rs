@@ -229,7 +229,7 @@ mod tests {
     fn a_head(st: &mut Stage, l: Place) -> Id {
         let culture = st.soc.land.towns[l.0 as usize].culture;
         let id = st.soc.make_android(&Draft::new(Class::Basic, Role::Servant, l.0, culture), [0.0, 70.0, 0.0]);
-        let who = st.soc.mortals(l.0 as usize).find(|i| { let q = st.soc.p(*i); *i > PLAYER && q.adult(&st.soc.clock) && q.home.is_some() && q.role != Role::Stock }).expect("somebody with a door of their own");
+        let who = st.soc.mortals(l.0 as usize).find(|i| { let q = st.soc.p(*i); *i > PLAYER && q.home.is_some() && q.role != Role::Stock }).expect("somebody with a door of their own");
         st.soc.give_android(id, who);
         for q in Seat::LIMBS.into_iter().chain([Seat::Torso]) { st.soc.p_mut(id).droid.as_mut().expect("made").take(q); }
         st.refit(id);
@@ -302,7 +302,7 @@ mod tests {
         let open = || {
             let mut k = Keeper::new(&dir);
             let card = k.card().expect("its label");
-            let land = Arc::new(k.land(Arc::new(Map::of(card.seed, card.version)), &|_, _| {}).expect("its land"));
+            let land = Arc::new(k.land(Arc::new(card.map()), &|_, _| {}).expect("its land"));
             let st = k.open(land, Arc::<Store>::default()).expect("it opens");
             (k, st, card)
         };

@@ -97,7 +97,7 @@ pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
     for z in 0..n + 3 {
         for x in 0..n + 3 {
             let (wx, wz) = (ox + (x as i32 - 1) * step + step / 2, oz + (z as i32 - 1) * step + step / 2);
-            hs[z * (n + 3) + x] = if wx < 0 || wz < 0 || wx >= SIZE as i32 || wz >= SIZE as i32 { (20, SEA as i32) } else { g.height(wx, wz) };
+            hs[z * (n + 3) + x] = if wx < 0 || wz < 0 || wx >= g.map.side * 32 || wz >= g.map.side * 32 { (20, SEA as i32) } else { g.height(wx, wz) };
         }
     }
     for z in 0..n + 2 {

@@ -69,7 +69,7 @@ impl Notice {
             Task::Fetch { item, n } => format!("Bring {}", item::some(n, item::def(item).name)),
             Task::Deliver { to } => format!("Carry a letter to {} in {}", s.p(to).name(), s.land.history.places[s.p(to).town as usize].name),
             Task::Hunt { kind, n } => format!("Put down {}", item::some(n, beast::kind(kind).name)),
-            Task::Rescue { who } => format!("Bring {} home from the machines", s.p(who).name()),
+            Task::Rescue { who } => format!("Bring {} home from {}", s.p(who).name(), if s.nest_of(who).is_some() { "wherever they are kept" } else { "the machines" }),
             Task::Scout { cell } => {
                 let q = &s.land.history.places[self.town as usize];
                 format!("Go and see what lies {} of {}", super::talk::compass(cell.0 * 32 - q.x, cell.1 * 32 - q.z), q.name)
@@ -287,10 +287,6 @@ impl Society {
             return None;
         }
         self.p_mut(id).plan.remove(k);
-        // (whoever has been made a child since does not keep a grown person's appointments)
-        if matches!(s.goal, Goal::Drinkup | Goal::Court | Goal::Revel | Goal::Steal | Goal::Guard) && !self.p(id).adult(&self.clock) {
-            return None;
-        }
         self.toward(id, &s)
     }
 
@@ -400,6 +396,8 @@ impl Society {
             Task::Rescue { who } if self.p(who).role != Role::Stock || !self.p(who).alive() => give_up(self),
             Task::Rescue { who } => {
                 let odds = 0.06 + 0.16 * self.strength(id).min(3.2) + 0.15 * self.p(id).skill(Skill::Stealth) + if e.with > 1 { 0.12 } else { 0.0 };
+                // (out of a cage, or off a hook, is one thing; whoever has been closed into something has to be undone first, and that takes its time)
+                let odds = odds * if self.nest_of(who).is_some_and(|n| n.way_out_for(who) != super::nest::touch::Way::Now) { 0.6 } else { 1.0 };
                 let works = self.p(who).town;
                 if self.rng.chance(odds) {
                     self.free(who, id);
@@ -407,7 +405,7 @@ impl Society {
                 } else {
                     give_up(self);
                     if self.rng.chance(0.35) {
-                        self.seize(id, works);
+                        if self.nest(works).is_some() { self.is_found_in_there(works, id); } else { self.seize(id, works); }
                     }
                 }
             }
@@ -468,14 +466,14 @@ impl Society {
                 break;
             }
             let q = self.p(*id);
-            if q.coins < 12.0 || !q.adult(&clock) {
+            if q.coins < 12.0 {
                 continue;
             }
             let lost = q.ties.iter().filter(|t| t.who > PLAYER && (t.like > 0.45 || !matches!(t.kin, Kin::None | Kin::Colleague | Kin::Boss | Kin::Rival | Kin::Ex))).map(|t| t.who).find(|w| self.p(*w).role == Role::Stock && self.p(*w).alive() && !self.notices.iter().any(|n| n.task == Task::Rescue { who: *w }));
             if let Some(who) = lost {
                 let pay = (q.coins * 0.8).clamp(12.0, 260.0);
                 let [he, him, ..] = self.p(who).spoken_of();
-                let text = format!("The machines have {}. {} is somewhere in that place, I know it. All I have to whoever brings {him} back.", self.p(who).given, super::talk::cap(he));
+                let text = if self.nest_of(who).is_some() { format!("{} All I have to whoever brings {him} back.", self.who_has_them(*id, who)) } else { format!("The machines have {}. {} is somewhere in that place, I know it. All I have to whoever brings {him} back.", self.p(who).given, super::talk::cap(he)) };
                 made += self.ask_for(*id, ti, Task::Rescue { who }, pay, text, How::Board, 0).is_some() as usize;
                 if self.rng.chance(0.5) {
                     break;
@@ -530,9 +528,9 @@ impl Society {
             // or a word between two shops in the same line
             let who = who.or_else(|| {
                 let here = &self.land.history.places[ti as usize];
-                let next = self.land.history.living().filter(|p| p.id != ti && self.souls(p.id as usize) > 10 && p.kind != Size::Works).min_by_key(|p| (p.x - here.x).pow(2) + (p.z - here.z).pow(2))?.id;
+                let next = self.land.history.living().filter(|p| p.id != ti && self.souls(p.id as usize) > 10 && !p.kind.theirs()).min_by_key(|p| (p.x - here.x).pow(2) + (p.z - here.z).pow(2))?.id;
                 let by = folk.iter().copied().find(|i| self.p(*i).coins > 24.0 && self.p(*i).post.is_some_and(|p| self.lots.get(&(p.town, p.lot)).is_some_and(|f| f.owner == *i)))?;
-                let to = self.mortals(next as usize).find(|i| self.p(*i).role == self.p(by).role).or_else(|| self.mortals(next as usize).find(|i| self.p(*i).adult(&clock)))?;
+                let to = self.mortals(next as usize).find(|i| self.p(*i).role == self.p(by).role).or_else(|| self.mortals(next as usize).next())?;
                 Some((by, to))
             });
             if let Some((by, to)) = who {
@@ -564,8 +562,7 @@ impl Society {
         }
         let mut able: Vec<Id> = folk.iter().copied().filter(|i| {
             let q = self.p(*i);
-            let free = q.post.is_none() || matches!(q.role, Role::Explorer | Role::Hunter | Role::Courier | Role::Wanderer | Role::Trader);
-            q.adult(&clock) && free && q.plan.is_empty() && !self.live.contains(i) && q.role != Role::Stock && (q.coins < 60.0 || q.has_tag("adventurous") || q.has_tag("greedy")) && q.body.plight() < 0.2
+            let free = q.post.is_none() || matches!(q.role, Role::Explorer | Role::Hunter | Role::Courier | Role::Wanderer | Role::Trader);free && q.plan.is_empty() && !self.live.contains(i) && q.role != Role::Stock && (q.coins < 60.0 || q.has_tag("adventurous") || q.has_tag("greedy")) && q.body.plight() < 0.2
         }).collect();
         self.rng.shuffle(&mut able);
         for (who, id) in able.into_iter().zip(open).take(2) {
@@ -583,7 +580,7 @@ impl Society {
     pub fn opening(&self, l: (u16, u16)) -> Option<(u16, Role)> {
         let f = self.lots.get(&l)?;
         let t = self.land.towns.get(l.0 as usize)?;
-        if t.place != l.0 || self.land.history.places[l.0 as usize].kind == Size::Works {
+        if t.place != l.0 || self.land.history.places[l.0 as usize].kind.theirs() {
             return None;
         }
         t.lots.get(l.1 as usize)?.spots.iter().enumerate().find_map(|(i, s)| match s.what {
@@ -606,7 +603,7 @@ mod tests {
     #[test]
     fn tomorrow_is_tomorrow() {
         let mut s = world(5);
-        let id = (20..4000).find(|i| s.p(*i).alive() && !s.p(*i).made() && s.p(*i).adult(&s.clock) && s.p(*i).home.is_some() && s.p(*i).plan.is_empty() && s.p(*i).plight.is_none()).expect("somebody");
+        let id = (20..4000).find(|i| s.p(*i).alive() && !s.p(*i).made() &&s.p(*i).home.is_some() && s.p(*i).plan.is_empty() && s.p(*i).plight.is_none()).expect("somebody");
         let day = (s.clock.t / crate::time::DAY).floor() * crate::time::DAY;
         s.advance(day + 19.6 * HOUR);
         s.p_mut(id).need = Default::default();
@@ -624,7 +621,7 @@ mod tests {
         let mut s = world(5);
         let ti = (0..s.towns.len()).max_by_key(|t| s.towns[*t].folk.len()).expect("a town") as u16;
         s.p_mut(PLAYER).town = ti;
-        let by = s.towns[ti as usize].folk.iter().copied().find(|i| !s.p(*i).made() && s.p(*i).coins > 40.0 && s.p(*i).post.is_none() && s.p(*i).adult(&s.clock)).expect("somebody with money");
+        let by = s.towns[ti as usize].folk.iter().copied().find(|i| !s.p(*i).made() && s.p(*i).coins > 40.0 && s.p(*i).post.is_none()).expect("somebody with money");
         let had = s.p(by).coins;
         let apple = item::by_name("apple").expect("apples");
         let id = s.ask_for(by, ti, Task::Fetch { item: apple, n: 3 }, 9.0, "apples".into(), How::Board, 0).expect("asked");
@@ -679,7 +676,7 @@ mod tests {
     fn a_knife_off_an_old_board() {
         let mut s = world(5);
         let ti = (0..s.towns.len()).max_by_key(|t| s.towns[*t].folk.len()).expect("a town") as u16;
-        let two: Vec<Id> = s.towns[ti as usize].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).coins > 40.0 && s.p(*i).post.is_none() && s.p(*i).adult(&s.clock)).take(2).collect();
+        let two: Vec<Id> = s.towns[ti as usize].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).coins > 40.0 && s.p(*i).post.is_none()).take(2).collect();
         let (by, who) = (two[0], two[1]);
         for l in s.lots.values_mut() {
             l.stock.slots.iter_mut().filter(|s| s.as_ref().is_some_and(|s| s.id == KNIFE)).for_each(|s| *s = None);

@@ -392,7 +392,7 @@ pub fn doubts(st: &Stage, who: Id, o: &Step) -> Vec<String> {
         if !w.alive() && knows {
             v.push(format!("{n} is dead."));
         } else if w.role == Role::Stock && q.role != Role::Stock {
-            v.push(format!("The machines have {}.", w.given));
+            v.push(s.who_has_them(who, o.who));
         } else if w.town != q.town && o.who != PLAYER && !st.at.contains_key(&o.who) {
             v.push(format!("{n} lives in {}, a long way from here. One would have to write.", s.land.history.places[w.town as usize].name));
         } else if o.hour >= 0.0 && !w.made() {

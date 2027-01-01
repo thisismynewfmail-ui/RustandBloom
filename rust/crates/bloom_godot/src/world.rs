@@ -20,7 +20,7 @@ use bloom_core::civ::land::Land;
 use bloom_core::civ::place::Exhibit;
 use bloom_core::civ::plan::Order;
 use bloom_core::world::gen::{Generator, Overlay};
-use bloom_core::world::map::{mi, Biome, Map, CELL, MAP};
+use bloom_core::world::map::{Biome, Map, CELL};
 use bloom_core::world::weather::{Drifts, Local, Weather};
 use godot::classes::{ResourceLoader, Shader, ShaderMaterial};
 use godot::prelude::*;
@@ -49,6 +49,7 @@ pub struct BloomWorld {
     pub sim: Option<Arc<Sim>>,
     pub cast: Option<Cast>,
     pub strewn: crate::strewn::Strewn,
+    pub fields: crate::field::Fields,
     pub herd: crate::herd::Herd,
     /// furniture with something moving in it
     pub quick: crate::quick::Quick,
@@ -74,7 +75,13 @@ pub struct BloomWorld {
     pub(crate) movers: crate::movers::Movers,
     pub yard: crate::carts::Yard,
     /// fire, air and light of whichever works is near
+    pub nest_show: crate::nest_show::NestShow,
+    cords: crate::cords::Cords,
+    frost: crate::frost::Frost,
+    leads: (Vec<(bloom_core::life::person::Id, bloom_core::life::person::Id)>, Vec<bloom_core::life::person::Id>),
     pub air: crate::mill_air::Air,
+    /// a land that somebody is having a look at before it is made
+    pub(crate) look: crate::genesis::Look,
     /// maps being drawn
     pub charts: crate::bearings::Charts,
     /// chains, link by link
@@ -168,14 +175,11 @@ impl BloomWorld {
             .map(|a| {
                 let t = arch::ARCHES[a as usize].tier;
                 let tier = int("tier").map_or((t.0 + t.1 + 1) / 2, |v| (v as u8).clamp(t.0, t.1));
-                Order { arch: a, culture, tier, seed: int("vary").unwrap_or(1) as u64 * 7919 + a as u64, attached: [false; 4], w: 0, d: 0, look: int("look").unwrap_or(0) as u8, wear: int("wear").unwrap_or(0) as u8, fit: None }
+                Order { arch: a, culture, tier, seed: int("vary").unwrap_or(1) as u64 * 7919 + a as u64, attached: [false; 4], w: 0, d: 0, look: int("look").unwrap_or(0) as u8, wear: int("wear").unwrap_or(0) as u8, fit: None, form: 0, face: 0, high: 0 }
             })
             .collect();
         // somewhere green and dry near the middle
-        let i = (0..(MAP * MAP) as usize)
-            .filter(|i| map.biome[*i] == Biome::Meadow as u8 && map.near[*i].is_empty() && map.lake[*i] == 0.0)
-            .min_by_key(|i| (*i as i32 % MAP - MAP / 2).pow(2) + (*i as i32 / MAP - MAP / 2).pow(2))? as i32;
-        let (x, z) = (i % MAP * 32, i / MAP * 32);
+        let (x, z) = map.green()?;
         let y = map.ground(x as f32, z as f32).0 as i32 + 3;
         let e = Exhibit::new(x, z, y, int("wide").unwrap_or(120) as i32, &list);
         self.shown = e
@@ -234,6 +238,7 @@ impl BloomWorld {
         let mut terrain = BloomTerrain::new_alloc();
         let mut sky = BloomSky::new_alloc();
         self.base_mut().add_child(&sky);
+        sky.bind_mut().set_wide(map.metres());
         let mats = ["solid", "cut", "blend", "loose"].map(|n| shader(&format!("res://shaders/voxel_{n}.gdshader")));
         let far = shader("res://shaders/far.gdshader");
         {
@@ -388,6 +393,10 @@ impl BloomWorld {
                 (cast.goods, cast.plates) = (std::mem::take(&mut o.goods), std::mem::take(&mut o.plates));
                 self.lanterns.hear(std::mem::take(&mut o.lamps));
                 self.strewn.hear(std::mem::take(&mut o.bits));
+                self.fields.hear(std::mem::take(&mut o.fields));
+                self.nest_show.hear(o.nest.take());
+                self.nest_show.aloft(std::mem::take(&mut o.aloft));
+                self.leads = std::mem::take(&mut o.leads);
                 self.heads.hear(std::mem::take(&mut o.doing), std::mem::take(&mut o.seated), std::mem::take(&mut o.states));
                 let mills = std::mem::take(&mut o.mills);
                 self.works.halves = std::mem::take(&mut o.halves);
@@ -462,6 +471,16 @@ impl BloomWorld {
         lap("works: before people", || self.works.before(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
         lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
         self.strewn.show(dt, &mut me, &store, &cast.air);
+        lap("- fields", || self.fields.show(if frozen { 0.0 } else { dt }, conv::g3(cam), &cast, &mut me));
+        if self.nest_show.is_up() { let now = godot::classes::Time::singleton().get_ticks_msec() as f32 / 1000.0; self.nest_show.ships(if frozen { 0.0 } else { dt * sim.speed() }, now, &mut me, &store); }
+        if self.nest_show.is_there() { lap("- the nest", || self.nest_show.show(if frozen { 0.0 } else { dt * sim.speed() }, conv::g3(cam), &cast, &mut me, &store, None)); }
+        if self.nest_show.is_there() || !self.leads.0.is_empty() || !self.leads.1.is_empty() {
+            let want = self.nest_show.cords(&cast, &self.leads);
+            let wind = cast.wind;
+            lap("- cords", || self.cords.show(if frozen { 0.0 } else { dt }, conv::g3(cam), want, &cast, &mut me, &store, wind));
+            if !self.cords.touches.is_empty() { sim.touches.lock().append(&mut self.cords.touches); }
+        } else { self.cords.show(0.0, conv::g3(cam), vec![], &cast, &mut me, &store, glam::Vec3::ZERO); }
+        { let (cold, wind) = (sim.climate.lock().1, cast.wind); self.frost.show(if frozen { 0.0 } else { dt }, conv::g3(cam), cold, wind, &cast, &mut me, &store); }
         lap("works: after people", || self.works.after(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
         lap("works: the sheet", || self.heads.floor.flush());
         let shaken = self.works.shakes(if away { conv::g3(cam) } else { self.play.eye });
@@ -525,6 +544,7 @@ impl BloomWorld {
         let month = int("month", 4).clamp(1, 30) as u32;
         let pace = opts.get("pace").and_then(|v| v.try_to::<f64>().ok()).unwrap_or(0.6) as f32;
         let told = self.told.clone();
+        let set = crate::genesis::of(&opts);
         let lore = opts.get("lore").and_then(|v| v.try_to::<VarDictionary>().ok()).map(|d| (crate::mind::dial(&d), d.get("first").and_then(|v| v.try_to::<i64>().ok()).unwrap_or(0) as u8));
         self.enough = Arc::default();
         let (slip, listening, enough) = (self.slip.clone(), self.listening.clone(), self.enough.clone());
@@ -546,7 +566,7 @@ impl BloomWorld {
                 let mut k = Keeper::new(dir);
                 let card = k.card()?;
                 say("the ground remembers its shape", 0.05);
-                let map = Arc::new(Map::of(card.seed, card.version));
+                let map = Arc::new(card.map());
                 say("the chronicle is opened", 0.35);
                 let land = Arc::new(k.land(map.clone(), &say)?);
                 say("everyone is called by name", 0.80);
@@ -566,7 +586,7 @@ impl BloomWorld {
                 return Ok(Fresh { map, land: Some(land), soc: None, old: Some((Box::new(st), store, k)), weather });
             }
             say("the plates settle, the first rain falls", 0.02);
-            let map = Arc::new(Map::generate(seed));
+            let map = Arc::new(Map::made(seed, &set));
             let mut weather = Weather::new(&map);
             weather.spin_up(&clock);
             if beasts {
@@ -600,6 +620,8 @@ impl BloomWorld {
                 let (people, lots) = folk::populate(&land, &clock, seed, &say);
                 let mut s = Society::new(land.clone(), clock, people, lots, seed);
                 s.pace = pace;
+                say("something comes down where nobody is looking", 0.99);
+                s.the_nests_come();
                 s
             });
             say("ready", 1.0);
@@ -911,7 +933,7 @@ impl BloomWorld {
             let inside = tb.store.light(cam.x.floor() as i32, cam.y.floor() as i32, cam.z.floor() as i32);
             let inside = (inside >> 12) as f32 / 15.0;
             let (cx, cz) = ((cam.x / CELL) as i32, (cam.z / CELL) as i32);
-            let b = gen.map.biome[mi(cx.clamp(0, MAP - 1), cz.clamp(0, MAP - 1))];
+            let b = gen.map.biome[gen.map.ix(cx, cz)];
             // what the eye has to get used to: a few glances a frame, and the mean of the last half second
             let store = tb.store.clone();
             let mut rd = Reader::new(&store);

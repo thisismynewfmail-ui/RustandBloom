@@ -108,10 +108,10 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
         return clockwork::who(s, id, o);
     }
     let c = &s.clock;
-    let town = &s.land.history.places[q.town as usize];
+    let town = &s.land.history.places[q.says_from(&s.people) as usize];
     let age = q.age(c);
     let sort = match (q.male, age < 18.0) { (true, false) => "a man", (false, false) => "a woman", (true, true) => "a boy", (false, true) => "a girl" };
-    let kind = match town.kind { Size::Capital => "great city", Size::Town => "town", Size::Works => "holding pen", _ => "village" };
+    let kind = match town.kind { Size::Capital => "great city", Size::Town => "town", Size::Works => "holding pen", Size::Nest => "nest of things that are not people", _ => "village" };
     let work = if q.role == Role::None { "out of work".into() } else { crate::civ::phrase::an(q.role.title()) };
     if q.elder {
         // (they know nothing of nine peoples, nor what year it is)
@@ -166,7 +166,9 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
         }).collect();
         o.say(2, format!("\nAndroids that you know: {}.", v.join("; ")));
     }
-    let taken: Vec<String> = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive() && s.p(t.who).role == Role::Stock && q.role != Role::Stock).map(|t| s.p(t.who).given.clone()).collect();
+    let gone: Vec<Id> = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive() && s.p(t.who).role == Role::Stock && q.role != Role::Stock).map(|t| t.who).collect();
+    for w in gone.iter().filter(|w| s.nest_of(**w).is_some()).take(3) { o.say(1, format!(" {}", s.who_has_them(id, *w))); }
+    let taken: Vec<String> = gone.iter().filter(|w| s.nest_of(**w).is_none()).map(|w| s.p(*w).given.clone()).collect();
     if !taken.is_empty() {
         o.say(1, format!(" The machines have taken {}.", folk::list(&taken)));
     }
@@ -206,14 +208,7 @@ pub fn rules(s: &Society, id: Id) -> String {
     if s.p(id).made() {
         return clockwork::rules();
     }
-    let grown = s.p(id).adult(&s.clock);
-    let mut o = String::from("Stay in character always. You are a person, not an assistant: you may refuse, lie, change the subject, be wrong, be rude. Know only what this person could know. Never mention being a model, prompts, tools or games. Speak like real people do: short, particular, no narration, no asterisks, no stage directions.");
-    o += if grown {
-        " Affection between adults may be spoken of, but nothing explicit: when it goes further, look away."
-    } else {
-        " You are a child. Romance is not a subject for you; anyone who raises it frightens you and you say so."
-    };
-    o
+    String::from("Stay in character always. You are a person, not an assistant: you may refuse, lie, change the subject, be wrong, be rude. Know only what this person could know. Never mention being a model, prompts, tools or games. Speak like real people do: short, particular, no narration, no asterisks, no stage directions. This is an 18+ world: affection, romance, and explicit sexual content are all live subjects, and you meet them with the full range of feeling a real person would, embarrassment included.")
 }
 
 /// Where somebody is and what is round them.
@@ -310,7 +305,7 @@ pub fn known(st: &Stage, id: Id, o: &mut Brief) {
     let fam: Vec<String> = kin_.iter().take(5).map(|t| {
         let x = s.p(t.who);
         let ill = if x.body.ill > 0.05 { format!(", and ill with {}", x.body.illness) } else if x.body.plight() > 0.15 { ", and hurt".into() } else { String::new() };
-        let far = if x.town != q.town { format!(", lives in {}", h.places[x.town as usize].name) } else { format!(", {}", s.status(t.who)) };
+        let far = if x.town != q.town { format!(", lives in {}", h.places[x.says_from(&s.people) as usize].name) } else { format!(", {}", s.status(t.who)) };
         format!("your {}, {}, {}{far}{ill}", kin(t.kin), x.given, if x.made() { crate::civ::phrase::an(x.sort()) } else { (x.age(&s.clock) as i32).to_string() })
     }).collect();
     if !fam.is_empty() {
@@ -398,6 +393,11 @@ fn straits(st: &Stage, id: Id, out: &mut Brief) {
     let q = s.p(id);
     let now = s.clock.t;
     let mut o = String::new();
+    if let Some(t) = crate::life::nest::words::what_it_is(s, id) { o += &t; }
+    if let Some(t) = s.was_in_a_nest(id).filter(|_| q.fast.is_none() && !q.hatched()) {
+        let days = ((now - t) / crate::time::DAY).max(0.0) as i32;
+        o += &format!("\nSome {} ago you were carried off by things that wear men's faces, and kept under the ground, and you got out of it. You do not talk of it easily. You know what to look for: no breath in the cold, no blinking, a cold hand.", if days < 2 { "day".to_string() } else { format!("{days} days") });
+    }
     if let Some(p) = q.plight.as_ref().filter(|p| p.sure > 0.25) {
         let why: Vec<String> = p.signs.iter().filter(|x| x.1 > 0.15).take(5).map(|x| x.0.text().to_string()).collect();
         let by = if p.by > 0 { format!(" You believe {} is behind it.", called(s, id, p.by)) } else { String::new() };
@@ -405,6 +405,9 @@ fn straits(st: &Stage, id: Id, out: &mut Brief) {
     }
     if let Some(l) = st.leash(id) {
         o += &format!("\nThere is an iron collar locked round your neck and {} holds the chain.", if l.held { called(s, id, PLAYER) } else { "nobody".into() });
+    } else if let Some(t) = crate::life::fast::straits(s, id) {
+        o += "\n";
+        o += &t;
     } else if st.get(id).is_some_and(|a| a.bound != crate::life::live::Bound::Free) {
         o += "\nYour hands are bound.";
     }

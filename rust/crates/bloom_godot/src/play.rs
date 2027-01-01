@@ -305,7 +305,7 @@ fn nudge(q: &mut Play, r: &mut Reader, spans: Option<&std::sync::Arc<space::Span
 
 /// How far off whatever is that one points at; `reach`, if it is nothing.
 fn off(a: &Aim, reach: f32) -> f32 {
-    match a { Aim::None => reach, Aim::Block { dist, .. } | Aim::Prop { dist, .. } | Aim::Person { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } => *dist }
+    match a { Aim::None => reach, Aim::Block { dist, .. } | Aim::Prop { dist, .. } | Aim::Person { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } | Aim::Nest { dist, .. } => *dist }
 }
 type OfTheWorks = ((crate::works_hand::Lot, bloom_mill::flow::Tok), bloom_core::life::mill::touch::Touch, crate::works_hand::Under);
 /// What one points at in a scrap works, when what one sees there (`u`) comes before what the books say is behind it (`a`): somebody; or something that is nobody, and what is to be said of it.
@@ -351,7 +351,7 @@ fn draft(o: &VarDictionary, clock: &Clock, town: u16) -> (Person, Rng) {
     p.muscle = 0.2 + 0.5 * ph.muscle;
     p.skills = [0.08; 16];
     let of = p.culture;
-    folk::clothe(&mut p, of, clock, 0.35, &mut r);
+    folk::clothe(&mut p, of, 0.35, &mut r);
     (p, r)
 }
 
@@ -609,6 +609,8 @@ impl BloomWorld {
             Then::OpenWorks { lot, page } => vdict! { "works" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
             Then::OpenShowroom(lot) => vdict! { "showroom" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
             Then::OpenMill { lot, at } => self.opens_the_works(lot, at),
+            Then::OpenStand(prop) => vdict! { "stand" => prop as i64 },
+            Then::OpenNest { nest, at } => vdict! { "nest" => nest as i64, "at" => at.name() },
         }
     }
 
@@ -627,6 +629,8 @@ impl BloomWorld {
         ties.sort_by(|a, b| (b.like.abs() + b.known + b.love).total_cmp(&(a.like.abs() + a.known + a.love)));
         let ties: VarArray = ties
             .iter()
+            // (with a man's face on one does not say who one's friends are)
+            .filter(|t| !(p.masked() && s.p(t.who).hatched()))
             .take(24)
             .map(|t| vdict! { "id" => t.who as i64, "name" => who(t.who).as_str(), "kin" => format!("{:?}", t.kin).as_str(), "like" => t.like, "trust" => t.trust, "love" => t.love, "fear" => t.fear, "known" => t.known, "alive" => s.p(t.who).alive() }.to_variant())
             .collect();
@@ -691,7 +695,7 @@ impl BloomWorld {
         let knows: VarArray = Class::ALL.iter().filter(|c| c.flies() || c.base().harm == How::Shock).map(|c| vdict! { "id" => id_of(*c) as i64, "name" => c.name(), "v" => p.know(&Piece::plain(*c).facts()) }.to_variant()).collect();
         let arm = st.get(id).and_then(|a| a.wield.piece).map_or(0, |p| crate::cards::note(&p));
         let mut out = vdict! {
-            "id" => id as i64, "name" => p.name().as_str(), "given" => p.given.as_str(), "male" => p.male, "age" => p.age(clock), "adult" => p.adult(clock), "alive" => p.alive(), "cause" => p.cause.as_str(),
+            "id" => id as i64, "name" => p.name().as_str(), "given" => p.given.as_str(), "male" => p.male, "age" => p.age(clock),"alive" => p.alive(), "cause" => p.cause.as_str(),
             "role" => p.role.title(), "culture" => p.culture as i64, "town" => s.land.history.places[p.town as usize].name.as_str(), "coins" => p.coins, "class" => p.class() as i64,
             "status" => s.status(id).as_str(), "story" => story.as_str(), "dream" => p.dream.as_str(), "tags" => &tags, "hurts" => &hurts,
             "blood" => p.body.blood, "pain" => p.body.pain, "wits" => p.body.wits, "wind" => p.body.wind, "heat" => p.body.heat, "drunk" => p.body.drunk, "ill" => p.body.ill, "toxin" => p.body.toxin,
@@ -847,10 +851,10 @@ impl BloomWorld {
                 st.uncollar(w.who);
             }
             // someone dear if there is anyone, else whoever is closest
-            let dear = st.soc.p(PLAYER).ties.iter().filter(|t| t.like + t.love > 0.2).map(|t| t.who).filter(|i| !st.kept(*i)).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && !p.made() && p.role != Role::Stock }).max_by(|a, b| { let v = |i: &Id| st.soc.p(PLAYER).tie(*i).map_or(0.0, |t| t.like + t.love); v(a).total_cmp(&v(b)) });
+            let dear = st.soc.p(PLAYER).ties.iter().filter(|t| t.like + t.love > 0.2).map(|t| t.who).filter(|i| !st.kept(*i)).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock }).max_by(|a, b| { let v = |i: &Id| st.soc.p(PLAYER).tie(*i).map_or(0.0, |t| t.like + t.love); v(a).total_cmp(&v(b)) });
             let id = dear.or_else(|| {
                 let d = |i: &Id| { let w = st.soc.whereabouts(*i); (w[0] - at.x).hypot(w[2] - at.z) };
-                st.soc.mortals(town as usize).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) }).min_by(|a, b| d(a).total_cmp(&d(b)))
+                st.soc.mortals(town as usize).filter(|i| { let p = st.soc.p(*i); p.alive() }).min_by(|a, b| d(a).total_cmp(&d(b)))
             })?;
             let w = Vec3::from(st.soc.whereabouts(id));
             st.dismiss(id);
@@ -1350,7 +1354,7 @@ impl BloomWorld {
             (Aim::Person { id, .. }, Some(c)) if droid => (c.corners(*id), c.extent(*id).or(room)),
             _ => (corners, room),
         };
-        let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
+        let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Nest { .. } => "nest", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
         let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand, "key" => key as i64, "droid" => droid, "lift" => up.is_some() || loose, "kick" => boot };
         if let Some((lo, hi)) = room {
@@ -1370,7 +1374,14 @@ impl BloomWorld {
                 d.set("dist", *dist);
                 d.set("top", normal.y > 0.5);
             }
-            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } => d.set("dist", *dist),
+            Aim::Prop { prop, dist, .. } if bloom_core::life::stand::is_stand(prop.kind) => {
+                d.set("dist", *dist);
+                if *dist < 3.6 {
+                    d.set("stand", prop.id as i64);
+                    d.set("hand", "Settings");
+                }
+            }
+            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } | Aim::Nest { dist, .. } => d.set("dist", *dist),
             Aim::Person { id, dist, .. } => {
                 d.set("id", *id as i64);
                 d.set("dist", *dist);
@@ -1518,6 +1529,10 @@ impl BloomWorld {
         let Some(sim) = self.sim.clone() else { return VarDictionary::new() };
         let a = self.play.aimed.clone().unwrap_or(Aim::None);
         let slot = self.play.slot;
+        // (whatever is in the hand: on the plate of a display stand this button opens its dials)
+        if let Aim::Prop { prop, dist, .. } = &a {
+            if bloom_core::life::stand::is_stand(prop.kind) && *dist < 3.6 { return self.then(Then::OpenStand(prop.id)) }
+        }
         let mut st = sim.stage.lock();
         st.you.slot = slot;
         if let Some((lot, at)) = self.play.there.take().filter(|_| st.has_something_for_it()) {
@@ -2507,14 +2522,12 @@ impl BloomWorld {
         let Some(sim) = &self.sim else { return false };
         let mut st = sim.stage.lock();
         let id = who as Id;
-        let clock = st.soc.clock;
         let k = wardrobe::ALL_SLOTS.iter().copied().find(|k| format!("{k:?}") == slot.to_string());
-        let adult = st.soc.p(id).adult(&clock);
         let p = st.soc.p_mut(id);
         if from >= 0 {
             let Some(s) = p.bag.slots.get_mut(from as usize).and_then(|s| s.take()) else { return false };
             match s.wear.clone() {
-                Some(g) if adult || g.def().for_minors() => {
+                Some(g) => {
                     let old = p.wear.put(g);
                     p.bag.slots[from as usize] = old.map(Stack::garment);
                 }
@@ -2524,10 +2537,7 @@ impl BloomWorld {
                 }
             }
         } else if let Some(k) = k {
-            // only grown people's clothes come off, and never the last layer
-            if !adult || matches!(k, Slot::InnerTop | Slot::InnerBottom) {
-                return false;
-            }
+            // anything on the body comes off, down to the skin
             if let Some(g) = p.wear.take(k) {
                 if let Some(back) = p.bag.add(Stack::garment(g)) {
                     p.wear.put(back.wear.expect("just put in"));
@@ -2694,8 +2704,8 @@ impl BloomWorld {
     /// Why somebody cannot be given what is in that pocket.
     #[func]
     fn not_for(&self, id: i64, slot: i64) -> GString {
-        let young = self.sim.as_ref().is_some_and(|s| { let mut st = s.stage.lock(); let item = st.me().bag.slots.get(slot as usize).and_then(|s| s.as_ref()).map(|s| s.id); item.is_some_and(|i| !st.may_have(id as Id, i)) });
-        GString::from(if young { bloom_core::life::stage::Stage::TOO_YOUNG } else { "You cannot give that away." })
+        let _ = (id, slot);
+        GString::from("You cannot give that away.")
     }
     #[func]
     fn gift(&self, id: i64, slot: i64) -> GString {

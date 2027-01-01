@@ -53,8 +53,7 @@ impl BloomWorld {
         let n = l.roads.count();
         let fresh = self.charts.ways.as_ref().is_some_and(|w| w.0 == n) && self.charts.ways_t > 0.0;
         if !fresh {
-            let seed = l.map.seed;
-            let at = |i: usize| { let p = land::node(seed, i); [p.0, p.1] };
+            let at = |i: usize| { let p = land::node(&l.map, i); [p.0, p.1] };
             let roads = match &self.charts.ways {
                 Some(w) if w.0 == n => w.1.clone(),
                 _ => l.roads.all().into_iter().map(|(a, b)| (at(a), at(b))).collect(),
@@ -114,8 +113,8 @@ impl BloomWorld {
     }
     /// How many metres of world the map shows from edge to edge.
     #[func]
-    fn map_wide() -> f32 {
-        bearings::WIDE
+    fn map_wide(&self) -> f32 {
+        self.land.as_ref().map_or(32768.0, |l| l.map.metres())
     }
 
     // ------------------------------------------------------------- who and what is on it
@@ -139,7 +138,7 @@ impl BloomWorld {
                     let (sort, size) = sort_of(l, p.id as usize, folk);
                     Some(
                         vdict! {
-                            "id" => p.id as i64, "name" => p.name.as_str(), "sort" => sort as i64, "what" => sort.text(), "size" => size as i64, "culture" => p.culture as i64, "people_name" => if p.lost() { "whoever was here before" } else { PEOPLES[(p.culture as usize).min(9)] },
+                            "id" => p.id as i64, "name" => p.name.as_str(), "sort" => sort as i64, "what" => sort.text(), "size" => size as i64, "culture" => p.culture as i64, "people_name" => if p.lost() { "whoever was here before" } else if p.kind == Size::Nest { "the cuckoos" } else { PEOPLES[(p.culture as usize).min(9)] },
                             "at" => Vector3::new(p.x as f32, 0.0, p.z as f32), "founded" => p.founded, "gone" => (p.ended.is_some() || p.kind == Size::Ruin) && folk == 0, "hidden" => p.kept(), "ken" => ken as i64, "folk" => folk as i64,
                             "wealth" => p.wealth, "radius" => l.towns[p.id as usize].radius, "mine" => mine == Some(p.id), "capital" => p.kind == Size::Capital, "tone" => realm_colour(p.culture),
                         }

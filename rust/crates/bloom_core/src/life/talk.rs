@@ -77,6 +77,10 @@ pub enum Topic {
     Droid(Cog, Option<Seat>),
     /// to somebody who will not keep their distance (`touch`): 0 would they mind .. 2 get away from me
     Room(u8),
+    /// by somebody whom something has hold of (`fast`)
+    Fast(super::fast::Say),
+    /// about those from the nest: which, `nest::words::of_them`
+    Hatched(u8),
 }
 
 /// What people say about weapons, and to them.
@@ -343,7 +347,7 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Loosed(_) => add(&["You're lucky I like you.", "Never do that again. I mean it.", "Next time, ask."]),
         Topic::Adrift => add(&["Where... where am I?", "I was just... How did I get here?", "Everything's spinning.", "What time is it? What DAY is it?", "This isn't where I was."]),
         // (these say it in their own words: `line`, `life/say.rs`)
-        Topic::Report(_) | Topic::Arms(..) | Topic::Droid(..) => {}
+        Topic::Report(_) | Topic::Arms(..) | Topic::Droid(..) | Topic::Fast(_) | Topic::Hatched(_) => {}
         Topic::Coming => add(&["Show me where.", "Stay behind me. Where was this?", "Right. We're on our way.", "Slow down. Who did what?"]),
         Topic::NoAnswer => add(&["Nobody's picking up.", "Come on, answer. Answer!", "Nobody there. I'll have to go myself."]),
         Topic::WhereWatch => add(&["Have you seen the watch?", "Which way's the watch house?", "I need a guard. Quickly!"]),
@@ -469,6 +473,13 @@ impl Society {
 
 /// One line from `a` to `b`.
 pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
+    if let Topic::Hatched(k) = t {
+        return super::nest::words::of_them(s, a, *k, r);
+    }
+    if let Topic::Fast(k) = t {
+        // (whoever something has hold of says what is so, whoever they are)
+        return tone(super::fast::line(s, a, b, *k, r), s.p(a), r);
+    }
     // those who were made have words of their own for most things, and so have people for them
     if let Some(l) = clockwork::line(s, a, b, t, r) {
         return if s.p(a).made() { l } else { tone(l, s.p(a), r) };
@@ -496,7 +507,7 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     if age < 13.0 {
         let stranger = s.p(a).tie(b).is_none_or(|t| t.known < 0.15);
         match t {
-            Topic::Greet if stranger && s.p(b).adult(&s.clock) => return r.pick(patter::small_hello()).to_string(),
+            Topic::Greet if stranger => return r.pick(patter::small_hello()).to_string(),
             Topic::Small | Topic::Work | Topic::Town if r.chance(0.8) => return patter::come_out_with(s.p(a).elder, r).to_string(),
             Topic::Held(_) | Topic::Tethered(_) | Topic::Plea | Topic::Beseech | Topic::Lonely | Topic::Adrift => return r.pick(&["Mum? Dad? Where are you?", "I want to go home!", "Hello? Please, I'm in here!", "I'm not crying. I'm not."]).to_string(),
             _ => {}
@@ -528,7 +539,7 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
         return tone(o, me, r);
     }
     let name = if known > 0.08 || b == PLAYER && known > 0.0 { you.given.clone() } else { ["friend", "stranger", "you"][r.below(3)].to_string() };
-    let town = &s.land.history.places[me.town as usize];
+    let town = &s.land.history.places[me.says_from(&s.people) as usize];
     let place = {
         let v: Vec<&String> = s.towns[me.town as usize].uses.get(super::mind::Goal::Drinkup as usize).into_iter().flatten().filter_map(|l| s.lots.get(&(me.town, *l))).map(|f| &f.name).collect();
         if v.is_empty() { "square".to_string() } else { r.pick(&v).trim_start_matches("The ").to_string() }
@@ -677,8 +688,7 @@ pub fn topic(s: &Society, a: Id, b: Id, r: &mut Rng) -> Topic {
     if y.mood.grief > 0.4 && t.like > 0.2 && r.chance(0.5) {
         return Topic::Comfort;
     }
-    let minors = !x.adult(&s.clock) || !y.adult(&s.clock);
-    let flirt = !minors && folk::drawn_to(x, y) && !folk::akin(x, y) && t.love > 0.25;
+    let flirt = folk::drawn_to(x, y) && !folk::akin(x, y) && t.love > 0.25;
     let now = s.clock.t;
     // (not one's own shame, nor what one dreams of: that comes up in its own way)
     let own = |m: &&Memory| m.by == a && (m.act == Deed::Nightmare || m.act.weigh().0 < -0.1);
@@ -698,6 +708,8 @@ pub fn topic(s: &Society, a: Id, b: Id, r: &mut Rng) -> Topic {
         (Topic::Hunger, if x.need.food < 0.35 { 1.2 } else { 0.0 }),
         (Topic::Need, if x.need.sleep < 0.4 { 0.9 } else { 0.1 }),
     ];
+    // (what goes about with a man's face on)
+    if x.memory.iter().any(|m| matches!(m.act, Deed::Snatched | Deed::Unmasked | Deed::Watched) && now - m.when < 24.0 * crate::time::DAY) && !x.hatched() { w.push((Topic::Hatched(2), 0.9)); }
     if let Some(m) = tale {
         if r.chance(0.45 + if x.has_tag("gossip") { 0.3 } else { 0.0 }) {
             return Topic::Tale(m.clone());
@@ -981,7 +993,6 @@ impl Parley {
                 v.push(Choice { ask, text, check });
             }
         };
-        let grown = q.adult(&s.clock) && me.adult(&s.clock);
         if self.hostile && !self.calmed {
             let heat = q.mood.anger * 0.3 + q.wanted.min(1.0) * 0.05 + aggro * 0.08 - control * 0.08;
             add(Ask::Calm, "Easy. Nobody has to get hurt here.".into(), Some((Skill::Talk, odds(s, self.with, 0.34, Skill::Talk, -heat + agree * 0.05))));
@@ -1027,10 +1038,8 @@ impl Parley {
         if t.known < 0.1 {
             add(Ask::Name, "I don't think we've met. Who are you?".into(), None);
         }
-        if grown {
-            for (ask, text, check) in self.of_arms(s) {
-                add(ask, text, check);
-            }
+        for (ask, text, check) in self.of_arms(s) {
+            add(ask, text, check);
         }
         for c in self.of_custody(s).into_iter().chain(self.of_theirs(s)) {
             add(c.ask, c.text, c.check);
@@ -1081,14 +1090,12 @@ impl Parley {
         if q.post.is_some_and(|p| s.lots.get(&(p.town, p.lot)).is_some_and(|f| f.owner == q.id)) && me.post.is_none() {
             add(Ask::Job, "Do you need another pair of hands?".into(), Some((Skill::Craft, odds(s, self.with, 0.38, q.role.skill(), 0.0))));
         }
-        if grown {
-            if q.follows == PLAYER {
-                add(Ask::Leave, "This is where we part. For now.".into(), None);
-            } else if q.at_ease_with(PLAYER) {
-                add(Ask::Join, "Come with me.".into(), Some((Skill::Talk, odds(s, self.with, 0.05, Skill::Talk, t.like * 0.4 + t.trust * 0.3 + if q.post.is_none() { 0.2 } else { -0.1 } + if q.has_tag("adventurous") { 0.2 } else { 0.0 }))));
-            }
+        if q.follows == PLAYER {
+            add(Ask::Leave, "This is where we part. For now.".into(), None);
+        } else if q.at_ease_with(PLAYER) {
+            add(Ask::Join, "Come with me.".into(), Some((Skill::Talk, odds(s, self.with, 0.05, Skill::Talk, t.like * 0.4 + t.trust * 0.3 + if q.post.is_none() { 0.2 } else { -0.1 } + if q.has_tag("adventurous") { 0.2 } else { 0.0 }))));
         }
-        if let Some((_, _, role)) = s.want_hand().filter(|_| grown && q.role != Role::Stock && s.premises.iter().all(|p| !p.hands.contains(&self.with))) {
+        if let Some((_, _, role)) = s.want_hand().filter(|_| q.role != Role::Stock && s.premises.iter().all(|p| !p.hands.contains(&self.with))) {
             let lean = if q.post.is_none() { 0.35 } else { -0.35 } + (0.5 - q.class() as f32 * 0.12) * 0.4;
             add(Ask::Hire, format!("I need a {} at {}. Come and work for me.", role.title(), s.premises.iter().find(|p| p.owner == PLAYER).map_or("my place", |p| &p.firm.name)), Some((Skill::Trade, odds(s, self.with, 0.30 + lean, Skill::Trade, 0.0))));
         }
@@ -1098,7 +1105,7 @@ impl Parley {
         // nobody who is being kept somewhere, or is frightened of one, is asked for anything
         // they could not refuse
         let at_ease = q.at_ease_with(PLAYER);
-        let could = grown && at_ease && folk::drawn_to(q, me) && !folk::akin(q, me);
+        let could = at_ease && folk::drawn_to(q, me) && !folk::akin(q, me);
         if could && q.partner != PLAYER {
             add(Ask::Flirt, "I keep finding reasons to walk past here.".into(), Some((Skill::Talk, odds(s, self.with, 0.22, Skill::Talk, t.love * 0.6 - if q.partner != 0 { 0.35 } else { 0.0 }))));
             if t.love > 0.3 {
@@ -1251,7 +1258,7 @@ impl Parley {
                 let (qx, qz) = (q.x, q.z);
                 let said = format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.souls(town as usize));
                 // and the next place along, if one has not heard of it
-                let next = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && p.kind != Size::Works && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, compass(p.x - qx, p.z - qz)));
+                let next = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && !p.kind.theirs() && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, compass(p.x - qx, p.z - qz)));
                 match next {
                     Some((id, way)) => { let n = s.hear_of(id).unwrap_or_default(); format!("{said} {n} is {way} of here, if that's where you're going.") }
                     None => said,
@@ -1312,13 +1319,13 @@ impl Parley {
             Ask::Machines => {
                 let w = s.land.history.places.iter().filter(|p| p.kind == Size::Works).min_by_key(|p| (p.x - s.land.history.places[town as usize].x).abs() + (p.z - s.land.history.places[town as usize].z).abs());
                 let dir = w.map_or("out there", |w| compass(w.x - s.land.history.places[town as usize].x, w.z - s.land.history.places[town as usize].z));
-                let lost = s.p(id).memory.iter().any(|m| matches!(m.act, Deed::Vanished | Deed::Machine));
+                let lost = s.p(id).memory.iter().any(|m| matches!(m.act, Deed::Vanished | Deed::Machine | Deed::Snatched));
                 if lost { format!("They took someone from me. The tracks went {dir}. Nobody followed them. Nobody follows them.") } else { r.pick(&["They come at night and they count us.", "They don't hate us. A farmer doesn't hate wheat.", "Rust on the outside. You don't want to know about the inside.", "Ring the bell, put out the lamps, and don't be the one furthest from the wall."]).to_string() + &format!(" They come from the {dir}.") }
             }
             Ask::Feelings => {
                 feel(s, 0.03, 0.05);
                 // asked, and by somebody they do not mind: then it is said
-                match after::worst(s.p(id), now).filter(|w| w.0 > 0.2 && w.1.by != PLAYER && s.p(id).adult(&s.clock) && s.p(id).tie(PLAYER).is_some_and(|t| t.like > -0.1)) {
+                match after::worst(s.p(id), now).filter(|w| w.0 > 0.2 && w.1.by != PLAYER && s.p(id).tie(PLAYER).is_some_and(|t| t.like > -0.1)) {
                     Some((_, d)) => { s.solace(id, PLAYER, 0.02); say(s, Topic::Arms(Say::Still, d.class.map_or(String::new(), |c| c.name().into())), r) }
                     None => say(s, Topic::Feeling, r),
                 }
@@ -1556,7 +1563,7 @@ impl Parley {
                 s.p_mut(id).mood.anger = (s.p(id).mood.anger + 0.4).min(1.0);
                 s.slighted(id, PLAYER, "has been insulted by the traveller, to their face");
                 let hot = s.p_mut(id).pheno().temper.aggro + s.p(id).mood.anger > 1.1;
-                if hot && s.p(id).adult(&s.clock) { self.hostile = true; self.calmed = false; say(s, Topic::Threat, r) } else { say(s, Topic::Insult, r) }
+                if hot { self.hostile = true; self.calmed = false; say(s, Topic::Threat, r) } else { say(s, Topic::Insult, r) }
             }
             Ask::Threaten if self.hostile => {
                 if won { self.settle(s, false); say(s, Topic::Yield, r) } else { feel(s, -0.1, -0.1); self.acts.push(Upshot::Attack); self.over = true; say(s, Topic::Threat, r) }
@@ -1770,7 +1777,7 @@ mod tests {
         s.people[1].given = "Ash".into();
         s.people[1].born = s.clock.t - 25.0 * 48.0 * 1440.0;
         s.people[1].skills[Skill::Talk as usize] = 0.7;
-        let id = (20..4000).find(|i| !s.p(*i).made() && s.p(*i).adult(&s.clock) && s.p(*i).role == Role::Guard).expect("a guard");
+        let id = (20..4000).find(|i| !s.p(*i).made() &&s.p(*i).role == Role::Guard).expect("a guard");
         let (mut calm, mut blows) = (0, 0);
         for _ in 0..200 {
             s.p_mut(id).ties.retain(|t| t.who != PLAYER);

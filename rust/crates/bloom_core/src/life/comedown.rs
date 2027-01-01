@@ -129,7 +129,7 @@ const WOULD_LIKE: [&str; 12] = [
 pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk::Lots, clock: &Clock, seed: u64) {
     for (ti, s) in land.history.places.iter().enumerate() {
         let t = &land.towns[ti];
-        if s.ended.is_some() || s.kept() || s.culture >= HUSK || matches!(s.kind, Size::Ruin | Size::Works) || t.lots.is_empty() {
+        if s.ended.is_some() || s.kept() || s.culture >= HUSK || matches!(s.kind, Size::Ruin | Size::Works | Size::Nest) || t.lots.is_empty() {
             continue;
         }
         let modern = book::MAKERS.contains(&t.culture);
@@ -269,7 +269,7 @@ pub fn wanted_there(land: &Land, ti: u16, lots: &super::folk::Lots, lived: &FxHa
 /// dice of its own. Nobody who was there before is any different for it, but for knowing a face or two more. Worlds put away before there were so many have them when they are next opened (`save.rs`); and there nobody is put
 /// where somebody has been taken out: `left` are the places of which that is known, `looked` those by which whoever plays has been.
 pub fn and_more(land: &Land, all: &mut Vec<Person>, lots: &super::folk::Lots, clock: &Clock, seed: u64, left: &[(u32, u8)], looked: &[u32]) {
-    let towns: Vec<u16> = land.history.places.iter().enumerate().filter(|(ti, s)| s.ended.is_none() && !s.kept() && !matches!(s.kind, Size::Ruin | Size::Works) && book::MAKERS.contains(&land.towns[*ti].culture) && !land.towns[*ti].lots.is_empty()).map(|(ti, _)| ti as u16).collect();
+    let towns: Vec<u16> = land.history.places.iter().enumerate().filter(|(ti, s)| s.ended.is_none() && !s.kept() && !matches!(s.kind, Size::Ruin | Size::Works | Size::Nest) && book::MAKERS.contains(&land.towns[*ti].culture) && !land.towns[*ti].lots.is_empty()).map(|(ti, _)| ti as u16).collect();
     // ---- who lives where, who is in what, and which of these houses have lost somebody
     let mut lived: FxHashMap<u16, FxHashSet<u16>> = FxHashMap::default();
     let mut folk: FxHashMap<u16, Vec<Id>> = FxHashMap::default();
@@ -361,7 +361,6 @@ fn faces(all: &mut [Person], id: Id, by: Id, near: &[Id], folk: &[Id], clock: &C
     }
     v.push((by, 0.55));
     v.dedup_by_key(|x| x.0);
-    let grown = all[by as usize].adult(clock);
     for (o, known) in v {
         if o == id || all[id as usize].tie(o).is_some() {
             continue;
@@ -375,7 +374,8 @@ fn faces(all: &mut [Person], id: Id, by: Id, near: &[Id], folk: &[Id], clock: &C
             (t.like, t.trust, t.known, t.last) = (like, (like * 0.7).clamp(-0.6, 0.6), known * r.range(0.7, 1.1f32), last);
         }
     }
-    if grown {
+    // (an android has nothing to be seized out of, and nothing to be ashamed of)
+    if all[id as usize].made() {
         all[id as usize].perch_mut().by = by;
         all[id as usize].remember(Memory { when: since.min(clock.t), act: Deed::Seized, by, to: id, place, feel: -0.35, sure: 1.0, from: 0, note: String::new() });
     }
@@ -514,7 +514,6 @@ mod tests {
             }
             assert!(!s.status(*i).is_empty() && !s.status(*i).contains("machine"));
             // whoever it was that did it was grown
-            assert!(k.by == 0 || s.p(k.by).adult(&s.clock) || k.since < s.clock.t);
         }
         assert!(trades.len() >= 6 && trades.get("Light").is_some_and(|n| *n > 5), "{trades:?}");
         let awake = v.iter().filter(|i| s.p(**i).wakeful()).count();

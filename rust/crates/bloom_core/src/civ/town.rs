@@ -131,6 +131,7 @@ pub(super) fn radius(s: &Settlement) -> f32 {
         Kind::Village => 80.0,
         Kind::Hamlet => 48.0,
         Kind::Works => if s.purpose == "heart" { 70.0 } else { 42.0 },
+        Kind::Nest => super::own::nest::site::AROUND,
         _ => 30.0,
     }
 }
@@ -181,6 +182,9 @@ pub(super) struct Planner<'a> {
 pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
     if s.kind == Kind::Ruin {
         return super::fallen::plan_fallen(map, s, ways);
+    }
+    if s.kind == Kind::Nest {
+        return super::own::nest::site::plan_nest(map, s);
     }
     let rad = radius(s);
     let n = (rad as i32 + 36) * 2 + 1;
@@ -661,7 +665,7 @@ impl Planner<'_> {
 
     pub(super) fn order(&mut self, arch: u16, tier: f32) -> Order {
         let a = &ARCHES[arch as usize];
-        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }
+        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }
     }
 
     /// The same, for a spot: built as its neighbourhood builds, by whoever lives there.
@@ -1416,7 +1420,7 @@ impl Planner<'_> {
     }
 
     /// Feather the levelled ground into the land around it.
-    fn settle_edges(&mut self) {
+    pub(super) fn settle_edges(&mut self) {
         let built: Vec<usize> = (0..self.t.tile.len()).filter(|i| self.t.tile.at(*i) != WILD).collect();
         self.feather(built);
     }

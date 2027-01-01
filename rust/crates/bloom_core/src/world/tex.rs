@@ -15,6 +15,7 @@ mod cut;
 mod ground;
 mod run;
 mod paper;
+mod nest;
 mod soot;
 mod wild;
 use cut::{ramp, ramp_hard, ramp_soft, tones};
@@ -2106,7 +2107,7 @@ fn rail(x: i32, y: i32, w: i32) -> Option<i32> {
 
 /// Every painting there is: the first ones here, then what is built with and what grows.
 fn every() -> impl Iterator<Item = &'static (&'static str, Paint)> {
-    LIST.iter().chain(build::LIST).chain(wild::LIST).chain(paper::LIST).chain(soot::LIST)
+    LIST.iter().chain(build::LIST).chain(wild::LIST).chain(paper::LIST).chain(soot::LIST).chain(nest::LIST)
 }
 
 /// All textures in layer order. After the paintings come the lamps among them once more, as they look when they are out.

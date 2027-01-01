@@ -506,7 +506,7 @@ mod tests {
             let l = crate::civ::town::inspect(o, Stand { x: 0, y: 64, z: 0, rot: 0, w, d });
             plan::build(o).c.rooms.iter().map(|r| (r.kind, r.unit, behind_the_shop(&l, r))).collect()
         };
-        let order = |arch: u16, culture: u8, seed: u64| Order { arch, culture, tier: ARCHES[arch as usize].tier.1.min(2), seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None };
+        let order = |arch: u16, culture: u8, seed: u64| Order { arch, culture, tier: ARCHES[arch as usize].tier.1.min(2), seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 };
         let cellar = ARCHES.iter().position(|a| a.name == "cellar tavern").expect("they have one in Grauholt") as u16;
         let v = rooms(&order(cellar, GRAU, 7));
         assert!(v.iter().any(|r| r.0 == "garret" && r.2) && v.iter().any(|r| r.0 == "tavern") && v.iter().all(|r| r.0 == "garret" || !r.2), "{v:?}");

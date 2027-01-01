@@ -914,9 +914,9 @@ pub fn plan_camp(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
 
 /// Is the sea near enough to smell?
 pub fn shore(map: &Map, x: i32, z: i32) -> bool {
-    use crate::world::map::{mi, MAP, SEA};
+    use crate::world::map::SEA;
     let (cx, cz) = (x >> 5, z >> 5);
-    (-4..=4).any(|b| (-4..=4).any(|a| { let (p, q) = (cx + a, cz + b); (0..MAP).contains(&p) && (0..MAP).contains(&q) && map.h[mi(p, q)] < SEA }))
+    (-4..=4).any(|b| (-4..=4).any(|a| { let (p, q) = (cx + a, cz + b); (0..map.side).contains(&p) && (0..map.side).contains(&q) && map.h[map.ix(p, q)] < SEA }))
 }
 
 /// Is there room here for a village: dry, level enough, and nobody else's? How good a place it is, or nothing.
@@ -1099,7 +1099,7 @@ mod tests {
         let c = g.column(at.0 >> 5, at.1 >> 5);
         assert_eq!((c.cx, c.cz), (at.0 >> 5, at.1 >> 5));
         // and then a road is brought to it, a stretch at a time
-        let door = crate::world::map::mi(at.0 / 32, at.1 / 32);
+        let door = land.map.ix(at.0 / 32, at.1 / 32);
         let line = land.roads.line(&land.map, land.roads.door(from.id as usize), door).expect("a way there");
         let v = land.roads.stretches(&land.map, &line, 1.4, HEARTH);
         let links = land.roads.links.len();

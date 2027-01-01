@@ -50,7 +50,7 @@ fn main() {
         d.on = true;
         let f = form::Figure::of(&d, cast, 0.9);
         let dress = match d.model().art { book::Art::Nan(a) => a.dress, _ => 0x3A4A6A };
-        let look = PersonLook { pheno: d.model().build.person(cast.size), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: if wear { dressed(dress) } else { Default::default() }, seed: 7 + m as u64, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(Arc::new(f)) };
+        let look = PersonLook { pheno: d.model().build.person(cast.size), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: if wear { dressed(dress) } else { Default::default() }, seed: 7 + m as u64, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(Arc::new(f)), cuckoo: None };
         let p = build(&look);
         let mut out = b"DOLL1".to_vec();
         out.extend((p.rest.0.len() as u32).to_le_bytes());

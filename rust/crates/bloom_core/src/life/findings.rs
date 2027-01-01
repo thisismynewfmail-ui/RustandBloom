@@ -24,7 +24,6 @@ use crate::time::HOUR;
 use crate::world::block::{f, fast, id, passable, Kind, AIR};
 use crate::world::chunk::Reader;
 use crate::world::gen::Generator;
-use crate::world::map::{mi, MAP};
 use glam::{IVec3, Vec3};
 
 /// Lines of sight to one look, and how far they go by day, metres.
@@ -358,7 +357,7 @@ impl Society {
         }
         self.next_find += 1;
         let f = Find { id: self.next_find, cell: (s.at[0] >> 5, s.at[2] >> 5), at: s.at, what: s.what, worth: s.worth, by: id, t: self.clock.t, sort: s.sort, item: s.item, left: s.left, place: s.place, trips: 0 };
-        let j = mi(f.cell.0.clamp(0, MAP - 1), f.cell.1.clamp(0, MAP - 1));
+        let j = self.land.map.ix(f.cell.0, f.cell.1);
         self.trail[j] = (self.trail[j] + f.worth * 0.5).clamp(-1.5, 3.0);
         if let Some(t) = self.treks.iter_mut().find(|t| t.who.contains(&id)) {
             if !t.finds.iter().any(|q| same(q.sort, q.at, f.sort, f.at)) {
@@ -429,7 +428,7 @@ impl Society {
     /// nobody is told a thing twice.
     pub(super) fn pass_on(&mut self, a: Id, b: Id) -> Option<Haunt> {
         let (p, q) = (self.p(a), self.p(b));
-        if p.town != q.town || !q.adult(&self.clock) {
+        if p.town != q.town {
             return None;
         }
         let town = self.towns.get(p.town as usize);
@@ -509,7 +508,7 @@ pub(super) mod tests {
     /// Somebody grown whom nothing keeps from a walk, without a handset, and with at least so much of an eye for what is new.
     fn idler(st: &Stage, novelty: f32) -> Id {
         let clock = st.soc.clock;
-        (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() && p.bag.count(crate::life::item::HANDSET) == 0 && p.nature().temper.novelty > novelty }).expect("somebody")
+        (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() && p.bag.count(crate::life::item::HANDSET) == 0 && p.nature().temper.novelty > novelty }).expect("somebody")
     }
 
     /// Walk somebody along the bank at noon and see what they make of it.
@@ -761,7 +760,7 @@ pub(super) mod tests {
         let mut s = world(5);
         let clock = s.clock;
         let ti = (0..s.towns.len()).find(|t| s.towns[*t].folk.len() > 60).expect("a town");
-        let v: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i| { let p = s.p(*i); *i > PLAYER && p.alive() && !p.made() && p.adult(&clock) && p.bag.count(crate::life::item::HANDSET) == 0 && s.trek_of(*i).is_none() }).take(2).collect();
+        let v: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i| { let p = s.p(*i); *i > PLAYER && p.alive() && !p.made() && p.bag.count(crate::life::item::HANDSET) == 0 && s.trek_of(*i).is_none() }).take(2).collect();
         let (a, b) = (v[0], v[1]);
         (s.p_mut(a).role, s.p_mut(b).role) = (Role::Baker, Role::Explorer);
         let h = s.land.history.places[ti].clone();

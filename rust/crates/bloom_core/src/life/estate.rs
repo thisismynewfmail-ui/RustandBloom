@@ -68,7 +68,7 @@ impl Society {
         f.name = name;
         let mut family = vec![who];
         family.extend(Some(self.p(who).partner).filter(|p| *p != 0));
-        family.extend(self.p(who).children.iter().copied().filter(|c| { let q = self.p(*c); q.alive() && !q.adult(&self.clock) }));
+        family.extend(self.p(who).children.iter().copied().filter(|c| { let q = self.p(*c); q.alive() }));
         for (i, id) in family.into_iter().enumerate() {
             if self.p(id).town == l.0 || id == PLAYER {
                 self.p_mut(id).home = Some(Post { town: l.0, lot: l.1, spot: beds[i % beds.len().max(1)] });
@@ -287,6 +287,14 @@ impl Society {
         self.rename_lumps(re);
         self.works.rename(re);
         self.custody.iter_mut().for_each(|c| c.rename(re));
+        // who hangs on a stand, and who had them put there
+        self.stands.iter_mut().for_each(|s| { re(&mut s.who); re(&mut s.by); re(&mut s.before) });
+        // (and whom a nest has, or has its eye on; and what each of those who live there is about)
+        self.nests.iter_mut().for_each(|n| n.rename(re));
+        for p in &mut self.people {
+            if let Some(super::fast::By::Nest(_, who)) = &mut p.fast { re(who) }
+            if let Some(c) = &mut p.cuckoo { c.rename(re) }
+        }
         self.unsettled.iter_mut().for_each(|u| { re(&mut u.0); re(&mut u.1) });
         // (and whoever is waiting for their house to be finished)
         self.away.values_mut().flatten().for_each(re);
@@ -459,7 +467,7 @@ mod tests {
         assert!(s.divest(PLAYER, firms[0]) > 0.0);
 
         // and if one dies, somebody else's life is there to be taken up
-        let id = *s.towns[town as usize].folk.iter().find(|i| s.p(**i).partner > 1 && s.p(**i).adult(&s.clock)).expect("a married person");
+        let id = *s.towns[town as usize].folk.iter().find(|i| s.p(**i).partner > 1).expect("a married person");
         let (name, spouse) = (s.p(id).name(), s.p(id).partner);
         s.people[1].died = Some(s.clock.t);
         let sent = super::super::post::Spot::Sent(s.clock.t + 1e6);

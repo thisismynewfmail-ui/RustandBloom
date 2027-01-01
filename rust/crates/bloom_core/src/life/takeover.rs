@@ -115,7 +115,7 @@ impl Society {
                 if !builds(lot.order.culture, trade) {
                     continue;
                 }
-                let order = Order { wear: self.land.care.read().get(&(ti as u16, l)).copied().unwrap_or(lot.order.wear), fit: None, ..lot.order };
+                let order = Order { wear: self.land.care.read().get(&(ti as u16, l)).copied().unwrap_or(lot.order.wear), fit: None, form: 0, face: 0, high: 0, ..lot.order };
                 let Some(fit) = plan::room_for(&order, bench) else { continue };
                 let idea = Idea { why: w.why.clone(), foreman: who, x: w.x.to_vec(), looks: 0.5, work: Work::Fit, ..Default::default() };
                 self.decide(Choice::Better { old: (ti as u16, l), order: Order { fit: Some(fit), ..order }, idea });
@@ -286,7 +286,7 @@ mod tests {
         for a in [COTTAGE, ROW_HOUSE, TOWNHOUSE, FARMHOUSE, SHACK, LONGHOUSE] {
             for c in (0..9u8).filter(|c| builds(*c, a)) {
                 for seed in 0..3u64 {
-                    let o = Order { arch: a, culture: c, tier: (ARCHES[a as usize].tier.0 + 1).min(ARCHES[a as usize].tier.1), seed: 40 + seed * 77 + c as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None };
+                    let o = Order { arch: a, culture: c, tier: (ARCHES[a as usize].tier.0 + 1).min(ARCHES[a as usize].tier.1), seed: 40 + seed * 77 + c as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 };
                     n += 1;
                     let t0 = std::time::Instant::now();
                     let f = plan::room_for(&o, ST_OVEN);
@@ -499,7 +499,7 @@ mod tests {
         let (l, own, fit) = s
             .lots
             .iter()
-            .filter(|(l, f)| s.land.stands(**l) && f.owner > PLAYER && s.p(f.owner).post.is_none() && s.p(f.owner).adult(&clock) && s.able(f.owner) && ARCHES[s.drawn(**l) as usize].cat == Cat::Home)
+            .filter(|(l, f)| s.land.stands(**l) && f.owner > PLAYER && s.p(f.owner).post.is_none() && s.able(f.owner) && ARCHES[s.drawn(**l) as usize].cat == Cat::Home)
             .filter(|(l, _)| !too_large(&s.land.towns[l.0 as usize].lots[l.1 as usize]))
             .filter_map(|(l, _)| {
                 let lot = &s.land.towns[l.0 as usize].lots[l.1 as usize];

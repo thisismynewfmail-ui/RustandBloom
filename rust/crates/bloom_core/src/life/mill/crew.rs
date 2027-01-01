@@ -579,7 +579,7 @@ impl Society {
         let now = self.clock.t;
         self.p_mut(who).remember(Memory { when: now, act: Deed::Hung, by: 0, to: whom, place: l.0, feel: -0.6, sure: 0.9, from, note: String::new() });
         let q = self.p(who);
-        if who == PLAYER || q.made() || !q.adult(&self.clock) || q.town != l.0 || self.is_away(who) { return; }
+        if who == PLAYER || q.made() || q.town != l.0 || self.is_away(who) { return; }
         let like = q.tie(whom).map_or(0.0, |t| t.like);
         if like < 0.05 || self.works.wants.get(&who).is_some_and(|w| w.aim == Aim::Fetch) { return; }
         self.works.wants.insert(who, Want { aim: Aim::Fetch, whom, seat: None, much: (0.62 + 0.4 * like).min(1.0), coins: 0.0, since: now, tried: 0 });

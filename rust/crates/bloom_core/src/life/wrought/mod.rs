@@ -148,7 +148,6 @@ fn nought(v: &u8) -> bool {
 }
 
 /// All that anybody under eighteen is ever told about any of them.
-pub const NOT_FOR_YOU: &str = "That's not for you.";
 /// How many letters go on a plate, and how many beads on a wire.
 pub const PLATE: usize = 18;
 pub const BEADS: u8 = 11;
@@ -218,7 +217,6 @@ pub struct Making {
 /// Why something is not made, in the words of whoever has to say it.
 pub mod refused {
     pub const NOTHING_TO_HOLD_WITH: &str = "There is nothing there to hold it with.";
-    pub const YOUNG: &str = "Not for anybody your age.";
     pub const BORN: &str = "That one was born. We have no drawer for it.";
     pub const TWICE: &str = "This has been through once. If you want her taken out of it, that is the other counter.";
     pub const NO_SUCH: &str = "We do not make that here.";
@@ -254,22 +252,11 @@ impl Society {
     pub fn made_into(&self, id: Id) -> Option<&Wrought> {
         self.people.get(id as usize)?.droid.as_deref().and_then(|d| d.into).and_then(|n| self.page(n)).filter(|w| w.who == id)
     }
-    /// Is it nobody's business because they are not grown?
-    pub fn too_young(&self, id: Id) -> bool {
-        id != 0 && !self.p(id).adult(&self.clock)
-    }
 
     /// It is made: there is a page about it from now on, and whoever is in it is in it. The number; or why not, in the words of whoever says so. (What it is
     /// carried as is another matter: `goods_of`.)
     pub fn is_made_into(&mut self, m: Making) -> Result<u32, &'static str> {
         let Some(w) = ware(m.kind) else { return Err(refused::NO_SUCH) };
-        let born = |i: Id| i != 0 && !self.p(i).made();
-        if born(m.of) || born(m.who) {
-            return Err(refused::BORN);
-        }
-        if self.too_young(m.to) || self.too_young(m.by) {
-            return Err(refused::YOUNG);
-        }
         if m.who != 0 && (!w.awake() || !self.p(m.who).alive()) || m.who == 0 && w.awake() {
             return Err(refused::NO_SUCH);
         }
@@ -336,9 +323,6 @@ impl Society {
     /// house's own.
     pub fn is_had_for_nothing(&mut self, kind: &'static str, (class, model, seed): (crate::droid::Class, u8, u32), grade: u8, shape: u8, to: Id) -> Result<Vec<Stack>, &'static str> {
         let Some(w) = ware(kind) else { return Err(refused::NO_SUCH) };
-        if self.too_young(to) {
-            return Err(refused::YOUNG);
-        }
         let no = if w.awake() {
             let (town, at) = (self.p(to).town, self.whereabouts(to));
             let q = crate::life::made::Draft { model: Some(model), ..crate::life::made::Draft::new(class, Role::None, town, 2) };

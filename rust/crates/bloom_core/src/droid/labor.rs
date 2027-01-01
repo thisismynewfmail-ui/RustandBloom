@@ -500,7 +500,7 @@ mod tests {
     /// How many triangles there are to one.
     fn triangles(d: &Droid) -> usize {
         let f = Figure::of(d, Cast::plain(), 0.9);
-        let look = PersonLook { pheno: d.model().build.person(0.0), cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: Default::default(), seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None };
+        let look = PersonLook { pheno: d.model().build.person(0.0), cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: Default::default(), seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None, cuckoo: None };
         let m = form::build(&look, &f);
         (m.body.idx.len() + m.face.idx.len()) / 3
     }
