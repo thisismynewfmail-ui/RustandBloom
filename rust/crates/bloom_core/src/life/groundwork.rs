@@ -16,7 +16,6 @@ use crate::world::block::*;
 use crate::civ::land::Roads;
 use crate::world::chunk::{Column, Sec, CS, HEIGHT, SECTIONS};
 use crate::world::gen::{Generator, LATTICE};
-use crate::world::map::MAP;
 use crate::world::props::Prop;
 
 /// A piece of ground being looked at, one column of it a step.
@@ -201,7 +200,7 @@ impl Stage {
     pub(super) fn catch_up_land(&mut self) {
         for (a, b) in std::mem::take(&mut self.soc.paved) {
             for c in Roads::reach(&self.soc.land.map, a, b) {
-                let q = (c as i32 % MAP, c as i32 / MAP);
+                let q = self.soc.land.map.xz(c);
                 if self.store.col(q.0, q.1).is_some() && !self.behind.contains(&q) {
                     self.behind.push_back(q);
                 }
@@ -296,7 +295,7 @@ mod tests {
     use crate::civ::land::{node, unbend, Link};
     use crate::world::chunk::Store;
     use crate::world::flora::Tree;
-    use crate::world::map::{mi, Biome, SEA};
+    use crate::world::map::{Biome, SEA};
     use rustc_hash::FxHashMap;
 
     /// A road laid through tall forest before somebody's eyes is a road: the giants that stood in its way are gone from the foot to the last leaf,
@@ -310,19 +309,19 @@ mod tests {
             let by = Generator { map: map.clone(), over: Some(land.clone()) };
             // two squares of such country, level and dry, that nobody has touched, with a giant on the line between them
             let open = |x: i32, z: i32| {
-                let i = mi(x, z);
+                let i = map.ix(x, z);
                 map.h[i] > SEA + 3.0 && map.lake[i] <= 0.0 && land.map_at(x * 32 + 16, z * 32 + 16).is_none() && land.roads.by(&map, x * 32 + 16, z * 32 + 16).is_none()
             };
             let on_it = |x: i32, z: i32| {
-                let (p, q) = (node(map.seed, mi(x, z)), node(map.seed, mi(x + 1, z)));
+                let (p, q) = (node(&map, map.ix(x, z)), node(&map, map.ix(x + 1, z)));
                 let way: Vec<(f32, f32)> = (4..=28).map(|k| k as f32 / 32.0).map(|t| unbend(map.seed, p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t)).collect();
                 let near = |tx: i32, tz: i32| way.iter().any(|w| (w.0 - tx as f32 - 0.5).hypot(w.1 - tz as f32 - 0.5) < 1.4);
                 (0..15 * 9).map(|k| ((x * 32).div_euclid(LATTICE) + k % 15, (z * 32).div_euclid(LATTICE) - 1 + k / 15)).filter(|(gx, gz)| by.tree_in(*gx, *gz).is_some_and(|t| t.4 == giant && near(t.0, t.1)) && by.stands(*gx, *gz)).collect::<Vec<_>>()
             };
-            let (x, z, giants) = (0..MAP * MAP)
-                .map(|i| (i % MAP, i / MAP))
-                .filter(|(x, z)| (6..MAP - 6).contains(x) && (6..MAP - 6).contains(z) && [0, 1].iter().all(|a| map.biome[mi(x + a, *z)] == biome as u8))
-                .filter(|(x, z)| (-1..=2).all(|a| (-1..=1).all(|b| open(x + a, z + b))) && (map.h[mi(*x, *z)] - map.h[mi(x + 1, *z)]).abs() < 4.0)
+            let (x, z, giants) = (0..map.cells())
+                .map(|i| map.xz(i))
+                .filter(|(x, z)| map.holds((*x - 2, *z - 2)) && map.holds((*x + 2, *z + 2)) && [0, 1].iter().all(|a| map.biome[map.ix(x + a, *z)] == biome as u8))
+                .filter(|(x, z)| (-1..=2).all(|a| (-1..=1).all(|b| open(x + a, z + b))) && (map.h[map.ix(*x, *z)] - map.h[map.ix(x + 1, *z)]).abs() < 4.0)
                 .find_map(|(x, z)| { let v = on_it(x, z); (!v.is_empty()).then_some((x, z, v)) })
                 .expect("a giant in the way");
             let store = std::sync::Arc::new(Store::default());
@@ -338,7 +337,7 @@ mod tests {
             let still = |st: &Stage, p: &([i32; 3], State)| st.store.get(p.0[0], p.0[1], p.0[2]).is_some_and(|b| id(b) == id(p.1));
             let mut st = Stage::new(s, store);
             assert!(pieces.iter().filter(|p| still(&st, p)).count() * 10 > pieces.len() * 7, "that is not how they stand");
-            for l in land.roads.stretches(&map, &[mi(x, z), mi(x + 1, z)], 0.8, 0) {
+            for l in land.roads.stretches(&map, &[map.ix(x, z), map.ix(x + 1, z)], 0.8, 0) {
                 let l = Link { half: 0.8, ..l };
                 assert!(land.pave(l));
                 st.soc.paved.push((l.a, l.b));

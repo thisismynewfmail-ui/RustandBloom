@@ -11,7 +11,7 @@ use crate::civ::arch::{self, *};
 use crate::civ::land::Land;
 use crate::civ::style::*;
 use crate::world::block::{self, *};
-use crate::world::map::{mi, Biome, MAP};
+use crate::world::map::Biome;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
@@ -172,8 +172,7 @@ pub fn gives(land: &Land, ti: usize) -> [f32; STUFFS] {
     let (mut trees, mut rock, mut wet, mut sand, mut grass, mut n) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
     for b in (-10..=10).step_by(2) {
         for a in (-10..=10).step_by(2) {
-            let (x, z) = ((cx + a).clamp(0, MAP - 1), (cz + b).clamp(0, MAP - 1));
-            let i = mi(x, z);
+            let i = m.ix(cx + a, cz + b);
             let k = Biome::from_u8(m.biome[i]);
             n += 1.0;
             trees += k.trees();

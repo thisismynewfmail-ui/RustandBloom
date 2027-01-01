@@ -761,7 +761,7 @@ impl Style {
 }
 
 /// Interior finish on the inside of outer walls, one thin leaf thick.
-fn line_inside(c: &mut Canvas, sh: &Shell) {
+pub(super) fn line_inside(c: &mut Canvas, sh: &Shell) {
     let m = sh.st.inner;
     for f in 0..sh.storeys() {
         for z in 0..c.d {

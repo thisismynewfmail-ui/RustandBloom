@@ -19,7 +19,7 @@ fn main() {
         .map(|(a, c, s)| {
             let t = ARCHES[a as usize].tier;
             let tier = t.0 + ((c as u64 + s * 2 + ARCHES[a as usize].name.len() as u64) % (t.1 - t.0 + 1) as u64) as u8;
-            plan::Order { arch: a, culture: c, tier, seed: 5000 + s * 77 + c as u64, attached: [false, s == 1, false, false], w: 0, d: 0, look: (s % 3) as u8, wear: if s == 1 { 22 } else { 0 }, fit: None }
+            plan::Order { arch: a, culture: c, tier, seed: 5000 + s * 77 + c as u64, attached: [false, s == 1, false, false], w: 0, d: 0, look: (s % 3) as u8, wear: if s == 1 { 22 } else { 0 }, fit: None, form: 0, face: 0, high: 0 }
         })
         .collect();
     let next = std::sync::atomic::AtomicUsize::new(0);

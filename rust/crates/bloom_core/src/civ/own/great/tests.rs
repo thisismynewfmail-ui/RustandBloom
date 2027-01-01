@@ -20,7 +20,7 @@ use std::collections::BinaryHeap;
 struct Stands { n: u8, c: Canvas }
 impl Stands {
     fn both() -> [Stands; 2] {
-        [(2, GREAT_WORKS, METRO), (3, GREAT_YARD, KURO)].map(|(n, arch, culture)| Stands { n, c: build(&Order { arch, culture, tier: 2, seed: 7, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }).c })
+        [(2, GREAT_WORKS, METRO), (3, GREAT_YARD, KURO)].map(|(n, arch, culture)| Stands { n, c: build(&Order { arch, culture, tier: 2, seed: 7, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }).c })
     }
     fn get(&self, x: i32, y: i32, z: i32) -> State {
         let s = if self.c.inside(x, y, z) { self.c.get(x, y, z) } else { KEEP };

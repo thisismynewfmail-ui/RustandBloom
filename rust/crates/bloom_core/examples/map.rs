@@ -1,24 +1,26 @@
-//! The chart of a world: `cargo run --profile quick --example map -- seed out.ppm [zoom x z] [roads]`. `zoom` 1 is all of it, and `x`, `z` are
-//! the middle of what is looked at, in metres; with `roads` the towns are settled first, which takes a while.
+//! The chart of a world: `cargo run --profile quick --example map -- seed out.ppm [zoom x z] [roads] [size=8000 shape=isles preset=orchard ...]`.
+//! `zoom` 1 is all of it, and `x`, `z` are the middle of what is looked at, in metres; with `roads` the towns are settled first, which takes a while.
+//! What it is made with is said as in the menu, by the names in `world::genesis`.
 use bloom_core::civ::history::History;
 use bloom_core::civ::land::{node, Land};
 use bloom_core::world::chart::{self, Layers, View, Way};
-use bloom_core::world::map::{Map, CELL, MAP};
+use bloom_core::world::genesis::Genesis;
+use bloom_core::world::map::Map;
 use bloom_core::world::plate;
 use std::sync::Arc;
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let m = Arc::new(Map::generate(a.get(1).and_then(|s| s.parse().ok()).unwrap_or(42)));
+    let m = Arc::new(Map::made(a.get(1).and_then(|s| s.parse().ok()).unwrap_or(42), &Genesis::said(a.iter().map(String::as_str))));
     let num = |i: usize, d: f32| a.get(i).and_then(|s| s.parse().ok()).unwrap_or(d);
-    let (n, side) = (1024, MAP as f32 * CELL);
+    let (n, side) = (1024, m.metres());
     let step = side / n as f32 / num(3, 1.0);
     let (x, z) = (num(4, side * 0.5) - step * n as f32 * 0.5, num(5, side * 0.5) - step * n as f32 * 0.5);
     let mut roads: Vec<Way> = vec![];
     if a.iter().any(|s| s == "roads") {
         let l = Land::settle(m.clone(), History::write(&m), &|_, _| {});
-        let at = |i: usize| { let p = node(m.seed, i); [p.0, p.1] };
-        for a in 0..(MAP * MAP) as usize {
+        let at = |i: usize| { let p = node(&m, i); [p.0, p.1] };
+        for a in 0..m.cells() {
             roads.extend(l.roads.onward(a).into_iter().filter(|b| *b > a).map(|b| (at(a), at(b))));
         }
     }

@@ -9,7 +9,7 @@ fn main() {
     let mut c = Clock::new(600, 4);
     w.spin_up(&c);
     for b in [Biome::Desert, Biome::Badlands, Biome::Steppe, Biome::SaltFlat, Biome::Oakwood] {
-        let v: Vec<(f32, f32)> = (0..(MAP * MAP) as usize).filter(|i| m.biome[*i] == b as u8).map(|i| ((i as i32 % MAP) as f32 * 32.0 + 16.0, (i as i32 / MAP) as f32 * 32.0 + 16.0)).step_by(97).take(60).collect();
+        let v: Vec<(f32, f32)> = (0..m.cells()).filter(|i| m.biome[*i] == b as u8).map(|i| m.xz(i)).map(|(x, z)| (x as f32 * 32.0 + 16.0, z as f32 * 32.0 + 16.0)).step_by(97).take(60).collect();
         let (mut speeds, mut dust, mut wet) = (vec![], vec![], 0.0);
         let mut c2 = c;
         let mut w2 = w.clone();

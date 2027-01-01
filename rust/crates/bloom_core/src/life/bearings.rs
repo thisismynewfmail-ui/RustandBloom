@@ -28,7 +28,7 @@ use crate::time::HOUR;
 use crate::world::block::{self, *};
 use crate::world::chunk::Column;
 use crate::world::gen::Generator;
-use crate::world::map::{MAP, SEA};
+use crate::world::map::SEA;
 use glam::{Vec2, Vec3};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -367,7 +367,7 @@ pub fn road_to(land: &Land, from: [f32; 2], to: u16) -> (Vec<[f32; 2]>, bool) {
     let r = &land.roads;
     let start = r.nearest(from[0] as i32, from[1] as i32);
     let goal = r.nearest(p.x, p.z);
-    let spot = |i: usize| { let q = node(land.map.seed, i); let q = unbend(land.map.seed, q.0, q.1); [q.0, q.1] };
+    let spot = |i: usize| { let q = node(&land.map, i); let q = unbend(land.map.seed, q.0, q.1); [q.0, q.1] };
     let near = |i: usize, a: [f32; 2]| gap(spot(i), a) < 420.0;
     if near(start, from) && near(goal, end) {
         if let Some(cells) = r.route(start, goal) {
@@ -862,8 +862,6 @@ fn footing(c: &Column, x: i32, z: i32) -> Option<f32> {
     Some(y as f32 + 0.02)
 }
 
-/// Everything the map screen wants to know of how large the world is.
-pub const WIDE: f32 = MAP as f32 * 32.0;
 
 #[cfg(test)]
 mod tests {

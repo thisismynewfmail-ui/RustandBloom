@@ -19,7 +19,7 @@ use crate::civ::names;
 use crate::civ::style::*;
 use crate::civ::town::SpotKind;
 use crate::time::{DAY, HOUR};
-use crate::world::map::{mi, Biome, CELL};
+use crate::world::map::{Biome, CELL};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
@@ -312,7 +312,7 @@ impl Society {
                 continue;
             }
             let find = self.towns[ti].finds.iter().filter(|f| f.worth > 0.3).min_by_key(|f| (f.cell.0 * 32 - x).abs() + (f.cell.1 * 32 - z).abs()).filter(|f| ((f.cell.0 * 32 - x) as f32).hypot((f.cell.1 * 32 - z) as f32) < 420.0);
-            let b = Biome::from_u8(self.land.map.biome[mi(x >> 5, z >> 5)]);
+            let b = Biome::from_u8(self.land.map.biome[self.land.map.ix(x >> 5, z >> 5)]);
             let ground = b.fertile() * 0.5 + b.trees().min(0.5) * 0.5;
             let v = room + find.map_or(0.0, |f| f.worth * 0.8) + ground * 0.5 - d / 6000.0 - (b == Biome::Blight) as u8 as f32 * 3.0;
             if best.as_ref().is_none_or(|b| v > b.0) {
@@ -412,7 +412,7 @@ impl Society {
         self.advised(Matter::Name(lead), 9.0, |s| {
             let q = s.parties.iter().find(|p| p.lead == lead)?;
             let home = &s.land.history.places[q.from as usize];
-            let b = Biome::from_u8(s.land.map.biome[mi(q.at.0 >> 5, q.at.1 >> 5)]);
+            let b = Biome::from_u8(s.land.map.biome[s.land.map.ix(q.at.0 >> 5, q.at.1 >> 5)]);
             let others: Vec<String> = s.land.history.places.iter().filter(|p| p.culture == home.culture).take(24).map(|p| p.name.clone()).collect();
             Some(Question {
                 matter: Matter::Name(lead), who: lead, about: format!("What {} calls the new place", s.p(lead).given),
@@ -547,7 +547,7 @@ impl Society {
         }
         if w.done + 1 >= line.len() {
             let me = self.land.history.places[ti].clone();
-            let cell = mi(me.x / 32, me.z / 32);
+            let cell = self.land.map.ix(me.x / 32, me.z / 32);
             if self.land.roads.door(ti) != cell && !self.land.roads.onward(cell).is_empty() {
                 self.land.roads.open_door(ti, cell);
             }
@@ -568,12 +568,12 @@ impl Society {
         if s.culture >= HUSK || self.towns[ti].folk.len() < 6 || self.towns[ti].treasury < 40.0 {
             return;
         }
-        let cell = mi(s.x / 32, s.z / 32);
+        let cell = self.land.map.ix(s.x / 32, s.z / 32);
         if self.land.roads.onward(cell).is_empty() && matches!(self.land.towns[ti].kind, Size::Hamlet | Size::Village | Size::Town) {
             // nobody can get a cart to the door. To the parent, or to whatever road is nearest
             let door = self.land.roads.door(ti);
             let to = s.parent.map_or(door, |p| self.land.roads.door(p as usize));
-            let near = |k: usize| ((k as i32 % crate::world::map::MAP - s.x / 32).abs() + (k as i32 / crate::world::map::MAP - s.z / 32).abs()) as f32 * CELL;
+            let near = |k: usize| { let (a, b) = self.land.map.xz(k); ((a - s.x / 32).abs() + (b - s.z / 32).abs()) as f32 * CELL };
             let goal = if near(door) * 1.6 < near(to) { door } else { to };
             if let Some(line) = self.land.roads.line(&self.land.map, goal, cell) {
                 let to = s.parent.unwrap_or(ti as u16);
@@ -602,7 +602,7 @@ impl Society {
             return false;
         }
         let (a, b) = (&self.land.history.places[ti], &self.land.history.places[to as usize]);
-        let (ca, cb) = (mi(a.x / 32, a.z / 32), mi(b.x / 32, b.z / 32));
+        let (ca, cb) = (self.land.map.ix(a.x / 32, a.z / 32), self.land.map.ix(b.x / 32, b.z / 32));
         let Some(line) = self.land.roads.line(&self.land.map, ca, cb) else { return false };
         if self.land.roads.stretches(&self.land.map, &line, half, a.culture).is_empty() {
             return false;

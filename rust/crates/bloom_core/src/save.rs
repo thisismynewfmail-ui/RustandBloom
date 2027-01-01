@@ -31,7 +31,8 @@ use crate::nn::Mlp;
 use crate::rng::hash_str;
 use crate::time::Clock;
 use crate::world::chunk::{Column, Sec, Store, SECTIONS};
-use crate::world::map::{Map, MAP};
+use crate::world::genesis::Genesis;
+use crate::world::map::Map;
 use crate::world::props::Prop;
 use crate::world::weather::Weather;
 use glam::Vec3;
@@ -43,8 +44,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Which ground a world stands on, for `Map::of`. A world keeps the one it was begun on for ever, so a
-/// card may well be written with an older number than this.
-pub const VERSION: u32 = 2;
+/// card may well be written with an older number than this. From 3 on what it was made with is on the card.
+pub const VERSION: u32 = 3;
 
 /// The label on the spine.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -57,6 +58,15 @@ pub struct Card {
     pub people: usize,
     #[serde(default)]
     pub lore: bool,
+    /// what was settled before it was made; nothing for a world from before there was a choice
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genesis: Option<Genesis>,
+}
+impl Card {
+    /// The ground it stands on.
+    pub fn map(&self) -> Map {
+        Map::of(self.seed, self.version, self.genesis.as_ref())
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -360,7 +370,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         people[PLAYER as usize].at = at.into();
     }
     Copy_ {
-        card: Card { version: if s.land.map.old { 1 } else { VERSION }, name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: (0..s.towns.len()).map(|t| s.souls(t)).sum(), lore },
+        card: Card { version: if s.land.map.old { 1 } else if s.land.map.set == Genesis::before() { 2 } else { VERSION }, genesis: Some(&s.land.map.set).filter(|g| !s.land.map.old && **g != Genesis::before()).cloned(), name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: (0..s.towns.len()).map(|t| s.souls(t)).sum(), lore },
         history: s.land.history.clone(),
         people,
         lots: s.lots.iter().map(|(k, v)| (*k, v.clone())).collect(),
@@ -446,7 +456,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             back_since: s.back_since.iter().map(|(k, v)| (*k, *v)).collect(),
             told: s.told.clone(),
             bearings: s.bearings.clone(),
-            wide: MAP as u32,
+            wide: s.land.map.side as u32,
             fleet: s.fleet.ledger(),
             ajar: s.ajar.iter().copied().collect(),
             mores: s.mores.clone(),
@@ -725,8 +735,9 @@ impl Keeper {
         soc.mend_places();
         soc.notable = b.notable;
         soc.known = b.known.into_iter().collect::<FxHashSet<_>>();
+        let side = soc.land.map.side as u32;
         for (i, v) in b.trail {
-            let i = i % b.wide + i / b.wide * MAP as u32;
+            let i = i % b.wide + i / b.wide * side;
             if let Some(t) = soc.trail.get_mut(i as usize) {
                 *t = v;
             }

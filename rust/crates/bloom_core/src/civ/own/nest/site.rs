@@ -11,7 +11,7 @@ use crate::civ::style::HUSK;
 use crate::civ::town::{self, Planner, Town, GREEN, WILD};
 use crate::noise::fbm2;
 use crate::rng::Rng;
-use crate::world::map::{Map, SEA, SIZE};
+use crate::world::map::{Map, SEA};
 
 /// How far from its middle the ground is theirs.
 pub const AROUND: f32 = 66.0;
@@ -19,7 +19,7 @@ pub const AROUND: f32 = 66.0;
 pub const OFF: (f32, f32) = (110.0, 420.0);
 
 pub fn order(s: &Settlement) -> Order {
-    Order { arch: NEST, culture: HUSK, tier: 2, seed: s.seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }
+    Order { arch: NEST, culture: HUSK, tier: 2, seed: s.seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }
 }
 
 /// The ground of one, with the house on it. Its gate looks to where the land lies most level.
@@ -84,10 +84,13 @@ pub fn look_for(land: &Land, town: u16, off: (f32, f32), not: Option<(f32, f32, 
     let t = &land.towns[town as usize];
     let (cx, cz) = (t.x0 as f32 + t.n as f32 * 0.5, t.z0 as f32 + t.n as f32 * 0.5);
     let mut best: Option<(f32, (i32, i32))> = None;
+    // (not at the very edge of the world; a small one has less of an edge)
+    let wide = map.metres() as i32;
+    let rim = (wide / 40).clamp(100, 400);
     for _ in 0..260 {
         let (a, far) = (r.f32() * std::f32::consts::TAU, t.radius + AROUND + r.range(off.0, off.1));
         let (x, z) = ((cx + a.sin() * far) as i32, (cz + a.cos() * far) as i32);
-        if !(400..SIZE as i32 - 400).contains(&x) || !(400..SIZE as i32 - 400).contains(&z) { continue }
+        if !(rim..wide - rim).contains(&x) || !(rim..wide - rim).contains(&z) { continue }
         if not.is_some_and(|q| (q.0 - x as f32).hypot(q.1 - z as f32) < q.2) { continue }
         if land.history.places.iter().any(|p| (p.x as f32 - x as f32).hypot(p.z as f32 - z as f32) < land.towns[p.id as usize].radius + AROUND + 40.0) { continue }
         // ---- the ground: dry, high enough over the sea for all that is under it, and as level as may be

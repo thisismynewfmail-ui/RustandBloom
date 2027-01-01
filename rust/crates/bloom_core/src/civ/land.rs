@@ -37,6 +37,8 @@ pub struct Link {
 
 #[derive(Default)]
 pub struct Roads {
+    /// cells to a side of the map they lie on
+    pub side: i32,
     pub links: Grow<Link>,
     pub near: Vec<Vec<u32>>,
     /// neighbours of each road cell, for travellers
@@ -58,15 +60,16 @@ struct Later {
 }
 
 /// Where a road passes through a map cell. Fixed, so every road through it meets there.
-pub fn node(seed: u64, i: usize) -> (f32, f32) {
-    let j = |k: i64| (hash01(seed ^ 0x40AD, &[i as i64, k]) - 0.5) * 15.0;
-    (((i as i32 % MAP) as f32 + 0.5) * CELL + j(1), ((i as i32 / MAP) as f32 + 0.5) * CELL + j(2))
+pub fn node(map: &Map, i: usize) -> (f32, f32) {
+    let j = |k: i64| (hash01(map.seed ^ 0x40AD, &[i as i64, k]) - 0.5) * 15.0;
+    let (x, z) = map.xz(i);
+    ((x as f32 + 0.5) * CELL + j(1), (z as f32 + 0.5) * CELL + j(2))
 }
 
 /// What it costs to take a road from one map cell to its neighbour, by the lie of the land.
 fn going(map: &Map, k: usize, m: usize, along: bool) -> f32 {
-    let (a, b) = (m as i32 % MAP, m as i32 / MAP);
-    let run = if a != k as i32 % MAP && b != k as i32 / MAP { 1.414 } else { 1.0 };
+    let ((a, b), (ka, kb)) = (map.xz(m), map.xz(k));
+    let run = if a != ka && b != kb { 1.414 } else { 1.0 };
     let wet = map.h[m] <= SEA || map.lake[m] > 0.0;
     let climb = (map.h[m].max(SEA) - map.h[k].max(SEA)).abs();
     let mut c = run * (1.0 + (climb * 0.16).powi(2) + map.rough[m] * 0.8) + if wet { 7.0 } else { 0.0 } + if map.flow[m] > 160.0 { 1.0 } else { 0.0 };
@@ -80,7 +83,7 @@ fn going(map: &Map, k: usize, m: usize, along: bool) -> f32 {
 }
 /// How high a road should lie where it passes a map cell, if nothing else is said.
 fn rest(map: &Map, k: usize) -> f32 {
-    let (x, z) = node(map.seed, k);
+    let (x, z) = node(map, k);
     let mut s = 0.0;
     for (dx, dz) in [(0.0, 0.0), (12.0, 0.0), (-12.0, 0.0), (0.0, 12.0), (0.0, -12.0)] {
         let (h, w) = map.ground(x + dx, z + dz);
@@ -116,10 +119,10 @@ impl PartialOrd for Step {
 
 impl Roads {
     fn lay(map: &Map, h: &History) -> Roads {
-        let n = (MAP * MAP) as usize;
+        let n = map.cells();
         let mut road = vec![0u8; n];
         let mut links: FxHashMap<(usize, usize), f32> = FxHashMap::default();
-        let cell = |p: &Settlement| mi(p.x / 32, p.z / 32);
+        let cell = |p: &Settlement| map.ix(p.x / 32, p.z / 32);
         let live: Vec<&Settlement> = h.places.iter().filter(|p| !p.kind.theirs()).collect();
         let dist = |a: &Settlement, b: &Settlement| (((a.x - b.x) as f32).powi(2) + ((a.z - b.z) as f32).powi(2)).sqrt();
         // great roads join the capitals first; lesser places join whatever is nearest
@@ -145,8 +148,8 @@ impl Roads {
         for (round, (i, j, half)) in pairs.iter().enumerate() {
             let (s, t) = (cell(live[*i]), cell(live[*j]));
             let round = round as u32 + 1;
-            let goal = (t as i32 % MAP, t as i32 / MAP);
-            let guess = |k: usize| (((k as i32 % MAP - goal.0).pow(2) + (k as i32 / MAP - goal.1).pow(2)) as f32).sqrt() * 0.42;
+            let goal = map.xz(t);
+            let guess = |k: usize| { let (x, z) = map.xz(k); (((x - goal.0).pow(2) + (z - goal.1).pow(2)) as f32).sqrt() * 0.42 };
             let mut q = BinaryHeap::new();
             cost[s] = 0.0;
             from[s] = usize::MAX;
@@ -162,13 +165,13 @@ impl Roads {
                     if tries > 420_000 { break }
                     continue;
                 }
-                let (x, z) = (k as i32 % MAP, k as i32 / MAP);
+                let (x, z) = map.xz(k);
                 for (dx, dz) in AROUND {
                     let (a, b) = (x + dx, z + dz);
-                    if !(4..MAP - 4).contains(&a) || !(4..MAP - 4).contains(&b) {
+                    if !(4..map.side - 4).contains(&a) || !(4..map.side - 4).contains(&b) {
                         continue;
                     }
-                    let m = mi(a, b);
+                    let m = map.ix(a, b);
                     let c = cost[k] + going(map, k, m, road[m] > 0 && road[k] > 0);
                     if seen[m] != round || c < cost[m] {
                         seen[m] = round;
@@ -225,7 +228,7 @@ impl Roads {
             }
         }
         let v = keys.into_iter().map(|(a, b)| {
-            let mid = ((a as i32 % MAP + b as i32 % MAP) * 16, (a as i32 / MAP + b as i32 / MAP) * 16);
+            let mid = { let (p, q) = (map.xz(a), map.xz(b)); ((p.0 + q.0) * 16, (p.1 + q.1) * 16) };
             let culture = live.iter().filter(|p| p.culture < 9).min_by_key(|p| ((p.x - mid.0) as i64).pow(2) + ((p.z - mid.1) as i64).pow(2)).map_or(0, |p| p.culture);
             Link { a, b, half: links[&(a, b)], culture, ya: y[&a], yb: y[&b] }
         });
@@ -236,7 +239,7 @@ impl Roads {
 
     /// The tables that go with a set of links.
     pub fn of(map: &Map, links: impl Iterator<Item = Link>, door: Vec<usize>) -> Roads {
-        let mut r = Roads { near: vec![vec![]; (MAP * MAP) as usize], first_door: door.into(), ..Default::default() };
+        let mut r = Roads { side: map.side, near: vec![vec![]; map.cells()], first_door: door.into(), ..Default::default() };
         for l in links {
             let k = r.links.len() as u32;
             r.graph.entry(l.a).or_default().push(l.b);
@@ -250,19 +253,19 @@ impl Roads {
     }
     /// The bit of road nearest to somewhere, or the place itself if there are no roads.
     pub fn nearest(&self, x: i32, z: i32) -> usize {
-        let c = mi((x / 32).clamp(0, MAP - 1), (z / 32).clamp(0, MAP - 1));
+        let c = index(self.side, x / 32, z / 32);
         if !self.onward(c).is_empty() {
             return c;
         }
-        let far = |k: usize| ((k as i32 % MAP - x / 32).pow(2) + (k as i32 / MAP - z / 32).pow(2), k);
+        let far = |k: usize| ((k as i32 % self.side - x / 32).pow(2) + (k as i32 / self.side - z / 32).pow(2), k);
         let new = if self.any.load(AtomicOrd::Acquire) { self.later.read().graph.keys().copied().min_by_key(|k| far(*k)) } else { None };
         self.graph.keys().copied().min_by_key(|k| far(*k)).into_iter().chain(new).min_by_key(|k| far(*k)).unwrap_or(c)
     }
     /// The best line for a new road between two map cells, using what road there is on the way. Nothing if it
     /// is too far, or too wet.
     pub fn line(&self, map: &Map, from: usize, to: usize) -> Option<Vec<usize>> {
-        let goal = (to as i32 % MAP, to as i32 / MAP);
-        let guess = |k: usize| (((k as i32 % MAP - goal.0).pow(2) + (k as i32 / MAP - goal.1).pow(2)) as f32).sqrt() * 0.42;
+        let goal = map.xz(to);
+        let guess = |k: usize| { let (x, z) = map.xz(k); (((x - goal.0).pow(2) + (z - goal.1).pow(2)) as f32).sqrt() * 0.42 };
         let mut cost: FxHashMap<usize, (f32, usize)> = FxHashMap::default();
         let mut road: FxHashMap<usize, bool> = FxHashMap::default();
         let mut q = BinaryHeap::new();
@@ -291,14 +294,14 @@ impl Roads {
             if tries > 60_000 {
                 return None;
             }
-            let (x, z) = (k as i32 % MAP, k as i32 / MAP);
+            let (x, z) = map.xz(k);
             let on = *road.entry(k).or_insert_with(|| !self.onward(k).is_empty());
             for (dx, dz) in AROUND {
                 let (a, b) = (x + dx, z + dz);
-                if !(4..MAP - 4).contains(&a) || !(4..MAP - 4).contains(&b) {
+                if !(4..map.side - 4).contains(&a) || !(4..map.side - 4).contains(&b) {
                     continue;
                 }
-                let m = mi(a, b);
+                let m = map.ix(a, b);
                 let along = on && *road.entry(m).or_insert_with(|| !self.onward(m).is_empty());
                 let c = me + going(map, k, m, along);
                 if cost.get(&m).is_none_or(|o| c < o.0) {
@@ -423,16 +426,16 @@ impl Roads {
     }
     /// The map cells a stretch of road could be seen to touch.
     pub fn reach(map: &Map, a: usize, b: usize) -> Vec<usize> {
-        let ((ax, az), (bx, bz)) = (node(map.seed, a), node(map.seed, b));
+        let ((ax, az), (bx, bz)) = (node(map, a), node(map, b));
         let pad = 22.0;
         let (x0, x1) = (((ax.min(bx) - pad) / CELL) as i32, ((ax.max(bx) + pad) / CELL) as i32);
-        (((az.min(bz) - pad) / CELL) as i32..=((az.max(bz) + pad) / CELL) as i32).flat_map(|z| (x0..=x1).map(move |x| mi(x, z))).collect()
+        (((az.min(bz) - pad) / CELL) as i32..=((az.max(bz) + pad) / CELL) as i32).flat_map(|z| (x0..=x1).map(move |x| map.ix(x, z))).collect()
     }
 
     /// Nearest road here: distance from its middle, half-width, height, link.
     fn at(&self, map: &Map, x: f32, z: f32) -> Option<(f32, f32, f32, u32)> {
         let (cx, cz) = map.cell(x, z);
-        let cell = mi(cx, cz);
+        let cell = map.ix(cx, cz);
         if self.near[cell].is_empty() && !self.any.load(AtomicOrd::Relaxed) {
             return None;
         }
@@ -443,7 +446,7 @@ impl Roads {
         let mut best: Option<(f32, f32, f32, u32)> = None;
         self.touching(cell, |k| {
             let l = &self.links[k as usize];
-            let ((ax, az), (bx, bz)) = (node(map.seed, l.a), node(map.seed, l.b));
+            let ((ax, az), (bx, bz)) = (node(map, l.a), node(map, l.b));
             let (dx, dz) = (bx - ax, bz - az);
             let t = (((wx - ax) * dx + (wz - az) * dz) / (dx * dx + dz * dz).max(1.0)).clamp(0.0, 1.0);
             let d = (wx - ax - dx * t).hypot(wz - az - dz * t);
@@ -461,8 +464,9 @@ impl Roads {
 
     /// Shortest way along the roads, cell by cell.
     pub fn route(&self, from: usize, to: usize) -> Option<Vec<usize>> {
-        let goal = (to as i32 % MAP, to as i32 / MAP);
-        let guess = |k: usize| (((k as i32 % MAP - goal.0).pow(2) + (k as i32 / MAP - goal.1).pow(2)) as f32).sqrt();
+        let side = self.side;
+        let goal = (to as i32 % side, to as i32 / side);
+        let guess = |k: usize| (((k as i32 % side - goal.0).pow(2) + (k as i32 / side - goal.1).pow(2)) as f32).sqrt();
         let mut cost: FxHashMap<usize, (f32, usize)> = FxHashMap::default();
         let mut q = BinaryHeap::new();
         cost.insert(from, (0.0, from));
@@ -480,7 +484,7 @@ impl Roads {
             }
             let base = cost[&k].0;
             for m in self.onward(k) {
-                let run = ((k as i32 % MAP - m as i32 % MAP).abs() + (k as i32 / MAP - m as i32 / MAP).abs()) as f32;
+                let run = ((k as i32 % side - m as i32 % side).abs() + (k as i32 / side - m as i32 / side).abs()) as f32;
                 let c = base + run.sqrt();
                 if cost.get(&m).is_none_or(|o| c < o.0) {
                     cost.insert(m, (c, k));
@@ -537,10 +541,10 @@ impl<'a> IntoIterator for &'a Towns {
 }
 
 /// Which settlements touch each cell of the map: up to four to a cell, a word to them all.
-struct Tally(Box<[AtomicU64]>);
+struct Tally(Box<[AtomicU64]>, i32);
 impl Tally {
-    fn new() -> Tally {
-        Tally((0..(MAP * MAP) as usize).map(|_| AtomicU64::new(0)).collect())
+    fn new(map: &Map) -> Tally {
+        Tally((0..map.cells()).map(|_| AtomicU64::new(0)).collect(), map.side)
     }
     fn at(&self, cell: usize) -> impl Iterator<Item = u16> {
         let w = self.0[cell].load(AtomicOrd::Acquire);
@@ -591,9 +595,9 @@ impl Land {
         Land {
             map: self.map.clone(),
             history: Arc::new((*self.history).clone()),
-            roads: Roads { links: r.links.clone(), near: r.near.clone(), graph: r.graph.clone(), first_door: r.first_door.clone(), later: Default::default(), any: Default::default(), webs: Default::default() },
+            roads: Roads { side: r.side, links: r.links.clone(), near: r.near.clone(), graph: r.graph.clone(), first_door: r.first_door.clone(), later: Default::default(), any: Default::default(), webs: Default::default() },
             towns: Towns(self.towns.iter().map(|t| [Arc::new((**t).clone())].into_iter().collect()).collect()),
-            index: Tally(self.index.0.iter().map(|w| AtomicU64::new(w.load(AtomicOrd::Acquire))).collect()),
+            index: Tally(self.index.0.iter().map(|w| AtomicU64::new(w.load(AtomicOrd::Acquire))).collect(), self.index.1),
             plans: Default::default(),
             gone: Mutex::new(self.gone.lock().clone()),
             rising: Default::default(),
@@ -685,7 +689,7 @@ impl Land {
                                 let Some(next) = roads.graph.get(&b).and_then(|v| v.iter().find(|m| **m != a)) else { break };
                                 (a, b) = (b, *next);
                             }
-                            let (x, z) = node(map.seed, b);
+                            let (x, z) = node(&map, b);
                             let (dx, dz) = (x - p.x as f32, z - p.z as f32);
                             let l = dx.hypot(dz).max(1.0);
                             (dx / l, dz / l)
@@ -729,7 +733,7 @@ impl Land {
     }
 
     fn of(map: Arc<Map>, history: History, roads: Roads, towns: Vec<Arc<Town>>) -> Land {
-        let index = Tally::new();
+        let index = Tally::new(&map);
         for (i, t) in towns.iter().enumerate() {
             Self::survey(&index, i as u16, t);
         }
@@ -809,7 +813,7 @@ impl Land {
         let id = self.towns.len() as u16;
         s.id = id;
         let door = self.roads.nearest(s.x, s.z);
-        let (dx, dz) = { let (x, z) = node(self.map.seed, door); (x - s.x as f32, z - s.z as f32) };
+        let (dx, dz) = { let (x, z) = node(&self.map, door); (x - s.x as f32, z - s.z as f32) };
         let l = dx.hypot(dz).max(1.0);
         // (a nest is there all at once: nobody has ever seen one being built)
         let t = Arc::new(if s.kind == Kind::Nest { super::own::nest::site::plan_nest(&self.map, &s) } else { growth::plan_camp(&self.map, &s, &[(dx / l, dz / l)]) });
@@ -835,15 +839,15 @@ impl Land {
     fn survey(index: &Tally, i: u16, t: &Town) {
         for cz in t.z0.div_euclid(32)..=(t.z0 + t.n).div_euclid(32) {
             for cx in t.x0.div_euclid(32)..=(t.x0 + t.n).div_euclid(32) {
-                if (0..MAP).contains(&cx) && (0..MAP).contains(&cz) {
-                    index.add(mi(cx, cz), i);
+                if (0..index.1).contains(&cx) && (0..index.1).contains(&cz) {
+                    index.add(crate::world::map::index(index.1, cx, cz), i);
                 }
             }
         }
     }
     fn here(&self, x: i32, z: i32) -> impl Iterator<Item = u16> {
-        let on = x >= 0 && z >= 0 && x < SIZE as i32 && z < SIZE as i32;
-        on.then(|| self.index.at(mi(x >> 5, z >> 5))).into_iter().flatten()
+        let on = x >= 0 && z >= 0 && x < self.map.side * 32 && z < self.map.side * 32;
+        on.then(|| self.index.at(self.map.ix(x >> 5, z >> 5))).into_iter().flatten()
     }
     /// The settlement whose ground this is.
     pub fn town_at(&self, x: i32, z: i32) -> Option<&Arc<Town>> {
@@ -871,7 +875,7 @@ impl Land {
     pub fn open_ground(&self, by: (i32, i32), far: f32) -> Option<(i32, i32)> {
         (0..500).map(|i| { let a = i as f32 * 2.4; let r = far + i as f32 * 9.0; (by.0 + (a.cos() * r) as i32, by.1 + (a.sin() * r) as i32) }).find(|(x, z)| {
             let h = |a: i32, b: i32| self.map.ground((x + a) as f32, (z + b) as f32);
-            *x > 200 && *z > 200 && *x < MAP * 32 - 200 && *z < MAP * 32 - 200 && self.map_at(*x, *z).is_none() && [(0, 0), (30, 0), (-30, 0), (0, 30), (0, -30)].iter().all(|(a, b)| { let (g, w) = h(*a, *b); g > SEA + 3.0 && w <= 0.0 && (g - h(0, 0).0).abs() < 5.0 })
+            *x > 200 && *z > 200 && *x < self.map.side * 32 - 200 && *z < self.map.side * 32 - 200 && self.map_at(*x, *z).is_none() && [(0, 0), (30, 0), (-30, 0), (0, 30), (0, -30)].iter().all(|(a, b)| { let (g, w) = h(*a, *b); g > SEA + 3.0 && w <= 0.0 && (g - h(0, 0).0).abs() < 5.0 })
         })
     }
     /// The nearest dry bit of street to a spot in a town, and how high it lies: where anybody
@@ -995,7 +999,7 @@ impl Land {
     fn stamp_roads(&self, col: &mut Column, ground: &dyn Fn(i32, i32) -> i32) {
         let (ox, oz) = (col.cx * CS, col.cz * CS);
         let mut close = vec![];
-        self.roads.touching(mi(col.cx, col.cz), |k| close.push(k));
+        self.roads.touching(self.map.ix(col.cx, col.cz), |k| close.push(k));
         if close.is_empty() {
             return;
         }
@@ -1069,7 +1073,7 @@ impl Land {
         // milestones and lamps
         for k in close {
             let l = &self.roads.links[k as usize];
-            let (nx, nz) = node(self.map.seed, l.a);
+            let (nx, nz) = node(&self.map, l.a);
             let (px, pz) = (nx + l.half + 2.0, nz);
             let (lx, lz) = (px.floor() as i32 - ox, pz.floor() as i32 - oz);
             if !(0..CS).contains(&lx) || !(0..CS).contains(&lz) || self.town_at(px as i32, pz as i32).is_some() {
@@ -1454,7 +1458,7 @@ impl Overlay for Land {
     }
 
     fn stamp(&self, col: &mut Column, ground: &dyn Fn(i32, i32) -> i32) {
-        if col.cx < 0 || col.cz < 0 || col.cx >= MAP || col.cz >= MAP {
+        if col.cx < 0 || col.cz < 0 || col.cx >= self.map.side || col.cz >= self.map.side {
             return;
         }
         // what has been carried off is not there; and whatever has been built there since is, the road like the rest
@@ -1462,7 +1466,7 @@ impl Overlay for Land {
             col.set(p[0] & 31, p[1], p[2] & 31, *s);
         }
         self.stamp_roads(col, ground);
-        for i in self.index.at(mi(col.cx, col.cz)) {
+        for i in self.index.at(self.map.ix(col.cx, col.cz)) {
             self.stamp_town(i, col);
         }
     }
@@ -1471,7 +1475,7 @@ impl Overlay for Land {
         let mut seen = FxHashSet::default();
         for cz in (z0 / CELL) as i32..=((z1 - 1.0) / CELL) as i32 {
             for cx in (x0 / CELL) as i32..=((x1 - 1.0) / CELL) as i32 {
-                for i in self.index.at(mi(cx, cz)) {
+                for i in self.index.at(self.map.ix(cx, cz)) {
                     if !seen.insert(i) {
                         continue;
                     }
@@ -1601,7 +1605,7 @@ mod tests {
         let g = Generator { map: land.map.clone(), over: Some(land.clone()) };
         // a stretch of it out in the country, and every block of its surface in one column
         let (c, before, dug) = land.roads.all().into_iter().find_map(|(a, b)| {
-            let (p, q) = (node(seed, a), node(seed, b));
+            let (p, q) = (node(&land.map, a), node(&land.map, b));
             let (x, z) = unbend(seed, (p.0 + q.0) * 0.5, (p.1 + q.1) * 0.5);
             let c = (x as i32 >> 5, z as i32 >> 5);
             if land.map_at(x as i32, z as i32).is_some() || !land.high_road(x as i32, z as i32) {

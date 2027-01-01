@@ -26,7 +26,7 @@ pub fn storeys(n: u8) -> &'static [Storey] {
         let h = house(n);
         let (arch, culture) = if n == 1 { (crate::civ::own::machina::RECLAIM_YARD, crate::civ::style::KURO) } else { (crate::civ::own::machina::RECYCLER, crate::civ::style::METRO) };
         // (where it is richer or older it is drawn otherwise, but there is as much room)
-        let p = build(&Order { arch, culture, tier: 2, seed: 7, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None });
+        let p = build(&Order { arch, culture, tier: 2, seed: 7, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 });
         let t = There::of(h, layout(n), &p.c);
         (0..=h.decks.len()).map(|i| t.storey(i)).collect()
     })

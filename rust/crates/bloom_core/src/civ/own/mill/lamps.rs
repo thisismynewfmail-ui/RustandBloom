@@ -227,7 +227,7 @@ fn walls(n: u8) -> Canvas {
     use crate::civ::style::{style_as, KURO, METRO};
     let h = super::house(n);
     let (arch, culture) = if n == 1 { (RECLAIM_YARD, KURO) } else { (RECYCLER, METRO) };
-    let o = crate::civ::plan::Order { arch, culture, tier: 2, seed: 7, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None };
+    let o = crate::civ::plan::Order { arch, culture, tier: 2, seed: 7, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 };
     let mut r = crate::rng::Rng::new(5);
     let style = style_as(culture, 2, 0, 3);
     let mut k = Work::new(&o, &style, h.w, h.d, &mut r);

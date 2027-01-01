@@ -10,7 +10,7 @@ use bloom_core::life::stage::{Event, Stage};
 use bloom_core::life::trek::{spy, Aim, Leg, Sort, Trek};
 use bloom_core::life::{folk, item};
 use bloom_core::time::Clock;
-use bloom_core::world::map::{Map, MAP};
+use bloom_core::world::map::Map;
 use bloom_core::world::{chunk::Store, gen::Generator};
 use glam::Vec3;
 use std::collections::BTreeMap;
@@ -33,7 +33,7 @@ fn main() {
     let gen = Generator { map: m, over: Some(land.clone()) };
     let f = (0..4000)
         .map(|i| { let (w, r) = (i as f32 * 0.61, 5.0 + (i as f32).sqrt() * 1.3); ((mid.x >> 5) + (w.cos() * r) as i32, (mid.z >> 5) + (w.sin() * r) as i32) })
-        .filter(|c| (6..MAP - 6).contains(&c.0) && (6..MAP - 6).contains(&c.1) && land.map_at(c.0 * 32 + 16, c.1 * 32 + 16).is_none())
+        .filter(|c| land.map.holds((c.0 - 5, c.1 - 5)) && land.map.holds((c.0 + 5, c.1 + 5)) && land.map_at(c.0 * 32 + 16, c.1 * 32 + 16).is_none())
         .find_map(|c| spy(&gen.column(c.0, c.1), &|x, z| soc.may_take(x, z)).into_iter().find(|q| q.sort == sort).map(|q| Find { id: 9_000_000, cell: c, at: q.at, what: q.what, worth: q.worth, sort: q.sort, item: q.item, left: q.left, ..Default::default() }))
         .expect("nothing of the kind anywhere near");
     println!("{}: {} at {:?}, {} units of {}, {:.1} km from {}", seed, f.what, f.at, f.left, item::def(f.item).name, (f.at[0] as f32 - mid.x as f32).hypot(f.at[2] as f32 - mid.z as f32) / 1000.0, mid.name);

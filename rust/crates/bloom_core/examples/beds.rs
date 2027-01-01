@@ -31,7 +31,7 @@ fn main() {
                 // as it is drawn, on the smallest plot there is for it, and squeezed in between others
                 let (w, d) = if s % 3 == 0 { (0, 0) } else { (a.w.0 + (s as i32 * 5) % (a.w.1 - a.w.0 + 1), a.d.0 + (s as i32 * 3) % (a.d.1 - a.d.0 + 1)) };
                 let attached = if s % 4 == 1 { [false, true, false, true] } else if s % 4 == 2 { [false, true, false, false] } else { [false; 4] };
-                let o = plan::Order { arch, culture, tier, seed: s * 7919 + arch as u64, attached, w, d, look: culture, wear: 0, fit: None };
+                let o = plan::Order { arch, culture, tier, seed: s * 7919 + arch as u64, attached, w, d, look: culture, wear: 0, fit: None, form: 0, face: 0, high: 0 };
                 let l = town::inspect(&o, Stand { x: 0, y: 64, z: 0, rot: 0, w: 1, d: 1 });
                 let mut b = bad.lock().expect("alive");
                 let e = b.entry((a.name.to_string(), culture)).or_default();

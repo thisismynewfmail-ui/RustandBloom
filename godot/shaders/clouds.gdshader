@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode cull_back, unshaded, shadows_disabled, fog_disabled, world_vertex_coords;
 
 uniform sampler2D ground_state : filter_linear, repeat_disable; // snow, wet, cloud, rain
+uniform float map_size = 32768.0;
 uniform int side = 96;
 uniform float cell = 24.0;
 uniform float hole = 0.0;     // half-width left empty for the finer lattice
@@ -72,7 +73,7 @@ void vertex() {
 	vec2 off = abs(mid - cam);
 	float edge = float(side) * cell * 0.5;
 	float r = length(mid - cam);
-	vec4 w = textureLod(ground_state, mid / 32768.0, 0.0);
+	vec4 w = textureLod(ground_state, mid / map_size, 0.0);
 	float cover = clamp(w.b, 0.0, 1.0);
 	float storm = clamp(w.a * 1.4 - 0.1, 0.0, 1.0);
 	float t = field(id * cell / 210.0, cover);

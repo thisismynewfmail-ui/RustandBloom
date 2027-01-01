@@ -6,7 +6,7 @@
 use bloom_core::world::block::{self, State};
 use bloom_core::world::chunk::*;
 use bloom_core::world::gen::Generator;
-use bloom_core::world::map::{CELL, MAP};
+use bloom_core::world::map::CELL;
 use bloom_core::world::mesh::{self, Look, Mesh, Packed, SectionMesh};
 use bloom_core::world::sight::{self, Ways};
 use bloom_core::world::far::{self, FarMesh, LEVELS};
@@ -586,11 +586,12 @@ impl BloomTerrain {
             return;
         }
         self.far_at = c;
+        let wide = self.gen.as_ref().map_or(0.0, |g| g.map.metres());
         let mut want: FxHashSet<(u8, i32, i32)> = FxHashSet::default();
         for (l, (size, _)) in LEVELS.iter().enumerate() {
             // (farther off than seven kilometres there is nothing but air)
             let r = [600.0, 2100.0, 7400.0][l] * self.horizon_scale;
-            let n = MAP * CELL as i32 / size;
+            let n = (wide as i32 + size - 1) / size;
             for z in 0..n {
                 for x in 0..n {
                     let (cx, cz) = ((x as f32 + 0.5) * *size as f32, (z as f32 + 0.5) * *size as f32);
@@ -948,11 +949,11 @@ impl BloomTerrain {
     #[func]
     pub fn climate(&self) -> Option<Gd<ImageTexture>> {
         let m = &self.gen.as_ref()?.map;
-        let mut b = Vec::with_capacity((MAP * MAP * 4) as usize);
-        for i in 0..(MAP * MAP) as usize {
+        let mut b = Vec::with_capacity(m.cells() * 4);
+        for i in 0..m.cells() {
             b.extend_from_slice(&[(m.temp[i] * 255.0) as u8, (m.rain[i] * 255.0) as u8, m.biome[i] * 7, if m.biome[i] == bloom_core::world::map::Biome::Blight as u8 { 255 } else { 0 }]);
         }
-        let i = Image::create_from_data(MAP, MAP, false, Format::RGBA8, &PackedByteArray::from(b))?;
+        let i = Image::create_from_data(m.side, m.side, false, Format::RGBA8, &PackedByteArray::from(b))?;
         ImageTexture::create_from_image(&i)
     }
 
@@ -1117,16 +1118,17 @@ impl BloomTerrain {
         let Some(g) = &self.gen else { return Vector3::ZERO };
         let n = name.to_string();
         let mut best = (f32::MAX, Vector3::ZERO);
-        for z in 4..MAP - 4 {
-            for x in 4..MAP - 4 {
-                let i = bloom_core::world::map::mi(x, z);
+        let side = g.map.side;
+        for z in 4..side - 4 {
+            for x in 4..side - 4 {
+                let i = g.map.ix(x, z);
                 let b = bloom_core::world::map::Biome::from_u8(g.map.biome[i]);
                 if b.name() != n {
                     continue;
                 }
                 // prefer the middle of a patch
-                let same = [(3, 0), (-3, 0), (0, 3), (0, -3)].iter().filter(|(a, c)| g.map.biome[bloom_core::world::map::mi(x + a, z + c)] == g.map.biome[i]).count();
-                let d = ((x - MAP / 2).pow(2) + (z - MAP / 2).pow(2)) as f32 + (4 - same) as f32 * 9000.0;
+                let same = [(3, 0), (-3, 0), (0, 3), (0, -3)].iter().filter(|(a, c)| g.map.biome[g.map.ix(x + a, z + c)] == g.map.biome[i]).count();
+                let d = ((x - side / 2).pow(2) + (z - side / 2).pow(2)) as f32 + (4 - same) as f32 * 9000.0;
                 if d < best.0 {
                     best = (d, Vector3::new((x as f32 + 0.5) * CELL, 0.0, (z as f32 + 0.5) * CELL));
                 }
@@ -1141,7 +1143,7 @@ impl BloomTerrain {
     fn find_sight(&self, what: GString) -> Vector3 {
         let Some(g) = &self.gen else { return Vector3::ZERO };
         let n = what.to_string();
-        let mid = MAP * CELL as i32 / 2;
+        let mid = g.map.metres() as i32 / 2;
         g.map.wonders.iter().filter(|w| w.kind.what() == n).min_by_key(|w| (w.x - mid).abs().max((w.z - mid).abs())).map_or(Vector3::ZERO, |w| Vector3::new(w.x as f32, w.y as f32 + 1.0, w.z as f32))
     }
 

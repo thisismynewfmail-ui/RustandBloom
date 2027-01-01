@@ -12,7 +12,7 @@ fn main() {
     let dir = std::env::args().nth(1).expect("a folder");
     let mut k = Keeper::new(dir);
     let card = k.card().expect("a card");
-    let map = Arc::new(Map::of(card.seed, card.version));
+    let map = Arc::new(card.map());
     let fresh = History::write(&map);
     let kept = k.history().expect("a history");
     println!("seed {}: {} places anew, {} kept", card.seed, fresh.places.len(), kept.places.len());

@@ -2022,7 +2022,7 @@ mod tests {
             for culture in (0..9u8).filter(|c| builds(*c, arch)) {
                 for tier in [a.tier.0, a.tier.1] {
                     for (k, (w, d)) in [(0, 0), (a.w.0, a.d.0), (a.w.0, a.d.1)].into_iter().enumerate() {
-                        let o = Order { arch, culture, tier, seed: 7919 * k as u64 + arch as u64 + culture as u64, attached: [false, k == 2, false, k > 0], w, d, look: culture, wear: 0, fit: None };
+                        let o = Order { arch, culture, tier, seed: 7919 * k as u64 + arch as u64 + culture as u64, attached: [false, k == 2, false, k > 0], w, d, look: culture, wear: 0, fit: None, form: 0, face: 0, high: 0 };
                         let l = inspect(&o, Stand { x: 0, y: 64, z: 0, rot: 0, w: 1, d: 1 });
                         n += 1;
                         if l.beds_for_locals() == 0 {
@@ -2081,7 +2081,7 @@ mod tests {
                     let (mut seen, mut faces, mut odd) = (BTreeSet::new(), BTreeSet::new(), 0);
                     for a in (0..COUNT as u16).filter(|a| builds(c, *a) && *a != RUIN && !matches!(ARCHES[*a as usize].cat, Cat::Husk | Cat::Mega) && (ARCHES[*a as usize].tier.0..=ARCHES[*a as usize].tier.1).contains(&t)) {
                         for seed in 0..2 {
-                            for q in build(&Order { arch: a, culture: c, tier: t, seed: 77 + seed * 31 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }).c.props {
+                            for q in build(&Order { arch: a, culture: c, tier: t, seed: 77 + seed * 31 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 }).c.props {
                                 seen.insert(q.kind);
                                 faces.insert(look(q.kind, q.culture, q.tier, q.seed));
                                 odd += props::DEFS[q.kind as usize].tags.contains(&"odd") as usize;

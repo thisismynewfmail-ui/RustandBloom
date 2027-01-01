@@ -302,7 +302,7 @@ mod tests {
         let open = || {
             let mut k = Keeper::new(&dir);
             let card = k.card().expect("its label");
-            let land = Arc::new(k.land(Arc::new(Map::of(card.seed, card.version)), &|_, _| {}).expect("its land"));
+            let land = Arc::new(k.land(Arc::new(card.map()), &|_, _| {}).expect("its land"));
             let st = k.open(land, Arc::<Store>::default()).expect("it opens");
             (k, st, card)
         };

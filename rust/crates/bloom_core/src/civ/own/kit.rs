@@ -1527,7 +1527,7 @@ impl Line {
 }
 
 /// The shape that fits best the eighths of a block that are to be filled (see `sculpt`), or nothing.
-fn fitting(w: u8) -> Option<u16> {
+pub(crate) fn fitting(w: u8) -> Option<u16> {
     // the half of a level that lies on each side: N E S W
     const SIDE: [u8; 4] = [0b0011, 0b1010, 0b1100, 0b0101];
     let whole = [(0xFF, shape::CUBE), (0x0F, shape::SLAB), (0xF0, shape::SLAB_TOP)].into_iter();

@@ -925,7 +925,7 @@ impl Society {
         }
         let Some((_, i, tier, price)) = best else { return };
         let l = &t.lots[i as usize];
-        let mut order = Order { tier, seed: self.rng.next_u64(), wear: 0, w: l.stand.w, d: l.stand.d, fit: None, ..l.order };
+        let mut order = Order { tier, seed: self.rng.next_u64(), wear: 0, w: l.stand.w, d: l.stand.d, fit: None, form: 0, face: 0, high: 0, ..l.order };
         if let Some(f) = l.order.fit {
             // what began in somebody's front room gets a house of its own, if there is ground enough, or else a better front room
             let own = Order { arch: l.order.works_as(), ..order };

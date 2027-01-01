@@ -178,19 +178,19 @@ pub fn scatter(m: &Map) -> Vec<Wonder> {
         }
     }
     const S: i32 = 16;
-    for tz in 1..MAP / S - 1 {
-        for tx in 1..MAP / S - 1 {
+    for tz in 1..m.side / S - 1 {
+        for tx in 1..m.side / S - 1 {
             let mut r = Rng::new(hash(m.seed, &[0x51, tx as i64, tz as i64]));
-            if !r.chance(0.42) {
+            if !r.chance(0.42 * m.set.wonders) {
                 continue;
             }
             for _ in 0..7 {
                 let (cx, cz) = (tx * S + r.int(1, S - 2), tz * S + r.int(1, S - 2));
-                let i = mi(cx, cz);
+                let i = m.ix(cx, cz);
                 let (h, b) = (m.h[i], Biome::from_u8(m.biome[i]));
                 let (x, z) = (cx * 32 + r.int(6, 26), cz * 32 + r.int(6, 26));
                 let wet = m.lake[i] > 0.0 || !m.near[i].is_empty();
-                let shore = h > SEA - 9.0 && h < SEA - 1.5 && [(3, 0), (-3, 0), (0, 3), (0, -3)].iter().any(|(a, b)| m.h[mi(cx + a, cz + b)] > SEA + 4.0);
+                let shore = h > SEA - 9.0 && h < SEA - 1.5 && [(3, 0), (-3, 0), (0, 3), (0, -3)].iter().any(|(a, b)| m.h[m.ix(cx + a, cz + b)] > SEA + 4.0);
                 let k = r.f32();
                 let kind = if shore {
                     if k < 0.8 { Sight::Stacks } else if m.temp[i] < 0.4 { Sight::Causeway } else { continue }
@@ -505,7 +505,7 @@ pub fn stamp(m: &Map, w: &Wonder, d: &mut Dig, ground: &dyn Fn(i32, i32) -> i32)
                     }
                 }
                 if !thin && !dry && rad > 4.5 {
-                    let t = match b { Biome::Jungle => Tree::JungleTree, Biome::Bamboo => Tree::Pine, Biome::Badlands | Biome::Desert => Tree::DryBush, _ => if m.temp[mi(w.x / 32, w.z / 32)] < 0.4 { Tree::Pine } else { Tree::Olive } };
+                    let t = match b { Biome::Jungle => Tree::JungleTree, Biome::Bamboo => Tree::Pine, Biome::Badlands | Biome::Desert => Tree::DryBush, _ => if m.temp[m.ix(w.x / 32, w.z / 32)] < 0.4 { Tree::Pine } else { Tree::Olive } };
                     d.tree(t, q.next_u64(), cx, top - 1, cz);
                 }
             }
@@ -977,7 +977,7 @@ pub fn hall(w: &Wonder) -> (f32, f32, f32, f32, f32, f32, f32) {
 fn cavern(m: &Map, w: &Wonder, b: Biome, d: &mut Dig, ground: &dyn Fn(i32, i32) -> i32) {
     let s = w.seed as u32;
     let (hx, hz, floor, wide, high, mx, mz) = hall(w);
-    let kind = super::deep::Under::of_hall(b, m.temp[mi(w.x / 32, w.z / 32)], w.seed);
+    let kind = super::deep::Under::of_hall(b, m.temp[m.ix(w.x / 32, w.z / 32)], w.seed);
     for (x, z, l) in d.round(hx as i32, hz as i32, wide as i32 + 5).collect::<Vec<_>>() {
         let e = l / wide + 0.22 * perlin2(s ^ 1, x as f32 * 0.07, z as f32 * 0.07);
         if e >= 1.0 {

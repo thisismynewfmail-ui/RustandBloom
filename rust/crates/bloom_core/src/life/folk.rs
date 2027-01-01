@@ -1032,7 +1032,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
 
 /// 0 hot .. 1 freezing, from where the place lies.
 pub fn chill(land: &Land, x: i32, z: i32) -> f32 {
-    let i = crate::world::map::mi((x >> 5).clamp(0, crate::world::map::MAP - 1), (z >> 5).clamp(0, crate::world::map::MAP - 1));
+    let i = land.map.ix(x >> 5, z >> 5);
     (0.75 - land.map.temp[i]).clamp(0.0, 1.0)
 }
 

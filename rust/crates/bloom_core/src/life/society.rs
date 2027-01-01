@@ -19,7 +19,6 @@ use crate::civ::town::{Spot, SpotKind};
 use crate::genome::{Genome, HUMAN};
 use crate::rng::{hash, Rng};
 use crate::time::{Clock, DAY, HOUR};
-use crate::world::map::{mi, MAP};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -456,7 +455,7 @@ impl Society {
             here: Default::default(),
             taken: Default::default(),
             live: Default::default(),
-            trail: vec![0.0; (MAP * MAP) as usize],
+            trail: vec![0.0; land.map.cells()],
             known: Default::default(),
             rng: Rng::new(hash(seed, &[0x50C])),
             oil: Rng::new(hash(seed, &[0x50C, 0xD401D])),
@@ -2438,10 +2437,10 @@ impl Society {
             let a = self.rng.f32() * std::f32::consts::TAU;
             let d = self.rng.range(6.0, 34.0) * bold;
             let c = (cx + (a.cos() * d) as i32, cz + (a.sin() * d) as i32);
-            if !(4..MAP - 4).contains(&c.0) || !(4..MAP - 4).contains(&c.1) {
+            if !self.land.map.holds(c) {
                 continue;
             }
-            let i = mi(c.0, c.1);
+            let i = self.land.map.ix(c.0, c.1);
             if self.land.map.h[i] <= 62.5 {
                 continue;
             }

@@ -8,11 +8,12 @@
 //! every combination stands in the row. `yaw pitch zoom` move the eye, `hour` the sun; `cut=y` takes the roof off at that
 //! height, `cut=z` slices the front away to that depth; `size=960x600`; `ground=grass|paved|sand|snow|sea` (`sea`: water beyond the first six rows); `row=1` builds
 //! them as a street, wall to wall, and `look=3` in the third family their people have; `t` is the moment, for what moves; `at=x,y,z` puts the eye there and looks along `yaw pitch`, inside a room for instance.
+//! `form=3` takes the third design of theirs (`guild::gene`), `stray=0.5` lets each house fall so far from it, `form=0` draws houses as they were before; `w d high` give the plot and the storeys, `face=1` a street on the east side too.
 //! `furniture=chair,head_rack` stands pieces of furniture on a bare floor instead of buildings (`across=12` metres to a row).
 //! `town=5,2` shows the first building named as it stands in a town of the second people of world 5, with what is round it.
 //! `heads=0.8` puts somebody into so many of the places furniture has for a head (`world::berths`), `bodies=0.6` somebody
 //! on so many of the plinths and posts, and `parts=1` something on every peg.
-use bloom_core::civ::{arch::*, canvas::KEEP, plan};
+use bloom_core::civ::{arch::*, canvas::KEEP, guild, plan};
 use bloom_core::world::{block::*, props, tex};
 use glam::{Affine3A, Quat, Vec2, Vec3};
 use std::collections::HashMap;
@@ -418,7 +419,10 @@ fn main() {
             for t in list("tier", "2") {
                 for s in list("seed", "1") {
                     if !builds(c, a) { continue }
-                    plans.push((plans.len(), plan::Order { arch: a, culture: c, tier: t, seed: s as u64, attached: [false; 4], w: 0, d: 0, look, wear: num("wear", 0.0) as u8, fit: None }));
+                    // `form=3`: of the third family of houses of theirs, each a child of it; `form=0` as they were drawn once
+                    let family = num("form", 1.0) as u64;
+                    let form = if family == 0 { 0 } else { guild::gene::Gene::of(c, family).child(c, num("stray", 0.3), &mut bloom_core::rng::Rng::new(s as u64 * 977 + plans.len() as u64)).0 };
+                    plans.push((plans.len(), plan::Order { arch: a, culture: c, tier: t, seed: s as u64, attached: [false; 4], w: num("w", 0.0) as i32, d: num("d", 0.0) as i32, look, wear: num("wear", 0.0) as u8, fit: None, form, face: num("face", 0.0) as u8, high: num("high", 0.0) as u8 }));
                 }
             }
         }
@@ -446,7 +450,7 @@ fn main() {
             x += w + 0.7;
             deep = deep.max(d);
         }
-        let mut p = plan::build(&plan::Order { arch: COTTAGE, culture: 0, tier: 1, seed: 1, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None });
+        let mut p = plan::build(&plan::Order { arch: COTTAGE, culture: 0, tier: 1, seed: 1, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 });
         let (w, d) = (wide.ceil() as i32 + 1, (z + deep).ceil() as i32 + 2);
         p.c = bloom_core::civ::canvas::Canvas::new(w, d, 6, 1);
         let floor = match opt("ground").as_deref() { Some("paved") => PAVER, Some("asphalt") => ASPHALT, _ => CONCRETE_DARK };
