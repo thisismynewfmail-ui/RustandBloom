@@ -1973,7 +1973,7 @@ pub(super) mod tests {
     fn prices_leave_no_way_round() {
         let (mut s, w, y) = both();
         let mut r = Rng::new(9);
-        let private = s.mortals(w.0 as usize).find(|i| s.p(*i).post.is_none() && s.p(*i).adult(&s.clock)).expect("somebody out of work");
+        let private = s.mortals(w.0 as usize).find(|i| s.p(*i).post.is_none()).expect("somebody out of work");
         let (mut n, mut near) = (0, f32::MAX);
         for week in 0..6 {
             s.clock.t += 8.2 * DAY;

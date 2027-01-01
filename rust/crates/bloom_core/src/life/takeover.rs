@@ -506,7 +506,7 @@ mod tests {
         let (l, own, fit) = s
             .lots
             .iter()
-            .filter(|(l, f)| s.land.stands(**l) && f.owner > PLAYER && s.p(f.owner).post.is_none() && s.p(f.owner).adult(&clock) && s.able(f.owner) && ARCHES[s.drawn(**l) as usize].cat == Cat::Home)
+            .filter(|(l, f)| s.land.stands(**l) && f.owner > PLAYER && s.p(f.owner).post.is_none() && s.able(f.owner) && ARCHES[s.drawn(**l) as usize].cat == Cat::Home)
             .filter(|(l, _)| !too_large(&s.land.towns[l.0 as usize].lots[l.1 as usize]))
             .filter_map(|(l, _)| {
                 let lot = &s.land.towns[l.0 as usize].lots[l.1 as usize];

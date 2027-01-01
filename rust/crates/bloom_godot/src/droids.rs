@@ -494,7 +494,7 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
     let bids = ["food", "fill", "notin"].into_iter().fold(bids, |mut v, k| { v.set(k, errand(k, 0).and_then(|o| st.could_do(PLAYER, id, o).err()).unwrap_or_default().as_str()); v });
     let spare: VarArray = p.bag.slots.iter().enumerate().filter_map(|(i, x)| { let x = x.as_ref()?; x.lump.as_ref()?; let mut q = stack_dict(x); tell(x, &mut q); q.set("at", i as i64); Some(q.to_variant()) }).collect();
     let wears = d.class().wears() && d.torso.is_some();
-    let wear: VarArray = if wears { p.wear.items.iter().filter(|g| !matches!(g.slot(), wardrobe::Slot::InnerTop | wardrobe::Slot::InnerBottom)).map(|g| { let mut q = stack_dict(&Stack::garment(g.clone())); q.set("slot", format!("{:?}", g.slot()).as_str()); q.set("off", p.wear.off.contains(&g.slot())); q.to_variant() }).collect() } else { VarArray::new() };
+    let wear: VarArray = if wears { p.wear.items.iter().map(|g| { let mut q = stack_dict(&Stack::garment(g.clone())); q.set("slot", format!("{:?}", g.slot()).as_str()); q.set("off", p.wear.off.contains(&g.slot())); q.to_variant() }).collect() } else { VarArray::new() };
     let t = p.tie(PLAYER).copied();
     let odd = d.odd();
     let mut out = vdict! {

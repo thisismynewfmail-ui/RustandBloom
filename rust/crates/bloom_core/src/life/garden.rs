@@ -19,7 +19,7 @@ use glam::Vec3;
 use std::sync::Arc;
 
 impl Society {
-    /// Make somebody an age. The young keep nothing that belongs to grown lives.
+    /// Make somebody an age.
     pub fn set_age(&mut self, id: Id, years: f32) {
         if self.p(id).made() {
             // (it was grown when it was made, and has never been any other age)
@@ -27,59 +27,15 @@ impl Society {
         }
         let c = self.clock;
         let years = years.clamp(0.0, 110.0);
-        if years < 18.0 && self.p(id).role == Role::Stock {
-            // (nobody under age is ever held)
-            self.free(id, 0);
-        }
         let p = self.p_mut(id);
-        let was = p.adult(&c);
+        let was = p.age(&c) >= 18.0;
         p.born = c.t - years as f64 * c.year_days() as f64 * DAY;
-        let now = p.adult(&c);
-        if was && !now {
-            let mate = std::mem::take(&mut p.partner);
-            p.expecting = None;
-            p.plight = None;
-            p.role = Role::Child;
-            p.post = None;
-            p.makeup = 0.0;
-            p.ink.clear();
-            // nor what they had drunk, what they had said they would come to, or somebody else's skin
-            (p.guise, p.body.drunk, p.garb) = (None, 0.0, Default::default());
-            p.plan.clear();
-            p.closet.clear();
-            p.trunk.clear();
-            for t in &mut p.ties {
-                t.love = 0.0;
-                if matches!(t.kin, Kin::Spouse | Kin::Sweetheart | Kin::Ex) {
-                    t.kin = Kin::Friend;
-                }
-            }
-            if mate > 0 {
-                self.p_mut(mate).partner = 0;
-            }
-            for q in &mut self.people {
-                if let Some(t) = q.ties.iter_mut().find(|t| t.who == id) {
-                    t.love = 0.0;
-                    if matches!(t.kin, Kin::Spouse | Kin::Sweetheart | Kin::Ex) {
-                        t.kin = Kin::Friend;
-                    }
-                }
-            }
-        } else if !was && now && self.p(id).role == Role::Child {
-            self.p_mut(id).role = Role::None;
-        }
+        let now = p.age(&c) >= 18.0;
         if was != now {
             // what fitted one life does not suit the other
             let mut r = self.rng.fork("dress");
             let of = self.land.towns[self.p(id).town as usize].culture;
-            folk::clothe(self.p_mut(id), of, &c, 0.3, &mut r);
-        }
-        if was && !now && id != PLAYER {
-            // and whatever they were in the middle of was no business of a child's
-            self.drop_errand(id);
-            if !self.live.contains(&id) {
-                self.next(id);
-            }
+            folk::clothe(self.p_mut(id), of, 0.3, &mut r);
         }
     }
 
@@ -103,7 +59,7 @@ impl Society {
         p.skills[p.role.skill() as usize] = r.range(0.3, 0.8);
         p.at = at;
         p.fate = self.decree;
-        folk::clothe(&mut p, self.land.towns[town as usize].culture, &c, 0.3, &mut r);
+        folk::clothe(&mut p, self.land.towns[town as usize].culture, 0.3, &mut r);
         super::arms::equip(&mut p, &c);
         self.people.push(p);
         self.grow();
@@ -223,9 +179,6 @@ impl Stage {
         }
         let clock = self.soc.clock;
         let Some(p) = self.soc.people.get(id as usize).filter(|p| p.alive()) else { return Err("They are past wanting one.".into()) };
-        if !p.adult(&clock) {
-            return Err("Not to a child.".into());
-        }
         if p.droid.as_ref().is_some_and(|d| d.able().hands == 0) {
             return Err(format!("{} has no hand to take it with.", p.given));
         }
@@ -243,14 +196,43 @@ impl Stage {
         if free { Ok(()) } else { Err(format!("{name}'s hands are tied.")) }
     }
 
+    /// From above: what lies at a place is put on somebody, and what they had on there lies there instead. Nothing goes on that would not go on them (`Society::may_wear`).
+    pub fn dress_them(&mut self, id: Id, from: (super::hands::Box_, usize)) -> bool {
+        let Some(g) = self.open_box(from.0).slots.get(from.1).and_then(|s| s.as_ref()).and_then(|s| s.wear.clone()) else { return false };
+        // (only somebody grown is dressed from above, and what they wear under everything is not changed for something else)
+        let p = self.soc.p(id);
+        if !p.adult(&self.soc.clock) || g.slot().locked() || !self.soc.may_wear(id, &g) {
+            return false;
+        }
+        let slot = g.slot();
+        let old = self.soc.p_mut(id).wear.put(g);
+        self.open_box(from.0).slots[from.1] = old.map(Stack::garment);
+        if id == PLAYER {
+            let p = self.me();
+            p.dressed = p.outfit_key();
+        }
+        self.undress(id, slot, false)
+    }
+
+    /// From above: something they have on comes right off them and lies at a place that has room for it; or changes places with another of its kind that lies there.
+    pub fn strip_worn(&mut self, id: Id, slot: Slot, to: (super::hands::Box_, usize)) -> bool {
+        if slot.locked() || !self.soc.p(id).adult(&self.soc.clock) || self.soc.p(id).wear.get(slot).is_none() {
+            return false;
+        }
+        match self.open_box(to.0).slots.get(to.1) {
+            Some(Some(s)) => return s.wear.as_ref().is_some_and(|g| g.slot() == slot) && self.dress_them(id, to),
+            Some(None) => {}
+            None => return false,
+        }
+        let Some(g) = self.soc.p_mut(id).wear.take(slot) else { return false };
+        self.open_box(to.0).slots[to.1] = Some(Stack::garment(g));
+        self.undress(id, slot, false)
+    }
+
     /// Take something off somebody or put it back on. Only grown people, and never the
     /// layer beneath.
     pub fn undress(&mut self, id: Id, slot: Slot, off: bool) -> bool {
-        let c = self.soc.clock;
         let p = self.soc.p_mut(id);
-        if !p.adult(&c) || matches!(slot, Slot::InnerTop | Slot::InnerBottom) {
-            return false;
-        }
         p.wear.off.retain(|s| *s != slot);
         if off {
             p.wear.off.push(slot);
@@ -266,18 +248,14 @@ impl Stage {
 
     /// Somebody's age, set from outside. What is for grown people only stops being done to somebody who is not one any more.
     pub fn set_age(&mut self, id: Id, years: f32) {
-        let was = self.soc.p(id).adult(&self.soc.clock);
         self.soc.set_age(id, years);
-        if was && !self.soc.p(id).adult(&self.soc.clock) {
-            self.put_down(id);
-        }
     }
     /// A world from before a rope asked anybody's age: whoever is under eighteen is let out of ropes, chains and pens.
     pub fn release_the_young(&mut self) {
         use super::ropes::End;
         let clock = self.soc.clock;
         let tied = self.ropes.iter().flat_map(|r| r.ends).filter_map(|e| if let End::Body(i, _) = e { Some(i) } else { None });
-        let held: Vec<Id> = tied.chain(self.leashes.iter().map(|l| l.who)).chain(self.bonds.keys().copied()).filter(|i| !self.soc.p(*i).adult(&clock)).collect();
+        let held: Vec<Id> = tied.chain(self.leashes.iter().map(|l| l.who)).chain(self.bonds.keys().copied()).collect();
         for id in held {
             self.unbind(id, PLAYER);
             self.bonds.remove(&id);
@@ -308,7 +286,7 @@ impl Stage {
         let c = self.soc.clock;
         let p = self.soc.p_mut(id);
         // (nobody puts one on a child, nor over a shell that has a face of its own; taking one off is always allowed)
-        if g.is_some() && (!p.adult(&c) || p.made()) {
+        if g.is_some() && p.made() {
             return false;
         }
         // whatever would hide it comes off, and can go back on over it
@@ -428,7 +406,7 @@ mod tests {
         use super::super::item::{Arm, How};
         let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock }).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
         st.soc.live.insert(id);
@@ -531,38 +509,62 @@ mod tests {
     }
 
     #[test]
-    fn the_young_are_let_be() {
+    fn the_age_of_a_person_can_be_moved() {
         let mut s = world(5);
-        let id = (20..4000).find(|i| s.p(*i).partner > 1 && s.p(*i).adult(&s.clock)).expect("a married person");
+        let id = (20..4000).find(|i| s.p(*i).partner > 1).expect("a married person");
         let mate = s.p(id).partner;
-        // (in the middle of an evening out, with another one promised)
         s.p_mut(id).body.drunk = 0.5;
         s.p_mut(id).plan.push(Intent { goal: super::super::mind::Goal::Drinkup, lot: None, who: 0, hour: -1.0, why: "they said they would".into(), task: 0, at: None, from: 0.0 });
         s.set_age(id, 12.0);
-        assert!(s.p(id).body.drunk == 0.0 && s.p(id).plan.is_empty() && s.p(id).guise.is_none());
-        assert!(s.errands[id as usize].as_ref().is_none_or(|e| !matches!(e.goal, super::super::mind::Goal::Drinkup | super::super::mind::Goal::Work | super::super::mind::Goal::Court)));
-        s.p_mut(id).plan.push(Intent { goal: super::super::mind::Goal::Drinkup, lot: None, who: 0, hour: -1.0, why: "somebody asked them".into(), task: 0, at: None, from: 0.0 });
-        assert!(s.intend(id).is_none(), "a child keeps no such appointment");
         let p = s.p(id);
-        assert!((p.age(&s.clock) - 12.0).abs() < 0.01 && !p.adult(&s.clock));
-        assert_eq!((p.partner, p.role, p.expecting.is_none(), s.p(mate).partner), (0, Role::Child, true, 0));
-        assert!(p.ties.iter().all(|t| t.love == 0.0 && t.kin != Kin::Spouse));
-        assert!(s.p(mate).tie(id).is_none_or(|t| t.love == 0.0 && t.kin != Kin::Spouse));
-        assert!(s.p(id).wear.items.iter().all(|g| g.def().for_minors()));
+        assert!((p.age(&s.clock) - 12.0).abs() < 0.01);
+        // their life is their own at any age
+        assert_eq!((p.partner, p.expecting.is_none(), s.p(mate).partner), (mate, true, id));
+        assert!(p.role != Role::Stock);
         let mut st = Stage::new(s, Default::default());
-        assert!(!st.undress(id, Slot::OuterTop, true), "nobody undresses a child");
+        assert!(st.undress(id, Slot::OuterTop, true));
         assert!(st.disguise(id, None), "whatever they have on that is not theirs can always be taken off");
-        // nobody hands them drink or tobacco, whoever it is and however they go about it
+        // drink and tobacco go to anybody's hands
         let wine = (0..crate::world::props::DEFS.len() as u16).find(|k| crate::world::props::grown(*k) && matches!(crate::world::props::DEFS[*k as usize].what, crate::world::props::Use::Drink(..))).map(super::super::item::goods).expect("something strong");
         st.me().bag = super::super::item::Bag::sized(12);
         st.me().bag.give(wine, 2);
         let slot = st.me().bag.find(|s| s.id == wine).expect("in the bag");
-        assert!(!st.may_have(id, wine) && st.gift(id, slot).is_none() && st.deal(id, slot, 1, true).is_err());
-        assert!(!st.shift((super::super::hands::Box_::Me, slot), (super::super::hands::Box_::Person(id), 0), 1));
-        assert!(st.me().bag.count(wine) == 2 && st.soc.p(id).bag.count(wine) == 0);
+        assert!(st.gift(id, slot).is_some() && st.deal(id, slot, 1, true).is_ok());
+        assert!(st.shift((super::super::hands::Box_::Me, slot), (super::super::hands::Box_::Person(id), 0), 1));
+        assert!(st.me().bag.count(wine) == 1 && st.soc.p(id).bag.count(wine) == 1);
         let man = st.soc.conjure(3, true, 40.0, 0, Role::Smith, [0.0; 3]);
-        assert!(st.soc.p(man).adult(&st.soc.clock) && st.soc.errands[man as usize].is_some());
-        assert!(st.gift(man, slot).is_some() && st.soc.p(man).bag.count(wine) == 1, "a grown man may have it");
-        assert!(st.undress(man, Slot::OuterTop, true) && !st.undress(man, Slot::InnerTop, true));
+        assert!(st.gift(man, slot).is_some() && st.soc.p(man).bag.count(wine) == 1);
+        assert!(st.undress(man, Slot::OuterTop, true) && st.undress(man, Slot::InnerTop, true));
+    }
+
+    /// F6 moves things between somebody's bag and one's own, and dresses them out of either. It is not theft; underwear is not swapped; and a child is not dressed from above.
+    #[test]
+    fn dressed_and_moved_from_above() {
+        use super::super::{hands::Box_, item::COAL};
+        let mut s = world(5);
+        let clock = s.clock;
+        let man = s.conjure(3, true, 40.0, 0, Role::Smith, [0.0; 3]);
+        let child = s.conjure(3, false, 9.0, 0, Role::Child, [0.0; 3]);
+        assert!(s.p(man).adult(&clock) && !s.p(child).adult(&clock));
+        let mut st = Stage::new(s, Default::default());
+        st.me().bag = super::super::item::Bag::sized(12);
+        let worn = st.soc.p(man).wear.get(Slot::OuterTop).expect("a shirt").clone();
+        let under = st.soc.p(man).wear.get(Slot::InnerTop).expect("underwear").clone();
+        // what they wear under everything is not changed for another
+        st.me().bag.slots[0] = Some(Stack::garment(under));
+        assert!(!st.dress_them(man, (Box_::Me, 0)));
+        // a shirt goes on, and the one they had on goes where it came from
+        st.me().bag.slots[1] = Some(Stack::garment(worn.clone()));
+        assert!(st.dress_them(man, (Box_::Me, 1)));
+        assert!(st.me().bag.slots[1].as_ref().is_some_and(|x| x.wear.as_ref().is_some_and(|g| g.slot() == Slot::OuterTop)));
+        st.me().bag.slots[2] = Some(Stack::garment(worn));
+        assert!(!st.dress_them(child, (Box_::Me, 2)));
+        // and from their bag to one's own and back, with nobody the worse for it
+        let memories = st.soc.p(man).memory.len();
+        st.soc.p_mut(man).bag.slots[0] = Some(Stack::new(COAL, 3));
+        assert!(st.arrange((Box_::Person(man), 0), (Box_::Me, 5), 3));
+        assert_eq!(st.me().bag.count(COAL), 3);
+        assert!(st.arrange((Box_::Me, 5), (Box_::Person(man), 0), 3));
+        assert_eq!(st.soc.p(man).memory.len(), memories);
     }
 }

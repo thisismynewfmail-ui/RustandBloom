@@ -76,7 +76,10 @@ pub fn stuff(texture: &str) -> Option<Stuff> {
     let any = |v: &[&str]| v.contains(&t);
     let on = |v: &[&str]| v.iter().any(|k| t.starts_with(k));
     let has = |v: &[&str]| v.iter().any(|k| t.contains(k));
-    Some(if on(&["bio_"]) || any(&["hide", "meat", "skull", "crust", "crumb", "cooked", "fish"]) {
+    Some(if on(&["nest_"]) {
+        // (what stands in a nest has been grown, most of it: bone, gristle and skin. What has a pattern on it is bronze, and what has a light in it breaks like glass)
+        if on(&["nest_key"]) { Stuff::Metal } else if on(&["nest_runes"]) { Stuff::Stone } else if on(&["nest_amber", "nest_lamp", "nest_void"]) { Stuff::Glass } else if t == "nest_hide" { Stuff::Hide } else { Stuff::Flesh }
+    } else if on(&["bio_"]) || any(&["hide", "meat", "skull", "crust", "crumb", "cooked", "fish"]) {
         if any(&["crust", "crumb", "cooked", "fish", "meat"]) { Stuff::Soft } else if t == "hide" { Stuff::Hide } else { Stuff::Flesh }
     } else if on(&["fruit_", "veg_"]) || any(&["cake", "cheese", "coffee", "tea", "beer", "wine", "milk", "water", "ichor", "lava", "peel", "steam", "fire", "ember", "holo"]) {
         Stuff::Soft
@@ -656,7 +659,7 @@ mod tests {
 
     /// Somebody grown, on whatever stands at this spot.
     fn sitter(st: &mut Stage, at: Vec3) {
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive()).expect("somebody");
+        let id = (20..4000).find(|i|st.soc.p(*i).alive()).expect("somebody");
         let mut a = Live::new(id, at, 0.0, 1.6, 3);
         (a.anchored, a.stance, a.seat) = (true, crate::anim::Stance::Sit, 0.5);
         st.live = vec![Some(Box::new(a))];

@@ -102,6 +102,7 @@ var sky := {"cloud": 0.3, "rain": 0.0, "wind": 4.0, "temp": 14.0, "fog": 0.0, "s
 
 var leaf := 0  # how somebody is, what they wear, what they are made of, what goes on in there
 var mind := {}  # how it stands with whoever is chosen and the language model (`true_llm_of`)
+var _stock := false  # are their things and one's own on the page, just now?
 var bench := ArmsBench.new()  # the tool for weapons
 var droids := DroidBench.new()  # and the one for those who were made
 var brood := CuckooBench.new()  # and the one for those who came from somewhere else
@@ -319,6 +320,11 @@ func _gui_input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_MIDDLE:
 			_slide = e.pressed
 			return
+		if e.button_index == MOUSE_BUTTON_LEFT and not held.is_empty() and not _on_ui():
+			if e.pressed:
+				miss(e.button_index)
+			accept_event()
+			return
 		if not _on_ui() and not (_aside and not e.pressed):
 			if e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP:
 				dist = clampf(dist * 0.88, 1.6, 140.0)
@@ -437,10 +443,15 @@ func paint() -> void:
 	_tools()
 	_side = 0.0
 	_panel(Rect2(LEFT + 8.0, BAR + 10.0, 388, 0))
+	_stock = false
 	if chosen > 0 and tool in WITH_THEM and not who.is_empty():
 		_inspect(Rect2(size.x - 442, BAR + 10.0, 434, size.y - BAR - 20.0))
 	_plate()
 	_offering()
+	# (a place on the belt is one like any other for as long as the things are on the page)
+	moves = _stock
+	if not held.is_empty() and not _still_there():
+		held = {}
 
 
 ## What one is doing, at the foot of the page.
@@ -1044,35 +1055,195 @@ func _what_goes_on_in_there(r: Rect2) -> void:
 		button("folder", Rect2(x + w - 70.0, y + 37.0, 70, 22), "Open", func(): OS.shell_open(ProjectSettings.globalize_path("%s/%s" % [Worlds.MINDS, mind["folder"]])), {"size": 12, "tone": "metal", "tip": "Show their folder"})
 
 
-## What they have on, to be taken off and put on again, and the skins they could wear instead.
+## What they have on, to be taken off and put on again; what they carry and what one carries oneself, to be moved from the one to the other; and the skins they could wear instead. It runs on down the
+## page a row at a time, under the wheel.
 func _wardrobe(r: Rect2) -> void:
+	_stock = true
 	var x := r.position.x
-	var y := r.position.y
-	var w := r.size.x
-	y += UI.heading(self, r.position, "Wearing", w)
-	const COLS := 6
-	var px := (w - 4.0) / COLS - UI.GAP
-	var n := 0
-	for g in who["wear"]:
-		if not g.has("item"):
-			continue
-		var b := Rect2(x + 2 + (n % COLS) * (px + UI.GAP), y + (n / COLS) * (px + UI.GAP), px, px)
-		var k := "g%d" % n
-		n += 1
-		var base: bool = g["slot"] in ["InnerTop", "InnerBottom"]
-		UI.slot(self, b, not g["off"], warm(k) > 0.3)
-		UI.stack(self, b, g["item"], world, g["off"])
-		hot(k, b, _wear.bind(g["slot"], not g["off"]) if not base else Callable(), "%s%s" % [UI.titled(g["item"]["name"]), ", stays on" if base else (": put it back on" if g["off"] else ": take it off")])
-	if n == 0:
-		UI.text(self, Vector2(x + 2, y + 16), "Nothing that would come off.", 15, UI.DIM)
-	y += maxf(ceili(n / float(COLS)) * (px + UI.GAP), 26.0) + 12
-	y += UI.heading(self, Vector2(x, y), "Skins", w)
-	skins("skin", Rect2(x + 1, y + 2, w, r.end.y - y - 2), chosen, func(): who = world.person(chosen))
+	var w := r.size.x - 12.0
+	var adult: bool = who["adult"]
+	var v := []  # [how high, what draws it there]
+	if adult:
+		_worn_rows(v, x, w)
+	if chosen > 1:
+		_things_rows(v, "Their", chosen, "me", x, w)
+	_things_rows(v, "Your", "me", chosen if chosen > 1 else null, x, w)
+	# (the skins are last, and take what they need, but never so much that nothing is left to turn the wheel over)
+	var shelf := 0.0
+	var skins_top := [0.0]
+	if adult:
+		var n := maxi(int(w / 46.0), 1)
+		if _skins.is_empty():
+			_skins = Skins.all()
+		shelf = minf(24.0 + ceilf(maxi(_skins.size(), 1) / float(n)) * 78.0 + 38.0, maxf(r.size.y - 90.0, 150.0))
+		v.append([shelf, func(y: float):
+			var h := UI.heading(self, Vector2(x, y), "Skins", w)
+			if ceilf(maxi(_skins.size(), 1) / float(n)) * 78.0 > shelf - h - 40.0:
+				skins_top[0] = y
+			skins("skin", Rect2(x + 1, y + h + 2, w, shelf - h - 2), chosen, func(): who = world.person(chosen))])
+	_pile("stock", r, v, skins_top)
 
 
-func _wear(slot: String, off: bool) -> void:
-	world.undress(chosen, slot, off)
+## Every place there is to wear something, as places to drag from and to, like those of a bag.
+func _worn_rows(v: Array, x: float, w: float) -> void:
+	const COLS := 7
+	var px := floorf((w - 2.0) / 9.0) - UI.GAP
+	var all: Array = who["wear"]
+	v.append([24.0, func(y: float): UI.heading(self, Vector2(x, y), "Wearing", w)])
+	var rows_ := ceili(all.size() / float(COLS))
+	for row in rows_:
+		v.append([px + UI.GAP + (12.0 if row == rows_ - 1 else 0.0), func(y: float):
+			for n in range(row * COLS, mini((row + 1) * COLS, all.size())):
+				var g: Dictionary = all[n]
+				var b := Rect2(x + 1 + (n % COLS) * (px + UI.GAP), y + UI.GAP * 0.5, px, px)
+				var k := "worn/%d" % n
+				UI.slot(self, b, false, warm(k) > 0.3)
+				var tip: String = String(g["slot"]).capitalize()
+				if g.has("item"):
+					var mine: bool = not held.is_empty() and str(held["box"]) == "worn" and held["i"] == n
+					UI.stack(self, b, g["item"], world, g["off"] or mine)
+					tip = "%s%s" % [UI.titled(g["item"]["name"]), ": it stays on" if g["item"].get("locked", false) else ""]
+				hot(k, b, _grab_worn.bind(n), tip, _toggle_worn.bind(n))
+				if over == k and g.has("item") and held.is_empty():
+					_card = [g["item"], ""]])
+
+
+## A press on one of those: pick up what is there, or put down what the cursor carries.
+func _grab_worn(n: int) -> void:
+	var g: Dictionary = who["wear"][n]
+	if not held.is_empty():
+		if str(held["box"]) != "worn" and held["item"]["kind"] == "clothing" and world.dress(chosen, held["box"], held["i"]):
+			game.sound("leaves", 0.5)
+		held = {}
+	elif g.has("item") and not g["item"].get("locked", false):
+		if Input.is_key_pressed(KEY_SHIFT):
+			var bag := things(chosen)
+			for j in bag.size():
+				if not bag[j] is Dictionary:
+					if world.strip(chosen, g["slot"], chosen, j):
+						game.sound("pop", 0.5)
+					break
+		else:
+			held = {"box": "worn", "i": n, "n": 1, "item": g["item"], "new": true}
+			game.sound("tick", 0.4)
+	stale()
 	who = world.person(chosen)
+
+
+## The other button: open it or do it up again, as it was.
+func _toggle_worn(n: int) -> void:
+	var g: Dictionary = who["wear"][n]
+	if held.is_empty() and g.has("item") and not g["item"].get("locked", false):
+		world.undress(chosen, g["slot"], not g["off"])
+		who = world.person(chosen)
+
+
+## The belt of one bag and then the rest of it, as the inventory has them. `send` is where Shift-click sends a thing.
+func _things_rows(v: Array, whose: String, b: Variant, send: Variant, x: float, w: float) -> void:
+	var px := floorf((w - 2.0) / 9.0) - UI.GAP
+	var n := things(b).size()
+	for part in [["hotbar", 0, mini(n, 9)], ["inventory", 9, n]]:
+		if part[2] <= part[1]:
+			continue
+		v.append([24.0, func(y: float): UI.heading(self, Vector2(x, y), "%s %s" % [whose, part[0]], w)])
+		var lines := ceili((part[2] - part[1]) / 9.0)
+		for line in lines:
+			var first: int = part[1] + line * 9
+			v.append([px + UI.GAP + (10.0 if line == lines - 1 else 0.0), func(y: float):
+				var at := Vector2(x + 1.0, y + UI.GAP * 0.5)
+				var mark: int = int(game.hud.me.get("slot", -1)) if str(b) == "me" and first == 0 else -1
+				grid(b, at, first, mini(9, things(b).size() - first), 9, px, send, mark)
+				for i in range(mini(9, things(b).size() - first), 9):
+					UI.stud(self, Rect2(at + Vector2(i * (px + UI.GAP), 0.0), Vector2(px, px)))
+				if first == 0:
+					for i in 9:
+						UI.text(self, at + Vector2(i * (px + UI.GAP) + 3.0, 10.5), str(i + 1), 10, Color("2aa583"), "label")
+				if _card is Array and DroidCard.is_part(_card[0]) and _card[0]["somebody"]:
+					_card[1] = "Press twice for the page about it."])
+
+
+## Rows of different heights under one another, as many as there is room for, turned by the wheel like any list. `low`: where the last of them begins, if it has a wheel of its own there.
+func _pile(id: String, r: Rect2, v: Array, low: Array) -> void:
+	var most := maxi(v.size() - 1, 0)
+	var room := 0.0
+	for i in range(v.size() - 1, -1, -1):
+		room += v[i][0]
+		if room > r.size.y:
+			break
+		most = i
+	var top: int = clampi(_rolls.get(id, 0), 0, most)
+	_rolls[id] = top
+	var wheel_over := [r, "roll:" + id, Callable(), Callable(), ""]
+	_hot.append(wheel_over)
+	var y := r.position.y
+	for i in range(top, v.size()):
+		if y + v[i][0] > r.end.y + 12.5:
+			break
+		v[i][1].call(y)
+		y += v[i][0]
+	if low[0] > 0.0:
+		wheel_over[0] = Rect2(r.position, Vector2(r.size.x, low[0] - r.position.y))
+	if most > 0:
+		var t := Rect2(r.end.x - 9, r.position.y, 8, r.size.y)
+		UI.inset(self, t)
+		var k := maxf(r.size.y * (v.size() - most) / v.size(), 18.0)
+		UI.plate(self, "cap", Rect2(t.position.x, t.position.y + (r.size.y - k) * top / most, 8, k))
+
+
+## Is what the cursor carries still where it was taken from? (People use what they have.)
+func _still_there() -> bool:
+	if not _stock:
+		return false
+	var i: int = held["i"]
+	if str(held["box"]) == "worn":
+		var on: Array = who.get("wear", [])
+		return i < on.size() and on[i].has("item") and on[i]["item"]["id"] == held["item"]["id"]
+	var v := things(held["box"])
+	return i < v.size() and v[i] is Dictionary and v[i]["id"] == held["item"]["id"]
+
+
+func _shift_thing(from: Variant, i: int, to: Variant, j: int, n: int) -> bool:
+	if str(from) == "worn":
+		var ok: bool = world.strip(chosen, who["wear"][i]["slot"], to, j)
+		who = world.person(chosen)
+		return ok
+	return world.arrange_item(from, i, to, j, n)
+
+
+func _pass_thing(b: Variant, i: int, to: Variant) -> void:
+	world.arrange_send(b, i, to)
+
+
+## Pressed twice, as in the bag: one's own thing is eaten, read, put on or taken in the hand; and a garment of theirs they put on.
+func twice(id: String) -> bool:
+	var b := id.get_slice("/", 0)
+	if not _stock or (b != "me" and b != str(chosen)):
+		return false
+	var i := int(id.get_slice("/", 1))
+	# (the first press has picked it up)
+	held = {}
+	stale()
+	var v := things("me" if b == "me" else chosen)
+	var s = v[i] if i < v.size() else null
+	if not s is Dictionary:
+		return true
+	if b != "me":
+		if who["adult"] and s["kind"] == "clothing" and world.dress(chosen, chosen, i):
+			game.sound("leaves", 0.5)
+		who = world.person(chosen)
+	elif DroidCard.is_part(s) and s["somebody"]:
+		game.open("droid", {"id": s["soul"]})
+	else:
+		var d: Dictionary = world.use_from(i)
+		if d.has("wear"):
+			if world.wear(1, "", i):
+				game.sound("leaves", 0.5)
+		elif d.has("hand"):
+			game.sound("tick", 0.5)
+		else:
+			game.outcome(d)
+	stale()
+	return true
 
 
 ## What sort of company they are, in a few words.

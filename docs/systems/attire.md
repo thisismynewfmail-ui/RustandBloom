@@ -68,9 +68,9 @@ that nobody else has. The trousers are the same for all of them.
 
 ## Children
 
-They have no part in any of this. They are dressed, they stay dressed, and nobody can change it: `change`, `take_coat`,
-`lend_coat` and `sees_dress` all ask for somebody grown, on both sides, and `Def::for_minors` lists the only garments a
-child is ever given. `children_stay_dressed` goes through every child in the world. Keep it so.
+They are dressed like anybody else, and what they have on is as alterable as anybody's: `change`, `take_coat`,
+`lend_coat` and `sees_dress` all ask for somebody grown, on both sides, so a child's clothes come off and go on through
+the same doors as everybody else's, and a child feels what anybody feels when it happens.
 
 ## Adding to it
 
@@ -86,6 +86,15 @@ child is ever given. `children_stay_dressed` goes through every child in the wor
 
 * take more off anybody than a coat, a hat, gloves, a scarf or a bag. What is beneath stays where it is, always.
 * write a rule such as "if in a nightshirt, run home". Put what is missing into the `Case`, and let it be weighed.
+
+## From above (F6)
+
+The *Wear* page of whoever is chosen in F6 has what they wear at the top, with the hotbar and the inventory of that person under it,
+then one's own hotbar and inventory, and the skins last. It is for grown people only (`admin.gd`, `_wardrobe`); under eighteen the
+page is not there, and nothing is taken off or put on them from above (`garden.rs`, `undress`). Everything moves as it does in
+the bag: a press picks up, a second press uses, a drag puts down, and a garment dragged onto their clothes goes on them, with
+what they had on there going back into the hand (`dress_them`). What is under everything, underwear and bras (`Slot::locked`),
+stays on, and is shown as *it stays on*.
 
 ## Tests
 

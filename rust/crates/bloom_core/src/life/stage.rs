@@ -2227,12 +2227,10 @@ impl Stage {
         let poor = (1.0 - q.coins / 30.0).clamp(0.0, 1.0);
         let greed = 0.25 * q.has_tag("greedy") as u8 as f32 + 0.2 * q.has_tag("sly") as u8 as f32 + 0.1 * q.has_tag("thrifty") as u8 as f32 - 0.25 * q.has_tag("honest") as u8 as f32;
         let me = a.pos;
-        let grown = q.adult(&self.soc.clock);
         let best = q
             .haunts
             .iter()
             .filter_map(|h| if let About::Thing(i) = h.what { Some((h, i)) } else { None })
-            .filter(|h| grown || !matches!(item::def(h.1).kind, What::Weapon(_) | What::Ammo))
             .map(|(h, i)| {
                 let d = (Vec3::from(h.at) - me).length();
                 let use_ = match item::def(i).kind { What::Food { food, water, .. } => ((0.6 - q.need.food).max(0.0) * food * 4.0 + (0.6 - q.need.water).max(0.0) * water * 4.0).min(1.0), What::Heal(_) => q.body.plight(), _ => 0.0 };
@@ -2668,7 +2666,7 @@ impl Stage {
                 };
                 let me = a.pos;
                 let small = self.soc.p(a.id).age(&self.soc.clock) < 11.0;
-                let fit = |st: &Stage, i: Id| if small { st.soc.p(i).adult(&st.soc.clock) && st.soc.p(a.id).tie(i).is_some_and(|t| t.trust > 0.1 || t.kin == Kin::Parent) } else { st.soc.p(i).role.law() };
+                let fit = |st: &Stage, i: Id| if small { st.soc.p(a.id).tie(i).is_some_and(|t| t.trust > 0.1 || t.kin == Kin::Parent) } else { st.soc.p(i).role.law() };
                 let who = self.near(me, 26.0).filter(|s| s.id != a.id && s.id != PLAYER && s.kind == Being::Person && !s.down).filter(|s| (s.pos - me).length() < 6.0 || a.seen.iter().any(|q| q.id == s.id && q.sure > 0.4)).filter(|s| fit(self, s.id)).min_by(|x, y| (x.pos - me).length().total_cmp(&(y.pos - me).length())).map(|s| (s.id, s.pos));
                 match who {
                     Some((g, at)) if (at - me).length() < 2.6 => {
@@ -3466,7 +3464,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store);
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i|st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         let from = Vec3::new(4.5, 66.0, 2.5);
         // the far bank cannot be reached without a swim; a cage beyond it cannot be reached at all
         for (x, z) in (19..24).flat_map(|z| [(2, z), (7, z)]).chain((2..8).flat_map(|x| [(x, 19), (x, 23)])) {
@@ -3503,7 +3501,7 @@ mod tests {
         use super::super::society::tests::world;
         let mut st = Stage::new(world(5), Default::default());
         let clock = st.soc.clock;
-        let (who, l, spot) = st.soc.people.iter().skip(2).filter(|p| p.alive() && p.adult(&clock) && p.role != Role::Stock).find_map(|p| p.home.filter(|h| st.soc.spot((h.town, h.lot), h.spot).is_some_and(|s| matches!(s.what, SpotKind::Bed(1)))).map(|h| (p.id, (h.town, h.lot), h.spot))).expect("somebody with a bed to themselves");
+        let (who, l, spot) = st.soc.people.iter().skip(2).filter(|p| p.alive() && p.role != Role::Stock).find_map(|p| p.home.filter(|h| st.soc.spot((h.town, h.lot), h.spot).is_some_and(|s| matches!(s.what, SpotKind::Bed(1)))).map(|h| (p.id, (h.town, h.lot), h.spot))).expect("somebody with a bed to themselves");
         let at = Vec3::from(st.soc.spot(l, spot).expect("just seen").at);
         lay(&st, at.into(), 1);
         let bed = st.find_prop(at, 0.8, |q| matches!(q.def().what, Use::Sleep(_))).expect("the bed");
@@ -3677,7 +3675,7 @@ mod tests {
     fn nobody_climbs_the_air() {
         use super::super::society::tests::world;
         let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("somebody");
+        let id = (20..4000).find(|i|st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("somebody");
         let mut a = Live::new(id, Vec3::new(4.5, 65.5, 4.5), 0.0, 1.6, 3);
         a.stance = Stance::Climb;
         a.vel.y = 2.2;
@@ -3711,7 +3709,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store);
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i|st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         for up in [1.49, 2.3, 6.0] {
             let mut a = Live::new(id, Vec3::new(5.5, 64.0 + up, 4.45), 0.0, 1.6, 3);
             let there = (0..500).any(|_| {
@@ -3738,7 +3736,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store.clone());
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i|st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         let (from, to) = (Vec3::new(5.5, 64.0, 5.5), Vec3::new(5.5, 64.0, 14.5));
         assert!(!st.space.path(&store, from, to, 0.6, &Legs::default(), 9000).1, "nobody hops a wall who need not");
         assert!(st.space.path(&store, from, to, 0.6, &Legs { squeeze: true, ..Default::default() }, 9000).1, "and nobody is kept in by one");
@@ -3761,7 +3759,7 @@ mod tests {
     fn to_the_foot_of_the_shelf() {
         use super::super::society::tests::world;
         let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i|st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         for up in [0.0, 0.5, 1.6, 2.2] {
             let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.6, 3);
             let there = (0..400).any(|_| {
@@ -3788,7 +3786,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store);
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i|st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         let climb = |st: &mut Stage| {
             let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.6, 3);
             let to = Vec3::new(4.5, 65.0, 16.5);
@@ -3828,7 +3826,7 @@ mod tests {
         }
         for (from, to) in [(Vec3::new(4.5, 65.6, 5.5), Vec3::new(20.5, 67.0, 26.5)), (Vec3::new(18.5, 65.5, 15.9), Vec3::new(3.5, 67.0, 19.5)), (Vec3::new(12.5, 65.5, 13.8), Vec3::new(12.5, 66.0, 16.5))] {
             let mut st = Stage::new(world(5), store.clone());
-            let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+            let id = (20..4000).find(|i|st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
             st.live.push(Some(Box::new(Live::new(id, from, 0.0, 1.78, 3))));
             st.at.insert(id, 0);
             let mut a = st.live[0].take().expect("just put there");

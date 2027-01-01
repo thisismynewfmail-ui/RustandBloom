@@ -795,7 +795,7 @@ impl Person {
     pub fn modesty(&self) -> f32 {
         self.bare()
     }
-    /// How much of them there is to see that is not meant to be seen, 0 .. 1 down to their underclothes. What an android
+    /// How much of them there is to see that is not meant to be seen, 0 .. 1 down to the skin. What an android
     /// has instead of a skin is bolted on, and there is nothing underneath it to be ashamed of.
     pub fn bare(&self) -> f32 {
         if self.made() { 0.0 } else { self.wear.exposure() }

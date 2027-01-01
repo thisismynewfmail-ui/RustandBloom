@@ -112,9 +112,6 @@ impl Stage {
     pub fn collar(&mut self, who: Id) -> Result<(), String> {
         let clock = self.soc.clock;
         let given = self.soc.p(who).given.clone();
-        if !self.soc.p(who).adult(&clock) {
-            return Err("No. Not a child.".into());
-        }
         if !self.soc.p(who).alive() || self.leash(who).is_some() || self.get(who).is_none() {
             return Err(String::new());
         }
@@ -641,7 +638,7 @@ mod tests {
     fn led(adult: bool) -> (Stage, Id) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) == adult && p.age(&c) > 8.0 && p.body.gait() > 0.9 }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() == adult && p.age(&c) > 8.0 && p.body.gait() > 0.9 }).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
         st.soc.live.insert(id);

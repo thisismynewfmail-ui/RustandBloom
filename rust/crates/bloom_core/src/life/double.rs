@@ -2107,17 +2107,16 @@ impl Society {
         let Some(o) = self.p(who).tie(of).copied().filter(|t| t.known > 0.15) else { return };
         let now = self.clock.t;
         let heart = self.p(who).nature().temper;
-        let small = !self.p(who).adult(&self.clock);
         let t = self.people[who as usize].tie_mut(id, now);
-        (t.known, t.like, t.trust, t.fear) = (o.known * 0.5, o.like * 0.6, o.trust * 0.5, if small { 0.0 } else { (0.05 + 0.12 * heart.neuro).min(0.3) });
-        if o.like > 0.45 && !small {
+        (t.known, t.like, t.trust, t.fear) = (o.known * 0.5, o.like * 0.6, o.trust * 0.5, (0.05 + 0.12 * heart.neuro).min(0.3));
+        if o.like > 0.45 {
             // either they cannot look at this one, or they cannot look at her any more
             let mut r = Rng::new(hash(self.seed, &[who as i64, id as i64, 0x5EE]));
             let at = if r.chance(0.35 + 0.3 * heart.open) { of } else { id };
             let t = self.people[who as usize].tie_mut(at, now);
             t.like -= 0.45;
         }
-        self.uneasy_about(who, if small { -0.02 } else { 0.05 + 0.12 * heart.neuro });
+        self.uneasy_about(who, 0.05 + 0.12 * heart.neuro);
     }
     /// Every night, of somebody of whom there are two: whether it would like to be called something else; and whether the house has any use for both.
     pub(super) fn a_night_as_two(&mut self, id: Id) {
@@ -3644,7 +3643,7 @@ mod tests {
         assert!(after[0].0 > after[1].0 && !after[0].1 && after[1].1);
         // ---- most of those who work there are neither the one nor the other
         let c = s.clock;
-        let all: Vec<Hand> = s.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.adult(&c)).map(hand_of).collect();
+        let all: Vec<Hand> = s.people.iter().skip(20).filter(|q| q.alive() && !q.made()).map(hand_of).collect();
         let share = |h: Hand| all.iter().filter(|x| **x == h).count() as f32 / all.len() as f32;
         eprintln!("of {} people {:.2} would enjoy it, and {:.2} could not bear it", all.len(), share(Hand::Relishes), share(Hand::Sorry));
         assert!((0.01..0.30).contains(&share(Hand::Relishes)) && (0.03..0.55).contains(&share(Hand::Sorry)));
@@ -4504,7 +4503,7 @@ mod tests {
         }
         assert_eq!(hers + its, 1);
         let c = s.clock;
-        if let Some(child) = s.people.iter().find(|q| q.alive() && !q.made() && !q.adult(&c) && q.town == w.0 && q.age(&c) > 4.0).map(|q| q.id) {
+        if let Some(child) = s.people.iter().find(|q| q.alive() && !q.made() && q.town == w.0 && q.age(&c) > 4.0).map(|q| q.id) {
             let now = c.t;
             let t = s.people[child as usize].tie_mut(of, now);
             (t.like, t.known, t.trust) = (0.6, 0.6, 0.6);

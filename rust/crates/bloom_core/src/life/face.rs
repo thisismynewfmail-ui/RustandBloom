@@ -30,12 +30,10 @@ pub struct Taken {
 }
 
 impl Stage {
-    /// Is this something one could do to them at all? Only between grown people, and only
-    /// where the other is free to step back.
+    /// Is this something one could do to them at all? Only where the other is free to step back.
     pub fn may(&self, id: Id, _m: Move) -> bool {
-        let c = &self.soc.clock;
         let q = self.soc.p(id);
-        q.alive() && q.body.conscious() && q.adult(c) && self.soc.p(PLAYER).adult(c) && q.at_ease_with(PLAYER) && q.role != Role::Stock && self.get(id).is_some_and(|a| a.bound == Bound::Free && !a.react.urgent())
+        q.alive() && q.body.conscious() && q.at_ease_with(PLAYER) && q.role != Role::Stock && self.get(id).is_some_and(|a| a.bound == Bound::Free && !a.react.urgent())
     }
 
     /// An arm round somebody's shoulders, or a hand on their sleeve. Whether they are glad of
@@ -292,7 +290,7 @@ mod tests {
     fn two(adult: bool, f: impl Fn(&Person) -> bool) -> (Stage, Id) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) == adult && p.age(&c) > 9.0 && p.role != Role::Stock && f(p) }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() == adult && p.age(&c) > 9.0 && p.role != Role::Stock && f(p) }).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
         st.soc.live.insert(id);

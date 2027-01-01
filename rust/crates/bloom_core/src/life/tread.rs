@@ -187,7 +187,7 @@ impl Society {
     /// Somebody who has been kept awake, the next day. They go round and say so, or they put it under the door.
     pub(super) fn about_the_noise(&mut self, who: Id) {
         // (nobody who has been let sleep has anything to say about it, and nobody who has not is asked twice)
-        if self.p(who).woken.is_none() || self.live.contains(&who) || !self.p(who).adult(&self.clock) || self.p(who).role == Role::Stock {
+        if self.p(who).woken.is_none() || self.live.contains(&who) || self.p(who).role == Role::Stock {
             return;
         }
         let Some((it, boss)) = self.has_had_enough_of_it(who) else { return };
@@ -322,9 +322,8 @@ impl Stage {
         if a.say.is_some() || q.age(&self.soc.clock) < 5.0 {
             return;
         }
-        let grown = q.adult(&self.soc.clock);
         let again = q.woken.is_some_and(|w| w.nights > 1);
-        if grown && r.chance((1.4 * t.aggro - 0.35 + if again { 0.2 } else { 0.0 }).clamp(0.02, 0.9)) {
+        if r.chance((1.4 * t.aggro - 0.35 + if again { 0.2 } else { 0.0 }).clamp(0.02, 0.9)) {
             // ---- out of the window, and the whole street has it
             let l = *r.pick(SHOUTS);
             self.speak(a, n.by, l.into(), 1.0);
@@ -351,9 +350,6 @@ impl Stage {
             return;
         }
         a.eyes.word = self.time + 4.0;
-        if !self.soc.p(a.id).adult(&self.soc.clock) {
-            return;
-        }
         let Some((it, boss)) = self.soc.has_had_enough_of_it(a.id) else { return };
         let Some(s) = self.near(a.pos, 11.0).find(|s| s.id == boss && !s.down).copied() else { return };
         if boss != PLAYER && self.get(boss).is_none_or(|l| l.chat.is_some() || l.say.is_some() || l.react.urgent() || l.busy_with_you || matches!(l.plan.front(), Some(Step::Stay(Stay::Bed)))) || boss == PLAYER && self.you.in_talk {
@@ -435,7 +431,7 @@ mod tests {
     }
     fn born(st: &mut Stage, n: usize) -> Vec<Id> {
         let c = st.soc.clock;
-        let v: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && !p.role.law() && p.role != Role::Stock && p.body.conscious() && p.home.is_some() }).take(n).collect();
+        let v: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && !p.role.law() && p.role != Role::Stock && p.body.conscious() && p.home.is_some() }).take(n).collect();
         for id in &v {
             st.soc.p_mut(*id).tags.clear();
             of_such_a_mind(st, *id, |t| (t.agree, t.aggro, t.neuro, t.self_control, t.empathy, t.extra) = (0.5, 0.5, 0.5, 0.5, 0.5, 0.5));
@@ -514,7 +510,7 @@ mod tests {
             let town = s.p(id).town;
             // a house with a house on either side of it, and grown people in all of them
             let c = s.clock;
-            let ok = |s: &Society, i: Id| { let p = s.p(i); p.adult(&c) && p.home.is_some() && p.role != Role::Stock };
+            let ok = |s: &Society, i: Id| { let p = s.p(i);p.home.is_some() && p.role != Role::Stock };
             let v: Vec<Id> = s.mortals(town as usize).filter(|i| ok(&s, *i)).collect();
             let near = |s: &Society, a: Id, b: Id| { let l = |i: Id| s.p(i).home.map(|h| (h.town, h.lot)).expect("a home"); let (p, q) = (s.entry(l(a)), s.entry(l(b))); a != b && (p[0] - q[0]).hypot(p[2] - q[2]) < 18.0 };
             let boss = v.iter().copied().max_by_key(|a| (v.iter().filter(|b| near(&s, *a, **b)).count(), *a)).expect("somebody with neighbours");

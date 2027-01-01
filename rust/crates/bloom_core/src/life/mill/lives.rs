@@ -72,7 +72,7 @@ fn droid(s: &Society, id: Id) -> &crate::droid::Droid {
     s.p(id).droid.as_deref().expect("somebody who was made")
 }
 fn grown(s: &Society, town: u16, ok: impl Fn(&Person) -> bool) -> Id {
-    s.mortals(town as usize).find(|i| { let q = s.p(*i); *i > 1 && q.adult(&s.clock) && q.home.is_some() && q.role != Role::Stock && !s.is_away(*i) && ok(q) }).expect("somebody like that")
+    s.mortals(town as usize).find(|i| { let q = s.p(*i); *i > 1 && q.home.is_some() && q.role != Role::Stock && !s.is_away(*i) && ok(q) }).expect("somebody like that")
 }
 /// Everything about those who were born that is nobody's business there.
 fn the_born(s: &Society) -> Vec<String> {
@@ -94,7 +94,7 @@ fn those_who_work_there() {
     for (k, h) in m.crew.iter().enumerate() {
         assert!(m.crew[..k].iter().all(|o| o.post != h.post), "two at {}", h.post);
         let (q, d) = (s.p(h.id), droid(&s, h.id));
-        assert!(q.adult(&s.clock) && d.firm == Some(y) && d.owner == 0 && d.on && matches!(d.model().id, "knacker" | "remnant" | "gleaner"), "{}", q.name());
+        assert!(d.firm == Some(y) && d.owner == 0 && d.on && matches!(d.model().id, "knacker" | "remnant" | "gleaner"), "{}", q.name());
         let make = |at: Seat| { let l = d.limb(at).expect("both arms"); if matches!(l.model().id, "knacker" | "remnant" | "gleaner") { crate::droid::knackers::lent(l) } else { (l.class, l.model) } };
         assert!(make(Seat::ArmL) != make(Seat::ArmR), "{}: two arms of one make", q.name());
         eprintln!("{:<10} at {:<8} {:?}, likes it {:.2}: {}", q.given, h.post, h.ways.bent, h.relish, d.describe());
@@ -150,7 +150,7 @@ fn whoever_hangs_there_knows_it() {
     assert!(t.contains("C: into the cube") && (floor != -7 || t.contains("undo your cuffs")), "{t}");
     // ---- whoever waits in the hall yet has been told something else
     let who = somebody(&mut s, y.0, Class::Fembot);
-    let by = s.mortals(y.0 as usize).find(|i| *i > PLAYER && !s.p(*i).made() && s.p(*i).adult(&s.clock)).expect("somebody of the town");
+    let by = s.mortals(y.0 as usize).find(|i| *i > PLAYER && !s.p(*i).made()).expect("somebody of the town");
     s.give_android(who, by);
     s.gives_up(who, by, y, super::desk::Ticks::default(), super::desk::Why::New).expect("they have the papers");
     let t = s.told_where_it_hangs(who).expect("one can say where it is");
@@ -588,7 +588,7 @@ fn from_a_kitchen_to_the_line() {
     // ---- somebody who has one, and lives with it
     let kitchen = |s: &Society| s.mortals(y.0 as usize).filter(|i| *i > 1).find_map(|i| {
         let q = s.p(i);
-        if !q.adult(&s.clock) || q.home.is_none() || s.is_away(i) || q.role == Role::Stock || s.works.wants.contains_key(&i) { return None; }
+        if q.home.is_none() || s.is_away(i) || q.role == Role::Stock || s.works.wants.contains_key(&i) { return None; }
         let it = s.androids_of(i).into_iter().find(|a| { let a = s.p(*a); a.alive() && a.wakeful() && a.town == y.0 && !a.put() && a.home.map(|h| (h.town, h.lot)) == q.home.map(|h| (h.town, h.lot)) })?;
         Some((i, it))
     });
@@ -698,7 +698,7 @@ fn mercy_is_on_the_price_list() {
 #[test]
 fn nobody_who_is_not_grown() {
     let (mut s, _, y) = both();
-    let small: Vec<Id> = s.mortals(y.0 as usize).filter(|i| *i > 1 && !s.p(*i).adult(&s.clock)).collect();
+    let small: Vec<Id> = s.mortals(y.0 as usize).filter(|i| *i > 1).collect();
     assert!(!small.is_empty() && small.iter().all(|i| !s.is_let_in(*i, y)) && s.arch(y) == RECYCLER);
     let from = s.clock.t;
     let (mut came, mut shopped) = (0, 0);

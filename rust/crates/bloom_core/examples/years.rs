@@ -78,7 +78,7 @@ fn main() {
             let poor = st.soc.towns.iter().filter(|t| !t.folk.is_empty() && t.treasury < 5.0).count();
             println!("    treasuries hold {tr:.0} on average, {poor} of {} empty", st.soc.towns.len());
             let mut cls = [0usize; 5];
-            for p in st.soc.people.iter().skip(2).filter(|p| p.alive() && p.adult(&st.soc.clock)) {
+            for p in st.soc.people.iter().skip(2).filter(|p| p.alive()) {
                 cls[p.class() as usize] += 1;
             }
             let ix: Vec<f32> = st.soc.towns.iter().filter_map(|t| t.market.index.last().copied()).collect();

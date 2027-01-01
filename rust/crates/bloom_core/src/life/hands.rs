@@ -710,19 +710,25 @@ impl Stage {
 
     /// Move part of a stack from one place to another; swap if it will not join.
     pub fn shift(&mut self, from: (Box_, usize), to: (Box_, usize), n: u16) -> bool {
+        self.shift_as(from, to, n, true)
+    }
+    /// The same, done from above (F6): nothing is anybody's to have taken, nobody sees it, and nobody is the worse for it.
+    pub fn arrange(&mut self, from: (Box_, usize), to: (Box_, usize), n: u16) -> bool {
+        self.shift_as(from, to, n, false)
+    }
+    fn shift_as(&mut self, from: (Box_, usize), to: (Box_, usize), n: u16, theft: bool) -> bool {
         if from == to {
             return false;
         }
         let Some(s) = self.open_box(from.0).slots.get_mut(from.1).and_then(|s| s.take()) else { return false };
-        let young = matches!(to.0, Box_::Person(i) if !self.may_have(i, s.id) || s.no() != 0 && self.soc.too_young(i)) || to.0 == Box_::Me && s.no() != 0 && self.soc.too_young(PLAYER);
-        if (s.locked() || young) && to.0 != from.0 {
+        if s.locked() && to.0 != from.0 {
             self.open_box(from.0).slots[from.1] = Some(s);
             return false;
         }
         let k = n.min(s.n).max(1);
         let mut part = s.clone();
         part.n = k;
-        let theirs = self.belongs(from.0);
+        let theirs = if theft { self.belongs(from.0) } else { 0 };
         let max = part.def().stack;
         let same = |t: &Stack| t.id == part.id && t.q == part.q && t.wear == part.wear && t.text == part.text && t.data == part.data && t.make == part.make && t.piece == part.piece && t.cut == part.cut && max > 1;
         let b = self.open_box(to.0);
@@ -733,11 +739,11 @@ impl Stage {
         }
         // what has to make room goes the other way, and there it is no more welcome than if somebody had carried it over
         let back = b.slots[to.1].clone().filter(|t| !same(t));
-        if to.0 != from.0 && back.as_ref().is_some_and(|o| o.locked() || matches!(from.0, Box_::Person(i) if !self.may_have(i, o.id))) {
+        if to.0 != from.0 && back.as_ref().is_some_and(|o| o.locked()) {
             self.open_box(from.0).slots[from.1] = Some(s);
             return false;
         }
-        let robbed = if from.0 == Box_::Me { self.belongs(to.0) } else { 0 };
+        let robbed = if theft && from.0 == Box_::Me { self.belongs(to.0) } else { 0 };
         let mut over = 0;
         match &mut self.open_box(to.0).slots[to.1] {
             Some(t) if same(t) => {
@@ -893,10 +899,6 @@ impl Stage {
     /// Into the bag with it. Says whether there was room for all of it.
     fn bagged_up(&mut self, id: u32) -> bool {
         let Some(i) = self.things.iter().position(|t| t.id == id) else { return true };
-        if self.things[i].stack.no() != 0 && self.soc.too_young(PLAYER) {
-            self.toast(Tone::Warn, super::wrought::NOT_FOR_YOU);
-            return true;
-        }
         let t = self.things.swap_remove(i);
         let pos = t.pos;
         let left = self.me().bag.add(t.stack.clone());
@@ -1500,7 +1502,7 @@ impl Stage {
                 self.mail.push((id, Msg::Felt(Felt { part: Part::Chest, by: PLAYER, force: 3.2, t: 0.0, kind: Feel::Bump })));
                 let t = self.soc.p_mut(id).tie_mut(PLAYER, now);
                 t.like = (t.like - 0.08).max(-1.0);
-                let hot = self.soc.p_mut(id).pheno().temper.aggro > 0.9 && self.soc.p(id).adult(&self.soc.clock);
+                let hot = self.soc.p_mut(id).pheno().temper.aggro > 0.9;
                 if let Some(a) = self.get_mut(id) {
                     a.vel += dir * 4.0;
                     a.feel("anger", 0.35);
@@ -1514,10 +1516,6 @@ impl Stage {
             }
             Verb::Bind => {
                 let with = if self.me().bag.take(CUFFS, 1) > 0 { Bound::Cuffed } else if self.me().bag.take(ROPE_COIL, 1) > 0 { Bound::Tied } else { return Then::Say("Nothing to bind them with.".into()) };
-                if !self.soc.p(id).adult(&self.soc.clock) {
-                    self.give(Stack::new(if with == Bound::Cuffed { CUFFS } else { ROPE_COIL }, 1));
-                    return Then::Say("No. Not a child.".into());
-                }
                 let at = self.get(id).map_or(self.you.pos, |a| a.pos);
                 if let Some(a) = self.get_mut(id) {
                     a.bound = with;
@@ -1890,11 +1888,11 @@ impl Stage {
         let base = s.value() * local.clamp(0.4, 3.5);
         if selling { (base * (0.52 + 0.22 * k + 0.12 * like - greed)).max(0.1) } else { (base * (1.32 - 0.26 * k - 0.16 * like + greed)).max(0.2) }
     }
+
     /// Is that something to hand to somebody of their age? (Drink, tobacco, weapons and the odd things are for the grown, whoever gives them.)
     pub fn may_have(&self, id: Id, item: u16) -> bool {
         self.soc.p(id).adult(&self.soc.clock) || !(super::wrought::wares::is_ware(item) || item::prop_of(item).is_some_and(crate::world::props::grown) || matches!(item::def(item).kind, What::Weapon(_) | What::Ammo) || matches!(item::def(item).kind, What::Food { drunk, .. } if drunk > 0.02))
     }
-    pub const TOO_YOUNG: &'static str = "That is not for somebody their age.";
 
     /// Swap money for goods. Returns what went wrong, if anything did.
     pub fn deal(&mut self, id: Id, slot: usize, n: u16, selling: bool) -> Result<f32, String> {
@@ -1903,12 +1901,6 @@ impl Stage {
         let Some(s) = self.open_box(from).slots.get(slot).and_then(|s| s.clone()) else { return Err("There is nothing there.".into()) };
         if s.locked() {
             return Err("That is round somebody's neck.".into());
-        }
-        if matches!(s.def().kind, What::Weapon(_) | What::Ammo) && !self.soc.p(PLAYER).adult(&self.soc.clock) {
-            return Err("Not to somebody your age.".into());
-        }
-        if !self.may_have(if selling { id } else { PLAYER }, s.id) || s.no() != 0 && self.soc.too_young(if selling { id } else { PLAYER }) {
-            return Err(if s.no() != 0 { super::wrought::NOT_FOR_YOU } else { Self::TOO_YOUNG }.into());
         }
         if !selling && self.soc.p(id).on_loan(&s) {
             return Err(format!("That is the town's. {} would have to answer for it.", self.soc.p(id).given));
@@ -1969,18 +1961,7 @@ impl Stage {
     /// A present. They remember who gave it and what it was worth.
     pub fn gift(&mut self, id: Id, slot: usize) -> Option<String> {
         let s = self.me().bag.slots.get(slot)?.as_ref()?;
-        let (locked, item, no) = (s.locked(), s.id, s.no());
-        if locked {
-            return None;
-        }
-        if no != 0 && self.soc.too_young(id) {
-            self.toast(Tone::Warn, "Not to a child.");
-            return None;
-        }
-        if !self.may_have(id, item) {
-            if matches!(item::def(item).kind, What::Weapon(_) | What::Ammo) {
-                self.toast(Tone::Warn, "Not to a child.");
-            }
+        if s.locked() {
             return None;
         }
         let s = self.me().bag.slots.get_mut(slot)?.take()?;
@@ -2243,7 +2224,7 @@ mod tests {
     }
 
     fn somebody(st: &Stage, grown: bool) -> Id {
-        (20..6000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&st.soc.clock) == grown && p.role != Role::Stock }).expect("somebody")
+        (20..6000).find(|i| { let p = st.soc.p(*i); p.alive() && p.role != Role::Stock }).expect("somebody")
     }
     /// The middle of a cell's top, or of the side of it that looks along `n`.
     fn face(cell: (i32, i32, i32), n: (i32, i32, i32), state: State) -> Aim {
@@ -2378,7 +2359,7 @@ mod tests {
     fn into_their_hands() {
         let mut st = room();
         let clock = st.soc.clock;
-        let find = |st: &Stage, grown: bool| (20..6000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) == grown && p.role != Role::Stock && p.bag.slots.iter().any(|s| s.is_none()) }).expect("somebody");
+        let find = |st: &Stage, grown: bool| (20..6000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock && p.bag.slots.iter().any(|s| s.is_none()) }).expect("somebody");
         let (id, kid) = (find(&st, true), find(&st, false));
         for (k, i) in [id, kid].into_iter().enumerate() {
             st.live.push(Some(Box::new(Live::new(i, Vec3::new(2.5 + k as f32 * 2.0, 64.0, 2.5), 0.0, 1.6, 3))));

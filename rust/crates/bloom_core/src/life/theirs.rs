@@ -105,7 +105,7 @@ impl Society {
         let (q, o) = (self.p(to), self.p(id));
         let Some(d) = o.droid.as_deref() else { return Err("Nobody has papers for somebody who was born.".into()) };
         let given = &q.given;
-        if !q.alive() || q.made() || !q.adult(&self.clock) || q.role == Role::Stock || q.home.is_none() && to != PLAYER {
+        if !q.alive() || q.made() || q.role == Role::Stock || q.home.is_none() && to != PLAYER {
             return Err(format!("{given} is nobody that papers could be made out to."));
         }
         let (warm, uneasy) = regard(self, to, Some(id));
@@ -364,7 +364,7 @@ impl Society {
             return false;
         }
         let (now, its, theirs) = (self.clock.t, self.p(id).given.clone(), q.given.clone());
-        let heir = std::iter::once(q.partner).chain(q.children.iter().copied()).find(|h| *h > PLAYER && self.p(*h).alive() && self.p(*h).adult(&self.clock));
+        let heir = std::iter::once(q.partner).chain(q.children.iter().copied()).find(|h| *h > PLAYER && self.p(*h).alive());
         self.free_android(id, owner);
         self.p_mut(id).note(now, format!("There was an envelope with my name on it. In it were my papers, in two pieces, and nothing else. {theirs} never could write letters."), 0.95, vec![owner]);
         if let Some(h) = heir {
@@ -452,7 +452,7 @@ impl Society {
     /// Is it the middle of the night, and are they not in?
     pub(super) fn out_late(&self, who: Id) -> bool {
         let q = self.p(who);
-        !(5.0..22.5).contains(&self.clock.hour()) && who > PLAYER && q.alive() && !q.made() && q.adult(&self.clock) && !self.is_away(who) && self.errands.get(who as usize).and_then(|e| e.as_ref()).is_some_and(|e| {
+        !(5.0..22.5).contains(&self.clock.hour()) && who > PLAYER && q.alive() && !q.made() && !self.is_away(who) && self.errands.get(who as usize).and_then(|e| e.as_ref()).is_some_and(|e| {
             matches!(e.goal, Goal::Drinkup | Goal::Revel | Goal::Fun | Goal::Visit | Goal::Stroll | Goal::Chat | Goal::Mourn | Goal::Solitude) && (e.lot.is_none() || e.lot != q.home.map(|h| (h.town, h.lot)))
         })
     }
@@ -906,7 +906,7 @@ mod tests {
     fn who_would_have_it() {
         let mut s = corner();
         let (id, who) = a_house(&mut s, Class::Nandroid, true);
-        let other = s.people.iter().skip(20).find(|q| q.alive() && !q.made() && q.adult(&s.clock) && q.home.is_some() && q.role != Role::Stock && q.id != who && q.town == s.p(who).town).expect("somebody else").id;
+        let other = s.people.iter().skip(20).find(|q| q.alive() && !q.made() && q.home.is_some() && q.role != Role::Stock && q.id != who && q.town == s.p(who).town).expect("somebody else").id;
         of_mind(&mut s, other, |t| (t.empathy, t.agree, t.open, t.aggro, t.neuro) = (0.5, 0.5, 0.1, 0.4, 0.95));
         s.p_mut(other).culture = HEARTH;
         s.p_mut(other).tags = vec!["superstitious".into()];

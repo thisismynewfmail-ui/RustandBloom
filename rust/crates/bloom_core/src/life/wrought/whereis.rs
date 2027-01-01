@@ -315,30 +315,6 @@ impl Society {
         out
     }
 
-    /// Nobody who is not grown keeps one. It goes to whoever they live with, or among the goods of the house.
-    pub(in crate::life) fn out_of_young_hands(&mut self, id: Id) -> usize {
-        if !self.too_young(id) {
-            return 0;
-        }
-        let q = &mut self.people[id as usize];
-        let mut v: Vec<Stack> = q.bag.slots.iter_mut().filter(|s| s.as_ref().is_some_and(|s| s.no() != 0)).filter_map(Option::take).collect();
-        if q.hand.as_ref().is_some_and(|s| s.no() != 0) { v.extend(q.hand.take()) }
-        let mut worn = |w: &mut Vec<Garment>| { let (a, b): (Vec<_>, Vec<_>) = std::mem::take(w).into_iter().partition(|g| g.wrought != 0); *w = b; v.extend(a.into_iter().map(Stack::garment)) };
-        worn(&mut q.wear.items);
-        worn(&mut q.closet);
-        q.trunk.iter_mut().for_each(|t| worn(&mut t.1));
-        if v.is_empty() {
-            return 0;
-        }
-        let (kin, home, n) = ([q.mother, q.father], q.home, v.len());
-        let grown = kin.into_iter().find(|i| *i != 0 && self.p(*i).alive() && self.p(*i).adult(&self.clock) && !self.p(*i).made());
-        for s in v {
-            let left = match grown { Some(i) => self.p_mut(i).bag.add(s), None => Some(s) };
-            let Some(s) = left else { continue };
-            match home.and_then(|h| self.lots.get_mut(&(h.town, h.lot))) { Some(f) => f.stock.slots.push(Some(s)), None => self.pack.push(s) }
-        }
-        n
-    }
 }
 
 /// So long after somebody has died whatever was with them is with nobody.
@@ -366,19 +342,12 @@ impl Stage {
         self.soc.locks_are_changed();
         let closed = self.soc.nobody_is_in_two();
         let now = self.soc.clock.t;
-        // ---- out of hands that ought not to have it: whoever is not grown, and whoever is dead
-        let (mut young, mut dead): (FxHashSet<Id>, FxHashSet<Id>) = Default::default();
-        {
+        // ---- out of the hands of whoever is dead
+        let dead: FxHashSet<Id> = {
             let mut has: FxHashSet<Id> = FxHashSet::default();
             self.soc.past_everything(&mut |w, c| if c.no() != 0 { if let Where::Has(i) | Where::Wears(i) | Where::Keeps(i) = w { has.insert(i); } });
-            for i in has {
-                let q = self.soc.p(i);
-                if self.soc.too_young(i) { young.insert(i); } else if q.died.is_some_and(|t| now - t > LAID_OUT) { dead.insert(i); }
-            }
-        }
-        for i in young {
-            self.soc.out_of_young_hands(i);
-        }
+            has.into_iter().filter(|i| self.soc.p(*i).died.is_some_and(|t| now - t > LAID_OUT)).collect()
+        };
         // ---- found, one after the other
         let mut row: Vec<(u32, u16, Where)> = vec![];
         self.past_all_of_it(&mut |w, c| if c.no() != 0 { row.push((c.no(), c.item(), w)) });
@@ -449,7 +418,6 @@ impl Stage {
         }
         let turn = (self.time * 20.0) as u32;
         let mut seen: Vec<(Found, Id)> = vec![];
-        let mut young: Vec<Id> = vec![];
         let here = |s: &Stage, id: Id, at: Vec3, out: &mut Vec<(Found, Id)>| {
             let q = s.soc.p(id);
             for (no, item, is, owner) in q.bag.iter().chain(q.hand.iter()).filter(|s| s.no() != 0).map(|s| (s.no(), s.id, Where::Has(id), s.owner)).chain(q.wear.items.iter().filter(|g| g.wrought != 0).map(|g| (g.wrought, WEAR0 + g.def, Where::Wears(id), 0))) {
@@ -462,7 +430,7 @@ impl Stage {
         for a in self.live.iter().flatten().filter(|a| (a.id.wrapping_add(turn)) % 10 == 0) {
             let n = seen.len();
             here(self, a.id, a.pos, &mut seen);
-            if seen.len() > n && self.soc.too_young(a.id) { young.push(a.id) }
+            let _ = n;
         }
         for t in self.things.iter().filter(|t| t.id.wrapping_add(turn) % 10 == 0 && t.stack.no() != 0) {
             seen.push((Found { no: t.stack.no(), item: t.stack.id, is: Where::Ground(t.pos), at: t.pos.into(), whom: 0 }, t.stack.owner));
@@ -478,9 +446,6 @@ impl Stage {
             if let Some((from, who)) = was.filter(|w| w.0 != f.whom && f.whom != 0) {
                 self.has_changed_hands(f.no, who, from, f.whom);
             }
-        }
-        for i in young {
-            self.soc.out_of_young_hands(i);
         }
         self.they_go_on(dt, turn);
     }

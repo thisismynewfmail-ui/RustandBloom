@@ -147,7 +147,7 @@ impl Society {
             let wed = o.partner == who;
             if wed || o.children.contains(&who) || w.children.contains(&d.owner) {
                 let roof = |p: &Person| p.home.map(|h| (h.town, h.lot));
-                return if w.adult(&self.clock) && (wed || roof(w) == roof(o)) { Rank::House } else { Rank::Work };
+                return if(wed || roof(w) == roof(o)) { Rank::House } else { Rank::Work };
             }
         }
         let there = |l: Place| w.post.is_some_and(|p| (p.town, p.lot) == l) || self.lots.get(&l).is_some_and(|f| f.owner == who || f.staff.contains(&who));
@@ -162,7 +162,7 @@ impl Society {
         // (whoever sits beside a front door says there what they are told to say by whoever lives behind it, whoever has the papers)
         let roof = |p: &Person| p.home.map(|h| (h.town, h.lot));
         if w.home.is_some() && self.trade_there(id) == Some(crate::world::berths::Trade::Door) && (roof(q) == roof(w) || self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) == roof(w)) {
-            return if w.adult(&self.clock) { Rank::House } else { Rank::Work };
+            return Rank::House;
         }
         // (somebody's own four walls are not a place where one works)
         let stands = |l: &Place| self.land.towns.get(l.0 as usize).is_some_and(|t| (l.1 as usize) < t.lots.len()) && ARCHES[self.arch(*l) as usize].cat != Cat::Home;
@@ -577,7 +577,7 @@ impl Society {
         let now = self.clock.t;
         let roof = |p: &Person| p.home.map(|h| (h.town, h.lot));
         let near = |k: Kin| matches!(k, Kin::Parent | Kin::Child | Kin::Sibling);
-        q.ties.iter().filter(|t| t.who > PLAYER && (t.like > 0.35 || near(t.kin) && t.like > 0.0) && now - t.last > 1.5 * DAY).filter(|t| { let w = self.p(t.who); w.alive() && !w.made() && w.adult(&self.clock) && w.town == q.town && w.role != Role::Stock && roof(w) != roof(q) && !self.is_away(t.who) }).max_by(|a, b| { let k = |t: &Tie| t.like + ((now - t.last) / DAY).min(9.0) as f32 * 0.06; k(a).total_cmp(&k(b)) }).map(|t| t.who)
+        q.ties.iter().filter(|t| t.who > PLAYER && (t.like > 0.35 || near(t.kin) && t.like > 0.0) && now - t.last > 1.5 * DAY).filter(|t| { let w = self.p(t.who); w.alive() && !w.made() && w.town == q.town && w.role != Role::Stock && roof(w) != roof(q) && !self.is_away(t.who) }).max_by(|a, b| { let k = |t: &Tie| t.like + ((now - t.last) / DAY).min(9.0) as f32 * 0.06; k(a).total_cmp(&k(b)) }).map(|t| t.who)
     }
     /// What they would have said there, if nobody has put it into words for them: by what those two are to one another, and how long it has been.
     pub(super) fn what_to_say(&self, from: Id, to: Id, r: &mut Rng) -> String {
@@ -671,7 +671,7 @@ impl Society {
         if up {
             v.extend(self.people[who as usize].ties.iter().map(|t| t.who).filter(|i| self.people.get(*i as usize).is_some_and(|q| q.droid.as_ref().is_some_and(|d| !d.on && d.charge > 0.0) && self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) == Some(h)) && !self.live.contains(i)));
         }
-        if v.is_empty() || !self.p(who).adult(&self.clock) {
+        if v.is_empty() {
             return;
         }
         let Some(e) = self.errands[who as usize].clone() else { return };
@@ -1052,7 +1052,7 @@ impl Stage {
         }
         let me = a.pos;
         let v: Vec<Id> = self.near(me, 26.0).filter(|s| s.kind == Being::Person && s.id != a.id && !s.down && self.soc.p(s.id).made()).map(|s| s.id).collect();
-        if v.is_empty() || !self.soc.p(a.id).adult(&self.soc.clock) || !a.react.is_none() {
+        if v.is_empty() || !a.react.is_none() {
             return;
         }
         let Some(e) = self.soc.errands[a.id as usize].clone() else { return };
@@ -1268,7 +1268,7 @@ mod tests {
 
     /// So many people of that town who are grown, have a door of their own, and nobody.
     fn grown(s: &Society, town: Option<u16>, n: usize) -> Vec<Id> {
-        let v: Vec<Id> = s.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.adult(&s.clock) && q.home.is_some() && q.role != Role::Stock && !q.role.law() && q.partner == 0 && q.children.is_empty() && town.is_none_or(|t| q.town == t) && !s.is_away(q.id)).map(|q| q.id).take(n).collect();
+        let v: Vec<Id> = s.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.home.is_some() && q.role != Role::Stock && !q.role.law() && q.partner == 0 && q.children.is_empty() && town.is_none_or(|t| q.town == t) && !s.is_away(q.id)).map(|q| q.id).take(n).collect();
         assert_eq!(v.len(), n, "there are not so many of them");
         v
     }
@@ -1548,7 +1548,7 @@ mod tests {
         assert!(on(&st) && words.iter().any(|w| w.0 == who), "{secs}: {words:?}");
     }
 
-    /// One that has a governor in name only, and every reason to be afraid of the dark, says no, and steps back out of reach. It stays on. Whoever was told no does not forget it, and nor
+    /// One that has a governor in name only, and every reason to be afraid of the dark, says no, and steps back out of reach. Click to take it off. Whoever was told no does not forget it, and nor
     /// does whoever stood by.
     #[test]
     fn it_says_no() {
