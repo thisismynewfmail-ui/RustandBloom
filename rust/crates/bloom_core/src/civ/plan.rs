@@ -119,7 +119,7 @@ fn margins(o: &Order) -> [i32; 4] {
 
 /// Size of the lot this order needs, `(frontage, depth)`.
 pub fn footprint(o: &Order) -> (i32, i32) {
-    if o.form > 0 {
+    if super::guild::draws(o) {
         return super::guild::footprint(o);
     }
     let a = &ARCHES[o.arch as usize];
@@ -303,7 +303,7 @@ fn set_down(c: &mut Canvas, o: &Order, k: u16, (x, y, z): (i32, i32, i32)) {
 
 /// As it was on the day it was finished.
 fn raise(o: &Order) -> Plan {
-    if o.form > 0 {
+    if super::guild::draws(o) {
         return super::guild::raise(o);
     }
     let a = &ARCHES[o.arch as usize];

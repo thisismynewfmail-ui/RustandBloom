@@ -102,6 +102,8 @@ pub struct Build<'a> {
     pub entered: bool,
     /// boards before windows that something could lie on: where, and which way they look
     pub shelves: Vec<(i32, i32, i32, usize)>,
+    /// there is a way out on the roof
+    pub hut: bool,
     /// the topmost room of its tower, and what that is for
     pub crow: Option<((i32, i32, i32, i32), i32, kinds::Crow)>,
 }
@@ -114,6 +116,12 @@ pub fn tongue_of(people: u8) -> &'static dyn Tongue {
 /// The gene of an order, its first number put right.
 pub fn gene_of(o: &Order) -> Gene {
     Gene(o.form | 1)
+}
+
+/// Is this one of those that are drawn here?
+pub fn draws(o: &Order) -> bool {
+    let a = &ARCHES[o.arch as usize];
+    o.form > 0 && (o.culture as usize) < tongue::ALL.len() && a.own.is_none() && a.mass[0] != Mass::Special
 }
 
 /// Space round the walls that the house itself wants: N E S W.
@@ -154,7 +162,7 @@ pub fn raise(o: &Order) -> Plan {
     let deep = (ld - m[0] - m[2]).min(a.d.1.max(8) + 2).max(5);
     let body = (m[3], m[0], lw - 1 - m[1], m[0] + deep - 1);
     let mut b = Build {
-        k, a, kin: kin(o.arch), g: gene_of(o), m: Mats::from(&st), sh: Shell::new(st, vec![], vec![0], a.front), tops: vec![], gables: vec![], body, entered: false, shelves: vec![], crow: None,
+        k, a, kin: kin(o.arch), g: gene_of(o), m: Mats::from(&st), sh: Shell::new(st, vec![], vec![0], a.front), tops: vec![], gables: vec![], body, entered: false, shelves: vec![], hut: false, crow: None,
         streets: [true, o.face & 1 == 1, o.face & 2 == 2, o.face & 4 == 4],
     };
     b.sh.arch = o.arch;
@@ -162,18 +170,33 @@ pub fn raise(o: &Order) -> Plan {
     t.mats(&mut b);
     b.sh.lined = o.tier > 0;
     b.sh.sealed = matches!(b.kin, PRISON | CLUB | WAREHOUSE | BARN | FOUNDRY | GENERATOR | GRANARY | SMOKEHOUSE);
-    t.masses(&mut b);
-    b.trade_masses();
+    b.sh.mend = Some(b.m.wall);
+    if b.kin == GREENHOUSE {
+        b.glass_house();
+    } else {
+        t.masses(&mut b);
+        b.trade_masses();
+        b.stairhead();
+    }
     let top = *b.sh.ys.last().expect("a floor at least");
     let span = (body.2 - body.0).max(body.3 - body.1) + 1;
     b.k.sheet(top + span * 3 / 2 + 20, 4);
     b.walls();
-    t.skin(&mut b);
+    if b.kin == GREENHOUSE {
+        b.glass_walls();
+    } else {
+        t.skin(&mut b);
+    }
     b.trade_tower();
+    b.roof_doors();
     b.roofing();
-    t.tops(&mut b);
+    if b.kin != GREENHOUSE {
+        t.tops(&mut b);
+    }
     b.trade_front();
-    t.heart(&mut b);
+    if b.kin != GREENHOUSE {
+        t.heart(&mut b);
+    }
     b.finish()
 }
 
@@ -265,14 +288,65 @@ impl Build<'_> {
         if self.sh.lined {
             super::shell::line_inside(&mut self.k.c, &self.sh);
         }
-        if self.a.cat == Cat::Home { rooms::furnish_home(&mut self.k.c, &self.sh, self.a.ground, self.a.upper, self.k.r) } else { rooms::furnish(&mut self.k.c, &self.sh, self.a.ground, self.a.upper, self.k.r) }
+        // (a street may have made a house higher than such a house is anywhere else: then somebody lives up there)
+        let upper = if !self.a.upper.is_empty() || self.sh.storeys() < 2 { self.a.upper } else if self.a.cat == Cat::Home { "split:bedroom/5,study/3,bath/2" } else if matches!(self.a.cat, Cat::Shop | Cat::Table | Cat::Craft) { "split:living/4,kitchen/3,bedroom/4,bath/2" } else { "one:store" };
+        if self.a.cat == Cat::Home { rooms::furnish_home(&mut self.k.c, &self.sh, self.a.ground, upper, self.k.r) } else { rooms::furnish(&mut self.k.c, &self.sh, self.a.ground, upper, self.k.r) }
         self.trade_yard();
         self.ground();
+        self.somewhere_to_work();
         let mut c = self.k.c;
         super::ways::open_up(&mut c);
+        super::ways::clear_lost(&mut c);
         let mut bulk = bulk_of(&self.sh);
         bulk.extend(self.k.bulk);
         Plan { order: o, c, bulk, storeys: self.sh.storeys() }
+    }
+    /// Whoever works here has something to work at, if the rooms have come out without it: in whichever of them there is a wall for it,
+    /// with a window in it or without.
+    fn somewhere_to_work(&mut self) {
+        let has = |b: &Self| b.k.c.b.iter().any(|s| *s != KEEP && fast()[id(*s) as usize].kind == Kind::Model);
+        if has(self) {
+            return;
+        }
+        // (the words after a `#` are the name of it, up to whatever says how many or for whom)
+        let bench = self.a.ground.split([':', ',', ';']).map(|r| r.split('/').next().unwrap_or(r)).find_map(|room| {
+            let rest = recipe(room).split('#').nth(1)?;
+            (1..=rest.len()).rev().filter(|n| rest.is_char_boundary(*n)).find_map(|n| by_name(&rest[..n])).map(id)
+        });
+        let Some(bench) = bench else { return };
+        let y = self.sh.ys[0] + 1;
+        let boxes: Vec<[f32; 6]> = self.k.c.props.iter().map(crate::life::space::prop_box).collect();
+        let free = |b: &Self, x: i32, z: i32| b.sh.mask(0, x, z) && !b.sh.boundary(0, x, z) && (y..y + 2).all(|k| { let s = b.k.c.get(x, k, z); s == AIR || s != KEEP && passable(s) && fast()[id(s) as usize].kind == Kind::Mat }) && !boxes.iter().any(|q| q[0] < x as f32 + 0.95 && q[3] > x as f32 + 0.05 && q[2] < z as f32 + 0.95 && q[5] > z as f32 + 0.05 && q[1] < y as f32 + 1.5 && q[4] > y as f32 + 0.1);
+        let doors = self.sh.doors.clone();
+        let before = super::ways::unreached(&self.k.c);
+        let (w, d) = (self.k.w, self.k.d);
+        let mut v: Vec<(i32, i32, i32, usize)> = vec![];
+        for z in 1..d - 1 {
+            for x in 1..w - 1 {
+                if !free(self, x, z) || doors.iter().any(|q| (q.0 - x).abs() + (q.1 - z).abs() < 3) {
+                    continue;
+                }
+                for (f, (a, b)) in DIR.iter().enumerate() {
+                    if !free(self, x - a, z - b) && !matches!(self.k.c.get(x - a, y, z - b), AIR) && free(self, x + a, z + b) {
+                        // as far from the street as may be
+                        v.push((-z, x, z, f));
+                    }
+                }
+            }
+        }
+        v.sort();
+        for (_, x, z, f) in v.into_iter().take(40) {
+            self.k.bench(bench, x, y, z, f);
+            if super::ways::unreached(&self.k.c) <= before {
+                let (a, b) = DIR[f];
+                for k in y..y + 2 {
+                    let s = self.k.c.get(x - a, k, z - b);
+                    if s != KEEP && matches!(fast()[id(s) as usize].kind, Kind::Glass) { self.k.c.put(x - a, k, z - b, self.m.wall); }
+                }
+                return;
+            }
+            self.k.c.put(x, y, z, AIR);
+        }
     }
     /// What is left of the plot: flags before the door, and a yard behind.
     fn ground(&mut self) {
@@ -286,5 +360,78 @@ impl Build<'_> {
                 self.k.c.put(x, 0, z, if front { m.pave } else { GRASS });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::civ::plan::{build, footprint};
+    use crate::civ::ways;
+    use crate::world::props::Use;
+
+    fn order(arch: u16, culture: u8, tier: u8, seed: u64) -> Order {
+        let form = Gene::of(culture, seed * 31 + arch as u64).0;
+        Order { arch, culture, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form, face: 0, high: 0 }
+    }
+    /// Every kind of house there is, for everybody who builds it: free-standing, in a row, on a corner, for the poorest and the richest.
+    fn each(seeds: std::ops::Range<u64>, f: impl Fn(&Order, &Plan) + Sync) {
+        let mut v = vec![];
+        for seed in seeds {
+            for a in 0..crate::civ::arch::COUNT as u16 {
+                for c in (0..9u8).filter(|c| builds(*c, a)) {
+                    let t = ARCHES[a as usize].tier;
+                    let mut o = order(a, c, t.0 + ((a as u64 + c as u64 + seed) % (t.1 - t.0 + 1) as u64) as u8, seed);
+                    if !draws(&o) {
+                        continue;
+                    }
+                    match (a as u64 + seed * 2 + c as u64) % 5 { 0 => o.attached = [false, true, false, true], 1 => o.attached = [false, true, false, false], 2 => { o.attached = [false, false, false, true]; o.face = 1; } 3 => o.face = 4, _ => {} }
+                    v.push(o);
+                }
+            }
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..std::thread::available_parallelism().map_or(2, |n| n.get()).min(4) {
+                s.spawn(|| loop {
+                    let Some(o) = v.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) else { return };
+                    f(o, &build(o));
+                });
+            }
+        });
+    }
+    fn what(o: &Order) -> String {
+        format!("{} of {}, tier {}, seed {}, attached {:?}", ARCHES[o.arch as usize].name, PEOPLES[o.culture as usize], o.tier, o.seed, o.attached)
+    }
+
+    /// It stands on its plot, it has a door, a stranger finds in it what he was promised, and nobody is shut in.
+    #[test]
+    fn everybody_can_live_in_them() {
+        let bad = std::sync::Mutex::new(vec![]);
+        let n = std::sync::atomic::AtomicUsize::new(0);
+        each(0..3, |o, p| {
+            n.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let mut say = |t: String| bad.lock().expect("the list").push(format!("{}: {t}", what(o)));
+            if (p.c.w, p.c.d) != footprint(o) { say(format!("{} x {} on a plot of {:?}", p.c.w, p.c.d, footprint(o))) }
+            if !p.c.marks.iter().any(|m| m.kind == MarkKind::Entry) { say("no way in".into()) }
+            let lost = ways::lost(&p.c);
+            if !lost.is_empty() { say(format!("nobody gets to {lost:?} of {} x {}, form {}", p.c.w, p.c.d, o.form)) }
+            let beds = p.c.props.iter().filter(|q| matches!(q.def().what, Use::Sleep(_))).count();
+            let a = &ARCHES[o.arch as usize];
+            if a.cat == Cat::Home && beds == 0 { say("nobody can sleep there".into()) }
+            let wants = a.ground.split([':', ',', ';', '/']).any(|r| crate::civ::arch::recipe(r).contains('#'));
+            let bench = p.c.b.iter().any(|s| *s != KEEP && fast()[id(*s) as usize].kind == Kind::Model);
+            if wants && !bench {
+                // (some of them never had anything, in some of their rooms)
+                let old = build(&Order { form: 0, ..*o });
+                let had = old.c.b.iter().any(|s| *s != KEEP && fast()[id(*s) as usize].kind == Kind::Model);
+                if had { say("nothing to work at".into()) }
+            }
+        });
+        let bad = bad.into_inner().expect("the list");
+        let n = n.into_inner();
+        bad.iter().take(60).for_each(|b| eprintln!("{b}"));
+        eprintln!("{n} houses, {} with something wrong", bad.len());
+        assert!(n > 1500 && bad.is_empty());
     }
 }

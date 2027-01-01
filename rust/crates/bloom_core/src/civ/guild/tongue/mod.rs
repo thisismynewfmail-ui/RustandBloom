@@ -10,8 +10,14 @@ use crate::civ::plan::Order;
 use crate::world::block::State;
 
 mod crown;
+mod deep;
+mod grau;
 mod hearth;
+mod kuro;
 mod metro;
+mod ossu;
+mod salt;
+mod yuki;
 
 pub trait Tongue: Sync {
     /// The space it wants round its walls for what hangs out of them: N E S W.
@@ -42,4 +48,4 @@ pub trait Tongue: Sync {
     }
 }
 
-pub static ALL: [&dyn Tongue; 3] = [&hearth::Hearth, &crown::Crown, &metro::Metro];
+pub static ALL: [&dyn Tongue; 9] = [&hearth::Hearth, &crown::Crown, &metro::Metro, &kuro::Kuro, &grau::Grau, &yuki::Yuki, &deep::Deep, &salt::Salt, &ossu::Ossu];

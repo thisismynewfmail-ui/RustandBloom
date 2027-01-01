@@ -51,6 +51,43 @@ impl Build<'_> {
             }
         }
     }
+    /// A house over the stairs, so that one gets out on the roof: where there is a roof that is worth it. Before there are walls.
+    pub fn stairhead(&mut self) {
+        let n = self.sh.storeys();
+        let Some((f, cells)) = (0..n).rev().map(|f| (f, self.roof_cells(f, 1))).find(|c| c.1.len() >= 40) else { return };
+        // at the back, where it is not seen from the street, and where there is a floor under it
+        let fits = |x: i32, z: i32| (0..5).all(|b| (0..5).all(|a| cells.contains(&(x + a, z + b)) && self.sh.mask(f, x + a, z + b)));
+        let mid = (self.body.0 + self.body.2) / 2;
+        let Some((x, z)) = cells.iter().copied().filter(|(x, z)| fits(*x, *z)).max_by_key(|(x, z)| z * 3 - (x + 2 - mid).abs()) else { return };
+        while self.sh.storeys() < f + 2 {
+            let y = *self.sh.ys.last().expect("a floor");
+            self.sh.ys.push(y + 4);
+        }
+        self.wing((x, z, x + 4, z + 4), f + 1, f + 2);
+        self.hut = true;
+    }
+    /// Wherever a storey stands back on the roof of the one under it there is a door, and one can go out.
+    pub fn roof_doors(&mut self) {
+        for f in 1..self.sh.storeys() {
+            for q in self.faces(f) {
+                // (two steps of roof at least, and nothing of anybody's in the way)
+                let out = |b: &Self, u: i32, o: i32| { let (x, z) = q.at(u, o); b.sh.mask(f - 1, x, z) && !b.sh.mask(f, x, z) && !b.tops.iter().any(|t| t.at(x as f32 + 0.5, z as f32 + 0.5).is_some()) };
+                let inner = |b: &Self, u: i32| { let (x, z) = q.at(u, -1); b.sh.mask(f, x, z) && !b.sh.boundary(f, x, z) };
+                let mut v: Vec<i32> = (1..q.len - 1).filter(|u| out(self, *u, 1) && out(self, *u, 2) && inner(self, *u)).collect();
+                v.sort_by_key(|u| (u - q.len / 2).abs());
+                let Some(u) = v.first().copied() else { continue };
+                let (wall, door) = (if f == 1 { self.m.wall } else { self.m.upper }, self.m.door);
+                for a in u - 1..=u + 1 {
+                    for y in q.lo + 1..q.hi {
+                        if a > 0 && a < q.len - 1 { self.wall(&q, a, y, wall); }
+                        for o in 1..=2 { self.bare(&q, a, y, o); }
+                    }
+                }
+                self.wall(&q, u, q.lo + 1, st(door, N as u16));
+                self.wall(&q, u, q.lo + 2, st(door, N as u16 | 8));
+            }
+        }
+    }
     /// Cells of flat roof over a storey, so far in from its edge that one would dare to stand there.
     pub fn roof_cells(&self, f: i32, inset: i32) -> Vec<(i32, i32)> {
         let on = |x: i32, z: i32| self.sh.mask(f, x, z) && !self.sh.mask(f + 1, x, z);
@@ -99,11 +136,10 @@ impl Build<'_> {
         let m = self.m;
         match what {
             On::Hut => {
-                self.k.walls((x, z, x + 2, z + 2), y, y + 2, m.upper);
-                self.k.fill((x, y + 3, z), (x + 2, y + 3, z + 2), low(m.trim));
-                self.k.put(x + 1, y + 1, z + 1, AIR);
-                self.k.door(x + 1, y, z, N, DOOR_STEEL);
-                self.k.soft(x + 1, y + 2, z - 1, slope(m.metal));
+                // (the stairs have one of their own: this is what the lift hangs from)
+                self.k.fill((x, y, z), (x + 2, y + 1, z + 2), m.upper);
+                self.k.fill((x, y + 2, z), (x + 2, y + 2, z + 2), low(m.trim));
+                self.k.put(x + 1, y + 1, z, VENT);
             }
             On::Tank => {
                 let c = (x as f32 + 1.0, z as f32 + 1.0);
@@ -158,7 +194,9 @@ impl Build<'_> {
                 self.k.put(x + 2, y + 1, z + 1, HEDGE);
             }
             On::Life => {
-                self.k.prop(p::CHAIR, x as f32 + 0.5, y as f32, z as f32 + 0.6, 1.0);
+                if self.hut {
+                    self.k.prop(p::CHAIR, x as f32 + 0.5, y as f32, z as f32 + 0.6, 1.0);
+                }
                 self.k.prop(p::LAUNDRY, x as f32 + 1.6, y as f32, z as f32 + 1.5, 0.0);
                 self.k.prop(p::POT_PLANT, x as f32 + 2.5, y as f32, z as f32 + 0.5, 0.0);
             }

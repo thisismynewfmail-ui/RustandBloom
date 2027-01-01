@@ -529,6 +529,22 @@ pub fn unreached(c: &Canvas) -> usize {
     props.chain(benches).filter(|p| !k.near(p.0, p.1, p.2)).count()
 }
 
+/// What nobody can get to after all has no business there: a chair is taken out again, a bench too.
+pub fn clear_lost(c: &mut Canvas) {
+    let k = Walk::of(c);
+    let away = |x: i32, y: i32, z: i32| !k.near(x, y, z);
+    let (w, d) = (c.w, c.d);
+    let benches: Vec<Cell> = (-c.below..c.h).flat_map(|y| (0..d).flat_map(move |z| (0..w).map(move |x| (x, y, z)))).filter(|p| { let s = c.get(p.0, p.1, p.2); s != KEEP && fast()[id(s) as usize].kind == Kind::Model && away(p.0, p.1, p.2) }).collect();
+    c.props.retain(|q| !matches!(props::DEFS[q.kind as usize].what, Use::Sleep(_) | Use::Sit(_)) || !away(q.pos[0].floor() as i32, q.pos[1].round() as i32, q.pos[2].floor() as i32));
+    benches.into_iter().for_each(|p| c.put(p.0, p.1, p.2, AIR));
+}
+
+/// Which those are.
+#[cfg(test)]
+pub fn lost(c: &Canvas) -> Vec<(i32, i32, i32)> {
+    tests::lost(c).1
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::arch::{builds, Cat, ARCHES, COUNT, RUIN};
@@ -537,7 +553,7 @@ mod tests {
     use super::*;
 
     /// Beds, seats and benches of a drawing that nobody could get to.
-    fn lost(c: &Canvas) -> (usize, Vec<Cell>) {
+    pub fn lost(c: &Canvas) -> (usize, Vec<Cell>) {
         let k = Walk::of(c);
         let mut v: Vec<Cell> = c.props.iter().filter(|q| matches!(props::DEFS[q.kind as usize].what, Use::Sleep(_) | Use::Sit(_))).map(|q| (q.pos[0].floor() as i32, q.pos[1].round() as i32, q.pos[2].floor() as i32)).collect();
         for y in -c.below..c.h {
