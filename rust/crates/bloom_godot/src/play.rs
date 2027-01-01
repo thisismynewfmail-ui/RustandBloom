@@ -2520,7 +2520,7 @@ impl BloomWorld {
     #[func]
     fn strip(&self, who: i64, slot: GString, to: Variant, j: i64) -> bool {
         let k = bloom_core::body::wardrobe::ALL_SLOTS.iter().copied().find(|k| format!("{k:?}") == slot.to_string());
-        k.is_some_and(|k| self.sim.as_ref().is_some_and(|s| s.stage.lock().strip(who as Id, k, (box_of(&to), j.max(0) as usize))))
+        k.is_some_and(|k| self.sim.as_ref().is_some_and(|s| s.stage.lock().strip_worn(who as Id, k, (box_of(&to), j.max(0) as usize))))
     }
     /// Put on what is in a slot, or take off what is worn.
     #[func]
