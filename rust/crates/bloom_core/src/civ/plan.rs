@@ -95,6 +95,21 @@ pub struct Plan {
     pub c: Canvas,
     pub bulk: Vec<Bulk>,
     pub storeys: i32,
+    /// the way about in it, once somebody has asked
+    guide: std::sync::OnceLock<Box<ways::Guide>>,
+}
+impl Plan {
+    pub fn new(order: Order, c: Canvas, bulk: Vec<Bulk>, storeys: i32) -> Plan {
+        Plan { order, c, bulk, storeys, guide: Default::default() }
+    }
+    /// How much room it takes up, in bytes, as near as makes no difference.
+    pub fn weight(&self) -> usize {
+        self.c.b.len() * 2 + self.c.props.len() * std::mem::size_of::<Prop>() + self.c.movers.iter().map(|m| m.b.len() * 8).sum::<usize>() + 4096 + self.guide.get().map_or(0, |g| g.weight())
+    }
+    /// How one gets about in it. (It takes a tenth of a second to work out for something enormous: `Land::raise` does that before anybody has to wait for it.)
+    pub fn guide(&self) -> &ways::Guide {
+        self.guide.get_or_init(|| Box::new(ways::Guide::of(&self.c)))
+    }
 }
 
 fn seeded(o: &Order) -> Rng {
@@ -193,7 +208,11 @@ fn bench(o: &Order, f: &Fit) -> State {
 /// Where in a building a bench could go that was not drawn for it: on the level of the door, with its back to a wall and room to stand
 /// before it, where nothing else is and nobody is shut in by it. A corner by the door, if there is one.
 pub fn room_for(o: &Order, what: u16) -> Option<Fit> {
-    let mut c = build(&Order { fit: None, form: 0, face: 0, high: 0, ..*o }).c;
+    // (nobody opens a shop in a tent, nor in what everybody comes to look at)
+    if ARCHES[o.arch as usize].own.is_some_and(|q| q.site == Site::Centre || q.site == Site::Middle) && ARCHES[o.arch as usize].staff != "" && ARCHES[o.arch as usize].cat == Cat::Home {
+        return None;
+    }
+    let mut c = build(&Order { fit: None, ..*o }).c;
     let e = c.marks.iter().find(|m| m.kind == MarkKind::Entry).map(|m| m.at)?;
     let before = ways::unreached(&c);
     // (a mat on the floor is in nobody's way, nor is the panelling along a wall)
@@ -340,7 +359,7 @@ fn raise(o: &Order) -> Plan {
         if keeps_hours(o.arch) {
             first_board(&mut c, o);
         }
-        return Plan { order: *o, c, bulk, storeys };
+        return Plan::new(*o, c, bulk, storeys);
     }
     let mut wings = masses(a, o, mass, &st, body, floors, &mut r);
     if a.feat.contains("steeple") {
@@ -387,7 +406,7 @@ fn raise(o: &Order) -> Plan {
         first_board(&mut c, o);
     }
     let bulk = bulk_of(&sh);
-    Plan { order: *o, c, bulk, storeys: n }
+    Plan::new(*o, c, bulk, n)
 }
 
 /// The cell before the front door. (Behind a porch, or up a step, that is a little further in than where one comes up to the house.)
@@ -1235,7 +1254,8 @@ mod tests {
         let (mut n, mut none) = (0, vec![]);
         for arch in 0..crate::civ::arch::COUNT as u16 {
             let home = ARCHES[arch as usize].cat == Cat::Home;
-            if !home && !keeps_hours(arch) {
+            // (the two great works have a clock over the gate, and no board)
+            if !home && !keeps_hours(arch) || crate::civ::own::great::is_great(arch) {
                 continue;
             }
             for culture in (0..9u8).filter(|c| builds(*c, arch)) {

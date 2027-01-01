@@ -21,14 +21,14 @@ pub(crate) fn of(opts: &VarDictionary) -> Genesis {
     if let Some(d) = opts.get("genesis").and_then(|v| v.try_to::<VarDictionary>().ok()) {
         words.extend(d.iter_shared().map(|(k, v)| format!("{k}={}", plain(&v))));
     }
-    for k in ["preset", "size", "shape", "peoples", "plans"].into_iter().chain(KNOBS.iter().map(|k| k.key)) {
+    for k in ["before", "preset", "size", "shape", "peoples", "plans"].into_iter().chain(KNOBS.iter().map(|k| k.key)) {
         // (these mean something else already to whoever takes pictures)
         if let Some(v) = opts.get(format!("with_{k}")).or_else(|| (!matches!(k, "pace" | "beasts" | "nests")).then(|| opts.get(k)).flatten()) {
             words.push(format!("{k}={}", plain(&v)));
         }
     }
     // (a ready-made world first, and then what is different about this one)
-    words.sort_by_key(|w| !w.starts_with("preset="));
+    words.sort_by_key(|w| !w.starts_with("preset=") && !w.starts_with("before="));
     Genesis::said(words.iter().map(String::as_str))
 }
 fn plain(v: &Variant) -> String {

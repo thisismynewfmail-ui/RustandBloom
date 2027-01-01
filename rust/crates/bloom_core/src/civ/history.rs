@@ -15,6 +15,11 @@ use serde::{Deserialize, Serialize};
 
 pub const NOW: i64 = 612;
 
+/// How a year is said. They are counted from when the first bells were hung, and some places are older than that.
+pub fn said(year: i64) -> String {
+    if year > 0 { year.to_string() } else { format!("{} before the bells", 1 - year) }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Capital,
@@ -426,6 +431,10 @@ impl History {
         if self.places.iter().any(|p| p.name == name) {
             return;
         }
+        // (nothing is younger than a few years: nobody could have anything to say of it yet)
+        if t.new && year > NOW - 7 {
+            return;
+        }
         let id = self.found(c, Kind::Hamlet, x, z, year, Some(from.id), name.clone(), map, r);
         if r.chance(0.35) {
             let who = self.person(c, r);
@@ -722,6 +731,10 @@ impl History {
             if map.h[i] <= SEA + 1.0 || map.lake[i] > 0.0 || map.h[i] > 200.0 || !far(self, x, z, 10) || map.sight_at(x * 32 + 16, z * 32 + 16, 90).is_some() {
                 continue;
             }
+            // (and not within sight of a city that nobody knows of)
+            if t.new && self.places.iter().any(|p| p.lost() && (((p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2)) as f32).sqrt() < 16.0) {
+                continue;
+            }
             let what = list[(k + got) % list.len()];
             let coast = (-2..=2).any(|a| (-2..=2).any(|b| map.h[map.ix(x + a, z + b)] <= SEA));
             let ok = match what {
@@ -873,7 +886,7 @@ mod tests {
             eprintln!("  {}: {}", e.year, e.text);
         }
         assert!(live >= 180, "{live}");
-        assert!((8000..24000).contains(&folk));
+        assert!((20_000..60_000).contains(&folk));
         assert!(h.places.iter().filter(|p| p.kind == Kind::Capital).count() == 9);
         assert!(h.places.iter().any(|p| p.kind == Kind::Ruin) && h.places.iter().filter(|p| p.kind == Kind::Works).count() >= 7);
         // two or three of the lost cities are lived in; and whoever only asks who is alive does not hear of it

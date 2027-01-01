@@ -47,6 +47,35 @@ pub fn pieces(a: P, b: P, long: f32) -> Vec<P> {
     let n = (apart(a, b) / long).round().max(1.0) as i32;
     (0..=n).map(|k| mix(a, b, k as f32 / n as f32)).collect()
 }
+/// The same through some corners, and each of them taken in a curve, as far as there is room for it: what runs on rails does not turn on its heel. If it comes back to
+/// where it began there is no corner there either: it begins in the middle of its first side.
+pub fn curved(v: &[P], r: f32, long: f32) -> Vec<P> {
+    let round = v.len() > 3 && apart(v[0], v[v.len() - 1]) < 0.5;
+    let mut w: Vec<P> = vec![];
+    if round { let half = mix(v[0], v[1], 0.5); w.push(half); w.extend(&v[1..v.len() - 1]); w.push(v[0]); w.push(half); } else { w.extend(v); }
+    let mut out: Vec<P> = vec![w[0]];
+    let mut to = |out: &mut Vec<P>, p: P, long: f32| { let a = out[out.len() - 1]; if apart(a, p) > 0.5 { out.extend(pieces(a, p, long).into_iter().skip(1)); } };
+    for k in 1..w.len() - 1 {
+        let (a, b, c) = (w[k - 1], w[k], w[k + 1]);
+        let (l0, l1) = (apart(a, b).max(0.1), apart(b, c).max(0.1));
+        let (u, n) = (((b.0 - a.0) / l0, (b.1 - a.1) / l0), ((c.0 - b.0) / l1, (c.1 - b.1) / l1));
+        let turn = (u.0 * n.1 - u.1 * n.0).atan2(u.0 * n.0 + u.1 * n.1);
+        if turn.abs() < 0.05 { to(&mut out, b, long); continue }
+        let t = (r * (turn.abs() * 0.5).tan()).min(l0.min(l1) * 0.46);
+        let (p, q) = ((b.0 - u.0 * t, b.1 - u.1 * t), (b.0 + n.0 * t, b.1 + n.1 * t));
+        to(&mut out, p, long);
+        // (a bow between the two that touches both streets)
+        let many = (r * turn.abs() / 4.0).ceil().max(2.0) as i32;
+        let r = t / (turn.abs() * 0.5).tan();
+        let side = turn.signum();
+        let mid = (p.0 - u.1 * r * side, p.1 + u.0 * r * side);
+        let from = (p.1 - mid.1).atan2(p.0 - mid.0);
+        for i in 1..many { let e = from + turn * i as f32 / many as f32; out.push((mid.0 + e.cos() * r, mid.1 + e.sin() * r)); }
+        out.push(q);
+    }
+    to(&mut out, w[w.len() - 1], long);
+    out
+}
 pub fn mix(a: P, b: P, t: f32) -> P {
     (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
 }
@@ -536,12 +565,17 @@ impl Draft<'_, '_> {
     }
     /// Something on legs along a line, so high over the ground at each place of it.
     pub fn viaduct(&mut self, p: &[P], half: f32, over: f32, sort: u8) {
+        // (where it goes as walls do it goes along the middle of a row of stones, and a train five of them wide fits on it)
+        let grid = sort == run::IRON && p.windows(2).all(|q| (q[0].0 - q[1].0).abs() < 0.6 || (q[0].1 - q[1].1).abs() < 0.6);
+        let p: Vec<P> = if grid { p.iter().map(|q| (q.0.floor() + 0.5, q.1.floor() + 0.5)).collect() } else { p.to_vec() };
+        let p = &p[..];
         // it goes up and down less than the ground does
         let y: Vec<f32> = p.iter().map(|q| self.high(*q).max(crate::world::map::SEA)).collect();
         let n = p.len();
-        // (and water goes only one way)
-        let most = y.iter().copied().fold(f32::MIN, f32::max) + over;
-        let level: Vec<f32> = (0..n).map(|k| { if sort == run::AQUEDUCT { return most } let v = &y[k.saturating_sub(5)..(k + 6).min(n)]; v.iter().copied().fold(f32::MIN, f32::max) * 0.6 + v.iter().sum::<f32>() / v.len() as f32 * 0.4 + over }).collect();
+        // (and water goes only one way; and what runs on rails likes them level, as long as nobody has to climb a tower to get on)
+        let (low, top) = y.iter().copied().fold((f32::MAX, f32::MIN), |q, h| (q.0.min(h), q.1.max(h)));
+        let most = if matches!(sort, run::IRON | run::BEAM) && top - low < 7.0 { (top + over - 1.0).round() } else { top + over };
+        let level: Vec<f32> = (0..n).map(|k| { if sort == run::AQUEDUCT || matches!(sort, run::IRON | run::BEAM) && top - low < 7.0 { return most } let v = &y[k.saturating_sub(5)..(k + 6).min(n)]; v.iter().copied().fold(f32::MIN, f32::max) * 0.6 + v.iter().sum::<f32>() / v.len() as f32 * 0.4 + over }).collect();
         for k in 0..n.saturating_sub(1) {
             self.p.t.runs.push(Run { a: [p[k].0, p[k].1], b: [p[k + 1].0, p[k + 1].1], half, y: [level[k], level[k + 1]], sort });
         }

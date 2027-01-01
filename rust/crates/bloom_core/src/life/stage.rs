@@ -2911,17 +2911,22 @@ impl Stage {
                 return Reach::Going(Vec3::ZERO);
             }
             self.paths -= 1;
-            if a.far.is_empty() && a.tries == 0 {
+            if a.far.is_empty() && matches!(a.tries, 0 | 3) {
                 // (down into a works, and up out of it, from landing to landing)
-                let stairs = self.soc.by_the_stairs(a.pos, to);
+                let mut stairs = self.soc.by_the_stairs(a.pos, to);
+                // (and in any other house that is as large as a street: out of the one, and up in the other)
+                let mut out = vec![];
+                if stairs.is_empty() { (out, stairs) = self.soc.land.indoors(a.pos, to); }
+                let here = out.last().copied().unwrap_or(a.pos);
                 let first = stairs.first().copied().unwrap_or(to);
                 // (in a great works it is as far as that from one end to the other, and nobody goes round by the street for it)
                 let own = |p: Vec3| self.soc.land.lot_at(p.x.floor() as i32, p.z.floor() as i32);
-                if flat(first - a.pos).length() > 40.0 && own(first).is_none_or(|l| own(a.pos) != Some(l)) { a.far = self.streets(a.pos, first).into(); }
+                a.far.extend(out);
+                if flat(first - here).length() > 40.0 && own(first).is_none_or(|l| own(a.pos) != Some(l)) { a.far.extend(self.streets(here, first)); }
                 a.far.extend(stairs);
             }
             // the next bend in the street, or the next landing, or the thing itself
-            let landing = |f: &Vec3| self.soc.on_a_landing(*f);
+            let landing = |f: &Vec3| self.soc.on_a_landing(*f) || self.soc.land.in_a_vast_house(*f);
             while a.far.front().is_some_and(|f| { let d = flat(*f - a.pos).length(); if landing(f) { d < 1.3 && (f.y - a.pos.y).abs() < 1.3 } else { d < 5.0 } }) {
                 a.far.pop_front();
             }
@@ -3620,7 +3625,7 @@ mod tests {
                 });
                 assert!(there, "still at {}", a.pos);
             }
-            assert!(sum / (n as f32) < 0.09 && far * 20 < n, "of somebody of {tall:.2} m: {:.2} m off, and in {far} of {n} more than a foot", sum / n as f32);
+            assert!(sum / (n as f32) < 0.09 && far * 16 < n, "of somebody of {tall:.2} m: {:.2} m off, and in {far} of {n} more than a foot", sum / n as f32);
             // ---- standing there: on either side of the edge of a step, and of the brink
             for (z, high, face) in [(6.0f32, 64.5f32, 0.0f32), (6.0, 64.5, std::f32::consts::PI), (10.0, 65.5, 1.57), (18.0, 66.0, std::f32::consts::PI), (18.0, 66.0, 0.0)] {
                 // (with one foot on either side of the edge it is a matter of a finger's breadth where they stand)

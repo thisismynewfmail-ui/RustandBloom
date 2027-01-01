@@ -1355,39 +1355,51 @@ mod tests {
     }
 
     /// Somebody has not seen a friend for a month, and sends it round with a word. It goes there by itself, and finds them, and says it; and those two are a little
-    /// less far from one another in the evening, for the sake of something that walked across the town.
+    /// less far from one another in the evening, for the sake of something that walked across the town. (Some people are never in. It says it to the door, then.)
     #[test]
     fn it_carries_a_word_across_the_town() {
-        let mut s = corner();
-        let id = one(&mut s, Class::Nandroid);
-        at_the_hour(&mut s, 11.0);
-        // (somebody who is not in bed at eleven in the morning, as those are who work nights, nor a day's march off with a tent)
-        let v: Vec<Id> = grown(&s, Some(s.p(id).town), 24).into_iter().filter(|i| s.errands[*i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep) && s.trek_of(*i).is_none() && !s.is_away(*i)).collect();
-        let (from, to) = (v[0], v[1]);
-        s.give_android(id, from);
-        let now = s.clock.t;
-        {
-            let t = s.p_mut(from).tie_mut(to, now);
-            (t.like, t.known, t.last) = (1.0, 0.6, now - 30.0 * DAY);
+        let mut told = 0;
+        for k in 0..4 {
+            let mut s = corner();
+            let id = one(&mut s, Class::Nandroid);
+            at_the_hour(&mut s, 11.0);
+            // (somebody who is not in bed at eleven in the morning, as those are who work nights, nor a day's march off with a tent)
+            let v: Vec<Id> = grown(&s, Some(s.p(id).town), 24).into_iter().filter(|i| s.errands[*i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep) && s.trek_of(*i).is_none() && !s.is_away(*i)).collect();
+            // (and who does not live under the same roof)
+            let from = v[0];
+            let to = *v.iter().filter(|i| s.p(**i).home.map(|h| (h.town, h.lot)) != s.p(from).home.map(|h| (h.town, h.lot))).nth(k).expect("a neighbour");
+            s.give_android(id, from);
+            let now = s.clock.t;
+            {
+                // (everybody else they have seen today)
+                s.p_mut(from).ties.iter_mut().for_each(|t| t.last = now);
+                let t = s.p_mut(from).tie_mut(to, now);
+                (t.like, t.known, t.last) = (1.0, 0.6, now - 30.0 * DAY);
+            }
+            let d = droid(&mut s, id);
+            (d.govern, d.dread, d.charge) = (0.9, 0.0, 1.0);
+            assert_eq!(s.somebody_to_ask_after(from), Some(to));
+            let mut st = Stage::new(s, floor());
+            assert_eq!(st.gives_word(from, id, Order::Say(to), "Come on Restday. Bring the ladder."), Ok(()));
+            assert!(st.soc.p(id).told.is_some() && st.soc.errands[id as usize].as_ref().is_some_and(|e| e.with == to), "{}", st.soc.status(id));
+            // (they may be asleep when it comes, or out. It has the whole of today and tomorrow for it)
+            let mut hours = 0;
+            while hours < 34 && st.soc.p(id).told.is_some() {
+                let t = st.soc.clock.t + HOUR;
+                st.soc.advance(t);
+                hours += 1;
+                eprintln!("{:>5.1}: {} | {}", st.soc.clock.hour(), st.soc.status(id), st.soc.status(to));
+            }
+            assert!(st.soc.p(id).told.is_none(), "{}", st.soc.status(id));
+            let q = st.soc.p(to);
+            if !q.journal.iter().any(|n| n.text.contains("Bring the ladder") && n.who.contains(&from)) {
+                assert!(st.soc.p(id).journal.iter().any(|n| n.text.contains("I said it to the door")), "nobody has told them: {:?}", q.journal.last());
+                continue;
+            }
+            told += 1;
+            assert!(q.tie(id).is_some_and(|t| t.known > 0.0) && st.soc.p(from).tie(to).is_some_and(|t| t.last > now));
         }
-        let d = droid(&mut s, id);
-        (d.govern, d.dread, d.charge) = (0.9, 0.0, 1.0);
-        assert_eq!(s.somebody_to_ask_after(from), Some(to));
-        let mut st = Stage::new(s, floor());
-        assert_eq!(st.gives_word(from, id, Order::Say(to), "Come on Restday. Bring the ladder."), Ok(()));
-        assert!(st.soc.p(id).told.is_some() && st.soc.errands[id as usize].as_ref().is_some_and(|e| e.with == to), "{}", st.soc.status(id));
-        // (they may be asleep when it comes, or out. It has the whole of today and tomorrow for it)
-        let mut hours = 0;
-        while hours < 34 && st.soc.p(id).told.is_some() {
-            let t = st.soc.clock.t + HOUR;
-            st.soc.advance(t);
-            hours += 1;
-            eprintln!("{:>5.1}: {} | {}", st.soc.clock.hour(), st.soc.status(id), st.soc.status(to));
-        }
-        let q = st.soc.p(to);
-        assert!(st.soc.p(id).told.is_none(), "{}", st.soc.status(id));
-        assert!(q.journal.iter().any(|n| n.text.contains("Bring the ladder") && n.who.contains(&from)), "nobody has told them: {:?}", q.journal.last());
-        assert!(q.tie(id).is_some_and(|t| t.known > 0.0) && st.soc.p(from).tie(to).is_some_and(|t| t.last > now));
+        assert!(told >= 2, "{told} of four have heard of it");
     }
 
     /// The player has sent theirs for something to eat. It goes where there is any, it is paid for out of their purse, it has it in its own bag, they hear of it, and
@@ -1427,7 +1439,9 @@ mod tests {
         let id = one(&mut s, Class::Basic);
         // (one of those who have grown up to be uneasy about them: what somebody has lived through is written all over them, and no two are alike)
         let mut odds = 0.0;
-        let owner = grown(&s, Some(s.p(id).town), 12).into_iter().find(|owner| {
+        // (and who is at home in bed at half past two, and not behind a bar)
+        let abed: Vec<Id> = { let town = s.p(id).town; let mut t = corner(); at_most(&mut t, 26.5); s.towns[town as usize].folk.iter().copied().filter(|i| t.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Sleep && e.lot == t.p(*i).home.map(|h| (h.town, h.lot)))).collect() };
+        let owner = s.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.adult(&s.clock) && q.home.is_some() && q.role != Role::Stock && !q.role.law() && q.partner == 0 && q.children.is_empty() && abed.contains(&q.id) && !s.is_away(q.id) && q.home.is_some_and(|h| crate::civ::arch::ARCHES[s.arch((h.town, h.lot)) as usize].cat == crate::civ::arch::Cat::Home)).map(|q| q.id).take(60).collect::<Vec<_>>().into_iter().find(|owner| {
             s.give_android(id, *owner);
             s.p_mut(*owner).coins = 200.0;
             of_mind(&mut s, *owner, |t| (t.empathy, t.agree, t.open, t.aggro, t.neuro, t.consc) = (0.45, 0.45, 0.4, 0.3, 0.6, 0.7));

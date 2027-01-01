@@ -153,7 +153,7 @@ impl Calling {
             Calling::Industry => &[FACTORY, FACTORY, FOUNDRY, WAREHOUSE, GENERATOR, TAVERN, WAREHOUSE],
             Calling::Wine => &[WINERY, WINERY, TAVERN, GLASSWORKS, INN],
             Calling::Garrison => &[BARRACKS, BARRACKS, ARMS, STABLE, SMITHY, TAVERN],
-            Calling::Pilgrims => &[MONASTERY, TEMPLE, CHAPEL, SHRINE, INN, INN, SOAPWORKS],
+            Calling::Pilgrims => &[MONASTERY, TEMPLE, CHAPEL, SHRINE, INN, INN, PAGODA, SOAPWORKS, LODGING],
             Calling::College => &[ACADEMY, LIBRARY, BOOKSHOP, BINDERY, CAFE, LODGING],
             Calling::Spa => &[BATHHOUSE, BATHHOUSE, HOTEL, INN, TEAHOUSE, RESTAURANT, PHARMACY],
             Calling::Bridge => &[INN, MARKET_HALL, STABLE, TAVERN, WATCH_HOUSE],

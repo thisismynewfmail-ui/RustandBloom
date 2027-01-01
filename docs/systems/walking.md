@@ -22,6 +22,7 @@ know of, a floor it took for the sky.
 | `Legs` | who is walking: how tall, how far they would drop or haul themselves up, which doors they have keys to |
 | `Way` | one step of the result: where, how, whether there is a door in it, and whether a leg goes `over` something |
 | `streets` | long journeys follow the streets, a bend at a time, so that no search is long |
+| `indoors` | the same inside a house that is as large as a street: out of the one by the stairs, and up in the other |
 | `go` | one step of a journey: ask for a way (a few searches a tick for everybody together), follow it, open doors, step round people, wait one's turn, and when stuck try something else, more boldly each time |
 
 A journey that fails is counted (`lost`) and the place remembered as a dead end for a few hours.
@@ -38,6 +39,11 @@ lets go. (One used to go on rising until she was out of sight.)
 **Low places.** Where there is less room than somebody is tall they go bent double (`Gait::Crouch`, down to `stoop`), and where there is less than that on hands and knees (`Gait::Crawl`, down to 0.86 m: a hole one
 block high). A hole that is a block off the ground is a way too, for whoever has arms: hands on the sill, over it and in on their belly, and down on the other side; dearer than a good many steps round. Nobody gets up in
 there, whatever comes into their head (`keeps_down`), and [the body](animation.md#what-a-body-knows-by-itself) keeps its crown under what the way has reckoned with.
+
+**Large houses.** A search tries every square there is, and somebody with a desk on the twentieth floor would try nineteen floors first and give up in the street. So whoever goes there knows the house: when the plan of
+a building is drawn that is large enough for it (`Lot::vast`), it is walked through once from the street, by the same rules, and each square remembers the one before it (`Guide` in `civ/ways.rs`). From that comes a
+handful of places to go by, one to every bend and every landing (`Land::indoors`), and between two of those the search is short again. On hands and knees only where there is no other way. A [scrap works](scrap-works.md) and
+a [nest](nests.md) have landings of their own (`by_the_stairs`).
 
 Whatever one walks towards, the feet go to the floor below it (`foot`): a jar is on a shelf, a voice comes from head
 height, a face is remembered at the height of a face.
@@ -63,6 +69,7 @@ height, a face is remembered at the height of a face.
   the map of where they are standing. (`embody` once put visitors on the roof for that reason.)
 * make up a height. `Land::level` is how high one stands at a spot, `Land::street_by` the nearest dry street, and
   `open_country` a place in the fields that is neither water nor somebody's plot. (Traders once came home into the ground.)
+* make a search longer to find a way in a large building. Draw the stairs so that `one_finds_the_way_about_a_large_house` finds them.
 * make a search longer to find a way that is not there. Ask `lost` (below) why it is not.
 * give `step` a rule the body does not obey, or the body one that `step` does not know.
 

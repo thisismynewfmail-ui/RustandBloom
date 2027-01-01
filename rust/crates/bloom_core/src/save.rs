@@ -753,6 +753,7 @@ impl Keeper {
         soc.done = b.done.into_iter().collect();
         if b.fleet.stocked {
             soc.fleet = crate::life::drive::Fleet::restore(b.fleet);
+            soc.fleet.all_roads(&soc.land);
         } else {
             // a world from before anybody owned a cart
             soc.fleet.stock(&soc.land, &mut soc.people, &soc.clock);

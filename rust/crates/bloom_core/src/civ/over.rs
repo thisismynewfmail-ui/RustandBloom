@@ -30,6 +30,16 @@ impl<'t> Patch<'t> {
         let ponds = (0..=8).any(|a| (0..=8).any(|b| t.tile_at(cx * CS + a * 4 - 1, cz * CS + b * 4 - 1) == POND));
         Patch { t, runs, ponds }
     }
+    /// Is this where something has to get through that goes over the street, or where somebody waits for it? Whoever looks after the line cuts back what grows there.
+    pub fn cleared(&self, x: i32, y: i32, z: i32) -> bool {
+        let p = (x as f32 + 0.5, z as f32 + 0.5);
+        self.runs.iter().any(|(_, r)| {
+            let wide = match r.sort { run::IRON | run::BEAM | run::ARCHES => r.half + 0.8, run::STOP => r.half + 4.2, _ => return false };
+            let (u, _, d) = off(p, r);
+            let deck = r.y[0] + (r.y[1] - r.y[0]) * (u / (r.b[0] - r.a[0]).hypot(r.b[1] - r.a[1]).max(0.01)).clamp(0.0, 1.0);
+            d <= wide && (deck - 3.0..deck + 7.5).contains(&(y as f32))
+        })
+    }
     /// The cut a place lies in, if it lies in one: how far it is from the middle of that.
     pub fn cut(&self, x: i32, z: i32) -> Option<(f32, &'t Run)> {
         let p = (x as f32 + 0.5, z as f32 + 0.5);
@@ -130,8 +140,8 @@ pub(super) fn stamp(p: &Patch, col: &mut Column) {
     let c = p.t.culture;
     for (k, r) in &p.runs {
         match r.sort {
-            run::IRON => iron(c, r, col),
-            run::BEAM => beam(r, *k, col),
+            run::IRON => iron(p, *k, r, col),
+            run::BEAM => beam(p, *k, r, col),
             run::ARCHES => {
                 arches(c, r, col, false, false);
                 let lone = |k: Option<usize>| k.and_then(|k| p.t.runs.iter().nth(k)).is_none_or(|n| n.sort != run::ARCHES);
@@ -159,19 +169,28 @@ pub(super) fn stamp(p: &Patch, col: &mut Column) {
 
 // ------------------------------------------------------------ on legs
 
+/// Is this stretch of a line the nearest to a place, of all that there are of it? (Where one meets the next each draws its own half of the corner, and none puts a railing
+/// across the way of the other.)
+fn nearest(p: &Patch, k: usize, r: &Run, q: &At) -> bool {
+    let at = (q.wx as f32 + 0.5, q.wz as f32 + 0.5);
+    p.runs.iter().filter(|(n, o)| *n != k && o.sort == r.sort).all(|(n, o)| { let d = off(at, o).2; d > q.d + 1e-3 || d > q.d - 1e-3 && *n > k })
+}
+
 /// Rails on iron, two storeys up. The street under it never quite sees the sky, and everybody who lives beside it stops talking four times an hour.
-fn iron(c: u8, r: &Run, col: &mut Column) {
+fn iron(p: &Patch, k: usize, r: &Run, col: &mut Column) {
+    let c = p.t.culture;
     let (bone, skin) = if c == DEEP { (RUST_HEAVY, RUST_PLATE) } else { (STEEL_DARK, RIVETED) };
     beside(col, r, 3.0, 3.0, r.half + 0.6, |col, x, z, q| {
-        if q.d > r.half + 0.5 { return }
+        if q.d > r.half + 0.5 || !nearest(p, k, r, &q) { return }
         let y = q.y.round() as i32;
-        let a = q.v.abs();
+        let a = q.d;
         let edge = a > r.half - 0.5;
-        let here = (0.0..1.0).contains(&q.u);
+        // (in a curve, where the stretches are short, not every one of them has columns)
+        let here = (0.0..1.0).contains(&q.u) && (q.len > 6.0 || k % 3 == 0);
         if edge {
             col.set(x, y, z, skin);
             col.set(x, y - 1, z, bone);
-            col.set(x, y + 1, z, st(RAILING_BLACK, shape::PANE));
+            if q.upright() { col.set(x, y + 1, z, st(RAILING_BLACK, shape::PANE)); }
         } else {
             col.set(x, y, z, if q.step().rem_euclid(2) == 0 { if c == DEEP { SPRUCE } else { GREY_WOOD } } else { GRATE });
             if here { col.set(x, y - 1, z, bone); }
@@ -193,11 +212,11 @@ fn iron(c: u8, r: &Run, col: &mut Column) {
 }
 
 /// Two beams on one leg, so smooth that nothing that goes along them makes a sound.
-fn beam(r: &Run, k: usize, col: &mut Column) {
+fn beam(p: &Patch, k: usize, r: &Run, col: &mut Column) {
     beside(col, r, 2.0, 2.0, r.half + 0.8, |col, x, z, q| {
         let y = q.y.round() as i32;
         let a = q.v.abs();
-        if q.d <= r.half + 0.5 && (1.0..2.1).contains(&a) {
+        if (1.0..2.1).contains(&q.d) && nearest(p, k, r, &q) {
             col.set(x, y, z, CONCRETE_WHITE);
             col.set(x, y - 1, z, if q.step().rem_euclid(9) == 0 { LED_BLUE } else { CONCRETE });
         }
@@ -282,13 +301,14 @@ fn ramp(c: u8, r: &Run, col: &mut Column) {
 fn stop(c: u8, r: &Run, col: &mut Column, hung: bool) {
     let y = r.y[0].round() as i32;
     let (bone, floor, roof, light) = if c == KURO || hung { (STEEL, TERRAZZO, GLASS_BLUE, LED_WHITE) } else if c == DEEP { (RUST_HEAVY, GREY_WOOD, CORRUGATED_RUST, LANTERN) } else { (STEEL_DARK, GREY_WOOD, ROOF_PATINA, LAMP_TUBE) };
-    // (the edge of it is so far from the middle of the line)
-    let (near, far) = (r.half + 0.5, r.half + 3.6);
+    // (the edge of it is so far from the middle of the line: as far as a train goes to the side)
+    let (near, far) = (if hung { r.half + 0.4 } else { 1.6 }, r.half + 3.6);
     beside(col, r, 15.0, 0.0, far + 0.5, |col, x, z, q| {
         let a = q.v.abs();
         if a < near { return }
         let on = q.u >= 0.0 && q.u <= q.len;
         let edge = a > far - 0.5;
+        if on && !hung && a < r.half + 0.5 { col.set(x, y + 1, z, TACTILE); for s in 2..=5 { col.set(x, y + s, z, AIR); } return }
         let post = edge && q.step().rem_euclid(6) == 0;
         if on {
             col.set(x, y + 1, z, if a < near + 1.0 { TACTILE } else { floor });

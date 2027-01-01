@@ -1503,10 +1503,11 @@ pub mod tests {
         assert!(st.get(id).is_some_and(|a| a.lay.is_some() && a.put && a.lie.is_some()), "a head by itself lies there");
         id
     }
-    /// Somebody grown, who was born, standing there.
+    /// Somebody grown, who was born, standing there; and not one of those, nor anybody who lives with them.
     pub fn somebody(st: &mut Stage, at: Vec3, not: &[Id]) -> Id {
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| !not.contains(i) && { let q = st.soc.p(*i); q.alive() && !q.made() && q.role != Role::Stock && !q.role.law() && q.home.is_some() && q.body.gait() > 0.8 && q.body.arms().iter().all(|a| *a > 0.8) }).expect("somebody");
+        let roof = |i: Id| st.soc.p(i).home.map(|h| (h.town, h.lot));
+        let id = (20..9000).find(|i| not.iter().all(|n| n != i && roof(*n) != roof(*i)) && { let q = st.soc.p(*i); q.alive() && !q.made() && q.adult(&c) && q.role != Role::Stock && !q.role.law() && q.home.is_some() && q.body.gait() > 0.8 && q.body.arms().iter().all(|a| *a > 0.8) }).expect("somebody");
         st.put_here(id, at);
         id
     }

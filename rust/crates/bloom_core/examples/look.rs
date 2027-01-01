@@ -12,7 +12,7 @@
 //! `furniture=chair,head_rack` stands pieces of furniture on a bare floor instead of buildings (`across=12` metres to a row).
 //! `town=5,2` shows the first building named as it stands in a town of the second people of world 5, with what is round it.
 //! `place=5,2,capital` shows a whole place of the second people of world 5 and no single building: `off=120,-40` so far from the middle of it, `wide=100` so far to each
-//! side (`bare=1` without the furniture, for a view of all of it), `see=10` at the first thing of that sort in its plan (`town::run`), the next with `nth=1`; `call=Garrison` as if it lived by that, `with=grafts:3;dense:1.8` in a world with its dials turned.
+//! side (`bare=1` without the furniture, for a view of all of it), `see=10` at the first thing of that sort in its plan (`town::run`), `lot=gatehouse` at the first of that kind of building, the next with `nth=1`; `call=Garrison` as if it lived by that, `with=grafts:3;dense:1.8` in a world with its dials turned.
 //! `heads=0.8` puts somebody into so many of the places furniture has for a head (`world::berths`), `bodies=0.6` somebody
 //! on so many of the plinths and posts, and `parts=1` something on every peg.
 use bloom_core::civ::{arch::*, canvas::KEEP, guild, plan};
@@ -535,6 +535,11 @@ fn main() {
         if let Some(k) = opt("tile").and_then(|k| k.parse::<u8>().ok()) {
             let v: Vec<usize> = (0..t.tile.len()).filter(|i| t.tile.at(*i) == k).collect();
             if let Some(i) = v.get((v.len() as f32 * num("part", 0.5)) as usize) { c = (t.x0 + *i as i32 % t.n + off[0], t.z0 + *i as i32 / t.n + off[1]); }
+        }
+        if let Some(a) = opt("lot").and_then(|n| find(&n.replace('_', " "))) {
+            let v: Vec<_> = t.lots.iter().filter(|l| l.order.arch == a).collect();
+            eprintln!("{} of those", v.len());
+            if let Some(l) = v.get(num("nth", 0.0) as usize) { let (w, d) = l.stand.span(); c = (l.stand.x + w / 2 + off[0], l.stand.z + d / 2 + off[1]); eprintln!("looks {}", ["north", "east", "south", "west"][l.stand.rot as usize % 4]); }
         }
         let y = s.land.level(c.0 as f32, c.1 as f32) as i32;
         eprintln!("{}: {} lots, {} runs, at {:?}, ground {y}", s.land.history.places[s.lot.0].name, t.lots.len(), t.runs.len(), (c.0 - t.x0 - t.n / 2, c.1 - t.z0 - t.n / 2));

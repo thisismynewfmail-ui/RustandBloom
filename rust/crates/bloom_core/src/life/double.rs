@@ -3139,15 +3139,17 @@ mod tests {
     fn twin(s: &Society, id: Id) -> &Twin {
         droid(s, id).twin().expect("there are two of it")
     }
-    /// People of that town, grown up, with a door of their own.
+    /// People of that town, grown up, with a door of their own, or a flat over the shop.
     fn folk(s: &Society, town: u16) -> Vec<Id> {
         let c = s.clock;
-        s.towns[town as usize].folk.iter().copied().filter(|i| *i > 20 && { let q = s.p(*i); !q.made() && q.role != Role::Stock && q.home.is_some_and(|h| h.town == town && ARCHES[s.arch((h.town, h.lot)) as usize].cat == Cat::Home) }).collect()
+        s.towns[town as usize].folk.iter().copied().filter(|i| *i > 20 && { let q = s.p(*i); !q.made() && q.adult(&c) && q.role != Role::Stock && q.home.is_some_and(|h| h.town == town && matches!(ARCHES[s.arch((h.town, h.lot)) as usize].cat, Cat::Home | Cat::Shop | Cat::Table | Cat::Craft)) }).collect()
     }
     /// Somebody who was made, has been about a house for nine years, and has a few things to remember: whose it is, somebody who was good to it, and somebody who was not.
     fn her(s: &mut Society, w: Place, c: Class) -> (Id, [Id; 3]) {
         let v = folk(s, w.0);
-        let own: Vec<Id> = v.iter().copied().filter(|i| s.androids_of(*i).is_empty()).take(3).collect();
+        // (those who have none of their own first; where nearly everybody has, one of the others)
+        let mut own: Vec<Id> = v.iter().copied().filter(|i| s.androids_of(*i).is_empty()).take(3).collect();
+        for i in &v { if own.len() < 3 && !own.contains(i) { own.push(*i); } }
         let [owner, kind, cruel] = [own[0], own[1], own[2]];
         let at = s.entry(w);
         let culture = s.land.towns[w.0 as usize].culture;

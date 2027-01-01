@@ -120,8 +120,9 @@ fn elevated(d: &mut Draft) {
     let (px, pz, ax, az) = (sx + w1.wide(), sz + w1.wide(), 112.0, 138.0);
     let _ = rad;
     // ---- over the street: once round the middle of town, and from there out to the edge of it
-    let corner = |a: f32, b: f32| (m.0 + a, m.1 + b);
-    let row = |v: &[P]| -> Vec<P> { let mut line = vec![]; for q in v.windows(2) { let n = (apart(q[0], q[1]) / 10.0).ceil() as i32; for k in 0..n { line.push(mix(q[0], q[1], k as f32 / n as f32)); } } line.push(v[v.len() - 1]); line };
+    // (along the middle of a row of stones: a train three of them wide runs on it)
+    let corner = |a: f32, b: f32| ((m.0 + a).floor() + 0.5, (m.1 + b).floor() + 0.5);
+    let row = |v: &[P]| curved(v, 16.0, 10.0);
     let at = |k: i32, px: f32, step: f32| if k >= 0 { px + step * k as f32 } else { -px - step * (-k - 1) as f32 };
     let mut rounds = vec![];
     for (w, e, n, s) in [(-2, 1, -1, 1), (-1, 2, -1, 1), (-2, 1, -2, 0), (-1, 2, -2, 0), (-3, 2, -2, 1), (-2, 2, -2, 1), (-3, 1, -2, 2), (-3, 3, -3, 2), (1, 3, -2, 1), (-4, -1, -2, 1), (-4, 3, -3, 3)] {
@@ -130,7 +131,7 @@ fn elevated(d: &mut Draft) {
     }
     d.over_the_street(rounds, 2.2, 8.0, run::IRON);
     let mut outward = vec![];
-    for k in [1, -2, 2, -3, 3, -4] { let x = m.0 + at(k, px, ax); for s in [1.0f32, -1.0] { let mut t = az; while d.inside(x as i32, (m.1 + (t + 10.0) * s) as i32) && !d.is_wet((x, m.1 + (t + 10.0) * s)) { t += 10.0; } if t > az * 2.0 { outward.push(row(&[(x, m.1 + pz * s + 4.0), (x, m.1 + t * s)])); } } }
+    for k in [1, -2, 2, -3, 3, -4] { let x = m.0 + at(k, px, ax); for s in [1.0f32, -1.0] { let mut t = az; while d.inside(x as i32, (m.1 + (t + 10.0) * s) as i32) && !d.is_wet((x, m.1 + (t + 10.0) * s)) { t += 10.0; } if t > az * 2.0 { outward.push(row(&[corner(x - m.0, pz * s + 4.0), corner(x - m.0, t * s)])); } } }
     d.over_the_street(outward, 2.2, 8.0, run::IRON);
 }
 

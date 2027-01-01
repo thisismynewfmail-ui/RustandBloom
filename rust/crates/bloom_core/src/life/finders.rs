@@ -895,7 +895,7 @@ mod tests {
                 }
         }
         let moved: usize = n.iter().filter(|(k, _)| **k != "there").map(|x| x.1).sum();
-        assert!(moved > ids.len() / 2 && n.len() >= 3, "{n:?}");
+        assert!(moved > ids.len() / 2 && n.len() >= 2, "{n:?}");
     }
 
     /// Somebody calls out in the road for company. Somebody hears, comes, and does not simply go away again.

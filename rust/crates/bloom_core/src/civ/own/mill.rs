@@ -6,6 +6,7 @@
 //! * `mill/numbers.rs`: how large everything is and what stands where, in both houses;
 //! * `mill/rails.rs`: the rail with the frames; `mill/course.rs`: every way through the building, and [`layout`], which everybody asks who wants to know where anything is;
 //! * here: the building itself, from the bottom up; `mill/street.rs`: what one sees of it from outside, and the rooms people are let into; `mill/inside.rs`: what stands in it and is no machine;
+//! * `mill/clad.rs`: what the town has put over the outside of it;
 //! * `mill/cut.rs`: the holes for everything that goes through a wall or a floor, and what the ways hang from; `mill/lamps.rs`: every light there is, and why it is there; `mill/decay.rs`: what has
 //!   become of all this since; `mill/growth.rs`: where something has grown through it.
 //!
@@ -21,6 +22,7 @@ use crate::world::block::*;
 use bloom_mill::flow::Kind;
 use glam::{IVec3, Vec3};
 
+mod clad;
 pub mod course;
 pub mod cut;
 pub mod decay;
@@ -511,6 +513,7 @@ pub fn draw(k: &mut Work, h: &House) {
     rails(k, h, &q, l);
     decay::age(k, h, q.seed);
     lamps::hang(k, h);
+    clad::clad(k, h);
 }
 /// The same before anything has been cut through it: for whoever lays the ways.
 pub fn bare(k: &mut Work, h: &House, l: &Layout) {

@@ -963,6 +963,8 @@ mod tests {
                 let all = (0..t.tile.len()).filter(|i| t.tile.at(*i) == ROAD).count();
                 let (mut seen, mut open) = (rustc_hash::FxHashSet::default(), vec![(p.x, p.z)]);
                 (-24..=24).for_each(|k| open.extend([(p.x + k, p.z - 24 + k.abs() % 9), (p.x + k, p.z), (p.x, p.z + k)]));
+                // (where there is a green in the middle, or a fort, from the street round it)
+                if t.laid() { open.extend((0..t.n * t.n).filter(|i| t.tile.at(*i as usize) == ROAD).map(|i| (t.x0 + i % t.n, t.z0 + i / t.n)).min_by_key(|q| (q.0 - p.x).pow(2) + (q.1 - p.z).pow(2))); }
                 let mut n = 0;
                 while let Some(q) = open.pop() {
                     if !matches!(t.tile_at(q.0, q.1), ROAD | WALK | PLAZA_T) || !seen.insert(q) {

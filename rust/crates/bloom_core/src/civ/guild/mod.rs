@@ -129,6 +129,30 @@ pub fn gene_of(o: &Order) -> Gene {
     Gene(o.form | 1)
 }
 
+/// What a wall looks like to somebody who is too far away to tell one stone from the next: all that one sees of it, over the shops and under the eaves, mixed together. (A tower is hung with
+/// blue, and two thirds of it are windows with nobody behind them yet.)
+fn from_afar(c: &Canvas, b: &super::plan::Bulk) -> Option<crate::color::Rgb> {
+    let ([x0, _, z0], [x1, top, z1]) = (b.lo, b.hi.map(|v| v - 1));
+    let low = b.lo[1].max(1) + if top > 7 { 4 } else { 0 };
+    let (mut sum, mut n) = ([0.0f32; 3], 0.0f32);
+    for y in (low..top).step_by(((top - low) / 22).max(1) as usize) {
+        for side in 0..4 {
+            let (from, to) = if side < 2 { (x0, x1) } else { (z0, z1) };
+            for u in (from..=to).step_by(((to - from) / 26).max(1) as usize) {
+                let seen = (-1..3).find_map(|d| { let (x, z) = match side { 0 => (u, z0 + d), 1 => (u, z1 - d), 2 => (x0 + d, u), _ => (x1 - d, u) }; let s = c.get(x, y, z); (s != KEEP && s != AIR && !matches!(fast()[id(s) as usize].kind, Kind::Plant)).then_some(s) });
+                let Some(s) = seen else { continue };
+                let q = &fast()[id(s) as usize];
+                let m = crate::world::tex::mean(q.layers[1]);
+                // (behind glass it is dark by day)
+                let k = if matches!(q.kind, Kind::Glass) { 0.55 } else { 1.0 };
+                for (a, v) in sum.iter_mut().zip([m.0, m.1, m.2]) { *a += v as f32 * k; }
+                n += 1.0;
+            }
+        }
+    }
+    (n > 12.0).then(|| { let v = sum.map(|a| (a / n).clamp(0.0, 255.0) as u8); crate::color::Rgb(v[0], v[1], v[2]) })
+}
+
 /// Is this one of those that are drawn here?
 pub fn draws(o: &Order) -> bool {
     let a = &ARCHES[o.arch as usize];
@@ -331,6 +355,12 @@ impl Build<'_> {
         let ground = wide.map_or(self.a.ground, |w| w.0);
         let upper = if let Some((_, u)) = wide.filter(|w| !w.1.is_empty()) { u } else if !self.a.upper.is_empty() || self.sh.storeys() < 2 { self.a.upper } else if self.a.cat == Cat::Home { "split:bedroom/5,study/3,bath/2" } else if matches!(self.a.cat, Cat::Shop | Cat::Table | Cat::Craft) { "split:living/4,kitchen/3,bedroom/4,bath/2" } else { "one:store" };
         if self.sh.grand { rooms::grand::furnish(&mut self.k.c, &self.sh, self.a.cat == Cat::Home, self.k.r) } else if self.a.cat == Cat::Home { rooms::furnish_home(&mut self.k.c, &self.sh, ground, upper, self.k.r) } else { rooms::furnish(&mut self.k.c, &self.sh, ground, upper, self.k.r) }
+        // (a town has so many weapons and no more: what hangs in a house with seventy guard posts hangs in ten of them)
+        let racks = self.k.c.props.iter().filter(|q| q.kind == crate::world::props::p::WEAPON_RACK).count();
+        if racks > 10 {
+            let (mut k, every) = (0, racks as f32 / 10.0);
+            self.k.c.props.retain(|q| { if q.kind != crate::world::props::p::WEAPON_RACK { return true } k += 1; (k as f32 / every) as i32 != ((k - 1) as f32 / every) as i32 });
+        }
         self.trade_yard();
         self.ground();
         self.somewhere_to_work();
@@ -345,8 +375,9 @@ impl Build<'_> {
         let m = self.m;
         (self.sh.st.wall, self.sh.st.upper, self.sh.st.roof, self.sh.st.gable) = (m.wall, m.upper, m.roof, m.gable);
         let mut bulk = bulk_of(&self.sh);
+        for b in bulk.iter_mut().filter(|b| b.windows) { if let Some(v) = from_afar(&c, b) { b.wall = v; } }
         bulk.extend(self.k.bulk);
-        Plan { order: o, c, bulk, storeys: self.sh.storeys() }
+        Plan::new(o, c, bulk, self.sh.storeys())
     }
     /// Whoever works here has something to work at, if the rooms have come out without it: in whichever of them there is a wall for it,
     /// with a window in it or without.

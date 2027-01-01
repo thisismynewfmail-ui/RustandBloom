@@ -722,8 +722,26 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     // best homes are settled first so the rich have somewhere to be rich in
     // (and strangers do not leave half their own street empty)
     hs.sort_by_key(|h| (h.bunk, t.lots[h.lot as usize].order.culture == s.culture, hash(seed, &[ti as i64, h.lot as i64, h.beds[0].0 as i64])));
+    if t.laid() {
+        // (a large town has more houses than people by now, and nobody takes one at the far end of it while there is one by the market: the middle is full, and
+        // the further out one goes the more often there is nobody at home)
+        let mid = ((t.x0 + t.n / 2) as f32, (t.z0 + t.n / 2) as f32);
+        let far = |h: &Home| { let l = &t.lots[h.lot as usize].stand; let own = crate::rng::hash01(seed, &[ti as i64, h.lot as i64, 0xFA2]); ((l.x as f32 - mid.0).hypot(l.z as f32 - mid.1) / t.radius.max(1.0) + 0.10) * (0.45 + 1.1 * own) };
+        hs.sort_by(|a, b| a.bunk.cmp(&b.bunk).then(far(a).total_cmp(&far(b))));
+        let mut room = 0;
+        let taken = hs.iter().take_while(|h| { let more = !h.bunk && room < target * 12 / 10; room += (h.room as usize).min(4); more }).count();
+        hs[..taken].sort_by_key(|h| (t.lots[h.lot as usize].order.culture == s.culture, hash(seed, &[ti as i64, h.lot as i64, h.beds[0].0 as i64])));
+        // and those who have no hearth of their own, before anybody else: the soldiers in a fort, whoever lives in a tent, monks, servants
+        use crate::civ::terms::Calling;
+        let share = match s.calling { Calling::Garrison => 0.50, Calling::Camp => 0.92, Calling::Pilgrims | Calling::College => 0.16, _ => 0.07 };
+        let mut left = (target as f32 * share) as i32;
+        let (mut first, mut rest) = (vec![], vec![]);
+        for h in hs { if h.bunk && left > 0 { left -= (h.room as i32).min(18); first.push(h); } else { rest.push(h); } }
+        first.extend(rest);
+        hs = first;
+    }
     let family_homes = hs.iter().filter(|h| !h.bunk).count();
-    let elders = (family_homes as f32 * 0.24).ceil() as usize;
+    let elders = (if t.laid() { family_homes.min(target / 3) } else { family_homes } as f32 * 0.24).ceil() as usize;
     // grown children who have not yet found a household
     let mut grown: Vec<Person> = vec![];
     let mut parents: Vec<(usize, usize)> = vec![];
@@ -754,6 +772,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         v.truncate(n);
         v
     };
+    let mut fams = 0;
     for (hi, h) in hs.iter().enumerate() {
         if d.p.len() >= target {
             break;
@@ -778,7 +797,8 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             }
             continue;
         }
-        let elder = hi < elders;
+        let elder = (if t.laid() { fams } else { hi }) < elders;
+        fams += 1;
         let c = near(&mut r, of);
         // the couple, or whoever keeps the house
         let mut heads: Vec<usize> = vec![];
@@ -1113,7 +1133,10 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
     // each step fills the place whose trade is furthest behind its due
     let home: Vec<u8> = t.lots.iter().map(|l| l.order.culture).collect();
     let mut filled: FxHashMap<Role, f32> = FxHashMap::default();
-    while !free.is_empty() && !open.is_empty() {
+    // (where a town has been laid out there is more to do than there are people; and all the same there are always some who have nothing: they are between two things, or
+    // nobody would have them, and it is they who go and see when somebody wants a wall built, or an oven carried into an empty house)
+    let idle = if t.laid() { ((free.len() as f32 * 0.07).round() as usize).max((free.len() > 12) as usize) } else { 0 };
+    while free.len() > idle && !open.is_empty() {
         let due = |o: &Opening| (filled.get(&o.role).copied().unwrap_or(0.0) + 0.5) / share(o.role) + o.rank as f32 * 0.4 - o.pull;
         let Some(k) = (0..open.len()).min_by(|a, b| due(&open[*a]).total_cmp(&due(&open[*b])).then(a.cmp(b))) else { break };
         let o = open.swap_remove(k);
@@ -1542,7 +1565,7 @@ mod tests {
 
     #[test]
     fn a_world_full_of_people() {
-        let m = Arc::new(Map::generate(5));
+        let m = Arc::new(Map::to_try(5));
         let h = History::write(&m);
         let land = Land::settle(m, h, &|_, _| {});
         let clock = Clock::new(crate::civ::history::NOW, 4);

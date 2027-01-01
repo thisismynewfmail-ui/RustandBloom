@@ -1548,11 +1548,85 @@ mod tests {
         assert!((h.dist - 4.5).abs() < 0.01 && h.normal.x < -0.5);
     }
 
+    /// On flat ground, by itself: the building, its lot, and somewhere in the street before its door.
+    fn stood_by_itself(a: u16, c: u8) -> (Store, crate::civ::town::Lot, crate::civ::place::Placed, Vec3) {
+        use crate::civ::{arch, canvas::Stand, place::Placed, plan, town};
+        const G: i32 = 80;
+        let d = &arch::ARCHES[a as usize];
+        let o = plan::Order { arch: a, culture: c, tier: (d.tier.0 + d.tier.1) / 2, seed: 40 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 };
+        let p = plan::build(&o);
+        let stand = Stand { x: 40, y: G, z: 40, rot: 0, w: p.c.w, d: p.c.d };
+        let lot = town::inspect(&o, stand);
+        let st = Store::default();
+        let (nx, nz) = ((40 + p.c.w) / 32 + 1, (40 + p.c.d) / 32 + 1);
+        let placed = Placed { stand, plan: Arc::new(p) };
+        for (cx, cz) in (0..=nx).flat_map(|x| (0..=nz).map(move |z| (x, z))) {
+            let mut col = Column::empty(cx, cz);
+            for i in 0..1024 {
+                for y in 0..=G {
+                    col.set(i & 31, y, i >> 5, if y == G { GRASS } else { DIRT });
+                }
+            }
+            placed.stamp(&mut col);
+            st.insert(col);
+        }
+        let out = Vec3::new(lot.entry[0] as f32 + 0.5, G as f32 + 1.0, 37.5);
+        (st, lot, placed, out)
+    }
+
+    /// Nobody finds a desk on the twentieth floor by trying every square of nineteen. Whoever goes by what is known of the house gets there with as much patience as anybody has
+    /// in the street, and out again.
+    #[test]
+    fn one_finds_the_way_about_a_large_house() {
+        use crate::civ::{arch, town};
+        let jobs: Vec<(u16, u8)> = (0..arch::COUNT as u16).filter(|a| { let q = &arch::ARCHES[*a as usize]; q.cat != arch::Cat::Husk && q.w.0 as i32 * q.d.0 as i32 > 700 && !crate::civ::own::great::is_great(*a) }).filter_map(|a| (0..9u8).find(|c| arch::builds(*c, a)).map(|c| (a, c))).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let sum = parking_lot::Mutex::new((0, 0, 0, vec![]));
+        std::thread::scope(|sc| {
+            for _ in 0..4 {
+                sc.spawn(|| loop {
+                    let Some((a, c)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).copied() else { return };
+                    let (st, lot, placed, out) = stood_by_itself(a, c);
+                    if !lot.vast() { continue }
+                    let g = placed.plan.guide();
+                    let mut sp = Space::default();
+                    let legs = Legs { key: true, drop: 1.2, ..Default::default() };
+                    let spots: Vec<_> = lot.spots.iter().filter(|q| !matches!(q.what, town::SpotKind::Seat) && !matches!(q.room, "cell" | "cells")).collect();
+                    let (mut n, mut ok, mut why) = (0, 0, String::new());
+                    for q in spots.iter().step_by((spots.len() / 24).max(1)) {
+                        n += 1;
+                        let to = Vec3::from(q.at);
+                        let inside = |p: Vec3| [p.x - 40.0, p.y - 80.0, p.z - 40.0];
+                        let world = |p: [f32; 3]| Vec3::new(p[0] + 40.0, p[1] + 80.0, p[2] + 40.0);
+                        let Some(way) = g.way(None, Some(inside(to))) else { why = format!("no way is known to {} at {:?}", q.room, inside(to)); continue };
+                        let mut at = out;
+                        let mut good = true;
+                        for (p, near, most) in way.iter().map(|p| (world(*p), 0.9, 4500)).chain([(to, 1.7, 9000)]) {
+                            let (w, there) = sp.path(&st, at, p, near, &legs, most);
+                            if !there { good = false; why = format!("{} at {:?}: from {:?} to {:?}, one of {}", q.room, inside(to), inside(at), inside(p), way.len()); break }
+                            at = w.last().map_or(at, |w| w.at);
+                        }
+                        // and home again
+                        let back = g.way(Some(inside(to)), None).map_or(0, |v| v.len());
+                        ok += (good && (back + 2 >= way.len())) as i32;
+                    }
+                    let mut s = sum.lock();
+                    s.0 += 1;
+                    s.1 += n;
+                    s.2 += ok;
+                    if ok < n { s.3.push(format!("{} {ok} of {n}: {why}", arch::ARCHES[a as usize].name)); }
+                });
+            }
+        });
+        let (houses, n, ok, bad) = sum.into_inner();
+        eprintln!("{houses} large houses; {ok} of {n} found; trouble in {bad:#?}");
+        assert!(houses > 30 && ok as f32 > n as f32 * 0.985, "{ok} of {n}: {bad:#?}");
+    }
+
     /// Every kind of building, stood on flat ground and walked through from the street.
     #[test]
     fn people_can_reach_their_beds_and_benches() {
-        use crate::civ::{arch, canvas::Stand, place::Placed, plan, town};
-        const G: i32 = 80;
+        use crate::civ::{arch, town};
         let jobs: Vec<(u16, u8)> = (0..arch::COUNT as u16).filter(|a| arch::ARCHES[*a as usize].cat != arch::Cat::Husk && *a != arch::RUIN).filter_map(|a| (0..9u8).map(|c| ((c as u16 + a) % 9) as u8).find(|c| arch::builds(*c, a)).map(|c| (a, c))).collect();
         let next = std::sync::atomic::AtomicUsize::new(0);
         let sum = parking_lot::Mutex::new((0, 0, vec![]));
@@ -1561,26 +1635,9 @@ mod tests {
                 sc.spawn(|| loop {
                     let Some((a, c)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).copied() else { return };
                     let d = &arch::ARCHES[a as usize];
-                    let o = plan::Order { arch: a, culture: c, tier: (d.tier.0 + d.tier.1) / 2, seed: 40 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None, form: 0, face: 0, high: 0 };
-                    let p = plan::build(&o);
-                    let stand = Stand { x: 40, y: G, z: 40, rot: 0, w: p.c.w, d: p.c.d };
-                    let lot = town::inspect(&o, stand);
-                    let st = Store::default();
-                    let (nx, nz) = ((40 + p.c.w) / 32 + 1, (40 + p.c.d) / 32 + 1);
-                    let placed = Placed { stand, plan: Arc::new(p) };
-                    for (cx, cz) in (0..=nx).flat_map(|x| (0..=nz).map(move |z| (x, z))) {
-                        let mut col = Column::empty(cx, cz);
-                        for i in 0..1024 {
-                            for y in 0..=G {
-                                col.set(i & 31, y, i >> 5, if y == G { GRASS } else { DIRT });
-                            }
-                        }
-                        placed.stamp(&mut col);
-                        st.insert(col);
-                    }
+                    let (st, lot, _, out) = stood_by_itself(a, c);
                     let mut sp = Space::default();
-                    let out = Vec3::new(lot.entry[0] as f32 + 0.5, G as f32 + 1.0, 37.5);
-                    sp.path(&st, out, Vec3::new(9999.0, 0.0, 9999.0), -1.0, &Legs { key: true, drop: 1.2, ..Default::default() }, 90000);
+                    sp.path(&st, out, Vec3::new(9999.0, 0.0, 9999.0), -1.0, &Legs { key: true, drop: 1.2, ..Default::default() }, 2_000_000);
                     let seen: rustc_hash::FxHashSet<(i32, i32, i32)> = sp.visited().collect();
                     for q in &lot.spots {
                         if matches!(q.what, town::SpotKind::Seat) || matches!(q.room, "cell" | "cells") {

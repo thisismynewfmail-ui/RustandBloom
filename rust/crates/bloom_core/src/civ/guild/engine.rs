@@ -147,7 +147,8 @@ impl Build<'_> {
     /// Bells in a row, large to small, along x.
     pub fn bells(&mut self, (x, z): (i32, i32), y: i32, n: i32) {
         for i in 0..n {
-            let r = (3 - i * 3 / n.max(1)).clamp(1, 3);
+            // (one alone hangs in the top of a tower, and somebody has to get past it to the rope)
+            let r = if n == 1 { 1 } else { (3 - i * 3 / n.max(1)).clamp(1, 3) };
             self.sets(v(x as f32 + 0.5 + i as f32 * 5.0, y as f32 + 0.5, z as f32 + 0.5), Motion::Swing { axis: 0, far: 0.34, every: 3.0 + r as f32 * 0.5, late: i as f32 * 0.27 }, bell(r, BRASS, Some(IRON)), true);
         }
     }
@@ -161,7 +162,8 @@ impl Build<'_> {
     pub fn vat(&mut self, (x, z): (i32, i32), y: i32, r: i32, m: Id, full: State) {
         let (cx, cz) = (x as f32 + 0.5, z as f32 + 0.5);
         for h in 0..3 { self.k.ring(cx, cz, r as f32 - 0.6, r as f32 + 0.5, y + h, if h == 1 { st(IRON, shape::CUBE) } else { st(m, shape::CUBE) }); }
-        for h in 0..2 { self.k.disc(cx, cz, r as f32 - 0.6, y + h, full); }
+        // (it has a bottom, so that nobody is given a bench to work at in there)
+        for h in 0..2 { self.k.disc(cx, cz, r as f32 - 0.6, y + h, if h == 0 { m } else { full }); }
         let b: Blocks = (-(r as i16) + 1..r as i16).map(|a| ([a, 0, 0], st(OAK, shape::BEAM_X))).chain((1..3i16).map(|h| ([0, h, 0], st(IRON, shape::POST)))).collect();
         self.sets(v(cx, y as f32 + 2.5, cz), Motion::Spin { axis: 1, rate: 0.09 }, b, true);
     }
@@ -174,8 +176,11 @@ impl Build<'_> {
     }
     /// Something hung by chains that is let down and drawn up again: a gate, a curtain of iron, a stage light.
     pub fn portcullis(&mut self, x: i32, half: i32, y: i32, high: i32, z: i32) {
+        // (as much of it as hangs under the floor above: whoever sleeps up there does not sleep between its bars)
+        let foot = y + high - 1;
+        let high = self.sh.ys.iter().find(|q| **q > foot).map_or(high, |q| (q - foot).min(high)).max(1);
         let b: Blocks = (-half..=half).flat_map(|a| (0..high).map(move |h| ([a as i16, h as i16, 0], st(BARS, shape::PANE)))).collect();
-        self.sets(v(x as f32 + 0.5, (y + high - 1) as f32 + 0.5, z as f32 + 0.5), Motion::Slide { axis: 1, far: 0.8, every: 30.0, rest: 0.42, late: 0.0 }, b, false);
+        self.sets(v(x as f32 + 0.5, foot as f32 + 0.5, z as f32 + 0.5), Motion::Slide { axis: 1, far: 0.8, every: 30.0, rest: 0.42, late: 0.0 }, b, false);
     }
     /// A press as wide as a door: two columns, a plate that comes down. On the floor.
     pub fn press(&mut self, (x, z): (i32, i32), y: i32) {

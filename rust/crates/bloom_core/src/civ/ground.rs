@@ -57,7 +57,7 @@ pub(super) fn lay(p: &Patch, col: &mut Column, k: usize, x: i32, z: i32, wx: i32
     let c = t.culture;
     let r = hash01(61, &[wx as i64, wz as i64]);
     let patch = perlin2(62, wx as f32 * 0.09, wz as f32 * 0.09);
-    let mut put = |col: &mut Column, ground: State, over: State| {
+    let put = |col: &mut Column, ground: State, over: State| {
         col.set(x, y, z, ground);
         if over != AIR { col.set(x, y + 1, z, over); }
     };

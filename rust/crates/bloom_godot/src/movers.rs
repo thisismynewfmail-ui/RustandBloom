@@ -6,7 +6,7 @@
 use crate::conv;
 use crate::terrain::BloomTerrain;
 use crate::world::BloomWorld;
-use bloom_core::civ::mover::Mover;
+use bloom_core::civ::mover::{Motion, Mover};
 use bloom_core::civ::place::Placed;
 use bloom_core::world::chunk::{Reader, Store};
 use bloom_core::world::lit::{Air, Lit};
@@ -38,6 +38,10 @@ impl Part {
     fn mover(&self, k: u16) -> &Mover {
         &self.of.plan.c.movers[k as usize]
     }
+    /// Is it a car of a train?
+    fn runs(&self) -> bool {
+        self.of.plan.c.movers.first().is_some_and(|m| matches!(m.motion, Motion::Track { .. }))
+    }
 }
 
 /// Where a body stands on something that moves: on what, where on it, and where that was.
@@ -57,6 +61,10 @@ pub struct Movers {
     pub air: Air,
 }
 
+/// What a train goes by among the buildings of a town: no town has so many.
+const TRAIN: u16 = 60_000;
+/// From how far off one sees a train.
+const FAR_TRAIN: f32 = 460.0;
 /// How far off a part that size is still worth moving.
 fn far(reach: f32) -> f32 {
     (90.0 + reach * 16.0).min(420.0)
@@ -68,7 +76,8 @@ impl Movers {
     pub fn stock(&mut self, near: &[((u16, u16), Arc<Placed>)], cam: Vec3, terrain: &Gd<BloomTerrain>, parent: &mut Gd<Node3D>) {
         let here: FxHashSet<(u16, u16)> = near.iter().map(|n| n.0).collect();
         self.all.retain(|k, p| {
-            let stay = here.contains(&(k.0, k.1)) && (p.at - cam).length() < far(p.reach) + 40.0;
+            // (a train is wherever it is, and not where its line begins)
+            let stay = here.contains(&(k.0, k.1)) && (p.runs() || (p.at - cam).length() < far(p.reach) + 40.0);
             if !stay {
                 p.node.queue_free();
             }
@@ -85,7 +94,8 @@ impl Movers {
                 let (x, z) = s.point(m.at[0], m.at[2]);
                 let at = Vec3::new(x, s.y as f32 + m.at[1], z);
                 let reach = m.reach();
-                if (at - cam).length() > far(reach) {
+                let runs = matches!(m.motion, Motion::Track { .. });
+                if !runs && (at - cam).length() > far(reach) {
                     continue;
                 }
                 let mut node = MeshInstance3D::new_alloc();
@@ -107,7 +117,13 @@ impl Movers {
         self.frame += 1;
         let mut r = Reader::new(store);
         for (n, (k, p)) in self.all.iter_mut().enumerate() {
-            let on = (p.at - cam).length() < far(p.reach);
+            let late = (k.0 as f64 * 13.7 + k.1 as f64 * 5.3) % 97.0;
+            let runs = p.runs();
+            if runs {
+                let (off, turn) = p.mover(k.2).pose((self.t + late) as f32, wind, hour);
+                p.now = (p.at + off, turn);
+            }
+            let on = if runs { (p.now.0 - cam).length() < FAR_TRAIN } else { (p.at - cam).length() < far(p.reach) };
             if on != p.seen {
                 p.seen = on;
                 p.node.set_visible(on);
@@ -116,7 +132,6 @@ impl Movers {
                 continue;
             }
             // (each building keeps its own time, or a street of them would all move at once)
-            let late = (k.0 as f64 * 13.7 + k.1 as f64 * 5.3) % 97.0;
             let (off, turn) = p.mover(k.2).pose((self.t + late) as f32, wind, hour);
             let at = p.at + p.yaw * off;
             p.now = (at, p.yaw * turn);
@@ -138,7 +153,7 @@ impl Movers {
     /// What there is of them between two corners to push against, where they are just now, and of which it is.
     pub fn solids(&self, lo: Vec3, hi: Vec3, out: &mut Vec<(Key, [f32; 6])>) {
         let (mid, far) = ((lo + hi) * 0.5, (hi - lo).length() * 0.5);
-        for (k, p) in self.all.iter().filter(|(_, p)| !p.solid.is_empty() && (p.now.0 - mid).length() < p.reach + far) {
+        for (k, p) in self.all.iter().filter(|(_, p)| !p.solid.is_empty() && (p.now.0 - mid).length() < if p.runs() { 8.0 } else { p.reach } + far) {
             let near = p.now.1.inverse() * (mid - p.now.0);
             let m = glam::Mat3::from_quat(p.now.1);
             let size = glam::Mat3::from_cols(m.x_axis.abs(), m.y_axis.abs(), m.z_axis.abs());
@@ -195,6 +210,8 @@ impl BloomWorld {
             }
         }
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
-        v.into_iter().filter_map(|(_, l)| Some((l, land.at_hand(l.0, l.1)?))).filter(|p| !p.1.plan.c.movers.is_empty()).collect()
+        // (first what runs over the streets: there are never many of them)
+        let trains = land.towns.iter().filter(|t| !t.runs.is_empty() && ((t.x0 + t.n / 2) as f32 - c.x).hypot((t.z0 + t.n / 2) as f32 - c.z) < t.radius + FAR_TRAIN).flat_map(|t| land.trains(t.place).iter().cloned().enumerate().map(|(k, p)| ((t.place, TRAIN + k as u16), p)).collect::<Vec<_>>());
+        trains.chain(v.into_iter().filter_map(|(_, l)| Some((l, land.at_hand(l.0, l.1)?))).filter(|p| !p.1.plan.c.movers.is_empty())).collect()
     }
 }

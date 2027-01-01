@@ -99,6 +99,10 @@ func _ready() -> void:
 		if args.has("shot"):
 			_blind(true)
 		var opts := {"seed": int(args.get("seed", "5")), "view": int(args.get("view", "5"))}
+		for k in args:
+			# (`size=14000 shape=isles crowd=0.5 with_pace=2`: what sort of world it is to be; `before=1`: one as they were made before anybody was asked)
+			if k in ["size", "shape", "preset", "peoples", "plans", "crowd", "before"] or k.begins_with("with_"):
+				opts[k] = args[k]
 		if args.has("mind"):
 			# talk to a model at this address, for this run only
 			for k in ["llm_on", "llm_all"]:
@@ -288,6 +292,35 @@ func _linger(secs: float) -> void:
 	var t := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t < secs * 1000.0 or world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < secs * 1000.0 + 40000.0:
 		await get_tree().process_frame
+
+
+func _walk_round(stops: PackedStringArray) -> void:
+	world.god(true)
+	world.garden(not args.has("live"))
+	world.belt(8)
+	for i in stops.size():
+		var s := stops[i].split("@")
+		var ends := s[0].split(">")
+		var a := ends[0].split_floats(",")
+		var b := ends[1].split_floats(",")
+		if s.size() > 1:
+			world.set_time(float(s[1]), float(args.get("season", "0.8")))
+		var t := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t < float(args.get("after", "7")) * 1000.0 or world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < 90000:
+			world.player_at(Vector3(a[0], a[1], a[2]))
+			player.look_at_point(Vector3(b[0], b[1], b[2]))
+			await get_tree().process_frame
+		_blind(false)
+		hud.visible = not args.has("bare")
+		# (and nothing in one's hands before the lens)
+		player.set_process(false)
+		player.hand.visible = false
+		for k in 4:
+			await RenderingServer.frame_post_draw
+		player.set_process(true)
+		get_viewport().get_texture().get_image().save_png(String(args["shot"]).replace(".png", "_%d.png" % i))
+		_blind(true)
+		_tick("view %d, %d people in it" % [i, world.cast_size().x])
 
 
 ## While being photographed: how long everything took.
@@ -837,6 +870,11 @@ func _photograph() -> void:
 			gear = {"at": q["at"] + along * 10.0 + Vector3(0, float(args.get("gl", "2.0")), 0)}
 			world.garden(not args.has("live"))
 			world.god(true)
+	# or a walk with a camera: `views=x,y,z>x,y,z@21;x,y,z>x,y,z`: from where, at what, and at what hour, if it is to be another. Each is kept beside `shot`, with its number
+	if args.has("views"):
+		await _walk_round(String(args["views"]).split(";", false))
+		get_tree().quit()
+		return
 	# or anywhere at all: `spot=x,y,z look=x,y,z` (`cargo run -p bloom_core --example finds` says where there is something)
 	if args.has("spot"):
 		var v := String(args["spot"]).split_floats(",")

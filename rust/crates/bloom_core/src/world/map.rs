@@ -466,6 +466,15 @@ impl Map {
         Map::made(seed, &Genesis::default())
     }
 
+    /// A world for the tests: as they are made now, only smaller, for most of them need but a few towns and one takes its time over a city. `BLOOM_WORLD=before` has
+    /// them try it on a world from before, and `BLOOM_WORLD="size=32000 shape=isles"` on any other.
+    #[cfg(test)]
+    pub fn to_try(seed: u64) -> Map {
+        let words = std::env::var("BLOOM_WORLD").unwrap_or("size=14120 crowd=0.5".into());
+        if words == "before" { return Map::of(seed, 2, None) }
+        Map::made(seed, &Genesis::said(words.split_whitespace()))
+    }
+
     pub fn made(seed: u64, set: &Genesis) -> Map {
         let set = &set.clone().sane();
         let s = splitmix(seed) as u32;

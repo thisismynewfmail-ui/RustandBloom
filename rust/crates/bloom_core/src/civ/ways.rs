@@ -215,6 +215,95 @@ impl Walk {
     }
 }
 
+/// The way about a large house, worked out once: from everywhere in it the step before it, if one comes from the street. Nobody finds the stairs to a twentieth floor by
+/// trying every square of nineteen. They know the house, or read the signs.
+pub struct Guide {
+    w: i32,
+    d: i32,
+    below: i32,
+    start: Vec<u32>,
+    /// how high somebody's feet are there, sixteenths over the lowest cellar
+    high: Vec<u16>,
+    /// its place in this same list; whoever stands in the street came from nowhere, and nobody gets to what has `NONE`
+    back: Vec<u32>,
+    far: Vec<u16>,
+}
+const NONE: u32 = u32::MAX;
+const STREET: u32 = u32::MAX - 1;
+impl Guide {
+    pub fn of(c: &Canvas) -> Guide {
+        let k = Walk::scan(c, &LEGS, &[], None);
+        let mut g = Guide { w: k.w, d: k.d, below: k.below, high: k.v.iter().map(|s| s.y * 16 + s.lift as u16).collect(), back: vec![NONE; k.v.len()], far: vec![u16::MAX; k.v.len()], start: vec![] };
+        // ---- upright and by the stairs, as far as one gets like that; and only then on hands and knees
+        let polite = Legs { crawl: false, jump: false, arms: false, haul: 0.62, drop: 0.7, ..LEGS };
+        let mut open: std::collections::VecDeque<(i32, i32, usize)> = Default::default();
+        for x in 0..k.w { for i in k.at(x, 0) { if k.seen[i] && (k.v[i].y as i32 - k.below - 1).abs() <= 1 { (g.back[i], g.far[i]) = (STREET, 0); open.push_back((x, 0, i)); } } }
+        if open.is_empty() {
+            for z in 0..k.d { for x in [0, k.w - 1] { for i in k.at(x, z) { if k.seen[i] && (k.v[i].y as i32 - k.below - 1).abs() <= 1 { (g.back[i], g.far[i]) = (STREET, 0); open.push_back((x, z, i)); } } } }
+        }
+        for legs in [polite, LEGS] {
+            let mut all: Vec<(i32, i32, usize)> = vec![];
+            while let Some((x, z, i)) = open.pop_front() {
+                let (me, far) = (k.v[i], g.far[i].saturating_add(1));
+                all.push((x, z, i));
+                if me.flags & CLIMB != 0 { for j in k.at(x, z) { if g.back[j] == NONE && (k.v[j].y as i32 - me.y as i32).abs() == 1 { (g.back[j], g.far[j]) = (i as u32, far); open.push_back((x, z, j)); } } }
+                for d in (0..4).filter(|d| me.lets_out(*d, false)) {
+                    let (a, b) = (x + DIR[d].0, z + DIR[d].1);
+                    for j in k.at(a, b) { if g.back[j] == NONE && step(&me, &k.v[j], d, &legs).is_some() { (g.back[j], g.far[j]) = (i as u32, far); open.push_back((a, b, j)); } }
+                }
+            }
+            open = all.into();
+        }
+        g.start = k.start;
+        g
+    }
+    pub(super) fn weight(&self) -> usize {
+        self.start.len() * 4 + self.high.len() * 8
+    }
+    fn at(&self, x: i32, z: i32) -> std::ops::Range<usize> {
+        if x < 0 || z < 0 || x >= self.w || z >= self.d { return 0..0 }
+        let i = (z * self.w + x) as usize;
+        self.start[i] as usize..self.start[i + 1] as usize
+    }
+    /// The place nearest to one in the drawing that one gets to.
+    fn near(&self, p: [f32; 3]) -> Option<usize> {
+        let (x, z) = (p[0].floor() as i32, p[2].floor() as i32);
+        let mut best: Option<(f32, usize)> = None;
+        for (a, b) in (-2..=2).flat_map(|a| (-2..=2).map(move |b| (a, b))) {
+            for i in self.at(x + a, z + b).filter(|i| self.back[*i] != NONE) {
+                let up = (self.high[i] as f32 / 16.0 - self.below as f32 - p[1]).abs();
+                if up > 1.6 { continue }
+                let far = ((x + a) as f32 + 0.5 - p[0]).hypot((z + b) as f32 + 0.5 - p[2]) + up * 0.7;
+                if best.is_none_or(|b| far < b.0) { best = Some((far, i)); }
+            }
+        }
+        best.map(|b| b.1)
+    }
+    /// From one place in the drawing to another, or out into the street, or in from there: where one turns, and where one comes off a stair. Nothing, if there is no way.
+    pub fn way(&self, from: Option<[f32; 3]>, to: Option<[f32; 3]>) -> Option<Vec<[f32; 3]>> {
+        let (mut a, mut b) = (from.map_or(Some(NONE), |p| self.near(p).map(|i| i as u32))?, to.map_or(Some(NONE), |p| self.near(p).map(|i| i as u32))?);
+        let (mut out, mut inn) = (vec![], vec![]);
+        // (back along both ways until they meet, or both are in the street)
+        while a != b {
+            let far = |i: u32| if i >= STREET { -1 } else { self.far[i as usize] as i32 };
+            if far(a) < 0 && far(b) < 0 { break }
+            if far(a) >= far(b) { out.push(a); a = self.back[a as usize]; } else { inn.push(b); b = self.back[b as usize]; }
+        }
+        if a < STREET { out.push(a); }
+        out.extend(inn.into_iter().rev());
+        // ---- and of all those squares, the ones worth naming
+        let whole: Vec<[f32; 3]> = out.iter().map(|i| { let c = self.start.partition_point(|s| *s <= *i) as i32 - 1; [(c % self.w) as f32 + 0.5, self.high[*i as usize] as f32 / 16.0 - self.below as f32, (c / self.w) as f32 + 0.5] }).collect();
+        let n = whole.len();
+        let mut v = vec![];
+        let mut last = 0;
+        for k in 1..n.saturating_sub(1) {
+            let (rises, rose) = ((whole[k + 1][1] - whole[k][1]).abs() > 0.1, (whole[k][1] - whole[k - 1][1]).abs() > 0.1);
+            if k - last >= 9 || k - last >= 3 && rises != rose { v.push(whole[k]); last = k; }
+        }
+        Some(v)
+    }
+}
+
 /// What it would take to clear one cell for somebody's feet, or the part of it they need
 /// for the rest of them, measured from the bottom.
 fn clearing(c: &Canvas, x: i32, y: i32, z: i32, feet: bool, need: f32) -> f32 {
@@ -710,7 +799,7 @@ mod tests {
                         }
                         let mut here = std::collections::HashMap::<Cell, usize>::new();
                         for m in &c.movers {
-                            let every = match m.motion { Motion::Spin { rate, .. } | Motion::Wind { rate, .. } | Motion::Ring { rate, .. } => 1.0 / rate.abs().max(1e-4), Motion::Swing { every, .. } | Motion::Slide { every, .. } | Motion::Belt { every, .. } => every, Motion::Hand { .. } => 0.0 };
+                            let every = match m.motion { Motion::Spin { rate, .. } | Motion::Wind { rate, .. } | Motion::Ring { rate, .. } => 1.0 / rate.abs().max(1e-4), Motion::Swing { every, .. } | Motion::Slide { every, .. } | Motion::Belt { every, .. } => every, Motion::Hand { .. } | Motion::Track { .. } => 0.0 };
                             let parts = m.solids();
                             for t in 0..TIMES {
                                 let (at, turn) = m.pose(every * t as f32 / TIMES as f32, 4.0, 0.0);
@@ -732,7 +821,7 @@ mod tests {
                         }
                         let after = unreached(&c);
                         if after > before {
-                            barred.lock().entry(ARCHES[o.arch as usize].name).or_default().push_str(&format!(" [{} seed {}: {before} to {after}]", o.culture, o.seed));
+                            barred.lock().entry(ARCHES[o.arch as usize].name).or_default().push_str(&format!(" [{} seed {}: {before} to {after}, {:?}]", o.culture, o.seed, lost(&c).1.into_iter().take(4).collect::<Vec<_>>()));
                         }
                     }
                 });

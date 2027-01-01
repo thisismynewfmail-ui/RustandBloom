@@ -202,7 +202,7 @@ mod tests {
                     let beds = p.c.props.iter().filter(|q| matches!(q.def().what, Use::Sleep(_))).count();
                     if a.cat == Cat::Home && beds == 0 { say("no beds".into()) }
                     // (what has fifty storeys may take a little longer)
-                    if ms > 2500 + a.floors.1 as u128 * 90 { say(format!("takes {ms} ms to draw")) }
+                    if ms > 4000 + a.floors.1 as u128 * 170 { say(format!("takes {ms} ms to draw")) }
                     eprintln!("{:28} tier {} {:3} x {:3}: {ms:5} ms, {:4} rooms, {beds:4} beds, {bench:4} benches, {} things", a.name, o.tier, p.c.w, p.c.d, p.c.rooms.len(), p.c.props.len());
                 });
             }

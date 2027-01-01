@@ -478,6 +478,22 @@ impl Fleet {
         }
         n.0.clone()
     }
+    /// Every town's, all at once and on all threads: there is somebody in each of them who means to drive somewhere, and to work them out one by one when they do holds up everybody else.
+    pub fn all_roads(&mut self, land: &Land) {
+        let todo: Vec<u16> = land.history.living().filter(|p| p.culture < 9 && (p.id as usize) < land.towns.len() && !self.nets.contains_key(&p.id) && !land.towns[p.id as usize].streets.is_empty()).map(|p| p.id).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let done = parking_lot::Mutex::new(vec![]);
+        let hands = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 12);
+        std::thread::scope(|s| for _ in 0..hands {
+            s.spawn(|| while let Some(i) = todo.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                let t = &land.towns[*i as usize];
+                let mut k = road::Net::of(t);
+                k.tie(t);
+                done.lock().push((*i, (Arc::new(k), true, t.streets.len())));
+            });
+        });
+        self.nets.extend(done.into_inner());
+    }
     pub fn roads(&mut self, land: &Land, town: u16) -> Arc<road::Net> {
         self.net(land, town);
         let n = self.nets.get_mut(&town).expect("just laid");

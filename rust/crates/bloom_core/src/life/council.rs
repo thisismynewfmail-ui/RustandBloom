@@ -18,7 +18,9 @@ use crate::civ::growth::{self, Draft, Hint, GROUND};
 use crate::civ::history::{Kind as Size, Settlement};
 use crate::civ::plan::{self, Order};
 use crate::civ::style::*;
+use crate::civ::terms::Terms;
 use crate::civ::town::{SpotKind, LATER, NEEDS};
+use crate::world::genesis::Genesis;
 use crate::nn::Mlp;
 use crate::rng::Rng;
 use crate::time::DAY;
@@ -126,12 +128,13 @@ fn asks(g: Goal) -> bool {
     matches!(g, Goal::Eat | Goal::Drinkup | Goal::Fun | Goal::Read | Goal::Worship | Goal::Learn | Goal::Play | Goal::Shop | Goal::Arm | Goal::Heal | Goal::Wash | Goal::Mourn | Goal::Drink)
 }
 
-/// How many heads make a hamlet into a village and a village into a town.
-pub fn size_for(people: usize, now: Size) -> Size {
+/// How many heads make a hamlet into a village and a village into a town: as many as the history of this world would have said (`terms`).
+pub fn size_for(people: usize, now: Size, w: &Genesis) -> Size {
+    let (hamlet, village, town) = if w.plans > 0 { let h = Terms::of(w).heads; (8, h[2].0 as usize * 9 / 10, h[1].0 as usize * 9 / 10) } else { (7, 26, 78) };
     match now {
-        Size::Outpost if people >= 7 => Size::Hamlet,
-        Size::Hamlet if people >= 26 => Size::Village,
-        Size::Village if people >= 78 => Size::Town,
+        Size::Outpost if people >= hamlet => Size::Hamlet,
+        Size::Hamlet if people >= village => Size::Village,
+        Size::Village if people >= town => Size::Town,
         k => k,
     }
 }
@@ -254,6 +257,8 @@ impl Society {
         let net = &self.councils[(c as usize).min(9)];
         // (nought, where there are none of those who were made: `petition`)
         let tilt = self.leans_to_the_works(ti);
+        let lives_by = self.land.history.places[ti].calling.wants();
+        let large = match t.kind { Size::Capital => 3.0, Size::Town => 2.0, _ => 1.0 } * (n / 140.0).clamp(0.5, 2.0);
         let mut v = vec![];
         for a in 0..ARCHES.len() as u16 {
             let q = &ARCHES[a as usize];
@@ -283,6 +288,9 @@ impl Society {
                 Some((from, _)) if people * 5 >= from * 4 => if has < 1.0 { 0.15 } else { -0.5 },
                 _ => continue,
             };
+            // (and of whatever a place lives by it can always do with one more, as long as there are hands for it)
+            let trade = lives_by.iter().filter(|w| **w == a).count() as f32;
+            let gap = if trade > 0.0 && !home { gap.max(((trade * large - has) * 0.25).clamp(0.0, 0.7)) } else { gap };
             if gap < 0.0 && !home {
                 continue;
             }
@@ -395,7 +403,7 @@ impl Society {
             return;
         }
         // a place that has grown is a larger sort of place
-        let kind = size_for(people, t.kind);
+        let kind = size_for(people, t.kind, &self.land.map.set);
         if kind != t.kind {
             self.outgrow(ti, kind);
         }
@@ -926,7 +934,10 @@ impl Society {
         }
         let Some((_, i, tier, price)) = best else { return };
         let l = &t.lots[i as usize];
-        let mut order = Order { tier, seed: self.rng.next_u64(), wear: 0, w: l.stand.w, d: l.stand.d, fit: None, form: 0, face: 0, high: 0, ..l.order };
+        // (where houses have a design it is that of the old one, and whoever pays has seen something better somewhere: `guild::gene`)
+        let form = if l.order.form == 0 { 0 } else { crate::civ::scheme::tuned(crate::civ::guild::gene::Gene(l.order.form).child(l.order.culture, 0.45, &mut self.rng), &self.land.map.set).0 };
+        let high = if l.order.high == 0 { 0 } else { l.order.high.saturating_add(1) };
+        let mut order = Order { tier, seed: self.rng.next_u64(), wear: 0, w: l.stand.w, d: l.stand.d, fit: None, form, high, ..l.order };
         if let Some(f) = l.order.fit {
             // what began in somebody's front room gets a house of its own, if there is ground enough, or else a better front room
             let own = Order { arch: l.order.works_as(), ..order };

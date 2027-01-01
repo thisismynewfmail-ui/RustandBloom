@@ -136,7 +136,7 @@ const SAKE_G: Grand = Grand {
     way: None,
 };
 fn sake_houses(k: &mut Work) {
-    raise(k, &SAKE_G, &|b, l| { for q in l.each('B') { for z in [q.1 + 8, q.1 + 19] { b.vat((middle(q).0, z), b.level(0) + 1, 4, CHERRY, WATER); } } });
+    raise(k, &SAKE_G, &|b, l| { for q in l.each('B') { { let z = q.1 + 13; b.vat((middle(q).0, z), b.level(0) + 1, 3, CHERRY, WATER); } } });
 }
 
 const PLAY_G: Grand = Grand {

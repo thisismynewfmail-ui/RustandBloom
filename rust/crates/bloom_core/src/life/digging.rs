@@ -930,7 +930,7 @@ mod tests {
         }
         assert_eq!(logs(&s), 0);
         let now = adrift(&s, f.cell);
-        assert!(now <= loose, "{now} pieces of wood and leaf hang in the air, and {loose} did before");
+        assert!(now <= loose, "{now} pieces of wood and leaf hang in the air, and {loose} did before, in {:?}", f.cell);
         let cut = s.land.felled.read().len();
         assert!(cut > 3 && s.land.worked.read().is_empty());
         eprintln!("{n0} logs, {n1} after a day; at the end {cut} trees are down, {loose} pieces adrift before and {now} after");

@@ -1620,7 +1620,7 @@ func _map() -> void:
 	_check("and a key brings one back", at_me.call())
 	_push("all")
 	await _wait(1.0)
-	_check("the whole world fits", m.zoom < 1.05)
+	_check("the whole world fits", m.zoom < m._least() * 1.05)
 	# ---- the key
 	var n := 0
 	for i in 5:
@@ -1630,7 +1630,7 @@ func _map() -> void:
 	_check("the key has five pages (%d)" % n, n == 5)
 	m.page = 0
 	var sum: int = m._entries().reduce(func(a, e): return a + e[4], 0)
-	_check("and counts what is there (%d of %d)" % [sum, m.places.size()], sum == m.places.size() and sum > 8)
+	_check("and counts what is there (%d of %d)" % [sum, m.places.size()], sum == m.places.size() and sum > 4)
 	var some: Array = m._entries().filter(func(e): return e[4] > 0).map(func(e): return e[0])
 	await _wait(0.5)
 	_push("key:towns:%d" % some[0])

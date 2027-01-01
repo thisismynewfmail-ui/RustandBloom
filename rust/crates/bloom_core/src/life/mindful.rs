@@ -805,7 +805,10 @@ mod tests {
         }
         let l = s.p(who).home.map(|h| (h.town, h.lot)).expect("a home");
         let bread = goods(props::p::BREAD);
-        s.lots.get_mut(&l).expect("a house").stock.give(bread, 6);
+        // (and nothing else in the larder)
+        let f = s.lots.get_mut(&l).expect("a house");
+        f.stock.slots.iter_mut().for_each(|q| *q = None);
+        f.stock.give(bread, 6);
         let now = s.clock.t;
         s.p_mut(id).tie_mut(who, now).known = 0.8;
         let had = s.lots[&l].stock.count(bread);

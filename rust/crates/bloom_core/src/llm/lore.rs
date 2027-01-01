@@ -556,8 +556,9 @@ mod tests {
     use crate::llm::wire::tests::{serve, serve_ill, spoken, Answer};
     use crate::world::map::Map;
 
+    /// (one in which the first of the peoples has lost a town, and somebody knows that)
     fn past() -> History {
-        History::write(&Map::generate(5))
+        (5..60).map(|s| History::write(&Map::to_try(s))).find(|h| h.places.iter().any(|p| p.culture == 0 && p.kind == Kind::Ruin && !p.lost())).expect("one of them has fallen")
     }
     fn quick(secs: u64) -> Errand {
         Errand { most: Duration::from_secs(secs), ..Default::default() }

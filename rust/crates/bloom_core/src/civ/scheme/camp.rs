@@ -82,15 +82,16 @@ pub fn fort(d: &mut Draft) {
 }
 
 pub fn camp(d: &mut Draft) {
-    let m = d.m;
     let (w2, w3) = (d.way(2), Way { walk: 0.0, ..d.way(3) });
     let rad = d.rad;
     d.nameless();
     // ---- the great fire and the tents round it, its gate to where they came from
     let a = d.gates.first().map_or(FRAC_PI_2, |g| d.angle(*g));
-    let f = toward(m, out(m, a, 9.0));
+    let f = toward(d.m, out(d.m, a, 9.0));
     let (fx, fz) = crate::world::block::DIR[f];
-    d.seat_one(common::ENCAMPMENT, (m.0 + fx as f32 * 42.0, m.1 + fz as f32 * 42.0), f, 2, 0);
+    // (nobody pitches a tent in a river. They go along it until there is ground enough)
+    let about: Vec<P> = std::iter::once(d.m).chain((1..7).flat_map(|k| (0..8).map(move |e| (k as f32 * 13.0, e as f32 * TAU / 8.0))).map(|(r, e)| out(d.m, a + e, r))).collect();
+    let m = about.into_iter().find(|c| (c.0 == d.m.0 && c.1 == d.m.1 || d.dry(*c, 34.0)) && d.seat_one(common::ENCAMPMENT, (c.0 + fx as f32 * 42.0, c.1 + fz as f32 * 42.0), f, 2, 0)).unwrap_or(d.m);
     // a track all round it, and one to every road
     let round = |t: f32| { let (c, s) = (t.cos().abs() / 56.0, t.sin().abs() / 54.0); (c.powi(6) + s.powi(6)).powf(-1.0 / 6.0) };
     d.ring(m, round, w3);

@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn a_lost_city_is_worth_the_walk() {
-        let m = Map::generate(5);
+        let m = Map::to_try(5);
         let h = History::write(&m);
         // (some that are empty, and those that are not)
         let lost: Vec<_> = h.places.iter().filter(|s| elder(s) && !s.kept()).take(2).chain(h.places.iter().filter(|s| s.kept())).collect();

@@ -1067,8 +1067,9 @@ func _entry(p: String, e: Array, b: Rect2) -> void:
 		UI.hair(self, Rect2(b.position, Vector2(2, b.size.y)), UI.AMBER)
 	var c := Vector2(b.position.x + 13, b.get_center().y)
 	if p == "towns":
+		# (the works and the nest are the last of them, and nobody's)
 		var z: int = [5, 4, 3, 2, 1, 2, 2, 2, 2, 2, 2, 0, 2, 3, 3][e[0]]
-		_sign({"sort": e[0], "size": z, "culture": 9 if e[0] == 13 else 7, "ken": 2, "gone": e[0] == 12}, c, 21.0, a)
+		_sign({"sort": e[0], "size": z, "culture": 9 if e[0] >= 13 else 7, "ken": 2, "gone": e[0] == 12}, c, 21.0, a)
 	else:
 		UI.icon(self, c, e[2], 16.0, Color(e[3], a))
 	var box := Rect2(b.end.x - 27, b.position.y + 3, 23, b.size.y - 6)
@@ -1236,7 +1237,7 @@ func _story(s: Rect2) -> void:
 	var key := "%s %d %d" % [pick["name"], int(wide), story.hash()]
 	if key != _told_of:
 		_told_of = key
-		_telling = [["dim", "Founded in the year %d" % pick["founded"]]]
+		_telling = [["dim", "Founded in the year %s" % pick["founded"]]]
 		for part in [["What became of it", "secret", "rose"], ["Lately", "news", "text"], ["How it began", "began", "text"], ["Its neighbours", "bonds", "text"], ["Whom they speak of", "souls", "text"], ["They say", "said", "amber"], ["The people", "folk", "text"], ["What is remembered", "past", "dim"]]:
 			var v: PackedStringArray = story.get(part[1], PackedStringArray())
 			# (what is new in a place one has only been told of has not reached one)

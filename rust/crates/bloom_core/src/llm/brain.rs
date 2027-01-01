@@ -969,6 +969,8 @@ pub mod tests {
         let (mut st, ids) = staged(2);
         let who = ids[0];
         let now = st.soc.clock.t;
+        // (somebody with a family)
+        st.soc.p_mut(who).tie_mut(ids[1], now).kin = crate::life::person::Kin::Sibling;
         for i in 0..30 {
             st.soc.p_mut(who).note(now - i as f64 * 9000.0, format!("Something happened on the day that I call number {i}, and it had to do with a goose, a ladder, and the wrong door."), 0.5, vec![]);
             st.soc.p_mut(who).keep_word(now, if i % 2 == 0 { Voice::You } else { Voice::Them }, format!("And this was said, the time before number {i}."));
