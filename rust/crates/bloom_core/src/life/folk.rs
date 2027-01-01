@@ -1083,7 +1083,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
                 continue;
             }
             // one pair of hands runs a whole small shop; a second bench of the same kind waits for custom
-            let again = seen.iter().filter(|x| **x == role).count() as u8;
+            let again = seen.iter().filter(|x| **x == role).count().min(60) as u8;
             open.push(Opening { role, lot: li as u16, spot: si as u16, rank: if role == Role::Keeper && maker { 2 } else { rank.min(3) } + again * 2 + (arch::kin(a) == SHRINE) as u8 * 3, at: mid, pull: if night { 0.9 } else { 0.0 } });
             seen.push(role);
             rank += (role != Role::Keeper || !maker) as u8;

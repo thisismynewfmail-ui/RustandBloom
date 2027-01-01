@@ -174,23 +174,19 @@ impl Tongue for Ossu {
 
     /// The wheel of jars, at the corner of the house; or, over the door, a disc that looks at the sun.
     fn heart(&self, b: &mut Build) {
+        // cloths let down before the door in the heat, and taken up again
         let Some(q) = b.faces(0).into_iter().find(|q| q.front) else { return };
-        if b.tier() == 0 || b.g.get(Of::Heart) < 6 || q.len < 7 {
+        if !matches!(b.a.cat, Cat::Shop | Cat::Table) || q.len < 6 {
             return;
         }
-        let top = b.sh.ys[b.sh.storeys() as usize] + 2;
-        let (x, z) = q.at(if b.g.get(Of::Whim) & 1 == 0 { 1 } else { q.len - 2 }, 0);
-        let Some(y) = (1..b.k.c.h - 6).rev().find(|y| !matches!(b.k.c.get(x, *y, z), KEEP | AIR)) else { return };
-        b.k.put(x, y + 1, z, st(PALM_LOG, shape::POST));
-        b.k.put(x, y + 2, z, st(PALM_LOG, shape::THIN));
-        let mut c: Vec<([i16; 3], State)> = vec![];
-        for a in -1i16..=1 {
-            for k in -1i16..=1 {
-                c.push(([a, k, 0], st(if a == 0 && k == 0 { GILT } else { GOLD }, if a != 0 && k != 0 { shape::THIN } else { shape::PANE })));
+        let m = b.m;
+        let y = q.hi - 1;
+        for u in (1..q.len - 1).step_by(2) {
+            let (x, z) = q.at(u, 1);
+            if b.sh.doors.iter().all(|d| (d.0 - x).abs() + (d.1 - z).abs() > 2) && b.room_before(&q, u, u, y, 1) {
+                b.off(&q, u, y, 1, st(if u % 4 == 1 { m.awning } else { m.stripe }, shape::CARPET));
             }
         }
-        let _ = top;
-        b.moves(v(x as f32 + 0.5, y as f32 + 4.0, z as f32 + 0.5), Motion::Hand { axis: 1, minutes: false }, c, false);
     }
 
     fn doorway(&self, b: &mut Build, q: &Face, d: i32, u: i32, w: i32) {

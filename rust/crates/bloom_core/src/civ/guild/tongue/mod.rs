@@ -14,7 +14,7 @@ mod deep;
 mod grau;
 mod hearth;
 mod kuro;
-mod metro;
+pub(crate) mod metro;
 mod ossu;
 mod salt;
 mod yuki;
