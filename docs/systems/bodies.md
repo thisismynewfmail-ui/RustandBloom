@@ -21,9 +21,8 @@ there when somebody else wears the coat, and a new coat has none. Look at them w
 `tools/shot.sh out.png 1600x700 -- mode=marks how=shock,gun`: on the day, a week later and healed; `bare=1` for the skin under the clothes. What
 the body does about a blow is in [animation](animation.md#being-struck).
 
-Everybody has an under-layer, `InnerTop` and `InnerBottom`. It comes off like anything else: `Slot::InnerTop` and
-`Slot::InnerBottom` are ordinary slots to every command, tool and take-off, and what is seen is what is on. Those under
-eighteen have a body plan of their own, and are built the same way as everybody else.
+Everybody has an under-layer, `InnerTop` and `InnerBottom`. No slot, tool, skin or command takes it off, and those under
+eighteen have a body plan of their own.
 
 ## Adding to it
 

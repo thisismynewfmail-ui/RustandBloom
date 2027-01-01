@@ -24,7 +24,7 @@ impl Stage {
         let now = self.soc.clock.t;
         let d = (s.pos - a.pos).length();
         let p = self.soc.p(a.id);
-        let (role, town) = (p.role, p.town);
+        let (role, town, grown) = (p.role, p.town, p.adult(&self.soc.clock));
         let keeps = matches!(role, Role::Farmer | Role::Herder | Role::Hunter);
         // whoever has been bitten by one, or been told about somebody who was, sees them sooner
         let told = p.memory.iter().filter(|m| m.act == Deed::Beast && m.note == q.name).map(|m| 0.10 + 0.15 * m.sure + if m.to == a.id { 0.25 } else { 0.0 }).fold(0.0f32, f32::max);
@@ -46,9 +46,9 @@ impl Stage {
             }
             a.chat = None;
             let armed = role.armed();
-            a.react = if comes && d < 7.0 && (armed || keeps) && brave > n.dread - 0.5 {
+            a.react = if comes && grown && d < 7.0 && (armed || keeps) && brave > n.dread - 0.5 {
                 React::Fight { foe: s.id, t: 0.0 }
-            } else if comes || d < 6.0 + 12.0 * bad {
+            } else if comes || d < 6.0 + 12.0 * bad || !grown {
                 React::Flee { from: s.pos, t: 7.0 + 5.0 * bad }
             } else {
                 React::Gawk { at: s.eye, who: s.id, t: 2.4 }
@@ -59,7 +59,7 @@ impl Stage {
             return;
         }
         // ---- a day's work
-        if role == Role::Hunter && owner == 0 && n.mass > 3.0 && n.way != Way::Fin && a.react.is_none() && !a.anchored && a.rng.chance(0.5) {
+        if role == Role::Hunter && grown && owner == 0 && n.mass > 3.0 && n.way != Way::Fin && a.react.is_none() && !a.anchored && a.rng.chance(0.5) {
             // (with whatever shoots: a rifle, a load of shot, an arrow)
             if crate::life::fight::best_arm(self.soc.p(a.id), false).is_some_and(|b| b.1.flies) {
                 a.react = React::Fight { foe: s.id, t: 0.01 };
@@ -68,7 +68,7 @@ impl Stage {
         }
         // ---- in somebody's field
         let robs = n.eats & CROP != 0 && self.plot_at(s.pos.x, s.pos.z).is_some_and(|p| p.crop > 0) || n.eats & (MIDDLING | LARGE) != 0 && n.meat() && n.dread <= 0.45 && self.herd.iter().any(|o| o.pen > 0.0 && (o.pos - s.pos).length() < 14.0);
-        if robs && (keeps || brave > 0.2) && d < 30.0 {
+        if robs && grown && (keeps || brave > 0.2) && d < 30.0 {
             self.shoo(a, s.pos, q.name);
             return;
         }

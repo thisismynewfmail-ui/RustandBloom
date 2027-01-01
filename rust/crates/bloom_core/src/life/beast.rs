@@ -520,7 +520,7 @@ impl Stage {
         let folk: Vec<(Id, Vec3)> = self.live.iter().flatten().map(|a| (a.id, a.pos)).collect();
         for (id, at) in folk {
             let h = hash01(self.soc.seed ^ 0xCA7, &[id as i64]);
-            if h > 0.07 || within(&self.shuns, at.x, at.z) || self.herd.iter().any(|b| b.owner == id && b.pen < 0.0) || self.soc.p(id).role == Role::Stock {
+            if h > 0.07 || within(&self.shuns, at.x, at.z) || self.herd.iter().any(|b| b.owner == id && b.pen < 0.0) || !self.soc.p(id).adult(&self.soc.clock) || self.soc.p(id).role == Role::Stock {
                 continue;
             }
             let pet = self.spawn(if h < 0.045 { DOG } else { CAT }, at + Vec3::X * 0.6, hash(self.soc.seed, &[id as i64, 0xD06]));
@@ -785,7 +785,6 @@ impl Stage {
             // stillness, and going low, are both a kind of invisibility
             let hid = if s.sneak { 0.45 } else { 1.0 } * if s.vel.length() < 0.2 { 0.6 } else { 1.0 };
             // it takes nobody under age, nobody who is expecting a child, and nobody behind a wall
-            let fit = !s.down && (if s.id == PLAYER { self.keep.spared <= 0.0 } else { self.soc.p(s.id).expecting.is_none() }) && self.soc.p(s.id).role != Role::Stock;
             let fit = !s.down && (if s.id == PLAYER { self.keep.spared <= 0.0 && !self.creative } else { self.soc.p(s.id).adult(&self.soc.clock) && self.soc.p(s.id).expecting.is_none() }) && self.soc.p(s.id).role != Role::Stock;
             let v = d / hid / if s.foe != 0 { 1.6 } else { 1.0 };
             if fit && v < 34.0 && (d < 9.0 || self.outside(s.pos)) && prey.is_none_or(|p| v < p.0) {
@@ -827,8 +826,8 @@ impl Stage {
     /// Teeth, tusks, or something that was once a farm implement.
     fn bite(&mut self, c: &mut Creature, prey: Id, dir: Vec3) {
         let q = c.kind();
-        if !is_beast(prey) && prey != PLAYER && self.soc.p(prey).expecting.is_some() {
-            // it is not somebody expecting a child: it thinks better of it, and goes
+        if !is_beast(prey) && prey != PLAYER && !self.soc.p(prey).adult(&self.soc.clock) {
+            // nobody under age, whoever sent it: it thinks better of it, and goes
             (c.urge, c.t, c.pant, c.goal) = (if q.machine { Urge::Scan } else { Urge::Rest }, 0.0, 30.0, Some(c.pos - dir * 16.0));
             return;
         }
@@ -859,7 +858,7 @@ impl Stage {
         if q.kind_is(SHEPHERD) && c.grab == 0 {
             // it did not come to hurt anybody. (And whom it does not take, it does not take for having been hit either)
             let q = self.soc.p(prey);
-            let fit = prey == PLAYER || q.expecting.is_none();
+            let fit = q.adult(&self.soc.clock) && (prey == PLAYER || q.expecting.is_none());
             if fit && self.rng.chance(0.55) {
                 self.take_hold(c, prey);
                 return;
@@ -1585,7 +1584,7 @@ mod tests {
         let mut st = Stage::new(world(5), field());
         st.soc.pace = 0.0;
         let clock = st.soc.clock;
-        let man = (20..4000).find(|i| st.soc.p(*i).alive()).expect("a person");
+        let man = (20..4000).find(|i| st.soc.p(*i).adult(&clock) && st.soc.p(*i).alive()).expect("a grown person");
         let stick = Arm { how: How::Shock, piece: Some(Piece::plain(Class::Stick)), ..Arm::BARE };
         let home = Vec3::new(8.0, 64.0, 8.0);
         // (the others lie to either side of the way it has to go, and stay there)
@@ -1650,14 +1649,14 @@ mod tests {
         assert_eq!(st.send_raid(c), 4);
     }
 
-    /// Whoever sent it and whatever it is, teeth land on anybody standing in the same place, grown or not, whatever
-    /// they have on: a thick coat may keep them out of a body, and that is the coat's doing and not this rule's.
+    /// Whoever sent it and whatever it is: no teeth in a child. In somebody grown, standing in the same place, they land,
+    /// whatever he has on: a thick coat may keep them out of him, and that is the coat's doing and not this rule's.
     #[test]
-    fn teeth_land_on_anybody_they_catch() {
+    fn nothing_bites_a_child() {
         let mut st = Stage::new(world(5), field());
         st.soc.pace = 0.0;
         let clock = st.soc.clock;
-        let man = (20..4000).find(|i| st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("a person");
+        let man = (20..4000).find(|i| st.soc.p(*i).adult(&clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("a grown person");
         let kid = (20..9000).find(|i| st.soc.p(*i).alive() && (5.0..17.0).contains(&st.soc.p(*i).age(&clock))).expect("a child");
         for (k, id) in [man, kid].into_iter().enumerate() {
             let mut l = Live::new(id, Vec3::new(4.0, 64.0, 3.0), 0.0, 1.6, 5);
@@ -1680,14 +1679,18 @@ mod tests {
                 st.bite(&mut c, who, Vec3::X);
                 let landed = st.events.iter().any(|e| matches!(e, Event::Strike { who: w, .. } if *w == who));
                 let hurt = st.soc.p(who).body != whole;
-                assert!(landed, "{} has no teeth", kind(k).name);
-                assert!(matches!(c.urge, Urge::Hunt(_) | Urge::Stalk(_)), "{} is not after it", kind(k).name);
-                assert!(st.soc.p(who).memory.iter().any(|m| m.act == Deed::Beast && m.to == who));
-                through += hurt as u32;
+                if who == man {
+                    assert!(landed, "{} has no teeth", kind(k).name);
+                    through += hurt as u32;
+                } else {
+                    assert!(!landed && !hurt, "{} bit a child", kind(k).name);
+                    assert!(!matches!(c.urge, Urge::Hunt(_) | Urge::Stalk(_)), "{} is still after it", kind(k).name);
+                    assert!(!st.soc.p(who).memory.iter().any(|m| m.act == Deed::Beast && m.to == who));
+                }
             }
         }
         assert!(through > 0, "nothing with teeth can hurt anybody");
-        // and by the long way round too: hungry, and sent after nobody but the child
+        // and not by the long way round either: hungry, and sent after nobody but the child
         st.soc.p_mut(kid).body = Default::default();
         for k in [WOLF, LION, RASPER, HOUND] {
             let b = st.spawn(k, Vec3::new(2.4, 64.0, 3.0), 9);
@@ -1696,9 +1699,8 @@ mod tests {
         }
         for _ in 0..240 {
             step(&mut st, 1);
-            if !st.soc.p(kid).body.wounds.is_empty() { break; }
+            assert!(st.soc.p(kid).body.wounds.is_empty(), "the child is hurt");
         }
-        assert!(!st.soc.p(kid).body.wounds.is_empty(), "nothing came for the child");
     }
 
     /// A deer in sight is a day's work for a hunter, with anything that shoots. With a spear he looks at it like everybody else.
@@ -1707,7 +1709,7 @@ mod tests {
         let mut st = Stage::new(world(5), field());
         st.soc.pace = 0.0;
         let clock = st.soc.clock;
-        let man = (20..4000).find(|i| st.soc.p(*i).alive()).expect("a person");
+        let man = (20..4000).find(|i| st.soc.p(*i).adult(&clock) && st.soc.p(*i).alive()).expect("a grown person");
         st.soc.p_mut(man).role = Role::Hunter;
         let deer = st.spawn(DEER, Vec3::new(14.0, 64.0, 3.0), 9);
         step(&mut st, 1);
@@ -1733,7 +1735,7 @@ mod tests {
         let mut st = Stage::new(world(5), field());
         st.soc.pace = 0.0;
         let clock = st.soc.clock;
-        let man = (20..4000).find(|i| st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("a person");
+        let man = (20..4000).find(|i| st.soc.p(*i).adult(&clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("a grown person");
         let kid = (20..9000).find(|i| st.soc.p(*i).alive() && (5.0..15.0).contains(&st.soc.p(*i).age(&clock))).expect("a child");
         for (k, (id, x)) in [(man, 9.0), (kid, 4.0)].into_iter().enumerate() {
             let mut l = Live::new(id, Vec3::new(x, 64.0, 3.0), 0.0, 1.6, 5);
@@ -1770,7 +1772,7 @@ mod tests {
         let clock = st.soc.clock;
         let id = super::super::made::tests::one(&mut st.soc, crate::droid::Class::Basic);
         let town = st.soc.p(id).town;
-        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.town == town }).expect("a person");
+        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.adult(&clock) && p.alive() && !p.made() && p.town == town }).expect("a grown person");
         let from = Vec3::new(20.0, 64.0, 3.0);
         st.put_here(id, from);
         for (k, i) in [who].into_iter().enumerate() {

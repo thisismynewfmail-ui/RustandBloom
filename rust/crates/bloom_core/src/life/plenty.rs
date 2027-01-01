@@ -886,10 +886,13 @@ const FULL: &str = "Your bag is full.";
 impl Stage {
     /// The player helps themselves to `n` of something; to a whole stack of it, with 0. It goes to a certain place in the bag, and whatever is
     /// there moves over; or onto a pile of its like, or wherever there is room. Says where it is, or why it is not (coins go into the purse, and
-    /// are nowhere). Only in creative mode.
+    /// are nowhere). Only in creative mode, and nobody has here what is not for their age.
     pub fn help_yourself(&mut self, s: &Stack, n: u16, to: Option<usize>) -> Result<Option<usize>, &'static str> {
         if !self.creative {
             return Err("There is only plenty of everything in creative mode.");
+        }
+        if !self.may_have(PLAYER, s.id) {
+            return Err("That is not for somebody your age.");
         }
         if s.id == COIN {
             self.me().coins += if n == 0 { 100.0 } else { n as f32 };

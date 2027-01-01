@@ -32,10 +32,10 @@ pub(super) fn made(s: &mut Society, kind: &'static str, c: Class, to: Id) -> (u3
     (no, if ware(kind).expect("a row").awake() { id } else { 0 })
 }
 pub(super) fn grown(s: &Society, n: usize) -> Vec<Id> {
-    (20..).filter(|i| { let q = s.p(*i); q.alive() && !q.made() }).take(n).collect()
+    (20..).filter(|i| { let q = s.p(*i); q.alive() && q.adult(&s.clock) && !q.made() }).take(n).collect()
 }
 fn a_child(s: &Society) -> Id {
-    (20..).find(|i| { let q = s.p(*i); q.alive() && !q.made() && q.mother != 0 && s.p(q.mother).alive() }).expect("a child")
+    (20..).find(|i| { let q = s.p(*i); q.alive() && !q.adult(&s.clock) && !q.made() && q.mother != 0 && s.p(q.mother).alive() }).expect("a child")
 }
 pub(super) fn stage() -> Stage {
     Stage::new(world(5), floor())
@@ -89,7 +89,7 @@ fn wherever_the_thing_is_there_she_is() {
             match k {
                 // sold into a shop, or bought there; stolen; given
                 0 => { let mut s = s; s.trade(); st.soc.lots.get_mut(&lots[r.below(lots.len())]).expect("a house").stock.slots.push(Some(s)) }
-                1 => st.soc.p_mut(to).bag.slots.push(Some(Stack { owner: to, ..s })),
+                1 => st.soc.p_mut(to).bag.slots.push(Some(Stack { owner: folk[i], ..s })),
                 2 => st.soc.p_mut(to).bag.slots.push(Some(Stack { owner: 0, ..s })),
                 3 => st.drop_at(s, Vec3::new(r.range(-20.0, 20.0), 64.0, r.range(-20.0, 20.0)), Vec3::ZERO),
                 4 => st.soc.fleet.all.get_mut(&carts[r.below(carts.len())]).expect("a cart").cargo.slots.push(Some(s)),
@@ -260,42 +260,45 @@ fn nothing_with_a_number_is_joined_or_faded_or_melted_or_eaten_by_a_recipe() {
 }
 
 #[test]
-fn anybody_has_one_and_is_told_of_one_and_it_does_something_for_them() {
+fn nobody_under_eighteen_has_one_or_is_told_of_one_or_is_made_into_one() {
     let mut st = stage();
-    let folk = grown(&st.soc, 3);
-    let (me, child) = (folk[0], folk[1]);
+    let me = grown(&st.soc, 2)[0];
+    let child = a_child(&st.soc);
     let (no, who) = made(&mut st.soc, "lantern", Class::Nandroid, me);
     let s = st.soc.p(me).bag.iter().find(|s| s.no() == no).expect("there").clone();
-    // ---- it is made of one who was born, and for one who was born
+    // ---- it is not made for one, nor of one, nor of anybody who was born
     let id = somebody(&mut st.soc, Class::Fembot, 0);
-    assert!(st.soc.is_made_at_once(id, "stick", child).is_ok());
+    assert_eq!(st.soc.is_made_at_once(id, "stick", child), Err(refused::YOUNG));
     assert_eq!(st.soc.is_made_into(Making { kind: "stick", of: child, to: me, ..Making::default() }), Err(refused::BORN));
     assert_eq!(st.soc.is_made_into(Making { kind: "lantern", who: me, to: me, ..Making::default() }), Err(refused::BORN));
-    // ---- it is given to one, and put into their bag, and it stays there
+    // ---- it is not given to one, nor put into their bag
     st.me().bag = Bag::sized(9);
     st.me().bag.slots[0] = Some(s.clone());
-    assert!(st.gift(child, 0).is_some() && st.me().bag.slots[0].is_none());
-    st.me().bag.slots[0] = Some(s.clone());
+    for k in item::all().filter(|k| wares::is_ware(*k)) {
+        assert!(!st.may_have(child, k) && st.may_have(me, k), "{}", item::def(k).name);
+    }
+    assert!(st.gift(child, 0).is_none() && st.me().bag.slots[0].is_some());
     let room = st.soc.p(child).bag.slots.iter().position(|s| s.is_none()).expect("room");
-    assert!(st.shift((Box_::Me, 0), (Box_::Person(child), room), 1) && st.me().bag.slots[0].is_none());
+    assert!(!st.shift((Box_::Me, 0), (Box_::Person(child), room), 1) && st.me().bag.slots[0].is_some());
     st.me().bag.slots[0] = None;
-    // ---- and what they have come by is theirs in the morning too
+    // ---- and whoever has come by one all the same has it no longer in the morning: somebody grown has
+    st.soc.p_mut(child).bag.slots.push(Some(s));
     let mut worn = made(&mut st.soc, "hindsight", Class::Basic, me);
     let g = st.soc.p_mut(me).bag.slots.iter_mut().find(|s| s.as_ref().is_some_and(|s| s.no() == worn.0)).and_then(Option::take).and_then(|s| s.wear).expect("a helm");
     st.soc.p_mut(child).wear.put(g);
     st.soc.p_mut(me).bag.slots.retain(|s| s.as_ref().is_none_or(|s| s.no() == 0));
     st.look_everywhere_for_them();
-    assert!(st.soc.p(child).bag.iter().any(|s| s.no() == no) && st.soc.p(child).wear.items.iter().any(|g| g.wrought != 0));
+    assert!(st.soc.p(child).bag.iter().all(|s| s.no() == 0) && st.soc.p(child).wear.items.iter().all(|g| g.wrought == 0));
     for (n, i) in [(no, who), (std::mem::take(&mut worn.0), worn.1)] {
         let w = st.soc.page(n).expect("still a page");
-        assert!(w.who == i && w.missed == 0, "{:?}", w.last);
+        assert!(w.who == i && w.missed == 0 && (w.last.1 == 0 || !st.soc.too_young(w.last.1)), "{:?}", w.last);
     }
-    // ---- she says something to one, and it does something for one
-    assert!(st.soc.what_it_says(no, None, child, &[]).is_some());
+    // ---- she says nothing to one, and it does nothing for one
+    assert_eq!(st.soc.what_it_says(no, None, child, &[]), None);
     assert!(st.soc.what_it_says(no, None, me, &[]).is_some());
     let s = Stack { q: 3, ..made_stick(&mut st, me) };
     st.soc.p_mut(child).bag.slots.push(Some(s));
-    assert!(st.soc.helped(child, Does::Lean).is_some());
+    assert!(st.soc.helped(child, Does::Lean).is_none());
 }
 fn made_stick(st: &mut Stage, me: Id) -> Stack {
     let no = made(&mut st.soc, "stick", Class::Fembot, me).0;

@@ -390,7 +390,7 @@ impl Stage {
             return false;
         }
         let q = self.soc.p(a.id);
-        if !matches!(q.role, Role::Farmer | Role::Herder) {
+        if !matches!(q.role, Role::Farmer | Role::Herder) || !q.adult(&self.soc.clock) {
             return false;
         }
         let Some(l) = self.soc.errands[a.id as usize].as_ref().and_then(|e| e.lot) else { return false };
@@ -597,7 +597,7 @@ mod tests {
         let l = { let mut v: Vec<_> = st.soc.lots.iter().filter(|(_, f)| f.trade == crate::civ::arch::ARMS && !f.staff.is_empty()).map(|x| *x.0).collect(); v.sort_unstable(); v[0] };
         let keeper = st.soc.lots[&l].staff[0];
         let clock = st.soc.clock;
-        let id = st.soc.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.id != keeper && p.role == Role::Farmer && !p.bag.iter().any(|s| s.piece.is_some()) && p.body.gait() > 0.9).expect("a farmer").id;
+        let id = st.soc.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&clock) && p.id != keeper && p.role == Role::Farmer && !p.bag.iter().any(|s| s.piece.is_some()) && p.body.gait() > 0.9).expect("a farmer").id;
         let (new, old) = (Piece::of_number(Class::Shotgun, Maker::Hob, 2, 7), Piece { worn: 90, ..Piece::of_number(Class::Scatter, Maker::Hob, 0, 8) });
         let f = st.soc.lots.get_mut(&l).expect("the shop");
         f.stock.slots.iter_mut().filter(|s| s.as_ref().is_some_and(|s| s.piece.is_some())).for_each(|s| *s = None);
@@ -652,7 +652,7 @@ mod tests {
         for class in [Class::Cudgel, Class::Stick] {
             (st.live, st.at, st.herd) = (vec![], Default::default(), vec![]);
             let clock = st.soc.clock;
-            let id = st.soc.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.role == Role::Farmer && !p.bag.iter().any(|s| s.piece.is_some()) && p.body.gait() > 0.9).expect("a farmer").id;
+            let id = st.soc.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&clock) && p.role == Role::Farmer && !p.bag.iter().any(|s| s.piece.is_some()) && p.body.gait() > 0.9).expect("a farmer").id;
             let cow = st.spawn(beast::COW, Vec3::new(14.5, 64.0, 8.5), 7);
             {
                 let c = st.beast_mut(cow).expect("a cow");

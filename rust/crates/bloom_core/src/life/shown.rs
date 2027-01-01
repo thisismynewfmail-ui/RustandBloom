@@ -157,7 +157,7 @@ pub(super) fn meant(t: &str) -> Option<Ask> {
 impl Parley {
     /// What somebody says first who sees what the player has in their hands, if that is something that they know, or cannot get past.
     pub(super) fn at_the_sight(s: &Society, with: Id, head: Id, part: Option<Limb>, r: &mut Rng) -> Option<String> {
-        if s.p(with).made() || head == 0 && part.is_none() {
+        if s.p(with).made() || !s.p(with).adult(&s.clock) || head == 0 && part.is_none() {
             return None;
         }
         // (nobody throws dice over it who is not standing before it)
@@ -172,7 +172,7 @@ impl Parley {
     pub(super) fn of_what_is_held(&self, s: &Society) -> Vec<Choice> {
         let mut v = vec![];
         let q = s.p(self.with);
-        if self.phone {
+        if self.phone || !q.adult(&s.clock) || !s.p(PLAYER).adult(&s.clock) {
             return v;
         }
         let new = |a: Ask| !self.used.contains(&a);

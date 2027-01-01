@@ -567,7 +567,6 @@ impl Society {
     pub fn restore(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64, errands: Vec<(Id, Errand)>) -> Society {
         let dead: Vec<bool> = people.iter().map(|p| !p.alive()).collect();
         let mut s = Society::bare(land, clock, people, lots, seed);
-        s.fleet.all_roads(&s.land);
         s.index();
         s.keep_all_hours();
         // (worlds put away before anybody remembered anything)
@@ -1135,7 +1134,7 @@ impl Society {
                     .ties
                     .iter()
                     .filter(|t| t.like > 0.2 && t.kin != Kin::Spouse && t.who > 1)
-                    .filter(|t| self.people[t.who as usize].town == town && self.people[t.who as usize].alive() && self.people[t.who as usize].home.map(|h| (h.town, h.lot)) != homely)
+                    .filter(|t| { let w = self.p(t.who); w.id == t.who && w.town == town && w.alive() && w.home.map(|h| (h.town, h.lot)) != homely })
                     .map(|t| (t.like + ((now - t.last) / DAY).min(8.0) as f32 * 0.1, t.who))
                     .collect();
                 v.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -1357,7 +1356,7 @@ impl Society {
         if p.partner != 0 && self.people[p.partner as usize].alive() {
             return Some(p.partner);
         }
-        p.ties.iter().filter(|t| t.love > 0.3 && self.people[t.who as usize].alive() && t.who != PLAYER).max_by(|a, b| a.love.total_cmp(&b.love)).map(|t| t.who)
+        p.ties.iter().filter(|t| t.love > 0.3 && self.p(t.who).alive() && t.who != PLAYER).max_by(|a, b| a.love.total_cmp(&b.love)).map(|t| t.who)
     }
     /// Would they drop what they are doing for this person?
     fn free_for(&self, who: Id, by: Id) -> bool {
@@ -1598,7 +1597,7 @@ impl Society {
                     let n = if e.goal == Goal::Drinkup { 2.2 } else { e.lot.map_or(0.0, |l| trade::fee(self.arch(l))) };
                     self.pay(id, e.lot, n);
                 }
-                if matches!(e.goal, Goal::Drinkup | Goal::Revel) && !self.people[i].made() {
+                if matches!(e.goal, Goal::Drinkup | Goal::Revel) && self.people[i].adult(&self.clock) && !self.people[i].made() {
                     let p = &mut self.people[i];
                     let ph = p.pheno();
                     p.body.drunk = (p.body.drunk + 0.12 * hours * (1.0 - 0.3 * ph.temper.self_control)).clamp(0.0, 0.85);
@@ -1843,7 +1842,7 @@ impl Society {
         let household = home.map_or(1, |h| self.people.iter().skip(2).filter(|p| !p.made() && p.home.is_some_and(|q| (q.town, q.lot) == h)).take(12).count()) as f32;
         let mut want = (household * 1.6 - have).max(0.0);
         let shabby: Vec<(crate::body::wardrobe::Slot, u8)> = self.people[i].wear.items.iter().filter(|g| g.quality >= 4).map(|g| (g.slot(), g.quality)).collect();
-        let male = self.people[i].male;
+        let (adult, male) = (self.people[i].adult(&self.clock), self.people[i].male);
         let Some(f) = self.lots.get_mut(&l) else { return };
         let mut bought: Vec<Stack> = vec![];
         let mut purse = self.people[i].coins * 0.45;
@@ -1860,7 +1859,7 @@ impl Society {
                     want -= n as f32 * food;
                     n
                 }
-                (_, Some(g)) if shabby.iter().any(|x| x.0 == g.slot() && x.1 > g.quality + 1) && !matches!((g.def().sex, male), (crate::body::wardrobe::Sex::F, true) | (crate::body::wardrobe::Sex::M, false)) => 1,
+                (_, Some(g)) if shabby.iter().any(|x| x.0 == g.slot() && x.1 > g.quality + 1) && (adult || g.def().for_minors()) && !matches!((g.def().sex, male), (crate::body::wardrobe::Sex::F, true) | (crate::body::wardrobe::Sex::M, false)) => 1,
                 (What::Goods | What::Material, _) if self.rng.chance(0.04) => 1,
                 _ => 0,
             };
@@ -1925,7 +1924,8 @@ impl Society {
             f.coins -= n;
             self.people[i].coins += n;
             let k = self.rng.below(f.stock.slots.len().max(1));
-            if let Some(s) = f.stock.slots.get_mut(k).and_then(|s| s.take()) {
+            let grown = self.people[i].adult(&self.clock);
+            if let Some(s) = f.stock.slots.get_mut(k).filter(|s| grown || s.as_ref().is_some_and(|s| !matches!(s.def().kind, What::Weapon(_) | What::Ammo))).and_then(|s| s.take()) {
                 // (what will not go into the pockets stays where it was)
                 if let Some(s) = self.people[i].bag.add(Stack { owner, ..s }) {
                     let _ = f.stock.add(s);
@@ -2030,7 +2030,8 @@ impl Society {
         }
         let (x, y) = (self.p_mut(a).pheno(), self.p_mut(b).pheno());
         let alike = 1.0 - ((x.temper.open - y.temper.open).abs() + (x.temper.extra - y.temper.extra).abs() * 0.7 + (x.temper.agree - y.temper.agree).abs()) / 5.5;
-        let may = folk::drawn_to(self.p(a), self.p(b)) && folk::drawn_to(self.p(b), self.p(a)) && !folk::akin(self.p(a), self.p(b));
+        let grown = self.p(a).adult(&clock) && self.p(b).adult(&clock);
+        let may = grown && folk::drawn_to(self.p(a), self.p(b)) && folk::drawn_to(self.p(b), self.p(a)) && !folk::akin(self.p(a), self.p(b));
         let g = [self.rng.gauss() * 0.04, self.rng.gauss() * 0.04];
         for (k, (i, j, me, them)) in [(a, b, &x, &y), (b, a, &y, &x)].into_iter().enumerate() {
             let mut mood = self.p(j).mood;
@@ -2087,7 +2088,7 @@ impl Society {
             }
         }
         out.told = self.gossip(a, b).or_else(|| self.gossip(b, a));
-        if !(self.live.contains(&a) && self.live.contains(&b)) {
+        if grown && !(self.live.contains(&a) && self.live.contains(&b)) {
             self.talk_arms(a, b, hours);
             self.talk_shop(a, b, hours);
         }
@@ -2150,7 +2151,8 @@ impl Society {
     }
 
     pub fn wed(&mut self, a: Id, b: Id) {
-        if self.p(a).made() || self.p(b).made() {
+        // nobody marries but two grown people who both want it
+        if !(self.p(a).adult(&self.clock) && self.p(b).adult(&self.clock)) || self.p(a).made() || self.p(b).made() {
             return;
         }
         let now = self.clock.t;
@@ -2198,7 +2200,7 @@ impl Society {
             self.part(a, b);
             return;
         }
-        let blows = heat > 0.55 && !self.p(a).prone() && self.rng.chance(0.4) && self.may_strike(a, b);
+        let blows = heat > 0.55 && !self.p(a).prone() && self.p(a).adult(&self.clock) && self.p(b).adult(&self.clock) && self.rng.chance(0.4) && self.may_strike(a, b);
         for i in [a, b] {
             self.p_mut(i).mood.anger = (self.p(i).mood.anger + 0.3).min(1.0);
         }
@@ -2703,7 +2705,7 @@ impl Society {
         let q = &self.people[i];
         if !q.male && q.expecting.is_none() && q.partner > 1 && (19.0..45.0).contains(&age) && q.children.len() < 6 && q.role != Role::Stock {
             let f = &self.people[q.partner as usize];
-            if f.male && f.alive() && f.town == q.town && f.role != Role::Stock {
+            if f.male && f.alive() && f.adult(&self.clock) && f.town == q.town && f.role != Role::Stock {
                 let young = q.children.iter().map(|c| self.people[*c as usize].age(&self.clock)).fold(99.0, f32::min);
                 let warm = q.tie(f.id).map_or(0.0, |t| t.like + t.love).clamp(0.0, 1.6);
                 let roomy = 1.0 / (1.0 + q.children.len() as f32 * 0.7);
@@ -2757,7 +2759,7 @@ impl Society {
         k.fat = 0.10 + 0.25 * ph.fat_set;
         k.muscle = 0.10 + 0.20 * ph.muscle;
         k.fate = self.decree;
-        k.wear = if k.elder { crate::body::wardrobe::elder(k.male, &k.family, 0.3, 0.2, &mut self.rng) } else { crate::body::wardrobe::dress(k.male, &[(folk::CULTURE_TAG[c as usize], 1.0)], 0.5, 0.2, 0.4, &mut self.rng) };
+        k.wear = if k.elder { crate::body::wardrobe::elder(k.male, false, &k.family, 0.3, 0.2, &mut self.rng) } else { crate::body::wardrobe::dress(k.male, false, &[(folk::CULTURE_TAG[c as usize], 1.0)], 0.5, 0.2, 0.4, &mut self.rng) };
         let brothers: Vec<Id> = self.people[mo].children.clone();
         for (who, kin, back) in [(mother, Kin::Parent, Kin::Child), (father, Kin::Parent, Kin::Child)].into_iter().chain(brothers.into_iter().map(|b| (b, Kin::Sibling, Kin::Sibling))) {
             k.ties.push(Tie { like: 0.7, trust: 0.9, known: 0.8, kin, ..Tie::new(who, now) });
@@ -2823,7 +2825,8 @@ impl Society {
         let m = Memory { when: now, act: if hand != 0 { Deed::Killed } else { Deed::Died }, by: 0, to: id, place: town, feel: -0.9, sure: 1.0, from: 0, note: cause.to_string() };
         for t in ties.iter().filter(|t| t.like > 0.3 || matches!(t.kin, Kin::Spouse | Kin::Parent | Kin::Child | Kin::Sibling)) {
             let w = t.who as usize;
-            if t.who > 1 && self.people[w].alive() {
+            // (the dog has been told in its own way)
+            if t.who > 1 && self.people.get(w).is_some_and(|p| p.alive()) {
                 let care = self.people[w].tie(id).map_or(0.3, |t| t.like).max(0.2);
                 self.people[w].mood.grief = (self.people[w].mood.grief + care).min(1.0);
                 self.people[w].remember(m.clone());
@@ -2838,10 +2841,11 @@ impl Society {
             self.all_who_knew(id, &m);
         }
         // somebody will write to those who grieve
-        let left: Vec<Id> = ties.iter().map(|t| t.who).filter(|w| *w > 1 && self.people[*w as usize].alive() && self.people[*w as usize].mood.grief > 0.4).take(2).collect();
+        // (among those somebody was fond of there may be a dog: it grieves as well, and gets no letter. `p` knows that it is nobody)
+        let left: Vec<Id> = ties.iter().map(|t| t.who).filter(|w| *w > 1 && self.p(*w).id == *w && self.p(*w).alive() && self.p(*w).mood.grief > 0.4).take(2).collect();
         for w in left {
             // (one of those who were made may be the dearest of them, and has nothing in its drawer for this: then it is whoever comes next)
-            if let Some(f) = self.people[w as usize].ties.iter().filter(|t| t.who > 1 && t.who != id && t.like > 0.25 && self.people[t.who as usize].alive() && !self.people[t.who as usize].made()).max_by(|a, b| a.like.total_cmp(&b.like)).map(|t| t.who) {
+            if let Some(f) = self.people[w as usize].ties.iter().filter(|t| t.who > 1 && t.who != id && t.like > 0.25 && self.p(t.who).id == t.who && self.p(t.who).alive() && !self.p(t.who).made()).max_by(|a, b| a.like.total_cmp(&b.like)).map(|t| t.who) {
                 self.minded.push_back(f);
             }
         }
@@ -2858,7 +2862,7 @@ impl Society {
         if partner != 0 {
             self.people[partner as usize].partner = 0;
         }
-        let grown = heirs.iter().copied().next();
+        let grown = heirs.iter().copied().find(|h| self.people[*h as usize].adult(&self.clock));
         let tin: FxHashSet<Id> = self.towns[town as usize].folk.iter().copied().filter(|x| self.people[*x as usize].made()).collect();
         for d in self.androids_of(id) {
             // (in some drawers there is an envelope with its name on it: `theirs`)
@@ -2912,12 +2916,12 @@ impl Society {
         (0..5).filter_map(|_| (!f.is_empty()).then(|| *self.rng.pick(&f))).filter(|i| *i != m.by && *i != m.to).collect()
     }
 
-    /// The crown passes to a child, or to whoever the town thinks best of.
+    /// The crown passes to a grown child, or to whoever the town thinks best of.
     fn succeed(&mut self, id: Id, town: u16) {
         let clock = self.clock;
-        let child = self.p(id).children.iter().copied().find(|c| self.p(*c).alive());
+        let child = self.p(id).children.iter().copied().find(|c| self.p(*c).alive() && self.p(*c).adult(&clock));
         let new = child.or_else(|| {
-            self.mortals(town as usize).filter(|i| self.p(*i).age(&clock) < 70.0).max_by(|a, b| {
+            self.mortals(town as usize).filter(|i| self.p(*i).adult(&clock) && self.p(*i).age(&clock) < 70.0).max_by(|a, b| {
                 let s = |i: Id| self.p(i).coins.max(1.0).ln() + self.p(i).skill(Skill::Talk) * 4.0;
                 s(*a).total_cmp(&s(*b))
             })
@@ -2936,7 +2940,7 @@ impl Society {
         let mut r = self.rng.fork("regalia");
         let c = self.clock;
         let of = self.land.towns[town as usize].culture;
-        folk::clothe(self.p_mut(n), of, 0.3, &mut r);
+        folk::clothe(self.p_mut(n), of, &c, 0.3, &mut r);
         let text = format!("{} now rules in {}", self.name(n), self.land.history.places[town as usize].name);
         self.notable.push(News { t: self.clock.t, town, act: Deed::Won, by: n, to: id, text });
     }
@@ -3034,7 +3038,7 @@ impl Society {
         let far = |q: &Society, i: Id| { let a = q.whereabouts(i); (a[0] - s.x as f32).hypot(a[2] - s.z as f32) };
         // (whoever is out in the hills, or on the road, is not to be found here)
         // (nor is there anything for it in whoever has never had a weight that was their own)
-        let mut out: Vec<(f32, Id)> = self.mortals(town as usize).filter(|i| !self.live.contains(i) && self.p(*i).expecting.is_none() && self.trek_of(*i).is_none() && !self.is_away(*i)).map(|i| (far(self, i), i)).filter(|q| q.0 < reach).collect();
+        let mut out: Vec<(f32, Id)> = self.mortals(town as usize).filter(|i| !self.live.contains(i) && self.p(*i).adult(&clock) && self.p(*i).expecting.is_none() && self.trek_of(*i).is_none() && !self.is_away(*i)).map(|i| (far(self, i), i)).filter(|q| q.0 < reach).collect();
         out.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         out.truncate(24);
         // (the watch counts for what it has in its hands, and for knowing what to do with it)
@@ -3042,7 +3046,7 @@ impl Society {
         let n = (self.rng.int(1, 3) as f32 - arms * 0.12).max(0.0).round() as usize;
         // was anybody awake, and looking out? One of the watch on duty, most likely
         let up = |s: &Society, i: Id| s.errands[i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep && e.arrive <= s.clock.t);
-        let eyes: Vec<Id> = self.towns[town as usize].folk.iter().copied().filter(|i| !self.live.contains(i) && up(self, *i) && far(self, *i) < reach).collect();
+        let eyes: Vec<Id> = self.towns[town as usize].folk.iter().copied().filter(|i| !self.live.contains(i) && self.p(*i).adult(&clock) && up(self, *i) && far(self, *i) < reach).collect();
         let watch = eyes.iter().filter(|i| self.p(**i).role.law()).count() as f32;
         let seer = (!eyes.is_empty() && self.rng.chance((0.02 * eyes.len() as f32 + 0.16 * watch).min(0.85))).then(|| eyes.iter().copied().find(|i| self.p(*i).role.law()).unwrap_or_else(|| *self.rng.pick(&eyes)));
         let mut taken = vec![];
@@ -3071,7 +3075,7 @@ impl Society {
     }
     /// If nobody saw, all that anybody knows in the morning is that they are not there.
     fn seize_before(&mut self, id: Id, works: u16, seen: bool) {
-        if self.p(id).role == Role::Stock || self.p(id).expecting.is_some() || self.p(id).made() || self.land.history.places[works as usize].kind != Size::Works {
+        if !self.p(id).adult(&self.clock) || self.p(id).role == Role::Stock || self.p(id).expecting.is_some() || self.p(id).made() || self.land.history.places[works as usize].kind != Size::Works {
             return;
         }
         let from = self.p(id).town;
@@ -3132,7 +3136,7 @@ impl Society {
     pub fn release_the_young(&mut self) {
         let clock = self.clock;
         let works: Vec<u16> = self.land.history.places.iter().filter(|p| p.kind == Size::Works).map(|p| p.id).collect();
-        let young: Vec<Id> = works.iter().flat_map(|w| self.towns[*w as usize].folk.iter().copied()).filter(|i| self.p(*i).age(&clock) < 18.0).collect();
+        let young: Vec<Id> = works.iter().flat_map(|w| self.towns[*w as usize].folk.iter().copied()).filter(|i| !self.p(*i).adult(&clock)).collect();
         for id in young {
             if let Some(town) = self.go_home(id) {
                 let at = self.p(id).home.map_or_else(|| self.middle(town), |h| self.entry((h.town, h.lot)));
@@ -3342,7 +3346,9 @@ pub mod tests {
         assert!(late["Sleep"] * 100 / late.values().sum::<usize>() > 60);
         assert!(hearsay > 900 && s.count() > n0 * 9 / 10);
         for p in s.people.iter().skip(2).filter(|p| p.alive()) {
-            assert!(p.role != Role::Stock, "{}", p.name());
+            if !p.adult(&s.clock) {
+                assert!(p.partner == 0 && p.expecting.is_none() && p.role != Role::Stock && p.ties.iter().all(|t| t.love == 0.0));
+            }
         }
     }
 
@@ -3378,7 +3384,7 @@ pub mod tests {
         let mut s = world(5);
         s.people[PLAYER as usize].died = None;
         let clock = s.clock;
-        let two = |s: &Society| -> Vec<(Id, Id)> { s.people.iter().skip(2).filter(|p| p.alive() && !p.male && p.partner > 1 && p.home.is_some() && p.children.len() < 4 && p.expecting.is_none() && s.p(p.partner).alive()).map(|p| (p.id, p.partner)).take(2).collect() };
+        let two = |s: &Society| -> Vec<(Id, Id)> { s.people.iter().skip(2).filter(|p| p.alive() && !p.male && p.adult(&clock) && p.partner > 1 && p.home.is_some() && p.children.len() < 4 && p.expecting.is_none() && s.p(p.partner).alive()).map(|p| (p.id, p.partner)).take(2).collect() };
         let v = two(&s);
         let ((a, b), (_, him)) = (v[0], v[1]);
         s.people[a as usize].expecting = Some((clock.t + HOUR, b));
@@ -3394,6 +3400,25 @@ pub mod tests {
         assert!(s.cries.iter().any(|c| c.0 == u16::MAX && c.1.contains(&k.given)), "and is told what it is called");
     }
 
+    /// Somebody dies who was fond of a dog. The dog is no one of the people in the book, and nobody looks it up there: not whoever passes the word on, nor whoever writes
+    /// to those who are left, nor those who think of going to see whom they miss.
+    #[test]
+    fn a_dog_is_nobody_in_the_book() {
+        let mut s = world(5);
+        let who = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&s.clock) && p.ties.iter().any(|t| t.like > 0.5 && t.who > 1) }).expect("somebody with a friend");
+        let now = s.clock.t;
+        let friend = s.p(who).ties.iter().find(|t| t.like > 0.5 && t.who > 1).expect("just looked").who;
+        for (w, dog) in [(who, 7), (friend, 8)] {
+            let t = s.p_mut(w).tie_mut(super::super::beast::BEAST0 + dog, now - 9.0 * DAY);
+            (t.like, t.known, t.last) = (0.9, 1.0, now - 9.0 * DAY);
+        }
+        let _ = s.arrange(who, Goal::Visit, "they have not been seen for a while");
+        s.die(who, "a fall", 0);
+        assert!(!s.p(who).alive() && s.p(friend).mood.grief > 0.0);
+        let _ = s.arrange(friend, Goal::Visit, "they have not been seen for a while");
+        s.advance(now + 30.0 * HOUR);
+    }
+
     /// The player is left behind like anybody else: with the purse and the roof, and free to marry again.
     #[test]
     fn the_player_can_be_widowed() {
@@ -3405,7 +3430,7 @@ pub mod tests {
             .lots
             .iter()
             .filter(|(l, f)| s.land.stands(**l) && f.owner > PLAYER && ARCHES[s.drawn(**l) as usize].cat == Cat::Home && !super::super::takeover::too_large(&s.land.towns[l.0 as usize].lots[l.1 as usize]))
-            .filter(|(l, f)| { let p = s.p(f.owner); p.town == l.0 && p.partner == 0 && p.children.is_empty() && s.dwellers(**l) == [f.owner] })
+            .filter(|(l, f)| { let p = s.p(f.owner); p.town == l.0 && p.adult(&clock) && p.partner == 0 && p.children.is_empty() && s.dwellers(**l) == [f.owner] })
             .map(|(l, f)| (*l, f.owner))
             .min()
             .expect("somebody who lives alone");
@@ -3434,7 +3459,7 @@ pub mod tests {
     fn a_new_brother_has_a_name_of_his_own() {
         let mut s = world(5);
         let c = s.clock;
-        let pairs: Vec<(Id, Id)> = s.people.iter().skip(2).filter(|p| p.alive() && !p.male && p.partner > PLAYER && s.p(p.partner).alive() && !p.children.is_empty()).map(|p| (p.id, p.partner)).take(12).collect();
+        let pairs: Vec<(Id, Id)> = s.people.iter().skip(2).filter(|p| p.alive() && !p.male && p.partner > PLAYER && p.adult(&c) && s.p(p.partner).alive() && !p.children.is_empty()).map(|p| (p.id, p.partner)).take(12).collect();
         assert!(pairs.len() > 8);
         for (mother, father) in pairs {
             for _ in 0..8 {
@@ -3461,7 +3486,7 @@ pub mod tests {
             assert!(!w.is_empty() && !["out of work", "tagged"].contains(&w), "{}: the {w}", p.name());
             if p.goes_armed() {
                 armed += 1;
-                assert!(!["child", "boy", "girl"].contains(&w), "{}: the {w}, with a weapon", p.name());
+                assert!(p.adult(&s.clock) && !["child", "boy", "girl"].contains(&w), "{}: the {w}, with a weapon", p.name());
             }
             if p.role == Role::Raider {
                 band += 1;

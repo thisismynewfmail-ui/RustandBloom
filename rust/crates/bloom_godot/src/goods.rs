@@ -321,7 +321,7 @@ impl BloomWorld {
     fn show_grown(&self, nth: i64, at: Vector3, yaw: f32) -> i64 {
         let here = self.play.pos;
         self.stage(|st| {
-            let mut v: Vec<(f32, Id)> = st.live.iter().flatten().filter(|a| a.id > PLAYER &&st.soc.p(a.id).droid.is_none()).map(|a| ((a.pos - here).length(), a.id)).collect();
+            let mut v: Vec<(f32, Id)> = st.live.iter().flatten().filter(|a| a.id > PLAYER && !st.soc.too_young(a.id) && st.soc.p(a.id).droid.is_none()).map(|a| ((a.pos - here).length(), a.id)).collect();
             v.sort_by(|a, b| a.0.total_cmp(&b.0));
             let Some(id) = v.get(nth.max(0) as usize).map(|x| x.1) else { return 0 };
             if let Some(a) = st.get_mut(id) {

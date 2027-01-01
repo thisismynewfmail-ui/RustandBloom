@@ -143,13 +143,13 @@ fn it_is_full_of_people_with_a_past() {
     let mut whys: FxHashSet<String> = FxHashSet::default();
     for id in &v {
         let (q, t) = (s.p(*id), m.page_of(*id).expect("a page about everybody"));
-        assert!(!q.given.is_empty() && t.name == q.given && !t.why.is_empty() && t.paid > 0.0 && t.when < s.clock.t && !t.steps.is_empty(), "{t:?}");
+        assert!(!q.given.is_empty() && q.adult(&s.clock) && t.name == q.given && !t.why.is_empty() && t.paid > 0.0 && t.when < s.clock.t && !t.steps.is_empty(), "{t:?}");
         assert!(t.steps.windows(2).all(|w| w[0].0 <= w[1].0), "what happened first is written first: {:?}", t.steps);
         whys.insert(t.why.clone());
         if t.by != 0 {
             signed.insert(t.by);
             let o = s.p(t.by);
-            assert!(o.alive() && !o.made() && o.tie(*id).is_some() && q.tie(t.by).is_some(), "{} does not know {}", o.name(), q.name());
+            assert!(o.alive() && !o.made() && o.adult(&s.clock) && o.tie(*id).is_some() && q.tie(t.by).is_some(), "{} does not know {}", o.name(), q.name());
         }
     }
     assert!(signed.len() > 20 && whys.len() >= 5, "{} have signed, for {} reasons", signed.len(), whys.len());
@@ -290,7 +290,7 @@ fn nobody_is_in_two_places_or_in_none() {
 fn whatever_is_done_to_it_it_works_again_next_day() {
     let (mut s, y) = a_works(true);
     let g = plan_of(mill(&s, y).house).clone();
-    let who = s.mortals(y.0 as usize).find(|i| *i > PLAYER &&s.p(*i).role != Role::Stock).expect("somebody with two hands");
+    let who = s.mortals(y.0 as usize).find(|i| *i > PLAYER && s.p(*i).adult(&s.clock) && s.p(*i).role != Role::Stock).expect("somebody with two hands");
     let mut r = Rng::new(77);
     let mut stolen: Vec<Id> = vec![];
     let mut n = [0usize; 9];
@@ -404,7 +404,7 @@ fn what_nobody_is_in_at_all_is_ordered_first() {
 #[test]
 fn what_is_ordered_is_carried_out() {
     let (mut s, y) = a_works(true);
-    let who = s.mortals(y.0 as usize).find(|i| *i > PLAYER &&s.p(*i).role != Role::Stock && !s.p(*i).made()).expect("somebody");
+    let who = s.mortals(y.0 as usize).find(|i| *i > PLAYER && s.p(*i).adult(&s.clock) && s.p(*i).role != Role::Stock && !s.p(*i).made()).expect("somebody");
     s.towns[y.0 as usize].treasury += 9000.0;
     let mut r = Rng::new(3);
     for _ in 0..60 { if mill(&s, y).orders.iter().any(|o| o.to.is_some()) { break; } s.the_town_orders(y, &mut r); }
@@ -442,7 +442,7 @@ fn what_is_ordered_is_carried_out() {
 fn whoever_is_dead_is_dead_once() {
     let (mut s, y) = a_works(true);
     let now = s.clock.t;
-    let folk: Vec<Id> = s.mortals(y.0 as usize).filter(|i| *i > PLAYER &&!s.p(*i).made()).take(40).collect();
+    let folk: Vec<Id> = s.mortals(y.0 as usize).filter(|i| *i > PLAYER && s.p(*i).adult(&s.clock) && !s.p(*i).made()).take(40).collect();
     // (each of those who hang there is somebody's dearest)
     let hung: Vec<Id> = mill(&s, y).souls().filter(|t| matches!(t.2, Where::On(_))).map(|t| t.1).collect();
     for (k, id) in hung.iter().enumerate() {

@@ -56,7 +56,7 @@ fn usual_here(f: &folk::Firm) -> Vec<(u16, u16)> {
 /// not make and a tailor does not.
 pub fn rail(a: u16, culture: u8, tier: u8, cold: f32, r: &mut Rng) -> Vec<Garment> {
     let w = [0.25, 0.45, 0.65, 0.85, 1.0][tier as usize % 5];
-    let o = wardrobe::dress(r.chance(0.4), &[(CULTURE_TAG[culture as usize], 1.0)], w, r.f32(), cold, r);
+    let o = wardrobe::dress(r.chance(0.4), true, &[(CULTURE_TAG[culture as usize], 1.0)], w, r.f32(), cold, r);
     o.items
         .into_iter()
         .filter(|g| (a == COBBLER) == matches!(g.slot(), Slot::FeetOuter) && !matches!(g.slot(), Slot::InnerBottom))
@@ -70,7 +70,7 @@ pub fn rail(a: u16, culture: u8, tier: u8, cold: f32, r: &mut Rng) -> Vec<Garmen
 pub fn elder_rail(cold: f32, r: &mut Rng) -> Vec<Garment> {
     let house = names::elder_house(r);
     let male = r.chance(0.5);
-    let mut v = wardrobe::elder(male, house, 0.5, cold, r).items;
+    let mut v = wardrobe::elder(male, true, house, 0.5, cold, r).items;
     v.retain(|g| !matches!(g.slot(), Slot::InnerTop | Slot::InnerBottom));
     v
 }

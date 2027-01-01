@@ -478,7 +478,7 @@ impl Society {
         let by = self.works.mills.at(l).and_then(|m| m.lots.iter().rev().find(|t| t.who == id)).map_or(0, |t| t.by);
         let q = self.p(id);
         let worth = |t: &crate::life::person::Tie| t.like + 0.4 * t.known + 0.3 * t.trust;
-        q.ties.iter().filter(|t| t.who != by && t.who != 0 && t.like > 0.12 && t.known > 0.1 && (t.who as usize) < self.people.len()).filter(|t| { let o = self.p(t.who); o.alive() && !(o.made() && !o.wakeful()) }).max_by(|a, b| worth(a).total_cmp(&worth(b))).map_or(0, |t| t.who)
+        q.ties.iter().filter(|t| t.who != by && t.who != 0 && t.like > 0.12 && t.known > 0.1 && (t.who as usize) < self.people.len()).filter(|t| { let o = self.p(t.who); o.alive() && o.adult(&self.clock) && !(o.made() && !o.wakeful()) }).max_by(|a, b| worth(a).total_cmp(&worth(b))).map_or(0, |t| t.who)
     }
 
     // ------------------------------------------------------------- what they sense

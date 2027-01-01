@@ -998,7 +998,7 @@ mod tests {
         let id = super::super::made::tests::one(&mut st.soc, Class::Fembot);
         st.put_here(id, Vec3::new(5.0, 64.0, 5.0));
         st.glance_for_test();
-        let by = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() }).expect("somebody");
+        let by = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&st.soc.clock) }).expect("somebody");
         for how in [How::Edge, How::Gun, How::Club, How::Shock] {
             let arm = Arm { how, damage: 16.0, reach: 2.0, flies: how.lead(), ..Arm::BARE };
             st.events.clear();

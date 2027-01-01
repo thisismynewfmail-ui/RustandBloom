@@ -284,7 +284,7 @@ impl Stage {
     /// Somebody is walking about with a weapon in their hand. That is something to tell them at home.
     fn remarks(&mut self, a: &mut Live) {
         let now = self.soc.clock.t;
-        if a.react.urgent() || a.rng.chance(0.8) || self.soc.p(a.id).role.law() {
+        if a.react.urgent() || a.rng.chance(0.8) || self.soc.p(a.id).role.law() || !self.soc.p(a.id).adult(&self.soc.clock) {
             return;
         }
         let town = self.soc.p(a.id).town;
@@ -407,6 +407,9 @@ impl Society {
     pub(super) fn broods_on_arms(&self, id: Id, r: &mut Rng) -> Vec<(f32, String)> {
         let (q, now) = (self.p(id), self.clock.t);
         let mut v: Vec<(f32, String)> = vec![];
+        if !q.adult(&self.clock) {
+            return v;
+        }
         if let Some((k, d)) = worst(q, now).filter(|w| w.0 > 0.10) {
             let part = place(d.part);
             let l = match d.how {
@@ -462,7 +465,7 @@ mod tests {
     use super::*;
 
     fn grown(s: &Society, n: usize) -> Vec<Id> {
-        s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.role != Role::Stock && !p.role.armed()).step_by(7).take(n).map(|p| p.id).collect()
+        s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.adult(&s.clock) && p.role != Role::Stock && !p.role.armed()).step_by(7).take(n).map(|p| p.id).collect()
     }
 
     /// Whoever has been shocked dreams of it, loses sleep by it, and gets over it in company; whoever has nobody does
@@ -544,7 +547,7 @@ mod tests {
     fn they_are_seen_to_be_afraid() {
         let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
         let c = st.soc.clock;
-        let two: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.body.gait() > 0.9 && !p.role.armed() && p.role != Role::Stock }).take(2).collect();
+        let two: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && !p.role.armed() && p.role != Role::Stock }).take(2).collect();
         let (a, b) = (two[0], two[1]);
         st.you.pos = Vec3::new(5.0, 64.0, 60.0);
         for _ in 0..2 {

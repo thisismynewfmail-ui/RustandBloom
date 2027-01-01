@@ -60,7 +60,7 @@ fn here(st: &Stage, who: Id) -> Vec<Id> {
 pub fn kit(st: &Stage, who: Id) -> Vec<&'static Tool> {
     let s = &st.soc;
     let q = s.p(who);
-    if q.made() || q.role == Role::Stock {
+    if q.made() || !q.adult(&s.clock) || q.role == Role::Stock {
         return vec![];
     }
     let near = here(st, who);
@@ -105,6 +105,9 @@ fn which(st: &Stage, who: Id, name: &str) -> Option<Id> {
 pub fn act(st: &mut Stage, who: Id, c: &Call, talk: &mut Option<&mut Parley>) -> Option<String> {
     if !NAMES.contains(&c.name.as_str()) || st.soc.p(who).made() {
         return None;
+    }
+    if !st.soc.p(who).adult(&st.soc.clock) {
+        return Some("You are too young for that.".into());
     }
     let Some(id) = which(st, who, text(c, "person")) else { return Some(format!("There is no android here that you would call \"{}\".", text(c, "person"))) };
     let given = st.soc.p(id).given.clone();

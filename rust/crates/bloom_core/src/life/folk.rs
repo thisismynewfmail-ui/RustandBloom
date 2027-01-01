@@ -164,7 +164,7 @@ pub fn persona(t: &Temper, r: &mut Rng) -> Vec<String> {
 }
 
 /// What someone reaches for in the wardrobe, by trade and by nature.
-pub fn style_tags(p: &Person, wealth: f32, on_duty: bool) -> Vec<(&'static str, f32)> {
+pub fn style_tags(p: &Person, wealth: f32, adult: bool, on_duty: bool) -> Vec<(&'static str, f32)> {
     let mut v: Vec<(&'static str, f32)> = vec![(CULTURE_TAG[(p.culture as usize).min(9)], 1.0)];
     let trade: &[&str] = match p.role {
         Role::Smith => &["smith", "maker"],
@@ -209,12 +209,13 @@ pub fn style_tags(p: &Person, wealth: f32, on_duty: bool) -> Vec<(&'static str, 
         return v;
     }
     for (tag, wear) in [("outgoing", "extra"), ("sporty", "sport"), ("preppy", "preppy"), ("romantic", "soft"), ("gentle", "soft"), ("kind", "soft"), ("night owl", "night"), ("goth", "night"), ("hot-tempered", "thug"), ("adventurous", "explorer"), ("bookish", "scholar"), ("vain", "rich"), ("tomboyish", "maker"), ("musical", "musician"), ("clever", "scholar")] {
-        if p.has_tag(tag) {
+        if p.has_tag(tag) && (adult || !matches!(wear, "extra" | "night" | "thug")) {
             v.push((wear, 0.7));
         }
     }
     if wealth > 0.7 { v.push(("rich", 1.0)) }
     if wealth < 0.2 { v.push(("poor", 1.0)) }
+    if !adult { v.push(("young", 0.8)) }
     v
 }
 
@@ -239,45 +240,48 @@ pub fn work_clothes(p: &Person, of: u8, cold: f32, r: &mut Rng) -> Vec<wardrobe:
         return vec![];
     }
     let w = [0.08, 0.3, 0.52, 0.76, 1.0][p.class() as usize];
-    let mut tags = style_tags(p, w, true);
+    let mut tags = style_tags(p, w, true, true);
     match p.role {
         Role::Guard | Role::Captain => tags.push((WATCH_TAG[(of as usize).min(8)], 2.0)),
         Role::Soldier => tags.push((LEVY_TAG[(of as usize).min(8)], 2.0)),
         _ => {}
     }
     let lead = matches!(p.role, Role::Banker);
-    let o = wardrobe::dress(p.male, &tags, w.max(0.45), if lead { 0.9 } else { 0.4 }, cold * 0.5, r);
+    let o = wardrobe::dress(p.male, true, &tags, w.max(0.45), if lead { 0.9 } else { 0.4 }, cold * 0.5, r);
     o.items.into_iter().filter(|g| matches!(g.slot(), Slot::OuterTop | Slot::OuterBottom | Slot::Hat | Slot::Jacket | Slot::Hands | Slot::Waist)).collect()
 }
 
 /// Give someone clothes fit for their purse, their work and the weather.
-pub fn clothe(p: &mut Person, of: u8, cold: f32, r: &mut Rng) {
+pub fn clothe(p: &mut Person, of: u8, clock: &Clock, cold: f32, r: &mut Rng) {
     if p.made() {
         super::made::clothe(p, of, cold, r);
         return;
     }
+    let adult = p.adult(clock);
     let w = [0.08, 0.3, 0.52, 0.76, 1.0][p.class() as usize];
     let lead = matches!(p.role, Role::Ruler | Role::Mayor | Role::Judge | Role::Banker);
     if p.elder {
-        p.wear = wardrobe::elder(p.male, &p.family, if lead { 0.95 } else { 0.25 + 0.5 * w }, cold, r);
+        p.wear = wardrobe::elder(p.male, adult, &p.family, if lead { 0.95 } else { 0.25 + 0.5 * w }, cold, r);
         return;
     }
     let formal = if lead { 0.95 } else { (0.25 + 0.4 * w + r.normal(0.0, 0.12)).clamp(0.05, 0.9) };
-    p.wear = wardrobe::dress(p.male, &style_tags(p, w, false), w, formal, cold, r);
+    p.wear = wardrobe::dress(p.male, adult, &style_tags(p, w, adult, false), w, formal, cold, r);
     // (a fire coat and a helmet go with the work, and hang where that is done. What they have on instead is thrown with dice
     // of their own: nobody who is dressed after them is to look any different for it)
     let lent: Vec<Slot> = p.wear.items.iter().filter(|g| g.def().private()).map(|g| g.slot()).collect();
     if !lent.is_empty() {
-        let tags: Vec<_> = style_tags(p, w, false).into_iter().filter(|t| t.0 != "fire").collect();
-        let own = wardrobe::dress(p.male, &tags, w, formal, cold, &mut Rng::new(crate::rng::hash(p.born.to_bits(), &[0xF1_2E])));
+        let tags: Vec<_> = style_tags(p, w, adult, false).into_iter().filter(|t| t.0 != "fire").collect();
+        let own = wardrobe::dress(p.male, adult, &tags, w, formal, cold, &mut Rng::new(crate::rng::hash(p.born.to_bits(), &[0xF1_2E])));
         p.wear.items.retain(|g| !g.def().private());
         for g in own.items.into_iter().filter(|g| lent.contains(&g.slot())) {
             let _ = p.wear.put(g);
         }
     }
     (p.garb, p.trunk) = Default::default();
-    p.closet = work_clothes(p, of, cold, r);
-    p.suited = Some(p.role);
+    if adult {
+        p.closet = work_clothes(p, of, cold, r);
+        p.suited = Some(p.role);
+    }
 }
 
 /// Which trade a bench belongs to, given the building it stands in.
@@ -474,7 +478,7 @@ fn turn_out(p: &mut Person, of: u8, clock: &Clock, cold: f32) {
     p.skills[Skill::Aim as usize] += 0.25;
     p.skills[Skill::Fight as usize] = (p.skills[Skill::Fight as usize] + 0.22 + years * 0.013).clamp(0.15, 0.98) + 0.2;
     p.coins = p.coins.max(p.role.wage() * r.range(0.6, 2.4));
-    clothe(p, of, cold, &mut r);
+    clothe(p, of, clock, cold, &mut r);
     p.bag.give(BANDAGE, 2);
     super::arms::equip(p, clock);
 }
@@ -959,7 +963,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     // not everybody who sits round a fire out there is only passing through. (They pass for it until all the dice are
     // thrown: the same seed is to go on giving the same people)
     let band = s.purpose == "camp" && crate::rng::hash01(s.seed, &[0x4A1D]) < 0.4;
-    let preys = |p: &Person| band && p.role == Role::Wanderer;
+    let preys = |p: &Person| band && p.role == Role::Wanderer && p.adult(clock);
 
     // money, clothes and pockets follow the work
     let cold = chill(land, s.x, s.z);
@@ -969,7 +973,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         let p = &mut d.p[i];
         let ph = p.pheno();
         let years = (p.age(clock) - 17.0).clamp(0.0, 45.0);
-        p.coins = (p.role.wage().max(if years > 40.0 { 11.0 } else { 2.0 }) * r.range(0.6, 2.4) * (1.0 + years * 0.06) * (1.0 + 0.35 * ph.temper.consc) * (0.35 + 0.42 * tier)).max(r.range(0.0, 6.0));
+        p.coins = if p.adult(clock) { (p.role.wage().max(if years > 40.0 { 11.0 } else { 2.0 }) * r.range(0.6, 2.4) * (1.0 + years * 0.06) * (1.0 + 0.35 * ph.temper.consc) * (0.35 + 0.42 * tier)).max(r.range(0.0, 6.0)) } else { r.range(0.0, 3.0) };
         let k = p.role.skill();
         if p.role != Role::None && p.role != Role::Child {
             p.skills[k as usize] = (p.skills[k as usize] + 0.22 + years * 0.013 + ph.temper.learn * 0.05).clamp(0.15, 0.98);
@@ -978,8 +982,8 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             p.skills[Skill::Aim as usize] += 0.25;
             p.skills[Skill::Fight as usize] += 0.2;
         }
-        p.makeup = if p.male { 0.0 } else { (r.f32() * 0.5 + 0.1 * tier + if p.has_tag("vain") { 0.4 } else { 0.0 }).min(1.0) };
-        clothe(p, s.culture, cold, &mut r);
+        p.makeup = if p.male || !p.adult(clock) { 0.0 } else { (r.f32() * 0.5 + 0.1 * tier + if p.has_tag("vain") { 0.4 } else { 0.0 }).min(1.0) };
+        clothe(p, s.culture, clock, cold, &mut r);
         pockets(p, &mut r);
         // and what they would not care to be without: nobody's dice, and most people have nothing of the kind
         if !preys(p) {
@@ -999,7 +1003,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             let (dx, dz) = ((i * 37 % 49) as i32 - 24, (i * 61 % 49) as i32 - 24);
             p.at = land.street_by(square[0] as i32 + dx, square[2] as i32 + dz).unwrap_or(square);
         }
-        if r.chance(match p.culture { SALT | KURO => 0.35, METRO | DEEP => 0.18, _ => 0.05 }) {
+        if r.chance(match p.culture { SALT | KURO => 0.35, METRO | DEEP => 0.18, _ => 0.05 }) && p.adult(clock) {
             use crate::body::build::{Mark, MarkKind};
             p.ink.push(Mark { part: 3 + r.below(2) as u8, x: r.int(0, 9) as i16, y: r.int(2, 14) as i16, kind: MarkKind::Tattoo, size: r.range(1.5, 3.0), heal: 1.0, seed: r.next_u64() as u32 });
         }
@@ -1071,6 +1075,8 @@ fn share(r: Role) -> f32 {
     }
 }
 
+/// Somebody is found for this one before any other, and it does not count as one of its trade: the garages have to have theirs as well.
+const FIRST: f32 = 1000.0;
 /// One opening: what it is, where, and how much the town needs it filled.
 struct Opening {
     role: Role,
@@ -1112,6 +1118,16 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
             let rank = if matches!(role, Role::Ruler | Role::Mayor | Role::Priest | Role::Captain | Role::Judge | Role::Medic) { 0 } else { (if rank == 0 { 0 } else { 2 }) + (k as u8).min(4) };
             open.push(Opening { role, lot: li as u16, spot: u16::MAX, rank, at: mid, pull: if night { 0.7 } else { 0.0 } });
         }
+        // (there is one house in town in which those who were made are put right, however large the town is: it has as many hands as there are people who send them there.
+        // Otherwise whoever brings an arm waits for a week)
+        if t.laid() && arch::kin(a) == ANDROID_FACTORY {
+            let of_them = |o: &Opening| o.lot == li as u16 && o.role == Role::Mechanic;
+            let want = (people.len() / 110).clamp(3, 20);
+            for _ in open.iter().filter(|o| of_them(o)).count()..want {
+                open.push(Opening { role: Role::Mechanic, lot: li as u16, spot: u16::MAX, rank: 0, at: mid, pull: FIRST });
+            }
+            open.iter_mut().filter(|o| of_them(o)).take(want).for_each(|o| o.pull = FIRST);
+        }
     }
     let mut free: Vec<usize> = (0..people.len()).filter(|i| (18.0..68.0).contains(&people[*i].age(clock))).collect();
     for p in people.iter_mut() {
@@ -1125,6 +1141,8 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
     let mut keen: Vec<(f32, usize)> = free.iter().map(|i| { let p = people[*i].pheno(); (p.temper.novelty + 0.3 * p.temper.open - 0.02 * (people[*i].age(clock) - 25.0).max(0.0), *i) }).collect();
     keen.sort_by(|a, b| b.0.total_cmp(&a.0));
     let crew = match t.kind { Kind::Capital => 12, Kind::Town => 5, Kind::Village => 2, _ => 0 };
+    // (and those who build, more of them where there is more to do: `Society::hands` keeps it at that)
+    let crew = if t.laid() && crew > 2 { crew.max((2 + people.len() as i32 / 45).min(36)) } else { crew };
     for (k, (_, i)) in keen.iter().take(((scouts + crew) as usize).min(free.len() / 5)).enumerate() {
         people[*i].role = if (k as i32) < scouts { Role::Explorer } else { Role::Builder };
     }
@@ -1140,7 +1158,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
         let due = |o: &Opening| (filled.get(&o.role).copied().unwrap_or(0.0) + 0.5) / share(o.role) + o.rank as f32 * 0.4 - o.pull;
         let Some(k) = (0..open.len()).min_by(|a, b| due(&open[*a]).total_cmp(&due(&open[*b])).then(a.cmp(b))) else { break };
         let o = open.swap_remove(k);
-        *filled.entry(o.role).or_insert(0.0) += 1.0;
+        if o.pull < FIRST { *filled.entry(o.role).or_insert(0.0) += 1.0; }
         let mut best = (f32::MIN, 0usize);
         for (k, i) in free.iter().enumerate() {
             let p = &people[*i];
@@ -1460,7 +1478,7 @@ fn taken(land: &Land, all: &mut Vec<Person>, clock: &Clock, seed: u64) {
         for _ in 0..if s.purpose == "heart" { 26 } else { r.int(5, 14) } {
             let from = r.pick(&near).1;
             let c = land.history.places[from as usize].culture;
-            let folk: Vec<Id> = all.iter().filter(|p| p.town == from && p.id > 1).map(|p| p.id).collect();
+            let folk: Vec<Id> = all.iter().filter(|p| p.town == from && p.id > 1 && p.adult(clock)).map(|p| p.id).collect();
             let Some(kin) = folk.get(r.below(folk.len().max(1))).copied() else { continue };
             let male = r.chance(0.5);
             let fam = all[kin as usize].family.clone();
@@ -1474,7 +1492,7 @@ fn taken(land: &Land, all: &mut Vec<Person>, clock: &Clock, seed: u64) {
             p.mood.fear = 0.7;
             p.mood.sadness = 0.5;
             p.fat = (p.fat - 0.15).max(0.03);
-            let mut o = wardrobe::dress(male, &[("poor", 1.0), (CULTURE_TAG[c as usize], 0.4)], 0.05, 0.1, 0.3, &mut r);
+            let mut o = wardrobe::dress(male, true, &[("poor", 1.0), (CULTURE_TAG[c as usize], 0.4)], 0.05, 0.1, 0.3, &mut r);
             o.items.retain(|g| matches!(g.slot(), Slot::InnerTop | Slot::InnerBottom | Slot::OuterBottom));
             if let Some(d) = wardrobe::def("paperstock") {
                 o.put(wardrobe::Garment::make(d, 4, &mut r));
@@ -1590,10 +1608,18 @@ mod tests {
         let mut jobs = std::collections::BTreeMap::new();
         for p in v.iter().skip(2) {
             assert_eq!(v[p.id as usize].id, p.id);
-            kids += (p.age(&clock) < 18.0) as usize;
+            let minor = !p.adult(&clock);
+            kids += minor as usize;
             *jobs.entry(p.role.title()).or_insert(0) += 1;
-            assert!(p.home.is_some());
-            assert!(p.bare() < 0.5, "{} {:?}", p.name(), p.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
+            if p.role != Role::Stock {
+                assert!(p.home.is_some());
+                assert!(p.bare() < 0.5, "{} {:?}", p.name(), p.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
+            } else {
+                assert!(!minor, "nobody under age is ever held");
+            }
+            if minor {
+                assert!(p.partner == 0 && p.ties.iter().all(|t| t.love == 0.0) && p.wear.items.iter().all(|g| g.def().for_minors()));
+            }
             for (k, t) in p.ties.iter().enumerate() {
                 let q = &v[t.who as usize];
                 assert!(q.id > 1 && q.id != p.id);
@@ -1603,6 +1629,9 @@ mod tests {
                 }
                 if t.kin == Kin::Parent {
                     assert!(p.mother == q.id || p.father == q.id);
+                }
+                if t.love > 0.0 {
+                    assert!(q.adult(&clock) && p.adult(&clock));
                 }
             }
             if p.partner != 0 {

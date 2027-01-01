@@ -312,7 +312,7 @@ mod tests {
         for (tags, extra) in [(&["life of the party", "outgoing", "impulsive"][..], 1.2), (&["loner", "goth", "gloomy", "reserved"][..], -1.2)] {
             let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
             let c = st.soc.clock;
-            let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.body.gait() > 0.9 && !p.role.law() && p.role != Role::Stock }).expect("somebody");
+            let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && !p.role.law() && p.role != Role::Stock }).expect("somebody");
             like(&mut st.soc, id, tags, extra);
             let mut a = Live::new(id, Vec3::new(5.5, 64.0, 5.5), 0.0, 1.65, 7);
             a.alone = 24.0;

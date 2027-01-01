@@ -715,7 +715,7 @@ mod tests {
     fn four(s: &mut Society, act: Deed) -> [Id; 4] {
         let id = one(s, Class::Nandroid);
         let (town, c) = (s.p(id).town, s.clock);
-        let v: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| { let q = s.p(*i); *i > PLAYER && q.alive() && !q.made() && q.role != Role::Stock && q.home.is_some_and(|h| h.town == town) }).collect();
+        let v: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| { let q = s.p(*i); *i > PLAYER && q.alive() && !q.made() && q.adult(&c) && q.role != Role::Stock && q.home.is_some_and(|h| h.town == town) }).collect();
         let guard = v.iter().copied().find(|i| s.p(*i).role.law()).unwrap_or(v[0]);
         // (and not somebody who lives with them: they would know whose it is)
         let rest: Vec<Id> = v.into_iter().filter(|i| *i != guard && !s.p(*i).role.law()).collect();
@@ -939,7 +939,7 @@ mod tests {
         for id in v {
             let (town, at) = (s.p(id).town as usize, s.whereabouts(id));
             let boss = s.holder(id);
-            let mut near: Vec<(f32, Id)> = s.towns[town].folk.iter().copied().filter(|i| { let q = s.p(*i); *i > PLAYER && *i != boss && q.alive() && !q.made() && !q.role.law() && q.role != Role::Stock }).map(|i| { let w = s.whereabouts(i); ((w[0] - at[0]).hypot(w[2] - at[2]), i) }).collect();
+            let mut near: Vec<(f32, Id)> = s.towns[town].folk.iter().copied().filter(|i| { let q = s.p(*i); *i > PLAYER && *i != boss && q.alive() && !q.made() && !q.role.law() && q.role != Role::Stock && q.adult(&clock) }).map(|i| { let w = s.whereabouts(i); ((w[0] - at[0]).hypot(w[2] - at[2]), i) }).collect();
             near.sort_by(|a, b| a.0.total_cmp(&b.0));
             if near.len() < 4 || !s.towns[town].folk.iter().any(|i| s.p(*i).role.law()) || did.len() == 24 {
                 continue;

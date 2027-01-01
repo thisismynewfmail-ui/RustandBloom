@@ -659,7 +659,7 @@ mod tests {
 
     /// Somebody grown, on whatever stands at this spot.
     fn sitter(st: &mut Stage, at: Vec3) {
-        let id = (20..4000).find(|i|st.soc.p(*i).alive()).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive()).expect("somebody");
         let mut a = Live::new(id, at, 0.0, 1.6, 3);
         (a.anchored, a.stance, a.seat) = (true, crate::anim::Stance::Sit, 0.5);
         st.live = vec![Some(Box::new(a))];

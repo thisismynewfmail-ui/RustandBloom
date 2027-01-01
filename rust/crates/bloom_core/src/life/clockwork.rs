@@ -2501,7 +2501,7 @@ pub mod tests {
         let ids = some(&mut s);
         let mut r = Rng::new(21);
         let now = s.clock.t;
-        let person = (20..4000).find(|i| s.p(*i).alive() && !s.p(*i).made() &&s.p(*i).town == s.p(ids[0]).town).expect("somebody who lives there");
+        let person = (20..4000).find(|i| s.p(*i).alive() && !s.p(*i).made() && s.p(*i).adult(&s.clock) && s.p(*i).town == s.p(ids[0]).town).expect("somebody who lives there");
         let child = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && (5.0..12.0).contains(&p.age(&s.clock))).expect("a child").id;
         let mut n = 0;
         for id in ids.iter().copied() {
@@ -2669,7 +2669,7 @@ pub mod tests {
         let it = one(&mut s, Class::Nandroid);
         let mut r = Rng::new(31);
         let c = s.clock;
-        let folk: Vec<Id> = s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.role != Role::Stock).step_by(29).take(160).map(|p| p.id).collect();
+        let folk: Vec<Id> = s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock).step_by(29).take(160).map(|p| p.id).collect();
         let mut said_: BTreeMap<String, u32> = BTreeMap::new();
         let (mut thing, mut somebody) = (0, 0);
         for a in &folk {
@@ -2689,7 +2689,7 @@ pub mod tests {
         eprintln!("{somebody} for whom it is somebody, {thing} for whom it is a thing; {} different things said", said_.len());
         assert!(somebody > 15 && thing > 15 && said_.len() > 90);
         // where they build them people have got used to it, and elsewhere not
-        let of = |cu: u8| { let v: Vec<f32> = s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.culture == cu).take(60).map(|p| regard(&s, p.id, Some(it)).1).collect(); v.iter().sum::<f32>() / v.len().max(1) as f32 };
+        let of = |cu: u8| { let v: Vec<f32> = s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.culture == cu && p.adult(&c)).take(60).map(|p| regard(&s, p.id, Some(it)).1).collect(); v.iter().sum::<f32>() / v.len().max(1) as f32 };
         assert!(of(GRAU) > of(KURO) + 0.3, "{} {}", of(GRAU), of(KURO));
     }
 

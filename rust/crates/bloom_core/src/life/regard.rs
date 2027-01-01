@@ -150,7 +150,7 @@ mod tests {
 
     fn grown(s: &Society, n: usize, near: Id) -> Vec<Id> {
         let c = s.clock;
-        s.people.iter().skip(20).filter(|p| p.alive() && !p.made() && p.town == s.p(near).town && p.role != Role::Stock && p.stand == 0.0 && p.outlook.is_none()).take(n).map(|p| p.id).collect()
+        s.people.iter().skip(20).filter(|p| p.alive() && !p.made() && p.adult(&c) && p.town == s.p(near).town && p.role != Role::Stock && p.stand == 0.0 && p.outlook.is_none()).take(n).map(|p| p.id).collect()
     }
     fn heart(s: &mut Society, id: Id, empathy: f32) {
         s.p_mut(id).pheno();

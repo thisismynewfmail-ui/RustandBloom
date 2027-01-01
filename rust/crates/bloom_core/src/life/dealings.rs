@@ -188,7 +188,7 @@ pub fn with(s: &Society, who: Id, it: Option<Id>) -> Vec<Dealing> {
 /// for whoever has work, and for whoever never did anything of the kind.
 pub fn sore(s: &Society, who: Id, it: Option<Id>) -> f32 {
     let q = s.p(who);
-    if q.made() || q.role == Role::Stock {
+    if q.made() || !q.adult(&s.clock) || q.role == Role::Stock {
         return 0.0;
     }
     if with(s, who, it).iter().any(|d| d.what == What::Replaced) {
@@ -397,7 +397,7 @@ pub mod tests {
     pub fn folk(s: &mut Society, near: Id, n: usize) -> Vec<Id> {
         let c = s.clock;
         let town = s.p(near).town;
-        let v: Vec<Id> = s.people.iter().skip(20).filter(|p| p.alive() && !p.made() && p.age(&c) < 60.0 && p.town == town && p.home.is_some() && p.role != Role::Stock).take(n).map(|p| p.id).collect();
+        let v: Vec<Id> = s.people.iter().skip(20).filter(|p| p.alive() && !p.made() && p.adult(&c) && p.age(&c) < 60.0 && p.town == town && p.home.is_some() && p.role != Role::Stock).take(n).map(|p| p.id).collect();
         let tin: Vec<Id> = s.people.iter().filter(|p| p.made()).map(|p| p.id).collect();
         for i in &v {
             let q = s.p_mut(*i);
@@ -425,7 +425,7 @@ pub mod tests {
         let c = s.clock;
         let town = s.p(it).town;
         let mut v: Vec<((u16, u16), Id, Id)> = s.lots.iter().filter(|(l, f)| l.0 == town && f.owner > PLAYER && s.p(f.owner).alive() && !s.p(f.owner).made() && s.p(f.owner).home.is_some() && !f.name.is_empty()).filter_map(|(l, f)| {
-            let w = f.staff.iter().copied().find(|w| *w != f.owner && *w > PLAYER && !s.p(*w).made() && s.p(*w).home.is_some() && !matches!(s.p(*w).role, Role::None | Role::Child) && s.p(*w).post.map(|p| (p.town, p.lot)) == Some(*l))?;
+            let w = f.staff.iter().copied().find(|w| *w != f.owner && *w > PLAYER && !s.p(*w).made() && s.p(*w).adult(&c) && s.p(*w).home.is_some() && !matches!(s.p(*w).role, Role::None | Role::Child) && s.p(*w).post.map(|p| (p.town, p.lot)) == Some(*l))?;
             Some((*l, f.owner, w))
         }).collect();
         v.sort();

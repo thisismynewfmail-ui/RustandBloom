@@ -371,6 +371,9 @@ impl Stage {
         let hour = self.soc.clock.hour();
         let me = a.pos;
         let q = self.soc.p(a.id);
+        if !q.adult(&self.soc.clock) {
+            return;
+        }
         let drunk = q.body.drunk;
         // ---- it was the last one that did it
         if drunk > 0.5 && a.rng.chance((drunk - 0.35) * 1.3) {
@@ -389,7 +392,8 @@ impl Stage {
         let brave = q.pheno.as_ref().map_or(0.0, |p| p.temper.empathy * 0.2 + p.temper.bond * 0.15);
         let v: Vec<Id> = self.near(me, 9.0).filter(|s| s.id != a.id && s.id != PLAYER && s.kind == Being::Person && !s.down).map(|s| s.id).collect();
         let who = v.into_iter().filter(|w| {
-            let o = self.soc.p(*w);o.home.is_some() && o.home != q.home && self.get(*w).is_some_and(|l| l.react.is_none() && l.bound == Bound::Free)
+            let o = self.soc.p(*w);
+            o.adult(&self.soc.clock) && o.home.is_some() && o.home != q.home && self.get(*w).is_some_and(|l| l.react.is_none() && l.bound == Bound::Free)
         }).map(|w| {
             let o = self.soc.p(w);
             let t = q.tie(w).map_or((0.0, 0.0), |t| (t.like, t.love));

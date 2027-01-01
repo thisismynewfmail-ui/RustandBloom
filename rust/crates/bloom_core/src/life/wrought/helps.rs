@@ -118,7 +118,7 @@ impl Society {
     /// The same, with what whoever is in it makes of whoever has it. Nobody who is not grown has the use of any of them.
     pub fn helped(&self, who: Id, d: Does) -> Option<Help> {
         // (most of the time there are none in the world)
-        if self.wrought.is_empty() {
+        if self.wrought.is_empty() || self.too_young(who) {
             return None;
         }
         let h = self.p(who).helped(d)?;
@@ -126,7 +126,7 @@ impl Society {
     }
     /// Does somebody have a hand on them that has opened that door before?
     pub fn opens_that(&self, who: Id, l: Place) -> Option<Help> {
-        if self.wrought.is_empty() {
+        if self.wrought.is_empty() || self.too_young(who) {
             return None;
         }
         let q = self.p(who);
@@ -139,7 +139,7 @@ impl Society {
 impl Stage {
     /// And besides: whoever goes along with them, and what stands within reach of where they are.
     pub fn helped(&self, who: Id, d: Does) -> Option<Help> {
-        if self.soc.wrought.is_empty() {
+        if self.soc.wrought.is_empty() || self.soc.too_young(who) {
             return None;
         }
         let own = if who == PLAYER { self.in_your_hand(d) } else { None }.or_else(|| self.soc.helped(who, d));

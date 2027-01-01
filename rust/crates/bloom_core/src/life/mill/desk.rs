@@ -138,7 +138,7 @@ pub fn what_is_left(d: &Droid) -> String {
 impl Society {
     /// May somebody come in there at all? Whoever is not grown may not: not to look, not to fetch anybody, not with a note.
     pub(in crate::life) fn is_let_in(&self, id: Id, l: Place) -> bool {
-        self.arch(l) != RECYCLER || id == PLAYER
+        self.arch(l) != RECYCLER || id == PLAYER || self.p(id).adult(&self.clock)
     }
     /// Why somebody would give that one of theirs away, as things stand between them.
     pub(in crate::life) fn why_give_up(&self, owner: Id, whom: Id) -> Why {
@@ -180,7 +180,7 @@ impl Society {
     pub(in crate::life) fn gives_up(&mut self, whom: Id, by: Id, l: Place, ticks: Ticks, why: Why) -> Option<Given> {
         let q = self.p(whom);
         let owner = q.droid.as_deref().filter(|_| q.alive()).map(|d| d.owner)?;
-        if self.arch(l) != RECYCLER || by != 0 && owner != by && owner != 0 { return None; }
+        if self.arch(l) != RECYCLER || by != 0 && owner != by && owner != 0 || by > PLAYER && !self.p(by).adult(&self.clock) { return None; }
         let knew = self.knows_what_it_is_for(whom);
         let (now, name) = (self.clock.t, q.given.clone());
         let pays = self.sent_to_the_yard(whom, by, l);
@@ -319,7 +319,7 @@ impl Society {
     /// One gets tired of a face. It is not the face's fault; and it is commoner where there is money.
     pub(in crate::life) fn is_tired_of_its_face(&self, owner: Id, id: Id) -> bool {
         let (o, q) = (self.p(owner), self.p(id));
-        if o.class() < 2 || self.live.contains(&owner) || o.town != q.town { return false; }
+        if o.class() < 2 || self.live.contains(&owner) || !o.adult(&self.clock) || o.town != q.town { return false; }
         let like = o.tie(id).map_or(0.0, |t| t.like);
         let t = o.nature().temper;
         let years = ((self.clock.t - q.born) / (DAY * self.clock.year_days() as f64)) as f32;
@@ -504,7 +504,7 @@ impl Society {
         let v: Vec<(Id, Id)> = m.lots.iter().filter(|t| t.by > PLAYER && t.who != 0 && now - t.when < FORTNIGHT + 4.0 * DAY && now - t.when > 0.4 * DAY && !t.steps.iter().any(|s| matches!(s.1, Step::Fetched(_) | Step::Sold(..)))).map(|t| (t.by, t.who)).collect();
         for (by, who) in v {
             let b = self.p(by);
-            if !b.alive() || b.town != l.0 || self.live.contains(&by) || self.is_away(by) || self.works.wants.contains_key(&by) { continue; }
+            if !b.alive() || b.town != l.0 || self.live.contains(&by) || self.is_away(by) || self.works.wants.contains_key(&by) || !b.adult(&self.clock) { continue; }
             let mut r = Rng::new(hash(self.seed, &[by as i64, who as i64, day, 0xBE77]));
             let (like, soft) = (b.tie(who).map_or(0.0, |t| t.like), b.nature().temper.empathy);
             let p = (0.004 + 0.085 * like.max(0.0) + 0.05 * (b.mood.shame + b.mood.grief) * soft).clamp(0.0, 0.3);
@@ -522,7 +522,7 @@ impl Society {
             let d = q.droid.as_deref().filter(|d| q.alive() && d.owner > PLAYER && d.torso.is_some() && d.berth == Berth::Free && d.price.is_none() && d.moves())?;
             let o = self.p(d.owner);
             let busy = |i: Id| self.live.contains(&i) || self.is_away(i) || self.works.wants.contains_key(&i) || self.p(i).plight.is_some();
-            if !o.alive() || o.made() || o.town != l.0 || busy(*id) || busy(d.owner) || q.follows == PLAYER || self.being_seen_to(*id, None) { return None; }
+            if !o.alive() || o.made() || !o.adult(&self.clock) || o.town != l.0 || busy(*id) || busy(d.owner) || q.follows == PLAYER || self.being_seen_to(*id, None) { return None; }
             let like = o.tie(*id).map_or(0.0, |t| t.like);
             let poor = (1.0 - o.coins / 50.0).clamp(0.0, 1.0);
             // (nobody gives up whom they cannot do without; and whoever is soft thinks about it once more)

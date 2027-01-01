@@ -292,7 +292,7 @@ impl Society {
         // ---- and what is in the air. Nobody has said anything in particular; but the neighbours do not turn round for them any more, or they have
         // begun to again. (That is for whoever has had to do with them. Nobody else has noticed that there is any such air)
         if !home.is_empty() || !work.is_empty() {
-            let some: Vec<Id> = folk.iter().copied().step_by((folk.len() / 160).max(1)).collect();
+            let some: Vec<Id> = folk.iter().copied().filter(|i| self.p(*i).adult(&self.clock)).step_by((folk.len() / 160).max(1)).collect();
             let air = some.iter().map(|i| regard(self, *i, None).1).sum::<f32>() / some.len().max(1) as f32;
             for id in folk {
                 if self.p(id).outlook.is_some() {
@@ -542,7 +542,7 @@ mod tests {
     }
     fn grown(s: &Society, ti: usize, n: usize) -> Vec<Id> {
         let c = s.clock;
-        s.mortals(ti).filter(|i| *i > PLAYER && { let p = s.p(*i); p.alive() && p.role != Role::Stock && !p.role.law() && p.stand == 0.0 && p.outlook.is_none() }).take(n).collect()
+        s.mortals(ti).filter(|i| *i > PLAYER && { let p = s.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock && !p.role.law() && p.stand == 0.0 && p.outlook.is_none() }).take(n).collect()
     }
     fn seen(s: &Society, act: Deed, by: Id, to: Id) -> Memory {
         Memory { when: s.clock.t, act, by, to, place: s.p(if to != 0 { to } else { by }).town, feel: act.weigh().0, sure: 1.0, from: 0, note: String::new() }
@@ -980,7 +980,7 @@ mod tests {
             let t = s.p(new).town as usize;
             let c = s.clock;
             let it = s.towns[t].folk.iter().copied().find(|i| s.p(*i).tireless() && !s.p(*i).put() && s.p(*i).droid.as_ref().is_some_and(|d| d.owned())).expect("one of them");
-            let v: Vec<Id> = s.mortals(t).filter(|i| *i > PLAYER &&s.p(*i).role != Role::Stock && !s.p(*i).role.law()).take(400).collect();
+            let v: Vec<Id> = s.mortals(t).filter(|i| *i > PLAYER && s.p(*i).adult(&c) && s.p(*i).role != Role::Stock && !s.p(*i).role.law()).take(400).collect();
             let (man, saw) = (v[0], &v[1..5]);
             match what {
                 Some(Deed::Killed) => s.die_before(man, "a blow to the head", it, saw),

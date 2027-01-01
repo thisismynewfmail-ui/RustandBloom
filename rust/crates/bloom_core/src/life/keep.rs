@@ -527,7 +527,7 @@ mod tests {
         let mut st = stage();
         let c = st.soc.clock;
         let town = st.soc.p(PLAYER).town;
-        let friends: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && !p.made() && p.role != Role::Stock && !p.role.law() }).take(3).collect();
+        let friends: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock && !p.role.law() }).take(3).collect();
         let kinds = [Class::Rifle, Class::Sword, Class::Ray];
         let e = st.soc.land.street_by(st.you.pos.x as i32, st.you.pos.z as i32).expect("a street");
         st.you.pos = Vec3::from(e);
@@ -605,7 +605,7 @@ mod tests {
         st.soc.p_mut(PLAYER).wanted = 0.0;
         st.you.eye = st.you.pos + Vec3::Y * 1.6;
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         let mut a = Live::new(id, st.you.pos + Vec3::X * 7.0, 0.0, 1.7, 3);
         a.wield.take(Piece::plain(Class::Pistol), 9, 9.0);
         st.live.push(Some(Box::new(a)));

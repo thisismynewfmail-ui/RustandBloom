@@ -196,7 +196,7 @@ func _equip(r: Rect2) -> void:
 			UI.stack(self, b, it, world, w["off"])
 			UI.over(self, Vector2(b.position.x + 4.0, b.end.y - 5.0), GRADES[clampi(w["item"]["q"], 1, 5)], 10, Color("b4e08e"), "label")
 			if over == id:
-				_card = [w["item"], "Click to take it off."]
+				_card = [w["item"], "Click to take it off." if not (slot in ["InnerTop", "InnerBottom"]) else "It stays on."]
 		else:
 			UI.icon(self, b.get_center(), WORN[i][1], 29.0, Color("0c7a5c") if not fits else Color(UI.GLOW, 0.5 + 0.2 * sin(age * 6.0)))
 		hot(id, b, _wear.bind(slot), NAMES.get(slot, slot) if not w.has("item") else "")

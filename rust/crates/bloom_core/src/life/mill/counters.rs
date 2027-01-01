@@ -932,7 +932,7 @@ fn everybody_has_their_half() {
     s.works.mills.fitted = true;
     s.works.mills.all.clear();
     assert!(s.has_a_works(y));
-    let (o, q) = s.people.iter().skip(2).filter(|q| q.town == y.0 && q.alive() && q.made()).find_map(|q| { let o = q.droid.as_deref()?.owner; (o > PLAYER && s.p(o).alive()).then_some((o, q.id)) }).expect("somebody with one");
+    let (o, q) = s.people.iter().skip(2).filter(|q| q.town == y.0 && q.alive() && q.made()).find_map(|q| { let o = q.droid.as_deref()?.owner; (o > PLAYER && s.p(o).alive() && s.p(o).adult(&s.clock)).then_some((o, q.id)) }).expect("somebody with one");
     s.gives_up(q, o, y, Ticks::default(), Why::Worn).expect("it is theirs to give");
     let lot = s.works.mills.at(y).and_then(|m| m.page_of(q)).expect("a page").no;
     let t = s.p(o).bag.iter().find(|x| lot_on(x) == Some(lot)).cloned().expect("a ticket in their pocket");

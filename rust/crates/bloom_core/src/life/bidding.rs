@@ -737,7 +737,7 @@ mod tests {
     fn whose_word_counts() {
         let (mut st, id) = before(Class::Nandroid);
         assert!(st.bid(PLAYER, id, Bid::Follow).unwrap_err().contains("only ask"));
-        let other = st.soc.people.iter().skip(2).find(|p| p.alive() && !p.made()).expect("somebody").id;
+        let other = st.soc.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&st.soc.clock)).expect("somebody").id;
         st.soc.give_android(id, other);
         assert!(st.bid(PLAYER, id, Bid::Wait).unwrap_err().contains(&st.soc.p(other).name()));
         st.soc.give_android(id, PLAYER);

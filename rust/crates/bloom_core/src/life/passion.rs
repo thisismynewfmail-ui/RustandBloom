@@ -210,7 +210,7 @@ impl Stage {
                 a.plan.push_front(Step::Near { who: w, gap: 0.85, pace: Pace::Walk });
                 a.t = 0.0;
                 // (whoever knows them knows what it is about, when it is about that)
-                let sore = super::after::worst(self.soc.p(w), now).is_some_and(|d| d.0 > 0.12) && self.soc.p(a.id).tie(w).is_some_and(|t| t.known > 0.2);
+                let sore = super::after::worst(self.soc.p(w), now).is_some_and(|d| d.0 > 0.12) && self.soc.p(a.id).tie(w).is_some_and(|t| t.known > 0.2) && self.soc.p(a.id).adult(&self.soc.clock);
                 self.utter_at(a, w, &if sore { Topic::Arms(Say::Console, String::new()) } else { Topic::Comfort }, 0.45);
                 if !sore {
                     self.soc.solace(w, a.id, 0.03);

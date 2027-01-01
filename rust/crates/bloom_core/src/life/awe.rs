@@ -49,9 +49,10 @@ impl Stage {
         a.feel("fear", 0.35 + 0.5 * deep);
         a.focus = Focus { at: s.eye, who: s.id, pull: 1.6, until: self.time + 3.0 };
         let q = self.soc.p(a.id);
+        let grown = q.adult(&self.soc.clock);
         let armed = best_slot(q, 5.0, false).is_some_and(|i| q.bag.slots[i].as_ref().is_some_and(|s| s.facts().is_some_and(|f| q.know(&f) > 0.2)));
         let bold = 0.4 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle + nerve(q.role) - 0.65 - 1.1 * deep - 0.5 * (1.0 - q.health() / 100.0).clamp(0.0, 1.0);
-        if bold > 0.1 && q.body.plight() < 0.6 {
+        if grown && bold > 0.1 && q.body.plight() < 0.6 {
             a.feel("anger", 0.5);
             return React::Fight { foe: s.id, t: 0.01 };
         }
@@ -227,6 +228,7 @@ impl Stage {
         let (f, now) = (g.piece.facts(), self.soc.clock.t);
         let ph = self.soc.p_mut(a.id).pheno();
         let q = self.soc.p(a.id);
+        let grown = q.adult(&self.soc.clock);
         let far = (s.pos - a.pos).length();
         let name = g.piece.class.name().to_string();
         a.minds_t = a.rng.range(3.0, 6.0);
@@ -278,7 +280,9 @@ impl Stage {
         a.chat = None;
         a.halt();
         let mut say = Topic::Arms(if dread > 0.18 { Say::Again } else { Say::Covered }, name);
-        a.react = if bold > 0.42 && (armed || far < 2.5) {
+        a.react = if !grown {
+            React::Flee { from: s.pos, t: 10.0 }
+        } else if bold > 0.42 && (armed || far < 2.5) {
             say = if law { Topic::Halt } else { Topic::Threat };
             if law && s.kind != Being::Machine { React::Arrest { who: s.id, t: 0.0 } } else { React::Fight { foe: s.id, t: 0.0 } }
         } else if far > 13.0 || f.piece.class.reach_is_short() && far > 3.2 {
@@ -297,6 +301,7 @@ impl Stage {
     /// Somebody goes by with a weapon on them, or in their hand and lowered.
     fn looks_it_over(&mut self, a: &mut Live, s: &Shade, g: &Glimpse) {
         let (f, now) = (g.piece.facts(), self.soc.clock.t);
+        let grown = self.soc.p(a.id).adult(&self.soc.clock);
         let liking = self.soc.p_mut(a.id).fancy(&f, now);
         let q = self.soc.p(a.id);
         let dread = q.flinches(&f, now);
@@ -320,7 +325,7 @@ impl Stage {
             }
             return;
         }
-        if liking > 0.34 {
+        if liking > 0.34 && grown {
             a.focus = Focus { at: s.pos + Vec3::Y, who: s.id, pull: 1.3, until: self.time + 3.0 };
             a.feel("joy", 0.15);
             if a.chat.is_none() && a.rng.chance(0.55) {
@@ -330,7 +335,7 @@ impl Stage {
             if w.is_none_or(|w| w.want < liking) {
                 *w = Some(Wish { class: g.piece.class, maker: Some(g.piece.maker), piece: Some(g.piece), want: liking, since: now, whose: s.id });
             }
-        } else if liking < -0.42 && a.chat.is_none() && a.rng.chance(0.3) {
+        } else if liking < -0.42 && grown && a.chat.is_none() && a.rng.chance(0.3) {
             self.utter(a, s.id, &Topic::Arms(Say::Ugly, name));
         }
     }
@@ -369,8 +374,8 @@ impl Stage {
             return false;
         }
         let clock = self.soc.clock;
-        // (an android has no hands to pick a weapon up with)
-        if self.soc.p(a.id).made() {
+        // (a child, or somebody who has been told not to)
+        if !self.soc.p(a.id).adult(&clock) || self.soc.p(a.id).made() {
             return false;
         }
         let danger = a.heat.fear.max(1.0 - self.soc.p(a.id).need.safety);
@@ -570,7 +575,7 @@ mod tests {
     /// Somebody grown, of no particular trade, on a level floor, with nothing on them but this.
     fn somebody(st: &mut Stage, at: Vec3, p: Piece) -> Id {
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && !p.role.armed() && p.role != Role::Stock && !st.at.contains_key(i) }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && !p.role.armed() && p.role != Role::Stock && !st.at.contains_key(i) }).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, at, 0.0, 1.7, 7))));
         st.at.insert(id, st.live.len() - 1);
         st.soc.live.insert(id);

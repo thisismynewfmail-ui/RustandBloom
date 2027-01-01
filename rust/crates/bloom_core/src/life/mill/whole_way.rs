@@ -138,7 +138,7 @@ fn until_auntie_says(st: &mut Stage, l: Place, g: &Graph, c: Class, years: f32, 
 }
 /// Somebody of the town who has one, has had it for years, and has had enough.
 fn a_household(st: &mut Stage, l: Place, c: Class, years: f32) -> (Id, Id) {
-    let owner = st.soc.mortals(l.0 as usize).find(|i| { let q = st.soc.p(*i); *i > PLAYER && q.home.is_some() && q.role != Role::Stock && !st.soc.is_away(*i) && st.soc.androids_of(*i).is_empty() }).expect("somebody grown");
+    let owner = st.soc.mortals(l.0 as usize).find(|i| { let q = st.soc.p(*i); *i > PLAYER && q.adult(&st.soc.clock) && q.home.is_some() && q.role != Role::Stock && !st.soc.is_away(*i) && st.soc.androids_of(*i).is_empty() }).expect("somebody grown");
     let (at, culture) = (st.soc.middle(l.0), st.soc.land.towns[l.0 as usize].culture);
     let id = st.soc.make_android(&crate::life::made::Draft { years, ..crate::life::made::Draft::new(c, Role::Servant, l.0, culture) }, at);
     st.soc.give_android(id, owner);
@@ -249,7 +249,7 @@ fn the_town_brings_theirs() {
     for t in &v { eprintln!("  {}: {} by {}, \u{201c}{}\u{201d}, {}", crate::life::mill::desk::ago((s.clock.t - t.when) / crate::time::DAY, s.clock.hour()), t.name, s.p(t.by).name(), t.why, t.steps.iter().map(|x| slips::step_text(&x.1)).collect::<Vec<_>>().join(", ")); }
     let new = s.towns[l.0 as usize].folk.iter().filter(|i| s.p(**i).journal.iter().any(|n| n.when > from && n.text.contains("There was one before me"))).count();
     eprintln!("{} of the town meant to, {} given up in two days, {new} of them for a new one; {had} were somebody's in the town, and {} are; {} were seen on the way", meant.len(), v.len(), owned(&s), on_the_way.len());
-    assert!(v.len() >= 2 && v.iter().all(|t| !s.p(t.by).made() && t.when - (t.when / crate::time::DAY).floor() * crate::time::DAY > 7.0 * 60.0), "hardly anybody comes");
+    assert!(v.len() >= 2 && v.iter().all(|t| s.p(t.by).adult(&s.clock) && !s.p(t.by).made() && t.when - (t.when / crate::time::DAY).floor() * crate::time::DAY > 7.0 * 60.0), "hardly anybody comes");
     assert!(!on_the_way.is_empty() && owned(&s) * 2 > had, "there will be nobody left to give up");
     in_order(&s);
 }

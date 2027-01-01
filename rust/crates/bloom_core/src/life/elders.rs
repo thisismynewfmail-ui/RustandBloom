@@ -78,7 +78,7 @@ mod tests {
         for id in all {
             let (q, t) = (&s.land.history.places[id as usize], &s.land.towns[id as usize]);
             let folk: Vec<&Person> = s.towns[id as usize].folk.iter().map(|i| s.p(*i)).collect();
-            let grown = folk.iter().filter(|p| p.age(&c) >= 18.0).count();
+            let grown = folk.iter().filter(|p| p.adult(&c)).count();
             let work = folk.iter().filter(|p| p.post.is_some()).count();
             let whole = t.lots.iter().filter(|l| l.roofed()).count();
             eprintln!("{}: {} people, {grown} of them grown and {work} with something to do, in {whole} of {} houses; {}", q.name, folk.len(), t.lots.len(), folk[0].name());
@@ -200,7 +200,7 @@ mod tests {
         }
         let (mo, fa) = {
             let t = &s.towns[all[0] as usize];
-            let one = |male: bool| t.folk.iter().copied().find(|i| s.p(*i).alive() &&s.p(*i).male == male).expect("somebody");
+            let one = |male: bool| t.folk.iter().copied().find(|i| s.p(*i).alive() && s.p(*i).adult(&s.clock) && s.p(*i).male == male).expect("somebody");
             (one(false), one(true))
         };
         let k = s.birth(mo, fa);

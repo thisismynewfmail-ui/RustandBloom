@@ -711,7 +711,7 @@ impl Society {
     /// How much mercy there is in a house is how much there is in the town that sends them there. It goes by what people have come to think of those who were made: a little, every night.
     pub(in crate::life) fn is_as_the_town_is(&mut self, l: Place) {
         let (mut sum, mut n) = (0.0, 0.0);
-        for i in self.mortals(l.0 as usize) { let q = self.p(i); if !q.made() { sum += q.stand; n += 1.0; } }
+        for i in self.mortals(l.0 as usize) { let q = self.p(i); if !q.made() && q.adult(&self.clock) { sum += q.stand; n += 1.0; } }
         let to = (0.2 + 0.9 * sum / f32::max(n, 1.0)).clamp(0.02, 0.9);
         if let Some(m) = self.works.mills.at_mut(l).filter(|m| m.dials[Dial::Mercy as usize].is_none()) { m.works.rules.mercy += (to - m.works.rules.mercy) * 0.15; }
     }

@@ -278,10 +278,10 @@ fn road_with(n: usize, at: impl Fn(usize) -> (Vec3, f32)) -> (Stage, Vec<Id>) {
     st.you.pos = Vec3::new(0.5, 89.0, -10.0);
     st.you.here = true;
     // somebody has to have the reins
-    let me = (20..6000).find(|i| st.soc.p(*i).alive() && !st.soc.p(*i).role.law()).expect("somebody");
+    let me = (20..6000).find(|i| st.soc.p(*i).alive() && st.soc.p(*i).adult(&st.soc.clock) && !st.soc.p(*i).role.law()).expect("somebody");
     let me = crate::life::person::Person { id: PLAYER, ties: vec![], memory: Default::default(), ..st.soc.p(me).clone() };
     st.soc.people[PLAYER as usize] = me;
-    let v: Vec<Id> = (20..6000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.body.gait() > 0.9 && !p.role.law() && p.culture != 9 }).take(n).collect();
+    let v: Vec<Id> = (20..6000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&st.soc.clock) && p.body.gait() > 0.9 && !p.role.law() && p.culture != 9 }).take(n).collect();
     for (i, id) in v.iter().enumerate() {
         let (p, yaw) = at(i);
         let k = st.live.len();

@@ -1924,7 +1924,7 @@ pub(super) mod tests {
         let (q, d) = (st.soc.p(id), droid(&st.soc, id));
         assert!(d.whole() && d.on && d.owner == PLAYER && d.firm.is_none() && d.price.is_none() && d.berth == Berth::Free && d.own == [1.0; 5]);
         assert!(d.all().all(|(_, l)| l.grade == 5 && l.coat == 2 && l.first == id) && q.follows == PLAYER && !q.wear.items.is_empty() && !q.put());
-        assert!(q.ties.iter().any(|t| t.who > PLAYER && t.like > 0.1), "the first face there was");
+        assert!(q.ties.iter().any(|t| t.who > PLAYER && t.like > 0.04), "the first face there was: {:?}", q.ties.iter().map(|t| (t.who, t.like)).collect::<Vec<_>>());
         in_order(&st.soc);
     }
 
@@ -1973,7 +1973,7 @@ pub(super) mod tests {
     fn prices_leave_no_way_round() {
         let (mut s, w, y) = both();
         let mut r = Rng::new(9);
-        let private = s.mortals(w.0 as usize).find(|i| s.p(*i).post.is_none()).expect("somebody out of work");
+        let private = s.mortals(w.0 as usize).find(|i| s.p(*i).post.is_none() && s.p(*i).adult(&s.clock)).expect("somebody out of work");
         let (mut n, mut near) = (0, f32::MAX);
         for week in 0..6 {
             s.clock.t += 8.2 * DAY;

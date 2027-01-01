@@ -703,6 +703,10 @@ impl Parley {
     pub(super) fn of_theirs(&self, s: &Society) -> Vec<Choice> {
         let mut v = vec![];
         let (q, me) = (s.p(self.with), s.p(PLAYER));
+        let grown = q.adult(&s.clock) && me.adult(&s.clock);
+        if !grown {
+            return v;
+        }
         let new = |a: Ask| !self.used.contains(&a);
         if let Some((it, price, tried)) = self.coax.ware {
             let [_, him, ..] = s.p(it).spoken_of();
@@ -990,7 +994,7 @@ pub mod tests {
     fn owner(s: &mut Society, id: Id) -> Id {
         let c = s.clock;
         let town = s.p(id).town;
-        let o = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.town == town && p.home.is_some() && p.role != Role::Stock }).expect("somebody");
+        let o = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&c) && p.town == town && p.home.is_some() && p.role != Role::Stock }).expect("somebody");
         s.give_android(id, o);
         o
     }
@@ -1307,7 +1311,7 @@ pub mod tests {
                 let l = lean(&s, id, PLAYER).expect("one of them");
                 println!("         asked along by a stranger: {:.2}, for it {}, against it {}", l.odds, l.why, l.not);
                 // what it says by itself, to whoever is there
-                let other = s.p(id).ties.iter().map(|t| t.who).find(|w| *w > PLAYER && s.p(*w).alive() && !s.p(*w).made()).unwrap_or(PLAYER);
+                let other = s.p(id).ties.iter().map(|t| t.who).find(|w| *w > PLAYER && s.p(*w).alive() && !s.p(*w).made() && s.p(*w).adult(&s.clock)).unwrap_or(PLAYER);
                 for to in [other, other, PLAYER, PLAYER, 0] {
                     let t = if to == 0 { Topic::Droid(Cog::Mutter, None) } else { talk::topic(&s, id, to, &mut r) };
                     let what = format!("{t:?}").chars().take(34).collect::<String>();
@@ -1370,7 +1374,7 @@ pub mod tests {
         s.people[PLAYER as usize].died = None;
         let it = one(&mut s, Class::Nandroid);
         let c = s.clock;
-        let who = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.town == s.p(it).town }).expect("somebody");
+        let who = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&c) && p.town == s.p(it).town }).expect("somebody");
         for (ask, up) in [(Ask::Defend, true), (Ask::Decry, false)] {
             s.p_mut(who).stand = 0.0;
             let was = regard(&s, who, Some(it)).0;
@@ -1402,7 +1406,7 @@ pub mod tests {
         let mut s = world(5);
         s.people[PLAYER as usize].died = None;
         let c = s.clock;
-        let who = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && one_of_theirs(&s, *i).is_none() }).expect("somebody who has none");
+        let who = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&c) && one_of_theirs(&s, *i).is_none() }).expect("somebody who has none");
         let mut p = Parley::open(&s, who, false, &mut Rng::new(3));
         p.used.clear();
         for t in ["I'll get you out of here", "what are you?", "I'll find you a doctor", "would you sell it", "be quiet"] {

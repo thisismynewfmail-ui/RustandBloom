@@ -496,7 +496,7 @@ impl Stage {
         let small = self.soc.p(a.id).age(&clock) < 13.0;
         let mut mates: Vec<(f32, Id)> = self.near(me, 4.5).filter(|o| o.id > PLAYER && o.id != a.id && o.kind == Being::Person && !o.down && !self.soc.p(o.id).made()).map(|o| ((o.pos - me).length(), o.id)).collect();
         mates.sort_by(|x, y| x.0.total_cmp(&y.0));
-        let grown = mates.iter().map(|m| m.1).find(|i|self.get(*i).is_some_and(|l| l.say.is_none() && l.chat.is_none() && l.react.is_none() && !l.busy_with_you));
+        let grown = mates.iter().map(|m| m.1).find(|i| self.soc.p(*i).adult(&clock) && self.get(*i).is_some_and(|l| l.say.is_none() && l.chat.is_none() && l.react.is_none() && !l.busy_with_you));
         let to = grown.unwrap_or(0);
         if small {
             // ---- whoever is small asks; and whoever is grown has to say something
@@ -603,7 +603,7 @@ impl Society {
             let m = Memory { when: now, act: Deed::Machine, by: 0, to: id, place: town as u16, feel: 0.0, sure: 0.8, from, note: LET_FALL.into() };
             self.hear(boss, &m, from);
         }
-        let goes = |s: &Society, w: Id| { let q = s.p(w); !s.live.contains(&w) && q.role != Role::Stock && q.body.conscious() && q.gait() > 0.5 && !q.put() && !s.is_away(w) };
+        let goes = |s: &Society, w: Id| { let q = s.p(w); !s.live.contains(&w) && q.adult(&s.clock) && q.role != Role::Stock && q.body.conscious() && q.gait() > 0.5 && !q.put() && !s.is_away(w) };
         let of = |s: &Society, w: Id| if w == boss { 0.45 } else { 0.0 } + s.p(w).tie(id).map_or(0.0, |t| 0.7 * t.like + 0.1 * t.known);
         let who = known.into_iter().chain([boss]).filter(|w| *w > PLAYER && goes(self, *w)).map(|w| (of(self, w), w)).max_by(|a, b| a.0.total_cmp(&b.0));
         let Some((much, who)) = who.filter(|w| w.0 > 0.12) else { return };
@@ -655,7 +655,7 @@ pub(super) mod tests {
     /// So many grown people who were born and are nobody in particular, brought up among such a people, and of a middling temper.
     fn born(st: &mut Stage, n: usize, culture: u8) -> Vec<Id> {
         let c = st.soc.clock;
-        let v: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && !p.role.law() && p.role != Role::Stock && p.body.conscious() && p.culture == culture && p.children.is_empty() }).take(n).collect();
+        let v: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && !p.role.law() && p.role != Role::Stock && p.body.conscious() && p.culture == culture && p.children.is_empty() }).take(n).collect();
         assert_eq!(v.len(), n, "there are not so many of them");
         for id in &v {
             st.soc.p_mut(*id).tags.clear();
@@ -866,7 +866,7 @@ pub(super) mod tests {
         let mut st = Stage::new(world(5), floor());
         at_hour(&mut st, 21.5);
         let c = st.soc.clock;
-        let (who, kid) = (20..9000).find_map(|i| { let p = st.soc.p(i); let ok = p.alive() && !p.made() && p.culture == HEARTH && !p.role.law() && p.body.conscious(); let k = p.children.iter().copied().find(|k| st.soc.p(*k).alive() && (3.0..8.0).contains(&st.soc.p(*k).age(&c)))?; ok.then_some((i, k)) }).expect("somebody with a child");
+        let (who, kid) = (20..9000).find_map(|i| { let p = st.soc.p(i); let ok = p.alive() && !p.made() && p.adult(&c) && p.culture == HEARTH && !p.role.law() && p.body.conscious(); let k = p.children.iter().copied().find(|k| st.soc.p(*k).alive() && (3.0..8.0).contains(&st.soc.p(*k).age(&c)))?; ok.then_some((i, k)) }).expect("somebody with a child");
         of_such_a_mind(&mut st, who, |t| (t.neuro, t.open, t.self_control) = (0.8, 0.3, 0.5));
         let id = one(&mut st.soc, Class::Labor);
         stand(&mut st, id, AT, AT + Vec3::Z * 9.0);

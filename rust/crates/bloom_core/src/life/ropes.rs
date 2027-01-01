@@ -58,8 +58,12 @@ impl Rope {
 }
 
 impl Stage {
-    /// A rope or a chain from one to the other: its number, or 0 where it would go round somebody who is not there.
+    /// A rope or a chain from one to the other: its number, or 0 where it would go round somebody who is not grown. Nobody ties a child.
     pub fn tie(&mut self, a: End, b: End, len: f32, chain: bool) -> u32 {
+        let clock = self.soc.clock;
+        if [a, b].iter().any(|e| matches!(e, End::Body(i, _) if !self.soc.p(*i).adult(&clock))) {
+            return 0;
+        }
         self.next_thing += 1;
         let id = self.next_thing;
         let (p, q) = (self.end_at(a).unwrap_or_default(), self.end_at(b).unwrap_or_default());
@@ -249,7 +253,7 @@ pub mod tests {
     #[test]
     fn a_rope_holds_what_it_is_tied_to() {
         let mut st = Stage::new(world(5), floor());
-        let id = (20..4000).find(|i|st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
         let knot = Vec3::new(5.0, 68.4, 5.0);

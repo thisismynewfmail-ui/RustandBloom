@@ -395,7 +395,7 @@ impl Stage {
         }
         let (warm, uneasy) = regard(&self.soc, a.id, Some(s.id));
         let q = self.soc.p(a.id);
-        let made = q.made();
+        let (made, grown) = (q.made(), q.adult(&self.soc.clock));
         let known = q.memory.iter().any(|m| m.act == Deed::Seized && m.to == s.id);
         a.focus = Focus { at: s.eye, who: s.id, pull: 1.2, until: self.time + 2.2 };
         if known {
@@ -417,7 +417,7 @@ impl Stage {
         } else if uneasy > 0.30 {
             // (one breathes out)
             a.feel("fear", -0.15);
-            if a.say.is_none() && a.rng.chance(0.35 * uneasy) {
+            if grown && a.say.is_none() && a.rng.chance(0.35 * uneasy) {
                 let l = a.rng.pick(RELIEF).to_string();
                 self.speak(a, 0, l, 0.4);
             }
@@ -556,7 +556,7 @@ impl Stage {
         let ph = self.soc.p_mut(me).pheno();
         let t = &ph.temper;
         let q = self.soc.p(me);
-        let (made, law, brawn) = (q.droid.as_ref().map(|d| d.class()), q.role.law(), q.muscle);
+        let (made, grown, law, brawn) = (q.droid.as_ref().map(|d| d.class()), q.adult(&self.soc.clock), q.role.law(), q.muscle);
         let like = q.tie(g.it).map_or(0.0, |t| t.like);
         let dread = q.tie(g.with).map_or(0.0, |t| t.fear);
         let home = self.soc.p(g.it).droid.as_ref().is_some_and(|d| d.owner != 0);
@@ -580,6 +580,7 @@ impl Stage {
         let v: Lines = match (made, g.part) {
             (Some(c), _) => KIN_OF[c as usize],
             _ if again && g.part.is_none() => AGAIN,
+            _ if !grown => LITTLE,
             (_, Some(_)) => if s.id == PLAYER { PIECE } else { ON_THAT },
             _ if s.head => if fond { FACE } else { NUMBER },
             _ if !home => OURS,
@@ -605,7 +606,7 @@ impl Stage {
         }
         // ---- and then
         a.pressed = 0.0;
-        if made.is_some() {
+        if made.is_some() || !grown {
             return true;
         }
         if law {
@@ -899,7 +900,7 @@ mod tests {
     /// So many of the watch, who were born, and are not to be looked for: they are here.
     fn watch(s: &Society, n: usize) -> Vec<Id> {
         let c = s.clock;
-        let v: Vec<Id> = (20..9000).filter(|i| { let q = s.p(*i); q.alive() && !q.made() && q.role.law() }).take(n).collect();
+        let v: Vec<Id> = (20..9000).filter(|i| { let q = s.p(*i); q.alive() && !q.made() && q.role.law() && q.adult(&c) }).take(n).collect();
         assert_eq!(v.len(), n);
         v
     }
@@ -921,7 +922,7 @@ mod tests {
         let mut s = world(5);
         let id = one(&mut s, Class::Nandroid);
         let guard = watch(&s, 1)[0];
-        let by = (20..9000).find(|i| { let q = s.p(*i); q.alive() && !q.made() && !q.role.law() }).expect("somebody");
+        let by = (20..9000).find(|i| { let q = s.p(*i); q.alive() && !q.made() && !q.role.law() && q.adult(&s.clock) }).expect("somebody");
         let m = |s: &Society, act: Deed, to: Id| Memory { when: s.clock.t, act, by, to, place: 0, feel: -0.6, sure: 1.0, from: 0, note: String::new() };
         for act in [Deed::Hit, Deed::Shocked, Deed::Shot, Deed::Killed, Deed::Seized, Deed::Unlimbed, Deed::Menaced] {
             (droid(&mut s, id).owner, droid(&mut s, id).firm) = (guard, None);
@@ -948,7 +949,7 @@ mod tests {
             let by = somebody(&mut st, Vec3::new(4.3, 64.0, 5.0), &[]);
             let guard = watch(&st.soc, 1)[0];
             st.put_here(guard, Vec3::new(8.0, 64.0, 8.0));
-            let boss = (by + 1..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && !q.role.law() }).expect("somebody else");
+            let boss = (by + 1..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && !q.role.law() && q.adult(&st.soc.clock) }).expect("somebody else");
             (droid(&mut st.soc, id).owner, droid(&mut st.soc, id).firm) = (if own { by } else { boss }, None);
             st.soc.p_mut(guard).memory.clear();
             let mut worse = false;
@@ -988,7 +989,7 @@ mod tests {
             fond.push(somebody(&mut st, Vec3::new(8.0 - 1.2 * k as f32, 64.0, 8.6), &not));
         }
         let now = st.soc.clock.t;
-        let boss = (cold + 1..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() }).expect("somebody");
+        let boss = (cold + 1..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.adult(&st.soc.clock) }).expect("somebody");
         (droid(&mut st.soc, id).owner, droid(&mut st.soc, id).firm) = (boss, None);
         for (w, like) in fond.iter().map(|w| (*w, 0.9)).chain([(cold, -0.9)]) {
             let t = st.soc.p_mut(w).tie_mut(id, now);
@@ -1290,7 +1291,7 @@ mod tests {
         }
         let c = s.clock;
         let town = s.p(v[0]).town;
-        let folk: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| { let q = s.p(*i); q.alive() && !q.made() && !q.role.law() }).take(60).collect();
+        let folk: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| { let q = s.p(*i); q.alive() && !q.made() && !q.role.law() && q.adult(&c) }).take(60).collect();
         assert!(folk.len() > 30);
         let same = s.alike(v[0]);
         assert!(v.iter().all(|i| same.contains(i)) && same[0] == v[0], "{same:?} {v:?}");
@@ -1326,7 +1327,7 @@ mod tests {
             (s.p_mut(*i).droid, s.p_mut(*i).wear) = (d.clone(), w.clone());
         }
         let (c, town) = (s.clock, s.p(v[0]).town);
-        let folk: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| { let q = s.p(*i); q.alive() && !q.made() && !q.role.law() }).take(24).collect();
+        let folk: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| { let q = s.p(*i); q.alive() && !q.made() && !q.role.law() && q.adult(&c) }).take(24).collect();
         // the other two were with somebody, a good way off
         for i in &v[1..] {
             s.p_mut(*i).follows = folk[1];
@@ -1350,7 +1351,7 @@ mod tests {
         let id = one(&mut s, Class::Nandroid);
         let guard = watch(&s, 1)[0];
         let c = s.clock;
-        let v: Vec<Id> = (20..9000).filter(|i| { let q = s.p(*i); q.alive() && !q.made() && !q.role.law() }).take(3).collect();
+        let v: Vec<Id> = (20..9000).filter(|i| { let q = s.p(*i); q.alive() && !q.made() && !q.role.law() && q.adult(&c) }).take(3).collect();
         (droid(&mut s, id).owner, droid(&mut s, id).firm) = (v[0], None);
         let now = s.clock.t;
         let m = |by: Id| Memory { when: now, act: Deed::Killed, by, to: v[2], place: 0, feel: -0.9, sure: 1.0, from: 0, note: String::new() };

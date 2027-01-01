@@ -326,7 +326,7 @@ mod tests {
     fn a_blow_can_be_told() {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         st.say_blow(id, PLAYER, How::Edge, Part::Chest);
         st.say_blow(PLAYER, id, How::Blunt, Part::ThighL);
         st.say_blow(id, id + 1, How::Blunt, Part::ThighL);
@@ -340,7 +340,7 @@ mod tests {
     fn there_are_words_for_every_harm() {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         let what = st.soc.p(id).stranger(&c).to_string();
         for how in How::ALL {
             for (who, by) in [(id, PLAYER), (PLAYER, id), (PLAYER, PLAYER), (PLAYER, 0)] {
@@ -361,7 +361,7 @@ mod tests {
         use super::super::item::{Class, Piece, Stack};
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let ids: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock }).take(2).collect();
+        let ids: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).take(2).collect();
         for (k, id) in ids.iter().enumerate() {
             st.soc.p_mut(*id).fate.deathless = true;
             st.live.push(Some(Box::new(Live::new(*id, Vec3::new(3.0 + 0.5 * k as f32, 64.0, 5.0), 0.0, 1.7, 3))));
@@ -416,7 +416,7 @@ mod tests {
     fn a_face_has_a_name_once_one_knows_it() {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         st.you.pos = Vec3::new(3.0, 64.0, 2.0);
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(3.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
@@ -438,7 +438,7 @@ mod tests {
         use super::super::item::{Class, Piece, Stack};
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         st.you.pos = Vec3::new(3.0, 64.0, 2.0);
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(3.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
@@ -489,7 +489,7 @@ mod tests {
         st.you.here = true;
         let place = st.soc.land.town_at(s.x, s.z).expect("the middle of a town is in it").place;
         // (who comes after somebody who ruled the place is news as well, and other news)
-        let ids: Vec<Id> = st.soc.towns[place as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && !p.made() && !matches!(p.role, Role::Stock | Role::Mayor | Role::Ruler) }).take(3).collect();
+        let ids: Vec<Id> = st.soc.towns[place as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && !p.made() && p.adult(&c) && !matches!(p.role, Role::Stock | Role::Mayor | Role::Ruler) }).take(3).collect();
         for (k, id) in ids.iter().enumerate() {
             st.live.push(Some(Box::new(Live::new(*id, Vec3::new(3.0 + 2.0 * k as f32, 64.0, 5.0), 0.0, 1.7, 3))));
             st.at.insert(*id, k);

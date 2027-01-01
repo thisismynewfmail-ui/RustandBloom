@@ -96,7 +96,7 @@ fn look(seed: u64, g: Genesis, px: i32, halt: Arc<AtomicBool>) -> Option<JoinHan
             let ruins = h.places.iter().filter(|p| p.kind == Kind::Ruin).count();
             let of = |k: Kind| places.iter().filter(|p| p.2 == k).count() as f32;
             let folk: u32 = places.iter().map(|p| p.4).sum();
-            let weight = 420.0 + m.cells() as f32 * 90.0e-6 + (of(Kind::Capital) * 26.0 + of(Kind::Town) * 7.0 + of(Kind::Village) * 1.8 + of(Kind::Hamlet) * 0.8) * g.cities + folk as f32 * 0.024;
+            let weight = 1300.0 + m.cells() as f32 * 90.0e-6 + (of(Kind::Capital) * 26.0 + of(Kind::Town) * 7.0 + of(Kind::Village) * 1.8 + of(Kind::Hamlet) * 0.8) * g.cities + folk as f32 * 0.024;
             // a line out of every part of it: what is talked about, and not who married whom
             let loud: Vec<_> = h.events.iter().filter(|e| matches!(e.deed, Deed::War | Deed::Harvest | Deed::Plague | Deed::Disaster | Deed::Wonder | Deed::Trade | Deed::Omen | Deed::Heresy | Deed::Hero) && e.text.len() < 150).collect();
             let told: Vec<(i64, String)> = (0..4usize).filter_map(|k| loud.get((loud.len() * (k * 2 + 1) / 8 + (seed % 5) as usize).min(loud.len().saturating_sub(1)))).map(|e| (NOW - e.year, e.text.clone())).collect();

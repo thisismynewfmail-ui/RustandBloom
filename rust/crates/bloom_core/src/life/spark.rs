@@ -1462,7 +1462,7 @@ impl Stage {
             }
             let them = self.soc.p(v.id);
             let like = |i: Id| q.tie(i).map_or(0.0, |t| t.like);
-            let care = 0.55 * like(v.id) + if d.owner != 0 && d.owner == v.id { 0.35 } else { 0.0 } + if them.made() { 0.12 } else { 0.0 } - 0.35 * like(by).max(0.0) - if d.owner != 0 && d.owner == by { 0.30 } else { 0.0 };
+            let care = 0.55 * like(v.id) + if d.owner != 0 && d.owner == v.id { 0.35 } else { 0.0 } + if !them.adult(&self.soc.clock) { 0.45 } else { 0.0 } + if them.made() { 0.12 } else { 0.0 } - 0.35 * like(by).max(0.0) - if d.owner != 0 && d.owner == by { 0.30 } else { 0.0 };
             let k = heart + care - 0.02 * (v.pos - a.pos).length();
             if k > 0.10 && best.is_none_or(|b| k > b.0) {
                 best = Some((k, v.id, by));
@@ -1583,6 +1583,7 @@ impl Stage {
         let t = &ph.temper;
         let (q, v) = (self.soc.p(a.id), self.soc.p(who));
         let Some(them) = v.droid.as_ref() else { return };
+        let grown = q.adult(&self.soc.clock);
         let like = |i: Id| q.tie(i).map_or(0.0, |t| t.like);
         let (care, kin) = (like(who), like(by));
         let (law, made) = (q.role.law(), q.droid.as_ref().map(|d| d.class()));
@@ -1616,6 +1617,17 @@ impl Stage {
                 a.chat = None;
                 a.react = React::Gawk { at, who, t: 7.0 + 6.0 * a.rng.f32() };
             }
+            return;
+        }
+        if !grown {
+            // (nobody small laughs at it)
+            a.feel("fear", 0.45);
+            a.feel("sadness", 0.45);
+            if a.say.is_none() && a.rng.chance(0.4) {
+                let l = a.rng.pick(says(SMALL, 3)).to_string();
+                self.speak(a, 0, l, 0.6);
+            }
+            a.react = if near < 6.0 { React::Flee { from: at, t: 5.0 } } else { React::Gawk { at, who, t: 3.0 } };
             return;
         }
         if law && owner != by {
@@ -2014,7 +2026,7 @@ pub(super) mod tests {
     }
     /// So many grown people who were born, who know nobody here, and who are nobody in particular.
     fn born(st: &Stage, n: usize) -> Vec<Id> {
-        let v: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && !p.role.law() && p.body.conscious() }).take(n).collect();
+        let v: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&st.soc.clock) && !p.role.law() && p.body.conscious() }).take(n).collect();
         assert_eq!(v.len(), n);
         v
     }
@@ -2413,8 +2425,8 @@ pub(super) mod tests {
         let id = put(&mut st, Class::Nandroid, 5.0);
         let by = born(&st, 1)[0];
         stand(&mut st, by, Vec3::new(4.0, 64.0, 5.0));
-        let small: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.age(&st.soc.clock) > 7.0 }).take(6).collect();
-        let grown: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && !p.role.law() && *i != by }).take(40).collect();
+        let small: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && !p.adult(&st.soc.clock) && p.age(&st.soc.clock) > 7.0 }).take(6).collect();
+        let grown: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&st.soc.clock) && !p.role.law() && *i != by }).take(40).collect();
         let law = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.role.law() }).expect("one of the watch");
         let kin = [Class::Basic, Class::Fembot, Class::Labor].map(|c| make(&mut st.soc, c));
         let all: Vec<Id> = small.iter().chain(&grown).chain(&kin).chain([&law]).copied().collect();
@@ -2515,7 +2527,7 @@ pub(super) mod tests {
     fn whose_it_was() {
         let mut s = world(5);
         let id = make(&mut s, Class::Nandroid);
-        let v: Vec<Id> = (20..9000).filter(|i| { let p = s.p(*i); p.alive() && !p.made() && !p.role.law() }).take(30).collect();
+        let v: Vec<Id> = (20..9000).filter(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&s.clock) && !p.role.law() }).take(30).collect();
         let (owner, by, seen) = (v[0], v[1], &v[2..]);
         let at = s.p(id).at;
         s.p_mut(id).droid.as_mut().expect("made").owner = owner;
@@ -2565,7 +2577,7 @@ pub(super) mod tests {
     fn it_picks_up_its_own_arm() {
         let mut s = world(5);
         let id = make(&mut s, Class::Fembot);
-        let owner = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() }).expect("somebody");
+        let owner = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&s.clock) }).expect("somebody");
         s.p_mut(id).droid.as_mut().expect("made").owner = owner;
         let had = parts_of(s.p(id));
         let mut r = Rng::new(3);

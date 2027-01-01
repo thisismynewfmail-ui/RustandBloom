@@ -169,7 +169,7 @@ impl Society {
     /// How sure somebody small is of the grown-up they would run to.
     fn guardian(&self, id: Id) -> Option<Id> {
         let q = self.p(id);
-        let fit = |i: Id| i > 1 && self.p(i).alive() &&self.p(i).town == q.town;
+        let fit = |i: Id| i > 1 && self.p(i).alive() && self.p(i).adult(&self.clock) && self.p(i).town == q.town;
         [q.mother, q.father].into_iter().find(|i| fit(*i)).or_else(|| q.ties.iter().filter(|t| t.trust > 0.1 && fit(t.who)).max_by(|a, b| a.trust.total_cmp(&b.trust)).map(|t| t.who))
     }
 
@@ -427,7 +427,7 @@ mod tests {
         s.advance(s.clock.t + 5.0 * HOUR);
         let town = (0..s.towns.len() as u16).max_by_key(|t| s.towns[*t as usize].folk.len()).expect("a town");
         let c = s.clock;
-        let folk: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| !s.p(*i).made() &&!s.p(*i).role.law() && s.p(*i).role != Role::Stock).collect();
+        let folk: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).adult(&c) && !s.p(*i).role.law() && s.p(*i).role != Role::Stock).collect();
         let law: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| s.p(*i).role.law()).collect();
         (s, town, folk, law)
     }

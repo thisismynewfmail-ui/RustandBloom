@@ -353,7 +353,7 @@ mod tests {
         // gone out: once, and on the door of whoever has the papers
         let c = s.clock;
         let id = one(&mut s, Class::Nandroid);
-        let o = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.home.is_some() }).expect("somebody");
+        let o = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&c) && p.home.is_some() }).expect("somebody");
         s.give_android(id, o);
         let n = s.leaves.len();
         s.leave_word_of_going(id, o);

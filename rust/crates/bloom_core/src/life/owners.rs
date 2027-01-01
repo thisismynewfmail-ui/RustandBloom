@@ -596,7 +596,7 @@ impl Society {
             let afraid = (super::clockwork::regard(self, owner, Some(id)).1 - 0.40).max(0.0) * 0.04;
             let done = (0.42 - health).max(0.0) * 0.10 + (-like - 0.3).max(0.0) * 0.02 + if self.p(owner).coins < 6.0 { 0.012 } else { 0.0 } + afraid;
             if r.chance(done * (1.2 - soft).max(0.2) * (1.0 - like.max(0.0))) {
-                let grown =!self.live.contains(&owner);
+                let grown = self.p(owner).adult(&self.clock) && !self.live.contains(&owner);
                 if grown && health < 0.34 && r.chance(0.45 - 0.05 * means) {
                     self.put_out(id, owner);
                 } else if grown && self.p(owner).town == self.p(id).town {
@@ -771,7 +771,7 @@ impl Society {
             let q = self.p(i);
             let t = q.nature().temper;
             let bad = 0.5 * q.has_tag("sly") as u8 as f32 + 0.4 * q.has_tag("greedy") as u8 as f32 + 0.3 * (q.class() <= 1) as u8 as f32 + 0.6 * (0.45 - t.empathy) + 0.4 * (0.5 - t.self_control);
-            if!q.role.law() && !matches!(q.role, Role::Stock | Role::Ruler | Role::Mayor) && !self.live.contains(&i) && !self.is_away(i) && self.trek_of(i).is_none() && !self.works.wants.contains_key(&i) && hands_of(q, None) == 2 && bad > 0.35 {
+            if q.adult(&clock) && !q.role.law() && !matches!(q.role, Role::Stock | Role::Ruler | Role::Mayor) && !self.live.contains(&i) && !self.is_away(i) && self.trek_of(i).is_none() && !self.works.wants.contains_key(&i) && hands_of(q, None) == 2 && bad > 0.35 {
                 who = Some(i);
                 break;
             }
@@ -866,7 +866,7 @@ impl Society {
                 continue;
             }
             let spare = self.spare(Purse::Of(i));
-            if spare < 5.0 || q.home.is_none() || q.role == Role::Stock || self.live.contains(&i) || self.is_away(i) || self.works.wants.contains_key(&i) || self.trek_of(i).is_some() {
+            if spare < 5.0 || !q.adult(&clock) || q.home.is_none() || q.role == Role::Stock || self.live.contains(&i) || self.is_away(i) || self.works.wants.contains_key(&i) || self.trek_of(i).is_some() {
                 continue;
             }
             let (coins, now) = (spare, self.clock.t);
@@ -1107,7 +1107,7 @@ mod tests {
     }
     /// Somebody grown, with a door of their own, in that town.
     fn someone(s: &Society, town: u16, ok: impl Fn(&super::super::person::Person) -> bool) -> Id {
-        s.mortals(town as usize).find(|i| { let q = s.p(*i); *i > PLAYER && q.home.is_some() && q.role != Role::Stock && !s.is_away(*i) && ok(q) }).expect("somebody like that")
+        s.mortals(town as usize).find(|i| { let q = s.p(*i); *i > PLAYER && q.adult(&s.clock) && q.home.is_some() && q.role != Role::Stock && !s.is_away(*i) && ok(q) }).expect("somebody like that")
     }
     fn made(s: &mut Society, town: u16, c: Class, owner: Id) -> Id {
         let (at, culture) = (s.middle(town), s.land.towns[town as usize].culture);

@@ -361,6 +361,7 @@ fn faces(all: &mut [Person], id: Id, by: Id, near: &[Id], folk: &[Id], clock: &C
     }
     v.push((by, 0.55));
     v.dedup_by_key(|x| x.0);
+    let grown = all[by as usize].adult(clock);
     for (o, known) in v {
         if o == id || all[id as usize].tie(o).is_some() {
             continue;
@@ -374,8 +375,7 @@ fn faces(all: &mut [Person], id: Id, by: Id, near: &[Id], folk: &[Id], clock: &C
             (t.like, t.trust, t.known, t.last) = (like, (like * 0.7).clamp(-0.6, 0.6), known * r.range(0.7, 1.1f32), last);
         }
     }
-    // (an android has nothing to be seized out of, and nothing to be ashamed of)
-    if all[id as usize].made() {
+    if grown {
         all[id as usize].perch_mut().by = by;
         all[id as usize].remember(Memory { when: since.min(clock.t), act: Deed::Seized, by, to: id, place, feel: -0.35, sure: 1.0, from: 0, note: String::new() });
     }
@@ -514,6 +514,7 @@ mod tests {
             }
             assert!(!s.status(*i).is_empty() && !s.status(*i).contains("machine"));
             // whoever it was that did it was grown
+            assert!(k.by == 0 || s.p(k.by).adult(&s.clock) || k.since < s.clock.t);
         }
         assert!(trades.len() >= 6 && trades.get("Light").is_some_and(|n| *n > 5), "{trades:?}");
         let awake = v.iter().filter(|i| s.p(**i).wakeful()).count();

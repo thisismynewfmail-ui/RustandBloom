@@ -65,8 +65,14 @@ func _plate() -> void:
 	if not d._check("somebody is in a capsule", w.canister().size() == 1):
 		return
 	id = w.canister()[0]["id"]
-	await d._stand(at + Vector3(0.0, 0.0, 2.6))
-	d._check("one looks at the plate", await _eyes_on(prop, at))
+	# (from wherever there is no tree in between)
+	var seen := false
+	for k in 8:
+		await d._stand(at + Vector3(sin(k * TAU / 8.0), 0.0, cos(k * TAU / 8.0)) * 2.6)
+		seen = await _eyes_on(prop, at)
+		if seen:
+			break
+	d._check("one looks at the plate", seen)
 	await d._press("capsule")
 	d._check("and the key for capsules puts them over it", await d._until(func(): return int(w.stand_page(prop).get("who", 0)) == id, 1.5) and w.canister().is_empty())
 	d._check("they hang in the air there", await d._until(func(): return w.feet_of(id).y > at.y + 0.2 and Vector2(w.feet_of(id).x - at.x, w.feet_of(id).z - at.z).length() < 0.3, 4.0))

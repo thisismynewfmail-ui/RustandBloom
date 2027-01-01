@@ -199,7 +199,7 @@ func _look_at_it(r: Rect2) -> void:
 	UI.text(s, g.position + Vector2(10, 64), "%d%% land, %s km of rivers, mountains of %d m" % [roundi(seen["land"] * 100.0), _grouped(int(seen["rivers"])), int(seen["high"])], 13, Color("8fcdb8"), "text", 0, g.size.x - 20)
 	UI.text(s, g.position + Vector2(10, 81), UI.titled(", ".join(kinds)), 13, Color("5fa892"), "text", 0, g.size.x - 20)
 	var heavy: float = seen["weight"] / 1024.0
-	UI.text(s, g.position + Vector2(10, 98), "Takes about %.1f GB of memory while one plays in it." % heavy, 13, UI.AMBER if heavy > 2.6 else Color("5fa892"), "text", 0, g.size.x - 20)
+	UI.text(s, g.position + Vector2(10, 98), "Takes about %.1f GB of memory while one plays in it." % heavy, 13, UI.AMBER if heavy > 3.4 else Color("5fa892"), "text", 0, g.size.x - 20)
 	# what they live by, and a few lines out of its chronicle
 	var y := g.position.y + 115.0
 	var by := PackedStringArray()

@@ -790,7 +790,11 @@ impl Stage {
     /// And the same of whoever is in one place of several.
     pub(super) fn asks_there(&mut self, by: Id, q: &Prop, place: Option<u8>, what: &'static str, much: f32, of: Option<Vec3>) -> Option<f32> {
         let (make, trade) = (berths::make_of(q.kind)?, berths::trade_of(q.kind)?);
-        let what = match (make, what) { ("fortune", w) => w, (_, w) => w };
+        let grown = by == 0 || self.soc.p(by).adult(&self.soc.clock);
+        let what = match (make, what) { ("fortune", "tell" | "ninth" | "stuck") if !grown => "small", (_, w) => w };
+        if !grown && !HARMLESS.contains(&(make, what)) {
+            return None;
+        }
         let up: Vec<(u8, Id)> = self.whoever_is_in(q.id).into_iter().filter(|v| self.soc.p(v.1).wakeful() && place.is_none_or(|i| i == v.0)).collect();
         let who = up.get(hash(self.soc.seed, &[q.id as i64, by as i64, (self.time * 0.1) as i64, 0x91A]) as usize % up.len().max(1));
         let Some((place, id)) = who.copied() else { return self.nobody_there(by, q, place, trade, what) };
@@ -913,7 +917,7 @@ impl Stage {
             }
             Trade::Fortune => match what {
                 "tell" | "small" | "ninth" => {
-                    if !self.drops_a_coin(by, id, here) {
+                    if grown && !self.drops_a_coin(by, id, here) {
                         w.what = "broke";
                         w.after.push(After::Reads(format!("{given} looks at the slot, and then at you.")));
                     } else {
@@ -926,7 +930,7 @@ impl Stage {
                         // (the ninth is said by whoever says nothing else any more)
                         w.after.push(if ninth { After::Says(format!("{more} {text}").trim().to_string(), 0.5) } else { says(text + &more) });
                         self.takes_to_heart(by, n, ninth);
-                        if !ninth && r.chance(0.04) {
+                        if grown && !ninth && r.chance(0.04) {
                             // it has to be fetched up again first
                             self.does_so(q, Wish::new("stuck", place, by));
                         }
@@ -936,7 +940,7 @@ impl Stage {
             },
             Trade::Show => match what {
                 "look" | "close" => {
-                    if what == "look" && again > 1 { w.what = "close" }
+                    if what == "look" && again > 1 && grown { w.what = "close" }
                     if w.what == "close" { if !quiet { w.after.push(After::Says(self.a_word(id, by, make, "close"), 0.25)) } } else { w.after.push(After::Reads(self.soc.on_the_plate(id))) }
                 }
                 "tap" => {
@@ -1178,7 +1182,7 @@ impl Stage {
     /// What somebody would put to it who has nothing in particular to ask. (Whoever works there has.) It is never what has been asked of it last, if there is anything else.
     pub(super) fn would_put(&mut self, a: &mut Live, q: &Prop) -> (&'static str, f32, Option<Vec3>) {
         let (id, l) = (a.id, self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32));
-        let role = self.soc.p(id).role;
+        let (grown, role) = (self.soc.p(id).adult(&self.soc.clock), self.soc.p(id).role);
         let works = l.is_some_and(|l| self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&id)));
         let stranger = self.soc.land.town_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32).is_some_and(|t| t.place != self.soc.p(id).town);
         let k = self.heads.busy.asked.get(&(q.id, id)).map_or(0, |v| v.1) as usize;
@@ -1192,12 +1196,12 @@ impl Stage {
             p::HEAD_KIOSK => other_than(was, if stranger { &["map", "map", "hour", "always"] } else { &["map", "hour", "always", "hour"] }, &mut a.rng),
             p::HEAD_BELL => {
                 let lives = |i: Id| self.soc.p(i).home.map(|h| (h.town, h.lot)) == l && l.is_some();
-                let theirs = lives(id) || works;
-                let guest = lives(id) && self.near(q.pos.into(), 6.0).any(|s| s.kind == Being::Person && !s.head && s.id != id && !lives(s.id));
-                if guest && k == 0 { "guest" } else if theirs && self.how_the_glass_stands(q.id) >= head_bell::RUN_DOWN { "wind" } else if theirs { other_than(was, &["wind", "dust", "look"], &mut a.rng) } else { other_than(was, &["look", "look", "look", "tap"], &mut a.rng) }
+                let theirs = grown && (lives(id) || works);
+                let guest = grown && lives(id) && self.near(q.pos.into(), 6.0).any(|s| s.kind == Being::Person && !s.head && s.id != id && !lives(s.id) && self.soc.p(s.id).adult(&self.soc.clock));
+                if guest && k == 0 { "guest" } else if theirs && self.how_the_glass_stands(q.id) >= head_bell::RUN_DOWN { "wind" } else if theirs { other_than(was, &["wind", "dust", "look"], &mut a.rng) } else if !grown { "look" } else { other_than(was, &["look", "look", "look", "tap"], &mut a.rng) }
             }
             p::DOOR_NICHE => "answer",
-            p::FORTUNE_BOX => "tell",
+            p::FORTUNE_BOX => if grown { "tell" } else { "small" },
             p::WAKING_FRAME => if !works && !matches!(role, Role::Mechanic | Role::Engineer | Role::Scientist) { "study" } else if k == 0 && was != "test" { "test" } else { let no = self.somebody_says_no(q); other_than(was, if no { &["again", "again", "study", "test"] } else { &["study", "test"] }, &mut a.rng) },
             p::HEAD_SHELF if works || role.law() => "read",
             _ => "look",
@@ -1549,7 +1553,7 @@ impl Stage {
         self.heads.busy.squared.insert(a.id, set_out);
         let p = self.soc.p(a.id);
         let free = a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !a.posed && a.bound == Bound::Free && a.hands > 0 && a.ride.is_none() && a.lay.is_none() && p.plight.is_none() && p.word.is_none();
-        if !free || p.home.is_some_and(|h| (h.town, h.lot) == l) {
+        if !free || !p.adult(&self.soc.clock) || p.home.is_some_and(|h| (h.town, h.lot) == l) {
             return false;
         }
         let works = self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&a.id));
@@ -1573,7 +1577,7 @@ impl Stage {
     /// Whoever comes to a scrap works goes past the heap by the gate, and some of them look into it first.
     pub(super) fn some_look_into_the_heap(&mut self, a: &Live, e: &super::mind::Errand, l: Place) -> Vec<Step> {
         let p = self.soc.p(a.id);
-        if e.haste || self.soc.arch(l) != crate::civ::arch::RECYCLER || p.post.is_some_and(|w| (w.town, w.lot) == l) {
+        if e.haste || self.soc.arch(l) != crate::civ::arch::RECYCLER || !p.adult(&self.soc.clock) || p.post.is_some_and(|w| (w.town, w.lot) == l) {
             return vec![];
         }
         let likely = 0.3 + if p.has_tag("curious") || p.has_tag("goth") { 0.25 } else { 0.0 };
@@ -1590,7 +1594,7 @@ impl Stage {
     pub(super) fn some_ring_first(&mut self, a: &Live, e: &super::mind::Errand, l: Place) -> Vec<Step> {
         let id = a.id;
         let theirs = self.soc.p(id).post.is_some_and(|w| (w.town, w.lot) == l) || self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&id));
-        if theirs || e.haste || ARCHES[self.soc.arch(l) as usize].cat == Cat::Home || !self.soc.attended(l) {
+        if theirs || e.haste || ARCHES[self.soc.arch(l) as usize].cat == Cat::Home || !self.soc.p(id).adult(&self.soc.clock) || !self.soc.attended(l) {
             return vec![];
         }
         let v = self.steps_to_the_bell(a, l);
@@ -1606,7 +1610,7 @@ impl Stage {
         use super::mind::Goal;
         let p = self.soc.p(a.id);
         let theirs = self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&a.id)) || p.home.is_some_and(|h| (h.town, h.lot) == l);
-        if theirs || e.haste || matches!(e.goal, Goal::Work | Goal::Sleep | Goal::Relieve | Goal::Wash | Goal::Report | Goal::Steal | Goal::Hide | Goal::Guard | Goal::Captive) {
+        if theirs || e.haste || !p.adult(&self.soc.clock) || matches!(e.goal, Goal::Work | Goal::Sleep | Goal::Relieve | Goal::Wash | Goal::Report | Goal::Steal | Goal::Hide | Goal::Guard | Goal::Captive) {
             return vec![];
         }
         let likely = if matches!(e.goal, Goal::Read | Goal::Learn) { 0.6 } else { 0.14 } + if p.town != l.0 { 0.3 } else { 0.0 } + if p.has_tag("curious") || p.has_tag("bookish") { 0.15 } else { 0.0 };
@@ -1718,7 +1722,7 @@ impl Stage {
             return;
         }
         let slot = (self.soc.clock.t / 10.0) as i64;
-        let who = self.soc.present(l).filter(|i| *i != id && *i > PLAYER && self.soc.p(*i).home.is_some_and(|h| (h.town, h.lot) == l) && !self.soc.p(*i).made()).find(|i| {
+        let who = self.soc.present(l).filter(|i| *i != id && *i > PLAYER && self.soc.p(*i).home.is_some_and(|h| (h.town, h.lot) == l) && !self.soc.p(*i).made() && self.soc.p(*i).adult(&self.soc.clock)).find(|i| {
             let q = self.soc.p(*i);
             let want = 0.05 * (q.wanted / 40.0).min(1.0) + 0.02 * (q.crowded - 0.75).max(0.0) * 4.0 + 0.02 * (q.mood.shame + q.mood.grief - 0.8).max(0.0);
             want > 0.002 && hash01(self.soc.seed, &[*i as i64, id as i64, slot, 0x407]) < want
@@ -1750,7 +1754,7 @@ impl Stage {
             return;
         }
         let Some(l) = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32).or_else(|| self.soc.p(id).home.map(|h| (h.town, h.lot))) else { return };
-        let theirs = |s: &Self, w: Id| { let p = s.soc.p(w); p.home.is_some_and(|h| (h.town, h.lot) == l) || s.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&w)) };
+        let theirs = |s: &Self, w: Id| { let p = s.soc.p(w); p.adult(&s.soc.clock) && (p.home.is_some_and(|h| (h.town, h.lot) == l) || s.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&w))) };
         let who = self.near(at, 9.0).filter(|s| s.kind == Being::Person && !s.head && !s.down && (s.pos.y - at.y).abs() < 2.5).map(|s| s.id).find(|w| theirs(self, *w) && self.get(*w).is_some_and(|a| a.hands > 0 && self.has_a_moment(a)));
         let Some(who) = who.filter(|w| self.has_not_thought_of(id, *w, 60.0)) else { return };
         let Some(q) = self.the_thing(prop, at) else { return };
@@ -1788,7 +1792,7 @@ impl Stage {
         };
         let mut v: Vec<(f32, Id)> = self.near(foot, far).filter(|s| s.kind == Being::Person && !s.head && !s.down && (s.pos.y - foot.y).abs() < 2.5).map(|s| ((s.pos - foot).length(), s.id)).collect();
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let who = v.into_iter().map(|v| v.1).find(|w| theirs(self, *w) && self.get(*w).is_some_and(|a| a.hands > 0 && self.can_be_spared(a)));
+        let who = v.into_iter().map(|v| v.1).find(|w| self.soc.p(*w).adult(&self.soc.clock) && theirs(self, *w) && self.get(*w).is_some_and(|a| a.hands > 0 && self.can_be_spared(a)));
         let Some(who) = who.filter(|_| !self.somebody_is_on_their_way(prop)) else {
             // (a few minutes later there may be somebody)
             self.heads.busy.due.insert(prop, now + 0.05 * crate::time::HOUR);
@@ -1835,7 +1839,7 @@ impl Stage {
             // (whoever lives or works there, or is on the way there on some errand, comes by it anyway)
             let theirs = o.home.is_some_and(|h| (h.town, h.lot) == l) || self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(w)) || self.soc.errands[*w as usize].as_ref().is_some_and(|e| e.lot == Some(l));
             let wants = match q.kind { p::HEAD_TILL => o.coins >= 4.0, p::DOOR_NICHE => knows(&*self, *w), _ => true };
-            !theirs && wants && !self.heads.busy.asked.contains_key(&(prop, *w)) && self.get(*w).is_some_and(|a| a.hands > 0 && self.has_a_moment(a) && !a.plan.iter().any(|s| matches!(s, Step::Pay { .. } | Step::Ask { .. })))
+            !theirs && wants && o.adult(&self.soc.clock) && !self.heads.busy.asked.contains_key(&(prop, *w)) && self.get(*w).is_some_and(|a| a.hands > 0 && self.has_a_moment(a) && !a.plan.iter().any(|s| matches!(s, Step::Pay { .. } | Step::Ask { .. })))
         }).take(if q.kind == p::HEAD_CRADLE { 1 } else { 3 }).collect::<Vec<Id>>();
         let to = self.before(&q);
         // (the files are mostly some floors up: as far as somebody looks for their way who walks it)
@@ -1940,7 +1944,7 @@ impl Stage {
         }
         let far = if l.is_some() { 14.0 } else { 34.0 };
         let staff = |s: &Stage, i: Id| match l { Some(l) => s.soc.lots.get(&l).is_some_and(|f| f.staff.contains(&i)), None => matches!(s.soc.p(i).role, Role::Caretaker | Role::Guard | Role::Servant | Role::Porter | Role::Mechanic) };
-        let who = self.near(at, far).filter(|s| s.kind == Being::Person && !s.head && !s.down).map(|s| ((s.pos - at).length(), s.id)).filter(|v| staff(self, v.1)).filter(|v| self.get(v.1).is_some_and(|a| a.hands > 0 && !a.anchored && a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !a.plan.iter().take(2).any(|s| s.firm()))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|v| v.1);
+        let who = self.near(at, far).filter(|s| s.kind == Being::Person && !s.head && !s.down).map(|s| ((s.pos - at).length(), s.id)).filter(|v| staff(self, v.1) && self.soc.p(v.1).adult(&self.soc.clock)).filter(|v| self.get(v.1).is_some_and(|a| a.hands > 0 && !a.anchored && a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !a.plan.iter().take(2).any(|s| s.firm()))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|v| v.1);
         let Some(who) = who else { return };
         let Some(q) = self.the_thing(prop, at) else { return };
         self.heads.busy.woken.insert(id, day);
@@ -2014,8 +2018,8 @@ impl Stage {
             p::HEAD_BELL => if p.has_tag("curious") { 0.45 } else { 0.25 },
             p::HEAD_CRADLE => if new_here(self) { 0.5 } else if staff { 0.4 } else { 0.25 },
             // (whoever has something in their hand asks what it is worth. And one lets those pay who have come for that)
-            p::HEAD_TILL => if staff || self.heads.busy.asked.contains_key(&(q.id, who)) { 0.0 } else if self.get(who).is_some_and(|a| a.hold.iter().any(|h| *h != 0)) { 0.3 } else { 0.06 },
-            p::HEAD_HEAP => if p.has_tag("curious") || p.has_tag("goth") || matches!(p.role, Role::Beggar | Role::Wanderer | Role::Mechanic | Role::Labourer) { 0.4 } else { 0.1 },
+            p::HEAD_TILL => if !p.adult(&self.soc.clock) || staff || self.heads.busy.asked.contains_key(&(q.id, who)) { 0.0 } else if self.get(who).is_some_and(|a| a.hold.iter().any(|h| *h != 0)) { 0.3 } else { 0.06 },
+            p::HEAD_HEAP => if !p.adult(&self.soc.clock) { 0.0 } else if p.has_tag("curious") || p.has_tag("goth") || matches!(p.role, Role::Beggar | Role::Wanderer | Role::Mechanic | Role::Labourer) { 0.4 } else { 0.1 },
             p::WAKING_FRAME => if staff { 0.45 } else { 0.15 },
             p::HEAD_SHELF => if staff { 0.25 } else { 0.15 },
             p::DOOR_NICHE => if l.is_some_and(|l| p.home.is_none_or(|h| (h.town, h.lot) != l) && p.ties.iter().any(|t| t.known > 0.2 && t.who != q.id && self.soc.p(t.who).home.is_some_and(|h| (h.town, h.lot) == l) && !self.soc.p(t.who).prone())) { 0.4 } else { 0.0 },
@@ -2267,11 +2271,12 @@ impl Society {
         let q = self.p(id);
         let Some(Berth::Set(prop, _)) = q.droid.as_ref().filter(|_| q.alive() && q.wakeful()).map(|d| d.berth) else { return vec![] };
         let Some(make) = q.perch.as_ref().and_then(|k| k.kind).and_then(berths::make_of).and_then(station::by_id) else { return vec![] };
+        let grown = self.p(by).adult(&self.clock);
         let theirs = self.rank_with(by, id) >= super::sayso::Rank::Work;
         let own = BUTTONS.iter().find(|b| b.0 == make.id).map_or(&[][..], |b| b.1);
         own.iter().copied().chain(SEEN_TO).filter(|what| {
             let at = (make.id, *what);
-            (theirs || !THEIRS.contains(&at)) && match at {
+            (grown || HARMLESS.contains(&at)) && (theirs || !THEIRS.contains(&at)) && match at {
                 ("rack", "chosen") => !forward,
                 ("rack", "passed") => forward,
                 ("rack", "price") => q.droid.as_ref().is_some_and(|d| d.price.is_some_and(|p| p > 1.0)),
@@ -2345,7 +2350,7 @@ impl Society {
     fn whom_it_finds(&self, id: Id, by: Id, r: &mut Rng) -> Option<(Id, String)> {
         let t = self.p(id).town as usize;
         let law = by != 0 && self.p(by).role.law();
-        let v: Vec<Id> = self.mortals(t).filter(|i| *i != by && *i > PLAYER && self.p(*i).home.is_some()).collect();
+        let v: Vec<Id> = self.mortals(t).filter(|i| *i != by && *i > PLAYER && self.p(*i).home.is_some() && self.p(*i).adult(&self.clock)).collect();
         // (whoever keeps the peace has somebody in mind)
         let of = if law { v.iter().copied().max_by(|a, b| self.p(*a).wanted.total_cmp(&self.p(*b).wanted)).filter(|i| self.p(*i).wanted > 0.5) } else { None }.or_else(|| (!v.is_empty() && !r.chance(0.12)).then(|| *r.pick(&v)))?;
         let q = self.p(of);
@@ -2534,7 +2539,7 @@ mod tests {
         assert!(st.soc.p(id).perch.as_ref().is_some_and(|k| k.done >= 2));
         // and a child is told the hour, and nobody shuts anybody's eyes for one
         let c = st.soc.clock;
-        let kid = (20..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.age(&c) > 7.0 }).expect("somebody small");
+        let kid = (20..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && !q.adult(&c) && q.age(&c) > 7.0 }).expect("somebody small");
         let (box_, _) = put(&mut st, p::FORTUNE_BOX, Class::Fembot);
         assert!(st.asks(kid, &box_, "tell").is_some() && st.is_about(box_.id).is_some_and(|d| d.what == "small"), "{:?}", st.is_about(box_.id));
         assert!(st.asks(kid, &q, "hour").is_some() && st.asks(kid, &q, "thief").is_none());
@@ -2929,7 +2934,7 @@ mod tests {
         for id in &there { st.embody(*id); }
         assert!(there.len() >= 3 && there.iter().all(|i| st.get(*i).is_some()));
         let c = st.soc.clock;
-        let who = (20..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.town == y.0 && q.home.is_some() && !q.role.law() && q.body.gait() > 0.8 && !st.at.contains_key(i) }).expect("somebody");
+        let who = (20..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.adult(&c) && q.town == y.0 && q.home.is_some() && !q.role.law() && q.body.gait() > 0.8 && q.body.arms().iter().all(|a| *a > 0.8) && !st.at.contains_key(i) }).expect("somebody");
         st.soc.p_mut(who).coins = 4000.0;
         st.soc.works.wants.insert(who, Want { aim: Aim::Buy, whom: 0, seat: None, much: 0.9, coins: 100.0, since: c.t, tried: 0 });
         let at = st.before(&q);
@@ -2965,15 +2970,22 @@ mod tests {
         a.plan.push_back(Step::Stay(Stay::Mill));
         st.is_sold(&mut a, will);
         assert!(st.is_to(q.id, "sold") && matches!(a.plan[1], Step::Bear { .. }));
+        // (whoever mills about is somewhere else in five seconds)
+        a.plan = [Step::Stay(Stay::Still)].into_iter().collect();
         st.live[i] = Some(a);
         go_on(&mut st, 5.0);
-        // ---- and out of the rack
+        // ---- and out of the rack: it is the next thing that they have in mind
+        {
+            let a = st.live[i].as_mut().expect("there");
+            a.plan = [Step::Bear { who: will, what: Bear::Aside }, Step::Stay(Stay::Still)].into_iter().collect();
+            (a.sub, a.t) = (0.0, 0.0);
+        }
         let mut held = 0;
-        until_over(&mut st, who, 40.0, |st, a| {
-            let (_, over) = st.bears(a, will, Bear::Aside, 0.05);
+        for _ in 0..800 {
+            go_on(&mut st, 0.05);
             held += (st.soc.p(will).droid.as_ref().is_some_and(|d| d.berth == Berth::Held(who))) as i32;
-            over || held > 200
-        });
+            if held > 200 || !matches!(st.live[i].as_ref().and_then(|a| a.plan.front()), Some(Step::Bear { .. })) { break }
+        }
         assert!(held > 0 && st.whoever_is_in(q.id).iter().all(|v| v.1 != will), "held for {held}: {:?}", st.soc.p(will).droid.as_ref().map(|d| d.berth));
     }
 
@@ -3077,7 +3089,8 @@ mod tests {
             let q = put_prop(&mut st, k, Vec3::new(4.5, 64.0, 2.5), std::f32::consts::PI);
             let a = Aim::Prop { prop: Box::new(q.clone()), at: Vec3::from(q.pos) + Vec3::Y * 0.8, dist: 1.6 };
             assert!(st.verbs(&a).contains(&v), "{trade:?}: {:?}", st.verbs(&a));
-            go_on(&mut st, 0.1);
+            // (whatever the one before it still had to say has been said by now)
+            go_on(&mut st, 6.0);
             st.events.clear();
             assert_eq!(st.enact(v, &a), Then::Nothing);
             go_on(&mut st, 2.5);
@@ -3414,7 +3427,7 @@ mod tests {
             super::super::hours::tests::lay(&st, st.soc.entry(*l), 2);
             let Some(Berth::Set(prop, _)) = st.soc.p(*id).droid.as_ref().map(|d| d.berth) else { panic!("nobody is in it") };
             let q = st.the_thing(prop, st.soc.p(*id).at.into()).expect("the till is there");
-            let who = st.soc.mortals(l.0 as usize).find(|i| { let q = st.soc.p(*i); q.alive() && q.plight.is_none() && q.word.is_none() && !q.role.law() && q.home.is_some_and(|h| (h.town, h.lot) != *l) && !st.soc.lots.get(l).is_some_and(|f| f.staff.contains(i)) }).expect("somebody who comes there");
+            let who = st.soc.mortals(l.0 as usize).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.alive() && q.plight.is_none() && q.word.is_none() && !q.role.law() && q.home.is_some_and(|h| (h.town, h.lot) != *l) && !st.soc.lots.get(l).is_some_and(|f| f.staff.contains(i)) }).expect("somebody who comes there");
             let at = st.before(&q);
             (st.you.here, st.you.pos, st.you.eye) = (true, Vec3::from(st.soc.entry(*l)), Vec3::from(st.soc.entry(*l)) + Vec3::Y * 1.6);
             st.dismiss(who);
@@ -3449,7 +3462,7 @@ mod tests {
             super::super::hours::tests::lay(&st, e, 2);
             (st.you.here, st.you.pos, st.you.eye) = (true, e.into(), Vec3::from(e) + Vec3::Y * 1.6);
             let Some(Berth::Set(prop, _)) = st.soc.p(*id).droid.as_ref().map(|d| d.berth) else { panic!("nobody is in it") };
-            let who = st.soc.mortals(l.0 as usize).find(|i| { let q = st.soc.p(*i); q.alive() && q.plight.is_none() && !q.role.law() && q.home.is_some_and(|h| (h.town, h.lot) != *l) && !st.soc.lots.get(l).is_some_and(|f| f.staff.contains(i)) }).expect("somebody");
+            let who = st.soc.mortals(l.0 as usize).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.alive() && q.plight.is_none() && !q.role.law() && q.home.is_some_and(|h| (h.town, h.lot) != *l) && !st.soc.lots.get(l).is_some_and(|f| f.staff.contains(i)) }).expect("somebody");
             st.dismiss(who);
             // (they take the air)
             let now = st.soc.clock.t;
@@ -3594,7 +3607,7 @@ mod tests {
         }
         // ---- and in the morning there is somebody who has the lead in their hand
         st.soc.clock.t = hour(&st, true).expect("they open again");
-        let who = st.soc.lots[&w].staff.iter().copied().find(|i| { let p = st.soc.p(*i); p.alive() && !p.prone() }).expect("somebody works there");
+        let who = st.soc.lots[&w].staff.iter().copied().find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&st.soc.clock) && !p.prone() }).expect("somebody works there");
         let before = st.before(&q);
         st.put_here(who, before);
         st.get_mut(who).expect("there").plan.clear();

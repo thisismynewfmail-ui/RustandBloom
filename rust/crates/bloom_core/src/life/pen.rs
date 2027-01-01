@@ -310,7 +310,7 @@ impl<'a> Desk<'a> {
     }
     fn grown(&mut self) -> Option<Id> {
         let c = self.s.clock;
-        self.somebody(move |_q| true)
+        self.somebody(move |q| q.adult(&c))
     }
     /// The head of the place, by name.
     fn head(&self) -> String {
@@ -351,7 +351,7 @@ impl<'a> Desk<'a> {
     fn ancestor(&mut self) -> (String, String, i64, i64) {
         // (what is on a plate at the back of a neck is nobody's grandmother's name)
         let c = self.s.clock;
-        let family = self.born(move |_q| true).0.map_or_else(|| names::family(self.c, &mut self.r).to_string(), |i| self.s.p(i).family.clone());
+        let family = self.born(move |q| q.adult(&c)).0.map_or_else(|| names::family(self.c, &mut self.r).to_string(), |i| self.s.p(i).family.clone());
         let male = self.r.chance(0.5);
         let q = &self.s.land.history.places[self.place as usize];
         let given = if q.kept() { names::elder(male, &mut self.r) } else { names::given(self.c, male, &mut self.r) };
@@ -565,7 +565,7 @@ impl<'a> Desk<'a> {
     fn author(&mut self) -> (Id, String, i64) {
         let c = self.s.clock;
         if self.r.chance(0.3) {
-            if let Some(i) = self.somebody(|q|matches!(q.role, Role::Scholar | Role::Scribe | Role::Teacher | Role::Librarian | Role::Priest | Role::Monk | Role::Reporter | Role::Printer) ||q.has_tag("bookish")) {
+            if let Some(i) = self.somebody(|q| q.adult(&c) && matches!(q.role, Role::Scholar | Role::Scribe | Role::Teacher | Role::Librarian | Role::Priest | Role::Monk | Role::Reporter | Role::Printer) || q.adult(&c) && q.has_tag("bookish")) {
                 let y = self.r.int(NOW as i32 - 9, NOW as i32) as i64;
                 return (i, self.s.p(i).name(), y);
             }
@@ -924,7 +924,7 @@ impl<'a> Desk<'a> {
         let c = s.clock;
         let ward = s.land.towns[self.place as usize].ward_at(self.at[0] as i32, self.at[2] as i32).map(|w| w.kind);
         // (two who are fond of each other, and of age)
-        let pair = self.folk().iter().copied().filter(|i| *i > PLAYER).find_map(|i| s.p(i).ties.iter().find(|t| t.love > 0.45 && t.who > PLAYER && s.p(t.who).alive()).map(|t| (s.p(i).given.clone(), s.p(t.who).given.clone())));
+        let pair = self.folk().iter().copied().filter(|i| *i > PLAYER && s.p(*i).adult(&c)).find_map(|i| s.p(i).ties.iter().find(|t| t.love > 0.45 && t.who > PLAYER && s.p(t.who).alive() && s.p(t.who).adult(&c)).map(|t| (s.p(i).given.clone(), s.p(t.who).given.clone())));
         let (a, b) = pair.unwrap_or_else(|| (names::given(self.c, false, &mut self.r).into(), names::given(self.c, true, &mut self.r).into()));
         let given = self.grown().map_or("NOBODY".to_string(), |i| s.p(i).given.clone());
         let (inn, near, head, here) = (self.inn(), self.near().1, self.head(), self.here().to_string());
@@ -1078,7 +1078,7 @@ impl<'a> Desk<'a> {
         let v: Vec<&Recipe> = RECIPES.iter().filter(|r| r.skill == Skill::Cook).collect();
         let r = v[self.r.below(v.len())];
         let c = self.s.clock;
-        let by = self.somebody(|_q| true);
+        let by = self.somebody(|q| q.adult(&c));
         let who = by.map_or("whoever is left".to_string(), |i| self.s.p(i).given.clone());
         let kin = self.ancestor().1;
         let (t, k) = (item::def(r.make.0).name, taking(r));

@@ -372,6 +372,9 @@ pub fn whom(s: &Society, by: Id, who: Id) -> String {
 
 /// Put into words by `a`, for `b`. `{you}`, `{kin}` and their like are still open: `talk::line` knows those.
 pub fn said(s: &Society, a: Id, b: Id, k: Say, x: &str, r: &mut Rng) -> String {
+    if !s.p(a).adult(&s.clock) {
+        return r.pick(lines::small(k)).to_string();
+    }
     let m = Matter::between(s, a, b, k, x);
     let p = lines(k, &m);
     let w: Vec<f32> = p.v.iter().map(|l| l.0).collect();
@@ -490,7 +493,7 @@ pub fn first_words(s: &Society, id: Id, c: &Carried, r: &mut Rng) -> Option<Topi
         if !sees && r.chance(if c.out { 0.7 } else { 0.3 }) {
             return arms(Say::What, &w.name);
         }
-        if sees && like > -0.2 && q.fancy(&w, now) > 0.42 && r.chance(0.35) {
+        if sees && like > -0.2 && q.adult(&s.clock) && q.fancy(&w, now) > 0.42 && r.chance(0.35) {
             return arms(Say::Nice, &w.name);
         }
     }
@@ -511,11 +514,11 @@ impl Stage {
 
 // ----------------------------------------------------------------------- two people stop to talk
 
-/// What about weapons would come up between these two just now, and how readily.
+/// What about weapons would come up between these two just now, and how readily. Grown people only.
 pub fn on_mind(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
     let (x, y, now) = (s.p(a), s.p(b), s.clock.t);
     let mut v: Vec<(f32, Topic)> = vec![];
-    if b < PLAYER {
+    if b < PLAYER || !x.adult(&s.clock) || !y.adult(&s.clock) {
         return v;
     }
     let t = x.tie(b).copied().unwrap_or(Tie::new(b, now));
@@ -588,6 +591,9 @@ pub fn on_mind(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
 /// What `a` says to something `b` has said about a weapon. Nothing in particular: then whatever is on their mind.
 pub fn answer(s: &Society, a: Id, b: Id, k: Say, x: &str, r: &mut Rng) -> Option<Topic> {
     let (me, you, now) = (s.p(a), s.p(b), s.clock.t);
+    if !me.adult(&s.clock) || !you.adult(&s.clock) {
+        return None;
+    }
     let like = me.tie(b).map_or(0.0, |t| t.like);
     let ph = me.nature();
     let t = &ph.temper;
@@ -634,7 +640,7 @@ pub fn answer(s: &Society, a: Id, b: Id, k: Say, x: &str, r: &mut Rng) -> Option
 impl Society {
     /// What was said is different from what was only thought: something has come of it. `a` has said this to `b`.
     pub(super) fn take_in(&mut self, a: Id, b: Id, k: Say, x: &str) {
-        if a < PLAYER || b < PLAYER || a == b {
+        if a < PLAYER || b < PLAYER || a == b || !self.p(a).adult(&self.clock) || !self.p(b).adult(&self.clock) {
             return;
         }
         let now = self.clock.t;
@@ -674,7 +680,7 @@ impl Society {
     /// come to that.
     pub fn hand_over(&mut self, from: Id, to: Id, p: Piece, price: f32) -> bool {
         let (clock, now) = (self.clock, self.clock.t);
-        if from == to || self.p(to).coins < price || !self.p(to).bag.slots.iter().any(|s| s.is_none()) {
+        if from == to || !self.p(to).adult(&clock) || !self.p(from).adult(&clock) || self.p(to).coins < price || !self.p(to).bag.slots.iter().any(|s| s.is_none()) {
             return false;
         }
         let at = |v: &[Option<Stack>]| v.iter().position(|s| s.as_ref().is_some_and(|s| s.piece == Some(p) && !s.locked()));
@@ -757,7 +763,7 @@ mod tests {
     use std::collections::{BTreeMap, HashSet};
 
     fn grown(s: &Society, n: usize, step: usize) -> Vec<Id> {
-        s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.role != Role::Stock).step_by(step).take(n).map(|p| p.id).collect()
+        s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.adult(&s.clock) && p.role != Role::Stock).step_by(step).take(n).map(|p| p.id).collect()
     }
     fn arm(s: &mut Society, id: Id, p: Piece) -> String {
         let q = s.p_mut(id);
@@ -820,7 +826,7 @@ mod tests {
         let mut s = world(5);
         let town = (0..s.towns.len()).max_by_key(|t| s.towns[*t].folk.len()).expect("a town");
         let c = s.clock;
-        let v: Vec<Id> = s.towns[town].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).role != Role::Stock).take(41).collect();
+        let v: Vec<Id> = s.towns[town].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).adult(&c) && s.p(*i).role != Role::Stock).take(41).collect();
         let n = arm(&mut s, v[40], Piece::plain(Class::Rifle));
         let mut r = Rng::new(2);
         for k in [Say::Covered, Say::Nice, Say::Struck] {
@@ -898,7 +904,7 @@ mod tests {
     #[test]
     fn a_lamp_a_gun_a_revolver() {
         let s = world(5);
-        let of = |c: u8, role: Role| s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.culture == c && p.role == role).expect("one of those");
+        let of = |c: u8, role: Role| s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&s.clock) && p.culture == c && p.role == role).expect("one of those");
         let farmer = of(0, Role::Farmer);
         let guard = of(3, Role::Guard);
         let mut d = Dice::new(1);
@@ -923,7 +929,7 @@ mod tests {
         let now = s.clock.t;
         let mut r = Rng::new(9);
         let knows = ids.iter().copied().find(|i| s.p(*i).role == Role::Guard).expect("a guard");
-        let asks = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && matches!(p.role, Role::Baker | Role::Farmer | Role::Tailor) && p.culture == 0 && p.know(&Piece::plain(Class::Carbine).facts()) < 0.5).expect("somebody who does not").id;
+        let asks = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&s.clock) && matches!(p.role, Role::Baker | Role::Farmer | Role::Tailor) && p.culture == 0 && p.know(&Piece::plain(Class::Carbine).facts()) < 0.5).expect("somebody who does not").id;
         let p = Piece::plain(Class::Carbine);
         let n = arm(&mut s, knows, p);
         s.p_mut(knows).lore.learn(&p, 0.6);
