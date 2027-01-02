@@ -115,6 +115,8 @@ pub struct Play {
     worn: crate::goods::Worn,
     plates: Vec<crate::parts::Bit>,
     key: u64,
+    /// in which of the two modes one's own body was asked for (`bloom_core::body::real`)
+    real: bool,
     body: f32,
     mood: Mood,
     signs: Signs,
@@ -1895,28 +1897,35 @@ impl BloomWorld {
             let free = q.ride.is_none() && q.lifted.is_none();
             let slot = q.slot;
             q.trig.sees(&mut st, slot, free);
+            // (somebody has turned the realism mode on or off: everybody is measured anew, and one's own body made once more)
+            if q.real != bloom_core::body::real::on() {
+                (q.real, q.key) = (!q.real, 0);
+                st.remeasure();
+            }
             let p = st.soc.p(PLAYER);
             let key = p.look_key();
             if key != q.key {
                 q.key = key;
                 let look = st.me().look(&clock);
-                if let Some(c) = &self.cast {
+                if let Some(c) = &mut self.cast {
                     c.order(PLAYER, key, look);
                 }
             }
         }
-        if let Some((look, mesh)) = self.cast.as_mut().and_then(|c| c.mine.take()) {
+        if let Some((look, mut mesh)) = self.cast.as_mut().and_then(|c| c.mine.take()) {
+            // (in the realism mode what they are painted on is large, and there is one of it for all five)
+            let sheet = mesh.shape.smooth().then(|| conv::texture(&std::mem::replace(&mut mesh.atlas, bloom_core::color::Canvas::new(1, 1)), true));
             let arm = |b: B| [B::FArmL, B::FArmR, B::UArmL, B::UArmR].iter().any(|r| build::descends(b, *r));
             let (mut a, mut b) = ((*mesh).clone(), (*mesh).clone());
             NpcRig::trim(&mut a, arm);
             NpcRig::trim(&mut b, |x| !arm(x) && !build::descends(x, B::Neck));
             let mut c = (*mesh).clone();
             NpcRig::trim(&mut c, |x| !build::descends(x, B::Neck));
-            seated.bind_mut().wear(c, (*look).clone());
-            arms.bind_mut().wear(a, (*look).clone());
-            low.bind_mut().wear(b, (*look).clone());
-            sits.bind_mut().wear((*mesh).clone(), (*look).clone());
-            full.bind_mut().wear(*mesh, *look);
+            seated.bind_mut().wear_in(c, (*look).clone(), sheet.clone());
+            arms.bind_mut().wear_in(a, (*look).clone(), sheet.clone());
+            low.bind_mut().wear_in(b, (*look).clone(), sheet.clone());
+            sits.bind_mut().wear_in((*mesh).clone(), (*look).clone(), sheet.clone());
+            full.bind_mut().wear_in(*mesh, *look, sheet);
         }
         let store = terrain.bind().store.clone();
         let mut r = Reader::new(&store);

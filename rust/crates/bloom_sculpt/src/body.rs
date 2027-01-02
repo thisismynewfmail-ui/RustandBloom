@@ -468,6 +468,11 @@ impl Body {
         let lean = 0.35 * self.b.k * bell((s - lerp(e, w, 0.25)) / (0.5 * (w - e)));
         self.joint(side) + d * s + out * (r * c + lean) + v3(0.0, 0.0, bow - z * sn)
     }
+    /// How far an arm goes outwards, inwards, forwards and back, so many centimetres from the joint.
+    pub fn arm_at(&self, s: f32) -> [f32; 4] {
+        let s = s.max(self.arm_from());
+        std::array::from_fn(|i| self.arm[i].at(s))
+    }
     /// The ring on the trunk that an arm begins with: its upper and lower end, and how far it goes forwards and back from where.
     fn hole(&self, off: f32) -> (f32, f32, f32, f32, f32) {
         let k = self.b.k;

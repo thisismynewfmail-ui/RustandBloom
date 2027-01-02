@@ -19,6 +19,7 @@ use bloom_core::anim::reel::{Reel, Woe};
 use bloom_core::anim::servo::Make;
 use bloom_core::anim::{laid, wield, Animator, Drive, Stance};
 use bloom_core::body::build::{self, PersonLook, PersonMesh};
+use bloom_core::body::real::{self, Grade};
 use bloom_core::body::drape::{COLS, ROWS};
 use bloom_core::body::skeleton::B;
 use bloom_core::droid::{Gear, Lump, Seat};
@@ -42,9 +43,54 @@ use std::sync::Arc;
 type Job = (Id, u64, Box<PersonLook>);
 type Done = (Id, u64, Box<PersonLook>, Box<PersonMesh>);
 
+/// Somebody who is to be made in the realism mode, and how finely. `again`: they are there already, and only too coarse or finer than anybody sees.
+struct Wanted { id: Id, key: u64, look: Box<PersonLook>, grade: Option<Grade>, again: bool }
+/// Whoever makes people in the realism mode (`bloom_core::body::real`). Somebody in blocks is made in two thousandths of a second, in whatever order one is asked for them. There it takes twenty times that, and two
+/// hundred times if one is to look them in the face: so it is done for whoever is nearest first, and only as finely as they are seen.
+struct Atelier {
+    wanted: Vec<Wanted>,
+    jobs: Sender<Wanted>,
+    done: Receiver<(Wanted, Box<PersonMesh>)>,
+    /// what everybody looks like of whom anything has been said, by the number of that: whatever is done after that has been said is of no use
+    last: FxHashMap<Id, u64>,
+    /// who is being made just now, and how many at once
+    under: Vec<Id>,
+    hands: usize,
+    /// seconds until one looks again who has come nearer
+    wait: f32,
+}
+impl Atelier {
+    fn new() -> Atelier {
+        let (jobs, rx) = unbounded::<Wanted>();
+        let (tx, done) = unbounded();
+        let hands = (std::thread::available_parallelism().map_or(4, |n| n.get()) / 2).clamp(1, 4);
+        for _ in 0..hands {
+            let (rx, tx) = (rx.clone(), tx.clone());
+            bloom_core::crew::run("tailor", move || {
+                while let Ok(w) = rx.recv() {
+                    let m = real::as_finely(w.grade.unwrap_or(Grade::Far), || build::build(&w.look));
+                    if tx.send((w, Box::new(m))).is_err() { return; }
+                }
+            });
+        }
+        Atelier { wanted: vec![], last: Default::default(), jobs, done, under: vec![], hands, wait: 0.0 }
+    }
+}
+/// How finely somebody is made who stands so far off, metres, as they are seen on a middling screen; `was`: how finely they are (nobody is made anew for a step to and fro).
+fn finely(far: f32, was: Option<Grade>, best: bool) -> Grade {
+    let edge = |g: Grade| if was.is_some_and(|w| w >= g) { 1.3 } else { 1.0 };
+    if best && far < 1.8 * edge(Grade::Near) { Grade::Near } else if far < 4.5 * edge(Grade::Street) { Grade::Street } else if far < 15.0 * edge(Grade::Far) { Grade::Far } else { Grade::Speck }
+}
+/// How finely somebody has been made; nothing, if they are as people are in the other mode.
+fn graded(m: &PersonMesh) -> Option<Grade> {
+    m.shape.born.as_ref().and_then(|b| b.real.as_ref()).and_then(|r| r.grade)
+}
+
 struct Doll {
     rig: Gd<NpcRig>,
     key: u64,
+    /// how finely they are made, in the realism mode
+    grade: Option<Grade>,
     was: Puppet,
     now: Puppet,
     /// when `now` arrived, seconds
@@ -95,7 +141,7 @@ impl Doll {
         let node = Affine3A::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.pos);
         // (spread, so that not everybody is due in the same frame)
         let beat = if p.make.is_some() { p.id % 16 } else { p.id % 5 };
-        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, plates: vec![], bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), room: Vec3::ZERO, freed: None, far: None, soles: None, now: p }
+        Doll { rig, key, grade: None, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, plates: vec![], bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), room: Vec3::ZERO, freed: None, far: None, soles: None, now: p }
     }
     /// Is this only a head, or a head on a trunk, that lies as it was put?
     fn lies(&self) -> bool {
@@ -159,6 +205,13 @@ impl Held {
     }
 }
 
+/// How much larger everything is on the screen than on a middling one, a thousand lines high, that shows a right angle of the world from top to bottom.
+fn zoomed(on: &Gd<Node3D>) -> f32 {
+    let Some(v) = on.get_viewport().filter(|_| real::on()) else { return 1.0 };
+    let fov = v.get_camera_3d().map_or(75.0, |c| c.get_fov());
+    (v.get_visible_rect().size.y * v.get_scaling_3d_scale() / 1080.0 / (fov.to_radians() * 0.5).tan()).clamp(0.3, 16.0)
+}
+
 /// How a hand closes on an item: 0 empty, 1 one-handed, 2 both.
 pub fn grip_of(i: u16) -> u8 {
     if i == 0 { 0 } else if matches!(item::def(i).kind, What::Weapon(a) if a.two) || matches!(item::seat_of(i), Some(Seat::Head | Seat::Torso)) { 2 } else { 1 }
@@ -190,6 +243,11 @@ pub struct Cast {
     dolls: FxHashMap<Id, Doll>,
     jobs: Sender<Job>,
     done: Receiver<Done>,
+    /// the same for the realism mode, as soon as anybody wants it; and whether everybody here has been made for that mode
+    atelier: Option<Atelier>,
+    real: bool,
+    /// how much trouble is to be taken over the picture (`sky.rs`)
+    pub finery: usize,
     ready: FxHashMap<Id, (u64, Box<PersonLook>, Box<PersonMesh>)>,
     latest: Vec<Puppet>,
     clock: f64,
@@ -271,7 +329,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, host: 0, shadow: None, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), spare: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), goods: Default::default(), plates: Default::default(), lamps: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
+        Cast { atelier: None, real: real::on(), finery: 2, scene: None, sitter: 0, host: 0, shadow: None, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), spare: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), goods: Default::default(), plates: Default::default(), lamps: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -362,10 +420,89 @@ impl Cast {
     }
     /// Bodies still being made.
     pub fn waiting(&self) -> usize {
-        self.jobs.len() + self.ready.len()
+        self.jobs.len() + self.ready.len() + self.atelier.as_ref().map_or(0, |a| a.wanted.iter().filter(|w| !w.again).count() + a.under.len())
     }
-    pub fn order(&self, id: Id, key: u64, look: PersonLook) {
+    /// Have somebody made who was put together, or who is in blocks.
+    pub fn cast_of(&self, id: Id, key: u64, look: PersonLook) {
         let _ = self.jobs.send((id, key, Box::new(look)));
+    }
+    pub fn order(&mut self, id: Id, key: u64, look: PersonLook) {
+        // (whoever was put together, or came out of a nest, is the same in both modes)
+        if !real::on() || look.droid.is_some() || look.cuckoo.is_some() { return self.cast_of(id, key, look); }
+        let a = self.atelier.get_or_insert_with(Atelier::new);
+        // (only what was said of somebody last is true of them)
+        if a.last.len() > 4000 { a.last.retain(|i, _| *i == PLAYER || self.dolls.contains_key(i)); }
+        a.last.insert(id, key);
+        a.wanted.retain(|w| w.id != id);
+        a.wanted.push(Wanted { id, key, look: Box::new(look), grade: None, again: false });
+    }
+    /// The mode has been changed while they were all there: everybody is made anew, with the same things on.
+    fn remake(&mut self) {
+        self.real = real::on();
+        if let Some(a) = &mut self.atelier { a.wanted.clear(); }
+        self.ready.retain(|_, r| r.1.droid.is_some() || r.1.cuckoo.is_some());
+        let all: Vec<(Id, u64, PersonLook)> = self.dolls.iter().filter_map(|(id, d)| d.rig.bind().looks_like().filter(|l| l.droid.is_none() && l.cuckoo.is_none()).map(|l| (*id, d.key, l.clone()))).collect();
+        for (id, key, look) in all { self.order(id, key, look); }
+        // (whoever hangs in a capsule is hung up again when they are ready)
+        let held: Vec<Id> = self.inside.iter().filter(|(_, d)| d.rig.bind().looks_like().is_some_and(|l| l.droid.is_none() && l.cuckoo.is_none())).map(|q| *q.0).collect();
+        for id in held {
+            let Some(mut d) = self.inside.remove(&id) else { continue };
+            let look = d.rig.bind().looks_like().cloned();
+            d.rig.queue_free();
+            if let Some(l) = look { self.order(id, d.key, l); }
+        }
+    }
+    /// Hand out whoever is waited for in the realism mode, the nearest first; take in whoever is done; and see who has come so near, or gone so far, that they want making otherwise. `zoom`: how much larger
+    /// everything is than on a middling screen, seen with one's own eyes.
+    fn sew(&mut self, dt: f32, eye: Vec3, zoom: f32) {
+        if self.real != real::on() { self.remake(); }
+        let Some(a) = &mut self.atelier else { return };
+        while let Ok((w, mesh)) = a.done.try_recv() {
+            if let Some(i) = a.under.iter().position(|id| *id == w.id) { a.under.swap_remove(i); }
+            // (it was the other mode when they were begun)
+            if graded(&mesh).is_some() != real::on() { continue; }
+            // (and if they have changed since, somebody has said so, and they are being made a second time)
+            if a.last.get(&w.id).is_some_and(|k| *k != w.key) { continue; }
+            if w.id == PLAYER { self.mine = Some((w.look, mesh)); continue; }
+            if w.again && self.dolls.get(&w.id).is_none_or(|d| d.key != w.key) { continue; }
+            self.ready.insert(w.id, (w.key, w.look, mesh));
+        }
+        if !real::on() { return; }
+        let best = self.finery >= 3;
+        let zoom = zoom * [0.7, 0.85, 1.0, 1.3][self.finery.min(3)];
+        let off: FxHashMap<Id, f32> = self.latest.iter().map(|p| (p.id, (p.pos + Vec3::Y * p.tall * 0.6).distance(eye) / zoom)).collect();
+        a.wait -= dt;
+        if a.wait <= 0.0 {
+            a.wait = 0.2;
+            for (id, d) in &self.dolls {
+                let (Some(was), Some(far)) = (d.grade, off.get(id)) else { continue };
+                // (whom one talks to, or looks at in the small window, is always near)
+                let far = if self.sitter == *id || self.scene.as_ref().is_some_and(|s| s.id == *id) { far.min(2.5) } else { *far };
+                let g = finely(far, Some(was), best);
+                if let Some(w) = a.wanted.iter_mut().find(|w| w.id == *id) { if w.again { w.grade = Some(g); } continue; }
+                if g == was || a.under.contains(id) || self.ready.contains_key(id) { continue; }
+                if let Some(l) = d.rig.bind().looks_like() { a.wanted.push(Wanted { id: *id, key: d.key, look: Box::new(l.clone()), grade: Some(g), again: true }); }
+            }
+            let dolls = &self.dolls;
+            a.wanted.retain(|w| !w.again || dolls.get(&w.id).is_some_and(|d| d.grade != w.grade && d.key == w.key));
+        }
+        while a.under.len() < a.hands && !a.wanted.is_empty() {
+            // whoever is not there at all yet comes before whoever could be finer, and last whoever need not be as fine as they are
+            let due = |w: &Wanted| {
+                let far = off.get(&w.id).copied().unwrap_or(60.0);
+                if w.id == PLAYER { -1.0 } else if !w.again { far } else if self.dolls.get(&w.id).is_some_and(|d| d.grade > w.grade) { 1e4 + far } else { 6.0 + far * 4.0 }
+            };
+            let i = (0..a.wanted.len()).min_by(|x, y| due(&a.wanted[*x]).total_cmp(&due(&a.wanted[*y]))).expect("there is somebody");
+            let mut w = a.wanted.swap_remove(i);
+            // (one's own hands are always before one's eyes. Anybody else is there as soon as may be, and then as they ought to be)
+            w.grade = w.grade.or_else(|| Some(if w.id == PLAYER { Grade::Street } else {
+                let was = self.dolls.get(&w.id).and_then(|d| d.grade);
+                let g = finely(off.get(&w.id).copied().unwrap_or(60.0), was, best);
+                was.map_or(g.min(Grade::Far), |_| g)
+            }));
+            a.under.push(w.id);
+            let _ = a.jobs.send(w);
+        }
     }
     /// Where somebody stands, and how tall they are; of whoever lies about, the lowest of them, and how high that is.
     pub fn at(&self, id: Id) -> Option<(Vec3, f32)> {
@@ -729,7 +866,10 @@ impl Cast {
 
     pub fn show(&mut self, dt: f32, cam: Vector3, look: Vector3, parent: &mut Gd<Node3D>, terrain: &Gd<BloomTerrain>, store: &Arc<Store>, yard: &crate::carts::Yard) {
         self.clock += dt as f64;
+        self.sew(dt, conv::g3(cam), zoomed(parent));
         while let Ok((id, key, look, mesh)) = self.done.try_recv() {
+            // (it was the other mode when they were begun)
+            if look.droid.is_none() && look.cuckoo.is_none() && real::on() { continue; }
             if id == PLAYER {
                 self.mine = Some((look, mesh));
                 continue;
@@ -747,19 +887,22 @@ impl Cast {
         wait.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (_, id) in wait.into_iter().take(1) {
             let (key, look, mesh) = self.ready.remove(&id).expect("listed above");
+            let grade = graded(&mesh);
+            // (and the shadow of whoever one looks out of is theirs as they were)
+            if let Some((_, _, mut o)) = self.shadow.take_if(|s| s.0 == id && grade.is_some()) { o.queue_free(); }
             let p = self.latest.iter().find(|p| p.id == id).expect("listed above").clone();
             match self.dolls.get_mut(&id) {
                 Some(d) => {
                     d.rig.bind_mut().wear(*mesh, *look);
                     // (posed at once, whoever they are and however far off)
-                    (d.key, d.age) = (key, 0);
+                    (d.key, d.age, d.grade) = (key, 0, grade);
                 }
                 None => {
                     let mut rig = NpcRig::new_alloc();
                     rig.bind_mut().dress_defaults();
                     parent.add_child(&rig);
                     rig.bind_mut().wear(*mesh, *look);
-                    self.dolls.insert(id, Doll::new(rig, key, p, self.clock));
+                    self.dolls.insert(id, Doll { grade, ..Doll::new(rig, key, p, self.clock) });
                 }
             }
         }

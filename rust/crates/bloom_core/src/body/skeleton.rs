@@ -156,6 +156,8 @@ impl Rest {
                 set(lid, a.x, a.y, a.z);
                 set(brow, b.x, b.y, b.z);
             }
+            // (in the realism mode every joint is where that figure has it)
+            for (b, at) in q.real.iter().flat_map(|r| &r.rest) { set(*b, at.x, at.y, at.z); }
             for t in q.strands.iter() {
                 for (b, at) in t.rest() { set(b, at.x, at.y, at.z); }
             }

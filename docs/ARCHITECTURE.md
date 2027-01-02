@@ -14,6 +14,7 @@ and people. The people do not know. Some have started to notice.
 | Simulation | `rust/crates/bloom_core` | No engine types. Deterministic from a seed. Unit tested. |
 | Gunsmith | `rust/crates/bloom_arms` | No engine and no people. Any weapon follows from a handful of numbers. |
 | Millwright | `rust/crates/bloom_mill` | No engine and no people. Machines that move and take hold of somebody, and the clockwork of a scrap works. |
+| Sculptor | `rust/crates/bloom_sculpt` | No engine, and it knows nobody. Smooth figures and what they wear, told in centimetres, for the [realism mode](systems/realism.md). |
 | Binding | `rust/crates/bloom_godot` | Thin. Converts core data to Godot meshes, textures, events. |
 | Presentation | `godot/` | Input, camera, UI, shaders, sound. Never owns game state. |
 | Hero assets | `tools/blender/` | Python scripts that build the Husbandry's machines and export GLB. |

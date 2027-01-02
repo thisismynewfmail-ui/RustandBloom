@@ -23,6 +23,7 @@ var listening := false  # the world is waiting for a storyteller
 var word := ""
 var signal_ := ""  # what whoever would tell the lore says of itself
 var asked := ""
+var _real := false  # in which mode whoever stands there is drawn
 var _was := "-"  # which page was open a moment ago, and how long this one has been
 var _here := 0.0
 var _doomed := ""  # the world whose bin was pressed once, and until when that counts
@@ -39,6 +40,7 @@ func begin(_o: Dictionary) -> void:
 	stage = Diorama.new()
 	add_child(stage)
 	move_child(stage, 0)
+	_real = Prefs.v["realism"]
 	stage.setup(Prefs.v["favourite"])
 	worlds = Worlds.all()
 	if BlackBox.lost and word == "":
@@ -62,6 +64,9 @@ func key(e: InputEventKey) -> bool:
 
 func _process(dt: float) -> void:
 	super(dt)
+	if _real != Prefs.v["realism"]:
+		_real = Prefs.v["realism"]
+		stage.redraw()
 	stage.look_at_cursor(mouse / maxf(size.x, 1.0), dt)
 	_here += dt
 	if Time.get_ticks_msec() > _doomed_till:

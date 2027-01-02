@@ -48,6 +48,10 @@ pub fn tucked(b: &Body, t: &Piece, low: Option<&Piece>) -> bool {
     t.skirt.is_none() && !matches!(w.tied, Tied::Knot | Tied::Sash | Tied::Belt | Tied::Obi) && t.hem < b.b.waist_y && (q.skirt.is_some() || q.how.bib || matches!(w.neck, Nk::Collar) && !w.loose && matches!(w.kind, Kind::Shirt) || w.waistcoat)
 }
 
+/// How much of the room there is in something is left where it lies on the shoulders: it has its weight there.
+pub fn rests(b: &Body, y: f32) -> f32 {
+    lerp(1.0, 0.36, ease(b.pit + 3.0 * b.b.k, b.b.top - 1.5 * b.b.k, y))
+}
 /// Under here it is held by what is tied round it.
 fn held_at(waist: f32, k: f32) -> f32 {
     waist + 1.0 * k
@@ -65,6 +69,7 @@ pub fn shell(t: &mut Kit, span: [f32; 2], top: Line, low: Line, fit: Fit, off: L
     let (b, k) = (t.b, t.k());
     let (mut hi, mut lo) = (f32::MIN, f32::MAX);
     for i in 0..=32 { let a = near_front(lerp(span[0], span[1], i as f32 / 32.0)); hi = hi.max(top(a)); lo = lo.min(low(a)); }
+    if hi < lo + 0.2 * k { return; }
     let round_ = b.b.chest * 6.6;
     let r = Roll::part(t.s, b, span, hi + 0.2, lo - 0.3, 1.0);
     let d = r.dot();
@@ -92,6 +97,9 @@ pub fn inner(t: &mut Kit, p: &Piece, lift: &mut Lift, over: Option<&Piece>) {
     if !open { return; }
     let n = neckline(b, if matches!(s.neck, Nk::Turtle | Nk::High) { Nk::Crew } else { s.neck });
     let low = match over { Some(o) => (lowest(b, o) - 5.0 * k).max(p.hem), None => p.hem };
+    // (what is cut lower than that is not seen at all)
+    if (0..24).all(|i| n(i as f32 / 24.0 * TAU) < low + 0.8 * k) { return; }
+    let (n, low) = { let was = n; (move |a: f32| was(a).max(low + 0.2 * k), low) };
     let (e, c) = (0.42 * k, p.cloth);
     let folds = Folds::new(p.seed as i32, 0.0);
     let dim = Slow::new(b, b.b.chin, low - 1.0 * k, |a, y| b.shade(a, y));
@@ -262,7 +270,7 @@ pub fn top(t: &mut Kit, p: &Piece, o: &Outfit, lift: &mut Lift, net: Option<&Net
     let held = if s.tied == Tied::Knot || s.tied == Tied::Sash { waist + 3.2 * k } else { waist + 1.0 * k };
     let blouse = |y: f32| if (tied || in_) && !s.tight && !crop { (0.25 + 1.3 * loose) * k * bell((y - held - 2.4 * k) / (2.6 * k)) * ease(held - 1.0 * k, held + 1.2 * k, y) } else { 0.0 };
     let base = lift.clone();
-    let off = |_: f32, y: f32| base.trunk(y) + e + straight(y) * 0.9 + blouse(y);
+    let off = |_: f32, y: f32| base.trunk(y) + if s.tight { e } else { (e * rests(b, y)).max(0.3 * k) } + straight(y) * 0.9 + blouse(y);
     let hi = (0..32).map(|i| n(i as f32 / 32.0 * TAU)).fold(f32::MIN, f32::max);
     // ---- how it folds
     let mut folds = Folds::new(seed, b.b.chest * 6.6);
@@ -516,7 +524,9 @@ pub fn hood_down(t: &mut Kit, c: &Cloth, lift: &Lift) {
         let o = v3(a.sin(), 0.0, -a.cos());
         // (round it: up from the neck, over, down outside, and in again under it)
         let e = lerp(2.5, -3.3, v);
-        let (ro, rh) = (lerp(1.9, 4.6, back.powf(0.8)) * k, lerp(1.7, 4.2, back.powf(1.4)) * k);
+        // (hardly more than an edge before, a roll at the sides, and the bag of it behind)
+        let side = 1.0 - a.cos().max(0.0).powf(0.8);
+        let (ro, rh) = (lerp(lerp(0.85, 2.0, side), 4.4, back.powf(0.8)) * k, lerp(lerp(1.0, 1.9, side), 4.0, back.powf(1.4)) * k);
         let droop = 8.5 * k * back.powf(2.2) * ease(0.35, 0.85, v) * (1.0 - 0.45 * ease(0.8, 1.0, v));
         let f = folds.at((j as f32 / n as f32) * 60.0 * k, v * 20.0 * k).0 * ease(0.2, 0.5, v);
         let pos = m + o * (ro * 0.75 + e.cos() * (ro + f)) + Vec3::Y * (e.sin() * rh + 0.9 * k - droop);

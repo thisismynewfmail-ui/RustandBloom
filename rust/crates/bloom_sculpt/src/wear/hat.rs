@@ -1,6 +1,5 @@
 //! Hats, and what is worn on a face. Everything here is measured on a head of the usual size ([`crate::head`]), up from the eyes, and put where the head is.
 
-use super::bits::*;
 use super::stuff::*;
 use crate::bones::Bones;
 use crate::head::*;
@@ -19,7 +18,7 @@ pub enum OnFace { Glasses, Round, Shades, Goggles, Monocle, Patch, Mask, Visor, 
 /// How high over the eyes the edge of a hat is, and whether hair is seen above it.
 pub fn brim(h: Hat) -> Option<f32> {
     match h {
-        Hat::Straw | Hat::WideBrim | Hat::Fedora | Hat::TopHat => Some(8.2), Hat::Cap => Some(7.0), Hat::Beanie => Some(5.6), Hat::Beret | Hat::Tricorn => Some(8.0), Hat::Helmet | Hat::Hard => Some(6.6), Hat::Kabuto => Some(5.4), Hat::Bonnet | Hat::Coif => Some(6.4), Hat::HoodUp => Some(7.4),
+        Hat::Straw | Hat::WideBrim | Hat::Fedora | Hat::TopHat => Some(7.3), Hat::Cap => Some(7.0), Hat::Beanie => Some(5.6), Hat::Beret | Hat::Tricorn => Some(7.2), Hat::Helmet | Hat::Hard => Some(6.6), Hat::Kabuto => Some(5.4), Hat::Bonnet | Hat::Coif => Some(6.4), Hat::HoodUp => Some(7.4),
         Hat::Crown | Hat::Headset | Hat::Lobes | Hat::Folded => None,
     }
 }
@@ -104,7 +103,7 @@ pub fn hat(m: &mut Mesh, s: &mut Sheet, l: &Lines, seat: &Seat, b: &Bones, f: Fi
         match h {
             Hat::Straw | Hat::WideBrim | Hat::Fedora | Hat::TopHat | Hat::Tricorn => {
                 let (high, out, curl, cone): (f32, f32, f32, f32) = match h { Hat::Straw => (top + hair + 1.2, 9.5, -2.2, 0.72), Hat::WideBrim => (top + hair + 2.2, 7.8, 0.6, 0.84), Hat::Fedora => (top + hair + 2.6, 5.2, 1.0, 0.80), Hat::TopHat => (top + hair + 9.5, 4.4, 1.3, 1.06), _ => (top + hair + 1.4, 7.0, 0.0, 0.78) };
-                let y0 = 8.2;
+                let y0 = brim(h).unwrap_or(7.3);
                 let p = o.s.finer(60.0, 22.0, 0.8);
                 let dd = p.dot();
                 let weave = if h == Hat::Straw { Weave::Straw } else { c.weave };
@@ -131,10 +130,11 @@ pub fn hat(m: &mut Mesh, s: &mut Sheet, l: &Lines, seat: &Seat, b: &Bones, f: Fi
                 let c2 = Cloth { weave: if knit { Weave::Knit } else if hard { Weave::Plain } else { c.weave }, ..c };
                 let (front, t2) = (matches!(h, Hat::Cap), trim_);
                 o.s.fill(&p, |x, y| { let mut q = c2.at(x, y, dd); let u = x / 56.0; if h == Hat::Cap { for i in 0..6 { q = sewn_line(q, against(c.base, 0.3), (u - i as f32 / 6.0) * 56.0 * (0.2 + 0.8 * y / 20.0), y, dd); } if front && (u - 0.5).abs() < 1.0 / 6.0 { q = Wash(t2, 0.0).on(q); } } if h == Hat::Kabuto { q = Wash(tone(c.base, -0.5), 0.8 * stroke(((u * 16.0).fract() - 0.5) * 3.5, 0.16, 0.06)).on(q); } if hard && h != Hat::Kabuto { q = Wash(tone(c.base, -0.35), stroke((u - 0.5).abs() * 56.0 - 2.0, 0.16, 0.08) * (y < 16.0) as i32 as f32).on(q); } q });
-                let slouch = |a: f32, i: usize| if h == Hat::Beret && i > 0 && i < 6 { v3(3.0 * (i as f32 / 5.0).min(1.0) * bell((a - 1.2) / 1.2) + 1.2, -1.6 * bell((a - 1.4) / 1.0) * i as f32 * 0.2, 0.0) } else if knit { v3(0.0, 0.0, 0.0) } else { Vec3::ZERO };
+                // (a beret is pulled over to one side, and hangs down there)
+                let slouch = |a: f32, i: usize| if h == Hat::Beret { let (all, rim) = (ease(8.0, 5.0, i as f32), bell((i as f32 - 4.6) / 3.0)); v3(1.3 * all + 1.5 * rim * bell((a - 1.3) / 1.3), -1.7 * rim * bell((a - 1.4) / 1.2), 0.4 * all) } else { Vec3::ZERO };
                 let wide = if h == Hat::Beret { 1.28 } else { 1.0 };
                 let t = high - y0;
-                let dome: Vec<[f32; 5]> = (0..=8).map(|i| { let u = i as f32 / 8.0; let e = (u * PI * 0.5).sin().powf(0.92); [y0 + t * (u * PI * 0.5).cos().powf(0.95), (w * e * lerp(wide, 1.0, ease(0.72, 1.0, u))).max(0.02), (d * e * lerp(wide, 1.0, ease(0.72, 1.0, u))).max(0.02), z, 1.0] }).collect();
+                let dome: Vec<[f32; 5]> = (0..=8).map(|i| { let u = i as f32 / 8.0; let e = (u * PI * 0.5).sin().max(0.0).powf(0.92); [y0 + t * (u * PI * 0.5).cos().max(0.0).powf(0.95), (w * e * lerp(wide, 1.0, ease(0.72, 1.0, u))).max(0.02), (d * e * lerp(wide, 1.0, ease(0.72, 1.0, u))).max(0.02), z, 1.0] }).collect();
                 o.hoops(&dome, if hard { if h == Hat::Hard { Stuff::Gloss } else { Stuff::Metal } } else { c2.weave.stuff() }, &|u, v| p.share(u, v * 0.99), edge, &slouch);
                 if knit {
                     // turned up
@@ -155,7 +155,7 @@ pub fn hat(m: &mut Mesh, s: &mut Sheet, l: &Lines, seat: &Seat, b: &Bones, f: Fi
                     o.m.cloth(r + 1, n + 1, mk, Edge { thick: 0.45 * seat.k, deep: 7.0 * seat.k, on: [false, true, true, true] }, |i, j| { let (v, u) = (i as f32 / r as f32, 1.0 - j as f32 / n as f32 * 2.0); let a = u * 1.05; let long = 7.6 * (1.0 - u * u * 0.72).max(0.0).sqrt() * v; let p = v3(a.sin() * w * 1.0, y0 + 0.5 - 1.5 * v * v - 1.1 * u * u * v, z - a.cos() * d * 1.0 - long); (seat.put(p), q.share(j as f32 / n as f32, v), Hold::one(head), Vec3::ONE) });
                     o.lathe(v3(0.0, high - 0.1, z), Vec3::Y, &[(0.0, 0.9), (0.5, 0.8), (0.7, 0.0)], hue, Stuff::Cloth);
                 }
-                if h == Hat::Beret { o.band(&|_| y0 + 0.6, 1.8, hair * 0.9 + 0.3, 0.4, tone(c.base, -0.35), Stuff::Leather, [PI, -PI]); o.pipe(&[v3(1.6, high - 0.3, z), v3(1.9, high + 1.6, z + 0.3)], [0.35, 0.25], tone(c.base, -0.2), Stuff::Cloth); }
+                if h == Hat::Beret { o.band(&|_| y0 + 0.6, 1.8, hair * 0.9 + 0.3, 0.4, tone(c.base, -0.35), Stuff::Leather, [PI, -PI]); o.pipe(&[v3(1.3, high - 0.3, z + 0.4), v3(1.45, high + 0.65, z + 0.5)], [0.24, 0.17], tone(c.base, -0.2), Stuff::Cloth); }
                 if hard {
                     let rim = if h == Hat::Kabuto { 2.6 } else { 2.0 };
                     let uv = o.plain(tone(c.base, -0.1));
@@ -273,5 +273,118 @@ pub fn face(m: &mut Mesh, s: &mut Sheet, l: &Lines, seat: &Seat, b: &Bones, f: F
             if w == OnFace::Respirator { for q in [1.0f32, -1.0] { let p = front(&o, q * 3.4, -5.8, 0.6); o.lathe(p, v3(q * 0.75, -0.25, -0.7).normalize(), &[(0.0, 2.0), (0.4, 2.3), (1.8, 2.3), (2.2, 1.9), (2.2, 0.0)], second, Stuff::Gloss); } let p = front(&o, 0.0, -5.4, 0.6); o.lathe(p, Vec3::NEG_Z, &[(0.0, 1.4), (1.0, 1.4), (1.3, 1.0), (1.3, 0.0)], metal, Stuff::Metal); }
             if w != OnFace::Mask { o.band(&|_| -2.6, 1.3, hair * 0.5 + 0.2, 0.3, base, Stuff::Cloth, [TAU - 1.2, 1.2]); } else { for q in [1.0f32, -1.0] { let a = front(&o, q * 6.2, -3.0, 0.4); let e = o.l.bone(q * 1.7, -1.0) + v3(q * 0.5, 0.0, 0.6); o.pipe(&[a, e], [0.12, 0.12], hex(0xF0EEE8), Stuff::Cloth); } }
         }
+    }
+}
+
+/// Something small that is worn in the hair or before it.
+#[derive(Clone, Copy, Debug)]
+pub enum Token {
+    /// a flower over one temple; and one on a pin, with what swings from it
+    Flower(Hue),
+    Pin(Hue, Hue),
+    Leaves,
+    Laurel(Hue),
+    /// pushed up on the brow: goggles, and a lamp that one sees by under the ground
+    Goggles(Hue, Hue),
+    Lamp(Hue),
+    /// something let in behind an ear, with a light on it
+    Port(Hue),
+}
+/// How many links hang from a head already: whatever is put there next has the one after them.
+fn taken(b: &Bones, w: &[crate::hair::Swing]) -> u8 {
+    let (first, n) = b.links[0];
+    w.iter().filter(|q| (first..first + n).contains(&q.first)).map(|q| q.links.len() as u8).sum()
+}
+/// `hair`: how far that stands off the skull.
+#[allow(clippy::too_many_arguments)]
+pub fn token(m: &mut Mesh, s: &mut Sheet, l: &Lines, seat: &Seat, b: &Bones, f: Fine, t: Token, hair: f32, swings: &mut Vec<crate::hair::Swing>) {
+    let mut o = On { m, s, l, seat: *seat, b, f };
+    let strap = |o: &mut On, y: f32, c: Hue| o.band(&|_| y, 1.7, hair + 0.15, 0.28, c, Stuff::Leather, [PI, -PI]);
+    let bloom = |o: &mut On, p: Vec3, out: Vec3, size: f32, c: Hue| {
+        let (x, y) = { let x = Vec3::Y.cross(out).normalize_or(Vec3::X); (x, out.cross(x)) };
+        for i in 0..5 {
+            let (sn, cs) = (i as f32 / 5.0 * TAU).sin_cos();
+            let d = (x * cs + y * sn + out * 0.35).normalize();
+            o.lathe(p + d * size * 0.25, d, &[(0.0, size * 0.16), (size * 0.5, size * 0.44), (size * 0.95, size * 0.34), (size * 1.2, 0.0)], tone(c, if i % 2 == 0 { 0.0 } else { 0.16 }), Stuff::Cloth);
+        }
+        o.lathe(p + out * size * 0.1, out, &[(0.0, size * 0.34), (size * 0.25, size * 0.30), (size * 0.36, 0.0)], hex(0xF2CC5A), Stuff::Cloth);
+    };
+    match t {
+        Token::Flower(c) => {
+            let p = o.at(-1.15, 5.6, hair + 0.7);
+            let out = v3(p.x, 1.0, p.z * 0.7).normalize();
+            bloom(&mut o, p, out, 1.9, c);
+            for q in [-1.0f32, 1.0] { o.lathe(p - out * 0.3, v3(out.x * 0.3, -0.5, q).normalize(), &[(0.0, 0.3), (1.0, 0.75), (2.3, 0.0)], hex(0x6A9A50), Stuff::Cloth); }
+        }
+        Token::Pin(c, metal) => {
+            let p = o.at(-1.45, 8.4, hair + 0.7);
+            let out = v3(p.x, 2.0, p.z * 0.4).normalize();
+            o.pipe(&[p - v3(1.2, -2.2, -3.4), p + v3(1.6, 0.4, -4.0)], [0.16, 0.12], metal, Stuff::Metal);
+            bloom(&mut o, p, out, 1.7, c);
+            let at = o.put(p + v3(-0.5, -1.0, 0.0));
+            let d = Vec3::NEG_Y * 2.2 * o.seat.k;
+            let w = crate::hair::Swing { at, links: vec![d; 2], first: b.links[0].0 + taken(b, swings), stiff: 0.05, root: 0.0, drag: 0.08, weight: 1.0, thick: 0.3, back: false, arms: true };
+            if taken(b, swings) + 2 <= b.links[0].1 {
+                for i in 0..4 {
+                    let q = at + d * (i as f32 + 0.5) * 0.5;
+                    let uv = o.plain(if i % 2 == 0 { metal } else { c });
+                    let mk = o.m.make(Stuff::Metal, 0.4);
+                    let h = crate::hair::follow(&w, Some(b.head), q);
+                    o.m.block(q, v3(0.34, 0.9, 0.34) * o.seat.k, Quat::IDENTITY, 0.14 * o.seat.k, Vec2::ONE, uv, &|_| h, Vec3::ONE, mk);
+                }
+                swings.push(w);
+            }
+        }
+        Token::Leaves => for i in 0..9 {
+            let a = (i as f32 / 8.0 * 2.0 - 1.0) * 1.35;
+            let p = o.at(a, 7.6 + 0.5 * (i % 2) as f32, hair + 0.5);
+            let d = v3(a.cos() * if i % 2 == 0 { 0.9 } else { -0.9 }, 0.55, a.sin() * 0.9).normalize();
+            o.lathe(p, d, &[(0.0, 0.22), (0.9, 0.62), (2.0, 0.44), (3.0, 0.0)], if i % 3 == 0 { hex(0x8CB054) } else { hex(0x689648) }, Stuff::Cloth);
+        },
+        Token::Laurel(c) => for i in 0..7 { for q in [1.0f32, -1.0] {
+            let a = q * (0.30 + i as f32 * 0.26);
+            let p = o.at(a, 7.2 + 0.18 * i as f32, hair + 0.45);
+            let d = v3(-q * a.cos().abs(), if i % 2 == 0 { 0.75 } else { -0.15 }, -a.sin().abs() * 0.6).normalize();
+            o.lathe(p, d, &[(0.0, 0.18), (0.7, 0.50), (1.5, 0.38), (2.3, 0.0)], tone(c, if i % 2 == 0 { 0.0 } else { 0.18 }), Stuff::Metal);
+        } },
+        Token::Goggles(metal, glass) => {
+            strap(&mut o, 7.2, hex(0x54382A));
+            for q in [1.0f32, -1.0] {
+                let p = o.at(q * 0.36, 7.3, hair + 0.3);
+                let d = v3(q * 0.30, 0.22, -1.0).normalize();
+                o.lathe(p, d, &[(0.0, 2.5), (1.1, 2.5), (1.4, 2.2), (1.1, 1.95)], metal, Stuff::Metal);
+                o.lathe(p + d * 0.75, d, &[(0.0, 2.0), (0.28, 1.6), (0.36, 0.0)], glass, Stuff::Glass);
+            }
+            let p = o.at(0.0, 7.3, hair + 0.7);
+            o.block(p, v3(1.5, 0.8, 0.6), Quat::IDENTITY, 0.2, metal, Stuff::Metal);
+        }
+        Token::Lamp(metal) => {
+            strap(&mut o, 7.4, hex(0x54382A));
+            let (p, d) = (o.at(0.0, 7.5, hair + 0.3), v3(0.0, 0.12, -1.0).normalize());
+            o.lathe(p, d, &[(0.0, 1.9), (1.4, 1.9), (1.9, 2.3), (1.7, 1.7)], metal, Stuff::Metal);
+            o.lathe(p + d * 1.35, d, &[(0.0, 1.7), (0.2, 1.3), (0.25, 0.0)], hex(0xFFECAA), Stuff::Glow);
+        }
+        Token::Port(lit) => {
+            for q in [1.0f32, -1.0] { let p = o.l.bone(q * 1.85, 0.8); let d = v3(q, 0.1, 0.35).normalize(); o.lathe(p, d, &[(-0.3, 1.5), (0.5, 1.45), (0.8, 1.1), (0.7, 0.8)], hex(0x24242E), Stuff::Gloss); if q < 0.0 { o.lathe(p + d * 0.6, d, &[(0.0, 0.75), (0.12, 0.6), (0.14, 0.0)], lit, Stuff::Glow); } }
+        }
+    }
+}
+/// What hangs from the lobes of both ears, and swings.
+#[allow(clippy::too_many_arguments)]
+pub fn drops(m: &mut Mesh, s: &mut Sheet, l: &Lines, seat: &Seat, b: &Bones, a: Hue, c: Hue, long: usize, swings: &mut Vec<crate::hair::Swing>) {
+    let root = l.bone(87f32.to_radians(), -0.72);
+    for q in [-1.0f32, 1.0] {
+        let used = taken(b, swings);
+        if used + 1 > b.links[0].1 { return; }
+        let at = seat.put(v3(q * (root.x + 0.62), -2.95, root.z + 0.30));
+        let w = crate::hair::Swing { at, links: vec![Vec3::NEG_Y * (1.3 + 1.1 * long as f32) * seat.k], first: b.links[0].0 + used, stiff: 0.05, root: 0.0, drag: 0.08, weight: 1.0, thick: 0.25, back: false, arms: true };
+        for i in 0..=long {
+            let p = at + Vec3::NEG_Y * (0.35 + 1.15 * i as f32) * seat.k;
+            let uv = s.plain(if i % 2 == 0 { a } else { c });
+            let mk = m.make(if i % 2 == 0 { Stuff::Metal } else { Stuff::Gloss }, 0.45);
+            let h = crate::hair::follow(&w, Some(b.head), p);
+            m.lathe(p + Vec3::Y * 0.5 * seat.k, Vec3::NEG_Y, Vec3::Z, &[(0.0, 0.10), (0.35, 0.36), (0.70, 0.30), (1.0, 0.0)].map(|(x, y)| (x * seat.k, y * seat.k)), 8, 1.0, uv, &|_| h, Vec3::ONE, mk);
+        }
+        swings.push(w);
     }
 }

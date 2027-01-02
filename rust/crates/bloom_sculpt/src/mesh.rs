@@ -168,8 +168,9 @@ impl Mesh {
                 let d = s.dots[at(i, j)];
                 let (nrm, into) = (look(s, i, j), (p(s, i2, j2) - d.p).normalize_or(Vec3::NEG_Y));
                 let deep = e.deep.min((p(s, i2, j2) - d.p).length());
-                for (q, sh) in [(d.p, 0.96), (d.p - nrm * e.thick * 0.5 - into * e.thick * 0.35, 0.9), (d.p - nrm * e.thick, 0.72), (d.p - nrm * e.thick + into * deep, 0.5)] {
-                    s.dots.push(Dot { p: q, c: d.c * sh, smooth: inner.smooth, n: None, ..d });
+                // (the line goes round the outside of it: one round the inside as well would be a second one beside the first)
+                for (q, sh, line) in [(d.p, 0.96, 0.8), (d.p - nrm * e.thick * 0.5 - into * e.thick * 0.35, 0.9, 0.0), (d.p - nrm * e.thick, 0.72, 0.0), (d.p - nrm * e.thick + into * deep, 0.5, 0.0)] {
+                    s.dots.push(Dot { p: q, c: d.c * sh, smooth: inner.smooth, n: None, line: d.line * line, ..d });
                 }
             }
             for k in 1..n as u32 { for q in 0..3u32 {

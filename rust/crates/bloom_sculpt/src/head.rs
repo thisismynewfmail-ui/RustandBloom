@@ -186,8 +186,14 @@ pub struct Fine {
     pub k: f32,
 }
 impl Fine {
+    /// So many of something there is `most` of: at the coarsest that anybody is ever seen near by no fewer than `least`. (Whoever is far off makes do with half of that, if there is still something round left.)
     pub fn n(&self, most: usize, least: usize) -> usize {
+        let least = if self.k < 0.5 { ((least as f32 * (self.k * 2.0).max(0.4)).ceil() as usize).max(3).min(least) } else { least };
         ((most as f32 * self.k).round() as usize).clamp(least, most)
+    }
+    /// Is it so coarse that what is smaller than a thumbnail is left out?
+    pub fn far(&self) -> bool {
+        self.k < 0.5
     }
 }
 

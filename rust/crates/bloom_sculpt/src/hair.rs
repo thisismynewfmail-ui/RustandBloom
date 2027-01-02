@@ -214,17 +214,6 @@ impl Hair<'_> {
         for _ in 0..16 { let m = (lo + hi) * 0.5; let q = self.l.bone(a, m) - MID; if q.y.atan2(q.x.hypot(q.z)) < e { lo = m } else { hi = m } }
         self.l.bone(a, (lo + hi) * 0.5) + d * h
     }
-    /// A way over the skull from one place to another, rising off it on the way there.
-    fn across(&self, a: Vec3, b: Vec3, n: usize, h: [f32; 3]) -> Vec<P> {
-        let (a, b) = ((a - MID).normalize_or(Vec3::Y), (b - MID).normalize_or(Vec3::Y));
-        let w = a.dot(b).clamp(-1.0, 1.0).acos().max(1e-3);
-        (0..n).map(|i| {
-            let t = i as f32 / (n - 1) as f32;
-            let d = (a * ((1.0 - t) * w).sin() + b * (t * w).sin()) / w.sin().max(1e-3);
-            let q = self.out(d, if t < 0.5 { lerp(h[0], h[1], ease(0.0, 0.5, t)) } else { lerp(h[1], h[2], ease(0.5, 1.0, t)) });
-            At(q.x, q.y, q.z)
-        }).collect()
-    }
     /// So much hair stands off a skull where it is fullest.
     fn h(&self, much: f32) -> f32 {
         much * (0.42 + 0.80 * self.v)
@@ -312,10 +301,7 @@ impl Hair<'_> {
             }
         }
     }
-    /// The same laid twice, once on each side.
-    fn both(&mut self, pts: &[P], o: Lock) {
-        for s in [1.0, -1.0] { self.side(s, pts, o); }
-    }
+    /// The same laid on one side of the head or the other.
     fn side(&mut self, s: f32, pts: &[P], o: Lock) {
         let q: Vec<P> = pts.iter().map(|p| match *p { On(a, y, h) => On(a * s, y, h), At(x, y, z) => At(x * s, y, z) }).collect();
         self.lock(&q, Lock { lean: o.lean * s, ..o });
@@ -351,9 +337,35 @@ impl Hair<'_> {
 /// Comb somebody, and say what of it swings.
 pub fn hair(m: &mut Mesh, s: &mut Sheet, l: &Lines, seat: &Seat, b: &Bones, f: Fine, c: &Comb) -> Vec<Swing> {
     let look = strands(s, c);
+    let first = m.dots.len();
     let mut h = Hair { m, l, seat: *seat, b, f, c: *c, r: Dice::new(c.seed), look, swings: vec![], next: 0, v: c.full };
     if !c.bald { h.all(s); }
-    h.swings
+    let swings = h.swings;
+    if let Some(brim) = c.brim { press(&mut m.dots[first..], l, seat, b, brim); }
+    swings
+}
+/// How far hair that a hat sits on stands off the skull.
+pub const PRESSED: f32 = 0.75;
+/// Whatever is under a hat lies flat: everything above its edge, and what is just below that comes out from under it.
+fn press(dots: &mut [Dot], l: &Lines, seat: &Seat, b: &Bones, brim: f32) {
+    let top = l.top();
+    for d in dots.iter_mut().filter(|d| d.hold == Hold::one(b.head)) {
+        let q = (d.p - seat.at) / seat.k;
+        let much = ease(brim - 2.9, brim - 1.0, q.y);
+        if much <= 0.0 { continue; }
+        // (how far out the skull is on the way from the middle of it to there)
+        let way = q - MID;
+        let (mut lo, mut hi) = (0.0f32, 1.0f32);
+        let far = |t: f32| { let p = MID + way * t; if p.y >= top - 0.02 { return true; } let e = l.bone(p.x.atan2(-p.z), p.y); p.x.hypot(p.z) > e.x.hypot(e.z) };
+        if !far(1.0) { continue; }
+        for _ in 0..11 { let t = (lo + hi) * 0.5; if far(t) { hi = t } else { lo = t } }
+        let long = way.length();
+        let (skull, off) = (long * lo, long * (1.0 - lo));
+        // (one lock still lies over the other, only closer)
+        // (and the dark side of it, and its edges, go in under the next)
+        let flat = PRESSED * (1.0 - (-off / 1.6).exp()) * if d.c.x < 0.74 { 0.35 } else { 1.0 };
+        d.p = seat.at + (MID + way / long * (skull + lerp(off, flat, much))) * seat.k;
+    }
 }
 
 const DOWN: Vec3 = Vec3::NEG_Y;
@@ -928,36 +940,62 @@ impl Hair<'_> {
     fn beard(&mut self, s: &mut Sheet) {
         let kind = self.c.beard;
         let l = self.l;
-        let on = |x: f32, y: f32, h: f32| l.before(x, y) + v3(x * 0.06, -0.02, -h);
-        let long = match kind { Beard::Long => 7.6, Beard::Short => 1.6, Beard::Full => 3.4, Beard::Braided | Beard::Forked => 4.2, _ => 2.0 };
-        let o = Lock { thick: 0.7, flat: 0.3, ..LOCK };
+        let on = |x: f32, y: f32, h: f32| l.before(x, y) + v3(x * 0.05, 0.0, -h);
         if kind != Beard::Chops {
+            // on the lip, from under the nose out past the corners of the mouth; and down there if there is nothing else of it
             let droop = kind == Beard::Moustache;
-            for q in [1.0f32, -1.0] { self.laid(&[on(q * 0.25, -4.35, 0.25), on(q * 1.5, -4.62, 0.55), on(q * if droop { 2.7 } else { 2.3 }, if droop { -5.9 } else { -5.35 }, 0.40)], Lock { wide: 1.35, thick: 0.5, root: 0.8, lean: q * 0.3, ..o }); }
+            for q in [1.0f32, -1.0] { self.laid(&[on(q * 0.10, -4.42, 0.10), on(q * 1.25, -4.66, 0.20), on(q * 2.25, if droop { -5.20 } else { -5.05 }, 0.14), on(q * if droop { 2.75 } else { 2.7 }, if droop { -6.3 } else { -5.9 }, 0.04)], Lock { wide: 1.15, thick: 0.30, root: 0.62, lean: q * 0.2, flat: 0.3, ..LOCK }); }
         }
         match kind {
-            Beard::Moustache | Beard::None => return,
-            Beard::Chops => { for q in [1.0f32, -1.0] { self.both_cheek(q, -6.4, 1.1); } return; }
-            Beard::Goatee => { for x in [0.0f32, 0.9, -0.9] { self.laid(&[on(x * 0.8, -6.7, 0.2), on(x, -7.8, 0.6), v3(x * 0.8, -9.6, -8.4), v3(x * 0.3, -11.2 + x.abs(), -7.9)], Lock { wide: 2.0, root: 0.8, ..o }); } return; }
-            _ => {}
-        }
-        for q in [1.0f32, -1.0] {
-            self.both_cheek(q, -7.4, 1.0);
-            for (x, y, e) in [(4.6f32, -6.0f32, 0.7f32), (3.2, -7.1, 0.9), (1.7, -7.6, 1.0)] {
-                let p = on(q * x, y, 0.15);
-                self.laid(&[p, p + v3(q * 0.3, -1.4, -0.7), v3(q * x * 0.86, -8.9 - long * e * 0.45, p.z * 0.94 - 0.4), v3(q * x * 0.55, -8.9 - long * e, p.z * 0.88)], Lock { wide: 3.2, thick: 0.9, root: 0.8, lean: -q * 0.3, ..o });
+            Beard::Moustache | Beard::None => {}
+            Beard::Chops => { self.jaw([93.0, 40.0], 0.5, 0.45); self.jaw([-40.0, -93.0], 0.5, 0.45); }
+            Beard::Goatee => self.jaw([19.0, -19.0], 2.3, 0.50),
+            Beard::Short => self.jaw([93.0, -93.0], 1.0, 0.45),
+            Beard::Full => self.jaw([93.0, -93.0], 3.0, 0.75),
+            Beard::Long => self.jaw([93.0, -93.0], 7.4, 0.85),
+            Beard::Braided | Beard::Forked => {
+                self.jaw([93.0, -93.0], 2.6, 0.75);
+                let was = (self.c.beads, self.c.tie);
+                (self.c.beads, self.c.tie) = (false, self.c.bead);
+                for x in if kind == Beard::Forked { &[1.7f32, -1.7][..] } else { &[0.0][..] } { let p = l.skin(0.0, -8.3); self.plait(s, v3(*x, -9.6, p.z + 0.9), 7.0, 2.1, 0.24); }
+                (self.c.beads, self.c.tie) = was;
             }
         }
-        self.laid(&[on(0.0, -6.9, 0.2), on(0.0, -8.0, 0.9), v3(0.0, -9.3 - long * 0.5, -8.9), v3(0.0, -9.3 - long * 1.08, -8.1)], Lock { wide: 3.4, thick: 1.0, root: 0.8, ..o });
-        if matches!(kind, Beard::Braided | Beard::Forked) {
-            let was = (self.c.beads, self.c.tie);
-            (self.c.beads, self.c.tie) = (false, self.c.bead);
-            for x in if kind == Beard::Forked { &[1.9f32, -1.9][..] } else { &[0.0][..] } { self.plait(s, v3(*x, -11.6, -8.2), 8.0, 2.6, 0.24); }
-            (self.c.beads, self.c.tie) = was;
-        }
     }
-    fn both_cheek(&mut self, q: f32, low: f32, much: f32) {
-        self.lock(&[On(q * 78.0, 0.6, 0.25), On(q * 74.0, -2.6, 0.7 * much), On(q * 62.0, lerp(-2.6, low, 0.55), 0.9 * much), On(q * 50.0, low, 0.7 * much)], Lock { wide: 3.6, thick: 0.7, root: 0.7, lean: -q * 0.4, flat: 0.3, ..LOCK });
+    /// A beard, as it lies on a jaw: down beside the ears, round under the cheeks and about the mouth, and below the chin out in points. `span`: from where to where round the face, degrees.
+    fn jaw(&mut self, span: [f32; 2], long: f32, thick: f32) {
+        let l = self.l;
+        let whole = span[0] > 60.0 && span[1] < -60.0;
+        let mk = self.m.make(Stuff::Hair, 0.72);
+        let (rows, n) = (self.f.n(18, 9), self.f.n(((span[0] - span[1]) * 0.45) as usize, 10));
+        let (seat, head, look, turn) = (self.seat, self.b.head, self.look, self.r.f() * 9.0);
+        // where it begins
+        let small = !whole && span[0] < 30.0;
+        let high = if small { Curve::new(&[(0.0, -6.50), (9.0, -6.55), (19.0, -7.3), (30.0, -7.8)]) } else { Curve::new(&[(0.0, -6.50), (11.0, -6.42), (19.0, -5.75), (25.0, -5.05), (36.0, -4.75), (52.0, -4.0), (66.0, -2.3), (79.0, 0.2), (93.0, 1.6)]) };
+        let tooth = |d: f32, w: f32| 1.0 - ((d / w + turn).rem_euclid(1.0) * 2.0 - 1.0).abs();
+        let pts: Vec<Vec<Vec3>> = (0..=rows).map(|i| (0..=n).map(|j| {
+            let d = lerp(span[0], span[1], j as f32 / n as f32);
+            let (a, t) = (d.to_radians(), i as f32 / rows as f32);
+            let end = ease(0.0, 7.0, span[0] - d) * ease(0.0, 7.0, d - span[1]);
+            let (top, edge) = (high.at(d.abs()) + 0.42 * tooth(d * 1.0, 8.5), l.low(a) + 0.25);
+            let top = if whole { top } else { lerp((top + edge) * 0.5, top, end) };
+            // (the first part of it lies on the face, the last hangs from that)
+            let on = (t / 0.62).min(1.0);
+            let y = lerp(top.max(edge + 0.3), edge, on);
+            let p = l.skin(a, y);
+            let out = v3(p.x * 0.9, 0.10 * (y + 5.0), p.z).normalize_or(Vec3::NEG_Z);
+            let p = p + out * (0.04 + thick * ease(0.0, 0.55, on) * (0.75 + 0.25 * bell(d / 40.0)));
+            let u = ((t - 0.62) / 0.38).max(0.0);
+            let far = (if small { bell(d / 15.0) } else { 0.10 + 0.90 * bell(d / if long > 5.0 { 30.0 } else { 44.0 }) }) * (0.58 + 0.42 * tooth(d, 12.5)) * long + 0.35;
+            p + v3(-p.x * 0.34 * u * u * (long / 5.0).min(1.4), -far * u, (0.10 + 0.16 * far) * u * u)
+        }).collect()).collect();
+        let e = Edge { thick: thick * 0.8, deep: 0.6, on: [false, true, !whole, !whole] };
+        let wide = (WIDE - 0.4) / n as f32;
+        self.m.cloth(rows + 1, n + 1, mk, e, |i, j| {
+            let (t, d) = (i as f32 / rows as f32, lerp(span[0], span[1], j as f32 / n as f32));
+            let c = lerp(0.80, 1.0, ease(0.0, 0.25, t)) * lerp(1.0, 0.66 + 0.34 * tooth(d, 12.5), ease(0.62, 1.0, t));
+            (seat.put(pts[i][j]), look.uv(0.2 + j as f32 * wide, 1.0 + t * LONG * 0.55), Hold::one(head), Vec3::splat(c))
+        });
     }
     /// The lock that will not lie down: up from the crown, over, and down at its tip.
     fn ahoge(&mut self) {

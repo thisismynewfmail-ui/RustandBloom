@@ -3,7 +3,7 @@ extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
 ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
-const EDITION := "bloom-bridge-86f1e393"
+const EDITION := "bloom-bridge-e984c1e5"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
@@ -51,6 +51,11 @@ func _ready() -> void:
 		var kv := a.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	get_tree().auto_accept_quit = false
+	if args.has("realism"):
+		# (for this run only)
+		Prefs.v["realism"] = true
+	_how_drawn()
+	Prefs.changed.connect(_how_drawn)
 	if not args.has("shot"):
 		BlackBox.begin()
 	smooth.game = self
@@ -132,6 +137,11 @@ func _ready() -> void:
 			start(opts, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
 	else:
 		open("title")
+
+
+## In which of its two modes the game draws whoever is in it. (Whoever is there already is made anew by the world itself, the nearest first.)
+func _how_drawn() -> void:
+	NpcRig.realism(Prefs.v["realism"], 0)
 
 
 func _notification(what: int) -> void:

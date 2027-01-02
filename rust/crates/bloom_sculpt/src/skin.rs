@@ -85,7 +85,7 @@ pub fn skin(m: &mut Mesh, s: &mut Sheet, b: &Body, c: &Flesh, f: Fine, bare: &Ba
     for side in 0..2 {
         let Some(from) = bare.arms[side] else { continue };
         let (w, _) = b.reach();
-        let p = match last { Some((f, _, p)) if f == from => p, _ => { let p = s.patch(ARM, w + 2.0 - from); paint_arm(s, &p, b, c, from); p } };
+        let p = match last { Some((f, _, p)) if f == from && !s.apart => p, _ => { let p = s.patch(ARM, w + 2.0 - from); paint_arm(s, &p, b, c, from); p } };
         last = Some((from, 0.0, p));
         let first = arm(m, b, side, f, mk, SKIN, &|_, _| 0.0, &|_| from, &|_| w + 0.6 * k, &|u, s, _| (p.uv(u.min(1.0) * ARM, s - from), Vec3::ONE), RAW) as usize;
         // (no line where it grows out of the trunk)
@@ -97,7 +97,7 @@ pub fn skin(m: &mut Mesh, s: &mut Sheet, b: &Body, c: &Flesh, f: Fine, bare: &Ba
         let Some((hi, lo)) = bare.legs[side] else { continue };
         let (top, low) = (hi.min(b.split), lo.max(b.j.ankle.y + 4.0 * k));
         if top <= low + 0.5 { continue; }
-        let p = match last { Some((t, l, p)) if t == top && l == low => p, _ => { let p = s.patch(LEG, top - low); paint_leg(s, &p, b, c, top); p } };
+        let p = match last { Some((t, l, p)) if t == top && l == low && !s.apart => p, _ => { let p = s.patch(LEG, top - low); paint_leg(s, &p, b, c, top); p } };
         last = Some((top, low, p));
         leg(m, b, side, f, mk, SKIN, &|_, _| 0.0, &|_| hi.min(top), &|_| lo.max(low), &|u, y, _| (p.uv(u * LEG, top - y), Vec3::splat(1.0 - 0.10 * ease(b.split - 9.0 * k, b.split, y) * ease(SHARE - 0.02, 1.0, u))), RAW);
     }

@@ -44,6 +44,8 @@ pub struct Born {
     pub custom: u8,
     /// how far their hair stands up over the skull, texels
     pub crest: f32,
+    /// what there is of them in the realism mode, as long as that is on: then they are not made of blocks (`body::real`)
+    pub real: Option<Arc<super::real::Real>>,
 }
 impl Born {
     /// How far over its joint an arm begins, squares.
@@ -53,13 +55,13 @@ impl Born {
     }
     /// The middle of an eye, 0 their left and 1 their right; where the bar over it hangs; and the brow over that. Texels, from the ground between the feet.
     pub fn eye(&self, side: usize) -> Vec3 {
-        self.on_head(self.face.eye(side))
+        self.real.as_ref().map_or_else(|| self.on_head(self.face.eye(side)), |r| r.eyes[side])
     }
     pub fn lid(&self, side: usize) -> Vec3 {
-        self.on_head(self.face.lid(side))
+        self.real.as_ref().map_or_else(|| self.on_head(self.face.lid(side)), |r| r.at(if side == 0 { B::LidL } else { B::LidR }))
     }
     pub fn brow(&self, side: usize) -> Vec3 {
-        self.on_head(self.face.brow(side))
+        self.real.as_ref().map_or_else(|| self.on_head(self.face.brow(side)), |r| r.at(if side == 0 { B::BrowL } else { B::BrowR }))
     }
 }
 
@@ -140,6 +142,7 @@ pub fn middle(l: &[[Vec3; 2]]) -> Vec3 {
 /// What has come off somebody at that bone, by itself: the limb as it was, in the sleeve or the boot it was in, with whatever had been done to it, and the end where it was cut. (`p` is somebody who
 /// still has it.) It is measured from the middle of it, and nothing about it moves.
 pub fn piece(p: &PersonLook, cut: B) -> Option<PersonMesh> {
+    if super::real::on() { return super::real::piece(p, cut); }
     let shape = Shape::new(&p.pheno, &p.cond);
     let born = shape.born.clone()?;
     let mid = middle(&limb(&shape, cut)?.0);

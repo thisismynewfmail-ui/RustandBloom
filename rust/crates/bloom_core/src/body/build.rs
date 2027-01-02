@@ -202,6 +202,9 @@ pub fn build(p: &PersonLook) -> PersonMesh {
     if let Some(f) = &p.droid {
         return crate::droid::form::build(p, f);
     }
+    if super::real::on() {
+        return super::real::build(p);
+    }
     super::folk::build(p)
 }
 

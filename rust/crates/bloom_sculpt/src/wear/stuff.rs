@@ -95,14 +95,13 @@ impl Cloth {
             Weave::Quilt => { let (u, v) = ((x + y) / 5.0, (x - y) / 5.0); let d = ((u.fract() - 0.5).abs() - 0.5).abs().min(((v.rem_euclid(1.0)) - 0.5).abs().mul_add(-1.0, 0.5).abs()); -0.55 * (1.0 - ease(0.0, 0.055, d)) }
             _ => 0.0,
         };
-        if w != 0.0 { c = tone(c, w); }
-        if self.worn > 0.0 { c = self.aged(c, x, y); }
-        c
+        if w.abs() < 0.004 && self.worn <= 0.0 { return c; }
+        let q = toned(if p > 0.0 { lab(c) } else { lab_of(c) }, w);
+        if self.worn > 0.0 { self.aged(q, x, y) } else { unlab(q) }
     }
     /// The years: it fades, and where it is rubbed it goes pale, and there are stains.
-    fn aged(&self, c: Hue, x: f32, y: f32) -> Hue {
+    fn aged(&self, q: glam::Vec3, x: f32, y: f32) -> Hue {
         let k = self.worn;
-        let q = lab(c);
         let c = unlab(glam::Vec3::new(q.x + (0.62 - q.x) * 0.10 * k, q.y * (1.0 - 0.34 * k), q.z * (1.0 - 0.30 * k)));
         let n = ease(0.60, 0.80, rough(x * 0.13, y * 0.13, self.seed + 31));
         let c = if n > 0.0 { Wash(hex(0x4A3626), 0.42 * k * n).on(c) } else { c };

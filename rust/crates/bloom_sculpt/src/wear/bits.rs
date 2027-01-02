@@ -59,6 +59,7 @@ impl Kit<'_> {
     }
     /// A picture that has been painted already: there are two sleeves to a shirt, and one does for both.
     pub fn known(&self, key: [u32; 5]) -> Option<Patch> {
+        if self.s.apart { return None; }
         self.memo.iter().find(|q| q.0 == key).map(|q| q.1)
     }
     fn make(&mut self, stuff: Stuff, line: f32) -> Make {
@@ -236,7 +237,7 @@ impl Kit<'_> {
             let (n, rows) = (self.f.n(14, 8), self.f.n(8, 5));
             self.m.grid(rows + 1, n + 1, mk, |i, j| {
                 let (v, a) = (i as f32 / rows as f32 * PI, (j % n) as f32 / n as f32 * TAU);
-                let (sv, cv) = v.sin_cos();
+                let (sv, cv) = (v.sin().max(0.0), v.cos());
                 let crease = 1.0 - 0.10 * (a * 5.0).sin().abs();
                 let p = q.at(a.sin() * sv.powf(0.8) * r * w * crease, cv * r * h, (a.cos() * sv * 0.72 * crease + z + 0.3) * r);
                 (p, uv, hold(at.p), Vec3::splat(if a.cos() < 0.0 { 0.7 } else { 1.0 }))

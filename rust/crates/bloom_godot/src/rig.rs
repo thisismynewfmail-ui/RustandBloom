@@ -15,6 +15,7 @@ use bloom_core::body::face::{self, FaceState, Glint};
 use bloom_core::body::skeleton::*;
 use bloom_core::body::{shape::Condition, wardrobe};
 use bloom_core::droid::pressed::How as Pressure;
+use bloom_core::color::Canvas;
 use bloom_core::genome::{Genome, Pheno, Population, HUMAN};
 use bloom_core::life::item::How;
 use bloom_core::life::med::{Body, Hit, Part};
@@ -34,6 +35,8 @@ pub struct NpcRig {
     /// when it may be painted next, and how long after that again
     face_due: Option<std::time::Instant>,
     face_pace: f32,
+    /// in the realism mode nothing is painted again: what goes on in a face is told to whatever draws it (`body::real::visage`)
+    face_live: Option<Gd<ShaderMaterial>>,
     person: Option<PersonMesh>,
     look: Option<PersonLook>,
     pub pose: Pose,
@@ -137,11 +140,24 @@ impl NpcRig {
 
     /// Put on a body that was made elsewhere.
     pub fn wear(&mut self, p: PersonMesh, look: PersonLook) {
+        self.wear_in(p, look, None);
+    }
+    /// The same, if somebody else has the picture already that it is all painted on: that is a large one in the realism mode.
+    pub fn wear_in(&mut self, mut p: PersonMesh, look: PersonLook, painted: Option<Gd<ImageTexture>>) {
         self.pressing = None;
+        let real = p.shape.born.as_ref().and_then(|b| b.real.clone()).filter(|r| r.face.is_some());
         let mut mesh = ArrayMesh::new_gd();
-        conv::add_skinned(&mut mesh, &p.body);
-        if !p.face.idx.is_empty() {
-            conv::add_skinned(&mut mesh, &p.face);
+        match &real {
+            Some(r) => {
+                conv::add_inked(&mut mesh, &p.body, &r.ink[0], true);
+                if !p.face.idx.is_empty() { conv::add_inked(&mut mesh, &p.face, &r.ink[1], true); }
+            }
+            None => {
+                conv::add_skinned(&mut mesh, &p.body);
+                if !p.face.idx.is_empty() {
+                    conv::add_skinned(&mut mesh, &p.face);
+                }
+            }
         }
 
         let (mut inst, skel) = self.stand();
@@ -150,12 +166,22 @@ impl NpcRig {
         inst.set_custom_aabb(room(&p, look.droid.is_some()));
 
         // Each person owns copies of the two materials, bound to their textures.
-        if let Some(m) = &self.body_material {
+        self.face_live = None;
+        if let Some(r) = &real {
+            inst.set_surface_override_material(0, &real_body(&painted.unwrap_or_else(|| conv::texture(&p.atlas, true))));
+            // (nobody reads that again)
+            p.atlas = Canvas::new(1, 1);
+            if !p.face.idx.is_empty() {
+                let m = real_face(r.face.as_ref().expect("asked for above"));
+                inst.set_surface_override_material(1, &m);
+                self.face_live = Some(m);
+            }
+        } else if let Some(m) = &self.body_material {
             let mut m = m.duplicate_resource();
             m.set_shader_parameter("atlas", &conv::texture(&p.atlas, true).to_variant());
             inst.set_surface_override_material(0, &m);
         }
-        let ft = (!p.face.idx.is_empty()).then(|| conv::texture(&face::paint(&p.look, &self.face), true));
+        let ft = (!p.face.idx.is_empty() && real.is_none()).then(|| conv::texture(&face::paint(&p.look, &self.face), true));
         if let (Some(m), Some(ft)) = (&self.face_material, &ft) {
             let mut m = m.duplicate_resource();
             m.set_shader_parameter("atlas", &ft.to_variant());
@@ -171,14 +197,29 @@ impl NpcRig {
         self.face_tex = ft;
         self.face_key = self.face.key();
         self.drawn = self.face;
-        self.top = p.body.pos.iter().map(|q| q[1]).fold(0.0, f32::max);
+        // (a skull is part of the face there, and somebody may have nothing on it)
+        self.top = p.body.pos.iter().chain(p.face.pos.iter().filter(|_| real.is_some())).map(|q| q[1]).fold(0.0, f32::max);
         self.bones = moved(&p);
         self.measure = look.droid.as_ref().map(|f| Measure::of(&p, f));
         // (it was made of what there is of them now)
         (self.gone, self.apart) = (0, Default::default());
         self.person = Some(p);
         self.look = Some(look);
+        self.live();
         self.apply();
+    }
+    /// Who it is that it looks like.
+    pub fn looks_like(&self) -> Option<&PersonLook> {
+        self.look.as_ref()
+    }
+    /// Tell whatever draws their face what goes on in it.
+    fn live(&mut self) {
+        if let (Some(m), Some(p)) = (&mut self.face_live, &self.person) {
+            for (name, v) in bloom_core::body::real::visage::moves(&p.look, &self.face) {
+                m.set_shader_parameter(name, &Vector4::new(v[0], v[1], v[2], v[3]).to_variant());
+            }
+            self.drawn = self.face;
+        }
     }
 
     /// Look like somebody who is being drawn already, now and from one moment to the next: the same mesh, the same paint, and the same
@@ -196,7 +237,7 @@ impl NpcRig {
         }
         RenderingServer::singleton().instance_attach_skeleton(inst.get_instance(), skel);
         inst.set_custom_aabb(from.get_custom_aabb());
-        (self.anim, self.look, self.face_tex) = (None, None, None);
+        (self.anim, self.look, self.face_tex, self.face_live) = (None, None, None, None);
         (self.top, self.bones, self.person, self.measure) = (of.top, of.bones.clone(), Some(p.clone()), of.measure);
     }
 
@@ -328,11 +369,15 @@ impl NpcRig {
 
     /// Push the current pose and face to the renderer.
     pub fn apply(&mut self) -> bool {
+        // (that costs nobody a picture, and is done as soon as anything about it is another)
+        if self.face_live.is_some() && self.drawn != self.face {
+            self.live();
+        }
         let Some(p) = &self.person else { return false };
         let Some(skel) = self.skel else { return false };
         let mut painted = false;
         let key = self.face.key();
-        if key != self.face_key && self.face_due.is_none_or(|t| std::time::Instant::now() >= t) {
+        if self.face_live.is_none() && key != self.face_key && self.face_due.is_none_or(|t| std::time::Instant::now() >= t) {
             self.face_due = Some(std::time::Instant::now() + std::time::Duration::from_secs_f32(self.face_pace));
             self.face_key = key;
             self.drawn = self.face;
@@ -369,6 +414,47 @@ pub fn skins() -> Vec<Gd<ShaderMaterial>> {
             .to_vec()
     })
 }
+/// What people in the realism mode are drawn with, and the line round each of them after that: a body, its line, a face, and the line of that (`person_real.gdshader` and the ones beside it).
+fn reals() -> Vec<Gd<ShaderMaterial>> {
+    crate::kept::materials("person_real", || {
+        [("person_real", 0.30), ("person_real_ink", 0.30), ("person_real_face", 0.72), ("person_real_ink", 0.72)]
+            .map(|(file, relief)| {
+                let mut m = ShaderMaterial::new_gd();
+                if let Some(s) = godot::classes::ResourceLoader::singleton().load(&format!("res://shaders/{file}.gdshader")).and_then(|r| r.try_cast::<godot::classes::Shader>().ok()) {
+                    m.set_shader(&s);
+                }
+                m.set_shader_parameter("shadow_relief", &relief.to_variant());
+                m
+            })
+            .to_vec()
+    })
+}
+/// Somebody's own copy of the one a body is drawn with, and of its line, with their picture in both.
+pub fn real_body(t: &Gd<ImageTexture>) -> Gd<ShaderMaterial> {
+    let all = reals();
+    let (mut m, mut ink) = (all[0].duplicate_resource(), all[1].duplicate_resource());
+    m.set_shader_parameter("atlas", &t.to_variant());
+    ink.set_shader_parameter("atlas", &t.to_variant());
+    m.set_next_pass(&ink);
+    m
+}
+fn real_face(d: &bloom_core::body::real::visage::Drawn) -> Gd<ShaderMaterial> {
+    let all = reals();
+    let (mut m, mut ink) = (all[2].duplicate_resource(), all[3].duplicate_resource());
+    for (name, c) in &d.colours {
+        let c = Color::from_rgba(c[0], c[1], c[2], c[3]);
+        m.set_shader_parameter(*name, &c.to_variant());
+        if *name == "skin" { ink.set_shader_parameter("only", &c.to_variant()); }
+    }
+    for (name, v) in &d.lines {
+        m.set_shader_parameter(*name, &Vector4::new(v[0], v[1], v[2], v[3]).to_variant());
+    }
+    if let Some(c) = &d.marks {
+        m.set_shader_parameter("marks", &conv::texture(c, true).to_variant());
+    }
+    m.set_next_pass(&ink);
+    m
+}
 /// Which of the bones are over somebody's collar.
 static OVER_THE_COLLAR: std::sync::LazyLock<[bool; NB]> = std::sync::LazyLock::new(|| std::array::from_fn(|i| build::descends(B::from_index(i), B::Neck)));
 /// The bones that have anything hanging on them.
@@ -397,6 +483,13 @@ fn room(p: &PersonMesh, made: bool) -> Aabb {
 
 #[godot_api]
 impl NpcRig {
+    /// From now on people are made the way they are in the realism mode, or as they are in the other: for the studio, where nobody has any settings. How finely: 0 as in a street .. 2.
+    #[func]
+    fn realism(on: bool, fine: i64) {
+        use bloom_core::body::real::{self, Grade};
+        real::set_grade(match fine { 0 => Grade::Street, 1 => Grade::Near, _ => Grade::Studio });
+        real::set(on);
+    }
     /// The standard character every change is judged against.
     #[func]
     fn build_reference(&mut self) {

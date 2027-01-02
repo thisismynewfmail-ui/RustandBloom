@@ -16,6 +16,7 @@ var _cursor := Vector2(0.5, 0.5)
 var _poke := 0.0
 var _lamp := OmniLight3D.new()
 var _spot := Vector3(1.75, 1.0, 1.9)
+var _who := ""  # how whoever stands there looks
 
 
 func _init() -> void:
@@ -91,11 +92,18 @@ func setup(likeness: Dictionary) -> void:
 
 
 func recast(likeness: Dictionary) -> void:
-	if not likeness.has("look") or not rig.wear_likeness(likeness["look"]):
-		rig.wear_likeness(BloomWorld.sketch({"seed": Time.get_ticks_msec() * 7 + 11, "culture": randi() % 9, "male": false, "age": 23.0}))
+	_who = likeness.get("look", "")
+	if _who == "" or not rig.wear_likeness(_who):
+		_who = BloomWorld.sketch({"seed": Time.get_ticks_msec() * 7 + 11, "culture": randi() % 9, "male": false, "age": 23.0})
+		rig.wear_likeness(_who)
 	_act = "wave"
 	_act_t = 1.6
 	_mood = {"joy": 0.6, "surprise": 0.2}
+
+
+## The same person again, as people are drawn now.
+func redraw() -> void:
+	rig.wear_likeness(_who)
 
 
 ## Follow the pointer, get bored, be pleased, be cross.

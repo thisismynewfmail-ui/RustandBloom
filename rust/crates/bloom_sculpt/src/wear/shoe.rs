@@ -26,7 +26,8 @@ pub fn feet(t: &mut Kit, o: &Outfit, lift: &mut Lift, flesh: &Flesh, nail: Hue) 
     let seen = shoe.is_none_or(open);
     if let Some((c, high)) = &o.socks {
         let high = high.min(b.split - 3.0 * k);
-        let low = b.j.ankle.y + 4.0 * k;
+        // (down to where a foot begins, or well into whatever that is in)
+        let low = b.j.ankle.y + if seen { 4.0 } else { 2.0 } * k;
         let e = 0.20 * k;
         if high > low {
             let p = t.s.finer(46.0 * k, high - low + 0.4, 0.8);

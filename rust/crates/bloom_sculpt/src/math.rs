@@ -23,7 +23,9 @@ pub fn lump(x: f32) -> f32 {
 }
 /// One that never quite ends.
 pub fn bell(x: f32) -> f32 {
-    (-x * x).exp()
+    // (out there nothing is left of it, and it is asked for far more often than it is there)
+    let q = x * x;
+    if q > 13.0 { 0.0 } else { (-q).exp() }
 }
 /// The larger of the two, and round where they meet.
 pub fn smax(a: f32, b: f32, k: f32) -> f32 {
@@ -48,10 +50,23 @@ pub fn hash(x: i32, y: i32, s: i32) -> f32 {
 }
 /// Soft hills and hollows, 0..1, about one of them to a step.
 pub fn hills(x: f32, y: f32, s: i32) -> f32 {
-    let (i, j) = (x.floor(), y.floor());
-    let (u, v) = (ease(0.0, 1.0, x - i), ease(0.0, 1.0, y - j));
-    let h = |a: i32, b: i32| hash(i as i32 + a, j as i32 + b, s);
-    lerp(lerp(h(0, 0), h(1, 0), u), lerp(h(0, 1), h(1, 1), u), v)
+    let (i, j) = (down(x), down(y));
+    let (u, v) = (x - i as f32, y - j as f32);
+    let (u, v) = (u * u * (3.0 - 2.0 * u), v * v * (3.0 - 2.0 * v));
+    // (`hash` of its four corners: most of that is the same for two of them, or for all)
+    const A: u32 = 0x9E37_79B1;
+    const B: u32 = 0x85EB_CA77;
+    let (ax, by) = ((i as u32).wrapping_mul(A), (j as u32).wrapping_mul(B));
+    let c = (s as u32).wrapping_mul(0xC2B2_AE3D).rotate_left(7) ^ 0x5B;
+    let (b0, b1) = (by.rotate_left(13) ^ c, by.wrapping_add(B).rotate_left(13) ^ c);
+    let ax1 = ax.wrapping_add(A);
+    let end = |h: u32| { let h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D); let h = (h ^ (h >> 12)).wrapping_mul(0x297A_2D39); ((h ^ (h >> 15)) & 0xFF_FFFF) as f32 / 16_777_216.0 };
+    lerp(lerp(end(ax ^ b0), end(ax1 ^ b0), u), lerp(end(ax ^ b1), end(ax1 ^ b1), u), v)
+}
+/// The whole number under it.
+fn down(x: f32) -> i32 {
+    let i = x as i32;
+    i - ((i as f32) > x) as i32
 }
 /// The same with smaller ones on them.
 pub fn rough(x: f32, y: f32, s: i32) -> f32 {
@@ -106,14 +121,18 @@ impl Curve {
         Curve { x, y, m }
     }
     pub fn at(&self, v: f32) -> f32 {
-        let n = self.x.len();
-        if n == 1 || v <= self.x[0] { return self.y[0]; }
-        if v >= self.x[n - 1] { return self.y[n - 1]; }
-        let i = self.x.partition_point(|x| *x <= v).clamp(1, n - 1) - 1;
-        let h = self.x[i + 1] - self.x[i];
-        let t = (v - self.x[i]) / h;
+        let (xs, n) = (self.x.as_slice(), self.x.len());
+        if n == 1 || v <= xs[0] { return self.y[0]; }
+        if v >= xs[n - 1] { return self.y[n - 1]; }
+        // (there are ten of them or so: one after the other is quickest)
+        let mut i = 0;
+        while i + 2 < n && xs[i + 1] <= v { i += 1; }
+        let (x0, x1) = (xs[i], xs[i + 1]);
+        let ([y0, y1], [m0, m1]) = ([self.y[i], self.y[i + 1]], [self.m[i], self.m[i + 1]]);
+        let h = x1 - x0;
+        let t = (v - x0) / h;
         let (t2, t3) = (t * t, t * t * t);
-        self.y[i] * (2.0 * t3 - 3.0 * t2 + 1.0) + self.m[i] * h * (t3 - 2.0 * t2 + t) + self.y[i + 1] * (3.0 * t2 - 2.0 * t3) + self.m[i + 1] * h * (t3 - t2)
+        y0 * (2.0 * t3 - 3.0 * t2 + 1.0) + m0 * h * (t3 - 2.0 * t2 + t) + y1 * (3.0 * t2 - 2.0 * t3) + m1 * h * (t3 - t2)
     }
     pub fn first(&self) -> f32 {
         self.x[0]
@@ -223,5 +242,26 @@ mod tests {
         let most = steps.iter().copied().fold(0.0, f32::max);
         assert!(steps.iter().all(|s| *s > most * 0.8), "{steps:?}");
         assert!((p.at(0.0) - v3(0.0, 0.0, 0.0)).length() < 1e-5 && (p.at(1.0) - v3(3.0, 5.0, 1.0)).length() < 1e-5);
+    }
+}
+
+#[cfg(test)]
+mod quick_tests {
+    use super::*;
+    /// What is made quicker is still the same.
+    #[test]
+    fn hills_are_made_of_the_same_numbers() {
+        let slow = |x: f32, y: f32, s: i32| {
+            let (i, j) = (x.floor(), y.floor());
+            let (u, v) = (ease(0.0, 1.0, x - i), ease(0.0, 1.0, y - j));
+            let h = |a: i32, b: i32| hash(i as i32 + a, j as i32 + b, s);
+            lerp(lerp(h(0, 0), h(1, 0), u), lerp(h(0, 1), h(1, 1), u), v)
+        };
+        let mut d = Dice::new(7);
+        for i in 0..20_000 {
+            let (x, y, s) = (d.between(-90.0, 90.0), d.between(-90.0, 90.0), i - 9000);
+            assert!((hills(x, y, s) - slow(x, y, s)).abs() < 1e-5, "{x} {y} {s}");
+        }
+        assert_eq!((down(-0.25), down(-3.0), down(2.99), down(0.0)), (-1, -3, 2, 0));
     }
 }

@@ -246,8 +246,12 @@ pub fn height(p: &Pheno, age: f32) -> f32 {
 }
 
 impl Shape {
-    /// Somebody who was born: the outline that everything else goes by, taken off their own measures (`folk::Measure`), row by row at the same height.
+    /// Somebody who was born, as people are drawn just now: in blocks, or (`real`) the way they are in the realism mode.
     pub fn new(p: &Pheno, c: &Condition) -> Shape {
+        if super::real::on() { super::real::shape(p, c) } else { Shape::blocks(p, c) }
+    }
+    /// The outline that everything else goes by, taken off their own measures (`folk::Measure`), row by row at the same height.
+    pub fn blocks(p: &Pheno, c: &Condition) -> Shape {
         use super::folk::{rings, Born, Features, Measure, Rings, Stand};
         let h = height(p, c.age);
         let m = Measure::of(p, c);
@@ -287,7 +291,7 @@ impl Shape {
             torso: [line(20, &|r| torso(r).w * 0.5 * k), line(20, &|r| -torso(r).f * k), line(20, &|r| torso(r).b * k)],
             leg: [line(26, &|r| leg(r).w * 0.5 * k), line(26, &|r| -leg(r).f * k), line(26, &|r| leg(r).b * k), line(26, &|r| (m.leg_x + leg(r).x) * k)],
             arm: [line(20, &|r| arm(r).w * 0.5 * k), line(20, &|r| (arm(r).b - arm(r).f) * 0.5 * k)],
-            born: Some(std::sync::Arc::new(Born { face: Features::of(p, &stand.m), strands: vec![], over: 0.0, custom: 0, crest: 0.6, stand })),
+            born: Some(std::sync::Arc::new(Born { face: Features::of(p, &stand.m), strands: vec![], over: 0.0, custom: 0, crest: 0.6, real: None, stand })),
         }
     }
     /// The outline that whatever is cast is made after (`droid::book`): a mould of its own, and nobody's body any more.
@@ -599,6 +603,21 @@ impl Shape {
         self.hip_x = self.leg[3].at(0.0);
         self
     }
+    /// The same with an outline that has been drawn by somebody else (`real::frame`): told the row, half as wide as the torso is there, how far it goes forward and how far back; the same of a
+    /// leg, and how far out its middle is; and half as wide and as deep as an arm is. Texels. The heights of the joints stay what they are.
+    pub fn traced(mut self, torso: &dyn Fn(f32) -> [f32; 3], leg: &dyn Fn(f32) -> [f32; 4], arm: &dyn Fn(f32) -> [f32; 2]) -> Shape {
+        fn lines<const N: usize>(n: usize, f: &dyn Fn(f32) -> [f32; N]) -> [Curve; N] {
+            let r: Vec<f32> = (0..=n).map(|i| i as f32).collect();
+            let v: Vec<[f32; N]> = r.iter().map(|r| f(*r)).collect();
+            std::array::from_fn(|k| Curve::new(&r, &v.iter().map(|q| q[k]).collect::<Vec<_>>()))
+        }
+        (self.torso, self.leg, self.arm) = (lines(20, torso), lines(26, leg), lines(20, arm));
+        self
+    }
+    /// Is it smooth, and nowhere square?
+    pub fn smooth(&self) -> bool {
+        self.born.as_ref().is_some_and(|b| b.real.is_some())
+    }
     /// Draw a part of the torso in or let it out: `f` is told the row, and gives what to multiply width, front and back by.
     pub fn recut(mut self, f: impl Fn(f32) -> [f32; 3]) -> Shape {
         const R: [f32; 21] = { let mut r = [0.0; 21]; let mut i = 0; while i < 21 { r[i] = i as f32; i += 1; } r };
@@ -764,6 +783,8 @@ impl Shape {
     /// Total mass in kilograms, integrated from the profiles so that a heavy person
     /// really is harder to carry and bleeds out more slowly.
     pub fn mass(&self) -> f32 {
+        // (what somebody weighs is a matter of who they are, and not of how they are drawn)
+        if let Some(r) = self.born.as_ref().and_then(|b| b.real.as_ref()) { return r.mass; }
         let area = |s: &Sec| 4.0 * s.hw * (s.hf + s.hb) * 0.5 * 0.9;
         let sum = |f: &dyn Fn(f32) -> Sec, rows: f32| -> f32 {
             let n = 24;

@@ -61,16 +61,26 @@ pub fn blend(a: Hue, b: Hue, t: f32) -> Hue {
 }
 /// Lighter (above nought) or darker, as a painter has it: shade goes cooler and keeps its colour, light goes warmer and loses some.
 pub fn tone(c: Hue, k: f32) -> Hue {
-    if k.abs() < 0.004 { return c; }
-    let q = lab(c);
-    let much = q.y.hypot(q.z);
+    if k.abs() < 0.004 { c } else { unlab(toned(lab(c), k)) }
+}
+/// The same of a colour that is told as an eye has it, for whoever does more than one thing to it.
+pub fn toned(q: Vec3, k: f32) -> Vec3 {
+    if k.abs() < 0.004 { return q; }
     if k < 0.0 {
-        let a = -k;
-        let to = Vec3::new(q.x * (1.0 - 0.62 * a), q.y * (1.0 + 0.10 * a), q.z * (1.0 - 0.10 * a) - 0.018 * a * (1.0 - (much * 5.0).min(0.6)));
-        unlab(to)
+        let (a, much) = (-k, (q.y * q.y + q.z * q.z).sqrt());
+        Vec3::new(q.x * (1.0 - 0.62 * a), q.y * (1.0 + 0.10 * a), q.z * (1.0 - 0.10 * a) - 0.018 * a * (1.0 - (much * 5.0).min(0.6)))
     } else {
-        unlab(Vec3::new(q.x + (1.0 - q.x) * 0.62 * k, q.y * (1.0 - 0.30 * k), q.z * (1.0 - 0.26 * k) + 0.012 * k))
+        Vec3::new(q.x + (1.0 - q.x) * 0.62 * k, q.y * (1.0 - 0.30 * k), q.z * (1.0 - 0.26 * k) + 0.012 * k)
     }
+}
+thread_local! { static LAST: std::cell::Cell<(Hue, Vec3)> = const { std::cell::Cell::new((Vec3::ZERO, Vec3::ZERO)) }; }
+/// [`lab`] of a colour that is asked for again and again: a cloth's own.
+pub fn lab_of(c: Hue) -> Vec3 {
+    let (was, q) = LAST.get();
+    if was == c { return q; }
+    let q = lab(c);
+    LAST.set((c, q));
+    q
 }
 /// The colour a line has that is drawn on something: its own, and nearly black.
 pub fn inked(c: Hue) -> Hue {
@@ -134,15 +144,17 @@ pub struct Sheet {
     nook: Option<(i32, i32, i32)>,
     /// how often there was no more room
     pub full: u32,
+    /// their two sides are not alike, and each is painted by itself
+    pub apart: bool,
 }
 /// How far what is painted goes on past the edge of a patch, so that nobody sees the one beside it from afar.
 const EDGE: i32 = 3;
 /// It may become so many times as high as it is wide.
-const MOST: i32 = 3;
+const MOST: i32 = 5;
 
 impl Sheet {
     pub fn new(side: i32, fine: f32) -> Sheet {
-        Sheet { side, high: 0, fine, px: vec![], shelf: vec![], low: 0, small: vec![], nook: None, full: 0 }
+        Sheet { side, high: 0, fine, px: vec![], shelf: vec![], low: 0, small: vec![], nook: None, full: 0, apart: false }
     }
     /// What a place down it has to be multiplied with when all of it is done: `Patch::uv` counts as if it were as high as it is wide.
     pub fn down(&self) -> f32 {

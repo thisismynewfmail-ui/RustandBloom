@@ -266,9 +266,9 @@ impl Cloth {
                 let q = d.ring(s, ((s.torso(d.from).y - s.torso(17.5).y) / row(s)).max(0.0), 0.4 * k);
                 std::array::from_fn(|c| Drape::at(&q, c as f32 / COLS as f32))
             },
-            // (whoever was cast has the corners taken off, and whoever was born has not)
-            corner: if s.born.is_some() { 0.05 * k } else { 0.5 * k + room * 0.35 },
-            square: s.born.is_some(),
+            // (whoever was cast has the corners taken off, and whoever was born has not, unless they are smooth: `body::real`)
+            corner: if s.born.is_some() && !s.smooth() { 0.05 * k } else { 0.5 * k + room * 0.35 },
+            square: s.born.is_some() && !s.smooth(),
             tuck: 0.42 * k,
             hips: std::array::from_fn(|i| { let (q, r) = (s.torso(10.0 + i as f32), room * if s.born.is_some() { 1.0 } else { 0.8 }); [q.hw + r, q.hf + r, q.hb + r] }),
             girth: std::array::from_fn(|i| {

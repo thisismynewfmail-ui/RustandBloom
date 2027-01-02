@@ -36,7 +36,7 @@ pub fn coat(t: &mut Kit, p: &Piece, lift: &mut Lift, net: Option<&Net>) {
     let (w0, w1) = (b.wide_at(b.bust_y), b.wide_at(hem.max(b.hip_y)));
     let straight = |y: f32| { let u = ((b.bust_y - y) / (b.bust_y - hem.max(b.hip_y)).max(1.0)).clamp(0.0, 1.0); (lerp(w0, w1, u) - b.wide_at(y)).max(0.0) * loose * ease(0.0, 0.25, u) };
     let belted = s.tied == Tied::Belt;
-    let off = |_: f32, y: f32| base.trunk(y) + e + baffle(y) + straight(y) * if belted { ease(waist - 1.0 * k, waist + 8.0 * k, y) } else { 0.9 };
+    let off = |_: f32, y: f32| base.trunk(y) + if puffer { e } else { (e * top::rests(b, y)).max(0.45 * k) } + baffle(y) + straight(y) * if belted { ease(waist - 1.0 * k, waist + 8.0 * k, y) } else { 0.9 };
     let mut folds = Folds::new(p.seed as i32, b.b.chest * 6.6);
     if !puffer && c.weave != Weave::Plate {
         let h = if c.weave == Weave::Leather { 0.42 } else { 0.34 } * k;
@@ -80,9 +80,10 @@ pub fn coat(t: &mut Kit, p: &Piece, lift: &mut Lift, net: Option<&Net>) {
             };
             let mut f = Folds::new(p.seed as i32, 24.0 * k);
             if puffer {} else if wide { f.falls = Some([5.2 * k, 0.55 * k, a0, a1]); } else { let h = if c.weave == Weave::Leather { 0.50 } else { 0.40 } * k; f.heaps.push([el - 5.0 * k, el + 5.5 * k, h, 2.8 * k]); f.heaps.push([to - 9.5 * k, to - 2.0 * k, h * 1.1, 2.5 * k]); f.add([4.8 * k, 4.0 * k], [10.5 * k, 10.0 * k], 1.5 * k, h, 0.4); }
+            let under = lift.arm(side, to);
             sleeve(t, p, side, 0.0, to, &arm, lift, Some(f));
             let fur = p.fur.filter(|_| s.fur);
-            if let Some(f) = fur { fur_ring(t, side, to, f, lift); } else if puffer { cuff(t, side, to - 4.0 * k, to + 1.2 * k, &Cloth { weave: Weave::Knit, ..c }, tone(c.base, -0.25), lift, 0.2 * k, None, true); } else if !wide {
+            if let Some(f) = fur { fur_ring(t, side, to, f, &|a| under + arm(a, to)); } else if puffer { cuff(t, side, to - 4.0 * k, to + 1.2 * k, &Cloth { weave: Weave::Knit, ..c }, tone(c.base, -0.25), lift, 0.2 * k, None, true); } else if !wide {
                 cuff(t, side, to - 4.2 * k, to + 0.2 * k, &c, tone(c.base, if st == Coat::Denim { 0.03 } else { -0.10 }), lift, 0.26 * k, Some(p.metal), false);
                 if st == Coat::Biker { for v in [6.0f32, 8.0] { let _ = v; } }
             }
@@ -164,7 +165,8 @@ fn lapels(t: &mut Kit, p: &Piece, n: Line, lift: &Lift, st: Coat, gap: f32, hem:
         let _ = &none;
     }
 }
-fn fur_ring(t: &mut Kit, side: usize, at: f32, c: Hue, lift: &Lift) {
+/// Fur round the end of a sleeve. `off`: how far off the arm that is, by how far round it.
+fn fur_ring(t: &mut Kit, side: usize, at: f32, c: Hue, off: &dyn Fn(f32) -> f32) {
     let (b, k) = (t.b, t.k());
     let p = t.s.finer(12.0, 6.0, 0.8);
     t.s.fill(&p, |x, y| tone(c, (rough(x * 2.4, y * 0.9, 8) - 0.5) * 0.9));
@@ -174,7 +176,7 @@ fn fur_ring(t: &mut Kit, side: usize, at: f32, c: Hue, lift: &Lift) {
     t.m.grid(q + 1, n + 1, mk, |i, j| {
         let a = (j % n) as f32 / n as f32 * TAU * if side == 1 { 1.0 } else { -1.0 } + PI;
         let e = -((i % q) as f32) / q as f32 * TAU;
-        let m = b.arm(side, a, b.arm_t(at), CLOSE, lift.arm(side, at) + 0.3 * k);
+        let m = b.arm(side, a, b.arm_t(at), fit(0.4), off(a) + 0.1 * k);
         let o = (m - b.joint(side) - d * (m - b.joint(side)).dot(d)).normalize_or(Vec3::X);
         let r = (1.5 + 0.7 * (rough((j % n) as f32 * 0.9, (i % q) as f32 * 1.3, 3) - 0.4)) * k;
         (m + o * (e.cos() * r) - d * (e.sin() * r * 1.3), p.share((j as f32 / n as f32 * 2.0).fract(), i as f32 / q as f32), b.arm_hold(side, a, b.arm_t(at), m), Vec3::splat(lerp(0.78, 1.0, 0.5 + 0.5 * e.sin())))

@@ -52,7 +52,10 @@ void fragment() {
 		vec3 v = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		float zig = 0.075 * abs(fract(UV.x * 155.0) * 2.0 - 1.0) + 0.030 * sin(UV.x * 660.0);
 		float ring = smoothstep(0.43 + zig, 0.450 + zig, v.y) * (1.0 - smoothstep(0.60 - zig, 0.620 - zig, v.y)) * smoothstep(0.30, 0.55, v.z) * step(0.8, COLOR.r);
-		c = mix(c, min(c * 1.42 + 0.09, vec3(1.0)), ring * 0.62);
+		// (on dark hair it has the colour of that hair, or it would look like a piece of something grey)
+		float pale = max(c.r, max(c.g, c.b));
+		vec3 over = mix(c / max(pale, 0.001), vec3(1.0), smoothstep(0.12, 0.45, pale)) * 0.09;
+		c = mix(c, min(c * 1.42 + over, vec3(1.0)), ring * 0.62);
 	} else if (kind == FUR || kind == CLOTH) {
 		// the nap of a cloth, seen along it
 		c *= 1.0 + 0.10 * edge * edge * edge;
