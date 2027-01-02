@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/bloom_arms", "crates/bloom_mill", "crates/bloom_core", "crates/bloom_godot"]
+members = ["crates/bloom_arms", "crates/bloom_mill", "crates/bloom_sculpt", "crates/bloom_core", "crates/bloom_godot"]
 
 [workspace.package]
 version = "0.1.0"
@@ -44,4 +44,8 @@ debug = false
 codegen-units = 256
 
 [profile.quick.package."*"]
+opt-level = 3
+
+# (it paints every dot of everybody, one by one)
+[profile.quick.package.bloom_sculpt]
 opt-level = 3

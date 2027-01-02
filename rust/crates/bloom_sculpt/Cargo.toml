@@ -1,0 +1,9 @@
+[package]
+name = "bloom_sculpt"
+version.workspace = true
+edition.workspace = true
+description = "The sculptor: people with a smooth skin, hair in locks and clothes that fold, for the realism mode of Rust & Bloom"
+
+[dependencies]
+glam.workspace = true
+rustc-hash.workspace = true
