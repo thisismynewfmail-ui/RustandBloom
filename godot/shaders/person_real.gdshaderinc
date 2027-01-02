@@ -27,12 +27,8 @@ int made_of(float a) {
 }
 
 // Where a corner of them stands, for everything that is asked about it afterwards: the first thing in every `vertex()`.
-#define STAND \
-	upstairs = float(cut_off(MODEL_MATRIX[3].xyz + vec3(0.0, 0.3, 0.0), false)); \
-	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); \
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; \
-	cloud = under_clouds(wpos) * beyond(cell_light.a, distance(wpos, CAMERA_POSITION_WORLD)); \
-	high = wpos.y - MODEL_MATRIX[3].y;
+// (in one line, however long: where a file comes out of the repository with the line ends of Windows, a line that goes on in the next one does not)
+#define STAND upstairs = float(cut_off(MODEL_MATRIX[3].xyz + vec3(0.0, 0.3, 0.0), false)); world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; cloud = under_clouds(wpos) * beyond(cell_light.a, distance(wpos, CAMERA_POSITION_WORLD)); high = wpos.y - MODEL_MATRIX[3].y;
 
 // What they throw their shadow with is a little smaller than they are: a smooth skin that lies nearly along the light would have stripes of its own shadow on it.
 #define THIN_IN_SHADOW if (IN_SHADOW_PASS) VERTEX -= NORMAL * 0.005;
