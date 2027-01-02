@@ -17,6 +17,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	# real=1: everybody the way they are in the realism mode (real=street: as finely as in a street full of them)
+	if args.has("real"):
+		NpcRig.realism(true, 0 if args["real"] == "street" else 2)
 	_stage()
 	match args.get("mode", "turn"):
 		"turn": _turn()

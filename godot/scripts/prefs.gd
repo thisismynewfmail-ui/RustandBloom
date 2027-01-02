@@ -34,6 +34,7 @@ const SHARED := [["vitals", "chase"], ["people", "capsule"], ["lantern", "mind"]
 var v := {
 	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 8, "finery": 2, "shadows": 80.0, "folk": 120, "smooth": true, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,
 	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "bubbles": true, "names": true, "crosshair": true, "vitals": true, "minimap": true,
+	"realism": false,  # everybody smooth and drawn as in an anime, and not in blocks; the game is the same
 	"flicker": 1.0,  # how much there may be of flashes, and of whatever jumps about on the picture
 	"bright_night": false, "aging": true, "stop_aging": 0, "season": -1, "day": 40.0, "hold_crouch": true, "auto_jump": false,
 	"llm_on": false, "llm_all": false, "llm_url": "http://10.0.0.125:5080/v1", "llm_model": "", "llm_key": "", "llm_context": 8192, "llm_temp": 0.8, "llm_top_p": 0.95,

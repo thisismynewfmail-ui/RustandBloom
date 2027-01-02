@@ -135,7 +135,9 @@ impl Drape {
         let v = (r / self.len.max(1.0)).clamp(0.0, 1.0);
         let y = a.y - r * row(s);
         // (whoever was born is square at the hips, and it goes round their corners, and not through them)
-        let over = |round: f32| if s.born.is_some() { Drape::body_at(s, y).map(|v| (v + t + 0.12 * k) / Drape::corner(round)) } else { [0.0; 3] };
+        // (and whoever is smooth, `real`, is as round as it is)
+        let soft = s.smooth();
+        let over = |round: f32| if soft { Drape::body_at(s, y).map(|v| (v + t + 0.12 * k) * 1.05) } else if s.born.is_some() { Drape::body_at(s, y).map(|v| (v + t + 0.12 * k) / Drape::corner(round)) } else { [0.0; 3] };
         if self.bell {
             // in one long curve from the waist to the hem, clear of the hips on its way over them; and at the hem there is nearly
             // as much of it in front and behind as there is at the sides
@@ -143,20 +145,23 @@ impl Drape {
             let (on, out) = (s.torso((self.from + r).min(18.0)), t + 0.45 * k + self.flare * 0.34 * k * self.len);
             let go = |a: f32, on: f32, hem: f32| (a + t + (hem - a - t) * fall).max(if self.from + r < 18.0 { on + t + 0.10 * k } else { 0.0 });
             let deep = |h: f32| h + (hips.hw - h).max(0.0) * 0.86 + out;
-            let round = if s.born.is_some() { 0.18 + 0.52 * (v / 0.6).min(1.0) } else { 0.46 + 0.34 * (v / 0.6).min(1.0) };
+            let round = if soft { 0.83 + 0.14 * (v / 0.6).min(1.0) } else if s.born.is_some() { 0.18 + 0.52 * (v / 0.6).min(1.0) } else { 0.46 + 0.34 * (v / 0.6).min(1.0) };
             let q = over(round);
             return Ring { y, wide: go(a.hw, on.hw, hips.hw + out).max(q[0]), fore: go(a.hf, on.hf, deep(hips.hf)).max(q[1]), back: go(a.hb, on.hb, deep(hips.hb)).max(q[2]), round };
         }
         let e = (r / 4.5).min(1.0);
         // (whoever was born, and not cast, wears them as wide as they were ever cut: the longer it is, the more of it there is at the hem)
         let full = if s.born.is_some() { 1.0 + (0.15 + 0.75 * ((self.len - 9.0) / 12.0).clamp(0.0, 1.0)) * ((self.flare - 0.2) / 0.3).clamp(0.0, 1.0) } else { 1.0 };
-        let open = self.flare * 0.34 * k * r * full;
+        // (over a smooth hip it falls: out from there as far as it is cut, and then more and more straight down)
+        let open = if soft { self.flare * 0.34 * k * self.len * (1.0 - (1.0 - v * 0.82).powf(1.5)) * (0.62 + 0.10 * (full - 1.0)) } else { self.flare * 0.34 * k * r * full };
         // square like the hips where it lies on them, rounder the wider it swings
         let swings = (open / (3.0 * k)).min(1.0);
-        let round = if s.born.is_some() { 0.16 + 0.44 * swings } else { 0.40 + 0.20 * swings };
+        let round = if soft { 0.83 + 0.14 * swings } else if s.born.is_some() { 0.16 + 0.44 * swings } else { 0.40 + 0.20 * swings };
         // (and over whatever there is of them at that height: it lies on the hips on its way down)
         let on = over(round);
-        let to = |a: f32, h: f32, on: f32| (a + (h.max(a) - a) * e + t + open + 0.45 * k * e).max(on);
+        // (over a smooth hip what is cut straight lies as close as it is cut)
+        let room = if soft { 0.45 * k * (self.flare / 0.3).min(1.0) } else { 0.45 * k };
+        let to = |a: f32, h: f32, on: f32| (a + (h.max(a) - a) * e + t + open + room * e).max(on);
         Ring { y, wide: to(a.hw, hips.hw, on[0]), fore: to(a.hf, hips.hf, on[1]), back: to(a.hb, hips.hb, on[2]), round }
     }
 

@@ -163,18 +163,19 @@ static func _by(command: String) -> String:
 
 
 func _picture(z: Rect2) -> void:
-	const HIGH := 44.0
-	var g := _panel(Rect2(z.position, Vector2(z.size.x, _high(6, HIGH))), "How much is drawn")
-	_slide(_line(g, 0, "Near distance", "How far the world is there in full", HIGH), "view", 4.0, 16.0, "%d columns", 1.0)
-	_slide(_line(g, 1, "Shadows reach", "How far off things still cast one", HIGH), "shadows", 40.0, 260.0, "%d m", 5.0)
-	_slide(_line(g, 2, "People drawn", "The nearest first", HIGH), "folk", 30.0, 220.0, "%d", 5.0)
-	_slide(_line(g, 3, "Sharpness", "Over 1 is finer than the screen", HIGH), "scale", 0.5, 1.5, "%.2f", 0.05)
+	const HIGH := 38.0
+	var g := _panel(Rect2(z.position, Vector2(z.size.x, _high(7, HIGH))), "How it is drawn")
+	_switch(_line(g, 0, "", "", HIGH), "realism", "Realism", "People smooth and drawn as in an anime, and not in blocks. Everything else about the game is the same")
+	_slide(_line(g, 1, "Near distance", "How far the world is there in full", HIGH), "view", 4.0, 16.0, "%d columns", 1.0)
+	_slide(_line(g, 2, "Shadows reach", "How far off things still cast one", HIGH), "shadows", 40.0, 260.0, "%d m", 5.0)
+	_slide(_line(g, 3, "People drawn", "The nearest first", HIGH), "folk", 30.0, 220.0, "%d", 5.0)
+	_slide(_line(g, 4, "Sharpness", "Over 1 is finer than the screen", HIGH), "scale", 0.5, 1.5, "%.2f", 0.05)
 	var f := clampi(int(Prefs.v["finery"]), 0, 3)
-	var l := _line(g, 4, "Finery", ["The same light, rough edges", "Halos, splashes, puddles", "And smooth edges, light in water", "And soft shadows, mirrors"][f], HIGH)
+	var l := _line(g, 5, "Finery", ["The same light, rough edges", "Halos, splashes, puddles", "And smooth edges, light in water", "And soft shadows, mirrors"][f], HIGH)
 	for i in 4:
 		button("f%d" % i, Rect2(l.position.x + 300 + i * 104.0, l.get_center().y - 17, 98, 34), ["plain", "good", "fine", "finest"][i], func(): _put("finery", i), {"on": f == i, "size": 14, "tip": FINERY[i]})
-	_slide(_line(g, 5, "Flashes and flicker", "Of weapons, and of being struck by one", HIGH), "flicker", 0.0, 1.0, "%.2f", 0.05)
-	var y := z.position.y + _high(6, HIGH) + 8.0
+	_slide(_line(g, 6, "Flashes and flicker", "Of weapons, and of being struck by one", HIGH), "flicker", 0.0, 1.0, "%.2f", 0.05)
+	var y := z.position.y + _high(7, HIGH) + 8.0
 	var at := _pair(z, y, z.end.y - y)
 	g = _panel(Rect2(at[0].position, Vector2(at[0].size.x, _high(3))), "The screen")
 	var less: String = game.smooth.word() if game else ""

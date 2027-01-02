@@ -5,7 +5,7 @@
 
 use crate::conv;
 use bloom_core::body::build::{PersonLook, PersonMesh};
-use bloom_core::body::folk;
+use bloom_core::body::{folk, real};
 use bloom_core::body::skeleton::B;
 use bloom_core::life::bits::Bit;
 use bloom_core::world::chunk::{Reader, Store};
@@ -34,6 +34,8 @@ impl From<&Bit> for Lies {
 
 struct One {
     node: Option<Gd<MeshInstance3D>>,
+    /// whose it is, and what of them
+    of: (Arc<PersonLook>, B),
     was: (Vec3, Quat),
     now: (Vec3, Quat),
     /// seconds since `now` was heard of
@@ -50,6 +52,8 @@ pub struct Strewn {
     all: FxHashMap<u32, One>,
     /// is any of it to be seen?
     pub shown: bool,
+    /// in which of the two modes it has been made (`bloom_core::body::real`)
+    real: bool,
 }
 impl Default for Strewn {
     fn default() -> Strewn {
@@ -60,7 +64,7 @@ impl Default for Strewn {
                 if tx.send((id, folk::piece(&look, cut).map(Box::new))).is_err() { return; }
             }
         });
-        Strewn { jobs, done, all: Default::default(), shown: true }
+        Strewn { jobs, done, all: Default::default(), shown: true, real: real::on() }
     }
 }
 
@@ -76,26 +80,33 @@ impl Strewn {
             match self.all.get_mut(&l.id) {
                 Some(o) => (o.was, o.now, o.t) = (o.now, to, 0.0),
                 None => {
-                    let _ = self.jobs.send((l.id, l.look, l.cut));
-                    self.all.insert(l.id, One { node: None, was: to, now: to, t: 0.0, lit: Lit::default() });
+                    let _ = self.jobs.send((l.id, l.look.clone(), l.cut));
+                    self.all.insert(l.id, One { node: None, of: (l.look, l.cut), was: to, now: to, t: 0.0, lit: Lit::default() });
                 }
             }
         }
     }
     pub fn show(&mut self, dt: f32, parent: &mut Gd<Node3D>, store: &Arc<Store>, air: &Air) {
+        if self.real != real::on() {
+            self.real = real::on();
+            for (id, o) in &self.all { let _ = self.jobs.send((*id, o.of.0.clone(), o.of.1)); }
+        }
         while let Ok((id, mesh)) = self.done.try_recv() {
             let (Some(o), Some(p)) = (self.all.get_mut(&id), mesh) else { continue };
             let mut m = ArrayMesh::new_gd();
-            conv::add_still(&mut m, &p.body);
+            let real = p.shape.born.as_ref().and_then(|b| b.real.as_ref());
+            match real { Some(r) => conv::add_inked(&mut m, &p.body, &r.ink[0], false), None => conv::add_still(&mut m, &p.body) };
             let mut n = MeshInstance3D::new_alloc();
             n.set_mesh(&m);
-            if let Some(skin) = crate::rig::skins().first() {
+            if real.is_some() {
+                n.set_surface_override_material(0, &crate::rig::real_body(&conv::texture(&p.atlas, true)));
+            } else if let Some(skin) = crate::rig::skins().first() {
                 let mut skin = skin.duplicate_resource();
                 skin.set_shader_parameter("atlas", &conv::texture(&p.atlas, true).to_variant());
                 n.set_surface_override_material(0, &skin);
             }
             parent.add_child(&n);
-            o.node = Some(n);
+            if let Some(mut was) = o.node.replace(n) { was.queue_free(); }
         }
         if self.all.is_empty() { return; }
         let mut r = Reader::new(store);

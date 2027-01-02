@@ -877,7 +877,7 @@ impl Works {
             let key = l.key();
             if self.sent.get(id) != Some(&key) {
                 self.sent.insert(*id, key);
-                cast.order(*id, key, as_one_sees(l));
+                cast.cast_of(*id, key, as_one_sees(l));
             }
             v.push(Puppet { id: *id, key, pos: *mid, gaze: *mid + Vec3::NEG_Z, tall: Shell::lump(l).shape().h / 32.0, make: Some(Built::lump(l)), ..Default::default() });
         }

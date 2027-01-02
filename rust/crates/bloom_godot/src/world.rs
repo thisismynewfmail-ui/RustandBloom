@@ -469,6 +469,7 @@ impl BloomWorld {
         // (and whoever a machine of the scrap works has hold of: that goes round them twice, before they are drawn and after)
         let (step, eye_at, facing) = (if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look));
         lap("works: before people", || self.works.before(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
+        cast.finery = self.sky.as_ref().map_or(2, |s| s.bind().fine());
         lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
         self.strewn.show(dt, &mut me, &store, &cast.air);
         lap("- fields", || self.fields.show(if frozen { 0.0 } else { dt }, conv::g3(cam), &cast, &mut me));

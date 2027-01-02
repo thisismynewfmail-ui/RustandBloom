@@ -83,6 +83,15 @@ fn add(mesh: &mut Gd<ArrayMesh>, s: &Surf, bones: bool) -> i32 {
     mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays(s, bones).upcast_any_array());
     mesh.get_surface_count() - 1
 }
+/// One with a line round it (`bloom_core::body::real`): which way that goes from each corner is written where others have a tangent.
+pub fn add_inked(mesh: &mut Gd<ArrayMesh>, s: &Surf, ink: &[[f32; 4]], bones: bool) -> i32 {
+    let mut a = arrays(s, bones);
+    if ink.len() == s.pos.len() {
+        a.set(ArrayType::TANGENT.ord() as usize, &PackedFloat32Array::from(ink.iter().flatten().copied().collect::<Vec<_>>()).to_variant());
+    }
+    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &a.upcast_any_array());
+    mesh.get_surface_count() - 1
+}
 /// A surface as the engine takes it: an array of arrays.
 pub fn arrays(s: &Surf, bones: bool) -> VarArray {
     let mut a = VarArray::new();
@@ -118,6 +127,10 @@ pub fn arrays(s: &Surf, bones: bool) -> VarArray {
 
 pub fn image(c: &Canvas, mips: bool) -> Gd<Image> {
     let data = PackedByteArray::from(c.bytes());
+    // (whoever painted it may have made the smaller ones already: `body::real::with_smaller`)
+    if c.px.len() > (c.w * c.h) as usize {
+        return Image::create_from_data(c.w, c.h, true, Format::RGBA8, &data).expect("canvas size matches its data");
+    }
     let mut i = Image::create_from_data(c.w, c.h, false, Format::RGBA8, &data).expect("canvas size matches its data");
     if mips {
         i.generate_mipmaps();

@@ -37,6 +37,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 **Bodies**
 [genes, bodies, clothes and faces](systems/bodies.md) ·
 [people, as they are drawn](systems/people-drawn.md) ·
+[the realism mode: the same people, smooth](systems/realism.md) ·
 [animation](systems/animation.md) ·
 [how androids move](systems/androids-moving.md) ·
 [skirts, robes and capes](systems/cloth.md) ·

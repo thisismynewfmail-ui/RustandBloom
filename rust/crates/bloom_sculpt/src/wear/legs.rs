@@ -25,7 +25,9 @@ pub fn bottom(t: &mut Kit, p: &Piece, o: &Outfit, lift: &mut Lift, net: Option<&
     let trim_ = c.trim();
     let seed = p.seed as i32;
     let over = o.top.as_ref().map(|t| t.how.tied != Tied::None).unwrap_or(false);
-    let belted = !over && grown && !(s.tight && c.weave == Weave::Stretch);
+    // (and nobody has a belt on that is under something: a waistcoat, or whatever hangs down over it)
+    let hidden = o.top.as_ref().is_some_and(|t| t.how.waistcoat || t.how.apron || !super::top::tucked(b, t, Some(p)) && t.hem < high - 2.0 * k);
+    let belted = !over && !hidden && grown && !(s.tight && c.weave == Weave::Stretch);
     let top = |a: f32| high - 0.8 * k * a.cos();
     let none = Folds::new(0, 0.0);
     if let Some((to, flare)) = p.skirt {
@@ -262,6 +264,9 @@ pub fn skirt(t: &mut Kit, p: &Piece, from: f32, to: f32, flare: f32, lift: &mut 
     let mk = t.m.make(c.weave.stuff(), 0.9);
     let on = Edge { thick: 0.30 * k, deep: 5.0 * k, on: [false, true, open > 0.0, open > 0.0] };
     let fit_ = Fit { over: 0.5, hang: 0.2 };
+    // (and over another one it lies as far out as the folds of that go, and its own go in)
+    let over = if lift.skirt > 0.0 { lift.skirt + 0.5 * k + deep * if knife { 0.3 } else { 0.55 } } else { 0.0 };
+    lift.skirt = over + 0.3 * k + deep * if knife { 0.7 } else { 0.45 };
     t.m.cloth(rows + 1, cols + 1, mk, on, |i, j| {
         // (from outside the next column clockwise is on one's left)
         let f = lerp(span[1], span[0], j as f32 / cols as f32);
@@ -271,13 +276,16 @@ pub fn skirt(t: &mut Kit, p: &Piece, from: f32, to: f32, flare: f32, lift: &mut 
         let q = b.trunk_off(a, y.max(b.split), fit_, base.trunk(y.max(b.split)) + 0.45 * k);
         let m = v3(q.x, y, q.z).lerp(m, ease(from - 1.0 * k, from - 11.0 * k, y));
         let out = v3(m.x, 0.0, m.z).normalize_or(Vec3::NEG_Z);
-        let m = m + out * (wave(f, y).0 + if let Some(Hem::Fur) = hem { 1.0 * k * bell((y - to - 2.0 * k) / (2.2 * k)) } else { 0.0 });
+        let m = m + out * (over * ease(from, from - 5.0 * k, y) + wave(f, y).0 + if let Some(Hem::Fur) = hem { 1.0 * k * bell((y - to - 2.0 * k) / (2.2 * k)) } else { 0.0 });
         (m, pt.uv(f * wide, from - y), (net.hold)(f, y), Vec3::ONE)
     });
-    lift.lay_trunk(|y| (y < from && y > b.split).then(|| base.trunk(y) + 0.75 * k));
+    // (what comes down over it from above has to get round it: as far out as it really is there)
+    let far = |y: f32| (0..8).map(|i| { let f = i as f32 / 8.0; let (m, q) = ((net.at)(f, y), b.trunk(near_front(f * TAU), y, fit_)); (v3(m.x, 0.0, m.z).length() - v3(q.x, 0.0, q.z).length()) * ease(from - 1.0 * k, from - 11.0 * k, y) }).fold(0.0, f32::max);
+    let outer = lift.skirt;
+    lift.lay_trunk(|y| (y < from && y > b.split - 6.0 * k && y > to).then(|| { let y = y.max(b.split); (base.trunk(y) + 0.75 * k).max(far(y) + outer * ease(from, from - 8.0 * k, y)) }));
     if let Some(Hem::Coins) = hem {
         // a row of them, sewn on
-        for i in 0..26 { let f = (i as f32 + 0.5) / 26.0; let y = to + 1.6 * k; let m = (net.at)(f, y); let out = v3(m.x, 0.0, m.z).normalize_or(Vec3::NEG_Z); let at = Spot::new(m + out * (wave(f, y).0 + 0.3 * k), out, Vec3::Y); let h = (net.hold)(f, y); t.button(&at, 0.95 * k, metal, true, &|_| h); }
+        for i in 0..26 { let f = (i as f32 + 0.5) / 26.0; let y = to + 1.6 * k; let m = (net.at)(f, y); let out = v3(m.x, 0.0, m.z).normalize_or(Vec3::NEG_Z); let at = Spot::new(m + out * (over + wave(f, y).0 + 0.3 * k), out, Vec3::Y); let h = (net.hold)(f, y); t.button(&at, 0.95 * k, metal, true, &|_| h); }
     }
 }
 /// What is woven into an edge, and whether it shines.

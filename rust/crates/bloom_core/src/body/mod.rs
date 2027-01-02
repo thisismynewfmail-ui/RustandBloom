@@ -9,6 +9,7 @@ pub mod guise;
 pub mod hair;
 pub mod mesh;
 pub mod paint;
+pub mod real;
 pub mod shape;
 pub mod skeleton;
 pub mod tone;

@@ -12,6 +12,7 @@ pub mod hat;
 pub mod legs;
 pub mod shoe;
 pub mod stuff;
+pub mod token;
 pub mod top;
 pub mod trim;
 
@@ -108,6 +109,8 @@ pub struct Outfit {
     pub tools: bool,
     pub neck: Option<(Piece, NeckWear)>,
     pub back: Option<(Piece, BackWear)>,
+    /// and whatever small things they have put on besides
+    pub tokens: Vec<token::Worn>,
     pub under: Hue,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,10 +122,10 @@ pub enum BackWear { Pack, Quiver }
 
 /// How far off the skin the outside of whatever is on already lies: by heights on the trunk, by lengths on the arms, by heights on the legs.
 #[derive(Clone, Debug)]
-pub struct Lift { trunk: [f32; 48], arm: [[f32; 24]; 2], leg: [f32; 48], lo: f32, hi: f32, reach: f32, sole: f32, split: f32 }
+pub struct Lift { trunk: [f32; 48], arm: [[f32; 24]; 2], leg: [f32; 48], lo: f32, hi: f32, reach: f32, sole: f32, split: f32, skirt: f32 }
 impl Lift {
     pub fn new(b: &Body) -> Lift {
-        Lift { trunk: [0.0; 48], arm: [[0.0; 24]; 2], leg: [0.0; 48], lo: b.split - 6.0 * b.b.k, hi: b.b.chin, reach: b.reach().0 + 2.0, sole: 0.0, split: b.split }
+        Lift { trunk: [0.0; 48], arm: [[0.0; 24]; 2], leg: [0.0; 48], lo: b.split - 6.0 * b.b.k, hi: b.b.chin, reach: b.reach().0 + 2.0, sole: 0.0, split: b.split, skirt: 0.0 }
     }
     fn get(v: &[f32], t: f32) -> f32 {
         let q = t.clamp(0.0, 1.0) * (v.len() - 1) as f32;
@@ -162,9 +165,9 @@ pub fn fit(loose: f32) -> Fit {
 /// A net that a skirt hangs in: which knots carry a place on it, told how far round that is (clockwise from straight before, 0..1) and how high; and how far out it lies there by itself.
 pub struct Net<'a> { pub hold: &'a dyn Fn(f32, f32) -> Hold, pub at: &'a dyn Fn(f32, f32) -> Vec3 }
 
-/// Dress somebody: what of them is bare, and everything on them.
+/// Dress somebody: what of them is bare, and everything on them. Back comes how far off the skin all of that lies.
 #[allow(clippy::too_many_arguments)]
-pub fn dress(m: &mut Mesh, s: &mut Sheet, b: &Body, f: Fine, flesh: &Flesh, nail: Hue, o: &Outfit, net: Option<&Net>, lines: &Lines, seat: &Seat, swings: &mut Vec<Swing>) {
+pub fn dress(m: &mut Mesh, s: &mut Sheet, b: &Body, f: Fine, flesh: &Flesh, nail: Hue, o: &Outfit, net: Option<&Net>, lines: &Lines, seat: &Seat, swings: &mut Vec<Swing>) -> Lift {
     let k = b.b.k;
     let mut lift = Lift::new(b);
     let (w, _) = b.reach();
@@ -175,11 +178,13 @@ pub fn dress(m: &mut Mesh, s: &mut Sheet, b: &Body, f: Fine, flesh: &Flesh, nail
     let sleeve = arm(top).max(arm(coat));
     let mesh = top.is_some_and(|t| t.how.mesh);
     let neck_low = match over { None => 0.0, Some(p) => top::lowest(b, p) - 7.0 * k };
-    let gown = top.is_some_and(|t| t.skirt.is_some());
+    // (nobody sees one skirt under another that is as long as it or longer)
+    let gown = top.is_some_and(|t| t.skirt.is_some_and(|q| o.bottom.as_ref().and_then(|b| b.skirt).is_none_or(|b| q.0 < b.0 + 1.0 * k)));
+    let low = o.bottom.as_ref().filter(|b| !(gown && b.skirt.is_some()));
     let covered = over.is_some_and(|p| p.hem < b.b.waist_y - 2.0 * k) || gown;
     let trunk_lo = if over.is_none() || mesh || !covered { 0.0 } else { neck_low };
-    let skirt = [top, o.bottom.as_ref(), coat].into_iter().flatten().filter_map(|p| p.skirt.map(|q| q.0)).fold(f32::MAX, f32::min);
-    let trousers = o.bottom.as_ref().and_then(|p| p.leg);
+    let skirt = [top, low, coat].into_iter().flatten().filter_map(|p| p.skirt.map(|q| q.0)).fold(f32::MAX, f32::min);
+    let trousers = low.and_then(|p| p.leg);
     let boot = o.shoes.as_ref().and_then(|p| shoe::shaft(b, p));
     let sock = o.socks.map_or(0.0, |q| q.1);
     // (bare from under whatever covers it above, down to whatever covers it below)
@@ -202,7 +207,7 @@ pub fn dress(m: &mut Mesh, s: &mut Sheet, b: &Body, f: Fine, flesh: &Flesh, nail
     if let Some(p) = &o.inner { top::inner(&mut kit, p, &mut lift, over); }
     let tucked = top.is_some_and(|t| top::tucked(b, t, o.bottom.as_ref()));
     if tucked { if let Some(t) = top { top::top(&mut kit, t, o, &mut lift, net); } }
-    if let Some(p) = &o.bottom { if !(gown && p.skirt.is_some()) { legs::bottom(&mut kit, p, o, &mut lift, net); } }
+    if let Some(p) = low { legs::bottom(&mut kit, p, o, &mut lift, net); }
     if !tucked { if let Some(t) = top { top::top(&mut kit, t, o, &mut lift, net); } }
     shoe::shoes(&mut kit, o, &mut lift);
     if let Some(p) = &o.belt { legs::belt(&mut kit, lerp(b.hip_y, b.b.waist_y, 0.55), 3.8 * k, p.cloth.base, p.cloth.second, &lift, true); if o.tools { trim::tools(&mut kit, p, &lift); } }
@@ -210,5 +215,7 @@ pub fn dress(m: &mut Mesh, s: &mut Sheet, b: &Body, f: Fine, flesh: &Flesh, nail
     if let Some((p, g)) = &o.gloves { coat::gloves(&mut kit, p, *g, &mut lift, flesh); }
     if let Some((p, n)) = &o.neck { coat::neck(&mut kit, p, *n, &lift); }
     if let Some((p, q)) = &o.back { coat::back(&mut kit, p, *q, &lift); }
+    for q in &o.tokens { token::put(&mut kit, *q, &lift); }
     let _ = (w, lines, seat);
+    lift
 }

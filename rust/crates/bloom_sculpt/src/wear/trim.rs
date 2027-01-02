@@ -270,7 +270,7 @@ pub fn greave(t: &mut Kit, p: &Piece, side: usize, off: &dyn Fn(f32, f32) -> f32
 }
 /// The same over a boot.
 pub fn greave_boot(t: &mut Kit, p: &Piece, side: usize, top: f32) {
-    let (b, k) = (t.b, t.k());
+    let k = t.k();
     let c = Cloth { weave: Weave::Plate, print: Print::None, ..p.cloth };
     let (w, h) = (11.0 * k, (top - 13.0 * k).max(6.0 * k));
     let g = p.metal;

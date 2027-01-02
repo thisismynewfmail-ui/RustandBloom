@@ -1,5 +1,5 @@
 //! Somebody dressed, for looking at without the game: `people out.bin which [man] [out]`. They stand as they are made, or (without `out`) with their arms down.
-use bloom_sculpt::{body::*, hair::*, head::*, math::*, mesh::*, paint::*, skin::*, some::somebody, wear::{stuff::*, *}};
+use bloom_sculpt::{hair::*, head::*, math::*, mesh::*, paint::*, skin::*, some::somebody, wear::{stuff::*, *}};
 use glam::Vec3;
 #[path = "bust.rs"]
 #[allow(dead_code)]

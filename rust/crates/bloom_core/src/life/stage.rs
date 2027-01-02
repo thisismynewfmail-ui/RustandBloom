@@ -1315,6 +1315,19 @@ impl Stage {
         a
     }
 
+    /// Everybody is drawn another way from now on (`body::real`): where the knees, the hips and the eyes of whoever is here are goes by that. How tall they are, and what they weigh, does not.
+    pub fn remeasure(&mut self) {
+        let clock = self.soc.clock;
+        let all: Vec<Id> = self.live.iter().flatten().map(|a| a.id).collect();
+        for id in all {
+            let q = self.soc.p_mut(id);
+            if q.made() || q.cuckoo.is_some() { continue; }
+            let ph = q.pheno();
+            let shape = crate::body::shape::Shape::new(&ph, &crate::body::shape::Condition { age: q.age(&clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 });
+            if let Some(a) = self.get_mut(id) { a.level = super::live::Level::of(&shape); }
+        }
+    }
+
     /// Onto the stage, just where they are.
     pub(super) fn enter(&mut self, mut a: Live) {
         let id = a.id;
