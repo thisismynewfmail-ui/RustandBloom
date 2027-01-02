@@ -41,7 +41,7 @@ picture or for the title page, is made as `Grade::now` says.
 ## Those under eighteen
 
 They have the body plan they have in the other mode: the same for girls and boys, straight from the shoulder to the hip, whatever their genes will make of it later. `a_child_has_the_body_of_a_child_here_too`
-says so. And everybody has an under-layer that nothing takes off (`skin.rs` of the sculptor paints it with the skin). Keep both so.
+says so. And everybody has an under-layer that nothing takes off (`rust/crates/bloom_sculpt/src/skin.rs` paints it with the skin). Keep both so.
 
 ## Adding to it
 
