@@ -439,35 +439,58 @@ impl Cast {
     /// The mode has been changed while they were all there: everybody is made anew, with the same things on.
     fn remake(&mut self) {
         self.real = real::on();
-        if let Some(a) = &mut self.atelier { a.wanted.clear(); }
-        self.ready.retain(|_, r| r.1.droid.is_some() || r.1.cuckoo.is_some());
-        let all: Vec<(Id, u64, PersonLook)> = self.dolls.iter().filter_map(|(id, d)| d.rig.bind().looks_like().filter(|l| l.droid.is_none() && l.cuckoo.is_none()).map(|l| (*id, d.key, l.clone()))).collect();
-        for (id, key, look) in all { self.order(id, key, look); }
+        let born = |l: &PersonLook| l.droid.is_none() && l.cuckoo.is_none();
+        // whoever is still waited for, or has been made and was not seen yet: nobody will say a second time what they look like. And then whoever is here, unless there is something newer of them
+        // (one's own body is asked for anew by whoever asked for it: `play.rs`)
+        let mut all: Vec<(Id, u64, PersonLook)> = vec![];
+        if let Some(a) = &mut self.atelier { all.extend(a.wanted.drain(..).filter(|w| !w.again && w.id != PLAYER).map(|w| (w.id, w.key, *w.look))); }
+        let made: Vec<Id> = self.ready.iter().filter(|(_, r)| born(&r.1)).map(|q| *q.0).collect();
+        for id in made {
+            let Some((key, look, _)) = self.ready.remove(&id) else { continue };
+            if !all.iter().any(|q| q.0 == id) { all.push((id, key, *look)); }
+        }
+        for (id, d) in &self.dolls {
+            if all.iter().any(|q| q.0 == *id) { continue; }
+            if let Some(l) = d.rig.bind().looks_like().filter(|l| born(l)) { all.push((*id, d.key, l.clone())); }
+        }
         // (whoever hangs in a capsule is hung up again when they are ready)
-        let held: Vec<Id> = self.inside.iter().filter(|(_, d)| d.rig.bind().looks_like().is_some_and(|l| l.droid.is_none() && l.cuckoo.is_none())).map(|q| *q.0).collect();
+        let held: Vec<Id> = self.inside.iter().filter(|(_, d)| d.rig.bind().looks_like().is_some_and(born)).map(|q| *q.0).collect();
         for id in held {
             let Some(mut d) = self.inside.remove(&id) else { continue };
             let look = d.rig.bind().looks_like().cloned();
             d.rig.queue_free();
-            if let Some(l) = look { self.order(id, d.key, l); }
+            if let Some(l) = look.filter(|_| !all.iter().any(|q| q.0 == id)) { all.push((id, d.key, l)); }
+        }
+        for (id, key, look) in all { self.order(id, key, look); }
+    }
+    /// Somebody was being made when the mode was changed, and has come out as people are in the other one: they are made once more, if that is still what they look like.
+    fn once_more(&mut self, v: Vec<(Id, u64, Box<PersonLook>)>) {
+        for (id, key, look) in v {
+            if id != PLAYER && self.latest.iter().find(|p| p.id == id).is_none_or(|p| p.key == key) { self.order(id, key, *look); }
         }
     }
     /// Hand out whoever is waited for in the realism mode, the nearest first; take in whoever is done; and see who has come so near, or gone so far, that they want making otherwise. `zoom`: how much larger
     /// everything is than on a middling screen, seen with one's own eyes.
     fn sew(&mut self, dt: f32, eye: Vec3, zoom: f32) {
         if self.real != real::on() { self.remake(); }
+        let mut other = vec![];
         let Some(a) = &mut self.atelier else { return };
         while let Ok((w, mesh)) = a.done.try_recv() {
             if let Some(i) = a.under.iter().position(|id| *id == w.id) { a.under.swap_remove(i); }
-            // (it was the other mode when they were begun)
-            if graded(&mesh).is_some() != real::on() { continue; }
+            // (it was the other mode when they were begun, or when they were done)
+            if graded(&mesh).is_some() != real::on() {
+                if !w.again { other.push((w.id, w.key, w.look)); }
+                continue;
+            }
             // (and if they have changed since, somebody has said so, and they are being made a second time)
             if a.last.get(&w.id).is_some_and(|k| *k != w.key) { continue; }
             if w.id == PLAYER { self.mine = Some((w.look, mesh)); continue; }
             if w.again && self.dolls.get(&w.id).is_none_or(|d| d.key != w.key) { continue; }
             self.ready.insert(w.id, (w.key, w.look, mesh));
         }
+        self.once_more(other);
         if !real::on() { return; }
+        let Some(a) = &mut self.atelier else { return };
         let best = self.finery >= 3;
         let zoom = zoom * [0.7, 0.85, 1.0, 1.3][self.finery.min(3)];
         let off: FxHashMap<Id, f32> = self.latest.iter().map(|p| (p.id, (p.pos + Vec3::Y * p.tall * 0.6).distance(eye) / zoom)).collect();
@@ -483,8 +506,9 @@ impl Cast {
                 if g == was || a.under.contains(id) || self.ready.contains_key(id) { continue; }
                 if let Some(l) = d.rig.bind().looks_like() { a.wanted.push(Wanted { id: *id, key: d.key, look: Box::new(l.clone()), grade: Some(g), again: true }); }
             }
-            let dolls = &self.dolls;
-            a.wanted.retain(|w| !w.again || dolls.get(&w.id).is_some_and(|d| d.grade != w.grade && d.key == w.key));
+            // (and whoever has gone is not made any more: if they come back somebody says so)
+            let (dolls, kept) = (&self.dolls, &self.kept);
+            a.wanted.retain(|w| if w.again { dolls.get(&w.id).is_some_and(|d| d.grade != w.grade && d.key == w.key) } else { w.id == PLAYER || off.contains_key(&w.id) || kept.contains(&w.id) });
         }
         while a.under.len() < a.hands && !a.wanted.is_empty() {
             // whoever is not there at all yet comes before whoever could be finer, and last whoever need not be as fine as they are
@@ -497,7 +521,8 @@ impl Cast {
             // (one's own hands are always before one's eyes. Anybody else is there as soon as may be, and then as they ought to be)
             w.grade = w.grade.or_else(|| Some(if w.id == PLAYER { Grade::Street } else {
                 let was = self.dolls.get(&w.id).and_then(|d| d.grade);
-                let g = finely(off.get(&w.id).copied().unwrap_or(60.0), was, best);
+                // (whoever hangs in a capsule is looked at from close by)
+                let g = finely(off.get(&w.id).copied().unwrap_or(if self.kept.contains(&w.id) { 3.0 } else { 60.0 }), was, best);
                 was.map_or(g.min(Grade::Far), |_| g)
             }));
             a.under.push(w.id);
@@ -867,9 +892,10 @@ impl Cast {
     pub fn show(&mut self, dt: f32, cam: Vector3, look: Vector3, parent: &mut Gd<Node3D>, terrain: &Gd<BloomTerrain>, store: &Arc<Store>, yard: &crate::carts::Yard) {
         self.clock += dt as f64;
         self.sew(dt, conv::g3(cam), zoomed(parent));
+        let mut other = vec![];
         while let Ok((id, key, look, mesh)) = self.done.try_recv() {
             // (it was the other mode when they were begun)
-            if look.droid.is_none() && look.cuckoo.is_none() && real::on() { continue; }
+            if look.droid.is_none() && look.cuckoo.is_none() && real::on() { other.push((id, key, look)); continue; }
             if id == PLAYER {
                 self.mine = Some((look, mesh));
                 continue;
@@ -881,6 +907,7 @@ impl Cast {
                 self.ready.insert(id, (key, look, mesh));
             }
         }
+        self.once_more(other);
         // dress one at most in one frame, nearest first: whoever comes to a town would see it stop for a crowd
         let c = conv::g3(cam);
         let mut wait: Vec<(f32, Id)> = self.latest.iter().filter(|p| self.ready.contains_key(&p.id) && !self.spare.contains(&p.id)).map(|p| ((p.pos - c).length(), p.id)).collect();
